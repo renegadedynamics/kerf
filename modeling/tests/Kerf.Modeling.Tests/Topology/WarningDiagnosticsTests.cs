@@ -4,7 +4,7 @@ using Kerf.Modeling;
 
 /// <summary>
 /// Warnings as diagnostics, with their codes and shapes (Swarf's request 14, part 1), carried by what a step makes since
-/// unit ERR: its result and its object, which agree (decision 60002).
+/// unit ERR: its result and its object, which agree (decision 3032).
 /// </summary>
 public class WarningDiagnosticsTests
 {

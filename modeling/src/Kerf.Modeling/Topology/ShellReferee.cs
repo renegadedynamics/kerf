@@ -268,7 +268,7 @@ internal static class ShellReferee
         return points;
     }
 
-    // A face's classifier by parameters (decision 7802), made at its first point and held by this check alone: its points share it, and it
+    // A face's classifier by parameters (decision 3025), made at its first point and held by this check alone: its points share it, and it
     // goes when the check does, so a result kept for hours keeps none
     private static Lazy<FaceParameterClassifier> Classifier(Face face) => new(() => face.ParameterClassifier(), LazyThreadSafetyMode.None);
 

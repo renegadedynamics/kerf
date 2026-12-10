@@ -32,7 +32,7 @@ public partial struct Wire
 
     /// <summary>The edges in the order they connect, each oriented along the wire (OCCT's <c>BRepTools_WireExplorer</c>).</summary>
     /// <returns>The edges, none for a null wire; an approximation kept past its tolerance on the way is the result's warning (decision 2797);
-    /// before 0.11 such an approximation threw (decision 42001).</returns>
+    /// before 0.11 such an approximation threw (decision 3008).</returns>
     public readonly Result<ImmutableArray<Edge>> OrderedEdges() => IsDefault ? ImmutableArray<Edge>.Empty : ExpectedFailures.Run(this, static wire =>
     {
         var edges = ImmutableArray.CreateBuilder<Edge>();
@@ -46,7 +46,7 @@ public partial struct Wire
 
     /// <summary>The wire's curve, its edges joined end to end, for evaluation and lengths.</summary>
     /// <returns>The curve; an approximation kept past its tolerance on the way is the result's warning (decision 2797);
-    /// before 0.11 such an approximation threw (decision 42001).</returns>
+    /// before 0.11 such an approximation threw (decision 3008).</returns>
     /// <exception cref="InvalidOperationException">The wire is null.</exception>
     public readonly Result<WireCurve> ToCurve() => ExpectedFailures.Run(ShapeChecks.NotNull(this), static wire => new WireCurve(wire));
 }
@@ -145,7 +145,7 @@ public partial struct Edge
     /// <summary>The edge's curve in the parameter space of <paramref name="face"/>, and its range; null if it has none
     /// there.</summary>
     /// <returns>The curve and its range, or null; an approximation kept past its tolerance on the way is the result's warning (decision 2797);
-    /// before 0.11 such an approximation threw (decision 42001) (it was <c>TryGetCurveOnFace</c>).</returns>
+    /// before 0.11 such an approximation threw (decision 3008) (it was <c>TryGetCurveOnFace</c>).</returns>
     /// <exception cref="InvalidOperationException">The edge or the face is null.</exception>
     public readonly Result<(Curve2D Curve, Interval Range)?> CurveOnFace(Face face) =>
         ExpectedFailures.Run((edge: ShapeChecks.NotNull(this), face: ShapeChecks.NotNull(face)), static a =>
@@ -164,7 +164,7 @@ public partial struct Edge
     /// has neither.
     /// </summary>
     /// <returns>The curve and its range, or null; an approximation kept past its tolerance on the way is the result's warning (decision 2797);
-    /// before 0.11 such an approximation threw (decision 42001) (it was <c>TryGetCurveOnPlane</c>).</returns>
+    /// before 0.11 such an approximation threw (decision 3008) (it was <c>TryGetCurveOnPlane</c>).</returns>
     /// <exception cref="InvalidOperationException">The edge is null.</exception>
     public readonly Result<(Curve2D Curve, Interval Range)?> CurveOnPlane(in Plane3D plane) =>
         ExpectedFailures.Run((edge: ShapeChecks.NotNull(this), plane), static a =>
@@ -202,7 +202,7 @@ public partial struct Face
 
     /// <summary>The face's outer wire: its boundary, as opposed to the holes' wires; a null wire if it has none.</summary>
     /// <returns>The wire; an approximation kept past its tolerance on the way is the result's warning (decision 2797);
-    /// before 0.11 such an approximation threw (decision 42001) (it was a property: decision 42002).</returns>
+    /// before 0.11 such an approximation threw (decision 3008) (it was a property: decision 3009).</returns>
     /// <exception cref="InvalidOperationException">The face is null (empty): "An empty Face has no outer wire."</exception>
     public readonly Result<Wire> OuterWire() => IsDefault
         // As Kerf.Modeling's extension of the name said it, which this method hides since 0.11 (A1b-K review 1)
@@ -211,7 +211,7 @@ public partial struct Face
 
     /// <summary>The bounds of the face's parameters, from its boundary's curves on its surface.</summary>
     /// <returns>The bounds; an approximation kept past its tolerance on the way is the result's warning (decision 2797);
-    /// before 0.11 such an approximation threw (decision 42001) (it was a property: decision 42002).</returns>
+    /// before 0.11 such an approximation threw (decision 3008) (it was a property: decision 3009).</returns>
     /// <exception cref="InvalidOperationException">The face is null.</exception>
     public readonly Result<(Interval U, Interval V)> UVBounds() => ExpectedFailures.Run(ShapeChecks.NotNull(this), static face =>
     {
@@ -221,7 +221,7 @@ public partial struct Face
 
     /// <summary>An evaluator of the face's surface in world coordinates, with the face's orientation.</summary>
     /// <returns>The evaluator; an approximation kept past its tolerance on the way is the result's warning (decision 2797);
-    /// before 0.11 such an approximation threw (decision 42001).</returns>
+    /// before 0.11 such an approximation threw (decision 3008).</returns>
     /// <exception cref="InvalidOperationException">The face is null.</exception>
     public readonly Result<FaceSurface> ToSurface() => ExpectedFailures.Run(ShapeChecks.NotNull(this), static face => new FaceSurface(face));
 }

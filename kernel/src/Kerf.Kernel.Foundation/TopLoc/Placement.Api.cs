@@ -1,6 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 //
-// Unit R2 (decision 45001): the placement a script writes. Kerf.Modeling's Location, Translation and Rotation merged into
+// Unit R2 (decision 3053): the placement a script writes. Kerf.Modeling's Location, Translation and Rotation merged into
 // Placement, which keeps the datum identity Location wrapped: shapes moved by one placement stay the same shape
 // (Shape.IsSame). Each factory builds the transformation as Location's constructor did, so the bits are the same.
 

@@ -17,7 +17,7 @@ namespace Kerf.Engine.HiddenLines;
 /// type is <c>HLRBRep_Surface*</c>; the port's type argument is the class itself (decision 1091). Some members go
 /// to the surface (its type, bounds and quadrics), others straight to its adaptor (<c>Value</c>, the derivatives,
 /// the intervals, the resolutions), as OCCT's. The bounded <c>NbSamplesU</c> and <c>NbSamplesV</c> are upstream's
-/// after 8.0.1 (<c>8f817f5da5</c>, decision 59002): 8.0.1's ratios divided by <c>first - last</c>, so they were
+/// after 8.0.1 (<c>8f817f5da5</c>, decision 3065): 8.0.1's ratios divided by <c>first - last</c>, so they were
 /// negative and every count above 10 ended at 5.
 /// </remarks>
 internal readonly struct HiddenLineSurfaceTool : IIntersectionSurfaceTool<HlrSurface>
@@ -233,7 +233,7 @@ internal readonly struct HiddenLineSurfaceTool : IIntersectionSurfaceTool<HlrSur
         {
             double uf = FirstUParameter(surf);
             double ul = LastUParameter(surf);
-            // Upstream 8f817f5da5 (#1640; decision 59002): the share of the range, at most all of it (as std::min, a
+            // Upstream 8f817f5da5 (#1640; decision 3065): the share of the range, at most all of it (as std::min, a
             // 0/0 share is all of it: Standard.Min, not Math.Min)
             n = (int)(nbs * global::Kerf.Engine.Foundation.Standard.Min(1.0, (u2 - u1) / (ul - uf)));
             if (n < 5)
@@ -253,7 +253,7 @@ internal readonly struct HiddenLineSurfaceTool : IIntersectionSurfaceTool<HlrSur
         {
             double vf = FirstVParameter(surf);
             double vl = LastVParameter(surf);
-            // Upstream 8f817f5da5 (#1640; decision 59002): the share of the range, at most all of it (as std::min, a
+            // Upstream 8f817f5da5 (#1640; decision 3065): the share of the range, at most all of it (as std::min, a
             // 0/0 share is all of it: Standard.Min, not Math.Min)
             n = (int)(nbs * global::Kerf.Engine.Foundation.Standard.Min(1.0, (v2 - v1) / (vl - vf)));
             if (n < 5)

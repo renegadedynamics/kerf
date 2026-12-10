@@ -29,7 +29,7 @@ public class LoftCheckedTests
 
     // A section as the loft operation takes it, a face: the plane's, or where the wire doesn't lie in one plane, its fill. The
     // operation lofts the face's outer wire and says when an end section doesn't lie in one plane (modeling.not-planar), as
-    // Solid.MakeLoft (deleted, decision 52003) did
+    // Solid.MakeLoft (deleted, decision 3039) did
     private static Face Section(Wire wire) =>
         global::Kerf.Construction.ShapeFactory.FromWire(wire).TryGetValue(out var face)
             ? face
@@ -168,7 +168,7 @@ public class LoftCheckedTests
     public void A_section_warped_within_the_lofts_cap_tolerance_isnt_refused_before_lofting(double lift)
     {
         // The loft caps an end that a plane holds within its pres3d, 1e-6, so the check before lofting allows that much
-        // (decision 52009); what the loft makes of it is the loft's to say (the test above). Corners lifted alternately by
+        // (decision 3045); what the loft makes of it is the loft's to say (the test above). Corners lifted alternately by
         // 1.5e-6 and 2e-6 lie 7.5e-7 and 1e-6 off the plane between: within 1e-6, and refused when the check allowed only
         // the edges' own tolerance (1e-7: the plane search found none from a lift of 1.5e-6, 1e-6 holds up to 2e-6, 3e-6 not)
         var warped = global::Kerf.Construction.ShapeFactory.Polygon([P(10, 10, 0), P(-10, 10, lift), P(-10, -10, 0), P(10, -10, lift)], closed: true).Value;
@@ -179,7 +179,7 @@ public class LoftCheckedTests
     [Fact]
     public void A_ruled_loft_of_four_or_more_circles_or_ellipses_is_built()
     {
-        // Kernel decision 44002: these failed engine.no-such-object (the history's walk along the seams). Four circles of
+        // Kernel decision 3129: these failed engine.no-such-object (the history's walk along the seams). Four circles of
         // radius 5 round the ring of 30: each piece a slanted cylinder over the chord of 30 * sqrt(2), its sections at 45
         // degrees to it, so pi * 25 * 30 * sqrt(2) * cos 45 = 750 pi a piece
         var ring = (Solid)global::Kerf.Construction.Sweeps.Loft([.. Ring(p => global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(p, 5)).Value]).Value, 0, 90, 180, 270)], new global::Kerf.Construction.LoftOptions { Ruled = true }).Value.Shape;
@@ -203,7 +203,7 @@ public class LoftCheckedTests
     [Fact]
     public void A_solid_loft_whose_first_section_isnt_planar_is_refused()
     {
-        // A solid's ends are capped by planar faces (the owner's ruling, decision 52009): the warped section, given as its fill
+        // A solid's ends are capped by planar faces (the owner's ruling, decision 3045): the warped section, given as its fill
         // face, is refused before lofting, named as the first
         var refused = Loft([Section(Warped(0)), Section(Square(16, 20))]);
         Assert.Equal("modeling.not-planar", refused.Error!.Code.Value);
@@ -308,7 +308,7 @@ public class LoftCheckedTests
         return FillOutline([new BSpline(poles, knots, 3).Edge]).Value;
     }
 
-    // Kernel decision 7901: sections whose knots differ loft into a surface with all of them, which Loft says, on its result
+    // Kernel decision 3082: sections whose knots differ loft into a surface with all of them, which Loft says, on its result
     [Fact]
     public void Loft_says_when_its_sections_knots_were_merged()
     {

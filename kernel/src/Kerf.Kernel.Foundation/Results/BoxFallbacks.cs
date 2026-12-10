@@ -23,7 +23,7 @@ internal static class BoxFallbacks
 {
     private static readonly AsyncLocal<AmbientScope<Recorder>?> Innermost = new();
 
-    // The face being bounded on this thread, which reports are counted against. Kerf (decision 46006): a thread's, not the
+    // The face being bounded on this thread, which reports are counted against. Kerf (decision 3074): a thread's, not the
     // flow's: a face is bounded on one thread from end to end (the bounding starts no parallel loop or task, and nothing in
     // it waits to resume elsewhere), so the face a report finds is the one the flow's value held, and setting it costs a
     // field's write where an AsyncLocal's copied the execution context twice a face, about 12% of a Boolean check's

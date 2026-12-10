@@ -47,7 +47,7 @@ internal sealed class FaceIntegrand
     /// </summary>
     public FaceIntegrand(bool isUseSpan = false)
     {
-        // Kerf (decision 46001): the integration walks each Gauss point's line across every knot span, so the surface's span
+        // Kerf (decision 3069): the integration walks each Gauss point's line across every knot span, so the surface's span
         // caches are kept for the integrand's life
         _surface = new FaceSurfaceAdaptor();
         _surface.AdaptorSurfaceOriginal().KeepsSpans = true;
@@ -247,7 +247,7 @@ internal sealed class FaceIntegrand
     /// <summary>The point of parameters (U, V) on the face and the normal there (D1U ^ D1V, reversed with the face).</summary>
     public void Normal(double u, double v, out Point3D p, out Vector3D vNor)
     {
-        // Kerf (decision 7702): what an integration of this face about another point evaluated here, given back
+        // Kerf (decision 3021): what an integration of this face about another point evaluated here, given back
         if (Tape is { } tape && tape.TryRead(u, v, out p, out vNor))
         {
             return;
@@ -261,7 +261,7 @@ internal sealed class FaceIntegrand
         Tape?.Write(u, v, p, vNor);
     }
 
-    /// <summary>Kerf (decision 7702): where this face's evaluations are recorded for, or given back from, another integration
+    /// <summary>Kerf (decision 3021): where this face's evaluations are recorded for, or given back from, another integration
     /// of it; null for none.</summary>
     internal NormalTape? Tape { get; set; }
 
@@ -668,7 +668,7 @@ internal sealed class FaceIntegrand
     public bool LKnotsSuffice => IsElementary && _curve.GetType() is Line or Circle or Ellipse or Hyperbola or Parabola;
 
     /// <summary>Whether the current arc is a B-spline or Bézier curve on the face, which OCCT's fixed Gauss points integrate
-    /// whole, whatever its spans (decision 61004).</summary>
+    /// whole, whatever its spans (decision 3092).</summary>
     public bool ArcIsSpline => _curve.GetType() is BSplineCurve or BezierCurve;
 
     /// <summary>

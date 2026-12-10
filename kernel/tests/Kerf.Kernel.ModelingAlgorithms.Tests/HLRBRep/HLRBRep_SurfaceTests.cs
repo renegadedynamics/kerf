@@ -13,7 +13,7 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Upstream's GTest of HLRBRep_Surface, from the two commits grafted after 8.0.1 (decisions 59001, 59002): a B-spline face
+/// Upstream's GTest of HLRBRep_Surface, from the two commits grafted after 8.0.1 (decisions 3064, 3065): a B-spline face
 /// keeps its type, so it is sampled by its knots and degree and seen edge-on, and the sample counts over a part of the
 /// range are that part's share of the counts, between 5 and all of them.
 /// </summary>

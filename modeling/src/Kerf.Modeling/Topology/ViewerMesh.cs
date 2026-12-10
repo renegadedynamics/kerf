@@ -27,7 +27,7 @@ public static class MeshOptionsExtensions
         /// kernel's warning
         /// <c>mesh.deflection-estimated</c> saying the figure and why: inside a step that carries it (<c>Triangulate</c>, whose
         /// mesh's <see cref="ViewerMesh.Warnings"/> it is among), and asked alone, where nothing carries it, a failure it
-        /// throws (decision 60001). Where neither has a size, it throws (<c>mesh.deflection-unknown</c>): give tolerances
+        /// throws (decision 3031). Where neither has a size, it throws (<c>mesh.deflection-unknown</c>): give tolerances
         /// (the kernel's decision 2680).
         /// </summary>
         /// <param name="shape">The shape to be triangulated.</param>
@@ -102,7 +102,7 @@ public sealed class ViewerMesh
     public MeshOptions Options { get; }
 
     /// <summary>
-    /// What meshing warned of (decision 60002): a face further from its surface than the deflection
+    /// What meshing warned of (decision 3032): a face further from its surface than the deflection
     /// (<c>mesh.deflection-exceeded</c>), a mesh holding less volume than its solid (<c>mesh.volume-short</c>), tolerances
     /// estimated from a box that isn't known (<c>mesh.deflection-estimated</c>). Empty where it warned of nothing. The
     /// shape's own warnings are the shape's (<see cref="ModelShape.Warnings"/>), not the mesh's.
@@ -226,7 +226,7 @@ public sealed class MeshNode
     public IReadOnlyList<MeshNode> Children { get; }
 
     /// <summary>
-    /// What meshing this node warned of (decision 60002): a part's, its mesh's (<see cref="ViewerMesh.Warnings"/>); an
+    /// What meshing this node warned of (decision 3032): a part's, its mesh's (<see cref="ViewerMesh.Warnings"/>); an
     /// assembly's, its children's, each once; the tree's root's also the tolerances' estimate where they were worked out
     /// from a box that isn't known (<c>mesh.deflection-estimated</c>). The shapes' own warnings are the shapes'.
     /// </summary>

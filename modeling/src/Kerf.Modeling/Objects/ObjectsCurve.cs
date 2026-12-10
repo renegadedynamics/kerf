@@ -60,7 +60,7 @@ public readonly struct CurveExtent
 {
     private CurveExtent(object target) => Target = target;
 
-    // The shape, axis, placement, plane or point; read outside Kerf through Kind and TryGet (decision 66010)
+    // The shape, axis, placement, plane or point; read outside Kerf through Kind and TryGet (decision 3112)
     internal object Target { get; }
 
     /// <summary>What the limit is: a shape (an object's too), a point, a placement, a plane or an axis.</summary>
@@ -245,10 +245,10 @@ internal static class CurveObjects
 public class Airfoil : BaseWireObject
 {
     /// <summary>
-    /// <see cref="Airfoil"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="Airfoil"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Airfoil&gt;</c> holds only an Airfoil, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<Airfoil> Make(string airfoilCode, int pointCount = 50, bool finiteTrailingEdge = false) =>
@@ -285,7 +285,7 @@ public class Airfoil : BaseWireObject
     public bool FiniteTrailingEdge { get; }
 
     /// <summary>The airfoil's camber line, where it is: moved with the airfoil by every move, locate and mirror since it
-    /// was made (decision 67007).</summary>
+    /// was made (decision 3120).</summary>
     public Edge CamberLine => ShapeBuilders.SplineEdge(SinceBuilt is null ? _camberPoints : [.. _camberPoints.Select(SinceBuiltPoint)]);
 
     /// <summary>The maximum camber, its position and the thickness of a NACA 4-digit (or fractional) code.</summary>
@@ -385,10 +385,10 @@ public class Bezier : BaseEdgeObject
     }
 
     /// <summary>
-    /// <see cref="Bezier"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="Bezier"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Bezier&gt;</c> holds only a Bezier, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<Bezier> Make(IEnumerable<Point3D> controlPoints, IReadOnlyList<double>? weights = null) =>
@@ -414,10 +414,10 @@ public class Bezier : BaseEdgeObject
     }
 
     /// <summary>
-    /// <see cref="Bezier"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="Bezier"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Bezier&gt;</c> holds only a Bezier, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<Bezier> Make(params Point3D[] controlPoints) =>
@@ -434,10 +434,10 @@ public class Bezier : BaseEdgeObject
 public class BlendCurve : BaseEdgeObject
 {
     /// <summary>
-    /// <see cref="BlendCurve"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="BlendCurve"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;BlendCurve&gt;</c> holds only a BlendCurve, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<BlendCurve> Make(Edge curve0, Edge curve1, Continuity continuity = Continuity.C2, (Point3D, Point3D)? endPoints = null,
@@ -550,10 +550,10 @@ public class BSpline : BaseEdgeObject
     }
 
     /// <summary>
-    /// <see cref="BSpline"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="BSpline"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;BSpline&gt;</c> holds only a BSpline, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<BSpline> Make(IEnumerable<Point3D> controlPoints, IEnumerable<double> knots, int degree,
@@ -582,10 +582,10 @@ public class BSpline : BaseEdgeObject
 public class CenterArc : BaseEdgeObject
 {
     /// <summary>
-    /// <see cref="CenterArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="CenterArc"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;CenterArc&gt;</c> holds only a CenterArc, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<CenterArc> Make(Point3D center, double radius, Angle startAngle, Angle sweepAngle) =>
@@ -598,10 +598,10 @@ public class CenterArc : BaseEdgeObject
     }
 
     /// <summary>
-    /// <see cref="CenterArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="CenterArc"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;CenterArc&gt;</c> holds only a CenterArc, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<CenterArc> Make(Point3D center, double radius, Angle startAngle, CurveExtent arcExtent) =>
@@ -689,10 +689,10 @@ public class ConstrainedArcs : BaseCurveObject
     }
 
     /// <summary>
-    /// <see cref="ConstrainedArcs"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="ConstrainedArcs"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;ConstrainedArcs&gt;</c> holds only a ConstrainedArcs, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<ConstrainedArcs> Make(Tangent first, Tangent second, double radius, Sagitta sagitta = Sagitta.Short,
@@ -707,10 +707,10 @@ public class ConstrainedArcs : BaseCurveObject
     }
 
     /// <summary>
-    /// <see cref="ConstrainedArcs"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="ConstrainedArcs"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;ConstrainedArcs&gt;</c> holds only a ConstrainedArcs, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<ConstrainedArcs> Make(Tangent first, Tangent second, Tangent third, Sagitta sagitta = Sagitta.Short,
@@ -725,10 +725,10 @@ public class ConstrainedArcs : BaseCurveObject
     }
 
     /// <summary>
-    /// <see cref="ConstrainedArcs"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="ConstrainedArcs"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;ConstrainedArcs&gt;</c> holds only a ConstrainedArcs, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<ConstrainedArcs> Make(Tangent first, Point3D center, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null) =>
@@ -741,10 +741,10 @@ public class ConstrainedArcs : BaseCurveObject
     }
 
     /// <summary>
-    /// <see cref="ConstrainedArcs"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="ConstrainedArcs"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;ConstrainedArcs&gt;</c> holds only a ConstrainedArcs, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<ConstrainedArcs> Make(Tangent first, double radius, Tangent centerOn,
@@ -760,9 +760,9 @@ public class ConstrainedArcs : BaseCurveObject
     private ConstrainedArcs(Curve arcs) : base(() => arcs) { }
 
     /// <summary>
-    /// <see cref="CenteredOn"/> as a result rather than an exception (decision 52001): the arcs, or the failure it would
+    /// <see cref="CenteredOn"/> as a result rather than an exception (decision 3037): the arcs, or the failure it would
     /// throw as a <see cref="ModelingException"/>, with the same error (a shape it carries is on that error's
-    /// <c>Shapes</c>, decision 52001).
+    /// <c>Shapes</c>, decision 3037).
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for <see cref="CenteredOn"/>.</exception>
     public static Result<ConstrainedArcs> MakeCenteredOn(Tangent first, Tangent second, Tangent centerOn, Sagitta sagitta = Sagitta.Short, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null) =>
@@ -771,7 +771,7 @@ public class ConstrainedArcs : BaseCurveObject
     /// <summary>The arcs tangent to (or through) two objects, their centres on <paramref name="centerOn"/>.</summary>
     public static ConstrainedArcs CenteredOn(Tangent first, Tangent second, Tangent centerOn, Sagitta sagitta = Sagitta.Short,
                                              Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null) =>
-        // A step (decision 60002): what solving warns of is the arcs'
+        // A step (decision 3032): what solving warns of is the arcs'
         Failures.Step(() => new ConstrainedArcs(Select(CurveObjects.Solved("arcs", () => ArcsCenteredOn(first, second, centerOn, sagitta)), selector)));
 
     internal static Curve Select(ShapeList<Edge> edges, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector)
@@ -810,10 +810,10 @@ public class ConstrainedLines : BaseCurveObject
     }
 
     /// <summary>
-    /// <see cref="ConstrainedLines"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="ConstrainedLines"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;ConstrainedLines&gt;</c> holds only a ConstrainedLines, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<ConstrainedLines> Make(Tangent first, Tangent second, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null) =>
@@ -826,10 +826,10 @@ public class ConstrainedLines : BaseCurveObject
     }
 
     /// <summary>
-    /// <see cref="ConstrainedLines"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="ConstrainedLines"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;ConstrainedLines&gt;</c> holds only a ConstrainedLines, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<ConstrainedLines> Make(Tangent first, Axis3D reference, Angle angle,
@@ -843,10 +843,10 @@ public class ConstrainedLines : BaseCurveObject
     }
 
     /// <summary>
-    /// <see cref="ConstrainedLines"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="ConstrainedLines"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;ConstrainedLines&gt;</c> holds only a ConstrainedLines, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<ConstrainedLines> Make(Tangent first, Axis3D reference, Vector3D direction,
@@ -867,10 +867,10 @@ public class ConstrainedLines : BaseCurveObject
 public class DoubleTangentArc : BaseEdgeObject
 {
     /// <summary>
-    /// <see cref="DoubleTangentArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="DoubleTangentArc"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;DoubleTangentArc&gt;</c> holds only a DoubleTangentArc, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<DoubleTangentArc> Make(Point3D point, Vector3D tangent, IShape1D other, Keep keep = Keep.Top) =>
@@ -938,10 +938,10 @@ public class DoubleTangentArc : BaseEdgeObject
 public class EllipticalCenterArc : BaseEdgeObject
 {
     /// <summary>
-    /// <see cref="EllipticalCenterArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="EllipticalCenterArc"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;EllipticalCenterArc&gt;</c> holds only an EllipticalCenterArc, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <remarks>Left null, <paramref name="sweepAngle"/> 90° (π/2 radians).</remarks>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
@@ -960,10 +960,10 @@ public class EllipticalCenterArc : BaseEdgeObject
     }
 
     /// <summary>
-    /// <see cref="EllipticalCenterArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="EllipticalCenterArc"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;EllipticalCenterArc&gt;</c> holds only an EllipticalCenterArc, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<EllipticalCenterArc> Make(Point3D center, double xRadius, double yRadius, Angle startAngle, CurveExtent arcExtent,
@@ -998,10 +998,10 @@ public class EllipticalCenterArc : BaseEdgeObject
 public class EllipticalStartArc : BaseEdgeObject
 {
     /// <summary>
-    /// <see cref="EllipticalStartArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="EllipticalStartArc"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;EllipticalStartArc&gt;</c> holds only an EllipticalStartArc, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<EllipticalStartArc> Make(Point3D startPoint, Vector3D startTangent, double xRadius, double yRadius, Angle sweepAngle,
@@ -1089,10 +1089,10 @@ public class ParabolicCenterArc : BaseEdgeObject
     }
 
     /// <summary>
-    /// <see cref="ParabolicCenterArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="ParabolicCenterArc"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;ParabolicCenterArc&gt;</c> holds only a ParabolicCenterArc, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <remarks>Left null, <paramref name="sweepAngle"/> 90° (π/2 radians).</remarks>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
@@ -1110,10 +1110,10 @@ public class ParabolicCenterArc : BaseEdgeObject
     }
 
     /// <summary>
-    /// <see cref="ParabolicCenterArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="ParabolicCenterArc"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;ParabolicCenterArc&gt;</c> holds only a ParabolicCenterArc, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<ParabolicCenterArc> Make(Point3D vertex, double focalLength, Angle startAngle, CurveExtent arcExtent,
@@ -1180,10 +1180,10 @@ public class HyperbolicCenterArc : BaseEdgeObject
     }
 
     /// <summary>
-    /// <see cref="HyperbolicCenterArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="HyperbolicCenterArc"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;HyperbolicCenterArc&gt;</c> holds only a HyperbolicCenterArc, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <remarks>Left null, <paramref name="sweepAngle"/> 90° (π/2 radians).</remarks>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
@@ -1202,10 +1202,10 @@ public class HyperbolicCenterArc : BaseEdgeObject
     }
 
     /// <summary>
-    /// <see cref="HyperbolicCenterArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="HyperbolicCenterArc"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;HyperbolicCenterArc&gt;</c> holds only a HyperbolicCenterArc, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<HyperbolicCenterArc> Make(Point3D center, double xRadius, double yRadius, Angle startAngle, CurveExtent arcExtent,
@@ -1251,10 +1251,10 @@ public class HyperbolicCenterArc : BaseEdgeObject
 public class Helix : BaseEdgeObject
 {
     /// <summary>
-    /// <see cref="Helix"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="Helix"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Helix&gt;</c> holds only a Helix, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<Helix> Make(double pitch, double height, double radius, Point3D? center = null, Vector3D? direction = null,
@@ -1271,7 +1271,7 @@ public class Helix : BaseEdgeObject
     {
     }
 
-    // The arguments a helix can't be made of, refused before anything is built (decision 60004): a pitch or height of 0 or
+    // The arguments a helix can't be made of, refused before anything is built (decision 3034): a pitch or height of 0 or
     // less makes no turn (the kernel refused it as "out of range"), a cylinder of radius 0 or less no surface. Never a value
     private static Edge? Checked(double pitch, double height, double radius, Angle coneAngle)
     {
@@ -1293,10 +1293,10 @@ public class Helix : BaseEdgeObject
 public class FilletPolyline : BaseWireObject
 {
     /// <summary>
-    /// <see cref="FilletPolyline"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="FilletPolyline"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;FilletPolyline&gt;</c> holds only a FilletPolyline, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<FilletPolyline> Make(IEnumerable<Point3D> points, double radius, bool close = false) =>
@@ -1310,10 +1310,10 @@ public class FilletPolyline : BaseWireObject
     }
 
     /// <summary>
-    /// <see cref="FilletPolyline"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="FilletPolyline"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;FilletPolyline&gt;</c> holds only a FilletPolyline, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<FilletPolyline> Make(IEnumerable<Point3D> points, IEnumerable<double> radii, bool close = false) =>
@@ -1429,10 +1429,10 @@ public class FilletPolyline : BaseWireObject
 public class TangentRadiusArc : BaseEdgeObject
 {
     /// <summary>
-    /// <see cref="TangentRadiusArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="TangentRadiusArc"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;TangentRadiusArc&gt;</c> holds only a TangentRadiusArc, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<TangentRadiusArc> Make(Point3D start, Vector3D tangent, double radius, Angle sweepAngle) =>
@@ -1445,10 +1445,10 @@ public class TangentRadiusArc : BaseEdgeObject
     }
 
     /// <summary>
-    /// <see cref="TangentRadiusArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="TangentRadiusArc"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;TangentRadiusArc&gt;</c> holds only a TangentRadiusArc, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<TangentRadiusArc> Make(Point3D start, Vector3D tangent, double radius, CurveExtent arcExtent) =>
@@ -1480,7 +1480,7 @@ public class TangentRadiusArc : BaseEdgeObject
     private readonly Point3D _start, _center, _end;
 
     /// <summary>The start point, where it is: moved with the arc by every move, locate and mirror since it was made
-    /// (decision 67007).</summary>
+    /// (decision 3120).</summary>
     public Point3D Start => SinceBuiltPoint(_start);
 
     /// <summary>The end point of the arc, where it is (as <see cref="Start"/>).</summary>
@@ -1523,10 +1523,10 @@ public class TangentRadiusArc : BaseEdgeObject
 public class Line : BaseEdgeObject
 {
     /// <summary>
-    /// <see cref="Line"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="Line"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Line&gt;</c> holds only a Line, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<Line> Make(Point3D start, Point3D end) =>
@@ -1536,10 +1536,10 @@ public class Line : BaseEdgeObject
     public Line(Point3D start, Point3D end) : base(() => Failures.Building(() => "line", () => ShapeBuilders.LineEdge(start, end))) { }
 
     /// <summary>
-    /// <see cref="Line"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="Line"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Line&gt;</c> holds only a Line, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<Line> Make(IEnumerable<Point3D> points) =>
@@ -1562,10 +1562,10 @@ public class Line : BaseEdgeObject
 public class IntersectingLine : BaseEdgeObject
 {
     /// <summary>
-    /// <see cref="IntersectingLine"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="IntersectingLine"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;IntersectingLine&gt;</c> holds only an IntersectingLine, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<IntersectingLine> Make(Point3D start, Vector3D direction, Shape other) =>
@@ -1600,10 +1600,10 @@ public class IntersectingLine : BaseEdgeObject
 public class PolarLine : BaseEdgeObject
 {
     /// <summary>
-    /// <see cref="PolarLine"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="PolarLine"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;PolarLine&gt;</c> holds only a PolarLine, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<PolarLine> Make(Point3D start, double length, Angle? angle = null, Vector3D? direction = null,
@@ -1618,10 +1618,10 @@ public class PolarLine : BaseEdgeObject
     }
 
     /// <summary>
-    /// <see cref="PolarLine"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="PolarLine"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;PolarLine&gt;</c> holds only a PolarLine, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<PolarLine> Make(Point3D start, CurveExtent lengthExtent, Angle? angle = null, Vector3D? direction = null) =>
@@ -1704,10 +1704,10 @@ public class PolarLine : BaseEdgeObject
 public class Polyline : BaseWireObject
 {
     /// <summary>
-    /// <see cref="Polyline"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="Polyline"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Polyline&gt;</c> holds only a Polyline, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<Polyline> Make(IEnumerable<Point3D> points, bool close = false) =>
@@ -1718,10 +1718,10 @@ public class Polyline : BaseWireObject
     public Polyline(IEnumerable<Point3D> points, bool close = false) : base(() => BuildShape([.. points], close)) { }
 
     /// <summary>
-    /// <see cref="Polyline"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="Polyline"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Polyline&gt;</c> holds only a Polyline, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<Polyline> Make(params Point3D[] points) =>
@@ -1756,10 +1756,10 @@ public class Polyline : BaseWireObject
 public class RadiusArc : BaseEdgeObject
 {
     /// <summary>
-    /// <see cref="RadiusArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="RadiusArc"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;RadiusArc&gt;</c> holds only a RadiusArc, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<RadiusArc> Make(Point3D startPoint, Point3D endPoint, double radius, bool shortSagitta = true) =>
@@ -1790,10 +1790,10 @@ public class RadiusArc : BaseEdgeObject
 public class SagittaArc : BaseEdgeObject
 {
     /// <summary>
-    /// <see cref="SagittaArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="SagittaArc"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;SagittaArc&gt;</c> holds only a SagittaArc, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<SagittaArc> Make(Point3D startPoint, Point3D endPoint, double sagitta) =>
@@ -1820,10 +1820,10 @@ public class SagittaArc : BaseEdgeObject
 public class Spline : BaseEdgeObject
 {
     /// <summary>
-    /// <see cref="Spline"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="Spline"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Spline&gt;</c> holds only a Spline, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<Spline> Make(IEnumerable<Point3D> points, IEnumerable<Vector3D>? tangents = null,
@@ -1838,10 +1838,10 @@ public class Spline : BaseEdgeObject
     }
 
     /// <summary>
-    /// <see cref="Spline"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="Spline"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Spline&gt;</c> holds only a Spline, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<Spline> Make(params Point3D[] points) =>
@@ -1874,10 +1874,10 @@ public class Spline : BaseEdgeObject
 public class TangentArc : BaseEdgeObject
 {
     /// <summary>
-    /// <see cref="TangentArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="TangentArc"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;TangentArc&gt;</c> holds only a TangentArc, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<TangentArc> Make(Point3D start, Point3D end, Vector3D tangent, bool tangentFromFirst = true) =>
@@ -1891,10 +1891,10 @@ public class TangentArc : BaseEdgeObject
     }
 
     /// <summary>
-    /// <see cref="TangentArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="TangentArc"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;TangentArc&gt;</c> holds only a TangentArc, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<TangentArc> Make(IEnumerable<Point3D> points, Vector3D tangent, bool tangentFromFirst = true) =>
@@ -1923,10 +1923,10 @@ public class TangentArc : BaseEdgeObject
 public class ThreePointArc : BaseEdgeObject
 {
     /// <summary>
-    /// <see cref="ThreePointArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="ThreePointArc"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;ThreePointArc&gt;</c> holds only a ThreePointArc, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<ThreePointArc> Make(Point3D point1, Point3D point2, Point3D point3) =>
@@ -1939,10 +1939,10 @@ public class ThreePointArc : BaseEdgeObject
     }
 
     /// <summary>
-    /// <see cref="ThreePointArc"/> as a result rather than an exception (decision 52001): the curve, or the failure its constructor
+    /// <see cref="ThreePointArc"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;ThreePointArc&gt;</c> holds only a ThreePointArc, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<ThreePointArc> Make(IEnumerable<Point3D> points) =>

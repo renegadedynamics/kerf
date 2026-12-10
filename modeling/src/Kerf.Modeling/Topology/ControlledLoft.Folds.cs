@@ -20,7 +20,7 @@ internal static partial class ControlledLoft
         public int DepthV { get; init; }
 
         // Worked out once each: a patch is boxed and halved for every other patch it is kept apart from, and the halves
-        // are the same each time, so they are kept (a high-degree face's patches meet hundreds of others; decision 62102).
+        // are the same each time, so they are kept (a high-degree face's patches meet hundreds of others; decision 3048).
         // Each is one object, published by one reference write, so no reader could see one half written
         private sealed record PoleBounds(Point3D Min, Point3D Max);
         private sealed record Halved(Patch Low, Patch High);

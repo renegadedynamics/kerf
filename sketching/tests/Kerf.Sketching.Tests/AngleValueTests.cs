@@ -4,7 +4,7 @@ using Kerf.Geometry;
 
 namespace Kerf.Sketching.Tests;
 
-/// <summary>A sketch's angles are Angles (unit ANG, decision 41005): taken, held in degrees for the solver, given back.</summary>
+/// <summary>A sketch's angles are Angles (unit ANG, decision 3015): taken, held in degrees for the solver, given back.</summary>
 public class AngleValueTests
 {
     private static ConstrainedSketch Corner() => new ConstrainedSketch()

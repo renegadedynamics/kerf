@@ -232,13 +232,13 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
 
     private readonly List<string> myNativeVaries = [];
 
-    // Decision 44002: a ruled loft's vertex history where native's walk along a seam went wrong and the port's didn't
+    // Decision 3129: a ruled loft's vertex history where native's walk along a seam went wrong and the port's didn't
     private readonly List<string> myIntendedHistory = [];
 
-    // Ruled vertex histories that differ from native's and aren't decision 44002's fix: each fails the test at its report
+    // Ruled vertex histories that differ from native's and aren't decision 3129's fix: each fails the test at its report
     private readonly List<string> myWalkWrong = [];
 
-    // Native's chain for a vertex of a ruled loft, against the port's (decision 44002). An intended difference only where
+    // Native's chain for a vertex of a ruled loft, against the port's (decision 3129). An intended difference only where
     // the port's chain is the right one: one edge per gap between sections, all distinct, edge k with one end on section k
     // and the other on section k + 1 (so none is a section's edge, closed or not); and native either lost the vertex
     // (Standard_NoSuchObject) or gave the port's edges up to an edge that is a section's closed edge. Which section a
@@ -553,7 +553,7 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
                 {
                     if (IsSeamWalkFix(aNG, aPG, aPResMap, [.. theSections.Select(s => thePIn[s])], out string aWhy))
                     {
-                        // Decision 44002: native's walk along a seam took a section's closed edge, or lost its vertex
+                        // Decision 3129: native's walk along a seam took a section's closed edge, or lost its vertex
                         myIntendedHistory.Add($"{aWhat} {k}.{i}: native {aNG}, port {aPG}");
                         aNG = aPG;
                     }
@@ -639,13 +639,13 @@ public sealed class BRepOffsetAPIThruSectionsOracleTests(ITestOutputHelper outpu
         {
             output.WriteLine("  native varies: " + aVaries);
         }
-        output.WriteLine($"  ruled vertex histories intended to differ (decision 44002, native's walk along a seam): {myIntendedHistory.Count}");
+        output.WriteLine($"  ruled vertex histories intended to differ (decision 3129, native's walk along a seam): {myIntendedHistory.Count}");
         foreach (string anIntended in myIntendedHistory)
         {
             output.WriteLine("    " + anIntended);
         }
         Assert.True(myWalkWrong.Count == 0, $"{theWhat}: {myWalkWrong.Count} ruled vertex histories differ from native's and aren't "
-                                            + "decision 44002's walk along a seam:\n" + string.Join("\n", myWalkWrong.Take(10)));
+                                            + "decision 3129's walk along a seam:\n" + string.Join("\n", myWalkWrong.Take(10)));
         foreach (string aDiff in myDifferences.Take(40))
         {
             output.WriteLine("  " + aDiff);

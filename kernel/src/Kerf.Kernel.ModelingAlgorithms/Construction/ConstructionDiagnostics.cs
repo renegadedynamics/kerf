@@ -39,7 +39,7 @@ public static class ConstructionDiagnostics
     /// to give its surface every section's knots, which makes everything done with it slower:
     /// <c>construction.loft-knots-merged</c>, its values <c>surface-knots</c> (the most knots of a face's surface, in either
     /// direction) and <c>section-knots</c> (the most of a section's edge). Said where the surface has more than 64 and more than
-    /// four times the larger of that and the count of sections (decision 7901). Sections interpolated through the same
+    /// four times the larger of that and the count of sections (decision 3082). Sections interpolated through the same
     /// parameters, or made with the same knots, loft with their own.
     /// </summary>
     public static DiagnosticCode LoftKnotsMerged { get; } = new("construction.loft-knots-merged");

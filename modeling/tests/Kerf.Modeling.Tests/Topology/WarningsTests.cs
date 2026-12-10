@@ -6,7 +6,7 @@ using Kerf.Modeling;
 /// <summary>
 /// The layer's internal log of a step's warnings (<see cref="WarningLog"/>, unit ERR): what a step raises is collected for
 /// the object or result the step makes, a step inside another hands its own on, and a warning with no step to carry it is
-/// a failure (decisions 60001 and 60002).
+/// a failure (decisions 3031 and 3032).
 /// </summary>
 public class WarningsTests
 {
@@ -68,7 +68,7 @@ public class WarningsTests
     [Fact]
     public void A_warning_with_no_step_to_carry_it_is_a_failure()
     {
-        // Decision 60001: before unit ERR it went to the trace alone, unseen; now the caller is told, as an error
+        // Decision 3031: before unit ERR it went to the trace alone, unseen; now the caller is told, as an error
         var thrown = Assert.Throws<ModelingException>(() => Warn("nobody is listening"));
         Diagnostic error = Assert.Single(thrown.Diagnostics);
         Assert.True(error.IsError);

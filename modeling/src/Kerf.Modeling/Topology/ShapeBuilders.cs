@@ -5,7 +5,7 @@ using Kerf.Construction;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The shapes more than one object or operation builds the same way (decision 52003): the topology factories D3 deleted
+/// The shapes more than one object or operation builds the same way (decision 3039): the topology factories D3 deleted
 /// from the public API whose code is shared, kept here, internal, so that no object copies another's (the owner's rule:
 /// inline a factory into its one user, keep it where inlining would duplicate it). Each is named for what it makes.
 /// The tests never call these: they use the public routes (an object's <c>Make</c>, an operation, a kernel factory), and

@@ -203,7 +203,7 @@ public class CrossingsApartTests
         }
     }
 
-    // Decision 7703 (the owner's perf decision 5): a result made again to close its faces' gaps says so, with how many there
+    // Decision 3022 (the owner's perf decision 5): a result made again to close its faces' gaps says so, with how many there
     // were and whether that closed them, as it's slow; a Boolean whose first result had none says nothing of it
     [Fact]
     public void A_result_made_again_to_close_its_gaps_says_so()
@@ -231,7 +231,7 @@ public class CrossingsApartTests
         return (exact, gaps, inputGaps, gapsLeft);
     }
 
-    // Decision 64001: a result made again and closed says it's exact, and is: closed, valid, passing the check, the geometry's
+    // Decision 3088: a result made again and closed says it's exact, and is: closed, valid, passing the check, the geometry's
     // volume to 1e-9 for each rule, and the cut the same volume as the first result OCCT made, read across its gaps
     [Fact]
     public void A_result_made_again_exact_is_the_geometrys_and_says_so()
@@ -266,7 +266,7 @@ public class CrossingsApartTests
         Assert.Equal(firstVolume, cylinder.Cut(tool).Value.Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }).Value, 1e-9 * firstVolume);
     }
 
-    // Decision 64001: where none of the ways made again leaves fewer gaps, the first result stands with its gaps and says it
+    // Decision 3088: where none of the ways made again leaves fewer gaps, the first result stands with its gaps and says it
     // isn't exact: radius 5000, 1e-12 past crossing, each rule. Lane MADEAGAIN's sweep of this family (6 radii, 13 offsets, the
     // tool turned either way, 468 Booleans) made 407 again, 401 exact; these 6 were the rest
     [Fact]
@@ -287,7 +287,7 @@ public class CrossingsApartTests
         }
     }
 
-    // Decision 64001 (review 1, finding 1): a way made again is kept with gaps still in it, so it isn't exact. The cylinder of
+    // Decision 3088 (review 1, finding 1): a way made again is kept with gaps still in it, so it isn't exact. The cylinder of
     // radius 5000 cut at its top as above keeps 2 gaps of its own; a second tool whose axis lies in its bottom end plane makes
     // more, and the way kept closes some: leaving as many as its inputs had (along Y, 1e-10 off, a cut), more (along Y,
     // 5e-10 off, a cut: 10), or fewer but not none (along X, 5e-10 off, a common: 1). Each says the way is the result, and
@@ -322,7 +322,7 @@ public class CrossingsApartTests
         Assert.True(made.Value.Shape.Validate().IsValid);
     }
 
-    // Decision 64001: each outcome's values, the words beside them. A way kept with no gap is exact and with any isn't; where
+    // Decision 3088: each outcome's values, the words beside them. A way kept with no gap is exact and with any isn't; where
     // the first stands, whether a way that left fewer was turned away (review 1, finding 1: no input of the sweeps was) or
     // none left fewer, it isn't, and has the first's gaps left
     [Fact]

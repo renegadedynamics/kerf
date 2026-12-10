@@ -16,7 +16,7 @@ public static class MeasurementDiagnostics
     /// <summary>
     /// The code of the warning an area, volume or centre asked for with <c>MassOptions.Tolerance</c> 0, or 1 or more, carries
     /// where a face was measured by OCCT's fixed Gauss points, unchecked, and isn't a plane, cylinder, cone, sphere or torus,
-    /// or is bounded by a B-spline or Bézier edge: <c>measurement.accuracy-unchecked</c> (decisions 61004, 61006). Such a
+    /// or is bounded by a B-spline or Bézier edge: <c>measurement.accuracy-unchecked</c> (decisions 3092, 3094). Such a
     /// figure can be several per cent out (more than 20% where a spline has a short span); the figure is given as it is, with
     /// the values <c>faces</c> (how many such faces) and <c>tolerance</c> (the tolerance asked), and the faces. A tolerance
     /// above 0 and below 1 gives a figure confirmed to it.

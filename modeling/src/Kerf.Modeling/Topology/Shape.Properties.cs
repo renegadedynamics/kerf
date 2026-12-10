@@ -8,9 +8,9 @@ namespace Kerf.Modeling;
 
 public static partial class ShapeExtensions
 {
-    // The kernel's box (decision 60006) for the layer's own code: its note or warning, where the box was measured or is only
+    // The kernel's box (decision 3036) for the layer's own code: its note or warning, where the box was measured or is only
     // an enclosure, raised into the step asking; a box not known fails the step (measurement.box-unknown). A query with no
-    // step to carry them throws them (decision 60001)
+    // step to carry them throws them (decision 3031)
     private static BoundingBox BoxOf(Shape shape, bool optimal) =>
         shape.IsEmpty ? BoundingBox.Empty : Failures.Get(shape.Bounds(optimal), () => "bound the shape");
 
@@ -18,7 +18,7 @@ public static partial class ShapeExtensions
     // the shape has nothing else to bound, as BoxOf
     private static ShapeBox CheckedBoxOf(Shape shape, bool optimal)
     {
-        // The kernel's, which bounds a shape holding only triangles by them (decision 60006)
+        // The kernel's, which bounds a shape holding only triangles by them (decision 3036)
         return shape.IsEmpty ? default : Kerf.Measurement.MeasureOperations.CheckedBounds(shape, optimal);
     }
 
@@ -244,7 +244,7 @@ public static partial class ShapeExtensions
         /// <summary>A triangulated approximation: the vertices and the triangles as index triples into them.</summary>
         /// <returns>The mesh, with what the mesher warned of (a face further from its surface than the deflection,
         /// <c>mesh.deflection-exceeded</c>), or the mesher's failure. Before 0.11 it returned the mesh itself and raised its
-        /// warnings into the ambient scope (decision 60002).</returns>
+        /// warnings into the ambient scope (decision 3032).</returns>
         /// <remarks>Left null, <paramref name="angularDeflection"/> 0.1 radians (about 5.7°).</remarks>
         /// <exception cref="InvalidOperationException">The shape is empty.</exception>
         public Result<(IReadOnlyList<Point3D> Vertices, IReadOnlyList<(int, int, int)> Triangles)> Tessellate(double linearDeflection, Angle? angularDeflection = null)
@@ -309,7 +309,7 @@ public static partial class ShapeExtensions
 
         /// <summary>
         /// The box aligned with the axes holding this object: the kernel's <c>MeasureOperations.Bounds</c> of its shape
-        /// (decision 60006), tight unless <paramref name="optimal"/> is false. Where the box is known, the box; where the box
+        /// (decision 3036), tight unless <paramref name="optimal"/> is false. Where the box is known, the box; where the box
         /// asked fell back and was measured from a fine mesh, that box with the note <c>measurement.box-measured</c>; where only
         /// an enclosure is known, the enclosure with the warning <c>measurement.box-fallback</c>; where no finite box is known
         /// to hold it, a failure (<c>measurement.box-unknown</c>), never a figure. An empty object's box is empty. Before

@@ -1,4 +1,4 @@
-// Kerf: the faces' classifiers one operation's Boolean checks hand on to the next (not a port of an OCCT file; decision 56201,
+// Kerf: the faces' classifiers one operation's Boolean checks hand on to the next (not a port of an OCCT file; decision 3124,
 // placeholder).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
@@ -13,14 +13,14 @@ namespace Kerf.Engine.Classification;
 
 /// <summary>
 /// The faces' intersectors and 2D classifiers that one operation's Boolean checks hand on, each check to the next, for as
-/// long as the operation's scope is open (<see cref="Kerf.Booleans.BooleanChecks.Use"/>, decision 56201, placeholder). A
+/// long as the operation's scope is open (<see cref="Kerf.Booleans.BooleanChecks.Use"/>, decision 3124, placeholder). A
 /// check that remakes a Boolean asks the same inputs again, and a result that is made again keeps many of the first one's
 /// faces, so the next check would otherwise make each of those faces' work again.
 /// </summary>
 /// <remarks>
 /// <para>
 /// A check takes a face's work out when it first asks the face (<see cref="Take"/>, <see cref="Take2D"/>) and uses it alone,
-/// as one it made (<see cref="FaceIntersectors"/>, decision 47001; <c>BooleanVolumes.FaceClassifiers</c>, 47002); at its end,
+/// as one it made (<see cref="FaceIntersectors"/>, decision 3028; <c>BooleanVolumes.FaceClassifiers</c>, 3029); at its end,
 /// one that finished cleanly puts back what it held (<see cref="Keep"/>), in place of everything here before. So what's held
 /// between checks is one check's work at most, and two checks at once never share a face's: the second finds it gone and
 /// makes its own. Nothing here is used by two threads at once, and nothing waits but for the lock round a take or a keep.
@@ -35,7 +35,7 @@ namespace Kerf.Engine.Classification;
 /// </para>
 /// <para>
 /// When the operation's scope ends, everything held is dropped (<see cref="Close"/>), and a check still running then puts
-/// back nothing: nothing outlives the operation (the owner's ruling for the bottle lane, decision 7802).
+/// back nothing: nothing outlives the operation (the owner's ruling for the bottle lane, decision 3025).
 /// </para>
 /// </remarks>
 internal sealed class CheckWork

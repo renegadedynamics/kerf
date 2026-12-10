@@ -37,7 +37,7 @@ internal static partial class FailureDiagnostics
     /// <summary>
     /// Whether an exception is a bug in the port: of the kinds the engine catches as OCCT catches signals
     /// (<see cref="Refusal.IsBugKind"/>) but not one of the engine's failures or refusals. The kernel's own readers use this;
-    /// the layers over the kernel ask <c>Diagnostic.Whose</c> (unit ERR, decision 60005).
+    /// the layers over the kernel ask <c>Diagnostic.Whose</c> (unit ERR, decision 3035).
     /// </summary>
     public static bool IsBug(Exception exception) => !Refusal.IsFailure(exception) && Refusal.IsBugKind(exception);
 

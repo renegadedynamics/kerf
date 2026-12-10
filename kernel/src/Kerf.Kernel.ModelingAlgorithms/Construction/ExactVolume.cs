@@ -9,7 +9,7 @@ using Kerf.Topology;
 namespace Kerf.Construction;
 
 /// <summary>
-/// Kerf (decision 7903): a solid's volume integrated exactly, where every face allows it, and a proved upper bound on its
+/// Kerf (decision 3084): a solid's volume integrated exactly, where every face allows it, and a proved upper bound on its
 /// area, for the loft's check that it encloses something and isn't inside out (decisions 1927 and 2866). A face allows it if
 /// it is
 /// <list type="bullet">

@@ -107,7 +107,7 @@ public class SweepThroughSectionsHistoryTests
 
     // Review 3 of fix/windows-drift, S1: a history that gave each vertex its neighbour's edge along the path passed every
     // test, as only the sections' edges were checked. The two vertices of each section's first edge were given each
-    // other's edge through two or more sections (decision 2996), till decision 57003
+    // other's edge through two or more sections (decision 2996), till decision 3081
     [Theory]
     [MemberData(nameof(Sweeps))]
     public void Each_sections_vertex_generates_the_edge_along_the_path_through_it(string pathName, int count)

@@ -34,7 +34,7 @@ internal static partial class ControlledLoft
     private const double AngularTolerance = 1e-7;
     // The pairing departure past which the loft warns (modeling.loft-pairing-approximate), as a share of a face's width
     private const double PairingWarning = 1e-3;
-    // The pairing's tolerance by arc length throughout, as a share of a face's width (decisions 62001 and 62104): a face
+    // The pairing's tolerance by arc length throughout, as a share of a face's width (decisions 3075 and 3050): a face
     // whose sections' exact curves pair further apart is reparametrized until they don't, and the loft warns only where
     // that can't be done
     private const double PairingTolerance = 1e-5;
@@ -61,14 +61,14 @@ internal static partial class ControlledLoft
     internal static LoftedPart Build(IReadOnlyList<Shape> given, ModelLoftOptions options)
     {
         var evened = false;
-        // By arc length or parameter, each face's sections' curves as made, paired by their parameters (decision 62104)
+        // By arc length or parameter, each face's sections' curves as made, paired by their parameters (decision 3050)
         if (options.Pairing != LoftPairing.ArcLengthThroughout)
             return Build(given, options, false, ref evened);
-        // By arc length throughout, paired evenly where the sections' curves don't run evenly together (decision 62001).
+        // By arc length throughout, paired evenly where the sections' curves don't run evenly together (decision 3075).
         // Where that loft is refused for any reason, most often that it can't be shown free of folds and crossings (a
         // reparametrized section's weights, against its neighbors', can bend the surface between them more sharply), the
         // loft as its curves were made is built instead, warned of as uneven and why, so a loft that builds by arc length
-        // builds by arc length throughout (decisions 62004 and 62105). The first try's warnings stand only if it succeeds
+        // builds by arc length throughout (decisions 3078 and 3051). The first try's warnings stand only if it succeeds
         LoftedPart? built = null;
         ModelingException? refused = null;
         // The first try is a trial: its warnings are the step's, handed on as any step's, only where it is kept
@@ -95,7 +95,7 @@ internal static partial class ControlledLoft
         var k = given.Count;
         var closed = options.Closed;
         // By arc length throughout is by arc length between the joined points; within the faces it differs only in what
-        // the curves are made to (decision 62104)
+        // the curves are made to (decision 3050)
         var throughout = options.Pairing == LoftPairing.ArcLengthThroughout;
         var pairing = Between(options.Pairing);
         var sections = given.Select(ReadSection).ToList();
@@ -179,7 +179,7 @@ internal static partial class ControlledLoft
                 curves[s] = Exact(sections[s], column.Piece[s], column.TA[s], column.TB[s], out approximated[s]);
             column.Curves = curves;
             column.Guess = new Func<double, double>?[k];
-            // Where the curves as made pair further apart than the tolerance, some are reparametrized (decision 62001)
+            // Where the curves as made pair further apart than the tolerance, some are reparametrized (decision 3075)
             if (even)
                 evened |= Evened(sections, column, pairing, closed, approximated);
             // A tangent end's direction is blended to the corners' by cubics: at degree 3 or more a face whose sections
@@ -211,7 +211,7 @@ internal static partial class ControlledLoft
                 .WithValue("largest", departure.Largest).WithValue("face", departure.Face).WithValue("section", departure.Section));
         if (throughout && departure.Largest > PairingTolerance)
         {
-            // Why: where the loft paired evenly was refused and this one built in its place, that refusal (decision 62105)
+            // Why: where the loft paired evenly was refused and this one built in its place, that refusal (decision 3051)
             var why = fellBack is null ? "their exact curves couldn't be made to run evenly together there"
                 : fellBack == ModelingDiagnostics.LoftNotProved || fellBack == ConstructionDiagnostics.LoftFolds
                     ? "the loft with their curves made to run evenly together couldn't be proved free of folds and crossings, so it is built with its curves as made"
@@ -449,7 +449,7 @@ internal static partial class ControlledLoft
             : column.TA[s] + (column.TB[s] - column.TA[s]) * u;
 
     /// <summary>
-    /// The pairing between the joined points: by arc length throughout is by arc length there (decision 62104).
+    /// The pairing between the joined points: by arc length throughout is by arc length there (decision 3050).
     /// </summary>
     internal static LoftPairing Between(LoftPairing pairing) => pairing == LoftPairing.ArcLengthThroughout ? LoftPairing.ArcLength : pairing;
 

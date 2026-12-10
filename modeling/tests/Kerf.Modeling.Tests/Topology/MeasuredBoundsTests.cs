@@ -10,7 +10,7 @@ using Ops = Kerf.Modeling.Operations;
 /// The kernel's decision 2798 at the modelling layer (the owner's ruling of 6 December 2026): where a part's box asked falls
 /// back, it is measured from a fine mesh, a size to within a stated tolerance; <c>Operations.BoundingBox</c> builds it with
 /// the note <c>measurement.box-measured</c> on its result, and refuses where only an enclosure or no finite box remains;
-/// <c>Bounds()</c> gives it, with the note on its result (decision 60006); the meshing defaults take it, saying so.
+/// <c>Bounds()</c> gives it, with the note on its result (decision 3036); the meshing defaults take it, saying so.
 /// </summary>
 public class MeasuredBoundsTests
 {
@@ -107,7 +107,7 @@ public class MeasuredBoundsTests
         Assert.Equal(2, built.Value.Solids().Count);
     }
 
-    // Bounds() gives the measured box, a size, with its note each time it is asked: on its result (decision 60006), and
+    // Bounds() gives the measured box, a size, with its note each time it is asked: on its result (decision 3036), and
     // raised into the step the layer reads it in
     [Fact]
     public void Bounds_gives_the_measured_box_and_its_note()
@@ -136,7 +136,7 @@ public class MeasuredBoundsTests
         Assert.Contains("measured from a mesh", said.Message, StringComparison.Ordinal);
         Assert.Equal(face.CheckedBox().Box.Diagonal * 0.1 / 100, tolerances.LinearDeflection!.Value, 15);
         Assert.True(face.Triangulate().TriangleCount > 0);
-        // Asked alone, with no step to carry the estimate's warning, the tolerances are a failure saying it (decision 60001)
+        // Asked alone, with no step to carry the estimate's warning, the tolerances are a failure saying it (decision 3031)
         warnings.Dispose();
         var thrown = Assert.Throws<ModelingException>(() => MeshOptions.For(face));
         Assert.Equal("mesh.deflection-estimated", thrown.Error.Code.Value);

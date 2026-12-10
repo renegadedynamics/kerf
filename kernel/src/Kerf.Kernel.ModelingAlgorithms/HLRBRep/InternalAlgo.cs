@@ -320,7 +320,7 @@ internal class InternalAlgo : Transient
             }
         }
 
-        // Kerf (decision 59004): an edge between a face seen edge-on and one facing both ways without an outline found
+        // Kerf (decision 3067): an edge between a face seen edge-on and one facing both ways without an outline found
         // isn't hidden from the start; the hiding decides it. OCCT hides it, trusting a face toward the viewer to draw
         // the same place, but the face judged facing away there may face the viewer (docs/occt-issues.md, 7Q2)
         var sideEdges = new HashSet<int>();

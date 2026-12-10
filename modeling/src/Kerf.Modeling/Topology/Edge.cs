@@ -13,7 +13,7 @@ public static partial class EdgeExtensions
     {
         /// <summary>
         /// The vertex this edge shares with <paramref name="other"/> (the same vertex, not one at the same point), or null
-        /// where they share none (decision 52007; it was the factory <c>Vertex.CommonVertex</c>, which gave an empty vertex).
+        /// where they share none (decision 3043; it was the factory <c>Vertex.CommonVertex</c>, which gave an empty vertex).
         /// </summary>
         /// <param name="other">The other edge.</param>
         public Vertex? FindCommonVertex(Edge other)
@@ -367,7 +367,7 @@ public static partial class EdgeExtensions
         /// Whether two edges have the same geometry within <paramref name="tolerance"/>, whatever their topology: two edges
         /// made independently along the same curve are equal. Points (ends, centers, control points) are compared within
         /// the tolerance, directions within <see cref="Constants.NearAngularTolerance"/> (<c>IsNear</c>; to five decimal
-        /// places before 0.11, decision 53001).
+        /// places before 0.11, decision 3098).
         /// </summary>
         public bool IsGeometricallyEqual(Edge other, double tolerance = 1e-6, int interpolationPointCount = 5)
         {

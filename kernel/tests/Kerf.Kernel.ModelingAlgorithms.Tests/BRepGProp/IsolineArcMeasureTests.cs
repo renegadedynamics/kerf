@@ -10,7 +10,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Decision 61003: an arc of a face's boundary is held to no less than the face's own size at the precision asked, taken
+/// Decision 3091: an arc of a face's boundary is held to no less than the face's own size at the precision asked, taken
 /// only where an arc would be split. The straight mitre's lofted cup (decision 2898's cup, shelled +1) has a bottom edge
 /// whose pcurve lies along an isoline, its v' noise and its part about 1e-10: met first, OCCT's loop split it to the limit
 /// (256 intervals, 95% of the cup's measure). Counted, not timed.
@@ -74,7 +74,7 @@ public class IsolineArcMeasureTests
         // A face whose target isn't raised is integrated with OCCT's arithmetic as before, to the bit. The loft's and the
         // shell's planes have arcs that would be split, but their figures are near nought, so their seed is below the
         // target asked; of all the cup's faces only the shell's offset face, whose arc along an isoline was split to the
-        // limit, is raised (decision 61003 lists its figures that moved)
+        // limit, is raised (decision 3091 lists its figures that moved)
         (Shape cup, Shape shell) = CupAndShell();
         foreach ((string which, Shape shape) in new[] { ("loft", cup), ("shell", shell) })
         {

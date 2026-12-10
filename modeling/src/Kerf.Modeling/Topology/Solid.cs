@@ -197,7 +197,7 @@ public static partial class SolidExtensions
         var auxSpine = WireExtensions.MakeWireOrEmpty([ShapeBuilders.HelixEdge(pitch, normal.Magnitude, 1, center, normal)]);
         var outer = ExtrudeAuxSpine(section, straightSpine, auxSpine);
         var inner = (innerWires ?? []).Select(w => ExtrudeAuxSpine(w, straightSpine, auxSpine)).ToList();
-        // With no holes there is nothing to cut: the kernel would warn of the empty compound cut by (decision 60003)
+        // With no holes there is nothing to cut: the kernel would warn of the empty compound cut by (decision 3033)
         var difference = inner.Count == 0 ? outer : Failures.Get(TopoUtil.Boolean(BooleanKind.Cut, [outer], [TopoUtil.MakeCompound(inner)]), () => "cut").Shape;
         // The result may be wrapped in a compound
         return difference.IsCompound()
@@ -343,7 +343,7 @@ public static partial class SolidExtensions
                 {
                     draft = built;
                     result = (Solid)built.Shape;
-                    // The draft kept, its warnings are the step's (decision 60003)
+                    // The draft kept, its warnings are the step's (decision 3033)
                     Failures.Keep(drafted);
                 }
                 else

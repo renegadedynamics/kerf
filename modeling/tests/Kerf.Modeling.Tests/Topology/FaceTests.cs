@@ -56,7 +56,7 @@ public class FaceTests
 {
     private static readonly global::Kerf.Healing.FixOptions Unchecked = new() { CheckResult = false };
 
-    // Face.Make with a surface, deleted (decision 52003): the face of the wires on the surface, fixed
+    // Face.Make with a surface, deleted (decision 3039): the face of the wires on the surface, fixed
     private static Face FacedOn(Face surface, Wire outer, IEnumerable<Wire>? holes = null)
     {
         surface.TryGetSurface(out var s);
@@ -64,7 +64,7 @@ public class FaceTests
         return (Face)global::Kerf.Healing.HealingOperations.Fix(face, Unchecked).Value.Shape;
     }
 
-    // Face.MakeSurface, deleted (decision 52003): the fill of the edges through the points, with the holes, fixed
+    // Face.MakeSurface, deleted (decision 3039): the fill of the edges through the points, with the holes, fixed
     internal static Face Filled(IEnumerable<Edge> exterior, IEnumerable<Point3D>? surfacePoints = null, IEnumerable<Wire>? interiorWires = null)
     {
         var filled = Surfaces.Fill([.. exterior.Select(e => new FillConstraint(e, Continuity.C0))],
@@ -74,7 +74,7 @@ public class FaceTests
         return (Face)global::Kerf.Healing.HealingOperations.Fix(filled, Unchecked).Value.Shape;
     }
 
-    // Face.MakeSurfacePatch, deleted (decision 52003): the fill of the edges, those with a face continuous with it (C1 as G1,
+    // Face.MakeSurfacePatch, deleted (decision 3039): the fill of the edges, those with a face continuous with it (C1 as G1,
     // C2 as G2), through the points, fixed
     private static Face Patch(IEnumerable<(Edge Edge, Face Face, Continuity Continuity)>? edgeFaceConstraints = null,
                               IEnumerable<Edge>? edgeConstraints = null, IEnumerable<Point3D>? pointConstraints = null)
@@ -93,7 +93,7 @@ public class FaceTests
         return (Face)global::Kerf.Healing.HealingOperations.Fix(filled, Unchecked).Value.Shape;
     }
 
-    // Face.MakeSurfaceFromArrayOfPoints, deleted (decision 52003): the B-spline surface approximating the grid, as a face
+    // Face.MakeSurfaceFromArrayOfPoints, deleted (decision 3039): the B-spline surface approximating the grid, as a face
     internal static Face Approximated(IReadOnlyList<IReadOnlyList<Point3D>> points, (double, double, double)? smoothing = null, int maxDegree = 3)
     {
         var options = smoothing is var (w1, w2, w3)
@@ -340,7 +340,7 @@ public class FaceTests
         Assert.True(ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value.TryGetPlane(out _));
         Assert.False(Primitives.Cylinder(1, 1).Value.Shape.Faces().Where(GeometryKind.Cylinder)[0].TryGetPlane(out _));
         // Some of these faces have geom_type BSPLINE but are planar
-        // Wire.MakeRect, deleted (decision 52003): the closed polygon of the corners
+        // Wire.MakeRect, deleted (decision 3039): the closed polygon of the corners
         static Wire Rect(double width, double height, Frame3D plane) =>
             ShapeFactory.Polygon([plane.FromLocalCoordinates(new Point3D(width / 2.0, height / 2.0, 0)), plane.FromLocalCoordinates(new Point3D(width / 2.0, height / -2.0, 0)),
                                   plane.FromLocalCoordinates(new Point3D(width / -2.0, height / -2.0, 0)), plane.FromLocalCoordinates(new Point3D(width / -2.0, height / 2.0, 0))], closed: true).Value;
@@ -429,7 +429,7 @@ public class FaceTests
                        from z in Enumerable.Range(0, 3)
                        select ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(x, y, z))))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value).ToArray();
         new Random(1).Shuffle(patches);
-        // Face.SewFaces, deleted (decision 52003): the faces sewn, then each shape at the first level as a group of faces
+        // Face.SewFaces, deleted (decision 3039): the faces sewn, then each shape at the first level as a group of faces
         var sewn = global::Kerf.Healing.HealingOperations.Sew(patches.Select(f => (Shape)f), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape;
         var sheets = sewn.TopLevelShapes().Select(top => top.Faces()).ToList();
         Assert.Equal(3, sheets.Count);
@@ -523,7 +523,7 @@ public class FaceTests
         Check.AlmostEqual(band.Area, shifted.Area, 5);
 
         // A wire off the surface: the factory refused it (ModelingException FaceFailed, the face not being valid); the face
-        // of the wire isn't valid. Its refusals of an empty surface and of an open wire were its own checks (decision 52003)
+        // of the wire isn't valid. Its refusals of an empty surface and of an open wire were its own checks (decision 3039)
         Assert.False(FacedOn(wall, ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY.Offset(7), 3)).Value]).Value).IsValid);
     }
 
@@ -751,7 +751,7 @@ public class FaceTests
     {
         var edge = ShapeFactory.Line(new Point3D(1, 0, 0), new Point3D(2, 0, 0)).Value;
         var path = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value;
-        // Face.Sweep, deleted (decision 52003): the edge swept along the path, not closed into a solid, its one face cleaned
+        // Face.Sweep, deleted (decision 3039): the edge swept along the path, not closed into a solid, its one face cleaned
         var swept = Sweeps.Sweep(ShapeFactory.FromEdgesInAnyOrder([edge]).Value, path, new SweepOptions { MakeSolid = false }).Value.Shape;
         var circleWithHole = swept.Faces().Single().Clean();
         Check.Is<Face>(circleWithHole);

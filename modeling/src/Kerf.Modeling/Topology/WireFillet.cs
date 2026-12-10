@@ -176,7 +176,7 @@ internal static class WireFillet
     // which may be judged (a radius that didn't build), against a bug in the port (a kerf.engine-fault, which the kernel's
     // operations give for an exception of a bug's kind they meet), which never is, and always reaches the caller as
     // kerf.engine-fault diagnostics. An exception of a bug's kind thrown as it is (not through a kernel operation's result) is
-    // never caught here: it reaches the caller as it was thrown (decision 60004, unit ERR)
+    // never caught here: it reaches the caller as it was thrown (decision 3034, unit ERR)
 
     /// <summary>Whether a failure is the kernel's engine failing (an <c>engine.*</c> code), whose words are OCCT's.</summary>
     internal static bool IsEngineFailure(ModelingException e) =>

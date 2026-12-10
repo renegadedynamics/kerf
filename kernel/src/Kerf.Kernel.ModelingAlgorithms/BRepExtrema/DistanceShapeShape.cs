@@ -309,10 +309,10 @@ internal sealed class DistanceShapeShape
         public double Eps;
         public double StartDist;
 
-        // Kerf (decision 46004): what this computation's pairs share, dropped with the functor
+        // Kerf (decision 3072): what this computation's pairs share, dropped with the functor
         public readonly DistanceWork Work = new();
 
-        // Kerf (decision 46004, review 1's F1): the face of a vertex–face pair, whose extremas the pairs share; null otherwise
+        // Kerf (decision 3072, review 1's F1): the face of a vertex–face pair, whose extremas the pairs share; null otherwise
         private Face? PairFace(in BRepExtrema_CheckPair pair)
         {
             Shape a = Map1![pair.Index1 - 1], b = Map2![pair.Index2 - 1];

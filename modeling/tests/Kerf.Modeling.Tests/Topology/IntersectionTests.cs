@@ -31,7 +31,7 @@ file static class B
         var endAngle = startAngle + normalized;
         if (normalized == 360.0)
             startAngle = endAngle;
-        // A full circle where the angles are equal, as Edge.MakeCircle made it (deleted, decision 52003)
+        // A full circle where the angles are equal, as Edge.MakeCircle made it (deleted, decision 3039)
         if (startAngle == endAngle)
             return global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.At(center.ToPoint()), radius)).Value;
         return global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.At(center.ToPoint()), radius), Angle.FromDegrees(startAngle), Angle.FromDegrees(endAngle)).Value).Value;
@@ -352,7 +352,7 @@ public class IntersectionTests
 
     static readonly Face Fc11 = B.Rectangle(4, 4);
     // sweep(Rot(90) * CenterArc((0, 0), 2, 0, 180), Line((0, 2), (0, -2))): the faces of the swept shell, cleaned
-    // (Shell.Sweep, deleted (decision 52003): the kernel's sweep of the arc, not closed into a solid, cleaned as the factory did)
+    // (Shell.Sweep, deleted (decision 3039): the kernel's sweep of the arc, not closed into a solid, cleaned as the factory did)
     static readonly Shell Fc22 = ((Shell)global::Kerf.Construction.Sweeps.Sweep(
         global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([Placement.Rotation(Angle.FromDegrees(90)) * B.CenterArc(new Vector3D(0, 0, 0), 2, 0, 180)]).Value,
         global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([B.Line(new Point3D(0, 2, 0), new Point3D(0, -2, 0))]).Value,
@@ -759,7 +759,7 @@ public class TouchMethodTests
         var tangentFace = global::Kerf.Construction.ShapeFactory.FromPlane(new Plane3D(new CoordinateSystem(Frame3D.XY.Offset(-1)))).Value;
         // The sphere face's shell touches the tangent plane at its pole, (0, 0, -1). The Boolean the touch runs used to warn
         // that it couldn't orient the shape, at the split of the pole's degenerated edge, so a query asked alone threw
-        // (decision 60001); decision 65001 (NOISE) fixed that warning at its cause, so now nothing is raised, alone or in a step
+        // (decision 3031); decision 3101 (NOISE) fixed that warning at its cause, so now nothing is raised, alone or in a step
         var alone = shell.Touch(tangentFace);
         using var step = WarningLog.Open();
         var result = shell.Touch(tangentFace);

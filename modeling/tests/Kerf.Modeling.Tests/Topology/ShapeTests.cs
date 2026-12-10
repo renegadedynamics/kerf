@@ -190,7 +190,7 @@ public class ShapeTests
         var tool = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value;
         var toolShell = (Shell)Sweeps.Extrude(tool, new Vector3D(0, 0, 1)).Value.Shape;
         // The kernel's split warns of faces it left unclassified: a kernel shape's split can't carry it, so it runs in a step
-        // (decision 60001)
+        // (decision 3031)
         using var step = WarningLog.Open();
         var (top, bottom) = box.SplitBoth(toolShell);
 
@@ -206,7 +206,7 @@ public class ShapeTests
         var tool = ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / 2.0, 0))], closed: true).Value;
         var toolShell = (Shell)Sweeps.Extrude(tool, new Vector3D(0, 0, 1)).Value.Shape;
         // The kernel's split warns of faces it left unclassified: a kernel shape's split can't carry it, so alone it throws
-        // and in a step it is the step's (decision 60001)
+        // and in a step it is the step's (decision 3031)
         Assert.Throws<ModelingException>(() => box.Split(toolShell, Keep.Top));
         using var step = WarningLog.Open();
         var split = box.Split(toolShell, Keep.Top);
@@ -217,7 +217,7 @@ public class ShapeTests
     }
 
     // K-15's gap G7: the split read its Boolean's result and dropped its warnings; they are the split's result's and its
-    // object's (decision 60003)
+    // object's (decision 3033)
     [Fact]
     public void A_split_keeps_its_Booleans_warnings()
     {

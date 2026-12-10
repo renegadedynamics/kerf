@@ -185,7 +185,7 @@ public sealed record ChamferOptions
     /// <summary>
     /// How long Kerf's own construction may take, where ChFi3d fails or makes something invalid and the chamfer's faces are
     /// carried on until they meet instead (decisions 2179, 2185): no limit by default (<see cref="Timeout.InfiniteTimeSpan"/>,
-    /// decision 67003), so a result never depends on how busy the machine is and the caller's cancellation is the bound; any
+    /// decision 3116), so a result never depends on how busy the machine is and the caller's cancellation is the bound; any
     /// positive time up to 49 days to set one. Past it the chamfer fails with <c>fillet.timed-out</c>. It's wall-clock time,
     /// so a chamfer close to it can build on a quiet machine and fail on a busy one. The caller's own cancellation stops the
     /// construction first, as a cancellation. Zero, a negative time or one over 49 days is refused.
@@ -211,12 +211,12 @@ public static class FilletOperations
                                   + "of the edges couldn't be done, or its result proved. Making the body with its seam turned away from them builds it.";
 
     // Where a chamfer fails, or is refused, with an edge that ends on a seam (OCCT #26655), why it may have: nothing moves the seam
-    // for a chamfer (decision 50002, placeholder)
+    // for a chamfer (decision 3086, placeholder)
     private const string ChamferOnSeam = "An edge to chamfer ends on a seam, the line where a cylinder's, a cone's, a sphere's or a torus's face closes on "
                                          + "itself, where the chamfer's algorithm fails or builds wrongly. Making the body with its seam turned away from "
                                          + "the edges may build it.";
 
-    // How the chamfer's refusal by volume starts (decision 50001, placeholder)
+    // How the chamfer's refusal by volume starts (decision 3085, placeholder)
     private const string VolumeRefused = "The chamfer's result is wrong: its volume";
 
     // A chamfer whose faces are off the distance asked, along guides smoothed off their edges and along the edges too
@@ -339,7 +339,7 @@ public static class FilletOperations
             FilletLimits.Fit? fit = null;
             EdgeFillet[] specs = given;
             EngineOutcome? built = null;
-            // The reaches the check by volume holds a result to, found when first asked (decision 50001, placeholder)
+            // The reaches the check by volume holds a result to, found when first asked (decision 3085, placeholder)
             var filletReaches = new Lazy<IReadOnlyList<(Edge Edge, double Reach)>>(() => FilletLimits.FilletReaches(solid, given, options), LazyThreadSafetyMode.None);
             Result<ShapeWithHistory<Shape>> done = EngineOperation.Run<Shape>(range =>
             {
@@ -543,7 +543,7 @@ public static class FilletOperations
         /// which a radius is taken as it. Null if the edges say nothing.
         /// </summary>
         /// <returns>The bound, or null; an approximation kept past its tolerance on the way is the result's warning (decision
-        /// 2797). Before 0.11 such an approximation threw (decision 42001).</returns>
+        /// 2797). Before 0.11 such an approximation threw (decision 3008).</returns>
         public Result<SizeBound?> FilletRadiusBound(IEnumerable<Edge> edges) =>
             ExpectedFailures.Run((shape, edges), static a => a.shape.FilletRadiusBoundOrThrow(a.edges));
 
@@ -586,7 +586,7 @@ public static class FilletOperations
         /// <c>ChamferLimit</c>), with the band within which a length is taken as it. Null if the edges say nothing.
         /// </summary>
         /// <returns>The bound, or null; an approximation kept past its tolerance on the way is the result's warning (decision
-        /// 2797). Before 0.11 such an approximation threw (decision 42001).</returns>
+        /// 2797). Before 0.11 such an approximation threw (decision 3008).</returns>
         public Result<SizeBound?> ChamferDistanceBound(IEnumerable<Edge> edges) =>
             ExpectedFailures.Run((shape, edges), static a => a.shape.ChamferDistanceBoundOrThrow(a.edges));
 
@@ -665,7 +665,7 @@ public static class FilletOperations
             MakeChamfer? built = null;
             bool meetBuilt = false;
             FilletLimits.Fit? judged = null;
-            // The reaches the check by volume holds a result to, found when first asked (decision 50001, placeholder)
+            // The reaches the check by volume holds a result to, found when first asked (decision 3085, placeholder)
             var chamferReaches = new Lazy<IReadOnlyList<(Edge Edge, double Reach)>>(() => FilletLimits.ChamferReaches(solid, given, options), LazyThreadSafetyMode.None);
             Result<ShapeWithHistory<Shape>> done = EngineOperation.Run<Shape>(range =>
             {
@@ -837,7 +837,7 @@ public static class FilletOperations
                 return chamfer;
             }
 
-            // And by volume, as a fillet's is (decision 50001, placeholder)
+            // And by volume, as a fillet's is (decision 3085, placeholder)
             Diagnostic? Check(Shape made) =>
                 Validity.ToleranceProblem(made, ToleranceLimit(solid, specs.Max(s => Math.Max(s.Distance, s.SecondDistance ?? 0.0))), "The chamfer's result")
                 ?? EdgeCrossings.Problem(solid, made, "The chamfer's result", FilletDiagnostics.SelfIntersecting)
@@ -941,7 +941,7 @@ public static class FilletOperations
         /// <summary>The planar face with its corners at <paramref name="vertices"/> rounded to <paramref name="radius"/>
         /// (OCCT's <c>BRepFilletAPI_MakeFillet2d</c>); its history maps each vertex to its new edge.</summary>
         public Result<ShapeWithHistory<Face>> Fillet2D(IEnumerable<Vertex> vertices, double radius, bool checkResult = true) =>
-            // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
+            // Kerf (decision 3010): inside the scope every public boundary opens, so an expected failure on the way is its
             // failure and a fit kept past its tolerance its warning, never a throw
             InexactFits.Watched(() => face.Fillet2DWatched(vertices, radius, checkResult));
 
@@ -961,7 +961,7 @@ public static class FilletOperations
         /// <summary>The planar face with its corners at <paramref name="vertices"/> chamfered by <paramref name="distance"/>
         /// along both edges, or <paramref name="secondDistance"/> along the second.</summary>
         public Result<ShapeWithHistory<Face>> Chamfer2D(IEnumerable<Vertex> vertices, double distance, double? secondDistance = null, bool checkResult = true) =>
-            // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
+            // Kerf (decision 3010): inside the scope every public boundary opens, so an expected failure on the way is its
             // failure and a fit kept past its tolerance its warning, never a throw
             InexactFits.Watched(() => face.Chamfer2DWatched(vertices, distance, secondDistance, checkResult));
 
@@ -996,10 +996,10 @@ public static class FilletOperations
         /// </summary>
         /// <exception cref="ArgumentException">The face is null, or a pair's edges don't meet at a vertex, or meet at both
         /// their ends (an arc and its chord), where which corner is meant isn't known: give it with the form taking each
-        /// corner's vertex (decision 66011).</exception>
+        /// corner's vertex (decision 3113).</exception>
         /// <exception cref="ArgumentOutOfRangeException">A distance isn't more than zero.</exception>
         public Result<ShapeWithHistory<Face>> Chamfer2D(IEnumerable<(Edge First, Edge Second)> corners, double distance, double? secondDistance = null, bool checkResult = true) =>
-            // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
+            // Kerf (decision 3010): inside the scope every public boundary opens, so an expected failure on the way is its
             // failure and a fit kept past its tolerance its warning, never a throw
             InexactFits.Watched(() => face.Chamfer2DWatched(corners, distance, secondDistance, checkResult));
 
@@ -1027,13 +1027,13 @@ public static class FilletOperations
         /// The planar face with each corner chamfered: <paramref name="distance"/> along the corner's
         /// <see cref="ValueTuple{T1, T2}.Item2">First</see> edge, one of the two that meet at it, and
         /// <paramref name="secondDistance"/> (by default the same) along the other. The corner is named by its vertex, so
-        /// two edges that meet at both their ends (an arc and its chord) are chamfered where asked (decision 66011).
+        /// two edges that meet at both their ends (an arc and its chord) are chamfered where asked (decision 3113).
         /// </summary>
         /// <exception cref="ArgumentException">The face is null, a corner isn't a vertex between two of the face's edges,
         /// or its first edge isn't one of them.</exception>
         /// <exception cref="ArgumentOutOfRangeException">A distance isn't more than zero.</exception>
         public Result<ShapeWithHistory<Face>> Chamfer2D(IEnumerable<(Vertex Corner, Edge First)> corners, double distance, double? secondDistance = null, bool checkResult = true) =>
-            // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
+            // Kerf (decision 3010): inside the scope every public boundary opens, so an expected failure on the way is its
             // failure and a fit kept past its tolerance its warning, never a throw
             InexactFits.Watched(() => face.Chamfer2DWatched(corners, distance, secondDistance, checkResult));
 
@@ -1873,7 +1873,7 @@ public static class FilletOperations
         {
             1 => shared[0],
             0 => throw new KernelArgumentException("A corner's edges don't meet at a vertex.", "corners"),
-            // Kerf: an arc and its chord meet at both ends, and the pair doesn't say which (decision 66011)
+            // Kerf: an arc and its chord meet at both ends, and the pair doesn't say which (decision 3113)
             _ => throw new KernelArgumentException("A corner's edges meet at both their ends, so which corner is meant isn't known: "
                                                    + "give each corner's vertex and first edge instead.", "corners"),
         };

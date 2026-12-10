@@ -74,7 +74,7 @@ public sealed record ModelExtrudeOptions
     public ImmutableArray<Vertex> RoundedCorners { get; init; } = [];
 
     /// <summary>
-    /// The holes' walls taper the other way (decision 52009). By default a tapered face's holes take the taper so that the
+    /// The holes' walls taper the other way (decision 3045). By default a tapered face's holes take the taper so that the
     /// solid's walls all lean one way, as a draft does (a face narrowing upward has its holes widening); with this, each
     /// hole's wall takes the opposite angle, so the holes narrow with the outline. It was <c>ExtrudeTaper</c>'s
     /// <c>flipInner: false</c>. A face with no holes is the same either way.

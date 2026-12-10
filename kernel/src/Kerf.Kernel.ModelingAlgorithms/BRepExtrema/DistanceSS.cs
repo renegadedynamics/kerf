@@ -45,12 +45,12 @@ internal sealed class DistanceSS
     private bool _coversFirst, _coversSecond; // Kerf: see CoversFirst
     private bool _whole; // Kerf: see Whole
     private double _scale; // Kerf: the largest coordinate of the pair's boxes, for the floors' rounding (decision 2852)
-    private readonly DistanceWork? _work; // Kerf: what the computation's pairs share (decision 46004), or none
+    private readonly DistanceWork? _work; // Kerf: what the computation's pairs share (decision 3072), or none
 
     /// <summary>
     /// Computes the distance between two shapes (face, edge or vertex), starting from the distance
     /// <paramref name="dstRef"/>; solutions within <paramref name="deflection"/> of the minimum are kept. The
-    /// flag and the algorithm apply only to point-face extrema. Kerf (decision 46004): <paramref name="work"/>, where given,
+    /// flag and the algorithm apply only to point-face extrema. Kerf (decision 3072): <paramref name="work"/>, where given,
     /// is what the computation's other pairs share with this one (a face's extrema, an edge's screw), which gives what this
     /// pair would make itself.
     /// </summary>
@@ -1035,7 +1035,7 @@ internal sealed class DistanceSS
                          NCollection_Sequence<SolutionElem> seqSolShape1,
                          NCollection_Sequence<SolutionElem> seqSolShape2)
     {
-        // Kerf (decision 46004): the face's extrema the computation's pairs share, initialised once, performed for this vertex
+        // Kerf (decision 3072): the face's extrema the computation's pairs share, initialised once, performed for this vertex
         ExtPF ext;
         if (_work is not null)
         {

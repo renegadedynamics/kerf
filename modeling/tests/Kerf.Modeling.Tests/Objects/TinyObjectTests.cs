@@ -59,7 +59,7 @@ public class TinyObjectTests
         var made = Ellipse.Make(1, 1e-12);
         Assert.True(made.IsFailure);
         Assert.Equal(ModelingDiagnostics.ConstructionFailed, made.Diagnostics.First(d => d.IsError).Code);
-        // A Result<Ellipse> can't hold a face that isn't an ellipse object: the face is on the error (decision 52001)
+        // A Result<Ellipse> can't hold a face that isn't an ellipse object: the face is on the error (decision 3037)
         Assert.False(made.TryGetInvalid(out _));
         var invalid = Assert.Single(made.Error!.Shapes);
         Assert.True(invalid.Area < 1e-10);

@@ -9,7 +9,7 @@ namespace Kerf.Measurement;
 
 /// <summary>
 /// The volumes of frozen shapes integrated with the default options (adaptive to 1e-6, decision 1879), kept with their
-/// <c>TShape</c>s in the shape's own frame: at no placement, forward (decisions 2000 and 7701). Whoever measures such a shape
+/// <c>TShape</c>s in the shape's own frame: at no placement, forward (decisions 2000 and 3020). Whoever measures such a shape
 /// with those options keeps the figure, and whoever asks for it again reads it: the Boolean check
 /// (<c>BooleanVolumes.VolumeOf</c>), and <see cref="MeasureOperations"/>' <c>IntegrateVolume</c> for a shape at no placement,
 /// forward, which is the same integration of the same faces, so the same bits, except where a parallel integration is in force
@@ -20,7 +20,7 @@ namespace Kerf.Measurement;
 /// the options, so a figure kept is the one a fresh integration gives. Nothing is read or kept inside an open working overlay,
 /// where a frozen <c>TShape</c> can read as its working copy, nor for a shape that isn't frozen. A figure that couldn't be
 /// confirmed throws and isn't kept, so it's measured again, and throws again, each time it's asked; nor is one whose
-/// integration kept a fit past its tolerance, so each reader is warned of it (decision 42003).
+/// integration kept a fit past its tolerance, so each reader is warned of it (decision 3010).
 /// <para>Threads: the table is safe between threads, and a figure is published whole (<see cref="Volatile"/>); two threads
 /// measuring one shape at once both measure it, and keep the same bits.</para>
 /// </remarks>
@@ -72,7 +72,7 @@ internal static class KeptVolumes
     /// <summary>
     /// The volume <see cref="OfCheck"/> keeps for <paramref name="shape"/>, if it is kept: at a rigid placement, forward or
     /// reversed, its <c>TShape</c>'s in its own frame, signed; false, measuring nothing, if it isn't (lane volchk's split check,
-    /// decision 43002, which needs only a scale where nothing is kept).
+    /// decision 3139, which needs only a scale where nothing is kept).
     /// </summary>
     internal static bool TryKept(in Shape shape, out double volume)
     {
@@ -88,7 +88,7 @@ internal static class KeptVolumes
     }
 
     /// <summary>
-    /// The volume the Boolean check takes for <paramref name="shape"/> (decision 7701): at a rigid placement, forward or
+    /// The volume the Boolean check takes for <paramref name="shape"/> (decision 3020): at a rigid placement, forward or
     /// reversed, the volume of its <c>TShape</c> in its own frame, negative where it's reversed, kept; a volume doesn't change
     /// under a motion. At a placement with a scale or a mirror, or another orientation, the shape as placed, kept for up to
     /// four such placements of a <c>TShape</c> as before (decision 2000).
@@ -120,7 +120,7 @@ internal static class KeptVolumes
         return placed;
     }
 
-    // Kerf (decision 42003): a figure whose integration kept a fit past its tolerance (decision 2793) is that call's, with
+    // Kerf (decision 3010): a figure whose integration kept a fit past its tolerance (decision 2793) is that call's, with
     // its warning, and isn't kept, so whoever asks again measures it again and is warned too, never handed the figure
     // silently. Watched for here only where a scope is open already: where none is, the fit is refused, as it was, and
     // nothing is kept either

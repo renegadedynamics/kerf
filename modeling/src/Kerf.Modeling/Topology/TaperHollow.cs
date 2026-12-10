@@ -663,7 +663,7 @@ internal static class TaperHollow
         // pieces), the kernel's offset is used, as before, with its own checks
         if (!right && concave.Count > 0)
             return null;
-        // The cut kept, its warnings are the step's (decision 60003)
+        // The cut kept, its warnings are the step's (decision 3033)
         Failures.Keep(cut);
         if (!right)
             throw Failures.Expected(ModelingDiagnostics.OffsetFailed, string.Create(CultureInfo.InvariantCulture,

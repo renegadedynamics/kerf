@@ -12,7 +12,7 @@ namespace Kerf.Engine.Foundation;
 internal abstract class Transient : ITransient
 {
     // Internal, and the base of the engine's classes only: the public geometry (Geometry2D, Geometry3D) derives from
-    // object and implements ITransient instead (question 55, decisions 55004 and 68001)
+    // object and implements ITransient instead (question 55, decisions 3005 and 3137)
     private protected Transient()
     {
     }

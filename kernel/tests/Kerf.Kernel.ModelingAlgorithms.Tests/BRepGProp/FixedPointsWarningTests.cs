@@ -8,7 +8,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Decision 61004 (the owner's rulings of 7 and 9 December 2026): an area, volume or centre asked for at
+/// Decision 3092 (the owner's rulings of 7 and 9 December 2026): an area, volume or centre asked for at
 /// <see cref="MassOptions.Tolerance"/> 0, OCCT's fixed Gauss points, unchecked, carries
 /// <see cref="MeasurementDiagnostics.AccuracyUnchecked"/> where a face measured so isn't a plane, cylinder, cone, sphere or
 /// torus, or is bounded by a B-spline or Bézier edge; the figure is the same to the bit.
@@ -97,7 +97,7 @@ public class FixedPointsWarningTests
     [InlineData(5.0)]
     public void A_tolerance_of_1_or_more_is_the_fixed_points_and_is_warned_of(double tolerance)
     {
-        // Decision 61006: from 1 up the measure is OCCT's fixed points, unchecked, as at 0
+        // Decision 3094: from 1 up the measure is OCCT's fixed points, unchecked, as at 0
         var options = new MassOptions { Tolerance = tolerance };
         Result<double> volume = Loft().IntegrateVolume(options);
         Assert.True(Warned(volume));

@@ -205,7 +205,7 @@ public class IntWalkNativeStepsTests
     }
 
     /// <summary>
-    /// Kerf (decision 51001, placeholder): the lines of a case where native's <c>ToSmooth</c> gave a line's end point the U on
+    /// Kerf (decision 3017, placeholder): the lines of a case where native's <c>ToSmooth</c> gave a line's end point the U on
     /// the cone of its neighbor, off the seam and far from the apex, and the port keeps the point's own. On them only that
     /// field differs; the port's U puts the point where it is on the cone, and native's 0.25 away (the line's first point,
     /// (−0.58, −1.06, 0.04), given 3.816 for its own 4.042).

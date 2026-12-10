@@ -161,7 +161,7 @@ public class AxisTests
             for (int j = 1; j < 8; j++)
             {
                 var a1 = Axis3D.Through(new Point3D(a0.Origin.X + 1.0 / Math.Pow(10, i), a0.Origin.Y, a0.Origin.Z), new Vector3D(a0.Direction.X + 1.0 / Math.Pow(10, j), a0.Direction.Y, a0.Direction.Z));
-                // Origins within 1e-5 and directions within 1e-5 radians (decision 53001); the direction is moved by
+                // Origins within 1e-5 and directions within 1e-5 radians (decision 3098); the direction is moved by
                 // 10^-j along X, turning it by less than that
                 bool turned = a0.Direction.AngleTo(a1.Direction).Radians <= 1e-5;
                 Assert.Equal(i >= 5 && turned, a0.IsNear(a1));

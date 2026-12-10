@@ -329,7 +329,7 @@ public sealed partial class TriangleMesh
         return Watched(options, cancellationToken);
     }
 
-    // Kerf (decision 42003): the solid made inside the scope every public boundary opens, so that a fit kept past its
+    // Kerf (decision 3010): the solid made inside the scope every public boundary opens, so that a fit kept past its
     // tolerance is its warning and a measure its check couldn't confirm its failure, never a throw
     private Result<MeshSolid> Watched(MeshSolidOptions options, CancellationToken cancellationToken) =>
         InexactFits.Watched(() => Solid(options, cancellationToken));

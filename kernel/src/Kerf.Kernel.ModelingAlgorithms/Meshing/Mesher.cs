@@ -169,7 +169,7 @@ public static class Mesher
         cancellationToken.ThrowIfCancellationRequested();
         var indicator = new ProgressIndicator(cancellationToken, progress);
         ShapeMesh? mesh;
-        // The closed solids' meshes by volume (decision 54001), read while the meshes are on the faces, and kept for this
+        // The closed solids' meshes by volume (decision 3095), read while the meshes are on the faces, and kept for this
         // operation only (review 1's F5)
         List<MeshVolumes.SolidMesh>? solids = null;
         int status;
@@ -181,7 +181,7 @@ public static class Mesher
         Placement own = input.Placement;
         Transform3D? last = own.IsIdentity || Math.Abs(own.Transform.ScaleFactor) != 1.0 ? null : own.Transform;
         Shape drawn = last is null ? input : input.Located(new Placement());
-        // The solids' coarse volumes, measured beside the mesher where it meshes in parallel (decision 54002): begun before
+        // The solids' coarse volumes, measured beside the mesher where it meshes in parallel (decision 3096): begun before
         // its working overlay opens, so read from the shapes as they are; a serial mesh measures them after, on this thread
         using MeshVolumes.CoarseMeasure? coarse = checksVolume && options.Parallel ? MeshVolumes.StartCoarse(input, cancellationToken) : null;
         try
@@ -232,7 +232,7 @@ public static class Mesher
             warnings = warnings.Add(UnsharedWarning(mesh.UnsharedEdges, null));
         }
 
-        // Kerf (decision 54001): a closed solid's mesh holding noticeably less than the solid says so, as the deflection
+        // Kerf (decision 3095): a closed solid's mesh holding noticeably less than the solid says so, as the deflection
         // bounds a distance, not a volume
         if (solids is { Count: > 0 })
         {

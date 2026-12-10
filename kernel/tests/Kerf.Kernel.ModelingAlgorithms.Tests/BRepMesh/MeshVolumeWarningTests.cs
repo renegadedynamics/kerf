@@ -15,13 +15,13 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
 /// A closed solid's mesh holding less than the solid by more than 5% of its volume warns, <c>mesh.volume-short</c>
-/// (decisions 54001 and 54002): the mesher bounds a distance, not a volume, and a deflection taken from the box's diagonal
+/// (decisions 3095 and 3096): the mesher bounds a distance, not a volume, and a deflection taken from the box's diagonal
 /// can be coarse for a part's thin features. Ordinary parts at every default deflection don't warn.
 /// </summary>
 public class MeshVolumeWarningTests
 {
     // Sections on a ring of radius 100, each in the plane square to the ring there, its x the ring's axis: the review's
-    // (lane RING, decision 44001) ellipses 5 x 0.5 at 0, 90 and 180 degrees, lofted ruled
+    // (lane RING, decision 3128) ellipses 5 x 0.5 at 0, 90 and 180 degrees, lofted ruled
     internal static Shape RingLoft(double major, double minor, bool ruled, bool solid = true)
     {
         var sections = new List<Shape>();
@@ -90,7 +90,7 @@ public class MeshVolumeWarningTests
     [Fact]
     public void A_mesh_off_its_surface_says_so()
     {
-        // The smooth loft of the same ellipses: its mesher's defect (decision 44001, queued for KBUGS) leaves bands of
+        // The smooth loft of the same ellipses: its mesher's defect (decision 3128, queued for KBUGS) leaves bands of
         // its face spanned by long triangles, 28% short and past what a mesh within its deflection could lose; the mesh
         // also warns mesh.deflection-exceeded
         Shape loft = RingLoft(5, 0.5, ruled: false);
@@ -126,7 +126,7 @@ public class MeshVolumeWarningTests
     [Fact]
     public void The_solids_volume_is_read_where_it_is_kept_and_measured_coarsely_unkept_where_it_isnt()
     {
-        // A frozen shape's volume, measured once, is kept (decision 7701), and the check reads it, measuring nothing
+        // A frozen shape's volume, measured once, is kept (decision 3020), and the check reads it, measuring nothing
         Shape loft = RingLoft(5, 0.5, ruled: true);
         Shape solid = new Explorer(loft, ShapeKind.Solid).Current();
         _ = solid.IntegrateVolume().Value;

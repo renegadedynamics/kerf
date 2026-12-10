@@ -465,7 +465,7 @@ public class BRepOffsetAPI_ThruSectionsTests
         }
     }
 
-    // Decision 44002: a ruled loft through sections of one closed edge each (circles, ellipses) has a seam on every face, so
+    // Decision 3129: a ruled loft through sections of one closed edge each (circles, ellipses) has a seam on every face, so
     // each of its vertices has three edges in a face where OCCT's chain expects two; OCCT's walk then took a section's
     // edge for the lateral one and, from the fourth section on, looked for a vertex in a face that doesn't hold it
     // (Standard_NoSuchObject, which failed the loft as engine.no-such-object, as Kerf makes the history with the loft)
@@ -500,7 +500,7 @@ public class BRepOffsetAPI_ThruSectionsTests
         }
     }
 
-    // Decision 44002, on a ring: circles A, B, C, D round a circle of radius 30, and A again; each vertex's history is a
+    // Decision 3129, on a ring: circles A, B, C, D round a circle of radius 30, and A again; each vertex's history is a
     // lateral edge per gap, the last from D back to A
     [Theory]
     [InlineData(true)]

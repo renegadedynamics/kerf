@@ -736,7 +736,7 @@ internal class HiddenLineData : Transient
                 fd.Back(false);
                 bool found = false;
 
-                // Kerf (decision 59004): every edge's midpoint is read, not only up to the first that isn't edge-on, so
+                // Kerf (decision 3067): every edge's midpoint is read, not only up to the first that isn't edge-on, so
                 // that a face turning both ways without an outline found is known (OCCT stops at the first); Back is
                 // still the first's
                 for (_faceItr1.InitEdge(fd); _faceItr1.MoreEdge(); _faceItr1.NextEdge())
@@ -1759,7 +1759,7 @@ internal class HiddenLineData : Transient
     /// <summary>
     /// The state of the edge ED against the current face: classifies a point of the edge (the parameter param with
     /// LevelFlag, counting in Level how many times the face covers it) by shooting a line of sight at the face.
-    /// Kerf (decision 59005): with <paramref name="stateOnly"/> the caller reads only the state, so the line's search
+    /// Kerf (decision 3068): with <paramref name="stateOnly"/> the caller reads only the state, so the line's search
     /// stops at the first point the face covers, as it does without LevelFlag, and Level counts at most that one.
     /// </summary>
     public Containment Classify(int e, HiddenLineEdgeData ed, bool levelFlag, ref int level, double param,
@@ -1848,7 +1848,7 @@ internal class HiddenLineData : Transient
 
         Line3D l = _proj.Value.Shoot(psta.X, psta.Y);
         double wLim = global::Kerf.Engine.Geometry.ElCLib.Parameter(l, pLim);
-        // Kerf (decision 59005): the tolerance and the periods are read before the search, so that a search that only
+        // Kerf (decision 3068): the tolerance and the periods are read before the search, so that a search that only
         // needs the first point the face covers can stop at it (OCCT reads them after, the same values)
         double tolZ = _bigSize * 0.000001;
         if (_iFaceTest)
@@ -1914,7 +1914,7 @@ internal class HiddenLineData : Transient
     }
 
     /// <summary>
-    /// Kerf (decision 59005): the state in the current face of the line-of-sight point <paramref name="point"/>, Out
+    /// Kerf (decision 3068): the state in the current face of the line-of-sight point <paramref name="point"/>, Out
     /// unless it lies before <paramref name="wLim"/> on the line; its parameters are first brought into the face's
     /// periods where asked. The one test of <see cref="Classify"/> and <see cref="CoversBeside"/>, both on the points
     /// found and on each point as the search finds it.
@@ -1963,7 +1963,7 @@ internal class HiddenLineData : Transient
         double periodU = adjustU ? _iFaceGeom.UPeriod() : 0.0;
         double vMin = adjustV ? _iFaceGeom.FirstVParameter() : 0.0, vMax = adjustV ? _iFaceGeom.LastVParameter() : 0.0;
         double periodV = adjustV ? _iFaceGeom.VPeriod() : 0.0;
-        // Kerf (decision 59005): the search stops at the first point the face covers, the one the loop below returns at
+        // Kerf (decision 3068): the search stops at the first point the face covers, the one the loop below returns at
         _intersector.Perform(l, wLim,
             point => CoveredAt(point, wLim, adjustU, uMin, uMax, periodU, adjustV, vMin, vMax, periodV)
                      == global::Kerf.Topology.Containment.In);

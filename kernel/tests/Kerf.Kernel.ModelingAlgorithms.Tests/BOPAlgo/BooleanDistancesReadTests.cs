@@ -10,7 +10,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// How the Boolean check reads a distance from a point to a shell (decision 63001, placeholder): the value its search found is
+/// How the Boolean check reads a distance from a point to a shell (decision 3030, placeholder): the value its search found is
 /// what the truth may lie below, by the search's uncertainty or, where it says the distance isn't proved, down to the bound it
 /// gives; a point counts against a result only where the least it is proved to be reaches the depth, and a refusal that rests
 /// on a figure not proved so says it can't show the result right.
@@ -90,7 +90,7 @@ public class BooleanDistancesReadTests
     [Fact]
     public void A_search_that_couldnt_prove_its_distance_is_searched_again_and_never_kept()
     {
-        // Its result carried a warning, so it isn't kept (decision 58001's rule, kept by decision 63001): each ask searches
+        // Its result carried a warning, so it isn't kept (decision 3046's rule, kept by decision 3030): each ask searches
         (Shell shell, Point3D point) = Unproven();
         int searched = KeptDistances.s_searched, read = KeptDistances.s_read;
         KeptDistances.Reach? first, second;
@@ -161,7 +161,7 @@ public class BooleanDistancesReadTests
     public void The_hollow_spheres_refused_cut_meets_unsure_distances_and_is_refused_on_proved_ones()
     {
         // The draft prism's cut through all at (-6, 6, 0) is refused, then Kerf's Boolean of the prism seven ways, then the
-        // prism run further is right (decision 43002). Its checks meet distances whose found value reaches the depth and whose
+        // prism run further is right (decision 3139). Its checks meet distances whose found value reaches the depth and whose
         // proved bound doesn't (the candidates' edges' gaps, decision 2949), which the check read as exact: each refusal still
         // rests on points proved deep, and the result is the same
         Shape body = BooleanOperations.Cut([BooleanOperations.Cut([Primitives.Sphere(10).Value.Shape], [Primitives.Sphere(7).Value.Shape]).Value.Shape],

@@ -104,10 +104,10 @@ internal sealed class ExtPF
         }
     }
 
-    /// <summary>Kerf (decision 46004): the flag <see cref="Initialize"/> was given.</summary>
+    /// <summary>Kerf (decision 3072): the flag <see cref="Initialize"/> was given.</summary>
     internal ExtFlag Flag { get; private set; }
 
-    /// <summary>Kerf (decision 46004): the algorithm <see cref="Initialize"/> was given.</summary>
+    /// <summary>Kerf (decision 3072): the algorithm <see cref="Initialize"/> was given.</summary>
     internal ExtAlgo Algo { get; private set; }
 
     /// <summary>True if the distances are found.</summary>

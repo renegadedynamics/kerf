@@ -84,7 +84,7 @@ public static class ShapeSelection
         /// from the plane than the curve passes. So a line or a circle tilted 1° out of the plane is parallel at 5°
         /// and not at 0.5°, and a curve that doesn't lie in one plane (a spline wobbling 0.3 mm out of it) isn't parallel
         /// at any angle. A wire is parallel when each of its edges is. Before 0.11 an edge's tolerance was ignored for a
-        /// line or a conic, and read as a distance in millimeters for a spline (decision 53003).
+        /// line or a conic, and read as a distance in millimeters for a spline (decision 3100).
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is negative, or <paramref name="planarTolerance"/> negative or NaN.</exception>
         public ShapeList<T> ParallelTo(Frame3D frame, Angle? tolerance = null, double planarTolerance = Constants.Tolerance)
@@ -349,7 +349,7 @@ public static class ShapeSelection
     /// <summary>
     /// Whether a curve on <paramref name="range"/> lies in a plane, to within <paramref name="planarTolerance"/>, whose
     /// normal is within <paramref name="tolerance"/> of <paramref name="normal"/> (either way); a straight curve, whether
-    /// its direction is within the angle of the plane normal to <paramref name="normal"/> (decision 53003). The planes
+    /// its direction is within the angle of the plane normal to <paramref name="normal"/> (decision 3100). The planes
     /// that can qualify are tried in turn, the kernel's <c>IsPlanar</c> checking the curve lies in each (a conic exactly,
     /// a spline by its poles): the frame's own plane; a conic's plane, by its axis; the plane fitted to points along the
     /// curve, as OCCT's <c>ShapeAnalysis_Curve::IsPlanar</c> fits one; and the plane whose normal is the frame's turned

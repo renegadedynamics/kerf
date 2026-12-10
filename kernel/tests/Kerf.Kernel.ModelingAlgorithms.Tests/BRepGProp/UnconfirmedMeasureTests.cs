@@ -38,7 +38,7 @@ public class UnconfirmedMeasureTests
     [Fact]
     public void A_volume_that_cant_be_confirmed_fails_saying_which_face_and_why()
     {
-        // Since 0.11 the public forms return a result whose error this is (decision 42001); the internal form, for the
+        // Since 0.11 the public forms return a result whose error this is (decision 3008); the internal form, for the
         // engine's own callers, still throws it
         Solid box = Box();
         Result<double> volume = Unconfirmable(() => box.IntegrateVolume());
@@ -88,7 +88,7 @@ public class UnconfirmedMeasureTests
         Solid box = Box();
         Shape grown = box.Offset(1).Value.Shape;
         Assert.Null(OffsetVolumes.Check(box, 1, JoinKind.Arc, grown, "the offset"));
-        // The offset kept both volumes, confirmed, when it checked itself (decision 7701): unfrozen copies of them, which nothing
+        // The offset kept both volumes, confirmed, when it checked itself (decision 3020): unfrozen copies of them, which nothing
         // keeps, are measured afresh, where nothing confirms them
         Shape input = TestCopies.ExactCopyForWrite(box, out _), made = TestCopies.ExactCopyForWrite(grown, out _);
         Assert.Equal(MeasurementDiagnostics.AccuracyUnconfirmed, Unconfirmable(() => OffsetVolumes.Check(input, 1, JoinKind.Arc, made, "the offset"))?.Code);

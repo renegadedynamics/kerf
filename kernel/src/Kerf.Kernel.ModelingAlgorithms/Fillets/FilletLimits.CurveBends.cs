@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Fillets;
 
 /// <summary>
-/// The bends of decision 2974 on any curve in a plane, not only a circle or an ellipse (decisions 56101 to 56105): a B-spline
+/// The bends of decision 2974 on any curve in a plane, not only a circle or an ellipse (decisions 3130 to 3134): a B-spline
 /// or Bézier outline, from a sketch, a DXF or a STEP file, beside a wall swept square to the plane, a cone about its normal, a
 /// cylinder at any angle, or any other face. Beside a wall swept square to the plane the contact on the plane is the edge stepped
 /// in by r, and closes to a cusp at the edge's own radius of curvature; beside a cone about the normal it closes at ρ/k, as for a
@@ -78,7 +78,7 @@ internal static partial class FilletLimits
         int ball = toWall.Dot(inward) < 0 ? 1 : -1;
 
         // A cylinder at any angle to the plane curves the same everywhere: where its axis is on the ball's side the ball cuts into
-        // it past its radius, exactly, and else never (decision 56103). Beside one also swept square to the plane, both limits
+        // it past its radius, exactly, and else never (decision 3132). Beside one also swept square to the plane, both limits
         // hold, and the contour is judged by the less
         var bends = new List<FilletBend>();
         double? constant = BallSideRadius(surface, curve.Value(tightest.Parameter), toWall * -ball);
@@ -104,7 +104,7 @@ internal static partial class FilletLimits
     }
 
     // A cylinder's radius where its axis lies on the ball's side of the wall at the point (the ball's center is towards it),
-    // infinity where it lies on the other side; null for any other wall (a sphere's is the judge's: decision 56105)
+    // infinity where it lies on the other side; null for any other wall (a sphere's is the judge's: decision 3134)
     private static double? BallSideRadius(SurfaceAdaptorBase surface, Point3D at, Vector3D towardsBall)
     {
         if (surface.GetType() != SurfaceKind.Cylinder)
@@ -246,7 +246,7 @@ internal static partial class FilletLimits
 
     /// <summary>A wall of revolution about the plane's normal whose meridian may curve: a sphere (about the line through its
     /// center square to the plane), a torus or a revolved curve about it. The contact is the same all round, so the judge's
-    /// measured contact is exact there (decision 56105). Round 1 took a sphere's limit as ρ/k and its radius, both past the truth
+    /// measured contact is exact there (decision 3134). Round 1 took a sphere's limit as ρ/k and its radius, both past the truth
     /// for a sphere cut off its center: a ball inside a sphere of radius R, under a plane h above its center, touches both only up
     /// to (R + h)/2.</summary>
     private static bool RevolvedAbout(SurfaceAdaptorBase surface, Direction3D up)
@@ -273,7 +273,7 @@ internal static partial class FilletLimits
 
         /// <summary>The ball's contact on the plane would pass the edge's center of curvature, measured or as the corner at the
         /// edge puts it: there ChFi3d's sections, square to the edge, cross before they reach it. A guard for what Kerf can
-        /// confirm, not a proof: fillets past it do exist, and ChFi3d builds some of them right (decision 56105).</summary>
+        /// confirm, not a proof: fillets past it do exist, and ChFi3d builds some of them right (decision 3134).</summary>
         Overhang,
 
         /// <summary>Beside a wall of revolution about the plane's normal, the ball's contact on the plane, the same all round, closes
@@ -287,7 +287,7 @@ internal static partial class FilletLimits
 
     /// <summary>
     /// Where a ball of radius r touching the plane beside an edge touches a wall of any kind beside it, and what stops a larger
-    /// one (decisions 56103 and 56105). Its center is at depth r from the plane (on the material's side for a convex edge, the other
+    /// one (decisions 3132 and 3134). Its center is at depth r from the plane (on the material's side for a convex edge, the other
     /// for a concave one) and at distance r from the wall, the first such point from the edge along the wall's section: its
     /// parameter line that crosses the edge there, carried on across a tangent seam onto the next face of the same smooth wall
     /// (a wall split in two by its storage), and ended at a sharp edge or a free end. The earliest of these binds:

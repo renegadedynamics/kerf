@@ -1676,7 +1676,7 @@ differs from the last release's, from its fixed result or between runs; the scri
 decision explains is passed with `-Explained`. A case the last release can't run (a later API) has no baseline, and is
 checked against its fixed result only. The release steps are in [handover.md](handover.md#releasing).
 
-**Across a rename** (decision 48001, from 0.11.0): each side's program is built from its own source, the last release's
+**Across a rename** (decision 3127, from 0.11.0): each side's program is built from its own source, the last release's
 from the cases as they were at its tag, written for its API, and the candidate's from the tree, so the cases can follow
 a renamed API without being kept compilable against the release before. The check refuses, before running anything, if
 the two sources don't define the same cases on the same inputs: the same names and descriptions, the same data files

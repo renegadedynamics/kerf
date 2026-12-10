@@ -214,7 +214,7 @@ internal static partial class PairNearest
     /// </summary>
     public static double? ScrewFloor(in Point3D point, in Edge edge, double limit, DistanceWork? work = null)
     {
-        // Kerf (decision 46004): the edge's screw and strip, made once for a computation's pairs where it shares them
+        // Kerf (decision 3072): the edge's screw and strip, made once for a computation's pairs where it shares them
         if ((work is null ? EdgeScrew(edge) : work.ScrewOf(edge, EdgeScrew)) is not { } found)
         {
             return null;

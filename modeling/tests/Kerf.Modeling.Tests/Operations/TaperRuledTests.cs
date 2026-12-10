@@ -392,7 +392,7 @@ public class TaperRuledTests
         Assert.Equal(2, face);
         var alone = new TaperOutline(TaperProfiles.Arch(), new Vector3D(0, 0, 4), 20, true);
         Assert.False(alone.Approximate(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape, 0, deviation, 1e-6, 0.05, how, ruled: false).TryGetValue("face", out _));
-        // The shorthand, Solid.ExtrudeTaper, which named no face, has no public route (decision 52003)
+        // The shorthand, Solid.ExtrudeTaper, which named no face, has no public route (decision 3039)
     }
 
     // ---- The record (decision 2930) ----

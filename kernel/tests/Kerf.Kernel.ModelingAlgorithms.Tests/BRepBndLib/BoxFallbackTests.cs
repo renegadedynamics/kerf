@@ -61,7 +61,7 @@ public class BoxFallbackTests
     [Fact]
     public void Faces_bounded_on_several_threads_in_one_scope_are_each_counted_once()
     {
-        // Decision 46006: the face being bounded is the thread's. Sixteen faces that fall back, each bounded twice, on the
+        // Decision 3074: the face being bounded is the thread's. Sixteen faces that fall back, each bounded twice, on the
         // pool's threads inside one scope that flows to them: sixteen faces, as when the face was the flow's; and a report
         // made on a thread bounding no face, while others are, counts on its own
         Face[] faces = [.. Enumerable.Range(0, 16).Select(_ => AcrossTheApex())];
@@ -197,7 +197,7 @@ public class BoxFallbackTests
         foreach (bool optimal in new[] { false, true })
         {
             Assert.True(hundred.BoundsOrThrow(optimal).IsInfinite, $"optimal {optimal}: the shape's box is finite, short of the face it can't bound");
-            // The public box of a shape no finite box holds is a failure saying so (decision 60006)
+            // The public box of a shape no finite box holds is a failure saying so (decision 3036)
             Assert.Equal(MeasurementDiagnostics.BoxUnknown, hundred.Bounds(optimal).Error!.Code);
             ShapeBox box = hundred.CheckedBounds(optimal);
             Assert.Equal(ShapeBoxKind.Unknown, box.Kind);
@@ -255,7 +255,7 @@ public class BoxFallbackTests
         foreach (bool optimal in new[] { false, true })
         {
             BoundingBox box = shape.BoundsOrThrow(optimal);
-            // The public box of a shape no finite box holds is a failure saying so (decision 60006)
+            // The public box of a shape no finite box holds is a failure saying so (decision 3036)
             Assert.Equal(MeasurementDiagnostics.BoxUnknown, shape.Bounds(optimal).Error!.Code);
             Assert.True(box.IsInfinite, $"optimal {optimal}: a face falls back to the whole space, and the shape's box is finite, {box.Minimum} to {box.Maximum}");
             ShapeBox said = shape.CheckedBounds(optimal);

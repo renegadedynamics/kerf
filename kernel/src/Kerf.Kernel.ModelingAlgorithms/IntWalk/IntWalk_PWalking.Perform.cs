@@ -1073,7 +1073,7 @@ internal partial class PWalking
         } // 010 end if first departure point allows marching  while (!Arrive)
 
         // Kerf: a walk stopped by the bound on its points is cut to its first round, closed, where it is retracing its own start,
-        // and said either way (decision 51003, placeholder)
+        // and said either way (decision 3019, placeholder)
         if (rejectIndex >= rejectIndexMAX && !_close)
         {
             WalkBounds.Report(CutToFirstRound());
@@ -1083,7 +1083,7 @@ internal partial class PWalking
 
     /// <summary>
     /// Kerf: where the walk, stopped by its bound of points, is retracing its own start, it is cut there and closed on its first
-    /// point, as the walk closes a line it sees close; true if it was (decision 51003, placeholder). OCCT's walk closes a line
+    /// point, as the walk closes a line it sees close; true if it was (decision 3019, placeholder). OCCT's walk closes a line
     /// where it comes back within 1e-7 of its first point or the parameters say so (TestArret); along the closed line where two
     /// B-spline sides of lofts of 12 sections 0.5 apart cross, 45.6 long, neither happened, and the walk went round 47.7 times,
     /// to its bound of 250,000 points: a line 2,175.7 long, its curve 17,952 poles, which every step after it measured and

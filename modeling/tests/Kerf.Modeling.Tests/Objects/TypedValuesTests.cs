@@ -1,6 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
-// Row 18 of the 0.11 API review (OPS-A, decision 66010): values typed where they were objects or strings.
+// Row 18 of the 0.11 API review (OPS-A, decision 3112): values typed where they were objects or strings.
 using Kerf.Construction;
 using Kerf.Geometry;
 

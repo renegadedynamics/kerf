@@ -15,7 +15,7 @@
   published for win-x64, and each package side runs the assemblies NuGet gives that app from its packages, checked byte
   for byte.
 
-  Each side's program is built from its own source (decision 48001): the last release's from the cases as they were at
+  Each side's program is built from its own source (decision 3127): the last release's from the cases as they were at
   its tag (-LastSource, v<Last> by default), written for its API, and the candidate's from this checkout's tree
   (-CandidateSource; v<Candidate> by default with -Candidate). A release that renames the API the cases use can't
   compile the tree's cases against the last release's packages. The two sources have to define the same cases on the
@@ -246,7 +246,7 @@ function Copy-Cases([string] $from, [string] $to) {
   }
 }
 
-# A side's cases, copied to <Work>/source-<side>: a git ref's, as written for that release's API (decision 48001), or
+# A side's cases, copied to <Work>/source-<side>: a git ref's, as written for that release's API (decision 3127), or
 # this checkout's tree as it stands
 function Get-CaseSource([string] $name, [string] $ref, [string] $parameter) {
   $dir = Join-Path $Work "source-$name"
@@ -492,7 +492,7 @@ try {
   Say "Candidate:    $candidateText"
   $lastFrom = Get-CaseSource 'last' $(if ($LastSource) { $LastSource } else { "v$Last" }) 'LastSource'
   $candidateFrom = Get-CaseSource 'candidate' $(if ($CandidateSource) { $CandidateSource } elseif ($Candidate) { "v$Candidate" } else { 'tree' }) 'CandidateSource'
-  Say "Cases:        the last release's from $($lastFrom.Text), the candidate's from $($candidateFrom.Text) (decision 48001)"
+  Say "Cases:        the last release's from $($lastFrom.Text), the candidate's from $($candidateFrom.Text) (decision 3127)"
   # The whole difference, for a reader; what the check holds to is below
   $diff = Join-Path $Work 'cases-source.diff'
   cmd /c "git diff --no-index --no-color --ignore-cr-at-eol `"$($lastFrom.Dir)`" `"$($candidateFrom.Dir)`" > `"$diff`" 2>&1"
@@ -509,7 +509,7 @@ try {
   foreach ($h in $lastSide.Hashes + $candidateSide.Hashes) { Say "  $h" }
   foreach ($side in $sides) { foreach ($b in $side.Builds) { Say "  $($side.Name) $b" } }
 
-  # The same cases on the same inputs on both sides, or each difference named with its reason (decision 48001)
+  # The same cases on the same inputs on both sides, or each difference named with its reason (decision 3127)
   $lastCases = Get-CaseList $lastSide
   $candidateCases = Get-CaseList $candidateSide
   $refusals = New-Object Collections.ArrayList

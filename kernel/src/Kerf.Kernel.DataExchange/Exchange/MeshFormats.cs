@@ -226,7 +226,7 @@ public static class Stl
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public static Result Write(ModelNode model, Stream stream, StlWriteOptions? options = null, CancellationToken cancellationToken = default) =>
-        // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
+        // Kerf (decision 3010): inside the scope every public boundary opens, so an expected failure on the way is its
         // failure and a fit kept past its tolerance its warning, never a throw
         ExpectedFailures.Watched(() => WriteWatched(model, stream, options, cancellationToken));
 
@@ -451,7 +451,7 @@ public static class Gltf
     /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public static Result<ModelNode> Read(Stream stream, GltfReadOptions? options = null, CancellationToken cancellationToken = default) =>
-        // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
+        // Kerf (decision 3010): inside the scope every public boundary opens, so an expected failure on the way is its
         // failure and a fit kept past its tolerance its warning, never a throw
         InexactFits.Watched(() => ReadWatched(stream, options, cancellationToken));
 
@@ -518,7 +518,7 @@ public static class Gltf
     /// </summary>
     /// <returns>Success, with a warning (<c>mesh.deflection-exceeded</c>) for each part meshed further from its surfaces than
     /// the deflection, <c>mesh.faces-not-meshed</c> for each part with faces left without triangles, <c>mesh.volume-short</c>
-    /// for each closed solid whose mesh holds noticeably less than it (decision 54001), and
+    /// for each closed solid whose mesh holds noticeably less than it (decision 3095), and
     /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 2682); or a
     /// failure (<c>exchange.write-failed</c>).</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
@@ -614,7 +614,7 @@ public static class Gltf
 
     private static Result WriteCore(ModelNode model, Stream stream, Stream? buffer, string? bufferUri, GltfWriteOptions options,
                                 CancellationToken cancellationToken) =>
-        // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
+        // Kerf (decision 3010): inside the scope every public boundary opens, so an expected failure on the way is its
         // failure and a fit kept past its tolerance its warning, never a throw
         ExpectedFailures.Watched(() => WriteCoreWatched(model, stream, buffer, bufferUri, options, cancellationToken));
 
@@ -688,7 +688,7 @@ public static class ThreeMf
     /// </summary>
     /// <returns>Success, with a warning (<c>mesh.deflection-exceeded</c>) for each part meshed further from its surfaces than
     /// the deflection, <c>mesh.faces-not-meshed</c> for each part with faces left without triangles, <c>mesh.volume-short</c>
-    /// for each closed solid whose mesh holds noticeably less than it (decision 54001), and
+    /// for each closed solid whose mesh holds noticeably less than it (decision 3095), and
     /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 2682); or a
     /// failure (<c>exchange.write-failed</c>).</returns>
     /// <exception cref="ArgumentNullException">An argument is null.</exception>
@@ -709,7 +709,7 @@ public static class ThreeMf
     /// <exception cref="ArgumentException">An item is null, or there are none.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public static Result Write(IReadOnlyList<ModelNode> items, Stream stream, ThreeMfWriteOptions? options = null, CancellationToken cancellationToken = default) =>
-        // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
+        // Kerf (decision 3010): inside the scope every public boundary opens, so an expected failure on the way is its
         // failure and a fit kept past its tolerance its warning, never a throw
         ExpectedFailures.Watched(() => WriteWatched(items, stream, options, cancellationToken));
 
@@ -793,14 +793,14 @@ public static class Obj
     /// </summary>
     /// <returns>Success, with a warning (<c>mesh.deflection-exceeded</c>) for each part meshed further from its surfaces than
     /// the deflection, <c>mesh.faces-not-meshed</c> for each part with faces left without triangles, <c>mesh.volume-short</c>
-    /// for each closed solid whose mesh holds noticeably less than it (decision 54001), and
+    /// for each closed solid whose mesh holds noticeably less than it (decision 3095), and
     /// <c>measurement.box-fallback</c> for each part whose box isn't known, so judged by its mesh (decision 2682); or a
     /// failure (<c>exchange.write-failed</c>).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="model"/> or <paramref name="obj"/> is null.</exception>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public static Result Write(ModelNode model, Stream obj, Stream? materials = null, string materialsName = "model.mtl",
                                ObjWriteOptions? options = null, CancellationToken cancellationToken = default) =>
-        // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
+        // Kerf (decision 3010): inside the scope every public boundary opens, so an expected failure on the way is its
         // failure and a fit kept past its tolerance its warning, never a throw
         ExpectedFailures.Watched(() => WriteWatched(model, obj, materials, materialsName, options, cancellationToken));
 

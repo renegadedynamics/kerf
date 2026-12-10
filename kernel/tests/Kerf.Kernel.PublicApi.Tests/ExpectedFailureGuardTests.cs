@@ -3,7 +3,7 @@
 namespace Kerf.Tests;
 
 /// <summary>
-/// No public member of the kernel throws an expected failure (batch A1b, unit A1b-K, decision 42003): a measure that
+/// No public member of the kernel throws an expected failure (batch A1b, unit A1b-K, decision 3010): a measure that
 /// couldn't be confirmed, a point the classifier couldn't decide, a fit kept past its tolerance where nothing watched, a
 /// point by length that can't be given. A member that can meet one returns a <see cref="Result{T}"/> and the failure is its
 /// error; misuse, cancellation and bugs are what it throws. Read from the assemblies' IL (<see cref="ExpectedFailureEscapes"/>).
@@ -41,7 +41,7 @@ public class ExpectedFailureGuardTests
         Assert.Equal(
             [
                 // The one Bounds reads the box by its kind: the box when known or measured, the enclosure when that is all
-                // there is, a failed result when unknown (decision 60006)
+                // there is, a failed result when unknown (decision 3036)
                 "Kerf.Measurement.MeasureOperations::Bounds(!!0, bool, bool)",
                 "Kerf.Measurement.MeasuredBoxes::Of(Kerf.Topology.Shape, ref Kerf.Geometry.ShapeBox, bool, bool)",
                 "Kerf.Measurement.MeasuredBoxes::OfFace(Kerf.Topology.Face, ref Kerf.Geometry.ShapeBox, bool)",

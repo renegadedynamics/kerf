@@ -31,7 +31,7 @@ public static class MeasureOperations   // extension members on Shape (and Edge,
     public static Containment Classify(Solid solid, Point3D point, double tolerance = Tolerances.Linear);
     // IntTools_FClass2d: a point of a face's surface, by its parameters (u, v), against the face
     public static Containment Classify(Face face, Point2D parameters, double tolerance = Tolerances.Linear);
-    // The same for many points of one face, its wires sampled once for them all (decision 7802); safe between threads, and
+    // The same for many points of one face, its wires sampled once for them all (decision 3025); safe between threads, and
     // kept only by its holder: hold one while asking a face many points, then let it go
     public static FaceParameterClassifier ParameterClassifier(Face face, double tolerance = Tolerances.Linear);
     // BRepIntCurveSurface_Inter: where a line meets the faces, sorted along the line
@@ -116,7 +116,7 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   out of the figure before, by up to 79%. With `UseTriangulation`, a face that carries a mesh is measured on it and any
   other as the tolerance says (decision 2981). Where nothing confirms a face, or a face's boundary can't be read, every
   measure fails with `measurement.accuracy-unconfirmed` (`MeasurementDiagnostics.AccuracyUnconfirmed`), naming the face and why:
-  `IntegrateVolume`, `IntegrateArea`, `IntegrateLength` and `CenterOfArea` return a `Result` (decision 42001; before 0.11 they
+  `IntegrateVolume`, `IntegrateArea`, `IntegrateLength` and `CenterOfArea` return a `Result` (decision 3008; before 0.11 they
   threw an `ArithmeticException`), as `Measure(dimension, options)` returns a failed `Result<MassProperties>` (decision 2460).
   So do `Bounds`, `OrientedBounds`, `Intersect`, `Classify` and `ClassifyPoint`, for what they can meet (a mesh that bounds
   no solid; a fit kept past its tolerance, their warning). The kernel's checks fail on it, never pass. `Tolerance = 0` still asks for
@@ -124,13 +124,13 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   of weight 1e8 measured 76% low; decision 2983). The figure is the same, but where a face measured so isn't a plane,
   cylinder, cone, sphere or torus, or is bounded by a B-spline or Bézier edge, the result carries the warning
   `measurement.accuracy-unchecked` (`MeasurementDiagnostics.AccuracyUnchecked`), with the values `faces` and `tolerance`
-  and the faces (decision 61004). A tolerance of 1 or more is measured by the same fixed points and warns the same way.
+  and the faces (decision 3092). A tolerance of 1 or more is measured by the same fixed points and warns the same way.
   From 1e-3 up OCCT's integration isn't adaptive (its Gauss orders follow the tolerance), so every face, a plane, cylinder,
   cone, sphere or torus too, is confirmed there by an adaptive pass ten times finer (at 9e-4 at the coarsest), and the
   adaptive figure is kept where the two agree: a torus's volume at 0.1 was 12.7% out, a plane bounded by a Bézier's area
-  at 0.1 nought, and an extruded ellipse's area from 0.05 up 20.6% out, silently (decision 61006).
+  at 0.1 nought, and an extruded ellipse's area from 0.05 up 20.6% out, silently (decision 3094).
 - A frozen shape's volume with the default options, at no placement, is kept with its shape and read back by the next
-  `IntegrateVolume` of it with those options, and by the Boolean check (decision 7701): the same integration of the same
+  `IntegrateVolume` of it with those options, and by the Boolean check (decision 3020): the same integration of the same
   faces, so the same bits, and a Boolean's result, which its check measured, isn't integrated again. The check takes a
   solid moved or turned to have its shape's volume at home. A caller that sets `ParallelVolumes`, or a parallel scope, is
   given an integration as asked.

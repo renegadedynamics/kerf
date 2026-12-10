@@ -48,7 +48,7 @@ internal class SolidClassifier : SClassifier
     }
 
     /// <summary>
-    /// Kerf (decision 47001): a classifier of the shape <paramref name="s"/> whose faces' intersectors come from
+    /// Kerf (decision 3028): a classifier of the shape <paramref name="s"/> whose faces' intersectors come from
     /// <paramref name="intersectors"/>, shared with the other classifiers made with it, on one thread at a time.
     /// </summary>
     internal SolidClassifier(in Shape s, FaceIntersectors intersectors)
@@ -115,7 +115,7 @@ internal class SolidClassifier : SClassifier
         }
     }
 
-    /// <summary>Kerf (decision 7704): whether the classifier is kept for points asked later, so its explorer keeps fewer
+    /// <summary>Kerf (decision 3023): whether the classifier is kept for points asked later, so its explorer keeps fewer
     /// extrema (<see cref="SolidExplorer.KeptForLater"/>).</summary>
     internal bool KeptForLater
     {

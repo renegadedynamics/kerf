@@ -525,7 +525,7 @@ public static partial class FaceExtensions
 
         // ---- Wires ----
 
-        // The perimeter wire is the kernel's Face.OuterWire(), a result since 0.11 (kernel decision 42002): this layer's
+        // The perimeter wire is the kernel's Face.OuterWire(), a result since 0.11 (kernel decision 3009): this layer's
         // extension of the same name, which the kernel's method now hides, is gone (one name per concept)
 
         /// <summary>The hole wires.</summary>
@@ -684,7 +684,7 @@ public static partial class FaceExtensions
 }
 
 /// <summary>
-/// The 2D chamfer of a face's corners, by two distances or by a distance and an angle (decision 66002, OPS-A review S2).
+/// The 2D chamfer of a face's corners, by two distances or by a distance and an angle (decision 3104, OPS-A review S2).
 /// </summary>
 internal static class Chamfers2D
 {
@@ -703,7 +703,7 @@ internal static class Chamfers2D
     /// </summary>
     /// <exception cref="ModelingException">An angle that can't close at a corner: <see cref="ModelingDiagnostics.NoSolution"/>.</exception>
     /// <remarks>Each corner is passed down by its vertex: an arc and its chord meet at both ends, and a pair of edges alone
-    /// chamfered whichever end the kernel found first (decision 66011).</remarks>
+    /// chamfered whichever end the kernel found first (decision 3113).</remarks>
     internal static (Face Shape, Func<Shape, IEnumerable<Shape>> Modified) Corners(Face face, List<(Vertex Corner, Edge First, Edge Second)> corners,
                                                                                    double distance, double secondDistance, Angle? angle)
     {

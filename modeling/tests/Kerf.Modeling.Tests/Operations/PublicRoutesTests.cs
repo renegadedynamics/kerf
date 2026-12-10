@@ -6,7 +6,7 @@ namespace Kerf.Modeling.Tests.Operations;
 using Kerf.Modeling;
 
 /// <summary>
-/// Decision 52009: the public routes D3 added where deleting the topology factories left a capability without one: a
+/// Decision 3045: the public routes D3 added where deleting the topology factories left a capability without one: a
 /// planar face with holes (<c>ShapeFactory.FromWires(…, fix: true)</c>), conic arcs either way round and an ellipse of either
 /// radius larger (<c>ShapeFactory.Arc</c>, <c>Ellipse3D.FromRadii</c>), a taper whose holes lean the other way
 /// (<c>ModelExtrudeOptions.ReverseHoleTaper</c>), a sheet sewn with its coplanar faces merged (<c>Operations.Sew</c>) and
@@ -77,7 +77,7 @@ public class PublicRoutesTests
     [InlineData(-90, 90, true)]
     public void A_circle_s_or_ellipse_s_arc_means_what_the_curve_level_arc_means(double start, double end, bool counterclockwise)
     {
-        // Decision 52009, review 1: counterclockwise false is the arc from start to end, reversed, as TrimmedCurve3D.Arc has it
+        // Decision 3045, review 1: counterclockwise false is the arc from start to end, reversed, as TrimmedCurve3D.Arc has it
         var (a, b) = (Angle.FromDegrees(start), Angle.FromDegrees(end));
         var circle = new Circle3D(Frame3D.XY, 5);
         SameArc(ShapeFactory.Arc(circle, a, b, counterclockwise), TrimmedCurve3D.Arc(circle, a, b, counterclockwise));

@@ -13,7 +13,7 @@ public class PairDistanceTests
     private static Solid Vase()
     {
         var profile = new Spline([new Point3D(3, 0, 0), new Point3D(5, 0, 4), new Point3D(2, 0, 9), new Point3D(3.5, 0, 14)]).Edge;
-        // Solid.Revolve of a wire, deleted (decision 52003): the face of the wire, as Face.Make made it, revolved
+        // Solid.Revolve of a wire, deleted (decision 3039): the face of the wire, as Face.Make made it, revolved
         var face = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(3, 0, 0)).Value, profile,
                                   global::Kerf.Construction.ShapeFactory.Line(new Point3D(3.5, 0, 14), new Point3D(0, 0, 14)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 14), new Point3D(0, 0, 0)).Value]).Value, planarOnly: true, fix: true).Value;
         return (Solid)global::Kerf.Construction.Sweeps.Revolve(face, Axis3D.ZAxis, Angle.FromDegrees(360), copyProfile: true).Value.Shape;

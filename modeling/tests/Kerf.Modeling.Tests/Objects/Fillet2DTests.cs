@@ -696,7 +696,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(ModelingDiagnostics.FilletInterrupted, result.Diagnostics[1].Code);
         Assert.Single(result.Diagnostics, d => d.Code.Value == "kerf.engine-fault");
         // A bug the kernel met and said (kerf.engine-fault) is the fillet's fault to report; a bare exception of a bug's kind,
-        // which the layer no longer turns into a failure since unit ERR (decision 60004), goes on as it was thrown, loud
+        // which the layer no longer turns into a failure since unit ERR (decision 3034), goes on as it was thrown, loud
         Assert.True(WireFillet.IsPortBug(failed));
         Assert.False(WireFillet.IsPortBug(new NullReferenceException()));
         Assert.False(WireFillet.IsPortBug(new ArgumentOutOfRangeException("index")));

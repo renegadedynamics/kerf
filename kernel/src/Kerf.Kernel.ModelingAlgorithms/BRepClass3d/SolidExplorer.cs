@@ -67,7 +67,7 @@ internal class SolidExplorer
     private long _extremaNodes;
     private ExtremaBudget? _extremaBudget;
     private ExtremaBudget.Charge? _extremaCharge;
-    // Kerf (decision 47001): where the faces' intersectors come from, shared with other explorers; null for its own
+    // Kerf (decision 3028): where the faces' intersectors come from, shared with other explorers; null for its own
     private readonly FaceIntersectors? _intersectors;
 
     /// <summary>
@@ -892,7 +892,7 @@ internal class SolidExplorer
     }
 
     /// <summary>
-    /// Kerf (decision 47001): an explorer of the shape <paramref name="s"/> whose faces' intersectors come from
+    /// Kerf (decision 3028): an explorer of the shape <paramref name="s"/> whose faces' intersectors come from
     /// <paramref name="intersectors"/>, shared with the other explorers made with it, which must be used on one thread at a
     /// time (<see cref="FaceIntersectors"/>). Each point gets what an explorer of its own intersectors gives it.
     /// </summary>
@@ -1157,7 +1157,7 @@ internal class SolidExplorer
     /// <summary>
     /// The intersector an explorer makes for a face of its shape (OCCT's InitShape: the confusion, restricted to the face,
     /// without the edges' tolerances): the one place its arguments are written, for this and the check's shared sets
-    /// (<see cref="FaceIntersectors"/>, decision 47001), which must make the same.
+    /// (<see cref="FaceIntersectors"/>, decision 3028), which must make the same.
     /// </summary>
     internal static CurveSurfaceIntersector NewIntersector(in Face face) =>
         new(face, global::Kerf.Engine.Foundation.Precision.Confusion(), true, false);
@@ -1285,7 +1285,7 @@ internal class SolidExplorer
     }
 
     /// <summary>
-    /// Kerf (decision 7704): whether this explorer is kept with its shape for points asked later (<see cref="KeptClassifiers"/>),
+    /// Kerf (decision 3023): whether this explorer is kept with its shape for points asked later (<see cref="KeptClassifiers"/>),
     /// which may live as long as the shape. Its grids are kept only while every explorer's together hold less than half the
     /// budget, so the Boolean check's own explorers, short-lived and where keeping them gains most, always have half to keep
     /// theirs in (review 2 of lane P10, R2-3). Which grids are kept never changes a result.

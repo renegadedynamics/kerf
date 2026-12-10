@@ -15,7 +15,7 @@ namespace Kerf.Modeling;
 public partial class Part
 {
     private Part Run(Func<Shape> operation, IReadOnlyList<ModelShape> given, CreditRule rule, string name) =>
-        // A step (decision 60002): an operator's result carries the Boolean's warnings, as Add's result does
+        // A step (decision 3032): an operator's result carries the Boolean's warnings, as Add's result does
         Failures.Step(() => Finish<Part>(operation, r => new Part(r), () => new Part(), given, rule, name));
 
     /// <summary>
@@ -308,8 +308,8 @@ public abstract partial class ModelShape
 // is and as the Python-reference tests pin it, so these return Shape; the algebra's classes above are typed.
 
 /// <summary>build123d's operators on the kernel's shapes, as named methods for Kerf's own use.</summary>
-// Internal since unit ERR (decision 60002): a Boolean on kernel shapes has nowhere to carry its warnings. Named methods, not
-// operators, since OPS-A (decision 66010): an internal extension operator was still bound by a consumer's compiler, which
+// Internal since unit ERR (decision 3032): a Boolean on kernel shapes has nowhere to carry its warnings. Named methods, not
+// operators, since OPS-A (decision 3112): an internal extension operator was still bound by a consumer's compiler, which
 // then failed at run time with MethodAccessException (v1 - v2 of two vertices compiled, and threw)
 internal static class ShapeOperators
 {

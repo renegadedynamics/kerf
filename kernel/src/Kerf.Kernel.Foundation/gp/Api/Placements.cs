@@ -30,7 +30,7 @@ public readonly partial struct Axis2D
 
 public readonly partial struct Frame3D : IGeometry
 {
-    // The presets (unit R2, decision 45003): the six axis pairs and the four views with no axis-pair twin. Each is one
+    // The presets (unit R2, decision 3055): the six axis pairs and the four views with no axis-pair twin. Each is one
     // name for one frame (Top is XY, Front XZ, Right YZ; World was XY). Their components are exact: +0, never -0.
 
     /// <summary>The XY plane's frame: at the origin, X direction X, Y direction Y, normal Z (gp::XOY()).</summary>

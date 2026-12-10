@@ -374,7 +374,7 @@ public class KeptExtremaTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Decision 7704 (review 2 of lane P10, R2-3): a classifier kept with its shape for later points keeps its grids only while
+    /// Decision 3023 (review 2 of lane P10, R2-3): a classifier kept with its shape for later points keeps its grids only while
     /// every explorer's together hold less than half the budget, so short-lived ones always have half; and it classifies as one
     /// that keeps none.
     /// </summary>
@@ -420,7 +420,7 @@ public class KeptExtremaTests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// Decision 7704 (R2-3): the Boolean volume check destroys the classifiers its proofs made when it's done, so the nodes of
+    /// Decision 3023 (R2-3): the Boolean volume check destroys the classifiers its proofs made when it's done, so the nodes of
     /// the grids they kept go back to the budget at once, not when the collector takes them.
     /// </summary>
     [Fact]

@@ -11,7 +11,7 @@ namespace Kerf.Modeling.Tests.Topology;
 using Kerf.Modeling;
 
 /// <summary>
-/// Unit ERR's proof that no warning is lost now that the objects carry them (decisions 60001 and 60002): each scenario's
+/// Unit ERR's proof that no warning is lost now that the objects carry them (decisions 3031 and 3032): each scenario's
 /// warnings, by code, first line and how many shapes each names, were written on the base (0.11's integration before ERR,
 /// <c>warnings-carried.base.txt</c>) as a capture scope round the call and the call's result gave them; here they are read
 /// from the result, the object that carries them, the mesh, or the failure a value that can't carry them throws. Every
@@ -84,7 +84,7 @@ public class WarningsCarriedTests
             var pinned = new Box(40, 30, 10) + Placement.Translation(0, 0, 8.5) * new Cylinder(1, 5);
             return Ops.CutHole(pinned, [Placement.FromFrame(Frame3D.At(new Point3D(0, 0, 11), zDirection: new Vector3D(0, 0, 1)))], 2);
         });
-        // Decision 62105 (FOLDPROOF) on ERR's model: by arc length throughout, the first try a trial whose warnings are the
+        // Decision 3051 (FOLDPROOF) on ERR's model: by arc length throughout, the first try a trial whose warnings are the
         // loft's only where it is kept; five ellipses and the review's D among ellipses fall back, a D before an ellipse doesn't
         yield return ("loft five ellipses evenly (falls back)", () => Ops.ControlledLoft(Fixture<List<Wire>>(typeof(ControlledLoftTests), "FiveEllipses").Select(w => (Shape)w), Throughout));
         yield return ("loft Ds among ellipses evenly (falls back)", () => Ops.ControlledLoft(new[] { D(0, 2), E(10, 30, 10, 5), D(20, 3), E(30, 90, 12, 4), E(40, 120, 8, 3) }.Select(w => (Shape)w), Throughout));

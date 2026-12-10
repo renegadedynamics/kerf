@@ -15,7 +15,7 @@ internal static partial class ControlledLoft
     private sealed record Base(HCurve Curve, Func<double, double> T, Func<double, double> Inverse);
 
     /// <summary>
-    /// Brings a column's sections to pair within <see cref="PairingTolerance"/> (decision 62001), where as made they don't:
+    /// Brings a column's sections to pair within <see cref="PairingTolerance"/> (decision 3075), where as made they don't:
     /// one section (the reference) is kept as it is, and each other whose fraction strays from the reference's by more
     /// than half the tolerance is reparametrized, C(φ(u)) with φ a strictly increasing cubic spline fitted so that its
     /// fraction at u is the reference's within a quarter of the tolerance. The composition is exact (the same curve,

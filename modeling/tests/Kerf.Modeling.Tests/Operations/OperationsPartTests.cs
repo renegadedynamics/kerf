@@ -377,7 +377,7 @@ public class OperationsPartTests
             var circle = new Circle3D(Frame3D.YZ, 1);
             var edge = PyMod(size, 360) == 0 ? ShapeFactory.Circle(circle).Value : size > 0
                 ? ShapeFactory.Arc(circle, Angle.FromDegrees(0), Angle.FromDegrees(PyMod(size, 360))).Value
-                // Clockwise from 0: the arc from the end to 0, reversed (decision 52009)
+                // Clockwise from 0: the arc from the end to 0, reversed (decision 3045)
                 : ShapeFactory.Arc(circle, Angle.FromDegrees(PyMod(size, 360)), Angle.FromDegrees(0), counterclockwise: false).Value;
             var sign = edge.TangentAt(0).Z;
 

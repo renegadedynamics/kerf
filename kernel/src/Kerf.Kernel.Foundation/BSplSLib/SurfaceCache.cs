@@ -59,12 +59,12 @@ internal class SurfaceCache : Transient
         return _paramsU.IsCacheValid(parameterU) && _paramsV.IsCacheValid(parameterV);
     }
 
-    /// <summary>Kerf: the knot spans this cache was built for (decision 46001).</summary>
+    /// <summary>Kerf: the knot spans this cache was built for (decision 3069).</summary>
     internal (int U, int V) Spans => (_paramsU.SpanIndex, _paramsV.SpanIndex);
 
     /// <summary>
     /// Kerf: the knot spans <see cref="BuildCache"/> would build this cache for at (<paramref name="parameterU"/>,
-    /// <paramref name="parameterV"/>), without building it (decision 46001).
+    /// <paramref name="parameterV"/>), without building it (decision 3069).
     /// </summary>
     internal (int U, int V) SpansOf(double parameterU, double parameterV, NCollection_Array1<double> flatKnotsU, NCollection_Array1<double> flatKnotsV)
         => (_paramsU.SpanIndexOf(parameterU, flatKnotsU), _paramsV.SpanIndexOf(parameterV, flatKnotsV));
@@ -489,7 +489,7 @@ internal class SurfaceCache : Transient
 
             if (uDerivMax == 1 && vDerivMax == 1)
             {
-                // Kerf (decision 61001): the first derivatives alone never read the mixed (1,1) derivative, so this row's value
+                // Kerf (decision 3089): the first derivatives alone never read the mixed (1,1) derivative, so this row's value
                 // is all D1 needs; the value is the same recurrence, to the bit, with or without the derivative beside it
                 global::Kerf.Engine.Numerics.Polynomials.PLib.NoDerivativeEvalPolynomial(minParam,
                                                 isMaxU ? paramsV.Degree : paramsU.Degree,
@@ -540,7 +540,7 @@ internal class SurfaceCache : Transient
 
         if (isRational && uDerivMax == 1 && vDerivMax == 1)
         {
-            // Kerf (decision 61001): D1's point and two tangents, as RationalDerivative's general loop works them out, without
+            // Kerf (decision 3089): D1's point and two tangents, as RationalDerivative's general loop works them out, without
             // the mixed derivative it works out beside them and D1 never reads (the (1,1) slots are left as they are)
             SurfaceBSplSLib.RationalFirstDerivatives(resultArray);
             return;

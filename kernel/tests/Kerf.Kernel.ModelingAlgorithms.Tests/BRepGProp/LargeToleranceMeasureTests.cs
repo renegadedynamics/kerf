@@ -9,7 +9,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Decision 61006 (review 1 of perf/meas, R1-4; the owner's ruling of 9 December 2026): from a tolerance of 1e-3 up OCCT's
+/// Decision 3094 (review 1 of perf/meas, R1-4; the owner's ruling of 9 December 2026): from a tolerance of 1e-3 up OCCT's
 /// integration isn't adaptive, and a plane, cylinder, cone, sphere or torus wasn't confirmed, so a torus's volume at 0.1 came
 /// back 12.7% out and a plane bounded by a Bézier's area at 0.1 came back nought, both silently. Every measure at every
 /// tolerance now meets it, against the figure at 1e-10, or says it can't. Review 2 (R2-1): two of OCCT's fixed passes can

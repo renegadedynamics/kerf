@@ -60,7 +60,7 @@ public class PublicSurfaceTests
     [Fact]
     public void Transient_and_its_interface_are_internal()
     {
-        // Question 55, answered (decisions 55004 and 68001): OCCT's handle base is the engine's alone
+        // Question 55, answered (decisions 3005 and 3137): OCCT's handle base is the engine's alone
         Assembly foundation = Assert.Single(new[] { typeof(Point3D).Assembly, typeof(Geometry3D).Assembly }.Distinct(),
                                             a => a.GetType("Kerf.Engine.Foundation.Transient") is not null);
         foreach (string name in new[] { "Kerf.Engine.Foundation.Transient", "Kerf.Engine.Foundation.ITransient" })

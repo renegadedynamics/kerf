@@ -14,9 +14,9 @@ public static class BooleanDiagnostics
     /// <summary>
     /// A warning: the first result's faces had more gaps in their boundaries inside a vertex's tolerance than its inputs', so
     /// it was made again with its crossings held apart, up to four ways, each checked and measured, which is slow; the message
-    /// says how many gaps, and whether one of those ways closed them or the first result stands (decision 7703):
+    /// says how many gaps, and whether one of those ways closed them or the first result stands (decision 3022):
     /// <c>boolean.made-again-closed</c>. A face crossed almost tangentially, as a thin feature grazing a curved face, is the
-    /// usual cause. Its values (decision 64001): <c>exact</c>, 1 where one of those ways is the result and its faces have no
+    /// usual cause. Its values (decision 3088): <c>exact</c>, 1 where one of those ways is the result and its faces have no
     /// gap at all (made from the inputs as given, or with their spheres turned where <c>boolean.retried-with-spheres-turned</c>
     /// says so, valid, checked, with the first's volume and area to 1e-6: as sure as a Boolean never made again), else 0
     /// (the first stands, or gaps remain); <c>gaps</c>, the first result's gaps; <c>input-gaps</c>, its inputs';

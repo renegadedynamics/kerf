@@ -27,7 +27,7 @@ public class UnconfirmedMeasureTests
     [Fact]
     public void A_property_that_cant_be_confirmed_throws_with_the_code()
     {
-        // Measured on another box: a volume confirmed is kept with its shape (kernel decisions 7701 and 55101), so this one's,
+        // Measured on another box: a volume confirmed is kept with its shape (kernel decisions 3020 and 3097), so this one's,
         // centred and so moved, would be read back confirmed rather than integrated again under the switch, which fails only
         // integrations. A shape whose volume can't be confirmed has none kept, so it throws each time, moved or not
         Assert.Equal(1000, new Box(10, 10, 10).Volume, 1e-9);

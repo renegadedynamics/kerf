@@ -79,7 +79,7 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 
 | Python | .NET |
 |---|---|
-| `Shape`, `Vertex`, `Edge`, `Wire`, `Face`, `Shell`, `Solid`, `Compound` | The kernel's `Kerf.Topology` structs, with extension members; they are made by the kernel's factories, `ShapeFactory.VertexAt(…)`, `ShapeFactory.FromEdges(…)`… (unit 10Q; 0.11, decision 52003) |
+| `Shape`, `Vertex`, `Edge`, `Wire`, `Face`, `Shell`, `Solid`, `Compound` | The kernel's `Kerf.Topology` structs, with extension members; they are made by the kernel's factories, `ShapeFactory.VertexAt(…)`, `ShapeFactory.FromEdges(…)`… (unit 10Q; 0.11, decision 3039) |
 | `Mixin1D`, `Mixin2D`, `Mixin3D` | The kernel's `IShape1D`, `IShape2D`, `IShape3D` |
 | `Part`, `Sketch`, `Curve` | `Part`, `Sketch`, `Curve`, over `ModelShape` |
 | `Line`, `Polyline`… (an `Edge`, a `Wire`) | `Line`, `Polyline`… (a `Curve` holding one) |
@@ -145,7 +145,7 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 | `Compound.make_text(…)` | `Text.Make(…).Value.Shape`: the text's compound |
 | `FontManager().available_fonts()`, `find_font(name, style)`, `register_font(path)` | The kernel's `FontLibrary.System.Fonts`, `FontLibrary.System.Find(name, style)`, `FontLibrary.Scan(folders)` or `Font.Read(stream)` (`Kerf.Fonts`) |
 | An object that can't be made from its values (`ValueError`, `RuntimeError`, an OCCT error: `Triangle(a=1, b=1, c=3)`, `RadiusArc` too small, a `Spline` through points too close) | `ModelingException` (an `InvalidOperationException`), carrying the error a `Result` would: `Error`, with its `Code`, and `Diagnostics`. An argument wrong on its own (a null, too few points, a missing angle) stays an `ArgumentException` (kernel decision 2013) |
-| (none: a Kerf addition) | Each object's constructor as a factory returning its `Result`: `Box.Make(…)`, `Spline.Make(…)`, `Triangle.Make(…)`, …, with the constructor's parameters (0.11, decision 52001); `ConstrainedArcs.CenteredOn` is `MakeConstrainedArcsCenteredOn`. A `Result<Part>`, `Result<Sketch>` or `Result<Curve>`, holding the object |
+| (none: a Kerf addition) | Each object's constructor as a factory returning its `Result`: `Box.Make(…)`, `Spline.Make(…)`, `Triangle.Make(…)`, …, with the constructor's parameters (0.11, decision 3037); `ConstrainedArcs.CenteredOn` is `MakeConstrainedArcsCenteredOn`. A `Result<Part>`, `Result<Sketch>` or `Result<Curve>`, holding the object |
 
 ## Operations
 

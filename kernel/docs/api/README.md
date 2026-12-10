@@ -87,7 +87,7 @@ Measured with the tool (its last report lines):
   names an internal type, so **10E renames and moves, but can't make the engine internal.** Each area's engine types
   become internal at the end of its 10L step, once its public types no longer expose them.
   `Standard_Transient` stayed public as `Kerf.Engine.Foundation.Transient`, with no public members, because the public
-  Geom classes derived from it (question 55), until unit R1 made it internal (decision 55004): the public geometry's
+  Geom classes derived from it (question 55), until unit R1 made it internal (decision 3005): the public geometry's
   two roots, `Geometry2D` and `Geometry3D`, derive from `object` and implement the internal `ITransient`.
 - **479 engine types are used from another kernel assembly** (202 of Foundation's, 232 of ModelingData's, 45 of
   ModelingAlgorithms'): the intersection walkers use Foundation's maths, the Booleans ModelingData's adaptors. That is
@@ -281,7 +281,7 @@ uses them everywhere, so a second set of values would mean a conversion at every
 - **Members:** `X`, `Y`, `Z` properties; `DistanceTo`, `AngleTo`; operators (`point + vector`, `point - point`,
   `transform * point`); `WithX(…)`; constants as static properties (`Point3D.Origin`, `Direction3D.Z`,
   `Frame3D.XY`) in place of the `gp` class; exact `==`, and tolerant `IsNear(other, tolerance)`
-  (was `IsEqual`, decision 53001).
+  (was `IsEqual`, decision 3098).
 - **`default`:** a default `Direction3D` or `Axis3D` is invalid (zero), and every API rejects it with an
   `ArgumentException`; points, vectors, transforms (identity is not default: `Transform3D.Identity`) are valid.
 - **System.Numerics:** `ToVector3()`, `ToMatrix4x4()` conversions (single precision, for viewers), not inheritance.
@@ -395,7 +395,7 @@ Bento's 3D models extension uses only the modelling layer. What it needs from th
 55. **`Standard_Transient` stays public** as `Kerf.Engine.Foundation.Transient`, with no public members, because the
     public Geom classes derive from it and the engine's handles (`Transfer`, the BRep representations) need the common
     base. Alternatively 10L re-bases the Geom classes on a new public `GeometryBase`, a larger change. Accept it?
-    **Answered (the owner, December 2026; decisions 55004 and 68001):** the alternative, without the common base.
+    **Answered (the owner, December 2026; decisions 3005 and 3137):** the alternative, without the common base.
     `Transient` is internal; the geometry keeps its two public roots, `Geometry2D` and `Geometry3D`, each deriving
     from `object`, and the engine's common base is the internal interface `ITransient`. No public `GeometryBase` above
     them: nothing public handles 2D and 3D geometry together, and a base class can be added later without breaking
@@ -539,7 +539,7 @@ records with `Default`, `Result`s for expected failures, `ArgumentException` for
 Where the implementation departs from measurement.md, healing.md, meshing.md and exchange.md (decisions 1533 to 1537):
 - `Length` counts an edge once per face it bounds, as OCCT; `MassOptions.CountSharedSubShapesOnce` counts it once.
 - `FixOptions`' modes are `bool?` (null: OCCT decides, its -1), and its tolerances default to OCCT's (all 1e-7).
-- `ConnectEdges` and `OpenBoundaries` return a result of wires (decision 42001): before 0.11 they returned wires, as they
+- `ConnectEdges` and `OpenBoundaries` return a result of wires (decision 3008): before 0.11 they returned wires, as they
   can't fail as OCCT has them, but a fit kept past its tolerance on the way threw; it is the result's warning now.
 - `ShapeMesh.Triangles` index each face's own nodes (one buffer, no copy); `FaceMesh.FirstNode` offsets them. No
   `Triangle` record (the engine has the name; the buffers are int triples). Double nodes are computed on demand.
@@ -553,7 +553,7 @@ Where the implementation departs from measurement.md, healing.md, meshing.md and
 **Became internal:** see decision 1538 (the engine of these areas, but for the types the modelling layer's public
 API or another area's public engine types still show). **10L5** (decision 1563) took the engine's public types from
 1,345 to 184 across the four assemblies: 158 are shown by the modelling layer's public API (10M's), 25 by the
-WebAssembly sample, and `Transient` by NCollection (10J's); none by a test, Draw-lite or the kernel's public API. **10P1** made them all internal but `Transient`, then the base of the public geometry. **R1** (decision 55004) made `Transient` internal too: no engine type is public, and `PublicSurfaceTests` hold it there.
+WebAssembly sample, and `Transient` by NCollection (10J's); none by a test, Draw-lite or the kernel's public API. **10P1** made them all internal but `Transient`, then the base of the public geometry. **R1** (decision 3005) made `Transient` internal too: no engine type is public, and `PublicSurfaceTests` hold it there.
 
 **Left:**
 - **Done (10L5):** `BrepBuilder.UpdateFaceMesh`/`UpdateEdgeMesh` are gone (decision 1561): the post-processor

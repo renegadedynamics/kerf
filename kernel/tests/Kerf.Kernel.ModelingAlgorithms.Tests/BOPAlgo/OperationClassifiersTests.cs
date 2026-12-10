@@ -16,7 +16,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
 /// One operation's Boolean checks hand each other their faces' work inside the operation's scope (<see cref="BooleanChecks"/>,
-/// decision 56201, placeholder): a check takes what the one before it put back, the verdicts are those without the scope, and
+/// decision 3124, placeholder): a check takes what the one before it put back, the verdicts are those without the scope, and
 /// nothing is held once the scope ends. Work that reported, or that another thread's or another setting's check would make
 /// differently, is never handed on.
 /// </summary>

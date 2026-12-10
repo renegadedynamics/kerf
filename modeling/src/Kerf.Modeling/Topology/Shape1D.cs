@@ -166,7 +166,7 @@ public static partial class Shape1DExtensions
         {
             var derivative = self.DerivativeAt(position, 1, mode);
             // Whether the curve stops there depends on the curve, so it is a failure, not the kernel's state refusal
-            // (decision 60004)
+            // (decision 3034)
             if (derivative.Magnitude <= NoDirection)
                 throw Failures.Expected(ModelingDiagnostics.NotMeasurable,
                     "The curve has no tangent there: its speed falls to nothing (as a Bézier's does where a control point sits on its end).",
@@ -281,7 +281,7 @@ public static partial class Shape1DExtensions
             {
                 var xd = x.ToDirection();
                 // Whether the X direction lies along the tangent depends on the curve, so it is a failure, not an argument
-                // error (decision 60004); the kernel's coordinate system would refuse it as an argument
+                // error (decision 3034); the kernel's coordinate system would refuse it as an argument
                 if (zDir.ToVector().Cross(xd.ToVector()).Magnitude == 0.0)
                     throw Failures.Expected(ModelingDiagnostics.ConstructionFailed,
                         $"Unable to create placement with given x_dir {x.Describe()}. x_dir must not lie along the shape's tangent {tangent.Describe()}.");

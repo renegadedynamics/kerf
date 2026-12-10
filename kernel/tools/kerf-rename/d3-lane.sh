@@ -25,7 +25,7 @@
 #    each topology factory as its public route (the kernel's call it made, or the object whose constructor makes it),
 #    Wire.Combine as Operations.ConnectEdges, Vertex.CommonVertex as FindCommonVertex. Calls whose route the table can't
 #    write (a clockwise arc, a face with holes, a tapered or swept solid…) are listed as hand work: the routes are in
-#    D3's changelog fragment and decision 52003.
+#    D3's changelog fragment and decision 3039.
 # 3. rewrite-twins with D3's internal table (docs/name-map/renames/0.11.0-factories-internal.tsv) on Kerf.Modeling's own code
 #    alone, where Kerf's tree has it: a lane's new Kerf.Modeling code calls the deleted factories' shared code
 #    (ShapeBuilders) or the helpers they fronted, so the objects keep building the same shapes. Not for Swarf or Bento.
@@ -99,5 +99,5 @@ else
 fi
 echo "Reports: $out/renames-report.txt, $out/internal-report.txt (Kerf's tree) and $out/factories-report.txt (hand work at the end)"
 echo "Hand work beyond the reports: D3's PR body lists it for Swarf (export strings naming the old functions, and"
-echo "BuiltIn.Holes' switch on the old factories); the routes are in D3's changelog fragment and decision 52003."
+echo "BuiltIn.Holes' switch on the old factories); the routes are in D3's changelog fragment and decision 3039."
 echo "After D3's merge (or on 0.11.0's packages): build, do the hand work, and run kerf-rename strip-casts (README)."

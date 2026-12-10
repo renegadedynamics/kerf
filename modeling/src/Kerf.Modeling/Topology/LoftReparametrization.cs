@@ -1,6 +1,6 @@
 namespace Kerf.Modeling;
 
-// Reparametrizing a curve by composition (decision 62001): C(φ(u)) for a strictly increasing cubic φ on [0, 1], made
+// Reparametrizing a curve by composition (decision 3075): C(φ(u)) for a strictly increasing cubic φ on [0, 1], made
 // exactly as a B-spline of three times C's degree, so a set of curves can be brought to one common fraction (arc length
 // or any other) without moving them. The controlled loft pairs its sections by it; a loft's rails can use it alike.
 

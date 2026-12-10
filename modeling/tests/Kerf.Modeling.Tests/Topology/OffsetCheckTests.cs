@@ -59,7 +59,7 @@ public class OffsetCheckTests
         Assert.Equal(volume, 100 * Math.PI - Math.PI * 25.0 / 144 * h * h * h / 3, 0.001);
 
         // The kernel shape's shorthands have nowhere to carry the warning that mitres were used: asked alone they throw it,
-        // in a step it is the step's (decision 60002)
+        // in a step it is the step's (decision 3032)
         Assert.Contains("mitred joins", Assert.Throws<ModelingException>(() => cone.Hollow(cone.Faces().Where(GeometryKind.Plane), thickness)).Message);
         using var step = WarningLog.Open();
         foreach (var made in new[] { cone.Hollow(cone.Faces().Where(GeometryKind.Plane), thickness),

@@ -30,7 +30,7 @@ internal static partial class FilletLimits
     /// <param name="IsCircle">A circle, rather than an ellipse.</param>
     /// <param name="Contour">The contour of the fillet it lies on.</param>
     /// <param name="Judge">Beside a wall that is neither swept square to the plane nor revolved about its normal, where the ball
-    /// touches it (decision 56103): the limit is where the ball cuts into it, not <c>Radius / ContactPerRadius</c>, which is then
+    /// touches it (decision 3132): the limit is where the ball cuts into it, not <c>Radius / ContactPerRadius</c>, which is then
     /// only the first guess at it, with the corner's rate at the tightest point.</param>
     public readonly record struct FilletBend(Edge Edge, double Radius, double ContactPerRadius, double Tolerance, bool IsCircle, int Contour, WallJudge? Judge = null)
     {
@@ -100,7 +100,7 @@ internal static partial class FilletLimits
                             bends.Add(new FilletBend(edge, bend.Radius, rate, bend.Tolerance, bend.IsCircle, ic));
                         }
                     }
-                    // Any other curve in a plane, or a circle or an ellipse beside another wall (decision 56101)
+                    // Any other curve in a plane, or a circle or an ellipse beside another wall (decision 3130)
                     else if (neighbours.Normal(plane) is { } up)
                     {
                         bends.AddRange(CurveBend(neighbours, edge, plane, other, up, ic));
@@ -155,7 +155,7 @@ internal static partial class FilletLimits
             }
             double radius = own.Max(i => Math.Max(specs[i].Radius, specs[i].EndRadius ?? 0.0));
             bool constant = own.All(i => specs[i].EndRadius is null && specs[i].Radius == radius);
-            // A bend beside a wall the ball is nowhere near cutting into can't be the one that limits this radius (decision 56103)
+            // A bend beside a wall the ball is nowhere near cutting into can't be the one that limits this radius (decision 3132)
             FilletBend[] binding = [.. contour.Where(b => b.MayReach(radius))];
             if (binding.Length == 0)
             {
@@ -203,7 +203,7 @@ internal static partial class FilletLimits
         bool varies = specs.Any(static s => s.EndRadius is not null) || specs.Any(s => s.Radius != specs[0].Radius);
         string size = varies ? $"reaching a radius of {asked}" : $"with a radius of {asked}";
         Shape[] shapes = [.. bends.Where(b => b.Above(radius) || radius > b.Said).Select(static b => b.Edge).DistinctBy(static e => e, ShapeHasher.Instance).Select(static e => (Shape)e)];
-        // Where a guard binds, not a proof, the message says what Kerf can confirm, not what fits (decision 56105; the owner,
+        // Where a guard binds, not a proof, the message says what Kerf can confirm, not what fits (decision 3134; the owner,
         // 7 December 2026): fillets past it can exist
         string message = tightest.Judge?.Reason switch
         {

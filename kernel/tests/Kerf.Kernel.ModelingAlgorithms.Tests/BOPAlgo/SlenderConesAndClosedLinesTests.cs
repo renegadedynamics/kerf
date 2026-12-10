@@ -56,7 +56,7 @@ public class SlenderConesAndClosedLinesTests
     [InlineData(-7.8, -6.5, 8.0, 3.2, 889.1923, 888.2618)]
     public void Slender_cones_through_a_halved_torus_fuse_cut_and_common_right(double x, double y, double taper, double height, double fused, double cut)
     {
-        // Each was refused (kerf.invalid-result) for at least its common part before decision 51001; the line round a cone of any taper or size whose walk's first step in U passed π/32 was made so; the figures are the
+        // Each was refused (kerf.invalid-result) for at least its common part before decision 3017; the line round a cone of any taper or size whose walk's first step in U passed π/32 was made so; the figures are the
         // frustum's common part with the torus integrated apart, by quadrature (lane BOOLFIX's sweep), to 2e-4
         Shape torus = HalfTorus();
         double r1 = 0.5 - (height * Math.Tan(taper * Math.PI / 180));
@@ -152,7 +152,7 @@ public class SlenderConesAndClosedLinesTests
     {
         // A sphere of 1 inside the halved torus at (−8.5, −5), its south pole 1e-6 through the underside: the line round the pole
         // is tiny, and its end point's U is undetermined there. Measured against the line's point (off the sphere by the walk's
-        // own error), the first form of decision 51001 refused the move at the pole, and the cut kept part of the sphere
+        // own error), the first form of decision 3017 refused the move at the pole, and the cut kept part of the sphere
         // (884.1000, valid, where the base was right); measured as a move on the sphere it is the pole's (review 1's F1). The
         // torus less the sphere: π² · 90 − 4π/3 (the cap outside is under 1e-5)
         double rho = Math.Sqrt((8.5 * 8.5) + (5.0 * 5.0));

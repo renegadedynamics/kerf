@@ -90,7 +90,7 @@ public class EmptyGridTests
             parameters[i] = 0.2 * i;
         }
 
-        // Its reader, the point-curve extrema's GridEvaluator.BuildGrid, went with ExtremaPC (decision 59003)
+        // Its reader, the point-curve extrema's GridEvaluator.BuildGrid, went with ExtremaPC (decision 3066)
         Assert.True(grid.EvaluateGridD1(parameters.Array1()).IsEmpty(), "the offset of a curve standing still evaluates");
     }
 }

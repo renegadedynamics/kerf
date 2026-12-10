@@ -19,7 +19,7 @@ public static class Constants
 
     /// <summary>
     /// 1e-5 (model units): how far apart two points, or two vectors, may be for <c>IsNear</c> when no tolerance is given,
-    /// the reach of the five-decimal-place rounding <c>IsNear</c> was before 0.11 (decision 53001), so what was near stays
+    /// the reach of the five-decimal-place rounding <c>IsNear</c> was before 0.11 (decision 3098), so what was near stays
     /// near. Positions and offsets compare by distance; directions by <see cref="NearAngularTolerance"/>.
     /// </summary>
     public const double NearTolerance = 1e-5;
@@ -27,7 +27,7 @@ public static class Constants
     /// <summary>
     /// 1e-5 radians (about 5.7e-4°, 57 times <see cref="AngularTolerance"/>): how far apart two directions may turn for
     /// <c>IsNear</c> when no tolerance is given, the angle that moves a unit direction's tip by
-    /// <see cref="NearTolerance"/>, so a direction and its unit vector are near alike (decision 53001).
+    /// <see cref="NearTolerance"/>, so a direction and its unit vector are near alike (decision 3098).
     /// </summary>
     public static Angle NearAngularTolerance { get; } = Angle.FromRadians(1e-5);
 

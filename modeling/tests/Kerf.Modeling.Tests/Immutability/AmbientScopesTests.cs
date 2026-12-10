@@ -16,7 +16,7 @@ public class AmbientScopesTests
 
     private static void Warn(string message) => WarningLog.Raise(new DiagnosticCode("test.warning"), message);
 
-    // A warning raised where no step may be open any more: with none, it is a failure (decision 60001), which the
+    // A warning raised where no step may be open any more: with none, it is a failure (decision 3031), which the
     // warners racing a step's end take as nothing reaching it
     private static void WarnIfCarried(string message)
     {
@@ -161,7 +161,7 @@ public class AmbientScopesTests
                 cancel.Dispose();
             });
             bool canceling = Cancellation.Current.CanBeCanceled;
-            // No step is open: a warning is a failure (decision 60001), and nothing reaches the ended one
+            // No step is open: a warning is a failure (decision 3031), and nothing reaches the ended one
             Assert.Throws<ModelingException>(() => Warn("after both ended"));
             scope.Dispose();   // already ended: does nothing
             cancel.Dispose();

@@ -7,7 +7,7 @@ using static Kerf.Modeling.Operations;
 namespace Kerf.Modeling.Tests.Topology;
 
 /// <summary>
-/// Fillets on spline outlines past their tightest curvature (the kernel's decisions 56101 to 56104; review 1's finding 3 of lane
+/// Fillets on spline outlines past their tightest curvature (the kernel's decisions 3130 to 3133; review 1's finding 3 of lane
 /// U4): a rounded rectangle whose corners are splines through five points of a circle of radius 5, as the review built it,
 /// whose least radius of curvature is 1.7569 (near its ends, where the interpolation's tangents are short). OCCT built its top
 /// loop valid and 0.80 to 13.4 mm³ low from 1.1 times that up, FilletLimit said 20 (the face's width) and MaxFillet hadn't
@@ -108,7 +108,7 @@ public class FilletSplineBendTests
     public void A_tapered_spline_plate_is_judged_by_its_ruled_sides()
     {
         // The sides are ruled B-splines at 5°: the top's corners have a least radius of 0.882, the corner's rate tan(42.5°), so
-        // the ball's contact closes at 0.882/0.9163 = 0.9625 (decision 56103, where the ball touches the side)
+        // the ball's contact closes at 0.882/0.9163 = 0.9625 (decision 3132, where the ball touches the side)
         Part tapered = Extrude(Outline(), 10, new ModelExtrudeOptions { Taper = Angle.FromDegrees(5) }).Value;
         Edge seed = TopAt(tapered, 10)[0];
         double limit = tapered.Shape.FilletRadiusBound([seed]).Value!.Value.Value;
@@ -177,7 +177,7 @@ public class FilletSplineBendTests
     {
         // Review 1 of this lane: the outline lofted through itself pinched 3 in, at mid-height or near the top. Its wall overhangs
         // the top (k 3.37 and 10.0 at the tightest point). Round 1's judge said 1.971 (1.781), and ChFi3d built valid solids 12%
-        // off as rolling balls from about 1, with the check on. The limit now is the guard's (decision 56105), ρ/k at the edge less
+        // off as rolling balls from about 1, with the check on. The limit now is the guard's (decision 3134), ρ/k at the edge less
         // the margin, 0.5219 (0.1753): what Kerf can confirm, not what fits. Review 2 built 0.5468 and 0.57 right with the check
         // off (about 10% more, at mid-height) and up to 0.3 near the top, beside a pinch at 9.5 (4 times): the refusals at 1.01
         // times and at 1.5 below are the guard's, and only 1.5 is known to be past what ChFi3d builds right
@@ -204,7 +204,7 @@ public class FilletSplineBendTests
     {
         // Review 1: a disc whose rim is a half bead (tube 2 about a circle of 8), its top through the tube's centre circle. The
         // section's corner is a quarter disc with its flat on top: no ball over 1 touches both. ρ/k said 10; the wall's meridian is
-        // judged now (decision 56102)
+        // judged now (decision 3131)
         Curve profile = new Curve().Add([new Polyline(new Point3D(0, 0, 10), new Point3D(0, 0, 0), new Point3D(8, 0, 0), new Point3D(8, 0, 8)),
             new ThreePointArc(new Point3D(8, 0, 8), new Point3D(8 + Math.Sqrt(2), 0, 10 - Math.Sqrt(2)), new Point3D(10, 0, 10)),
             new Line(new Point3D(10, 0, 10), new Point3D(0, 0, 10))]).Value;
@@ -233,7 +233,7 @@ public class FilletSplineBendTests
     {
         // Review 2 of this lane: a ruled draft lofted through a collinear section at 9.7, so its wall is one surface stored as two
         // faces. Past about 0.3 the ball touches the lower face: round 2 refused there (0.333), where the base built 1 and 1.5 right.
-        // The contact search now carries on across the tangent seam (decision 56105), and the limit is the unsplit wall's
+        // The contact search now carries on across the tangent seam (decision 3134), and the limit is the unsplit wall's
         Part one = Loft(new IShape[] { Outline(), Outline(5, 19, 14).Moved(Placement.Translation(new Vector3D(0, 0, 10))) }, ruled: true).Value;
         Part split = Loft(new IShape[] { Outline(), Outline(5, 19.03, 14.03).Moved(Placement.Translation(new Vector3D(0, 0, 9.7))), Outline(5, 19, 14).Moved(Placement.Translation(new Vector3D(0, 0, 10))) }, ruled: true).Value;
         Edge Tightest(Part part) => TopAt(part, 10).Where(e => e.GeomType == GeometryKind.BSpline).OrderBy(e => part.Shape.FilletRadiusBound([e]).Value?.Value ?? double.MaxValue).First();
@@ -262,7 +262,7 @@ public class FilletSplineBendTests
     public void A_wall_of_revolution_that_curves_back_is_judged_by_its_contact(string name, double limit, double builds, double refused, string why)
     {
         // Review 2: beside a wall of revolution about the plane's normal the ball's contact is the same all round, so the contact
-        // measured, closing to the axis, is exact (decision 56105), where round 2 also applied ρ/k at the edge and said 4.2857 and
+        // measured, closing to the axis, is exact (decision 3134), where round 2 also applied ρ/k at the edge and said 4.2857 and
         // 2.8676. The spool's meridian is an arc through (10, 0), (8, 5), (10, 10): its centre (15.25, 5), radius 7.25, and the ball
         // closes its contact at 205/24.5 = 8.367 by hand. The vase's ball, past its limit, would touch its side only below where
         // that meets the base at a sharp edge, and ChFi3d built a valid solid 0.2 off as a ball there
@@ -286,7 +286,7 @@ public class FilletSplineBendTests
     {
         // A ball inside a sphere of radius R, under a plane h above its centre, touches both only up to (R + h)/2, where its
         // contact on the plane closes to the axis. Round 1 took a sphere's limit as its radius and ρ/k (R + h), both past that
-        // (ChFi3d failed loudly between); a sphere goes to the judge now, as a wall of revolution (decision 56105)
+        // (ChFi3d failed loudly between); a sphere goes to the judge now, as a wall of revolution (decision 3134)
         Part cap = new Sphere(10) - new Box(40, 40, 40, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Moved(Placement.Translation(new Vector3D(0, 0, h)));
         Edge rim = cap.Edges().First(e => e.GeomType == GeometryKind.Circle);
         double truth = (10 + h) / 2;
@@ -335,7 +335,7 @@ public class FilletSplineBendTests
         // In the tube's section a ball under the plane z = 1.5 touches the tube from inside, its centre at (x, 1.5 - r) with
         // (x - 10)² + (1.5 - r)² = (3 - r)², up to r = 2.25, where its contact closes at the tube's foot. Its contact crosses the
         // torus's outer equator at r = 1.5, where a cut torus is two faces of one surface: review 3 found the walk stopped there,
-        // 1.499985, "ends at a sharp edge" (decision 56105)
+        // 1.499985, "ends at a sharp edge" (decision 3134)
         var (part, rim) = TorusCut(1.5, 0);
         Edge[] outer = [.. rim.Where(e => e.PositionAt(0.3).X * e.PositionAt(0.3).X + e.PositionAt(0.3).Y * e.PositionAt(0.3).Y > 100)];
         Assert.Single(outer);
@@ -355,7 +355,7 @@ public class FilletSplineBendTests
     public void A_torus_cut_at_a_tilt_across_its_equator_takes_a_fillet(double r)
     {
         // Tilted 8°, the cut's rims are B-splines that end on the torus's seams, where the face beside an end is a sliver. Review 3
-        // found the limit 0 there and these refused; the base built them right (decision 56105). Past what Kerf confirms, 1.546466,
+        // found the limit 0 there and these refused; the base built them right (decision 3134). Past what Kerf confirms, 1.546466,
         // ChFi3d fails loudly
         var (part, rim) = TorusCut(1.5, 8);
         Assert.InRange(part.Shape.FilletRadiusBound(rim).Value!.Value.Value, 1.5, 1.55);

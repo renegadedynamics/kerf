@@ -837,7 +837,7 @@ internal static class PLib
 
     // Runtime evaluations, for dimension > 4
     //
-    // Kerf (decision 61001): each column's Horner recurrence is independent of the others', so the columns are taken a vector
+    // Kerf (decision 3089): each column's Horner recurrence is independent of the others', so the columns are taken a vector
     // at a time where the hardware has vectors, each lane doing the scalar code's operations in its order: a multiply, then an
     // add, never fused (.NET contracts neither scalar nor vector arithmetic into a fused multiply-add), so every column's
     // value is the scalar loop's to the bit. Within a block of columns the recurrence runs over the degree with the block

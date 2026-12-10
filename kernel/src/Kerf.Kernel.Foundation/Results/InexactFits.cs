@@ -136,7 +136,7 @@ internal static class InexactFits
     /// <summary>
     /// Opens a scope that records what's reported inside it until it is disposed, and keeps it from the scopes round it:
     /// for a figure worked out on the side of an operation, whose fits are that figure's to judge, not the operation's
-    /// result's to warn of (the mesh's volume check, decision 54001). The isolation is the scope's and ends with it: once
+    /// result's to warn of (the mesh's volume check, decision 3095). The isolation is the scope's and ends with it: once
     /// it is disposed, a report made on the flow (one from work that outlived it) reaches the scopes round it as any does.
     /// </summary>
     public static Scope WatchIsolated() => Open(isolates: true);
@@ -197,7 +197,7 @@ internal static class InexactFits
     /// Runs <paramref name="operation"/> inside a scope, its result given the warning for what was reported in it
     /// (<see cref="Recorder.Warning"/>): what every public operation's boundary wraps its work in (decision 2797). An
     /// expected failure that escapes the work (<see cref="ExpectedFailures.Is"/>: a measure it needed that couldn't be
-    /// confirmed, say) is its result's error, as at every public boundary (decision 42003): a member that returns a result
+    /// confirmed, say) is its result's error, as at every public boundary (decision 3010): a member that returns a result
     /// never throws one.
     /// </summary>
     public static Result<T> Watched<T>(Func<Result<T>> operation)

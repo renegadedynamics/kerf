@@ -8,7 +8,7 @@ namespace Kerf.Modeling.Tests.Exchange;
 using Kerf.Modeling;
 
 /// <summary>
-/// The kernel's <c>mesh.volume-short</c> (its decisions 54001 and 54002), passed on where the layer meshes: a closed solid's
+/// The kernel's <c>mesh.volume-short</c> (its decisions 3095 and 3096), passed on where the layer meshes: a closed solid's
 /// mesh short of the solid by more than 5% of its volume warns, from <c>Triangulate</c> and <c>Tessellate</c> to
 /// <see cref="Warnings"/>, and from the exporters in their results. The gallery's models and ordinary parts at the layer's
 /// defaults don't.

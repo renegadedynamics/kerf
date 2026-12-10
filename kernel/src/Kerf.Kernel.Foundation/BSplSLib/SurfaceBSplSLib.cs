@@ -315,7 +315,7 @@ internal static partial class SurfaceBSplSLib
     }
 
     /// <summary>
-    /// Kerf (decision 61001): <see cref="RationalDerivative"/> with UDeg = VDeg = N = M = 1 and All, as a surface's cache
+    /// Kerf (decision 3089): <see cref="RationalDerivative"/> with UDeg = VDeg = N = M = 1 and All, as a surface's cache
     /// calls it for the first derivatives, without the mixed (1,1) derivative, which they never read. In place:
     /// <paramref name="derivatives"/> holds the homogeneous (0,0), (0,1) and (1,0) derivatives, each 3 coordinates and a
     /// weight, at 0, 4 and 8, and receives the rational (0,0), (0,1) and (1,0), 3 coordinates each, at 0, 3 and 6. Each is

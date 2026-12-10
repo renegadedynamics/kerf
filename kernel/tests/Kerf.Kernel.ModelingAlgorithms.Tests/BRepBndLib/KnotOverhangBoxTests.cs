@@ -573,7 +573,7 @@ public class KnotOverhangBoxTests(ITestOutputHelper output)
             // The whole space reads as ±1e100 (Precision.Infinite) on every side
             Assert.True(faceBox.Maximum.X - faceBox.Minimum.X >= 1e100, $"The face's {name} box is finite over a zero of its weight");
         }
-        // The public box of a shape no finite box holds is a failure saying so (decision 60006)
+        // The public box of a shape no finite box holds is a failure saying so (decision 3036)
         Assert.Equal(MeasurementDiagnostics.BoxUnknown, face.Bounds(optimal: false).Error!.Code);
         Assert.Equal(MeasurementDiagnostics.BoxUnknown, face.Bounds(optimal: true).Error!.Code);
     }

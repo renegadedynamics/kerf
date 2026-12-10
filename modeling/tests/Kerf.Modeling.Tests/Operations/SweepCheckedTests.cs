@@ -25,7 +25,7 @@ public class SweepCheckedTests
     [InlineData(false)]
     public void A_sweep_round_a_bend_tighter_than_its_profile_fails(bool makeSolid)
     {
-        // Solid.Sweep of a wire, deleted (decision 52003): the kernel's sweep, as the factory asked for it
+        // Solid.Sweep of a wire, deleted (decision 3039): the kernel's sweep, as the factory asked for it
         var failure = global::Kerf.Construction.Sweeps.Sweep(Wide(), Bend(), new global::Kerf.Construction.SweepOptions { MakeSolid = makeSolid });
         Assert.Equal(Folds, failure.Error!.Code.Value);
     }
@@ -60,7 +60,7 @@ public class SweepCheckedTests
     {
         var path = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(P(0, 0), P(0, 0, 10)).Value]).Value;
         Wire[] profiles = [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 2)).Value]).Value, global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY.Offset(10), 3)).Value]).Value];
-        // Shell.SweepMulti, deleted (decision 52003): the kernel's sweep through the profiles, not closed into a solid
+        // Shell.SweepMulti, deleted (decision 3039): the kernel's sweep through the profiles, not closed into a solid
         var shell = (Shell)global::Kerf.Construction.Sweeps.Sweep([.. profiles], path, new global::Kerf.Construction.SweepOptions { MakeSolid = false }).Value.Shape;
         Assert.True(shell.IsValid);
     }

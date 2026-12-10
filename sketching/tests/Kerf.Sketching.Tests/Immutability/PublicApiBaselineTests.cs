@@ -18,7 +18,7 @@ public class PublicApiBaselineTests
     }
 
     // No engine type is public or named by the public surface, as the kernel's PublicSurfaceTests check theirs
-    // (question 55; decisions 55004 and 68001)
+    // (question 55; decisions 3005 and 3137)
     [Fact]
     public void No_public_signature_names_an_engine_type()
         => Assert.Empty(ApiSurface.EngineNames(Assemblies()));

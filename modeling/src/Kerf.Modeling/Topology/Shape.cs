@@ -40,7 +40,7 @@ public static partial class ShapeExtensions
         /// Whether two shapes are the same: the same data at the same place, either orientation. Two empty shapes are the same
         /// nothing. The place is the same placement datum, an identity Kerf keeps internal, not two placements equal by value
         /// (<c>Placement.Equals</c>). <c>==</c> on objects, as on kernel shapes, also asks for the same orientation
-        /// (<c>IsSameAndOriented</c>; decision 67005).
+        /// (<c>IsSameAndOriented</c>; decision 3118).
         /// </summary>
         public bool IsSame<TOther>(TOther other) where TOther : IShape
         {
@@ -88,7 +88,7 @@ public static partial class ShapeExtensions
 
     /// <summary>
     /// The shape equivalent of what <c>Intersect</c> was given: a shape itself, a vertex at a point or a placement's position,
-    /// an edge along an axis, or a face on a plane (before D3 the public <c>ShapeOf</c>, decision 52003).
+    /// an edge along an axis, or a face on a plane (before D3 the public <c>ShapeOf</c>, decision 3039).
     /// </summary>
     /// <exception cref="ArgumentException">It has no shape equivalent.</exception>
     internal static Shape ShapeOfAny(object obj) => obj switch

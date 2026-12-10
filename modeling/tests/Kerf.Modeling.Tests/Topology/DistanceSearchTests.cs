@@ -9,7 +9,7 @@ public class DistanceSearchTests
 {
     private static readonly Point3D[] Poles = [new(0, 0, 0), new(4, 0, 0.2), new(0.3, 0, 3), new(5, 0, 5), new(0, 0, 6)];
 
-    // Solid.Revolve of a wire, deleted (decision 52003): the face of the wire, as Face.Make made it, revolved
+    // Solid.Revolve of a wire, deleted (decision 3039): the face of the wire, as Face.Make made it, revolved
     private static Solid Repro() =>
         (Solid)global::Kerf.Construction.Sweeps.Revolve(
             global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new BSpline(Poles, [0, 0, 0, 0, 0.5, 1, 1, 1, 1], 3, [1, 20, 1, 20, 1]).Edge,

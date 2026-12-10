@@ -6,7 +6,7 @@ using static Kerf.Modeling.Operations;
 namespace Kerf.Modeling.Tests.Operations;
 
 /// <summary>
-/// The chamfer's three forms and the fillet's (OPS-A, Q1 and Q3, decision 66003): each the same shape as the body it
+/// The chamfer's three forms and the fillet's (OPS-A, Q1 and Q3, decision 3105): each the same shape as the body it
 /// forwards to, which is what the call before 0.11 ran; the refusals a caller can check without geometry; and the objects'
 /// shorthands the same as the operations.
 /// </summary>

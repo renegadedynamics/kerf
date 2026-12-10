@@ -67,7 +67,7 @@ public class CheckedBoundsTests
         }
     }
 
-    // Since unit ERR an unknown box is a failure, never a figure (decision 60006): the whole space, ±1e100, before
+    // Since unit ERR an unknown box is a failure, never a figure (decision 3036): the whole space, ±1e100, before
     [Fact]
     public void An_unknown_boxs_bounds_are_a_failure_for_every_reader()
     {
@@ -114,7 +114,7 @@ public class CheckedBoundsTests
             Assert.InRange(mesh.Options.LinearDeflection!.Value, 0.01, 1);
             Assert.True(mesh.TriangleCount > 50, $"{mesh.TriangleCount} triangles");
             Assert.Contains(warnings.Raised, d => d.Code.Value == Estimated);
-            // The mesh carries it (decision 60002)
+            // The mesh carries it (decision 3032)
             Assert.Contains(mesh.Warnings, d => d.Code.Value == Estimated);
         }
     }

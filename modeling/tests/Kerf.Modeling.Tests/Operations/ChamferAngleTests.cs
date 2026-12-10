@@ -9,7 +9,7 @@ namespace Kerf.Modeling.Tests.Operations;
 
 /// <summary>
 /// A chamfer by a distance and an angle is at that angle from its reference face whatever angle the faces meet at (OPS-A,
-/// decision 66002). Before, the angle was turned into a second distance, the distance times its tangent (build123d's way),
+/// decision 3104). Before, the angle was turned into a second distance, the distance times its tangent (build123d's way),
 /// which is that angle only where the faces meet at 90°: on a 60° edge, 30° asked gave 35.26°.
 /// </summary>
 public class ChamferAngleTests

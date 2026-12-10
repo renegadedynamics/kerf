@@ -11,7 +11,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// The volume check keeps a frozen shape's volume with its TShape (unit 12Y), in the TShape's own frame (decision 7701): what it
+/// The volume check keeps a frozen shape's volume with its TShape (unit 12Y), in the TShape's own frame (decision 3020): what it
 /// gives back must be the bits a fresh integration of the TShape at no placement gives, signed by the orientation, for any
 /// rigid placement; a placement with a scale or a mirror is measured as placed. Whoever measures a shape at no placement with
 /// the default options reads and keeps the same figure (perf finding 5a).
@@ -179,7 +179,7 @@ public class BooleanVolumeKeptTests
     }
 
     // A figure whose integration kept a fit past its tolerance is that call's, with its warning, and isn't kept: whoever asks
-    // again measures it again, and is warned too (decision 42003); one whose integration warned of nothing is kept
+    // again measures it again, and is warned too (decision 3010); one whose integration warned of nothing is kept
     [Fact]
     public void A_figure_whose_integration_kept_an_inexact_fit_is_not_kept()
     {

@@ -133,7 +133,7 @@ public sealed class WarningHistory
 /// <para>
 /// <b>A warning with nowhere to go fails.</b> A member whose value can't carry a warning (a measure, a point, a kernel
 /// shape, a selection) isn't a step: a warning raised in it, outside any step, is thrown as the failure it would otherwise
-/// hide, a <see cref="ModelingException"/> whose error has the warning's code, words and shapes (decision 60001). It is
+/// hide, a <see cref="ModelingException"/> whose error has the warning's code, words and shapes (decision 3031). It is
 /// never only written to the trace.
 /// </para>
 /// </remarks>
@@ -153,7 +153,7 @@ internal static class WarningLog
 
     /// <summary>
     /// Raises <paramref name="warning"/> (a warning, whatever severity the diagnostic it came from had) for the step
-    /// running; with none, throws it as a failure (decision 60001).
+    /// running; with none, throws it as a failure (decision 3031).
     /// </summary>
     /// <exception cref="ModelingException">No step is running to carry it.</exception>
     internal static void Raise(Diagnostic warning)
@@ -302,8 +302,8 @@ internal static class WarningLog
 
         /// <summary>
         /// A trial (<see cref="WarningLog.Trying"/>) whose result the step keeps after all: what it collected is handed on
-        /// as any step's is, once it ends (the exact-pairing loft's first try, decision 62105). With no step round it to
-        /// take them, its warnings are thrown as failures as it ends, as raising them there would have been (decision 60001).
+        /// as any step's is, once it ends (the exact-pairing loft's first try, decision 3051). With no step round it to
+        /// take them, its warnings are thrown as failures as it ends, as raising them there would have been (decision 3031).
         /// </summary>
         internal void Stands()
         {

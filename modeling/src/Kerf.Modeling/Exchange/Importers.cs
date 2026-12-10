@@ -43,7 +43,7 @@ public static class Importers
         return Modeled(read, ModelShape.For);
     }
 
-    // The model of what the kernel read, as a step (decision 60002): the reader's warnings, and those raised making the model,
+    // The model of what the kernel read, as a step (decision 3032): the reader's warnings, and those raised making the model,
     // are the result's and the model's alike
     private static Result<ModelShape> Modeled<T>(Result<T> read, Func<T, ModelShape> make) => Failures.Carrying(() => read.Map(make));
 

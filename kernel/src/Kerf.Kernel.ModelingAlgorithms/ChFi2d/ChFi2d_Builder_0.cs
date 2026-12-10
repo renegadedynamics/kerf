@@ -42,7 +42,7 @@ internal sealed partial class PlanarBuilder
     /// <summary>
     /// Kerf: <see cref="AddChamfer(in Edge, in Edge, double, double)"/> at the corner <paramref name="v"/> of the two
     /// edges. Two edges can meet at both their ends (a face of an arc and its chord), and OCCT's form chamfers the first
-    /// end of <paramref name="e1"/> they share, whichever was asked (OPS-A, decision 66011). <see cref="ConnexionError"/>
+    /// end of <paramref name="e1"/> they share, whichever was asked (OPS-A, decision 3113). <see cref="ConnexionError"/>
     /// where <paramref name="v"/> isn't an end of both.
     /// </summary>
     internal Edge AddChamfer(in Edge e1, in Edge e2, in Vertex v, double d1, double d2)

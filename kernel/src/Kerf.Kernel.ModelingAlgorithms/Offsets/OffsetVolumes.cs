@@ -51,7 +51,7 @@ public static class OffsetVolumes
             return refused;
         }
         // A volume or center it needs that couldn't be confirmed, a point it needs that the classifier couldn't decide (decision
-        // 2941), or a fit kept past its tolerance where nothing watches (decision 42001): it can't vouch for the result, so that
+        // 2941), or a fit kept past its tolerance where nothing watches (decision 3008): it can't vouch for the result, so that
         // is its verdict
         return ExpectedFailures.Verdict((input, distance, join, result, operationName, isWall),
             static a => Checked(a.input, a.distance, a.join, a.result, a.operationName, a.isWall));
@@ -109,7 +109,7 @@ public static class OffsetVolumes
         {
             return refused;
         }
-        // An expected failure on the way is the verdict, an error (decision 42001)
+        // An expected failure on the way is the verdict, an error (decision 3008)
         return ExpectedFailures.Verdict((input, distance, join, result, openings, operationName, cancellationToken), static a =>
             OffsetReach.Check(a.input, a.distance, a.join, a.result, a.openings, a.openings.Count > 0 ? OffsetReach.Kind.Wall : OffsetReach.Kind.Offset,
                               a.operationName, a.cancellationToken));

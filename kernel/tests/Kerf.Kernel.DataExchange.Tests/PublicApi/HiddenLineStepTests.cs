@@ -9,7 +9,7 @@ using Xunit;
 namespace Kerf.Kernel.DataExchange.Tests.PublicApi;
 
 /// <summary>
-/// Decision 59004: hidden lines of STEP parts made of B-spline faces. <c>trj3_s1-al-214.stp</c> (OCCT's corpus; 94
+/// Decision 3067: hidden lines of STEP parts made of B-spline faces. <c>trj3_s1-al-214.stp</c> (OCCT's corpus; 94
 /// B-spline faces, no planes) seen from the right shows four thin tabs past the big disc's outline, each a pair of flat
 /// B-spline walls seen edge-on with a rim whose near part faces the viewer and whose far part faces away. Nothing is in
 /// front of the walls' sides, so they are drawn visible. With upstream's <c>ec0167b409</c> as it stands, the walls are

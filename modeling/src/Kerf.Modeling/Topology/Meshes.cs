@@ -67,7 +67,7 @@ public static partial class Operations
     {
         ArgumentNullException.ThrowIfNull(mesh);
         // One step: the mesh read and the part made inside it, so the part carries the step's warnings and the mesh's
-        // earlier ones (decision 60002)
+        // earlier ones (decision 3032)
         return Failures.Try(() =>
         {
             var solids = SolidsOf(mesh, options);

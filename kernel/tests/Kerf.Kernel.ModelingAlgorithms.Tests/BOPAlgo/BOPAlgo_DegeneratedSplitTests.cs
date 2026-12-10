@@ -15,7 +15,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
 /// A split of a degenerated edge in the image of a wire takes the edge's orientation, with no "Unable to orient the
-/// shape correctly" warning (decision 65001). Where the other argument touches a degenerated edge's vertex, the edge is
+/// shape correctly" warning (decision 3101). Where the other argument touches a degenerated edge's vertex, the edge is
 /// split; the split used to be left forward, wrong wherever the edge is reversed in its wire: one of a sphere's two poles
 /// (a box less the sphere touching its faces), both where a sphere inside a sphere touches it at its pole, and the top
 /// end of a revolved profile's axis.

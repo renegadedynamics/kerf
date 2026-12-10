@@ -3,7 +3,7 @@ namespace Kerf.Modeling;
 // The operations whose result follows the dimension of what they are given, typed for the algebra's classes: a mirrored
 // Part is a Part, a scaled Sketch a Sketch. The forms that take any shapes (and a mix of dimensions) return a Compound,
 // which is a Part, Sketch or Curve at run time when the shapes share a dimension. Each takes its object in inside its step,
-// never converted to a kernel shape before it, so what it makes carries the object's earlier warnings (decision 60002).
+// never converted to a kernel shape before it, so what it makes carries the object's earlier warnings (decision 3032).
 public static partial class Operations
 {
     /// <summary>The part mirrored about a plane.</summary>

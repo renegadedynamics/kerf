@@ -42,7 +42,7 @@ public class BRepToolsUntrustedTests
     public void A_reference_without_its_location_is_rejected()
     {
         // Data cut after the root's orientation and index: its location can't be read, so it isn't taken as the identity
-        // (decision 45010); with its location it reads
+        // (decision 3062); with its location it reads
         string vertex = V3 + "Locations 0\n" + NoGeometry + "\nTShapes 1\nVe\n1e-07\n0 0 0\n0 0\n\n0101101\n*\n\n";
         Assert.Equal(ShapeKind.Vertex, Read(vertex + "+1 0\n").Type);
         Rejects(vertex + "+1 ");

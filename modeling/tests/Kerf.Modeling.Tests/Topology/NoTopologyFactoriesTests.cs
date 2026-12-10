@@ -8,11 +8,11 @@ namespace Kerf.Modeling.Tests.Topology;
 using Kerf.Modeling;
 
 /// <summary>
-/// Decision 52003: Kerf.Modeling puts no static factories on the kernel's shapes (<c>Solid.MakeBox</c>,
+/// Decision 3039: Kerf.Modeling puts no static factories on the kernel's shapes (<c>Solid.MakeBox</c>,
 /// <c>Edge.MakeLine</c>, …, deleted in 0.11.0): each capability has a public route, an object's <c>Make</c>, an operation
 /// or a kernel factory. The code more than one object shares is <c>ShapeBuilders</c>', internal, and these tests use the
 /// public routes, so that nothing here leans on what a user can't call; the twisted extrusion, with no public route until
-/// K14 (decision 52008), is the one exception.
+/// K14 (decision 3044), is the one exception.
 /// </summary>
 public class NoTopologyFactoriesTests
 {

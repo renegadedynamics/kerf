@@ -204,9 +204,9 @@ public class TopologyDirectTests
         Assert.Empty(Operations.ConnectEdges(new List<IShape1D>()).Value);
     }
 
-    // Wire.OrderChamferEdges has no public route (decision 52003): the reference edge's order is FaceTests'
+    // Wire.OrderChamferEdges has no public route (decision 3039): the reference edge's order is FaceTests'
     // Chamfer2DReference, Chamfer2DReferenceInverted and Chamfer2DErrorChecking. Shell.MakeSheet is Operations.Sew
-    // (decision 52009), PublicRoutesTests' sheet tests
+    // (decision 3045), PublicRoutesTests' sheet tests
 
     [Fact]
     public void A_sweep_through_wires_blends_between_them()
@@ -215,7 +215,7 @@ public class TopologyDirectTests
         var top = Frame3D.XY.Offset(4);
         Wire high = global::Kerf.Construction.ShapeFactory.Polygon([top.FromLocalCoordinates(new Point3D(2 / 2.0, 2 / 2.0, 0)), top.FromLocalCoordinates(new Point3D(2 / 2.0, 2 / -2.0, 0)), top.FromLocalCoordinates(new Point3D(2 / -2.0, 2 / -2.0, 0)), top.FromLocalCoordinates(new Point3D(2 / -2.0, 2 / 2.0, 0))], closed: true).Value;
         Edge path = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 4)).Value;
-        // Solid.SweepMulti of wires, deleted (decision 52003): the kernel's sweep through them, as the factory asked for it
+        // Solid.SweepMulti of wires, deleted (decision 3039): the kernel's sweep through them, as the factory asked for it
         Solid swept = (Solid)global::Kerf.Construction.Sweeps.Sweep([low, high], global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([path]).Value).Value.Shape;
         Assert.Equal(16, swept.Volume, 2);
     }

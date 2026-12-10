@@ -11,8 +11,8 @@ using Kerf.Topology;
 
 namespace Kerf.Features;
 
-// The draft's, the extrusion's (BRepFeat_MakeDPrism) and the face split's results checked by volume (decision 43002,
-// placeholder), as a fillet's are (decision 50001): each operation changes the solid only where its geometry reaches, so a
+// The draft's, the extrusion's (BRepFeat_MakeDPrism) and the face split's results checked by volume (decision 3139,
+// placeholder), as a fillet's are (decision 3085): each operation changes the solid only where its geometry reaches, so a
 // result whose volume changed by more than that region can hold is wrong, valid or not. Each bound is loose on purpose, to
 // catch a result wrong by a large part of the body and never refuse a right one:
 // - a draft changes the solid only between each drafted face's surface and its new one: the solid near the face is, locally,
@@ -133,7 +133,7 @@ internal static class FeatureVolumes
     /// common for a cut, the shape and the prism less the common for a fuse, within the volumes' margin. False if the common
     /// can't be made or measured, or if it is empty where the boxes of the shape and the prism meet. A Boolean that passes its
     /// own check can still be wrong with the evolved prism: a fuse of a halved torus and a prism tapered 12 degrees came back the
-    /// torus alone, which this refuses (decision 43002).
+    /// torus alone, which this refuses (decision 3139).
     /// </summary>
     internal static bool AgreesWithCommon(Shape shape, Shape tool, Shape made, BooleanKind kind)
     {
@@ -208,7 +208,7 @@ internal static class FeatureVolumes
     // - any other face is integrated to a tolerance of its own figure aimed at keeping their errors together within a tenth of
     //   the margin (a millionth at the finest, a thousandth at the coarsest), measured first at a thousandth. The tolerance is
     //   the integrator's target, not a proven bound, and at a millionth on a thin wall the target itself can pass the margin.
-    // The margin is a ten-thousandth of the shape's volume, as kept where it was measured (decision 7701) or else integrated to
+    // The margin is a ten-thousandth of the shape's volume, as kept where it was measured (decision 3020) or else integrated to
     // a tenth and taken a tenth over, so its error only widens it. A change past it is confirmed before it is refused: both
     // whole volumes, as Booleans measure them, compared with the same margin (review 2), so no integration error of this
     // cheaper measure refuses a right result, and the cost falls on refusals alone. Where a figure can't be had, both volumes

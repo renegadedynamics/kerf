@@ -189,7 +189,7 @@ public class BooleanVolumeTests
         Assert.DoesNotContain(a.Subtract(new Part(Placement.Translation(50, 0, 0) * new Sphere(10))).Diagnostics, w => w.Code == BooleanDiagnostics.RetriedWithSpheresTurned);
     }
 
-    // Kernel decision 7703 (the owner's perf decision 5): a subtraction whose first result's faces had gaps inside a vertex's
+    // Kernel decision 3022 (the owner's perf decision 5): a subtraction whose first result's faces had gaps inside a vertex's
     // tolerance, which the kernel made again with its crossings held apart, says so; equal cylinders of radius 500, the tool's
     // axis 1e-10 past the other's in its end plane (kernel decision 2257's family)
     [Fact]
@@ -205,7 +205,7 @@ public class BooleanVolumeTests
         Assert.DoesNotContain(new Part(new Box(10, 10, 10)).Subtract(new Part(new Cylinder(2, 20))).Diagnostics, w => w.Code == BooleanDiagnostics.MadeAgainClosed);
     }
 
-    // Kernel decision 64001: the warning says by its value `exact` whether the result was made again and closed, as sure as a
+    // Kernel decision 3088: the warning says by its value `exact` whether the result was made again and closed, as sure as a
     // Boolean never made again (radius 500, 1e-10 past), or the first result stands with its gaps (radius 5000, 1e-12 past)
     [Theory]
     [InlineData(500, 1e-10, 1)]

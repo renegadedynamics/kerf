@@ -12,7 +12,7 @@ namespace Kerf.Kernel.DataExchange.Tests.PublicApi;
 
 /// <summary>
 /// The writers that mesh a model (glTF, 3MF, OBJ, STL) carry <c>mesh.volume-short</c> for a part whose closed solid's mesh
-/// holds less than the solid by more than 5% of its volume, naming the part, as the mesher does (decision 54001); a block
+/// holds less than the solid by more than 5% of its volume, naming the part, as the mesher does (decision 3095); a block
 /// beside it, and the part at a finer deflection, say nothing.
 /// </summary>
 public class MeshWriterVolumeWarningTests

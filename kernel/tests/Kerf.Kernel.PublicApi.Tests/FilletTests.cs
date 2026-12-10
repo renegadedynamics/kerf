@@ -93,7 +93,7 @@ public class FilletTests
     [Fact]
     public void A_chamfer_spec_is_made_by_its_factories_which_refuse_sizes_that_make_no_chamfer()
     {
-        // OPS-A (decision 66001): a second distance and an angle can't both be given, as only the factories make a spec
+        // OPS-A (decision 3103): a second distance and an angle can't both be given, as only the factories make a spec
         Solid box = Solid.Box(10, 10, 10).Value;
         Edge edge = box.AllEdges()[0];
         foreach (double bad in new[] { 0, -1, double.NaN, double.PositiveInfinity })
@@ -167,7 +167,7 @@ public class FilletTests
         Assert.Equal(new DiagnosticCode("fillet.connection-error"), twice.Error!.Code);
     }
 
-    // Decision 66011: a half disc's arc and diameter meet at both their ends. OCCT's chamfer of a pair of edges takes the
+    // Decision 3113: a half disc's arc and diameter meet at both their ends. OCCT's chamfer of a pair of edges takes the
     // first end of the first edge they share, so the corner asked by its vertex was chamfered at the other end
     [Theory]
     [InlineData(5.0)]

@@ -219,7 +219,7 @@ public class BrepReadLimitsTests
             Assert.Contains("to the power -2147483648,", refused.Message, StringComparison.Ordinal);
             Assert.True(Kerf.Engine.Foundation.Refusal.IsFailure(refused));
             Assert.False(Kerf.Engine.Foundation.FailureDiagnostics.IsBug(refused));
-            // The caller's, as every argument the kernel refuses is (decision 60004)
+            // The caller's, as every argument the kernel refuses is (decision 3034)
             Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(refused));
         }
 

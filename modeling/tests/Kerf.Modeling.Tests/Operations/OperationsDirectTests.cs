@@ -261,9 +261,9 @@ public class OperationsDirectTests
         Vertex corner = plate.Vertices()[0];
         Result<ModelShape> tooLarge = Fillet((Shape)plate, new List<Vertex> { corner }, 100.0);
         Assert.True(tooLarge.IsFailure);
-        // A radius below zero is the caller's to get right, an argument exception (decision 60004)
+        // A radius below zero is the caller's to get right, an argument exception (decision 3034)
         Assert.ThrowsAny<ArgumentOutOfRangeException>(() => Fillet((Shape)plate, new List<Vertex> { corner }, -1.0));
-        // So is a chamfer of no length: the kernel's argument exception passes through (decision 60004)
+        // So is a chamfer of no length: the kernel's argument exception passes through (decision 3034)
         Assert.ThrowsAny<ArgumentOutOfRangeException>(() => Chamfer((Shape)plate, new List<Vertex> { corner }, 0.0));
     }
 

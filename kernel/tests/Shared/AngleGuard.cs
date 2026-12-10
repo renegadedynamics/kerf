@@ -9,7 +9,7 @@ using System.Xml.Linq;
 namespace Kerf.Tests.Shared;
 
 /// <summary>
-/// The guard of unit ANG (decision 41006): every public angle in Kerf is a <c>Kerf.Geometry.Angle</c>, never a bare number
+/// The guard of unit ANG (decision 3016): every public angle in Kerf is a <c>Kerf.Geometry.Angle</c>, never a bare number
 /// whose unit the reader must guess. By reflection over an assembly's public surface, with its XML documentation: a public
 /// or protected parameter, property, field or result typed as a number (<c>double</c>, <c>double?</c>, a list or array
 /// of them, a tuple element of them) or as a <c>Vector3D</c> (a triple of angles), whose name reads as an angle or whose

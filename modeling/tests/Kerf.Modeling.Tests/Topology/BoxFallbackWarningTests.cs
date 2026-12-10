@@ -6,7 +6,7 @@ using Ops = Kerf.Modeling.Operations;
 /// <summary>
 /// Decision 2977: a box that is the whole space where its face is finite is never silent. A rational patch continued past
 /// its knots through a zero of its weight is bounded by nothing finite, so its face's box is the whole space; <c>Bounds()</c>
-/// fails with <c>measurement.box-unknown</c>, saying the kernel's <c>measurement.box-fallback</c> reason (decision 60006; it
+/// fails with <c>measurement.box-unknown</c>, saying the kernel's <c>measurement.box-fallback</c> reason (decision 3036; it
 /// gave the whole space and raised the warning before unit ERR), and <c>BoundingBox</c>, which would build a solid from it,
 /// fails with <c>modeling.box-not-finite</c> rather than build one 2e100 across.
 /// </summary>

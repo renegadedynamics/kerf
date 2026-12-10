@@ -4,7 +4,7 @@ namespace Kerf.Modeling.Tests;
 
 /// <summary>
 /// build123d's operators on the kernel's shapes, for the tests that check their rules: the library's are named methods
-/// since OPS-A (decision 66010), as an internal extension operator was still bound by a consumer's compiler, which then
+/// since OPS-A (decision 3112), as an internal extension operator was still bound by a consumer's compiler, which then
 /// failed at run time. These are the test assembly's own, over the same methods.
 /// </summary>
 internal static class TestShapeOperators

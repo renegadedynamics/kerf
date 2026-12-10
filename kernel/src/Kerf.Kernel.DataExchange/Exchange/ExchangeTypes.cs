@@ -109,7 +109,7 @@ public sealed record ModelNode
     /// Meshes were left out before, so a glTF read made a shape of nothing.
     /// </summary>
     /// <returns>The shape; an approximation kept past its tolerance while placing the parts is the result's warning
-    /// (decision 2797). Before 0.11 such an approximation threw (decision 42001).</returns>
+    /// (decision 2797). Before 0.11 such an approximation threw (decision 3008).</returns>
     public Result<Shape> ToShape()
     {
         if (Shape is { } shape)
@@ -133,7 +133,7 @@ public sealed record ModelNode
     /// <returns>The scene, or the first part's meshing failure.</returns>
     /// <exception cref="OperationCanceledException">The operation was cancelled.</exception>
     public Result<Scene> ToScene(MeshOptions? meshOptions = null, Color? defaultColor = null, CancellationToken cancellationToken = default) =>
-        // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
+        // Kerf (decision 3010): inside the scope every public boundary opens, so an expected failure on the way is its
         // failure and a fit kept past its tolerance its warning, never a throw
         InexactFits.Watched(() => ToSceneWatched(meshOptions, defaultColor, cancellationToken));
 
@@ -396,12 +396,12 @@ public sealed record StepWriteOptions
     /// <summary>The application protocol written (OCCT's <c>write.step.schema</c>).</summary>
     public StepSchema Schema { get; init; } = StepSchema.Ap214;
 
-    /// <summary>The time stamp <see cref="Timestamp"/> has by default, <c>2000-01-01T00:00:00</c> (decision 67004).</summary>
+    /// <summary>The time stamp <see cref="Timestamp"/> has by default, <c>2000-01-01T00:00:00</c> (decision 3117).</summary>
     public const string FixedTimestamp = "2000-01-01T00:00:00";
 
     /// <summary>
     /// The time stamp written in the header's FILE_NAME, an ISO 8601 time: <see cref="FixedTimestamp"/> by default, so a
-    /// shape written twice gives the same bytes (decision 67004). For the time of writing, give it:
+    /// shape written twice gives the same bytes (decision 3117). For the time of writing, give it:
     /// <c>DateTime.UtcNow.ToString("s", CultureInfo.InvariantCulture)</c>.
     /// </summary>
     /// <exception cref="ArgumentNullException">Set to null.</exception>

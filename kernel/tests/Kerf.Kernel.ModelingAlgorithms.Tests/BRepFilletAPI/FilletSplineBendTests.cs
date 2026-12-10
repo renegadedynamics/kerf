@@ -13,7 +13,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
-/// Fillets past a bend on a B-spline or Bézier outline (decisions 56101 to 56104; review 1's finding 3 of lane U4): the tightest
+/// Fillets past a bend on a B-spline or Bézier outline (decisions 3130 to 3133; review 1's finding 3 of lane U4): the tightest
 /// curvature found where it can't be missed, the radius past it refused, and below it the fillet right by Pappus. Every
 /// expected limit is the outline's least radius of curvature found apart from the code under test, by sampling a million
 /// points and refining the least by golden section.

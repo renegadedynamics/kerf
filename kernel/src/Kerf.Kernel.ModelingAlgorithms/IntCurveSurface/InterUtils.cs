@@ -1387,7 +1387,7 @@ internal static class InterUtils
                     if (ComputeAppendPoint<CurveType, CurveTool, SurfaceType, SurfaceTool>(curve, w, surface, u,
                                                                                            v, out CurveSurfaceIntersectionPoint point))
                     {
-                        // Kerf (decision 59005): a taker gets each point as it is found and may end the search
+                        // Kerf (decision 3068): a taker gets each point as it is found and may end the search
                         if (take is null)
                         {
                             result.Add(point);

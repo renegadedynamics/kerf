@@ -6,7 +6,7 @@ using PLibCore = Kerf.Engine.Numerics.Polynomials.PLib;
 namespace Kerf.Kernel.Foundation.Tests;
 
 /// <summary>
-/// Decision 61001: the cheaper evaluation of a surface's cache (the polynomial's columns a vector at a time, and a rational
+/// Decision 3089: the cheaper evaluation of a surface's cache (the polynomial's columns a vector at a time, and a rational
 /// surface's first derivatives without the mixed one) gives what the code before it gave, to the bit. Each piece is
 /// compared with the code it replaced, kept here as it was, over random coefficients of every width and degree a cache
 /// has (degree up to 25, both directions' columns, rational and not), at parameters across [-1, 1] and at its ends.
@@ -91,7 +91,7 @@ public class FirstDerivativeBitsTests
     [Fact]
     public void A_value_alone_is_the_value_beside_its_derivative_to_the_bit()
     {
-        // The cache's D1 takes the value row alone where it took the value and the mixed derivative (decision 61001)
+        // The cache's D1 takes the value row alone where it took the value and the mixed derivative (decision 3089)
         var random = new Random(61002);
         foreach (int dimension in new[] { 1, 2, 3, 4, 5, 8, 16 })
         {
@@ -132,7 +132,7 @@ public class FirstDerivativeBitsTests
         }
     }
 
-    // PLib's evaluation as it was before decision 61001: the general recurrence for order 0 and the runtime loops for 1 and 2,
+    // PLib's evaluation as it was before decision 3089: the general recurrence for order 0 and the runtime loops for 1 and 2,
     // column by column within each degree step
     private static void Reference(int order, double par, int degree, int dimension, double[] coeffs, double[] result)
     {

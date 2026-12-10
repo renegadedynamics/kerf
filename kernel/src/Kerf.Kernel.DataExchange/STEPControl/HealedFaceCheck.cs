@@ -25,7 +25,7 @@ internal static class HealedFaceCheck
     /// Checks the faces of <paramref name="healed"/> that came from faces of <paramref name="before"/> the healing
     /// (<paramref name="context"/>, null for none) reported on or that hold a vertex off its curve, and records those
     /// that are invalid in <paramref name="tp"/>. Returns <paramref name="healed"/> without the faces the healing left
-    /// with no edge on a surface of infinite extent (decision 8001), each named as left out; else as it was. The entities
+    /// with no edge on a surface of infinite extent (decision 3135), each named as left out; else as it was. The entities
     /// of the faces left out are <paramref name="removed"/>, whose results the caller clears with
     /// <see cref="ClearResults"/> once the healing's results are merged into <paramref name="tp"/>.
     /// </summary>
@@ -75,7 +75,7 @@ internal static class HealedFaceCheck
                 }
                 if (LostItsBoundary(face, piece) && EntityOf(face, tp) is { } entity)
                 {
-                    // Kerf (decision 8001): its surface's whole extent, as a face with no bound on it is, so left out the
+                    // Kerf (decision 3135): its surface's whole extent, as a face with no bound on it is, so left out the
                     // same way and named (a disc whose circle has a radius of 0, its one edge healed away as too small).
                     // One whose entity isn't known is kept and said invalid below, never left out unnamed
                     global::Kerf.Engine.Exchange.Step.EntityRefusals.Note(entity, "A face whose edges the healing removed, on a surface of infinite extent, is left out");
@@ -97,7 +97,7 @@ internal static class HealedFaceCheck
     }
 
     /// <summary>
-    /// Kerf (decision 8001): whether the healing left a face that had edges with none, on a surface of infinite extent:
+    /// Kerf (decision 3135): whether the healing left a face that had edges with none, on a surface of infinite extent:
     /// its whole plane, of area 2E+100, which the check of validity passes (a circle of radius 0 bounding a disc, its
     /// one edge removed as too small). A face of finite extent so left (a sphere's) keeps its natural extent, as a face
     /// with no bound on it does.
@@ -115,7 +115,7 @@ internal static class HealedFaceCheck
     }
 
     /// <summary>
-    /// Kerf (decision 8001, review 2's G1): gives the entities of faces left out (<see cref="Check"/>'s
+    /// Kerf (decision 3135, review 2's G1): gives the entities of faces left out (<see cref="Check"/>'s
     /// <c>removed</c>) no shape, after the healing's results were merged, which bind each to its healed face: a second
     /// reference to the entity (another representation's item, or the face again after its shell) found that face
     /// there and put the surface's whole extent back in the model.

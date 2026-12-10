@@ -55,7 +55,7 @@ public static partial class ShellExtensions
         /// may cross a bend; a face removes area only where it is coplanar with a planar sheet face.
         /// </summary>
         /// <exception cref="ArgumentException">A face cutter is coplanar with no planar sheet face.</exception>
-        // Internal since unit ERR (decision 60002): a Boolean on a kernel shell has nowhere to carry its warnings
+        // Internal since unit ERR (decision 3032): a Boolean on a kernel shell has nowhere to carry its warnings
         internal Shell CutSheet(params IEnumerable<Shape> cutters)
         {
             var cutterList = cutters.ToList();

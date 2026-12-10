@@ -89,7 +89,7 @@ public sealed class TopoStepNativeTests(ITestOutputHelper output)
 
     /// <summary>
     /// The items whose BRep differs from native's, each attributed. (tr9_r1001-ec.stp's solid #12 was, until
-    /// ShapeFix_EdgeProjAux put its reversed pcurves into the edge as OCCT does, decision 1263.) Decision 8001: a face one
+    /// ShapeFix_EdgeProjAux put its reversed pcurves into the edge as OCCT does, decision 1263.) Decision 3135: a face one
     /// of whose bounds refers to an entity that isn't in the file is left out, where native makes it of the bounds left
     /// (bug33665.step's #17, whose bound #18 was removed, its whole plane; bug32314_corrupted.stp's #393024, whose loop
     /// is missing an edge).

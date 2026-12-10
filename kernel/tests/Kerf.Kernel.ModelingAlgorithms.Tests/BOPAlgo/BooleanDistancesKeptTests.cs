@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// The Boolean check's distances from points to frozen shells, kept while a scope is open (decision 58001, placeholder): what
+/// The Boolean check's distances from points to frozen shells, kept while a scope is open (decision 3046, placeholder): what
 /// is read back must be the bits a fresh search gives; nothing is kept outside a scope or for a shell that isn't frozen; and
 /// a search that reported isn't kept; an ended scope empties its table; and the draft prism's tries after a refused first one
 /// keep them, so the hollow sphere's pockets made right again read most of them back, and a right first try keeps none.
@@ -58,7 +58,7 @@ public class BooleanDistancesKeptTests
             foreach (Point3D point in points)
             {
                 long fresh = Bits(Fresh(shell, point));
-                // The first searches and keeps it, the second reads it back; the least it is proved to be too (decision 63001)
+                // The first searches and keeps it, the second reads it back; the least it is proved to be too (decision 3030)
                 long least = Bits(KeptDistances.Reach.Of(shell.Distance(Vertex.VertexAt(point)))!.Value.Least);
                 KeptDistances.Reach searchedNow = KeptDistances.From(point, shell)!.Value, readBack = KeptDistances.From(point, shell)!.Value;
                 Assert.Equal((fresh, least), (Bits(searchedNow.Found), Bits(searchedNow.Least)));
@@ -126,7 +126,7 @@ public class BooleanDistancesKeptTests
     {
         // A face of a surface the box can only sample, with a hole in the middle of its range, has no finite box: the distance
         // search falls back and reports it (measurement.box-fallback), so the figure isn't kept and each ask searches again and
-        // reports again, as it did before the scope (decision 42003's rule; lane fallback's review 1, from the reviewer's test)
+        // reports again, as it did before the scope (decision 3010's rule; lane fallback's review 1, from the reviewer's test)
         Face face = ValidFaceBoxSweepTests.Make(new BoxFallbackTests.HoledSurface(), (0.1, 0.9, 0.1, 0.9), -1, 0);
         Shell shell = Kerf.Engine.Topology.Builder.MakeShell([face.AsShape()]);
         var point = new Point3D(0.3, 0.2, 1.7);
@@ -214,7 +214,7 @@ public class BooleanDistancesKeptTests
     public void The_hollow_spheres_pockets_made_right_again_read_their_distances_back(double x, double y, bool up)
     {
         // The engine's cut there is refused, Kerf's own Boolean is made seven ways and refused each, and the prism run further
-        // is right (decision 43002): every check asks the same points of the sphere and the prism, which are read back
+        // is right (decision 3139): every check asks the same points of the sphere and the prism, which are read back
         Shape body = HollowSphere();
         Face disc = ShapeFactory.FromWire(ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(x, y, 0),
             up ? Direction3D.UnitZ : new Direction3D(0, 0, -1)), 2)).Value]).Value).Value;

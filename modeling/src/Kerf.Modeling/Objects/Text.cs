@@ -11,7 +11,7 @@ namespace Kerf.Modeling;
 /// this user, or read from <see cref="ModelTextOptions.FontPath"/>. The default is Liberation Sans, which Kerf carries, so
 /// it is never missing and never replaced with a warning, as Arial was where it isn't installed; Liberation Sans without a
 /// <see cref="ModelTextOptions.FontPath"/> is always Kerf's own copy, not one installed, so default text is the same shape
-/// on every machine (decision 66007). A family that isn't installed is replaced by
+/// on every machine (decision 3109). A family that isn't installed is replaced by
 /// Liberation Sans, which has Arial's advance widths, with a warning (<see cref="ModelShape.Warnings"/>), as build123d warns.
 /// An italic a family hasn't is its upright style slanted 10°, as OCCT synthesises one.</para>
 /// <para>The alignments place the text against its insertion point: across, each line left, centred or right; up and
@@ -27,14 +27,14 @@ namespace Kerf.Modeling;
 public class Text : BaseSketchObject
 {
     /// <summary>
-    /// <see cref="Text"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// <see cref="Text"/> as a result rather than an exception (decision 3037): the sketch, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. The failure has the kernel's code,
     /// <c>font.missing-glyph</c> naming the characters, <c>font.text-empty</c>, <c>kerf.invalid-input</c> for a size that isn't
     /// positive, <c>font.malformed</c> or <c>font.limit-exceeded</c> for a font file that can't be read, <c>kerf.invalid-result</c>
     /// carrying the text where a glyph's face isn't valid, or <see cref="ModelingDiagnostics.TextFailed"/>; a font replaced by
     /// Liberation Sans is a success with the warning <c>font.substituted</c>. A text carried by a failure (one whose face
     /// isn't valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Text&gt;</c> holds only a Text, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <param name="text">The text; line feeds break it into lines.</param>
     /// <param name="fontSize">The font's size: an em, in model units.</param>
@@ -116,7 +116,7 @@ public class Text : BaseSketchObject
     /// <summary>
     /// The path the text follows, where it is now: <see cref="ModelTextOptions.Path"/> turned by the text's
     /// <see cref="ModelTextOptions.Rotation"/> and moved, located and mirrored with it, as <see cref="Polygon.Points"/> are
-    /// (decisions 67007, 67008); null for text not on a path. <see cref="Options"/> keeps the path as given, to make the
+    /// (decisions 3120, 3121); null for text not on a path. <see cref="Options"/> keeps the path as given, to make the
     /// same text again.
     /// </summary>
     public IShape1D? Path => Options.Path is { } path ? SinceBuiltCurve(path) : null;
@@ -250,7 +250,7 @@ public sealed record ModelTextOptions
 
     /// <summary>
     /// The font's family; with <see cref="FontPath"/>, which of the file's fonts, else its first. Liberation Sans by
-    /// default, which Kerf carries, so it is never missing (decision 66007).
+    /// default, which Kerf carries, so it is never missing (decision 3109).
     /// </summary>
     /// <exception cref="ArgumentNullException">Set to null.</exception>
     public string Font

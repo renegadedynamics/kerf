@@ -10,7 +10,7 @@ using Kerf.Modeling;
 
 /// <summary>
 /// A transformation that keeps no stored position true (a scale, a general matrix, splines) gives the base kind, keeping
-/// everything else of the object (decision 67006); an assembly's children are transformed with it (decision 67010).
+/// everything else of the object (decision 3119); an assembly's children are transformed with it (decision 3123).
 /// </summary>
 public class BaseKindTransformTests
 {
@@ -110,7 +110,7 @@ public class BaseKindTransformTests
     }
 
     // A nested assembly mirrored, or turned with its geometry, keeps each child where the assembly's compound has it: the
-    // children are transformed too, in the assembly's own coordinates (decision 67010)
+    // children are transformed too, in the assembly's own coordinates (decision 3123)
     [Fact]
     public void An_assemblys_children_follow_a_mirror_and_a_transformation_of_its_geometry()
     {

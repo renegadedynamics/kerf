@@ -10,7 +10,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepClass;
 
 /// <summary>
-/// Decision 7802: <c>face.ParameterClassifier(tolerance)</c> classifies many points of a face with its wires sampled once, each
+/// Decision 3025: <c>face.ParameterClassifier(tolerance)</c> classifies many points of a face with its wires sampled once, each
 /// point as <c>Face.Classify(Point2D)</c> and a new <see cref="FaceClassifier2D"/> give it, in any order and on several threads;
 /// it is kept only by its holder (nothing keeps it with the face).
 /// </summary>

@@ -118,7 +118,7 @@ elements; C# arrays don't).
 - **Implicit conversions.** C++ converts silently through non-explicit constructors (`gp_Vec` → `gp_Dir`). C#
   has none of these: write the constructor out (`new gp_Dir(theVec)`). The compiler finds every place.
 - **Operators.** C++ operators become C# operators with the same meaning, except the dot and cross products of the
-  public vectors and directions: OCCT's `a * b` and `a ^ b` are written `a.Dot(b)` and `a.Cross(b)` (decision 67001;
+  public vectors and directions: OCCT's `a * b` and `a ^ b` are written `a.Dot(b)` and `a.Cross(b)` (decision 3114;
   the internal `Xy`/`Xyz` keep the operators). Compound assignment (`+=`) then works on locals as in C++; `v ^= w` is
   `v = v.Cross(w)`.
 - **Integer arithmetic.** `/` and `%` truncate as in C++. Keep C++'s `int`/`double` promotions exactly.

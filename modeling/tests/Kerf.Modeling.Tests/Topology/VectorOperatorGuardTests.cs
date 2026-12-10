@@ -6,7 +6,7 @@ using Kerf.Geometry;
 namespace Kerf.Modeling.Tests.Topology;
 
 /// <summary>
-/// Kerf.Modeling declares no dot or cross product as an operator either (decision 67001): its C# 14 extension blocks
+/// Kerf.Modeling declares no dot or cross product as an operator either (decision 3114): its C# 14 extension blocks
 /// declare operators, and one of <c>*</c> between two vectors or directions, or <c>^</c> on one, would bring OCCT's back
 /// past the kernel's guard (review 1, N4).
 /// </summary>

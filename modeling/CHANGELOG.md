@@ -3,7 +3,252 @@
 All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET packages). Versions follow [SemVer](https://semver.org); before
 1.0 a minor version may break the API.
 
-## Unreleased
+## 0.11.0
+
+0.11.0 is the API release, the one rename before 1.0. The public names follow one set of rules (the full list, old to
+new, is `docs/name-map/renames/0.11.0.tsv`; nothing that is persisted changes), Kerf.Modeling's twins of kernel types
+are gone for the kernel's (`Placement`, `Frame3D`, `Axis3D`, `Continuity`, the export options, …), every angle is an
+`Angle`, each object makes itself (`Box.Make`), and objects carry their warnings in place of the capture scope.
+Beside the names, more results that came back as a success while wrong are now right or fail, and checked operations
+are quicker with the same results. To upgrade, rebuild against the new names (`kerf-rename rewrite-twins` and
+`wrap-angles` rewrite much of it), check each `==` on placements, frames, axes and objects, and read the new codes and
+warnings. The kernel's changes reach this package too: see the kernel's CHANGELOG. Each entry under "In detail" names
+its decision.
+
+### New
+
+- **Each object makes itself:** `X.Make(…)`, one for each constructor of the 48 objects, returning a `Result<X>`
+  (`Box.Make`, `Text.Make`, `ConstrainedArcs.MakeCenteredOn`, …); `Operations` holds operations only, among them
+  `FillOutline`, `ConvexHull`, `FindRegions`, `MeshToSolids`, `ConnectEdges`, `Sew` and `Interpolate`.
+- **Angles:** `Kerf.Geometry.Angle`, made by `Angle.FromDegrees` or `FromRadians` and read by `.Degrees` or `.Radians`,
+  for every angle the layer takes or gives; a sketch or part made in degrees computes with the same numbers, to the bit.
+- **One set of frames:** the kernel's `Placement`, `Frame3D`, `Axis3D` and `EulerSequence`, with the layer's behavior as
+  extension members; the part objects take `placement:`; `PlacementList`, `GridPlacements`, `PolarPlacements` and the
+  other placement families.
+- **Objects carry their warnings:** `obj.Warnings`, the same as its operation's `Result.Diagnostics` after any its
+  inputs carried, and `WarningHistory` (`Own`, `Inputs`); alike warnings one step met are one, with `Diagnostic.Count`;
+  `Diagnostic.Whose(exception)` says whose an exception is.
+- **Tolerant comparisons:** `IsNear` is a distance and an angle, with `Constants.NearTolerance` and
+  `NearAngularTolerance` (both 1e-5) by default; `PointComparer.Rounded` and `PlacementComparer.Rounded` key sets;
+  `ParallelTo` and `NotParallelTo` of a frame take a `planarTolerance`.
+- **Lofts paired by arc length exactly:** `LoftPairing.ArcLengthThroughout` for `ControlledLoft`, within 1e-5 of a
+  face's width, asked for (the default is unchanged), with `LoftReport.PairingDeviation` and `Pairing` and the warning
+  `modeling.loft-pairing-approximate`.
+- **New warnings and codes:** `boolean.made-again-closed` (read `exact`), `construction.loft-knots-merged`,
+  `mesh.volume-short`, `modeling.sweep-frame-changed`, `modeling.sheet-failed` and `modeling.nothing-exported`.
+
+### Fixed: wrong results that are now right or fail
+
+Each of these was a success with no diagnostic.
+
+- **Chamfers by an angle:** a 3D chamfer by a distance and an angle was made by two distances, the second
+  `distance·tan(angle)` (30° asked on a 60° edge gave 35.1°), and a 2D one likewise (35.10° at a parallelogram's 60°
+  corner, 21.21° at its 120°; 52.77° for 40° beside an arc); an angle that can't close was built at another (60° on a
+  hexagonal prism's upright gave 38.8°). Each has the angle asked, or is refused. A 2D chamfer on a face whose two edges
+  meet at both ends chamfered the other corner.
+- **Stored positions:** after a move, turn or mirror, `Polygon.Points`, `SlotCurve.Curve`, `SlotCenterPoint`'s points,
+  `TangentRadiusArc`'s points, `Airfoil.CamberLine` and `Triangle`'s edges and vertices stayed where the object was
+  built, and a `Polygon`, `SlotCurve` or `SlotCenterPoint` built with a rotation gave the points before the turn; an
+  assembly's children stayed put under its mirror, scale and other transforms.
+- **Drafts and pockets:** `DraftPrism` through all or up to a face from a profile off the part cut short or nothing (a
+  square at 3 above a block of 1, nothing), and a taper left a skin across the hole's bottom; a pocket whose cut took
+  nothing away was valid. `Draft`, `DraftPrism` and `SplitByPerimeter` wrong by a large part of the part, and fillets
+  and chamfers likewise, fail `kerf.invalid-result`; fillets ending on a seam are right.
+- **Split:** by a face or shell, `Keep.Inside` and `Keep.Outside` returned every piece, and `Keep.All` returned pieces
+  that weren't valid or didn't sum to the solid.
+- **Comparisons:** `IsNear` was a five-place rounding, so points 2e-10 apart could be apart and 1.7e-5 apart near, and
+  a point mirror was near the identity; `Edge.IsGeometricallyEqual` rounded too. `ParallelTo(frame)` ignored the angle
+  for a line or a conic and read its degrees as millimeters for a spline. A selector's axis a few millionths off Z was
+  saved as `Axis.Z`, which selected other faces.
+- **Warnings dropped:** `Split`, fillets, chamfers, drafts, cleans and `FindRegions` dropped their kernel step's
+  warnings, and some warnings (`modeling.not-cleaned`, the measured-box warnings, a loft's) went only to a capture
+  scope; each now reaches the result and its object.
+- **Lofts and imports:** a ruled `Loft` through three circles named a section's circle as a lateral edge;
+  `ImportStep` read a face whose bound isn't in the file as its whole surface, now left out and named.
+
+### Breaking changes
+
+These no longer compile or link; each says what to do instead.
+
+- **The names:** `docs/name-map/renames/0.11.0.tsv` has every one, old to new. Kerf.Modeling's twins go for the
+  kernel's: `Location` (`Placement`), `Plane` (`Frame3D`), `Axis` (`Axis3D`), `RotationOrder` (`EulerSequence`),
+  `ContinuityLevel`, `FrameMethod`, `Kind`, `PrecisionMode`, `Transition`, `Unit`, `ImportLimits`, the export options,
+  `MeshTolerances` and `OrientedBoundBox`; constructors become factories (`Placement.At`, `Frame3D.Of`,
+  `Axis3D.Through`). `kerf-rename rewrite-twins` rewrites a project.
+- **Angles:** every angle is an `Angle`: write `Angle.FromDegrees(d)`. `AngleInDegreesTo` and `SignedAngleInDegreesTo`
+  (and its hidden −Z reference) go for `AngleTo` and `SignedAngleTo(other, reference)`.
+- **Factories:** `Operations.Make…` go for `X.Make(…)`, and the static factories on kernel shapes (`Solid.MakeBox`,
+  `Edge.MakeLine`, `Wire.Make`, `Face.Make`, …) go, each with a public route in the kernel; a `Result<Box>` is not a
+  `Result<Part>`: write `var` or `.Map(b => (Part)b)`.
+- **Warnings:** `Warnings.Capture()`, `WarningScope`, `Warnings.Warn` and `Note` are gone: read `obj.Warnings` or the
+  result. `Bounds()` and `Tessellate` return results; `Face.OuterWire()` is the kernel's `Result<Wire>`.
+- **Kernel shapes:** Booleans and operators on kernel shapes (`shape.Cut`, `a + b`, `a - b`, `a & b`) and their
+  `Fillet`, `Chamfer`, `Fillet2D` and `Chamfer2D` shorthands are gone (they compiled, then threw
+  `MethodAccessException`): wrap the shape (`new Part(solid)`) or call the kernel's operations, which return a `Result`.
+- **Operations' forms:** a chamfer is one of three forms (a distance; two; a distance and an angle); the single edge or
+  vertex forms of `Fillet` go; vertex forms are typed by their target; each of `Mirror`, `Scale`, `Split`, `Offset`,
+  `Project`, `Sweep`, `Revolve`, `Extrude`, `Thicken` and the rest has one set of forms. `Mirror`'s and `Split`'s plane,
+  `Scale`'s factor, a revolve's axis and `Mirrored`'s plane are required. `Text` takes a `ModelTextOptions`,
+  `ExportDxf` a `DxfWriteOptions`, `Wedge` its top corners as `(X, Z)` pairs; `Face.Geometry` is `PolygonKind`,
+  `TryGetPlane` gives a `Frame3D`, `Upcast()` is `AsShapes()`, and some parameters are renamed.
+- **`Diagnostic.Whose`** replaces `IsKernelFailure`, `IsKernelArgumentError`, `FromException` and `IsKernelBug`.
+- **Removed, one member per job:** `Cross`, `Distance` (`DistanceTo`), `ComputeVolume`, `ShapeOf(IShape)`,
+  `ModelShape.AsShape()`, `Center()` on a point or a box, `Vector3D.Rotated(Axis, double)`, the vectors' `IsEqual`
+  (`IsNear`, another test), the twins' formatted text and conversions.
+
+These compile but behave differently; each says what to do.
+
+- **Equality:** the kernel's `==` on placements, frames and axes is exact, where the twins rounded to five places; use
+  `IsNear` for a tolerance. An object's `==` counts orientation: use `IsSame` where it shouldn't. Pairs within a hair of
+  1e-5 apart may answer `IsNear` differently; `Touch` may list an edge twice.
+- **Boxes:** `Bounds`, `CheckedBounds` and `OrientedBounds` are tight by default (a torus's oriented diagonal 34.176
+  where it was 36.949), and a box not known fails `measurement.box-unknown`.
+- **Exports:** an export's `Unit` is the shapes' unit, so another is refused: set `FileUnit` for the file's. A field
+  left unset is the layer's default; `Producer = ""` writes no mark.
+- **Warnings and errors:** a warning with nowhere to go is thrown as a `ModelingException`; an argument out of range is
+  an `ArgumentException` from a constructor and `Make` alike (as are a fillet's radius, `Thicken`'s list of thickness 0
+  and `Project(null)`); a kernel failure where no operation is round it is a `ModelingException`, where it was the
+  kernel's `ArithmeticException`.
+- **Chamfers:** results change on edges and corners that aren't right angles; an angle from a curved edge, or one that
+  can't close, fails `modeling.no-solution`; a chamfer has no time limit by default (set `Timeout` for the old 20 s).
+- **Types and defaults:** `Scaled`, `TransformGeometry`, `TransformShape` and `ToSplines` return the base kind (a
+  `Box` scaled is a `Part`); `Sweep` of a kernel face is a `Result<ModelShape>`; text is Liberation Sans unless a font
+  is named; `Continuity` refuses G1, G2, C3 and CN where C0, C1 or C2 were taken.
+- **Lofts, sheets and splits:** a solid loft whose end section isn't planar fails `modeling.not-planar`; faces that
+  don't sew fail `modeling.sheet-failed`; `Split` by a face or shell refuses `Keep.Inside` and `Keep.Outside`, and
+  `Keep.All` returns the pieces where their sides can't be told, checked.
+- **Selectors:** `ParallelTo(frame)` judges every edge by the angle; a negative angle throws; `Selector.Apply` fails
+  where it threw. Text saved from 0.10 (`GroupBy(Axis.Z)`) doesn't parse.
+- **Placements and figures:** frames aren't rounded to 14 places, so some edges come out exact (intersecting pipes,
+  114 edges where there were 107); the BRep text of a turned part object changes; a moved copy's `Volume` may differ
+  by a few ulps from 0.10.0's.
+
+### Performance
+
+- **Quicker, with the same results:** `Hollow`, and `Offset` with `Openings`, check their shells in about half the time
+  of 0.10.0 (Bento's bottle example); checked Booleans share their faces' work within the check and within an operation,
+  and read a moved part's volume once; the controlled loft's fold check allocates half to four fifths less (125 MB to
+  27 MB); lofts and what's done with them are faster; `FilletRadiusBound` beside a wall of revolution cut at a tilt is
+  3 to 11 times faster (4.2 s to 0.41 s).
+- **Slower, asked for:** `LoftPairing.ArcLengthThroughout` costs roughly 4 to 36 times the loft's time and memory on
+  the lofts it changes, and up to 75 times as long for later Booleans on the result.
+- {{QUIET BENCH vs 0.10.0: to be filled}}
+
+### In detail
+
+- **Breaking: `Face.OuterWire()` is the kernel's, a `Result<Wire>`** (the kernel's decision 3009): the kernel's `Face`
+  has an `OuterWire()` method now, which hides this layer's extension of the same name, so the extension is gone (one
+  name per concept). Read `.Value`, or `.TryGetValue`. An empty face's still throws "An empty Face has no outer wire."
+- Kernel members this layer calls that return a result since 0.11 (`IntegrateVolume`, `Bounds`, `ParameterAtLength`, …,
+  decision 3008) fail as before where an operation is round them: their failure is said in its context ("volume failed:
+  …"), with the same diagnostics, as when the kernel threw it. **A fit kept past its tolerance there, which the kernel
+  threw, is now its warning `geometry.conversion-inexact`, on the result of the operation round it** (and, since ERR,
+  on the object it makes: `obj.Warnings`; ERR removed the `Warnings.Capture()` scope), and the value is used.
+- **Breaking: where no operation is round such a call, its failure is a `ModelingException`** (an
+  `InvalidOperationException`) where the kernel's `ArithmeticException` was thrown: `Shape1D.Length`, a shape's measures
+  by dimension, a face's surface. A caller that caught `ArithmeticException` there (an unconfirmed length) catches it as
+  `ModelingException` now, with the same code and message.
+- `Kerf.Topology.Shape.Bounds()` is the kernel's, a `Result<BoundingBox>`; this layer's `ModelShape.Bounds()` stays a
+  `BoundingBox`, failing as its operations do. One concept, two receivers: the layer's says its failure (and raises its
+  warnings) as every member of this layer does, the kernel's returns it; batch ERR takes them together. (ERR did: the
+  layer's `Bounds()` forwards to the kernel's and is a `Result<BoundingBox>` too; see below.)
+- **Booleans say when they were made again to close their faces:** the warning `boolean.made-again-closed` (kernel
+  decision 3022), in `Diagnostics` from `Add`, `Subtract` and `Intersect` and in the made object's `Warnings` from the
+  others (ERR removed the capture scope it was raised to), where the first result had gaps in its faces' boundaries
+  inside a vertex's tolerance and the kernel made it again, up to four ways, which is slow. A face crossed almost tangentially, as a thin band grazing a curved face, is the usual cause.
+- A Boolean's check reads the volume of an object or tool measured before at any rigid placement, and `Volume` of a part
+  that isn't placed reads what the kernel measured of it (a Boolean's result, a loft), rather than integrating again
+  (kernel decision 3020): the same figures, quicker on chains of Booleans and on parts moved about.
+- **`Hollow`, and `Offset` with `Openings`, check their shells faster, with the same results** (the kernel's decisions 3024
+  and 3025): the shell check no longer proves a plane's edge gaps again for every point, and it builds each face's
+  classifier once for the check, not once a point, and keeps none after it. Bento's bottle example recalculates in about
+  half the time it took in 0.10.0. Each result is the same, bit for bit, and a held result keeps no more memory than in
+  0.10.0.
+- **Checked Booleans are quicker, with the same results** (the kernel's decisions 3028 and 3029): the check of a
+  Boolean's result builds the work it does for each face once for the check, where the inputs' and the result's
+  classifiers each built it for a face they share. Each result, warning and error is the same, bit for bit, and a held
+  result keeps no more memory.
+- **The controlled loft's fold check costs a fraction of what it did on faces of high degree, with the same results**
+  (decisions 3047 to 3049): it keeps each patch's box and halves once made instead of making them again for every
+  other patch, finds its binomials in a table, and inserts knots into arrays made once. It makes the same tests in the
+  same order, so it refuses and proves exactly what it did, and every loft is bit-identical. On the lofts
+  `LoftPairing.ArcLengthThroughout` reparametrizes, the bytes allocated fall by half to four fifths (the spike's handle
+  125 MB → 27 MB); they remain several times the loft by `LoftPairing.ArcLength`, mostly in the faces' own degree and
+  poles (decision 3049), which is why arc length throughout is asked for and not the default (decision 3050).
+- **`Operations.ControlledLoft` can pair its sections by arc length exactly, within 1e-5 of a face's width:
+  `LoftPairing.ArcLengthThroughout`, asked for** (decisions 3075 to 3079 and 3050). By `LoftPairing.ArcLength`, the
+  default and unchanged, the sections are paired by arc length between the joined points and, within each face, by their
+  exact curves' parameters, up to 29% off equal arc length for an ellipse, warned past 1e-3. By arc length throughout,
+  where a face's sections' exact curves don't run evenly together (an ellipse, a turned or squashed conic, an uneven
+  spline, against a circle or one another), some of them are reparametrized by composition with a strictly increasing C2
+  cubic, the same curves to 1e-8 mm, so the surface rules points at the same fraction of arc length on each (turned
+  ellipses 3334.07 where by arc length 3635.03, an ellipse to a circle 3593.58 for 3686.14, the spike's handle 6347.61 for
+  6434.39); lofts of lines, circles and anything already even are the same either way. The faces' degree rises (to 9 or
+  12 across a conic), and with it the cost: roughly 4× to 36× the loft's time and memory on the cases it changes, and up
+  to 75× as long for later Booleans on the result (decisions 3049 and 3050).
+- **By arc length throughout, `modeling.loft-pairing-approximate` fires past 1e-5, only where the tolerance couldn't be
+  met**: a curve approximated as made (an offset, a rational B-spline), a composed degree past 25, or a reparametrized
+  loft that was refused (most often as not proved free of folds), which is then built with its curves as made, exactly
+  as by arc length, and warned once, saying why (its value `fell-back` 1; decision 3051).
+  `LoftReport.PairingDeviation` reports the departure as built, and `LoftReport.Pairing` the pairing asked.
+- **`Loft` says when its sections' knots were merged** (`construction.loft-knots-merged`, kernel decision 3082), and its
+  result carries the kernel's warnings: sections interpolated by their own chord lengths (`Spline`, `MakeSpline`) give
+  the loft every section's knots, which makes everything done with it slower; interpolate them through the same
+  parameters (`BSplineCurve3D.Interpolate(points, new InterpolationOptions { Parameters = … })`, then
+  `ShapeFactory.FromCurve`; `Edge.MakeSpline`'s `parameters` until D3 removed it).
+- Smooth lofts are polynomial where OCCT's fit left noise weights, and their check that they enclose something is exact
+  where their faces allow it (kernel decisions 3083, 3084): the same shapes to under 1e-8 mm, volumes changed by at most
+  the area × 1e-8 (about 1e-12 relative on lofts near the origin), lofts and what's done with them faster.
+- **`Operations.Split` by a face or shell refuses `Keep.Inside` and `Keep.Outside`** (the kernel's decision 3087) with
+  `ArgumentException`, as a plane does: they returned every piece, as `Keep.All` would. Both forms now say "Inside is
+  invalid: a split keeps Top, Bottom, Both or All."
+- **`Keep.All` with a face or shell fails `kerf.invalid-result` where a piece isn't valid or the pieces don't sum to the
+  solid** (decision 3087), where it returned them silently: a loft at a scale of 1000 split by a crossing sphere.
+- **`Operations.Split` by a curved face or shell with `Keep.All` returns the pieces where their sides can't be told**
+  (decision 3087): a closed splitter (a sphere's face inside a box) or one touching the solid tangentially (a sphere
+  inscribed in a cylinder; Swarf's Up to a face, a prism of radius 10 against a sphere's face of radius 10) failed
+  `modeling.not-split` for every keep, though the pieces were right. `Keep.All` needs no sides; its pieces are checked
+  valid and summing to the solid's volume (`kerf.invalid-result` if not). `Keep.Top`, `Bottom` and `Both` still fail there,
+  now saying the sides can't be told and that `Keep.All` returns the pieces. The docs say "Top" is the side a curved
+  face's normal points to.
+- **Fillets and chamfers** take the kernel's check by volume and its right fillets at seams (decisions 3085 and 3086).
+- The warning `boolean.made-again-closed` carries the value `exact` (kernel decision 3088): 1 where the Boolean was
+  made again and its result closed, as sure as one never made again, and 0 where the first result stands or gaps remain;
+  with `gaps`, `input-gaps` and `gaps-left`, the counts its message gives. Read it with `TryGetValue("exact", ...)`.
+- **A mesh short of its solid's volume by more than 5% says so** (the kernel's decisions 3095, 3096): `Triangulate`,
+  `Tessellate` (since ERR on `Triangulate`'s mesh's `Warnings` and `Tessellate`'s `Result`) and `ExportStl`, `ExportGltf`
+  and `ExportThreeMf` (in their results) give the kernel's `mesh.volume-short` for a closed solid whose mesh holds
+  noticeably less than it, as at the default deflection, a thousandth of the diagonal, a part thin against it can (a
+  ruled loft of ellipses 5 × 0.5 over a ring of 100 is 12.8% short). The gallery's models and ordinary parts don't warn
+  at the defaults. What a caller does: mesh finer where it's said, with the deflection the warning suggests.
+- `Volume` of a solid moved or turned (not mirrored), and the volumes `CombinedCenter` weighs by, read the figure the
+  kernel keeps for the solid in its own frame, the one its Boolean check reads (kernel decisions 3020 and 3097), rather
+  than integrating each copy again: parts moved about, as in an assembly, are measured once. A moved copy's volume may
+  differ by a few ulps from 0.10.0's (up to 99 ulps, 2e-14 relative, for a torus moved 1.6e4 mm; 410 ulps, 7e-14, for
+  a 0.32 mm³ slice placed some 400 mm from the origin, where the figure in place was the further from the true one, as the owner ruled on 9 December 2026); it is now the same bits
+  as the original's wherever it is placed. A reversed solid's is the forward one negated; a mirrored placement is measured
+  as placed, as before. `Area` and `Center` are unchanged.
+- **Operations whose Booleans are checked several times are quicker, with the same results** (the kernel's decisions
+  3124 to 3126): each operation's Boolean checks (of the result as cleaned and as made, of each Boolean made again
+  after a check failed, of each of several Booleans in one call) hand each other the work they built for each face,
+  and drop it when the operation returns. Each result, warning and error is the same, bit for bit, and a held result
+  keeps no more memory. A call that makes one Boolean, checked once, is unchanged.
+- **`Loft(ruled: true)` and `Solid.MakeLoft(..., ruled: true)` through four or more circles or ellipses are built**
+  (kernel decision 3129): they failed `engine.no-such-object`; with three, the loft's history named a section's circle
+  as a lateral edge. What a caller does: nothing.
+- **`Importers.ImportStep` no longer imports a face whose bound isn't in the file as its whole surface** (the kernel's
+  decision 3135): it is left out, and the import's `exchange.entity-skipped` warning names it; a file left with nothing
+  fails, as any import that reads nothing does. A curve, point or surface placed straight in a shape representation,
+  which isn't read, is named in the same warning (decision 3136).
+- The import's `exchange.entity-skipped` warning lists the entities the reader refused first and says whose its reason is
+  ("The first (#n) says: …"), so a face left out is found by its number (the kernel's decision 3135).
+- **`DraftPrism` through all, or up to a face, goes through from a profile off the part and with a taper** (the
+  kernel's decision 3138): a profile above or below the part cut short or nothing (a square of 0.5 at 1.5 above a
+  block of 1 cut half through; at 3 above, nothing), and a taper left a skin across the hole's bottom; each result was
+  valid.
+- **`Draft`, `DraftPrism` and `SplitByPerimeter` take the kernel's check by volume** (decision 3139): a result wrong by
+  a large part of the part fails `kerf.invalid-result`, where only its validity was checked; and a `DraftPrism`
+  pocket whose cut took nothing away is made right where Kerf's own Boolean can make it, or fails so.
 
 ### The public rename (unit R1)
 
@@ -22,7 +267,7 @@ What changes behavior, not only a name:
   `Unit` (`LengthUnit`; the mass units go), `ImportLimits` (`ReadLimits`), the export options (`StlWriteOptions`,
   `GltfWriteOptions`, `ThreeMfWriteOptions`, `StepWriteOptions`), `Operations.ChamferOptions` (the kernel's, whose `Mode` and
   `CheckResult` are now honored), `MeshTolerances` (`MeshOptions`, `MeshOptions.For(shape)`) and `OrientedBoundBox`
-  (`OrientedBox`, with `DistinctCorners`, `Plane` and `Location` from Kerf.Modeling).
+  (`OrientedBox`, with `DistinctCorners`, `Plane` and `Location` from Kerf.Modeling; `Frame` and `Placement` since R2).
 - **An export's `Unit` is the shapes' unit**, as the kernel's: the modeling layer's shapes are millimeters, so another
   `Unit` is refused, naming `FileUnit`, which is the file's unit (before, `Unit` was the file's). Exports without options
   keep the modeling layer's settings (0.01 mm, 0.1 rad, "Kerf.Modeling", JSON glTF), and so do options given for
@@ -38,6 +283,8 @@ What changes behavior, not only a name:
   scope has one member to call (before, `solid.Bounds()` was ambiguous there). All are tight by default; a kernel shape's
   box needs `using Kerf.Measurement`, and doesn't raise the measured-box warnings into `Warnings` (it carries them in its
   `CheckedBounds`); a default (null) kernel shape's box throws, as the kernel's always has, where an empty part's is empty.
+  (ERR then made the layer's `Bounds()` forward to the kernel's: both are a `Result<BoundingBox>` carrying those
+  warnings; see below.)
 - **A vector's `Transformed(GeneralTransform3D)` turns it as a vector**, without the translation, as the kernel's
   `Transformed(Transform3D)` does (before, as `Transform`, it moved the point at its tip, unless `isDirection`, which is
   gone: `.Normalized()` gives a direction).
@@ -50,18 +297,22 @@ What changes behavior, not only a name:
   `MeshOptions.For(shape, percentOfDiagonal, angularDeflection)` (was `deviation`, `angular`): the first is a percentage of
   the diagonal, not a deflection.
 - **Angles stay in degrees, under names that say so** (`AngleInDegreesTo`, `SignedAngleInDegreesTo`), beside the kernel's
-  radians (`AngleTo`, `SignedAngleTo`). These names are interim: the `Angle` unit of 0.11 replaces them.
+  radians (`AngleTo`, `SignedAngleTo`). (ANG then removed these names for the kernel's, which give an `Angle`: see
+  below.)
 - `Bounds` stays the modeling layer's form of the kernel's (tight, with the measured fallback and its warnings); the
-  kernel's is tight by default too now.
+  kernel's is tight by default too now. (ERR then made them one: the layer's forwards to the kernel's and returns a
+  `Result<BoundingBox>`.)
 - Removed, one member per job: `Cross` (the kernel's `Cross`; for a `Direction3D`, `ToVector().Cross(v)` keeps the
   unnormalized vector), `Distance` (`DistanceTo`), `ComputeVolume` (`Volume`, `Length` or `Area` by kind), `ShapeOf(IShape)`,
   the public `ModelShape.AsShape()` (`Shape`), and `Center()` on a point or a box (the point; the box's `Center`).
-- `FaceExtensions.IsPlanar` is `TryGetPlane(out Plane)`; the DXF builder's and `ModelHistory`'s copies are `With…` and
-  `[Pure]`; the options records left `Operations` (`ModelExtrudeOptions`, …).
+- `FaceExtensions.IsPlanar` is `TryGetPlane` (`out Plane` here; `out Frame3D` since R2 and OPS-A); the DXF builder's
+  and `ModelHistory`'s copies are `With…` and `[Pure]`; the options records left `Operations` (`ModelExtrudeOptions`, …).
 - `modeling.nothing-exported` (was `exchange.nothing-done`) for an export of nothing; `exchange.nothing-done` stays the
   read's.
 
-Migration, old to new:
+Migration, old to new (as of this unit: some new names below were renamed or removed again by later units in 0.11.0,
+among them the `…InDegreesTo` names by ANG, `Location`, `Plane` and `Axis` by R2, the `Make…` factories by D3 and
+`Text`'s font members by OPS-A; their sections say what to write):
 
 | Kind | Old | New |
 |---|---|---|
@@ -241,6 +492,484 @@ Migration, old to new:
 | Removed | `Kerf.Modeling.ShapeExtensions.ComputeVolume` | `Kerf.Modeling.ShapeExtensions.Volume, Length or Area by kind` |
 | Removed | `Kerf.Modeling.ShapeExtensions.Distance` | `Kerf.Modeling.ShapeExtensions.DistanceTo` |
 | Removed | `Kerf.Modeling.ShapeExtensions.ShapeOf(IShape)` | `AsShape() or the implicit conversion` |
+
+### Every public angle is an `Angle` (unit ANG)
+
+Kerf.Modeling's angles were numbers of degrees and the kernel's numbers of radians; both are now `Kerf.Geometry.Angle`,
+made by `Angle.FromDegrees(30)` (or `FromRadians`) and read by `.Degrees` or `.Radians` (decision 3014). Every call that
+gave a number fails to compile, so none is misread; the numbers Kerf.Modeling computes with are the ones it computed with
+before, to the bit, for an angle given in degrees.
+
+```csharp
+var cone = new Cone(10, 4, 20, sweepAngle: Angle.FromDegrees(270));      // was arcSize: 270
+var turned = plate.Rotated(Axis.Z, Angle.FromDegrees(30));               // was Rotated(Axis.Z, 30)
+Angle a = v.AngleTo(w);                                                  // was v.AngleInDegreesTo(w)
+Angle s = v.SignedAngleTo(w, new Vector3D(0, 0, 1));                     // the reference is given: no hidden -Z
+```
+
+- **What takes an `Angle`:** every object's angles (`Cone`, `Cylinder`, `Sphere`, `Torus`, `CounterSinkHole`, the sketch
+  objects' `rotation`, `Trapezoid`, `Triangle`, `Circle`, the arcs' start and sweep, `Helix.coneAngle`, `PolarLine`,
+  `PolarLocations`, `ConstrainedLines`, `Text`), the operations (`Revolve`, `Chamfer`, `Draft`, `CutCounterSinkHole`,
+  `ModelExtrudeOptions.Taper`, `ExtrudeLinearWithRotation`, `DraftPrism`, `ExtrudeTaper`), `Rotated(axis, angle)` on
+  shapes and transforms, `ParametersWithTangentAngle`, the selectors' parallel tolerance (`ParallelTo(Axis.Z,
+  Angle.FromDegrees(0.5))`, its text written the same way), and the mesh's angular deflection (`Tessellate`,
+  `Triangulate`, `MeshOptions.For`). Optional angles that defaulted to a number are `Angle?`, null for the old default
+  (a full turn, 82° for a countersink, 90° for an arc).
+- **What gives an `Angle`:** the objects' angle properties, `TangentAngleAt`, `Face.SemiAngle`, `Axis.AngleTo`,
+  `LoftReport.Twists` and `EndReport`'s angles. `EndReport.AngleFromNormal` is null for a section that isn't planar
+  (it was NaN).
+- **Removed:** `AngleInDegreesTo`, `SignedAngleInDegreesTo` (and with it the hidden −Z default of the signed angle) and
+  `Vector3D.Rotated(Axis, double)`, for the kernel's `AngleTo`, `SignedAngleTo(other, reference)` and
+  `Rotated(Axis3D, Angle)`.
+- **Unchanged until R2:** `Location`, `Rotation`, `Plane.Rotated`, `Orientation`/`WithOrientation`/`OrientationAngles`,
+  `Transformed` and `Axis`'s `IsParallel` family keep their degrees; R2 replaces them with the kernel's `Placement`,
+  `Frame3D` and `Axis3D`, in `Angle`.
+- **The selectors' tolerance is in degrees**, as faces and lines always read it (its documentation said radians;
+  decision 3013). For an edge in `ParallelTo(plane)` it was ignored for a line or a conic (exact to 1e-7) and read as a
+  distance in millimeters for a spline; unit NEAR judges every edge by the angle (decision 3100).
+
+| Kind | Old | New |
+|---|---|---|
+| Member | `Kerf.Modeling.Axis.AngleInDegreesTo` | `AngleTo` (returns `Angle`) |
+| Remove | `Kerf.Modeling.PointExtensions.AngleInDegreesTo` | `Vector3D.AngleTo` / `Direction3D.AngleTo`; a direction and a vector: `d.ToVector().AngleTo(v)` |
+| Remove | `Kerf.Modeling.PointExtensions.SignedAngleInDegreesTo` | `Vector3D.SignedAngleTo(other, reference)` (no −Z default) |
+| Remove | `Kerf.Modeling.PointExtensions.Rotated` | `Vector3D.Rotated(Axis3D, Angle)` |
+| Parameter | `Cone`, `Cylinder`, `Circle`, `CenterArc`, `EllipticalCenterArc`, `EllipticalStartArc`, `HyperbolicCenterArc`, `ParabolicCenterArc`, `TangentRadiusArc` (`arcSize`) and their `Operations.Make…` | `sweepAngle` |
+| Member | `Circle.ArcSize`, `Cone.ArcSize`, `Cylinder.ArcSize` | `SweepAngle` |
+| Parameter | `PolarLocations(angularRange)` | `sweepAngle` |
+| Parameter | `Operations.Revolve(revolutionArc)` | `angle` |
+| Retype | every angle above, a `double` of degrees (radians for the mesh's deflection) | the same member, an `Angle` |
+
+### Each object makes itself: `Box.Make` (unit D3)
+
+Each object has a `Make` for each constructor, returning its own `Result`; `Operations` holds operations only; and the
+static factories Kerf.Modeling put on the kernel's shapes (`Solid.MakeBox`, `Edge.MakeLine`, `Face.Make`, …) are gone,
+each with a public route (decisions 3037 to 3045).
+
+```csharp
+Result<Box> box = Box.Make(10, 20, 30);                                    // was Result<Part> box = Operations.MakeBox(…)
+Result<ThreePointArc> arc = ThreePointArc.Make(a, b, c);                   // was Operations.MakeThreePointArc(a, b, c)
+var arcs  = ConstrainedArcs.MakeCenteredOn(first, second, centerOn);        // was Operations.MakeConstrainedArcsCenteredOn
+var face  = Operations.FillOutline(edges);                                 // was Operations.MakeFace(edges)
+var wires = Operations.ConnectEdges(curves).Value;                          // was Wire.Combine(curves)
+var edge  = Kerf.Construction.ShapeFactory.Line(p, q).Value;               // was Edge.MakeLine(p, q)
+var solid = Kerf.Construction.Primitives.Box(10, 20, 30).Value.Shape;      // was Solid.MakeBox(10, 20, 30): corner at the origin
+```
+
+- **`X.Make(…)`, one per constructor, with its parameters** (decision 3037): `Box.Make`, `Text.Make`, `Spline.Make`, …
+  for the 48 objects; `ConstrainedArcs.CenteredOn` has `MakeCenteredOn`. The constructor throws a failure as a
+  `ModelingException`; `Make` returns the same failure. (Since ERR, an argument out of range is an `ArgumentException`
+  from both: see below.) `Part`, `Sketch`, `Curve` and `Assembly` have none.
+- **`Result<Box>` is not a `Result<Part>`.** `Result<Part> r = Box.Make(…)` doesn't compile: write `Result<Box>`, `var`,
+  or `.Map(b => (Part)b)`; a `switch` whose arms are different objects' `Make` needs that `Map` on each arm.
+- **Behavior change: an invalid shape a failure carries is on the error, not `TryGetInvalid`.** `Operations.MakeX`
+  returned a `Result<Part>` (or `Sketch`, `Curve`), which held such a shape (a solid that isn't valid, a face of no area);
+  a `Result<Ellipse>` can hold only an ellipse. Read `result.Error.Shapes` instead of `result.TryGetInvalid(out …)`; a
+  script's constructor still throws a `ModelingException` whose `TryGetInvalid` gives it.
+- **`Operations.Make…` go** (decision 3038): `Operations.MakeBox(…)` is `Box.Make(…)`, and so on for all 68, with
+  `MakeTangentRadiusArc` as `TangentRadiusArc.Make`. `MakeFace`, `MakeHull`, `MakeRegions` and `MakeMeshSolids` are
+  `FillOutline`, `ConvexHull`, `FindRegions` and `MeshToSolids` (decision 3041).
+- **The topology factories go** (decision 3039). Their public routes:
+  - `Edge.MakeLine(a, b)` → `ShapeFactory.Line(a, b).Value`; `Vertex.Make(p)` → `ShapeFactory.VertexAt(p)`;
+    `Wire.Make(edges)` → `ShapeFactory.FromEdgesInAnyOrder(edges).Value`; `Wire.MakePolygon(points)` →
+    `ShapeFactory.Polygon(points, closed: true).Value`; `Face.Make(wire)` → `ShapeFactory.FromWire(wire).Value`;
+    `Face.FromPlane(frame)` → `ShapeFactory.FromPlane(new Plane3D(new CoordinateSystem(frame))).Value`;
+    `Compound.Make(shapes)` → `Compound.Create(shapes)`; `Shell.Make(face)` → `Shell.Create([face])` (all
+    `Kerf.Construction`);
+  - `Solid.MakeBox/Cylinder/Cone/Sphere/Torus/Wedge(…)` → `Primitives.Box/…(…).Value.Shape`, the corner or base at the
+    origin as before (the part objects are centered);
+  - `Edge.MakeCircle(r)` → `ShapeFactory.Circle(new Circle3D(frame, r)).Value`; arcs through
+    `TrimmedCurve3D.Arc(…)` and `ShapeFactory.FromCurve`, or the arc objects (`CenterArc`, `EllipticalCenterArc`, …);
+  - `Edge.MakeSpline/Bezier/BSpline/Helix/ThreePointArc/TangentArc(…)` → `new Spline(…).Edge` and so on;
+    `Edge.MakeConstrainedArcs/Lines(…)` → `new ConstrainedArcs/ConstrainedLines(…).Edges()`;
+  - extrusions, revolutions, sweeps, lofts and thickening → `Operations.Extrude/Revolve/Sweep/Loft/Thicken`, or the
+    kernel's `Sweeps`; filled and approximated surfaces → `Surfaces.Fill`, `BSplineSurface.Approximate` and
+    `ShapeFactory.FromSurface`; `Solid.Make(shell)` → `HealingOperations.MakeSolid(shell)`;
+  - `Wire.Combine(curves)` → `Operations.ConnectEdges(curves).Value` (decision 3040);
+    `Vertex.CommonVertex(e1, e2)` → `e1.FindCommonVertex(e2)`, null where they share none (decision 3043).
+  - `Face.Make(outer, holes)` → `ShapeFactory.FromWires(outer, holes, planarOnly: true, fix: true).Value`: **a face with
+    holes needs `fix: true`** (its holes are turned to run the other way round from the outline; without it the face
+    isn't valid, "Bad orientation of subshape");
+  - `face.MakeHoles(holes)` → the kernel's `face.WithHoles(holes).Value` (the owner's ruling: one name per concept).
+    **It doesn't fix the face**, as `MakeHoles` did: give each hole running opposite the outline (`hole.Reversed()` for a
+    counterclockwise circle or a face's outer wire), or it fails "Bad orientation of subshape"; a hole with no curve on a
+    curved face (a projected wire) needs `HealingOperations.Fix(face.WithHoles(holes, checkResult: false).Value)`;
+  - an ellipse whose y radius is the larger → `Ellipse3D.FromRadii(frame, xRadius, yRadius)`; arcs of every conic →
+    `ShapeFactory.Arc(conic, start, end, counterclockwise)`, the edge of `TrimmedCurve3D.Arc` with the same arguments: a
+    clockwise arc from a to b is `Arc(conic, b, a, counterclockwise: false)`. `Edge.MakeCircle`'s hidden 360° for an end
+    left out goes: give both ends;
+  - `ExtrudeTaper(…, flipInner: false)` → `Operations.Extrude` with `ModelExtrudeOptions { Taper = …, ReverseHoleTaper = true }`;
+    `Shell.MakeSheet(faces, mergeCoplanar)` → `Operations.Sew(faces, mergeCoplanar)`; `Edge.MakeMidWay(a, b, t)` →
+    `Operations.Interpolate(a, b, t)` (decision 3045);
+  - with no public route in 0.11.0: the twisted extrusion (`Solid.ExtrudeLinearWithRotation`, until a twist is an
+    `Extrude` option, decision 3044).
+- **A solid loft's end sections must lie in a plane** (decision 3045): `Operations.Loft` refuses, before lofting, a
+  solid loft whose first or last section doesn't, with `modeling.not-planar` naming it; its caps would be planar faces.
+  A vertex end, a closed loft and a shell loft are unchanged. An end that lies on a curved surface (a wire drawn on a
+  cylinder, say), which the kernel used to cap with a face of that surface, is now refused too, by the owner's ruling;
+  loft it as a shell and cap it yourself. Planar means within 1e-6, or the wire's largest edge tolerance if larger.
+- **Faces that don't sew into a sheet are a failure**, `modeling.sheet-failed`: `Operations.Sew` returns it, and a
+  sheet's 2D fillet and chamfer and `CutSheet` (internal since ERR) throw it as a `ModelingException`, where
+  `Shell.MakeSheet` threw `ArgumentException`.
+
+### Objects carry their warnings; argument errors are the caller's (unit ERR)
+
+An object now carries the warnings of the steps that made it (decision 3032). The ambient capture scope is gone: what
+an operation warned of is on its result and on the object it made, the same warnings in the same order, and an object
+made from warned objects carries theirs too, earlier steps first, each once.
+
+```csharp
+var offset = Operations.Offset(squares, -1.5);       // Result<ModelShape>
+offset.Diagnostics;                                   // this step's warnings, as before
+offset.Value.Warnings;                                // the same, after any its inputs carried
+var hollowed = part - new Box(2, 2, 2);               // an operator's warnings are its object's
+hollowed.Warnings;                                    // was: using var w = Warnings.Capture(); … w.Diagnostics
+hollowed.WarningHistory.Own;                          // this step's own; .Inputs the steps before, as a tree
+```
+
+| Before 0.11 | Now |
+| --- | --- |
+| `using var w = Warnings.Capture(); …; w.Diagnostics` | `obj.Warnings`, or the operation's `Result.Diagnostics` |
+| `WarningScope`, `Warnings.Warn`, `Warnings.Note` | gone (internal) |
+| `part.Bounds()` gave a `BoundingBox` | a `Result<BoundingBox>`: `.Value` where the box is sure to be known; a box not known is a failure, `measurement.box-unknown` (decision 3036) |
+| `part.Tessellate(…)` gave the vertices and triangles | a `Result<(Vertices, Triangles)>`, its warnings on it |
+| `part.Triangulate(…)` | the same `ViewerMesh`, with `Warnings`; each `MeshNode` has its `Warnings` |
+| `shape.Cut(tool)`, `shape.Fuse(…)`, `shape.Intersect(…)`, `a + b`, `a - b`, `a & b` on kernel `Shape`s, `Axis3D`/`Frame3D`/`Placement`/`Point3D.Intersect(Shape)`, `Shell.CutSheet` | internal: a kernel shape can't carry a warning (the operators still compiled, and threw when run, until OPS-A removed them: see below). Use `Part`/`Sketch`/`Curve` (`Subtract`, `Add`, `Intersect`, `-`, `+`, `&`), or the kernel's `BooleanOperations.Cut`/`Fuse`/`Common`, which return a `Result` |
+| `new Box(0, 1, 1)` threw `ModelingException` (`kerf.invalid-argument`); `Box.Make(0, 1, 1)` failed | throws the kernel's `ArgumentOutOfRangeException`, both (decision 3034) |
+| `Diagnostic.IsKernelFailure`, `IsKernelArgumentError`, `FromException`, `IsKernelBug` | gone: `Diagnostic.Whose(exception)` (decision 3035) |
+
+- **Breaking: a warning with nowhere to go is thrown** (decision 3031). A member whose value can't carry a warning (a
+  measure, a point, a kernel shape, a selection) throws it as a `ModelingException` whose error is the warning (its code,
+  words and shapes), where before it went to the trace alone: `stl.Volume` of a mesh with a triangle turned round throws
+  `mesh.flipped`, `MeshOptions.For(shape)` throws `mesh.deflection-estimated` where the box it read fell back. Inside an
+  operation that measures the same, it is that operation's warning. A kernel shape's `Fillet2D`, `Chamfer2D`, `Hollow`,
+  `Fillet`, `Chamfer`, `Offset` and transformations run whole first, then throw every warning they raised, each an error.
+  (OPS-A then made the fillet and chamfer shorthands the objects' only, carrying their warnings: see below.)
+- **Breaking: an argument out of range is an `ArgumentException`, from the constructor and `Make` alike** (decision
+  3034): a size, a NaN, a null, a zero vector, a weight below zero, an angle past a turn. Whatever needs the geometry to
+  decide is a failure or a warning: `PlacementAt` with its X direction along the tangent fails, `modeling.construction-failed`
+  (it was an `ArgumentException`), `TangentAt` where a curve's speed falls to nothing fails,
+  `modeling.not-measurable` (it was the kernel's `InvalidOperationException`), and a slot whose center separation is under twice the tolerance fails, said. A few
+  kernel members still refuse as an argument what needs the geometry (an arc through three points in a line): those are
+  argument exceptions until unit MOB makes them failures.
+- **`Diagnostic.Whose(e)`** says whose an exception is: `Whose.Refusal` for a `ModelingException` (by its exact type,
+  also inside a `TargetInvocationException` or an `AggregateException` of one) that isn't `kerf.engine-fault`; `Whose.Bug` for a fault Kerf met (`kerf.engine-fault`) or an
+  exception it marked, or one of the kernel's own failures let out of a public member; `Whose.NotKerfs` for everything
+  else, an argument exception among them (the caller's broken precondition).
+- **`Operations.Split` keeps the Boolean's warnings** (K-15's gap G7): a box split by a shell carries the solid
+  builder's unclassified-faces warning on the split's result and its object. Every kernel result the layer reads keeps
+  its warnings (decision 3033): a fillet's, a chamfer's, a draft's, a clean's, `FindRegions`' among those that dropped
+  them. The typed overloads (`Split(Part, …)`, `BoundingBox(Part)`) carry their object's earlier warnings, and
+  `MeshToSolid`'s part carries the mesh's.
+- **A sweep's frame warning has one code:** where the frame asked failed and another was used, the warning is
+  `modeling.sweep-frame-changed`, with the kernel's words; the sweep's other warnings keep their own codes (every
+  warning of a sweep's step was relabeled before).
+- **A step that warned of nothing owns nothing:** `WarningHistory.Own` is empty, as its result's warnings are, and
+  `Warnings` holds what its inputs carried.
+- The importers' objects carry the reader's warnings, as their results do; the selections that return a `Result`
+  (`Edges(Select)`, `EdgesMadeBy`, `EdgesDerivedFrom` and their kin, `Selector.Apply`) carry those met selecting.
+- **A warning a step meets again is given once, counted:** alike warnings (the same code, words, ids and values) one
+  step raised, as a Boolean's attempts each say theirs, are one diagnostic whose `Count` says how many and whose `Shapes`
+  are every sub-shape any of them named. A cut that gave four alike `boolean.acquired-self-intersection` gives one,
+  `Count` 4.
+- **Warnings that were notes reach results now.** Before 0.11 some warnings went only to a capture scope (a note), never
+  into a result's `Diagnostics`; each is now the step's warning, on its result and its object:
+
+  | Warning | Met in | Before 0.11 |
+  | --- | --- | --- |
+  | `modeling.not-cleaned` | the algebra's `Add`, `Subtract`, `Intersect` and operators, `Clean`, the Booleans that leave a clean out | a note |
+  | `measurement.box-measured`, `measurement.box-fallback` | a step that reads a box that was measured or fell back (`Bounds` inside an operation, an alignment) | a note |
+  | the kernel's warnings on a value read through the layer's measures and results (`ValueOrFailure`; a fit kept past its tolerance) | any step | a note |
+  | `construction.loft-knots-merged` and a loft's other warnings | a loft whose solid is recovered | a note |
+  | `construction.non-manifold-wire` | a wire of edges that branch | a note |
+
+- **A helix, circle or sweep path that can't be is the caller's argument error, said up front:** `new Helix(0, …)`
+  (a pitch, or height, of 0 or less; a cylinder's radius of 0) and `new Circle(0)` throw `ArgumentOutOfRangeException`
+  naming the parameter, as their `Make` does (they gave the kernel's "out of range" and `modeling.not-planar`), and a
+  sweep along no edges throws `ArgumentException`.
+- **`ControlledLoft`'s part carries the loft's warnings** (`LoftedPart.Part.Warnings`), as its result does; by arc length
+  throughout, a first try kept warns once, and one that falls back leaves none of its own (decision 3051).
+- Equality ignores warnings; a copy (`Moved`, `WithLabel`, `As<T>`) keeps them.
+
+### Small follow-ups (unit FOLLOWUPS)
+
+- **`Wire.Stitch`'s failure says what to do in Kerf.Modeling's words:** "Stitch adds this wire's edges, then the
+  other's, each meeting the wire so far; Wire.FromEdgesInAnyOrder takes edges in any order.", where it relayed the
+  kernel's advice, which names the kernel's own calls. The code (`construction.wire-not-connected`), the values and the
+  rest of the message are the kernel's, as before.
+- **`FilletRadiusBound` beside a wall of revolution cut at a tilt is 3 to 11 times faster**
+  (kernel decision 3052), with the same limits and results: a torus cut 2° off square, 4.2 s to 0.41 s.
+
+### `IsNear` is a distance and an angle; the selector's plane test is an angle for every edge (unit NEAR)
+
+`IsNear` was the five-decimal-place rounding the layer's old `Vector` called equality, kept by R2 as a stopgap: two
+points 2e-10 apart either side of a rounding boundary weren't near, and two that rounded alike could be 1.7e-5 apart. It
+is now a tolerance test with named defaults (decision 3098):
+
+```csharp
+a.IsNear(b);                                   // points within Constants.NearTolerance, 1e-5
+a.IsNear(b, 0.01);                             // within 0.01 (the kernel's member; was IsEqual)
+d.IsNear(e, Angle.FromDegrees(0.1));           // directions within 0.1°; by default Constants.NearAngularTolerance, 1e-5 rad
+axis.IsNear(other, 1e-3, Angle.FromDegrees(1));  // origin within 1e-3 and direction within 1°; frames and placements alike
+```
+
+- **Points and vectors** compare by distance (a vector by the length of the difference); **directions** by the angle
+  between them (opposite directions aren't near); **axes** by origin and direction; **frames** by origin, X and Z;
+  **placements** by origin, by how they turn X, Y and Z (a mirrored placement isn't near its unmirrored twin; the
+  rounded key called a point mirror near the identity) and by the size of their scale, within the linear tolerance. A
+  negative or NaN tolerance throws.
+- **The defaults** are the reach of the rounding they replace: `Constants.NearTolerance` (1e-5) and
+  `Constants.NearAngularTolerance` (1e-5 radians, the turn that moves a unit direction's tip by 1e-5). Every call compiles
+  unchanged; a pair within a hair of 1e-5 apart may answer differently.
+- **One name in the kernel too** (the owner): the kernel's `Point3D`, `Point2D`, `Direction3D` and `Direction2D`
+  `.IsEqual(other, tolerance)` are **`IsNear(other, tolerance)`**, the same tests, now refusing a negative or NaN
+  tolerance; Kerf.Modeling's `IsNear(other)` is the default form of each. The vectors' `IsEqual(other, linear, angle)`
+  (OCCT's lengths-and-directions test, another concept) goes for `IsNear(other, tolerance)`, the length of the
+  difference.
+- **`IsNear` can't key a set:** a tolerance test isn't transitive. `PointComparer.Near` is **`PointComparer.Rounded`**
+  (and R2's `PlacementComparer.Near` is `PlacementComparer.Rounded`), still the five-place rounding, an equality whose hash
+  agrees, and documented as not `IsNear` (decision 3099). The placement comparer also keys the sign of the scale, so a
+  point mirror isn't the identity in a set.
+- **`Edge.IsGeometricallyEqual(other, tolerance)`** compares its ends, centers and control points within its own
+  `tolerance` (1e-6 by default), where it rounded them to five places, and so does `Wire.IsGeometricallyEqual`. Edges
+  whose points differ by 1e-6 to 1e-5 were equal and now aren't: `Touch`, which drops an edge equal to one it found,
+  may list an edge twice that it listed once. A larger tolerance given now loosens the points too.
+- **`ParallelTo(frame)` and `NotParallelTo(frame)` judge an edge by the angle** (decision 3100). An edge is parallel when
+  it lies in a plane, to within the new `planarTolerance` (a distance, `Constants.Tolerance`, 1e-6, by default), whose
+  normal is within the angle of the frame's; a straight edge when its direction is within the angle of the plane. Before,
+  the angle was ignored for a line or a conic (exact to 1e-7 radians) and its number of degrees read as millimeters of
+  pole spread for a spline. Now a line or circle tilted 1° is parallel at 5° and not at 0.5°, and a spline wobbling
+  0.3 mm out of the plane isn't parallel at any angle, unless `planarTolerance` takes it in. A spline's distance is its
+  poles', which may stand a little further out than the curve. With the defaults, a circle edge tilted by up to 1e-5°
+  is now parallel, as its faces always were, and a spline whose poles stand more than 1e-6 mm out of the plane (where
+  1e-5 mm passed) isn't.
+- **A negative angle** given to `ParallelTo` or `NotParallelTo` (an axis or a frame) throws `ArgumentOutOfRangeException`,
+  where it selected nothing.
+- **`Selector.Apply` fails, rather than throws,** when a convexity step can't measure a vertex or a lone edge: it threw
+  `InvalidOperationException` ("this selection was not taken from a shape"), and now the failure
+  `modeling.selector-not-applicable`, as it promises.
+- **Saved selectors:** text without `planarTolerance:` reads as before, the default, and its tolerance (written
+  `Angle.FromDegrees(…)`, or a bare number of degrees in 0.10's text) is the same angle. Only an edge step's selection can
+  change, as above; face steps and `ParallelTo(axis)` are untouched. A step with a planar tolerance that isn't the
+  default writes it: `ParallelTo(Frame3D.XY, planarTolerance: 0.001)`. The two plane steps' `Deconstruct` has a third
+  out parameter, so `step is Selector.ParallelToPlane(var f, var t)` and `var (f, t) = step` take a third variable.
+
+| Kind | Old | New |
+|---|---|---|
+| Member | `Kerf.Modeling.PointComparer.Near` | `Rounded` |
+| Member | `Kerf.Geometry.Point3D.IsEqual`, `Point2D.IsEqual`, `Direction3D.IsEqual`, `Direction2D.IsEqual` | `IsNear` (parameter `tolerance`) |
+| Remove | `Kerf.Geometry.Vector3D.IsEqual`, `Vector2D.IsEqual` | `IsNear(other, tolerance)`, the length of the difference (another test: hand work) |
+| Member | `Kerf.Modeling.PlacementComparer.Near` (new in 0.11) | `Rounded` |
+| Parameters | `IsNear(other)` on points, vectors, directions, axes, frames and placements | `IsNear(other, tolerance)` / `IsNear(other, linearTolerance, angularTolerance)`, optional |
+| Parameter | `ParallelTo(frame, tolerance)`, `NotParallelTo(frame, tolerance)` and the two plane steps | `planarTolerance` added, optional |
+| Deconstruct | `Selector.ParallelToPlane`, `NotParallelToPlane` (frame, tolerance) | (frame, tolerance, planarTolerance) |
+
+### One shape for an operation (unit OPS-A)
+
+- **Fixed: a chamfer by a distance and an angle has the angle asked on every edge** (decision 3104). It was made as
+  a chamfer by two distances, the second `distance·tan(angle)`, which is the asked angle only where the edge's faces
+  meet at 90°: on a 60° edge, asking 30° gave 35.1°. It is now the kernel's chamfer by an angle. **Results change on
+  edges whose faces don't meet at a right angle**; on right-angled edges they are the same, bit for bit. Where OCCT's
+  chamfer by an angle fails on an edge between two planes (it did on an equilateral prism's upright at 30°, at some
+  lengths and not others), the same chamfer is built by its two distances, the second
+  `distance·sin(angle) / sin(opening + angle)`.
+- **Fixed: a 2D chamfer by a distance and an angle has the angle asked at every corner** (decision 3104). The second
+  distance was `distance·tan(angle)` at every corner, so at a parallelogram's 60° corner 30° asked gave 35.10°, and at
+  its 120° corner 21.21°. It is now `distance·sin(angle) / sin(corner + angle)`, the corner the angle its edges make.
+  Where the other edge is an arc or another curve, the chamfer's line is drawn at the angle from the point at the
+  distance along the reference, and the second distance is the length along the curve to where it meets it (40° asked
+  on a circular segment's corner gave 52.77° by the tangent). **Results change at corners that aren't right angles**;
+  at right-angled corners they are the same, bit for bit. Corners of different angles are chamfered one group after
+  another.
+- **Fixed: a 2D chamfer is made at the corner asked** (decision 3113). On a face whose two edges meet at both ends
+  (a circular segment), `Chamfer` of a `Sketch`'s or `Curve`'s vertex chamfered the other corner, silently, by one
+  distance, two distances or an angle alike. It now chamfers the vertex given. The 2D fillet was right already.
+- **Breaking: a 2D chamfer by an angle from a curved edge is refused** (decision 3104): an angle from a curve is no one
+  direction, so `Chamfer(sketch, vertices, distance, angle, reference)` fails with `modeling.no-solution` where a
+  corner's reference edge (by default its first) is curved, saying to give two distances there. Before, it was built at
+  an angle by the tangent. Give a straight edge as the reference, or two distances.
+- **Breaking: a chamfer's angle that can't close is refused** (decision 3104). Where the angle and the angle the faces
+  (between two planes) or the corner's edges make reach 180°, the chamfer's face or line never meets the other at any
+  length: `Chamfer` fails with `modeling.no-solution`, saying the largest angle that fits there, and the shorthands throw
+  it as a `ModelingException`. Before, it was built at another angle (60° asked on a hexagonal prism's upright, whose
+  faces meet at 120°, made a chamfer at 38.8°), or, in 3D since this unit's first change, failed saying to try a
+  smaller length. A chamfer at an angle that fails otherwise no longer says to try a smaller length, as a smaller one
+  isn't known to build. Ask an angle under the one the message gives.
+- **Breaking: a chamfer is one of three forms** (decision 3103, 3105). `Operations.Chamfer(target, edges, distance)`,
+  `Chamfer(target, edges, distance, secondDistance, reference?)` and `Chamfer(target, edges, distance, angle,
+  reference?)` replace the one form with `secondLength:`, `angle:` and `reference:`, which refused both at once at run
+  time; the vertex forms are the same three with `Edge? reference`. `length` is `distance`, `secondLength` is
+  `secondDistance`. A distance that isn't finite and above zero, an angle outside (0°, 90°), or an empty selection throws
+  `ArgumentOutOfRangeException`.
+- **Breaking: a fillet's radius and selection are checked before anything is built** (decision 3105):
+  `Fillet(target, edges | vertices, radius)` and the `Fillet`/`Fillet2D` shorthands throw `ArgumentOutOfRangeException`
+  for a radius that isn't finite and more than zero, or no edges or vertices. Before, the radius went to the kernel or
+  the 2D fillet, which refused it as their own failure or exception (a `Result` failure for a radius of 0 or less on a
+  part). Give a radius above zero and at least one edge; check those before calling where they come from a user.
+- **Breaking: the vertex forms are typed by their target:** `Fillet`/`Chamfer` of a `Sketch`'s vertices is a
+  `Result<Sketch>`, of a `Curve`'s a `Result<Curve>`, of any other `IShape` a `Result<ModelShape>` as before.
+- **Breaking: a single edge or vertex form is gone:** `Fillet(part, edge, r)` is `Fillet(part, [edge], r)`.
+- **Breaking: the shorthands are on objects only, and carry their warnings** (decision 3105).
+
+| Before 0.11 | Now |
+| --- | --- |
+| `part.Fillet(r, edges)` (a kernel `Shape`) | `part.Fillet(edges, r)`, a `Part` |
+| `part.Chamfer(d, d2, edges, face, options)` | `part.Chamfer(edges, d, options)`, `part.Chamfer(edges, d, d2, reference, options)` or `part.Chamfer(edges, d, angle, reference, options)`, a `Part` |
+| `face.Fillet2D(r, vertices)`, `wire.Chamfer2D(…)` on kernel shapes | `sketch.Fillet2D(vertices, r)`, `sketch.Chamfer2D(vertices, d, d2?, reference?)`, a `Sketch`; on a `Curve`, a `Curve` |
+| kernel `Shape`/`Solid`/`Face`/`Wire` `.Fillet`, `.Chamfer`, `.Fillet2D`, `.Chamfer2D` | internal: wrap the shape (`new Part(solid)`, `new Sketch(face)`, `new Curve(wire)`), or use the kernel's `FilletOperations` and `Fillet2DOperations`, which return a `Result` |
+| a shorthand threw each warning as an error | its object carries the warnings; it throws only a failure, with that failure's warnings |
+| `Operations.Chamfer(t, edges, length: 1, angle: Angle.FromDegrees(30))` | `Operations.Chamfer(t, edges, 1, Angle.FromDegrees(30))` |
+- **Breaking: one set of forms per operation** (decision 3106). `Mirror`, `Scale`, `Split`, `Offset`, `Project`,
+  `BoundingBox`, `Sweep`, `FillOutline`, `FindRegions`, `Trace`, `Revolve`, `Extrude` and `Thicken` each take kernel
+  shapes in any list (`Op<T>(IEnumerable<T>) where T : struct, IShape`), a mixture (`IEnumerable<IShape>`), objects of
+  one class (`IEnumerable<Part>`, `<Sketch>`, `<Curve>`) where the result's class follows, one shape (`IShape`) and one
+  object. A `List<Box>` mirrored is a `Part` now, not a `ModelShape`; `BoundingBox(part)` is a `Result<Part>`. Code
+  that passed a `List<Shape>`, a `List<Face>` or one shape compiles as before; `Sweep(face, …)`, `Sweep(edge, …)`,
+  `Sweep(wire, …)` and `Sweep(shell, …)` now return `Result<ModelShape>`, not `Result<Part>`/`Result<Sketch>`: wrap
+  the section as an object (`Sweep(new Sketch(face), …)`, `Sweep(new Curve(wire), …)`) for the typed result, or read
+  `.Value` as the base kind.
+- **Breaking: `ShapeList<T>.Upcast()` is `AsShapes()`**, on any sequence of shapes, keeping a `ShapeList`'s `Origin`.
+- **Breaking: a revolve's axis is required, and `clean` is `ModelRevolveOptions.Clean`** (decision 3107).
+- **Breaking: `Mirror`'s and `Split`'s plane, and `Scale`'s factor, are required** (decision 3108); write the old
+  default, `Frame3D.XZ`, where it was left out (`Mirror(part)` → `Mirror(part, Frame3D.XZ)`), and `Scale(…, 1)` did
+  nothing.
+- **Breaking: `Thicken`'s list forms refuse a thickness of 0, NaN or an infinity** (decision 3106) with
+  `ArgumentOutOfRangeException`, as its single forms did: a list of faces used to go to the kernel with it. Give a
+  thickness other than zero.
+- **Breaking: `Project(null)` throws `ArgumentNullException`** (decision 3106), not a `NullReferenceException` or a
+  failure from inside; give the shapes to project.
+- **Breaking: parameters renamed** (decision 3108): `toExtrude` → `profile`/`faces`, `toThicken` → `sheet`/`faces`,
+  `bisectBy` → `plane`/`tool`, `sectionBy` → `plane`/`planes`. Only named arguments are affected.
+- **Breaking: `Text` takes a `ModelTextOptions`, and its font is Liberation Sans by default** (decision 3109). Text
+  that named no font was Arial where Arial is installed, Liberation Sans with a `font.substituted` warning elsewhere; it
+  is Kerf's own Liberation Sans on every machine now, even where another copy is installed, so its shape changes where
+  Arial was installed (Windows, macOS), and is the same everywhere. Name
+  `Font = "Arial"` for the old look. `Text.Options` holds the options as used, in place of `FontName`, `FontPath`,
+  `FontStyle`, `TextAlign`, `Align`, `TextPath`, `PositionOnPath` and `SingleLineWidth`. `Text.Path` is the path where
+  the text is now, turned by its rotation and moved, located and mirrored with it, as `Polygon.Points` are (decisions
+  3120, 3121); `Options.Path` is the path as given, so the options make the same text again.
+- **Breaking: `ExportDxf` takes a `DxfWriteOptions`** (decision 3110); its `DefaultLayer` is a `DxfLayer`, and one not
+  named `"0"` is refused.
+- **Breaking: `Wedge` takes its top face's corners as `(X, Z)` pairs** (decision 3111), `TopMinimum` and `TopMaximum`,
+  in place of `XMin`, `ZMin`, `XMax` and `ZMax`.
+- **Breaking: typed values** (decision 3112): `CurveExtent.Target` is internal (read `Kind` and `TryGet`);
+  `PlacementList` has one constructor per kind of value, and a face that isn't planar is the failure
+  `modeling.not-planar`; `Face.Geometry` is `Face.PolygonKind`; `Face.TryGetPlane` gives a `Frame3D`, `default` when
+  false; `VertexOperators` is gone, and so are the operators `+`, `-` and `&` on kernel shapes that a program outside
+  Kerf could still compile and that then threw `MethodAccessException` when run (they were internal since ERR, but the
+  compiler bound them): `v1 - v2` of two vertices, or `solid + solid`, is now a compile error, as ERR meant. Use the
+  objects' operators (`new Part(solid) + other`) or the kernel's Booleans, which return a `Result`.
+
+| Before 0.11 | Now |
+| --- | --- |
+| `Mirror(part)`, `Split(part)` | `Mirror(part, Frame3D.XZ)`, `Split(part, Frame3D.XZ)` |
+| `Split(part, bisectBy: Frame3D.YZ)`, `Split(part, bisectBy: face)` | `Split(part, plane: Frame3D.YZ)`, `Split(part, tool: face)` |
+| `Scale(shapes)` | `Scale(shapes, 1)` (it did nothing) |
+| `Revolve(profile)`, `Revolve(profile, axis, angle, clean: false)` | `Revolve(profile, Axis3D.ZAxis)`, `Revolve(profile, axis, angle, new ModelRevolveOptions { Clean = false })` |
+| `Extrude(toExtrude: s, 5)`, `Thicken(toThicken: f, 1)` | `Extrude(profile: s, 5)`, `Thicken(sheet: f, 1)` |
+| `Section(part, sectionBy: Frame3D.XY)` | `Section(part, plane: Frame3D.XY)` (`planes:` for a list) |
+| `Sweep(face, path)` gave `Result<Part>` | `Sweep(new Sketch(face), path)` for `Result<Part>`; `Sweep(face, path)` is a `Result<ModelShape>` |
+| `edges.Upcast()` | `edges.AsShapes()` |
+| `new Text("Kerf", 10, "Arial", null, FontStyle.Bold, (TextAlign.Left, TextAlign.Bottom), align, path, 0.5, null, rot)` | `new Text("Kerf", 10, new ModelTextOptions { Font = "Arial", FontStyle = FontStyle.Bold, HorizontalAlignment = TextAlign.Left, VerticalAlignment = TextAlign.Bottom, Align = align, Path = path, PositionOnPath = 0.5, Rotation = rot })` |
+| `t.FontName`, `t.TextAlign`, `t.TextPath` | `t.Options.Font`, `t.Options.HorizontalAlignment`/`VerticalAlignment`, `t.Options.Path` |
+| `new ExportDxf(DxfVersion.R12, LengthUnit.Inch, ColorIndex.Red, tolerance: 0.01)` | `new ExportDxf(new DxfWriteOptions { Version = DxfVersion.R12, Unit = LengthUnit.Inch, DefaultLayer = new DxfLayer("0", ColorIndex.Red, null, null), Tolerance = 0.01 })` |
+| `new Wedge(10, 5, 8, 2, 2, 8, 6)` | `new Wedge(10, 5, 8, (2, 2), (8, 6))` |
+| `extent.Target is Axis3D a` | `extent.TryGet(out Axis3D a)` or `extent.Kind == CurveExtentKind.Axis` |
+| `new PlacementList(points.Cast<object>())`, a mixed list | `new PlacementList(points)`; one list per kind |
+| `face.Geometry == "RECTANGLE"` | `face.PolygonKind == PolygonKind.Rectangle` |
+| `face.TryGetPlane(out var plane)` then `plane!.Value` | `face.TryGetPlane(out var plane)` then `plane` |
+| `a + b` or `a - b` of vertices (compiled until now, and threw `MethodAccessException` when run) | `ShapeFactory.VertexAt(a.Point + (b.Point - Point3D.Origin))`; `a.Point - b.Point` is a `Vector3D` |
+| `solid + other`, `face - face`, `a & b` on kernel shapes (the same) | `new Part(solid) + other`, `new Sketch(face) - face`, or the kernel's `BooleanOperations.Fuse`, `Cut` and `Intersect`, which return a `Result` |
+
+### Objects that stay true; one meaning of `==` (unit OPS-B)
+
+- **Breaking: an object's `==`, `!=` and `Equals` count the orientation, as the kernel's `Shape ==` does**
+  (decision 3118). A reversed copy of an object is no longer equal to it; `IsSame` still answers "the same shape in
+  either orientation", and is what to call where orientation shouldn't count. Empty objects of one class are still
+  equal, and label, colour and warnings still aren't compared. `LoftedPart`, a record holding a `Part`, compares
+  it the same way.
+- **Breaking: `Scaled`, `TransformGeometry`, `TransformShape` and `ToSplines` return the base kind** (decision 3119).
+  A `Box` scaled is a `Part`, a `Circle` a `Sketch`, a `Line` a `Curve`, typed so; their constructor values no longer
+  describe the result, so they aren't kept. Label, colour, `ForConstruction`, history and warnings are kept. Moves,
+  rotations and mirrors keep the class.
+- **Breaking: a chamfer has no time limit by default** (kernel decision 3116). `ChamferOptions.Timeout` was 20 s.
+  `Operations.Chamfer`, the objects' `Chamfer` and `FindMaximumChamferDistance` take no cancellation token: bound them
+  with `using (Kerf.Cancellation.Use(token)) { … }` around the call, or pass
+  `new ChamferOptions { Timeout = TimeSpan.FromSeconds(20) }` where the options are taken to keep the old limit.
+- **Breaking: `Mirrored` takes its plane** (decision 3122). `.Mirrored()` meant `Frame3D.XY`; write
+  `.Mirrored(Frame3D.XY)`.
+- **Fixed: an object's stored positions follow it** (decision 3120). After `Moved`, `Located`, `Rotated`, `Translated`,
+  `Mirrored`, `*` by a placement or `ToLocalCoordinates`/`FromLocalCoordinates`, `Polygon.Points`, `SlotCurve.Curve`,
+  `SlotCenterPoint.Point`/`SlotCenter`, `TangentRadiusArc`'s points, `Airfoil.CamberLine` and `Triangle`'s edges and
+  vertices are where the moved object is, not where it was built.
+- **Fixed: they are right from construction too** (decision 3121). A `Polygon`, `SlotCurve` or `SlotCenterPoint`
+  built with a `rotation` (or an alignment that moves it) gave the points before the turn; they now lie on the shape.
+- **Fixed: an assembly's children follow its mirror, scale and other transforms** (decision 3123). They were left
+  where they were while the compound moved.
+
+### One set of frames: `Placement`, `Frame3D`, `Axis3D` (unit R2)
+
+Kerf.Modeling's own `Location` (with `Translation` and `Rotation`), `Plane`, `Axis` and `RotationOrder`/`Intrinsic`/
+`Extrinsic` go; their places are the kernel's `Placement`, `Frame3D`, `Axis3D` and `EulerSequence`, and their other
+behavior is Kerf.Modeling's extension members on those types (decision 3053). The `System.Numerics.Plane` clash goes
+with the type.
+
+```csharp
+using static Kerf.Topology.Placement;
+var boss   = Translation(0, 0, 7) * new Cylinder(13, 14);                   // was new Translation(0, 0, 7) * …
+var wedge  = new Wedge(10, 5, 8, (0, 0), (4, 8), placement: Rotation(x: Angle.FromDegrees(90)));   // was new Rotation(90, 0, 0)
+var onSide = Frame3D.XZ.Offset(5) * new Circle(4);                         // was new Location(Plane.XZ.Offset(5)) * …
+var holes  = new GridPlacements(20, 20, 3, 2) * new Cylinder(2, 10);       // was GridLocations
+var top    = part.Faces().GroupBy(Axis3D.ZAxis).Last();                    // was GroupBy(Axis.Z)
+var frame  = Frame3D.Of(face);                                             // was new Plane(face)
+var (alpha, beta, gamma) = part.Placement.ToEulerAngles();                 // was part.OrientationAngles
+```
+
+- **Constructors become factories:** `new Location(p)` is `Placement.At(p)`, `new Location(v)` `Placement.Translation(v)`,
+  `new Location(plane)` `Placement.FromFrame(frame)`, `new Location(p, (x, y, z))` `Placement.At(p, x, y, z)` with
+  `Angle`s, `new Location()` `Placement.Identity`; `new Plane(origin, x, z)` is `Frame3D.At(origin, x, z)`, `new
+  Plane(face)` `Frame3D.Of(face)`, `new Plane(axis)` `Frame3D.Of(axis)`; `new Axis(p, v)` is `Axis3D.Through(p, v)`, `new
+  Axis(edge)` `Axis3D.Of(edge)`.
+- **Presets:** `Axis.X`/`Y`/`Z` are `Axis3D.XAxis`/`YAxis`/`ZAxis`; `Plane.Top`, `Front` and `Right` are `Frame3D.XY`, `XZ`
+  and `YZ` (one name per frame, decision 3055); `Intrinsic.XYZ` is `EulerSequence.IntrinsicXYZ`.
+- **Equality is exact; `IsNear` is the tolerant one** (decision 3057). The twins compared to five decimal places; the
+  kernel's `==` and `Equals` are exact. `placement.IsNear(other)`, `frame.IsNear(other)` and `axis.IsNear(other)` are the
+  layer's tolerant comparison (a distance and an angle since unit NEAR, decision 3098), and `PlacementComparer.Rounded`
+  keys a set or dictionary by the five-place rounding. A comparison that compiles may answer differently now: check each
+  `==`, `Equals`, `Assert.Equal` and hash set on these types.
+- **The part objects take `placement:`** (decision 3058): `Box`, `Cone`, `ConvexPolyhedron`, `Cylinder`, `Sphere`, `Torus`
+  and `Wedge` (and their `Operations.Make*`) take `Placement? placement`, a full rigid placement applied after `align`,
+  which may turn and move the object. The object's own shape is moved by it, so `box.Placement` is the placement given and
+  `new Box(…, placement: p)` is `p * new Box(…)`. `BasePartObject.Rotation` goes. The BRep text of a turned object
+  changes (its location is on the object's compound), its geometry doesn't; `.Located(q)` on it now replaces the
+  placement, as on `p * box`.
+- **The word "Location" becomes "Placement":** `PlacementList` (was `LocationList`, and `Locations`, whose constructor
+  it takes), `GridPlacements`, `PolarPlacements`, `HexPlacements`, `PlacementAt`, `CenterPlacement`, `Placements(…)`,
+  `DistributePlacements`, `LocalPlacements`, `MeshNode.Placement`, the oriented box's `Placement` (and `Frame`, was
+  `Plane`), and a shape's `Placement` (was `Location`). Parameters named `plane` are `frame`, `location` `placement`
+  (but the topology factories', which unit D3 removes).
+- **Euler angles are `Angle`s:** `shape.OrientationAngles` goes for `shape.Placement.ToEulerAngles()`;
+  `WithOrientation(Vector3D)` is `WithEulerAngles(Angle, Angle, Angle, sequence)`; `Frame3D.Rotated(x, y, z, sequence)`
+  takes `Angle`s. `WithLocation` goes: `Located` does the same. `Transformed(rotation, offset)` goes: the kernel's
+  `Transformed(in Transform3D, copyGeometry)` with `(Translation(offset) * Rotation(…)).Transform`.
+- **`Axis3D.IsSkew(other, angularTolerance, linearTolerance)`** takes an angle and a distance (decision 3059): its one
+  number was read as both. The kernel's `IsParallel`, `IsNormal`, `IsOpposite` and `IsCoaxial` take their tolerance;
+  `Constants.AngularTolerance` is the 1e-5° the layer gave when none was given.
+- **Frames from a placement or a face aren't rounded to 14 places** (decision 3060), as build123d does: they are as
+  computed, which is more exact (the gallery's intersecting pipes now meet the box's faces in exact ellipses: 114 edges
+  where there were 107, the volume the same).
+- **The selector's text:** `GroupBy(Axis3D.ZAxis)`, `ParallelTo(Frame3D.XY)`, and an axis or frame that isn't a preset as
+  `Axis3D.Through(…)` or `Frame3D.At(origin, zDirection: …)` (a plane step holds its plane by its origin and normal), which
+  read back to exactly the same numbers (decision 3061). A preset is named only where the value is exactly the preset: an
+  axis a few millionths of a radian off Z is written as itself, as the text then selects what the step does (0.10 wrote
+  it `Axis.Z`, which selected other faces). Text saved from 0.10 (`GroupBy(Axis.Z)`) doesn't parse as this release's.
+- Gone with no successor: the twins' formatted text (`ToString("F2")`), the unary minus of a location
+  (`Placement.FromFrame(p.Frame.Reversed())`), `Plane * Plane` and the conversions (`ToPlacement()`, `ToAxis3D()`,
+  `ToFrame3D()`, `ToPlane3D()`, `ToTransform3D()`, which is `.Transform`).
+- On a kernel shape (`Face`, `Wire`, `Solid`…), `Moved(placement)` and `Located(placement)` are the kernel's and return
+  `Shape`: cast where a `Face` was wanted. (Since the kernel's D3 they return the shape's own type, a `Face` for a
+  `Face`, and the cast is redundant: kernel decision 3042.)
+- `kerf-rename rewrite-twins` rewrites a script or project's code (`kernel/tools/kerf-rename/README.md`).
 
 ## 0.10.0
 

@@ -8,7 +8,7 @@ namespace Kerf.Measurement;
 /// <summary>
 /// Classifies points of a face's surface, by their parameters (u, v), against the face: what
 /// <see cref="MeasureOperations.Classify(Face, Point2D, double)"/> gives each point, with the face's wires sampled once for all
-/// the points asked of it rather than once a point (decision 7802). Made by <c>face.ParameterClassifier(tolerance)</c>; it
+/// the points asked of it rather than once a point (decision 3025). Made by <c>face.ParameterClassifier(tolerance)</c>; it
 /// lives as long as its holder keeps it, and nothing else keeps it.
 /// </summary>
 /// <remarks>
@@ -44,7 +44,7 @@ public sealed class FaceParameterClassifier
     /// boundary within <see cref="Tolerance"/>, as <see cref="MeasureOperations.Classify(Face, Point2D, double)"/> says.
     /// </summary>
     /// <returns>Where the point is, an approximation kept past its tolerance on the way its warning (decision 2797); before
-    /// 0.11 such an approximation threw (decision 42001).</returns>
+    /// 0.11 such an approximation threw (decision 3008).</returns>
     public Result<Containment> Classify(Point2D parameters) =>
         ExpectedFailures.Run((this, parameters), static a => a.Item1.ClassifyOrThrow(a.parameters));
 

@@ -1,5 +1,5 @@
 // Kerf: one face's surface evaluations during an integration, given back to the next integration of the face that asks for
-// the same points in the same order (not a port of an OCCT file; decision 7702).
+// the same points in the same order (not a port of an OCCT file; decision 3021).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Geometry;
@@ -9,7 +9,7 @@ namespace Kerf.Engine.Measurement;
 
 /// <summary>
 /// The points and normals <see cref="FaceIntegrand.Normal"/> gave one face while it was integrated about one point, in the order
-/// asked, for an integration of the same face about another point (decision 7702). The integrand differs only in the reference
+/// asked, for an integration of the same face about another point (decision 3021). The integrand differs only in the reference
 /// point, so the second asks for the same parameters in the same order wherever its adaptive steps fall where the first's
 /// did; each point asked is compared with the one recorded there, by its two parameters to the bit, and only an equal one is
 /// given back. A point that isn't is evaluated as without the tape. So the second gets exactly what evaluating would give it,

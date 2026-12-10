@@ -679,7 +679,7 @@ internal sealed class Hider
                                 // int aNbp = 1;
                                 // aTestState = myDS->SimplClassify(E, ed, aNbp, p1, p2);
                                 int tmplevel = 0;
-                                // Kerf (decision 59005): only the state is read
+                                // Kerf (decision 3068): only the state is read
                                 testState = _ds.Classify(e, ed, true, ref tmplevel, (p1 + p2) / 2.0, stateOnly: true);
                             }
 
@@ -737,7 +737,7 @@ internal sealed class Hider
                                 // int aNbp = 1;
                                 // aTestState = myDS->SimplClassify(E, ed, aNbp, p1, p2);
                                 int tmplevel = 0;
-                                // Kerf (decision 59005): only the state is read
+                                // Kerf (decision 3068): only the state is read
                                 testState = _ds.Classify(e, ed, true, ref tmplevel, (p1 + p2) / 2.0, stateOnly: true);
                             }
 

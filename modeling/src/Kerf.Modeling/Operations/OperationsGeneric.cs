@@ -119,7 +119,7 @@ public static partial class Operations
         return [.. corners, corners[0]];
     }
 
-    // Each operation that takes shapes has one set of forms (rows 16 and 17 of the 0.11 API review, decision 66004):
+    // Each operation that takes shapes has one set of forms (rows 16 and 17 of the 0.11 API review, decision 3106):
     //   Op<T>(IEnumerable<T>) where T : struct, IShape  kernel shapes (List<Face>, ShapeList<Edge>, [face, face])
     //   Op(IEnumerable<IShape>)                        a mixture of objects and kernel shapes
     //   Op(IEnumerable<Part|Sketch|Curve>)              objects of one class, typed where the result's class follows it
@@ -127,7 +127,7 @@ public static partial class Operations
     //   Op(Part|Sketch|Curve)                          one object, typed where the result's class follows it
     // The struct constraint takes the generic out of overload resolution for objects, so a List<Box> binds to
     // IEnumerable<Part> by covariance, not to T = Box. The object forms read their objects inside the step, so the result
-    // carries their earlier warnings (decision 60002).
+    // carries their earlier warnings (decision 3032).
 
     /// <inheritdoc cref="BoundingBox{T}(IEnumerable{T})"/>
     public static Result<ModelShape> BoundingBox(IEnumerable<IShape> shapes) => BoundingBoxOf(Shapes(shapes));
@@ -343,7 +343,7 @@ public static partial class Operations
     /// <summary>
     /// <paramref name="target"/>, a 3D object, with the edges chamfered by <paramref name="distance"/> on
     /// <paramref name="reference"/> (by default each edge's first face), the chamfer's face at <paramref name="angle"/> from
-    /// it, whatever angle the faces meet at (decision 66002); refused past tight corners as
+    /// it, whatever angle the faces meet at (decision 3104); refused past tight corners as
     /// <see cref="Chamfer(IShape, IEnumerable{Edge}, double, Kerf.Fillets.ChamferOptions?)"/> is. Where OCCT's chamfer by an
     /// angle fails on an edge between two planes, the same chamfer is built by its two distances, the second
     /// distance·sin(angle) / sin(opening + angle), the opening the angle the faces make.
@@ -389,7 +389,7 @@ public static partial class Operations
     /// <summary>
     /// <paramref name="target"/>, a sketch, with the corners at the vertices chamfered: <paramref name="distance"/> along
     /// <paramref name="reference"/> (by default each corner's first edge), the chamfer's line at <paramref name="angle"/> from
-    /// it whatever angle the corner's edges make (decision 66002): along the other edge, distance·sin(angle) / sin(corner +
+    /// it whatever angle the corner's edges make (decision 3104): along the other edge, distance·sin(angle) / sin(corner +
     /// angle), which is distance·tan(angle) at a right-angled corner. It was build123d's distance·tan(angle) at every corner.
     /// Where the other edge is curved, the chamfer's line is drawn at the angle from the point at the distance along the
     /// reference, and the length along the curve to where it meets it is the second distance. The reference must be
@@ -469,7 +469,7 @@ public static partial class Operations
 
     // The refusals a caller can check without geometry (OPS-A, Q1): a size that isn't one, an angle outside (0°, 90°), an
     // empty selection. Python's "zero means not given" is gone: every size given is one. These bodies are the operations'
-    // and the objects' shorthands' (FilletShorthands), which differ only in how a failure is given (decision 66003)
+    // and the objects' shorthands' (FilletShorthands), which differ only in how a failure is given (decision 3105)
     internal static Part EdgeChamferOrThrow(IShape target, IEnumerable<Edge> edges, double distance, double? secondDistance, Angle? angle,
                                             Face? reference, Kerf.Fillets.ChamferOptions? options)
     {
@@ -531,7 +531,7 @@ public static partial class Operations
 
     /// <summary>
     /// Faces sewn into one sheet, a shell, each face's record kept; with <paramref name="mergeCoplanar"/>, the faces lying in
-    /// one plane and touching merged into one first (decision 52009). It was <c>Shell.MakeSheet</c>. The kernel's
+    /// one plane and touching merged into one first (decision 3045). It was <c>Shell.MakeSheet</c>. The kernel's
     /// <c>HealingOperations.Sew</c> sews any shapes; this one makes a sheet of faces, as the 2D fillet and chamfer of a
     /// sheet do.
     /// </summary>
@@ -573,7 +573,7 @@ public static partial class Operations
         bool hasAngle = angle is { } a && a.Degrees != 0;
         if (hasLength2 && hasAngle)
             throw new ArgumentException("Only one of length2 or angle should be provided");
-        // The angle is the one asked at every edge and corner (decision 66002): in 3D the kernel's chamfer by an angle from the
+        // The angle is the one asked at every edge and corner (decision 3104): in 3D the kernel's chamfer by an angle from the
         // reference face, in 2D each corner's second length by its own angle (Chamfers2D). It was build123d's length·tan(angle),
         // that angle only where the faces or edges meet at 90°
         Angle? byAngle = hasAngle ? angle : null;
@@ -1144,7 +1144,7 @@ public static partial class Operations
     {
         if (shapes is null)
             throw new ArgumentException("No object to project");
-        // The objects are read inside the step, so a projection of objects carries their warnings (decision 60002; review
+        // The objects are read inside the step, so a projection of objects carries their warnings (decision 3032; review
         // 2's B1: read before it, the typed overload's objects were kernel shapes there)
         return Failures.Try(() =>
         {
@@ -1342,7 +1342,7 @@ public static partial class Operations
                         : $"the {TopoUtil.KindName(piece).ToLowerInvariant()} at {Point(piece.BoxWithWarnings().Center)} of {ObjectWord(obj)}";
                     var (top, bottom) = splitBoth(piece);
                     // Every piece needs no sides: all the kernel's pieces, top then bottom as before where the sides were told, once
-                    // they're proved to be the solid's (decision 50003, placeholder)
+                    // they're proved to be the solid's (decision 3087, placeholder)
                     if (keep == Keep.All && top.Count + bottom.Count > 1)
                     {
                         ShapeList<Shape> all = [.. top, .. bottom];
@@ -1391,7 +1391,7 @@ public static partial class Operations
     }
 
     // The pieces a splitter divided a solid into, proved to be all of it: each valid, and their volumes (areas, lengths) summing to
-    // the solid's, to a part in a hundred thousand, as a Boolean's are measured (decision 50003, placeholder). Otherwise a failure
+    // the solid's, to a part in a hundred thousand, as a Boolean's are measured (decision 3087, placeholder). Otherwise a failure
     private static void WholeOf(Shape piece, ShapeList<Shape> pieces, string what, Shape by)
     {
         var broken = pieces.Where(p => !p.IsValid).ToList();
@@ -1480,7 +1480,7 @@ public static partial class Operations
 
     internal static ModelShape SweepOrThrow(IEnumerable<Shape> sections, IEnumerable<Edge> path, ModelSweepOptions? options, IEnumerable<IShape>? given = null)
     {
-        // No edges is no path, refused before anything is built (decision 60004), as an empty path shape is; edges that don't
+        // No edges is no path, refused before anything is built (decision 3034), as an empty path shape is; edges that don't
         // join fail in Wire.Make with modeling.path-not-joined, as for every operation that joins edges
         List<Edge> edges = [.. path];
         if (edges.Count == 0 || edges.All(e => e.IsEmpty))

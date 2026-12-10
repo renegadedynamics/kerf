@@ -11,7 +11,7 @@ public static partial class ShapeExtensions
     internal static Shape BoolOp(IEnumerable<Shape> args, IEnumerable<Shape> tools, BooleanKind operation, BooleanOptions? options = null)
     {
         // Its checks, of the result as cleaned and as made and of each made again, share their faces' work (the kernel's
-        // decision 56201, placeholder)
+        // decision 3124, placeholder)
         using var checks = BooleanChecks.Use();
         // A mesh takes part as the solid it bounds (Swarf's request 38), or the Boolean fails saying why it bounds none
         var argList = args.Select(Meshes.AsSolid).ToList();
@@ -51,7 +51,7 @@ public static partial class ShapeExtensions
             // Non-destructive: where an input needs a larger tolerance, OCCT copies it rather than changing it
             var engine = TopoUtil.Boolean(operation, arg, tool, options);
             var built = Failures.Get(engine, () => $"{TopoUtil.BooleanName(operation)} of {Names(argList)} with {Names(toolList)}");
-            // The kernel made it again to close its faces' gaps, which is slow, and says why (kernel decision 7703)
+            // The kernel made it again to close its faces' gaps, which is slow, and says why (kernel decision 3022)
             foreach (var diagnostic in engine.Diagnostics)
                 if (diagnostic.Code == BooleanDiagnostics.MadeAgainClosed)
                     WarningLog.Raise(diagnostic);
@@ -94,7 +94,7 @@ public static partial class ShapeExtensions
             ? BooleanOperations.RetryWithSpheresTurned(overPole, arg, tool, result, (options ?? BooleanOptions.Default) with { Simplify = false, CheckResult = true })
             : null;
         // Its warnings are raised whether or not it was made again: one not made carries a fit kept past its tolerance on the
-        // way (kernel decision 42003)
+        // way (kernel decision 3010)
         foreach (var diagnostic in turned?.Diagnostics ?? [])
             if (!diagnostic.IsError)
                 WarningLog.Raise(diagnostic);
@@ -147,7 +147,7 @@ public static partial class ShapeExtensions
                     throw Failures.Invalid(cleaned, report, what);
                 result = cleaned;
                 history = history.Merge(ModelHistory.FromHistory(unified.History));
-                // The clean kept, its warnings are the step's (decision 60003)
+                // The clean kept, its warnings are the step's (decision 3033)
                 Failures.Keep(simplified);
             }
         }
@@ -245,7 +245,7 @@ public static partial class ShapeExtensions
     extension<TSelf>(TSelf self) where TSelf : IShape
     {
         /// <summary>This shape with <paramref name="toCut"/> removed. The result may be of another type.</summary>
-        // Internal since unit ERR (decision 60002): a Boolean on kernel shapes has nowhere to carry its warnings; the
+        // Internal since unit ERR (decision 3032): a Boolean on kernel shapes has nowhere to carry its warnings; the
         // kernel's BooleanOperations, which return a Result, and the algebra's Part, Sketch and Curve are the public ones
         internal Shape Cut(params IEnumerable<Shape> toCut) => BoolOp([self.AsShape()], toCut, BooleanKind.Cut);
 

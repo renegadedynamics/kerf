@@ -13,7 +13,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
-/// The hollow sphere with a window (FilletReseamTests' body; review 3 of lane splinebends; decisions 50001 and 50002,
+/// The hollow sphere with a window (FilletReseamTests' body; review 3 of lane splinebends; decisions 3085 and 3086,
 /// placeholders): its floor's outer rim alone, rounded at 1.6 with the check on, came back valid with a volume of 505.76 for the
 /// body's 2511.70. The rim ends on the sphere's seam (OCCT #26655), where ChFi3d's result there was wrong though valid, and nothing
 /// held it to what a fillet can remove. Now the result is checked by volume, and the seam moved, as where ChFi3d fails, gives the
@@ -181,7 +181,7 @@ public class FilletHollowSphereRimTests
     public void The_seam_proof_refuses_what_its_supports_and_contacts_dont_allow()
     {
         var (middle, result, blends, supports, touched) = ClearRimAt16();
-        // Against every face of the body: refused, as before decision 50002 (the inner sphere, 1.4 from the ball's center, and
+        // Against every face of the body: refused, as before decision 3086 (the inner sphere, 1.4 from the ball's center, and
         // near the rim's ends perhaps the window's sides too)
         Assert.False(FilletLimits.BallOnFacesForTests(middle, result, blends, 1.6, [.. middle.AllFaces().Distinct()], touched));
         // Against the supports and the inner sphere alone: the inner sphere is what refuses it

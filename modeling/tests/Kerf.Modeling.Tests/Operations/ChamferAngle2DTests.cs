@@ -7,7 +7,7 @@ namespace Kerf.Modeling.Tests.Operations;
 
 /// <summary>
 /// A 2D chamfer by a distance and an angle is at that angle from its reference edge whatever angle the corner's edges make
-/// (OPS-A review S2, decision 66002). Before, the second distance was the distance times the angle's tangent, that angle only
+/// (OPS-A review S2, decision 3104). Before, the second distance was the distance times the angle's tangent, that angle only
 /// at a right-angled corner: on a parallelogram's 60° corner, 30° asked gave 35.10°, and on its 120° corner 21.21°.
 /// </summary>
 public class ChamferAngle2DTests
@@ -71,7 +71,7 @@ public class ChamferAngle2DTests
         new Line(new Point3D(-4, -3, 0), new Point3D(4, -3, 0)),
     }).Value;
 
-    // Decision 66011: an arc and its chord meet at both ends, and a corner handed down as the pair of them was chamfered at
+    // Decision 3113: an arc and its chord meet at both ends, and a corner handed down as the pair of them was chamfered at
     // whichever end the kernel found first: asked at (4, -3), the chamfer was at (-4, -3), by every form. Each form now
     // chamfers the corner asked, measured from it, and leaves the other corner as it was
     [Theory]

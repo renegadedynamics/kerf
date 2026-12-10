@@ -159,7 +159,7 @@ public class OneWayToFailTests
         var made = FillOutline(bent);
         Assert.Equal(ModelingDiagnostics.NotPlanar, made.Error!.Code);
         Assert.Equal("modeling.not-planar", made.Error.Code.Value);
-        // The shorthand (Face.Make) went with decision 52003; the kernel's face of the wire is a failed result too, with the
+        // The shorthand (Face.Make) went with decision 3039; the kernel's face of the wire is a failed result too, with the
         // kernel's code
         var kernel = global::Kerf.Construction.ShapeFactory.FromWire(bent.Wires()[0]);
         Assert.True(kernel.IsFailure);
@@ -240,12 +240,12 @@ public class OneWayToFailTests
         Assert.Equal(ModelingDiagnostics.PathNotJoined, Sweep([new Circle(1)], Gapped.Edges()).Error!.Code);
         var flat = new Curve([global::Kerf.Construction.ShapeFactory.Line(P(0, 0), P(10, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(P(11, 0), P(20, 0)).Value]);
         Assert.Equal(ModelingDiagnostics.PathNotJoined, Offset(flat, 1).Error!.Code);
-        // The shorthand (Wire.Make) went with decision 52003; the kernel's wire of the edges is a failed result too, with the
+        // The shorthand (Wire.Make) went with decision 3039; the kernel's wire of the edges is a failed result too, with the
         // kernel's code, carrying the two edges as the shorthand did
         var thrown = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder(Gapped.Edges());
         Assert.True(thrown.IsFailure);
         Assert.Equal("construction.wire-not-connected", thrown.Error!.Code.Value);
-        Assert.Equal(2, thrown.Error.Shapes.Length);   // the edges given (the owner's ruling, decision 52009)
+        Assert.Equal(2, thrown.Error.Shapes.Length);   // the edges given (the owner's ruling, decision 3045)
     }
 
     [Fact]
@@ -386,7 +386,7 @@ public class OneWayToFailTests
     public void A_closed_splitter_has_no_top_or_bottom_to_keep()
     {
         // A sphere's face wholly inside a box divides it, but every piece is on one side: Bottom gave nothing, quietly. Which
-        // side each lies on can't be told; Keep.All, which needs no sides, returns them (decision 50003, placeholder)
+        // side each lies on can't be told; Keep.All, which needs no sides, returns them (decision 3087, placeholder)
         var box = new Box(10, 10, 10);
         var sphere = new Sphere(4).Faces()[0];
         foreach (var keep in new[] { Keep.Top, Keep.Bottom, Keep.Both })

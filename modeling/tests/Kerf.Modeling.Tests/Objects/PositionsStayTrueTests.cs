@@ -11,8 +11,8 @@ using Kerf.Modeling;
 
 /// <summary>
 /// The positions an object keeps (a polygon's points, a slot's centre, an arc's ends, a triangle's sides) stay true through
-/// every move, locate, turn, translation and mirror that keeps its class (decision 67007, the owner's Q10), and from the
-/// start through a sketch object's own alignment and turn (decision 67008). Every concrete object × every such
+/// every move, locate, turn, translation and mirror that keeps its class (decision 3120, the owner's Q10), and from the
+/// start through a sketch object's own alignment and turn (decision 3121). Every concrete object × every such
 /// transformation: each position property of the copy is the same transformation of the original's.
 /// </summary>
 public class PositionsStayTrueTests(ITestOutputHelper output)
@@ -140,7 +140,7 @@ public class PositionsStayTrueTests(ITestOutputHelper output)
     }
 
     // Measured from the shape, not from the property's own transformation: what a sketch object keeps is where its shape is,
-    // from the start (its own alignment and turn, decision 67008) and after a mirror and a move
+    // from the start (its own alignment and turn, decision 3121) and after a mirror and a move
     [Fact]
     public void Positions_are_where_the_shape_is_from_the_start()
     {

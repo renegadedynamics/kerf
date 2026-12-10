@@ -49,7 +49,7 @@ internal static class EdgeGaps
         return stored ? Apart(edge, pcurve, surface, placed, first, last) : OnPlane(edge, pcurve, surface, placed, first, last);
     }
 
-    // The proved gap of an edge's projection on a plane (decision 7801), kept with the edge by everything the projection
+    // The proved gap of an edge's projection on a plane (decision 3024), kept with the edge by everything the projection
     // and the proof read. The projection (Tool.CurveOnPlane) is a function of the edge's 3D curve, its range and placement,
     // the plane and the plane's placement, and the proof (Measure) of those and the projection, each worked the same way
     // every time; so with the curve and the surface frozen (they never change again) and the placements the same by their

@@ -81,7 +81,7 @@ public static class BooleanOperations
     {
         KernelArgumentNullException.ThrowIfNull(arguments);
         KernelArgumentNullException.ThrowIfNull(tools);
-        // An expected failure on the way is the verdict, an error (decision 42001)
+        // An expected failure on the way is the verdict, an error (decision 3008)
         return ExpectedFailures.Verdict((arguments, tools, result), static a => BooleanVolumes.ToleranceGrowth(a.arguments, a.tools, a.result));
     }
 
@@ -104,7 +104,7 @@ public static class BooleanOperations
         KernelArgumentNullException.ThrowIfNull(arguments);
         KernelArgumentNullException.ThrowIfNull(tools);
         // Whether to make it again bounds the inputs' and the result's faces, which can make a curve on a face on the fly: inside
-        // a scope, as every public boundary is (A1b-K reviews 1 and 2, decision 42003). A fit kept past its tolerance there is
+        // a scope, as every public boundary is (A1b-K reviews 1 and 2, decision 3010). A fit kept past its tolerance there is
         // carried on what this returns: the retried result's warning, or, where none is given, a failure carrying it
         using InexactFits.Scope fits = InexactFits.Watch();
         if (OverAPole(arguments, tools, result) is not { } why)
@@ -113,7 +113,7 @@ public static class BooleanOperations
         }
         using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options?.ParallelVolumes);
         using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
-        // Its checks share their faces' work (decision 56201, placeholder)
+        // Its checks share their faces' work (decision 3124, placeholder)
         using BooleanChecks.Scope checks = BooleanChecks.Use();
         Result<ShapeWithHistory<Shape>> made = InexactFits.Watched(() => WithSpheresTurned(kind, arguments, tools, options, cancellationToken, why ? result : null, result) ?? Result<ShapeWithHistory<Shape>>.Failure(Failure));
         if (made.IsFailure)
@@ -415,7 +415,7 @@ public static class BooleanOperations
     /// they meet. Never simplified, whatever <see cref="BooleanOptions.Simplify"/> says: unifying would join the pieces again.</summary>
     public static Result<ShapeWithHistory<Shape>> Partition(IReadOnlyList<Shape> shapes, BooleanOptions? options = null,
                                                  IProgress<double>? progress = null, CancellationToken cancellationToken = default) =>
-        // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
+        // Kerf (decision 3010): inside the scope every public boundary opens, so an expected failure on the way is its
         // failure and a fit kept past its tolerance its warning, never a throw
         InexactFits.Watched(() => PartitionWatched(shapes, options, progress, cancellationToken));
 
@@ -498,7 +498,7 @@ public static class BooleanOperations
         }
 
         // The volumes' check and the closing of gaps run inside the Boolean's scope: watched too (decision 2990); so does the
-        // check of the tolerance's growth, which bounds the result's faces (A1b-K review 1, decision 42003)
+        // check of the tolerance's growth, which bounds the result's faces (A1b-K review 1, decision 3010)
         Result<ShapeWithHistory<Shape>> made = InexactFits.Watched(() =>
         {
             Result<ShapeWithHistory<Shape>> solids = RunSolids(operation, arguments, tools, options, progress, cancellationToken);
@@ -519,7 +519,7 @@ public static class BooleanOperations
         using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options?.ParallelVolumes);
         // The check and the attempts made again obey the operation's token, as the Boolean itself does (decision 1855)
         using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
-        // The check and those of the attempts made again share their faces' work (decision 56201, placeholder)
+        // The check and those of the attempts made again share their faces' work (decision 3124, placeholder)
         using BooleanChecks.Scope checks = BooleanChecks.Use();
         operation.SetTools(List(tools, nameof(tools)));
         Result<ShapeWithHistory<Shape>> result = Run((BuilderAlgo)operation, arguments, options, progress, cancellationToken);
@@ -695,7 +695,7 @@ public static class BooleanOperations
                 }
             }
         }
-        // Kerf (decision 7703, the owner's perf decision 5): it says so, as this is slow, and its author may want to know why
+        // Kerf (decision 3022, the owner's perf decision 5): it says so, as this is slow, and its author may want to know why
         return best.TryGetValue(out ShapeWithHistory<Shape>? kept) && kept is not null
             ? Result<ShapeWithHistory<Shape>>.Success(kept, [.. best.Diagnostics, MadeAgainSaid(gaps, given, open, remade, refused)])
             : best;
@@ -705,7 +705,7 @@ public static class BooleanOperations
     /// The warning <c>boolean.made-again-closed</c> of a result <see cref="ClosedAtTheSource"/> made again: the first result's
     /// <paramref name="gaps"/>, its inputs' (<paramref name="given"/>), the result's (<paramref name="left"/>), and whether a way
     /// was kept (<paramref name="remade"/>) or one that left fewer was turned away (<paramref name="refused"/>). Its values say
-    /// what the words do, for a program (decision 64001): <c>exact</c> is 1 only where a way was kept and its faces have no
+    /// what the words do, for a program (decision 3088): <c>exact</c> is 1 only where a way was kept and its faces have no
     /// gap at all, as a count equal to the inputs' can't tell their gaps from new ones.
     /// </summary>
     internal static Diagnostic MadeAgainSaid(int gaps, int given, int left, bool remade, bool refused) =>
@@ -745,7 +745,7 @@ public static class BooleanOperations
         KernelArgumentNullException.ThrowIfNull(tools);
         using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options?.ParallelVolumes);
         using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
-        // Its checks share their faces' work (decision 56201, placeholder)
+        // Its checks share their faces' work (decision 3124, placeholder)
         using BooleanChecks.Scope checks = BooleanChecks.Use();
         return InexactFits.Watched(() => Again(kind, arguments, tools, options, cancellationToken) is { } again
             ? ClosedAtTheSource(kind, arguments, tools, options, again, cancellationToken)

@@ -121,7 +121,7 @@ change every shape sharing it, and race between threads. So:
     compound loses Free.
   - A new operation goes into its list.
 - **Warnings** are carried by what each operation made (`ModelShape.Warnings`, a tree of the steps' records, decision
-  60002) and its result, not by a static event or an ambient scope; a value that can't carry one throws it.
+  3032) and its result, not by a static event or an ambient scope; a value that can't carry one throws it.
 
 #### Meshes
 

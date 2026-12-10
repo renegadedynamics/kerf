@@ -278,7 +278,7 @@ public static class ModelingDiagnostics
     public static DiagnosticCode FaceFailed { get; } = new("modeling.face-failed");
 
     /// <summary>
-    /// Faces couldn't be sewn into a sheet (decision 52009): a face that is neither planar nor cylindrical (or a cylinder of
+    /// Faces couldn't be sewn into a sheet (decision 3045): a face that is neither planar nor cylindrical (or a cylinder of
     /// no radius), faces that don't sew into one connected shell, or a shell that isn't valid or has an edge shared by more
     /// than two faces: <c>modeling.sheet-failed</c>, carrying the faces or the shell.
     /// </summary>
@@ -289,8 +289,8 @@ public static class ModelingDiagnostics
     public static DiagnosticCode ExtrudeFailed { get; } = new("modeling.extrude-failed");
 
     /// <summary>
-    /// Edges that must join end to end into one wire don't: a sweep's path (every form of <c>Sweep</c>), a curve's offset,
-    /// <c>Wire.Make</c>. The edges are the diagnostic's shapes, the kernel's <c>construction.wire-not-connected</c> after it:
+    /// Edges that must join end to end into one wire don't: a sweep's path (every form of <c>Sweep</c>), a curve's offset.
+    /// The edges are the diagnostic's shapes, the kernel's <c>construction.wire-not-connected</c> after it:
     /// <c>modeling.path-not-joined</c>.
     /// </summary>
     public static DiagnosticCode PathNotJoined { get; } = new("modeling.path-not-joined");

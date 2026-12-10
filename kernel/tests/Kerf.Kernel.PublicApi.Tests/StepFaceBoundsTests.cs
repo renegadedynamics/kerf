@@ -9,8 +9,8 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// A STEP face whose bound couldn't be read or made is left out and named (decision 8001), and a curve, point or surface
-/// placed straight among a shape representation's items is named as not read (decision 8002). Before, a face whose only
+/// A STEP face whose bound couldn't be read or made is left out and named (decision 3135), and a curve, point or surface
+/// placed straight among a shape representation's items is named as not read (decision 3136). Before, a face whose only
 /// bound referred to an entity that isn't in the file was read as its surface's whole extent (a plane face of area 2E+100
 /// and no edges) while <c>exchange.entity-skipped</c> said it was left out, and the loose items went missing without a word.
 /// </summary>
@@ -156,7 +156,7 @@ public class StepFaceBoundsTests
     /// one of whose oriented edges, or an oriented edge's edge, is missing, which left an open loop of 3 edges; an empty
     /// loop (decision 2961); a side whose curve is missing (refused at the base already, decision 2961); a subedge,
     /// which neither OCCT nor Kerf reads, refused loudly where the base made an invalid face of three edges without a
-    /// word (a known limitation, decision 8001).
+    /// word (a known limitation, decision 3135).
     /// </summary>
     [Theory]
     [InlineData("#72=FACE_BOUND('',#99,.T.);\n#80=ADVANCED_FACE('',(#72),#60,.T.);", "#80, #72", BoundUnread)]
@@ -244,7 +244,7 @@ public class StepFaceBoundsTests
     /// <summary>
     /// A disc whose circle has a radius of 0, a curve of bad data that is read: the healing removes its one edge as too
     /// small, leaving the plane's whole extent (2E+100), which the check of validity passes. That is a face with no bound
-    /// on a surface of infinite extent, left out and named as one is (decision 8001), alone, beside a sound face in its
+    /// on a surface of infinite extent, left out and named as one is (decision 3135), alone, beside a sound face in its
     /// shell, and as a loose face. A sphere's cap so left keeps the sphere's natural extent (100π), as a sphere's face
     /// with no bound does (OCCT's issue 24283).
     /// </summary>

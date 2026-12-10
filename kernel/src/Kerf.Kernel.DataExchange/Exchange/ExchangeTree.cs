@@ -230,7 +230,7 @@ internal static class ExchangeTree
     /// its order (decision 2812). A part whose faces are meshed further from their surfaces than the deflection adds a
     /// warning to <paramref name="warnings"/> (<c>mesh.deflection-exceeded</c>, decision 2071), one with faces
     /// that couldn't be meshed, so the file lacks them, <c>mesh.faces-not-meshed</c>, and one with a closed solid whose
-    /// mesh holds noticeably less than it, <c>mesh.volume-short</c> (decision 54001), as the mesher and the STL writer
+    /// mesh holds noticeably less than it, <c>mesh.volume-short</c> (decision 3095), as the mesher and the STL writer
     /// say.
     /// </summary>
     public static Tree ToTree(ModelNode root, MeshOptions? mesh, List<Diagnostic>? warnings = null)
@@ -269,7 +269,7 @@ internal static class ExchangeTree
             // Meshed as drawn, its own rigid placement its instance's (decision 2704): the same triangles wherever it is
             Placement own = shape.Placement;
             bool rigid = !own.IsIdentity && Math.Abs(own.Transform.ScaleFactor) == 1.0;
-            // The solids' coarse volumes, measured beside the mesher, as the mesher's own check does (decision 54002)
+            // The solids' coarse volumes, measured beside the mesher, as the mesher's own check does (decision 3096)
             using MeshVolumes.CoarseMeasure? coarse = warnings is not null && mesh.Parallel ? MeshVolumes.StartCoarse(shape, Cancellation.Current) : null;
             Shape meshed = IncrementalMesh.Meshed(rigid ? shape.Located(new Placement()) : shape, parameters, out _, out ImmutableArray<ExceededFace> exceeded,
                                                   out int status, out ImmutableArray<UnmeshedFace> unmeshed);
@@ -314,7 +314,7 @@ internal static class ExchangeTree
                 warnings?.Add(Mesher.DeflectionWarning(exceeded, mesh.IsRelative, node.Name ?? "a part"));
             }
 
-            // A closed solid whose mesh holds noticeably less than it says so, as the mesher does (decision 54001)
+            // A closed solid whose mesh holds noticeably less than it says so, as the mesher does (decision 3095)
             if (warnings is not null && MeshVolumes.Read(meshed, mesh.IsRelative ? null : mesh.Linear) is { Count: > 0 } solids)
             {
                 warnings.AddRange(MeshVolumes.Warnings(shape, solids, mesh.Linear, mesh.IsRelative, node.Name ?? "a part", Cancellation.Current, coarse));

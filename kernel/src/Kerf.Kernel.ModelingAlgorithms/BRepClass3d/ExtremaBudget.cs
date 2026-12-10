@@ -57,7 +57,7 @@ internal sealed class ExtremaBudget(long most)
     /// Takes <paramref name="nodes"/> for <paramref name="owner"/>, whose charge <paramref name="charge"/> is made at its first
     /// take; false, taking nothing, where they don't fit even after the nodes of the explorers collected are given back. They
     /// fit where every explorer's nodes together stay within <paramref name="ceiling"/>, at most <see cref="Most"/>: less for
-    /// an explorer kept for later (decision 7704).
+    /// an explorer kept for later (decision 3023).
     /// </summary>
     internal bool TryTake(object owner, ref Charge? charge, long nodes, long ceiling)
     {

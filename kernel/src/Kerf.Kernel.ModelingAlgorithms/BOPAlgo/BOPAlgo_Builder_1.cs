@@ -238,7 +238,7 @@ internal partial class BooleanBuilder
                         // a part of its range (PaveFiller.MakeSplitEdge), so it goes the way the edge goes: it takes
                         // the edge's orientation, as the split faces' wires give it (BuildSplitFaces). OCCT asks
                         // IsSplitToReverse, which can't compare degenerated edges, so it kept the split forward and
-                        // warned "Unable to orient the shape correctly" (decision 65001)
+                        // warned "Unable to orient the shape correctly" (decision 3101)
                         ssIm.Orient(ss.Orientation);
                     }
                     else if (AlgoTools.IsSplitToReverseWithWarn(ssIm, ss, _context, _report))
@@ -254,7 +254,7 @@ internal partial class BooleanBuilder
         _images.SetValueRef(s, new NCollection_List<Shape>()).Append(cIm);
     }
 
-    // True if both are degenerated edges: the split of a degenerated edge and the edge (decision 65001).
+    // True if both are degenerated edges: the split of a degenerated edge and the edge (decision 3101).
     private static bool IsSplitOfDegenerated(in Shape split, in Shape shape) =>
         split.Type == ShapeKind.Edge && shape.Type == ShapeKind.Edge
         && Tool.Degenerated(ShapeCasts.Edge(split)) && Tool.Degenerated(ShapeCasts.Edge(shape));

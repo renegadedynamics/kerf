@@ -94,7 +94,7 @@ internal class MakeFillet2D : MakeShape
     }
 
     /// <summary>Kerf: <see cref="AddChamfer(in Edge, in Edge, double, double)"/> at the corner <paramref name="v"/>, which
-    /// two edges meeting at both ends need (decision 66011).</summary>
+    /// two edges meeting at both ends need (decision 3113).</summary>
     internal Edge AddChamfer(in Edge e1, in Edge e2, in Vertex v, double d1, double d2)
     {
         return _makeChFi2d.AddChamfer(e1, e2, v, d1, d2);

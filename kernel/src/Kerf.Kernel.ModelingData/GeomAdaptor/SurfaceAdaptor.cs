@@ -99,18 +99,18 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
 
         /// <summary>
         /// Kerf: where the adaptor keeps its spans' caches (<see cref="KeepsSpans"/>), the caches built so far, by their knot
-        /// spans, <see cref="Cache"/> among them once another span is asked for (decision 46001). A cache's coefficients
+        /// spans, <see cref="Cache"/> among them once another span is asked for (decision 3069). A cache's coefficients
         /// depend only on its spans, so going back to a span takes up the cache built for it instead of building it again:
         /// the same bits, without the rebuild. At most <see cref="MostKept"/>; once that many are kept, none is kept any more
         /// (<see cref="KeptFull"/>) and the current cache is rebuilt in place, as without kept spans.
         /// </summary>
         public Dictionary<(int U, int V), SurfaceCache>? Kept;
 
-        /// <summary>Kerf (decision 46001): the kept caches reached <see cref="MostKept"/> and were let go.</summary>
+        /// <summary>Kerf (decision 3069): the kept caches reached <see cref="MostKept"/> and were let go.</summary>
         public bool KeptFull;
 
         /// <summary>
-        /// Kerf (decision 59005): where the adaptor keeps its spans (<see cref="KeepsSpans"/>), the last first
+        /// Kerf (decision 3068): where the adaptor keeps its spans (<see cref="KeepsSpans"/>), the last first
         /// derivatives evaluated at the surface's bounds, by their parameters and spans, so many to a slot. They are
         /// computed afresh from the poles each time (<c>LocalD1</c>, no cache), and a search clamped to a bound asks for
         /// the same ones again; a value kept is the one the same call computes, the same bits.
@@ -121,7 +121,7 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
         public RepSurfaceDesc.Base? EvalRep;
     }
 
-    /// <summary>Kerf (decision 59005): a first-derivative evaluation at a bound, kept (<see cref="BSplineData.BoundD1s"/>).</summary>
+    /// <summary>Kerf (decision 3068): a first-derivative evaluation at a bound, kept (<see cref="BSplineData.BoundD1s"/>).</summary>
     internal struct BoundD1
     {
         public bool Set;
@@ -130,10 +130,10 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
         public global::Kerf.Geometry.Surface.ResD1 Value;
     }
 
-    // Kerf (decision 59005): how many evaluations at the bounds an adaptor keeping its spans keeps (a power of 2)
+    // Kerf (decision 3068): how many evaluations at the bounds an adaptor keeping its spans keeps (a power of 2)
     private const int BoundD1Slots = 256;
 
-    // Kerf (decision 46001): the most span caches a B-spline adaptor keeps, and the most bytes they may take (review 1, F2:
+    // Kerf (decision 3069): the most span caches a B-spline adaptor keeps, and the most bytes they may take (review 1, F2:
     // a cache is (max degree + 1) × (min degree + 1) coefficients of 3 or 4 doubles, a kilobyte at bicubic-by-septic,
     // 21 kB at degree 25 both ways)
     private const int MostKeptSpans = 2048;
@@ -148,10 +148,10 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
     }
 
     /// <summary>
-    /// Kerf (decision 46001): whether a B-spline surface's span caches are kept, so going back to a span doesn't build its
+    /// Kerf (decision 3069): whether a B-spline surface's span caches are kept, so going back to a span doesn't build its
     /// cache again. Off by default, as an adaptor can be kept with what it serves (a kept classifier's intersectors):
     /// only an adaptor that lives for one computation turns it on (the mass properties' integrand; the hiding's faces,
-    /// decision 59005). Such an adaptor also keeps its last first derivatives at the bounds (decision 59005,
+    /// decision 3068). Such an adaptor also keeps its last first derivatives at the bounds (decision 3068,
     /// <see cref="BSplineData.BoundD1s"/>). Copied by <see cref="ShallowCopy"/>, whose copy starts with no caches.
     /// </summary>
     internal bool KeepsSpans { get; set; }
@@ -1077,7 +1077,7 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
             if (KeepsSpans && !bSplData.KeptFull && bSplData.Cache is { } current)
             {
                 // Kerf: a span already built is taken up as it was built, and a new one gets a cache of its own, as the
-                // current one is kept (decision 46001)
+                // current one is kept (decision 3069)
                 var spans = current.SpansOf(u, v, bSpl.InternalUKnotSequence(), bSpl.InternalVKnotSequence());
                 Dictionary<(int U, int V), SurfaceCache> kept = bSplData.Kept ??= [];
                 kept.TryAdd(current.Spans, current);
@@ -1304,7 +1304,7 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
                         bSpl.LocalD1(u, v, ideb, ifin, iVdeb, iVfin, out result.Point, out result.D1U, out result.D1V);
                         return result;
                     }
-                    // Kerf (decision 59005): an evaluation kept is taken up, a new one kept in its slot
+                    // Kerf (decision 3068): an evaluation kept is taken up, a new one kept in its slot
                     BoundD1[] kept = bSplData.BoundD1s ??= new BoundD1[BoundD1Slots];
                     ref BoundD1 slot = ref kept[HashCode.Combine(u, v, ideb, ifin, iVdeb, iVfin) & (BoundD1Slots - 1)];
                     if (slot.Set && BitConverter.DoubleToInt64Bits(slot.U) == BitConverter.DoubleToInt64Bits(u)

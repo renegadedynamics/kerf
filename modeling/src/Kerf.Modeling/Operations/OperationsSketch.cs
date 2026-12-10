@@ -306,7 +306,7 @@ public static partial class Operations
     /// <summary>
     /// The wires made by connecting curves end to end where their ends are within <paramref name="tolerance"/>: the
     /// edges of every curve given (edges, wires, curve objects), joined into as few wires as they make, in no particular
-    /// order (decision 52004; it was <c>Wire.Combine</c>). The kernel's <c>HealingOperations.ConnectEdges</c> on their edges.
+    /// order (decision 3040; it was <c>Wire.Combine</c>). The kernel's <c>HealingOperations.ConnectEdges</c> on their edges.
     /// </summary>
     /// <param name="curves">The edges, wires or curve objects; empty ones are left out.</param>
     /// <param name="tolerance">How far apart two ends may be and still join.</param>
@@ -337,7 +337,7 @@ public static partial class Operations
     /// <summary>
     /// The straight line between two edges: from the point <paramref name="fraction"/> of the way from
     /// <paramref name="first"/>'s start to <paramref name="second"/>'s matching end, to the point as far from
-    /// <paramref name="first"/>'s end to <paramref name="second"/>'s other end (decision 52009). It interpolates the two
+    /// <paramref name="first"/>'s end to <paramref name="second"/>'s other end (decision 3045). It interpolates the two
     /// edges' end points along straight lines, not the edges themselves: the result is a line whatever the edges' shape.
     /// The ends are paired by the way each edge runs, so two edges drawn opposite ways pair start with end. A fraction of
     /// 0.5 is midway; 0 gives the line joining <paramref name="first"/>'s ends, 1 <paramref name="second"/>'s. It was
@@ -563,7 +563,7 @@ public static partial class Operations
 
         Shape[] given = [.. hullEdges.Select(e => (Shape)e)];
         // An edge of next to no size, which the kernel makes with no curve: said first, as the kernel lets its null object out
-        // when its curve is asked for (unit MOB's list, decision 60004)
+        // when its curve is asked for (unit MOB's list, decision 3034)
         if (hullEdges.Any(e => !e.TryGetCurve(out _, out _)))
             throw Failures.Expected(ModelingDiagnostics.HullFailed, "The convex hull of the edges couldn't be made: they have next to no size.",
                                     shapes: given);

@@ -15,7 +15,7 @@ public class FrameMergePinTests
     [Fact]
     public void Rounded_equality_is_kept_by_its_own_name()
     {
-        // Near within 1e-9, not by 1e-3 (a distance of 1e-5 and an angle of 1e-5 radians since decision 53001)
+        // Near within 1e-9, not by 1e-3 (a distance of 1e-5 and an angle of 1e-5 radians since decision 3098)
         Assert.True(Placement.Translation(1, 2, 3).IsNear(Placement.Translation(1, 2, 3 + 1e-9)));
         Assert.False(Placement.Translation(1, 2, 3).IsNear(Placement.Translation(1, 2, 3.001)));
         Assert.True(Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30)).IsNear(Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30 + 1e-9))));

@@ -6,7 +6,7 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// The dot and cross products are named, not operators (decision 67001): <c>a * b</c> between two vectors read as a
+/// The dot and cross products are named, not operators (decision 3114): <c>a * b</c> between two vectors read as a
 /// scaling and <c>a ^ b</c> as an exclusive or, so OCCT's two operators went in 0.11.0 and must not come back.
 /// </summary>
 public class VectorOperatorGuardTests

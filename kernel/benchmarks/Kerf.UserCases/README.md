@@ -46,7 +46,7 @@ model's names; it builds against the same Kerf as the cases.
 
 When a release changes an API the cases use, the cases here are changed to the new API, and nothing more: the release
 check builds the last release's side from these files as they were at its tag (`v0.10.0`, say), written for its API,
-and the candidate's from the tree (decision 48001). So a change here keeps every case's name, description, data and
+and the candidate's from the tree (decision 3127). So a change here keeps every case's name, description, data and
 numbers, or the check refuses until it's named: a new case with `-Added`, a dropped one with `-Removed`, and changed
 inputs with `-InputsChanged`. The tags before 0.5.0 don't hold the cases; a check against one of those releases names,
 with `-LastSource`, a commit whose cases build against it by the symbols above (v0.5.0's, say).

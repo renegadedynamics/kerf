@@ -35,7 +35,7 @@ public static class Sweeps
     /// a sweep that turns inside out where it crosses itself (decision 2866), as a closed ring of five hexagons lofted to
     /// -2,670.
     /// <para>Kerf: with <paramref name="exactFirst"/> (a loft's), a solid whose faces allow it is integrated exactly first
-    /// (<see cref="ExactVolume"/>, decision 7903), and decided by that where the figure, less the bound on its rounding, is
+    /// (<see cref="ExactVolume"/>, decision 3084), and decided by that where the figure, less the bound on its rounding, is
     /// past the line against the bound on its area: the verdict the true volume gives. Where the confirmed figure lies within
     /// its own error (1e-6) of the line, its verdict could differ from that one, and this one is the right one. Otherwise
     /// it is measured as before.</para></remarks>
@@ -102,7 +102,7 @@ public static class Sweeps
         /// edges, edges faces, faces solids.</summary>
         public Result<ShapeWithHistory<Shape>> Extrude(Vector3D direction, ExtrudeOptions? options = null,
                                             IProgress<double>? progress = null, CancellationToken cancellationToken = default) =>
-            // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
+            // Kerf (decision 3010): inside the scope every public boundary opens, so an expected failure on the way is its
             // failure and a fit kept past its tolerance its warning, never a throw
             InexactFits.Watched(() => profile.ExtrudeWatched(direction, options, progress, cancellationToken));
 
@@ -249,7 +249,7 @@ public static class Sweeps
     /// missing its value.</exception>
     public static Result<ShapeWithHistory<Shape>> Sweep(IReadOnlyList<Shape> profiles, Wire path, SweepOptions? options = null,
                                              IProgress<double>? progress = null, CancellationToken cancellationToken = default) =>
-        // Kerf (decision 42003): inside the scope every public boundary opens, so an expected failure on the way is its
+        // Kerf (decision 3010): inside the scope every public boundary opens, so an expected failure on the way is its
         // failure and a fit kept past its tolerance its warning, never a throw
         InexactFits.Watched(() => SweepWatched(profiles, path, options, progress, cancellationToken));
 
@@ -492,7 +492,7 @@ public static class Sweeps
             Diagnostic? knots = null;
             if (loft.IsDone)
             {
-                // Before the shape is frozen: weights that are only the fit's noise go (decision 7902)
+                // Before the shape is frozen: weights that are only the fit's noise go (decision 3083)
                 Shape made = loft.InternalShape();
                 LoftWeights.DropNoise(made);
                 knots = KnotsMerged(inputs, made);
@@ -513,7 +513,7 @@ public static class Sweeps
                    ?? SurfaceFolds.MirroredProblem(made, matched, ConstructionDiagnostics.LoftFolds, "loft", LoftAdvice));
     }
 
-    // The loft's surface against its sections' edges, in knots (decision 7901): the warning if the surface has as many as
+    // The loft's surface against its sections' edges, in knots (decision 3082): the warning if the surface has as many as
     // sections of different parameters merge into it
     private static Diagnostic? KnotsMerged(Shape[] sections, in Shape made)
     {

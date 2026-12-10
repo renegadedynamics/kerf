@@ -111,7 +111,7 @@ public partial class ExchangeTests
     }
 
     // The kernel's fixed time stamp is the default here too, so a part written twice, more than a second apart, is the
-    // same bytes (decision 67004)
+    // same bytes (decision 3117)
     [Fact]
     public void StepWrittenTwiceIsTheSameBytes()
     {
@@ -279,7 +279,7 @@ public partial class ExchangeTests
     {
         // A box's STEP data with one face's loop changed to an identifier the data doesn't have: the import held that
         // face as its whole plane, of area 2E+100 and no edges, while the warning said it was left out; now it is left
-        // out, named, and the other five are imported with the warning (the kernel's decision 8001)
+        // out, named, and the other five are imported with the warning (the kernel's decision 3135)
         var stream = new MemoryStream();
         Assert.True(Exporters3D.ExportStep(new Box(10, 10, 10), stream).IsSuccess);
         string step = Encoding.ASCII.GetString(stream.ToArray());
@@ -294,7 +294,7 @@ public partial class ExchangeTests
         Assert.Equal(500, read.Value.Area, 9);
         var skipped = Assert.Single(read.Diagnostics);
         Assert.Equal(ExchangeDiagnostics.EntitySkipped, skipped.Code);
-        // The face left out is named first, with why (the kernel's decision 8001), then the bound that isn't there
+        // The face left out is named first, with why (the kernel's decision 3135), then the bound that isn't there
         Match face = Regex.Match(step, $@"(#\d+) ?= ?ADVANCED_FACE\('[^']*',\({bound.Groups[1].Value}\),");
         Assert.True(face.Success);
         Assert.Contains($": {face.Groups[1].Value}, {bound.Groups[1].Value}. The first ({face.Groups[1].Value}) says: A face one of whose bounds couldn't be read is left out.",

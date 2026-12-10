@@ -77,7 +77,7 @@ public class MeshMatrixTests
         }
 
         // A measure's value has nowhere to carry the mesh's warnings: asked alone it throws the first, as the failure it is
-        // there (decision 60001); asked in a step, as an operation asks it, the step carries them
+        // there (decision 3031); asked in a step, as an operation asks it, the step carries them
         Assert.Contains(Assert.Throws<ModelingException>(() => shape.Volume).Error.Code.Value, (string[])["mesh.flipped", "mesh.inside-out"]);
         using var step = WarningLog.Open();
         double volume = 6008 + (block ? 125 : 0);

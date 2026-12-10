@@ -26,7 +26,7 @@ public class ImmutabilityGuardTests
             + "they give what one at a time gives (unit 15AR). Nothing reads it to decide a result.",
         ["Kerf.Booleans.BooleanVolumes.s_unsure"] =
             "Internal and [ThreadStatic]: the distances this thread's checks have read whose found value and proved bound lie "
-            + "either side of the depth, read by the test that a real check meets them (decision 63001). Nothing reads it to decide a result.",
+            + "either side of the depth, read by the test that a real check meets them (decision 3030). Nothing reads it to decide a result.",
         ["Kerf.Measurement.MeasureOperations.s_confirmNothing"] =
             "Internal and [ThreadStatic]: set only by the tests that make every confirmation fail on their own thread (decision 2460).",
         ["Kerf.Topology.Placement.s_productItems"] =

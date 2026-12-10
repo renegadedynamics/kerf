@@ -15,8 +15,8 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// The draft's, the extrusion's and the face split's results checked by volume (decision 43002, placeholder), and the
-/// extrusion that reaches past the shape (decision 43001): lane volchk. The right results built, the false-refusal traps
+/// The draft's, the extrusion's and the face split's results checked by volume (decision 3139, placeholder), and the
+/// extrusion that reaches past the shape (decision 3138): lane volchk. The right results built, the false-refusal traps
 /// passed (a tangent chain drafted whole from one face asked, a seam on an edge, a hole widening), and a wrong result refused.
 /// </summary>
 public class FeatureVolumeCheckTests
@@ -45,7 +45,7 @@ public class FeatureVolumeCheckTests
     // The box less a rod of radius 2 through it upright at (5, 5)
     private static readonly double Holed = 1000 - Math.PI * 4 * 10;
 
-    // ---------------- the extrusion's reach (decision 43001) ----------------
+    // ---------------- the extrusion's reach (decision 3138) ----------------
 
     [Theory]
     [InlineData(14.0, false)]
@@ -149,7 +149,7 @@ public class FeatureVolumeCheckTests
         Assert.Equal(1000 - Math.PI * 4 * 6, Volume(prism.Shape()), 1e-6 * 1000);
     }
 
-    // ---------------- the draft's check (decision 43002) ----------------
+    // ---------------- the draft's check (decision 3139) ----------------
 
     // A plate of side a and height 10, its upright edges rounded at 2
     private static Shape Rounded(double a)
@@ -273,7 +273,7 @@ public class FeatureVolumeCheckTests
         Assert.DoesNotContain("smaller", problem.Message, StringComparison.Ordinal);
     }
 
-    // ---------------- the extrusion's check (decision 43002) ----------------
+    // ---------------- the extrusion's check (decision 3139) ----------------
 
     [Fact]
     public void An_extrusions_result_wrong_by_more_than_its_tool_covers_is_refused()
@@ -308,7 +308,7 @@ public class FeatureVolumeCheckTests
     {
         // The prism's cut of the hollow sphere, at some places and lengths, took nothing away, valid (2511.70 for 2396.45), and
         // Kerf's own Boolean of the same prism is refused there too; the Boolean's check refuses the cut, and the prism run a
-        // little further past the shape is cut right (decision 43002). The last two were right with OCCT's height
+        // little further past the shape is cut right (decision 3139). The last two were right with OCCT's height
         Shape body = Cut(Cut(Primitives.Sphere(10).Value.Shape, Primitives.Sphere(7).Value.Shape), Primitives.Box(new Point3D(0, -25, -3), new Point3D(25, 0, 3)).Value.Shape);
         var made = body.ExtrudeUntil(Disc(x, y, z, 2, up), new Face(), Angle.FromRadians(0), new ExtrudeUntilOptions { Until = until, AddMaterial = false });
         Assert.True(made.IsSuccess, made.Error?.Message);
@@ -350,8 +350,8 @@ public class FeatureVolumeCheckTests
         // −6.5, −6)), tapered: the prism's cut took nothing (888.26), with OCCT's height as with the reach, valid. The Boolean's
         // check refuses it, and Kerf's own Boolean of the same prism is the figure given (lane volchk's p5 and p6), saying its
         // history lacks the profile's generated faces (review 1, F5). At the top tapered −4° and below the inner side the engine's
-        // own cut is right now (decision 51001, placeholder: the line round the slender cone keeps its first point's parameter);
-        // below the inner side through all and to the end were refused, as the prism was read half written (decision 51002,
+        // own cut is right now (decision 3017, placeholder: the line round the slender cone keeps its first point's parameter);
+        // below the inner side through all and to the end were refused, as the prism was read half written (decision 3018,
         // placeholder), and are right
         Shape torus = Cut(Primitives.Torus(10, 3).Value.Shape, Primitives.Box(new Point3D(-20, 0, -5), new Point3D(20, 20, 5)).Value.Shape);
         Face disc = at > 0 ? Disc(0, -10.400000079999998, 3.0000001, r, up) : Disc(7.80000006, -6.500000049999999, -6.000000099999999, r, up);
@@ -373,11 +373,11 @@ public class FeatureVolumeCheckTests
     [InlineData(6.0)]
     public void The_tapered_boss_on_the_halved_torus_overlaps_it_at_every_height(double height)
     {
-        // The silent family (decision 43002's follow-up, review 1's F2): a disc of 0.5 at (7.8, −6.5, −6) under the halved
+        // The silent family (decision 3139's follow-up, review 1's F2): a disc of 0.5 at (7.8, −6.5, −6) under the halved
         // torus, extruded up 4 degrees to any height past the torus's underside, came back as the torus and the whole prism
         // (889.82 to 890.13), valid, every Boolean with the prism agreeing. The line round the cone, its first point's
         // parameter taken from its second (OCCT's ToSmooth), was approximated 0.035 off, and the fuse took the two as apart
-        // (decision 51001, placeholder). Right is the Boolean with a cone primitive of the same shape, 889.7722 at every
+        // (decision 3017, placeholder). Right is the Boolean with a cone primitive of the same shape, 889.7722 at every
         // height (the frustum's common part with the torus integrated apart: 889.7721 to 889.7726), made by the engine itself
         Shape torus = Cut(Primitives.Torus(10, 3).Value.Shape, Primitives.Box(new Point3D(-20, 0, -5), new Point3D(20, 20, 5)).Value.Shape);
         var center = new Point3D(7.80000006, -6.500000049999999, -6.000000099999999);
@@ -397,7 +397,7 @@ public class FeatureVolumeCheckTests
         // The feature's Boolean writes into the prism in its working overlay; read as it stood after, its shell was open (not
         // closed, unorientable), so Kerf's own Boolean with it took the torus and the prism as apart (888.26, the torus alone,
         // passing its check) and their common part came back empty, and the feature's fallback and check, which run those, refused
-        // the right cuts through all and to the end at (7.8, −6.5, −6) (decision 51002, placeholder). Assembled out of the overlay,
+        // the right cuts through all and to the end at (7.8, −6.5, −6) (decision 3018, placeholder). Assembled out of the overlay,
         // it is the solid valid, its common part with the torus the cone primitive's
         Shape torus = Cut(Primitives.Torus(10, 3).Value.Shape, Primitives.Box(new Point3D(-20, 0, -5), new Point3D(20, 20, 5)).Value.Shape);
         var center = new Point3D(7.80000006, -6.500000049999999, -6.000000099999999);
@@ -445,7 +445,7 @@ public class FeatureVolumeCheckTests
         Assert.Equal(DiagnosticCode.InvalidResult, made.Error!.Code);
     }
 
-    // ---------------- the split's check (decision 43002) ----------------
+    // ---------------- the split's check (decision 3139) ----------------
 
     [Fact]
     public void Splitting_faces_keeps_the_volume_and_a_split_that_doesnt_is_refused()

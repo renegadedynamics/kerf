@@ -290,7 +290,7 @@ public class RayProofTests
             var distance = Vertex.VertexAt(point).Distance(plate.AllSolids().Single(), new DistanceOptions { Parallel = false });
             Assert.False(distance.IsSuccess);
             Assert.Equal(MeasurementDiagnostics.ClassificationUnknown, distance.Diagnostics.First(d => d.IsError).Code);
-            // The public members, results since 0.11 (decision 42001): the point is Unknown, a value (decision 2942), its
+            // The public members, results since 0.11 (decision 3008): the point is Unknown, a value (decision 2942), its
             // result neither failed nor warning; the work ran out on a real proof, not one told to prove nothing
             Result<Containment> classified = plate.ClassifyPoint(point, 1e-6);
             Assert.True(classified.IsSuccess);

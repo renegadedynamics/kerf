@@ -43,7 +43,7 @@ public abstract partial class Curve3D
     /// </summary>
     /// <returns>The parameter, or a failure with <c>measurement.length-past-end</c> (decision 2988) where a length within the
     /// curve came back past its end, or one past its end came back within it, where the extension of a spline turns back.
-    /// Before 0.11 that failure threw (decision 42001).</returns>
+    /// Before 0.11 that failure threw (decision 3008).</returns>
     /// <exception cref="InvalidOperationException">The point couldn't be found.</exception>
     public Result<double> ParameterAtLength(double length, double from) =>
         ExpectedFailures.Run((curve: this, length, from), static a =>

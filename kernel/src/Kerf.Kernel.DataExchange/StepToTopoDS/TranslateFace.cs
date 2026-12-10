@@ -496,11 +496,11 @@ internal sealed class TranslateFace : ImportRoot
         // Is it sufficient (check that these are two outer-bounds... ?? How?)
         // Then we can say: face with two edges whose seam is missing
         // The seam is between the two vertex
-        // Kerf (lane U2, decision 2961; decision 8001): why one of the face's bounds couldn't be made, if one couldn't
+        // Kerf (lane U2, decision 2961; decision 3135): why one of the face's bounds couldn't be made, if one couldn't
         string? boundLost = null;
         for (int boundIndex = 1; boundIndex <= faceSurface.NbBounds(); ++boundIndex)
         {
-            // Kerf (decision 8001): a bound or a loop that is null is one the data refers to and that couldn't be read
+            // Kerf (decision 3135): a bound or a loop that is null is one the data refers to and that couldn't be read
             // (a reference to an entity that isn't there, or of the wrong type, decision 2308), which the read names.
             // OCCT passed over it, and a face whose only bound it was became its surface's whole extent (a plane face of
             // area 2E+100 and no edges), one whose outer bound it was its hole, one whose hole it was too large
@@ -595,7 +595,7 @@ internal sealed class TranslateFace : ImportRoot
                 else
                 {
                     messageHandler.AddWarning(polyLoop, " a PolyLoop not mapped to TopoDS");
-                    boundLost ??= "A face whose loop couldn't be made is left out"; // Kerf (decision 8001)
+                    boundLost ??= "A face whose loop couldn't be made is left out"; // Kerf (decision 3135)
                 }
             }
 
@@ -655,12 +655,12 @@ internal sealed class TranslateFace : ImportRoot
             {
                 // Type not yet implemented or non sens
                 messageHandler.AddFail(faceLoop, " Type of loop not yet implemented");
-                boundLost ??= "A face whose loop couldn't be made is left out"; // Kerf (decision 8001)
+                boundLost ??= "A face whose loop couldn't be made is left out"; // Kerf (decision 3135)
                 continue;
             }
         }
 
-        // Kerf (lane U2, decision 2961; decision 8001): a face one of whose bounds couldn't be read or made isn't the
+        // Kerf (lane U2, decision 2961; decision 3135): a face one of whose bounds couldn't be read or made isn't the
         // data's face: without its outer bound it would be its surface's whole extent (an area of 2E+100 on a plane), or
         // its hole; without a hole a face too large. It is not made, so that the read names the face and what it lost
         // (exchange.entity-skipped) and leaves it out; OCCT made it of the bounds left and went on.
@@ -690,11 +690,11 @@ internal sealed class TranslateFace : ImportRoot
         _done = true;
     }
 
-    // Kerf (decision 8001): whether the face holds an edge: a wire of none (a loop whose only, closed, edge was passed
+    // Kerf (decision 3135): whether the face holds an edge: a wire of none (a loop whose only, closed, edge was passed
     // over) bounds nothing
     private static bool HasEdge(Face face) => new Explorer(face, ShapeKind.Edge).More();
 
-    // Kerf (decision 8001): whether the surface's parameters run to infinity either way (a plane, a cylinder, a cone, an
+    // Kerf (decision 3135): whether the surface's parameters run to infinity either way (a plane, a cylinder, a cone, an
     // extrusion), so that a face of it with no bound has no finite extent
     private static bool IsOfInfiniteExtent(Surface surface)
     {

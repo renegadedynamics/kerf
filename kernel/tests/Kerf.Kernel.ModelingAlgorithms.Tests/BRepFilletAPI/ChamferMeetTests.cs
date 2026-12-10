@@ -597,7 +597,7 @@ public class ChamferMeetTests
         Assert.True(clock.Readings > 2);
     }
 
-    // There is no limit by default, so a result doesn't depend on the machine's load (decision 67003, which replaced 2179's
+    // There is no limit by default, so a result doesn't depend on the machine's load (decision 3116, which replaced 2179's
     // 20 s); a limit given is named in the message, a short one to the millisecond
     [Fact]
     public void There_is_no_time_limit_by_default_and_one_given_is_named_in_its_failure()
@@ -628,7 +628,7 @@ public class ChamferMeetTests
     }
 
     // The caller's own cancellation still stops the construction, and as a cancellation, not the limit (a limit is set, as
-    // there is none by default: decision 67003). The caller cancels
+    // there is none by default: decision 3116). The caller cancels
     // as the construction first looks at its limit, so the construction has started and is stopped on any machine (a timer
     // of 3 s asked the construction to take longer than that, and the timer to fire on time)
     [Fact]

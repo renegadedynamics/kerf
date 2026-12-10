@@ -355,7 +355,7 @@ public class EmptyShapeGeometryQueriesTests
         foreach (var coordinate in coordinates)
             Assert.Contains("empty Vertex has no position",
                             Assert.Throws<InvalidOperationException>(() => coordinate()).Message);
-        // Its point, which the arithmetic of positions reads since VertexOperators went (decision 66010), throws too
+        // Its point, which the arithmetic of positions reads since VertexOperators went (decision 3112), throws too
         Assert.Throws<InvalidOperationException>(() => default(Vertex).Point);
     }
 
@@ -495,7 +495,7 @@ public class EmptyShapeContainersTests
     [Fact]
     public void ACompoundOfNothingIsNothing()
     {
-        // Compound.Make, deleted (decision 52003), skipped empty shapes; a Part's compound does the same
+        // Compound.Make, deleted (decision 3039), skipped empty shapes; a Part's compound does the same
         Assert.True(new Part(new List<Shape>()).IsEmpty);
         Assert.True(new Part(new List<Shape> { default(Solid), default(Face) }).IsEmpty);
         Assert.True(new Assembly([]).IsEmpty);
@@ -505,7 +505,7 @@ public class EmptyShapeContainersTests
     public void ZerosAddNothingToACompound()
     {
         var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
-        // Compound.Make, deleted (decision 52003), skipped empty shapes; a Part's compound does the same
+        // Compound.Make, deleted (decision 3039), skipped empty shapes; a Part's compound does the same
         var mixed = new Part(new List<Shape> { default(Solid), box, default(Face) });
         Assert.False(mixed.IsEmpty);
         Assert.Single(mixed.Solids());

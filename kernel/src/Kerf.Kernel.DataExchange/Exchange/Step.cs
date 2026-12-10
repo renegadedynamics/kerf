@@ -231,7 +231,7 @@ public static class Step
         var shapesUnit = Units.GetLengthUnitByFactorValue(millimetres);
         var unit = Units.GetLengthUnitByFactorValue((options.FileUnit ?? options.Unit).MillimetersPerUnit());
         // An approximation the translation keeps past its tolerance is said (decision 2793): the tree's making too, which
-        // copies a part met twice and can make its curves on faces on the fly (A1b-K review 1, decision 42003)
+        // copies a part met twice and can make its curves on faces on the fly (A1b-K review 1, decision 3010)
         using InexactFits.Scope fits = InexactFits.Watch();
         Tree tree = ExchangeTree.ToTree(model, mesh: null)
                                 .WithLengthUnit(new DocumentLengthUnit(Units.DumpLengthUnit(shapesUnit), millimetres / 1000.0));
@@ -296,7 +296,7 @@ public static class Step
     /// geometric set that made nothing, decision 2957). Where nothing is left of the model (<paramref name="empty"/>, the
     /// read then failing, decision 3001), the warning says so (decision 2315). The entities the translation refused are
     /// listed first, in the order refused, then the others by number, and the reason names its entity ("The first (#n)
-    /// says"), so that a face left out is found by its number among many unresolved references (decision 8001). Null
+    /// says"), so that a face left out is found by its number among many unresolved references (decision 3135). Null
     /// where there are none.
     /// </summary>
     private static Diagnostic? SkippedEntities(CafReader reader, bool empty, EntityRefusals refused)
@@ -306,7 +306,7 @@ public static class Step
             return null;
         }
 
-        // The entities the translation refused, in the order refused, then the others by number (decision 8001: a face
+        // The entities the translation refused, in the order refused, then the others by number (decision 3135: a face
         // left out is named first, not lost among the unresolved references after the first eight)
         var ids = new HashSet<int>();
         var refusedIds = new List<int>();
@@ -668,7 +668,7 @@ public static class Step
     /// identifiers of the faces they were read from, the first eight. Null where there are none.
     /// </summary>
     /// <summary>
-    /// Kerf (decision 8001): the faces the healing left with no edge on a surface of infinite extent that couldn't be
+    /// Kerf (decision 3135): the faces the healing left with no edge on a surface of infinite extent that couldn't be
     /// traced to the file's entity, so were kept as their surface's whole extent rather than left out unnamed, said as
     /// such (<c>exchange.invalid-face</c>). Null where there are none.
     /// </summary>

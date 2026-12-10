@@ -93,7 +93,7 @@ internal static partial class FilletLimits
         }
 
         // The ball on the faces it rolls on, those of every edge rounded, and tangency where a new face meets them or another new
-        // face: not where a fillet ends on a face across it (decision 50002, placeholder). Each support's image in the result must
+        // face: not where a fillet ends on a face across it (decision 3086, placeholder). Each support's image in the result must
         // be known, from ChFi3d's history or as a face of the result itself; where it isn't, nothing is proved
         var remadeNeighbours = new Neighbours(remade);
         var supports = new List<Face>();

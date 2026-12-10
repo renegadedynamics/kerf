@@ -108,7 +108,7 @@ internal sealed class CacheParams
     /// <summary>
     /// Kerf: the span <see cref="LocateParameter"/> would choose for <paramref name="parameter"/>, normalized first for a
     /// periodic spline as a cache's <c>BuildCache</c> does, without moving this one's span: a cache built for that span
-    /// holds the same coefficients whichever parameter in it built it (decision 46001).
+    /// holds the same coefficients whichever parameter in it built it (decision 3069).
     /// </summary>
     internal int SpanIndexOf(double parameter, NCollection_Array1<double> flatKnots)
     {

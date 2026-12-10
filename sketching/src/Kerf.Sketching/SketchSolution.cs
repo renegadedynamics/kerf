@@ -216,7 +216,7 @@ public sealed partial class SketchSolution
     // The ellipse in the plane at the center with its x axis along the major axis, turned a quarter turn where the minor
     // radius is the larger (Ellipse3D.FromRadii); an arc from its start's parameter to its
     // end's, counter-clockwise, the parameter of P being the angle of (X/a, Y/b), X and Y its coordinates along the axes.
-    // Before D3 this was Kerf.Modeling's Edge.MakeEllipse, which D3 deleted (decision 52003): the same steps, in the
+    // Before D3 this was Kerf.Modeling's Edge.MakeEllipse, which D3 deleted (decision 3039): the same steps, in the
     // kernel's public calls, so the same edge to the bit.
     private Edge MakeEllipse(IEllipse ellipse, SketchEllipseArc? arc)
     {

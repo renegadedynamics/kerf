@@ -67,7 +67,7 @@ public class ExpectedFailureFormsTests(ITestOutputHelper output)
             Unconfirmable(() => Measures(name + " unconfirmed", shape));
         }
 
-        // And on a shape never measured, whose volume nothing has kept (decision 7701)
+        // And on a shape never measured, whose volume nothing has kept (decision 3020)
         Shape fresh = Primitives.Box(12, 7, 5).Value.Shape;
         Unconfirmable(() => Measures("fresh box unconfirmed", fresh));
 
@@ -82,7 +82,7 @@ public class ExpectedFailureFormsTests(ITestOutputHelper output)
         // it within 1e-4 and misses, so the join gives its curve and warns how far off it may be. No member converted by
         // A1b-K measured a fit on any input here, nor on any the reviews tried (their only route to one, an edge's curve
         // on a plane made on the fly, converts a line, exactly): their scopes are the bound the IL guard proves, and this
-        // line is what a fit inside such a scope gives (decision 42003)
+        // line is what a fit inside such a scope gives (decision 3010)
         var wider = new OffsetCurve3D(BumpedCircle(50, 32, 6), 3, Direction3D.UnitZ);
         Line("offset curve Join", () => BSplineCurve3D.Join([new TrimmedCurve3D(wider, wider.FirstParameter, wider.LastParameter)]).Map(c => c.Degree));
 
@@ -222,7 +222,7 @@ public class ExpectedFailureFormsTests(ITestOutputHelper output)
         Line($"OffsetVolumes.CheckFaces{name}", () => OffsetVolumes.CheckFaces(box, 1, JoinKind.Arc, grown, [], "the offset"));
     }
 
-    // ---- the members, by their Result forms (decisions 42001, 42002): a failure is the result's error ----
+    // ---- the members, by their Result forms (decisions 3008, 3009): a failure is the result's error ----
 
     private static object IntegrateVolume(Shape s) => s.IntegrateVolume();
 

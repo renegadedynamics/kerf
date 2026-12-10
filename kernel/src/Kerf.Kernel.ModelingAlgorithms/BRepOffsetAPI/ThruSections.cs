@@ -1650,7 +1650,7 @@ internal class ThruSections : MakeShape
             if (_isRuled)
             {
                 // Find the chain of longitudinal edges from first to last.
-                // Kerf (decision 44002): OCCT takes the vertex's other edge in the face, which assumes two edges at a
+                // Kerf (decision 3129): OCCT takes the vertex's other edge in the face, which assumes two edges at a
                 // vertex of a face; a face between sections of one closed edge each (a circle, an ellipse) has a seam,
                 // so three, and OCCT's walk took the section's edge for the lateral one (a wrong history for three
                 // sections), then looked for a vertex in a face without it (Standard_NoSuchObject from the fourth). The

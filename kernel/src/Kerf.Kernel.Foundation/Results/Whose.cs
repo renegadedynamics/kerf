@@ -5,7 +5,7 @@ using System.Runtime.CompilerServices;
 
 namespace Kerf;
 
-/// <summary>Whose an exception is, as <see cref="Diagnostic.Whose(Exception)"/> tells it (decision 60005).</summary>
+/// <summary>Whose an exception is, as <see cref="Diagnostic.Whose(Exception)"/> tells it (decision 3035).</summary>
 public enum Whose
 {
     /// <summary>

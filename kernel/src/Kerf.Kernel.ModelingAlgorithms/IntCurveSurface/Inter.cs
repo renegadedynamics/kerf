@@ -323,7 +323,7 @@ internal class Inter<TheCurve, TheCurveTool, TheSurface, TheSurfaceTool, ThePoly
     }
 
     /// <summary>
-    /// Kerf (decision 59005): as <see cref="Perform(in TheCurve, ThePolygon, in TheSurface, ThePolyhedron)"/>, but
+    /// Kerf (decision 3068): as <see cref="Perform(in TheCurve, ThePolygon, in TheSurface, ThePolyhedron)"/>, but
     /// stopping once <paramref name="enough"/> holds for a point just stored. The points stored are then the first ones
     /// the whole computation stores, in the same order, up to that one: a caller that reads them in order and stops at
     /// the first for which <paramref name="enough"/> holds reads the same.
@@ -475,7 +475,7 @@ internal class Inter<TheCurve, TheCurveTool, TheSurface, TheSurfaceTool, ThePoly
         InterUtils.SortStartPoints(startPoints);
 
         List<CurveSurfaceIntersectionPoint> resultPoints = new();
-        // Kerf (decision 59005): with enough, each point is stored as it is found, and the search ends once one stored
+        // Kerf (decision 3068): with enough, each point is stored as it is found, and the search ends once one stored
         // is enough (a point Append drops as already stored isn't asked)
         Func<CurveSurfaceIntersectionPoint, bool>? take = enough is null
             ? null

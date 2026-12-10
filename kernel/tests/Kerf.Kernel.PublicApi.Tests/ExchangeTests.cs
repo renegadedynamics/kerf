@@ -43,7 +43,7 @@ public class ExchangeTests
     }
 
     // A STEP file's header has a fixed time stamp unless one is given, so the same shape written twice is the same bytes
-    // (decision 67004); written more than a second apart, a time of writing would differ
+    // (decision 3117); written more than a second apart, a time of writing would differ
     [Fact]
     public void STEP_written_twice_is_the_same_bytes_and_a_time_stamp_given_is_written()
     {
@@ -267,7 +267,7 @@ public class ExchangeTests
     /// Upstream OCCT's `573b4be651` (decision 2395): an oriented edge that refers to itself, or two that refer to each
     /// other, sent the reader round the chain until the stack overflowed, ending the process. The chain is followed in a
     /// loop now and has no vertices where it comes back on itself. The ring is no edge, so the strip's loop isn't whole
-    /// and the strip is left out, named (decision 8001), where it was made of the one edge left; nothing else is left, so
+    /// and the strip is left out, named (decision 3135), where it was made of the one edge left; nothing else is left, so
     /// the read fails (decision 3001).
     /// </summary>
     [Theory]

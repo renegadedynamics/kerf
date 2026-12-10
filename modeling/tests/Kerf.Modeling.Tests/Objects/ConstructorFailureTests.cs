@@ -6,7 +6,7 @@ using Kerf.Modeling;
 
 /// <summary>
 /// Decision 2008: an object's constructor that fails on values a caller would think valid throws one exception type,
-/// <see cref="ModelingException"/>, with the error a <see cref="Result{T}"/> would carry. Decision 52001: each object makes
+/// <see cref="ModelingException"/>, with the error a <see cref="Result{T}"/> would carry. Decision 3037: each object makes
 /// itself, a <c>public static Result&lt;X&gt; Make(…)</c> on its own class for each public constructor, with the same parameters,
 /// returning that result. Every public constructor of every object is walked by reflection: each must have a case here,
 /// with values that fail and values that don't, and its <c>Make</c>.
@@ -152,7 +152,7 @@ public class ConstructorFailureTests
         }
     }
 
-    // The object's own Make beside a constructor (decision 52001): declared on the type, returning Result of the type, with
+    // The object's own Make beside a constructor (decision 3037): declared on the type, returning Result of the type, with
     // the constructor's parameters (names, types, order, defaults, params and nullability)
     private static MethodInfo MakeOf(ConstructorInfo constructor) => TwinOf(constructor, constructor.DeclaringType!, "Make");
 
@@ -174,7 +174,7 @@ public class ConstructorFailureTests
         + $"params={p.IsDefined(typeof(ParamArrayAttribute)) || p.GetCustomAttributes().Any(a => a.GetType().Name == "ParamCollectionAttribute")}";
 
     // The concrete objects: the public classes deriving from Part, Sketch or Curve, not those three themselves nor Assembly
-    // (which hold a shape they are given, and build nothing; decision 52001 gives them no Make, since every object derives
+    // (which hold a shape they are given, and build nothing; decision 3037 gives them no Make, since every object derives
     // from one and Box.Make(shape) would find Part.Make(Shape), silently a Part)
     private static readonly Type[] Containers = [typeof(Part), typeof(Sketch), typeof(Curve), typeof(Assembly)];
 
@@ -236,7 +236,7 @@ public class ConstructorFailureTests
     [Fact]
     public void The_containers_have_no_Make()
     {
-        // Decision 52001: Part, Sketch, Curve and Assembly are what the objects derive from; a static Make on them would be
+        // Decision 3037: Part, Sketch, Curve and Assembly are what the objects derive from; a static Make on them would be
         // found through every object's name
         foreach (var container in Containers)
             Assert.DoesNotContain(container.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly), m => m.Name.StartsWith("Make", StringComparison.Ordinal));
@@ -245,7 +245,7 @@ public class ConstructorFailureTests
     [Fact]
     public void Operations_holds_operations_only()
     {
-        // Decision 52002: no Make… in Operations; "Make" names only an object's own factory
+        // Decision 3038: no Make… in Operations; "Make" names only an object's own factory
         var makes = typeof(Kerf.Modeling.Operations).GetMembers(BindingFlags.Public | BindingFlags.Static)
             .Where(m => m.Name.StartsWith("Make", StringComparison.Ordinal)).Select(m => m.Name).Distinct();
         Assert.Empty(makes);
@@ -264,7 +264,7 @@ public class ConstructorFailureTests
         var make = MakeOf(constructor);
         if (thrown is ArgumentException)
         {
-            // Decision 60004: an argument the kernel refuses, or one the object refuses up front (a helix's pitch of 0, review
+            // Decision 3034: an argument the kernel refuses, or one the object refuses up front (a helix's pitch of 0, review
             // 1's finding 9), is the caller's broken precondition, thrown as it is by the constructor and Make alike, never a
             // failure
             Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(thrown));

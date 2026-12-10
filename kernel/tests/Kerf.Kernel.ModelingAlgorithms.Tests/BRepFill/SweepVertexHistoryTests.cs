@@ -8,7 +8,7 @@ using Xunit;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Decision 57003: in the history of a sweep through two or more sections, a section's vertex generates the edge along the
+/// Decision 3081: in the history of a sweep through two or more sections, a section's vertex generates the edge along the
 /// path through it. A reversed edge of a section gave its two vertices each other's edge (OCCT's
 /// <c>BRepFill_PipeShell::BuildHistory</c> counted the edge's orientation twice with NSections' signed indices); one section
 /// (ShapeLaw, unsigned indices) mapped them right.

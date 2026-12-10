@@ -142,7 +142,7 @@ internal abstract class Form : MakeShape
 
     /// <summary>
     /// Kerf: true where the feature hands out its generated shape (<c>_gShape</c>), which <see cref="FinishWorkingShapes"/>
-    /// then assembles with the result (decision 51002, placeholder): the Boolean the feature runs on it writes into it in the
+    /// then assembles with the result (decision 3018, placeholder): the Boolean the feature runs on it writes into it in the
     /// working overlay, and unassembled it is read outside the overlay half written, an open shell.
     /// </summary>
     private protected virtual bool HandsOutGenerated => false;
@@ -167,7 +167,7 @@ internal abstract class Form : MakeShape
         }
         shapes.AddRange(_newEdges);
         shapes.AddRange(_tgtEdges);
-        // Kerf: the generated shape too, where the feature hands it out (decision 51002, placeholder)
+        // Kerf: the generated shape too, where the feature hands it out (decision 3018, placeholder)
         bool withGenerated = HandsOutGenerated && !_gShape.IsDefault;
         if (withGenerated)
         {

@@ -349,7 +349,7 @@ step.Position = 0;
 var fromStep = Importers.ImportStep(step).Value;
 if (Math.Abs(fromStep.Volume - part.Volume) > 1e-6 * part.Volume) throw new Exception($"STEP volume {fromStep.Volume} for {part.Volume}");
 var gltf = new MemoryStream();
-if (!Exporters3D.ExportGltf(part, gltf, new GltfExportOptions { Binary = true }).IsSuccess) throw new Exception("glTF export failed");
+if (!Exporters3D.ExportGltf(part, gltf, new Kerf.Exchange.GltfWriteOptions { Binary = true }).IsSuccess) throw new Exception("glTF export failed");
 gltf.Position = 0;
 var fromGltf = Importers.ImportGltf(gltf).Value;
 if (fromGltf.Faces().Count == 0) throw new Exception("glTF read back no faces");
@@ -388,9 +388,9 @@ foreach (var (what, sketch, area) in new[] { ("rectangle", rectangle, 800.0), ("
             Kerf.Sketching.SketchArc a => [a.Center.X, a.Center.Y, a.Start.X, a.Start.Y, a.End.X, a.End.Y],
             _ => throw new Exception($"an entity of type {entity.GetType()}"),
         });
-    Sketch face = Operations.MakeFace(solution.Edges().Select(e => (Kerf.Topology.Shape)e.Edge)).Value;
+    Sketch face = Operations.FillOutline(solution.Edges().Select(e => (Kerf.Topology.IShape)e.Edge)).Value;
     if (Math.Abs(face.Area - area) > 1e-9 * area) throw new Exception($"the {what}'s face is {face.Area} mm2, not {area}");
-    Console.WriteLine($"Kerf.Sketching: the {what} solved in {solution.Iterations} steps to within {solution.MaxResidual:G3} mm; its face is {face.Area:F6} mm2");
+    Console.WriteLine($"Kerf.Sketching: the {what} solved in {solution.Iterations} steps to within {solution.MaximumResidual:G3} mm; its face is {face.Area:F6} mm2");
 }
 var corner = rectangle.Solve().Value.Position("top.start");
 if (Math.Abs(corner.X - 40) > 1e-9 || Math.Abs(corner.Y - 20) > 1e-9) throw new Exception($"the rectangle's top left corner is at ({corner.X:R}, {corner.Y:R}), not (40, 20)");

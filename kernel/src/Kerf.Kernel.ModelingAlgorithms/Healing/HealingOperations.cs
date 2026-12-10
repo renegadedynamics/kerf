@@ -285,7 +285,7 @@ public static class HealingOperations
         /// within it would leave (OCCT's <c>ShapeAnalysis_FreeBounds</c>). Closed wires first, then open ones.
         /// </summary>
         /// <returns>The wires; an approximation kept past its tolerance on the way is the result's warning (decision 2797).
-        /// Before 0.11 such an approximation threw (decision 42001).</returns>
+        /// Before 0.11 such an approximation threw (decision 3008).</returns>
         /// <exception cref="ArgumentException">The shape is null.</exception>
         public Result<ImmutableArray<Wire>> OpenBoundaries(double tolerance = 0)
         {
@@ -389,7 +389,7 @@ public static class HealingOperations
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
     /// <returns>The wires; an approximation kept past its tolerance on the way is the result's warning (decision 2797).
-    /// Before 0.11 such an approximation threw (decision 42001).</returns>
+    /// Before 0.11 such an approximation threw (decision 3008).</returns>
     /// <exception cref="ArgumentException">An edge is null.</exception>
     public static Result<ImmutableArray<Wire>> ConnectEdges(IEnumerable<Edge> edges, double tolerance, bool edgesShareVertices = false)
     {

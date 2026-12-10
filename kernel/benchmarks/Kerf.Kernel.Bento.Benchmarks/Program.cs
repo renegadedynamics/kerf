@@ -89,7 +89,7 @@ var examples = new (string Name, Func<ModelShape> Build)[]
     // A2 =CAD_FUSE(A1, CAD_PT_EXTRUDE(CAD_SK_RECT(6, 50), , {until: "next", target: A1}))
     ("36 extrude until", () =>
     {
-        // The objects' algebra: a kernel shape's operators are internal (OPS-A, decision 66010)
+        // The objects' algebra: a kernel shape's operators are internal (OPS-A, decision 3112)
         Part a1 = Revolve(Placement.Translation(0, 50) * new Circle(6), Axis3D.XAxis, angle: Angle.FromDegrees(180)).Value;
         return a1 + Extrude(new Rectangle(6, 50), Until.Next, a1).Value;
     }),

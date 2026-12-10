@@ -130,7 +130,7 @@ public class ShapeBoxTests
         BoxFallbacks.Report("the scope round the read is the flow's again");
         Assert.Equal(1, outer.Recorded.Count);
 
-        // The public box carries the reason in its result and reports to no scope (decision 60006); the engine's own read
+        // The public box carries the reason in its result and reports to no scope (decision 3036); the engine's own read
         // still reports to the scope round it
         Assert.Equal(MeasurementDiagnostics.BoxFallback, Assert.Single(face.Bounds(optimal: true).Diagnostics).Code);
         Assert.Equal(1, outer.Recorded.Count);

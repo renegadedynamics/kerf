@@ -232,7 +232,7 @@ public static partial class WireExtensions
 
         /// <summary>
         /// This wire joined to another: this wire's edges, then the other's, each added in turn, so each must meet the wire
-        /// so far (the kernel's <c>Wire.FromEdges</c>). For edges in any order, use <c>Wire.Make</c>.
+        /// so far (the kernel's <c>Wire.FromEdges</c>). For edges in any order, use the kernel's <c>Wire.FromEdgesInAnyOrder</c>.
         /// </summary>
         /// <exception cref="ModelingException">An edge doesn't meet the wire so far: the kernel's
         /// <c>construction.wire-not-connected</c>, naming the edge by its index in the two wires' edges together.</exception>
@@ -250,7 +250,7 @@ public static partial class WireExtensions
                 made = Result<Wire>.Failure(made.Diagnostics.Replace(error, error with
                 {
                     Message = error.Message[..^kernelAdvice.Length]
-                              + " Stitch adds this wire's edges, then the other's, each meeting the wire so far; Wire.Make takes edges in any order.",
+                              + " Stitch adds this wire's edges, then the other's, each meeting the wire so far; Wire.FromEdgesInAnyOrder takes edges in any order.",
                 }));
             return (Wire)(Failures.Get(made, () => "stitch"));
         }

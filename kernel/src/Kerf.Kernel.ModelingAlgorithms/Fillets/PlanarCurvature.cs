@@ -10,7 +10,7 @@ namespace Kerf.Fillets;
 
 /// <summary>
 /// The tightest curvature of a B-spline or Bézier curve in a plane, towards one side of it, found where it can't be missed
-/// (decision 56101): each knot span is taken as its Bézier arc, its curvature κ = F/G^{3/2} written with F and G polynomials
+/// (decision 3130): each knot span is taken as its Bézier arc, its curvature κ = F/G^{3/2} written with F and G polynomials
 /// in Bernstein form (F = x′y″ − y′x″ and G = x′² + y′², or for a rational arc F = det(H, H′, H″)·W³ and G = |W·P′ − W′·P|²
 /// of its homogeneous form H = (P, W)), and every root of dκ/dt's numerator, 2F′G − 3FG′, isolated by subdividing that
 /// polynomial's Bernstein coefficients, which bound it (the convex hull property): an interval whose coefficients all have one

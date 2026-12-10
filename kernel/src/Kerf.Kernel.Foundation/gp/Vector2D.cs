@@ -100,7 +100,7 @@ public readonly partial struct Vector2D : IEquatable<Vector2D>
         => (this - other).Magnitude <= Tolerances.CheckedDistance(tolerance, nameof(tolerance));
 
     // OCCT's IsEqual (the lengths within the linear tolerance, the directions within the angular one), for the engine:
-    // not public, IsNear being the one tolerant comparison (decision 53001)
+    // not public, IsNear being the one tolerant comparison (decision 3098)
     internal readonly bool IsEqual(in Vector2D other, double linearTolerance, double angularTolerance)
     {
         double norm = Magnitude;

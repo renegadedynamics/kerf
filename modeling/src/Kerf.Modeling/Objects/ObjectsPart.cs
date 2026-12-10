@@ -13,7 +13,7 @@ public abstract class BasePartObject : Part
     /// <param name="part">The solid to make the object of.</param>
     /// <param name="placement">Where to put the object once aligned: a rigid placement, which may turn and move it; null for
     /// none. The object's own shape is moved by it, so it is the object's <c>Placement</c>, and <c>new Box(…, placement: p)</c>
-    /// is <c>p * new Box(…)</c> (decision 45006).</param>
+    /// is <c>p * new Box(…)</c> (decision 3058).</param>
     /// <param name="align">How to align the solid's bounding box with the origin; null for no alignment.</param>
     protected BasePartObject(Shape part, Placement? placement = null, Alignment? align = null)
         : base(() => Prepare(part, placement, align))
@@ -47,10 +47,10 @@ public abstract class BasePartObject : Part
 public class Box : BasePartObject
 {
     /// <summary>
-    /// <see cref="Box"/> as a result rather than an exception (decision 52001): the part, or the failure its constructor
+    /// <see cref="Box"/> as a result rather than an exception (decision 3037): the part, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Box&gt;</c> holds only a Box, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<Box> Make(double length, double width, double height, Placement? placement = null, Alignment? align = null) =>
@@ -77,10 +77,10 @@ public class Box : BasePartObject
 public class Cone : BasePartObject
 {
     /// <summary>
-    /// <see cref="Cone"/> as a result rather than an exception (decision 52001): the part, or the failure its constructor
+    /// <see cref="Cone"/> as a result rather than an exception (decision 3037): the part, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Cone&gt;</c> holds only a Cone, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
@@ -117,10 +117,10 @@ public class Cone : BasePartObject
 public class Cylinder : BasePartObject
 {
     /// <summary>
-    /// <see cref="Cylinder"/> as a result rather than an exception (decision 52001): the part, or the failure its constructor
+    /// <see cref="Cylinder"/> as a result rather than an exception (decision 3037): the part, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Cylinder&gt;</c> holds only a Cylinder, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
@@ -152,10 +152,10 @@ public class Cylinder : BasePartObject
 public class Sphere : BasePartObject
 {
     /// <summary>
-    /// <see cref="Sphere"/> as a result rather than an exception (decision 52001): the part, or the failure its constructor
+    /// <see cref="Sphere"/> as a result rather than an exception (decision 3037): the part, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Sphere&gt;</c> holds only a Sphere, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <remarks>Left null, <paramref name="minLatitude"/> -90° (−π/2 radians), <paramref name="maxLatitude"/> 90° (π/2 radians), <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
@@ -210,10 +210,10 @@ public class Torus : BasePartObject
         });
 
     /// <summary>
-    /// <see cref="Torus"/> as a result rather than an exception (decision 52001): the part, or the failure its constructor
+    /// <see cref="Torus"/> as a result rather than an exception (decision 3037): the part, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Torus&gt;</c> holds only a Torus, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <remarks>Left null, <paramref name="minorEndAngle"/> 360° (2π radians), <paramref name="majorAngle"/> 360° (2π radians).</remarks>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
@@ -270,10 +270,10 @@ public class Wedge : BasePartObject
         });
 
     /// <summary>
-    /// <see cref="Wedge"/> as a result rather than an exception (decision 52001): the part, or the failure its constructor
+    /// <see cref="Wedge"/> as a result rather than an exception (decision 3037): the part, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Wedge&gt;</c> holds only a Wedge, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <param name="xSize">The size along X.</param>
     /// <param name="ySize">The size along Y, the height to the top face.</param>
@@ -346,7 +346,7 @@ public class ConvexPolyhedron : BasePartObject
 {
     /// <summary>
     /// The convex hull of the points as a solid, one planar face for each flat side: <see cref="ConvexPolyhedron"/>, as
-    /// a result rather than an exception (decisions 1996, 2008 and 52001).
+    /// a result rather than an exception (decisions 1996, 2008 and 3037).
     /// </summary>
     /// <param name="points">The points; those closer than <see cref="Constants.Tolerance"/> count as one.</param>
     /// <param name="placement">Where to place it: a rigid placement applied after <paramref name="align"/>.</param>
@@ -354,7 +354,7 @@ public class ConvexPolyhedron : BasePartObject
     /// <returns>
     /// The polyhedron, or the failure <see cref="ModelingDiagnostics.HullFailed"/> saying why: the hull has no volume, a
     /// coordinate isn't finite, or the solid wasn't valid (then carrying it on that error, among its <c>Shapes</c>: a
-    /// <c>Result&lt;ConvexPolyhedron&gt;</c> can't hold a solid that isn't one, decision 52001).
+    /// <c>Result&lt;ConvexPolyhedron&gt;</c> can't hold a solid that isn't one, decision 3037).
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="points"/> is null.</exception>
     public static Result<ConvexPolyhedron> Make(IEnumerable<Point3D> points, Placement? placement = null, Alignment? align = null)
@@ -418,10 +418,10 @@ public abstract class BaseHole : BasePartObject
 public class CounterBoreHole : BaseHole
 {
     /// <summary>
-    /// <see cref="CounterBoreHole"/> as a result rather than an exception (decision 52001): the part, or the failure its constructor
+    /// <see cref="CounterBoreHole"/> as a result rather than an exception (decision 3037): the part, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;CounterBoreHole&gt;</c> holds only a CounterBoreHole, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<CounterBoreHole> Make(double radius, double counterBoreRadius, double counterBoreDepth, double depth) =>
@@ -453,10 +453,10 @@ public class CounterBoreHole : BaseHole
 public class CounterSinkHole : BaseHole
 {
     /// <summary>
-    /// <see cref="CounterSinkHole"/> as a result rather than an exception (decision 52001): the part, or the failure its constructor
+    /// <see cref="CounterSinkHole"/> as a result rather than an exception (decision 3037): the part, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;CounterSinkHole&gt;</c> holds only a CounterSinkHole, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <remarks>Left null, <paramref name="counterSinkAngle"/> 82° (1.431169987 radians).</remarks>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
@@ -494,10 +494,10 @@ public class CounterSinkHole : BaseHole
 public class Hole : BaseHole
 {
     /// <summary>
-    /// <see cref="Hole"/> as a result rather than an exception (decision 52001): the part, or the failure its constructor
+    /// <see cref="Hole"/> as a result rather than an exception (decision 3037): the part, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Hole&gt;</c> holds only a Hole, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<Hole> Make(double radius, double depth) =>

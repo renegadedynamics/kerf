@@ -6,7 +6,7 @@ namespace Kerf.Modeling.Tests.Topology;
 using Kerf.Modeling;
 
 /// <summary>
-/// An object's warnings as the tree of the steps that made it (<see cref="WarningHistory"/>, decision 60002): its own step's,
+/// An object's warnings as the tree of the steps that made it (<see cref="WarningHistory"/>, decision 3032): its own step's,
 /// then its inputs' records, each step once, flattened earlier first by <see cref="ModelShape.Warnings"/>; linked by record,
 /// never by input object.
 /// </summary>

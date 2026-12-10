@@ -156,7 +156,7 @@ public sealed class STEPControlNativeTests(ITestOutputHelper output)
         // native's 178, on the same 58 entities
         "bug32314_corrupted.stp",
         // a face whose bound #18 was removed from the file, which native makes its whole plane, split off into a shell of
-        // its own; left out, named (decision 8001)
+        // its own; left out, named (decision 3135)
         "bug33665.step",
         // a sphere's and a torus's patches whose outer boundary curves run clockwise, which native reads as the rest of
         // each surface, or the far side of a rod's hemispherical end (decision 2446, OCCT #1652)

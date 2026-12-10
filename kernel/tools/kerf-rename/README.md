@@ -174,7 +174,7 @@ Then build with warnings as errors and do the hand work `wrap-report.txt` lists.
 members are metadata there, so only their call sites change.
 ## Results: `a1bk-lane.py` (unit A1b-K, members that return a `Result` since 0.11)
 
-Unit A1b-K changed signatures, not names (decisions 42001 to 42003; its rows in `0.11.0.tsv` are kind `returns`, which
+Unit A1b-K changed signatures, not names (decisions 3008 to 3010; its rows in `0.11.0.tsv` are kind `returns`, which
 `apply-tsv` lists as hand work): 31 members that threw an expected failure return a `Result` of what they returned, and
 `Face.OuterWire`, `Face.UVBounds`, `Edge.TryGetCurveOnFace` and `TryGetCurveOnPlane` became `OuterWire()`, `UVBounds()`,
 `CurveOnFace` and `CurveOnPlane`. After merging it, build, and let the recipe add the reads the build asks for:
@@ -313,7 +313,7 @@ uses ambiguous (Avalonia's `Orientation` beside `Kerf.Topology.Orientation`): th
 ## One tolerant comparison: `IsNear` (unit NEAR)
 
 The kernel's public `Point3D`/`Point2D.IsEqual(other, tolerance)` and `Direction3D`/`Direction2D.IsEqual(other, Angle)`
-are `IsNear(other, tolerance)` (the owner, 9 December; decision 53001), and the public `Vector3D`/`Vector2D.IsEqual(other,
+are `IsNear(other, tolerance)` (the owner, 9 December; decision 3098), and the public `Vector3D`/`Vector2D.IsEqual(other,
 linear, Angle)` goes. The `member` and `parameter` rows of `renames/0.11.0.tsv` rename the first four with `apply-tsv`;
 the engine's own calls bind the internal `IsEqual` bodies, which keep the name, so nothing in the kernel's sources moves.
 The vectors' `remove` rows are hand work: `v.IsEqual(w, d, a)` compared the lengths within `d` and the directions within
@@ -326,11 +326,11 @@ none in Bento. A negative or NaN tolerance now throws where it answered false.
 
 0.11.0 gives each object its own `Make` (`Box.Make(…)`, a `Result<Box>`), takes the object factories out of `Operations`,
 and deletes the static factories Kerf.Modeling put on the kernel's shapes (`Solid.MakeBox`, `Edge.MakeLine`, …): each has
-a public route (decisions 52001 to 52005). The call sites are rewritten with `rewrite-twins` and two tables, bound on the
+a public route (decisions 3037 to 3041). The call sites are rewritten with `rewrite-twins` and two tables, bound on the
 code before D3:
 
 - `docs/name-map/renames/0.11.0-factories.tsv`, for everything but Kerf.Modeling's own code: `Operations.MakeX(…)` as
-  `X.Make(…)`, and each factory as its public route, chosen by a probe of each against the factory (decision 52003).
+  `X.Make(…)`, and each factory as its public route, chosen by a probe of each against the factory (decision 3039).
 - `docs/name-map/renames/0.11.0-factories-internal.tsv`, for Kerf.Modeling's own code: the factories' shared code is
   `ShapeBuilders`' (internal), and a factory that fronted a helper is that helper. A factory with one user was inlined
   into it by hand and has no row: a lane's new code calling one is hand work.
@@ -354,7 +354,7 @@ D3 added to the table's template language:
 - `--only-project <name>` and `--skip-project <name>` limit the documents rewritten.
 
 `strip-casts` removes the casts R2 wrote round a typed shape's `Moved` or `Located` (`(Face)face.Moved(p)`), which are
-identity conversions since the kernel's typed shapes return their own type (decision 52006). It compiles the solution a
+identity conversions since the kernel's typed shapes return their own type (decision 3042). It compiles the solution a
 second time with those members returning `Shape` (in memory) and lists every call, operator, indexer and inferred type that
 binds differently; the target is none:
 

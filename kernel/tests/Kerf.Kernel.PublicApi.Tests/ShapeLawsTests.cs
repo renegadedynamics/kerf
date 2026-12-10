@@ -62,7 +62,7 @@ public class ShapeLawsTests
         Assert.IsType(shape.GetType(), reversedTyped);   // a typed shape's Reversed keeps its type
         var reversed = ((IShape)reversedTyped).AsShape();
         Assert.Equal(Orientation.Reversed, reversed.Orientation);
-        // Moved, Located, Oriented and WithComplementedOrientation keep the type too (decision 52006)
+        // Moved, Located, Oriented and WithComplementedOrientation keep the type too (decision 3042)
         Shape Typed(object result)
         {
             Assert.IsType(shape.GetType(), result);

@@ -4,7 +4,7 @@ namespace Kerf.Modeling.Tests;
 
 /// <summary>
 /// <c>Volume</c> of a solid moved or turned is its original's, the figure the kernel keeps for its <c>TShape</c> in its own
-/// frame (kernel decisions 7701 and 55101): the same bits as the original's, measured once, negative where it's reversed; a
+/// frame (kernel decisions 3020 and 3097): the same bits as the original's, measured once, negative where it's reversed; a
 /// mirrored placement is measured as placed, and a parallel scope integrates at home, the same bits.
 /// </summary>
 public class MovedVolumeTests
@@ -22,7 +22,7 @@ public class MovedVolumeTests
     private static Shape Made(string name) => name switch
     {
         "torus" => new Torus(6, 1.5).Shape,
-        // A part's cut, which carries the kernel's warning that it couldn't orient a shape; a kernel shape's can't (decision 60001)
+        // A part's cut, which carries the kernel's warning that it couldn't orient a shape; a kernel shape's can't (decision 3031)
         "sphere less box" => (new Sphere(5) - Placement.Translation(3, 3, 3) * new Box(6, 6, 6)).Shape,
         _ => (Solid)global::Kerf.Construction.Sweeps.Loft([
             global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2.0, 6 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2.0, 6 / -2.0, 0)),

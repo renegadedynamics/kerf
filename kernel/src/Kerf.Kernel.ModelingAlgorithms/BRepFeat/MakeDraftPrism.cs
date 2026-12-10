@@ -57,7 +57,7 @@ internal sealed class MakeDraftPrism : Form
     /// <summary>
     /// Kerf: through all (<see cref="PerformThruAll"/>), up to the end (<see cref="PerformUntilEnd"/>) and up to a face
     /// (<see cref="Perform(in Shape)"/>) reach past the shape, the sketch face, the profile and the face, each way as far as the
-    /// box of them lies from the profile's plane, a tenth of the box's diagonal more, along the tapered side (decision 43001,
+    /// box of them lies from the profile's plane, a tenth of the box's diagonal more, along the tapered side (decision 3138,
     /// placeholder). OCCT's height, the shape's largest box extent, is
     /// along the side, so a tapered prism stops short of the far side by the cosine of its taper (a skin is left under the
     /// hole), and neither the profile nor the profile's normal is in it, so a profile off the shape's box, or a shape across
@@ -71,7 +71,7 @@ internal sealed class MakeDraftPrism : Form
     }
 
     /// <summary>
-    /// Kerf: the Boolean of the shape and <see cref="Prism"/> the result is, where it is one (decision 43002, placeholder): a
+    /// Kerf: the Boolean of the shape and <see cref="Prism"/> the result is, where it is one (decision 3139, placeholder): a
     /// pocket through all or to the end is the shape less the prism, and a pocket or boss of a height, with no face glued,
     /// the shape less or with it; null where the result is made otherwise (up to a face, a glued face, a boss through all or to
     /// the end, which keep parts of the prism). Set before the Boolean runs, so it stands where that failed too: Kerf's
@@ -81,9 +81,9 @@ internal sealed class MakeDraftPrism : Form
 
     /// <summary>
     /// Kerf: the prism the feature added or took away (OCCT's generated shape), once performed, frozen. Assembled out of the
-    /// feature's working overlay with its result (decision 51002, placeholder): the feature's Boolean writes into the prism
+    /// feature's working overlay with its result (decision 3018, placeholder): the feature's Boolean writes into the prism
     /// there, and read as it stood, its shell was open (not closed, unorientable), so Kerf's own Boolean with it and their
-    /// common part, which the feature's fallback and check run (decision 43002), took a torus and a drafted rod as apart.
+    /// common part, which the feature's fallback and check run (decision 3139), took a torus and a drafted rod as apart.
     /// </summary>
     internal Shape Prism
     {
@@ -97,7 +97,7 @@ internal sealed class MakeDraftPrism : Form
     private protected override bool HandsOutGenerated => true;
 
     /// <summary>Kerf: how far past the box <see cref="ReachPastShape"/> runs the prism, as a part of the box's diagonal: a tenth
-    /// (decision 43001).</summary>
+    /// (decision 3138).</summary>
     internal double ReachMargin { get; set; } = 0.1;
 
     /// <summary>An empty draft prism.</summary>
@@ -250,7 +250,7 @@ internal sealed class MakeDraftPrism : Form
         {
             if (_fuse && !_justFeat)
             {
-                ResultBoolean = BooleanKind.Fuse; // Kerf (decision 43002)
+                ResultBoolean = BooleanKind.Fuse; // Kerf (decision 3139)
                 Fuse f = new(_sbase, _gShape);
                 _shape = f.InternalShape();
                 UpdateDescendants(f, _shape, false);
@@ -258,7 +258,7 @@ internal sealed class MakeDraftPrism : Form
             }
             else if (!_fuse)
             {
-                ResultBoolean = BooleanKind.Cut; // Kerf (decision 43002)
+                ResultBoolean = BooleanKind.Cut; // Kerf (decision 3139)
                 Cut c = new(_sbase, _gShape);
                 _shape = c.InternalShape();
                 UpdateDescendants(c, _shape, false);
@@ -301,7 +301,7 @@ internal sealed class MakeDraftPrism : Form
 
         BrepBuilder bB = new();
         double height = sens * HeightMax(_sbase, _skface, _sFrom, _sUntil);
-        // Kerf: past the shape, the profile and the face it stops at, if asked (decision 43001): the farther way, as the
+        // Kerf: past the shape, the profile and the face it stops at, if asked (decision 3138): the farther way, as the
         // way is the line TestCurve makes's, which the prism's needn't be
         if (_reachPastShape && ReachPast(_sbase, _skface, _pbase, _sUntil, _angle, ReachMargin) is { } reach)
         {
@@ -602,7 +602,7 @@ internal sealed class MakeDraftPrism : Form
         _sFrom.Nullify();
         ShapeFromValid();
         double height = HeightMax(_sbase, _skface, _sFrom, _sUntil);
-        // Kerf: past the shape and the profile along the profile's normal, if asked (decision 43001)
+        // Kerf: past the shape and the profile along the profile's normal, if asked (decision 3138)
         if (_reachPastShape && ReachPast(_sbase, _skface, _pbase, new Shape(), _angle, ReachMargin) is { } reach)
         {
             height = reach.Along;
@@ -618,7 +618,7 @@ internal sealed class MakeDraftPrism : Form
         theDPrism.Curves(_curves);
         _bCurve = theDPrism.BarycCurve();
         // Kerf: a pocket to the end keeps every part of the prism the shape holds, as it runs past the shape from the profile
-        // (SelectionSh): the shape less the prism (decision 43002)
+        // (SelectionSh): the shape less the prism (decision 3139)
         if (!_fuse && _reachPastShape)
         {
             ResultBoolean = BooleanKind.Cut;
@@ -805,7 +805,7 @@ internal sealed class MakeDraftPrism : Form
         GluedFacesValid();
 
         double height = HeightMax(_sbase, _skface, _sFrom, _sUntil);
-        // Kerf: each way past the shape and the profile, if asked (decision 43001)
+        // Kerf: each way past the shape and the profile, if asked (decision 3138)
         DPrism theDPrism = _reachPastShape && ReachPast(_sbase, _skface, _pbase, new Shape(), _angle, ReachMargin) is { } reach
             ? new(_pbase, reach.Along, reach.Against, _angle)
             : new(_pbase, height, height, _angle);
@@ -817,7 +817,7 @@ internal sealed class MakeDraftPrism : Form
 
         if (!_fuse)
         {
-            ResultBoolean = BooleanKind.Cut; // Kerf (decision 43002)
+            ResultBoolean = BooleanKind.Cut; // Kerf (decision 3139)
             Cut c = new(_sbase, _gShape);
             if (c.IsDone)
             {
@@ -1125,7 +1125,7 @@ internal sealed class MakeDraftPrism : Form
     // it, to reach past every point of the box of the shape, the sketch face, the profile and the face it stops at: the box's corners' distances
     // from the plane, a tenth of its diagonal more, over the taper's cosine (the side's depth is its length times that, as
     // LocOpe_DPrism lays its profile out); null where the profile isn't planar, the box is void or the taper near a right
-    // angle, and OCCT's height is used (decision 43001)
+    // angle, and OCCT's height is used (decision 3138)
     private static (double Along, double Against)? ReachPast(in Shape sbase, in Face skface, in Face pbase, in Shape until, double angle, double margin)
     {
         Surface? surface = Tool.Surface(pbase);

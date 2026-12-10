@@ -67,10 +67,10 @@ public readonly struct Face
 }
 
 public readonly struct Wire { public Result<ImmutableArray<Edge>> OrderedEdges(); public Result<WireCurve> ToCurve(); }
-// Each Result here fails where OCCT's routine would have thrown a failure a caller should expect (decision 42001); one
+// Each Result here fails where OCCT's routine would have thrown a failure a caller should expect (decision 3008); one
 // that must make a curve on a face on the fly (a planar face without stored ones) is watched for a fit kept past its
 // tolerance, the result's warning geometry.conversion-inexact (decision 2797). Before 0.11 they threw, and OuterWire and
-// UVBounds were properties (decision 42002).
+// UVBounds were properties (decision 3009).
 ```
 
 **Evaluators** (from BRepAdaptor; sealed classes, made once and queried many times, in world coordinates):

@@ -808,7 +808,7 @@ internal class ShapeSet
 
             // OCCT's l is uninitialised if it can't be read. Kerf: untrusted input: a reference whose location can't be
             // read (the data ends after "+1 ") is refused, not read as the identity, which would place the shape wrongly
-            // where its location wasn't the identity (decision 45010)
+            // where its location wasn't the identity (decision 3062)
             int l = 0;
             StreamUtilities.Read(IS, ref l);
             if (StreamUtilities.Fail(IS))

@@ -127,7 +127,7 @@ public readonly partial struct Vector3D : IEquatable<Vector3D>
         => (this - other).Magnitude <= Tolerances.CheckedDistance(tolerance, nameof(tolerance));
 
     // OCCT's IsEqual (the lengths within the linear tolerance, the directions within the angular one), for the engine:
-    // not public, IsNear being the one tolerant comparison (decision 53001)
+    // not public, IsNear being the one tolerant comparison (decision 3098)
     /// <summary>True when the magnitudes differ by at most <paramref name="linearTolerance"/> and the angle between them is at most <paramref name="angularTolerance"/> radians. The angle isn't tested when either is no longer than <paramref name="linearTolerance"/>.</summary>
     internal readonly bool IsEqual(in Vector3D other, double linearTolerance, double angularTolerance)
     {

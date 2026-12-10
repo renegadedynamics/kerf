@@ -1,12 +1,12 @@
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The modeling layer's conveniences on the kernel's <see cref="Placement"/> (unit R2, decision 45001: the layer's
+/// The modeling layer's conveniences on the kernel's <see cref="Placement"/> (unit R2, decision 3053: the layer's
 /// <c>Placement</c>, <c>Translation</c> and <c>Rotation</c> merged into it). A placement keeps its datum: shapes moved by one
 /// placement are the same shape (<c>IsSame</c>), as shapes placed by one <c>Placement</c> were.
 /// </summary>
 /// <remarks><c>==</c> on placements is exact (the transformations); <see cref="IsNear"/> is a tolerance test, origins within
-/// a distance and turns within an angle (decision 53001), not an equality: it can't key a set
+/// a distance and turns within an angle (decision 3098), not an equality: it can't key a set
 /// (<see cref="PlacementComparer.Rounded"/> can).</remarks>
 public static class PlacementExtensions
 {
@@ -70,7 +70,7 @@ public static class PlacementExtensions
 
 /// <summary>
 /// Placements compared for sets and keys, by their origin and their rotation's quaternion rounded to five decimal places,
-/// and whether they mirror (the sign of the scale): an equality, with a hash that agrees. It isn't <c>IsNear</c>, a tolerance test that can't key a set (decision 53002):
+/// and whether they mirror (the sign of the scale): an equality, with a hash that agrees. It isn't <c>IsNear</c>, a tolerance test that can't key a set (decision 3099):
 /// two placements a hair apart either side of a rounding boundary are different here, though near. The kernel's own
 /// equality is exact.
 /// </summary>

@@ -11,7 +11,7 @@ namespace Kerf.Modeling.Tests;
 /// against the libraries this test runs on (OPS-A review, S3). Before OPS-A, <c>v1 - v2</c> of two vertices bound to
 /// Kerf.Modeling's internal extension operators on kernel shapes, compiled, and threw <see cref="MethodAccessException"/>
 /// when run: the compiler bound an internal extension operator it couldn't call. The algebra on kernel shapes is named
-/// methods now (decision 66010), so each of these is a compile error.
+/// methods now (decision 3112), so each of these is a compile error.
 /// </summary>
 public class ConsumerCompileTests
 {

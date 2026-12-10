@@ -107,7 +107,7 @@ internal static class ShapeBoxes
         }
         catch (Exception e) when (Kerf.Engine.Foundation.Refusal.IsFailure(e))
         {
-            // Kerf (decision 60006): a face or edge whose geometry won't load (a malformed file's curve) leaves the box
+            // Kerf (decision 3036): a face or edge whose geometry won't load (a malformed file's curve) leaves the box
             // unknown, saying what failed, where it let the engine's failure out of Bounds, a member returning a result
             Diagnostic failed = Kerf.Engine.Foundation.FailureDiagnostics.ToDiagnostic(e);
             return ShapeBox.Unknown(Diagnostic.Warning(failed.Code, $"Part of the shape couldn't be bounded: {failed.Message}"));
@@ -119,7 +119,7 @@ internal static class ShapeBoxes
         (BoundingBox box, Diagnostic? fellBack, Diagnostic? inexact) = Watched(shape, optimal, useTriangulation);
         if (inexact is not null)
         {
-            // Kerf (decision 42001): a fit kept past its tolerance on the way, which threw before 0.11, leaves the box unproven
+            // Kerf (decision 3008): a fit kept past its tolerance on the way, which threw before 0.11, leaves the box unproven
             // (a curve on a face approximated off it bounds the face's parameters off): unknown, saying so, never a figure
             return ShapeBox.Unknown(inexact);
         }
@@ -144,7 +144,7 @@ internal static class ShapeBoxes
     }
 
     // The plain box, the kernel's warning where a face fell back, heard alone, and the warning of a fit kept past its
-    // tolerance on the way (decision 2793), watched for here as at every public boundary (decision 42001)
+    // tolerance on the way (decision 2793), watched for here as at every public boundary (decision 3008)
     private static (BoundingBox Box, Diagnostic? FellBack, Diagnostic? Inexact) Watched(Shape shape, bool optimal, bool useTriangulation)
     {
         using BoxFallbacks.AloneScope watched = BoxFallbacks.WatchAlone();

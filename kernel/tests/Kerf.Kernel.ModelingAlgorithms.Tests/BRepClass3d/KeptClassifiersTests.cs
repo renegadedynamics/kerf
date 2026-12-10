@@ -109,7 +109,7 @@ public class KeptClassifiersTests
     }
 
     // A1b-K review 1: a classifier is put back only where its work for the point ended, and kept no fit past its tolerance
-    // (decision 7701 for kept volumes): one whose point couldn't be decided threw part made and isn't read again; the next
+    // (decision 3020 for kept volumes): one whose point couldn't be decided threw part made and isn't read again; the next
     // point gets a new one. A fit kept past its tolerance inside a classification has no input known to make it (decision
     // 42003), so that branch is read here only as never taken on these points
     [Fact]

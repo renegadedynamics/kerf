@@ -228,12 +228,12 @@ succeeds with these warnings:
   only the bound couldn't confirm it within (it may be). A B-spline extrusion meshed at 0.001 is 0.0107 from its
   surface, a spline revolved at 0.01 1.037 times its deflection, a duct loft at 0.01 1.027 times; none was said before. The mesh is the same with
   or without it.
-- `mesh.volume-short` (`MeshDiagnostics.VolumeShort`, decisions 54001 and 54002): a closed solid's mesh holds less than
+- `mesh.volume-short` (`MeshDiagnostics.VolumeShort`, decisions 3095 and 3096): a closed solid's mesh holds less than
   the solid by more than 5% of its volume. The deflection bounds how far the mesh is from the surface, not the volume it
   holds, and one taken from the box's diagonal can be coarse against a part's thin features: a ruled loft of ellipses
   5 × 0.5 over a ring of 100, meshed at 0.15, has every point within 0.90 of the deflection and holds 7.86% less (12.8% at
   Kerf.Modeling's default). Each closed solid's mesh volume, a sum over its triangles, is compared with the solid's, the
-  one kept for it (decision 7701; a mirrored instance reads its home figure), or, where none is, measured to a relative
+  one kept for it (decision 3020; a mirrored instance reads its home figure), or, where none is, measured to a relative
   1e-2 (each face confirmed, beside the mesher where it meshes in parallel) and not kept, or, where that figure's
   confirmed doubt leaves the verdict open, to the default and kept. Only forward and reversed faces count, in the
   mesh as in the solid's volume: an internal or external shell bounds nothing. The warning names the solid (`Shapes`, its place
@@ -243,7 +243,7 @@ succeeds with these warnings:
   volume: about the most a mesh kept within its deflection can lose. A shortfall within it means the deflection is coarse
   for the solid's thickness; one past it, that the mesh is off its surface (the message says which). Ordinary parts and the
   gallery's models lose at most 1.4% at every default (the spring at Kerf.Modeling's), and at most 4.4% (a sphere)
-  where the angle alone governs the mesh at any deflection; the 5% is set above both (decision 54002). Open shells, solids with a face not meshed, and solids whose volume can't be measured
+  where the angle alone governs the mesh at any deflection; the 5% is set above both (decision 3096). Open shells, solids with a face not meshed, and solids whose volume can't be measured
   aren't compared, and a mesh holding more than its solid (a part with holes, whose polygons are inside the circles) isn't
   warned of (the owner's ruling, as is the 5%). The writers that mesh (STL, glTF, 3MF, OBJ), `ToScene` and `Render` give
   it too, the writers naming the part. The mesh is the same with or without it.

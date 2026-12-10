@@ -4,7 +4,7 @@ Kerf.Modeling is a .NET 10 CAD modelling library: build123d's API, in C#, over K
 Open CASCADE). This guide gets you from nothing to a part, a mesh and a STEP file, and covers what most often
 trips people up. If you know build123d, [name-map.md](name-map.md) lists every name that changed.
 
-Every example here was compiled and run against Kerf 0.10.0, and its volumes checked by hand.
+Every example here was compiled and run against Kerf 0.11.0, and its volumes checked by hand.
 
 ## 1. Setting up
 
@@ -12,7 +12,7 @@ You need the .NET 10 SDK (`dotnet --version` shows 10.0 or later). The quickest 
 `dotnet run`: no project file needed.
 
 ```csharp
-#:package Kerf.Modeling@0.10.0
+#:package Kerf.Modeling@0.11.0
 #:property PublishAot=false
 using Kerf;
 using Kerf.Geometry;
@@ -31,7 +31,7 @@ runs are quick.
 
 - `#:property PublishAot=false` stops a file-based app from pulling in the native-compilation package, which isn't
   needed and gives a NuGet warning.
-- In a project instead: `dotnet add package Kerf.Modeling --version 0.10.0`. It brings the four kernel packages with it.
+- In a project instead: `dotnet add package Kerf.Modeling --version 0.11.0`. It brings the four kernel packages with it.
 - The packages carry IL only (from 0.8.0), the same on every platform, so `dotnet run` compiles Kerf with the JIT as it
   goes. For a faster start, an application sets `PublishReadyToRun` when it publishes
   (`dotnet publish -r win-x64 -p:PublishReadyToRun=true`), which compiles Kerf ahead of time with it.
@@ -914,13 +914,13 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
   Nearly coincident inputs make such results (two spheres of radius 100, 1e-3 apart: 5e-4 from 1e-7). It's in
   `Diagnostics` from `Add`, `Subtract` and `Intersect`, and on the object made (`Warnings`), as the retries' warnings are.
 - **A Boolean that had to be made again to close its faces says so** with the warning `boolean.made-again-closed`
-  (kernel decision 7703): its first result's faces had more gaps in their boundaries inside a vertex's tolerance than
+  (kernel decision 3022): its first result's faces had more gaps in their boundaries inside a vertex's tolerance than
   its inputs' had, so the kernel made it again with its crossings held apart, up to four ways, each checked and measured,
   which can take a minute on smooth parts. The message counts the gaps and says whether that closed them. A face crossed
   almost tangentially, as a thin band grazing a curved face, is the usual cause; moving it clear, or overlapping it
   decisively, avoids it. It's in `Diagnostics` from `Add`, `Subtract` and `Intersect`, and on the object made
   (`Warnings`). Its value `exact` says without the words whether the result can be trusted as fully as a Boolean that was
-  never made again (kernel decision 64001): 1 where one of those ways is the result and its faces have no gap at all,
+  never made again (kernel decision 3088): 1 where one of those ways is the result and its faces have no gap at all,
   0 where the first result stands or gaps remain. The value describes the Boolean as the kernel made it, from the
   inputs as given (or with their spheres turned, where `boolean.retried-with-spheres-turned` says so). Where the part
   is made again after it (with its spheres turned, or because its own check found it wrong), it can carry more than
@@ -1350,7 +1350,7 @@ by id and as Kerf edges, which `FillOutline` and `FindRegions` take. build123d h
 exact positions), so nothing here has a build123d counterpart. Its own documentation is in
 [sketching/docs](../../sketching/docs/model.md).
 
-The examples in this section were run against Kerf.Sketching 0.10.0's packages, and their numbers checked by hand.
+The examples in this section were run against Kerf.Sketching 0.11.0's packages, and their numbers checked by hand.
 
 ### The package
 
@@ -1358,7 +1358,7 @@ Kerf.Sketching is a package of its own, versioned with Kerf from 0.8.0, its firs
 which it brings with it, with the kernel's packages.
 
 ```csharp
-#:package Kerf.Sketching@0.10.0
+#:package Kerf.Sketching@0.11.0
 #:property PublishAot=false
 using Kerf;
 using Kerf.Geometry;     // Point2D
@@ -1368,7 +1368,7 @@ using Kerf.Sketching;
 using static Kerf.Modeling.Operations;
 ```
 
-In a project: `dotnet add package Kerf.Sketching --version 0.10.0`. Each Kerf.Sketching names the Kerf.Modeling
+In a project: `dotnet add package Kerf.Sketching --version 0.11.0`. Each Kerf.Sketching names the Kerf.Modeling
 it was built and checked with as the least it takes; to use a later Kerf.Modeling, reference that too.
 
 ### The model

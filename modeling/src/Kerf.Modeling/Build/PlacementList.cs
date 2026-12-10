@@ -37,7 +37,7 @@ public class PlacementList : IReadOnlyList<Placement>
     /// <summary>Placements at the planar faces' centres, turned to their planes (<c>Frame3D.Of(face)</c>).</summary>
     /// <exception cref="ArgumentNullException"><paramref name="faces"/> is null.</exception>
     /// <exception cref="ModelingException">A face isn't planar, <see cref="ModelingDiagnostics.NotPlanar"/>, the face its
-    /// shape: whether it is depends on its geometry, so it isn't an argument error (decision 66010).</exception>
+    /// shape: whether it is depends on its geometry, so it isn't an argument error (decision 3112).</exception>
     public PlacementList(IEnumerable<Face> faces) : this(Each(faces, OnFace))
     {
     }

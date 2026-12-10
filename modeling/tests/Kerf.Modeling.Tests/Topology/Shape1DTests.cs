@@ -211,7 +211,7 @@ public class Shape1DTests
         Check.AlmostEqual(expected.Origin, Axis3D.Through(l2.Frame.Origin, l2.Frame.XDirection).Origin, 5);
         Check.AlmostEqual(expected.Direction, Axis3D.Through(l2.Frame.Origin, l2.Frame.XDirection).Direction, 5);
 
-        // Along the tangent needs the curve to tell: a failure, not an argument exception (decision 60004)
+        // Along the tangent needs the curve to tell: a failure, not an argument exception (decision 3034)
         Assert.Throws<ModelingException>(() => path.PlacementAt(0, xDirection: new Vector3D(1, 0, 0)));
     }
 
@@ -333,7 +333,7 @@ public class Shape1DTests
         var locations = new[] { 0.0, 0.25, 0.5, 0.75, 1.0 }
             .Select(t => path.PlacementAt(t, frameMode: CurveFrameMode.CorrectedFrenet)).ToList();
         // All have the same orientation, to five places: a frame read from a placement carries the quaternion's noise
-        // (1.2e-16 here), no longer rounded away at 14 places (decision 45008)
+        // (1.2e-16 here), no longer rounded away at 14 places (decision 3060)
         Assert.All(locations.Skip(1), l => Assert.True(locations[0].Frame.XDirection.IsNear(l.Frame.XDirection), $"{l.Frame.XDirection}"));
 
         // The Z axis is orthogonal to the X axis

@@ -6,7 +6,7 @@ namespace Kerf.Geometry;
 
 /// <summary>
 /// The order of rotations for Euler angles and other three-angle representations of a rotation. <c>default</c> is
-/// <see cref="IntrinsicXYZ"/>, what every sequence parameter defaults to (unit R2, decision 45002).
+/// <see cref="IntrinsicXYZ"/>, what every sequence parameter defaults to (unit R2, decision 3054).
 /// </summary>
 /// <remarks>
 /// The members are ordered intrinsic first, unlike OCCT's <c>gp_EulerSequence</c>, so the numbers differ from OCCT's:

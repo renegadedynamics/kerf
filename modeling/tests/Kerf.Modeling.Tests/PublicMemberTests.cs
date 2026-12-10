@@ -38,7 +38,7 @@ public class PublicMemberTests
 
         var wedge = new Wedge(10, 10, 10, (2, 2), (8, 8), Placement.Rotation(), MinAlign);
         Assert.Equal((10.0, 10.0, 10.0, (2.0, 2.0), (8.0, 8.0)), (wedge.XSize, wedge.YSize, wedge.ZSize, wedge.TopMinimum, wedge.TopMaximum));
-        // The kernel's wedge with the same options, its top's corners by the same names (OPS-A, decision 66009)
+        // The kernel's wedge with the same options, its top's corners by the same names (OPS-A, decision 3111)
         var kernel = new Part(Kerf.Construction.Primitives.Wedge(10, 10, 10, new Kerf.Construction.WedgeOptions { TopMinimum = (2, 2), TopMaximum = (8, 8) }).Value.Shape);
         Assert.Equal(kernel.Volume, new Wedge(10, 10, 10, (2, 2), (8, 8), align: Align.Minimum).Volume, 12);
         Assert.Equal(MinAlign, wedge.Align);
@@ -287,7 +287,7 @@ public class PublicMemberTests
         Assert.Equal(4, edges.NotParallelTo(Frame3D.XY).Count);
         Assert.True(box.Faces().OrderByDescending(Axis3D.ZAxis)[0].Center().Z > 0);
 
-        // A sheet of one face, sewn (Shell.MakeSheet, decision 52009), then cut
+        // A sheet of one face, sewn (Shell.MakeSheet, decision 3045), then cut
         var sheet = Kerf.Modeling.Operations.Sew([new Rectangle(4, 4).Faces()[0]]).Value.Shells()[0];
         Assert.Equal(16, sheet.Area, 6);
         Assert.True(sheet.CutSheet([new Box(2, 2, 2)]).Area < 16);

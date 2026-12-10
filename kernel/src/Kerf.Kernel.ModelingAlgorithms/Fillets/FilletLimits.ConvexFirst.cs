@@ -593,7 +593,7 @@ internal static partial class FilletLimits
     // and enters none; and along each of the face's edges the face is tangent to the next, to ChFi3d's angle. Given the faces the
     // ball rolls on (supports, of middle), it's held to those alone, as a ball that reaches through another face beyond its
     // contacts doesn't move the fillet's face; and tangency is asked only across the edges a new face shares with the result's
-    // faces that contacts says it touches, so not where a fillet ends on a face across it (decision 50002, placeholder)
+    // faces that contacts says it touches, so not where a fillet ends on a face across it (decision 3086, placeholder)
     private static bool BallOnFaces(Shape middle, Shape result, List<Face> blends, double radius, FilletTolerances t,
                                     IReadOnlyCollection<Face>? supports = null, Func<Face, bool>? contacts = null)
     {
@@ -689,12 +689,12 @@ internal static partial class FilletLimits
         return true;
     }
 
-    // For the tests: the ball test with the faces it rolls on and the faces it touches given (decision 50002, placeholder)
+    // For the tests: the ball test with the faces it rolls on and the faces it touches given (decision 3086, placeholder)
     internal static bool BallOnFacesForTests(Shape middle, Shape result, Face[] blends, double radius, Face[] supports, Func<Face, bool> contacts) =>
         BallOnFaces(middle, result, [.. blends], radius, FilletOptions.Default.Tolerances, supports, contacts);
 
     // Each new face clear of every face of the result it shares no vertex with, which the ball held to its supports doesn't see:
-    // a fillet's face passing through a third face (decision 50002, placeholder). Only faces whose boxes meet are measured (the
+    // a fillet's face passing through a third face (decision 3086, placeholder). Only faces whose boxes meet are measured (the
     // loose boxes, as before R1 made them tight by default: a prefilter only). A face sharing a vertex with it (one the fillet
     // ends on) isn't, so a new face passing back through such a face elsewhere goes unseen here, as on ChFi3d's own path
     // (review 2)

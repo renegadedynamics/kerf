@@ -1,7 +1,7 @@
-// DraftPrism through all from a profile off the block, and with a taper (the kernel's decision 43001, placeholder; lane
+// DraftPrism through all from a profile off the block, and with a taper (the kernel's decision 3138, placeholder; lane
 // volchk): the kernel's draft prism ran OCCT's height, the shape's largest box extent along the tapered side, from the
 // profile, so a profile above or below the block cut short or not at all, and a taper left a skin across the hole; each
-// result valid. And the draft's and the prism's results are checked by volume (decision 43002), which passes them.
+// result valid. And the draft's and the prism's results are checked by volume (decision 3139), which passes them.
 namespace Kerf.Modeling.Tests;
 
 using Kerf.Modeling;

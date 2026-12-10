@@ -41,7 +41,7 @@ namespace Kerf.Kernel.PublicApi.Tests.GuardProbe
 namespace Kerf.Kernel.PublicApi.Tests
 {
     /// <summary>
-    /// <see cref="ApiSurface.EngineNames"/> finds each way a public surface can show an engine type (decision 68001), so
+    /// <see cref="ApiSurface.EngineNames"/> finds each way a public surface can show an engine type (decision 3137), so
     /// that its empty result on Kerf's assemblies proves something: run on this assembly, it names exactly the probes.
     /// </summary>
     public class EngineNamesProbeTests

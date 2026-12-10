@@ -154,7 +154,7 @@ public static class ShapeOperations
             if (shape.IsEmpty)
                 return shape;
             var before = HistoryLog.Current?.Find(shape.AsShape());
-            // A kernel shape can't carry what cleaning warns of (decision 60001)
+            // A kernel shape can't carry what cleaning warns of (decision 3031)
             var (result, unified) = Failures.Uncarried(() => ShapeTransforms.Clean(shape.AsShape()));
             if (unified is not null)
                 result.MadeBy(before is null ? unified : before.Merge(unified));
@@ -165,7 +165,7 @@ public static class ShapeOperations
         public T Fix() => shape.IsEmpty || shape.IsValid ? shape : shape.Narrowed(Failures.Uncarried(() => TopoUtil.Fix(shape.AsShape())));
 
         /// <summary>A copy mirrored about <paramref name="mirrorPlane"/>, without the original (the plane is written out:
-        /// decision 67009, the owner's Q5).</summary>
+        /// decision 3122, the owner's Q5).</summary>
         public T Mirrored(Frame3D mirrorPlane)
         {
             if (shape.IsEmpty)
@@ -270,7 +270,7 @@ public static class ModelShapeOperations
     extension<T>(T shape) where T : ModelShape
     {
         // Placed somewhere else: a copy that may be used beside the original, so its sub-shapes are told apart from the
-        // original's (decision 2759, round 4), and the positions it keeps moved with it (decision 67007)
+        // original's (decision 2759, round 4), and the positions it keeps moved with it (decision 3120)
         private T MovedAs(Shape result, in Transform3D delta) => (T)shape.Placed(result).AsMovedCopy().MovedSinceBuilt(delta);
 
         // Placed at a placement in the absolute sense: moved by the difference from where it is
@@ -295,7 +295,7 @@ public static class ModelShapeOperations
         {
             if (shape.IsEmpty)
                 return shape;
-            // A step (decision 60002): what cleaning warns of is the cleaned object's
+            // A step (decision 3032): what cleaning warns of is the cleaned object's
             return Failures.Step(() =>
             {
                 var (cleaned, unified) = ShapeTransforms.Clean(shape.Shape);
@@ -390,28 +390,28 @@ public static class ModelShapeOperations
     {
         /// <summary>
         /// A copy scaled uniformly about <paramref name="center"/> (default the object's position). A Part: a scaled object
-        /// isn't the object its class describes (a box of other sizes), so the class is given up (decision 67006); label,
+        /// isn't the object its class describes (a box of other sizes), so the class is given up (decision 3119); label,
         /// colour, history and warnings are kept.
         /// </summary>
         public Part Scaled(double factor, Point3D? center = null) => (Part)ModelShapeTransforms.Scaled(shape, factor, center);
 
         /// <summary>
         /// A copy scaled by separate factors in X, Y and Z about <paramref name="center"/> (default the object's position), as a
-        /// Part (decision 67006). Non-uniform scaling may turn the geometry into splines.
+        /// Part (decision 3119). Non-uniform scaling may turn the geometry into splines.
         /// </summary>
         public Part Scaled(Vector3D factors, Point3D? center = null) => (Part)ModelShapeTransforms.Scaled(shape, factors, center);
 
         /// <summary>
-        /// A copy with an affine transform applied to its geometry, as a Part (decision 67006). Handles stretch and skew, at
+        /// A copy with an affine transform applied to its geometry, as a Part (decision 3119). Handles stretch and skew, at
         /// the cost of sometimes turning lines and circles into splines; <c>TransformShape</c> keeps the geometry types.
         /// </summary>
         public Part TransformGeometry(GeneralTransform3D matrix) => (Part)ModelShapeTransforms.Matrix(shape, matrix, keepTypes: false);
 
-        /// <summary>A copy transformed (translation and rotation, chiefly) keeping every geometry type, as a Part (decision 67006).</summary>
+        /// <summary>A copy transformed (translation and rotation, chiefly) keeping every geometry type, as a Part (decision 3119).</summary>
         public Part TransformShape(GeneralTransform3D matrix) => (Part)ModelShapeTransforms.Matrix(shape, matrix, keepTypes: true);
 
         /// <summary>
-        /// A copy with its free-form geometry made B-splines of at most <paramref name="degree"/>, as a Part (decision 67006);
+        /// A copy with its free-form geometry made B-splines of at most <paramref name="degree"/>, as a Part (decision 3119);
         /// planes and elementary surfaces stay as they are, by ShapeCustom's defaults. It is new geometry, without a record or
         /// lineage: what made it is unknown to <c>Select.New</c> and <c>FacesMadeBy</c>, which say so.
         /// </summary>
@@ -422,28 +422,28 @@ public static class ModelShapeOperations
     {
         /// <summary>
         /// A copy scaled uniformly about <paramref name="center"/> (default the object's position). A Sketch: a scaled object
-        /// isn't the object its class describes (a box of other sizes), so the class is given up (decision 67006); label,
+        /// isn't the object its class describes (a box of other sizes), so the class is given up (decision 3119); label,
         /// colour, history and warnings are kept.
         /// </summary>
         public Sketch Scaled(double factor, Point3D? center = null) => (Sketch)ModelShapeTransforms.Scaled(shape, factor, center);
 
         /// <summary>
         /// A copy scaled by separate factors in X, Y and Z about <paramref name="center"/> (default the object's position), as a
-        /// Sketch (decision 67006). Non-uniform scaling may turn the geometry into splines.
+        /// Sketch (decision 3119). Non-uniform scaling may turn the geometry into splines.
         /// </summary>
         public Sketch Scaled(Vector3D factors, Point3D? center = null) => (Sketch)ModelShapeTransforms.Scaled(shape, factors, center);
 
         /// <summary>
-        /// A copy with an affine transform applied to its geometry, as a Sketch (decision 67006). Handles stretch and skew, at
+        /// A copy with an affine transform applied to its geometry, as a Sketch (decision 3119). Handles stretch and skew, at
         /// the cost of sometimes turning lines and circles into splines; <c>TransformShape</c> keeps the geometry types.
         /// </summary>
         public Sketch TransformGeometry(GeneralTransform3D matrix) => (Sketch)ModelShapeTransforms.Matrix(shape, matrix, keepTypes: false);
 
-        /// <summary>A copy transformed (translation and rotation, chiefly) keeping every geometry type, as a Sketch (decision 67006).</summary>
+        /// <summary>A copy transformed (translation and rotation, chiefly) keeping every geometry type, as a Sketch (decision 3119).</summary>
         public Sketch TransformShape(GeneralTransform3D matrix) => (Sketch)ModelShapeTransforms.Matrix(shape, matrix, keepTypes: true);
 
         /// <summary>
-        /// A copy with its free-form geometry made B-splines of at most <paramref name="degree"/>, as a Sketch (decision 67006);
+        /// A copy with its free-form geometry made B-splines of at most <paramref name="degree"/>, as a Sketch (decision 3119);
         /// planes and elementary surfaces stay as they are, by ShapeCustom's defaults. It is new geometry, without a record or
         /// lineage: what made it is unknown to <c>Select.New</c> and <c>FacesMadeBy</c>, which say so.
         /// </summary>
@@ -454,28 +454,28 @@ public static class ModelShapeOperations
     {
         /// <summary>
         /// A copy scaled uniformly about <paramref name="center"/> (default the object's position). A Curve: a scaled object
-        /// isn't the object its class describes (a box of other sizes), so the class is given up (decision 67006); label,
+        /// isn't the object its class describes (a box of other sizes), so the class is given up (decision 3119); label,
         /// colour, history and warnings are kept.
         /// </summary>
         public Curve Scaled(double factor, Point3D? center = null) => (Curve)ModelShapeTransforms.Scaled(shape, factor, center);
 
         /// <summary>
         /// A copy scaled by separate factors in X, Y and Z about <paramref name="center"/> (default the object's position), as a
-        /// Curve (decision 67006). Non-uniform scaling may turn the geometry into splines.
+        /// Curve (decision 3119). Non-uniform scaling may turn the geometry into splines.
         /// </summary>
         public Curve Scaled(Vector3D factors, Point3D? center = null) => (Curve)ModelShapeTransforms.Scaled(shape, factors, center);
 
         /// <summary>
-        /// A copy with an affine transform applied to its geometry, as a Curve (decision 67006). Handles stretch and skew, at
+        /// A copy with an affine transform applied to its geometry, as a Curve (decision 3119). Handles stretch and skew, at
         /// the cost of sometimes turning lines and circles into splines; <c>TransformShape</c> keeps the geometry types.
         /// </summary>
         public Curve TransformGeometry(GeneralTransform3D matrix) => (Curve)ModelShapeTransforms.Matrix(shape, matrix, keepTypes: false);
 
-        /// <summary>A copy transformed (translation and rotation, chiefly) keeping every geometry type, as a Curve (decision 67006).</summary>
+        /// <summary>A copy transformed (translation and rotation, chiefly) keeping every geometry type, as a Curve (decision 3119).</summary>
         public Curve TransformShape(GeneralTransform3D matrix) => (Curve)ModelShapeTransforms.Matrix(shape, matrix, keepTypes: true);
 
         /// <summary>
-        /// A copy with its free-form geometry made B-splines of at most <paramref name="degree"/>, as a Curve (decision 67006);
+        /// A copy with its free-form geometry made B-splines of at most <paramref name="degree"/>, as a Curve (decision 3119);
         /// planes and elementary surfaces stay as they are, by ShapeCustom's defaults. It is new geometry, without a record or
         /// lineage: what made it is unknown to <c>Select.New</c> and <c>FacesMadeBy</c>, which say so.
         /// </summary>
@@ -486,28 +486,28 @@ public static class ModelShapeOperations
     {
         /// <summary>
         /// A copy scaled uniformly about <paramref name="center"/> (default the object's position). A Assembly: a scaled object
-        /// isn't the object its class describes (a box of other sizes), so the class is given up (decision 67006); label,
+        /// isn't the object its class describes (a box of other sizes), so the class is given up (decision 3119); label,
         /// colour, history and warnings are kept.
         /// </summary>
         public Assembly Scaled(double factor, Point3D? center = null) => (Assembly)ModelShapeTransforms.Scaled(shape, factor, center);
 
         /// <summary>
         /// A copy scaled by separate factors in X, Y and Z about <paramref name="center"/> (default the object's position), as a
-        /// Assembly (decision 67006). Non-uniform scaling may turn the geometry into splines.
+        /// Assembly (decision 3119). Non-uniform scaling may turn the geometry into splines.
         /// </summary>
         public Assembly Scaled(Vector3D factors, Point3D? center = null) => (Assembly)ModelShapeTransforms.Scaled(shape, factors, center);
 
         /// <summary>
-        /// A copy with an affine transform applied to its geometry, as a Assembly (decision 67006). Handles stretch and skew, at
+        /// A copy with an affine transform applied to its geometry, as a Assembly (decision 3119). Handles stretch and skew, at
         /// the cost of sometimes turning lines and circles into splines; <c>TransformShape</c> keeps the geometry types.
         /// </summary>
         public Assembly TransformGeometry(GeneralTransform3D matrix) => (Assembly)ModelShapeTransforms.Matrix(shape, matrix, keepTypes: false);
 
-        /// <summary>A copy transformed (translation and rotation, chiefly) keeping every geometry type, as a Assembly (decision 67006).</summary>
+        /// <summary>A copy transformed (translation and rotation, chiefly) keeping every geometry type, as a Assembly (decision 3119).</summary>
         public Assembly TransformShape(GeneralTransform3D matrix) => (Assembly)ModelShapeTransforms.Matrix(shape, matrix, keepTypes: true);
 
         /// <summary>
-        /// A copy with its free-form geometry made B-splines of at most <paramref name="degree"/>, as a Assembly (decision 67006);
+        /// A copy with its free-form geometry made B-splines of at most <paramref name="degree"/>, as a Assembly (decision 3119);
         /// planes and elementary surfaces stay as they are, by ShapeCustom's defaults. It is new geometry, without a record or
         /// lineage: what made it is unknown to <c>Select.New</c> and <c>FacesMadeBy</c>, which say so.
         /// </summary>
@@ -518,28 +518,28 @@ public static class ModelShapeOperations
     {
         /// <summary>
         /// A copy scaled uniformly about <paramref name="center"/> (default the object's position). A ModelShape: a scaled object
-        /// isn't the object its class describes (a box of other sizes), so the class is given up (decision 67006); label,
+        /// isn't the object its class describes (a box of other sizes), so the class is given up (decision 3119); label,
         /// colour, history and warnings are kept.
         /// </summary>
         public ModelShape Scaled(double factor, Point3D? center = null) => (ModelShape)ModelShapeTransforms.Scaled(shape, factor, center);
 
         /// <summary>
         /// A copy scaled by separate factors in X, Y and Z about <paramref name="center"/> (default the object's position), as a
-        /// ModelShape (decision 67006). Non-uniform scaling may turn the geometry into splines.
+        /// ModelShape (decision 3119). Non-uniform scaling may turn the geometry into splines.
         /// </summary>
         public ModelShape Scaled(Vector3D factors, Point3D? center = null) => (ModelShape)ModelShapeTransforms.Scaled(shape, factors, center);
 
         /// <summary>
-        /// A copy with an affine transform applied to its geometry, as a ModelShape (decision 67006). Handles stretch and skew, at
+        /// A copy with an affine transform applied to its geometry, as a ModelShape (decision 3119). Handles stretch and skew, at
         /// the cost of sometimes turning lines and circles into splines; <c>TransformShape</c> keeps the geometry types.
         /// </summary>
         public ModelShape TransformGeometry(GeneralTransform3D matrix) => (ModelShape)ModelShapeTransforms.Matrix(shape, matrix, keepTypes: false);
 
-        /// <summary>A copy transformed (translation and rotation, chiefly) keeping every geometry type, as a ModelShape (decision 67006).</summary>
+        /// <summary>A copy transformed (translation and rotation, chiefly) keeping every geometry type, as a ModelShape (decision 3119).</summary>
         public ModelShape TransformShape(GeneralTransform3D matrix) => (ModelShape)ModelShapeTransforms.Matrix(shape, matrix, keepTypes: true);
 
         /// <summary>
-        /// A copy with its free-form geometry made B-splines of at most <paramref name="degree"/>, as a ModelShape (decision 67006);
+        /// A copy with its free-form geometry made B-splines of at most <paramref name="degree"/>, as a ModelShape (decision 3119);
         /// planes and elementary surfaces stay as they are, by ShapeCustom's defaults. It is new geometry, without a record or
         /// lineage: what made it is unknown to <c>Select.New</c> and <c>FacesMadeBy</c>, which say so.
         /// </summary>
@@ -548,10 +548,10 @@ public static class ModelShapeOperations
 }
 
 /// <summary>
-/// The transformations of objects (decisions 67006 and 67007): a rigid one keeps the class, its history carried and the
+/// The transformations of objects (decisions 3119 and 3120): a rigid one keeps the class, its history carried and the
 /// positions the object keeps moved with it; a scale, a general matrix and splines give the base kind. An assembly's
 /// children are transformed each in the assembly's own coordinates and the assembly rebuilt from them, so its
-/// <see cref="Assembly.Children"/> stay what it is made of (decision 67010).
+/// <see cref="Assembly.Children"/> stay what it is made of (decision 3123).
 /// </summary>
 internal static class ModelShapeTransforms
 {
@@ -560,7 +560,7 @@ internal static class ModelShapeTransforms
     {
         if (shape.IsEmpty)
             return shape;
-        // A step (decision 60002): what the transformation warns of is the copy's
+        // A step (decision 3032): what the transformation warns of is the copy's
         return Failures.Step(() => AppliedCore(shape, transformation, toBase: false));
     }
 
@@ -588,7 +588,7 @@ internal static class ModelShapeTransforms
         {
             var local = Local(assembly, transformation);
             var rebuilt = Rebuilt(assembly, c => c.IsEmpty ? (toBase ? c.AsBaseKind() : c) : AppliedCore(c, local, toBase));
-            // Only a rigid transformation is composed: the field is where the geometry has gone rigidly (decision 67007);
+            // Only a rigid transformation is composed: the field is where the geometry has gone rigidly (decision 3120);
             // AsBaseKind clears it after one that isn't
             return toBase ? rebuilt.AsBaseKind() : rebuilt.MovedSinceBuilt(transformation);
         }

@@ -1,4 +1,4 @@
-// Kerf: the faces' intersectors that the solid explorers of one Boolean check share (not a port of an OCCT file; decision 47001).
+// Kerf: the faces' intersectors that the solid explorers of one Boolean check share (not a port of an OCCT file; decision 3028).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Intersection.CurveSurface;
@@ -7,7 +7,7 @@ using Kerf.Topology;
 namespace Kerf.Engine.Classification;
 
 /// <summary>
-/// One intersector for each face, shared by the solid explorers made with this set (decision 47001). A Boolean's result
+/// One intersector for each face, shared by the solid explorers made with this set (decision 3028). A Boolean's result
 /// keeps many of its inputs' faces, and a check classifies points in the inputs and in the result, so the explorers of both
 /// would otherwise each make the same face's intersector, with its polyhedron, its boxes and its 2D classifier.
 /// </summary>
@@ -25,7 +25,7 @@ namespace Kerf.Engine.Classification;
 /// (<see cref="Gate"/>, a plain object, decision 2476), taken by their owner round each point it classifies: a second thread
 /// waits for the first, and as each point's answer doesn't depend on what came before it, waiting changes no answer. The set is
 /// held by its owner alone and dropped with it: nothing is kept past that (the owner's ruling for the bottle lane, that a face's
-/// classifiers live only as long as one check). Kerf (decision 56201, placeholder): a check made inside an operation's scope
+/// classifiers live only as long as one check). Kerf (decision 3124, placeholder): a check made inside an operation's scope
 /// (<see cref="Kerf.Booleans.BooleanChecks"/>) is given that scope's work (<paramref name="work"/>): a face's intersector an
 /// earlier check of the operation put back is taken from it, before one is made, and what the set held that may be handed on
 /// (<see cref="Keepable"/>) goes back to it when the check ends cleanly.
@@ -57,7 +57,7 @@ internal sealed class FaceIntersectors(CheckWork? work = null)
 
     /// <summary>
     /// Whether a classification with these intersectors failed: what it made on the way may be part made, so none of it is
-    /// handed on (decision 56201, placeholder).
+    /// handed on (decision 3124, placeholder).
     /// </summary>
     internal bool Failed { get; private set; }
 

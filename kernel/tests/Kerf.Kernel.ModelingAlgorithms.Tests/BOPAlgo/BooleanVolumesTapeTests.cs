@@ -12,7 +12,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Decision 7702 (perf finding 4): the check's volumes about two corners of a result's box integrate each face about the second
+/// Decision 3021 (perf finding 4): the check's volumes about two corners of a result's box integrate each face about the second
 /// corner with the surface's points and normals evaluated for the first, given back where it asks for the same parameters in
 /// the same order. The figures must be the bits of integrating each on its own, and the evaluations must really be given back.
 /// </summary>

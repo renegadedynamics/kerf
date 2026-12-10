@@ -1,6 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
-// Code outside Kerf's namespaces with both Kerf.Fillets and Kerf.Modeling in scope, as Swarf's (OPS-A, decision 66003): the
+// Code outside Kerf's namespaces with both Kerf.Fillets and Kerf.Modeling in scope, as Swarf's (OPS-A, decision 3105): the
 // kernel's fillet and chamfer members and Kerf.Modeling's shorthands have the same names and the same argument order, so a
 // kernel shape must bind only to the kernel's (a Result) and an object only to the shorthand (the object). That this file
 // compiles is half the test; the static types asserted are the other half.

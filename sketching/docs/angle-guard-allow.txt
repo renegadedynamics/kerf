@@ -1,3 +1,3 @@
-# The numbers in a public angle's place that aren't angles, or are angles another unit removes (unit ANG, decision 41006).
+# The numbers in a public angle's place that aren't angles, or are angles another unit removes (unit ANG, decision 3016).
 # One member a line, as AngleGuardTests prints it (Type.Member, or Type.Member(parameter)), a tab, then the reason.
 # An entry whose member no longer exists, or is an Angle now, fails the guard: remove it.

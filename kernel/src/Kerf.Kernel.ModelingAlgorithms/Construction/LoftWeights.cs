@@ -9,7 +9,7 @@ using Kerf.Topology;
 namespace Kerf.Construction;
 
 /// <summary>
-/// Kerf (decision 7902): a loft's weights that are all the same but for the fit's noise, dropped. OCCT's smooth loft fits its
+/// Kerf (decision 3083): a loft's weights that are all the same but for the fit's noise, dropped. OCCT's smooth loft fits its
 /// surface's weights as one more coordinate (<c>AppBlend_AppSurf</c>), so a loft of sections that have no weights can come
 /// back rational, its weights 1 ± 1e-11, its edges along the sections and across them too; such a surface costs about a
 /// third more to evaluate, and everything done with the loft pays it. The ported <c>ThruSections</c> stays OCCT's (its
@@ -175,7 +175,7 @@ internal static class LoftWeights
             {
                 // Each of its curves on a face is now at most curveMove + surfaceMove further from its 3D curve than it was,
                 // and its curves' ends at most that further from its vertices, which the check measures against the larger
-                // of the vertex's tolerance and the edge's: the edge's tolerance grows by that much over both (decision 7902)
+                // of the vertex's tolerance and the edge's: the edge's tolerance grows by that much over both (decision 3083)
                 double tolerance = tEdge.Tolerance();
                 for (var vertices = new Explorer(edge, ShapeKind.Vertex); vertices.More(); vertices.Next())
                 {

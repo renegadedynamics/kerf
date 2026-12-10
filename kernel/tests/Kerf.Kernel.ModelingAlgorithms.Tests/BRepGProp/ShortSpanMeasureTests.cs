@@ -190,7 +190,7 @@ public class ShortSpanMeasureTests
                     $"{what}: {measured:R} for {exact:R} ({Math.Abs(measured - exact) / scale:0.0e0} out)");
 
     // A figure right to the tolerance, or unconfirmed: never one with the span left out; a public measure's failure is its
-    // result's error since 0.11 (decision 42001)
+    // result's error since 0.11 (decision 3008)
     private static void RightOrLoud(Func<Result<double>> measure, double exact, double scale, string what, double tolerance = 1e-6)
     {
         Result<double> measured = measure();
@@ -371,7 +371,7 @@ public class ShortSpanMeasureTests
             }
             else
             {
-                // A failed result since 0.11, where it threw (decision 42001)
+                // A failed result since 0.11, where it threw (decision 3008)
                 Assert.Equal(MeasurementDiagnostics.LengthPastEnd, found.Error!.Code);
             }
         }

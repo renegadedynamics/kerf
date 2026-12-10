@@ -57,7 +57,7 @@ public sealed class TextTests : IDisposable
         Assert.Equal("test", t.Content);
         Assert.Equal(2, t.FontSize);
         // Liberation Sans by default, which Kerf carries, so it is never replaced with a warning, as Arial was where it
-        // isn't installed (decision 66007); always Kerf's own copy, so no file, even where one is installed: installed
+        // isn't installed (decision 3109); always Kerf's own copy, so no file, even where one is installed: installed
         // copies differ by version, and default text is the same shape on every machine (OPS-A review, N5)
         Assert.Equal("Liberation Sans", t.Options.Font);
         Assert.Null(t.Options.FontPath);
@@ -86,7 +86,7 @@ public sealed class TextTests : IDisposable
         var made = Kerf.Modeling.Text.Make("test", 2, new ModelTextOptions { Font = "__missing_build123d_font__" });
         Assert.True(made.IsSuccess);
         Assert.Equal(FontDiagnostics.Substituted, Assert.Single(made.Diagnostics).Code);
-        // The result and its text carry the same warning (decision 60002); a step inside another hands its warnings on to the
+        // The result and its text carry the same warning (decision 3032); a step inside another hands its warnings on to the
         // outer one, as the outer used what it made, so the scope holds the constructor's and Make's: alike, one warning met
         // twice (the owner's ruling on review 1's finding 8)
         Assert.Equal<Diagnostic>(made.Diagnostics, made.Value.Warnings);
@@ -114,7 +114,7 @@ public sealed class TextTests : IDisposable
         Assert.Equal(4, new Text("test", 10, new ModelTextOptions { Align = new Alignment(Align.Maximum, Align.Maximum), Path = arc }).Faces().Count);
     }
 
-    // Text.Path is where the glyphs are: turned with the text from the start (decision 67008) and moved with it (67007);
+    // Text.Path is where the glyphs are: turned with the text from the start (decision 3121) and moved with it (3120);
     // Options.Path stays the path as given
     [Fact]
     public void A_texts_path_is_where_its_glyphs_are()
@@ -256,7 +256,7 @@ public sealed class TextTests : IDisposable
         Assert.True(embossed.IsValid && engraved.IsValid);
     }
 
-    // OPS-A (decision 66007): Text's optional parameters are a ModelTextOptions, kept as used on Text.Options
+    // OPS-A (decision 3109): Text's optional parameters are a ModelTextOptions, kept as used on Text.Options
 
     [Fact]
     public void Text_by_default_is_Liberation_Sans_the_same_as_asked_for_by_name()

@@ -5,7 +5,7 @@ namespace Kerf.Modeling;
 
 /// <summary>
 /// The modeling layer's conveniences on the kernel's <see cref="Frame3D"/>, the right-handed frame a 2D sketch, a section or
-/// a mirror is placed on (unit R2, decision 45001: the layer's <c>Plane</c> merged into it).
+/// a mirror is placed on (unit R2, decision 3053: the layer's <c>Plane</c> merged into it).
 /// </summary>
 /// <remarks>
 /// <list type="table">
@@ -22,7 +22,7 @@ namespace Kerf.Modeling;
 /// <item><term>Isometric</term><description>+x+y, -x+y+2z, +x-y+z (normalized)</description></item>
 /// </list>
 /// <c>==</c> on frames is exact; <see cref="IsNear"/> is a tolerance test, origins within a distance and X and Z directions
-/// within an angle (decision 53001), not an equality: it can't key a set.
+/// within an angle (decision 3098), not an equality: it can't key a set.
 /// </remarks>
 public static class FrameExtensions
 {

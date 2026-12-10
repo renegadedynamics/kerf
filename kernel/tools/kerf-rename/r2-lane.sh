@@ -68,7 +68,7 @@ git -C "$kerf" show "$r2:docs/name-map/renames/0.11.0-twins.tsv" > "$out/twins.t
   git -C "$kerf" show "$r2:docs/name-map/renames/0.11.0.tsv" | awk -F'\t' '$4 ~ / R2$/ && $3 != "(remove)" && $2 !~ /IsSkew|WithOrientation|ShapeExtensions.Location$/ &&
     ($1=="type" || $1=="member" || $1=="parameter")'; } > "$out/r2-renames.tsv"
 if [ "$solution" != Kerf.slnx ]; then
-  # NEAR's renames too (IsEqual as IsNear, decision 53001): another repository builds next on the packages after R2, A1b-K
+  # NEAR's renames too (IsEqual as IsNear, decision 3098): another repository builds next on the packages after R2, A1b-K
   # and NEAR, and r1-lane.sh left them out (R1's packages have no IsNear)
   git -C "$kerf" show "$r2:docs/name-map/renames/0.11.0.tsv" | tr -d '\r' \
     | awk -F'\t' '$4 ~ /^\[NEAR\]/ && ($1=="member" || $1=="parameter")' >> "$out/r2-renames.tsv"

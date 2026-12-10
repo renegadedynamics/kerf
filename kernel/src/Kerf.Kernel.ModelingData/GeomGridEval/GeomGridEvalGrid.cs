@@ -15,7 +15,7 @@ namespace Kerf.Engine.Geometry.Evaluation.Grid;
 /// <see cref="ICurveEvaluator"/> and <see cref="ISurfaceEvaluator"/> are additions (decision 236): every
 /// evaluator implements one, so <see cref="CurveGrid"/> and <see cref="SurfaceGrid"/> dispatch
 /// through them where OCCT visits a <c>std::variant</c>, and ported templates over "a grid evaluator"
-/// (ExtremaPC_GridEvaluator::BuildGrid, whose port decision 59003 deleted) can take a constrained type parameter.
+/// (ExtremaPC_GridEvaluator::BuildGrid, whose port decision 3066 deleted) can take a constrained type parameter.
 /// </remarks>
 internal static class GeomGridEvalGrid
 {

@@ -9,7 +9,7 @@ using Kerf.Modeling;
 
 public class ShellTests
 {
-    // Shell.Sweep, deleted (decision 52003): the profile's edges swept along the path's, each as one wire, the path's in its
+    // Shell.Sweep, deleted (decision 3039): the profile's edges swept along the path's, each as one wire, the path's in its
     // order, not closed into a solid, cleaned
     private static Shell Swept(IShape profile, IShape path)
     {
@@ -126,7 +126,7 @@ public class ShellTests
     {
         var rect = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2.0, 5.0 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2.0, 5.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2.0, 5.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2.0, 5.0 / 2.0, 0))], closed: true).Value;
         var shell = (Shell)global::Kerf.Construction.Sweeps.Extrude(rect, new Vector3D(0, 0, 3)).Value.Shape;
-        // Solid.Thicken of a shell, deleted (decision 52003): the kernel's thickening of the whole shell, with the factory's options
+        // Solid.Thicken of a shell, deleted (decision 3039): the kernel's thickening of the whole shell, with the factory's options
         var thick = global::Kerf.Offsets.OffsetOperations.Thicken(shell, 1, new global::Kerf.Offsets.OffsetOptions
         {
             Tolerance = 1.0e-5,

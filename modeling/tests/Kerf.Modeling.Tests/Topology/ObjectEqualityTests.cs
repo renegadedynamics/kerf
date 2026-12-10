@@ -7,7 +7,7 @@ namespace Kerf.Modeling.Tests.Topology;
 
 /// <summary>
 /// An object's <c>==</c> is the kernel's: the same shape at the same placement in the same orientation
-/// (<c>IsSameAndOriented</c>; decision 67005). <c>IsSame</c> leaves the orientation out; the hash suits both.
+/// (<c>IsSameAndOriented</c>; decision 3118). <c>IsSame</c> leaves the orientation out; the hash suits both.
 /// </summary>
 public class ObjectEqualityTests
 {

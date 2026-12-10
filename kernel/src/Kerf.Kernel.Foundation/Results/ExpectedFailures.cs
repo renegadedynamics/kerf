@@ -6,7 +6,7 @@ namespace Kerf;
 
 /// <summary>
 /// The boundary of a public member that returns a <see cref="Result{T}"/> where its work can meet an expected failure
-/// (batch A1b, unit A1b-K; decision 42001): the work runs inside a scope that watches for approximations kept past their
+/// (batch A1b, unit A1b-K; decision 3008): the work runs inside a scope that watches for approximations kept past their
 /// tolerance (<see cref="InexactFits"/>, decision 2797), whose warning the result carries, and the engine's expected
 /// failures that carry a diagnostic become the result's error. Misuse (an argument or a state refused), cancellation and
 /// bugs go on as thrown.
@@ -16,7 +16,7 @@ internal static class ExpectedFailures
     /// <summary>
     /// Whether an exception is one of the engine's expected failures that carry their diagnostic: a measure that couldn't be
     /// confirmed (decision 2460), a point the classifier couldn't decide (2941), a fit kept past its tolerance where nothing
-    /// watched (2990), a point by length that can't be given (2988). No public member lets one escape (decision 42003).
+    /// watched (2990), a point by length that can't be given (2988). No public member lets one escape (decision 3010).
     /// </summary>
     internal static bool Is(Exception exception) =>
         exception is UnconfirmedMeasureException or UndecidedPointException or UnwatchedFitException or LengthPastEndException;
@@ -74,7 +74,7 @@ internal static class ExpectedFailures
     /// Runs a public check that says its verdict as a diagnostic (null where it finds nothing wrong): an expected failure met
     /// on the way is its verdict, the error the failure carries, as an unconfirmed volume already is (decision 2460). It
     /// opens no scope of its own, so a fit kept past its tolerance inside an operation's scope is that operation's warning, as
-    /// it was, and one where nothing watches is the check's error, which it threw before 0.11 (decision 42001).
+    /// it was, and one where nothing watches is the check's error, which it threw before 0.11 (decision 3008).
     /// </summary>
     internal static Diagnostic? Verdict<TState>(TState state, Func<TState, Diagnostic?> check)
     {

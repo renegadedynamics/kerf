@@ -311,10 +311,10 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
         Surface surface = Make(Kind.Open);
         Face damaged = ArchedFace(surface, Rectangle(Kind.Open), Side.UHigh, 0.3, damaged: true, curveOn: new OffsetSurface(surface, 0.1));
         Assert.True(damaged.BoundsOrThrow(optimal: false).IsInfinite, "The loose box is finite");
-        // The public box of a shape no finite box holds is a failure saying so (decision 60006)
+        // The public box of a shape no finite box holds is a failure saying so (decision 3036)
         Assert.Equal(MeasurementDiagnostics.BoxUnknown, damaged.Bounds(optimal: false).Error!.Code);
         Assert.True(damaged.BoundsOrThrow(optimal: true).IsInfinite, "The optimal box is finite");
-        // The public box of a shape no finite box holds is a failure saying so (decision 60006)
+        // The public box of a shape no finite box holds is a failure saying so (decision 3036)
         Assert.Equal(MeasurementDiagnostics.BoxUnknown, damaged.Bounds(optimal: true).Error!.Code);
     }
 
@@ -433,10 +433,10 @@ public class MissingPcurveBoxTests(ITestOutputHelper output)
         Surface unlisted = Turned(new OffsetCurve3D(PeakedMeridian(), 0.5, new Direction3D(0, 1, 0)));
         Face off = ArchedFace(unlisted, (-0.3, 0.3, 0.2, 0.8), Side.VHigh, 0.3, damaged: true, curveOn: new OffsetSurface(unlisted, 0.1));
         Assert.True(off.BoundsOrThrow(optimal: false).IsInfinite, "The unlisted kind's loose box is finite: its edge wasn't projected");
-        // The public box of a shape no finite box holds is a failure saying so (decision 60006)
+        // The public box of a shape no finite box holds is a failure saying so (decision 3036)
         Assert.Equal(MeasurementDiagnostics.BoxUnknown, off.Bounds(optimal: false).Error!.Code);
         Assert.True(off.BoundsOrThrow(optimal: true).IsInfinite, "The unlisted kind's optimal box is finite: its edge wasn't projected");
-        // The public box of a shape no finite box holds is a failure saying so (decision 60006)
+        // The public box of a shape no finite box holds is a failure saying so (decision 3036)
         Assert.Equal(MeasurementDiagnostics.BoxUnknown, off.Bounds(optimal: true).Error!.Code);
         Surface sphere = Make(Kind.Sphere);
         Face listed = ArchedFace(sphere, Rectangle(Kind.Sphere), Side.UHigh, 0.3, damaged: true, curveOn: new OffsetSurface(sphere, 0.1));

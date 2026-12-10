@@ -5,7 +5,7 @@ namespace Kerf;
 /// <summary>
 /// How many reports have been made to the scopes that operations warn from (<see cref="InexactFits"/>,
 /// <see cref="BoxFallbacks"/>, the walks at their bound), in the whole process: what work kept for another use within an
-/// operation reads to tell that none was made while the work was done (decision 56201, placeholder). Work whose making
+/// operation reads to tell that none was made while the work was done (decision 3124, placeholder). Work whose making
 /// reported something isn't kept, as reading it again wouldn't report it again.
 /// </summary>
 /// <remarks>
@@ -25,7 +25,7 @@ internal static class ScopeReports
     /// The count must see every report, watched or not: a caller must never test for a watcher (as
     /// <c>InexactFits.IsWatched</c>) before reporting and skip the report when there is none, or must count here first. Work
     /// made under an unwatched check that skipped its report would be handed on, and a watched check reading it later
-    /// wouldn't report what making it again would (decision 56202, placeholder).
+    /// wouldn't report what making it again would (decision 3125, placeholder).
     /// </remarks>
     internal static void Made() => Interlocked.Increment(ref s_count);
 }

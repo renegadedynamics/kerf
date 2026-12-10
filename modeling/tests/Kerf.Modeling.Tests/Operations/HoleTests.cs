@@ -36,7 +36,7 @@ public class HoleTests
     private static void Near(double expected, double actual, double relative = 1e-7) =>
         Assert.True(Math.Abs(expected - actual) <= relative * Math.Abs(expected), $"expected {expected:R}, was {actual:R}");
 
-    // A success with no warnings, its volume as worked. Kernel decision 7703's word that the cut was made again to close its
+    // A success with no warnings, its volume as worked. Kernel decision 3022's word that the cut was made again to close its
     // faces' gaps says only that it took longer: a tilted hole at a step's edge or a tube's bore has a crossing in a vertex's
     // tolerance, which the kernel closes
     private static Part Cut(Result<Part> result, double volume, double relative = 1e-7, DiagnosticCode? alsoWarned = null)
@@ -486,7 +486,7 @@ public class HoleTests
         double Removed(double r) => Integrate(s => r * r * 2 * Math.Sqrt(1 - s * s) * (Math.Sqrt(100 - r * r * s * s) - Math.Sqrt(25 - r * r * s * s)), -1, 1);
         var holed = Cut(CutHole(tube, [start], 1), 1500 * Math.PI - Removed(1), 1e-6);
         // The kernel's face builder leaves edges of the bore's earlier hole unused, which the result carries since unit ERR
-        // (decision 60003), where it went to the ambient scope alone; the volume is as worked
+        // (decision 3033), where it went to the ambient scope alone; the volume is as worked
         Cut(CutHole(holed, [start], 1.5), 1500 * Math.PI - Removed(1.5), 1e-6, new DiagnosticCode("boolean.face-builder-unused-edges"));
     }
 
@@ -554,7 +554,7 @@ public class HoleTests
             return 2 * (Math.Sqrt(Math.Pow(10 + w, 2) - y * y) - Math.Sqrt(Math.Pow(10 - w, 2) - y * y));
         }, 0, 1);
         // The cut on the torus is kept uncleaned, as cleaning would make it invalid: the warning is the result's since unit
-        // ERR (decision 60003), where it went to the ambient scope alone
+        // ERR (decision 3033), where it went to the ambient scope alone
         Cut(CutHole(torus, [At(13, 0, 0, zx: 1, zz: 0)], 1), 180 * Math.PI * Math.PI - removed, 1e-6, ModelingDiagnostics.NotCleaned);
         // Tilted 30 degrees, the tube stands behind the start plane inside the outline, and on a torus what lies between them
         // can't be told soundly (a line can cross it four times): refused

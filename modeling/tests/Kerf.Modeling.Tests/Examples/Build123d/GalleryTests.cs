@@ -21,7 +21,7 @@ public class GalleryTests(ITestOutputHelper output)
 
     /// <summary>The toy truck (toy_truck.py): its body and its cab, two parts joined by a rigid joint.</summary>
     /// <remarks>
-    /// Kerf's differs from build123d's in three places (kernel decisions 2974 and 56105; the owner, 7 December 2026, for the body; the
+    /// Kerf's differs from build123d's in three places (kernel decisions 2974 and 3134; the owner, 7 December 2026, for the body; the
     /// cab's corners by the same rule, below). build123d rounds its plan's
     /// corners 1 and the body's top 1, but the body is extruded 10 at a taper of 4 degrees, so the top's corners are arcs of 0.3007
     /// beside cone walls, round which no ball of more than 0.3225 rolls: the fillet it asks for can't exist, and OCCT built a
@@ -73,7 +73,7 @@ public class GalleryTests(ITestOutputHelper output)
         body += bumper;
 
         // The cab, built at the origin, then placed where the body's joint is
-        // The cab's plan corners 1.2 where build123d has 1 (kernel decision 56105, as for the body's above): extruded leaning 0.15
+        // The cab's plan corners 1.2 where build123d has 1 (kernel decision 3134, as for the body's above): extruded leaning 0.15
         // forward, its front wall overhangs the top by 8.53°, k = 1.161, so a ball of 1 doesn't fit a corner arc of 1
         Sketch cabPlan = Split(new RectangleRounded(16, 16, 1.2), Frame3D.YZ).Value;
         Part cab = Extrude(cabPlan, 7, new ModelExtrudeOptions { Direction = new Vector3D(0, 0.15, 1) }).Value;
@@ -392,7 +392,7 @@ public class GalleryTests(ITestOutputHelper output)
                          min: (-17.5, -1000, 0), max: (17.5, 0, 7.5));
 
     // build123d's figure, from OCCT: 1015.939005681509
-    // 114 edges: the frames of the box's faces are as computed (decision 45008), each face's the same directions, so each
+    // 114 edges: the frames of the box's faces are as computed (decision 3060), each face's the same directions, so each
     // pipe meets each face in exact ellipses. Rounded to 14 places, as build123d does, the faces' directions differed in
     // the last places, the curves where pipe and face meet were B-spline approximations and the count was 107
     [Fact]
@@ -483,7 +483,7 @@ public class GalleryTests(ITestOutputHelper output)
         var (body, cab) = ToyTruck();
         // 145 faces as before, two edges more, as the top's corners are now rounded; the top's fillet is checked by Pappus apart
         ModelCheck.Solid(output, "truck body", body, solids: 1, faces: 145, edges: 355);
-        // The cab's corners 1.2 (kernel decision 56105): the same 43 faces, six edges more, where the wider corners meet the cuts
+        // The cab's corners 1.2 (kernel decision 3134): the same 43 faces, six edges more, where the wider corners meet the cuts
         ModelCheck.Solid(output, "truck cab", cab, solids: 1, faces: 43, edges: 117);
     }
 
@@ -503,7 +503,7 @@ public class GalleryTests(ITestOutputHelper output)
     // to its rulings is an ellipse of semi-axes 1 and 1/√1.0225; the balls' centres are its inward offset, which cusps where r
     // reaches that ellipse's least radius of curvature, 1/1.0225 = 0.977995 (review 2 of the spline-bends lane): no fillet of 1
     // is there, and OCCT built one valid and 0.038 off as a rolling ball. Kerf refuses it at its guard, 0.861178808, what it can
-    // confirm (decision 56105: the front wall overhangs the top by 8.53°, k 1.161, and ρ/k is 0.8612), not what fits: ChFi3d
+    // confirm (decision 3134: the front wall overhangs the top by 8.53°, k 1.161, and ρ/k is 0.8612), not what fits: ChFi3d
     // builds 0.87 to 0.975 right. The port's corners of 1.2 take the fillet of 1 (guard 1.0334, truth 1.1736), right to 1e-5
     [Fact]
     public void ToyTrucks_cab_as_build123d_gives_it_is_refused_at_its_tops_fillet()

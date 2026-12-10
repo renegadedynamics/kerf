@@ -27,7 +27,7 @@ public abstract class BaseSketchObject : Sketch
         Rotation = rotation;
         MadeFromNothing();
         // The alignment and turn moved the faces from where the constructor worked out what it keeps (a polygon's points, a
-        // slot's centre), so those are read through them too (decision 67008)
+        // slot's centre), so those are read through them too (decision 3121)
         BuiltMoved(prepared.Made.Moved);
     }
 
@@ -101,10 +101,10 @@ public class Circle : BaseSketchObject
     }
 
     /// <summary>
-    /// <see cref="Circle"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// <see cref="Circle"/> as a result rather than an exception (decision 3037): the sketch, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Circle&gt;</c> holds only a Circle, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <remarks>Left null, <paramref name="sweepAngle"/> 360° (2π radians).</remarks>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
@@ -120,7 +120,7 @@ public class Circle : BaseSketchObject
         (Radius, SweepAngle, Align) = (radius, sweepAngle ?? Angle.FromDegrees(360.0), TwoAxes(align ?? Centered));
     }
 
-    // A radius a circle can't have, refused before anything is built (decision 60004): one of 0 makes no face, which the
+    // A radius a circle can't have, refused before anything is built (decision 3034): one of 0 makes no face, which the
     // face builder said as "the wires don't lie in one plane". Never a value
     private static Face? Checked(double radius) =>
         radius > 0 && double.IsFinite(radius) ? null
@@ -155,10 +155,10 @@ public class Ellipse : BaseSketchObject
     }
 
     /// <summary>
-    /// <see cref="Ellipse"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// <see cref="Ellipse"/> as a result rather than an exception (decision 3037): the sketch, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Ellipse&gt;</c> holds only an Ellipse, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<Ellipse> Make(double xRadius, double yRadius, Angle rotation = default, Alignment? align = null) =>
@@ -188,10 +188,10 @@ public class Ellipse : BaseSketchObject
 public class Polygon : BaseSketchObject
 {
     /// <summary>
-    /// <see cref="Polygon"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// <see cref="Polygon"/> as a result rather than an exception (decision 3037): the sketch, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Polygon&gt;</c> holds only a Polygon, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<Polygon> Make(IEnumerable<Point3D> points, Angle rotation = default, Alignment? align = null) =>
@@ -202,10 +202,10 @@ public class Polygon : BaseSketchObject
         : this(points.ToList(), rotation, align) { }
 
     /// <summary>
-    /// <see cref="Polygon"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// <see cref="Polygon"/> as a result rather than an exception (decision 3037): the sketch, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Polygon&gt;</c> holds only a Polygon, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<Polygon> Make(params Point3D[] points) =>
@@ -225,7 +225,7 @@ public class Polygon : BaseSketchObject
 
     /// <summary>
     /// The vertices, in order, where they are: as given, moved by the polygon's alignment and turn and by every move,
-    /// locate and mirror of it since (decision 67007).
+    /// locate and mirror of it since (decision 3120).
     /// </summary>
     public IReadOnlyList<Point3D> Points => SinceBuilt is null ? _points : [.. _points.Select(SinceBuiltPoint)];
 
@@ -237,10 +237,10 @@ public class Polygon : BaseSketchObject
 public class Rectangle : BaseSketchObject
 {
     /// <summary>
-    /// <see cref="Rectangle"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// <see cref="Rectangle"/> as a result rather than an exception (decision 3037): the sketch, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Rectangle&gt;</c> holds only a Rectangle, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<Rectangle> Make(double width, double height, Angle rotation = default, Alignment? align = null) =>
@@ -275,10 +275,10 @@ public class Rectangle : BaseSketchObject
 public class RectangleRounded : BaseSketchObject
 {
     /// <summary>
-    /// <see cref="RectangleRounded"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// <see cref="RectangleRounded"/> as a result rather than an exception (decision 3037): the sketch, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;RectangleRounded&gt;</c> holds only a RectangleRounded, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<RectangleRounded> Make(double width, double height, double radius, Angle rotation = default, Alignment? align = null) =>
@@ -330,10 +330,10 @@ public class RectangleRounded : BaseSketchObject
 public class RegularPolygon : BaseSketchObject
 {
     /// <summary>
-    /// <see cref="RegularPolygon"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// <see cref="RegularPolygon"/> as a result rather than an exception (decision 3037): the sketch, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;RegularPolygon&gt;</c> holds only a RegularPolygon, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<RegularPolygon> Make(double radius, int sideCount, bool radiusToCorners = true, Angle rotation = default,
@@ -387,10 +387,10 @@ public class RegularPolygon : BaseSketchObject
 public class SlotCurve : BaseSketchObject
 {
     /// <summary>
-    /// <see cref="SlotCurve"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// <see cref="SlotCurve"/> as a result rather than an exception (decision 3037): the sketch, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;SlotCurve&gt;</c> holds only a SlotCurve, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<SlotCurve> Make(IShape1D curve, double height, Angle rotation = default) =>
@@ -406,7 +406,7 @@ public class SlotCurve : BaseSketchObject
     private readonly IShape1D _curve;
 
     /// <summary>The centre line, where it is: moved with the slot by its turn and every move, locate and mirror since
-    /// (decision 67007).</summary>
+    /// (decision 3120).</summary>
     public IShape1D Curve => SinceBuiltCurve(_curve);
 
     /// <summary>The width across the slot.</summary>
@@ -417,10 +417,10 @@ public class SlotCurve : BaseSketchObject
 public class SlotCenterPoint : BaseSketchObject
 {
     /// <summary>
-    /// <see cref="SlotCenterPoint"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// <see cref="SlotCenterPoint"/> as a result rather than an exception (decision 3037): the sketch, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;SlotCenterPoint&gt;</c> holds only a SlotCenterPoint, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<SlotCenterPoint> Make(Point3D center, Point3D point, double height, Angle rotation = default) =>
@@ -450,7 +450,7 @@ public class SlotCenterPoint : BaseSketchObject
     }
 
     /// <summary>The centre of the slot, where it is: moved with the slot by its turn and every move, locate and mirror
-    /// since (decision 67007).</summary>
+    /// since (decision 3120).</summary>
     public Point3D SlotCenter => SinceBuiltPoint(_slotCenter);
 
     /// <summary>The centre of one end arc, where it is (as <see cref="SlotCenter"/>).</summary>
@@ -464,10 +464,10 @@ public class SlotCenterPoint : BaseSketchObject
 public class SlotCenterToCenter : BaseSketchObject
 {
     /// <summary>
-    /// <see cref="SlotCenterToCenter"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// <see cref="SlotCenterToCenter"/> as a result rather than an exception (decision 3037): the sketch, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;SlotCenterToCenter&gt;</c> holds only a SlotCenterToCenter, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<SlotCenterToCenter> Make(double centerSeparation, double height, Angle rotation = default) =>
@@ -491,7 +491,7 @@ public class SlotCenterToCenter : BaseSketchObject
     private static Face Build(double separation, double height)
     {
         // A separation the kernel can't hold apart makes edges with no curve, which it let out as its own fault before unit
-        // MOB: the layer's failure, said first (decision 60004)
+        // MOB: the layer's failure, said first (decision 3034)
         if (separation > 0 && separation / 2 <= Constants.Tolerance)
             throw Failures.Expected(ModelingDiagnostics.ConstructionFailed,
                 $"The center separation {Formatting.Number(separation)} is too short to make the slot's straight sides: more than {Formatting.Number(2 * Constants.Tolerance)}, or 0 for a circle.");
@@ -512,10 +512,10 @@ public class SlotCenterToCenter : BaseSketchObject
 public class SlotOverall : BaseSketchObject
 {
     /// <summary>
-    /// <see cref="SlotOverall"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// <see cref="SlotOverall"/> as a result rather than an exception (decision 3037): the sketch, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;SlotOverall&gt;</c> holds only a SlotOverall, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<SlotOverall> Make(double width, double height, Angle rotation = default, Alignment? align = null) =>
@@ -556,10 +556,10 @@ public class SlotOverall : BaseSketchObject
 public class Superellipse : BaseSketchObject
 {
     /// <summary>
-    /// <see cref="Superellipse"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// <see cref="Superellipse"/> as a result rather than an exception (decision 3037): the sketch, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Superellipse&gt;</c> holds only a Superellipse, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<Superellipse> Make(double width, double height, double exponent = 4, int pointCount = 16, Angle rotation = default,
@@ -629,10 +629,10 @@ public class Superellipse : BaseSketchObject
 public class Trapezoid : BaseSketchObject
 {
     /// <summary>
-    /// <see cref="Trapezoid"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// <see cref="Trapezoid"/> as a result rather than an exception (decision 3037): the sketch, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Trapezoid&gt;</c> holds only a Trapezoid, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<Trapezoid> Make(double width, double height, Angle leftSideAngle, Angle? rightSideAngle = null, Angle rotation = default,
@@ -698,10 +698,10 @@ public class Trapezoid : BaseSketchObject
 public class Triangle : BaseSketchObject
 {
     /// <summary>
-    /// <see cref="Triangle"/> as a result rather than an exception (decision 52001): the sketch, or the failure its constructor
+    /// <see cref="Triangle"/> as a result rather than an exception (decision 3037): the sketch, or the failure its constructor
     /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
     /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Triangle&gt;</c> holds only a Triangle, so
-    /// <c>TryGetInvalid</c> is false (decision 52001); the constructor's <see cref="ModelingException"/> keeps it.
+    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<Triangle> Make(double? sideA = null, double? sideB = null, double? sideC = null, Angle? angleA = null, Angle? angleB = null,
@@ -731,7 +731,7 @@ public class Triangle : BaseSketchObject
         var vertexB = edgeA.FindCommonVertex(edgeC) ?? throw new InvalidOperationException("A triangle's sides A and C share no vertex.");
         var vertexC = edgeA.FindCommonVertex(edgeB) ?? throw new InvalidOperationException("A triangle's sides A and B share no vertex.");
         // Kept as places in the shape's edges and vertices, which a move or mirror keeps in order, so each is found in the
-        // triangle where it is now (decision 67007)
+        // triangle where it is now (decision 3120)
         (_edgeA, _edgeB, _edgeC) = (IndexIn(edges, edgeA), IndexIn(edges, edgeB), IndexIn(edges, edgeC));
         var vertices = Vertices();
         (_vertexA, _vertexB, _vertexC) = (IndexIn(vertices, vertexA), IndexIn(vertices, vertexB), IndexIn(vertices, vertexC));

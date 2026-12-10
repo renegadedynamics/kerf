@@ -36,7 +36,7 @@ public static class GeometryDiagnostics
     public static DiagnosticCode TangentsFailed { get; } = new("geometry.tangents-failed");
 
     /// <summary>
-    /// A warning: an intersection's walk went to its bound of 250,000 points without seeing its line close (decision 51003):
+    /// A warning: an intersection's walk went to its bound of 250,000 points without seeing its line close (decision 3019):
     /// <c>geometry.walk-at-bound</c>, with the walks cut to their first round, where they came back on their own start, as
     /// its value <c>cut</c>, and those kept as they were, a line far longer than it should be, as <c>kept</c>.
     /// </summary>

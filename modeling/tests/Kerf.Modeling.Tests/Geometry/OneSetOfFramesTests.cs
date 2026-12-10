@@ -8,7 +8,7 @@ namespace Kerf.Modeling.Tests.Geometry;
 using Kerf.Modeling;
 
 /// <summary>
-/// Unit R2, one set of frames (decisions 45001 to 45009): the kernel's Placement, Frame3D and Axis3D in the modeling
+/// Unit R2, one set of frames (decisions 3053 to 3061): the kernel's Placement, Frame3D and Axis3D in the modeling
 /// layer's place, the part objects' placement, and the selector's text.
 /// </summary>
 public class OneSetOfFramesTests

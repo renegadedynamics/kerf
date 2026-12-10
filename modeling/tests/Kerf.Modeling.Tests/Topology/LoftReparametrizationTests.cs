@@ -1,4 +1,4 @@
-// ITEM24 (decision 62001): a curve composed with a strictly increasing cubic map is the same curve, of three times its
+// ITEM24 (decision 3075): a curve composed with a strictly increasing cubic map is the same curve, of three times its
 // degree, with the continuity its knots carry, and its ends kept exactly; the map is proved increasing from its poles.
 namespace Kerf.Modeling.Tests.Topology;
 

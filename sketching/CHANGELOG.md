@@ -4,7 +4,35 @@ All notable changes to the Kerf.Sketching package. It is versioned with Kerf fro
 2538; its previews were 0.1.0-preview.N), and depends on Kerf.Modeling. Versions follow [SemVer](https://semver.org); before 1.0 a minor version
 may break the API.
 
-## Unreleased
+## 0.11.0
+
+0.11.0 is the API release, the one rename before 1.0. The public names follow one set of rules (the full list, old to
+new, is `docs/name-map/renames/0.11.0.tsv`), angles are `Kerf.Geometry.Angle` and frames the kernel's `Frame3D`. A
+sketch solves as before, to the bit, and no code string changes. To upgrade, rebuild against the new names and write
+angles as `Angle.FromDegrees(d)`. Each entry under "In detail" names its decision.
+
+### New
+
+- **Angles and distances apart:** `SketchConstraint.Distance` and `Angle`, `SketchMeasure` (what
+  `SketchSolution.Measure` returns) and `WithValue(id, Angle)`.
+
+### Breaking changes
+
+- **The names:** `SketchCodes` is `SketchingDiagnostics`; `SketchSolution.Issues` is `Diagnostics` and `MaxResidual`
+  `MaximumResidual`; `SketchSolveOptions.OtherAnswerWithin` is `AlternativeSolutionDistance` and `Drag` `Drags`; an
+  ellipse's `Major` is `MajorAxisEnd`; `WithDriven` is `AsDriven`; `Sweep` is `SweepAngle`; `IsImage` is `IsCopy`.
+- **Angles:** `Angle`, `Rotated` and `SweepAngle` take an `Angle` named `angle` (was `degrees`, a `double`);
+  `SketchConstraint.Value` and `SketchMeasure.Value` are split into `Distance` and `Angle`; `SketchArc.SweepAngle` is an
+  `Angle`, in [0°, 360°). `WithValue(id, double)` refuses an angle's constraint, naming it: give an `Angle`.
+- **Frames:** `new ConstrainedSketch(Frame3D.XZ)` takes a `frame` (was `plane`, Kerf.Modeling's `Plane`), and
+  `ConstrainedSketch.Frame` and `SketchSolution.Frame` were `Plane`. A frame made from a face isn't rounded to 14
+  places.
+
+### Performance
+
+- {{QUIET BENCH vs 0.10.0: to be filled}}
+
+### In detail
 
 ### The public rename (unit R1)
 
@@ -45,6 +73,33 @@ Migration, old to new:
 | Code property | `Kerf.Sketching.SketchCodes.SideChosen` | `Kerf.Sketching.SketchingDiagnostics.SideChosen` |
 | Code property | `Kerf.Sketching.SketchCodes.SuspectedConflict` | `Kerf.Sketching.SketchingDiagnostics.SuspectedConflict` |
 | Code property | `Kerf.Sketching.SketchCodes.Unsatisfied` | `Kerf.Sketching.SketchingDiagnostics.Unsatisfied` |
+
+### Angles are `Angle` (unit ANG)
+
+Kerf.Sketching takes and gives `Kerf.Geometry.Angle` where it took and gave degrees, and solves as it did: the solver is
+given the angle's degrees, the number the sketch held before, so a sketch made in degrees solves to the bit (decision
+3015).
+
+- `Angle(id, first, second, Angle angle)`, `Rotated(id, copy, original, center, Angle angle, multiplier)` and
+  `SweepAngle(id, arc, Angle angle)`: the parameter is an `Angle`, named `angle` (was `degrees`).
+- `SketchConstraint.Value` is split: `Distance` (millimeters) and `Angle` (for `Angle`, `SweepAngle` and `Rotated`).
+- `SketchMeasure(Id, Distance, Angle)`, likewise; `SketchSolution.Measure(dimension)` returns a `SketchMeasure`.
+- `WithValue(id, Angle)` is new; `WithValue(id, double)` refuses an angle's constraint, naming it.
+- `SketchArc.SweepAngle` is an `Angle`, in degrees in [0°, 360°).
+
+| Kind | Old | New |
+|---|---|---|
+| Parameter | `ConstrainedSketch.Angle(degrees)`, `Rotated(degrees)`, `SweepAngle(degrees)` (`double`) | `angle` (`Angle`) |
+| Member | `SketchConstraint.Value` | `Distance` or `Angle` |
+| Member | `SketchMeasure.Value` | `Distance` or `Angle` |
+| Retype | `SketchSolution.Measure` (`double`) | `SketchMeasure` |
+| Retype | `SketchArc.SweepAngle` (`double`) | `Angle` |
+
+### Frames are the kernel's `Frame3D` (unit R2)
+
+Kerf.Modeling's `Plane` is the kernel's `Frame3D` (decision 3053): `new ConstrainedSketch(Frame3D.XZ)` (the parameter is
+`frame`, was `plane`), and `ConstrainedSketch.Frame` and `SketchSolution.Frame` (were `Plane`). A sketch solves as
+before; a frame made from a face isn't rounded to 14 places (decision 3060).
 
 ## 0.10.0
 

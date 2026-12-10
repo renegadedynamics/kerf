@@ -54,8 +54,8 @@ public class WireTests
         // In this layer's words, not the kernel's calls
         Assert.EndsWith("Edge 1 doesn't meet the wire of edge 0: its ends, at (5, 0, 0) and (3, 0, 0), are 4 and 2 from the "
                         + "wire's open ends at (0, 0, 0) and (1, 0, 0). Stitch adds this wire's edges, then the other's, each "
-                        + "meeting the wire so far; Wire.Make takes edges in any order.", error.Message);
-        Assert.DoesNotContain("FromEdges", error.Message);
+                        + "meeting the wire so far; Wire.FromEdgesInAnyOrder takes edges in any order.", error.Message);
+        Assert.DoesNotContain("Wire.FromEdges takes", error.Message);
         // The other way round, each edge meets the wire so far
         Assert.Equal(3, other.Stitch(self).Edges().Count);
     }
@@ -128,7 +128,7 @@ public class WireTests
     public void MakePolygon_EndsWithinToleranceClose(double gap)
     {
         // Decision 1994: ends 1e-7 to 1e-6 apart were taken as closed but not closed, so the wire was open. Wire.MakePolygon
-        // was deleted (decision 52003); the Polygon object's outline is the same polygon wire
+        // was deleted (decision 3039); the Polygon object's outline is the same polygon wire
         var polygon = new global::Kerf.Modeling.Polygon(new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(0, 1, 0), new Point3D(gap, 0, 0)).Faces()[0];
         var wire = polygon.OuterWire().Value;
         Assert.True(wire.IsClosed);
@@ -168,7 +168,7 @@ public class WireTests
         var w2 = w0.Trim(0, new Point3D(0.5, 1, 0));
         Check.AlmostEqual(new Point3D(0.5, 1, 0), w2.PositionAt(1), 5);
 
-        // Edge.MakeSpline with unscaled tangents, deleted (decision 52003): the kernel's interpolation, as the factory asked for it
+        // Edge.MakeSpline with unscaled tangents, deleted (decision 3039): the kernel's interpolation, as the factory asked for it
         var spline = global::Kerf.Construction.ShapeFactory.FromCurve(BSplineCurve3D.Interpolate([new Point3D(0, 0, 0), new Point3D(0, 10, 0)],
             new InterpolationOptions { Tangents = [new Vector3D(0, 0, 2), new Vector3D(0, 0, -2)], ScaleTangents = false, Tolerance = 1e-6 }).Value).Value;
         var half = spline.Trim(0.5, 1);

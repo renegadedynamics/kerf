@@ -3,7 +3,7 @@ using Kerf.Booleans;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The fillet and chamfer shorthands, on Kerf.Modeling's objects only (decision 66003): <c>part.Fillet(edges, r)</c>,
+/// The fillet and chamfer shorthands, on Kerf.Modeling's objects only (decision 3105): <c>part.Fillet(edges, r)</c>,
 /// <c>part.Chamfer(edges, d)</c>, <c>sketch.Fillet2D(vertices, r)</c> and the like. Their arguments are in the kernel's
 /// order: the selection, then the sizes, then the options. Each gives what <see cref="Operations.Fillet(IShape, IEnumerable{Edge}, double)"/>
 /// or <see cref="Operations.Chamfer(IShape, IEnumerable{Edge}, double, Kerf.Fillets.ChamferOptions?)"/> gives, the same shape

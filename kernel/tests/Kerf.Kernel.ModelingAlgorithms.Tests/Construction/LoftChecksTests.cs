@@ -13,7 +13,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.Construction;
 
 /// <summary>
-/// The loft's own layer over the ported <c>ThruSections</c> (decisions 7901 to 7903): a warning where the sections' knots
+/// The loft's own layer over the ported <c>ThruSections</c> (decisions 3082 to 3084): a warning where the sections' knots
 /// were merged, the fit's noise weights dropped from the shape it made, and the check that it encloses something decided by
 /// an exact integration where every face allows it.
 /// </summary>
@@ -181,7 +181,7 @@ public class LoftChecksTests
             }
         }
         // Each edge's tolerance as the port left it, or grown over it and its vertices' by at most the two moves allowed
-        // (decision 7902), and an unchecked loft valid too
+        // (decision 3083), and an unchecked loft valid too
         List<Edge> portedEdges = Edges(ported), madeEdges = Edges(made);
         int grown = 0;
         for (int k = 0; k < portedEdges.Count; k++)
@@ -237,7 +237,7 @@ public class LoftChecksTests
     }
 
     // (c) of the owner's decision 3: where the check falls back on the confirmed measurement (faces with weights of their
-    // own), that figure is kept (decision 7701), and measuring the loft again reads it back; where the exact figure decides,
+    // own), that figure is kept (decision 3020), and measuring the loft again reads it back; where the exact figure decides,
     // nothing is measured, so nothing is kept
     [Fact]
     public void The_checks_confirmed_volume_is_kept_and_the_exact_one_isnt()
@@ -255,7 +255,7 @@ public class LoftChecksTests
         Assert.Equal((read, measured + 1), (KeptVolumes.s_read, KeptVolumes.s_measured));
     }
 
-    // Sections of different knots: each its own six interior knots, so the surface has every section's (decision 7901)
+    // Sections of different knots: each its own six interior knots, so the surface has every section's (decision 3082)
     [Fact]
     public void A_loft_whose_sections_knots_were_merged_warns()
     {

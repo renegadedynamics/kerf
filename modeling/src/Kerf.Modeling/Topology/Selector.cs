@@ -142,7 +142,7 @@ public sealed class Selector : IEquatable<Selector>
         // The step's values as C#, so that ToString is C# a caller can paste after Faces() whatever the values are
         // A preset is named where the value is the preset, exactly (==), so the text and the step select the same: an axis
         // tilted by 4e-6 radians is written as itself, not as Axis3D.ZAxis (review 1, S4). Any other axis or frame is written
-        // so that it reads back to exactly the same numbers (decision 45009): Axis3D.Through and Frame3D.At normalize what
+        // so that it reads back to exactly the same numbers (decision 3061): Axis3D.Through and Frame3D.At normalize what
         // they're given, so the vector written is the one, of the direction and its neighbors a few units in the last place
         // away, that they turn into the direction itself
         private protected static string Name(Axis3D axis) =>
@@ -341,7 +341,7 @@ public sealed class Selector : IEquatable<Selector>
 
     /// <summary>
     /// The faces, wires and edges parallel to a plane within <paramref name="Tolerance"/>, an angle, an edge lying in a
-    /// plane to within <paramref name="PlanarTolerance"/>, a distance (decision 53003): <c>ParallelTo(Frame3D.XY)</c>. Text
+    /// plane to within <paramref name="PlanarTolerance"/>, a distance (decision 3100): <c>ParallelTo(Frame3D.XY)</c>. Text
     /// written before 0.11, with no <c>planarTolerance</c>, reads as the default; its tolerance, a number of degrees, is
     /// the same angle, but an edge is now judged by it (see <c>ShapeSelection.ParallelTo(Frame3D, Angle?, double)</c>).
     /// </summary>
@@ -349,7 +349,7 @@ public sealed class Selector : IEquatable<Selector>
     {
         /// <summary>The plane: the frame given, at its origin with its normal, its X direction the kernel's for that normal
         /// (<c>Frame3D.At(origin, zDirection: normal)</c>), so that its text reads back to it exactly; a preset is kept as
-        /// it is (decision 45009). Only the normal counts in the selection.</summary>
+        /// it is (decision 3061). Only the normal counts in the selection.</summary>
         public Frame3D Frame { get; } = Normal(Frame);
 
         /// <summary>Within the default tolerances, 1e-5° and 1e-6 (<see cref="Constants.Tolerance"/>).</summary>
@@ -369,7 +369,7 @@ public sealed class Selector : IEquatable<Selector>
     {
         /// <summary>The plane: the frame given, at its origin with its normal, its X direction the kernel's for that normal
         /// (<c>Frame3D.At(origin, zDirection: normal)</c>), so that its text reads back to it exactly; a preset is kept as
-        /// it is (decision 45009). Only the normal counts in the selection.</summary>
+        /// it is (decision 3061). Only the normal counts in the selection.</summary>
         public Frame3D Frame { get; } = Normal(Frame);
 
         /// <summary>Within the default tolerances, 1e-5° and 1e-6 (<see cref="Constants.Tolerance"/>).</summary>

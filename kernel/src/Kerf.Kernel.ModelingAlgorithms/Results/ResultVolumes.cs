@@ -7,13 +7,13 @@ using Kerf.Topology;
 namespace Kerf.Engine.Foundation;
 
 /// <summary>
-/// The check by volume behind "a valid result that is wrong fails loudly" for the local operations (decisions 50001 and
+/// The check by volume behind "a valid result that is wrong fails loudly" for the local operations (decisions 3085 and
 /// 43002, placeholders): a result whose volume changed by more than the operation could change it is wrong, whatever the
 /// validity check says. Each operation bounds what it can change; this compares.
 /// </summary>
 internal static class ResultVolumes
 {
-    // Volumes as Booleans measure them (BooleanVolumes.VolumeOf, kept for a frozen shape, decision 7701); the margin is theirs,
+    // Volumes as Booleans measure them (BooleanVolumes.VolumeOf, kept for a frozen shape, decision 3020); the margin is theirs,
     // of the larger volume, for the integration on B-spline faces (decision 1861)
     internal const double Margin = 1e-4;
 

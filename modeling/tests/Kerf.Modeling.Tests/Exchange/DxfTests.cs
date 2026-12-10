@@ -723,7 +723,7 @@ public class DxfTests
         return p.DistanceTo(new Point2D(a.X + t * dx, a.Y + t * dy));
     }
 
-    // OPS-A (decision 66008): the exporter's settings are a DxfWriteOptions, each checked as it is set
+    // OPS-A (decision 3110): the exporter's settings are a DxfWriteOptions, each checked as it is set
 
     [Fact]
     public void The_write_options_are_checked_as_they_are_set_and_the_defaults_write_as_before()

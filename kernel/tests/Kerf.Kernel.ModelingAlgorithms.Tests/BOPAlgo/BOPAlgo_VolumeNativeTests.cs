@@ -1230,12 +1230,12 @@ public class BOPAlgo_VolumeNativeTests(ITestOutputHelper output)
         Assert.Equal(aNbCalls, aNbIdentical + aNbMasked + aSameCells.Count);
         KnownDifferences.Check(output, aSameCells, Known);
         // The twelve volume maker calls whose native warnings had "Unable to orient the shape correctly", all of
-        // degenerated edges' splits (decision 65001): the port's results and histories are native's to the byte
+        // degenerated edges' splits (decision 3101): the port's results and histories are native's to the byte
         Assert.Equal(12, aNbOrientWarnings);
     }
 
     // Native's output without its "Unable to orient the shape correctly" warnings, which the port no longer raises for a
-    // split of a degenerated edge (decision 65001), or the output itself if it has none. Only this warning is taken out,
+    // split of a degenerated edge (decision 3101), or the output itself if it has none. Only this warning is taken out,
     // and only from native's lines, so a port's warning of it anywhere else (not a degenerated edge) still shows as a
     // difference. Every line that starts "warnings" is filtered (a call records one outcome today, but a call that
     // recorded more would have more), the last one whether or not a line end follows it

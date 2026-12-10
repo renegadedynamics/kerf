@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepExtrema;
 
 /// <summary>
-/// Decision 7801: an edge's proved gap on a plane, whose pcurve is projected for each call and not stored, is kept with the
+/// Decision 3024: an edge's proved gap on a plane, whose pcurve is projected for each call and not stored, is kept with the
 /// edge by everything the projection and the proof read (the curve, its placement and range, the plane and its placement).
 /// The kept figure is the one proved afresh, bit for bit, on one thread or several; another placement has its own; and the
 /// cache keeps nothing alive.
@@ -52,7 +52,7 @@ public class PlaneGapsTests
         return pairs;
     }
 
-    // The gap proved afresh, as the code did before decision 7801 (the edges here aren't closed on their faces)
+    // The gap proved afresh, as the code did before decision 3024 (the edges here aren't closed on their faces)
     private static double Afresh(in Kerf.Topology.Edge edge, in Kerf.Topology.Face face)
     {
         Assert.False(Tool.IsClosed(edge, face));

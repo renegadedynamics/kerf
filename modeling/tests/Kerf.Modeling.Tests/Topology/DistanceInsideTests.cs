@@ -15,7 +15,7 @@ public class DistanceInsideTests
     {
         Point3D[] poles = [new(0, 0, 0), new(4, 0, 0.2), new(0.3, 0, 3), new(5, 0, 5), new(0, 0, 6)];
         var spline = new BSpline(poles, [0, 0, 0, 0, 0.5, 1, 1, 1, 1], 3, [1, 20, 1, 20, 1]).Edge;
-        // Solid.Revolve of a wire, deleted (decision 52003): the face of the wire, as Face.Make made it, revolved
+        // Solid.Revolve of a wire, deleted (decision 3039): the face of the wire, as Face.Make made it, revolved
         var face = global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([spline, global::Kerf.Construction.ShapeFactory.Line(poles[^1], poles[0]).Value]).Value, planarOnly: true, fix: true).Value;
         return (Solid)global::Kerf.Construction.Sweeps.Revolve(face, Axis3D.ZAxis, Angle.FromDegrees(360), copyProfile: true).Value.Shape;
     }

@@ -8,7 +8,7 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.Foundation.Tests;
 
 /// <summary>
-/// <see cref="Transform3D.Rotation(in Direction3D, in Direction3D)"/> (decision 67002): OCCT's quaternion written without
+/// <see cref="Transform3D.Rotation(in Direction3D, in Direction3D)"/> (decision 3115): OCCT's quaternion written without
 /// its cancellations turns <c>from</c> onto <c>to</c> to about an ulp at every distance from opposite, down to a subnormal
 /// <c>|from + to|</c>, where OCCT's own form (<c>gp_Quaternion::SetRotation</c>) loses up to the angle itself. Only exactly
 /// opposite directions take OCCT's rule.

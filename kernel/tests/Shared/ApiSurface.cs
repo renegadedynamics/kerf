@@ -204,7 +204,7 @@ public static class ApiSurface
            && !ns.StartsWith("Kerf.Engine", StringComparison.Ordinal) && !ns.StartsWith("Kerf.Kernel", StringComparison.Ordinal);
 
     /// <summary>
-    /// Where the public surface shows the engine (question 55; decisions 55004 and 68001): a visible type in an engine
+    /// Where the public surface shows the engine (question 55; decisions 3005 and 3137): a visible type in an engine
     /// namespace (<c>Kerf.Engine.*</c>, OCCT's old <c>Occt.*</c>), or a visible type whose base, visible interfaces,
     /// generic constraints or public and protected members' signatures (and their generic methods' constraints) name an engine
     /// type, visible or not. Empty when nothing does. An internal interface (<c>ITransient</c>) is the implementation's,

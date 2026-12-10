@@ -6,7 +6,7 @@ using Kerf.Modeling;
 
 /// <summary>
 /// <c>ParallelTo(frame)</c>'s tolerance is an angle for every edge, and a separate distance says how nearly an edge must
-/// lie in one plane (decision 53003). The ANG review's cases (F1): before, a line or circle tilted 1° wasn't selected at
+/// lie in one plane (decision 3100). The ANG review's cases (F1): before, a line or circle tilted 1° wasn't selected at
 /// 5°, and a spline wobbling 0.3 mm out of the plane was.
 /// </summary>
 public class ParallelToPlaneTests

@@ -826,7 +826,7 @@ internal static class Helicoids
                 worst = Math.Max(worst, lebesgue * most + Error(Math.Abs(k) * (b - a)));
                 if (worst > MostDeviation)
                 {
-                    // Kerf (decision 46005): past what any caller accepts, and the figure only grows (worst and scale never
+                    // Kerf (decision 3073): past what any caller accepts, and the figure only grows (worst and scale never
                     // fall), so the rest of the curve can't bring it back: every caller refuses it as it would the full figure
                     return double.PositiveInfinity;
                 }

@@ -7,7 +7,7 @@ using static Kerf.Topology.Placement;
 
 namespace Kerf.Kernel.PublicApi.Tests;
 
-/// <summary>The placement a script writes (unit R2, decisions 45001-45003): Placement's factories, the frame presets and
+/// <summary>The placement a script writes (unit R2, decisions 3053-3055): Placement's factories, the frame presets and
 /// the Euler sequence that a default names.</summary>
 public class PlacementScriptTests
 {
@@ -42,7 +42,7 @@ public class PlacementScriptTests
     [Fact]
     public void Equal_placements_hash_alike_however_they_were_built()
     {
-        // Equality compares what the placements do to a point, exactly, whatever the transformation's form (decision 45011)
+        // Equality compares what the placements do to a point, exactly, whatever the transformation's form (decision 3063)
         Placement[] zero = [Identity, default, Translation(0, 0, 0), Rotation(Axis3D.ZAxis, D(0)), Rotation(), At(new Point3D(0, 0, 0)),
                             Translation(1, 0, 0) * Translation(-1, 0, 0)];
         foreach (Placement a in zero)

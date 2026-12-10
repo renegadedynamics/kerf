@@ -117,7 +117,7 @@ internal static partial class BrepTools
         return UnreadEdges.Answer(f, s);
     }
 
-    // HasUnreadEdge's answer, kept with a frozen face (decision 7803): the boxes ask it of a face every time they bound it.
+    // HasUnreadEdge's answer, kept with a frozen face (decision 3026): the boxes ask it of a face every time they bound it.
     // It reads only the face's own graph (its edges' pcurves, its surface and seams), its placement and its orientation; a
     // frozen TShape, its children and their geometry never change again, so the answer worked again, at the same placement
     // (by its datums, Placement.IsEqual) and orientation, is the same. Nothing is kept or read inside an open working

@@ -3,7 +3,464 @@
 All notable changes to the Kerf.Kernel packages (until 0.2.0 the OCCT.NET packages). Versions follow [SemVer](https://semver.org); before 1.0 a minor
 version may break the API.
 
-## Unreleased
+## 0.11.0
+
+0.11.0 is the API release, the one rename before 1.0. The public names follow one set of rules, every public angle is
+an `Angle`, and no public member throws an expected failure: it returns a `Result`. The full list of names, old to new,
+is `docs/name-map/renames/0.11.0.tsv`; nothing that is persisted changes. Beside the names, more results that came back
+as a success while wrong are now right or fail, and many checks are quicker with the same results. To upgrade, rebuild
+against the new names (an old call fails to compile rather than run with a wrong number; `kernel/tools/kerf-rename`
+rewrites much of it), read the results that were throws, and read the new codes and warnings. Each entry under "In
+detail" names its decision.
+
+### New
+
+- **Angles:** `Kerf.Geometry.Angle`, made by `Angle.FromDegrees` and `FromRadians` and read by `.Degrees` and
+  `.Radians`, with no conversion to or from a number; it reads back exactly in the unit it was made in, and prints its
+  own unit. Every public angle in the kernel is one.
+- **Placements a script writes:** `Placement.Identity`, `Translation`, `Rotation` (Euler angles, or about an axis),
+  `At`, `FromFrame` and `FromTransform`, with `Origin`, `Frame`, `WithOrigin`, `ToEulerAngles`, `WithEulerAngles` and
+  `Mirrored`; the frame presets `Frame3D.XY`, `YZ`, `ZX`, `XZ`, `YX`, `ZY`, `Back`, `Left`, `Bottom` and `Isometric`;
+  `Axis3D`, `Frame3D` and `Placement` are `IGeometry`. With `using static Kerf.Topology.Placement;` a script writes
+  `Translation(0, 0, 7) * part`.
+- **The rotation from one direction to another:** `Transform3D.Rotation(from, to)` and `Placement.Rotation(from, to)`,
+  to about an ulp at every angle (worst measured 9.0e-16, where OCCT's quaternion loses up to 2e-8 near opposite).
+- **Whose an exception is:** `Diagnostic.Whose(exception)` gives `Whose.Refusal`, `Whose.Bug` or `Whose.NotKerfs`;
+  `Diagnostic.Count` says how many times a warning was met.
+- **Typed shapes keep their type when moved:** `Moved`, `Located`, `Oriented` and `WithComplementedOrientation()`
+  return a `Face` from a `Face`, and so on; `kerf-rename strip-casts` removes the casts written for them.
+- **Construction:** `ShapeFactory.FromWires(…, fix: true)` and `FromWire(…, fix: true)` for faces with holes;
+  `ShapeFactory.Arc` with `counterclockwise` and for ellipses, hyperbolas and parabolas; `Ellipse3D.FromRadii`;
+  `EdgeChamfer.Symmetric`, `Distances` and `DistanceAngle`; `Face.Chamfer2D` by a corner's vertex and its first edge.
+- **More:** `face.ParameterClassifier(tolerance)` for many points of one face; `BooleanChecks.Use()`, a scope in which
+  Booleans' checks hand each other their faces' work; `StepWriteOptions.Timestamp`, `OrientedBox.Size`,
+  `LengthUnits.Symbol`.
+- **New warnings:** `boolean.made-again-closed` (a Boolean made again to close its faces' gaps, with `exact` 1 where
+  the result is as sure as one never made again), `geometry.walk-at-bound`, `construction.loft-knots-merged`,
+  `mesh.volume-short` and `measurement.accuracy-unchecked`.
+
+### Fixed: wrong results that are now right or fail
+
+Each of these was a success with no diagnostic.
+
+- **Booleans and features:** an `ExtrudeUntil` boss tapered 4 degrees from under a halved torus came back as the torus
+  and the whole prism (889.82 to 890.13 where 889.77 is right); `ExtrudeUntil` through all, to the end or up to a face
+  from a profile off the shape's box cut short or nothing, a taper left a skin across the hole's bottom, and pockets
+  whose cut took nothing away were valid. They are right, or fail `kerf.invalid-result`; of 630 draft prisms swept near
+  the torus, 47 were wrong (20 silently) or refused, and all are right.
+- **Fillets, chamfers and drafts wrong by volume** fail `kerf.invalid-result`: a hollow sphere's window rim rounded at
+  1.6 came back valid with a fifth of the body's volume; a draft, an `ExtrudeUntil` or a face split is checked the same
+  way. A fillet on an edge ending on a sphere's or cylinder's seam is right, or, for a chamfer, refused. The
+  tight-corner check of a chamfer by an angle took the faces as square; `Face.Chamfer2D` chamfered whichever end OCCT
+  found first where two edges meet at both ends, not the vertex given.
+- **Histories:** a sweep through two or more sections gave a reversed edge's vertices each other's edge; a ruled loft
+  of three circles named a section's circle as a lateral edge.
+- **Offset surfaces:** an offset of an extruded offset hyperbola was evaluated 0.4 off its surface, on the other side of
+  its basis, where the basis's normal is singular.
+- **Measures:** from a tolerance of 1e-3 up, planes, cylinders, cones, spheres and tori went unconfirmed (a torus's
+  volume at 0.1 12.7% out, an extruded ellipse's area 20.6% out); they are confirmed now. A measure at tolerance 0 warns
+  `measurement.accuracy-unchecked` where its fixed points can't be trusted.
+- **Boxes:** `Bounds` gave the whole space (±1e100) where the box wasn't known; it fails `measurement.box-unknown`.
+- **Meshes:** a closed solid's mesh short of its volume by more than 5% warns `mesh.volume-short` (a ruled loft of
+  ellipses meshed at 0.15, 7.86% short). Smooth ellipse lofts on a ring are right; their mesh says it misses.
+- **Files:** a STEP face whose bound refers to an entity not in the file was read as its whole surface (a plane face of
+  area 2E+100), its hole, or too large; it is left out and named in `exchange.entity-skipped`. Curves, points and
+  surfaces placed straight in a product's shape are named as not read. A BRep reference without its location was read
+  at the identity.
+- **Placements:** the identity, a zero translation and a zero rotation weren't all equal, and equal ones hashed apart,
+  so a `HashSet<Placement>` could hold the identity twice.
+- **Drawings:** hidden-line drawings of B-spline faces sampled them 10 by 10 and never asked if they were seen edge-on;
+  21 of the public test data's 1,272 drawings change, lines once visible behind faces now hidden or the reverse.
+
+### Breaking changes
+
+These no longer compile or link; each says what to do instead.
+
+- **The names:** types, members, parameters and enum members are renamed; `docs/name-map/renames/0.11.0.tsv` has every
+  one, old to new. Diagnostic codes moved to one holder per area (`BooleanDiagnostics`, `MeasurementDiagnostics`, …;
+  the general ones on `DiagnosticCode`), and 46 strings changed (`input.invalid` is `kerf.invalid-input`,
+  `meshing.failed` `mesh.failed`): a program that matches code strings must update them. `Shape.IsNull` is `IsDefault`.
+- **Angles:** every public angle is an `Angle`. Write `Angle.FromRadians(r)` where a number of radians went, and read
+  `.Radians` where one came back; `kerf-rename wrap-angles` rewrites the call sites.
+- **Results where there were throws:** 31 members that threw an expected failure return a `Result` under the same name
+  (`IntegrateVolume`, `IntegrateArea`, `Bounds`, `OrientedBounds`, `Classify`, `ClassifyPoint`, `ParameterAtLength`,
+  `Face.ToSurface`, `Wire.ToCurve`, `FilletRadiusBound`, `ModelNode.ToShape`, …); `Face.OuterWire` and `UVBounds` are
+  methods returning a result; `Edge.TryGetCurveOnFace` and `TryGetCurveOnPlane` are `CurveOnFace` and `CurveOnPlane`.
+  **A caller that caught `ArithmeticException` catches nothing now:** read the result.
+- **`Diagnostic.Whose`** replaces `Diagnostic.IsKernelFailure`, `IsKernelArgumentError`, `FromException` and
+  `IsKernelBug`.
+- **`Kerf.Engine.Foundation.Transient` is internal**, and `Geometry3D` and `Geometry2D` derive from `object`: hold
+  geometry as one of them, or as `object` where it mixes the two. No engine type is public.
+- **`Scaled` takes the factor first, then the center**, on geometry and on shapes.
+- **Vectors and directions no longer multiply with `*` or `^`:** write `Dot` and `Cross`.
+- **`EdgeChamfer` is made by its factories**, which refuse a bad distance or angle when the spec is made.
+- **Removed, one member per job:** `Circle2D.Axis` (`Frame`), `FilletLimit` and `ChamferLimit` (`FilletRadiusBound`,
+  `ChamferDistanceBound`), `Matrix3x3.WithIdentity` (`Identity`), `MeasureOperations.MassProperties` (`Measure`),
+  `StepUncertainty.Session`, `Frame3D.World` (`Frame3D.XY`) and `EulerSequence`'s aliases `EulerAngles` and
+  `YawPitchRoll` (`IntrinsicZXZ`, `IntrinsicZYX`).
+
+These compile but behave differently; each says what to do.
+
+- **Boxes:** `Bounds`, `CheckedBounds` and `OrientedBounds` are tight by default; pass `optimal: false` for the loose,
+  fast box. `Bounds` gives the box as far as it is known (with `measurement.box-measured` or `measurement.box-fallback`)
+  and fails `measurement.box-unknown` where none is; it may mesh a face to measure it, so it can take time and throw
+  `OperationCanceledException` under the ambient cancellation.
+- **Unset fields:** `MeshOptions`' deflections and the STL, glTF and 3MF writers' deflections, `Producer` and glTF's
+  `Binary` are nullable, null meaning the caller's default (the kernel's as before). A `Producer` of `""` writes no
+  mark; `new MeshOptions()` no longer equals one with 0.001 and 0.5 set.
+- **Defaults made deterministic:** a chamfer has no time limit (set `Timeout = TimeSpan.FromSeconds(20)` for the old
+  one, or cancel); a STEP file is written with a fixed time stamp, so a shape written twice is the same bytes (set
+  `Timestamp` for the time of writing).
+- **Euler sequences:** `default(EulerSequence)` is `IntrinsicXYZ`, as every sequence parameter defaults to, where it was
+  ZXZ; the members' numbers aren't OCCT's, so convert by name. `Placement`'s `==` compares what it does to a point.
+- **Failures in place of throws:** operations that returned a result and could still throw now fail with it; a fit kept
+  past its tolerance is the warning `geometry.conversion-inexact` where it threw.
+- **Refusals:** fillets, chamfers, drafts, `ExtrudeUntil` and face splits wrong by volume fail `kerf.invalid-result`; a
+  STEP face that loses a bound is left out, so a read left with nothing fails `exchange.nothing-done`; a BRep reference
+  without its location is a format error; `Face.Chamfer2D` by a pair of edges that meet at both ends throws
+  `ArgumentException` (give the corner's vertex); an `ExtrudeUntil` taper within 0.06 degrees of a right angle throws
+  `ArgumentOutOfRangeException`. A Boolean check's refusal may name another point, or say the result can't be shown
+  right, with the same code.
+- **Figures that move:** smooth lofts are polynomial where OCCT's fit left noise weights (each pole moved under 1e-8
+  mm, a volume by at most the area × 1e-8); measures at tolerances of 1e-3 and above are the adaptive figures, and
+  others move within their tolerance (up to 2e-7 relative at 1e-6); a moved solid's volume in the Boolean check is its
+  shape's at home, which can differ by rounding.
+- **Drawings and warnings:** some hidden-line drawings of B-spline faces change; Booleans no longer warn "Unable to
+  orient the shape correctly" where an argument touches a degenerated edge; a chamfer by an angle that fails no longer
+  says to try a smaller length.
+
+### Performance
+
+- **Quicker, with the same results:** the Boolean check shares each face's work between its classifiers and proofs,
+  hands it on within an operation (21–31% of the checks' 2D classifiers and 38–41% of their polyhedra were built
+  again), keeps a solid's volume in its own frame, integrates about its second corner in about 40% less time (the
+  jacket less its shaft 3.0 s to 2.0 s), and works out a face's box without two copies (about 12% of a check's time);
+  a loft's zero-volume check is exact where it can be (a loft of 28 sections 1.22 s to 0.31 s, on chord-length
+  sections 19.2 s to 2.1 s); measuring rational B-spline faces (a jacket's volume 1.3 s to 0.7 s), B-spline faces
+  without rebuilding the span cache (a model rebuilt 16% faster), and a face whose boundary arc lies along an isoline
+  (a lofted cup's volume 72–95 ms to 8 ms); `FilletRadiusBound` beside a trimmed wall 3 to 11 times faster (4.2 s to
+  0.41 s); a fillet with filled corners about 4.5 times; `ExtrudeUntil`'s fallback 40% less allocation (1.7 GB to
+  1.0 GB); freezing geometry allocates 1.4% less on a filleted box.
+- **No longer hangs:** a Boolean whose intersection walked round a closed line again and again (418 s) returns in about
+  7 s, still refused, with `geometry.walk-at-bound`. A hidden-line drawing past 300 s a file takes 6 to 11 s a view,
+  and every drawing of 200 ms or more together takes 0.7 times as long.
+- **Slower, for right answers:** measures at tolerances from 0.01 up 2.2 to 2.9 times (a jacket's volume at 0.01,
+  350 ms to 1024 ms); some hidden-line drawings of B-spline faces up to 2.4 times (the 39 slowed most, 1.4 times); an
+  `ExtrudeUntil` made right by its fallback 0.3 to 2.7 s where about 30 ms is usual, and one that fails after every try
+  about 1.9 s; `Bounds` of a face whose box falls back meshes it, a fraction of a second to seconds.
+- {{QUIET BENCH vs 0.10.0: to be filled}}
+
+### In detail
+
+- **Breaking: no public member throws an expected failure; the 31 that did return a `Result` under the same name**
+  (batch A1b's kernel half, decisions 3008 to 3010). A measure that couldn't be confirmed, a point the classifier
+  couldn't decide, a fit kept past its tolerance where nothing watched and a point by length that can't be given were
+  thrown as `ArithmeticException` or `InvalidOperationException`; they are now the result's error, with the same code,
+  message and values. `IntegrateVolume`, `IntegrateArea`, `IntegrateLength` and `CenterOfArea` return `Result<double>`
+  and `Result<Point3D>`; `Bounds`, `OrientedBounds`, `Intersect` (a line), `Classify`, `ClassifyPoint`,
+  `FaceParameterClassifier.Classify`, `ParameterAtLength` (on `Curve3D`, `EdgeCurve` and `WireCurve`), `Face.ToSurface`,
+  `Wire.OrderedEdges`, `Wire.ToCurve`, `FilletRadiusBound`, `ChamferDistanceBound`, `OpenBoundaries`, `ConnectEdges` and
+  `ModelNode.ToShape` return a result of what they returned. Read `.Value` for the old behavior, now an
+  `InvalidOperationException` carrying the failure's code: **a caller that caught `ArithmeticException` (an unconfirmed
+  measure) catches nothing now and must read the result.** `python kernel/tools/kerf-rename/a1bk-lane.py <solution>`
+  brings code up to them where the build flags it.
+- **Breaking: `Face.OuterWire` and `Face.UVBounds` are methods returning a result, and `Edge.TryGetCurveOnFace` and
+  `TryGetCurveOnPlane` are `CurveOnFace` and `CurveOnPlane`**, returning `Result<(Curve2D Curve, Interval Range)?>`, null
+  where the edge has none (decision 3009).
+- **A fit kept past its tolerance in these members is their result's warning `geometry.conversion-inexact`**, where it
+  threw (decision 2990): each opens the scope every public operation opens (decision 2797). `CheckedBounds` gives an
+  `Unknown` box with that warning as its reason; `BooleanVolumes.Check`, `CheckToleranceGrowth` and `OffsetVolumes.Check`
+  and `CheckFaces` return it as their error.
+- **Operations that returned a result and could still throw one now fail with it** (decision 3010): a Boolean whose
+  spheres were turned and whose volume couldn't be confirmed; an offset, thickening or hollow whose check met a face's
+  center or a point it couldn't have; `Fillet2D` and `Chamfer2D` an edge's length; `Measure`, `IsOnFace`, `Extrude`,
+  `Sweep`, `Partition`, a mesh made a solid, and the STL, glTF, 3MF and OBJ writers and glTF's reader, a fit kept past its
+  tolerance (now a warning); so too the Booleans' check of their result's tolerance, `RetryWithSpheresTurned` and
+  `Step.Write`'s assembly tree, which ran outside their scopes. `InexactFits.Watched` and the operations' boundaries catch
+  all four.
+- `Diagnostic.IsKernelFailure`, `IsKernelArgumentError`, `FromException` and `IsKernelBug` stay public and hidden
+  (`[EditorBrowsable(Never)]`) until Kerf.Modeling checks its own arguments; nothing in the kernel uses them. (ERR then
+  removed them for `Diagnostic.Whose`: see below.)
+- **A tapered boss on a torus overlaps it** (decision 3017): an `ExtrudeUntil` boss tapered 4 degrees from under a
+  halved torus came back as the torus and the whole prism at every height (889.82 to 890.13 where 889.77 is right),
+  valid and unrefused (decision 3139's known issue). Where a cone or a sphere met a surface, the line's first point
+  could be given its neighbor's parameter on the quadric (OCCT's `ToSmooth`, meant for the apex or pole), and the
+  curves were made that far off (0.035 here). The boss is right at every height, and of 2,307 Booleans of cones
+  and spheres against a torus or a sphere swept, 97 that were refused (`kerf.invalid-result`) are right; none is
+  wrong. Kerf differs from OCCT 8.0.1 here.
+- **`ExtrudeUntil`'s fallback and check use the prism whole** (decision 3018): the prism they ran Kerf's own Booleans
+  with was read half written by the feature's Boolean, an open shell, so they took it and the shape as apart. The cuts
+  through all and to the end under the halved torus, refused before, are right, and so are seven pockets to the end
+  that failed `feature.no-parts`. Of 630 draft prisms swept near the torus's spot, 47 were wrong (20 silently) or
+  refused; all are right.
+- **A Boolean whose intersection walked round a closed line again and again returns, and says so** (decision 3019):
+  the cut of two lofts of 12 sections ran 418 s, as the walk went round the line where their sides cross 47.7 times,
+  to 250,000 points, and every later step measured the curve made of it at a resolution of 1e-18 (another pair of
+  lofts, 125 s). Where the walk is retracing its own start it is cut to its first round and closed; the cuts fail
+  `kerf.invalid-result` as before, in about 7 s. Any operation whose walk reaches that bound now carries the warning
+  `geometry.walk-at-bound` (`GeometryDiagnostics.WalkAtBound`), with the walks cut and kept as its values `cut` and
+  `kept`. Kerf differs from OCCT 8.0.1 here.
+- **New warning `boolean.made-again-closed`** (`BooleanDiagnostics.MadeAgainClosed`, decision 3022): a Boolean whose first
+  result's faces had gaps in their boundaries inside a vertex's tolerance, which its inputs' hadn't, is made again with its
+  crossings held apart, up to four ways, which is slow; the result now says so, with how many gaps and whether that
+  closed them. A face crossed almost tangentially is the usual cause. The comparison of the results stays at 1e-8.
+- The Boolean check keeps a solid's volume in its own frame (decision 3020), so a solid moved or turned and used again is
+  measured once, not at each placement; a mirrored placement is measured as placed. `IntegrateVolume` with the default
+  options on a shape at no placement reads and keeps the same figure, so a volume the check measured (a Boolean's result,
+  a loft or offset that checked itself) isn't integrated again, and the next Boolean doesn't measure what was measured
+  before it. The same bits wherever `IntegrateVolume` reads a figure back. A moved copy's figure in the check is its
+  shape's at home, which differs from integrating it in place by rounding (measured up to about 2e-14 relative at a
+  1.6e4 mm move; in principle up to the integration's tolerance, 1e-6, where an adaptive step falls differently), far
+  inside the check's margins. An explicit `ParallelVolumes`, or a parallel scope, integrates as asked.
+- The check's volumes about two corners of a result's box (the proof that its faces close) integrate each face about the
+  second corner with the surface evaluations of the first given back, the same bits, about 40% less time (decision
+  3021); a check of the perf repros' jacket less its shaft, 3.0 s to 2.0 s. It holds at most 64 MiB for this across all
+  threads while checks run, and at most 1 MiB a thread, held weakly, between them.
+- Solid classifiers kept with their shapes keep point-surface extrema only within half of the process's budget, so the
+  Boolean check's own always have room, and the check gives its classifiers' extrema back when it's done (decision
+  3023). Results are unchanged.
+- **`face.ParameterClassifier(tolerance)`** (decision 3025): a `FaceParameterClassifier` that classifies many points of a
+  face by their parameters, each as `Face.Classify(Point2D)` would, with the face's wires sampled once for them all. Only
+  its holder keeps it; it is safe to share between threads. New public API.
+- **Quicker, with the same results:** a distance to a face on a plane keeps its edges' proved gaps (decision 3024), where
+  it proved them again at every call; a face's box keeps whether the face has an edge it can't read (decision 3026). Each
+  result is the same, bit for bit.
+- **An offset surface is evaluated on its own side through the whole band where its basis's normal is singular**
+  (decision 3027): decision 3080 took the normal's side by continuity only where one of the basis's first derivatives
+  was itself under the tolerance, not where the normal was singular because a derivative was merely short or the two
+  nearly parallel. Beside it, an offset of an extruded offset hyperbola was still evaluated 0.4 off its surface, on the
+  other side of its basis, with no word (the box sweep found it). The normal now takes its side from its neighbours
+  wherever it is read from higher derivatives and the basis has no osculating surface there, except where both first
+  derivatives are under the tolerance or no regular point lies within the search along either parameter, which keep
+  OCCT's normal. Where the basis's range ends inside the band, so that the only neighbour may lie across a fold, the
+  point keeps the side of its own normal. Points in the band now search for their neighbours: about 64 evaluations a
+  point at most, lost in the about 10 µs CSLib's path already costs there. OCCT 8.0.1 does as Kerf did; Kerf differs
+  from it here.
+- **The Boolean check is quicker, with the same results** (decisions 3028 and 3029): its classifiers of the inputs and
+  of the result share the work for each face they have in common (its intersector, polyhedron and boxes), and its proofs
+  share one 2D classifier for each face, each made once a check instead of once for each classifier or proof that asked.
+  Nothing is kept after the check, so a held result keeps no more memory. Every verdict, diagnostic and volume is the same,
+  bit for bit.
+- **The Boolean check no longer takes a distance as exact** (decision 3030): to tell a point well inside a shape from one
+  within its tolerances, the check measured the point's distance from the shape and read the value the search found,
+  which the truth may be below by the search's own uncertainty (up to a thousandth of it, or a face's edge gap) or
+  further where the search says it couldn't prove it (`measurement.distance-unproven`). A point now counts against a
+  result only where the least its distance is proved to be is deep enough. Where only distances not proved so would
+  refuse a result, it is still refused, `kerf.invalid-result`, but the message says the result can't be shown right
+  rather than that it is wrong. No result changes in lane volchk's sweeps (24,316 drafts and draft prisms, 16,847
+  tapered prisms), the Boolean sweeps or the test suites: where such distances occurred, each refusal rested on proved
+  points or on the result's grown tolerance too. **A refusal's message can change**, with the result and the code
+  the same: it may name a different point, or say the result can't be shown right where it said it was wrong (the
+  common of two spheres a millionth apart does). One new refusal is possible, none seen: a point the classifier holds
+  on the result's boundary was let off where its distance from that boundary was found deep, and is now let off only
+  where that is proved, or the result is refused as not shown right.
+- **`ExtrudeUntil`'s fallback is quicker, with the same results** (decision 3046): where the draft prism's own Boolean is
+  refused and its result is made again (Kerf's own Boolean of the prism, their common part, the prism run further past
+  the shape), each check of those tries asked the same points of the same inputs how deep they lie, and searched for
+  each distance afresh. Once the first try is refused, the distances to frozen shells are kept until the last try and
+  read back; a right first try keeps nothing. The hollow sphere's pockets made right by a longer prism allocate about
+  40% less (1.7 GB to 1.0 GB). Nothing is kept after the extrusion, nor for a shell that isn't frozen, nor where a
+  search reported anything. Every verdict, diagnostic, volume and BRep is the same, bit for bit (lane volchk's sweep of 24,312
+  drafts and draft prisms, and its 16,847 tapered prisms against their cone references).
+- **Hidden-line drawings of parts with B-spline faces get a few more lines right** (decisions 3064, 3065, 3067):
+  the exact hidden-line method took a B-spline face for a surface of no known type, sampled it 10 by 10, never asked
+  whether it was seen edge-on, and over part of its range sampled it 5 by 5 whatever its size (a sign wrong in OCCT
+  8.0.1). B-spline faces now keep their type, are sampled by their knots and degree (a part of the range by its share)
+  and are known when seen edge-on, as in OCCT after 8.0.1 (upstream `ec0167b409` and `8f817f5da5`). Drawings of
+  B-spline faces, and of other faces sampled more than 10 times in a direction (larger Bezier patches, surfaces of
+  revolution and extrusion along their profile), can change: of the 1,272 drawings of the public test data's STEP
+  files, 21 look different, each with lines once drawn visible behind faces now hidden or lines once hidden where
+  nothing covers them now visible; none looks worse. Unlike OCCT, an edge between a face seen edge-on and a face that
+  turns both ways without an outline isn't hidden before the hiding runs: OCCT dashes the sides of thin tabs seen
+  edge-on there, where nothing covers them.
+  The finer sampling costs time on some parts: with the hiding's B-spline evaluations made cheaper to the same bits
+  (decision 3068), the drawing of the public test data it slows most, `ec_turbine-A.stp` from the front, takes 2.4
+  times as long as before these changes, the next 1.7 times, and the 39 it slows most together 1.4 times; others are much
+  faster (`bug32239.STEP`, past 300 s a file, takes 6 to 11 s a view), and every drawing of 200 ms or more together
+  takes 0.7 times as long. Measured on a machine shared with other work.
+- **The point-to-curve extrema package `ExtremaPC` is gone** (decision 3066): OCCT 8's new extrema package, internal
+  in Kerf, had no caller in OCCT 8.0.1 or in Kerf, and its port had defects upstream has since reworked. Nothing public
+  changes; point-to-curve distances go through `Extrema_ExtPC`'s port, as before.
+- **Faster, with every result the same bit for bit** (lane PERF-HOTSPOTS, decisions 3069 to 3074):
+  - Volumes, areas and the Boolean check's measurements of B-spline faces no longer rebuild a surface's span cache at every
+    knot span the integration crosses (3069): the rowing-sensor model rebuilds 16% faster.
+  - A fillet whose corners are filled (`ConstrainedFilling`) proves its boundaries with one projector instead of one per
+    point (3071): OCCT's bug 828 prism, about 4.5 times faster.
+  - Distances share a face's extrema and an edge's screw between the pairs of one computation (3072), and a distance to a
+    B-spline edge stops proving it a helix as soon as it can't be one (3073).
+  - The classifier's box sorter no longer allocates its marks for every comparison (3070).
+  - Working out a face's box no longer copies the execution context twice (3074): about 12% of a Boolean check's time.
+- **An offset surface is evaluated on its own side where its basis's normal is singular** (decision 3080): beside a
+  line where the basis's speed is zero, the offset's normal came from higher derivatives with a sign that didn't follow
+  the side, and an offset of an extruded offset hyperbola was evaluated 0.4 off its surface, on the other side of its
+  basis, with no word. The normal now takes its side from its neighbours on that side, as the owner ruled (decision 8),
+  and its derivatives turn with it. (Nearby, where the normal was singular for other reasons, that offset was still 0.4
+  off; decision 3027, above, fixed the rest.) OCCT 8.0.1 does the same as Kerf did; Kerf differs from it here.
+- **A sweep's history names the right edge for each section's vertex** (decision 3081): through two or more sections,
+  a section's reversed edge gave its two vertices each other's edge along the path in `Sweeps.Sweep`'s history
+  (`Generated`), silently (decision 2996). Each vertex now generates the edge through it. OCCT 8.0.1 has the same fault;
+  Kerf differs from it here.
+- **New warning `construction.loft-knots-merged`** (`ConstructionDiagnostics.LoftKnotsMerged`, decision 3082): a loft whose surface has
+  far more knots than its sections' edges (sections interpolated with different parameters, whose knots the loft merged)
+  says so, with `surface-knots` and `section-knots`; everything done with such a loft is ten to twenty times slower.
+- **A loft's noise weights are dropped** (decision 3083): a smooth loft of sections without weights came back rational,
+  its weights 1 ± 1e-11 from OCCT's fit; `Sweeps.Loft` now makes those faces and edges polynomial, the same poles and knots,
+  each moved by under 1e-8 mm (proved), and the tolerances of the edges on them grown by the moves, so the shape passes the
+  validity check wherever it did; the loft and everything done with it evaluate faster (the jacket's volume and area
+  about 40% quicker). A volume changes by at most the solid's area × 1e-8 (proved): about 1e-12 relative on the lane's
+  sweep, 2e-10 relative on a loft 1e6 from the origin. The ported `ThruSections` is unchanged.
+- **The loft's zero-volume check is exact where it can be** (decision 3084): a loft whose faces are polynomial B-spline
+  patches over their whole parameter box and planes of polynomial sides is integrated exactly, per knot span, and decided
+  by that when it's clear of the line; otherwise it's measured as before. The verdict the true volume gives: the same as
+  before wherever the confirmed figure wasn't within its own error of the line. The perf repros' jacket, a loft of 28
+  sections, 1.22 s to 0.31 s, and on chord-length sections 19.2 s to 2.1 s.
+- **A fillet or chamfer that comes back wrong by volume fails, `kerf.invalid-result`** (decision 3085): with its check on, a
+  result whose volume changed by far more than a loose estimate of what rounding or cutting its edges can change (a tube
+  of the ball's or the chamfer's reach along every edge it rounds, the whole tangent chain) is refused, however valid it
+  is. A hollow sphere's window rim rounded at 1.6 came back valid with a fifth of the body's volume. The estimate is
+  loose: it catches what is wrong by a large part of the body, not a small error.
+- **A fillet on an edge that ends on a sphere's or a cylinder's seam is right where ChFi3d's was wrong, or failed**
+  (decision 3086): the seam is moved and the result proved where ChFi3d's own fails or is refused, and the proof no
+  longer refuses a fillet that ends square on a face across it, nor a ball that reaches through a face beyond its
+  contacts. The hollow sphere's window rims, alone, are right from 0.5 up to where the floor runs out (51/26 = 1.9615 on
+  the outer floor rim; `FilletRadiusBound` still says 3.5 there, an upper bound). A chamfer there, which ChFi3d gets wrong too,
+  is refused, and its failure says the edge ends on a seam.
+- **`boolean.made-again-closed` says whether the result is exact** (decision 3088): the warning carries the value
+  `exact`, 1 where one of the ways made again is the result and its faces have no gap at all (made from the inputs as
+  given, or with their spheres turned where `boolean.retried-with-spheres-turned` says so, valid, checked, with the
+  first's volume and area to 1e-6: as sure as a Boolean never made again), 0 where the first result stands or gaps
+  remain; and `gaps`, `input-gaps` and `gaps-left`, the counts its message gives. The value describes the Boolean as
+  the kernel made it: a caller that makes it again may carry more than one such warning, and should trust `exact` 1
+  only where none says 0. The code and the message are unchanged, so a program that read only the code still can; one
+  that took every such warning as doubt can now trust those with `exact` 1.
+- **Measuring rational B-spline faces is faster, every figure the same bit for bit** (lane MEAS, decision 3089): a
+  rational surface's first derivatives through its span cache no longer work out the mixed derivative nobody reads, and
+  wide polynomial columns are evaluated a vector at a time, each multiply and add apart as before. A trimmed B-spline
+  jacket's volume at 1e-6 takes about 0.7 s where it took 1.3 s.
+- **A face whose first boundary arc lies along an isoline is no longer refined to the limit** (decision 3091): an arc is
+  held to no less than the face's own size at the precision asked, worked out only where an arc would be split, and kept
+  only where the face's figure bears it out. A mitred shell of a lofted cup measures its volume in 8 ms where it took 72
+  to 95 ms. Figures move within the tolerance wherever an arc's target is raised: about 0.7% of the figures of OCCT's
+  test shapes, up to 2e-7 relative at 1e-6, not nearer the true figure more often than not; the cup's volume
+  1010.18617537736 is 1010.1861753774537 (Pappus: 1010.1861797). No measure that succeeded fails.
+- **A measure at `MassOptions.Tolerance` 0 says it is unchecked** (decision 3092): an area, volume or centre asked for at 0
+  (OCCT's fixed Gauss points) carries the warning `measurement.accuracy-unchecked`
+  (`MeasurementDiagnostics.AccuracyUnchecked`) where a face isn't a plane, cylinder, cone, sphere or torus or is bounded by
+  a B-spline or Bézier edge, with the values `faces` and `tolerance` and the faces. The figure is unchanged. A tolerance
+  of 1 or more is the same fixed points and warns the same way (decision 3094).
+- **No silent miss at a large tolerance** (decision 3094): from 1e-3 up OCCT's integration isn't adaptive, and planes,
+  cylinders, cones, spheres and tori went unconfirmed there; they are now confirmed as every other face is, by an
+  adaptive pass (at 9e-4 at the coarsest), whose figure is kept where the two agree. A torus's volume at 0.1 was 12.7%
+  out, a plane bounded by a Bézier's area at 0.1 nought and an extruded ellipse's area from 0.05 up 20.6% out, all
+  silently; every measure in the reviewers' corpora and the sweep now meets its tolerance or says it can't. Figures move
+  only at tolerances of 1e-3 and above, where they are now the adaptive figures. A measure from 0.01 up costs 2.2 to 2.9
+  times what it would confirmed by fixed points (the jacket's volume at 0.01, 350 ms to 1024 ms). Below 1 nothing is
+  warned: `measurement.accuracy-unchecked` is raised only at a tolerance of 0 and of 1 or more.
+- **A closed solid's mesh short of the solid by more than 5% of its volume warns, `mesh.volume-short`** (decisions
+  3095, 3096): the deflection bounds a distance, not a volume, so a deflection coarse against a part's thin features
+  kept every point within it and still lost volume in silence (a ruled loft of ellipses 5 × 0.5, meshed at 0.15, 7.86%
+  short). `Mesher.Mesh`, `ToScene`, `Render` and the STL, glTF, 3MF and OBJ writers now compare each closed solid's mesh with its
+  volume (the one kept for it, or measured coarsely, and finely and kept only where the coarse figure can't decide), and warn naming the solid (and the part), the shortfall, the
+  deflection and a finer one to try; the value `bound` and the message say whether a mesh within its deflection could
+  lose that much (the deflection is coarse) or not (the mesh is off its surface). Ordinary parts and the gallery's models
+  lose at most 1.4% at every default and don't warn. Open shells, solids with a face not meshed and meshes larger than
+  their solid aren't warned of (the owner's rulings: 5%, and shortfall only). The mesh is unchanged.
+- Kerf.Modeling's `Volume` of a moved or turned copy now reads the volume kept for its shape in its own frame, as the Boolean check does, so it may differ by a few ulps from 0.10.0's (decision 3097; the kernel's `IntegrateVolume` is unchanged).
+- **Booleans no longer warn "Unable to orient the shape correctly" where an argument touches a degenerated edge**
+  (decision 3101): a sphere's pole, a cone's apex or a revolved profile's end on its axis touching the other argument
+  (a box less the sphere touching its faces, TooTallToby's LightCap). The warning came from OCCT's orientation check,
+  which can't compare degenerated edges; a split of such an edge now takes the edge's orientation in the wire's image,
+  where it was the wrong way before wherever the edge is reversed in its wire (one of a sphere's two poles,
+  for one). Results are unchanged to the byte; only the warning goes.
+- **Breaking: `EdgeChamfer` is made by its factories** (decision 3103): `EdgeChamfer.Symmetric(edge, d)`,
+  `EdgeChamfer.Distances(edge, d1, d2, referenceFace?)` and `EdgeChamfer.DistanceAngle(edge, d, angle, referenceFace?)`
+  replace `new EdgeChamfer(edge, d, secondDistance?, angle?, referenceFace?)`. A spec can't hold both a second distance
+  and an angle any more. A distance that isn't finite and more than zero, or an angle outside (0°, 90°), is refused when
+  the spec is made (`ArgumentOutOfRangeException`), not when the chamfer runs. The properties are read-only outside the
+  kernel, so `with` no longer recombines them. `SecondDistance` is null for a symmetric chamfer and for one by an angle.
+- **Changed: a broken chamfer at an angle doesn't say to try a smaller length** (decision 3104). OCCT's chamfer by an
+  angle built some lengths and not smaller ones, so the advice wasn't true; a chamfer by distances keeps it.
+- **Fixed: the tight-corner check of a chamfer by an angle takes the faces' angle** (decision 3104). It took the other
+  side as `distance·tan(angle)`, right only where the faces are square; elsewhere it is the law of sines with the
+  faces' opening, and an angle that can't close isn't collapsed but left to the chamfer to refuse.
+- **Fixed: a 2D chamfer is made at the corner asked** (decision 3113). Where a face's two edges meet at both their
+  ends (an arc and its chord), `Face.Chamfer2D(vertices, …)` chamfered whichever end OCCT's builder found first, not
+  always the vertex given. It now chamfers the vertex given.
+- **Added: `Face.Chamfer2D(IEnumerable<(Vertex Corner, Edge First)>, distance, secondDistance?)`** (decision 3113): a
+  corner by its vertex and the edge the first distance runs along.
+- **Breaking: `Face.Chamfer2D` by pairs of edges refuses a pair that meets at both ends** (decision 3113) with
+  `ArgumentException`, as which corner is meant isn't known; give the corner's vertex with the form above.
+- **Booleans made again, or checked several times, are quicker, with the same results** (decision 3124): within one
+  operation, each check of a Boolean's result hands the next the work it built for each face (its intersector,
+  polyhedron and boxes, its 2D classifier), so a Boolean remade after its check failed, retried another way or checked
+  as made after its clean doesn't build the same faces' work again. In the Boolean tests, 21–31% of the checks' 2D
+  classifiers and 38–41% of their polyhedra were built again this way. A single Boolean checked once is unchanged.
+  Nothing is kept after the operation returns, so a held result keeps no more memory; every verdict, diagnostic and
+  volume is the same, bit for bit.
+- **New: `BooleanChecks.Use()`** (namespace `Kerf.Booleans`; decisions 3124–3126): a scope inside which the checks of
+  Booleans' results hand each other their faces' work, dropped when it's disposed. It changes speed only, never results.
+  Like `ParallelVolumes.Use()` and `Cancellation.Use(token)`, it flows into the tasks and parallel loops started inside it
+  (`await Task.Run(…)` included) and ends everywhere when disposed. The checked Booleans, `RetryWithVolumeCheck`,
+  `RetryWithSpheresTurned` and every Kerf.Modeling operation open one of their own; a scope opened inside another is part
+  of it. A client may open one round a whole rebuild, with `using`, so that consecutive operations hand on their checks'
+  work; never hold one open between rebuilds, as it keeps the last check's work alive (about 6 MB on a 57-Boolean part).
+  See `booleans.md`.
+- **A ruled loft of four or more circles or ellipses is built** (decision 3129): `Sweeps.Loft` with `Ruled` through
+  sections of one closed edge each failed `engine.no-such-object` from four sections on, and with three gave a history
+  whose second lateral edge was a section's circle, silently. Its history now chains the lateral edges section by
+  section. OCCT 8.0.1's `BRepOffsetAPI_ThruSections::Generated` has the same walk (it throws there only when asked);
+  Kerf differs from it here.
+- **The smooth ellipse lofts on a ring that decision 2989 left as a known silent wrong are right** (decision 3128):
+  their volume is their surface's, measured apart from Kerf; their mesh is what misses 13% to 22%, and it says so
+  (`mesh.deflection-exceeded`). The mesher's defect is queued for its own lane.
+- **A STEP face that loses a bound is left out and named, not read as its whole surface** (decision 3135). A face whose
+  bound or loop refers to an entity that isn't in the file (or is of the wrong type) was made of its other bounds: with
+  none left, its surface's whole extent (a plane face of area 2E+100 and no edges; a sphere or a B-spline patch whole),
+  with only a hole, the hole; without a hole, too large. An edge loop missing an edge made an open loop, and a round hole,
+  disc or cap whose one closed edge's curve is missing made no hole, or the whole plane. Each such face is
+  now left out and named in `exchange.entity-skipped` with why, so a read left with nothing fails (`exchange.nothing-done`,
+  decision 3001). A face with no bound on a plane, cylinder or other surface of infinite extent is left out the same way;
+  a sphere's with no bound keeps its natural bounds, as in OCCT. OCCT's `bug33665.step` now reads as five faces where one
+  of six was a whole plane, and `bug32314_corrupted.stp` loses the one face whose loop is missing an edge. A `SUBEDGE` in
+  a loop, which OCCT doesn't read either, now loses its face loudly where it made an invalid face silently.
+- **`exchange.entity-skipped` names the entities the translation refused first, and whose its reason is** ("The first
+  (#393024) says: …", where it said "The first says"; decision 3135), so a face left out is found among many unresolved
+  references. A face that the healing leaves with no edge on an infinite surface (a disc whose circle has a radius
+  of 0), its plane's whole extent, is left out and named the same way.
+- **A curve, point or surface placed straight in a product's shape representation is named as not read** (decision
+  3136): as in OCCT they aren't read (only in a geometric set), and went missing without a word; `exchange.entity-skipped`
+  names them now. Placements, and the geometry of property representations (validation properties, datums, shape
+  aspects), aren't named.
+- **Breaking: `Kerf.Engine.Foundation.Transient` is internal, and the geometry's two roots, `Geometry3D` and
+  `Geometry2D`, derive from `object`** (decisions 3005 and 3137; this replaces the rename table's bare "internal" row
+  for it). A caller that held geometry as a `Transient` holds it as a `Geometry3D` (curves and surfaces in space) or a
+  `Geometry2D` (curves in a surface's parameter plane), or as `object` where it mixes the two. `Transient` had no public
+  members, so nothing else changes. No common public base of 2D and 3D geometry is added.
+- Freezing geometry (as it is attached to a shape, or shared) no longer allocates when the geometry is already frozen:
+  a box of 10 x 20 x 30 filleted on all edges allocates 71,168 bytes (1.4%) less; results are identical.
+- **`ExtrudeUntil` through all, to the end and up to a face goes through, from a profile anywhere and with a taper**
+  (decision 3138): the prism ran the shape's largest box extent from the profile, along its tapered side. A profile
+  off the shape's box (a null sketch face) cut short or nothing (from 14 above a box of 10, 6 deep; from 25 above,
+  nothing; through the hollow sphere from above, one wall and most of the other), and a taper left a skin across the
+  hole's bottom (0.038 thick through a box of 10 at 5 degrees); each result was valid. It now reaches past the shape and
+  the profile each way, whichever way the profile's face is turned or mirrored. The engine's draft prism keeps OCCT's
+  height for the DRAW commands.
+- **A draft's, an extrusion's (`ExtrudeUntil`) or a face split's result that is wrong by volume fails
+  `kerf.invalid-result`** (decision 3139), as a fillet's does (decision 3085): a draft changes the solid only between
+  each drafted face's surface and its new one (the tangent faces it drafts with them counted), an extrusion only within
+  its tool, and splitting faces not at all (nor, for faces alone, their area). The bounds are loose: they catch a result
+  wrong by a large part of the body, not a small error. A result with no solid from a shape with one is checked as
+  holding none, for fillets and chamfers too.
+- **An `ExtrudeUntil` pocket whose cut took nothing away is made right, or fails `kerf.invalid-result`** (decision
+  3139): where the result is a plain Boolean of the shape and its prism (through all, to the end, or a height with no
+  face glued), it is checked as that Boolean's result is, and where it is wrong, Kerf's own Boolean of the same prism is
+  the result (with the warning `feature.history-incomplete`, as its history lacks the profile's generated faces), or the
+  prism is run a little further past the shape. Cuts through the hollow sphere and a halved torus at some places took
+  nothing, valid (most so with OCCT's height too): of the twelve known, eleven are now right (two since decision
+  3018) and one fails. A result made right so costs far more than one the engine gets right (0.3 to 2.7 s where about
+  30 ms is usual), and one that fails after every try about 1.9 s.
+- **A taper within 0.06 degrees of a right angle is refused** (`ArgumentOutOfRangeException`, decision 3138): it fell
+  back to the shape's height and an unchecked short cut.
 
 ### The public rename (unit R1)
 
@@ -42,8 +499,9 @@ What changes behavior, not only a name:
   `ChangeOfCoordinates`' `toSystem`); `Transform2D.ChangeOfCoordinates(toSystem)` is `axis`, as its `With` twin.
 - `ThickSolid` keeps its name beside `Hollow`: on a solid with no openings it makes the offset turned inside out, where
   `Hollow` makes a wall.
-- Removed, one member per job: `Circle2D.Axis` (`Frame`), `FilletLimit`/`ChamferLimit` (`FilletRadiusBound(…)?.Value`,
-  `ChamferDistanceBound(…)?.Value`), `Matrix3x3.WithIdentity` (`Identity`), `MeasureOperations.MassProperties` (`Measure`).
+- Removed, one member per job: `Circle2D.Axis` (`Frame`), `FilletLimit`/`ChamferLimit`
+  (`FilletRadiusBound(…).Value?.Value`, `ChamferDistanceBound(…).Value?.Value`, a `Result` since A1b),
+  `Matrix3x3.WithIdentity` (`Identity`), `MeasureOperations.MassProperties` (`Measure`).
 
 Migration, old to new:
 
@@ -711,8 +1169,8 @@ Migration, old to new:
 | Code string | `svg.write-failed` | `drawing.svg-write-failed` |
 | Code string | `text.empty` | `font.text-empty` |
 | Code string | `text.missing-glyph` | `font.missing-glyph` |
-| Removed | `Kerf.Fillets.FilletOperations.ChamferLimit` | `Kerf.Fillets.FilletOperations.ChamferDistanceBound(…)?.Value` |
-| Removed | `Kerf.Fillets.FilletOperations.FilletLimit` | `Kerf.Fillets.FilletOperations.FilletRadiusBound(…)?.Value` |
+| Removed | `Kerf.Fillets.FilletOperations.ChamferLimit` | `Kerf.Fillets.FilletOperations.ChamferDistanceBound(…).Value?.Value` |
+| Removed | `Kerf.Fillets.FilletOperations.FilletLimit` | `Kerf.Fillets.FilletOperations.FilletRadiusBound(…).Value?.Value` |
 | Removed | `Kerf.Geometry.Circle2D.Axis` | `Kerf.Geometry.Circle2D.Frame (was Position)` |
 | Removed | `Kerf.Geometry.Matrix3x3.WithIdentity` | `Kerf.Geometry.Matrix3x3.Identity` |
 | Removed | `Kerf.Measurement.MeasureOperations.MassProperties` | `Kerf.Measurement.MeasureOperations.Measure` |
@@ -773,6 +1231,154 @@ Migration, old to new:
 | New code property | `"offset.null-offset"` built inline | `Kerf.Offsets.OffsetDiagnostics.NullOffset` |
 | New code property | `"offset.user-break"` built inline | `Kerf.Offsets.OffsetDiagnostics.UserBreak` |
 | New code property | `"offset.wall-face-failed"` built inline | `Kerf.Offsets.OffsetDiagnostics.WallFaceFailed` |
+
+### Every public angle is an `Angle` (unit ANG)
+
+**`Kerf.Geometry.Angle`** is new: an angle held as the number it was made from, with its unit (decision 3011). It is
+made only by `Angle.FromDegrees(d)` and `Angle.FromRadians(r)`, and read only by `.Degrees` and `.Radians`; there is no
+conversion to or from a number. It reads back exactly in the unit it was made in, equality and order go by radians, and
+`ToString()` prints its own unit ("30°", "0.5 rad"). `Zero`, `RightAngle`, `HalfTurn` and `FullTurn`; `+`, `-`, `*`,
+`/` (a result that isn't finite throws); `Wrapped()` and `WrappedSigned()`. `Zero` (and `default(Angle)`) is a
+zero with no unit, which takes the unit of what it is added to or subtracted from, so `Zero + Angle.FromDegrees(30)` is
+exactly 30°; it prints "0".
+
+**Every public angle in the kernel is an `Angle`**, so a number can't be read in the wrong unit (decision 3012). Every
+old call fails to compile rather than run with a wrong number: write `Angle.FromRadians(r)` where a radian number went,
+and read `.Radians` where one came back. The numbers the kernel computes with are the same, to the bit:
+
+- rotations: `Rotated(axis, angle)` on every point, vector, direction, axis, frame, coordinate system, conic, surface
+  and `Geometry2D`/`Geometry3D`; `Transform3D.Rotation`/`WithRotation`, `Transform2D.Rotation`/`WithRotation`, the
+  Euler form `Transform3D.Rotation(sequence, α, β, γ)`;
+- measured angles: `AngleTo` on vectors, directions, axes, frames, coordinate systems and lines, `SignedAngleTo`
+  (vectors and directions), `Transform2D.RotationAngle`, `ToEulerAngles` (a tuple of `Angle`), `Cone3D.SemiAngle` and
+  `ConicalSurface.SemiAngle` (with their constructors and `WithSemiAngle`);
+- angular tolerances: `IsParallel`, `IsNormal`, `IsOpposite`, `IsNear` (the directions' `IsEqual` until NEAR),
+  `IsCoaxial`, `IsCoplanar`, `Plane3D.Contains`, `EdgeCurve.ContinuityWith`, `Tangents2D.Lines`/`LinesAtAngle` (null for
+  `Tolerances.Angular`), `Tolerances.Angular` itself, `FilletTolerances.Angular`, `FilletOptions.AngularTolerance`,
+  `FillOptions.AngularTolerance`, `SimplifyOptions.AngularTolerance`;
+- the mesh and the writers: `MeshOptions.AngularDeflection` and the `AngularDeflection` of `StlWriteOptions`,
+  `ThreeMfWriteOptions`, `GltfWriteOptions` (`Angle?`, null for the caller's default, as R1 made them) and
+  `ObjWriteOptions` (`Angle`);
+- construction: `Primitives.Cone`/`Cylinder`'s `sweepAngle` and `Revolve`'s `angle` (`Angle?`, null for a full turn),
+  `SphereOptions` and `TorusOptions`, `ShapeFactory.Arc` and `GeometryOperations.Arc`'s start and end, `Draft` (and its
+  `(Face, Angle)` pairs), `ExtrudeUntil`'s taper, `EdgeChamfer.Angle`;
+- held in degrees, as before: `Font.ItalicAngle`, `TextOptions.Slant`, `NoteStyle.Rotation` and
+  `RenderOptions.FeatureAngle` (`.Degrees` reads the number given).
+
+| Kind | Old | New |
+|---|---|---|
+| Type | — | `Kerf.Geometry.Angle` |
+| Member | `Kerf.Geometry.Tolerances.Angular` (`const double`) | `Tolerances.Angular` (`static Angle`) |
+| Retype | every member above, a `double` of radians (or degrees, the last four) | the same member, an `Angle` |
+
+The full list is `docs/name-map/renames/0.11.0.tsv` (`retype` rows); the call sites were rewritten by
+`kerf-rename wrap-angles` with `docs/name-map/renames/0.11.0-angles.tsv`, which a program using Kerf can run too.
+
+### The typed shapes keep their type when moved (unit D3)
+
+`Face.Moved(p)`, `Located(p)`, `Oriented(o)` and `WithComplementedOrientation()` return a `Face` (and so for `Vertex`,
+`Edge`, `Wire`, `Shell`, `Solid`, `CompositeSolid` and `Compound`), as `Reversed()` already did; they returned `Shape`
+(decision 3042). A cast written for them (`(Face)face.Moved(p)`) is redundant, and `kerf-rename strip-casts` removes it;
+`var m = face.Moved(p)` is a `Face` now.
+
+The kernel's construction calls are the public routes of the modeling layer's deleted topology factories (decision
+3039): `ShapeFactory.Line`, `VertexAt`, `Circle`, `FromCurve`, `FromEdgesInAnyOrder`, `Polygon`, `FromWire`,
+`FromSurface`, `FromPlane`, `Primitives.Box`/`Cylinder`/`Cone`/`Sphere`/`Torus`/`Wedge`, and `Sweeps`.
+
+New public routes (decision 3045): `ShapeFactory.FromWires(…, fix: true)` and `FromWire(…, fix: true)` fix the wires and
+the face as Kerf.Modeling makes its faces, which a face with holes needs; `ShapeFactory.Arc` takes `counterclockwise` and
+has overloads for `Ellipse3D`, `Hyperbola3D` and `Parabola3D`, each the edge of `TrimmedCurve3D.Arc` with the same arguments
+(so `counterclockwise: false` means there what it means for the curve: the arc from start to end, reversed); `Ellipse3D.FromRadii(frame, xRadius, yRadius)` takes its
+radii in either order. `ShapeFactory.FromEdgesInAnyOrder`'s `construction.wire-not-connected` carries the edges.
+
+### One `Bounds`; `Diagnostic.Whose`; `Diagnostic.Count` (unit ERR)
+
+- **`Diagnostic.Count`**: how many times a warning was met, 1 unless Kerf.Modeling merged alike warnings one step met
+  (the same severity, code, words, ids and values); compared by `Equals`, and said by `ToString` ("(3 times)").
+
+- **Breaking: `MeasureOperations.Bounds` (`shape.Bounds()`) gives the box as far as it is known, and fails where none
+  is** (decision 3036): known, the box to the bit; measured from a fine mesh, the box with `measurement.box-measured`;
+  only an enclosure, the enclosure with `measurement.box-fallback`; not known (a face on a whole plane, a spline past a
+  zero of its weight, a fit kept past its tolerance, a curve whose geometry won't load), a failure,
+  `measurement.box-unknown`, saying why. It gave the whole space (±1e100) where the box wasn't known. Kerf.Modeling's
+  `Bounds` forwards to it: one method for one concept. `CheckedBounds` gives a box whose geometry won't load as unknown,
+  where it threw. Where a face's box fell back, `Bounds` now meshes it to measure the box, as Kerf.Modeling's did (a
+  fraction of a second a face, up to seconds for one whose mesh is then refused), so it can take that long and can be
+  canceled by the ambient cancellation (`Cancellation.Use`): it then throws `OperationCanceledException`, which it never
+  did. It no longer runs inside the kernel's expected-failure wrapper.
+- **Breaking: `Diagnostic.IsKernelFailure`, `IsKernelArgumentError`, `FromException` and `IsKernelBug` are gone**
+  (decision 3035, decision 2830's second half). **`Diagnostic.Whose(exception)`** is the one way to ask whose an
+  exception is: `Whose.Refusal` (Kerf.Modeling's `ModelingException`, by its exact type, thrown where a result couldn't
+  be returned, not `kerf.engine-fault`; a type of another assembly deriving from `ResultFailureException` is not Kerf's), `Whose.Bug` (a fault Kerf met and said, an exception it marked as its own, or one of its own
+  failures let out of a public member) or `Whose.NotKerfs` (everything else: an argument exception, the caller's broken
+  precondition, a callback's exception, cancellation).
+  An exception .NET wraps round another (`TargetInvocationException`, an `AggregateException` of one) is read as what
+  it wraps; an aggregate of several is Kerf's bug if any of them is, else not Kerf's if any isn't, else a refusal.
+
+### Small follow-ups (unit FOLLOWUPS)
+
+- **`Wire.FromEdges`' failure reads better** (`construction.wire-not-connected`): a closed edge that meets the wire
+  nowhere has its one end said once ("both its ends, at (25, 0, 0), are 18 from …"), where it gave the same point and
+  distance twice, and three or more open ends are listed "A, B and C", not "A and B and C".
+- **`FilletRadiusBound` beside a trimmed wall is 3 to 11 times faster** (decision
+  3052), with the same limits and verdicts bit for bit: a torus cut 2° off square, 4.2 s to 0.41 s; an S-shaped wall of
+  revolution cut at 5°, 4.1 s to 0.41 s.
+
+### One name for a tolerant comparison (unit NEAR)
+
+- **Breaking: `Point3D`, `Point2D`, `Direction3D` and `Direction2D` `.IsEqual(other, tolerance)` are
+  `IsNear(other, tolerance)`** (decision 3098), the same tests, now refusing a negative or NaN tolerance
+  (`ArgumentOutOfRangeException`); a direction's tolerance is an `Angle`. The vectors' `IsEqual(other, linear, angle)`
+  (OCCT's lengths-and-directions test) goes: `Vector3D` and `Vector2D` `.IsNear(other, tolerance)` is the length of the
+  difference. `==` stays exact. Kerf.Modeling's `IsNear(other)` is the default form of each.
+
+### Named products, a rotation between directions, deterministic defaults (unit OPS-B)
+
+- **Breaking: two vectors or directions no longer multiply with `*` or `^`** (decision 3114). `v1 * v2` is
+  `v1.Dot(v2)` and `v1 ^ v2` is `v1.Cross(v2)`, on `Vector2D`, `Vector3D`, `Direction2D` and `Direction3D`; scaling by a
+  number (`v * 2`) and `Transform3D * v` are unchanged. Every result is the same to the bit.
+- **Breaking: a chamfer has no time limit by default** (decision 3116). `ChamferOptions.Timeout` was 20 s and is now
+  `Timeout.InfiniteTimeSpan`, so a chamfer's result no longer depends on how busy the machine is. What bounds it now is
+  the caller's cancellation: the `cancellationToken` of the kernel's `Chamfer`, or for Kerf.Modeling's `Chamfer`,
+  `Operations.Chamfer` and `FindMaximumChamferDistance`, which take no token, a `Kerf.Cancellation.Use(token)` scope
+  around the call. To keep the old limit, set `Timeout = TimeSpan.FromSeconds(20)` where the options are given.
+  `fillet.timed-out` and the refusals are unchanged.
+- **Breaking: STEP files have a fixed time stamp by default** (decision 3117). `StepWriteOptions.Timestamp` is a
+  non-null `string`, by default `StepWriteOptions.FixedTimestamp` (`"2000-01-01T00:00:00"`), so a shape written twice is
+  the same bytes. It was null for the time of writing; to write that, set
+  `Timestamp = DateTime.UtcNow.ToString("s", CultureInfo.InvariantCulture)`. Setting it to null throws
+  `ArgumentNullException`.
+- **New: the rotation from one direction to another** (decision 3115). `Transform3D.Rotation(from, to)` and
+  `Placement.Rotation(from, to)` are the shortest arc that turns `from` onto `to`, to about an ulp at every angle: the
+  worst `|R·from − to|` measured is 9.0e-16, down to directions whose sum is subnormal (OCCT's quaternion loses up to
+  2e-8 near opposite). Exactly opposite directions turn half a turn about OCCT's axis (`from × X` when `from.Z² > from.X²`, else
+  `from × Z`); `Transform3D.Rotation(from, to, aboutIfOpposite)` names the axis for that case and refuses one parallel
+  to `from`; all three refuse a `default(Direction3D)`.
+
+### One set of frames: the placement a script writes (unit R2)
+
+Kerf.Modeling's `Location`, `Plane`, `Axis` and `RotationOrder` merge into the kernel's `Placement`, `Frame3D`, `Axis3D`
+and `EulerSequence`; the kernel gains what a script needs from them (decision 3053).
+
+- **`Placement`'s factories:** `Placement.Identity`, `Translation(x, y, z)` (and of a `Vector3D`), `Rotation(x, y, z,
+  sequence)` (Euler angles, by default intrinsic XYZ) and `Rotation(Axis3D, Angle)`, `At(origin[, x, y, z, sequence])`,
+  `FromFrame(Frame3D)` and `FromTransform(Transform3D)`; with `using static Kerf.Topology.Placement;` a script writes
+  `Translation(0, 0, 7) * part`. Each is a new datum, so shapes moved by one placement are the same shape (`IsSame`).
+- **`Placement`'s members:** `Origin`, `Frame` (the world frame placed), `WithOrigin`, `ToEulerAngles(sequence)` (three
+  `Angle`s), `WithEulerAngles` and `Mirrored(Frame3D)` (a mirrored placement, kept right-handed).
+- **`EulerSequence` lists the intrinsic sequences first:** `default(EulerSequence)` is `IntrinsicXYZ`, as every sequence
+  parameter defaults to; it was `EulerAngles`, that is ZXZ (decision 3054). The aliases `EulerAngles` and `YawPitchRoll`
+  go: write `IntrinsicZXZ` and `IntrinsicZYX`. The members' numbers aren't OCCT's: convert by name. A number that is no
+  sequence is refused where it was read as ZXZ.
+- **Frame presets:** `Frame3D.XY`, `YZ`, `ZX`, `XZ`, `YX`, `ZY`, `Back`, `Left`, `Bottom` and `Isometric`, each one name
+  for one frame (decision 3055). `Frame3D.World` goes: write `Frame3D.XY`. Their components are exact, +0 for a zero.
+- `Axis3D`, `Frame3D` and `Placement` are `IGeometry` (decision 3056). `==` on them stays exact.
+- **`Placement`'s `==` and hash compare what it does to a point, however it was built** (decision 3063): the identity, a
+  zero translation and a zero rotation are equal and hash alike (they weren't all equal, and equal ones hashed apart, so a
+  `HashSet<Placement>` could hold the identity twice). Still exact, and still not the same datum (`IsSame`).
+- **A BRep reference without its location is refused** (decision 3062): text data ending after a shape's orientation and
+  index, before its location, read the shape at the identity, misplacing it where its location wasn't; it is a format
+  error now.
 
 ## 0.10.0
 

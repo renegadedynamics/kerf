@@ -75,7 +75,7 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
     /// <summary>The shortest rotation that turns <paramref name="from"/> onto <paramref name="to"/>, about an axis through the origin.</summary>
     /// <remarks>
     /// <para>It is OCCT's quaternion <c>(from × to, 1 + from·to)</c>, written so that it doesn't cancel when the two are
-    /// nearly opposite (decision 67002): <c>R·from</c> is <c>to</c> to about an ulp at every angle, up to opposite.
+    /// nearly opposite (decision 3115): <c>R·from</c> is <c>to</c> to about an ulp at every angle, up to opposite.
     /// Parallel directions give the identity.</para>
     /// <para>Only when <paramref name="to"/> is exactly opposite <paramref name="from"/> is any half turn the shortest:
     /// <c>to</c> is <c>-from</c> component by component, or (never met in a sweep of 4×10⁵ pairs) a negative multiple of
@@ -142,7 +142,7 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
     /// scaled by its largest component, so its square norm can't underflow down to subnormal <c>u + v</c>, and its axis
     /// is made perpendicular to u once more: within rounding of that axis a half turn maps u to −u, and the shortest
     /// arc's angle and axis differ from it by about <c>|u + v|</c>, so <c>|R·u − v|</c> stays at about an ulp. Measured
-    /// (decision 67002) over 4×10⁵ pairs binned by <c>|u + v|</c> from 1 down to subnormal: worst 9.0e-16. Without the
+    /// (decision 3115) over 4×10⁵ pairs binned by <c>|u + v|</c> from 1 down to subnormal: worst 9.0e-16. Without the
     /// second perpendicular step it is 0.03 (<c>u + v</c> near 1e-312); with <c>1 + u·v</c> throughout, 2; with plain
     /// products of <c>u × v</c> in place of both <c>u × (u + v)</c> and the FMA difference, 2.4e-8 (either one alone is
     /// enough).
@@ -1299,7 +1299,7 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
 
     /// <summary>
     /// True when the two transform every point alike, exactly: the same scale, matrix and translation, whatever form
-    /// (<c>gp_TrsfForm</c>) each was built with, so a zero rotation is the identity's value (unit R2, decision 45011).
+    /// (<c>gp_TrsfForm</c>) each was built with, so a zero rotation is the identity's value (unit R2, decision 3063).
     /// </summary>
     internal readonly bool ValueEquals(in Transform3D other)
         => _scale.Equals(other._scale) && _matrix.Equals(other._matrix) && _loc.Equals(other._loc);

@@ -18,7 +18,7 @@ internal static class KernelAssert
 
     /// <summary>
     /// Whether an exception carries the kernel's mark of an argument it refused (its internal <c>IKernelArgumentError</c>),
-    /// asked by name, as the public API tests see no internals: the public helper left with unit ERR (decision 60005).
+    /// asked by name, as the public API tests see no internals: the public helper left with unit ERR (decision 3035).
     /// </summary>
     public static bool IsKernelArgumentError(Exception exception) =>
         exception.GetType().GetInterfaces().Any(i => i.FullName == "Kerf.Engine.Foundation.IKernelArgumentError");

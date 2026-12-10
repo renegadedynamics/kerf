@@ -6,7 +6,7 @@ namespace Kerf.Modeling;
 /// came from the kernel a direction.
 /// </summary>
 /// <remarks>
-/// <c>==</c> on the kernel's values is exact. <c>IsNear</c> is a tolerance test (decision 53001): points and vectors within
+/// <c>==</c> on the kernel's values is exact. <c>IsNear</c> is a tolerance test (decision 3098): points and vectors within
 /// a distance, directions within an angle. The kernel's <c>IsNear(other, tolerance)</c> is the test; these give it its
 /// default, <see cref="Constants.NearTolerance"/> or <see cref="Constants.NearAngularTolerance"/>, one name and one body. It isn't an equality: a point near a second, and the second near a
 /// third, needn't make the first near the third, so it can't key a set or a dictionary. <see cref="PointComparer.Rounded"/>
@@ -158,7 +158,7 @@ public static class PointExtensions
 
 /// <summary>
 /// Points compared for sets and keys, with their components rounded to five decimal places: an equality, with a hash that
-/// agrees. It isn't <c>IsNear</c>, a tolerance test that can't key a set (decision 53002): two points 1e-9 apart either
+/// agrees. It isn't <c>IsNear</c>, a tolerance test that can't key a set (decision 3099): two points 1e-9 apart either
 /// side of a rounding boundary are different here, though near, and two 9e-6 apart along each axis (1.6e-5 in all) may
 /// be the same here, though not near.
 /// </summary>

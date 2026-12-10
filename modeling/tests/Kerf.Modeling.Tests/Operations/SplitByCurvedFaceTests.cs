@@ -1,4 +1,4 @@
-// A split by a curved face or shell (K-15's G1 and G2; decision 50003, placeholder; offline/k15-check.md, whose probe found
+// A split by a curved face or shell (K-15's G1 and G2; decision 3087, placeholder; offline/k15-check.md, whose probe found
 // them). G1: Keep.Inside and Keep.Outside, which aren't sides of a split, returned every piece silently, where a plane refuses
 // them. G2: Keep.All, which needs no sides, refused where the kernel's pieces were right and only their sorting into top and
 // bottom had failed: a closed splitter, or one touching the solid tangentially (Swarf's Up to a face).

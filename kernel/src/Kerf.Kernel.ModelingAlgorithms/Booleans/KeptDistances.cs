@@ -12,25 +12,25 @@ namespace Kerf.Booleans;
 /// <summary>
 /// The distances from points to frozen shells that the Boolean check measures (<c>BooleanVolumes.Deep</c>), kept for as long as a
 /// scope is open (<see cref="Keep"/>): a check made again of the same inputs asks the same points of them, and each figure is
-/// then read rather than searched for again (decision 58001, placeholder).
+/// then read rather than searched for again (decision 3046, placeholder).
 /// </summary>
 /// <remarks>
 /// <para>
-/// A draft prism whose Boolean is refused is made again (decision 43002): Kerf's own Boolean of the shape and the prism, which
+/// A draft prism whose Boolean is refused is made again (decision 3139): Kerf's own Boolean of the shape and the prism, which
 /// makes its result up to seven ways, each checked against the same two inputs, then their common part, checked the same, then
 /// the prism run further past the shape. Each check asks how deep points of its grids lie in the inputs, and the grids are the
 /// inputs' own (their boxes, their faces), so the same distances are searched for again and again: the hollow sphere's pocket
 /// at (−6, 6, 0) searched 4,821 times for 1,565 distances, a third of its time. So the extrusion keeps them while it runs.
 /// </para>
 /// <para>
-/// A figure kept is the one a fresh search gives, bit for bit, as <c>KeptVolumes</c>' volumes are (decision 7701): the search is
+/// A figure kept is the one a fresh search gives, bit for bit, as <c>KeptVolumes</c>' volumes are (decision 3020): the search is
 /// a function of the shell's <c>TShape</c>, its children and their geometry, its placement and orientation, the point and the
 /// default options, and a frozen <c>TShape</c> never changes again. Nothing is read or kept for a shell that isn't frozen, nor
 /// inside an open working overlay, where a frozen <c>TShape</c> can read as its working copy. A search that said anything on
 /// the way (a fit kept past its tolerance, a box fallen back, a walk at its bound) isn't kept, so each search of it says it
 /// again, as it did; nor is one that threw, nor one whose result carried a warning (a distance it couldn't prove the least,
 /// <c>measurement.distance-unproven</c>), so it too is searched for afresh each time. What is kept is what the check reads: the
-/// distance found and the least it is proved to be (decision 63001, placeholder), or that there was none.
+/// distance found and the least it is proved to be (decision 3030, placeholder), or that there was none.
 /// </para>
 /// <para>Threads: a scope flows into the parallel loops and tasks started inside it; its table is locked, and two threads
 /// searching one distance at once both search, and keep the same bits.</para>
@@ -105,7 +105,7 @@ internal static class KeptDistances
 
     /// <summary>
     /// A distance as its search found it (<see cref="Found"/>, the value) and the least it is proved to be (<see cref="Least"/>):
-    /// the value less its uncertainty, and no more than the bound a warning that it isn't proved gives (decision 63001,
+    /// the value less its uncertainty, and no more than the bound a warning that it isn't proved gives (decision 3030,
     /// placeholder). The truth lies between the two.
     /// </summary>
     internal readonly record struct Reach(double Found, double Least)

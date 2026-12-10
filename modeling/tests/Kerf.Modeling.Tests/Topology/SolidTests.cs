@@ -120,7 +120,7 @@ public class SolidTests
         var rectHole = global::Kerf.Construction.ShapeFactory.WithHoles(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 0.25)).Value]).Value.Reversed()]).Value;
         var direction = new Vector3D(0, 0, 1);
         const double taper = 10;
-        // The hole tapered the other way is ReverseHoleTaper (the factory's flipInner: false; decision 52009)
+        // The hole tapered the other way is ReverseHoleTaper (the factory's flipInner: false; decision 3045)
         var options = new ModelExtrudeOptions { Taper = Angle.FromDegrees(taper), Direction = direction, Clean = false };
         var taperSolidT = Operations.Extrude(rectHole, direction.Magnitude, options).Value.Solids()[0];
         var taperSolidF = Operations.Extrude(rectHole, direction.Magnitude, options with { ReverseHoleTaper = true }).Value.Solids()[0];
@@ -365,7 +365,7 @@ public class SolidTests
     [Fact]
     public void Revolve()
     {
-        // Solid.Revolve of a wire, deleted (decision 52003): the face of the wire, as the factory made it, revolved
+        // Solid.Revolve of a wire, deleted (decision 3039): the face of the wire, as the factory made it, revolved
         var wire = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(10, 0, 0))))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value.SingleWire();
         var r = global::Kerf.Construction.Sweeps.Revolve(global::Kerf.Construction.ShapeFactory.FromWire(wire, planarOnly: true, fix: true).Value, Axis3D.YAxis, Angle.FromDegrees(180), copyProfile: true).Value.Shape;
         Assert.Equal(6, r.Faces().Count);
@@ -376,7 +376,7 @@ public class SolidTests
     {
         var cyl = global::Kerf.Construction.Primitives.Cylinder(0.001, 10).Value.Shape.Located(Placement.FromFrame(Frame3D.Isometric));
         var cyl2 = global::Kerf.Construction.Primitives.Cylinder(1, 10).Value.Shape.Located(Placement.FromFrame(Frame3D.Isometric));
-        // Solid.FromBoundingBox, deleted (decision 52003): a box the size of the bounding box, where it is
+        // Solid.FromBoundingBox, deleted (decision 3039): a box the size of the bounding box, where it is
         var box = cyl.Bounds().Value;
         var rbb = global::Kerf.Construction.Primitives.Box(box.Size.X, box.Size.Y, box.Size.Z).Value.Shape.Located(Placement.At(box.Minimum));
         var oriented = cyl.OrientedBounds().Value;

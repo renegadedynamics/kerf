@@ -88,7 +88,7 @@ mechanically to ported code (`theX` → `x`, `myX` → `_x`, `aX` → `x`): tool
     default is the zero vector is invalid: its constructors normalise and its API never accepts `default`.
   - Equality is exact (`==`, `Equals`, `GetHashCode` over the fields), because Bento compares cell values. Tolerant
     comparison is a method with the tolerance spelt out: `IsNear(other, tolerance)` (was `IsEqual`; one name with
-    Kerf.Modeling's, the owner, decision 53001), `IsParallel(other, angle)`.
+    Kerf.Modeling's, the owner, decision 3098), `IsParallel(other, angle)`.
 - **Geometry and topology are sealed immutable classes**, or `readonly struct`s where a value is a reference plus a few
   fields, as a shape (a TShape, a location and an orientation) is.
 - **Records for options, results and diagnostics:** `sealed record` (or `readonly record struct` when small and
@@ -179,9 +179,9 @@ plainest cases as the code compiles.
   diagnostics. Inside the layer a failure is never found out by catching .NET's own exception types: a step that
   can't be measured throws the layer's failure, which is caught by its type.
 - **Each warning travels with its value:** a warning is on the result of the operation that raised it and on the object
-  it made (the modeling layer's `ModelShape.Warnings`, decision 60002); a value that can't carry one (a measure, a
+  it made (the modeling layer's `ModelShape.Warnings`, decision 3032); a value that can't carry one (a measure, a
   point, a kernel shape) is never given without it: the warning is thrown as the failure it would otherwise hide
-  (decision 60001).
+  (decision 3031).
 - **Callers who want exceptions** use the result's `Value`: it throws `InvalidOperationException` with the first
   error's code and message (a programmer's error, as `Nullable<T>.Value`'s is).
 - **Never catch and continue silently.** The engine's OCCT exceptions-as-statuses are replaced on hot paths and at the

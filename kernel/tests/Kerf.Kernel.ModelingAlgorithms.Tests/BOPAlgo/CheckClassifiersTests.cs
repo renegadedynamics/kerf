@@ -10,8 +10,8 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// A Boolean check's classifiers share their faces' intersectors (decision 47001), and its proofs one 2D classifier a face
-/// (decision 47002): each point gets what classifiers of their own give it, in any order, each face's are made once in a check,
+/// A Boolean check's classifiers share their faces' intersectors (decision 3028), and its proofs one 2D classifier a face
+/// (decision 3029): each point gets what classifiers of their own give it, in any order, each face's are made once in a check,
 /// and they're used one thread at a time, under a lock, or another thread is given a 2D classifier of its own.
 /// </summary>
 public class CheckClassifiersTests
@@ -239,7 +239,7 @@ public class CheckClassifiersTests
     [Fact]
     public void A_parallel_proofs_sets_share_their_own_intersectors_and_say_what_one_thread_says()
     {
-        // Decision 47001 on the proof's workers (InParallel): each set of classifiers it makes shares a set of intersectors of
+        // Decision 3028 on the proof's workers (InParallel): each set of classifiers it makes shares a set of intersectors of
         // its own, and the check's own set shares the check's; the verdicts are the serial ones
         (Shape plate, Shape[] pins, _) = Cut();
         Shape tool = pins[2];

@@ -3,7 +3,7 @@
 namespace Kerf.Modeling.Tests.Immutability;
 
 /// <summary>
-/// Every public angle of Kerf.Modeling is a <c>Kerf.Geometry.Angle</c> (unit ANG, decision 41006): a number in a public angle's
+/// Every public angle of Kerf.Modeling is a <c>Kerf.Geometry.Angle</c> (unit ANG, decision 3016): a number in a public angle's
 /// place fails here, by its name or by its documentation's unit, unless modeling/docs/angle-guard-allow.txt names it with its reason.
 /// </summary>
 public class AngleGuardTests

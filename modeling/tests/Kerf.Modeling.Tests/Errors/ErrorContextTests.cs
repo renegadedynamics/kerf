@@ -16,7 +16,7 @@ public class ErrorContextTests
     [Fact]
     public void A_primitives_size_out_of_range_is_the_callers_argument_error()
     {
-        // Decision 60004: a size checkable without the geometry is the caller's to get right, an argument exception, as a
+        // Decision 3034: a size checkable without the geometry is the caller's to get right, an argument exception, as a
         // color's channel out of range is; the constructor and Make alike. Before unit ERR the layer made it a failure
         var thrown = Assert.ThrowsAny<ArgumentOutOfRangeException>(() => new Box(0, 1, 1));
         Assert.Contains("The value must be a positive number", thrown.Message, StringComparison.Ordinal);
@@ -28,7 +28,7 @@ public class ErrorContextTests
     public void A_kernel_refusal_goes_through_the_layer_as_it_was_thrown()
     {
         // Decision 2028 made the layer tell the kernel's refusals by their type, wherever the JIT inlined the check, to make
-        // them failures; since unit ERR (decision 60004) a refusal of an argument is the caller's, and every step of the
+        // them failures; since unit ERR (decision 3034) a refusal of an argument is the caller's, and every step of the
         // layer lets it through as it is, whichever frame threw it
         Exception[] refusals =
         [
@@ -77,7 +77,7 @@ public class ErrorContextTests
     }
 
     // AFeatureSaysWhichItWas, the shorthands' extrude, loft, revolve and sweep saying which failed, went with them
-    // (decision 52003): their routes are the kernel's own, which say what failed without the layer's context
+    // (decision 3039): their routes are the kernel's own, which say what failed without the layer's context
 
     [Fact]
     public void ANestedOperationSaysBoth()
@@ -144,7 +144,7 @@ public class ErrorContextTests
     public void A_helix_circle_or_sweep_path_that_cant_be_is_refused_up_front()
     {
         // Review 1's finding 9, the owner's ruling: each was a failure in the wrong words or the kernel's refusal; each is
-        // the caller's argument error now, said before anything is built (decision 60004)
+        // the caller's argument error now, said before anything is built (decision 3034)
         var pitch = Assert.Throws<ArgumentOutOfRangeException>(() => new Helix(0, 10, 2));
         Assert.Equal("pitch", pitch.ParamName);
         Assert.Contains("A helix's pitch must be above 0", pitch.Message, StringComparison.Ordinal);

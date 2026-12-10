@@ -163,7 +163,7 @@ internal static partial class TopoUtil
     /// that folds back on itself fails (<c>construction.loft-folds</c>), a solid whose end section isn't planar, so its cap
     /// couldn't be made, fails with <see cref="ModelingDiagnostics.NotPlanar"/>, and another that isn't valid fails, carrying
     /// it, unless <paramref name="recoverable"/>: then it's returned, for the caller to recover and check. The kernel's
-    /// warnings on the loft it made (kernel decision 7901: <c>construction.loft-knots-merged</c>) are raised for the result of
+    /// warnings on the loft it made (kernel decision 3082: <c>construction.loft-knots-merged</c>) are raised for the result of
     /// the operation round it with <paramref name="forResult"/> (<see cref="WarningLog.Raise(Diagnostic)"/>), else noted, as a
     /// shorthand's are (<see cref="WarningLog.Raise(Diagnostic)"/>).
     /// </summary>
@@ -195,7 +195,7 @@ internal static partial class TopoUtil
         // Checked by the kernel: a fold, then validity, then a solid's volume. A loft's surface can fold back on itself and pass
         // the validity check (a closed loft of three squares, 4,294.75 for about 13,258), and one that doesn't cap was returned
         // invalid without a word
-        // A solid's ends are capped by planar faces (the owner's ruling, decision 52009): a first or last section that doesn't
+        // A solid's ends are capped by planar faces (the owner's ruling, decision 3045): a first or last section that doesn't
         // lie in a plane (within the loft's 1e-6 or its largest edge tolerance, as the loft's own cap search) is refused before
         // lofting, since its cap can't be made; a vertex end, a closed loft and a shell need no cap. A warp within the
         // tolerance is found after, if the loft comes out invalid (NonPlanarEnd)
@@ -219,7 +219,7 @@ internal static partial class TopoUtil
         if (built is null && made.Error!.Code == ConstructionDiagnostics.NoVolume && made.TryGetInvalid(out var flat))
             throw Failures.Expected(ConstructionDiagnostics.NoVolume, "The loft encloses no volume: its sections lie in one plane.", shapes: flat.Shape);
         var result = built ?? Failures.Get(made, () => "loft");
-        // The kernel's warnings on a loft it built, kept or to be recovered (kernel decision 7901: construction.loft-knots-merged)
+        // The kernel's warnings on a loft it built, kept or to be recovered (kernel decision 3082: construction.loft-knots-merged)
         foreach (var diagnostic in made.Diagnostics)
             if (!diagnostic.IsError)
                 if (forResult)

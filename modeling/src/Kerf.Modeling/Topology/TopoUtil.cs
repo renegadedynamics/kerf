@@ -20,7 +20,7 @@ internal static partial class TopoUtil
 
     /// <summary>
     /// A result of the type of <paramref name="original"/> moved rigidly by <paramref name="moved"/>: an object keeps its class
-    /// and attributes, without a history, and the positions it keeps move with it (decision 67007).
+    /// and attributes, without a history, and the positions it keeps move with it (decision 3120).
     /// </summary>
     internal static T Rewrap<T>(T original, Shape result, in Transform3D moved) where T : IShape
     {
@@ -302,7 +302,7 @@ internal static partial class TopoUtil
 
     /// <summary>
     /// A measure, or where the kernel couldn't confirm it to its precision a <see cref="ModelingException"/> with
-    /// <c>measurement.accuracy-unconfirmed</c>, naming the face and why, as the kernel's failed result said it (decisions 2460, kernel 42001).
+    /// <c>measurement.accuracy-unconfirmed</c>, naming the face and why, as the kernel's failed result said it (decisions 2460, kernel 3008).
     /// </summary>
     internal static T Measuring<T>(string what, Func<T> measure) => Failures.Doing(() => what, measure);
 
@@ -324,9 +324,9 @@ internal static partial class TopoUtil
     }
 
     /// <summary>
-    /// A solid's or a compound's volume (kernel decision 55101): at a rigid placement, forward or reversed, its <c>TShape</c>'s
+    /// A solid's or a compound's volume (kernel decision 3097): at a rigid placement, forward or reversed, its <c>TShape</c>'s
     /// in its own frame (no placement, forward), negative where it's reversed: the figure the kernel keeps for a frozen shape
-    /// and its Boolean check reads at any rigid placement (decision 7701), so a moved or turned copy isn't integrated again.
+    /// and its Boolean check reads at any rigid placement (decision 3020), so a moved or turned copy isn't integrated again.
     /// It differs from integrating the copy where it is by rounding: up to 99 ulps, 2e-14 relative, measured at a move of
     /// 1.6e4 mm. A placement with a mirror, or another orientation, is measured as placed. Inside a <see cref="ParallelVolumes"/>
     /// scope the kernel integrates the shape at home on several threads, the same bits.
@@ -404,7 +404,7 @@ internal static partial class TopoUtil
             _ => throw new ArgumentOutOfRangeException(nameof(operation)),
         };
         // The kernel's boolean.empty-result restates the value: the layer gives an empty result as what it is (a typed zero,
-        // an empty list, "these don't meet"), so it is read as the value says it, not raised (decision 60003)
+        // an empty list, "these don't meet"), so it is read as the value says it, not raised (decision 3033)
         return result.TryGetValue(out var built) && result.Diagnostics.Any(d => d.Code == BooleanDiagnostics.EmptyResult)
             ? Result<ShapeWithHistory<Shape>>.Success(built, [.. result.Diagnostics.Where(d => d.Code != BooleanDiagnostics.EmptyResult)])
             : result;

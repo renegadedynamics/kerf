@@ -5,8 +5,8 @@ namespace Kerf.Modeling.Tests.Geometry;
 using Kerf.Modeling;
 
 /// <summary>
-/// <c>IsNear</c> is a distance and angle test with named defaults (decision 53001), not the five-place rounding it was; the
-/// rounded comparers key sets (decision 53002).
+/// <c>IsNear</c> is a distance and angle test with named defaults (decision 3098), not the five-place rounding it was; the
+/// rounded comparers key sets (decision 3099).
 /// </summary>
 public class NearTests
 {

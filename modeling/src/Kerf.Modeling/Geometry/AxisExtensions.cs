@@ -1,12 +1,12 @@
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The modeling layer's conveniences on the kernel's <see cref="Axis3D"/> (unit R2, decision 45001: the layer's <c>Axis</c>
+/// The modeling layer's conveniences on the kernel's <see cref="Axis3D"/> (unit R2, decision 3053: the layer's <c>Axis</c>
 /// merged into it). The kernel's own tests (<c>IsParallel</c>, <c>IsCoaxial</c>, …) take their tolerances explicitly:
 /// <see cref="Constants.AngularTolerance"/> is the 1e-5° the layer took when none was given.
 /// </summary>
 /// <remarks><c>==</c> on axes is exact; <see cref="IsNear"/> is a tolerance test, origins within a distance and directions
-/// within an angle (decision 53001), not an equality: it can't key a set.</remarks>
+/// within an angle (decision 3098), not an equality: it can't key a set.</remarks>
 public static class AxisExtensions
 {
     extension(Axis3D)

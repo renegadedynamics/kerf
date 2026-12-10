@@ -1,6 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
-// Rows 16 and 17 of the 0.11 API review (OPS-A, decision 66004): one set of forms per operation. The calls are compiled, not
+// Rows 16 and 17 of the 0.11 API review (OPS-A, decision 3106): one set of forms per operation. The calls are compiled, not
 // run (each is inside a lambda never called), so the static type each binds to is what is asserted, with no geometry.
 using Kerf.Geometry;
 using static Kerf.Modeling.Operations;

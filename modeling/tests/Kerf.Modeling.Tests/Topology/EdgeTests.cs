@@ -63,7 +63,7 @@ public class EdgeTests
     [Fact]
     public void SplineWithParameters()
     {
-        // Edge.MakeSpline with parameters, deleted (decision 52003): the kernel's interpolation, as the factory asked for it
+        // Edge.MakeSpline with parameters, deleted (decision 3039): the kernel's interpolation, as the factory asked for it
         var spline = ShapeFactory.FromCurve(BSplineCurve3D.Interpolate([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)],
                                                                        new InterpolationOptions { Parameters = [0.0, 0.4, 1.0], Tolerance = 1e-6 }).Value).Value;
         Check.AlmostEqual(new Point3D(2, 0, 0), spline.EndPoint(), 5);
@@ -75,7 +75,7 @@ public class EdgeTests
     [Fact]
     public void SplineApprox()
     {
-        // Edge.MakeSplineApprox, deleted (decision 52003): the kernel's approximation with the factory's options, the smoothing
+        // Edge.MakeSplineApprox, deleted (decision 3039): the kernel's approximation with the factory's options, the smoothing
         // raising the maximum degree to 6
         static Edge Approximated(Point3D[] points, ApproximationOptions options) =>
             ShapeFactory.FromCurve(BSplineCurve3D.Approximate(points, options).Value).Value;
@@ -801,7 +801,7 @@ internal static class CurveObjects
             ? ShapeFactory.Circle(circle).Value
             : counterclockwise
                 ? ShapeFactory.Arc(circle, Angle.FromDegrees(startAngle), Angle.FromDegrees(endAngle)).Value
-                // Clockwise from start to end: the arc from end to start, reversed (decision 52009)
+                // Clockwise from start to end: the arc from end to start, reversed (decision 3045)
                 : ShapeFactory.Arc(circle, Angle.FromDegrees(endAngle), Angle.FromDegrees(startAngle), counterclockwise: false).Value;
     }
 

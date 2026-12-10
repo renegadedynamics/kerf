@@ -44,7 +44,7 @@ internal struct FreezeFlag
     /// <summary>
     /// Marks the object frozen. Its owner tests <see cref="IsFrozen"/> and calls its own freezing hook first, as
     /// <see cref="Transient.Freeze"/> does: taking the hook as a delegate built one on every call, frozen or not, and
-    /// geometry is frozen again at every attach (decision 68001).
+    /// geometry is frozen again at every attach (decision 3137).
     /// </summary>
     public void MarkFrozen() => _isFrozen = true;
 

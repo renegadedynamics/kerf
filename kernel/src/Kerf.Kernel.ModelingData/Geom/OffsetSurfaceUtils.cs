@@ -528,14 +528,14 @@ internal static class OffsetSurfaceUtils
     }
 
     /// <summary>
-    /// Kerf (decision 57002): the factor, 1 or -1, that turns the normal CSLib gave at a singular point into the one the
+    /// Kerf (decision 3080): the factor, 1 or -1, that turns the normal CSLib gave at a singular point into the one the
     /// surface has on the point's side of its line of zero speed, by continuity with its neighbours there (the owner's
     /// ruling of 5 December 2026, decision 8 (a)). CSLib takes the normal's sign from a polynomial of the leading
     /// derivatives of N = dS/du ^ dS/dv over every direction round the point, which doesn't say which side of the line a
     /// point near it is on: an offset hyperbola's extrusion, its section's speed zero at t = 0, was offset on its own
     /// side at t &lt; 0 and t = 0 and on the far side at 0 &lt; t &lt; 2.2e-5, 0.4 away. The neighbours are the first
     /// points with a defined normal stepping from the point both ways along the parameter whose derivative is zero, or,
-    /// where neither first derivative is under the tolerance but N is (decision 60101: the derivatives short or nearly
+    /// where neither first derivative is under the tolerance but N is (decision 3027: the derivatives short or nearly
     /// parallel, as all through that band past 1.15e-5), along the parameter whose derivative is shorter, then the other;
     /// the step doubling from PConfusion, at most 32 times, and not searched when the furthest of them both ways is
     /// singular too (a pole, a collapsed edge). Both agreeing, the normal is theirs; disagreeing (a true fold), the point's own
@@ -575,7 +575,7 @@ internal static class OffsetSurfaceUtils
         }
         else
         {
-            // Kerf (decision 60101): neither derivative is under the tolerance, but N is: across the line of zero speed
+            // Kerf (decision 3027): neither derivative is under the tolerance, but N is: across the line of zero speed
             // first along the parameter whose derivative is the shorter, which the line crosses where one derivative
             // vanishes on it (the band beside it is where that derivative is short but not yet zero), then along the
             // other, should the line run along the first
@@ -591,7 +591,7 @@ internal static class OffsetSurfaceUtils
         return chosen.Dot(new Vector3D(normal.XYZ())) < 0.0 ? -1.0 : 1.0;
     }
 
-    // Kerf (decisions 57002, 60101): the normal of the point's side told by its first regular neighbours both ways along
+    // Kerf (decisions 3080, 3027): the normal of the point's side told by its first regular neighbours both ways along
     // one parameter (SideFactor); false where there are none, or they disagree and the point's own N is zero
     private static bool SideOfNeighbours<TBasis>(bool alongU,
                                                  double u,
@@ -692,7 +692,7 @@ internal static class OffsetSurfaceUtils
         if (hasBelow || hasAbove)
         {
             chosen = hasBelow ? below : above;
-            // Kerf (decision 60101, review 1): the range ends inside the band on the other side, so a fold may lie between
+            // Kerf (decision 3027, review 1): the range ends inside the band on the other side, so a fold may lie between
             // the point and its lone neighbour (a basis trimmed just past one): the point's own N, where not zero, keeps
             // its side, as between disagreeing neighbours
             Vector3D ownLone = d1U.Cross(d1V);
@@ -707,10 +707,10 @@ internal static class OffsetSurfaceUtils
         return false;
     }
 
-    /// <summary>Kerf (decision 57002): the most doublings of <see cref="SideFactor"/>'s step.</summary>
+    /// <summary>Kerf (decision 3080): the most doublings of <see cref="SideFactor"/>'s step.</summary>
     private const int SideSteps = 32;
 
-    // Kerf (decision 57002): whether the basis's normal is defined at either point the step away along the singular
+    // Kerf (decision 3080): whether the basis's normal is defined at either point the step away along the singular
     // parameter (clamped to its range)
     private static bool RegularNear<TBasis>(double at, double step, double low, double high, bool isU, double u, double v, in TBasis basisSurf)
         where TBasis : struct, IBasisSurface
@@ -733,7 +733,7 @@ internal static class OffsetSurfaceUtils
     }
 
     /// <summary>
-    /// Kerf (decision 57002): the factor, 1 or -1, for the derivatives of the normal CSLib's DNNormal gives at a point
+    /// Kerf (decision 3080): the factor, 1 or -1, for the derivatives of the normal CSLib's DNNormal gives at a point
     /// beside a line of zero speed whose side its neighbours told (<see cref="SideFactor"/>): they are those of the normal
     /// along N's first non-zero derivative there, whatever sign CSLib gave the normal itself, so they are turned to be the
     /// derivatives of the normal used, <paramref name="side"/> times CSLib's. At a point with no regular neighbour along
@@ -869,7 +869,7 @@ internal static class OffsetSurfaceUtils
 
             if (nStatus == Defined)
             {
-                // Kerf (decision 57002): the sign of the normal's side, by continuity
+                // Kerf (decision 3080): the sign of the normal's side, by continuity
                 double side = oscInfo.HasOsculating ? 1.0 : SideFactor(u, v, uMin, uMax, vMin, vMax, aD1U, aD1V, normal, basisSurf, out _);
                 value = value.WithXYZ(value.XYZ() + offset * oscInfo.Sign() * side * normal.XYZ());
                 return true;
@@ -1109,7 +1109,7 @@ internal static class OffsetSurfaceUtils
 
             if (nStatus == Defined)
             {
-                // Kerf (decision 57002): the normal on the point's side, by continuity, and its derivatives to agree with it
+                // Kerf (decision 3080): the normal on the point's side, by continuity, and its derivatives to agree with it
                 bool sided = false;
                 double side = oscInfo.HasOsculating ? 1.0 : SideFactor(u, v, uMin, uMax, vMin, vMax, d1U, d1V, normal, basisSurf, out sided);
                 double dnSide = sided ? DerivativesSide(side, normal, derNUV, orderU, orderV) : 1.0;
@@ -1285,7 +1285,7 @@ internal static class OffsetSurfaceUtils
 
             if (nStatus == Defined)
             {
-                // Kerf (decision 57002): at a singular point, the normal on the point's side, by continuity, and its
+                // Kerf (decision 3080): at a singular point, the normal on the point's side, by continuity, and its
                 // derivatives to agree with it
                 bool isSingularHere = maxOrder > 0 && !oscInfo.HasOsculating;
                 bool sided = false;
@@ -1476,7 +1476,7 @@ internal static class OffsetSurfaceUtils
 
             if (nStatus == Defined)
             {
-                // Kerf (decision 57002): at a singular point, the normal on the point's side, by continuity, and its
+                // Kerf (decision 3080): at a singular point, the normal on the point's side, by continuity, and its
                 // derivatives to agree with it
                 bool isSingularHere = maxOrder > 0 && !oscInfo.HasOsculating;
                 bool sided = false;
@@ -1626,7 +1626,7 @@ internal static class OffsetSurfaceUtils
 
             if (nStatus == Defined)
             {
-                // Kerf (decision 57002): at a singular point, the normal on the point's side, by continuity, and its
+                // Kerf (decision 3080): at a singular point, the normal on the point's side, by continuity, and its
                 // derivatives to agree with it
                 bool isSingularHere = maxOrder > 0 && !oscInfo.HasOsculating;
                 bool sided = false;

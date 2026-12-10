@@ -658,7 +658,7 @@ public static class OffsetOperations
     // runs on and what each of s's faces is in it; its history and the shapes its diagnostics name are carried back to s's own
     private static Result<ShapeWithHistory<T>> Unmirrored<T>(Shape s, Func<Shape, Func<Shape, Shape>, Result<ShapeWithHistory<T>>> operation)
         where T : struct, IShape<T> =>
-        // Kerf (decision 42003): the whole operation, its checks among it, inside the scope every public boundary opens, so a
+        // Kerf (decision 3010): the whole operation, its checks among it, inside the scope every public boundary opens, so a
         // measure or a point a check needs that couldn't be had is its failure, never a throw
         InexactFits.Watched(() => UnmirroredCore(s, operation));
 

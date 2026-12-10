@@ -71,7 +71,7 @@ public sealed record ModelNode
     public static ModelNode Part(Shape shape, string? name = null, ColorRgba? color = null);
     public static ModelNode Part(TriangleMesh mesh, string? name = null, ColorRgba? color = null);
     public static ModelNode Assembly(IEnumerable<ModelNode> children, string? name = null, Transform3D? placement = null);
-    public Result<Shape> ToShape();                             // the parts placed, as one compound (decision 42001)
+    public Result<Shape> ToShape();                             // the parts placed, as one compound (decision 3008)
 }
 
 public readonly record struct ColorRgba(float R, float G, float B, float A = 1)     // linear RGB, as OCCT keeps colours

@@ -24,7 +24,7 @@ namespace Kerf.Measurement;
 /// is what it is. An area, volume or centre asked for to a precision is confirmed to it face by face (decision 2456); where
 /// it can't be, each measure fails with <see cref="MeasurementDiagnostics.AccuracyUnconfirmed"/>, saying which face and why
 /// (decision 2460): every member here that can meet such a failure returns a <see cref="Result{T}"/> (before 0.11 the forms
-/// that returned a number threw it; decision 42001), and an approximation kept past its tolerance on the way is the
+/// that returned a number threw it; decision 3008), and an approximation kept past its tolerance on the way is the
 /// result's warning (decision 2797). A null shape is misuse (<see cref="ArgumentException"/>).
 /// </remarks>
 public static class MeasureOperations
@@ -35,18 +35,18 @@ public static class MeasureOperations
         /// without faces; for an open shell, the signed volume of the cone from its location's origin.</summary>
         /// <returns>The figure, or a failure with <see cref="MeasurementDiagnostics.AccuracyUnconfirmed"/> naming the face and why where it
         /// couldn't be confirmed to the tolerance (decision 2460); an approximation kept past its tolerance on the way is the
-        /// result's warning (decision 2797). Before 0.11 it threw (decision 42001).</returns>
+        /// result's warning (decision 2797). Before 0.11 it threw (decision 3008).</returns>
         /// <exception cref="ArgumentException">The shape is null.</exception>
         public Result<double> IntegrateVolume(MassOptions? options = null) =>
             Warned(ExpectedFailures.Run((shape, options), static a =>
                 (a.shape.IntegrateVolumeOrThrow(a.options), UncheckedWarning(a.shape.AsShape(), a.options, Dimension.Volume))));
 
         // The throwing form, for the engine's own callers, which catch its failure or run inside an operation's boundary
-        // (decision 42001)
+        // (decision 3008)
         internal double IntegrateVolumeOrThrow(MassOptions? options = null)
         {
             Shape s = NotNull(shape.AsShape());
-            // Kerf (decision 7701): a frozen shape's figure with the default options is kept in its own frame, and read back by
+            // Kerf (decision 3020): a frozen shape's figure with the default options is kept in its own frame, and read back by
             // whoever measures it there again, the same integration of the same faces; not where the faces are asked to be
             // integrated on several threads, which a caller may want to see done
             return KeptVolumes.Keeps(options) && !ParallelVolumes.Current && s.Placement.IsIdentity && s.Orientation == Orientation.Forward
@@ -57,13 +57,13 @@ public static class MeasureOperations
         /// <summary>The area of the shape's faces (<c>BRepGProp::SurfaceProperties</c>).</summary>
         /// <returns>The figure, or a failure with <see cref="MeasurementDiagnostics.AccuracyUnconfirmed"/> naming the face and why where it
         /// couldn't be confirmed to the tolerance (decision 2460); an approximation kept past its tolerance on the way is the
-        /// result's warning (decision 2797). Before 0.11 it threw (decision 42001).</returns>
+        /// result's warning (decision 2797). Before 0.11 it threw (decision 3008).</returns>
         /// <exception cref="ArgumentException">The shape is null.</exception>
         public Result<double> IntegrateArea(MassOptions? options = null) =>
             Warned(ExpectedFailures.Run((shape, options), static a =>
                 (a.shape.IntegrateAreaOrThrow(a.options), UncheckedWarning(a.shape.AsShape(), a.options, Dimension.Area))));
 
-        // The throwing form, for the engine's own callers (decision 42001)
+        // The throwing form, for the engine's own callers (decision 3008)
         internal double IntegrateAreaOrThrow(MassOptions? options = null) => Integrate(NotNull(shape.AsShape()), Dimension.Area, options, massOnly: true).Mass();
 
         /// <summary>
@@ -72,13 +72,13 @@ public static class MeasureOperations
         /// </summary>
         /// <returns>The figure, or a failure with <see cref="MeasurementDiagnostics.AccuracyUnconfirmed"/> naming the face and why where it
         /// couldn't be confirmed to the tolerance (decision 2460); an approximation kept past its tolerance on the way is the
-        /// result's warning (decision 2797). Before 0.11 it threw (decision 42001).</returns>
+        /// result's warning (decision 2797). Before 0.11 it threw (decision 3008).</returns>
         /// <exception cref="ArgumentException">The shape is null.</exception>
         public Result<Point3D> CenterOfArea(MassOptions? options = null) =>
             Warned(ExpectedFailures.Run((shape, options), static a =>
                 (a.shape.CenterOfAreaOrThrow(a.options), UncheckedWarning(a.shape.AsShape(), a.options, Dimension.Area, "center of area"))));
 
-        // The throwing form, for the engine's own callers (decision 42001)
+        // The throwing form, for the engine's own callers (decision 3008)
         internal Point3D CenterOfAreaOrThrow(MassOptions? options = null)
         {
             Shape s = NotNull(shape.AsShape());
@@ -94,12 +94,12 @@ public static class MeasureOperations
 
         /// <summary>The length of the shape's edges (<c>BRepGProp::LinearProperties</c>).</summary>
         /// <returns>The length, or a failure where the shape holds what can't be measured; an approximation kept past its
-        /// tolerance on the way is the result's warning (decision 2797). Before 0.11 it threw (decision 42001).</returns>
+        /// tolerance on the way is the result's warning (decision 2797). Before 0.11 it threw (decision 3008).</returns>
         /// <exception cref="ArgumentException">The shape is null.</exception>
         public Result<double> IntegrateLength(MassOptions? options = null) =>
             ExpectedFailures.Run((shape, options), static a => a.shape.IntegrateLengthOrThrow(a.options));
 
-        // The throwing form, for the engine's own callers (decision 42001)
+        // The throwing form, for the engine's own callers (decision 3008)
         internal double IntegrateLengthOrThrow(MassOptions? options = null) => Integrate(NotNull(shape.AsShape()), Dimension.Length, options).Mass();
 
         // The throwing form, for the engine's callers that rely on UnconfirmedMeasureException (R1: public is Measure)
@@ -130,7 +130,7 @@ public static class MeasureOperations
         public Result<MassProperties> Measure(Dimension dimension, MassOptions? options = null)
         {
             Shape s = NotNull(shape.AsShape());
-            // Kerf (decision 42003): watched for approximations kept past their tolerance, as every public boundary is
+            // Kerf (decision 3010): watched for approximations kept past their tolerance, as every public boundary is
             return InexactFits.Watched(() =>
             {
                 Result<MassProperties> measured = MeasureCore(s, dimension, options);
@@ -147,7 +147,7 @@ public static class MeasureOperations
         /// bound gives the empty box.
         /// </summary>
         /// <returns>
-        /// The box <see cref="CheckedBounds"/> works out (decision 60006): where it is known, the box, to the bit; where the
+        /// The box <see cref="CheckedBounds"/> works out (decision 3036): where it is known, the box, to the bit; where the
         /// box asked fell back and was measured from a fine mesh (decision 2798), that box, a size to within its tolerance,
         /// with the note <see cref="MeasurementDiagnostics.BoxMeasured"/>; where only an enclosure is known (a face held by a
         /// coarser enclosure than asked, decision 2977, or a tight box that isn't finite where the loose one is), the
@@ -175,7 +175,7 @@ public static class MeasureOperations
             };
         }
 
-        // The throwing form, for the engine's own callers (decision 42001)
+        // The throwing form, for the engine's own callers (decision 3008)
         internal BoundingBox BoundsOrThrow(bool optimal = true, bool useTriangulation = false)
         {
             Shape s = NotNull(shape.AsShape());
@@ -228,7 +228,7 @@ public static class MeasureOperations
             Shape s = NotNull(shape.AsShape());
             ShapeBox box = ShapeBoxes.Of(s, optimal, useTriangulation);
             // A shape with nothing to bound but its stored meshes (faces holding only triangles, as STL and glTF are read)
-            // is bounded by its triangles, as Kerf.Modeling bounded it before unit ERR (decision 60006)
+            // is bounded by its triangles, as Kerf.Modeling bounded it before unit ERR (decision 3036)
             return !useTriangulation && box.TryGetBox(out BoundingBox known) && known.IsEmpty
                 ? ShapeBoxes.Of(s, optimal: false, useTriangulation: true)
                 : box;
@@ -241,7 +241,7 @@ public static class MeasureOperations
         /// Enlarged by the shape's tolerances.
         /// </summary>
         /// <returns>The box, an approximation kept past its tolerance on the way its warning (decision 2797); before 0.11 such
-        /// an approximation threw (decision 42001).</returns>
+        /// an approximation threw (decision 3008).</returns>
         /// <exception cref="ArgumentException">The shape is null.</exception>
         public Result<OrientedBox> OrientedBounds(bool optimal = true)
         {
@@ -285,7 +285,7 @@ public static class MeasureOperations
         /// </summary>
         /// <returns>The crossings, or a failure where the shape holds a mesh that bounds no solid: a mesh is met where its
         /// solid is (decision 2809), and the failure is the mesh's (<c>mesh.open</c>, …). An approximation kept past its
-        /// tolerance on the way is the result's warning (decision 2797). Before 0.11 these threw (decision 42001).</returns>
+        /// tolerance on the way is the result's warning (decision 2797). Before 0.11 these threw (decision 3008).</returns>
         /// <exception cref="ArgumentException">The shape is null, or the line is a default one.</exception>
         public Result<ImmutableArray<LineHit>> Intersect(in Line3D line, double tolerance = Tolerances.Linear)
         {
@@ -300,20 +300,20 @@ public static class MeasureOperations
         }
     }
 
-    // A public member's value with the warning its work found, if any (decision 61004)
+    // A public member's value with the warning its work found, if any (decision 3092)
     private static Result<T> Warned<T>(Result<(T Value, Diagnostic? Warning)> result)
     {
         Result<T> value = result.Map(static r => r.Value);
         return result.TryGetValue(out (T Value, Diagnostic? Warning) r) && r.Warning is { } warning ? value.WithWarning(warning) : value;
     }
 
-    // Kerf (decision 61004): an area, volume or centre asked for at Tolerance 0 is OCCT's fixed Gauss points, unchecked; where a
+    // Kerf (decision 3092): an area, volume or centre asked for at Tolerance 0 is OCCT's fixed Gauss points, unchecked; where a
     // face measured so isn't a plane, cylinder, cone, sphere or torus, or is bounded by a spline, the figure, the same to the
     // bit, carries this warning. Worked out after the measure, inside the public member's boundary (reading a face's arcs can
     // meet what the measure did); null where there's nothing to warn of
     private static Diagnostic? UncheckedWarning(in Shape shape, MassOptions? options, Dimension dimension, string? figure = null)
     {
-        // Kerf (decision 61006): a tolerance of 1 or more is measured by the same fixed points, unchecked
+        // Kerf (decision 3094): a tolerance of 1 or more is measured by the same fixed points, unchecked
         if (options is null || !(options.Tolerance == 0 || options.Tolerance >= 1) || dimension == Dimension.Length)
         {
             return null;
@@ -470,7 +470,7 @@ public static class MeasureOperations
 
             try
             {
-                // Kerf (decision 42003): watched for approximations kept past their tolerance, as every public boundary is
+                // Kerf (decision 3010): watched for approximations kept past their tolerance, as every public boundary is
                 return InexactFits.Watched(() => Result<bool>.Success(KeptClassifiers.Decided(s, point, tolerance) == Containment.On));
             }
             catch (UndecidedPointException undecided)
@@ -564,7 +564,7 @@ public static class MeasureOperations
         /// or on its boundary within <paramref name="tolerance"/> in the parameters (OCCT's <c>IntTools_FClass2d</c>).
         /// </summary>
         /// <returns>Where the point is, an approximation kept past its tolerance on the way its warning (decision 2797); before
-        /// 0.11 such an approximation threw (decision 42001).</returns>
+        /// 0.11 such an approximation threw (decision 3008).</returns>
         /// <exception cref="ArgumentException">The face is null, or has no surface (a face of triangles, a mesh).</exception>
         public Result<Containment> Classify(Point2D parameters, double tolerance = Tolerances.Linear)
         {
@@ -642,7 +642,7 @@ public static class MeasureOperations
         /// </remarks>
         /// <returns>Where the point is, or a failure where the shape holds a mesh that bounds no solid: a mesh is classified
         /// as its solid (decision 2809), and the failure is the mesh's (<c>mesh.open</c>, …). An approximation kept past its
-        /// tolerance on the way is the result's warning (decision 2797). Before 0.11 these threw (decision 42001).</returns>
+        /// tolerance on the way is the result's warning (decision 2797). Before 0.11 these threw (decision 3008).</returns>
         public Result<Containment> ClassifyPoint(Point3D point, double tolerance = Tolerances.Linear)
         {
             Shape s = NotNull(shape.AsShape());

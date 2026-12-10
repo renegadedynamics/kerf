@@ -62,7 +62,7 @@ internal static class Failures
 
     /// <summary>
     /// Whether an exception is a failure (<see cref="Failed"/>): what the layer's best-effort paths catch. Since 0.11 the
-    /// kernel throws no expected failure (its members return results, kernel decisions 42001 and 42003) and an argument
+    /// kernel throws no expected failure (its members return results, kernel decisions 3008 and 3010) and an argument
     /// exception is the caller's broken precondition, so the kernel's refusals of arguments are no longer read here (decision
     /// 60004). The kernel's own failures a few of its members still let out where the geometry can't be made (unit MOB's
     /// list) are Kerf's bugs (<see cref="Diagnostic.Whose(Exception)"/>) and reach the caller as they were thrown.
@@ -94,7 +94,7 @@ internal static class Failures
     /// <summary>
     /// A kernel operation's value, or, if it failed, a failure with its diagnostics that says what was being done
     /// (<paramref name="what"/>, only formatted on failure). Its warnings are raised for the step running
-    /// (<see cref="WarningLog"/>): no kernel result's warning is dropped (decision 60003; K-15 gap G7).
+    /// (<see cref="WarningLog"/>): no kernel result's warning is dropped (decision 3033; K-15 gap G7).
     /// </summary>
     internal static T Get<T>(Result<T> result, Func<string> what)
     {
@@ -108,7 +108,7 @@ internal static class Failures
     /// As <see cref="Get{T}"/>, for a kernel sweep: its word that the frame asked failed and another was used
     /// (<c>construction.swept-with-frenet</c>, <c>construction.swept-with-discrete</c>) is raised as the layer's
     /// <see cref="ModelingDiagnostics.SweepFrameChanged"/>, keeping its words, shapes and values, and its other warnings as
-    /// they are: each warning under one code (decision 60003).
+    /// they are: each warning under one code (decision 3033).
     /// </summary>
     internal static T GetSwept<T>(Result<T> result, Func<string> what)
     {
@@ -122,7 +122,7 @@ internal static class Failures
     /// <summary>
     /// A kernel result's value, if it succeeded, its warnings raised for the step running as <see cref="Get{T}"/> raises
     /// them; a failure is the caller's to say. For the kernel results the layer reads directly, where a failure is turned
-    /// into its own words or a fallback (decision 60003's list).
+    /// into its own words or a fallback (decision 3033's list).
     /// </summary>
     internal static bool TryKeep<T>(this Result<T> result, [System.Diagnostics.CodeAnalysis.MaybeNullWhen(false)] out T value)
     {
@@ -134,7 +134,7 @@ internal static class Failures
 
     /// <summary>
     /// A successful kernel result's warnings, raised for the step running: for a result read before the step knew it would
-    /// use it (a trial kept), raised once it is used (decision 60003's list).
+    /// use it (a trial kept), raised once it is used (decision 3033's list).
     /// </summary>
     internal static void Keep<T>(Result<T> result)
     {
@@ -152,13 +152,13 @@ internal static class Failures
 
     /// <summary>
     /// The value of a kernel member that returns a result where it threw its failure before 0.11 (a measure, a box, a point
-    /// by length: kernel decision 42001), or, if it failed, that failure thrown as the kernel's exception was: not yet said
+    /// by length: kernel decision 3008), or, if it failed, that failure thrown as the kernel's exception was: not yet said
     /// in context, so the operation round it (<see cref="Doing{T}(Func{string}, Func{T})"/>, <see cref="Building{T}"/>,
     /// <see cref="Try{T}"/>) says it in its own words, as it said the kernel's, and a caller with none round it meets the
     /// kernel's diagnostics as they are, in a <see cref="ModelingException"/>. A success's warnings are raised for the step
     /// running (<see cref="WarningLog"/>), as <see cref="Get{T}"/> raises them: a fit kept past its tolerance, which threw
     /// before 0.11 and is the result's warning since, is carried by what the step makes, or, in a member whose value can't
-    /// carry it (a measure, a point), is thrown as the failure it threw before 0.11 (decision 60001).
+    /// carry it (a measure, a point), is thrown as the failure it threw before 0.11 (decision 3031).
     /// </summary>
     internal static T ValueOrFailure<T>(this Result<T> result)
     {
@@ -373,15 +373,15 @@ internal static class Failures
 
     /// <summary>
     /// Runs an operation as a step (<see cref="WarningLog"/>), giving its value, or its failure, as a result: a failure's
-    /// diagnostics (<see cref="Failed"/>). Misuse (an argument exception: the caller's broken precondition, decision 60004),
+    /// diagnostics (<see cref="Failed"/>). Misuse (an argument exception: the caller's broken precondition, decision 3034),
     /// cancellation and a fault still throw. An invalid shape the failure carries is the result's (<c>TryGetInvalid</c>) where
     /// the result's type can hold it; an object's own <c>Make</c> (<c>Result&lt;Ellipse&gt;</c>) can't hold a shape that isn't
-    /// that object, so there it is on the first error, among its shapes (decision 52001).
+    /// that object, so there it is on the first error, among its shapes (decision 3037).
     /// </summary>
     /// <remarks>
     /// The warnings raised while it ran are the result's, in the order raised, and, where its value is an object
     /// (<see cref="ModelShape"/>), that object's own (<see cref="ModelShape.WarningHistory"/>), the same diagnostics, its
-    /// inputs' histories beside them: so the two agree (decision 60002). A failure's diagnostics are its warnings, then its
+    /// inputs' histories beside them: so the two agree (decision 3032). A failure's diagnostics are its warnings, then its
     /// errors. A step inside another hands its warnings on to the outer one, which carries them too.
     /// </remarks>
     internal static Result<T> Try<T>(Func<T> operation)
@@ -403,7 +403,7 @@ internal static class Failures
     }
 
     /// <summary>
-    /// An operation that builds its own result as a step (decision 60002): the warnings it raises and those its result
+    /// An operation that builds its own result as a step (decision 3032): the warnings it raises and those its result
     /// already holds are the step's own, on the result and on the object it carries, each once; a failure it throws is its
     /// failure, as <see cref="Try{T}"/>'s.
     /// </summary>
@@ -497,7 +497,7 @@ internal static class Failures
     /// A public member whose value can't carry a warning (a kernel shape, a measure), run whole before its warnings are
     /// judged: run inside a step, the step carries them; asked alone, a failure it meets is thrown with the warnings raised
     /// before it, and a value made with warnings is never given, the warnings thrown as the failure they would otherwise
-    /// hide (decision 60001), every one of them, rather than the first as it was raised.
+    /// hide (decision 3031), every one of them, rather than the first as it was raised.
     /// </summary>
     internal static T Uncarried<T>(Func<T> operation)
     {
@@ -515,7 +515,7 @@ internal static class Failures
     // The operation's value, or its failure as a result
     private static Result<T> TryCore<T>(Func<T> operation)
     {
-        // The Booleans' checks an operation makes share their faces' work, for the operation alone (the kernel's decision 56201,
+        // The Booleans' checks an operation makes share their faces' work, for the operation alone (the kernel's decision 3124,
         // placeholder)
         using var checks = BooleanChecks.Use();
         try
@@ -546,7 +546,7 @@ internal static class Failures
     /// <see cref="Doing{T}(Func{string}, Func{T})"/> does; the layer's own (an <see cref="ArgumentException"/> or
     /// <see cref="InvalidOperationException"/> from deep in the topology code) as <see cref="ModelingDiagnostics.ConstructionFailed"/>
     /// with its message. The constructor checks its arguments on their own before, and those errors stay .NET's, as an argument the
-    /// kernel refuses does (<see cref="IsKernelRefusal"/>, decision 60004).
+    /// kernel refuses does (<see cref="IsKernelRefusal"/>, decision 3034).
     /// Cancellation still throws.
     /// </summary>
     internal static T Building<T>(Func<string> what, Func<T> build)
@@ -580,7 +580,7 @@ internal static class Failures
 
     /// <summary>
     /// Whether <paramref name="e"/> is an argument the kernel refused: the caller's broken precondition, which every step of
-    /// the layer lets through as it was thrown (decision 60004), where the layer's own argument exception met while building
+    /// the layer lets through as it was thrown (decision 3034), where the layer's own argument exception met while building
     /// is a failure.
     /// </summary>
     internal static bool IsKernelRefusal(Exception e) => e is ArgumentException && e.GetType().Assembly == Kernel;

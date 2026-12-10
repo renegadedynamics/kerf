@@ -72,7 +72,7 @@ internal sealed class MeasurementGauss
     private const int SUBS_POWER = 32;
     private static readonly int Sm = SUBS_POWER * Gpm + 1;
 
-    // For the tests (decision 61003), on this thread, counted only while s_counting is set (a static read, nothing else, in
+    // For the tests (decision 3091), on this thread, counted only while s_counting is set (a static read, nothing else, in
     // production): the passes whose target the face's own size raised and kept, the passes integrated again unseeded, and
     // the boundary intervals integrated in all
     internal static bool s_counting;
@@ -740,7 +740,7 @@ internal sealed class MeasurementGauss
 
         Span<Inertia> local = stackalloc Inertia[2];
 
-        // Kerf (decision 61003): whether the face's own size has been worked out for the least error target of its arcs, and
+        // Kerf (decision 3091): whether the face's own size has been worked out for the least error target of its arcs, and
         // the fixed figure that raised the target (0 where it didn't)
         bool seeded = !seedable;
         double raisedBy = 0.0;
@@ -1202,7 +1202,7 @@ internal sealed class MeasurementGauss
                         errorL = errL.Value(MaxOfWritten(errL, writtenL, upperL));
                     }
 
-                    // Kerf (decision 61003): before an arc is first split, it is held to no less than the face's own
+                    // Kerf (decision 3091): before an arc is first split, it is held to no less than the face's own
                     // size at the precision asked. OCCT holds each arc to the largest arc met so far, from nought, so an
                     // arc met first whose part is near nought (a pcurve along an isoline, its v' noise) was split to the
                     // limit for a part of 1e-10. Worked out only here, where an arc would be split: a face none of whose
@@ -1251,7 +1251,7 @@ internal sealed class MeasurementGauss
             global::Kerf.Engine.Measurement.MeasurementGauss.Convert(inertia, ref outGravityCenter, ref outInertia, ref outMass);
         }
 
-        // Kerf (decision 61003, review 1, R1-1): the seed is kept only where the face's figure bears out the fixed figure it
+        // Kerf (decision 3091, review 1, R1-1): the seed is kept only where the face's figure bears out the fixed figure it
         // came from. Fixed points can be orders of magnitude out (a face whose weight passes through nought: 32,600 times),
         // and a target raised by such a figure stops the arcs far short; where the fixed figure is more than twice the
         // figure found, the face is integrated again unseeded, OCCT's integration as before, to the bit
@@ -1294,7 +1294,7 @@ internal sealed class MeasurementGauss
     }
 
     /// <summary>
-    /// Kerf (decision 61003): the face's figure (an area, or a volume about the point or plane) by OCCT's fixed Gauss points,
+    /// Kerf (decision 3091): the face's figure (an area, or a volume about the point or plane) by OCCT's fixed Gauss points,
     /// for its size, worked out over a domain of its own; the arc being integrated is loaded again afterwards. Nought where
     /// an edge has no pcurve, which seeds nothing.
     /// </summary>

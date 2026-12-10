@@ -15,16 +15,16 @@ using Kerf.Topology;
 namespace Kerf.Meshing;
 
 /// <summary>
-/// Kerf (lane MESHWARN, decision 54001): a closed solid's mesh against the solid, by volume. The mesher bounds how far the
+/// Kerf (lane MESHWARN, decision 3095): a closed solid's mesh against the solid, by volume. The mesher bounds how far the
 /// mesh is from the surface (the deflection), not the volume it holds, and a deflection taken from the box's diagonal can be
 /// coarse for a part's thin features: a ruled loft of ellipses 5 × 0.5 meshed 7.86% short with every point within 0.90 of
-/// its deflection (decision 44001). So each closed solid's mesh volume is compared with the solid's, and a mesh short by
+/// its deflection (decision 3128). So each closed solid's mesh volume is compared with the solid's, and a mesh short by
 /// more than <see cref="Threshold"/> of it warns, <see cref="MeshDiagnostics.VolumeShort"/>.
 /// </summary>
 internal static class MeshVolumes
 {
     /// <summary>
-    /// The share of the solid's volume a mesh may fall short by before it warns (decision 54002): 5%. Measured, ordinary
+    /// The share of the solid's volume a mesh may fall short by before it warns (decision 3096): 5%. Measured, ordinary
     /// parts and the gallery's models lose at most 1.4% at every default Kerf has (the kernel's and the writers' 0.001 and
     /// 0.5 radians, the modelling layer's 0.1% of the diagonal and 0.2 radians, its exporters' 0.01 and 0.1 radians), and
     /// at most 4.4% (a sphere) where the angle alone governs the mesh, at any deflection; the review's thin loft loses
@@ -148,7 +148,7 @@ internal static class MeshVolumes
     /// The warnings (<see cref="MeshDiagnostics.VolumeShort"/>) for the solids of <paramref name="input"/> whose meshes
     /// (<paramref name="meshes"/>, read by <see cref="Read"/>) hold less than the solid by more than <see cref="Threshold"/>
     /// of its volume, of the part named <paramref name="part"/> if given. The solid's volume is the one kept for it where it
-    /// is (decision 7701), at its home placement, so a mirrored instance reads it too; where none is, it is measured coarsely
+    /// is (decision 3020), at its home placement, so a mirrored instance reads it too; where none is, it is measured coarsely
     /// (<see cref="CoarseTolerance"/>) and not kept, and again to the default, that figure kept, only where the coarse one's error could move the verdict
     /// (<see cref="SolidVolume"/>). A solid whose volume can't be measured, or has none, is passed over, as there is nothing
     /// to compare its mesh with. <c>started</c> holds the coarse figures <see cref="StartCoarse"/> began measuring beside the
@@ -218,7 +218,7 @@ internal static class MeshVolumes
     /// Otherwise a coarse figure (<see cref="CoarseTolerance"/>), not kept, decides where its shortfall is clear of the
     /// threshold by <see cref="Band"/> times its confirmed doubt (at least <see cref="DoubtFloor"/>): its error can't move
     /// the verdict then. Where it isn't clear, or the coarse figure can't be confirmed, the volume is measured to the default
-    /// 1e-6 and kept (decision 7701's table, <c>KeptVolumes.OfCheck</c>), so no solid pays the fine measure twice. Each
+    /// 1e-6 and kept (decision 3020's table, <c>KeptVolumes.OfCheck</c>), so no solid pays the fine measure twice. Each
     /// measure runs in a scope of its own that keeps its fits from the mesh's result (review 1's F3), and one whose
     /// integration kept a fit past its tolerance, or failed, gives nothing: the mesh's warnings are about the mesh.
     /// </summary>
@@ -354,7 +354,7 @@ internal static class MeshVolumes
         string which = solidCount == 1 ? $"the solid{of}" : string.Create(culture, $"solid {mesh.Index}{of}");
         // A mesh within its deflection everywhere is short by at most about its area times the deflection (the gap between
         // it and the surface no thicker than the deflection anywhere): past that, the mesh is off its surface; within it,
-        // the deflection is coarse for the solid's thickness (decision 54002)
+        // the deflection is coarse for the solid's thickness (decision 3096)
         double bound = mesh.AreaTimesDeflection / solidVolume;
         string deflectionSaid = relative
             ? string.Create(culture, $"a relative deflection of {deflection:G4}")

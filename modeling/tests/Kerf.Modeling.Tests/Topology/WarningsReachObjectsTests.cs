@@ -8,7 +8,7 @@ namespace Kerf.Modeling.Tests.Topology;
 using Kerf.Modeling;
 
 /// <summary>
-/// Unit ERR's guard that an object carries its inputs' earlier warnings (decision 60002, the owner's Q1): every public
+/// Unit ERR's guard that an object carries its inputs' earlier warnings (decision 3032, the owner's Q1): every public
 /// member of the layer that takes an object (a part, sketch or curve, or any shape it can be given as) and makes one, given
 /// an object that carries a warning, makes an object that carries it too. Found by reflection, so a member added later is
 /// held to it; a member the sweep can't call, or whose call fails with its stand-in arguments, is counted, not judged.

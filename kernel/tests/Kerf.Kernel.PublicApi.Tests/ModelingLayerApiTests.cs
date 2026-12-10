@@ -52,8 +52,8 @@ public class ModelingLayerApiTests
     [Fact]
     public void A_refusal_is_dotnets_argument_exception_and_the_callers()
     {
-        // An argument refused is the caller's, checkable without the geometry (decision 60004): Whose says so of it, as of
-        // any exception Kerf didn't mark as its own (decision 60005)
+        // An argument refused is the caller's, checkable without the geometry (decision 3034): Whose says so of it, as of
+        // any exception Kerf didn't mark as its own (decision 3035)
         Exception e = KernelAssert.Throws<ArgumentException>(() => new Direction3D(0, 0, 0));
         Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(e));
         Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(new InvalidOperationException()));

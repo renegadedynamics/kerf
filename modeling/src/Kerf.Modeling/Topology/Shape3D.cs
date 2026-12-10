@@ -30,9 +30,9 @@ public static partial class Shape3DExtensions
 
         /// <summary>
         /// The edges of this shape chamfered by <paramref name="length"/> and <paramref name="secondLength"/> on the other side
-        /// (the same when null or zero), or at <paramref name="angle"/> from the face where given (decision 66002), measured on
+        /// (the same when null or zero), or at <paramref name="angle"/> from the face where given (decision 3104), measured on
         /// <paramref name="face"/> if given (which the edges must belong to), and past tight corners as <paramref name="options"/>
-        /// say. The body of <c>Operations.Chamfer</c> and the objects' shorthand (internal since OPS-A, decision 66003: the
+        /// say. The body of <c>Operations.Chamfer</c> and the objects' shorthand (internal since OPS-A, decision 3105: the
         /// public forms are on objects).
         /// </summary>
         /// <exception cref="ArgumentException">An edge isn't on the face, or the options' time limit isn't positive (other than
@@ -72,14 +72,14 @@ public static partial class Shape3DExtensions
                         topoFace = (Face)graph.Ancestors(edge, ShapeKind.Face).First();
                     references.Add(topoFace);
                     // BRepFilletAPI_MakeChamfer's AddDA of a distance and an angle on the face, whatever angle the faces meet at
-                    // (decision 66002; it was the second distance length·tan(angle), that angle only where they meet at 90°), or
+                    // (decision 3104; it was the second distance length·tan(angle), that angle only where they meet at 90°), or
                     // its Add of two distances on the face
                     specs.Add(angle is { } byAngle ? EdgeChamfer.DistanceAngle(edge, length, byAngle, topoFace)
                                                    : EdgeChamfer.Distances(edge, length, distance2, topoFace));
                 }
                 // An angle with the faces' opening, on two planes: the chamfer's triangle has the opening at the edge and the angle
                 // at the reference face, so it closes only where the two make less than 180°, and its side on the other face is
-                // length·sin(angle) / sin(opening + angle) (decision 66002). Refused before anything is built where it can't close
+                // length·sin(angle) / sin(opening + angle) (decision 3104). Refused before anything is built where it can't close
                 double?[] openings = angle is { } asked ? [.. edgeItems.Select((e, i) => PlanarOpening(self.AsShape(), graph, e, references[i]))] : [];
                 for (int i = 0; i < openings.Length; i++)
                 {
@@ -172,7 +172,7 @@ public static partial class Shape3DExtensions
 
         /// <summary>
         /// The edges of this shape filleted with a radius: the body of <c>Operations.Fillet</c> and the objects' shorthand
-        /// (internal since OPS-A, decision 66003: the public forms are on objects).
+        /// (internal since OPS-A, decision 3105: the public forms are on objects).
         /// </summary>
         /// <exception cref="ModelingException">
         /// The fillet can't be made, its message saying which edges failed and why, with the code

@@ -271,7 +271,7 @@ public sealed record Diagnostic
         new() { Severity = Severity.Warning, Code = code, Message = message };
 
     /// <summary>
-    /// Whose an exception is (decision 60005): a bug in Kerf (<see cref="Kerf.Whose.Bug"/>), Kerf refusing what it was asked
+    /// Whose an exception is (decision 3035): a bug in Kerf (<see cref="Kerf.Whose.Bug"/>), Kerf refusing what it was asked
     /// because the geometry can't be made (<see cref="Kerf.Whose.Refusal"/>), or anything else, the caller's
     /// (<see cref="Kerf.Whose.NotKerfs"/>). The one supported way to tell them apart: it reads only what Kerf marks, never
     /// a public kind of exception or where it was thrown.
@@ -291,7 +291,7 @@ public sealed record Diagnostic
     /// An <see cref="ArgumentException"/> is the caller's: Kerf throws one only where the caller broke a precondition it
     /// could have checked cheaply without the geometry (a null, a count, a value out of range, a NaN), so
     /// <c>new Color(2, 0, 0)</c> is <see cref="Kerf.Whose.NotKerfs"/>. Whatever needs the geometry to decide is a failure or a
-    /// warning, never an argument exception (decision 60004). An argument exception .NET's own code throws from inside Kerf
+    /// warning, never an argument exception (decision 3034). An argument exception .NET's own code throws from inside Kerf
     /// (an index past the end of a list) is a fault in Kerf, but this can't tell it from the caller's own until Kerf marks
     /// its faults where they leave it (unit MOB): until then it is <see cref="Kerf.Whose.NotKerfs"/>, as is any other
     /// unmarked exception, an exception a caller's own callback threw inside Kerf (a selector's predicate) and cancellation.

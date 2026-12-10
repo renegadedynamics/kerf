@@ -133,7 +133,7 @@ public sealed class STEPCAFControlNativeTests(ITestOutputHelper output)
         // each surface, or the far side of a rod's hemispherical end (decision 2446, OCCT #1652)
         "trj4_k1_geo-pe-203.stp", "trj4_k1_geo-pe-214.stp",
         // faces one of whose bounds refers to an entity that isn't in the file, which native makes of the bounds left (in
-        // bug33665.step its whole plane), left out (decision 8001)
+        // bug33665.step its whole plane), left out (decision 3135)
         "bug33665.step", "bug32314_corrupted.stp",
     };
 
@@ -310,7 +310,7 @@ public sealed class STEPCAFControlNativeTests(ITestOutputHelper output)
         "step_testdata_step_bug31670_russian.stp AP214IS",
         // decision 2446, as the reads
         "step_testdata_step_trj4_k1_geo-pe-203.stp AP214IS", "step_testdata_step_trj4_k1_geo-pe-214.stp AP214IS",
-        // decision 8001, as the reads
+        // decision 3135, as the reads
         "step_testdata_step_bug33665.step AP214IS", "step_testdata_step_bug32314_corrupted.stp AP214IS",
     };
 }

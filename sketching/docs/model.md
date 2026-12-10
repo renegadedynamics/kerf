@@ -215,7 +215,7 @@ solve (`SketchSolution.DrivenValues`, in the order the dimensions were added), a
 `WithValue(id, value)` makes a dimension drive with that value (millimeters, or an `Angle` for an angle's; a number given
 for an angle's is refused); `AsDriven(id)` makes it driven. `Measure(id)` on a solution measures any dimension, driving
 or driven: a `SketchMeasure` holding a `Distance` or an `Angle`. Angles are `Kerf.Geometry.Angle`, and the solver works in
-their degrees (decision 41005).
+their degrees (decision 3015).
 
 Values: lengths, distances, radii and diameters finite and not negative; an angle any finite number, taken modulo 360°;
 a sweep more than 0° and less than 360°. Signed dimensions keep the side they are drawn on: a point-to-line distance

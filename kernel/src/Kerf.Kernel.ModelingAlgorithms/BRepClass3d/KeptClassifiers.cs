@@ -92,7 +92,7 @@ internal static class KeptClassifiers
     }
 
     // A classifier is put back for the next point only where its work for this one ended and kept no fit past its tolerance
-    // (decision 7701, A1b-K review 1): what it made on the way (its explorer, its faces' intersectors when first asked) would be
+    // (decision 3020, A1b-K review 1): what it made on the way (its explorer, its faces' intersectors when first asked) would be
     // read again by a later point with no fit reported, so the warning would go unsaid there. One that threw (a fit refused
     // where nothing watched, a point undecided) isn't put back either, being part made
     private static void Keep(Slots? slots, in Shape shape, SolidClassifier classifier, bool inexact)
@@ -120,7 +120,7 @@ internal static class KeptClassifiers
             }
         }
         s_made++;
-        // One that will be kept takes a smaller share of the explorers' budget for its extrema (decision 7704)
+        // One that will be kept takes a smaller share of the explorers' budget for its extrema (decision 3023)
         return new SolidClassifier(shape) { KeptForLater = slots is not null };
     }
 

@@ -1,4 +1,4 @@
-// Kerf: what one distance computation's pairs share, for that computation only (not a port of an OCCT file; decision 46004).
+// Kerf: what one distance computation's pairs share, for that computation only (not a port of an OCCT file; decision 3072).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Collections.Concurrent;
@@ -9,7 +9,7 @@ using static Kerf.Engine.Measurement.Distance.Helicoids;
 namespace Kerf.Engine.Measurement.Distance;
 
 /// <summary>
-/// Kerf (decision 46004): the work one <see cref="DistanceShapeShape"/> computation's pairs share, made for its pairs and
+/// Kerf (decision 3072): the work one <see cref="DistanceShapeShape"/> computation's pairs share, made for its pairs and
 /// dropped with it, so nothing outlives the computation: a face's point extrema, initialised once and performed for each
 /// vertex (as <see cref="ExtPF"/> is made to be used, decision 2745: its sample grid of the face is the face's alone, and
 /// each <see cref="ExtPF.Perform"/> sets the rest afresh), and an edge's screw and strip (<see cref="PairNearest.ScrewFloor"/>),
