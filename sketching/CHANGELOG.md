@@ -30,7 +30,8 @@ angles as `Angle.FromDegrees(d)`. Each entry under "In detail" names its decisio
 
 ### Performance
 
-- {{QUIET BENCH vs 0.10.0: to be filled}}
+- **Against 0.10.0:** the release bench has no row of its own for the solver; a sketch's faces are made by Kerf.Modeling,
+  whose changes are in its CHANGELOG.
 
 ### In detail
 

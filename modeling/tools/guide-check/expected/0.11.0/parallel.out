@@ -1,8 +1,8 @@
 tasks: True, True, True, True
-plate-40.step 54873 block-40.step 19132
-plate-50.step 54905 block-50.step 19132
-plate-60.step 54883 block-60.step 19132
-plate-70.step 54913 block-70.step 19132
+plate-40.step 54853 block-40.step 19123
+plate-50.step 54885 block-50.step 19123
+plate-60.step 54863 block-60.step 19123
+plate-70.step 54893 block-70.step 19123
 40: volume 8588.444, parallel file same as sequential True
 50: volume 10978.787, parallel file same as sequential True
 60: volume 13369.129, parallel file same as sequential True

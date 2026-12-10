@@ -3,6 +3,10 @@
 *Unit 10F, 3 November 2026. The types are in [README.md](README.md), section 2; decision 1349 (question 61) made the
 codes strings.*
 
+**Licence:** this document is written for Kerf, not derived from OCCT. Beside the kernel's licence (LGPL 2.1 with the
+Open CASCADE exception), its author releases it under the Apache License 2.0, so that it can travel with Kerf.Modeling's
+documents (the kerf-cad skill, `skill/`; decision 3143).
+
 A `Diagnostic` has a `Severity` (warning or error), a `Code`, a plain `Message`, the sub-shapes it concerns
 (`diagnostic.Shapes`, from Kerf.Kernel.ModelingData), the things it concerns that the caller named by id (`Ids`: a
 sketch's constraints and entities, from Kerf.Sketching; batch K4) and the numbers a program needs, by name (`Values`,

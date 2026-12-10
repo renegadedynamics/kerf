@@ -148,7 +148,12 @@ These compile but behave differently; each says what to do.
   350 ms to 1024 ms); some hidden-line drawings of B-spline faces up to 2.4 times (the 39 slowed most, 1.4 times); an
   `ExtrudeUntil` made right by its fallback 0.3 to 2.7 s where about 30 ms is usual, and one that fails after every try
   about 1.9 s; `Bounds` of a face whose box falls back meshes it, a fraction of a second to seconds.
-- {{QUIET BENCH vs 0.10.0: to be filled}}
+- **Against 0.10.0, whole models** (the release bench on a quiet machine, `docs/benchmarks/2026-12-10-ac53fcf53.md`):
+  Bento's examples recalculate in 353 ms where they took 423, allocating 141 MB where they took 152, the bottle 157 ms
+  where it took 259 (0.10.0's known slowdown, now fixed); opening is the same (937 ms against 966). The small examples
+  each take 13% to 40% longer, 1 to 4 ms; the fillets and chamfers among them about 1.2 to 1.3 times, each now checked
+  by its volume (decision 3085). Kept span caches add up to 60 KB to a loft or a projection (decision 3069); a ruled
+  face of two edges takes about 8 µs (15%) longer.
 
 ### In detail
 

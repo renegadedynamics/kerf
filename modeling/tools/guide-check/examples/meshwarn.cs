@@ -22,5 +22,5 @@ foreach (var d in written.Diagnostics) Console.WriteLine(d);              // war
     var km = part.Shape.Mesh(new MeshOptions { LinearDeflection = 0.001, IsRelative = true });
     Console.WriteLine($"  kernel relative: [{string.Join(" | ", km.Diagnostics)}]");
 }
-var opt = Exporters3D.ExportStl(filletedBar, "filleted-005.stl", new StlWriteOptions { LinearDeflection = 0.005, AngularDeflection = 0.5 });
+var opt = Exporters3D.ExportStl(filletedBar, "filleted-005.stl", new StlWriteOptions { LinearDeflection = 0.005, AngularDeflection = Angle.FromRadians(0.5) });
 Console.WriteLine($"filleted cylinder at 0.005 mm/0.5: [{string.Join(" | ", opt.Diagnostics)}]");

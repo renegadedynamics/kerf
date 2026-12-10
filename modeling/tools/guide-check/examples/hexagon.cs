@@ -31,7 +31,7 @@ var hexagon = new ConstrainedSketch(Frame3D.XY)
 
 Result<SketchSolution> solved = hexagon.Solve();
 if (!solved.TryGetValue(out var solution)) { Console.WriteLine(solved.Error); return; }
-Console.WriteLine($"1 side {((SketchLine)solution.Entity("s1")).Length:F6}, across flats {solution.Measure("acrossFlats"):F3} (guide: 20, 34.641)");
+Console.WriteLine($"1 side {((SketchLine)solution.Entity("s1")).Length:F6}, across flats {solution.Measure("acrossFlats").Distance!.Value:F3} (guide: 20, 34.641)");
 // The circle isn't part of the outline: leave it out of the face
 Sketch face = FillOutline(solution.Edges().Where(e => e.Id != "pitch").Select(e => (Shape)e.Edge)).Value;
 Console.WriteLine($"2 face {face.Area:F3} (guide: 1039.230, 600 sqrt 3)");

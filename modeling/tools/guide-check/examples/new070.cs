@@ -22,8 +22,8 @@ Console.WriteLine($"3 regions {string.Join(", ", regions.Value.Faces().Select(f 
 foreach (var d in regions.Diagnostics) Console.WriteLine($"   {d.Code}: {d.Message}");
 Result<Part> left = Extrude(regions.Value.Faces().OrderBy(Axis3D.XAxis).First(), 5);
 Console.WriteLine($"4 left extruded {left.Value.Volume:F3} (guide: 2500)");
-Result<Sketch> lens = FindRegions([new CenterArc(new Point3D(0, 0, 0), 10, 0, 360),
-                                   new CenterArc(new Point3D(12, 0, 0), 10, 0, 360)]);
+Result<Sketch> lens = FindRegions([new CenterArc(new Point3D(0, 0, 0), 10, Angle.Zero, Angle.FullTurn),
+                                   new CenterArc(new Point3D(12, 0, 0), 10, Angle.Zero, Angle.FullTurn)]);
 Console.WriteLine($"5 lens {string.Join(", ", lens.Value.Faces().Select(f => f.Area.ToString("F3")))} (guide: 224.700, 224.700, 89.459)");
 
 // Section 4: selectors from a pick, one or a set

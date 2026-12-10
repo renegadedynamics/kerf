@@ -1,6 +1,6 @@
 1 regions 721.460, 78.540 (guide: 721.460, 78.540)
 2 plate 3607.301 (guide: 3607.301)
-3 MakeFace refused: modeling.curves-left-out (guide: modeling.curves-left-out)
+3 FillOutline refused: modeling.curves-left-out (guide: modeling.curves-left-out)
 4 on XZ, top.start at (40.000, 0.000, 20.000), local (40.000, 20.000) (guide: 40, 0, 20)
 5 on XZ, regions 721.460, 78.540 (guide: 721.460, 78.540)
 exit 0

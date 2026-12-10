@@ -1,4 +1,4 @@
-1 tr centre (55.000000, 35.000000), radius 5.000000, sweep 90.000000 (guide: 55, 35; 5; 90)
+1 tr centre (55.000000, 35.000000), radius 5.000000, sweep 90.000000° (guide: 55, 35; 5; 90)
 2 face 2378.540 (guide: 2378.540, 2400 - (4 - pi) 25)
 3 compare build123d's RectangleRounded: 2378.540
 4 corner 10: face 2314.159 (guide: 2314.159, 2400 - (4 - pi) 100)

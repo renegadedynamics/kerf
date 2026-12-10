@@ -25,5 +25,5 @@ var brep = Importers.ImportBrep("part.brep");
 Console.WriteLine($"brep {brep.IsSuccess} {new Point3D(1, 2, 3).IsNear(new Point3D(1, 2, 3 + 1e-9))}");
 // The forms without a target are gone in 0.10 (the guide's "Common mistakes"): the part comes first
 Console.WriteLine($"fillet part first {Fillet(box, box.Edges().GroupBy(Axis3D.ZAxis).Last(), 2).IsSuccess}");
-Console.WriteLine($"taper {Extrude(new Rectangle(10, 10), 10, new ModelExtrudeOptions { Taper = 5 }).Value.Volume:F3}");
+Console.WriteLine($"taper {Extrude(new Rectangle(10, 10), 10, new ModelExtrudeOptions { Taper = Angle.FromDegrees(5) }).Value.Volume:F3}");
 try { var x = Fillet(box, box.Edges().GroupBy(Axis3D.ZAxis).Last(), 20).Value; } catch (InvalidOperationException) { Console.WriteLine("Value throws IOE"); }

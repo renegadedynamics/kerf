@@ -24,6 +24,6 @@ var H1 = new Text("H", 10, new ModelTextOptions { Font = "Liberation Sans" }).Bo
 Console.WriteLine($"capital H height at size 10: {H1.Maximum.Y - H1.Minimum.Y:F3}");
 { var t = new Text("Hi", 10, new ModelTextOptions { Font = "No Such Family" }); Console.WriteLine($"missing family warnings: [{string.Join("; ", t.Warnings.Select(d => d.Message))}] area {t.Area:F3}"); }
 var mt = Text.Make("Hi", 10, new ModelTextOptions { Font = "No Such Family" }); Console.WriteLine($"Text.Make diag: {string.Join("; ", mt.Diagnostics.Select(d => d.Code))}");
-{ var t = new Text("Hi", 10); Console.WriteLine($"default (Arial) warnings: [{string.Join("; ", t.Warnings.Select(d => d.Message))}] area {t.Area:F3}"); }
+{ var t = new Text("Hi", 10); Console.WriteLine($"default (Liberation Sans) warnings: [{string.Join("; ", t.Warnings.Select(d => d.Message))}] area {t.Area:F3}"); }
 var mg = Text.Make("A\u4E2DB", 10, new ModelTextOptions { Font = "Liberation Sans" }); Console.WriteLine($"missing glyph: {mg.Error}");
 var me = Text.Make("", 10, new ModelTextOptions { Font = "Liberation Sans" }); Console.WriteLine($"empty: {me.Error}");

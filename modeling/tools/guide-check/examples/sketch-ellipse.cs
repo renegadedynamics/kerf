@@ -41,12 +41,12 @@ Console.WriteLine($"4 steps {solution.Iterations}, max residual {solution.Maximu
 var tangent = new ConstrainedSketch(Frame3D.XY)
     .Line("ref", new(0, 0), new(10, 0)).Fix("fr", "ref")
     .Ellipse("e", new(20.5, 0.4), new(28, 5.5), 3).Fix("o", "e.center", new(20, 0))
-    .Angle("ang", "ref", "e", 30).MajorRadius("a", "e", 10).MinorRadius("b", "e", 4)
+    .Angle("ang", "ref", "e", Angle.FromDegrees(30)).MajorRadius("a", "e", 10).MinorRadius("b", "e", 4)
     .Line("l", new(0.2, 0.1), new(16, 9)).Coincident("c", "ref.start", "l.start").Tangent("t", "l", "e")
     .Point("p", new(27, 8)).On("on", "p", "e").Coincident("touch", "l.end", "p")
     .Angle("measured", "ref", "l");
 SketchSolution touching = tangent.Solve().Value;
 Point2D p = touching.Position("p");
-Console.WriteLine($"5 touches at ({p.X:F6}, {p.Y:F6}) (guide: 23.485064, 5.744563), at {touching.Measure("measured"):F6}° (guide: 13.744945), freedoms {touching.DegreesOfFreedom}");
+Console.WriteLine($"5 touches at ({p.X:F6}, {p.Y:F6}) (guide: 23.485064, 5.744563), at {touching.Measure("measured").Angle!.Value.Degrees:F6}° (guide: 13.744945), freedoms {touching.DegreesOfFreedom}");
 Edge ellipse = touching.Edge("e");
 Console.WriteLine($"6 the ellipse's edge {ellipse.GeomType}, its face {FillOutline(ellipse).Value.Area:F3} (guide: 125.664, 40 pi); extruded 5: {Extrude(FillOutline(ellipse).Value, 5).Value.Volume:F3} (guide: 628.319)");

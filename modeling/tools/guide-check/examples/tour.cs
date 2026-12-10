@@ -71,7 +71,7 @@ Console.WriteLine($"12 import {back.IsSuccess} volume {back.Value.Volume:F3} val
 }
 
 // 14. The kernel's mesher: a Result, with faces it couldn't mesh as warnings
-Result<Kerf.Meshing.ShapeMesh> km = rounded.Value.Shape.Mesh(new Kerf.Meshing.MeshOptions { LinearDeflection = 0.05, AngularDeflection = 0.3 });
+Result<Kerf.Meshing.ShapeMesh> km = rounded.Value.Shape.Mesh(new Kerf.Meshing.MeshOptions { LinearDeflection = 0.05, AngularDeflection = Angle.FromRadians(0.3) });
 Console.WriteLine($"14 kernel mesh {km.IsSuccess} {km.Value.TriangleCount} triangles, {km.Value.Faces.Count} faces, diagnostics [{string.Join("; ", km.Diagnostics)}]");
 
 // 15. Handling a failure without exceptions

@@ -132,7 +132,10 @@ These compile but behave differently; each says what to do.
   3 to 11 times faster (4.2 s to 0.41 s).
 - **Slower, asked for:** `LoftPairing.ArcLengthThroughout` costs roughly 4 to 36 times the loft's time and memory on
   the lofts it changes, and up to 75 times as long for later Booleans on the result.
-- {{QUIET BENCH vs 0.10.0: to be filled}}
+- **Against 0.10.0, users' cases** (`release-check.ps1`, JIT against JIT, the same results): the two fused parts 9%
+  quicker; the large enclosures and the shaft gauge 1% to 3% quicker and 4% smaller; the four chamfer cases 9% to 17%
+  slower and 9% to 15% more bytes, each chamfer now checked by its volume (decision 3085). Bento's examples: see the
+  kernel's CHANGELOG.
 
 ### In detail
 

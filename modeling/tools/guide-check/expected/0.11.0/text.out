@@ -2,8 +2,8 @@ label area 129.622 faces 7; embossed 9729.622 valid True; engraved 9535.189 vali
 note bbox BoundingBox(0, -9.42138681875, -1E-07 .. 18.55224619375, 0, 1E-07) ; arc faces 11 bbox BoundingBox(-6.699723719936514, 4.237119598474383, -1E-07 .. 29.601350979514674, 30.035407060559407, 1E-07)
 capital H height at size 10: 6.880
 missing family warnings: [The font 'No Such Family' (regular) isn't installed: Liberation Sans, which has Arial's widths, is used instead.] area 21.121
-MakeText diag: font.substituted
-default (Arial) warnings: [] area 22.150
-missing glyph: error text.missing-glyph: text failed: The font Liberation Sans has no glyph for '中' (U+4E2D).
-empty: error text.empty: text failed: The text has nothing to draw.
+Text.Make diag: font.substituted
+default (Liberation Sans) warnings: [] area 21.121
+missing glyph: error font.missing-glyph: text failed: The font Liberation Sans has no glyph for '中' (U+4E2D).
+empty: error font.text-empty: text failed: The text has nothing to draw.
 exit 0

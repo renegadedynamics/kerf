@@ -29,7 +29,7 @@ Result<SketchSolution> solved = sketch.Solve();
 if (!solved.TryGetValue(out var solution)) { Console.WriteLine(solved.Error); return; }
 Point2D corner = solution.Position("top.start");
 Console.WriteLine($"1 top.start ({corner.X:F6}, {corner.Y:F6}) (guide: 40, 20)");
-Console.WriteLine($"2 diagonal {solution.Measure("diagonal"):F3}; driven values {string.Join(", ", solution.DrivenValues.Select(d => $"{d.Id} {d.Value:F3}"))} (guide: 44.721)");
+Console.WriteLine($"2 diagonal {solution.Measure("diagonal").Distance!.Value:F3}; driven values {string.Join(", ", solution.DrivenValues.Select(d => $"{d.Id} {d.Distance!.Value:F3}"))} (guide: 44.721)");
 Console.WriteLine($"3 steps {solution.Iterations}, max residual {solution.MaximumResidual:G3}, {solution.Residuals.Length} residuals, {solution.Diagnostics.Length} issues");
 
 Shape[] edges = [.. solution.Edges().Select(e => (Shape)e.Edge)];
@@ -42,7 +42,7 @@ Console.WriteLine($"5 plate {plate.Volume:F3} (guide: 4000)");
 SketchSolution wider = solution.Sketch.WithValue("width", 50).Solve().Value;
 Point2D widerCorner = wider.Position("top.start");
 Console.WriteLine($"6 wider top.start ({widerCorner.X:F6}, {widerCorner.Y:F6}), face {FillOutline(wider.Edges().Select(e => (Shape)e.Edge)).Value.Area:F3} (guide: 50, 20; 1000)");
-Console.WriteLine($"7 the first sketch still has width {sketch.Constraint("width").Value} (guide: 40)");
+Console.WriteLine($"7 the first sketch still has width {sketch.Constraint("width").Distance} (guide: 40)");
 // The solution's geometry by id
 var bottom = (SketchLine)solution.Entity("bottom");
 Console.WriteLine($"8 bottom from ({bottom.Start.X:F3}, {bottom.Start.Y:F3}) to ({bottom.End.X:F3}, {bottom.End.Y:F3}), length {bottom.Length:F3} (guide: 0,0 to 40,0, 40)");

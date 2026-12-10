@@ -32,14 +32,14 @@ var sketch = ConstrainedSketch.OnFace(top)
 
 var hole = (SketchCircle)sketch.Entity("hole");
 Point3D center = sketch.Frame.FromLocalCoordinates(new Point3D(hole.Center.X, hole.Center.Y, 0));
-Console.WriteLine($"1 the hole projected: centre ({centre.X:F3}, {centre.Y:F3}, {centre.Z:F3}), radius {hole.Radius:F3}, reference {hole.IsReference} (guide: (20, 15, 10), 4, True)");
+Console.WriteLine($"1 the hole projected: centre ({center.X:F3}, {center.Y:F3}, {center.Z:F3}), radius {hole.Radius:F3}, reference {hole.IsReference} (guide: (20, 15, 10), 4, True)");
 
 SketchSolution solution = sketch.Solve().Value;
 Point3D corner = solution.GlobalPoint("a.end");
 Console.WriteLine($"2 solved: degrees of freedom {solution.DegreesOfFreedom}, the tab's corner at ({corner.X:F3}, {corner.Y:F3}, {corner.Z:F3}) (guide: 0, (40, 30, 10))");
 Console.WriteLine($"3 the profile: {string.Join(", ", solution.Edges().Select(e => e.Id))}; with the references, {solution.Edges(includeReferences: true).Length} edges (guide: outer, inner, a, b, c, dd; 9)");
 
-Sketch regions = FindRegions(solution.Edges().Select(e => (Shape)e.Edge), solution.Plane).Value;
+Sketch regions = FindRegions(solution.Edges().Select(e => (Shape)e.Edge), solution.Frame).Value;
 Console.WriteLine($"4 regions {string.Join(", ", regions.Faces().Select(f => f.Area).Order().Select(a => a.ToString("F3")))} (guide: 50.000, 50.265, 150.796)");
 var ring = regions.Faces().Single(f => Math.Abs(f.Area - 48 * Math.PI) < 1e-6);
 var tab = regions.Faces().Single(f => Math.Abs(f.Area - 50) < 1e-6);

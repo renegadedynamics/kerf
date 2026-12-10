@@ -4,6 +4,6 @@ arc False error modeling.no-solution: Arc radius is not large enough to reach th
 Triangle ctor: ModelingException modeling.no-solution, is IOE True, diags 1
 RadiusArc ctor: modeling.no-solution
 one-point spline: ArgumentException
-negative circle: ModelingException engine.construction-error
-MakeRectangleRounded(-1): ArgumentException
+negative circle: ArgumentOutOfRangeException
+RectangleRounded.Make(-1): ArgumentException
 exit 0
