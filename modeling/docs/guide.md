@@ -615,6 +615,48 @@ of a cylindrical face) fails with `modeling.selector-not-applicable`, naming the
 `Selector.For` searches only by end and inner groups along the axes, by type, by direction and by the smallest or
 largest measure; the other steps are for selections written by hand and kept.
 
+### Tags: naming what a feature needs
+
+A tag is a name you give to vertices, edges or faces, so that a later feature finds them by name, not by where they are.
+Tag a constrained sketch's points and curves (section 10), and the curve its solution makes carries them, and
+`FindRegions` carries them on to its faces' edges and vertices:
+
+```csharp
+ConstrainedSketch sketch = rectangle.Tag("seam", "bottom.start").Tag("base", "bottom");   // a point, a curve
+Curve curve = sketch.Solve().Value.ToCurve().Value;
+Sketch profile = FindRegions(curve).Value;
+Vertex seam = profile.TaggedVertex("seam").Value;          // (0, 0): the corner, where bottom.start and left.end meet
+```
+
+Or tag an object's own vertices, edges or faces:
+
+```csharp
+Part box = new Box(30, 30, 10);
+Part lidded = box.WithTag("lid", box.Faces().GroupBy(Axis3D.ZAxis).Last());
+Face lid = lidded.TaggedFace("lid").Value;
+ShapeList<Face> same = lidded.Faces().Tagged("lid");                 // in a selection
+var rim = new Selector(ShapeKind.Edge, [new Selector.Tagged("rim")]);  // Edges().Tagged("rim"), as a selector step
+```
+
+`Tagged(tag)` gives everything the tag is on, vertices first, then edges, then faces; `TaggedVertex`, `TaggedEdge` and
+`TaggedFace` the one of that kind. A tag is 1 to 32 letters, digits, `-` and `_`, starting with a letter, and case
+counts. `Selector.For` offers the tag first where one is on exactly what was picked. Tags don't change what an object
+is: two objects with the same shape are equal whatever their tags.
+
+Tags stay with the object you gave them to and its placed copies (`Moved`, `Located`, `*`, a new label or color),
+because those have the same vertices, edges and faces. Anything else is refused, never guessed:
+
+- `modeling.tag-not-found`: no vertex, edge or face here has the tag. The message lists the tags it has, or says why
+  `FindRegions` dropped it (a curve that encloses nothing), which `FindRegions` also warned of
+  (`modeling.tag-lost`).
+- `modeling.tag-not-carried`: the object was made by an operation that changed the shape (a Boolean, a fillet, an
+  extrusion, a mirror, a scale) from a tagged one. Tag what it made, from what you know of it.
+- `modeling.tag-ambiguous`: `TaggedVertex`, `TaggedEdge` or `TaggedFace` of a tag on more than one of that kind; its
+  value `matches` says how many. Use `Tagged`.
+
+A tag on a sketch point with no curve's end there (a circle's center, a spline's inner control point) or on a curve left
+out of the curve made is a warning from `ToCurve`, `sketching.tag-not-on-curve`.
+
 ## 5. Fillets, chamfers and shells
 
 ```csharp
@@ -1483,7 +1525,8 @@ SketchSolution wider = solution.Sketch.WithValue("width", 50).Solve().Value;   /
 
 `solution.Edges()` gives the lines, circles and arcs as Kerf edges in the sketch's plane, in the order they were added,
 each a `SketchEdge` with its entity's id. `FillOutline` makes one face from one closed loop; `FindRegions` a face for
-every region any set of curves encloses, holes included (section 3).
+every region any set of curves encloses, holes included (section 3). `solution.ToCurve()` gives the same curves as one `Curve`
+carrying the sketch's tags (`Tag`; section 4, "Tags").
 
 ```csharp
 Sketch face = FillOutline(solution.Edges().Select(e => (Shape)e.Edge)).Value;   // the rectangle: 800 mm²

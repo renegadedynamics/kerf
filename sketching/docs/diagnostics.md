@@ -24,6 +24,7 @@ diagnostics, the same ids in the same order and the same numbers to the bit
 | Another answer near | `sketching.other-answer-near`, with `SketchSolveOptions.AlternativeSolutionDistance` only, one at most (request 24) | warning |
 | A line shrunk | `sketching.line-shrunk`, one for each line shrunk under a quarter of its drawn length to meet an angle drawn far from holding (K4) | warning |
 | Driven dimensions | `SketchSolution.DrivenValues` (17A's) | - |
+| A tag with nothing to be on | `sketching.tag-not-on-curve`, from `SketchSolution.ToCurve`, not the solve: one for each tag on a point no curve ends at (a center, a spline's inner control point, a point entity) or on a curve left out of the `Curve`; its ids the tag, then the point or curve (decision 83006) | warning |
 
 Every finding is one of Kerf's diagnostics (K4: Kerf.Sketching's own `SketchIssue` is gone). Warnings are in
 `Result.Diagnostics`; an error fails the solve, as `Result.Error`, after the warnings. `SketchSolution.Diagnostics`, on a

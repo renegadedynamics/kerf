@@ -2908,6 +2908,7 @@ Kerf.Healing.SimplifyOptions.ConcatBSplines			member	was Kerf.Healing.UnifyOptio
 Kerf.Healing.SimplifyOptions.Default			member	was Kerf.Healing.UnifyOptions.Default
 Kerf.Healing.SimplifyOptions.Equals			member	to fill
 Kerf.Healing.SimplifyOptions.GetHashCode			member	to fill
+Kerf.Healing.SimplifyOptions.KeptShapes	ShapeUpgrade_UnifySameDomain::KeepShape		member	new in 0.12.0 (decision 83007)
 Kerf.Healing.SimplifyOptions.LinearTolerance			member	was Kerf.Healing.UnifyOptions.LinearTolerance
 Kerf.Healing.SimplifyOptions.MergeEdges			member	was Kerf.Healing.UnifyOptions.Edges
 Kerf.Healing.SimplifyOptions.MergeFaces			member	was Kerf.Healing.UnifyOptions.Faces
@@ -3802,6 +3803,12 @@ Kerf.Modeling.ModelShape.Shape		wrapped	member	b123d name-map.md
 Kerf.Modeling.ModelShape.ShapeType		shape_type	member	b123d derived (verify)
 Kerf.Modeling.ModelShape.Shells		shells	member	b123d derived (verify)
 Kerf.Modeling.ModelShape.Solids		solids	member	b123d name-map.md
+Kerf.Modeling.ModelShape.Tagged			member	new in 0.12.0 (decision 83001)
+Kerf.Modeling.ModelShape.TaggedEdge			member	new in 0.12.0 (decision 83001)
+Kerf.Modeling.ModelShape.TaggedFace			member	new in 0.12.0 (decision 83001)
+Kerf.Modeling.ModelShape.TaggedVertex			member	new in 0.12.0 (decision 83001)
+Kerf.Modeling.ModelShape.Tags			member	new in 0.12.0 (decision 83001)
+Kerf.Modeling.ModelShape.TagsOf			member	new in 0.12.0 (decision 83001)
 Kerf.Modeling.ModelShape.ToString			member	to fill
 Kerf.Modeling.ModelShape.Trace		trace	member	b123d derived (verify)
 Kerf.Modeling.ModelShape.Vertices		vertices	member	b123d name-map.md
@@ -3827,6 +3834,9 @@ Kerf.Modeling.ModelShapeOperations.WithEulerAngles		with_orientation	member	R2: 
 Kerf.Modeling.ModelShapeOperations.WithForConstruction		with_for_construction	member	b123d derived (verify)
 Kerf.Modeling.ModelShapeOperations.WithLabel		label	member	b123d name-map.md
 Kerf.Modeling.ModelShapeOperations.WithPosition		with_position	member	b123d derived (verify)
+Kerf.Modeling.ModelShapeOperations.WithTag			member	new in 0.12.0 (decision 83001)
+Kerf.Modeling.ModelShapeOperations.WithTags			member	new in 0.12.0 (decision 83001)
+Kerf.Modeling.ModelShapeOperations.WithoutTag			member	new in 0.12.0 (decision 83001)
 Kerf.Modeling.ModelShapeOperations.op_Multiply		op_multiply	member	b123d derived (verify)
 Kerf.Modeling.ModelSweepOptions			type	was Kerf.Modeling.Operations.SweepOptions (rename spec)
 Kerf.Modeling.ModelSweepOptions.Binormal		binormal	member	b123d derived (verify); was Kerf.Modeling.Operations.SweepOptions.Binormal
@@ -3918,6 +3928,10 @@ Kerf.Modeling.ModelingDiagnostics.SelectorNotApplicable		selector_not_applicable
 Kerf.Modeling.ModelingDiagnostics.SheetFailed			diagnostic	code modeling.sheet-failed; decision 52009 (Operations.Sew, was Shell.MakeSheet's ArgumentException)
 Kerf.Modeling.ModelingDiagnostics.SplineFailed		spline_failed	diagnostic	code modeling.spline-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.SweepFrameChanged		sweep_warning	diagnostic	code modeling.sweep-frame-changed; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.SweepWarning
+Kerf.Modeling.ModelingDiagnostics.TagAmbiguous			diagnostic	code modeling.tag-ambiguous; new in 0.12.0 (decision 83001)
+Kerf.Modeling.ModelingDiagnostics.TagLost			diagnostic	code modeling.tag-lost; new in 0.12.0 (decision 83005)
+Kerf.Modeling.ModelingDiagnostics.TagNotCarried			diagnostic	code modeling.tag-not-carried; new in 0.12.0 (decision 83003)
+Kerf.Modeling.ModelingDiagnostics.TagNotFound			diagnostic	code modeling.tag-not-found; new in 0.12.0 (decision 83001)
 Kerf.Modeling.ModelingDiagnostics.TaperApproximate		taper_approximate	diagnostic	code modeling.taper-approximate; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.TaperChangesShape		taper_changes_shape	diagnostic	code modeling.taper-changes-shape; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.TaperCornerGap		taper_corner_unmet	diagnostic	code modeling.taper-corner-gap; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.TaperCornerUnmet
@@ -4191,6 +4205,11 @@ Kerf.Modeling.Selector.Stage.Equals			member	to fill
 Kerf.Modeling.Selector.Stage.GetHashCode			member	to fill
 Kerf.Modeling.Selector.Stage.ToString			member	to fill
 Kerf.Modeling.Selector.Steps		steps	member	b123d derived (verify)
+Kerf.Modeling.Selector.Tagged			type	new in 0.12.0 (decision 83004)
+Kerf.Modeling.Selector.Tagged.Equals			member	new in 0.12.0 (decision 83004)
+Kerf.Modeling.Selector.Tagged.GetHashCode			member	new in 0.12.0 (decision 83004)
+Kerf.Modeling.Selector.Tagged.Tag			member	new in 0.12.0 (decision 83004)
+Kerf.Modeling.Selector.Tagged.ToString			member	new in 0.12.0 (decision 83004)
 Kerf.Modeling.Selector.ToString			member	to fill
 Kerf.Modeling.Selector.WithValue		filter_by_value	type	name-map.md
 Kerf.Modeling.Selector.WithValue.Deconstruct			member	to fill
@@ -4370,6 +4389,7 @@ Kerf.Modeling.ShapeSelection.OrderByDescending		order_by_descending	member	b123d
 Kerf.Modeling.ShapeSelection.OrderByDescendingDistanceTo		order_by_descending_distance_to	member	b123d derived (verify)
 Kerf.Modeling.ShapeSelection.OrderByDistanceTo		sort_by_distance	member	b123d name-map.md
 Kerf.Modeling.ShapeSelection.ParallelTo		filter_by	member	b123d name-map.md
+Kerf.Modeling.ShapeSelection.Tagged			member	new in 0.12.0 (decision 83004)
 Kerf.Modeling.ShapeSelection.ToShapeList		to_shape_list	member	b123d derived (verify)
 Kerf.Modeling.ShapeSelection.Where		filter_by	member	b123d name-map.md
 Kerf.Modeling.ShapeSelection.WhereNot		where_not	member	b123d derived (verify)
@@ -4686,9 +4706,12 @@ Kerf.Sketching.ConstrainedSketch.Solve			member
 Kerf.Sketching.ConstrainedSketch.Spline			member	
 Kerf.Sketching.ConstrainedSketch.SweepAngle			member	was Kerf.Sketching.ConstrainedSketch.Sweep
 Kerf.Sketching.ConstrainedSketch.Symmetric			member	
+Kerf.Sketching.ConstrainedSketch.Tag			member	new in 0.12.0 (decision 83006)
+Kerf.Sketching.ConstrainedSketch.Tags			member	new in 0.12.0 (decision 83006)
 Kerf.Sketching.ConstrainedSketch.Tangent			member	
 Kerf.Sketching.ConstrainedSketch.Tolerance			member	
 Kerf.Sketching.ConstrainedSketch.Translated			member	
+Kerf.Sketching.ConstrainedSketch.Untag			member	new in 0.12.0 (decision 83006)
 Kerf.Sketching.ConstrainedSketch.Vertical			member	
 Kerf.Sketching.ConstrainedSketch.VerticalDistance			member	
 Kerf.Sketching.ConstrainedSketch.WithMinorRadius			member	
@@ -4767,6 +4790,7 @@ Kerf.Sketching.SketchEdge.Edge			member
 Kerf.Sketching.SketchEdge.Equals			member	to fill
 Kerf.Sketching.SketchEdge.GetHashCode			member	to fill
 Kerf.Sketching.SketchEdge.Id			member	
+Kerf.Sketching.SketchEdge.Tags			member	new in 0.12.0 (decision 83006)
 Kerf.Sketching.SketchEdge.ToString			member	to fill
 Kerf.Sketching.SketchEllipse			type	
 Kerf.Sketching.SketchEllipse.Center			member	
@@ -4849,6 +4873,7 @@ Kerf.Sketching.SketchSolution.Measure			member
 Kerf.Sketching.SketchSolution.Position			member	
 Kerf.Sketching.SketchSolution.Residuals			member	
 Kerf.Sketching.SketchSolution.Sketch			member	
+Kerf.Sketching.SketchSolution.ToCurve			member	new in 0.12.0 (decision 83006)
 Kerf.Sketching.SketchSolveOptions			type	
 Kerf.Sketching.SketchSolveOptions.AlternativeSolutionDistance			member	was Kerf.Sketching.SketchSolveOptions.OtherAnswerWithin
 Kerf.Sketching.SketchSolveOptions.Diagnose			member	
@@ -4888,6 +4913,7 @@ Kerf.Sketching.SketchingDiagnostics.ProjectionDegenerate			diagnostic	code sketc
 Kerf.Sketching.SketchingDiagnostics.Redundant			diagnostic	code sketching.redundant; was Kerf.Sketching.SketchCodes.Redundant
 Kerf.Sketching.SketchingDiagnostics.SideChosen			diagnostic	code sketching.side-chosen; was Kerf.Sketching.SketchCodes.SideChosen
 Kerf.Sketching.SketchingDiagnostics.SuspectedConflict			diagnostic	code sketching.suspected-conflict; was Kerf.Sketching.SketchCodes.SuspectedConflict
+Kerf.Sketching.SketchingDiagnostics.TagNotOnCurve			diagnostic	code sketching.tag-not-on-curve; new in 0.12.0 (decision 83006)
 Kerf.Sketching.SketchingDiagnostics.Unsatisfied			diagnostic	code sketching.unsatisfied; was Kerf.Sketching.SketchCodes.Unsatisfied
 Kerf.Topology.CompositeSolid	TopoDS_CompSolid		type	was Kerf.Topology.CompSolid (rename spec)
 Kerf.Topology.CompositeSolid.AsShape			member	was Kerf.Topology.CompSolid.AsShape

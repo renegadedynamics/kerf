@@ -262,7 +262,11 @@ public static partial class Operations
     }
 
     /// <inheritdoc cref="FillOutline{T}(IEnumerable{T})"/>
-    public static Result<Sketch> FillOutline(IEnumerable<IShape> edges) => FillOutlineOf(Shapes(edges));
+    public static Result<Sketch> FillOutline(IEnumerable<IShape> edges)
+    {
+        var given = Listed(edges);
+        return FillOutlineOf(Shapes(given), given);
+    }
 
     /// <inheritdoc cref="FillOutline{T}(IEnumerable{T})"/>
     public static Result<Sketch> FillOutline(IShape edges) => FillOutline(Single(edges));

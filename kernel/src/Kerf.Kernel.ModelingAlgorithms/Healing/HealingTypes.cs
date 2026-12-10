@@ -166,6 +166,12 @@ public sealed record SimplifyOptions
 
     /// <summary>The angular tolerance; <see cref="Tolerances.Angular"/> (1e-12 radians) by default.</summary>
     public Angle AngularTolerance { get; init; } = Tolerances.Angular;
+
+    /// <summary>
+    /// Vertices and edges kept as they are: no edges are merged across a vertex given, and no edge given is merged into
+    /// another (OCCT's <c>KeepShape</c>). Empty by default.
+    /// </summary>
+    public ImmutableArray<Shape> KeptShapes { get; init; } = [];
 }
 
 /// <summary>

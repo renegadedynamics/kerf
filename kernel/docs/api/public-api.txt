@@ -2604,6 +2604,7 @@ public readonly record struct Kerf.Healing.ShapeProblem : IEquatable<ShapeProble
 public sealed record Kerf.Healing.SimplifyOptions : IEquatable<SimplifyOptions>
   public SimplifyOptions()
   public Angle AngularTolerance { get; init; }
+  public ImmutableArray<Shape> KeptShapes { get; init; }
   public bool AllowInternalEdges { get; init; }
   public bool CheckResult { get; init; }
   public bool ConcatBSplines { get; init; }

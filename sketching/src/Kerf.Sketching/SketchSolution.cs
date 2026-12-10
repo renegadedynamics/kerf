@@ -49,7 +49,11 @@ public sealed record SketchResidual(string Id, double Residual);
 /// <summary>A solved curve as a Kerf edge, with the id of the entity it is.</summary>
 /// <param name="Id">The entity's id.</param>
 /// <param name="Edge">The edge, in the sketch's plane in space.</param>
-public sealed record SketchEdge(string Id, Edge Edge);
+public sealed record SketchEdge(string Id, Edge Edge)
+{
+    /// <summary>The curve's tags (<see cref="ConstrainedSketch.Tags"/>), in ordinal order; none if it has none.</summary>
+    public ImmutableArray<string> Tags { get; init; } = [];
+}
 
 /// <summary>
 /// A solved sketch: every entity where the solve put it, as numbers (<see cref="Entities"/>, <see cref="Position"/>) and
@@ -163,7 +167,7 @@ public sealed partial class SketchSolution
         foreach (var entity in Entities)
         {
             if (entity is not SketchPoint && (includeReferences || !entity.IsReference) && !Solving.SketchSolver.IsDegenerate(entity, out _))
-                edges.Add(new SketchEdge(entity.Id, MakeEdge(entity)));
+                edges.Add(new SketchEdge(entity.Id, MakeEdge(entity)) { Tags = Sketch.TagsOf(entity.Id) });
         }
 
         return edges.ToImmutable();

@@ -44,15 +44,26 @@ public static partial class Operations
     /// <param name="frame">The plane the curves lie in; null finds it from them. Its normal is the faces'.</param>
     /// <exception cref="ArgumentNullException"><paramref name="curves"/> or one of them is null.</exception>
     /// <exception cref="ArgumentException">An object isn't an edge, wire or curve.</exception>
-    public static Result<Sketch> FindRegions<T>(IEnumerable<T> curves, Frame3D? frame = null) where T : struct, IShape => FindRegionsOf(Shapes(curves), frame);
+    public static Result<Sketch> FindRegions<T>(IEnumerable<T> curves, Frame3D? frame = null) where T : struct, IShape => FindRegionsOf(Shapes(curves), [], frame);
 
     /// <inheritdoc cref="FindRegions{T}(IEnumerable{T}, Frame3D?)"/>
-    public static Result<Sketch> FindRegions(IEnumerable<IShape> curves, Frame3D? frame = null) => FindRegionsOf(Shapes(curves), frame);
+    /// <remarks>
+    /// Tags on the vertices and edges of the curves given as objects (a <see cref="Curve"/> from a constrained sketch's
+    /// solution, or one tagged with <c>WithTag</c>) are carried to the faces' (decision 83005): every piece of a tagged edge
+    /// carries its tags, and a vertex where tagged ends meet carries all of theirs; edges aren't joined across a tagged
+    /// vertex. A tagged vertex or edge in none of the faces (a tail) is warned of with
+    /// <see cref="ModelingDiagnostics.TagLost"/>.
+    /// </remarks>
+    public static Result<Sketch> FindRegions(IEnumerable<IShape> curves, Frame3D? frame = null)
+    {
+        var given = Listed(curves);
+        return FindRegionsOf(Shapes(given), given, frame);
+    }
 
-    /// <inheritdoc cref="FindRegions{T}(IEnumerable{T}, Frame3D?)"/>
+    /// <inheritdoc cref="FindRegions(IEnumerable{IShape}, Frame3D?)"/>
     public static Result<Sketch> FindRegions(IShape curves, Frame3D? frame = null) => FindRegions(Single(curves), frame);
 
-    private static Result<Sketch> FindRegionsOf(IEnumerable<Shape> curves, Frame3D? frame) =>
+    private static Result<Sketch> FindRegionsOf(IEnumerable<Shape> curves, List<IShape> given, Frame3D? frame) =>
         Failures.Carrying(() =>
         {
             ArgumentNullException.ThrowIfNull(curves);
@@ -77,10 +88,18 @@ public static partial class Operations
 
             // Each curve's edges, free-form ones cut where they turn through a right angle, with the curve each piece is of
             var pieces = new List<(Edge Edge, int Curve)>();
+            // The tags on what was given, and each tagged edge and vertex's pieces where it was cut (decision 83005)
+            var tagged = TaggedSources(given);
+            var cut = new Dictionary<Shape, List<Shape>>(ShapeComparer.Same);
             for (int i = 0; i < inputs.Count; i++)
                 foreach (var edge in inputs[i].Edges)
-                    foreach (var piece in UnlooppedPieces(edge))
+                {
+                    var edgePieces = UnlooppedPieces(edge).ToList();
+                    foreach (var piece in edgePieces)
                         pieces.Add((piece, i));
+                    if (tagged.Count > 0 && (edgePieces.Count != 1 || !edgePieces[0].IsSame(edge)))
+                        NoteCut(cut, edge, edgePieces);
+                }
 
             var (sheet, border) = RegionSheet(surface, pieces.Select(p => p.Edge));
             var first = SplitSheet(sheet, [.. pieces.Select(p => (Shape)p.Edge)]);
@@ -114,6 +133,11 @@ public static partial class Operations
                 return Result<Sketch>.Failure(Diagnostic.Error(ModelingDiagnostics.NoRegions,
                     $"The {Counted(inputs.Count, "curve")} enclose no region: no closed loop is made of them."), warnings);
 
+            // What each tagged vertex and edge given became, step by step: cut, split, in a region (decision 83005)
+            var traced = new RegionImages(cut);
+            if (tagged.Count > 0)
+                traced.Then(split.History, Compound.Create(regions.Select(f => (Shape)f)));
+
             // A region holding edges that divide nothing from it (a tail inside it, a line joining its outline to a hole) is
             // made again from the edges that do, which keeps every face as it was without them
             if (regions.Any(f => f.AllEdges().Any(e => !dividing.Contains(e))))
@@ -122,17 +146,27 @@ public static partial class Operations
                 if (!again.TryKeep(out var clean))
                     return Result<Sketch>.Failure(again.Diagnostics);
                 regions = Regions(clean.Shape, border);
+                if (tagged.Count > 0)
+                    traced.Then(clean.History, Compound.Create(regions.Select(f => (Shape)f)));
             }
 
             // Edges on one line, circle or spline that meet where no other edge does are joined: a tail's end on a frame's side,
-            // the pieces a free-form curve was cut into
-            var joined = Compound.Create(regions.Select(f => (Shape)f)).Simplify(RegionEdgesJoined);
+            // the pieces a free-form curve was cut into. Not across a tagged vertex, nor a tagged edge's ends, so what the tags
+            // name stays (decision 83005); untagged curves are joined as ever
+            var regionsJoined = tagged.Count == 0 ? RegionEdgesJoined : RegionEdgesJoined with { KeptShapes = [.. traced.KeptVertices(tagged)] };
+            var joined = Compound.Create(regions.Select(f => (Shape)f)).Simplify(regionsJoined);
             if (!joined.TryKeep(out var unified))
                 return Result<Sketch>.Failure(joined.Diagnostics);
 
             var faces = Ordered(unified.Shape.AllFaces(), surface);
             // A step of its own, so what is made from the faces and their edges can be asked about (decision 2762)
             var sketch = (Sketch)new Sketch(faces).MadeFromCurves("FindRegions");
+            if (tagged.Count > 0)
+            {
+                traced.Then(unified.History, unified.Shape);
+                sketch = CarryTags(sketch, tagged, traced.Of, "FindRegions", ref warnings,
+                    "the curve it was on is in none of the faces FindRegions made: it encloses nothing");
+            }
             var report = Compound.Create(faces.Select(f => (Shape)f)).Validate();
             return report.IsValid
                 ? Result<Sketch>.Success(sketch, warnings)
@@ -150,6 +184,110 @@ public static partial class Operations
     // The faces of a split that don't reach the sheet's border
     private static List<Face> Regions(Shape split, HashSet<Shape> border) =>
         [.. split.AllFaces().Where(f => !f.AllEdges().Any(e => border.Contains(e)))];
+
+    // ---- tags (decision 83005) ----
+
+    // The tagged objects given, each with its shape as given and its tags
+    private static List<(Shape Here, TagTable Table)> TaggedSources(IEnumerable<IShape> given) =>
+        [.. given.OfType<ModelShape>().Select(m => (m.TagsHere, m)).Where(t => t.TagsHere is { Placed.Count: > 0 } || t.TagsHere is { Lost.Count: > 0 })
+                 .Select(t => (t.m.Shape, t.TagsHere!))];
+
+    // An edge cut into pieces, and its end vertices to the pieces' vertices at them
+    private static void NoteCut(Dictionary<Shape, List<Shape>> cut, Edge edge, List<Edge> pieces)
+    {
+        cut[edge] = [.. pieces.Select(p => (Shape)p)];
+        foreach (var vertex in edge.Vertices())
+        {
+            var at = vertex.Point;
+            double within = Math.Max(vertex.Tolerance, Constants.Tolerance);
+            var ends = pieces.SelectMany(p => p.Vertices()).Where(v => v.Point.DistanceTo(at) <= within)
+                             .Select(v => (Shape)v).Distinct(ShapeComparer.Same).ToList();
+            if (!cut.TryGetValue(vertex, out var had))
+                cut[vertex] = ends;
+            else
+                had.AddRange(ends.Where(e => !had.Any(h => h.IsSame(e))));
+        }
+    }
+
+    /// <summary>
+    /// What became of the vertices and edges a region step was given, through its stages: each stage's record (its
+    /// <c>Modified</c> answers) and what is left in its result; a sub-shape neither modified nor left is gone.
+    /// </summary>
+    private sealed class RegionImages(Dictionary<Shape, List<Shape>> cut)
+    {
+        private readonly List<(ShapeHistory History, HashSet<Shape> Left)> _stages = [];
+
+        internal void Then(ShapeHistory history, Shape result)
+        {
+            var left = new HashSet<Shape>(ShapeComparer.Same);
+            foreach (var kind in (ShapeKind[])[ShapeKind.Vertex, ShapeKind.Edge])
+                foreach (var sub in TopoUtil.Entities(result, kind))
+                    left.Add(sub);
+            _stages.Add((history, left));
+        }
+
+        internal IReadOnlyList<Shape> Of(Shape given) => Through(given, _stages.Count);
+
+        // Through the first `stages` stages
+        private List<Shape> Through(Shape given, int stages)
+        {
+            List<Shape> now = cut.TryGetValue(given, out var pieces) ? [.. pieces] : [given];
+            for (int i = 0; i < stages; i++)
+            {
+                var (history, left) = _stages[i];
+                var next = new List<Shape>();
+                foreach (var sub in now)
+                {
+                    var modified = history.Modified(sub);
+                    foreach (var made in modified.Count > 0 ? modified.Where(left.Contains) : left.Contains(sub) ? [sub] : [])
+                        if (!next.Any(n => n.IsSame(made)))
+                            next.Add(made);
+                }
+                now = next;
+            }
+            return now;
+        }
+
+        /// <summary>The vertices, so far, of what the tags are on: tagged vertices, and the ends of tagged edges.</summary>
+        internal IEnumerable<Shape> KeptVertices(List<(Shape Here, TagTable Table)> tagged)
+        {
+            var kept = new List<Shape>();
+            foreach (var (here, table) in tagged)
+                foreach (var key in table.Placed.Values.SelectMany(k => k))
+                {
+                    var sub = table.HereOf(here, key);
+                    IEnumerable<Shape> vertices = sub.Type == ShapeKind.Vertex ? [sub]
+                        : sub.Type == ShapeKind.Edge ? sub.Vertices().Select(v => (Shape)v) : [];
+                    foreach (var vertex in vertices)
+                        foreach (var image in Through(vertex, _stages.Count))
+                            if (image.Type == ShapeKind.Vertex && !kept.Any(k => k.IsSame(image)))
+                                kept.Add(image);
+                }
+            return kept;
+        }
+    }
+
+    // The sketch with the tags of what it was made from carried to its vertices and edges, and a warning for each tag that
+    // is on nothing of it
+    private static Sketch CarryTags(Sketch sketch, List<(Shape Here, TagTable Table)> tagged, Func<Shape, IReadOnlyList<Shape>> images, string step,
+                                    ref ImmutableArray<Diagnostic> warnings, string lostWhy)
+    {
+        Shape result = sketch.Shape;
+        var own = new HashSet<Shape>(ShapeComparer.Same);
+        foreach (var kind in (ShapeKind[])[ShapeKind.Vertex, ShapeKind.Edge])
+            foreach (var sub in TopoUtil.Entities(result, kind))
+                own.Add(sub);
+        var table = TagTable.Through(tagged, s => [.. images(s).Where(own.Contains)], result, (_, _) => lostWhy, out var lost);
+        if (lost.Count > 0)
+        {
+            var tags = lost.Select(l => l.Tag).ToList();
+            warnings = warnings.Add(Diagnostic.Warning(ModelingDiagnostics.TagLost,
+                    $"{step} made no face holding what {(tags.Count == 1 ? "the tag" : "the tags")} {string.Join(", ", tags.Select(t => $"\"{t}\""))} "
+                    + $"{(tags.Count == 1 ? "was" : "were")} on, so {(tags.Count == 1 ? "it is" : "they are")} on nothing of the result: {lostWhy}.")
+                .WithIds(tags).WithShapes(lost.SelectMany(l => l.Gone)));
+        }
+        return (Sketch)sketch.WithTagTable(table);
+    }
 
     // ---- the plane ----
 

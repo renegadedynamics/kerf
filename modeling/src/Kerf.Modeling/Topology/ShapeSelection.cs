@@ -209,6 +209,38 @@ public static class ShapeSelection
         public ShapeGroups<T, Convexity> GroupByConvexity() => new(ConvexityKey(shapes), shapes);
 
         /// <summary>
+        /// The shapes carrying <paramref name="tag"/> on the object the list was selected from (its
+        /// <see cref="ShapeList{T}.Origin"/>), in the list's order: <c>part.Vertices().Tagged("A")</c>. Whether the tag finds
+        /// anything is asked of the whole object, of the list's kind: none of its vertices carrying it fails, while a list an
+        /// earlier selection narrowed to none of them is simply empty (decision 83004).
+        /// </summary>
+        /// <exception cref="ArgumentException"><paramref name="tag"/> isn't a tag's text (1 to 32 letters, digits, '-' and
+        /// '_', starting with a letter).</exception>
+        /// <exception cref="InvalidOperationException">The list wasn't selected from a shape.</exception>
+        /// <exception cref="ModelingException">The tag finds nothing of the list's kind on the object
+        /// (<see cref="ModelingDiagnostics.TagNotFound"/>), the list was selected from a kernel shape, which carries no tags
+        /// (the same), or the tag is on an object this one was made from (<see cref="ModelingDiagnostics.TagNotCarried"/>).</exception>
+        public ShapeList<T> Tagged(string tag)
+        {
+            TagTable.Checked(tag, nameof(tag));
+            ArgumentNullException.ThrowIfNull(shapes);
+            var origin = OriginOf(shapes) ?? throw new InvalidOperationException(
+                "this selection was not taken from an object, so there are no tags to find - select from the object: part.Vertices().Tagged(tag)");
+            ShapeKind? kind = typeof(T) == typeof(Vertex) ? ShapeKind.Vertex : typeof(T) == typeof(Edge) ? ShapeKind.Edge
+                : typeof(T) == typeof(Face) ? ShapeKind.Face : null;
+            if (kind is null)
+            {
+                var kinds = shapes.Select(s => s.AsShape()).Where(s => !s.IsDefault).Select(s => s.Type).Distinct().ToList();
+                if (kinds.Count == 1 && kinds[0] is ShapeKind.Vertex or ShapeKind.Edge or ShapeKind.Face)
+                    kind = kinds[0];
+            }
+            if (!TaggedIn(origin, tag, kind, out var found, out var error))
+                throw Failures.Failed([error]);
+            var set = new HashSet<Shape>(found, ShapeComparer.Same);
+            return Keep(shapes, s => set.Contains(s.AsShape()));
+        }
+
+        /// <summary>
         /// The shapes grouped by a numeric key rounded to <paramref name="digits"/> decimal places, the groups in key
         /// order (where LINQ's <c>GroupBy</c> keeps them in the order met and compares keys exactly).
         /// </summary>
@@ -223,6 +255,21 @@ public static class ShapeSelection
 
     // A selection keeps the list's origin
     private static IShape? OriginOf<T>(IEnumerable<T> shapes) where T : IShape => (shapes as ShapeList<T>)?.Origin;
+
+    /// <summary>
+    /// The sub-shapes of <paramref name="origin"/> carrying <paramref name="tag"/> (of <paramref name="kind"/>, if given), or
+    /// the error saying why there are none: a kernel shape carries no tags, an object is asked (decision 83004).
+    /// </summary>
+    internal static bool TaggedIn(IShape origin, string tag, ShapeKind? kind, out ShapeList<Shape> found, out Diagnostic error)
+    {
+        if (origin is ModelShape model)
+            return model.TryTagged(tag, kind, out found, out error);
+        found = ShapeList<Shape>.Empty;
+        error = Diagnostic.Error(ModelingDiagnostics.TagNotFound,
+            $"The tag \"{tag}\" was asked of a kernel {TopoUtil.KindName(origin.AsShape()).ToLowerInvariant()}, which carries no tags: they are on "
+            + "objects (a Part, Sketch or Curve). Select from the object, or apply the selector to it rather than to its Shape.").WithIds(tag);
+        return false;
+    }
 
     private static Func<T, Convexity> ConvexityKey<T>(IEnumerable<T> shapes) where T : IShape
     {

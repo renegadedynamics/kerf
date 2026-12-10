@@ -43,6 +43,13 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     // (decision 3120). Reset by AsBaseKind, after a transformation that isn't rigid, as a base kind keeps no positions
     private Transform3D? _sinceBuilt;
 
+    // The tags on this object's vertices, edges and faces, answering only while its shape is the one they were put on or a
+    // placement of it (TagTable.AnswersFor); null for none (decision 83002)
+    private TagTable? _tags;
+    // The tag tables of the tagged objects this one was made from by operations that didn't carry them, so asking it for
+    // one of their tags is refused as not carried rather than not found; default for none (decision 83003)
+    private ImmutableArray<TagTable> _tagSources;
+
     private protected ModelShape(Shape? shape, string label = "", Color? color = null)
     {
         _shape = shape is { } s ? TopoUtil.Downcast(s) : TopoUtil.EmptyCompound();
@@ -64,6 +71,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         Label = label;
         Color = color;
         _warnings = WarningHistory.Of(log.Raised, log.Inputs, log.Met);
+        TagsAfter(log.Tagged);
     }
 
     /// <summary>
@@ -83,6 +91,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
                 own.Add(warning);
             _warnings = WarningHistory.Of(own.Raised, [.. _warnings?.Inputs ?? [], .. log.Inputs], [.. own.Met, .. log.Met]);
         }
+        TagsAfter(log.Tagged);
     }
 
     /// <summary>The kernel shape this object holds.</summary>
@@ -115,6 +124,9 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     {
         if (_warnings is { } warnings)
             WarningLog.Read(warnings);
+        // A tagged object, or one made from tagged ones: what the step makes knows it (decision 83003)
+        if (_tags is not null || !_tagSources.IsDefault)
+            WarningLog.ReadTagged(this);
     }
 
     /// <summary>
@@ -313,6 +325,8 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         based._path = _path;
         based._warnings = _warnings;
         based._sinceBuilt = null;
+        based._tags = _tags;
+        based._tagSources = _tagSources;
         based.Label = Label;
         based.Color = Color;
         based.ForConstruction = ForConstruction;
@@ -602,8 +616,11 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         var typedCopy = (T)CopyAttributesTo(wrapped).WithRecord(History);
         typedCopy._lineage = _lineage;
         typedCopy._path = _path;
-        // The same object in another class: its warnings are its own still
+        // The same object in another class: its warnings are its own still, and its tags, on the same sub-shapes in the
+        // compound round them
         typedCopy._warnings = _warnings;
+        typedCopy._tags = TagsHere is { } tags ? tags.Rerooted(_shape, typedCopy._shape) : _tags;
+        typedCopy._tagSources = _tagSources;
         return typedCopy;
     }
 
@@ -615,7 +632,11 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         var inner = _shape.ChildShapes()[0];
         if (!inner.IsCompound())
             return this;
-        return Placed(inner).Unwrapped();
+        var unwrapped = Placed(inner);
+        // The same sub-shapes, so the same tags
+        if (TagsHere is { } tags)
+            unwrapped._tags = tags.Rerooted(_shape, inner);
+        return unwrapped.Unwrapped();
     }
 
     // ---- Selection ----
@@ -1540,7 +1561,12 @@ public class Assembly : ModelShape
     public Assembly(IEnumerable<ModelShape> children, string label = "", Color? color = null) : this(children.ToList(), label, color) { }
 
     private Assembly(List<ModelShape> children, string label, Color? color)
-        : base(TopoUtil.MakeCompoundOf(children.Select(c => c.Shape)), label, color) => Children = children;
+        : base(TopoUtil.MakeCompoundOf(children.Select(c => c.Shape)), label, color)
+    {
+        Children = children;
+        // Its own tags only; its children's are asked of them (decision 83003)
+        TagsAfter(children);
+    }
 
     /// <summary>An assembly with no children around a kernel shape: an assembly's node of any kind of shape.</summary>
     public Assembly(Shape shape, string label = "", Color? color = null) : base(shape, label, color) => Children = [];
@@ -1557,6 +1583,7 @@ public class Assembly : ModelShape
         var rebuilt = TopoUtil.MakeCompound(list.Select(c => c.Shape)).Located(Shape.Placement);
         var copy = (Assembly)Rewrapped(rebuilt);
         copy.Children = list;
+        copy.TagsAfter(list);
         return copy;
     }
 
