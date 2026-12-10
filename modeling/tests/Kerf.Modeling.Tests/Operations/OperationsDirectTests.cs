@@ -210,14 +210,14 @@ public class OperationsDirectTests
     public void A_full_revolution_of_a_rectangle_is_a_ring_by_Pappus()
     {
         Face square = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(3, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, -1, 0))))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value;
-        Result<Part> ring = Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(360.0), true);
+        Result<Part> ring = Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(360.0));
         // Pappus: area times the path of its centroid
         Assert.Equal(1 * 2 * Math.PI * 3, ring.Value.Volume, 5);
 
-        Result<Part> quarter = Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(90.0), true);
+        Result<Part> quarter = Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(90.0));
         Assert.Equal(1 * 2 * Math.PI * 3 / 4, quarter.Value.Volume, 5);
         // against the other way, the same amount of material
-        Result<Part> back = Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(-90.0), true);
+        Result<Part> back = Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(-90.0));
         Assert.Equal(quarter.Value.Volume, back.Value.Volume, 5);
     }
 
@@ -225,10 +225,10 @@ public class OperationsDirectTests
     public void Revolving_a_whole_number_of_turns_is_one_and_no_arc_is_refused()
     {
         Face square = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(3, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, -1, 0))))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value;
-        Result<Part> over = Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(720.0), true);
+        Result<Part> over = Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(720.0));
         Assert.Equal(2 * Math.PI * 3, over.Value.Volume, 5);
-        Assert.Equal(2 * Math.PI * 3, Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(-360.0), true).Value.Volume, 5);
-        Assert.Throws<ArgumentException>(() => Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(0.0), true));
+        Assert.Equal(2 * Math.PI * 3, Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(-360.0)).Value.Volume, 5);
+        Assert.Throws<ArgumentException>(() => Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(0.0)));
     }
 
     // ---- Fillet and chamfer at vertices ----

@@ -214,10 +214,10 @@ public class ShapeHistoryTests
 
     static readonly (string Name, Func<ModelShape, Select, IEnumerable<Shape>> Of)[] Selectors =
     [
-        ("faces", (s, sel) => s.Faces(sel).Value.Upcast()),
-        ("edges", (s, sel) => s.Edges(sel).Value.Upcast()),
-        ("vertices", (s, sel) => s.Vertices(sel).Value.Upcast()),
-        ("solids", (s, sel) => s.Solids(sel).Value.Upcast()),
+        ("faces", (s, sel) => s.Faces(sel).Value.AsShapes()),
+        ("edges", (s, sel) => s.Edges(sel).Value.AsShapes()),
+        ("vertices", (s, sel) => s.Vertices(sel).Value.AsShapes()),
+        ("solids", (s, sel) => s.Solids(sel).Value.AsShapes()),
     ];
 
     static Dictionary<(string, Select), List<string>> Answers(ModelShape shape, Func<Shape, Shape>? restore = null)

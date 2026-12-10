@@ -1,4 +1,3 @@
-using System.Diagnostics.CodeAnalysis;
 using Kerf.Construction;
 using Kerf.Fillets;
 using Kerf.Measurement;
@@ -151,8 +150,12 @@ public static partial class FaceExtensions
             }
         }
 
-        /// <summary>The kind of planar face: "POLYGON", "RECTANGLE" or "SQUARE"; null for others.</summary>
-        public string? Geometry
+        /// <summary>
+        /// The kind of planar polygon the face is: <see cref="Modeling.PolygonKind.Polygon"/>,
+        /// <see cref="Modeling.PolygonKind.Rectangle"/> or <see cref="Modeling.PolygonKind.Square"/>; null for a face that
+        /// isn't a planar polygon (build123d's <c>geometry</c>, a string, before 0.11 <c>Geometry</c>).
+        /// </summary>
+        public PolygonKind? PolygonKind
         {
             get
             {
@@ -162,15 +165,15 @@ public static partial class FaceExtensions
                 var flatEdges = flat.Edges();
                 if (!flatEdges.All(e => e.GeomType == GeometryKind.Line))
                     return null;
-                var result = "POLYGON";
+                var result = Modeling.PolygonKind.Polygon;
                 if (flatEdges.Count == 4)
                 {
                     var pairs = flat.Vertices().Select(v => flatEdges.Where(e => e.Vertices().Contains(v, ShapeComparer<Vertex>.Same)).ToList()).ToList();
                     if (pairs.All(p => p[0].TangentAt(0).AngleTo(p[1].TangentAt(0)).Degrees == 90))
                     {
-                        result = "RECTANGLE";
+                        result = Modeling.PolygonKind.Rectangle;
                         if (flatEdges.GroupBy(ShapeKey.Length).Count == 1)
-                            result = "SQUARE";
+                            result = Modeling.PolygonKind.Square;
                     }
                 }
                 return result;
@@ -246,11 +249,11 @@ public static partial class FaceExtensions
 
         /// <summary>
         /// Whether the face is planar, even though its geometry type may not be Plane, and its plane if so (before 0.11,
-        /// <c>IsPlanar</c>, a <c>Plane?</c>).
+        /// <c>IsPlanar</c>, a <c>Plane?</c>); <c>default</c> if not.
         /// </summary>
-        public bool TryGetPlane([NotNullWhen(true)] out Frame3D? frame)
+        public bool TryGetPlane(out Frame3D frame)
         {
-            frame = null;
+            frame = default;
             if (self.IsEmpty)
                 return false;
             self.TryGetSurface(out var surface);
@@ -678,4 +681,17 @@ public static partial class FaceExtensions
         Kerf.Construction.TransitionMode.RoundCorner => global::Kerf.Construction.TransitionMode.RoundCorner,
         _ => global::Kerf.Construction.TransitionMode.RightCorner,
     };
+}
+
+/// <summary>The kind of planar polygon a face is (<see cref="FaceExtensions"/>' <c>PolygonKind</c>).</summary>
+public enum PolygonKind
+{
+    /// <summary>A planar face bounded by straight edges.</summary>
+    Polygon,
+
+    /// <summary>A polygon of four edges meeting at right angles.</summary>
+    Rectangle,
+
+    /// <summary>A rectangle whose four edges are the same length.</summary>
+    Square,
 }

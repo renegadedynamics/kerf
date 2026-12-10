@@ -325,7 +325,7 @@ public static class ModelShapeOperations
         /// <summary>
         /// A copy mirrored about <paramref name="mirrorPlane"/> (default <see cref="Frame3D.XY"/>), without the original. A
         /// transformation, as a move is: the same step, which still made every face of it
-        /// (<see cref="ModelShape.FacesMadeBy(ModelShape, MadeByIncluding)"/>). <see cref="Operations.Mirror(Part, Frame3D?)"/> is a
+        /// (<see cref="ModelShape.FacesMadeBy(ModelShape, MadeByIncluding)"/>). <see cref="Operations.Mirror(Part, Frame3D)"/> is a
         /// copying step, whose faces are its own. For what was derived from what, both are copies alike: what they copy placed
         /// again (<see cref="ModelShape.FacesDerivedFrom{T}(IEnumerable{T}, ModelShape, bool)"/>).
         /// </summary>

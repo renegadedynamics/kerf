@@ -224,7 +224,7 @@ public class CurvesLeftOutTests
             var l2 = new ThreePointArc(l1.PositionAt(1), P(30, 18), P(60, 9));
             var l3 = new Line(l2.PositionAt(1), P(l2.PositionAt(1).X, 0));
             Shape ln = l1 + l2 + l3;
-            ln += Mirror(ln);
+            ln += Mirror(ln, Frame3D.XZ);
             return [ln];
         },
         ["introductory 30"] = () =>

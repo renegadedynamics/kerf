@@ -82,9 +82,6 @@ public sealed class ShapeList<T> : IReadOnlyList<T>, IEquatable<ShapeList<T>> wh
     /// <summary>This list with shapes added at the end.</summary>
     public ShapeList<T> AddRange(IEnumerable<T> shapes) => new(_items.AddRange(shapes), Origin);
 
-    /// <summary>The list as a list of <see cref="Shape"/>.</summary>
-    public ShapeList<Shape> Upcast() => new(_items.Select(s => s.AsShape()), Origin);
-
     /// <summary>The shapes of another type in the list.</summary>
     public ShapeList<TOther> OfType<TOther>() where TOther : struct, IShape<TOther> =>
         new(_items.Select(s => s.AsShape()).Where(s => !s.IsDefault && s.Type == TOther.Type).Select(s => s.As<TOther>()), Origin);

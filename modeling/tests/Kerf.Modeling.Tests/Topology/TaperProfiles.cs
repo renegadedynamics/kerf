@@ -135,7 +135,7 @@ internal static class TaperProfiles
                 font.CopyTo(file);
             }
         }
-        return Text.Make(text, size, "Liberation Sans", path).Value.Faces();
+        return Text.Make(text, size, new ModelTextOptions { Font = "Liberation Sans", FontPath = path }).Value.Faces();
     }
 
     private static readonly object Gate = new();

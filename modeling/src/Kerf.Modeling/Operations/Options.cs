@@ -85,7 +85,7 @@ public sealed record ModelExtrudeOptions
     public bool Clean { get; init; } = true;
 }
 
-/// <summary>How <see cref="Operations.Sweep(IEnumerable{Shape}, Shape, ModelSweepOptions?)"/> sweeps.</summary>
+/// <summary>How <see cref="Operations.Sweep{T}(IEnumerable{T}, Shape, ModelSweepOptions?)"/> sweeps.</summary>
 public sealed record ModelSweepOptions
 {
     /// <summary>The defaults: each section swept on its own, corrected Frenet frames, transformed corners, cleaned.</summary>
@@ -110,7 +110,19 @@ public sealed record ModelSweepOptions
     public bool Clean { get; init; } = true;
 }
 
-/// <summary>How <see cref="Operations.Offset(IEnumerable{Shape}, double, ModelOffsetOptions?)"/> offsets.</summary>
+/// <summary>How <see cref="Operations.Revolve(IShape, Axis3D, Angle?, ModelRevolveOptions?)"/> revolves.</summary>
+/// <remarks>A record, so that a revolve's further settings (an extent up to a reference, say) can come without another
+/// change to its signature.</remarks>
+public sealed record ModelRevolveOptions
+{
+    /// <summary>The defaults: cleaned.</summary>
+    public static ModelRevolveOptions Default { get; } = new();
+
+    /// <summary>Remove extraneous internal structure.</summary>
+    public bool Clean { get; init; } = true;
+}
+
+/// <summary>How <see cref="Operations.Offset{T}(IEnumerable{T}, double, ModelOffsetOptions?)"/> offsets.</summary>
 public sealed record ModelOffsetOptions
 {
     /// <summary>The defaults: arcs at the corners, both sides of an edge, closed, nothing left open.</summary>

@@ -166,21 +166,21 @@ public static class ModelingDiagnostics
     public static DiagnosticCode NoSolution { get; } = new("modeling.no-solution");
 
     /// <summary>
-    /// Curves given to <see cref="Operations.FillOutline(IEnumerable{Shape})"/> aren't part of the one closed loop it makes a
+    /// Curves given to <see cref="Operations.FillOutline{T}(IEnumerable{T})"/> aren't part of the one closed loop it makes a
     /// face of (a line across it, a tail, a second closed curve), where build123d drops them silently; the edges left out
     /// are the diagnostic's shapes: <c>modeling.curves-left-out</c>.
     /// </summary>
     public static DiagnosticCode CurvesLeftOut { get; } = new("modeling.curves-left-out");
 
     /// <summary>
-    /// The closed loop given to <see cref="Operations.FillOutline(IEnumerable{Shape})"/> touches itself (two lobes meeting at a
+    /// The closed loop given to <see cref="Operations.FillOutline{T}(IEnumerable{T})"/> touches itself (two lobes meeting at a
     /// corner, a notch reaching the far side), so it bounds no single face; <c>FindRegions</c> gives a face for each region.
     /// The loop's edges are the diagnostic's shapes: <c>modeling.loop-touches-itself</c>.
     /// </summary>
     public static DiagnosticCode LoopTouchesItself { get; } = new("modeling.loop-touches-itself");
 
     /// <summary>
-    /// The curves given to <see cref="Operations.FillOutline(IEnumerable{Shape})"/> don't close into a loop, so they bound no
+    /// The curves given to <see cref="Operations.FillOutline{T}(IEnumerable{T})"/> don't close into a loop, so they bound no
     /// face; the message gives the open loop's ends, and the curves given are the diagnostic's shapes:
     /// <c>modeling.loop-not-closed</c>.
     /// </summary>
@@ -264,7 +264,7 @@ public static class ModelingDiagnostics
     public static DiagnosticCode NotMeasurable { get; } = new("modeling.not-measurable");
 
     /// <summary>
-    /// Curves that must lie in one plane to make a face (<see cref="Operations.FillOutline(IEnumerable{Shape})"/>, <c>Face.Make</c>
+    /// Curves that must lie in one plane to make a face (<see cref="Operations.FillOutline{T}(IEnumerable{T})"/>, <c>Face.Make</c>
     /// with no surface) don't; the curves are the diagnostic's shapes: <c>modeling.not-planar</c>. Also a solid loft's
     /// first or last section that doesn't lie in one plane, so its end can't be capped, the section its shape.
     /// </summary>
@@ -317,15 +317,15 @@ public static class ModelingDiagnostics
     /// file's text is ASCII and theirs isn't: <c>modeling.dxf-text-as-outlines</c>.</summary>
     public static DiagnosticCode DxfTextAsOutlines { get; } = new("modeling.dxf-text-as-outlines");
 
-    /// <summary><see cref="Operations.FindRegions(IEnumerable{Shape}, Frame3D?)"/> was given curves that don't lie in one plane,
+    /// <summary><see cref="Operations.FindRegions{T}(IEnumerable{T}, Frame3D?)"/> was given curves that don't lie in one plane,
     /// or not in the plane it was given; the message names them: <c>modeling.regions-not-planar</c>.</summary>
     public static DiagnosticCode RegionsNotPlanar { get; } = new("modeling.regions-not-planar");
 
-    /// <summary><see cref="Operations.FindRegions(IEnumerable{Shape}, Frame3D?)"/>'s curves enclose no region:
+    /// <summary><see cref="Operations.FindRegions{T}(IEnumerable{T}, Frame3D?)"/>'s curves enclose no region:
     /// <c>modeling.no-regions</c>.</summary>
     public static DiagnosticCode NoRegions { get; } = new("modeling.no-regions");
 
-    /// <summary>A warning from <see cref="Operations.FindRegions(IEnumerable{Shape}, Frame3D?)"/>: curves that bound no region
+    /// <summary>A warning from <see cref="Operations.FindRegions{T}(IEnumerable{T}, Frame3D?)"/>: curves that bound no region
     /// (tails, stray lines) were left out; they are the diagnostic's shapes, and the message gives their ends:
     /// <c>modeling.curves-enclose-nothing</c>.</summary>
     public static DiagnosticCode CurvesEncloseNothing { get; } = new("modeling.curves-enclose-nothing");

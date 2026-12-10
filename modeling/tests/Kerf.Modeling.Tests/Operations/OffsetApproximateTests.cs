@@ -22,7 +22,7 @@ public class OffsetApproximateTests
         return worst;
     }
 
-    private static Wire S() => Text.Make("S", 10, "Liberation Sans").Value.Faces()[0].OuterWire().Value;
+    private static Wire S() => Text.Make("S", 10, new ModelTextOptions { Font = "Liberation Sans" }).Value.Faces()[0].OuterWire().Value;
 
     private static Wire Ellipse() => global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 20, 2))).Value]).Value;
 

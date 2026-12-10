@@ -32,7 +32,9 @@ public static partial class Operations
     /// </returns>
     /// <exception cref="ArgumentException">An object that needs a box has no extent along an axis, as a straight edge has none;
     /// or its geometry is unbounded (a face on a whole plane), whose box is infinite by what it is.</exception>
-    public static Result<ModelShape> BoundingBox(IEnumerable<Shape> shapes) =>
+    public static Result<ModelShape> BoundingBox<T>(IEnumerable<T> shapes) where T : struct, IShape => BoundingBoxOf(Shapes(shapes));
+
+    private static Result<ModelShape> BoundingBoxOf(IEnumerable<Shape> shapes) =>
         Failures.Carrying(() =>
         {
             // Phase 5: in builder mode the objects default to the builder's object and the boxes are combined with mode
@@ -117,53 +119,117 @@ public static partial class Operations
         return [.. corners, corners[0]];
     }
 
-    /// <inheritdoc cref="BoundingBox(IEnumerable{Shape})"/>
-    public static Result<ModelShape> BoundingBox(Shape shape) => BoundingBox([shape]);
+    // Each operation that takes shapes has one set of forms (rows 16 and 17 of the 0.11 API review, decision 66004):
+    //   Op<T>(IEnumerable<T>) where T : struct, IShape  kernel shapes (List<Face>, ShapeList<Edge>, [face, face])
+    //   Op(IEnumerable<IShape>)                        a mixture of objects and kernel shapes
+    //   Op(IEnumerable<Part|Sketch|Curve>)              objects of one class, typed where the result's class follows it
+    //   Op(IShape)                                     one shape of any kind
+    //   Op(Part|Sketch|Curve)                          one object, typed where the result's class follows it
+    // The struct constraint takes the generic out of overload resolution for objects, so a List<Box> binds to
+    // IEnumerable<Part> by covariance, not to T = Box. The object forms read their objects inside the step, so the result
+    // carries their earlier warnings (decision 60002).
 
-    /// <inheritdoc cref="BoundingBox(Shape)"/>
-    public static Result<ModelShape> BoundingBox(Part shape) => shape.IsEmpty ? new Part() : BoundingBox<Part>([shape]);
+    /// <inheritdoc cref="BoundingBox{T}(IEnumerable{T})"/>
+    public static Result<ModelShape> BoundingBox(IEnumerable<IShape> shapes) => BoundingBoxOf(Shapes(shapes));
 
-    /// <inheritdoc cref="BoundingBox(Shape)"/>
-    public static Result<ModelShape> BoundingBox(Sketch shape) => shape.IsEmpty ? new Sketch() : BoundingBox<Sketch>([shape]);
+    /// <summary>The bounding boxes of the parts, as boxes in a Part.</summary>
+    /// <inheritdoc cref="BoundingBox{T}(IEnumerable{T})"/>
+    public static Result<Part> BoundingBox(IEnumerable<Part> shapes) => BoundingBoxOf(Shapes(shapes)).Narrowed<Part>();
 
-    /// <inheritdoc cref="BoundingBox(IEnumerable{Shape})"/>
-    public static Result<ModelShape> BoundingBox<T>(IEnumerable<T> shapes) where T : IShape => BoundingBox(Shapes(shapes));
+    /// <inheritdoc cref="BoundingBox{T}(IEnumerable{T})"/>
+    public static Result<ModelShape> BoundingBox(IShape shape) => BoundingBoxOf(Shapes<IShape>([shape]));
 
-    /// <inheritdoc cref="Mirror(IEnumerable{Shape}, Frame3D?)"/>
-    public static ModelShape Mirror<T>(IEnumerable<T> shapes, Frame3D? about = null) where T : IShape => Failures.Step(() => MirrorCore(Shapes(shapes), Given(shapes), about));
+    /// <summary>The part's bounding box, as a box in a Part; an empty part gives an empty one.</summary>
+    /// <inheritdoc cref="BoundingBox{T}(IEnumerable{T})"/>
+    public static Result<Part> BoundingBox(Part shape)
+    {
+        ArgumentNullException.ThrowIfNull(shape);
+        return shape.IsEmpty ? new Part() : BoundingBoxOf(Shapes<Part>([shape])).Narrowed<Part>();
+    }
 
-    /// <inheritdoc cref="Offset(IEnumerable{Shape}, double, ModelOffsetOptions?)"/>
-    public static Result<ModelShape> Offset<T>(IEnumerable<T> shapes, double amount, ModelOffsetOptions? options = null) where T : IShape =>
+    /// <summary>
+    /// The sketch's bounding box: a rectangular face (a Sketch) where it is flat along one of the world's axes, otherwise a
+    /// box (a Part). An empty sketch gives an empty Sketch.
+    /// </summary>
+    /// <inheritdoc cref="BoundingBox{T}(IEnumerable{T})"/>
+    public static Result<ModelShape> BoundingBox(Sketch shape)
+    {
+        ArgumentNullException.ThrowIfNull(shape);
+        return shape.IsEmpty ? new Sketch() : BoundingBoxOf(Shapes<Sketch>([shape]));
+    }
+
+    /// <inheritdoc cref="Mirror{T}(IEnumerable{T}, Frame3D)"/>
+    public static ModelShape Mirror(IEnumerable<IShape> shapes, Frame3D about) => Failures.Step(() => MirrorCore(Shapes(shapes), Given(shapes), about));
+
+    /// <inheritdoc cref="Mirror{T}(IEnumerable{T}, Frame3D)"/>
+    public static ModelShape Mirror(IShape shape, Frame3D about) => Mirror(Single(shape), about);
+
+    /// <inheritdoc cref="Offset{T}(IEnumerable{T}, double, ModelOffsetOptions?)"/>
+    public static Result<ModelShape> Offset(IEnumerable<IShape> shapes, double amount, ModelOffsetOptions? options = null) =>
         Failures.Try(() => OffsetOrThrow(Shapes(shapes), amount, options, Given(shapes)));
 
-    /// <inheritdoc cref="Project(IEnumerable{Shape}, Frame3D)"/>
-    public static Result<ModelShape> Project<T>(IEnumerable<T> shapes, Frame3D workplane) where T : IShape => Project(Shapes(shapes), workplane);
+    /// <inheritdoc cref="Offset{T}(IEnumerable{T}, double, ModelOffsetOptions?)"/>
+    public static Result<ModelShape> Offset(IShape shape, double amount, ModelOffsetOptions? options = null) => Offset(Single(shape), amount, options);
 
-    /// <inheritdoc cref="Scale(IEnumerable{Shape}, double, Point3D?)"/>
-    public static ModelShape Scale<T>(IEnumerable<T> shapes, double by = 1, Point3D? center = null) where T : IShape => Failures.Step(() => Scale(Shapes(shapes), by, center));
+    /// <inheritdoc cref="Project{T}(IEnumerable{T}, Frame3D)"/>
+    public static Result<ModelShape> Project(IEnumerable<IShape> shapes, Frame3D workplane) => ProjectOf(Shapes(shapes), workplane);
 
-    /// <inheritdoc cref="Scale(IEnumerable{Shape}, Vector3D, Point3D?)"/>
-    public static ModelShape Scale<T>(IEnumerable<T> shapes, Vector3D by, Point3D? center = null) where T : IShape => Failures.Step(() => Scale(Shapes(shapes), by, center));
+    /// <inheritdoc cref="Project{T}(IEnumerable{T}, Frame3D)"/>
+    public static Result<ModelShape> Project(IShape shape, Frame3D workplane) => Project(Single(shape), workplane);
 
-    /// <inheritdoc cref="Split(IEnumerable{Shape}, Frame3D?, Keep)"/>
-    public static Result<ModelShape> Split<T>(IEnumerable<T> shapes, Frame3D? bisectBy = null, Keep keep = Keep.Top) where T : IShape => Split(Shapes(shapes), bisectBy, keep);
+    /// <inheritdoc cref="Scale{T}(IEnumerable{T}, double, Point3D?)"/>
+    public static ModelShape Scale(IEnumerable<IShape> shapes, double by, Point3D? center = null) => Failures.Step(() => ScaleOf(Shapes(shapes), by, center));
 
-    /// <inheritdoc cref="Split(IEnumerable{Shape}, IShape2D, Keep)"/>
-    public static Result<ModelShape> Split<T>(IEnumerable<T> shapes, IShape2D bisectBy, Keep keep = Keep.Top) where T : IShape => Split(Shapes(shapes), bisectBy, keep);
+    /// <inheritdoc cref="Scale{T}(IEnumerable{T}, Vector3D, Point3D?)"/>
+    public static ModelShape Scale(IEnumerable<IShape> shapes, Vector3D by, Point3D? center = null) => Failures.Step(() => ScaleOf(Shapes(shapes), by, center));
 
-    /// <inheritdoc cref="Sweep(IEnumerable{Shape}, Shape, ModelSweepOptions?)"/>
-    public static Result<ModelShape> Sweep<T>(IEnumerable<T> sections, Shape path, ModelSweepOptions? options = null) where T : IShape
+    /// <inheritdoc cref="Scale{T}(IEnumerable{T}, double, Point3D?)"/>
+    public static ModelShape Scale(IShape shape, double by, Point3D? center = null) => Scale(Single(shape), by, center);
+
+    /// <inheritdoc cref="Scale{T}(IEnumerable{T}, Vector3D, Point3D?)"/>
+    public static ModelShape Scale(IShape shape, Vector3D by, Point3D? center = null) => Scale(Single(shape), by, center);
+
+    /// <inheritdoc cref="Split{T}(IEnumerable{T}, Frame3D, Keep)"/>
+    public static Result<ModelShape> Split(IEnumerable<IShape> shapes, Frame3D plane, Keep keep = Keep.Top) => SplitOf(Shapes(shapes), plane, keep);
+
+    /// <inheritdoc cref="Split{T}(IEnumerable{T}, IShape2D, Keep)"/>
+    public static Result<ModelShape> Split(IEnumerable<IShape> shapes, IShape2D tool, Keep keep = Keep.Top) => SplitOf(Shapes(shapes), tool, keep);
+
+    /// <inheritdoc cref="Split{T}(IEnumerable{T}, Frame3D, Keep)"/>
+    public static Result<ModelShape> Split(IShape shape, Frame3D plane, Keep keep = Keep.Top) => Split(Single(shape), plane, keep);
+
+    /// <inheritdoc cref="Split{T}(IEnumerable{T}, IShape2D, Keep)"/>
+    public static Result<ModelShape> Split(IShape shape, IShape2D tool, Keep keep = Keep.Top) => Split(Single(shape), tool, keep);
+
+    /// <inheritdoc cref="Sweep{T}(IEnumerable{T}, Shape, ModelSweepOptions?)"/>
+    public static Result<ModelShape> Sweep(IEnumerable<IShape> sections, Shape path, ModelSweepOptions? options = null)
     {
         var given = Listed(sections);
         return Failures.Try(() => SweepOrThrow(Shapes(given), path, options, given));
     }
 
-    /// <inheritdoc cref="Sweep(IEnumerable{Shape}, IEnumerable{Edge}, ModelSweepOptions?)"/>
-    public static Result<ModelShape> Sweep<T>(IEnumerable<T> sections, IEnumerable<Edge> path, ModelSweepOptions? options = null) where T : IShape
+    /// <inheritdoc cref="Sweep{T}(IEnumerable{T}, IEnumerable{Edge}, ModelSweepOptions?)"/>
+    public static Result<ModelShape> Sweep(IEnumerable<IShape> sections, IEnumerable<Edge> path, ModelSweepOptions? options = null)
     {
         var given = Listed(sections);
         return Failures.Try(() => SweepOrThrow(Shapes(given), path, options, given));
     }
+
+    /// <inheritdoc cref="Sweep{T}(IEnumerable{T}, Shape, ModelSweepOptions?)"/>
+    public static Result<ModelShape> Sweep(IShape section, Shape path, ModelSweepOptions? options = null) => Sweep(Single(section), path, options);
+
+    /// <inheritdoc cref="Sweep{T}(IEnumerable{T}, IEnumerable{Edge}, ModelSweepOptions?)"/>
+    public static Result<ModelShape> Sweep(IShape section, IEnumerable<Edge> path, ModelSweepOptions? options = null) => Sweep(Single(section), path, options);
+
+    /// <summary>A sketch swept along a path gives a <see cref="Part"/>.</summary>
+    /// <inheritdoc cref="Sweep{T}(IEnumerable{T}, Shape, ModelSweepOptions?)"/>
+    public static Result<Part> Sweep(Sketch section, Shape path, ModelSweepOptions? options = null) =>
+        Sweep(Single(section), path, options).Narrowed<Part>();
+
+    /// <summary>A curve swept along a path gives a <see cref="Sketch"/>.</summary>
+    /// <inheritdoc cref="Sweep{T}(IEnumerable{T}, Shape, ModelSweepOptions?)"/>
+    public static Result<Sketch> Sweep(Curve section, Shape path, ModelSweepOptions? options = null) =>
+        Sweep(Single(section), path, options).Narrowed<Sketch>();
 
     /// <inheritdoc cref="Loft(IEnumerable{IShape}, bool, bool)"/>
     public static Result<Part> Loft<T>(IEnumerable<T> sections, bool ruled = false, bool clean = true) where T : IShape
@@ -173,12 +239,11 @@ public static partial class Operations
         return Failures.Try(() => LoftOrThrow(Shapes(given), ruled, clean, given));
     }
 
-    /// <inheritdoc cref="Revolve(IEnumerable{Shape}, Axis3D?, Angle?, bool)"/>
-    /// <remarks>Left null, <paramref name="angle"/> 360° (2π radians).</remarks>
-    public static Result<Part> Revolve<T>(IEnumerable<T> profiles, Axis3D? axis = null, Angle? angle = null, bool clean = true) where T : IShape
+    /// <inheritdoc cref="Revolve(IShape, Axis3D, Angle?, ModelRevolveOptions?)"/>
+    public static Result<Part> Revolve(IEnumerable<IShape> profiles, Axis3D axis, Angle? angle = null, ModelRevolveOptions? options = null)
     {
         var given = Listed(profiles);
-        return Failures.Try(() => RevolveOrThrow(Shapes(given), axis, (angle?.Degrees ?? 360.0), clean, given));
+        return Failures.Try(() => RevolveOrThrow(Shapes(given), axis, (angle?.Degrees ?? 360.0), (options ?? ModelRevolveOptions.Default).Clean, given));
     }
 
     // What an operation that consumes what it is given (a sweep, a loft, a revolution) was given, as objects where they are,
@@ -189,11 +254,24 @@ public static partial class Operations
         return [.. shapes.Select(s => (IShape)s)];
     }
 
-    /// <inheritdoc cref="FillOutline(IEnumerable{Shape})"/>
-    public static Result<Sketch> FillOutline<T>(IEnumerable<T> edges) where T : IShape => FillOutline(Shapes(edges));
+    // One shape as a list of one, for the list's form that takes any shapes
+    private static IEnumerable<IShape> Single(IShape shape)
+    {
+        ArgumentNullException.ThrowIfNull(shape);
+        return [shape];
+    }
 
-    /// <inheritdoc cref="Trace(IEnumerable{Shape}, double)"/>
-    public static Result<Sketch> Trace<T>(IEnumerable<T> lines, double lineWidth = 1) where T : IShape => Trace(Shapes(lines), lineWidth);
+    /// <inheritdoc cref="FillOutline{T}(IEnumerable{T})"/>
+    public static Result<Sketch> FillOutline(IEnumerable<IShape> edges) => FillOutlineOf(Shapes(edges));
+
+    /// <inheritdoc cref="FillOutline{T}(IEnumerable{T})"/>
+    public static Result<Sketch> FillOutline(IShape edges) => FillOutline(Single(edges));
+
+    /// <inheritdoc cref="Trace{T}(IEnumerable{T}, double)"/>
+    public static Result<Sketch> Trace(IEnumerable<IShape> lines, double lineWidth = 1) => TraceOf(Shapes(lines), lineWidth);
+
+    /// <inheritdoc cref="Trace{T}(IEnumerable{T}, double)"/>
+    public static Result<Sketch> Trace(IShape lines, double lineWidth = 1) => Trace(Single(lines), lineWidth);
 
     // The objects among what an operation was given, whose lineage its result is credited from
     private static IReadOnlyList<ModelShape> Given<T>(IEnumerable<T> shapes) where T : IShape =>
@@ -745,7 +823,7 @@ public static partial class Operations
 
     // ---- mirror ----
 
-    /// <summary>The objects mirrored about a plane (by default Frame3D.XZ).</summary>
+    /// <summary>The objects mirrored about a plane.</summary>
     /// <returns>A Part, Sketch or Curve when the objects are all 3D, 2D or 1D; otherwise a Compound.</returns>
     /// <exception cref="ArgumentException">No objects are given.</exception>
     /// <remarks>
@@ -754,9 +832,9 @@ public static partial class Operations
     /// as <c>part.Mirror(plane)</c> places it, so it isn't derived from it, and what is made on it is found asked of the
     /// object mirrored (<see cref="ModelShape.FacesDerivedFrom{T}(IEnumerable{T}, ModelShape, bool)"/>).
     /// </remarks>
-    public static ModelShape Mirror(IEnumerable<Shape> shapes, Frame3D? about = null) => Failures.Step(() => MirrorCore(shapes, [], about));
+    public static ModelShape Mirror<T>(IEnumerable<T> shapes, Frame3D about) where T : struct, IShape => Failures.Step(() => MirrorCore(Shapes(shapes), [], about));
 
-    internal static ModelShape MirrorCore(IEnumerable<Shape> objects, IReadOnlyList<ModelShape> given, Frame3D? about)
+    internal static ModelShape MirrorCore(IEnumerable<Shape> objects, IReadOnlyList<ModelShape> given, Frame3D about)
     {
         // Phase 5: in builder mode the objects default to the builder's object and the result is combined with mode;
         // BuildSheet mirrors faces into its sheet
@@ -765,13 +843,9 @@ public static partial class Operations
         using var log = HistoryLog.Open();
         log.Bring(given);
         var objectList = objects.ToList();
-        var plane = about ?? Frame3D.XZ;
-        var mirrored = objectList.Select(o => o.Mirrored(plane)).ToList();
+        var mirrored = objectList.Select(o => o.Mirrored(about)).ToList();
         return OfInputDimension(objectList, mirrored).MadeBy(Recorded(objectList, mirrored), CreditRule.CopyAll, "Mirror");
     }
-
-    /// <inheritdoc cref="Mirror(IEnumerable{Shape}, Frame3D?)"/>
-    public static ModelShape Mirror(Shape shape, Frame3D? about = null) => Failures.Step(() => Mirror([shape], about));
 
     /// <summary>
     /// A compound of the results, as a Part, Sketch or Curve when the inputs are all of that dimension (build123d's
@@ -816,8 +890,8 @@ public static partial class Operations
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="shapes"/> is null.</exception>
     /// <exception cref="ArgumentException">One of the objects can't be offset.</exception>
-    public static Result<ModelShape> Offset(IEnumerable<Shape> shapes, double amount, ModelOffsetOptions? options = null) =>
-        Failures.Try(() => OffsetOrThrow(shapes, amount, options, []));
+    public static Result<ModelShape> Offset<T>(IEnumerable<T> shapes, double amount, ModelOffsetOptions? options = null) where T : struct, IShape =>
+        Failures.Try(() => OffsetOrThrow(Shapes(shapes), amount, options, []));
 
     // A face's boundary loop offset in its plane: one wire, none when it closes up, or the pieces it splits into
     private static List<Wire> OffsetLoop(Wire loop, double amount, JoinKind kind, double? minEdgeLength)
@@ -974,9 +1048,6 @@ public static partial class Operations
         return (record?.GeneratingInsteadOfModifying(gone), gone);
     }
 
-    /// <inheritdoc cref="Offset(IEnumerable{Shape}, double, ModelOffsetOptions?)"/>
-    public static Result<ModelShape> Offset(Shape shape, double amount, ModelOffsetOptions? options = null) => Offset([shape], amount, options);
-
     /// <summary>The part offset: its solids, with <see cref="ModelOffsetOptions.Openings"/> left open.</summary>
     public static Result<Part> Offset(Part shape, double amount, ModelOffsetOptions? options = null) =>
         Failures.Try(() => OffsetOrThrow([(Shape)shape], amount, options, [shape])).Narrowed<Part>();
@@ -1060,7 +1131,9 @@ public static partial class Operations
     /// solid, or edges and wires alone), rather than an empty result that looks like a projection of nothing.
     /// </returns>
     /// <exception cref="ArgumentException">No objects are given, or one of them is a vertex.</exception>
-    public static Result<ModelShape> Project(IEnumerable<Shape> shapes, Frame3D workplane)
+    public static Result<ModelShape> Project<T>(IEnumerable<T> shapes, Frame3D workplane) where T : struct, IShape => ProjectOf(Shapes(shapes), workplane);
+
+    private static Result<ModelShape> ProjectOf(IEnumerable<Shape> shapes, Frame3D workplane)
     {
         if (shapes is null)
             throw new ArgumentException("No object to project");
@@ -1121,9 +1194,6 @@ public static partial class Operations
         return new Assembly(result);
     }
 
-    /// <inheritdoc cref="Project(IEnumerable{Shape}, Frame3D)"/>
-    public static Result<ModelShape> Project(Shape shape, Frame3D workplane) => Project([shape], workplane);
-
     /// <summary>
     /// Points projected onto a workplane along its normal, in the workplane's local coordinates (build123d's
     /// <c>project</c> of points, which returns a list of vectors).
@@ -1157,22 +1227,20 @@ public static partial class Operations
     /// </summary>
     /// <returns>A Part, Sketch or Curve when the objects are all 3D, 2D or 1D; otherwise a Compound.</returns>
     /// <exception cref="ArgumentException">No objects are given.</exception>
-    public static ModelShape Scale(IEnumerable<Shape> shapes, double by = 1, Point3D? center = null) =>
-        Failures.Step(() => ScaleCore(shapes, o => o.ScaledBy(by, center)));
+    public static ModelShape Scale<T>(IEnumerable<T> shapes, double by, Point3D? center = null) where T : struct, IShape =>
+        Failures.Step(() => ScaleOf(Shapes(shapes), by, center));
 
     /// <summary>
     /// The objects scaled by a factor along each axis, about <paramref name="center"/> or, by default, each object's
     /// placement. Scaling unevenly may change the type of the geometry (a line or circle to a B-spline).
     /// </summary>
-    /// <inheritdoc cref="Scale(IEnumerable{Shape}, double, Point3D?)"/>
-    public static ModelShape Scale(IEnumerable<Shape> shapes, Vector3D by, Point3D? center = null) =>
-        Failures.Step(() => ScaleCore(shapes, o => o.Scaled(by, center)));
+    /// <inheritdoc cref="Scale{T}(IEnumerable{T}, double, Point3D?)"/>
+    public static ModelShape Scale<T>(IEnumerable<T> shapes, Vector3D by, Point3D? center = null) where T : struct, IShape =>
+        Failures.Step(() => ScaleOf(Shapes(shapes), by, center));
 
-    /// <inheritdoc cref="Scale(IEnumerable{Shape}, double, Point3D?)"/>
-    public static ModelShape Scale(Shape shape, double by = 1, Point3D? center = null) => Failures.Step(() => Scale([shape], by, center));
+    private static ModelShape ScaleOf(IEnumerable<Shape> shapes, double by, Point3D? center) => ScaleCore(shapes, o => o.ScaledBy(by, center));
 
-    /// <inheritdoc cref="Scale(IEnumerable{Shape}, Vector3D, Point3D?)"/>
-    public static ModelShape Scale(Shape shape, Vector3D by, Point3D? center = null) => Failures.Step(() => Scale([shape], by, center));
+    private static ModelShape ScaleOf(IEnumerable<Shape> shapes, Vector3D by, Point3D? center) => ScaleCore(shapes, o => o.Scaled(by, center));
 
     private static ModelShape ScaleCore(IEnumerable<Shape> objects, Func<Shape, Shape> scale)
     {
@@ -1186,7 +1254,7 @@ public static partial class Operations
     // ---- split ----
 
     /// <summary>
-    /// The objects split by a plane (by default Frame3D.XZ), keeping the pieces on top of it, beneath it, or both.
+    /// The objects split by a plane, keeping the pieces on top of it, beneath it, or both.
     /// </summary>
     /// <returns>
     /// A Part, Sketch or Curve when the objects are all 3D, 2D or 1D, otherwise a Compound; or a failure where the split
@@ -1194,10 +1262,12 @@ public static partial class Operations
     /// nothing is kept of it on the other).
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="shapes"/> is null.</exception>
-    public static Result<ModelShape> Split(IEnumerable<Shape> shapes, Frame3D? bisectBy = null, Keep keep = Keep.Top)
+    public static Result<ModelShape> Split<T>(IEnumerable<T> shapes, Frame3D plane, Keep keep = Keep.Top) where T : struct, IShape =>
+        SplitOf(Shapes(shapes), plane, keep);
+
+    private static Result<ModelShape> SplitOf(IEnumerable<Shape> shapes, Frame3D plane, Keep keep)
     {
         ArgumentNullException.ThrowIfNull(shapes);
-        var plane = bisectBy ?? Frame3D.XZ;
         return Failures.Try(() => SplitCore(shapes, keep, null, o => o.Split(plane, keep), o => o.SplitBoth(plane)));
     }
 
@@ -1220,25 +1290,22 @@ public static partial class Operations
     /// <see cref="ModelingDiagnostics.NotSplit"/>, and <see cref="Keep.All"/> returns the pieces. Pieces that aren't valid, or
     /// whose volumes (areas, lengths) don't sum to the solid's, fail with <c>kerf.invalid-result</c>.
     /// </returns>
-    /// <exception cref="ArgumentNullException"><paramref name="shapes"/> or <paramref name="bisectBy"/> is null.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="shapes"/> or <paramref name="tool"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="keep"/> is <see cref="Keep.Inside"/> or <see cref="Keep.Outside"/>,
     /// which aren't sides of a split, as for a plane.</exception>
-    public static Result<ModelShape> Split(IEnumerable<Shape> shapes, IShape2D bisectBy, Keep keep = Keep.Top)
+    public static Result<ModelShape> Split<T>(IEnumerable<T> shapes, IShape2D tool, Keep keep = Keep.Top) where T : struct, IShape =>
+        SplitOf(Shapes(shapes), tool, keep);
+
+    private static Result<ModelShape> SplitOf(IEnumerable<Shape> shapes, IShape2D tool, Keep keep)
     {
         ArgumentNullException.ThrowIfNull(shapes);
-        ArgumentNullException.ThrowIfNull(bisectBy);
+        ArgumentNullException.ThrowIfNull(tool);
         // As the plane's form refuses them: never every piece, as if Keep.All had been asked
         if (keep is Keep.Inside or Keep.Outside)
             throw new ArgumentException($"{keep} is invalid: a split keeps Top, Bottom, Both or All.", nameof(keep));
-        return Failures.Try(() => SplitCore(shapes, keep, bisectBy.AsShape(), o => o.Split(bisectBy.AsShape(), keep),
-                                                        o => o.SplitBoth(bisectBy.AsShape())));
+        return Failures.Try(() => SplitCore(shapes, keep, tool.AsShape(), o => o.Split(tool.AsShape(), keep),
+                                                        o => o.SplitBoth(tool.AsShape())));
     }
-
-    /// <inheritdoc cref="Split(IEnumerable{Shape}, Frame3D?, Keep)"/>
-    public static Result<ModelShape> Split(Shape shape, Frame3D? bisectBy = null, Keep keep = Keep.Top) => Split([shape], bisectBy, keep);
-
-    /// <inheritdoc cref="Split(IEnumerable{Shape}, IShape2D, Keep)"/>
-    public static Result<ModelShape> Split(Shape shape, IShape2D bisectBy, Keep keep = Keep.Top) => Split([shape], bisectBy, keep);
 
     private static ModelShape SplitCore(IEnumerable<Shape> objects, Keep keep, Shape? splitter, Func<Shape, ShapeList<Shape>> split,
                                       Func<Shape, (ShapeList<Shape> Top, ShapeList<Shape> Bottom)> splitBoth)
@@ -1383,8 +1450,8 @@ public static partial class Operations
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
     /// <exception cref="ArgumentException">The path is empty, or there are no sections.</exception>
-    public static Result<ModelShape> Sweep(IEnumerable<Shape> sections, Shape path, ModelSweepOptions? options = null) =>
-        Failures.Try(() => SweepOrThrow(sections, path, options));
+    public static Result<ModelShape> Sweep<T>(IEnumerable<T> sections, Shape path, ModelSweepOptions? options = null) where T : struct, IShape =>
+        Failures.Try(() => SweepOrThrow(Shapes(sections), path, options));
 
     internal static ModelShape SweepOrThrow(IEnumerable<Shape> sections, Shape path, ModelSweepOptions? options, IEnumerable<IShape>? given = null)
     {
@@ -1397,12 +1464,12 @@ public static partial class Operations
     }
 
     /// <summary>Sections swept along a path of edges, which must join into a wire.</summary>
-    /// <inheritdoc cref="Sweep(IEnumerable{Shape}, Shape, ModelSweepOptions?)"/>
+    /// <inheritdoc cref="Sweep{T}(IEnumerable{T}, Shape, ModelSweepOptions?)"/>
     /// <exception cref="ArgumentException">There are no sections, or no edges of a path.</exception>
     /// <returns>As the other forms, or a failure, <see cref="ModelingDiagnostics.PathNotJoined"/>, where the path's edges don't
     /// join into a wire, carrying them.</returns>
-    public static Result<ModelShape> Sweep(IEnumerable<Shape> sections, IEnumerable<Edge> path, ModelSweepOptions? options = null) =>
-        Failures.Try(() => SweepOrThrow(sections, path, options));
+    public static Result<ModelShape> Sweep<T>(IEnumerable<T> sections, IEnumerable<Edge> path, ModelSweepOptions? options = null) where T : struct, IShape =>
+        Failures.Try(() => SweepOrThrow(Shapes(sections), path, options));
 
     internal static ModelShape SweepOrThrow(IEnumerable<Shape> sections, IEnumerable<Edge> path, ModelSweepOptions? options, IEnumerable<IShape>? given = null)
     {
@@ -1413,44 +1480,6 @@ public static partial class Operations
             throw new ArgumentException("Can't sweep along an empty path: no edges were given.", nameof(path));
         return SweepCore(sections, WireExtensions.MakeWireOrEmpty(edges), options ?? ModelSweepOptions.Default, given);
     }
-
-    /// <inheritdoc cref="Sweep(IEnumerable{Shape}, Shape, ModelSweepOptions?)"/>
-    public static Result<ModelShape> Sweep(Shape section, Shape path, ModelSweepOptions? options = null) => Sweep([section], path, options);
-
-    /// <inheritdoc cref="Sweep(IEnumerable{Shape}, IEnumerable{Edge}, ModelSweepOptions?)"/>
-    public static Result<ModelShape> Sweep(Shape section, IEnumerable<Edge> path, ModelSweepOptions? options = null) => Sweep([section], path, options);
-
-    /// <summary>A face or sketch swept along a path into a Part.</summary>
-    /// <inheritdoc cref="Sweep(IEnumerable{Shape}, Shape, ModelSweepOptions?)"/>
-    public static Result<Part> Sweep(Face section, Shape path, ModelSweepOptions? options = null) =>
-        Sweep([(Shape)section], path, options).Narrowed<Part>();
-
-    /// <summary>A shell swept along a path gives a <see cref="Part"/>.</summary>
-    public static Result<Part> Sweep(Shell section, Shape path, ModelSweepOptions? options = null) =>
-        Sweep([(Shape)section], path, options).Narrowed<Part>();
-
-    /// <summary>As the other forms of <c>Sweep</c>.</summary>
-    public static Result<Part> Sweep(Sketch section, Shape path, ModelSweepOptions? options = null) =>
-        Sweep<Sketch>([section], path, options).Narrowed<Part>();
-
-    /// <summary>An edge, wire or curve swept along a path into a Sketch of faces.</summary>
-    /// <inheritdoc cref="Sweep(IEnumerable{Shape}, Shape, ModelSweepOptions?)"/>
-    public static Result<Sketch> Sweep(Edge section, Shape path, ModelSweepOptions? options = null) =>
-        Sweep([(Shape)section], path, options).Narrowed<Sketch>();
-
-    /// <summary>A wire swept along a path gives a <see cref="Sketch"/>.</summary>
-    public static Result<Sketch> Sweep(Wire section, Shape path, ModelSweepOptions? options = null) =>
-        Sweep([(Shape)section], path, options).Narrowed<Sketch>();
-
-    /// <summary>As the other forms of <c>Sweep</c>.</summary>
-    public static Result<Sketch> Sweep(BaseEdgeObject section, Shape path, ModelSweepOptions? options = null) => Sweep((Curve)section, path, options);
-
-    /// <summary>A line object swept along a path gives a <see cref="Sketch"/>.</summary>
-    public static Result<Sketch> Sweep(BaseWireObject section, Shape path, ModelSweepOptions? options = null) => Sweep((Curve)section, path, options);
-
-    /// <summary>A curve swept along a path gives a <see cref="Sketch"/>.</summary>
-    public static Result<Sketch> Sweep(Curve section, Shape path, ModelSweepOptions? options = null) =>
-        Sweep<Curve>([section], path, options).Narrowed<Sketch>();
 
     private static ModelShape SweepCore(IEnumerable<Shape> sections, Wire pathWire, ModelSweepOptions options, IEnumerable<IShape>? given = null)
     {

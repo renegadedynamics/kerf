@@ -315,9 +315,9 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     private static string Record(Shape original, Shape result)
     {
         var h = result.History!;
-        var inputs = original.Vertices().Upcast().Concat(original.Edges().Upcast()).Select(s =>
+        var inputs = original.Vertices().AsShapes().Concat(original.Edges().AsShapes()).Select(s =>
             $"{h.Modified(s).Length}{h.Generated(s).Length}{(h.IsRemoved(s) ? 1 : 0)}");
-        var news = result.Vertices().Upcast().Concat(result.Edges().Upcast()).Select(s => h.IsNew(s) ? "1" : "0");
+        var news = result.Vertices().AsShapes().Concat(result.Edges().AsShapes()).Select(s => h.IsNew(s) ? "1" : "0");
         return $"{string.Join(" ", inputs)} new {string.Concat(news)}";
     }
 

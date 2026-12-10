@@ -29,7 +29,7 @@ Console.WriteLine($"5 lens {string.Join(", ", lens.Value.Faces().Select(f => f.A
 // Section 4: selectors from a pick, one or a set
 Part box = new Box(30, 30, 10);
 IReadOnlyList<Selector> forOne = Selector.For(box, box.Edges()[0]);
-var forTop = Selector.For(box, box.Edges().GroupBy(Axis3D.ZAxis).Last().Upcast());
+var forTop = Selector.For(box, box.Edges().GroupBy(Axis3D.ZAxis).Last().AsShapes());
 Console.WriteLine($"6 for one: {forOne.Count} selectors, first {forOne[0]}");
 Console.WriteLine($"7 for top: {forTop[0]} (guide: Edges().GroupBy(Axis3D.ZAxis).Last())");
 ShapeList<Shape> again = forTop[0].Apply(new Box(40, 30, 12)).Value;

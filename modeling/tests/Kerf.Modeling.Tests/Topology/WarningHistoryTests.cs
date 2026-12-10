@@ -118,7 +118,7 @@ public class WarningHistoryTests
         Part warned = Next(new Box(1, 1, 1), 1);
         Assert.Equal(["step 1"], warned.Moved(Placement.Translation(0, 0, 5)).Warnings.Select(d => d.Message));
         Assert.Equal(["step 1"], Operations.Scale(warned, 2).Warnings.Select(d => d.Message));
-        Assert.Equal(["step 1"], Operations.Mirror(warned).Warnings.Select(d => d.Message));
+        Assert.Equal(["step 1"], Operations.Mirror(warned, Frame3D.XZ).Warnings.Select(d => d.Message));
         Assert.Equal(warned, warned.WithWarnings(null));
     }
 

@@ -36,9 +36,11 @@ public class PublicMemberTests
                      (torus.MajorRadius, torus.MinorRadius, torus.MinorStartAngle.Degrees, torus.MinorEndAngle.Degrees, torus.MajorAngle.Degrees));
         Assert.Equal(Align.Center, torus.Align[0]);
 
-        var wedge = new Wedge(10, 10, 10, 2, 2, 8, 8, Placement.Rotation(), MinAlign);
-        Assert.Equal((10.0, 10.0, 10.0, 2.0, 2.0, 8.0, 8.0),
-                     (wedge.XSize, wedge.YSize, wedge.ZSize, wedge.XMin, wedge.ZMin, wedge.XMax, wedge.ZMax));
+        var wedge = new Wedge(10, 10, 10, (2, 2), (8, 8), Placement.Rotation(), MinAlign);
+        Assert.Equal((10.0, 10.0, 10.0, (2.0, 2.0), (8.0, 8.0)), (wedge.XSize, wedge.YSize, wedge.ZSize, wedge.TopMinimum, wedge.TopMaximum));
+        // The kernel's wedge with the same options, its top's corners by the same names (OPS-A, decision 66009)
+        var kernel = new Part(Kerf.Construction.Primitives.Wedge(10, 10, 10, new Kerf.Construction.WedgeOptions { TopMinimum = (2, 2), TopMaximum = (8, 8) }).Value.Shape);
+        Assert.Equal(kernel.Volume, new Wedge(10, 10, 10, (2, 2), (8, 8), align: Align.Minimum).Volume, 12);
         Assert.Equal(MinAlign, wedge.Align);
         Assert.True(wedge.Volume > 0);
 

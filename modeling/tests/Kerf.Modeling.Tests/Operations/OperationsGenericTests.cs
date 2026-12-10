@@ -409,7 +409,7 @@ public class OperationsGenericTests
     [Fact]
     public void MirrorDefaultPlane()
     {
-        var test = Mirror(Placement.Translation(0, 5) * new Rectangle(1, 1));
+        var test = Mirror(Placement.Translation(0, 5) * new Rectangle(1, 1), Frame3D.XZ);
         Check.AlmostEqual(-5, test.Bounds().Value.Center.Y, 5);
     }
 
@@ -429,8 +429,8 @@ public class OperationsGenericTests
     [Fact]
     public void MirrorNoObjects()
     {
-        var e = Assert.Throws<ArgumentNullException>(() => Mirror((IEnumerable<Shape>)null!));
-        Assert.Equal("objects", e.ParamName);
+        var e = Assert.Throws<ArgumentNullException>(() => Mirror((IEnumerable<Shape>)null!, Frame3D.XZ));
+        Assert.Equal("shapes", e.ParamName);
     }
 
     // ---- OffsetTests ----
@@ -604,7 +604,7 @@ public class OperationsGenericTests
     public void OffsetNoObjects()
     {
         var e = Assert.Throws<ArgumentNullException>(() => Offset((IEnumerable<Shape>)null!, 1));
-        Assert.Equal("objects", e.ParamName);
+        Assert.Equal("shapes", e.ParamName);
     }
 
     // ---- ProjectionTests ----
@@ -654,7 +654,7 @@ public class OperationsGenericTests
     [Fact]
     public void ProjectErrors()
     {
-        Assert.Throws<ArgumentException>(() => Project((IEnumerable<Shape>)null!, Frame3D.XY));
+        Assert.Throws<ArgumentNullException>(() => Project((IEnumerable<Shape>)null!, Frame3D.XY));
         Assert.Throws<ArgumentException>(() => Project(ShapeFactory.VertexAt(new Point3D(1, 2, 3)), Frame3D.XY));
     }
 

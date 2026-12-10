@@ -322,13 +322,16 @@ public class FaceTests
     public void Geometry()
     {
         var box = Primitives.Box(1, 1, 2).Value.Shape;
-        Assert.Equal("SQUARE", box.Faces().OrderBy(Axis3D.ZAxis).Last().Geometry);
-        Assert.Equal("RECTANGLE", box.Faces().OrderBy(Axis3D.YAxis).Last().Geometry);
+        Assert.Equal(PolygonKind.Square, box.Faces().OrderBy(Axis3D.ZAxis).Last().PolygonKind);
+        Assert.Equal(PolygonKind.Rectangle, box.Faces().OrderBy(Axis3D.YAxis).Last().PolygonKind);
         // RegularPolygon(1, 3) extruded by 1
         var triangle = Enumerable.Range(0, 3)
             .Select(i => new Point3D(Math.Cos(i * 2 * Math.PI / 3) - 0.25, Math.Sin(i * 2 * Math.PI / 3), 0));
         var prism = (Solid)Sweeps.Extrude(ShapeFactory.FromWire(ShapeFactory.Polygon([.. triangle], closed: true).Value).Value, new Vector3D(0, 0, 1)).Value.Shape;
-        Assert.Equal("POLYGON", prism.Faces().OrderBy(Axis3D.ZAxis).Last().Geometry);
+        Assert.Equal(PolygonKind.Polygon, prism.Faces().OrderBy(Axis3D.ZAxis).Last().PolygonKind);
+        // Not a planar polygon: a curved face, a planar face with an arc in its outline
+        Assert.Null(new Cylinder(1, 2).Faces().Where(GeometryKind.Cylinder).Single().PolygonKind);
+        Assert.Null(new Cylinder(1, 2).Faces().Where(GeometryKind.Plane).First().PolygonKind);
     }
 
     [Fact]

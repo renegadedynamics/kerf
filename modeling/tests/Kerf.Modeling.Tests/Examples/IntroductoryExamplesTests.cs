@@ -314,7 +314,7 @@ public class IntroductoryExamplesTests
         var l2 = new Line(l1.PositionAt(1), l1.PositionAt(0));
         Shape sk23 = FillOutline([l1, l2]).Value;
         sk23 += Placement.Translation(0, 35) * new Circle(25);
-        sk23 = Frame3D.XZ * Split(sk23, bisectBy: Frame3D.ZY).Value;
+        sk23 = Frame3D.XZ * Split(sk23, plane: Frame3D.ZY).Value;
         return Revolve(sk23, Axis3D.ZAxis).Value;
     }
 
@@ -378,7 +378,7 @@ public class IntroductoryExamplesTests
         var l2 = new ThreePointArc(l1.PositionAt(1), new Point3D(l / 2.0, w / 2.0 + t, 0), new Point3D(l, w / 2.0, 0));
         var l3 = new Line(l2.PositionAt(1), new Point3D(l2.PositionAt(1).X, 0, 0));
         Shape ln29 = l1 + l2 + l3;
-        ln29 += Mirror(ln29);
+        ln29 += Mirror(ln29, Frame3D.XZ);
         var sk29 = FillOutline(ln29).Value;
         Shape ex29 = Extrude(sk29, -(h + b)).Value;
         ex29 = Fillet(ex29, ex29.Edges(), radius: w / 6).Value;

@@ -72,9 +72,9 @@ public class WarningsCarriedTests
         yield return ("mesh tolerances of the apex face", () => MeshOptions.For(Fixture<Shape>(typeof(MeasuredBoundsTests), "ApexOnItsEdge")));
         yield return ("bounds of the apex face (sketch)", () => new Sketch(Fixture<Shape>(typeof(MeasuredBoundsTests), "ApexOnItsEdge")).Bounds());
         yield return ("bounds past a zero weight (sketch)", () => new Sketch(Fixture<Shape>(typeof(BoxFallbackWarningTests), "PastAZeroWeight")).Bounds(false));
-        yield return ("offset the S curve", () => Ops.Offset(new Curve(Text.Make("S", 10, "Liberation Sans").Value.Faces()[0].OuterWire().Value), 0.705));
-        yield return ("text in a missing font (constructor)", () => new Text("test", 2, font: "__missing_build123d_font__"));
-        yield return ("text in a missing font (Make)", () => Text.Make("test", 2, font: "__missing_build123d_font__"));
+        yield return ("offset the S curve", () => Ops.Offset(new Curve(Text.Make("S", 10, new ModelTextOptions { Font = "Liberation Sans" }).Value.Faces()[0].OuterWire().Value), 0.705));
+        yield return ("text in a missing font (constructor)", () => new Text("test", 2, new ModelTextOptions { Font = "__missing_build123d_font__" }));
+        yield return ("text in a missing font (Make)", () => Text.Make("test", 2, new ModelTextOptions { Font = "__missing_build123d_font__" }));
         yield return ("triangulate a cusp beside a cube", () => new Part(Fixture<Shape>(typeof(EmptyFaceMeshTests), "CuspAndCube")).Triangulate());
         yield return ("volume of a flipped STL", () => FlippedStl().Volume);
         yield return ("cut a block by a flipped STL", () => new Box(40, 40, 40, align: Align.Minimum).Located(Placement.At(new Point3D(-5, -5, -5))).Subtract(FlippedStl()));
@@ -199,16 +199,16 @@ public class WarningsCarriedTests
     /// </summary>
     public static IEnumerable<(string Name, Func<ModelShape> First, Func<ModelShape, object?> Then)> Chains()
     {
-        yield return ("text, extruded, split", () => new Text("test", 2, font: "__missing_build123d_font__"),
+        yield return ("text, extruded, split", () => new Text("test", 2, new ModelTextOptions { Font = "__missing_build123d_font__" }),
                       t => Ops.Split(Ops.Extrude(t, 1).Value, Frame3D.At(new Point3D(0, 0, 0.5), zDirection: new Vector3D(0, 0, 1)), Keep.Both));
-        yield return ("text, extruded, its box", () => new Text("test", 2, font: "__missing_build123d_font__"),
+        yield return ("text, extruded, its box", () => new Text("test", 2, new ModelTextOptions { Font = "__missing_build123d_font__" }),
                       t => Ops.BoundingBox(Ops.Extrude(t, 1).Value));
         yield return ("flipped STL's solid, moved, joined", () => Ops.MeshToSolid(FlippedStl()).Value,
                       m => ((Part)m).Moved(Placement.Translation(1, 0, 0)) + new Box(5, 5, 5));
         yield return ("offset squares, extruded, mirrored", () => Ops.Offset(new Rectangle(10, 10) + Placement.Translation(20, 0, 0) * new Rectangle(2, 2), -1.5).Value,
-                      o => Ops.Mirror(Ops.Extrude(o, 2).Value));
+                      o => Ops.Mirror(Ops.Extrude(o, 2).Value, Frame3D.XZ));
         yield return ("swept disc, mirrored, moved", () => Ops.Sweep((Shape)Fixture<Face>(typeof(SweepFramesTests), "Disc"), (Shape)Fixture<Edge>(typeof(SweepFramesTests), "Path")).Value,
-                      s => Ops.Mirror<ModelShape>([s]).Moved(Placement.Translation(0, 0, 1)));
+                      s => Ops.Mirror([s], Frame3D.XZ).Moved(Placement.Translation(0, 0, 1)));
         // Review 2's B1: Project read its objects before its step, so its projection lost their warnings
         yield return ("offset squares, raised, projected", () => Ops.Offset(new Rectangle(10, 10) + Placement.Translation(20, 0, 0) * new Rectangle(2, 2), -1.5).Value,
                       o => Ops.Project(new List<ModelShape> { o.Moved(Placement.Translation(0, 0, 5)) }, Frame3D.XY));

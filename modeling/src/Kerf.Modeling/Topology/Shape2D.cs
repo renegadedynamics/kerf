@@ -144,7 +144,7 @@ public static partial class Shape2DExtensions
                     results.AddRange(commonFaces);
                     ShapeList<Shape> sectionEdges;
                     // The section's vertices are boundary contacts (touches), not intersections
-                    sectionEdges = new ShapeList<Shape>(ShapeExtensions.BoolOpList([self.AsShape()], [surface.AsShape()], BooleanKind.Section).OfType<Edge>().Upcast()).Expand();
+                    sectionEdges = new ShapeList<Shape>(ShapeExtensions.BoolOpList([self.AsShape()], [surface.AsShape()], BooleanKind.Section).OfType<Edge>().AsShapes()).Expand();
                     if (commonFaces.Count == 0)
                         results.AddRange(sectionEdges);
                     else

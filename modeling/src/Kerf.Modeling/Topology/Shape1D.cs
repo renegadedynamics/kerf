@@ -530,7 +530,7 @@ public static partial class Shape1DExtensions
                 {
                     // 1D + 1D: the common part (collinear overlap) and the section (crossings)
                     results.AddRange(ShapeExtensions.BoolOpList([self.AsShape()], [line.AsShape()], BooleanKind.Common).Expand());
-                    results.AddRange(ShapeExtensions.BoolOpList([self.AsShape()], [line.AsShape()], BooleanKind.Section).OfType<Vertex>().Where(v => !v.IsEmpty).Upcast());
+                    results.AddRange(ShapeExtensions.BoolOpList([self.AsShape()], [line.AsShape()], BooleanKind.Section).OfType<Vertex>().Where(v => !v.IsEmpty).AsShapes());
                     break;
                 }
                 case Vertex vertex:

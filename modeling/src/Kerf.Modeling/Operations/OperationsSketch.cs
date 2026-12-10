@@ -384,7 +384,9 @@ public static partial class Operations
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
     /// <exception cref="ArgumentException">An object isn't an edge, wire or curve.</exception>
-    public static Result<Sketch> FillOutline(IEnumerable<Shape> edges)
+    public static Result<Sketch> FillOutline<T>(IEnumerable<T> edges) where T : struct, IShape => FillOutlineOf(Shapes(edges));
+
+    private static Result<Sketch> FillOutlineOf(IEnumerable<Shape> edges)
     {
         ArgumentNullException.ThrowIfNull(edges);
         return Failures.Try(() => MakeFaceOrThrow(edges));
@@ -539,9 +541,6 @@ public static partial class Operations
             shapes: [.. leftOut.Select(e => (Shape)e)]);
     }
 
-    /// <inheritdoc cref="FillOutline(IEnumerable{Shape})"/>
-    public static Result<Sketch> FillOutline(Shape edges) => FillOutline([edges]);
-
     // ---- make_hull ----
 
     /// <summary>A face (in a Sketch) from the convex hull of the edges.</summary>
@@ -616,7 +615,9 @@ public static partial class Operations
     /// can't be built, with the kernel's code.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="lines"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="lineWidth"/> isn't a positive number.</exception>
-    public static Result<Sketch> Trace(IEnumerable<Shape> lines, double lineWidth = 1)
+    public static Result<Sketch> Trace<T>(IEnumerable<T> lines, double lineWidth = 1) where T : struct, IShape => TraceOf(Shapes(lines), lineWidth);
+
+    private static Result<Sketch> TraceOf(IEnumerable<Shape> lines, double lineWidth)
     {
         ArgumentNullException.ThrowIfNull(lines);
         // A width of nothing, or less, traces nothing a caller could mean: misuse, checked before any geometry
@@ -645,7 +646,4 @@ public static partial class Operations
         var combinedFaces = newFaces.Count > 1 ? newFaces[0].Fuse(newFaces.Skip(1)) : newFaces[0];
         return new Sketch(combinedFaces);
     }
-
-    /// <inheritdoc cref="Trace(IEnumerable{Shape}, double)"/>
-    public static Result<Sketch> Trace(Shape lines, double lineWidth = 1) => Trace([lines], lineWidth);
 }

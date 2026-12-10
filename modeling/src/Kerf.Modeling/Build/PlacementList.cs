@@ -10,12 +10,48 @@ public class PlacementList : IReadOnlyList<Placement>
     /// <summary>A placement list of the given placements.</summary>
     public PlacementList(IEnumerable<Placement> placements) => LocalPlacements = [.. placements];
 
-    /// <summary>Placements at each of the given objects: points, vertices, placements, frames, axes or (planar) faces, or
-    /// collections of them (build123d's <c>Placements</c>).</summary>
-    /// <exception cref="ArgumentException">An object of another type.</exception>
-    public PlacementList(params IEnumerable<object> points) : this(MoveToExisting(points.SelectMany(Flatten).Select(ToPlacement)))
+    /// <summary>Placements at the points, unturned (build123d's <c>Locations</c> of points).</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="points"/> is null.</exception>
+    public PlacementList(params IEnumerable<Point3D> points) : this(Each(points, p => Placement.At(p)))
     {
     }
+
+    /// <summary>Placements at the vertices, unturned.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="vertices"/> is null.</exception>
+    public PlacementList(IEnumerable<Vertex> vertices) : this(Each(vertices, v => Placement.At(v.Point)))
+    {
+    }
+
+    /// <summary>Placements at the frames, turned to them.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="frames"/> is null.</exception>
+    public PlacementList(IEnumerable<Frame3D> frames) : this(Each(frames, f => Placement.FromFrame(f)))
+    {
+    }
+
+    /// <summary>Placements at the axes' origins, their Z along each axis.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="axes"/> is null.</exception>
+    public PlacementList(IEnumerable<Axis3D> axes) : this(Each(axes, a => Placement.FromFrame(Frame3D.At(a.Origin, zDirection: a.Direction))))
+    {
+    }
+
+    /// <summary>Placements at the planar faces' centres, turned to their planes (<c>Frame3D.Of(face)</c>).</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="faces"/> is null.</exception>
+    /// <exception cref="ModelingException">A face isn't planar, <see cref="ModelingDiagnostics.NotPlanar"/>, the face its
+    /// shape: whether it is depends on its geometry, so it isn't an argument error (decision 66010).</exception>
+    public PlacementList(IEnumerable<Face> faces) : this(Each(faces, OnFace))
+    {
+    }
+
+    private static List<Placement> Each<T>(IEnumerable<T> items, Func<T, Placement> place)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        return [.. MoveToExisting(items.Select(place))];
+    }
+
+    private static Placement OnFace(Face face) =>
+        face.TryGetPlane(out _)
+            ? Placement.FromFrame(Frame3D.Of(face))
+            : throw Failures.Expected(ModelingDiagnostics.NotPlanar, "A placement on a face needs a planar face, and this one isn't planar.", shapes: face);
 
     /// <summary>
     /// The most placements a pattern can have (decision 1856): 100 bytes or so each, so a billion would take more memory than
@@ -52,25 +88,6 @@ public class PlacementList : IReadOnlyList<Placement>
     /// mode) they are returned as they are.
     /// </summary>
     internal static IEnumerable<Placement> MoveToExisting(IEnumerable<Placement> local) => local;
-
-    private static IEnumerable<object> Flatten(object o) =>
-        o is IEnumerable e and not IShape ? e.Cast<object>().SelectMany(Flatten) : [o];
-
-    private static Placement ToPlacement(object point) => (point is IShape held ? TopoUtil.Typed(held.AsShape()) : point) switch
-    {
-        Placement l => l,
-        Point3D q => Placement.At(q),
-        Vector3D v => Placement.Translation(v),
-        Vertex v => Placement.At(v.Point),
-        ValueTuple<double, double> t => Placement.At(new Point3D(t.Item1, t.Item2, 0)),
-        ValueTuple<double, double, double> t => Placement.At(new Point3D(t.Item1, t.Item2, t.Item3)),
-        ValueTuple<int, int> t => Placement.At(new Point3D(t.Item1, t.Item2, 0)),
-        ValueTuple<int, int, int> t => Placement.At(new Point3D(t.Item1, t.Item2, t.Item3)),
-        Frame3D p => Placement.FromFrame(p),
-        Axis3D a => Placement.FromFrame(Frame3D.At(a.Origin, zDirection: a.Direction)),
-        Face f => Placement.FromFrame(Frame3D.Of(f)),
-        _ => throw new ArgumentException($"A placement list doesn't accept type {point.GetType().Name}"),
-    };
 }
 
 /// <summary>A rectangular grid of placements, aligned (by default centered) about the origin.</summary>

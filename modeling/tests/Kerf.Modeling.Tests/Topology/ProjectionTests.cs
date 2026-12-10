@@ -13,7 +13,7 @@ public class ProjectionTests
     {
         var sphere = global::Kerf.Construction.Primitives.Sphere(50).Value.Shape;
         var projectionDirection = new Vector3D(0, -1, 0);
-        var planarTextFaces = Text.Make("Flat", 30, align: new Alignment(Align.Center, Align.Center)).Value
+        var planarTextFaces = Text.Make("Flat", 30, new ModelTextOptions { Align = new Alignment(Align.Center, Align.Center) }).Value
             .Rotated(Axis3D.XAxis, Angle.FromDegrees(90)).Faces();
         var projectedTextFaces = planarTextFaces.Select(f => f.ProjectToShape(sphere, projectionDirection)[0]).ToList();
         Assert.Equal(4, projectedTextFaces.Count);

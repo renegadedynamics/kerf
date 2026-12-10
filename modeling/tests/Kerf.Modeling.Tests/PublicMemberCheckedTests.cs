@@ -303,12 +303,4 @@ public class PublicMemberCheckedTests
         Assert.Single(sheet.FoldLines());
         Assert.Equal(6, sheet.Rims().Count());
     }
-
-    [Fact]
-    public void Vertices_add_and_subtract_as_points()
-    {
-        Vertex a = global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3)), b = global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(10, 20, 30));
-        Check.Near(new Point3D(11, 22, 33), (a + b).Point);
-        Check.Near(new Point3D(9, 18, 27), (b - a).Point);
-    }
 }

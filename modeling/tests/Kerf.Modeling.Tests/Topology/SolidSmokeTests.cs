@@ -105,7 +105,7 @@ public class SolidSmokeTests
         Assert.True(face.TryGetPlane(out _));
         Check.AlmostEqual(4, face.Length!.Value);
         Check.AlmostEqual(2, face.Width!.Value);
-        Assert.Equal("RECTANGLE", face.Geometry);
+        Assert.Equal(PolygonKind.Rectangle, face.PolygonKind);
         var prism = (Solid)global::Kerf.Construction.Sweeps.Extrude(face, new Vector3D(0, 0, 3)).Value.Shape;
         Check.AlmostEqual(24, prism.Volume);
         var axes = face.AxesOfSymmetry;

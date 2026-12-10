@@ -211,7 +211,7 @@ public class MeshToleranceTests
             "sphere" => new Sphere(10).Shape,
             "torus" => new Torus(10, 3).Shape,
             "cone" => new Cone(10, 4, 10).Shape,
-            "S" => Extrude([Text.Make("S", 10, "Liberation Sans").Value.Faces()[0]], 2).Value.Shape,
+            "S" => Extrude([Text.Make("S", 10, new ModelTextOptions { Font = "Liberation Sans" }).Value.Faces()[0]], 2).Value.Shape,
             "vase" => Vase(),
             _ => Sleeve(),
         };

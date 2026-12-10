@@ -443,12 +443,12 @@ internal static partial class TopologyUtils
         };
         IEnumerable<Shape> peers = peerType switch
         {
-            ShapeKind.Vertex => parent.Vertices().Upcast(),
-            ShapeKind.Edge => parent.Edges().Upcast(),
-            ShapeKind.Wire => parent.Wires().Upcast(),
-            ShapeKind.Face => parent.Faces().Upcast(),
-            ShapeKind.Shell => parent.Shells().Upcast(),
-            _ => parent.Solids().Upcast(),
+            ShapeKind.Vertex => parent.Vertices().AsShapes(),
+            ShapeKind.Edge => parent.Edges().AsShapes(),
+            ShapeKind.Wire => parent.Wires().AsShapes(),
+            ShapeKind.Face => parent.Faces().AsShapes(),
+            ShapeKind.Shell => parent.Shells().AsShapes(),
+            _ => parent.Solids().AsShapes(),
         };
         var peerList = peers.Where(p => !p.IsEmpty).ToList();
         // Shapes are equal (and hash) by IsSame, as build123d's hasher lookup is

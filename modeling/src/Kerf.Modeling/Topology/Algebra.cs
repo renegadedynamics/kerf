@@ -343,25 +343,6 @@ internal static class ShapeOperators
     }
 }
 
-/// <summary>A vertex's coordinates add and subtract (build123d's <c>Vertex</c> operators).</summary>
-public static class VertexOperators
-{
-    extension(Vertex)
-    {
-        /// <summary>A vertex at the sum of two vertices' coordinates.</summary>
-        public static Vertex operator +(Vertex a, Vertex b) => Kerf.Construction.ShapeFactory.VertexAt(new Point3D(a.X + b.X, a.Y + b.Y, a.Z + b.Z));
-
-        /// <summary>A vertex moved by a vector.</summary>
-        public static Vertex operator +(Vertex a, Vector3D b) => Kerf.Construction.ShapeFactory.VertexAt(new Point3D(a.X + b.X, a.Y + b.Y, a.Z + b.Z));
-
-        /// <summary>A vertex at the difference of two vertices' coordinates.</summary>
-        public static Vertex operator -(Vertex a, Vertex b) => Kerf.Construction.ShapeFactory.VertexAt(new Point3D(a.X - b.X, a.Y - b.Y, a.Z - b.Z));
-
-        /// <summary>A vertex moved back by a vector.</summary>
-        public static Vertex operator -(Vertex a, Vector3D b) => Kerf.Construction.ShapeFactory.VertexAt(new Point3D(a.X - b.X, a.Y - b.Y, a.Z - b.Z));
-    }
-}
-
 /// <summary>The algebra's rules on the kernel's shapes: what <c>+</c>, <c>-</c> and <c>&amp;</c> do with each kind of shape.</summary>
 internal static class ShapeAlgebra
 {
