@@ -569,7 +569,7 @@ public static partial class FaceExtensions
         /// This face with the given corners chamfered: <paramref name="distance"/> along the first edge at each corner
         /// (along <paramref name="edge"/> if given) and <paramref name="secondDistance"/> along the other.
         /// </summary>
-        public Face Chamfer2D(double distance, double secondDistance, IEnumerable<Vertex> vertices, Edge? edge = null) =>
+        internal Face Chamfer2DOrThrow(double distance, double secondDistance, IEnumerable<Vertex> vertices, Edge? edge = null) =>
             Failures.Uncarried(() =>
             {
                 // The face's own MakeFillet2d, as build123d chamfered before it worked around OCCT's merging of a face's wires
@@ -597,8 +597,8 @@ public static partial class FaceExtensions
             });
 
         /// <summary>This face with the given corners filleted.</summary>
-        public Face Fillet2D(double radius, IEnumerable<Vertex> vertices) =>
-            Failures.Uncarried(() => self.EditWires(vertices, (wire, inWire) => wire.Fillet2D(radius, inWire)));
+        internal Face Fillet2DOrThrow(double radius, IEnumerable<Vertex> vertices) =>
+            Failures.Uncarried(() => self.EditWires(vertices, (wire, inWire) => wire.Fillet2DOrThrow(radius, inWire)));
 
         /// <summary>
         /// Fillets each wire on its own, with build123d's wire fillet, and rebuilds the face, recording the face as modified.

@@ -1326,7 +1326,7 @@ public class FilletPolyline : BaseWireObject
             }
             var others = corner.SelectMany(e => e.Vertices()).Where(ve => !ve.IsSame(vertex)).Distinct(ShapeComparer<Vertex>.Same).ToList();
             var thirdEdge = ShapeBuilders.LineEdge(others[0].Point, others[1].Point);
-            var filletFace = FaceExtensions.MakeFromWires(WireExtensions.MakeWireOrEmpty([.. corner, thirdEdge]), null, null).Fillet2D(currentRadius, [vertex]);
+            var filletFace = FaceExtensions.MakeFromWires(WireExtensions.MakeWireOrEmpty([.. corner, thirdEdge]), null, null).Fillet2DOrThrow(currentRadius, [vertex]);
             fillets.Add(filletFace.Edges().Where(GeometryKind.Circle)[0]);
         }
 

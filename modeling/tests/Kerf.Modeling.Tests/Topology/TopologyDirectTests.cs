@@ -307,7 +307,7 @@ public class TopologyDirectTests
         Assert.Null(ModelHistory.Of(new List<Solid>()));
         using var log = HistoryLog.Open();
         Solid box = Cube();
-        Shape filleted = box.Fillet(0.1, box.Edges().GroupBy(Axis3D.ZAxis).Last());
+        Shape filleted = box.FilletedOrThrow(0.1, box.Edges().GroupBy(Axis3D.ZAxis).Last());
         ModelHistory? history = ModelHistory.Of(new List<Shape> { filleted });
         Assert.NotNull(history);
         Assert.Same(filleted.History, history);

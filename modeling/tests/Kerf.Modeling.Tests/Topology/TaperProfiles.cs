@@ -40,7 +40,7 @@ internal static class TaperProfiles
     public static Face RoundedL()
     {
         var l = ShapeFactory.FromWire(ShapeFactory.Polygon([P(0, 0), P(10, 0), P(10, 3), P(3, 3), P(3, 10), P(0, 10)], closed: true).Value).Value;
-        return l.Fillet2D(1, [new ShapeList<Vertex>(l.Vertices()).OrderByDistanceTo(new Point3D(3, 3, 0))[0]]);
+        return l.Fillet2DOrThrow(1, [new ShapeList<Vertex>(l.Vertices()).OrderByDistanceTo(new Point3D(3, 3, 0))[0]]);
     }
 
     /// <summary>A plate 30 × 20 with a D-shaft's section as its hole.</summary>

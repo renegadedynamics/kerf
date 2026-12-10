@@ -220,7 +220,7 @@ public class FaceTests
     public void Chamfer2D()
     {
         var testFace = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
-        testFace = testFace.Chamfer2D(1, 2, testFace.Vertices());
+        testFace = testFace.Chamfer2DOrThrow(1, 2, testFace.Vertices());
         Check.AlmostEqual(100 - 4 * 0.5 * 1 * 2, testFace.Area);
     }
 
@@ -230,7 +230,7 @@ public class FaceTests
         var testFace = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         var edge = testFace.Edges().OrderBy(Axis3D.YAxis)[0];
         var vertex = edge.Vertices().OrderBy(Axis3D.XAxis)[0];
-        testFace = testFace.Chamfer2D(1, 2, [vertex], edge);
+        testFace = testFace.Chamfer2DOrThrow(1, 2, [vertex], edge);
         Check.AlmostEqual(100 - 0.5 * 1 * 2, testFace.Area);
         Check.AlmostEqual(9, testFace.Edges().OrderBy(Axis3D.YAxis)[0].Length);
         Check.AlmostEqual(8, testFace.Edges().OrderBy(Axis3D.XAxis)[0].Length);
@@ -242,7 +242,7 @@ public class FaceTests
         var testFace = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         var edge = testFace.Edges().OrderBy(Axis3D.YAxis)[0];
         var vertex = edge.Vertices().OrderBy(Axis3D.XAxis)[0];
-        testFace = testFace.Chamfer2D(2, 1, [vertex], edge);
+        testFace = testFace.Chamfer2DOrThrow(2, 1, [vertex], edge);
         Check.AlmostEqual(100 - 0.5 * 1 * 2, testFace.Area);
         Check.AlmostEqual(8, testFace.Edges().OrderBy(Axis3D.YAxis)[0].Length);
         Check.AlmostEqual(9, testFace.Edges().OrderBy(Axis3D.XAxis)[0].Length);
@@ -255,7 +255,7 @@ public class FaceTests
         var edge = testFace.Edges().OrderBy(Axis3D.YAxis)[0];
         var vertex = edge.Vertices().OrderBy(Axis3D.XAxis)[0];
         var otherEdge = testFace.Edges().OrderBy(Axis3D.YAxis).Last();
-        Assert.Throws<ArgumentException>(() => testFace.Chamfer2D(1, 2, [vertex], otherEdge));
+        Assert.Throws<ArgumentException>(() => testFace.Chamfer2DOrThrow(1, 2, [vertex], otherEdge));
     }
 
     static Face HoleFace() => (ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value - ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-5 * 0.5, 5 * 0.5), new Interval(-5 * 0.5, 5 * 0.5)), checkResult: true).Value).SingleFace();
@@ -265,7 +265,7 @@ public class FaceTests
     {
         var holeFace = HoleFace();
         var corner = holeFace.Vertices().GroupBy(Axis3D.YAxis).Last().OrderBy(Axis3D.XAxis)[0];
-        var chamfered = holeFace.Chamfer2D(2, 2, [corner]);
+        var chamfered = holeFace.Chamfer2DOrThrow(2, 2, [corner]);
         Assert.True(chamfered.IsValid);
         Assert.Single(chamfered.InnerWires());
         Check.AlmostEqual(375 - 2, chamfered.Area, 5);
@@ -276,7 +276,7 @@ public class FaceTests
     {
         var holeFace = HoleFace();
         var holeVertices = holeFace.InnerWires()[0].Vertices();
-        var chamfered = holeFace.Chamfer2D(1, 1, holeVertices);
+        var chamfered = holeFace.Chamfer2DOrThrow(1, 1, holeVertices);
         Assert.True(chamfered.IsValid);
         Assert.Single(chamfered.InnerWires());
         Check.AlmostEqual(375 + 4 * 0.5, chamfered.Area, 5);
@@ -286,7 +286,7 @@ public class FaceTests
     public void Chamfer2DNoVertices()
     {
         var face = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value;
-        Check.Same(face, face.Chamfer2D(2, 2, []));
+        Check.Same(face, face.Chamfer2DOrThrow(2, 2, []));
     }
 
     [Fact]
@@ -294,7 +294,7 @@ public class FaceTests
     {
         var holeFace = (Face)(-HoleFace());
         var corner = holeFace.Vertices().GroupBy(Axis3D.YAxis).Last().OrderBy(Axis3D.XAxis)[0];
-        var chamfered = holeFace.Chamfer2D(2, 2, [corner]);
+        var chamfered = holeFace.Chamfer2DOrThrow(2, 2, [corner]);
         Check.AlmostEqual(holeFace.NormalAt(), chamfered.NormalAt(), 5);
         Check.AlmostEqual(375 - 2, chamfered.Area, 5);
     }

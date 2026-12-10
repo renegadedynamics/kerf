@@ -92,7 +92,7 @@ public class SolidTests
         // valid solid whose sides crossed (Swarf's request 32), and it now fails saying so
         var cross = (new Rectangle(5.3, 5.3 / 6) + new Rectangle(5.3 / 6, 5.3)).SingleFace();
         var inner = new ShapeList<Vertex>(cross.Vertices()).OrderByDistanceTo(new Point3D(0, 0, 0))[..4];
-        var recess = cross.Fillet2D(5.3 / 3, inner);
+        var recess = cross.Fillet2DOrThrow(5.3 / 3, inner);
         var tapered = Operations.Extrude(recess, new Vector3D(0, 0, -1.2).Magnitude, new ModelExtrudeOptions { Taper = Angle.FromDegrees(20), Direction = new Vector3D(0, 0, -1.2), Clean = false }).Value.Solids()[0];
         Assert.True(tapered.IsValid);
         Check.AlmostEqual(-1.2, tapered.Bounds().Value.Minimum.Z, 5);
@@ -405,7 +405,7 @@ public class OffsetOrientationTests
         Assert.Equal(Orientation.Forward, cup.AsShape().Orientation);
         Assert.True(cup.Volume > 0);
         var rim = cup.Edges().Where(GeometryKind.Circle).OrderBy(Axis3D.ZAxis)[0];
-        var rounded = cup.Fillet(1, [rim]);
+        var rounded = cup.FilletedOrThrow(1, [rim]);
         Assert.True(rounded.IsValid);
         Assert.InRange(rounded.Volume, cup.Volume - cup.Volume / 100, cup.Volume + cup.Volume / 100);
         Assert.True(rounded.Volume < cup.Volume);
@@ -425,7 +425,7 @@ public class OffsetOrientationTests
         Assert.True(shelled.Volume > 0);
         // The sharp edges around the opening fillet on every variant
         var rim = shelled.Edges().Where(GeometryKind.Line).GroupBy(Axis3D.ZAxis)[^1];
-        var rounded = shelled.Fillet(0.5, rim);
+        var rounded = shelled.FilletedOrThrow(0.5, rim);
         Assert.True(rounded.IsValid);
         Assert.True(rounded.Volume < shelled.Volume);
     }

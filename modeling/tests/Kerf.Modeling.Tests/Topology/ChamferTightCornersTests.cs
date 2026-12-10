@@ -77,8 +77,8 @@ public class ChamferTightCornersTests
         var top = prism.Edges().GroupBy(Axis3D.ZAxis).Last();
         Face face = prism.Faces().OrderBy(Axis3D.ZAxis).Last();
         double expected = Prism(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 3, 1);
-        Assert.Equal(expected, Chamfer(prism, top, 3, 1, reference: face, options: Collapse).Value.Volume, 1e-6 * expected);
-        Assert.Equal(expected, Chamfer(prism, top, 3, angle: Angle.FromDegrees(Math.Atan(1.0 / 3) * 180 / Math.PI), reference: face, options: Collapse).Value.Volume, 1e-6 * expected);
+        Assert.Equal(expected, Chamfer(prism, top, 3, 1, face, options: Collapse).Value.Volume, 1e-6 * expected);
+        Assert.Equal(expected, Chamfer(prism, top, 3, Angle.FromDegrees(Math.Atan(1.0 / 3) * 180 / Math.PI), face, options: Collapse).Value.Volume, 1e-6 * expected);
     }
 
     [Fact]
@@ -96,7 +96,7 @@ public class ChamferTightCornersTests
     {
         Part prism = Rounded(40, 30, 30, 1.7);
         var top = prism.Edges().GroupBy(Axis3D.ZAxis).Last();
-        Shape made = prism.Chamfer(2, null, top, options: Collapse);
+        Shape made = prism.ChamferedOrThrow(2, null, null, top, options: Collapse);
         Assert.Equal(Prism(40, 30, 30, 1.7) - Removed(40, 30, 1.7, 2, 2), made.Volume, 1e-3);
     }
 

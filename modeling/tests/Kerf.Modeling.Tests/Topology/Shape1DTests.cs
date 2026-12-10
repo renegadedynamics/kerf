@@ -387,7 +387,7 @@ public class Shape1DTests
     {
         var baseWire = global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0)], closed: false).Value;
         var corner = baseWire.Vertices().GroupBy(Axis3D.YAxis)[0].OrderBy(Axis3D.XAxis)[^1];
-        baseWire = baseWire.Fillet2D(0.4, [corner]);
+        baseWire = baseWire.Fillet2DOrThrow(0.4, [corner]);
         var offsetWire = baseWire.Offset2D(0.1, side: Side.Left);
         Assert.True(offsetWire.IsClosed);
         Assert.Equal(6, offsetWire.Edges().Where(GeometryKind.Line).Count);

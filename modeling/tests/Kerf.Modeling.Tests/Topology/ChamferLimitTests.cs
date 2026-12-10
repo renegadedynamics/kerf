@@ -122,7 +122,7 @@ public class ChamferLimitTests
     public void The_shorthand_throws_the_same()
     {
         Part prism = Prism();
-        var failure = Assert.Throws<ModelingException>(() => prism.Chamfer(1.71, null, Outline(prism)));
+        var failure = Assert.Throws<ModelingException>(() => prism.ChamferedOrThrow(1.71, null, null, Outline(prism)));
         Assert.Contains("the most that fits is 1.7", failure.Message, StringComparison.Ordinal);
     }
 
@@ -132,12 +132,12 @@ public class ChamferLimitTests
         // build123d's length goes on the reference face, here the end, and length2 down the side, which is straight
         Part prism = Prism();
         Face end = prism.Faces().OrderBy(f => f.Center().Z).Last();
-        Assert.True(Chamfer(prism, Outline(prism), 1, 3, reference: end).IsSuccess);
-        Assert.Contains("the most that fits is 1.7", Chamfer(prism, Outline(prism), 1.71, 1, reference: end).Error!.Message, StringComparison.Ordinal);
+        Assert.True(Chamfer(prism, Outline(prism), 1, 3, end).IsSuccess);
+        Assert.Contains("the most that fits is 1.7", Chamfer(prism, Outline(prism), 1.71, 1, end).Error!.Message, StringComparison.Ordinal);
 
         // By an angle, length2 is length times its tangent: 1 on the end and 1.71 down the side fits; 1.71 on the end doesn't
-        Assert.True(Chamfer(prism, Outline(prism), 1, angle: Angle.FromDegrees(Math.Atan(1.71) * 180 / Math.PI), reference: end).IsSuccess);
-        Assert.Contains("the most that fits is 1.7", Chamfer(prism, Outline(prism), 1.71, angle: Angle.FromDegrees(30), reference: end).Error!.Message, StringComparison.Ordinal);
+        Assert.True(Chamfer(prism, Outline(prism), 1, Angle.FromDegrees(Math.Atan(1.71) * 180 / Math.PI), end).IsSuccess);
+        Assert.Contains("the most that fits is 1.7", Chamfer(prism, Outline(prism), 1.71, Angle.FromDegrees(30), end).Error!.Message, StringComparison.Ordinal);
     }
 
     [Fact]

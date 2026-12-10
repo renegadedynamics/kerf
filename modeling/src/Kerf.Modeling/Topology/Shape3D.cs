@@ -29,18 +29,19 @@ public static partial class Shape3DExtensions
         }
 
         /// <summary>
-        /// The edgeItems of this shape chamfered by <paramref name="length"/> (and <paramref name="secondLength"/> on the other side, for an
-        /// asymmetric chamfer), measured on <paramref name="face"/> if given (which the edgeItems must belong to), and past tight
-        /// corners as <paramref name="options"/> say.
+        /// The edges of this shape chamfered by <paramref name="length"/> and <paramref name="secondLength"/> on the other side
+        /// (the same when null or zero), or at <paramref name="angle"/> from the face where given (decision 66002), measured on
+        /// <paramref name="face"/> if given (which the edges must belong to), and past tight corners as <paramref name="options"/>
+        /// say. The body of <c>Operations.Chamfer</c> and the objects' shorthand (internal since OPS-A, decision 66003: the
+        /// public forms are on objects).
         /// </summary>
         /// <exception cref="ArgumentException">An edge isn't on the face, or the options' time limit isn't positive (other than
         /// <see cref="Timeout.InfiniteTimeSpan"/>) or is over 49 days.</exception>
         /// <exception cref="ModelingException">
-        /// The chamfer can't be made: the shorthand's failure; <see cref="Operations.Chamfer(IShape, IEnumerable{Edge},
-        /// double, double?, Angle?, Face?, Kerf.Fillets.ChamferOptions?)"/> returns it as a result, with the code <see cref="ModelingDiagnostics.ChamferFailed"/>,
-        /// or <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge or the face isn't this shape's own.
+        /// The chamfer can't be made, with the code <see cref="ModelingDiagnostics.ChamferFailed"/>, or
+        /// <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge or the face isn't this shape's own.
         /// </exception>
-        public Shape Chamfer(double length, double? secondLength, IEnumerable<Edge> edges, Face? face = null, Kerf.Fillets.ChamferOptions? options = null) =>
+        internal Shape ChamferedOrThrow(double length, double? secondLength, Angle? angle, IEnumerable<Edge> edges, Face? face = null, Kerf.Fillets.ChamferOptions? options = null) =>
             Failures.Uncarried(() =>
             {
                 var edgeItems = edges.ToList();
@@ -68,8 +69,11 @@ public static partial class Shape3DExtensions
                         topoFace = given;
                     else
                         topoFace = (Face)graph.Ancestors(edge, ShapeKind.Face).First();
-                    // BRepFilletAPI_MakeChamfer's Add of two distances on the face
-                    specs.Add(EdgeChamfer.Distances(edge, length, distance2, topoFace));
+                    // BRepFilletAPI_MakeChamfer's AddDA of a distance and an angle on the face, whatever angle the faces meet at
+                    // (decision 66002; it was the second distance length·tan(angle), that angle only where they meet at 90°), or
+                    // its Add of two distances on the face
+                    specs.Add(angle is { } byAngle ? EdgeChamfer.DistanceAngle(edge, length, byAngle, topoFace)
+                                                   : EdgeChamfer.Distances(edge, length, distance2, topoFace));
                 }
                 var kernelOptions = options;
                 var chamfered = self.AsShape().Chamfer(specs, kernelOptions);
@@ -121,14 +125,16 @@ public static partial class Shape3DExtensions
             return (shape);
         }
 
-        /// <summary>The edgeItems of this shape filleted with a radius.</summary>
+        /// <summary>
+        /// The edges of this shape filleted with a radius: the body of <c>Operations.Fillet</c> and the objects' shorthand
+        /// (internal since OPS-A, decision 66003: the public forms are on objects).
+        /// </summary>
         /// <exception cref="ModelingException">
-        /// The fillet can't be made: the shorthand's failure, whose message says which edgeItems failed and why.
-        /// <see cref="Operations.Fillet(IShape, IEnumerable{Edge}, double)"/> returns it as a result, with the code
+        /// The fillet can't be made, its message saying which edges failed and why, with the code
         /// <see cref="ModelingDiagnostics.FilletFailed"/> and the kernel's diagnostics, or <see cref="ModelingDiagnostics.ForeignSelection"/>
         /// when an edge isn't this shape's own.
         /// </exception>
-        public Shape Fillet(double radius, IEnumerable<Edge> edges) =>
+        internal Shape FilletedOrThrow(double radius, IEnumerable<Edge> edges) =>
             Failures.Uncarried(() =>
             {
                 var edgeItems = edges.Select(e => e).ToList();

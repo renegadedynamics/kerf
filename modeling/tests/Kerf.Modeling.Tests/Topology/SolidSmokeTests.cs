@@ -36,7 +36,7 @@ public class SolidSmokeTests
         var box = global::Kerf.Construction.Primitives.Box(10, 10, 10).Value.Shape;
         var topEdges = box.Edges().GroupBy(Axis3D.ZAxis).Last();
         Assert.Equal(4, topEdges.Count);
-        var filleted = box.Fillet(1, topEdges);
+        var filleted = box.FilletedOrThrow(1, topEdges);
         Assert.True(filleted.IsValid);
         Assert.Equal(10, filleted.Faces().Count);
         Assert.True(filleted.Volume < 1000);

@@ -152,7 +152,7 @@ public class IntroductoryExamplesTests
     private static Shape Ex9()
     {
         Shape ex9 = new Box(Length, Width, Thickness);
-        ex9 = Chamfer(ex9, ex9.Edges().GroupBy(Axis3D.ZAxis)[^1], length: 4).Value;
+        ex9 = Chamfer(ex9, ex9.Edges().GroupBy(Axis3D.ZAxis)[^1], 4).Value;
         return Fillet(ex9, ex9.Edges().ParallelTo(Axis3D.ZAxis), radius: 5).Value;
     }
 
@@ -174,7 +174,7 @@ public class IntroductoryExamplesTests
         ex11 = Fillet(ex11, ex11.Edges().ParallelTo(Axis3D.ZAxis), 5).Value;
         var last = ex11.Edges();
         ex11 -= new Hole(Width / 4, depth: Thickness);
-        ex11 = Fillet(ex11, ex11.Edges().Except(last).OrderBy(Axis3D.ZAxis).Last(), 2).Value;
+        ex11 = Fillet(ex11, [ex11.Edges().Except(last).OrderBy(Axis3D.ZAxis).Last()], 2).Value;
         var plane = Frame3D.Of(ex11.Faces().OrderBy(Axis3D.ZAxis).Last());
         var polygons = new Sketch().Add(new GridPlacements(Length / 2, Width / 2, 2, 2)
             .Select(loc => (Shape)(Placement.FromFrame(plane) * loc * new RegularPolygon(5, 5)))).Value;

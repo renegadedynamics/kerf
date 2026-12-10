@@ -230,46 +230,216 @@ public static partial class Operations
     // ---- chamfer ----
 
     /// <summary>
-    /// <paramref name="target"/>, a 3D object, with the edges chamfered: <paramref name="length"/> on one side and
-    /// <paramref name="secondLength"/> (or the length that makes <paramref name="angle"/>) on the other, measured on
-    /// <paramref name="reference"/> if given (which the edges must belong to). Past a convex arc whose radius is no more
-    /// than the length on its face, it's refused, unless <paramref name="options"/> say to collapse such corners
-    /// (<see cref="Kerf.Fillets.ChamferOptions.TightCorners"/>).
+    /// <paramref name="target"/>, a 3D object, with the edges chamfered by <paramref name="distance"/> on both faces. Past a
+    /// convex arc whose radius is no more than the distance on its face, it's refused, unless <paramref name="options"/> say to
+    /// collapse such corners (<see cref="Kerf.Fillets.ChamferOptions.TightCorners"/>).
     /// </summary>
-    /// <exception cref="ArgumentException">
-    /// No edges are given, the target isn't a 3D object, both <paramref name="secondLength"/> and <paramref name="angle"/>
-    /// are given, or <paramref name="reference"/> is given without either.
-    /// </exception>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="edges"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No edges are given, or <paramref name="distance"/> isn't finite and more
+    /// than zero.</exception>
+    /// <exception cref="ArgumentException">The target isn't a 3D object.</exception>
     /// <returns>
     /// The part, or a failure: <see cref="ModelingDiagnostics.ChamferFailed"/> when the chamfer can't be built,
-    /// <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge or the reference face isn't the target's own (taken
-    /// from another copy of it), carrying them.
+    /// <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge isn't the target's own (taken from another copy of it),
+    /// carrying them.
     /// </returns>
-    public static Result<Part> Chamfer(IShape target, IEnumerable<Edge> edges, double length, double? secondLength = null, Angle? angle = null, Face? reference = null,
-                                       Kerf.Fillets.ChamferOptions? options = null) =>
-        Failures.Try(() => (Part)ChamferCore(Given(target), edges.Select(e => (Shape)e), length, secondLength, angle?.Degrees, reference, options, target as ModelShape));
-
-    /// <inheritdoc cref="Chamfer(IShape, IEnumerable{Edge}, double, double?, Angle?, Face?, Kerf.Fillets.ChamferOptions?)"/>
-    public static Result<Part> Chamfer(IShape target, Edge edge, double length, double? secondLength = null, Angle? angle = null, Face? reference = null,
-                                       Kerf.Fillets.ChamferOptions? options = null) =>
-        Chamfer(target, [edge], length, secondLength, angle, reference, options);
+    public static Result<Part> Chamfer(IShape target, IEnumerable<Edge> edges, double distance, Kerf.Fillets.ChamferOptions? options = null) =>
+        Failures.Try(() => EdgeChamferOrThrow(target, edges, distance, null, null, null, options));
 
     /// <summary>
-    /// <paramref name="target"/>, a 2D object (a Sketch), sheet (a Shell) or 1D object (a Wire), with the corners at
-    /// the vertices chamfered: <paramref name="length"/> along one edge and <paramref name="secondLength"/> (or the length that
-    /// makes <paramref name="angle"/>) along the other, <paramref name="length"/> being measured along
-    /// <paramref name="reference"/> if given. The vertices at the ends of an open wire are skipped.
+    /// <paramref name="target"/>, a 3D object, with the edges chamfered by <paramref name="distance"/> on
+    /// <paramref name="reference"/> (by default each edge's first face) and <paramref name="secondDistance"/> on the other
+    /// face; refused past tight corners as <see cref="Chamfer(IShape, IEnumerable{Edge}, double, Kerf.Fillets.ChamferOptions?)"/> is.
     /// </summary>
-    /// <exception cref="ArgumentException">
-    /// No vertices are given, the target isn't a 1D, 2D or sheet object, both <paramref name="secondLength"/> and
-    /// <paramref name="angle"/> are given, or <paramref name="reference"/> is given without either.
-    /// </exception>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="edges"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No edges are given, or a distance isn't finite and more than zero.</exception>
+    /// <exception cref="ArgumentException">The target isn't a 3D object, or an edge isn't on <paramref name="reference"/>.</exception>
     /// <returns>
-    /// The object chamfered, or a failure: <see cref="ModelingDiagnostics.MixedDimensions"/> when the object mixes faces
-    /// or curves with loose points (carrying them), <see cref="ModelingDiagnostics.NoFaces"/> when it has only points.
+    /// The part, or a failure: <see cref="ModelingDiagnostics.ChamferFailed"/> when the chamfer can't be built,
+    /// <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge or the reference face isn't the target's own, carrying them.
     /// </returns>
-    public static Result<ModelShape> Chamfer(IShape target, IEnumerable<Vertex> vertices, double length, double? secondLength = null, Angle? angle = null, Edge? reference = null) =>
-        Failures.Try(() => ChamferCore(Given(target), vertices.Select(v => (Shape)v), length, secondLength, angle?.Degrees, reference, null, target as ModelShape));
+    public static Result<Part> Chamfer(IShape target, IEnumerable<Edge> edges, double distance, double secondDistance, Face? reference = null,
+                                       Kerf.Fillets.ChamferOptions? options = null) =>
+        Failures.Try(() => EdgeChamferOrThrow(target, edges, distance, secondDistance, null, reference, options));
+
+    /// <summary>
+    /// <paramref name="target"/>, a 3D object, with the edges chamfered by <paramref name="distance"/> on
+    /// <paramref name="reference"/> (by default each edge's first face), the chamfer's face at <paramref name="angle"/> from
+    /// it, whatever angle the faces meet at (decision 66002); refused past tight corners as
+    /// <see cref="Chamfer(IShape, IEnumerable{Edge}, double, Kerf.Fillets.ChamferOptions?)"/> is.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="edges"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No edges are given, <paramref name="distance"/> isn't finite and more
+    /// than zero, or <paramref name="angle"/> isn't between 0° and 90° (both excluded).</exception>
+    /// <exception cref="ArgumentException">The target isn't a 3D object, or an edge isn't on <paramref name="reference"/>.</exception>
+    /// <returns>
+    /// The part, or a failure: <see cref="ModelingDiagnostics.ChamferFailed"/> when the chamfer can't be built,
+    /// <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge or the reference face isn't the target's own, carrying them.
+    /// </returns>
+    public static Result<Part> Chamfer(IShape target, IEnumerable<Edge> edges, double distance, Angle angle, Face? reference = null,
+                                       Kerf.Fillets.ChamferOptions? options = null) =>
+        Failures.Try(() => EdgeChamferOrThrow(target, edges, distance, null, angle, reference, options));
+
+    /// <summary>
+    /// <paramref name="target"/>, a sketch (its faces, or a sheet), with the corners at the vertices chamfered by
+    /// <paramref name="distance"/> along both edges.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="vertices"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No vertices are given, or <paramref name="distance"/> isn't finite and more
+    /// than zero.</exception>
+    /// <returns>
+    /// The sketch chamfered, or a failure: <see cref="ModelingDiagnostics.MixedDimensions"/> when it mixes faces or curves
+    /// with loose points (carrying them), <see cref="ModelingDiagnostics.NoFaces"/> when it has only points.
+    /// </returns>
+    public static Result<Sketch> Chamfer(Sketch target, IEnumerable<Vertex> vertices, double distance) =>
+        Failures.Try(() => VertexChamferOrThrow(target, vertices, distance, null, null, null)).Narrowed<Sketch>();
+
+    /// <summary>
+    /// <paramref name="target"/>, a sketch, with the corners at the vertices chamfered: <paramref name="distance"/> along
+    /// <paramref name="reference"/> (by default each corner's first edge) and <paramref name="secondDistance"/> along the other.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="vertices"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No vertices are given, or a distance isn't finite and more than zero.</exception>
+    /// <returns>As <see cref="Chamfer(Sketch, IEnumerable{Vertex}, double)"/>'s.</returns>
+    public static Result<Sketch> Chamfer(Sketch target, IEnumerable<Vertex> vertices, double distance, double secondDistance, Edge? reference = null) =>
+        Failures.Try(() => VertexChamferOrThrow(target, vertices, distance, secondDistance, null, reference)).Narrowed<Sketch>();
+
+    /// <summary>
+    /// <paramref name="target"/>, a sketch, with the corners at the vertices chamfered: <paramref name="distance"/> along
+    /// <paramref name="reference"/> (by default each corner's first edge) and along the other edge the distance its tangent
+    /// at <paramref name="angle"/> makes, <paramref name="distance"/> times the angle's tangent (build123d's; the chamfer is
+    /// at that angle where the edges meet at 90°).
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="vertices"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No vertices are given, <paramref name="distance"/> isn't finite and more
+    /// than zero, or <paramref name="angle"/> isn't between 0° and 90° (both excluded).</exception>
+    /// <returns>As <see cref="Chamfer(Sketch, IEnumerable{Vertex}, double)"/>'s.</returns>
+    public static Result<Sketch> Chamfer(Sketch target, IEnumerable<Vertex> vertices, double distance, Angle angle, Edge? reference = null) =>
+        Failures.Try(() => VertexChamferOrThrow(target, vertices, distance, null, angle, reference)).Narrowed<Sketch>();
+
+    /// <summary>
+    /// <paramref name="target"/>, a curve (a wire's corners), with the corners at the vertices chamfered by
+    /// <paramref name="distance"/> along both edges. The vertices at the ends of an open wire are skipped.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="vertices"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No vertices are given, or <paramref name="distance"/> isn't finite and more
+    /// than zero.</exception>
+    /// <returns>
+    /// The curve chamfered, or a failure: <see cref="ModelingDiagnostics.MixedDimensions"/> when it mixes curves with loose
+    /// points (carrying them), <see cref="ModelingDiagnostics.NoFaces"/> when it has only points.
+    /// </returns>
+    public static Result<Curve> Chamfer(Curve target, IEnumerable<Vertex> vertices, double distance) =>
+        Failures.Try(() => VertexChamferOrThrow(target, vertices, distance, null, null, null)).Narrowed<Curve>();
+
+    /// <summary>As <see cref="Chamfer(Sketch, IEnumerable{Vertex}, double, double, Edge?)"/>, on a curve's corners.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="vertices"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No vertices are given, or a distance isn't finite and more than zero.</exception>
+    /// <returns>As <see cref="Chamfer(Curve, IEnumerable{Vertex}, double)"/>'s.</returns>
+    public static Result<Curve> Chamfer(Curve target, IEnumerable<Vertex> vertices, double distance, double secondDistance, Edge? reference = null) =>
+        Failures.Try(() => VertexChamferOrThrow(target, vertices, distance, secondDistance, null, reference)).Narrowed<Curve>();
+
+    /// <summary>As <see cref="Chamfer(Sketch, IEnumerable{Vertex}, double, Angle, Edge?)"/>, on a curve's corners.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="vertices"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No vertices are given, <paramref name="distance"/> isn't finite and more
+    /// than zero, or <paramref name="angle"/> isn't between 0° and 90° (both excluded).</exception>
+    /// <returns>As <see cref="Chamfer(Curve, IEnumerable{Vertex}, double)"/>'s.</returns>
+    public static Result<Curve> Chamfer(Curve target, IEnumerable<Vertex> vertices, double distance, Angle angle, Edge? reference = null) =>
+        Failures.Try(() => VertexChamferOrThrow(target, vertices, distance, null, angle, reference)).Narrowed<Curve>();
+
+    /// <summary>
+    /// <paramref name="target"/>, a kernel face, sheet (a shell) or wire, or another object, with the corners at the vertices
+    /// chamfered by <paramref name="distance"/> along both edges. The vertices at the ends of an open wire are skipped.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="vertices"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No vertices are given, or <paramref name="distance"/> isn't finite and more
+    /// than zero.</exception>
+    /// <exception cref="ArgumentException">The target isn't a 1D, 2D or sheet object.</exception>
+    /// <returns>
+    /// The object chamfered (a Sketch or Curve), or a failure: <see cref="ModelingDiagnostics.MixedDimensions"/> when the
+    /// object mixes faces or curves with loose points (carrying them), <see cref="ModelingDiagnostics.NoFaces"/> when it has
+    /// only points.
+    /// </returns>
+    public static Result<ModelShape> Chamfer(IShape target, IEnumerable<Vertex> vertices, double distance) =>
+        Failures.Try(() => VertexChamferOrThrow(target, vertices, distance, null, null, null));
+
+    /// <summary>As <see cref="Chamfer(Sketch, IEnumerable{Vertex}, double, double, Edge?)"/>, on any 1D, 2D or sheet object.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="vertices"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No vertices are given, or a distance isn't finite and more than zero.</exception>
+    /// <exception cref="ArgumentException">The target isn't a 1D, 2D or sheet object.</exception>
+    /// <returns>As <see cref="Chamfer(IShape, IEnumerable{Vertex}, double)"/>'s.</returns>
+    public static Result<ModelShape> Chamfer(IShape target, IEnumerable<Vertex> vertices, double distance, double secondDistance, Edge? reference = null) =>
+        Failures.Try(() => VertexChamferOrThrow(target, vertices, distance, secondDistance, null, reference));
+
+    /// <summary>As <see cref="Chamfer(Sketch, IEnumerable{Vertex}, double, Angle, Edge?)"/>, on any 1D, 2D or sheet object.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="vertices"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No vertices are given, <paramref name="distance"/> isn't finite and more
+    /// than zero, or <paramref name="angle"/> isn't between 0° and 90° (both excluded).</exception>
+    /// <exception cref="ArgumentException">The target isn't a 1D, 2D or sheet object.</exception>
+    /// <returns>As <see cref="Chamfer(IShape, IEnumerable{Vertex}, double)"/>'s.</returns>
+    public static Result<ModelShape> Chamfer(IShape target, IEnumerable<Vertex> vertices, double distance, Angle angle, Edge? reference = null) =>
+        Failures.Try(() => VertexChamferOrThrow(target, vertices, distance, null, angle, reference));
+
+    // The refusals a caller can check without geometry (OPS-A, Q1): a size that isn't one, an angle outside (0°, 90°), an
+    // empty selection. Python's "zero means not given" is gone: every size given is one. These bodies are the operations'
+    // and the objects' shorthands' (FilletShorthands), which differ only in how a failure is given (decision 66003)
+    internal static Part EdgeChamferOrThrow(IShape target, IEnumerable<Edge> edges, double distance, double? secondDistance, Angle? angle,
+                                            Face? reference, Kerf.Fillets.ChamferOptions? options)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        var list = Selection(edges, nameof(edges), "edge", "to chamfer");
+        ChamferSizes(distance, secondDistance, angle);
+        return (Part)ChamferCore(Given(target), list, distance, secondDistance, angle, reference, options, target as ModelShape);
+    }
+
+    internal static ModelShape VertexChamferOrThrow(IShape target, IEnumerable<Vertex> vertices, double distance, double? secondDistance, Angle? angle,
+                                                    Edge? reference)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        var list = Selection(vertices, nameof(vertices), "vertex", "to chamfer");
+        ChamferSizes(distance, secondDistance, angle);
+        return ChamferCore(Given(target), list, distance, secondDistance, angle, reference, null, target as ModelShape);
+    }
+
+    internal static Part EdgeFilletOrThrow(IShape target, IEnumerable<Edge> edges, double radius)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        var list = Selection(edges, nameof(edges), "edge", "to fillet");
+        FilletRadius(radius);
+        return (Part)FilletCore(Given(target), list, radius, target as ModelShape);
+    }
+
+    internal static ModelShape VertexFilletOrThrow(IShape target, IEnumerable<Vertex> vertices, double radius)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        var list = Selection(vertices, nameof(vertices), "vertex", "to fillet");
+        FilletRadius(radius);
+        return FilletCore(Given(target), list, radius, target as ModelShape);
+    }
+
+    private static List<Shape> Selection<T>(IEnumerable<T> items, string name, string what, string toDo) where T : IShape
+    {
+        ArgumentNullException.ThrowIfNull(items, name);
+        List<Shape> list = [.. items.Select(i => i.AsShape())];
+        if (list.Count == 0)
+            throw new ArgumentOutOfRangeException(name, $"No {what} is given {toDo}.");
+        return list;
+    }
+
+    private static void ChamferSizes(double distance, double? secondDistance, Angle? angle)
+    {
+        if (!(double.IsFinite(distance) && distance > 0))
+            throw new ArgumentOutOfRangeException(nameof(distance), distance, "A chamfer's distance must be finite and more than zero.");
+        if (secondDistance is { } second && !(double.IsFinite(second) && second > 0))
+            throw new ArgumentOutOfRangeException(nameof(secondDistance), second, "A chamfer's distance must be finite and more than zero.");
+        if (angle is { } a && !(a.Radians > 0 && a < Angle.RightAngle))
+            throw new ArgumentOutOfRangeException(nameof(angle), a, "A chamfer's angle must be between 0° and 90°, both excluded.");
+    }
+
+    private static void FilletRadius(double radius)
+    {
+        if (!(double.IsFinite(radius) && radius > 0))
+            throw new ArgumentOutOfRangeException(nameof(radius), radius, "A fillet's radius must be finite and more than zero.");
+    }
 
     /// <summary>
     /// Faces sewn into one sheet, a shell, each face's record kept; with <paramref name="mergeCoplanar"/>, the faces lying in
@@ -304,23 +474,22 @@ public static partial class Operations
         return ShellExtensions.SewnSheet(list, list.Select(f => ModelHistory.Of([f])).OfType<ModelHistory>().ToList());
     }
 
-    /// <inheritdoc cref="Chamfer(IShape, IEnumerable{Vertex}, double, double?, Angle?, Edge?)"/>
-    public static Result<ModelShape> Chamfer(IShape target, Vertex vertex, double length, double? secondLength = null, Angle? angle = null, Edge? reference = null) =>
-        Chamfer(target, [vertex], length, secondLength, angle, reference);
-
-    private static ModelShape ChamferCore(Shape target, IEnumerable<Shape> objects, double length, double? length2, double? angle, Shape? reference,
+    private static ModelShape ChamferCore(Shape target, IEnumerable<Shape> objects, double length, double? length2, Angle? angle, Shape? reference,
                                           Kerf.Fillets.ChamferOptions? options, ModelShape? given)
     {
         using var log = HistoryLog.Open();
         log.Bring(given);
-        // Python's truthiness: a zero length2 or angle counts as not given
+        // Python's truthiness: a zero length2 or angle counts as not given. The public forms refuse zero since OPS-A (Q1), so
+        // these are only the checks of old
         bool hasLength2 = length2 is { } l2 && l2 != 0;
-        bool hasAngle = angle is { } a && a != 0;
+        bool hasAngle = angle is { } a && a.Degrees != 0;
         if (hasLength2 && hasAngle)
             throw new ArgumentException("Only one of length2 or angle should be provided");
+        // In 2D the angle is the second length it makes, length·tan(angle) (build123d's); in 3D it is the kernel's, at that
+        // angle from the reference face whatever angle the faces meet at (decision 66002)
         if (hasAngle)
         {
-            length2 = length * Math.Tan(angle!.Value * Constants.DegToRad);
+            length2 = length * Math.Tan(angle!.Value.Degrees * Constants.DegToRad);
             hasLength2 = length2 != 0;
         }
         if (reference.HasValue && !(hasLength2 || hasAngle))
@@ -337,7 +506,7 @@ public static partial class Operations
         if (target.IsShell())
         {
             var newFaces = EditSheetFaces(target, objectList, "chamfer",
-                                          (face, inFace) => face.Chamfer2D(length, distance2, inFace, referenceEdge));
+                                          (face, inFace) => face.Chamfer2DOrThrow(length, distance2, inFace, referenceEdge));
             var sheet = SewnSheet(newFaces);
             return new Sketch((Shape)sheet).MadeBy(ModelHistory.Of([sheet]), CreditRule.Carry, "Chamfer");
         }
@@ -348,7 +517,7 @@ public static partial class Operations
             {
                 if (!objectList.All(o => o.IsEdge()))
                     throw new ArgumentException("3D chamfer operation takes only Edges");
-                var newPart = TopoUtil.As3D(target).Chamfer(length, distance2, objectList.Select(o => (Edge)o), referenceFace, options);
+                var newPart = TopoUtil.As3D(target).ChamferedOrThrow(length, distance2, hasAngle ? angle : null, objectList.Select(o => (Edge)o), referenceFace, options);
                 return new Part([newPart]).MadeBy(ModelHistory.Of([newPart]), CreditRule.Carry, "Chamfer");
             }
             case 2:
@@ -360,7 +529,7 @@ public static partial class Operations
                 foreach (var face in target.Faces())
                 {
                     var inFace = face.Vertices().Where(v => objectList.Contains(v, ShapeComparer.Same)).ToList();
-                    newFaces.Add(inFace.Count > 0 ? face.Chamfer2D(length, distance2, inFace, referenceEdge) : Kept(face));
+                    newFaces.Add(inFace.Count > 0 ? face.Chamfer2DOrThrow(length, distance2, inFace, referenceEdge) : Kept(face));
                 }
                 return new Sketch(newFaces).MadeBy(ModelHistory.Of(newFaces), CreditRule.Carry, "Chamfer");
             }
@@ -369,7 +538,7 @@ public static partial class Operations
                 if (!objectList.All(o => o.IsVertex()))
                     throw new ArgumentException("1D fillet operation takes only Vertices");
                 ThrowIfForeign(target, objectList, "to chamfer");
-                return EditCurve("Chamfer", target, objectList, (wire, inWire) => wire.Chamfer2D(length, distance2, inWire, referenceEdge));
+                return EditCurve("Chamfer", target, objectList, (wire, inWire) => wire.Chamfer2DOrThrow(length, distance2, inWire, referenceEdge));
             }
             default:
                 throw DimensionFailure("chamfer", target);
@@ -391,32 +560,60 @@ public static partial class Operations
     /// were rounded earlier), which OpenCascade offers no way to stop: fillet the whole chain in one call, with the radius
     /// that suits it.
     /// </remarks>
-    /// <exception cref="ArgumentException">No edges are given, or the target isn't a 3D object.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="edges"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No edges are given, or <paramref name="radius"/> isn't finite and more
+    /// than zero.</exception>
+    /// <exception cref="ArgumentException">The target isn't a 3D object.</exception>
     /// <returns>
     /// The part, or a failure: <see cref="ModelingDiagnostics.FilletFailed"/> when the fillet can't be built,
     /// <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge isn't the target's own (taken from another copy of
     /// it), carrying them.
     /// </returns>
     public static Result<Part> Fillet(IShape target, IEnumerable<Edge> edges, double radius) =>
-        Failures.Try(() => (Part)FilletCore(Given(target), edges.Select(e => (Shape)e), radius, target as ModelShape));
-
-    /// <inheritdoc cref="Fillet(IShape, IEnumerable{Edge}, double)"/>
-    public static Result<Part> Fillet(IShape target, Edge edge, double radius) => Fillet(target, [edge], radius);
+        Failures.Try(() => EdgeFilletOrThrow(target, edges, radius));
 
     /// <summary>
-    /// <paramref name="target"/>, a 2D object (a Sketch), sheet (a Shell) or 1D object (a Wire), with the corners at
-    /// the vertices filleted. The vertices at the ends of an open wire are skipped.
+    /// <paramref name="target"/>, a sketch (its faces, or a sheet), with the corners at the vertices filleted.
     /// </summary>
-    /// <exception cref="ArgumentException">No vertices are given, or the target isn't a 1D, 2D or sheet object.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="vertices"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No vertices are given, or <paramref name="radius"/> isn't finite and
+    /// more than zero.</exception>
     /// <returns>
-    /// The object filleted, or a failure: <see cref="ModelingDiagnostics.MixedDimensions"/> when the object mixes faces or
-    /// curves with loose points (carrying them), <see cref="ModelingDiagnostics.NoFaces"/> when it has only points.
+    /// The sketch filleted, or a failure: <see cref="ModelingDiagnostics.MixedDimensions"/> when it mixes faces or curves
+    /// with loose points (carrying them), <see cref="ModelingDiagnostics.NoFaces"/> when it has only points.
+    /// </returns>
+    public static Result<Sketch> Fillet(Sketch target, IEnumerable<Vertex> vertices, double radius) =>
+        Failures.Try(() => VertexFilletOrThrow(target, vertices, radius)).Narrowed<Sketch>();
+
+    /// <summary>
+    /// <paramref name="target"/>, a curve (a wire's corners), with the corners at the vertices filleted. The vertices at the
+    /// ends of an open wire are skipped.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="vertices"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No vertices are given, or <paramref name="radius"/> isn't finite and
+    /// more than zero.</exception>
+    /// <returns>
+    /// The curve filleted, or a failure: <see cref="ModelingDiagnostics.MixedDimensions"/> when it mixes curves with loose
+    /// points (carrying them), <see cref="ModelingDiagnostics.NoFaces"/> when it has only points.
+    /// </returns>
+    public static Result<Curve> Fillet(Curve target, IEnumerable<Vertex> vertices, double radius) =>
+        Failures.Try(() => VertexFilletOrThrow(target, vertices, radius)).Narrowed<Curve>();
+
+    /// <summary>
+    /// <paramref name="target"/>, a kernel face, sheet (a shell) or wire, or another object, with the corners at the vertices
+    /// filleted. The vertices at the ends of an open wire are skipped.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="vertices"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No vertices are given, or <paramref name="radius"/> isn't finite and
+    /// more than zero.</exception>
+    /// <exception cref="ArgumentException">The target isn't a 1D, 2D or sheet object.</exception>
+    /// <returns>
+    /// The object filleted (a Sketch or Curve), or a failure: <see cref="ModelingDiagnostics.MixedDimensions"/> when the
+    /// object mixes faces or curves with loose points (carrying them), <see cref="ModelingDiagnostics.NoFaces"/> when it has
+    /// only points.
     /// </returns>
     public static Result<ModelShape> Fillet(IShape target, IEnumerable<Vertex> vertices, double radius) =>
-        Failures.Try(() => FilletCore(Given(target), vertices.Select(v => (Shape)v), radius, target as ModelShape));
-
-    /// <inheritdoc cref="Fillet(IShape, IEnumerable{Vertex}, double)"/>
-    public static Result<ModelShape> Fillet(IShape target, Vertex vertex, double radius) => Fillet(target, [vertex], radius);
+        Failures.Try(() => VertexFilletOrThrow(target, vertices, radius));
 
     private static ModelShape FilletCore(Shape target, IEnumerable<Shape> objects, double radius, ModelShape? given)
     {
@@ -429,7 +626,7 @@ public static partial class Operations
 
         if (target.IsShell())
         {
-            var sheet = SewnSheet(EditSheetFaces(target, objectList, "fillet", (face, inFace) => face.Fillet2D(radius, inFace)));
+            var sheet = SewnSheet(EditSheetFaces(target, objectList, "fillet", (face, inFace) => face.Fillet2DOrThrow(radius, inFace)));
             return new Sketch((Shape)sheet).MadeBy(ModelHistory.Of([sheet]), CreditRule.Carry, "Fillet");
         }
 
@@ -439,7 +636,7 @@ public static partial class Operations
             {
                 if (!objectList.All(o => o.IsEdge()))
                     throw new ArgumentException("3D fillet operation takes only Edges");
-                var newPart = TopoUtil.As3D(target).Fillet(radius, objectList.Select(o => (Edge)o));
+                var newPart = TopoUtil.As3D(target).FilletedOrThrow(radius, objectList.Select(o => (Edge)o));
                 return new Part([newPart]).MadeBy(ModelHistory.Of([newPart]), CreditRule.Carry, "Fillet");
             }
             case 2:
@@ -451,7 +648,7 @@ public static partial class Operations
                 foreach (var face in target.Faces())
                 {
                     var inFace = face.Vertices().Where(v => objectList.Contains(v, ShapeComparer.Same)).ToList();
-                    newFaces.Add(inFace.Count > 0 ? face.Fillet2D(radius, inFace) : Kept(face));
+                    newFaces.Add(inFace.Count > 0 ? face.Fillet2DOrThrow(radius, inFace) : Kept(face));
                 }
                 return new Sketch(newFaces).MadeBy(ModelHistory.Of(newFaces), CreditRule.Carry, "Fillet");
             }
@@ -460,7 +657,7 @@ public static partial class Operations
                 if (!objectList.All(o => o.IsVertex()))
                     throw new ArgumentException("1D fillet operation takes only Vertices");
                 ThrowIfForeign(target, objectList, "to fillet");
-                return EditCurve("Fillet", target, objectList, (wire, inWire) => wire.Fillet2D(radius, inWire));
+                return EditCurve("Fillet", target, objectList, (wire, inWire) => wire.Fillet2DOrThrow(radius, inWire));
             }
             default:
                 throw DimensionFailure("fillet", target);

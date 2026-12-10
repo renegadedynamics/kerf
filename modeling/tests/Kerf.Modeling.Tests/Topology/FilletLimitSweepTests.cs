@@ -262,7 +262,7 @@ public class FilletLimitSweepTests
                 foreach (double m in new[] { 1, 2, 3, 5, 7 })
                 {
                     double radius = s + sign * m * Math.Pow(10, e) * Math.Min(1, s);
-                    var made = Fillet(cube, edge, radius);
+                    var made = Fillet(cube, [edge], radius);
                     double past = radius - s;
                     if (past > 1.1e-7)
                     {
@@ -342,7 +342,7 @@ public class FilletLimitSweepTests
         Part shape = Prism(1, 30, (0, 0), (0, bottom), (25, bottom), (25, -fall), (5, 0));
         Edge edge = At(shape, 0, 0, 15);
         double radius = 7.5;
-        var made = Fillet(shape, edge, radius);
+        var made = Fillet(shape, [edge], radius);
         double? limit = ((Shape)shape).FilletRadiusBound([edge]).Value?.Value;
         if (!carriesOn)
         {
@@ -406,7 +406,7 @@ public class FilletLimitSweepTests
         foreach (double off in new[] { 1e-5, 1e-6, 3e-7, 1e-7, 3e-8, 1e-8, 3e-9, 1e-9 })
         {
             double r = 5 - off;
-            var made = Fillet(shape, edge, r);
+            var made = Fillet(shape, [edge], r);
             Assert.True(made.IsSuccess, $"{off}: {made.Error?.Message}");
             Assert.True(made.Value.IsValid);
             Assert.Equal((section - r * r * (1 - Math.PI / 4)) * 30, made.Value.Volume, 1e-6 * section * 30);

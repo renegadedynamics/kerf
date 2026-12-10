@@ -94,7 +94,7 @@ public class ShapeHistoryTests
     public void AlgorithmHistoryFromAFillet()
     {
         using var log = HistoryLog.Open();
-        var rounded = _box.Fillet(1, _box.Edges().ParallelTo(Axis3D.ZAxis));
+        var rounded = _box.FilletedOrThrow(1, _box.Edges().ParallelTo(Axis3D.ZAxis));
         var trace = rounded.History!.TraceOf([_box]);
         var faces = rounded.Faces();
         Assert.Equal(6, faces.Count(f => trace.IsModified(f)));

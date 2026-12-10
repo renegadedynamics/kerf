@@ -813,14 +813,14 @@ Kerf.Fillets.ChamferOptions.ToString			member	to fill
 Kerf.Fillets.EdgeChamfer			type	was Kerf.Fillets.ChamferSpec (rename spec)
 Kerf.Fillets.EdgeChamfer.Angle			member	was Kerf.Fillets.ChamferSpec.Angle
 Kerf.Fillets.EdgeChamfer.Distance			member	was Kerf.Fillets.ChamferSpec.Distance
-Kerf.Fillets.EdgeChamfer.DistanceAngle			member	to fill
-Kerf.Fillets.EdgeChamfer.Distances			member	to fill
+Kerf.Fillets.EdgeChamfer.DistanceAngle			member	OPS-A: new, a factory in place of the constructor (decision 66001)
+Kerf.Fillets.EdgeChamfer.Distances			member	OPS-A: new, a factory in place of the constructor (decision 66001)
 Kerf.Fillets.EdgeChamfer.Edge			member	was Kerf.Fillets.ChamferSpec.Edge
 Kerf.Fillets.EdgeChamfer.Equals			member	to fill
 Kerf.Fillets.EdgeChamfer.GetHashCode			member	to fill
 Kerf.Fillets.EdgeChamfer.ReferenceFace			member	was Kerf.Fillets.ChamferSpec.ReferenceFace
 Kerf.Fillets.EdgeChamfer.SecondDistance			member	was Kerf.Fillets.ChamferSpec.Distance2
-Kerf.Fillets.EdgeChamfer.Symmetric			member	to fill
+Kerf.Fillets.EdgeChamfer.Symmetric			member	OPS-A: new, a factory in place of the constructor (decision 66001)
 Kerf.Fillets.EdgeChamfer.ToString			member	to fill
 Kerf.Fillets.EdgeFillet			type	was Kerf.Fillets.FilletSpec (rename spec)
 Kerf.Fillets.EdgeFillet.Deconstruct			member	to fill
@@ -3429,9 +3429,7 @@ Kerf.Modeling.Exporters3D.ExportThreeMf		Mesher	member	b123d name-map.md; was Ke
 Kerf.Modeling.Exporters3D.ExportThreeMfAsync		export3mf_async	member	b123d derived (verify); was Kerf.Modeling.Exporters3D.Export3mfAsync
 Kerf.Modeling.FaceExtensions			type	
 Kerf.Modeling.FaceExtensions.AsSurface		as_surface	member	b123d derived (verify)
-Kerf.Modeling.FaceExtensions.Chamfer2D		chamfer2_d	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.DerivativeAt		derivative_at	member	b123d derived (verify)
-Kerf.Modeling.FaceExtensions.Fillet2D		fillet2_d	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.InnerWires		inner_wires	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.IsCoplanar		is_coplanar	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.IsInside		is_inside	member	b123d derived (verify)
@@ -3458,6 +3456,11 @@ Kerf.Modeling.FaceExtensions.get_SemiAngle		semi_angle	member	b123d derived (ver
 Kerf.Modeling.FaceExtensions.get_Width		width	member	b123d derived (verify)
 Kerf.Modeling.FilletPolyline			type	
 Kerf.Modeling.FilletPolyline.Make		FilletPolyline	member	decision 52001: the object's own Make; was Operations.MakeFilletPolyline
+Kerf.Modeling.FilletShorthands			type	OPS-A: the objects' fillet and chamfer shorthands (decision 66003)
+Kerf.Modeling.FilletShorthands.Chamfer		chamfer	member	b123d derived (verify); OPS-A: moved from Shape3DExtensions, on objects only
+Kerf.Modeling.FilletShorthands.Chamfer2D		chamfer2_d	member	b123d derived (verify); OPS-A: moved from FaceExtensions/WireExtensions, on Sketch and Curve
+Kerf.Modeling.FilletShorthands.Fillet		fillet	member	b123d name-map.md; OPS-A: moved from Shape3DExtensions, on objects only
+Kerf.Modeling.FilletShorthands.Fillet2D		fillet2_d	member	b123d derived (verify); OPS-A: moved from FaceExtensions/WireExtensions, on Sketch and Curve
 Kerf.Modeling.FrameExtensions			type	R2: was Plane
 Kerf.Modeling.FrameExtensions.At			member	R2: new
 Kerf.Modeling.FrameExtensions.Contains		find_outside_box_2d	member	R2: was Plane.Contains; b123d name-map.md
@@ -4190,9 +4193,7 @@ Kerf.Modeling.Shape2DOperations.Offset		to_align_offset	member	b123d name-map.md
 Kerf.Modeling.Shape2DOperators			type	
 Kerf.Modeling.Shape2DOperators.op_UnaryNegation		op_unary_negation	member	b123d derived (verify)
 Kerf.Modeling.Shape3DExtensions			type	
-Kerf.Modeling.Shape3DExtensions.Chamfer		chamfer	member	b123d derived (verify)
 Kerf.Modeling.Shape3DExtensions.DraftPrism		draft_prism	member	b123d derived (verify)
-Kerf.Modeling.Shape3DExtensions.Fillet		fillet	member	b123d name-map.md
 Kerf.Modeling.Shape3DExtensions.FindIntersectionPoints		find_intersection_points	member	b123d derived (verify)
 Kerf.Modeling.Shape3DExtensions.FindMaximumChamferDistance		max_chamfer	member	b123d derived (verify); was Kerf.Modeling.Shape3DExtensions.MaxChamfer
 Kerf.Modeling.Shape3DExtensions.FindMaximumFilletRadius		max_fillet	member	b123d derived (verify); was Kerf.Modeling.Shape3DExtensions.MaxFillet
@@ -4507,9 +4508,7 @@ Kerf.Modeling.Wedge.ZMin		zmin	member	b123d derived (verify)
 Kerf.Modeling.Wedge.ZSize		zsize	member	b123d derived (verify)
 Kerf.Modeling.WireExtensions			type	
 Kerf.Modeling.WireExtensions.AsCurve		as_curve	member	b123d derived (verify)
-Kerf.Modeling.WireExtensions.Chamfer2D		chamfer2_d	member	b123d derived (verify)
 Kerf.Modeling.WireExtensions.Close		close	member	b123d derived (verify)
-Kerf.Modeling.WireExtensions.Fillet2D		fillet2_d	member	b123d derived (verify)
 Kerf.Modeling.WireExtensions.FixDegenerateEdges		fix_degenerate_edges	member	b123d derived (verify)
 Kerf.Modeling.WireExtensions.IsGeometricallyEqual		geom_equal	member	b123d derived (verify); was Kerf.Modeling.WireExtensions.GeomEqual
 Kerf.Modeling.WireExtensions.OrderEdges		order_edges	member	b123d derived (verify)

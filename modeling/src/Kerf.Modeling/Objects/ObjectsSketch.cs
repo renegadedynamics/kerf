@@ -282,7 +282,7 @@ public class RectangleRounded : BaseSketchObject
                 throw Failures.Expected(ModelingDiagnostics.NoSolution, "width and height must be > 2*radius");
             var face = ShapeBuilders.RectangleFace(width, height);
             // A radius of 0 is the rectangle, which the 2D fillet refuses (decision 1999)
-            return radius == 0 ? face : face.Fillet2D(radius, face.Vertices());
+            return radius == 0 ? face : face.Fillet2DOrThrow(radius, face.Vertices());
         });
     }
 

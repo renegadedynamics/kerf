@@ -176,7 +176,7 @@ public class Fillet2DArcEdgeSweepTests(ITestOutputHelper output)
                 var at = string.Create(CultureInfo.InvariantCulture, $"{c.Name} ε {epsilon} r {r:R} gap {gap:G6}");
                 try
                 {
-                    var made = c.Wire.Fillet2D(r, corners);
+                    var made = c.Wire.Fillet2DOrThrow(r, corners);
                     if (!made.IsValid || made.Edges().Any(e => e.Length < Constants.Tolerance))
                         wrong.Add($"{at}: built wrong");
                     row.Add("builds");

@@ -122,7 +122,7 @@ public class ErrorContextTests
         Assert.Contains(fillet.Diagnostics.Skip(1), d => d.IsError && !d.Code.Value.StartsWith("modeling.", StringComparison.Ordinal));
         // The shorthand throws with the same message and the kernel's diagnostics
         var box = new Box(1, 1, 1);
-        var e = Assert.Throws<ModelingException>(() => box.Fillet(5, box.Edges()));
+        var e = Assert.Throws<ModelingException>(() => box.Fillet(box.Edges(), 5));
         Assert.Contains("It failed on 12 of 12 edges", e.Message);
         Assert.Contains(e.Diagnostics.Skip(1), d => d.IsError && !d.Code.Value.StartsWith("modeling.", StringComparison.Ordinal));
     }

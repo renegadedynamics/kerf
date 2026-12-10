@@ -170,7 +170,7 @@ public class ShapeListTests
     public void FilterByValueRadiusOverMixedFaces()
     {
         var box = Box(20, 20, 10);
-        var part = box.Fillet(2, box.Edges().ParallelTo(Axis3D.ZAxis)) - Cylinder(3, 10);
+        var part = box.FilletedOrThrow(2, box.Edges().ParallelTo(Axis3D.ZAxis)) - Cylinder(3, 10);
         var faces = part.Faces();
         var fillets = faces.WithValue(f => f.Radius, 2);
         Assert.Equal(4, fillets.Count);

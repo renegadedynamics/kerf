@@ -369,8 +369,6 @@ public static class Kerf.Modeling.FaceExtensions
   public static Angle? get_SemiAngle(Face self)
   public static Axis3D? get_AxisOfRotation(Face self)
   public static Convexity get_Convexity(Face self)
-  public static Face Chamfer2D(this Face self, double distance, double secondDistance, IEnumerable<Vertex> vertices, Edge? edge = default)
-  public static Face Fillet2D(this Face self, double radius, IEnumerable<Vertex> vertices)
   public static Face WithoutHoles(this Face self)
   public static IReadOnlyList<Axis3D> get_AxesOfSymmetry(Face self)
   public static Placement PlacementAt(this Face self, Point3D? surfacePoint = default, Vector3D? xDirection = default)
@@ -399,6 +397,15 @@ public class Kerf.Modeling.FilletPolyline : BaseWireObject, IEquatable<ModelShap
   public FilletPolyline(IEnumerable<Point3D> points, double radius, bool close = false)
   public static Result<FilletPolyline> Make(IEnumerable<Point3D> points, IEnumerable<double> radii, bool close = false)
   public static Result<FilletPolyline> Make(IEnumerable<Point3D> points, double radius, bool close = false)
+public static class Kerf.Modeling.FilletShorthands
+  public static Curve Chamfer2D(this Curve curve, IEnumerable<Vertex> vertices, double distance, double? secondDistance = default, Edge? reference = default)
+  public static Curve Fillet2D(this Curve curve, IEnumerable<Vertex> vertices, double radius)
+  public static Part Chamfer<T>(this T part, IEnumerable<Edge> edges, double distance, Angle angle, Face? reference = default, ChamferOptions? options = default) where T : ModelShape
+  public static Part Chamfer<T>(this T part, IEnumerable<Edge> edges, double distance, ChamferOptions? options = default) where T : ModelShape
+  public static Part Chamfer<T>(this T part, IEnumerable<Edge> edges, double distance, double secondDistance, Face? reference = default, ChamferOptions? options = default) where T : ModelShape
+  public static Part Fillet<T>(this T part, IEnumerable<Edge> edges, double radius) where T : ModelShape
+  public static Sketch Chamfer2D(this Sketch sketch, IEnumerable<Vertex> vertices, double distance, double? secondDistance = default, Edge? reference = default)
+  public static Sketch Fillet2D(this Sketch sketch, IEnumerable<Vertex> vertices, double radius)
 public static class Kerf.Modeling.FrameExtensions
   public static BoxCorners FromLocalCoordinates(this Frame3D frame, BoundingBox box)
   public static BoxCorners ToLocalCoordinates(this Frame3D frame, BoundingBox box)
@@ -878,6 +885,10 @@ public static class Kerf.Modeling.Operations
   public static Part Mirror(Part shape, Frame3D? about = default)
   public static Part Scale(Part shape, Vector3D by, Point3D? center = default)
   public static Part Scale(Part shape, double by, Point3D? center = default)
+  public static Result<Curve> Chamfer(Curve target, IEnumerable<Vertex> vertices, double distance)
+  public static Result<Curve> Chamfer(Curve target, IEnumerable<Vertex> vertices, double distance, Angle angle, Edge? reference = default)
+  public static Result<Curve> Chamfer(Curve target, IEnumerable<Vertex> vertices, double distance, double secondDistance, Edge? reference = default)
+  public static Result<Curve> Fillet(Curve target, IEnumerable<Vertex> vertices, double radius)
   public static Result<Curve> Offset(Curve shape, double amount, ModelOffsetOptions? options = default)
   public static Result<Curve> Split(Curve shape, Frame3D? bisectBy = default, Keep keep = Keep.Top)
   public static Result<Curve> Split(Curve shape, IShape2D bisectBy, Keep keep = Keep.Top)
@@ -890,10 +901,10 @@ public static class Kerf.Modeling.Operations
   public static Result<ModelShape> BoundingBox(Shape shape)
   public static Result<ModelShape> BoundingBox(Sketch shape)
   public static Result<ModelShape> BoundingBox<T>(IEnumerable<T> shapes) where T : IShape
-  public static Result<ModelShape> Chamfer(IShape target, IEnumerable<Vertex> vertices, double length, double? secondLength = default, Angle? angle = default, Edge? reference = default)
-  public static Result<ModelShape> Chamfer(IShape target, Vertex vertex, double length, double? secondLength = default, Angle? angle = default, Edge? reference = default)
+  public static Result<ModelShape> Chamfer(IShape target, IEnumerable<Vertex> vertices, double distance)
+  public static Result<ModelShape> Chamfer(IShape target, IEnumerable<Vertex> vertices, double distance, Angle angle, Edge? reference = default)
+  public static Result<ModelShape> Chamfer(IShape target, IEnumerable<Vertex> vertices, double distance, double secondDistance, Edge? reference = default)
   public static Result<ModelShape> Fillet(IShape target, IEnumerable<Vertex> vertices, double radius)
-  public static Result<ModelShape> Fillet(IShape target, Vertex vertex, double radius)
   public static Result<ModelShape> Offset(IEnumerable<Shape> shapes, double amount, ModelOffsetOptions? options = default)
   public static Result<ModelShape> Offset(Shape shape, double amount, ModelOffsetOptions? options = default)
   public static Result<ModelShape> Offset<T>(IEnumerable<T> shapes, double amount, ModelOffsetOptions? options = default) where T : IShape
@@ -912,8 +923,9 @@ public static class Kerf.Modeling.Operations
   public static Result<ModelShape> Sweep(Shape section, Shape path, ModelSweepOptions? options = default)
   public static Result<ModelShape> Sweep<T>(IEnumerable<T> sections, IEnumerable<Edge> path, ModelSweepOptions? options = default) where T : IShape
   public static Result<ModelShape> Sweep<T>(IEnumerable<T> sections, Shape path, ModelSweepOptions? options = default) where T : IShape
-  public static Result<Part> Chamfer(IShape target, Edge edge, double length, double? secondLength = default, Angle? angle = default, Face? reference = default, ChamferOptions? options = default)
-  public static Result<Part> Chamfer(IShape target, IEnumerable<Edge> edges, double length, double? secondLength = default, Angle? angle = default, Face? reference = default, ChamferOptions? options = default)
+  public static Result<Part> Chamfer(IShape target, IEnumerable<Edge> edges, double distance, Angle angle, Face? reference = default, ChamferOptions? options = default)
+  public static Result<Part> Chamfer(IShape target, IEnumerable<Edge> edges, double distance, ChamferOptions? options = default)
+  public static Result<Part> Chamfer(IShape target, IEnumerable<Edge> edges, double distance, double secondDistance, Face? reference = default, ChamferOptions? options = default)
   public static Result<Part> CutCounterBoreHole(Part part, IEnumerable<Placement> at, double radius, double counterBoreRadius, double counterBoreDepth, double? depth = default)
   public static Result<Part> CutCounterSinkHole(Part part, IEnumerable<Placement> at, double radius, double counterSinkRadius, Angle counterSinkAngle, double? depth = default)
   public static Result<Part> CutHole(Part part, IEnumerable<Placement> at, double radius, double? depth = default)
@@ -923,7 +935,6 @@ public static class Kerf.Modeling.Operations
   public static Result<Part> Extrude(IEnumerable<Face> toExtrude, double amount, ModelExtrudeOptions? options = default)
   public static Result<Part> Extrude(IShape toExtrude, Until until, Shape target, ModelExtrudeOptions? options = default)
   public static Result<Part> Extrude(IShape toExtrude, double amount, ModelExtrudeOptions? options = default)
-  public static Result<Part> Fillet(IShape target, Edge edge, double radius)
   public static Result<Part> Fillet(IShape target, IEnumerable<Edge> edges, double radius)
   public static Result<Part> Hollow(Part target, double thickness, ModelOffsetOptions? options = default)
   public static Result<Part> Loft(IEnumerable<IShape> sections, bool ruled = false, bool clean = true)
@@ -942,11 +953,15 @@ public static class Kerf.Modeling.Operations
   public static Result<Part> Thicken(IShape toThicken, double amount, ModelThickenOptions? options = default)
   public static Result<ShapeList<Wire>> ConnectEdges(IEnumerable<Edge> edges, double tolerance = 1E-09)
   public static Result<ShapeList<Wire>> ConnectEdges(IEnumerable<IShape1D> curves, double tolerance = 1E-09)
+  public static Result<Sketch> Chamfer(Sketch target, IEnumerable<Vertex> vertices, double distance)
+  public static Result<Sketch> Chamfer(Sketch target, IEnumerable<Vertex> vertices, double distance, Angle angle, Edge? reference = default)
+  public static Result<Sketch> Chamfer(Sketch target, IEnumerable<Vertex> vertices, double distance, double secondDistance, Edge? reference = default)
   public static Result<Sketch> ConvexHull(Edge edge)
   public static Result<Sketch> ConvexHull(IEnumerable<Edge> edges)
   public static Result<Sketch> FillOutline(IEnumerable<Shape> edges)
   public static Result<Sketch> FillOutline(Shape edges)
   public static Result<Sketch> FillOutline<T>(IEnumerable<T> edges) where T : IShape
+  public static Result<Sketch> Fillet(Sketch target, IEnumerable<Vertex> vertices, double radius)
   public static Result<Sketch> FindRegions(IEnumerable<Shape> curves, Frame3D? frame = default)
   public static Result<Sketch> FindRegions(Shape curves, Frame3D? frame = default)
   public static Result<Sketch> FindRegions<T>(IEnumerable<T> curves, Frame3D? frame = default) where T : IShape
@@ -1265,10 +1280,8 @@ public static class Kerf.Modeling.Shape3DExtensions
   public static IReadOnlyList<(Point3D Point, Vector3D Normal)> FindIntersectionPoints<TSelf>(this TSelf self, Axis3D other, double tolerance = 1E-06) where TSelf : IShape3D
   public static Result<double> FindMaximumChamferDistance<TSelf>(this TSelf self, IEnumerable<Edge> edges, double tolerance = 0.1, int maxIterations = 10) where TSelf : IShape3D
   public static Result<double> FindMaximumFilletRadius<TSelf>(this TSelf self, IEnumerable<Edge> edges, double tolerance = 0.1, int maxIterations = 10) where TSelf : IShape3D
-  public static Shape Chamfer<TSelf>(this TSelf self, double length, double? secondLength, IEnumerable<Edge> edges, Face? face = default, ChamferOptions? options = default) where TSelf : IShape3D
   public static Shape DraftPrism<TSelf>(this TSelf self, Face? basis, IReadOnlyList<IShape2D> bounds, double? depth = default, Angle taper = default, Face? upToFace = default, bool throughAll = true, bool additive = true) where TSelf : IShape3D
   public static Shape DraftPrism<TSelf>(this TSelf self, Face? basis, IReadOnlyList<Wire> bounds, double? depth = default, Angle taper = default, Face? upToFace = default, bool throughAll = true, bool additive = true) where TSelf : IShape3D
-  public static Shape Fillet<TSelf>(this TSelf self, double radius, IEnumerable<Edge> edges) where TSelf : IShape3D
   public static Shape Hollow<TSelf>(this TSelf self, IEnumerable<Face>? faces, double thickness, double tolerance = 0.0001, JoinKind kind = JoinKind.Arc) where TSelf : IShape3D
   public static bool IsInside<TSelf>(this TSelf self, Point3D point, double tolerance = 1E-06) where TSelf : IShape3D
 public static class Kerf.Modeling.ShapeExtensions
@@ -1669,9 +1682,7 @@ public class Kerf.Modeling.Wedge : BasePartObject, IEquatable<ModelShape>, IShap
 public static class Kerf.Modeling.WireExtensions
   public static ShapeList<Edge> OrderEdges(this Wire self)
   public static ShapeList<Wire> ProjectToShape(this Wire self, Shape targetObject, Vector3D? direction = default, Point3D? center = default)
-  public static Wire Chamfer2D(this Wire self, double distance, double secondDistance, IEnumerable<Vertex> vertices, Edge? edge = default)
   public static Wire Close(this Wire self)
-  public static Wire Fillet2D(this Wire self, double radius, IEnumerable<Vertex> vertices)
   public static Wire FixDegenerateEdges(this Wire self, double tolerance)
   public static Wire Stitch(this Wire self, Wire other)
   public static Wire Trim(this Wire self, CurvePosition start, CurvePosition end)

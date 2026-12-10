@@ -438,7 +438,7 @@ public class HoleTests
         // matter: a hole of radius 1 through removes 10 over its disc, less, over the half beyond x = 18, the fillet's drop
         // below the top, 2 - sqrt(4 - u^2) at u past the line
         var edge = Plate.Edges().First(e => Math.Abs(e.Center().X - 20) < 1e-9 && Math.Abs(e.Center().Z - 5) < 1e-9);
-        var filleted = Fillet(Plate.Shape, edge, 2).Value;
+        var filleted = Fillet(Plate.Shape, [edge], 2).Value;
         var drop = Polar((rho, angle) => rho * Math.Cos(angle) is var u && u > 0 ? 2 - Math.Sqrt(4 - u * u) : 0, 0, 1);
         Cut(CutHole(filleted, [At(18, 0, 5)], 1), 12000 - (4 - Math.PI) * 30 - 10 * Math.PI + drop, 1e-6);
         // Tilted, one face's wedge would be the other's air: the start has no one face, and fails as a smooth join
@@ -592,7 +592,7 @@ public class HoleTests
     private static Part TopFilleted()
     {
         var edge = Plate.Edges().First(e => Math.Abs(e.Center().X - 20) < 1e-9 && Math.Abs(e.Center().Z - 5) < 1e-9);
-        return Fillet(Plate.Shape, edge, 2).Value;
+        return Fillet(Plate.Shape, [edge], 2).Value;
     }
 
     // On the fillet, halfway round it: (18 + sqrt 2, 0, 3 + sqrt 2), its normal (1, 0, 1) / sqrt 2, 45 degrees up from x;
@@ -614,7 +614,7 @@ public class HoleTests
         // was only what lay within the fillet's cylinder, and 2.176 of the top's own material was left standing in the
         // mouth (11994.697), with no word; from 0.01 onto the top, on the top alone, it was all cut, a jump of 2.18
         var corner = Plate.Edges().First(e => Math.Abs(e.Center().X - 20) < 1e-9 && Math.Abs(e.Center().Y - 15) < 1e-9);
-        var filleted = Fillet(Plate.Shape, corner, 0.5).Value;
+        var filleted = Fillet(Plate.Shape, [corner], 0.5).Value;
         Near(12000 - 10 * (0.25 - Math.PI / 16), filleted.Volume);
         var s = Math.Sin(Math.PI / 6) / Math.Sqrt(2);
         foreach (var onto in new[] { 0.0, 0.01 })

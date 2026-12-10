@@ -29,7 +29,7 @@ public class ForeignSelectionTests
         Foreign(Chamfer(s_box, s_copy.Edges(), 1),
                 "The 12 edges to chamfer aren't the shape's own: they were taken from another shape, or from another copy of this one. Select them from the shape itself.",
                 12);
-        Foreign(Chamfer(s_box, s_copy.Edges()[0], 1),
+        Foreign(Chamfer(s_box, [s_copy.Edges()[0]], 1),
                 "The edge to chamfer isn't the shape's own: it was taken from another shape, or from another copy of this one. Select it from the shape itself.",
                 1);
         Foreign(Chamfer(s_box, [s_box.Edges()[0], s_copy.Edges()[1]], 1),
@@ -45,7 +45,7 @@ public class ForeignSelectionTests
     {
         var edge = s_box.Edges()[0];
         var face = s_copy.Faces().First(f => f.Edges().Any(e => e.IsSame(s_copy.Edges()[0])));
-        Foreign(Chamfer(s_box, edge, 1, 2, reference: face),
+        Foreign(Chamfer(s_box, [edge], 1, 2, face),
                 "The face to measure the chamfer on isn't the shape's own: it was taken from another shape, or from another copy of this one. Select it from the shape itself.",
                 1);
     }
@@ -56,8 +56,8 @@ public class ForeignSelectionTests
         Foreign(Fillet(s_box, s_copy.Edges(), 1),
                 "The 12 edges to fillet aren't the shape's own: they were taken from another shape, or from another copy of this one. Select them from the shape itself.",
                 12);
-        Assert.Throws<ModelingException>(() => s_box.SingleSolid().Fillet(1, s_copy.Edges()));
-        Assert.Throws<ModelingException>(() => s_box.SingleSolid().Chamfer(1, null, s_copy.Edges()));
+        Assert.Throws<ModelingException>(() => s_box.SingleSolid().FilletedOrThrow(1, s_copy.Edges()));
+        Assert.Throws<ModelingException>(() => s_box.SingleSolid().ChamferedOrThrow(1, null, null, s_copy.Edges()));
     }
 
     [Fact]
@@ -81,8 +81,8 @@ public class ForeignSelectionTests
     [Fact]
     public void Its_own_edges_are_chamfered_as_before()
     {
-        Assert.Equal(995, Chamfer(s_box, s_box.Edges()[0], 1).Value.Volume, 6);
-        Assert.Equal(995, Chamfer(s_box, s_box.Edges()[0], 1, 1, reference: s_box.Faces().First(f => f.Edges().Any(e => e.IsSame(s_box.Edges()[0])))).Value.Volume, 6);
+        Assert.Equal(995, Chamfer(s_box, [s_box.Edges()[0]], 1).Value.Volume, 6);
+        Assert.Equal(995, Chamfer(s_box, [s_box.Edges()[0]], 1, 1, s_box.Faces().First(f => f.Edges().Any(e => e.IsSame(s_box.Edges()[0])))).Value.Volume, 6);
     }
 
     [Fact]

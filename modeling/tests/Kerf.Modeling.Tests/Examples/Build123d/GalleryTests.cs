@@ -124,7 +124,7 @@ public class GalleryTests(ITestOutputHelper output)
         Part vase = Revolve(FillOutline(outline.Edges()).Value, Axis3D.YAxis).Value;
         vase = Offset(vase, -1, new ModelOffsetOptions { Openings = [vase.Faces().OrderBy(Axis3D.YAxis)[^1]] }).Value;
         vase = Fillet(vase, vase.Edges().Where(GeometryKind.Circle).Between(Axis3D.YAxis, 60, 62), 0.25).Value;
-        return Fillet(vase, vase.Edges().OrderBy(Axis3D.YAxis)[0], 0.5).Value;
+        return Fillet(vase, [vase.Edges().OrderBy(Axis3D.YAxis)[0]], 0.5).Value;
     }
 
     /// <summary>The key cap (key_cap.py, as key_cap_algebra.py writes it): a tapered, dished, rounded and hollowed Cherry MX cap with ribs and a socket.</summary>

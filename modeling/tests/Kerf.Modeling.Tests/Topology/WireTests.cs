@@ -78,15 +78,15 @@ public class WireTests
     public void Chamfer2D()
     {
         var square = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / 2.0, 0))], closed: true).Value;
-        var squaroid = square.Chamfer2D(0.1, 0.1, square.Vertices());
+        var squaroid = square.Chamfer2DOrThrow(0.1, 0.1, square.Vertices());
         Check.AlmostEqual(4 * (1 - 2 * 0.1 + 0.1 * Math.Sqrt(2)), squaroid.Length, 5);
         // An empty vertex is skipped
         List<Vertex> verts = [default(Vertex), .. square.Vertices().Skip(1)];
-        var threeCorners = square.Chamfer2D(0.1, 0.1, verts);
+        var threeCorners = square.Chamfer2DOrThrow(0.1, 0.1, verts);
         Assert.Equal(7, threeCorners.Edges().Count);
 
         var empty = default(Wire);
-        Assert.Throws<InvalidOperationException>(() => empty.Chamfer2D(0.1, 0.1, empty.Vertices()));
+        Assert.Throws<InvalidOperationException>(() => empty.Chamfer2DOrThrow(0.1, 0.1, empty.Vertices()));
     }
 
     [Fact]
@@ -102,7 +102,7 @@ public class WireTests
         var square = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / 2.0, 0))], closed: true).Value;
         var edge = square.Edges().OrderBy(Axis3D.YAxis)[0];
         var vertex = edge.Vertices().OrderBy(Axis3D.XAxis)[0];
-        square = square.Chamfer2D(distance: 0.1, secondDistance: 0.2, vertices: [vertex], edge: edge);
+        square = square.Chamfer2DOrThrow(distance: 0.1, secondDistance: 0.2, vertices: [vertex], edge: edge);
         Check.AlmostEqual(0.9, square.Edges().OrderBy(Axis3D.YAxis)[0].Length);
     }
 

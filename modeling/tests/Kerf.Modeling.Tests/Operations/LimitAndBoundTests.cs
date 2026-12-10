@@ -45,10 +45,10 @@ public class LimitAndBoundTests
         Part cube = new Box(10 * s, 10 * s, 10 * s);
         Edge edge = cube.Edges()[0];
         IsTheLimit(r => Fillet(cube, [edge], r), 10 * s, FilletDiagnostics.TooLarge);
-        IsTheLimit(r => Chamfer(cube, edge, r), 10 * s, FilletDiagnostics.TooLarge);
+        IsTheLimit(r => Chamfer(cube, [edge], r), 10 * s, FilletDiagnostics.TooLarge);
         // Two lengths: the one on the reference face against that face's width
         Face reference = cube.Faces().First(f => f.Edges().Any(e => e.IsSame(edge)));
-        IsTheLimit(r => Chamfer(cube, edge, r, 2 * s, reference: reference), 10 * s, FilletDiagnostics.TooLarge);
+        IsTheLimit(r => Chamfer(cube, [edge], r, 2 * s, reference), 10 * s, FilletDiagnostics.TooLarge);
         // Every edge of a box 40 × 30 × 20: the 20-high sides, both edges of each
         Part box = new Box(40 * s, 30 * s, 20 * s);
         IsTheLimit(r => Fillet(box, box.Edges(), r), 10 * s, FilletDiagnostics.TooLarge);

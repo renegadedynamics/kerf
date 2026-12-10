@@ -42,7 +42,7 @@ var examples = new (string Name, Func<ModelShape> Build)[]
     ("9 chamfer, fillet", () =>
     {
         Part a1 = new Box(Length, Width, Thickness);
-        Part a4 = Chamfer(a1, a1.Edges().GroupBy(Axis3D.ZAxis)[^1], length: 4).Value;
+        Part a4 = Chamfer(a1, a1.Edges().GroupBy(Axis3D.ZAxis)[^1], 4).Value;
         return Fillet(a4, a4.Edges().ParallelTo(Axis3D.ZAxis), radius: 5).Value;
     }),
     // A1 =CAD_PT_BOX(80, 60, 10); A2 =CAD_CUT(A1, CAD_PT_HOLE(60 / 4, 10)); A3 =CAD_PT_FILLET(A2, CAD_SEL_LAST(CAD_SEL_GROUP(CAD_SEL_NEW(A2, A1, {type: "edge"}), "Z")), 2)

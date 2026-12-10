@@ -190,7 +190,7 @@ public static partial class WireExtensions
         /// This planar wire with the given corners chamfered: <paramref name="distance"/> along the first edge at each corner
         /// (along <paramref name="edge"/> if given) and <paramref name="secondDistance"/> along the other.
         /// </summary>
-        public Wire Chamfer2D(double distance, double secondDistance, IEnumerable<Vertex> vertices, Edge? edge = null) =>
+        internal Wire Chamfer2DOrThrow(double distance, double secondDistance, IEnumerable<Vertex> vertices, Edge? edge = null) =>
             Failures.Uncarried(() =>
             {
                 if (self.IsEmpty)

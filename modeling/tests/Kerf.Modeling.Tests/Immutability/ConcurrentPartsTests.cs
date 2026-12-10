@@ -22,7 +22,7 @@ public class ConcurrentPartsTests
         ("chamfer, fillet", () =>
         {
             Shape a1 = new Box(Length, Width, Thickness);
-            Shape a4 = Chamfer(a1, a1.Edges().GroupBy(Axis3D.ZAxis)[^1], length: 4).Value;
+            Shape a4 = Chamfer(a1, a1.Edges().GroupBy(Axis3D.ZAxis)[^1], 4).Value;
             return Fillet(a4, a4.Edges().ParallelTo(Axis3D.ZAxis), radius: 5).Value;
         }),
         ("revolution", () => Revolve(Placement.Translation(0, 50) * new Circle(6), Axis3D.XAxis, angle: Angle.FromDegrees(180)).Value),
