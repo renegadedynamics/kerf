@@ -2,14 +2,15 @@
 
 using System.Reflection;
 using Kerf.Geometry;
+using Kerf.Tests.Shared;
 using Kerf.Topology;
 
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
 /// The public surface shows no engine (docs/api/README.md, section 1.1; decision 1519): no public or protected member of
-/// a public type outside <c>Kerf.Engine.*</c> names a type of those namespaces, except the transient base
-/// (question 55); and nothing is public in those namespaces but what <see cref="PublicEngineTypes"/> lists, with its reason.
+/// a public type outside <c>Kerf.Engine.*</c> names a type of those namespaces, nor does its base or a generic
+/// constraint; and nothing is public in those namespaces but what <see cref="PublicEngineTypes"/> lists, with its reason.
 /// </summary>
 public class PublicSurfaceTests
 {
@@ -56,80 +57,24 @@ public class PublicSurfaceTests
         }
     }
 
-    private static bool IsVisible(MemberInfo member) => member switch
+    [Fact]
+    public void Transient_and_its_interface_are_internal()
     {
-        MethodBase m => m.IsPublic || m.IsFamily || m.IsFamilyOrAssembly,
-        FieldInfo f => f.IsPublic || f.IsFamily || f.IsFamilyOrAssembly,
-        PropertyInfo p => (p.GetMethod is { } g && (g.IsPublic || g.IsFamily || g.IsFamilyOrAssembly))
-                          || (p.SetMethod is { } s && (s.IsPublic || s.IsFamily || s.IsFamilyOrAssembly)),
-        EventInfo e => e.AddMethod is { } add && (add.IsPublic || add.IsFamily || add.IsFamilyOrAssembly),
-        Type t => t.IsNestedPublic || t.IsNestedFamily || t.IsNestedFamORAssem,
-        _ => false,
-    };
-
-    private static bool IsEngine(Type type)
-    {
-        if (type.HasElementType)
+        // Question 55, answered (decisions 55004 and 68001): OCCT's handle base is the engine's alone
+        Assembly foundation = Assert.Single(new[] { typeof(Point3D).Assembly, typeof(Geometry3D).Assembly }.Distinct(),
+                                            a => a.GetType("Kerf.Engine.Foundation.Transient") is not null);
+        foreach (string name in new[] { "Kerf.Engine.Foundation.Transient", "Kerf.Engine.Foundation.ITransient" })
         {
-            return IsEngine(type.GetElementType()!);
+            Type type = foundation.GetType(name, throwOnError: true)!;
+            Assert.False(type.IsVisible, $"{name} is public.");
         }
-
-        if (type.IsGenericParameter)
-        {
-            return false;
-        }
-
-        if (type.IsGenericType && type.GetGenericArguments().Any(IsEngine))
-        {
-            return true;
-        }
-
-        // An internal interface (ITransient) is the implementation's, not the signature's
-        return IsEngineNamespace(type.Namespace) && type.IsVisible;
     }
 
+    // Bases, visible interfaces, generic constraints of types and methods, and every public or protected member's
+    // signature (ApiSurface.EngineNames, which Kerf.Modeling's and Kerf.Sketching's tests run on theirs)
     [Fact]
     public void No_public_signature_names_an_engine_type()
-    {
-        var found = new List<string>();
-        const BindingFlags all = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly;
-        foreach (Type type in PublicTypes())
-        {
-            if (type.BaseType is { } baseType && IsEngine(baseType))
-            {
-                found.Add($"{type}: base {baseType}");
-            }
-
-            foreach (Type implemented in type.GetInterfaces().Where(IsEngine))
-            {
-                found.Add($"{type}: interface {implemented}");
-            }
-
-            foreach (MemberInfo member in type.GetMembers(all))
-            {
-                if (!IsVisible(member))
-                {
-                    continue;
-                }
-
-                IEnumerable<Type> named = member switch
-                {
-                    MethodInfo m => [m.ReturnType, .. m.GetParameters().Select(p => p.ParameterType)],
-                    ConstructorInfo c => c.GetParameters().Select(p => p.ParameterType),
-                    FieldInfo f => [f.FieldType],
-                    PropertyInfo p => [p.PropertyType, .. p.GetIndexParameters().Select(i => i.ParameterType)],
-                    EventInfo e => [e.EventHandlerType!],
-                    _ => [],
-                };
-                foreach (Type t in named.Where(IsEngine))
-                {
-                    found.Add($"{type}.{member.Name}: {t}");
-                }
-            }
-        }
-
-        Assert.Empty(found);
-    }
+        => Assert.Empty(ApiSurface.EngineNames(ExportedTypes().Select(t => t.Assembly).Distinct()));
 
     [Fact]
     public void The_geometry_hierarchy_is_closed_to_other_assemblies()

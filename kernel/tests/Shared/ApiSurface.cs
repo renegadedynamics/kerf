@@ -203,6 +203,79 @@ public static class ApiSurface
         => ns == "Kerf" || ns is not null && ns.StartsWith("Kerf.", StringComparison.Ordinal)
            && !ns.StartsWith("Kerf.Engine", StringComparison.Ordinal) && !ns.StartsWith("Kerf.Kernel", StringComparison.Ordinal);
 
+    /// <summary>
+    /// Where the public surface shows the engine (question 55; decisions 55004 and 68001): a visible type in an engine
+    /// namespace (<c>Kerf.Engine.*</c>, OCCT's old <c>Occt.*</c>), or a visible type whose base, visible interfaces,
+    /// generic constraints or public and protected members' signatures (and their generic methods' constraints) name an engine
+    /// type, visible or not. Empty when nothing does. An internal interface (<c>ITransient</c>) is the implementation's,
+    /// not the signature's, so only visible interfaces count.
+    /// </summary>
+    public static IReadOnlyList<string> EngineNames(IEnumerable<Assembly> assemblies)
+    {
+        var found = new List<string>();
+        foreach (Type type in assemblies.SelectMany(VisibleTypes))
+        {
+            if (IsEngineNamespace(type.Namespace))
+            {
+                found.Add($"{type}: an engine type is public");
+                continue;
+            }
+
+            void Check(string where, IEnumerable<Type> named)
+            {
+                foreach (Type t in named.Where(NamesEngine))
+                {
+                    found.Add($"{type}{where}: {t}");
+                }
+            }
+
+            Check(": base", type.BaseType is { } b ? [b] : []);
+            Check(": interface", type.GetInterfaces().Where(IsVisible));
+            Check(": constraint", ConstraintTypes(type.GetGenericArguments()));
+            foreach (MemberInfo member in type.GetMembers(Declared))
+            {
+                IEnumerable<Type> named = member switch
+                {
+                    MethodInfo m when Reachable(m) =>
+                        [m.ReturnType, .. m.GetParameters().Select(p => p.ParameterType), .. ConstraintTypes(m.IsGenericMethodDefinition ? m.GetGenericArguments() : [])],
+                    ConstructorInfo c when Reachable(c) => c.GetParameters().Select(p => p.ParameterType),
+                    FieldInfo f when f.IsPublic || f.IsFamily || f.IsFamilyOrAssembly => [f.FieldType],
+                    PropertyInfo p when p.GetMethod is { } g && Reachable(g) || p.SetMethod is { } s && Reachable(s) => [p.PropertyType, .. p.GetIndexParameters().Select(i => i.ParameterType)],
+                    EventInfo e when e.AddMethod is { } add && Reachable(add) => [e.EventHandlerType!],
+                    _ => [],
+                };
+                Check("." + member.Name, named);
+            }
+        }
+
+        return found;
+    }
+
+    // Wider than IsVisible: protected counts even on a hierarchy closed to other assemblies, as no engine name belongs there either
+    private static bool Reachable(MethodBase method) => method.IsPublic || method.IsFamily || method.IsFamilyOrAssembly;
+
+    private static bool IsEngineNamespace(string? ns)
+        => ns is not null && (ns.StartsWith("Kerf.Engine", StringComparison.Ordinal) || ns == "Occt" || ns.StartsWith("Occt.", StringComparison.Ordinal));
+
+    private static IEnumerable<Type> ConstraintTypes(Type[] arguments)
+        => arguments.Where(a => a.IsGenericParameter).SelectMany(a => a.GetGenericParameterConstraints());
+
+    // A type that is, holds (array, reference, pointer) or is built from (generic arguments) an engine type
+    private static bool NamesEngine(Type type)
+    {
+        if (type.HasElementType)
+        {
+            return NamesEngine(type.GetElementType()!);
+        }
+
+        if (type.IsGenericParameter)
+        {
+            return false;
+        }
+
+        return type.IsGenericType && type.GetGenericArguments().Any(NamesEngine) || IsEngineNamespace(type.Namespace);
+    }
+
     // OCCT's in-place operations, as KERF0003 lists them
     private static readonly HashSet<string> InPlaceNames =
     [
