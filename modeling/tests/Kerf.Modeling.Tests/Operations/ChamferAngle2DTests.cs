@@ -47,6 +47,80 @@ public class ChamferAngle2DTests
         }
     }
 
+    // OPS-A re-review, RB1: where a straight reference edge meets an arc, the chamfer's line is drawn at the angle from the
+    // point at the distance along the reference, and the second distance is the length along the arc to where it meets
+    // it, as the kernel measures it. Before, it was the straight triangle's side by the arc's tangent: 40° asked on this
+    // circular segment's corner gave 52.77°, 50° gave 128.99°, and 60°, which exists, was refused
+    [Theory]
+    [InlineData(20.0)]
+    [InlineData(40.0)]
+    [InlineData(50.0)]
+    [InlineData(60.0)]
+    public void At_a_corner_of_a_line_and_a_convex_arc_the_chamfer_is_at_the_angle_from_the_line(double degrees)
+    {
+        // A major segment of a circle of radius 5 about the origin: the chord y = -3 meets the arc at 126.87° by its tangent
+        Sketch segment = FillOutline(new IShape[]
+        {
+            new ThreePointArc(new Point3D(4, -3, 0), new Point3D(0, 5, 0), new Point3D(-4, -3, 0)),
+            new Line(new Point3D(-4, -3, 0), new Point3D(4, -3, 0)),
+        }).Value;
+        AtTheAngle(segment, new Point3D(-4, -3, 0), Point3D.Origin, degrees);
+    }
+
+    // An arc bulging into the face: a square's top side bowed down, the circle of radius 5 about (0, 8)
+    [Theory]
+    [InlineData(30.0)]
+    [InlineData(45.0)]
+    [InlineData(70.0)]
+    public void At_a_corner_of_a_line_and_a_concave_arc_the_chamfer_is_at_the_angle_from_the_line(double degrees)
+    {
+        Sketch bowed = FillOutline(new IShape[]
+        {
+            new Line(new Point3D(-4, -3, 0), new Point3D(4, -3, 0)),
+            new Line(new Point3D(4, -3, 0), new Point3D(4, 5, 0)),
+            new ThreePointArc(new Point3D(4, 5, 0), new Point3D(0, 3, 0), new Point3D(-4, 5, 0)),
+            new Line(new Point3D(-4, 5, 0), new Point3D(-4, -3, 0)),
+        }).Value;
+        AtTheAngle(bowed, new Point3D(4, 5, 0), new Point3D(0, 8, 0), degrees);
+    }
+
+    // The chamfer of the corner at `corner` by 1 along its straight edge at `degrees` from it: its line starts 1 along the
+    // straight edge, makes the angle with it, and ends on the arc (radius 5 about `centre`)
+    private static void AtTheAngle(Sketch shape, Point3D cornerAt, Point3D centre, double degrees)
+    {
+        Vertex vertex = shape.Vertices().Single(v => v.Center().DistanceTo(cornerAt) < 1e-9);
+        var at = shape.Edges().Where(e => e.Vertices().Any(v => v.IsSame(vertex))).ToList();
+        Edge straight = at.Single(e => e.GeomType == GeometryKind.Line);
+        Sketch made = Chamfer(shape, [vertex], 1, Angle.FromDegrees(degrees), straight).Value;
+        var original = shape.Edges().ToList();
+        Edge cut = made.Edges().Single(e => e.GeomType == GeometryKind.Line && !original.Any(o => o.GeomType == GeometryKind.Line
+                                                                         && e.Vertices().All(v => OnLineOf(v.Center(), o))));
+        var ends = cut.Vertices().Select(v => v.Center()).ToList();
+        Point3D onStraight = ends.Single(p => OnLineOf(p, straight)), onArc = ends.Single(p => !OnLineOf(p, straight));
+        Assert.Equal(1, cornerAt.DistanceTo(onStraight), 9);
+        Assert.Equal(5, centre.DistanceTo(onArc), 9);
+        Assert.Equal(degrees, (cornerAt - onStraight).AngleTo(onArc - onStraight).Degrees, 9);
+    }
+
+    // An angle from an arc is no one direction: refused, saying to give two distances, where it was built by the tangent
+    [Fact]
+    public void An_arc_as_the_reference_of_a_chamfer_by_an_angle_is_refused()
+    {
+        Sketch segment = FillOutline(new IShape[]
+        {
+            new ThreePointArc(new Point3D(4, -3, 0), new Point3D(0, 5, 0), new Point3D(-4, -3, 0)),
+            new Line(new Point3D(-4, -3, 0), new Point3D(4, -3, 0)),
+        }).Value;
+        Vertex vertex = segment.Vertices().Single(v => v.Center().DistanceTo(new Point3D(-4, -3, 0)) < 1e-9);
+        Edge arc = segment.Edges().Single(e => e.GeomType == GeometryKind.Circle);
+        var made = Chamfer(segment, [vertex], 1, Angle.FromDegrees(30), arc);
+        Assert.False(made.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.NoSolution, made.Error!.Code);
+        Assert.Contains("give two distances", made.Error.Message);
+        // Two distances there build
+        Assert.True(Chamfer(segment, [vertex], 1, 0.5, arc).IsSuccess);
+    }
+
     // OPS-A review S2: a corner of 120° with 60° asked closes no triangle: refused as S1's 3D chamfer is, saying the largest
     // angle that fits, where before it was built at 38.79°
     [Fact]

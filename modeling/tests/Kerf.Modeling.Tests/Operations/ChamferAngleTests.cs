@@ -130,6 +130,20 @@ public class ChamferAngleTests
         Assert.True(built.Volume < hexagon.Volume);
     }
 
+    // OPS-A re-review, Rn2: just under the angle that fits, the chamfer's other side is longer than the face: the failure
+    // gives the length and angle asked, and that side, where it named only the side as "a length"
+    [Fact]
+    public void A_chamfer_too_large_on_its_other_side_says_the_length_and_angle_asked()
+    {
+        Part hexagon = Extrude(new RegularPolygon(10, 6), 5).Value;
+        Edge upright = hexagon.Edges().Where(e => Math.Abs(e.Center().Z - 2.5) < 1e-6).First();
+        var made = Chamfer(hexagon, [upright], 1, Angle.FromDegrees(59));
+        Assert.False(made.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.ChamferFailed, made.Error!.Code);
+        Assert.StartsWith("The chamfer with a length of 1 at 59°", made.Error.Message);
+        Assert.Contains("its other side 49.114", made.Error.Message);
+    }
+
     private readonly ITestOutputHelper? Output;
 
     public ChamferAngleTests(ITestOutputHelper output) => Output = output;

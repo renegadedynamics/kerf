@@ -9,9 +9,16 @@
   `distance·sin(angle) / sin(opening + angle)`.
 - **Fixed: a 2D chamfer by a distance and an angle has the angle asked at every corner** (decision 66002). The second
   distance was `distance·tan(angle)` at every corner, so at a parallelogram's 60° corner 30° asked gave 35.10°, and at
-  its 120° corner 21.21°. It is now `distance·sin(angle) / sin(corner + angle)`, the corner the angle its edges make
-  (exact for straight edges; at an arc, by its tangent). **Results change at corners that aren't right angles**; at
-  right-angled corners they are the same, bit for bit. Corners of different angles are chamfered one group after another.
+  its 120° corner 21.21°. It is now `distance·sin(angle) / sin(corner + angle)`, the corner the angle its edges make.
+  Where the other edge is an arc or another curve, the chamfer's line is drawn at the angle from the point at the
+  distance along the reference, and the second distance is the length along the curve to where it meets it (40° asked
+  on a circular segment's corner gave 52.77° by the tangent). **Results change at corners that aren't right angles**;
+  at right-angled corners they are the same, bit for bit. Corners of different angles are chamfered one group after
+  another.
+- **Breaking: a 2D chamfer by an angle from a curved edge is refused** (decision 66002): an angle from a curve is no one
+  direction, so `Chamfer(sketch, vertices, distance, angle, reference)` fails with `modeling.no-solution` where a
+  corner's reference edge (by default its first) is curved, saying to give two distances there. Before, it was built at
+  an angle by the tangent. Give a straight edge as the reference, or two distances.
 - **Breaking: a chamfer's angle that can't close is refused** (decision 66002). Where the angle and the angle the faces
   (between two planes) or the corner's edges make reach 180°, the chamfer's face or line never meets the other at any
   length: `Chamfer` fails with `modeling.no-solution`, saying the largest angle that fits there, and the shorthands throw

@@ -753,16 +753,27 @@ internal static class Chamfers2D
         return changed ? current : [];
     }
 
-    // The second side for an angle from the first edge: the triangle has the corner's angle at the vertex and the angle at the
-    // first edge, so it closes only where they make less than 180°
+    // The second side for an angle from the first edge, the reference, which is straight (a curved one is refused: an angle
+    // from a curve is no one direction). Where the other edge is straight too, the triangle has the corner's angle at the
+    // vertex and the angle at the first edge, so it closes only where they make less than 180°. Where it is curved, the
+    // chamfer's line is drawn from the point at the distance along the reference, at the angle, and the side is the length
+    // along the curve from the corner to where the line first meets it, as the kernel measures it (OPS-A re-review, RB1)
     private static double ByAngle(double distance, Angle angle, (Edge First, Edge Second) corner)
     {
         Point3D at = CommonVertex(corner.First, corner.Second).Point;
+        if (corner.First.GeomType != GeometryKind.Line)
+            throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                $"A chamfer by an angle is measured from a straight edge, and the reference edge at the corner at {Formatting.Point(at)} "
+                + "is curved: give two distances there, or a straight edge as the reference.",
+                shapes: [corner.First, corner.Second]);
         Vector3D u1 = Leaving(corner.First, at), u2 = Leaving(corner.Second, at);
+        double radians = angle.Radians;
+        if (corner.Second.GeomType != GeometryKind.Line)
+            return AlongCurve(distance, angle, corner, at, u1, u2);
         double cosine = Math.Clamp(u1.Dot(u2), -1, 1);
         if (Math.Abs(cosine) <= SquareCosine)
             return distance * Math.Tan(angle.Degrees * Constants.DegToRad);
-        double opening = Math.Acos(cosine), radians = angle.Radians;
+        double opening = Math.Acos(cosine);
         if (opening + radians >= Math.PI - ClosesNever)
             throw Failures.Expected(ModelingDiagnostics.NoSolution,
                 $"A chamfer at {Formatting.Number(angle.Degrees)}° from its edge can't be built at the corner at {Formatting.Point(at)}: its edges meet at "
@@ -770,6 +781,33 @@ internal static class Chamfers2D
                 + $"than {Formatting.Number(Math.Round(180 - opening * 180 / Math.PI, 6))}° there.",
                 shapes: [corner.First, corner.Second]);
         return distance * Math.Sin(radians) / Math.Sin(opening + radians);
+    }
+
+    // The length along a curved second edge, from the corner to where the chamfer's line first meets it
+    private static double AlongCurve(double distance, Angle angle, (Edge First, Edge Second) corner, Point3D at, Vector3D u1, Vector3D u2)
+    {
+        // The line starts on the reference at the distance and turns from back along it toward the other edge's side
+        Point3D start = at + u1 * distance;
+        Vector3D across = u2 - u1 * u2.Dot(u1);
+        if (across.Magnitude < 1e-9)
+            throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                $"The edges at the corner at {Formatting.Point(at)} leave it tangent to each other, so there is no corner there for a chamfer by an angle.",
+                shapes: [corner.First, corner.Second]);
+        Vector3D direction = -u1 * Math.Cos(angle.Radians) + across.Normalized() * Math.Sin(angle.Radians);
+        double reach = 4 * (corner.First.Length + corner.Second.Length + distance);
+        Edge line = ShapeBuilders.LineEdge(start, start + direction * reach);
+        var hits = line.FindIntersections(corner.Second)
+                       .Where(p => p.DistanceTo(at) > Constants.Tolerance && p.DistanceTo(start) > Constants.Tolerance)
+                       .OrderBy(p => p.DistanceTo(start)).ToList();
+        if (hits.Count == 0)
+            throw Failures.Expected(ModelingDiagnostics.NoSolution,
+                $"A chamfer at {Formatting.Number(angle.Degrees)}° from its edge can't be built at the corner at {Formatting.Point(at)}: the line at that "
+                + $"angle from {Formatting.Number(distance)} along the reference edge never meets the curved edge beside it.",
+                shapes: [corner.First, corner.Second]);
+        Edge other = corner.Second;
+        bool fromStart = other.PositionAt(0).DistanceTo(at) <= other.PositionAt(1).DistanceTo(at);
+        Edge piece = fromStart ? other.Trim(0.0, hits[0]) : other.Trim(hits[0], 1.0);
+        return piece.Length;
     }
 
     // The unit direction in which an edge leaves its end at a point: the tangent there, turned to run into the edge
@@ -788,10 +826,19 @@ internal static class Chamfers2D
     // A corner found again in a face a group of chamfers made: its vertex by position, and its edges by the ways they leave it
     private static (Edge, Edge) Again(Face face, ShapeGraph graph, Point3D at, (Vector3D First, Vector3D Second) leaving)
     {
-        var vertex = face.Vertices().OrderBy(v => v.Point.DistanceTo(at)).First();
-        var edges = graph.Ancestors(vertex, ShapeKind.Edge).Select(e => (Edge)e).DistinctBy(e => e, ShapeComparer<Edge>.Same).ToList();
+        // Exactly one vertex at the corner's place, with its two edges: otherwise the corners chamfered before took it away,
+        // or two vertices sit there, and which is meant isn't known (OPS-A re-review, Rn1)
+        var there = face.Vertices().Where(v => v.Point.DistanceTo(at) <= Constants.Tolerance).ToList();
+        var edges = there.Count == 1
+            ? graph.Ancestors(there[0], ShapeKind.Edge).Select(e => (Edge)e).DistinctBy(e => e, ShapeComparer<Edge>.Same).ToList()
+            : [];
         if (edges.Count != 2)
-            throw new InvalidOperationException("A corner to chamfer wasn't found again after the corners chamfered before it.");
+            throw Failures.Expected(ModelingDiagnostics.ChamferFailed,
+                $"The corner at {Formatting.Point(at)} wasn't found again after the corners of another angle were chamfered before it "
+                + $"({(there.Count == 0 ? "no vertex is left there" : there.Count > 1 ? $"{there.Count} vertices are there" : "its vertex hasn't two edges")}): "
+                + "chamfer the corners of each angle in a call of their own.",
+                shapes: [face]);
+        var vertex = there[0];
         Vector3D a = Leaving(edges[0], vertex.Point);
         return a.Dot(leaving.First) >= a.Dot(leaving.Second) ? (edges[0], edges[1]) : (edges[1], edges[0]);
     }

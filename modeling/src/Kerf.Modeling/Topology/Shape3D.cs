@@ -102,8 +102,21 @@ public static partial class Shape3DExtensions
                         ? EdgeChamfer.Distances(spec.Edge, length, length * Math.Sin(angle!.Value.Radians) / Math.Sin(opening + angle.Value.Radians), references[i])
                         : spec).ToList();
                     var again = self.AsShape().Chamfer(byDistances, kernelOptions);
-                    if (again.IsSuccess || openings.All(o => o is not null))
+                    if (again.IsSuccess)
                         chamfered = again;
+                    else if (openings.All(o => o is not null))
+                    {
+                        // Its failure names the other side it was given, which the caller didn't ask for: said as the chamfer
+                        // asked, with that side (OPS-A re-review, Rn2)
+                        double longest = byDistances.Max(spec => spec.SecondDistance ?? spec.Distance);
+                        throw Failures.Expected(ModelingDiagnostics.ChamferFailed,
+                            $"The chamfer with a length of {Formatting.Number(length)} at {Formatting.Number(angle!.Value.Degrees)}° couldn't be built: "
+                            + $"OCCT's chamfer by an angle failed, and the same chamfer by its two distances, its other side "
+                            + $"{(byDistances.Count > 1 ? "up to " : "")}{Formatting.Number(Math.Round(longest, 6))} long, failed too"
+                            // A broken result's own error comes first, this after it (Failures.Expected); else the reason, here
+                            + (again.TryGetInvalid(out _) ? "." : $": {again.Error?.Message}"),
+                            again);
+                    }
                 }
                 // A broken result's error already says the chamfer couldn't be built at its length (decision 1985)
                 if (!chamfered.TryKeep(out var built))

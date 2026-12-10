@@ -391,14 +391,17 @@ public static partial class Operations
     /// <paramref name="reference"/> (by default each corner's first edge), the chamfer's line at <paramref name="angle"/> from
     /// it whatever angle the corner's edges make (decision 66002): along the other edge, distance·sin(angle) / sin(corner +
     /// angle), which is distance·tan(angle) at a right-angled corner. It was build123d's distance·tan(angle) at every corner.
-    /// Exact where the edges are straight; at an arc, by its tangent at the corner.
+    /// Where the other edge is curved, the chamfer's line is drawn at the angle from the point at the distance along the
+    /// reference, and the length along the curve to where it meets it is the second distance. The reference must be
+    /// straight.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="vertices"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">No vertices are given, <paramref name="distance"/> isn't finite and more
     /// than zero, or <paramref name="angle"/> isn't between 0° and 90° (both excluded).</exception>
     /// <returns>As <see cref="Chamfer(Sketch, IEnumerable{Vertex}, double)"/>'s, and <see cref="ModelingDiagnostics.NoSolution"/>
-    /// where a corner and the angle make 180° or more, so the chamfer's line never meets the other edge (the message gives the
-    /// largest angle there).</returns>
+    /// where a corner of two straight edges and the angle make 180° or more, so the chamfer's line never meets the other edge
+    /// (the message gives the largest angle there), where the line never meets a curved other edge, or where the reference
+    /// edge at a corner is curved (give two distances there).</returns>
     public static Result<Sketch> Chamfer(Sketch target, IEnumerable<Vertex> vertices, double distance, Angle angle, Edge? reference = null) =>
         Failures.Try(() => VertexChamferOrThrow(target, vertices, distance, null, angle, reference)).Narrowed<Sketch>();
 

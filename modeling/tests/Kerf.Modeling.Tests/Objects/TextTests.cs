@@ -57,9 +57,10 @@ public sealed class TextTests : IDisposable
         Assert.Equal("test", t.Content);
         Assert.Equal(2, t.FontSize);
         // Liberation Sans by default, which Kerf carries, so it is never replaced with a warning, as Arial was where it
-        // isn't installed (decision 66007); Kerf's own copy where it isn't installed either
+        // isn't installed (decision 66007); always Kerf's own copy, so no file, even where one is installed: installed
+        // copies differ by version, and default text is the same shape on every machine (OPS-A review, N5)
         Assert.Equal("Liberation Sans", t.Options.Font);
-        Assert.Equal(FontLibrary.System.HasFamily("Liberation Sans"), t.Options.FontPath is not null);
+        Assert.Null(t.Options.FontPath);
         Assert.Empty(t.Warnings);
         Assert.Equal(FontStyle.Regular, t.Options.FontStyle);
         Assert.Equal(TextAlign.Center, t.Options.HorizontalAlignment);
