@@ -1,5 +1,4 @@
 using Kerf.Construction;
-using Kerf.Fillets;
 using Kerf.Healing;
 using Kerf.Measurement;
 
@@ -190,7 +189,7 @@ public static partial class WireExtensions
         /// This planar wire with the given corners chamfered: <paramref name="distance"/> along the first edge at each corner
         /// (along <paramref name="edge"/> if given) and <paramref name="secondDistance"/> along the other.
         /// </summary>
-        internal Wire Chamfer2DOrThrow(double distance, double secondDistance, IEnumerable<Vertex> vertices, Edge? edge = null) =>
+        internal Wire Chamfer2DOrThrow(double distance, double secondDistance, IEnumerable<Vertex> vertices, Edge? edge = null, Angle? angle = null) =>
             Failures.Uncarried(() =>
             {
                 if (self.IsEmpty)
@@ -208,7 +207,7 @@ public static partial class WireExtensions
                     if (!edge1.IsEmpty && !edge2.IsEmpty)
                         corners.Add((edge1, edge2));
                 }
-                var built = Failures.Get(unchamfered.Chamfer2D(corners, distance, secondDistance, checkResult: false), () => "2D chamfer");
+                var built = Chamfers2D.Corners(unchamfered, corners, distance, secondDistance, angle);
                 var chamfered = built.Shape;
                 // The chamfered face shares the wire's other edges, which ShapeFix leaves untouched (it edits in a working
                 // overlay)
@@ -217,7 +216,7 @@ public static partial class WireExtensions
                     throw new InvalidOperationException("An internal error occured creating the chamfer");
                 var result = ((Face)fixedShape).OuterWire().ValueOrFailure();
                 // The edges the chamfers trimmed are modified (OCCT's DescendantEdge); the builder answers nothing as generated
-                return (Wire)result.MadeBy(ModelHistory.FromAlgorithm(s => built.History.Modified(s), _ => [], [self], result));
+                return (Wire)result.MadeBy(ModelHistory.FromAlgorithm(built.Modified, _ => [], [self], result));
             });
 
         /// <summary>This wire with its very short edges (below <paramref name="tolerance"/>) and gaps fixed.</summary>

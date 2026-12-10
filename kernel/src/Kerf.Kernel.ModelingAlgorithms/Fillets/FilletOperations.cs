@@ -1710,14 +1710,19 @@ public static class FilletOperations
     // A tolerance a fillet or chamfer's result could need: its largest size, or what its input already had
     private static double ToleranceLimit(Shape solid, double size) => Math.Max(size, Validity.LargestTolerance(solid));
 
-    // What a broken chamfer's result means for the caller: it couldn't be built at its length, so a smaller one may do
+    // What a broken chamfer's result means for the caller: it couldn't be built at its length, so a smaller one may do (by
+    // distances; at an angle, said without the advice)
     private static string CouldNotBuild(EdgeChamfer[] specs)
     {
         double longest = specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0));
         string length = specs.All(s => s.Distance == specs[0].Distance && s.Angle?.Radians is null && (s.SecondDistance ?? s.Distance) == s.Distance)
             ? $"a length of {specs[0].Distance.ToString("G6", System.Globalization.CultureInfo.CurrentCulture)}"
             : $"these lengths, the longest {longest.ToString("G6", System.Globalization.CultureInfo.CurrentCulture)}";
-        return $"The chamfer couldn't be built at {length}: try a smaller one.";
+        // At an angle, a smaller length isn't known to help: OCCT's AddDA builds some lengths and not smaller ones (OPS-A
+        // review, B1), so no advice is given
+        return specs.Any(static s => s.Angle is not null)
+            ? $"The chamfer couldn't be built at {length} at its angle."
+            : $"The chamfer couldn't be built at {length}: try a smaller one.";
     }
 
     // Which edges a chamfer failed on, as a fillet says, and why, where it knows (#1632); otherwise all it was given

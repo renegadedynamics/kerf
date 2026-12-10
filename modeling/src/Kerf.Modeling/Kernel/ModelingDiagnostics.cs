@@ -161,7 +161,8 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// No shape fits the values an object was given, each valid on its own: no arc of that radius touches both targets, no
-    /// triangle has those sides, a rounded rectangle's radius is too large for it: <c>modeling.no-solution</c>.
+    /// triangle has those sides, a rounded rectangle's radius is too large for it, a chamfer's angle that with the angle its
+    /// faces or edges make reaches 180° so it never meets the other: <c>modeling.no-solution</c>.
     /// </summary>
     public static DiagnosticCode NoSolution { get; } = new("modeling.no-solution");
 

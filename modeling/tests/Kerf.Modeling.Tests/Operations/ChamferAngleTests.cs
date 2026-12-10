@@ -1,4 +1,5 @@
 using Xunit.Abstractions;
+using Kerf.Fillets;
 using Kerf.Geometry;
 using Kerf.Modeling;
 using Kerf.Topology;
@@ -50,15 +51,15 @@ public class ChamferAngleTests
         Assert.Equal(prism.Volume - removed, made.Volume, 1e-6 * made.Volume);
     }
 
-    // Where the faces meet at 90°, the tangent's second distance and OCCT's AddDA make the same chamfer in exact arithmetic:
-    // the angle given now goes to AddDA, so a right-angled edge's result may differ from before only in rounding
+    // Where the faces meet at 90°, the tangent's second distance and OCCT's AddDA make the same chamfer: the angle given now
+    // goes to AddDA, and a right-angled edge's result is the one before, bit for bit (the same volume and the same vertices)
     [Theory]
     [InlineData(10.0)]
     [InlineData(30.0)]
     [InlineData(45.0)]
     [InlineData(60.0)]
     [InlineData(80.0)]
-    public void On_a_right_angled_edge_the_angle_gives_what_the_tangent_gave_within_rounding(double degrees)
+    public void On_a_right_angled_edge_the_angle_gives_exactly_what_the_tangent_gave(double degrees)
     {
         foreach (Part part in new Part[] { new Box(10, 10, 10), new Cylinder(5, 10) })
             RightAngled(part, degrees);
@@ -68,16 +69,65 @@ public class ChamferAngleTests
     {
         var top = box.Faces().OrderBy(Axis3D.ZAxis)[^1];
         var edges = top.Edges();
-        double a = degrees * Math.PI / 180;
-        Shape before = box.ChamferedOrThrow(1, Math.Tan(a), null, edges, top);
+        // The second distance as the modelling layer made it before OPS-A
+        Shape before = box.ChamferedOrThrow(1, 1 * Math.Tan(Angle.FromDegrees(degrees).Degrees * Constants.DegToRad), null, edges, top);
         Part now = Chamfer(box, edges, 1, Angle.FromDegrees(degrees), top).Value;
-        Assert.Equal(before.Volume, now.Volume, 1e-9 * before.Volume);
+        Assert.Equal(before.Volume, now.Volume);
         var points = before.Vertices().Select(v => v.Center()).ToList();
         Assert.Equal(points.Count, now.Vertices().Count);
         double largest = now.Vertices().Max(v => points.Min(p => p.DistanceTo(v.Center())));
-        Assert.True(largest < 1e-9, $"a vertex moved {largest}");
+        Assert.Equal(0, largest);
         Output?.WriteLine(string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"{box.GetType().Name} {degrees}°: volume {before.Volume:R} before, {now.Volume:R} now, difference {now.Volume - before.Volume:G3}; largest vertex move {largest:G3}"));
+    }
+
+    // OPS-A review, B1: OCCT's AddDA failed on the equilateral prism's upright at 30° from its first face, where the chamfer's
+    // face is square to the other face, at some lengths (3, 4.5, 5 and 6) and not at others. The same chamfer is built then by
+    // its two distances, the second by the sine rule, so every length builds, at the angle asked
+    [Theory]
+    [InlineData(2.0)]
+    [InlineData(3.0)]
+    [InlineData(3.5)]
+    [InlineData(4.0)]
+    [InlineData(4.5)]
+    [InlineData(5.0)]
+    [InlineData(6.0)]
+    [InlineData(8.0)]
+    public void A_chamfer_square_to_the_other_face_builds_at_every_length_at_the_angle_asked(double distance)
+    {
+        Part prism = Prism();
+        Edge upright = prism.Edges().Where(e => Math.Abs(e.Center().Z - 5) < 1e-6).First();
+        Face reference = prism.Faces().First(f => f.Edges().Any(e => e.IsSame(upright)));
+        var byAngle = prism.Shape.Chamfer([EdgeChamfer.DistanceAngle(upright, distance, Angle.FromDegrees(30), reference)]);
+        Output?.WriteLine($"d = {distance}: OCCT's AddDA alone {(byAngle.IsSuccess ? "built" : "failed, " + byAngle.Error!.Code)}");
+
+        Part made = Chamfer(prism, [upright], distance, Angle.FromDegrees(30), reference).Value;
+        Face cut = made.Faces().Single(f => prism.Faces().All(o => PlanesAngle(o, f) > 1e-6));
+        Assert.Equal(30, PlanesAngle(reference, cut), 9);
+        // The triangle taken: the distance on the reference face, and half of it on the other (sin 30° / sin 90°)
+        double removed = 10 * 0.5 * distance * (distance / 2) * Math.Sin(Math.PI / 3);
+        Assert.Equal(prism.Volume - removed, made.Volume, 1e-9 * made.Volume);
+    }
+
+    // OPS-A review, S1: with the faces at 120°, a chamfer at 60° or more from one never meets the other, at any length: refused
+    // before anything is built, as no solution, saying the largest angle that fits, where it said to try a smaller length
+    [Theory]
+    [InlineData(60.0)]
+    [InlineData(75.0)]
+    public void An_angle_that_with_the_faces_opening_reaches_180_degrees_is_no_solution(double degrees)
+    {
+        Part hexagon = Extrude(new RegularPolygon(10, 6), 5).Value;
+        Edge upright = hexagon.Edges().Where(e => Math.Abs(e.Center().Z - 2.5) < 1e-6).First();
+        var made = Chamfer(hexagon, [upright], 1, Angle.FromDegrees(degrees));
+        Assert.False(made.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.NoSolution, made.Error!.Code);
+        Assert.Contains("its faces meet at 120°", made.Error.Message);
+        Assert.Contains("less than 60°", made.Error.Message);
+        Assert.Throws<ModelingException>(() => hexagon.Chamfer([upright], 1, Angle.FromDegrees(degrees)));
+
+        // Under it, the chamfer is built at the angle asked
+        Part built = Chamfer(hexagon, [upright], 1, Angle.FromDegrees(45)).Value;
+        Assert.True(built.Volume < hexagon.Volume);
     }
 
     private readonly ITestOutputHelper? Output;

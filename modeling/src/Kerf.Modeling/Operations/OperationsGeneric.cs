@@ -344,7 +344,9 @@ public static partial class Operations
     /// <paramref name="target"/>, a 3D object, with the edges chamfered by <paramref name="distance"/> on
     /// <paramref name="reference"/> (by default each edge's first face), the chamfer's face at <paramref name="angle"/> from
     /// it, whatever angle the faces meet at (decision 66002); refused past tight corners as
-    /// <see cref="Chamfer(IShape, IEnumerable{Edge}, double, Kerf.Fillets.ChamferOptions?)"/> is.
+    /// <see cref="Chamfer(IShape, IEnumerable{Edge}, double, Kerf.Fillets.ChamferOptions?)"/> is. Where OCCT's chamfer by an
+    /// angle fails on an edge between two planes, the same chamfer is built by its two distances, the second
+    /// distance·sin(angle) / sin(opening + angle), the opening the angle the faces make.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="edges"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">No edges are given, <paramref name="distance"/> isn't finite and more
@@ -352,6 +354,8 @@ public static partial class Operations
     /// <exception cref="ArgumentException">The target isn't a 3D object, or an edge isn't on <paramref name="reference"/>.</exception>
     /// <returns>
     /// The part, or a failure: <see cref="ModelingDiagnostics.ChamferFailed"/> when the chamfer can't be built,
+    /// <see cref="ModelingDiagnostics.NoSolution"/> where an edge's two planes make 180° or more with the angle, so the
+    /// chamfer's face never meets the other face (the message gives the largest angle there),
     /// <see cref="ModelingDiagnostics.ForeignSelection"/> when an edge or the reference face isn't the target's own, carrying them.
     /// </returns>
     public static Result<Part> Chamfer(IShape target, IEnumerable<Edge> edges, double distance, Angle angle, Face? reference = null,
@@ -384,14 +388,17 @@ public static partial class Operations
 
     /// <summary>
     /// <paramref name="target"/>, a sketch, with the corners at the vertices chamfered: <paramref name="distance"/> along
-    /// <paramref name="reference"/> (by default each corner's first edge) and along the other edge the distance its tangent
-    /// at <paramref name="angle"/> makes, <paramref name="distance"/> times the angle's tangent (build123d's; the chamfer is
-    /// at that angle where the edges meet at 90°).
+    /// <paramref name="reference"/> (by default each corner's first edge), the chamfer's line at <paramref name="angle"/> from
+    /// it whatever angle the corner's edges make (decision 66002): along the other edge, distance·sin(angle) / sin(corner +
+    /// angle), which is distance·tan(angle) at a right-angled corner. It was build123d's distance·tan(angle) at every corner.
+    /// Exact where the edges are straight; at an arc, by its tangent at the corner.
     /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="vertices"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">No vertices are given, <paramref name="distance"/> isn't finite and more
     /// than zero, or <paramref name="angle"/> isn't between 0° and 90° (both excluded).</exception>
-    /// <returns>As <see cref="Chamfer(Sketch, IEnumerable{Vertex}, double)"/>'s.</returns>
+    /// <returns>As <see cref="Chamfer(Sketch, IEnumerable{Vertex}, double)"/>'s, and <see cref="ModelingDiagnostics.NoSolution"/>
+    /// where a corner and the angle make 180° or more, so the chamfer's line never meets the other edge (the message gives the
+    /// largest angle there).</returns>
     public static Result<Sketch> Chamfer(Sketch target, IEnumerable<Vertex> vertices, double distance, Angle angle, Edge? reference = null) =>
         Failures.Try(() => VertexChamferOrThrow(target, vertices, distance, null, angle, reference)).Narrowed<Sketch>();
 
@@ -563,13 +570,10 @@ public static partial class Operations
         bool hasAngle = angle is { } a && a.Degrees != 0;
         if (hasLength2 && hasAngle)
             throw new ArgumentException("Only one of length2 or angle should be provided");
-        // In 2D the angle is the second length it makes, length·tan(angle) (build123d's); in 3D it is the kernel's, at that
-        // angle from the reference face whatever angle the faces meet at (decision 66002)
-        if (hasAngle)
-        {
-            length2 = length * Math.Tan(angle!.Value.Degrees * Constants.DegToRad);
-            hasLength2 = length2 != 0;
-        }
+        // The angle is the one asked at every edge and corner (decision 66002): in 3D the kernel's chamfer by an angle from the
+        // reference face, in 2D each corner's second length by its own angle (Chamfers2D). It was build123d's length·tan(angle),
+        // that angle only where the faces or edges meet at 90°
+        Angle? byAngle = hasAngle ? angle : null;
         if (reference.HasValue && !(hasLength2 || hasAngle))
             throw new ArgumentException("reference can only be used in conjunction with length2 or angle");
         var distance2 = length2 ?? length;
@@ -584,7 +588,7 @@ public static partial class Operations
         if (target.IsShell())
         {
             var newFaces = EditSheetFaces(target, objectList, "chamfer",
-                                          (face, inFace) => face.Chamfer2DOrThrow(length, distance2, inFace, referenceEdge));
+                                          (face, inFace) => face.Chamfer2DOrThrow(length, distance2, inFace, referenceEdge, byAngle));
             var sheet = SewnSheet(newFaces);
             return new Sketch((Shape)sheet).MadeBy(ModelHistory.Of([sheet]), CreditRule.Carry, "Chamfer");
         }
@@ -595,7 +599,7 @@ public static partial class Operations
             {
                 if (!objectList.All(o => o.IsEdge()))
                     throw new ArgumentException("3D chamfer operation takes only Edges");
-                var newPart = TopoUtil.As3D(target).ChamferedOrThrow(length, distance2, hasAngle ? angle : null, objectList.Select(o => (Edge)o), referenceFace, options);
+                var newPart = TopoUtil.As3D(target).ChamferedOrThrow(length, distance2, byAngle, objectList.Select(o => (Edge)o), referenceFace, options);
                 return new Part([newPart]).MadeBy(ModelHistory.Of([newPart]), CreditRule.Carry, "Chamfer");
             }
             case 2:
@@ -607,7 +611,7 @@ public static partial class Operations
                 foreach (var face in target.Faces())
                 {
                     var inFace = face.Vertices().Where(v => objectList.Contains(v, ShapeComparer.Same)).ToList();
-                    newFaces.Add(inFace.Count > 0 ? face.Chamfer2DOrThrow(length, distance2, inFace, referenceEdge) : Kept(face));
+                    newFaces.Add(inFace.Count > 0 ? face.Chamfer2DOrThrow(length, distance2, inFace, referenceEdge, byAngle) : Kept(face));
                 }
                 return new Sketch(newFaces).MadeBy(ModelHistory.Of(newFaces), CreditRule.Carry, "Chamfer");
             }
@@ -616,7 +620,7 @@ public static partial class Operations
                 if (!objectList.All(o => o.IsVertex()))
                     throw new ArgumentException("1D fillet operation takes only Vertices");
                 ThrowIfForeign(target, objectList, "to chamfer");
-                return EditCurve("Chamfer", target, objectList, (wire, inWire) => wire.Chamfer2DOrThrow(length, distance2, inWire, referenceEdge));
+                return EditCurve("Chamfer", target, objectList, (wire, inWire) => wire.Chamfer2DOrThrow(length, distance2, inWire, referenceEdge, byAngle));
             }
             default:
                 throw DimensionFailure("chamfer", target);
