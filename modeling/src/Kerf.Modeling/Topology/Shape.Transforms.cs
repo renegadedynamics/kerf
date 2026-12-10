@@ -588,8 +588,9 @@ internal static class ModelShapeTransforms
         {
             var local = Local(assembly, transformation);
             var rebuilt = Rebuilt(assembly, c => c.IsEmpty ? (toBase ? c.AsBaseKind() : c) : AppliedCore(c, local, toBase));
-            // Only a rigid transformation is composed: the field is where the geometry has gone rigidly (decision 67007)
-            return toBase ? rebuilt : rebuilt.MovedSinceBuilt(transformation);
+            // Only a rigid transformation is composed: the field is where the geometry has gone rigidly (decision 67007);
+            // AsBaseKind clears it after one that isn't
+            return toBase ? rebuilt.AsBaseKind() : rebuilt.MovedSinceBuilt(transformation);
         }
         var built = ShapeTransforms.Apply(shape.Shape, transformation);
         ModelShape result;
@@ -611,7 +612,7 @@ internal static class ModelShapeTransforms
         {
             var at = new GeneralTransform3D(assembly.Shape.Placement.Transform);
             var local = at.Inverted().Multiplied(matrix).Multiplied(at);
-            return Rebuilt(assembly, c => c.IsEmpty ? c.AsBaseKind() : MatrixCore(c, local, keepTypes));
+            return Rebuilt(assembly, c => c.IsEmpty ? c.AsBaseKind() : MatrixCore(c, local, keepTypes)).AsBaseKind();
         }
         var made = keepTypes ? ShapeTransforms.TransformShape(shape.Shape, matrix) : ShapeTransforms.TransformGeometry(shape.Shape, matrix);
         return shape.Rewrapped(made).AsBaseKind();
@@ -620,7 +621,7 @@ internal static class ModelShapeTransforms
     private static ModelShape SplinesCore(ModelShape shape, int degree, double tolerance, bool nurbs)
     {
         if (shape is Assembly { Children.Count: > 0 } assembly)
-            return Rebuilt(assembly, c => c.IsEmpty ? c.AsBaseKind() : SplinesCore(c, degree, tolerance, nurbs));
+            return Rebuilt(assembly, c => c.IsEmpty ? c.AsBaseKind() : SplinesCore(c, degree, tolerance, nurbs)).AsBaseKind();
         return shape.Rewrapped(ShapeTransforms.ToSplines(shape.Shape, degree, tolerance, nurbs)).AsBaseKind();
     }
 

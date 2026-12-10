@@ -146,7 +146,12 @@ public class BaseKindTransformTests
             foreach (var (leaf, now) in after)
                 Assert.Contains(solids, c => c.DistanceTo(Centre(leaf.Shape.Located(now * leaf.Shape.Placement))) < 1e-7);
             Assert.Equal("root", made.Label);
+            // Only a rigid transformation is kept as the transform since built; after one that isn't, none (review 1, R1)
+            if (!rigid)
+                Assert.Null(made.SinceBuilt);
         }
+        Assert.NotNull(root.SinceBuilt);
+        Assert.Null(root.ToSplines().SinceBuilt);
     }
 
     private static Point3D Centre(Shape shape) => shape.Center(CenterOf.Mass)!.Value;

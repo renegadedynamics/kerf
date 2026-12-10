@@ -19,4 +19,4 @@
   worst `|R·from − to|` measured is 9.0e-16, down to directions whose sum is subnormal (OCCT's quaternion loses up to
   2e-8 near opposite). Exactly opposite directions turn half a turn about OCCT's axis (`from × X` when `from.Z² > from.X²`, else
   `from × Z`); `Transform3D.Rotation(from, to, aboutIfOpposite)` names the axis for that case and refuses one parallel
-  to `from`.
+  to `from`; all three refuse a `default(Direction3D)`.

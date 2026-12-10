@@ -207,6 +207,19 @@ public class RotationBetweenDirectionsTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void A_default_direction_is_refused_not_turned_by_the_identity()
+    {
+        Direction3D zero = default, x = new(1, 0, 0), y = new(0, 1, 0);
+        KernelAssert.Throws<ArgumentException>(() => Transform3D.Rotation(zero, x));
+        KernelAssert.Throws<ArgumentException>(() => Transform3D.Rotation(x, zero));
+        KernelAssert.Throws<ArgumentException>(() => Transform3D.Rotation(zero, x, y));
+        KernelAssert.Throws<ArgumentException>(() => Transform3D.Rotation(x, zero, y));
+        KernelAssert.Throws<ArgumentException>(() => Transform3D.Rotation(x, x.Reversed(), zero));
+        KernelAssert.Throws<ArgumentException>(() => Placement.Rotation(zero, x));
+        KernelAssert.Throws<ArgumentException>(() => Placement.Rotation(x, zero));
+    }
+
+    [Fact]
     public void The_placement_is_the_transformation_as_a_placement()
     {
         var random = new Random(4);

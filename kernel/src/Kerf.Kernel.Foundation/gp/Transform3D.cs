@@ -84,8 +84,11 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
     /// however near, never take this rule. To choose the axis yourself, use
     /// <see cref="Rotation(in Direction3D, in Direction3D, in Direction3D)"/>.</para>
     /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="from"/> or <paramref name="to"/> is <c>default</c>, all zero.</exception>
     public static Transform3D Rotation(in Direction3D from, in Direction3D to)
     {
+        RequireSet(from, nameof(from));
+        RequireSet(to, nameof(to));
         if (ShortestArc(from, to) is { } arc)
         {
             return Rotation(arc);
@@ -103,9 +106,12 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
     /// <remarks>Otherwise it is the same as <see cref="Rotation(in Direction3D, in Direction3D)"/>: only directions
     /// exactly opposite, as it says, use <paramref name="aboutIfOpposite"/>.</remarks>
     /// <exception cref="ArgumentException"><paramref name="aboutIfOpposite"/> is parallel or opposite to
-    /// <paramref name="from"/>, within the angular precision.</exception>
+    /// <paramref name="from"/>, within the angular precision; or a direction is <c>default</c>, all zero.</exception>
     public static Transform3D Rotation(in Direction3D from, in Direction3D to, in Direction3D aboutIfOpposite)
     {
+        RequireSet(from, nameof(from));
+        RequireSet(to, nameof(to));
+        RequireSet(aboutIfOpposite, nameof(aboutIfOpposite));
         if (aboutIfOpposite.IsParallel(from, Precision.Angular()))
         {
             throw new KernelArgumentException(
@@ -176,6 +182,15 @@ public readonly partial struct Transform3D : IEquatable<Transform3D>
         ay -= along * uy;
         az -= along * uz;
         return new Quaternion3(ax, ay, az, largest * squareNorm / (1.0 - dot));
+    }
+
+    // default(Direction3D) is all zero, not a direction: the rotation would silently be the identity (review 1, R2)
+    private static void RequireSet(in Direction3D direction, string name)
+    {
+        if (direction.X == 0.0 && direction.Y == 0.0 && direction.Z == 0.0)
+        {
+            throw new KernelArgumentException("A direction must not be default(Direction3D), which is all zero.", name);
+        }
     }
 
     /// <summary><c>a·b − c·d</c> to about an ulp of the result (Kahan's, with an FMA).</summary>
