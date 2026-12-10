@@ -37,6 +37,12 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     // The warnings of the step that made this object and of its inputs' steps, null where none warned (decision 60002)
     private WarningHistory? _warnings;
 
+    // Where this object's geometry has gone, rigidly, since its constructor worked out the positions it keeps (a polygon's
+    // points, a slot's centre): composed by every move, locate and rigid transformation that keeps the class, so those
+    // positions are read through it and stay true; null for none, so an unmoved object's positions are its own to the bit
+    // (decision 67007). Reset only where the class is given up (AsBaseKind), as a base kind keeps no positions
+    private Transform3D? _sinceBuilt;
+
     private protected ModelShape(Shape? shape, string label = "", Color? color = null)
     {
         _shape = shape is { } s ? TopoUtil.Downcast(s) : TopoUtil.EmptyCompound();
@@ -240,6 +246,81 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
         var copy = (ModelShape)MemberwiseClone();
         copy._shape = shape;
         return copy;
+    }
+
+    /// <summary>
+    /// The rigid transformation this object's geometry has had since its constructor worked out the positions it keeps,
+    /// or null for none (decision 67007). A class keeping a position (<c>Polygon.Points</c>, <c>Text.TextPath</c>) reads
+    /// it through <see cref="SinceBuiltPoint"/> or this.
+    /// </summary>
+    internal Transform3D? SinceBuilt => _sinceBuilt;
+
+    /// <summary>A position this object's constructor worked out, where it is now (decision 67007).</summary>
+    internal Point3D SinceBuiltPoint(Point3D point) => _sinceBuilt is { } moved ? point.Transformed(moved) : point;
+
+    /// <summary>A curve this object's constructor was given or worked out, where it is now (decision 67007): moved where
+    /// the transformation keeps handedness, else transformed with its geometry copied, as a mirror is.</summary>
+    internal IShape1D SinceBuiltCurve(IShape1D curve)
+    {
+        if (_sinceBuilt is not { } moved)
+            return curve;
+        Shape shape = curve.AsShape();
+        Shape placed = moved.IsNegative ? ShapeTransforms.Apply(shape, moved).Shape : shape.Moved(Placement.FromTransform(moved));
+        return curve is ModelShape model ? (IShape1D)model.Rewrapped(placed).MovedSinceBuilt(moved) : (IShape1D)TopoUtil.Typed(placed);
+    }
+
+    /// <summary>This object with <paramref name="moved"/> as its transformation since it was built (null for none).</summary>
+    internal ModelShape WithSinceBuilt(Transform3D? moved)
+    {
+        var copy = (ModelShape)MemberwiseClone();
+        copy._sinceBuilt = moved;
+        return copy;
+    }
+
+    /// <summary>
+    /// This object moved rigidly by <paramref name="delta"/> (already applied to its shape): the transformation since it was
+    /// built composed with it, so the positions it keeps follow (decision 67007). The identity changes nothing.
+    /// </summary>
+    internal ModelShape MovedSinceBuilt(in Transform3D delta)
+    {
+        if (delta.Form == TransformForm.Identity)
+            return this;
+        var copy = (ModelShape)MemberwiseClone();
+        copy._sinceBuilt = _sinceBuilt is { } before ? delta.Multiplied(before) : delta;
+        return copy;
+    }
+
+    /// <summary>Sets, in a constructor, the transformation its own construction applied after working out its positions:
+    /// a sketch object's alignment and turn (decision 67008).</summary>
+    private protected void BuiltMoved(in Transform3D moved)
+    {
+        if (moved.Form != TransformForm.Identity)
+            _sinceBuilt = moved;
+    }
+
+    /// <summary>
+    /// This object as its base kind (<see cref="MakeZero"/>'s class: a Box as a Part, a Polygon as a Sketch), or itself if it
+    /// is one: for a transformation that keeps no stored position true (a scale, a general matrix, splines; decision 67006).
+    /// Every field is kept, the shape, label, colour, history, lineage and warnings among them (<c>ModelShapeFieldsTests</c>
+    /// guards that a field added later is too), but the transformation since built, as a base kind keeps no positions.
+    /// </summary>
+    internal ModelShape AsBaseKind()
+    {
+        var based = MakeZero();
+        if (based.GetType() == GetType())
+            return this;
+        based._shape = _shape;
+        based._historyAt = _historyAt;
+        based._lineage = _lineage;
+        based._path = _path;
+        based._warnings = _warnings;
+        based._sinceBuilt = null;
+        based.Label = Label;
+        based.Color = Color;
+        based.ForConstruction = ForConstruction;
+        based.FileUnits = FileUnits;
+        based.History = History;
+        return based;
     }
 
     /// <summary>A copy of this object around new geometry: the same class and attributes, without a history.</summary>

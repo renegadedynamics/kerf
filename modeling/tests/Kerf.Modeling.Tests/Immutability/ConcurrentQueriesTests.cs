@@ -106,7 +106,8 @@ public class ConcurrentQueriesTests
     /// </remarks>
     private static readonly Dictionary<string, string> WrittenBeforeShared = Accept(
         ("Set as the object is made, or on a copy (MemberwiseClone) before the copy is returned.",
-            ["Kerf.Modeling.ModelShape._shape", "Kerf.Modeling.ModelShape._historyAt", "Kerf.Modeling.ModelShape.<Color>k__BackingField"]),
+            ["Kerf.Modeling.ModelShape._shape", "Kerf.Modeling.ModelShape._historyAt", "Kerf.Modeling.ModelShape.<Color>k__BackingField",
+             "Kerf.Modeling.ModelShape._sinceBuilt"]),
         ("Set on a new exception as it is made, before it is thrown or returned.",
             ["Kerf.Modeling.ModelingException.<Invalid>k__BackingField", "Kerf.Modeling.ModelingException.<Cause>k__BackingField"]),
         ("A side of one full round's circle as it is worked out, on the thread making the round.",
