@@ -19,4 +19,5 @@
   out, a plane bounded by a Bézier's area at 0.1 nought and an extruded ellipse's area from 0.05 up 20.6% out, all
   silently; every measure in the reviewers' corpora and the sweep now meets its tolerance or says it can't. Figures move
   only at tolerances of 1e-3 and above, where they are now the adaptive figures. A measure from 0.01 up costs 2.2 to 2.9
-  times what it would confirmed by fixed points (the jacket's volume at 0.01, 350 ms to 1024 ms).
+  times what it would confirmed by fixed points (the jacket's volume at 0.01, 350 ms to 1024 ms). Below 1 nothing is
+  warned: `measurement.accuracy-unchecked` is raised only at a tolerance of 0 and of 1 or more.
