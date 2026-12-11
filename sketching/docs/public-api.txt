@@ -7,6 +7,7 @@ public sealed class Kerf.Sketching.ConstrainedSketch
   public const double Tolerance = 1E-07
   public Frame3D Frame { get; }
   public ImmutableArray<SketchConstraint> Constraints { get; }
+  public ImmutableArray<SketchDerivedPoint> DerivedPoints { get; }
   public ImmutableArray<SketchEntity> Entities { get; }
   public ImmutableSortedDictionary<string, ImmutableArray<string>> Tags { get; }
   public ConstrainedSketch Angle(string id, string first, string second)
@@ -43,6 +44,8 @@ public sealed class Kerf.Sketching.ConstrainedSketch
   public ConstrainedSketch Parallel(string id, string first, string second)
   public ConstrainedSketch Perpendicular(string id, string first, string second)
   public ConstrainedSketch Point(string id, Point2D position)
+  public ConstrainedSketch PointAlong(string id, string curve, double fraction)
+  public ConstrainedSketch PointBetween(string id, string curve, string from, string to, double fraction)
   public ConstrainedSketch Project(string id, Edge edge)
   public ConstrainedSketch Project(string id, Point3D point)
   public ConstrainedSketch Project(string id, Vertex vertex)
@@ -128,6 +131,13 @@ public enum Kerf.Sketching.SketchConstraintKind
   Translated = 23
   Rotated = 24
   Offset = 25
+public sealed record Kerf.Sketching.SketchDerivedPoint : IEquatable<SketchDerivedPoint>
+  public SketchDerivedPoint(string Id, string Curve, string? From, string? To, double Fraction)
+  public double Fraction { get; init; }
+  public string Curve { get; init; }
+  public string Id { get; init; }
+  public string? From { get; init; }
+  public string? To { get; init; }
 public sealed record Kerf.Sketching.SketchDrag : IEquatable<SketchDrag>
   public SketchDrag(string Point, Point2D Target)
   public Point2D Target { get; init; }
@@ -227,6 +237,7 @@ public static class Kerf.Sketching.SketchingDiagnostics
   public static DiagnosticCode Ambiguous { get; }
   public static DiagnosticCode Conflicting { get; }
   public static DiagnosticCode Degenerate { get; }
+  public static DiagnosticCode DerivedPointFailed { get; }
   public static DiagnosticCode Flipped { get; }
   public static DiagnosticCode LineShrunk { get; }
   public static DiagnosticCode NotConverged { get; }
