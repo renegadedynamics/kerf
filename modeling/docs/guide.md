@@ -146,18 +146,22 @@ every face may be given, its caps are passed over); a weight of 1 carries the lo
   covers those straight lofts only. Elsewhere it is measured, not proved: stretched sections (an ellipse changing its
   aspect) measure nothing to rounding; sections that twist, move sideways while they grow (5% in one case), or change
   kind (a circle beside a square, 1.4%) stray, and warn. Round a bend it can swing out (circles square to an arc at 0°,
-  20° and 90°: 16% of their radius), and is measured and warned there as Smooth is. Not for a ring.
+  20° and 90°: 16% of their radius), and is measured there as Smooth is and warned past its own 1e-6, so any swing out
+  warns (elbows of 5 and 9 circles over 90°: 3.5% and 0.96%). Not for a ring.
 
 Every loft's `LoftReport.Overshoot` says how far it strays past its sections between them (`Largest`, as a share of its
 largest section's size), in which span and where, and whether that is proved from its surfaces (`Proved`) or measured.
+Straying is either way: narrower than both its sections (a neck between them, or a duct pinched in its plane round a
+bend, as an S-bend of few sections may be) counts as much as wider.
 Where neighbouring sections turn to each other (a bend, a ring), the loft is also compared with the region its two
 sections sweep round the bend: the first section carried to the second by the screw motion between them, or cut across
 the corner as a straight loft cuts it. That region is set by the sections alone, not by the loft's rule, and the
 smaller figure stands: like sections that follow the bend measure 0, and any departure from it is measured, so a
 Smooth loft that swings out round a bend (a U-bend of four circles: 26% of their radius) warns.
 Past 5e-2 for Smooth, or 1e-6 for the other rules, the result warns with `modeling.loft-overshoot`, its values `largest`,
-`span`, `x`, `y`, `z` and `threshold`, and for a NoOvershoot loft with an end condition the largest weight that keeps its
-end span within its sections (`largest-start-weight-without-overshoot`, `largest-end-weight-without-overshoot`). A
+`span`, `x`, `y`, `z` and `threshold`, and for a NoOvershoot loft with an end condition, where the end span doesn't bend,
+the largest weight that keeps that span within its sections (`largest-start-weight-without-overshoot`,
+`largest-end-weight-without-overshoot`). A
 Smooth loft with an end condition on a vase-like body bulges past 5% at any weight (7.0% square at both ends at weight
 1 or 0.01, 5.8% at the start alone at 0.01): lowering the weight doesn't quiet it; NoOvershoot does. Options that can't be
 built together (a ring with an end condition or NoOvershoot, a Straight loft with an end condition) fail with

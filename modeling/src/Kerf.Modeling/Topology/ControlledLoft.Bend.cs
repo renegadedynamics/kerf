@@ -29,6 +29,8 @@ internal static partial class ControlledLoft
         public required Vector3D Normal { get; init; }
         public required Point3D Center { get; init; }
         public required Vector3D Out { get; init; }
+        // At a half turn exactly, the same motion the other way round, which may as well be the bend's
+        public BendSpan? Reverse { get; init; }
 
         /// <summary>A point taken back by G(τ)⁻¹, so the bend's section at τ lies on the first.</summary>
         public Point3D Back(Point3D p, double tau)
@@ -38,8 +40,15 @@ internal static partial class ControlledLoft
             return Origin + (d * cos + Axis.Cross(d) * sin + Axis * (Axis.Dot(d) * (1 - cos)));
         }
 
-        /// <summary>The straight loft's share towards the axis at τ.</summary>
-        public double Corner(double tau) => Math.Cos(Angle / 2) / Math.Cos((tau - 0.5) * Angle);
+        /// <summary>
+        /// The straight loft's share towards the axis at τ. Past a half turn the chord passes beyond the axis (a share
+        /// below 0), and near the ends, where the plane at τ doesn't meet the chord, nothing inward is excluded.
+        /// </summary>
+        public double Corner(double tau)
+        {
+            var c = Math.Cos((tau - 0.5) * Angle);
+            return c > 0 ? Math.Cos(Angle / 2) / c : double.NegativeInfinity;
+        }
 
         /// <summary>A point by its distance out from the axis (in the first section's plane), along the axis, and off that plane.</summary>
         public BendPoint Of(Point3D q)
@@ -70,7 +79,8 @@ internal static partial class ControlledLoft
         for (int s = 1; s < k; s++)
         {
             var (a, b) = (sections[s - 1].Normal, sections[s].Normal);
-            frames[s] = [LeastTurn(a, b, frames[s - 1][0]), LeastTurn(a, b, frames[s - 1][1]), LeastTurn(a, b, frames[s - 1][2])];
+            var chord = sections[s].Centroid - sections[s - 1].Centroid;
+            frames[s] = [LeastTurn(a, b, chord, frames[s - 1][0]), LeastTurn(a, b, chord, frames[s - 1][1]), LeastTurn(a, b, chord, frames[s - 1][2])];
             if (a.Cross(b).Magnitude > LeastBend)
                 any = true;
         }
@@ -91,12 +101,33 @@ internal static partial class ControlledLoft
             var skew = new Vector3D(qy.Z - qz.Y, qz.X - qx.Z, qx.Y - qy.X);
             var cos = Math.Clamp((qx.X + qy.Y + qz.Z - 1) / 2, -1, 1);
             var angle = Math.Atan2(skew.Magnitude / 2, cos);
-            if (!(angle > LeastBend) || angle > Math.PI - 1e-3)
+            if (!(angle > LeastBend))
                 continue;
-            var axis = skew.Normalized();
-            // The screw axis: the points x with (I − Q)x = t across it, t the move of the first center
+            // The axis: from the skew part, 2 sin θ times the axis, within a quarter turn; beyond it from the symmetric
+            // part, (Q + Qᵀ)/2 − cos θ·I = (1 − cos θ)·k·kᵀ, whose largest column lies along the axis and stays well
+            // defined up to and at a half turn (where the skew part vanishes), its sign taken from the skew part
+            Vector3D axis;
+            if (cos > 0)
+                axis = skew.Normalized();
+            else
+            {
+                var columns = new[] { qx, qy, qz };
+                var rows = new[] { new Vector3D(qx.X, qy.X, qz.X), new Vector3D(qx.Y, qy.Y, qz.Y), new Vector3D(qx.Z, qy.Z, qz.Z) };
+                var units = new[] { new Vector3D(1, 0, 0), new Vector3D(0, 1, 0), new Vector3D(0, 0, 1) };
+                var best = Enumerable.Range(0, 3).Select(j => 0.5 * (columns[j] + rows[j]) - units[j] * cos).MaxBy(c => c.Magnitude);
+                axis = best.Normalized();
+                if (axis.Dot(skew) < 0)
+                    axis = -axis;
+            }
             var (c0, c1) = (sections[s].Centroid, sections[e].Centroid);
             var t = c1 - c0;
+            // The way round: beyond a quarter turn, sections whose chord runs back against their normals (t·(n0 + n1) < 0)
+            // turn the long way, more than half round, the same motion at its end; where the chord lies square to both
+            // (a half turn exactly) either way may be the bend's, and both are kept
+            var ahead = cos < 0 && t.Magnitude > 0 ? t.Dot(sections[s].Normal + sections[e].Normal) / t.Magnitude : 1;
+            if (ahead < -1e-9)
+                (axis, angle) = (-axis, 2 * Math.PI - angle);
+            // The screw axis: the points x with (I − Q)x = t across it, t the move of the first center
             var across = t - axis * t.Dot(axis);
             var offset = 0.5 * across + 0.5 / Math.Tan(angle / 2) * axis.Cross(across);
             var middle = 0.5 * t;
@@ -119,20 +150,39 @@ internal static partial class ControlledLoft
                 Normal = normal,
                 Center = c0,
                 Out = outward.Normalized(),
+                Reverse = !(Math.Abs(ahead) <= 1e-9) ? null : new BendSpan
+                {
+                    Origin = origin,
+                    Axis = -axis,
+                    Angle = 2 * Math.PI - angle,
+                    Shift = -t.Dot(axis),
+                    Normal = normal,
+                    Center = c0,
+                    Out = outward.Normalized(),
+                },
             };
             found = true;
         }
         return found ? result : null;
     }
 
-    /// <summary>The least turn taking unit a to unit b, applied to x.</summary>
-    private static Vector3D LeastTurn(Vector3D a, Vector3D b, Vector3D x)
+    /// <summary>
+    /// The least turn taking unit a to unit b, applied to x. Where a and b are opposite there is none: the half turn about
+    /// the axis square to a and to the chord between the sections' centers is taken (a bend's own, where the sections lie
+    /// round it), or, the chord along a, the frame is kept (the span is then measured straight).
+    /// </summary>
+    private static Vector3D LeastTurn(Vector3D a, Vector3D b, Vector3D chord, Vector3D x)
     {
         var w = a.Cross(b);
         var c = a.Dot(b);
-        // Opposite normals: no least turn; the frame is kept (the span is then measured straight)
         if (!(c > -1 + 1e-9))
-            return x;
+        {
+            var h = a.Cross(chord);
+            if (!(h.Magnitude > 1e-9 * chord.Magnitude))
+                return x;
+            h = h.Normalized();
+            return h * (2 * h.Dot(x)) - x;
+        }
         var wx = w.Cross(x);
         return x + wx + w.Cross(wx) * (1 / (1 + c));
     }
@@ -147,6 +197,15 @@ internal static partial class ControlledLoft
     /// sections' distances from it.
     /// </summary>
     private static double BendExcess(BendSpan bend, double v0, double v1, Point3D p, double vAt, in BendEnds ends, double size)
+    {
+        var excess = OneBendExcess(bend, v0, v1, p, vAt, ends, size);
+        // The other way round shares the first section's plane, its distances along the axis the other way
+        if (bend.Reverse is { } other && excess > 0)
+            excess = Math.Min(excess, OneBendExcess(other, v0, v1, p, vAt, ends.Flipped(), size));
+        return excess;
+    }
+
+    private static double OneBendExcess(BendSpan bend, double v0, double v1, Point3D p, double vAt, in BendEnds ends, double size)
     {
         var tolerance = 1e-12 * Math.Max(1, size);
         var (aOff, bOff) = (ends.A.Off, ends.B.Off);
@@ -212,6 +271,8 @@ internal static partial class ControlledLoft
     /// </summary>
     private readonly record struct BendEnds(BendPoint A, BendPoint B, double CenterOut, double CenterAlong, double RadiusA, double RadiusB)
     {
+        public BendEnds Flipped() => new(A with { Along = -A.Along }, B with { Along = -B.Along }, CenterOut, -CenterAlong, RadiusA, RadiusB);
+
         public static BendEnds Of(BendSpan bend, Point3D a, Point3D b)
         {
             var (ga, gb, gc) = (bend.Of(a), bend.Of(bend.Back(b, 1)), bend.Of(bend.Center));

@@ -68,7 +68,8 @@ public enum LoftInterpolation
     /// <see cref="ModelingDiagnostics.LoftOvershoot"/>: sections stretched (an ellipse changing its aspect) measure nothing
     /// to rounding; sections that twist, sections moving sideways while they grow (5% in a case tested), and a circle
     /// beside a spline stray, by what the warning says. The guarantee covers straight lofts only: round a bend it can
-    /// swing out (circles square to an arc at 0°, 20° and 90°, 16% of their radius), measured and warned as Smooth is.
+    /// swing out (circles square to an arc at 0°, 20° and 90°, 16% of their radius), measured as Smooth is and warned past
+    /// its own 1e-6, so any swing out warns (elbows of 5 and 9 circles over 90°: 3.5% and 0.96%).
     /// Not for a ring.
     /// </summary>
     NoOvershoot,
