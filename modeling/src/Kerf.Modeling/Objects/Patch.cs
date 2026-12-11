@@ -42,7 +42,7 @@ public sealed class Patch : BaseSketchObject
     /// <exception cref="ArgumentNullException"><paramref name="boundary"/> is null.</exception>
     /// <exception cref="ArgumentException">
     /// No edges were given, a shape given isn't an edge, wire or curve, or an option is out of its range (a tolerance not
-    /// positive and finite, a degree under 3, segments under 1, a time limit not positive or over 49 days).
+    /// positive and finite, a degree under 3, segments under 1, a time limit not positive or over 4294967294 ms, about 49.7 days).
     /// </exception>
     public Patch(IEnumerable<IShape> boundary, PatchOptions? options = null)
         : this(PatchBuilder.Given(boundary, options ?? PatchOptions.Default), new Holder())
@@ -109,7 +109,7 @@ public sealed record PatchOptions
     /// <summary>
     /// How long the patch may take: no limit by default (<see cref="System.Threading.Timeout.InfiniteTimeSpan"/>), as
     /// <c>ChamferOptions.Timeout</c> (decision 3116), so a result never depends on how busy the machine is and the caller's
-    /// cancellation (a <c>Kerf.Cancellation.Use</c> scope) is the bound; any positive time up to 49 days to set one. Past it
+    /// cancellation (a <c>Kerf.Cancellation.Use</c> scope) is the bound; any positive time up to 4294967294 ms (about 49.7 days) to set one. Past it
     /// the patch fails with <see cref="ModelingDiagnostics.PatchTimedOut"/>. It's wall-clock time, so a patch close to it can
     /// build on a quiet machine and fail on a busy one. The caller's own cancellation stops it first, as a cancellation.
     /// </summary>

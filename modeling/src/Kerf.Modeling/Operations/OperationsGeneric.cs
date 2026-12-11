@@ -616,14 +616,21 @@ public static partial class Operations
                 .WithValue("count", fins.Length).WithShapes(fins)]);
         var shells = sewn.SubShapes<Shell>().ToList();
         int sewnFaces = sewn.SubShapes<Face>().Count();
-        // A face closed on itself (a sphere's, a torus's) is sewn to itself, a face rather than a shell: its shell is made
-        // of it here (review 2, S3)
-        if (shells.Count == 0 && sewnFaces == faces.Count)
+        // A face closed on itself (a sphere's, a torus's) is sewn to itself, a face rather than a shell: given alone, its
+        // shell is made of it here (review 2, S3)
+        if (shells.Count == 0 && sewnFaces == 1 && faces.Count == 1)
             shells = [Shell.Create(sewn.SubShapes<Face>())];
-        if (shells.Count != 1 || sewnFaces != faces.Count)
+        // Every face given must be in the one shell: a closed face left beside it (no free edge, so not open) would be
+        // dropped without a word (review 3, M2: a box and a sphere apart gave the box's 1000), and closed faces given
+        // together are as many shells (review 3, N1)
+        int shellFaces = shells.Count == 1 ? shells[0].SubShapes<Face>().Count() : 0;
+        if (shells.Count != 1 || shellFaces != faces.Count)
+        {
+            int loose = sewn.SubShapes<Face>().Count(f => !shells.Any(sh => sh.SubShapes<Face>().Any(g => g.IsSame(f))));
             throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseInvalid, string.Create(CultureInfo.InvariantCulture,
-                $"The faces don't make one solid: sewn, they are {shells.Count} shell{(shells.Count == 1 ? "" : "s")} of {sewnFaces} faces, from {faces.Count} given."))
+                $"The faces don't make one solid: sewn, they are {shells.Count} shell{(shells.Count == 1 ? "" : "s")} and {loose} face{(loose == 1 ? "" : "s")} on {(loose == 1 ? "its" : "their")} own, from {faces.Count} faces given. A face closed on itself (a sphere's) given with others, or apart from them, makes no one solid with them."))
                 .WithShapes([sewn])]);
+        }
         var solid = Failures.Get(shells[0].MakeSolid(), () => "enclose").Shape;
         var report = solid.Validate();
         if (!report.IsValid)

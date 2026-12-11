@@ -827,6 +827,15 @@ public class PatchTests(ITestOutputHelper output)
         Assert.Throws<ArgumentOutOfRangeException>(() => Patch.Make([.. Square().Select(e => (IShape)e)], new PatchOptions { Timeout = TimeSpan.FromSeconds(seconds) }));
     }
 
+    [Fact]
+    public void A_time_limit_past_the_longest_says_the_longest()
+    {
+        // Review 3 (N3): it said 49 days; the longest a cancellation source takes is 4294967294 ms, about 49.7
+        var refused = Assert.Throws<ArgumentOutOfRangeException>(() => Patch.Make([.. Square().Select(e => (IShape)e)], new PatchOptions { Timeout = TimeSpan.FromDays(50) }));
+        Assert.Contains("4294967294 ms", refused.Message);
+        Patch.Make([.. Square().Select(e => (IShape)e)], new PatchOptions { Timeout = TimeSpan.FromMilliseconds(4294967294) });
+    }
+
     [Theory]
     [InlineData("sphere")]
     [InlineData("torus")]
@@ -842,6 +851,40 @@ public class PatchTests(ITestOutputHelper output)
             Assert.True(made.Value.IsValid);
             Assert.Equal(volume, made.Value.Volume, volume * 1e-6);
         }
+    }
+
+    [Fact]
+    public void A_closed_face_beside_a_closed_shell_is_refused_not_dropped()
+    {
+        // Review 3 (M2): a box's six faces and a sphere's face apart from them were a success of the box's 1000, the
+        // sphere dropped: closed on itself, it left no free edge and was counted among the faces sewn
+        Part box = new Box(10, 10, 10);
+        Part sphere = new Sphere(3);
+        var far = sphere.Faces().Single().Moved(Placement.Translation(new Vector3D(40, 0, 0)));
+        var made = Enclose([.. box.Faces().Select(f => (IShape)f), far]);
+        Assert.False(made.IsSuccess);
+        output.WriteLine(made.Error!.Message);
+        Assert.Equal(ModelingDiagnostics.EncloseInvalid, made.Error!.Code);
+    }
+
+    [Fact]
+    public void Closed_faces_given_together_are_refused_as_making_no_one_solid()
+    {
+        // Review 3 (N1): they were refused, but as the layer's kerf.invalid-result ("Not connected")
+        Face sphere = new Sphere(3).Faces().Single();
+        Face torus = new Torus(10, 3).Faces().Single();
+        foreach (var given in new IShape[][] { [sphere, sphere.Moved(Placement.Translation(new Vector3D(20, 0, 0)))], [sphere, new Sphere(5).Faces().Single()], [sphere, torus] })
+        {
+            var made = Enclose(given);
+            Assert.False(made.IsSuccess);
+            output.WriteLine(made.Error!.Message);
+            Assert.Equal(ModelingDiagnostics.EncloseInvalid, made.Error!.Code);
+        }
+        // The same face twice: on its own seam four times, not manifold, or as two shells
+        var twice = Enclose([sphere, sphere]);
+        Assert.False(twice.IsSuccess);
+        output.WriteLine(twice.Error!.Message);
+        Assert.Contains(twice.Error!.Code, new[] { ModelingDiagnostics.EncloseInvalid, ModelingDiagnostics.EncloseNotManifold });
     }
 
     [Fact]

@@ -81,7 +81,7 @@ internal static class PatchBuilder
         if (options.MaxSegments < 1)
             throw new ArgumentException($"A patch's most segments must be at least 1, not {options.MaxSegments}.", nameof(options));
         if (options.Timeout != Timeout.InfiniteTimeSpan && (options.Timeout <= TimeSpan.Zero || options.Timeout > LongestTimeout))
-            throw new ArgumentOutOfRangeException(nameof(options), options.Timeout, "A patch's time limit must be positive and at most 49 days, or Timeout.InfiniteTimeSpan for none.");
+            throw new ArgumentOutOfRangeException(nameof(options), options.Timeout, string.Create(CultureInfo.InvariantCulture, $"A patch's time limit must be positive and at most {LongestTimeout} ({LongestTimeout.TotalMilliseconds:F0} ms, about 49.7 days), or Timeout.InfiniteTimeSpan for none, not {options.Timeout}."));
         if (options.TangentTo.IsDefault || options.Points.IsDefault)
             throw new ArgumentException("A patch's TangentTo and Points must be arrays, empty for none.", nameof(options));
         if (options.TangentTo.Any(f => f.IsDefault))
