@@ -500,31 +500,6 @@ public static class ModelingDiagnostics
     public static DiagnosticCode PointOutsideFace { get; } = new("modeling.point-outside-face");
 
     /// <summary>
-    /// An edge and a face meet in other than exactly one point (<see cref="ReferencePoints.Intersection(Edge, Face)"/>):
-    /// the points found are the value <c>count</c>, the stretches along which the edge lies in the face the value
-    /// <c>stretches</c>; the edge and face are the diagnostic's shapes: <c>modeling.intersection-count</c>.
-    /// </summary>
-    public static DiagnosticCode IntersectionCount { get; } = new("modeling.intersection-count");
-
-    /// <summary>
-    /// An edge runs along a face's surface somewhere (its tangent within the angular tolerance of the surface's) and
-    /// whether it touches the face there or lies in it along a stretch can't be settled, or it can't be shown that every
-    /// place they meet has been found (<see cref="ReferencePoints.Intersection(Edge, Face)"/>); the edge and face are the
-    /// diagnostic's shapes:
-    /// <c>modeling.intersection-unsettled</c>.
-    /// </summary>
-    public static DiagnosticCode IntersectionUnsettled { get; } = new("modeling.intersection-unsettled");
-
-    /// <summary>
-    /// The kernel couldn't intersect an edge with a face, gave a point where they meet that is off the surface and can't
-    /// be brought onto it within the tolerance, or couldn't measure the edge's distance from the surface where it may
-    /// touch it; or the edge's curve has no bound on its speed, which the proof that every place they meet has been
-    /// found needs (<see cref="ReferencePoints.Intersection(Edge, Face)"/>); so where they meet isn't known; the kernel's
-    /// diagnostics, if any, follow it: <c>modeling.intersection-failed</c>.
-    /// </summary>
-    public static DiagnosticCode IntersectionFailed { get; } = new("modeling.intersection-failed");
-
-    /// <summary>
     /// Two points of a spline in a row (or the last and first of a periodic one) are closer than
     /// <see cref="Constants.Tolerance"/>: the second's index is the value <c>point</c>, their distance <c>distance</c>:
     /// <c>modeling.spline-points-coincident</c>.

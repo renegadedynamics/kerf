@@ -128,28 +128,6 @@ public class GeometryOperationTests
         Assert.Equal(new Point3D(1, 2, 0), onPlane.Point);
     }
 
-    // The extrema of a curve's distance from a surface (decision 84008): a circle touching a plane has its nearest point
-    // there, at distance nought, which no root of the crossing need report; a line parallel to a plane keeps one distance,
-    // so its extrema aren't points and fail
-    [Fact]
-    public void A_curve_s_extrema_from_a_surface_find_where_it_touches()
-    {
-        var circle = new CircleCurve3D(new Circle3D(new Frame3D(new Point3D(0, 0, 5), Direction3D.UnitY, Direction3D.UnitX), 5));
-        var plane = new PlaneSurface(XY);
-        var extrema = circle.Extrema(plane, new Interval(0, 2 * Math.PI), new Interval(-20, 20), new Interval(-20, 20)).Value;
-        Assert.Contains(extrema, e => e.Distance <= 1e-9 && e.OnCurve.IsNear(Point3D.Origin, 1e-6) && e.OnSurface.IsNear(Point3D.Origin, 1e-6));
-
-        var parallel = new LineCurve3D(new Line3D(new Point3D(0, 0, 1), Direction3D.UnitX));
-        var none = parallel.Extrema(plane, new Interval(-5, 5), new Interval(-20, 20), new Interval(-20, 20));
-        Assert.Equal(GeometryDiagnostics.ExtremaFailed, none.Error?.Code);
-        // The parallel failure carries the one distance (review 4's N11)
-        Assert.True(none.Error!.TryGetValue("distance", out double distance) && Math.Abs(distance - 1) <= 1e-12, none.Error.Message);
-        // A NaN bound is the caller's to see (review 4's S12), not an empty success
-        Assert.ThrowsAny<ArgumentException>(() => circle.Extrema(plane, new Interval(0, 2 * Math.PI), new Interval(double.NaN, double.NaN), new Interval(-20, 20)));
-        Assert.ThrowsAny<ArgumentException>(() => circle.Extrema(plane, new Interval(0, 2 * Math.PI), new Interval(-20, 20), new Interval(double.NaN, 1)));
-        Assert.ThrowsAny<ArgumentException>(() => circle.Extrema(plane, new Interval(double.NaN, 1), new Interval(-20, 20), new Interval(-20, 20)));
-    }
-
     [Fact]
     public void Intersections_give_points_and_curves()
     {

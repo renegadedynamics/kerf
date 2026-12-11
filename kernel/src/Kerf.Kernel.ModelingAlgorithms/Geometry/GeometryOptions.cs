@@ -113,16 +113,6 @@ public enum ConicParametrization
 /// <param name="V">Its V parameter on the surface.</param>
 public readonly record struct CurveSurfaceHit(Point3D Point, double CurveParameter, double U, double V);
 
-/// <summary>A local extremum of the distance between a curve and a surface: the nearest (or furthest) pair of points
-/// there, one on each.</summary>
-/// <param name="CurveParameter">The parameter of the curve's point.</param>
-/// <param name="OnCurve">The curve's point.</param>
-/// <param name="U">The U parameter of the surface's point.</param>
-/// <param name="V">The V parameter of the surface's point.</param>
-/// <param name="OnSurface">The surface's point.</param>
-/// <param name="Distance">The distance between them.</param>
-public readonly record struct CurveSurfaceExtremum(double CurveParameter, Point3D OnCurve, double U, double V, Point3D OnSurface, double Distance);
-
 /// <summary>A point where two 2D curves cross.</summary>
 /// <param name="Point">The point.</param>
 /// <param name="FirstParameter">Its parameter on the first curve.</param>

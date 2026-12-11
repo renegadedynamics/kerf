@@ -401,7 +401,6 @@ Edge arc = new ThreePointArc(new Point3D(0, 0, 0), new Point3D(10, 10, 0), new P
 Point3D quarter = ReferencePoints.Along(arc, 0.25).Value;                                   // (2.929, 7.071)
 Point3D back = ReferencePoints.Between(arc, new Point3D(20, 0, 0), new Point3D(10, 10, 0), 0.5).Value;   // (17.071, 7.071)
 Point3D p = ReferencePoints.Cylindrical(Axis3D.ZAxis, new Vector3D(1, 0, 0), 5, Angle.FromDegrees(90), 3);   // (0, 5, 3)
-Point3D hit = ReferencePoints.Intersection(line, top).Value;     // the one point where an edge meets a face
 
 Spline spline = new([
     new SplinePoint(new Point3D(0, 0, 0)).With(new SplineTangent.PerpendicularTo(Frame3D.XY)),   // leaves straight up
@@ -426,18 +425,6 @@ foreach (CurveJoin join in joined.Joins().Value)
 - **Cylindrical and spherical** points are about an axis, from a reference direction (made square to the axis),
   turning right-handed about it; quarter turns and the poles (elevation ±90°) are exact. A negative `along` goes back
   along the axis.
-- **Intersection** of an edge and a face is the one point they meet in, inside the face and within the edge; none,
-  several, or the edge lying in the face along a stretch fails with `modeling.intersection-count`, its values `count`
-  (points apart from stretches) and `stretches`. A stretch is found however short it is or narrow the face (a line on a
-  planar face exactly), and a touch where the edge meets the surface without crossing it however small the parts; a
-  place the edge runs along the face that can't be settled as a touch or a stretch fails with
-  `modeling.intersection-unsettled`, never giving points. A touch is given where the edge comes nearest the surface; one
-  so flat (of the seventh order or more) that it can't be told from a stretch fails the same way, and so do touches on
-  parts beyond about 1e5 mm, where the rounding leaves too few steps to tell. Every place the edge comes within the
-  tolerance of the face is shown to have been found, by a bound on how fast its distance from the face can change; where
-  that can't be shown, it fails with `modeling.intersection-unsettled` too. On a face that isn't a plane, cylinder, cone,
-  sphere or torus (a B-spline face, say), that bound is weaker and costs more: in this release a tangent touch on such a
-  freeform face, at millimetre sizes and above, may come out `modeling.intersection-unsettled`.
 - **A spline's points** are each free, or hold every condition given at once: `Along` a direction (its sign counts),
   `PerpendicularTo` a plane (along the plane's +normal; flip the frame for the other side), `TangentTo` a plane, or
   `TangentToFace` (the point must be on the face). Two planes fix their common line. Each condition is measured on the

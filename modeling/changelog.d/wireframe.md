@@ -2,13 +2,8 @@
   wire, fraction)` by arc length (0 and 1 the ends exactly), `Between(curve, from, to, fraction)` either way along an
   open curve and across a closed one's start, `OnFace(face, u, v)` (fractions of the
   parameter box, checked inside the trimmed face), `Cylindrical` and `Spherical` about an axis (quarter turns and poles
-  exact) and `Intersection(edge, face)`, the one point they meet in. Failures are results with the cause as values:
-  `modeling.point-not-on-curve` (`distance`), `modeling.point-outside-face`, `modeling.intersection-count` (`count`,
-  `stretches`: an edge lying in the face along a stretch is found however narrow the face, a line on a planar face
-  exactly), `modeling.intersection-unsettled` where a place the edge runs along the face can't be settled as a touch or
-  a stretch, or it can't be shown that every place they meet has been found, and `modeling.intersection-failed` where
-  the kernel can't intersect them or gives a point it can't bring onto the surface. That every place is found is proved
-  by a bound on how fast the edge's distance from the face can change, not left to the kernel's intersection.
+  exact). Failures are results with the cause as values: `modeling.point-not-on-curve` (`distance`) and
+  `modeling.point-outside-face`.
 - **Splines with conditions on their tangents** (decision 84003): `new Spline([new SplinePoint(p) { Tangents = [...],
   Weight = w }, ...])`, each point free or holding every condition at once: `SplineTangent.Along` a direction,
   `PerpendicularTo` a plane (along its +normal), `TangentTo` a plane, `TangentToFace`. Each is measured on the curve

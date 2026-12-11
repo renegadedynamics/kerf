@@ -19,9 +19,6 @@ Console.WriteLine($"2 half way from its end to its top ({back.X:F3}, {back.Y:F3}
 Point3D onAxis = ReferencePoints.Cylindrical(Axis3D.ZAxis, new Vector3D(1, 0, 0), 5, Angle.FromDegrees(90), 3);
 Point3D pole = ReferencePoints.Spherical(Axis3D.ZAxis, new Vector3D(1, 0, 0), 5, Angle.Zero, Angle.FromDegrees(90));
 Console.WriteLine($"3 cylindrical {onAxis}, spherical {pole} (guide: (0, 5, 3), (0, 0, 5))");
-Face top = new Box(10, 10, 10).Faces().GroupBy(Axis3D.ZAxis).Last()[0];
-Point3D through = ReferencePoints.Intersection(new Line(new Point3D(1, 2, -20), new Point3D(1, 2, 20)).Edge, top).Value;
-Console.WriteLine($"4 the line meets the top at {through} (guide: (1, 2, 5))");
 Console.WriteLine($"5 {ReferencePoints.OnFace(new Circle(5).Faces()[0], 0.95, 0.95).Error!.Code} (guide: modeling.point-outside-face)");
 
 // A spline through points with conditions on its tangents

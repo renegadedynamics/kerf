@@ -26,9 +26,6 @@ public static class GeometryDiagnostics
     /// <summary>No B-spline passes through the points: <c>geometry.interpolation-failed</c>.</summary>
     public static DiagnosticCode InterpolationFailed { get; } = new("geometry.interpolation-failed");
 
-    /// <summary>The extrema of a distance couldn't be computed, or aren't points: <c>geometry.extrema-failed</c>.</summary>
-    public static DiagnosticCode ExtremaFailed { get; } = new("geometry.extrema-failed");
-
     /// <summary>The intersection couldn't be computed: <c>geometry.intersection-failed</c>.</summary>
     public static DiagnosticCode IntersectionFailed { get; } = new("geometry.intersection-failed");
 

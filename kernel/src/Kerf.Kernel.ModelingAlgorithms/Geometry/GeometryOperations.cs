@@ -368,54 +368,6 @@ public static partial class GeometryOperations
                 return Result<ImmutableArray<CurveSurfaceHit>>.Success(hits.MoveToImmutable(), warnings);
             });
         }
-
-        /// <summary>
-        /// The local extrema of the distance between the curve on <paramref name="curveRange"/> and the surface on
-        /// <paramref name="uRange"/> by <paramref name="vRange"/> (OCCT's <c>GeomAPI_ExtremaCurveSurface</c>), the minima
-        /// where the curve touches or comes nearest the surface among them; empty where there are none. Only extrema inside
-        /// the ranges are given, not those on their bounds; and a place where the curve crosses the surface, the distance
-        /// nought there but not smoothly least, needn't be among them. Fails where they can't be computed, or where the
-        /// curve keeps one distance from the surface (lies on a surface parallel to it), so that they aren't points; that
-        /// failure carries the distance (value <c>distance</c>).
-        /// </summary>
-        /// <exception cref="ArgumentException">A bound of a range is NaN.</exception>
-        public Result<ImmutableArray<CurveSurfaceExtremum>> Extrema(Surface surface, Interval curveRange, Interval uRange, Interval vRange)
-        {
-            KernelArgumentNullException.ThrowIfNull(curve);
-            KernelArgumentNullException.ThrowIfNull(surface);
-            if (double.IsNaN(curveRange.Minimum) || double.IsNaN(curveRange.Maximum))
-                throw new KernelArgumentException("The curve's range has a bound that is NaN.", nameof(curveRange));
-            if (double.IsNaN(uRange.Minimum) || double.IsNaN(uRange.Maximum))
-                throw new KernelArgumentException("The u range has a bound that is NaN.", nameof(uRange));
-            if (double.IsNaN(vRange.Minimum) || double.IsNaN(vRange.Maximum))
-                throw new KernelArgumentException("The v range has a bound that is NaN.", nameof(vRange));
-            Curve3D source = curve;
-            return Guarded(GeometryDiagnostics.ExtremaFailed, () =>
-            {
-                double tol = Precision.PConfusion();
-                var extrema = new Engine.Extrema.ExtCS();
-                extrema.Initialize(new Engine.Geometry.Adaptors.SurfaceAdaptor(surface, uRange.Minimum, uRange.Maximum, vRange.Minimum, vRange.Maximum),
-                    uRange.Minimum, uRange.Maximum, vRange.Minimum, vRange.Maximum, tol, tol);
-                extrema.Perform(new Engine.Geometry.Adaptors.CurveAdaptor(source, curveRange.Minimum, curveRange.Maximum), curveRange.Minimum, curveRange.Maximum);
-                if (!extrema.IsDone)
-                {
-                    return Result<ImmutableArray<CurveSurfaceExtremum>>.Failure(Diagnostic.Error(GeometryDiagnostics.ExtremaFailed, "The extrema of the distance between the curve and the surface couldn't be computed."));
-                }
-                if (extrema.IsParallel)
-                {
-                    var parallel = Diagnostic.Error(GeometryDiagnostics.ExtremaFailed, "The curve keeps one distance from the surface, so the extrema of the distance aren't points.");
-                    return Result<ImmutableArray<CurveSurfaceExtremum>>.Failure(extrema.ExtCount > 0 ? parallel.WithValue("distance", Math.Sqrt(extrema.SquareDistance(1))) : parallel);
-                }
-                var found = ImmutableArray.CreateBuilder<CurveSurfaceExtremum>(extrema.ExtCount);
-                for (int i = 1; i <= extrema.ExtCount; i++)
-                {
-                    extrema.Points(i, out var onCurve, out var onSurface);
-                    onSurface.Parameter(out double su, out double sv);
-                    found.Add(new CurveSurfaceExtremum(onCurve.Parameter(), onCurve.Value(), su, sv, onSurface.Value(), Math.Sqrt(extrema.SquareDistance(i))));
-                }
-                return Result<ImmutableArray<CurveSurfaceExtremum>>.Success(found.MoveToImmutable());
-            });
-        }
     }
 
     extension(Curve2D curve)
