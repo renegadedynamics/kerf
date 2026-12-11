@@ -103,6 +103,61 @@ public class FaceIsInsideTests
         Assert.Equal(OffsetDiagnostics.FacesMeet, offset.Error!.Code);
     }
 
+    [Fact]
+    public void A_point_inside_a_hole_whose_rim_touches_the_seam_is_off_the_face()
+    {
+        // Four edge ends meet where the rim touches the seam: the side of the nearest edge couldn't be told from two of them,
+        // and the 2D classifier, untrusted that close to an edge, called a point 1e-4 inside the hole on (kernel decision 89203)
+        double beta = Math.Asin(0.1);
+        var hole = new Cylinder(1, 30).Rotated(Axis3D.YAxis, Angle.FromDegrees(90)).Rotated(Axis3D.ZAxis, Angle.FromRadians(-beta));
+        var face = (new Cylinder(10, 20) - hole).Faces().First(f => f.GeometryKind == GeometryKind.Cylinder && f.Area > 100);
+        var p = new Point3D(10, -1.0000000000199827e-4, 4.94165934570093e-08);
+        var on = face.IsOnFace(p, 1e-7);
+        Assert.True(on.IsSuccess, on.Error?.Message);
+        Assert.False(on.Value);
+        Assert.True(face.IsOnFace(new Point3D(10 * Math.Cos(1e-4), 10 * Math.Sin(1e-4), 3), 1e-7).Value);
+    }
+
+    [Fact]
+    public void A_point_just_past_where_a_line_meets_an_arc_tangentially_is_on_the_face()
+    {
+        // The arc's nearest point lay within the projection's tolerance of its end, so only the ends (1.07e-7 away) were seen
+        Sketch sk = new Rectangle(16, 4);
+        sk = sk + new Circle(2).Moved(Placement.Translation(8, 0, 0));
+        sk = sk + new Circle(2).Moved(Placement.Translation(-8, 0, 0));
+        var face = sk.Faces().First();
+        foreach (var (angle, radius) in new[] { (4.75e-8, 2 + 5e-8), (2.5e-8, 2 + 9e-8) })
+        {
+            double a = (Math.PI / 2) + angle;
+            var p = new Point3D(-8 + (radius * Math.Cos(a)), radius * Math.Sin(a), 0);
+            foreach (var f in new[] { face, (Face)(-face) })
+            {
+                var on = f.IsOnFace(p, 1e-7);
+                Assert.True(on.IsSuccess && on.Value, $"{angle}: {on.Error?.Message ?? "off"}");
+            }
+        }
+        var lifted = face.IsOnFace(new Point3D(-8.000000095, 2, 5e-8), 1e-7);
+        Assert.True(lifted.IsSuccess && lifted.Value, lifted.Error?.Message ?? "off");
+    }
+
+    [Fact]
+    public void A_point_on_a_dome_by_its_pole_across_from_the_seam_is_on_it()
+    {
+        // The seam's two copies meet at the pole with the degenerate pole edge between them; taken as a corner of their own,
+        // they put a point on the sphere off it (kernel decision 89203)
+        var n = new Vector3D(Math.Sin(0.3), 0, Math.Cos(0.3));
+        var dome = Operations.Split(new Sphere(10), new Frame3D(new Point3D(0, 0, 7), new Direction3D(n.X, n.Y, n.Z)), Keep.Top).Value
+            .Faces().First(f => f.GeometryKind == GeometryKind.Sphere);
+        foreach (double polar in new[] { 1.5e-7, 2e-7, 1e-6, 1e-5 })
+            foreach (double azimuth in new[] { Math.PI - 1e-6, Math.PI + 1e-6, Math.PI - 1e-12, Math.PI })
+            {
+                double a = polar / 10;
+                var p = new Point3D(10 * Math.Sin(a) * Math.Cos(azimuth), 10 * Math.Sin(a) * Math.Sin(azimuth), 10 * Math.Cos(a));
+                var on = dome.IsOnFace(p, 1e-7);
+                Assert.True(on.IsSuccess && on.Value, $"{polar} from the pole at {azimuth}: {on.Error?.Message ?? "off"}");
+            }
+    }
+
     // ---- The sweep: every kind of face, at five scales, against its distance as a referee ----
 
     private static (Shape Shape, Func<Shape, Face> Pick, (double U, double V)[] Points) Case(string name, double s) => name switch

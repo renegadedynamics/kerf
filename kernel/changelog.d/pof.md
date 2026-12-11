@@ -16,12 +16,13 @@
   `ArgumentException`. On a face whose boundary isn't an iso line of its surface (a cylinder or loft cut slanted, a
   hole), or by a seam, a point near the boundary is placed by the side of the nearest edge, where OCCT's 2D classifier
   is wrong across its polygons' sag and unsure across a band as wide as 1e-2 on a large cylinder (decision 89203).
-  Costs per point on a face already met, interior points: a plane, cylinder or torus about 1 to 2 µs (3 to 6 times
-  faster than before), a holed plane or holed cylinder about the same or faster, a B-spline loft 0.75 to 0.8 times at
-  the median and 1.4 to 1.5 times at the 95th percentile. Points by the edges of trimmed faces: their totals fall (to
-  a tenth or less on most, the base's worst calls of 0.1 to 0.4 s gone), but the median rises where the base was
-  quickest and wrong: a cylinder cut slanted from about 1.3 to 2.2 µs to 4 to 11 µs, a loft cut slanted at 1 from 26
-  to 281 µs with tolerance 1e-7 (it is searched, where the base asked the distance). Solids and shells are unchanged.
+  Costs per point on a face already met, interior points: a plane, cylinder or torus about 1 to 3 µs (3 to 6 times
+  faster than before), a holed plane or holed cylinder about the same or faster, a B-spline loft about 20 µs (8 times
+  faster: a sampled surface's extrema now refine only the minimum from the nearest point of a tree of its grid). Points
+  by the edges of trimmed faces: their totals fall (to a tenth or less on most, the base's worst calls of 0.1 to 0.4 s
+  gone), but the median rises where the base was quickest and wrong: a cylinder cut slanted from about 1.6 to 2.7 µs to
+  4 to 10 µs, a cone by its apex from about 1 µs to 6 µs, a loft cut slanted at 1 from about 30 to 150 µs with
+  tolerance 1e-7 (it is searched, where the base asked the distance). Solids and shells are unchanged.
 - An inward offset or shell of a solid with flat faces now says `offset.faces-meet` where two of its faces facing each
   other meet, far from the origin as near it (decision 89202). Its check carried a face's centre across to the face
   facing it and asked whether it landed on that face alone, which, by the fault above, was off it wherever rounding put
