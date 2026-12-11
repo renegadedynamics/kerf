@@ -262,7 +262,8 @@ A success carries a `SketchSolution`:
 - `Position(id)` and `GlobalPoint(id)` of a derived point (`PointAlong`, `PointBetween`): where it was found on the
   solution's edge for its curve, by arc length, after the solve and taking no part in it (decision 84007); one not
   found (an end of a `PointBetween` off the curve) throws `InvalidOperationException` saying why, and the solve warned
-  `sketching.derived-point-failed`;
+  `sketching.derived-point-failed`; `DerivedPosition(id)` gives it as a `Result<Point2D>`, its failure the reason, without
+  throwing;
 - `DrivenValues`, `Measure(id)`: the dimensions' values;
 - `Residuals` (by constraint id, and by arc id for an arc's own equation, in the solver's order), `MaximumResidual`,
   `Iterations`;

@@ -419,7 +419,7 @@ foreach (CurveJoin join in joined.Joins().Value)
   they run in it, one after another. `Between(curve, from, to, fraction)` goes by arc length from one point on the curve
   towards the other, whichever way that is on an open curve; on a closed one the way it runs, across its start if that
   is between them. A point more than 1e-6 off the curve fails with `modeling.point-not-on-curve`, saying how far.
-  `FractionAt(edge, point)` is the other way round.
+  `edge.ParameterAtPoint(point)` is the other way round: the same arc-length fraction.
 - **On a face** (`OnFace(face, u, v)`) takes u and v as fractions of the face's parameter box, not of its area or of
   any length; the point is then checked inside the trimmed face (a hole, or a disc's corner of its box, is outside),
   else `modeling.point-outside-face`.
@@ -428,20 +428,26 @@ foreach (CurveJoin join in joined.Joins().Value)
   along the axis.
 - **Intersection** of an edge and a face is the one point they meet in, inside the face and within the edge; none,
   several, or the edge lying in the face along a stretch fails with `modeling.intersection-count`, its values `count`
-  and `stretches`.
+  (points apart from stretches) and `stretches`. A stretch is found however short it is or narrow the face (a line on
+  a planar face exactly); a place the edge runs along the face that can't be settled as a touch or a stretch fails
+  with `modeling.intersection-unsettled`, never giving points.
 - **A spline's points** are each free, or hold every condition given at once: `Along` a direction (its sign counts),
   `PerpendicularTo` a plane (along the plane's +normal; flip the frame for the other side), `TangentTo` a plane, or
   `TangentToFace` (the point must be on the face). Two planes fix their common line. Each condition is measured on the
   curve made, to 1e-9 rad; conditions that disagree fail with `modeling.spline-tangents-conflict` (its `point` and
   `angle`), a plane the curve would cross square with `modeling.spline-tangent-undefined`, and points in a row closer
   than 1e-6 with `modeling.spline-points-coincident`. `Weight` is the tangent's length, the curve's speed there: smaller
-  turns tighter, larger carries the direction further; left out, the kernel's length, as before.
-- **Joined** (`Curve.Join(elements, smoothAt)`), each element starts where the one before it ends (a gap fails with
-  `modeling.path-not-joined`, saying whether the next element reversed would fit). A join named in `smoothAt` (join i
+  turns tighter, larger carries the direction further; left out, the kernel's length, as before. A weight here (and
+  `BlendCurve`'s `weights`) is a tangent's length scale, not a NURBS (rational) weight as `BSpline`'s and `Bezier`'s are.
+- **Joined** (`Curve.Join(elements, smoothAt)`), each element starts where the one before it ends, within the larger
+  of the two ends' vertex tolerances (1e-7 for curves Kerf makes), as `Wire.FromEdges` joins edges; a wider gap fails
+  with `modeling.path-not-joined`, giving the distance and that tolerance and saying whether the next element reversed
+  would fit. A join named in `smoothAt` (join i
   is where element i meets i + 1; the last, where the curve closes) is made smooth by bending the splines beside it,
   through their own points; lines, arcs and other fixed curves aren't changed, so two fixed curves must already meet
   within Kerf's angular tolerance, or it fails with `modeling.join-not-smooth`, giving the angle. `Joins()` reports
-  every join of any curve that is one chain, with the angle it turns through, measured on the curve as it is now.
+  every join of any curve that is one chain, with the angle it turns through, measured on the curve as it is now; each
+  join's `Index` is the index in `Edges()` of the edge it ends.
 
 Before 0.12.0, `Spline` took `tangents` (two, or one per point) and `tangentScalars`. Now each point carries its own:
 `new Spline(points, tangents: [t0, t1])` is
@@ -1839,7 +1845,9 @@ Point3D hole = FindRegions(solved.ToCurve().Value).Value.TaggedPoint("hole").Val
 ```
 
 A `PointBetween` whose `from` or `to` isn't on the curve once solved isn't found: the solve warns
-`sketching.derived-point-failed`, and asking for the point throws, saying why. A curve or point a derived point names
+`sketching.derived-point-failed`, and `Position` or `GlobalPoint` of it throws `InvalidOperationException`, saying why.
+`solved.DerivedPosition(id)` asks without throwing: a `Result<Point2D>` whose failure says why, for asking during a
+drag. A curve or point a derived point names
 can't be removed before it.
 
 ### When a sketch can't be solved
