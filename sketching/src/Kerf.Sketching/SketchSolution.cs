@@ -49,7 +49,32 @@ public sealed record SketchResidual(string Id, double Residual);
 /// <summary>A solved curve as a Kerf edge, with the id of the entity it is.</summary>
 /// <param name="Id">The entity's id.</param>
 /// <param name="Edge">The edge, in the sketch's plane in space.</param>
-public sealed record SketchEdge(string Id, Edge Edge);
+public sealed record SketchEdge(string Id, Edge Edge)
+{
+    /// <summary>
+    /// The curve's tags (<see cref="ConstrainedSketch.Tags"/>), in ordinal order; none if it has none. Only to read: the edge
+    /// itself carries no tags, so edges given to <c>Operations.FindRegions</c> or <c>FillOutline</c> take none to the faces.
+    /// For that, give them <see cref="SketchSolution.ToCurve(IEnumerable{string})"/> of the ids wanted (or
+    /// <see cref="SketchSolution.ToCurve(bool)"/>), a <c>Curve</c> that carries them. Compared by value.
+    /// </summary>
+    public ImmutableArray<string> Tags { get; init; } = [];
+
+    /// <summary>Whether the two are the same: the same id, the same edge (as <see cref="Kerf.Topology.Edge"/> compares) and the same tags.</summary>
+    public bool Equals(SketchEdge? other) =>
+        other is not null && Id == other.Id && Edge.Equals(other.Edge)
+        && (Tags.IsDefault ? [] : Tags).SequenceEqual(other.Tags.IsDefault ? [] : other.Tags, StringComparer.Ordinal);
+
+    /// <inheritdoc/>
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(Id);
+        hash.Add(Edge);
+        foreach (var tag in Tags.IsDefault ? [] : Tags)
+            hash.Add(tag, StringComparer.Ordinal);
+        return hash.ToHashCode();
+    }
+}
 
 /// <summary>
 /// A solved sketch: every entity where the solve put it, as numbers (<see cref="Entities"/>, <see cref="Position"/>) and
@@ -163,7 +188,7 @@ public sealed partial class SketchSolution
         foreach (var entity in Entities)
         {
             if (entity is not SketchPoint && (includeReferences || !entity.IsReference) && !Solving.SketchSolver.IsDegenerate(entity, out _))
-                edges.Add(new SketchEdge(entity.Id, MakeEdge(entity)));
+                edges.Add(new SketchEdge(entity.Id, MakeEdge(entity)) { Tags = Sketch.TagsOf(entity.Id) });
         }
 
         return edges.ToImmutable();

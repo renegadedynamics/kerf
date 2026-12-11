@@ -166,6 +166,37 @@ public sealed record SimplifyOptions
 
     /// <summary>The angular tolerance; <see cref="Tolerances.Angular"/> (1e-12 radians) by default.</summary>
     public Angle AngularTolerance { get; init; } = Tolerances.Angular;
+
+    /// <summary>
+    /// Vertices and edges kept as they are: no edges are merged across a vertex given, and no edge given is merged into
+    /// another (OCCT's <c>KeepShape</c>). Empty by default. Compared by value: the same shapes (<c>IsSame</c>) in the same
+    /// order.
+    /// </summary>
+    public ImmutableArray<Shape> KeptShapes { get; init; } = [];
+
+    /// <summary>Whether the two are the same options: every setting equal, and the same kept shapes in the same order.</summary>
+    public bool Equals(SimplifyOptions? other) =>
+        other is not null
+        && CheckResult == other.CheckResult && MergeEdges == other.MergeEdges && MergeFaces == other.MergeFaces
+        && ConcatBSplines == other.ConcatBSplines && AllowInternalEdges == other.AllowInternalEdges
+        && LinearTolerance.Equals(other.LinearTolerance) && AngularTolerance.Equals(other.AngularTolerance)
+        && (KeptShapes.IsDefault ? [] : KeptShapes).SequenceEqual(other.KeptShapes.IsDefault ? [] : other.KeptShapes, ShapeComparer.Same);
+
+    /// <inheritdoc/>
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(CheckResult);
+        hash.Add(MergeEdges);
+        hash.Add(MergeFaces);
+        hash.Add(ConcatBSplines);
+        hash.Add(AllowInternalEdges);
+        hash.Add(LinearTolerance);
+        hash.Add(AngularTolerance);
+        foreach (var shape in KeptShapes.IsDefault ? [] : KeptShapes)
+            hash.Add(shape, ShapeComparer.Same);
+        return hash.ToHashCode();
+    }
 }
 
 /// <summary>

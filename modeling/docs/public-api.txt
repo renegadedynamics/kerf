@@ -728,12 +728,16 @@ public abstract class Kerf.Modeling.ModelShape : IEquatable<ModelShape>, IShape,
   public Color? Color { get; }
   public ImmutableArray<Diagnostic> Warnings { get; }
   public ImmutableArray<string> FileUnits { get; }
+  public ImmutableSortedSet<string> Tags { get; }
   public ModelHistory? History { get; }
   public Shape Shape { get; }
   public ShapeKind ShapeType { get; }
   public WarningHistory WarningHistory { get; }
   public bool ForConstruction { get; }
   public string Label { get; }
+  public ImmutableArray<string> TagsOf(IShape subShape)
+  public Result<Edge> TaggedEdge(string tag)
+  public Result<Face> TaggedFace(string tag)
   public Result<MassProperties> Measure(Dimension? dimension = default)
   public Result<ShapeList<Edge>> Edges(Select select)
   public Result<ShapeList<Edge>> EdgesDerivedFrom<T>(IEnumerable<T> parents, ModelShape source, bool directly = false) where T : IShape
@@ -744,6 +748,7 @@ public abstract class Kerf.Modeling.ModelShape : IEquatable<ModelShape>, IShape,
   public Result<ShapeList<Face>> FacesMadeBy(IEnumerable<ModelShape> steps, MadeByIncluding including = MadeByIncluding.Own)
   public Result<ShapeList<Face>> FacesMadeBy(ModelShape step, MadeByIncluding including = MadeByIncluding.Own)
   public Result<ShapeList<Shape>> ParentsOf<T>(T subShape, ModelShape source, DerivationKind? kind = default) where T : struct, IShape<T>
+  public Result<ShapeList<Shape>> Tagged(string tag)
   public Result<ShapeList<Shell>> Shells(Select select)
   public Result<ShapeList<Solid>> Solids(Select select)
   public Result<ShapeList<T>> Trace<T>(T subShape, ModelShape maker) where T : struct, IShape<T>
@@ -751,6 +756,7 @@ public abstract class Kerf.Modeling.ModelShape : IEquatable<ModelShape>, IShape,
   public Result<ShapeList<Vertex>> VerticesDerivedFrom<T>(IEnumerable<T> parents, ModelShape source, bool directly = false) where T : IShape
   public Result<ShapeList<Vertex>> VerticesMadeBy(IEnumerable<ModelShape> steps, MadeByIncluding including = MadeByIncluding.Own)
   public Result<ShapeList<Vertex>> VerticesMadeBy(ModelShape step, MadeByIncluding including = MadeByIncluding.Own)
+  public Result<Vertex> TaggedVertex(string tag)
   public ShapeList<Edge> Edges()
   public ShapeList<Face> Faces()
   public ShapeList<Shell> Shells()
@@ -822,6 +828,10 @@ public static class Kerf.Modeling.ModelShapeOperations
   public static T WithForConstruction<T>(this T shape, bool forConstruction = true) where T : ModelShape
   public static T WithLabel<T>(this T shape, string label) where T : ModelShape
   public static T WithPosition<T>(this T shape, Point3D position) where T : ModelShape
+  public static T WithTag<T, TSub>(this T shape, string tag, params IEnumerable<TSub> subShapes) where T : ModelShape where TSub : IShape
+  public static T WithTag<T>(this T shape, string tag, params IEnumerable<IShape> subShapes) where T : ModelShape
+  public static T WithTags<T>(this T shape, IEnumerable<(string Tag, IShape SubShape)> tags) where T : ModelShape
+  public static T WithoutTag<T>(this T shape, string tag) where T : ModelShape
   public static T op_Multiply<T>(Frame3D frame, T s) where T : ModelShape
   public static T op_Multiply<T>(Placement placement, T s) where T : ModelShape
 public sealed record Kerf.Modeling.ModelSweepOptions : IEquatable<ModelSweepOptions>
@@ -907,7 +917,13 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode SelectorNotApplicable { get; }
   public static DiagnosticCode SheetFailed { get; }
   public static DiagnosticCode SplineFailed { get; }
+  public static DiagnosticCode SplitNoSide { get; }
+  public static DiagnosticCode SplitSideUnknown { get; }
   public static DiagnosticCode SweepFrameChanged { get; }
+  public static DiagnosticCode TagAmbiguous { get; }
+  public static DiagnosticCode TagLost { get; }
+  public static DiagnosticCode TagNotCarried { get; }
+  public static DiagnosticCode TagNotFound { get; }
   public static DiagnosticCode TaperApproximate { get; }
   public static DiagnosticCode TaperChangesShape { get; }
   public static DiagnosticCode TaperCornerGap { get; }
@@ -1221,13 +1237,13 @@ public sealed class Kerf.Modeling.Selector : IEquatable<Selector>
   public Selector(ShapeKind of, IEnumerable<Selector.Stage> steps)
   public IReadOnlyList<Selector.Stage> Steps { get; }
   public ShapeKind ShapeKind { get; }
-  public Result<ShapeList<Shape>> Apply(Shape shape)
+  public Result<ShapeList<Shape>> Apply(IShape shape)
   public bool Equals(Selector? other)
   public override bool Equals(object? obj)
   public override int GetHashCode()
   public override string ToString()
-  public static IReadOnlyList<Selector> For(Shape shape, IEnumerable<Shape> picked, int count = 3, int maxSteps = 3)
-  public static IReadOnlyList<Selector> For(Shape shape, Shape picked, int count = 3, int maxSteps = 3)
+  public static IReadOnlyList<Selector> For(IShape shape, IEnumerable<Shape> picked, int count = 3, int maxSteps = 3)
+  public static IReadOnlyList<Selector> For(IShape shape, Shape picked, int count = 3, int maxSteps = 3)
 public sealed record Kerf.Modeling.Selector.Between : Selector.Stage, IEquatable<Selector.Between>, IEquatable<Selector.Stage>
   public Between(Axis3D Axis, double Minimum, double Maximum, bool IncludeMinimum = true, bool IncludeMaximum = true)
   public Axis3D Axis { get; init; }
@@ -1310,6 +1326,10 @@ public sealed record Kerf.Modeling.Selector.ParallelToPlane : Selector.Stage, IE
   public double PlanarTolerance { get; init; }
   public override string ToString()
 public abstract record Kerf.Modeling.Selector.Stage : IEquatable<Selector.Stage>
+public sealed record Kerf.Modeling.Selector.Tagged : Selector.Stage, IEquatable<Selector.Stage>, IEquatable<Selector.Tagged>
+  public Tagged(string tag)
+  public string Tag { get; }
+  public override string ToString()
 public sealed record Kerf.Modeling.Selector.WithValue : Selector.Stage, IEquatable<Selector.Stage>, IEquatable<Selector.WithValue>
   public WithValue(ShapeKey Key, double Value, double Tolerance = 1E-06)
   public ShapeKey Key { get; init; }
@@ -1523,6 +1543,7 @@ public static class Kerf.Modeling.ShapeSelection
   public static ShapeList<T> OrderByDistanceTo<T>(this IEnumerable<T> shapes, Shape other) where T : IShape
   public static ShapeList<T> ParallelTo<T>(this IEnumerable<T> shapes, Axis3D axis, Angle? tolerance = default) where T : IShape
   public static ShapeList<T> ParallelTo<T>(this IEnumerable<T> shapes, Frame3D frame, Angle? tolerance = default, double planarTolerance = 1E-06) where T : IShape
+  public static ShapeList<T> Tagged<T>(this IEnumerable<T> shapes, string tag) where T : IShape
   public static ShapeList<T> ToShapeList<T>(this IEnumerable<T> shapes) where T : IShape
   public static ShapeList<T> Where<T>(this IEnumerable<T> shapes, Convexity convexity) where T : IShape
   public static ShapeList<T> Where<T>(this IEnumerable<T> shapes, GeometryKind geometryKind) where T : IShape

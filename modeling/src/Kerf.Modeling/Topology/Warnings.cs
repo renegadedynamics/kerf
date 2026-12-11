@@ -179,6 +179,16 @@ internal static class WarningLog
     }
 
     /// <summary>
+    /// Notes that the step running took in <paramref name="tagged"/>, an object with tags or made from tagged ones, so what
+    /// the step makes knows it (decision 83003): called as its shape is read.
+    /// </summary>
+    internal static void ReadTagged(ModelShape tagged)
+    {
+        if (Collector.Live(Current.Value) is { } step)
+            step.AddTagged(tagged);
+    }
+
+    /// <summary>
     /// The failure for a warning raised where nothing carries it: an error with the warning's code, words and shapes, so the
     /// figure or shape it qualifies is never given without it.
     /// </summary>
@@ -204,6 +214,8 @@ internal static class WarningLog
         // Every warning added, as given, and each made by merging: what the step's warnings stand for
         private readonly HashSet<Diagnostic> _met = new(ReferenceEqualityComparer.Instance);
         private readonly List<WarningHistory> _inputs = [];
+        // The tagged objects taken in, each once (by reference)
+        private List<ModelShape>? _tagged;
         private bool _handOn;
         // A trial kept (Stands): its warnings must reach a step round it
         private bool _stands;
@@ -311,6 +323,23 @@ internal static class WarningLog
                 _handOn = _stands = true;
         }
 
+        /// <summary>The objects with tags, or made from tagged ones, taken in so far, each once.</summary>
+        internal IReadOnlyList<ModelShape> Tagged
+        {
+            get
+            {
+                lock (_raised)
+                    return _tagged is null ? [] : [.. _tagged];
+            }
+        }
+
+        internal void AddTagged(ModelShape tagged)
+        {
+            lock (_raised)
+                if (!_ended && !(_tagged ??= []).Contains(tagged, ReferenceEqualityComparer.Instance))
+                    _tagged.Add(tagged);
+        }
+
         internal void AddInput(WarningHistory history)
         {
             lock (_raised)
@@ -326,6 +355,7 @@ internal static class WarningLog
         {
             List<Diagnostic> raised;
             List<WarningHistory> inputs;
+            List<ModelShape>? tagged;
             lock (_raised)
             {
                 if (_ended)
@@ -333,6 +363,7 @@ internal static class WarningLog
                 _ended = true;
                 raised = [.. _raised];
                 inputs = [.. _inputs];
+                tagged = _tagged is null ? null : [.. _tagged];
             }
             Ended(this);
             if (_stands && raised.Count > 0 && Live(Parent) is null)
@@ -344,6 +375,11 @@ internal static class WarningLog
                 foreach (var input in inputs)
                     outer.AddInput(input);
             }
+            // Tagged objects are handed on even from a trial: what the step makes may come of them, and saying so can only
+            // refuse a tag, never give a wrong one
+            if (tagged is not null && Live(Parent) is { } around)
+                foreach (var t in tagged)
+                    around.AddTagged(t);
         }
     }
 }

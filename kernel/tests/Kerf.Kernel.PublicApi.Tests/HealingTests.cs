@@ -71,6 +71,34 @@ public class HealingTests
         Assert.Equal(10, fused.AllFaces().Length);   // the input is unchanged
     }
 
+    // A vertex kept stays a vertex where the faces either side are merged and its edges run on in one line; the rest is
+    // simplified as without it (decision 83007)
+    [Fact]
+    public void A_kept_vertex_is_not_merged_away()
+    {
+        Shape fused = Fixtures.TwoBoxesFused();
+        Shape plain = fused.Simplify().Value.Shape;
+        Vertex seam = fused.AllVertices().First(v => !plain.AllVertices().Any(p => p.Point.DistanceTo(v.Point) < 1e-9));
+        Shape kept = fused.Simplify(new SimplifyOptions { KeptShapes = [seam.AsShape()] }).Value.Shape;
+        Assert.Equal(6, kept.AllFaces().Length);
+        Assert.Contains(kept.AllVertices(), v => v.Point.DistanceTo(seam.Point) < 1e-9);
+        Assert.True(kept.AllEdges().Length > plain.AllEdges().Length);
+        Assert.Equal(plain.IntegrateVolume().Value, kept.IntegrateVolume().Value, 1e-6);
+        Assert.True(kept.Validate().IsValid);
+    }
+
+    [Fact]
+    public void Simplify_options_are_equal_by_their_kept_shapes()
+    {
+        Shape fused = Fixtures.TwoBoxesFused();
+        var vertex = fused.AllVertices()[0].AsShape();
+        Assert.Equal(new SimplifyOptions { KeptShapes = [vertex] }, new SimplifyOptions { KeptShapes = [vertex] });
+        Assert.Equal(new SimplifyOptions { KeptShapes = [vertex] }.GetHashCode(), new SimplifyOptions { KeptShapes = [vertex] }.GetHashCode());
+        Assert.NotEqual(new SimplifyOptions { KeptShapes = [vertex] }, SimplifyOptions.Default);
+        Assert.Equal(new SimplifyOptions(), SimplifyOptions.Default);
+        Assert.NotEqual(SimplifyOptions.Default with { MergeFaces = false }, SimplifyOptions.Default);
+    }
+
     [Fact]
     public void Faces_sew_into_a_shell_that_makes_a_solid()
     {

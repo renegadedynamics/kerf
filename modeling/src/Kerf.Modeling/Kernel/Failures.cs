@@ -443,7 +443,8 @@ internal static class Failures
             return value;
         // What the object already carries came from the step too (a copy of an input, an object made inside it)
         var history = WarningHistory.Of(log.Raised, [.. log.Inputs, made.WarningsHeld], log.Met);
-        return (T)(object)made.WithWarnings(history);
+        // Its tags as the step leaves them: carried only where it is what it was given, placed or not (decision 83003)
+        return (T)(object)made.WithWarnings(history).TagsAfterStep(log.Tagged);
     }
 
     // Warnings, then a failure's diagnostics, each once

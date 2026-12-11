@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Kerf.Construction;
 
 namespace Kerf.Modeling;
@@ -384,15 +385,20 @@ public static partial class Operations
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
     /// <exception cref="ArgumentException">An object isn't an edge, wire or curve.</exception>
-    public static Result<Sketch> FillOutline<T>(IEnumerable<T> edges) where T : struct, IShape => FillOutlineOf(Shapes(edges));
+    public static Result<Sketch> FillOutline<T>(IEnumerable<T> edges) where T : struct, IShape => FillOutlineOf(Shapes(edges), []);
 
-    private static Result<Sketch> FillOutlineOf(IEnumerable<Shape> edges)
+    private static Result<Sketch> FillOutlineOf(IEnumerable<Shape> edges, List<IShape> given)
     {
         ArgumentNullException.ThrowIfNull(edges);
-        return Failures.Try(() => MakeFaceOrThrow(edges));
+        return Failures.Carrying(() =>
+        {
+            var warnings = ImmutableArray<Diagnostic>.Empty;
+            var made = MakeFaceOrThrow(edges, given, ref warnings);
+            return Result<Sketch>.Success(made, warnings);
+        });
     }
 
-    private static Sketch MakeFaceOrThrow(IEnumerable<Shape> edges)
+    private static Sketch MakeFaceOrThrow(IEnumerable<Shape> edges, List<IShape> given, ref ImmutableArray<Diagnostic> warnings)
     {
         // Phase 5: in builder mode the edges default to the pending edges, and the face is combined with mode
         var outerEdges = new List<Edge>();
@@ -435,7 +441,38 @@ public static partial class Operations
         if (pendingFace.NormalAt().Z < 0)   // flip up-side-down faces
             pendingFace = (Face)(-pendingFace);
         // A step of its own, so what is made from the face and its edges can be asked about (decision 2762)
-        return (Sketch)new Sketch([pendingFace]).MadeFromCurves("FillOutline");
+        var sketch = (Sketch)new Sketch([pendingFace]).MadeFromCurves("FillOutline");
+        // Tags on what was given, carried to the face's edges and vertices (decision 83005). Every edge given is the face's,
+        // or the face's edge lies along it (else it was left out, above): the one the face holds, or the one it lies along;
+        // a vertex, the face's vertex where it was, on an edge it is an end of
+        var tagged = TaggedSources(given);
+        if (tagged.Count > 0)
+        {
+            var boundary = pendingFace.Edges();
+            IReadOnlyList<Shape> Images(Shape sub)
+            {
+                if (sub.Type == ShapeKind.Edge)
+                {
+                    var edge = (Edge)sub;
+                    var on = boundary.Where(b => b.IsSame(edge)).ToList();
+                    if (on.Count == 0)
+                        on = [.. boundary.Where(b => Coincident(b, edge))];
+                    return on.Count == 1 ? [on[0]] : [];
+                }
+                if (sub.Type != ShapeKind.Vertex)
+                    return [];
+                var vertex = (Vertex)sub;
+                var ends = boundary.SelectMany(b => b.Vertices()).Distinct(ShapeComparer<Vertex>.Same)
+                                   .Where(v => v.IsSame(vertex) || v.Point.DistanceTo(vertex.Point) <= Math.Max(Math.Max(v.Tolerance, vertex.Tolerance), Constants.Tolerance))
+                                   .ToList();
+                return ends.Count == 1 ? [ends[0]] : [];
+            }
+            sketch = CarryTags(sketch, tagged, Images, "FillOutline", ref warnings,
+                "it is no vertex or edge of the face FillOutline made");
+        }
+        else
+            sketch = UntaggedFromEdges(sketch, given, "FillOutline");
+        return sketch;
     }
 
     // The first closed wire the edges make once those given twice (or lying along an earlier one) and those with a free

@@ -265,7 +265,7 @@ public static class ShapeOperations
 /// The operations on the modelling layer's objects that return an object of the caller's own class: <c>box.Moved(loc)</c>
 /// is a Box, with its label, colour and history.
 /// </summary>
-public static class ModelShapeOperations
+public static partial class ModelShapeOperations
 {
     extension<T>(T shape) where T : ModelShape
     {

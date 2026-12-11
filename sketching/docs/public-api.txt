@@ -8,6 +8,7 @@ public sealed class Kerf.Sketching.ConstrainedSketch
   public Frame3D Frame { get; }
   public ImmutableArray<SketchConstraint> Constraints { get; }
   public ImmutableArray<SketchEntity> Entities { get; }
+  public ImmutableSortedDictionary<string, ImmutableArray<string>> Tags { get; }
   public ConstrainedSketch Angle(string id, string first, string second)
   public ConstrainedSketch Angle(string id, string first, string second, Angle angle)
   public ConstrainedSketch Arc(string id, Point2D center, Point2D start, Point2D end)
@@ -55,8 +56,10 @@ public sealed class Kerf.Sketching.ConstrainedSketch
   public ConstrainedSketch SweepAngle(string id, string arc)
   public ConstrainedSketch SweepAngle(string id, string arc, Angle angle)
   public ConstrainedSketch Symmetric(string id, string first, string second, string about)
+  public ConstrainedSketch Tag(string tag, params string[] entitiesOrPoints)
   public ConstrainedSketch Tangent(string id, string first, string second)
   public ConstrainedSketch Translated(string id, string copy, string original, string step, int multiplier)
+  public ConstrainedSketch Untag(string tag, params string[] entitiesOrPoints)
   public ConstrainedSketch Vertical(string id, string first, string second)
   public ConstrainedSketch Vertical(string id, string line)
   public ConstrainedSketch VerticalDistance(string id, string first, string second)
@@ -132,7 +135,10 @@ public sealed record Kerf.Sketching.SketchDrag : IEquatable<SketchDrag>
 public sealed record Kerf.Sketching.SketchEdge : IEquatable<SketchEdge>
   public SketchEdge(string Id, Edge Edge)
   public Edge Edge { get; init; }
+  public ImmutableArray<string> Tags { get; init; }
   public string Id { get; init; }
+  public bool Equals(SketchEdge? other)
+  public override int GetHashCode()
 public sealed record Kerf.Sketching.SketchEllipse : SketchEntity, IEquatable<SketchEllipse>, IEquatable<SketchEntity>
   public Point2D Center { get; }
   public Point2D MajorAxisEnd { get; }
@@ -189,6 +195,8 @@ public sealed class Kerf.Sketching.SketchSolution
   public ImmutableArray<SketchEdge> Edges(bool includeReferences)
   public Point2D Position(string point)
   public Point3D GlobalPoint(string point)
+  public Result<Curve> ToCurve(IEnumerable<string> curves)
+  public Result<Curve> ToCurve(bool includeReferences = false)
   public SketchEntity Entity(string id)
   public SketchMeasure Measure(string dimension)
 public sealed record Kerf.Sketching.SketchSolveOptions : IEquatable<SketchSolveOptions>
@@ -227,4 +235,5 @@ public static class Kerf.Sketching.SketchingDiagnostics
   public static DiagnosticCode Redundant { get; }
   public static DiagnosticCode SideChosen { get; }
   public static DiagnosticCode SuspectedConflict { get; }
+  public static DiagnosticCode TagNotOnCurve { get; }
   public static DiagnosticCode Unsatisfied { get; }

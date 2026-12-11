@@ -298,11 +298,29 @@ public static class ModelingDiagnostics
     /// <summary>
     /// A face or shell given to <c>Split</c> doesn't divide a solid: a warning where the solid lies wholly on one side of a
     /// planar splitter's plane (it is kept whole, or left out, by that side), a failure where that plane passes through it or
-    /// the splitter is curved (no side of it to keep), or where it divides a solid but every piece lies on one side of it (a
-    /// closed splitter, a sphere's face, has no top or bottom). The solid and the splitter are the diagnostic's shapes:
+    /// the splitter is curved (no side of it to keep), or where it divides a solid but every piece is judged to lie on one side
+    /// of it (a guard: the pieces' faces on the splitter tell their sides). The solid and the splitter are the diagnostic's shapes:
     /// <c>modeling.not-split</c>.
     /// </summary>
     public static DiagnosticCode NotSplit { get; } = new("modeling.not-split");
+
+    /// <summary>
+    /// A piece of a split by a face or shell lies against the splitter from both sides (a sheet twisted through the solid,
+    /// a shell whose faces' normals disagree), so it is on neither side: <c>Split</c>'s <see cref="Keep.Top"/>,
+    /// <see cref="Keep.Bottom"/> and <see cref="Keep.Both"/> fail, and <see cref="Keep.All"/> returns every piece, those on
+    /// neither side last, with this as a warning. The solid, the piece, the splitter faces it lies against and the splitter
+    /// are the diagnostic's shapes (the shape's own <c>Split</c> throws it, without the solid): <c>modeling.split-no-side</c>.
+    /// </summary>
+    public static DiagnosticCode SplitNoSide { get; } = new("modeling.split-no-side");
+
+    /// <summary>
+    /// Which side of a face or shell given to <c>Split</c> a piece lies on couldn't be told: no point was found inside the
+    /// piece's face on the splitter (after a few fixed points of it, then beside each of its edges) to compare that face's
+    /// normal with the splitter's at, so no side is given rather than a guess. As <see cref="SplitNoSide"/>:
+    /// <see cref="Keep.Top"/>, <see cref="Keep.Bottom"/> and <see cref="Keep.Both"/> fail, and <see cref="Keep.All"/> returns
+    /// every piece with this as a warning; the same shapes: <c>modeling.split-side-unknown</c>.
+    /// </summary>
+    public static DiagnosticCode SplitSideUnknown { get; } = new("modeling.split-side-unknown");
 
     /// <summary>
     /// <c>Project</c> made nothing of what it was given: in algebra mode only faces project to something, so solids, shells,
@@ -448,4 +466,33 @@ public static class ModelingDiagnostics
 
     /// <summary>An export that wrote nothing: <c>modeling.nothing-exported</c>.</summary>
     public static DiagnosticCode NothingExported { get; } = new("modeling.nothing-exported");
+
+    /// <summary>
+    /// A tag finds nothing of the kind asked on the object it was asked of (<see cref="ModelShape.Tagged(string)"/>, the
+    /// <see cref="Selector.Tagged"/> step): no sub-shape of that kind carries it, and no object it was made from did. The
+    /// words say where the tag is instead (on vertices, not faces) or why it went (a curve <c>FindRegions</c> left out). The
+    /// tag is the diagnostic's first id (<see cref="Diagnostic.Ids"/>): <c>modeling.tag-not-found</c>.
+    /// </summary>
+    public static DiagnosticCode TagNotFound { get; } = new("modeling.tag-not-found");
+
+    /// <summary>
+    /// A tag was asked of an object made from a tagged one by an operation that built new geometry (a Boolean, a fillet, an
+    /// extrusion, a mirror, a scale): tags stay on the object they were put on and on its placed copies, and aren't carried
+    /// through what operations build (decision 83003). The tag is the first id: <c>modeling.tag-not-carried</c>.
+    /// </summary>
+    public static DiagnosticCode TagNotCarried { get; } = new("modeling.tag-not-carried");
+
+    /// <summary>
+    /// A tag that must name one vertex, edge or face names two or more (<see cref="ModelShape.TaggedVertex(string)"/> and its
+    /// kin): they are the diagnostic's shapes, the tag its first id, and their number its <c>matches</c> value:
+    /// <c>modeling.tag-ambiguous</c>.
+    /// </summary>
+    public static DiagnosticCode TagAmbiguous { get; } = new("modeling.tag-ambiguous");
+
+    /// <summary>
+    /// A warning from <see cref="Operations.FindRegions(IShape, Frame3D?)"/> and <c>FillOutline</c>: a tagged vertex or edge
+    /// they were given is in none of the faces they made (a curve that encloses nothing), so its tag is on nothing of the
+    /// result. The tags are its ids and the sub-shapes given its shapes: <c>modeling.tag-lost</c>.
+    /// </summary>
+    public static DiagnosticCode TagLost { get; } = new("modeling.tag-lost");
 }

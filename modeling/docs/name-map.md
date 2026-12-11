@@ -110,6 +110,7 @@ Members are PascalCase: `Align.MIN` → `Align.Minimum`, `Unit.MM` → `LengthUn
 | `group_by(Axis.Z)`, `group_by(SortBy.LENGTH)`, `group_by(lambda)` | `GroupBy(Axis3D.ZAxis)`, `GroupBy(ShapeKey.Length)`, `GroupByValue(e => …)`: a `ShapeGroups<T, TKey>`; `GroupByConvexity()` for the enum |
 | `list > Axis.Z`, `list < Axis.Z`, `list | GeomType.LINE`, `list >> Axis.Z`, `list << Axis.Z` | `OrderBy(Axis3D.ZAxis)`, `OrderByDescending(Axis3D.ZAxis)`, `Where(GeometryKind.Line)`, `GroupBy(Axis3D.ZAxis).Last()`, `GroupBy(Axis3D.ZAxis).First()` |
 | (none: a Kerf addition) | `Selector`, a selection as a value (`Edges().GroupBy(Axis3D.ZAxis).Last()`) that applies to a changed model; `Selector.For(shape, picked)` finds selectors for a picked face, edge or vertex, or a set of them (the guide's section 4) |
+| (none: a Kerf addition) | Tags: `part.WithTag("lid", face)` names vertices, edges or faces of an object, kept by its placed copies; `Tagged("lid")`, `TaggedFace("lid")` and kin find them, `list.Tagged("lid")` in a selection, `Selector.Tagged` as a selector step; a constrained sketch's `Tag`, carried by `ToCurve` and `FindRegions` (the guide's section 4, "Tags"; decisions 83001 to 83006) |
 | `list + list`, `list - list`, `list & list` | `AddRange`, `Except`, `Intersect` (a `ShapeList`) |
 | `compound.get_type(Solid)` | `ElementsOfType<Solid>()` |
 | `Compound(children=[…])` | `new Assembly([…])`; children hold no parent link |
