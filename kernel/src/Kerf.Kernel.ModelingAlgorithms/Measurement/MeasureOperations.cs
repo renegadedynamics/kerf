@@ -452,15 +452,18 @@ public static class MeasureOperations
         /// <paramref name="tolerance"/>: for faces and shells as well as solids. The faces of a shell or solid are OCCT's
         /// <c>BRepClass3d_SolidClassifier</c>'s (its <c>IsOnAFace</c>); a face no shell holds (a face alone, a compound's loose
         /// faces) is Kerf's own test, the distance from the point to the face against the tolerance (decision 89201), as the
-        /// classifier walks only shells' faces. Before 0.12 a point more than 1e-12 off a loose face was off it, whatever the
-        /// tolerance; build123d's <c>Face.is_inside</c> still is.
+        /// classifier walks only shells' faces; a point within an edge's or a vertex's own tolerance of the boundary is on too,
+        /// as the classifier has it, so the reach there is the larger of the two. Before 0.12 a point more than 1e-12 off a
+        /// loose face was off it, whatever the tolerance; build123d's <c>Face.is_inside</c> still is, and so is a face held in
+        /// a shell of its own. On a face no shell holds an infinite tolerance holds every point at a finite distance, and a NaN
+        /// one throws.
         /// </summary>
         /// <returns>
         /// Whether it does, or where the classifier couldn't decide, a failure with <see cref="MeasurementDiagnostics.ClassificationUnknown"/> naming
         /// the point and why (decision 2941): every line it tried touched a B-spline or Bézier face too closely to prove where
         /// it crosses, or the proof's work for the point ran out. Never a guess.
         /// </returns>
-        /// <exception cref="ArgumentException">The shape is null.</exception>
+        /// <exception cref="ArgumentException">The shape is null, or the tolerance is NaN and the shape has a face no shell holds.</exception>
         /// <remarks>A frozen shape's classifier is kept for the next point asked of it (unit 15C).</remarks>
         public Result<bool> IsOnFace(Point3D point, double tolerance = Tolerances.Linear)
         {
@@ -633,10 +636,11 @@ public static class MeasureOperations
         /// Whether <paramref name="point"/> is inside the shape, outside it, or on its boundary within
         /// <paramref name="tolerance"/> (OCCT's <c>BRepClass3d_SolidClassifier</c>, which treats a compound's solids as one):
         /// <c>Classify</c> for any shape. A point on a face no shell holds (a face alone, a compound's loose faces) within the
-        /// tolerance is <see cref="Containment.On"/>, by its distance from the face (decision 89201); a shape of such faces
-        /// alone bounds nothing, so any other point is <see cref="Containment.Out"/> of it.
+        /// tolerance, or within an edge's or a vertex's own tolerance of its boundary, is <see cref="Containment.On"/>, by its
+        /// distance from the face (decision 89201); a shape of such faces alone bounds nothing, so any other point is
+        /// <see cref="Containment.Out"/> of it.
         /// </summary>
-        /// <exception cref="ArgumentException">The shape is null.</exception>
+        /// <exception cref="ArgumentException">The shape is null, or the tolerance is NaN and the shape has a face no shell holds.</exception>
         /// <remarks>
         /// A frozen shape's classifier is kept for the next point asked of it (unit 15C). The classifier reads the nearest
         /// crossing of a line from the point with the shape's faces; where a face is a B-spline or Bézier surface, the
@@ -899,7 +903,7 @@ public static class MeasureOperations
                     return Containment.Out;
                 }
                 Diagnostic why = Diagnostic.Error(MeasurementDiagnostics.ClassificationUnknown, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                    $"Whether the point ({point.X:G9}, {point.Y:G9}, {point.Z:G9}) is on the face couldn't be decided: its distance from the face couldn't be computed."));
+                    $"Whether the point ({point.X:G9}, {point.Y:G9}, {point.Z:G9}) is on the face couldn't be decided: the search of the face for a point within the tolerance couldn't finish."));
                 return decided ? throw new UndecidedPointException(why) : Containment.Unknown;
             }
         }

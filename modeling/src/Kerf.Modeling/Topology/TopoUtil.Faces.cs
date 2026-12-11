@@ -87,7 +87,8 @@ internal static partial class TopoUtil
 
     /// <summary>
     /// Whether a point lies on a face, its boundary included, within a tolerance: the kernel's <c>IsOnFace</c>, which for a face
-    /// alone is its distance from the point against the tolerance (kernel decision 89201; before 0.12 a point more than 1e-12
+    /// alone is its distance from the point against the tolerance, or within an edge's or a vertex's own tolerance of the
+    /// boundary (kernel decision 89201; before 0.12 a point more than 1e-12
     /// off the face was off it, whatever the tolerance, as build123d's <c>Face.is_inside</c> still has it). Where the kernel
     /// couldn't decide (decision 2942), the modelling layer's failure <see cref="MeasurementDiagnostics.ClassificationUnknown"/>,
     /// as <c>IsInside</c> gives it.

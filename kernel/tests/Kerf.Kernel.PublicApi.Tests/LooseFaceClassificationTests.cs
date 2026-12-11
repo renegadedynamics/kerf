@@ -89,4 +89,15 @@ public class LooseFaceClassificationTests
         Assert.Equal(Containment.In, cylinder.ClassifyPoint(Off(-1e-3)).Value);
         Assert.True(Shell.Create([side]).IsOnFace(Off(1e-9)).Value);
     }
+
+    [Fact]
+    public void An_infinite_tolerance_holds_every_point_a_negative_one_none_and_a_NaN_one_is_refused()
+    {
+        Face side = Side(Cylinder());
+        Assert.True(side.IsOnFace(new Point3D(1e6, -3, 2), double.PositiveInfinity).Value);
+        Assert.False(side.IsOnFace(Off(1e-9), -1).Value);
+        // Still on within an edge's own tolerance of it: a point of the top rim
+        Assert.True(side.IsOnFace(new Point3D(10 * Math.Cos(0.7), 10 * Math.Sin(0.7), 20), -1).Value);
+        Assert.ThrowsAny<ArgumentException>(() => side.IsOnFace(Off(1e-9), double.NaN));
+    }
 }

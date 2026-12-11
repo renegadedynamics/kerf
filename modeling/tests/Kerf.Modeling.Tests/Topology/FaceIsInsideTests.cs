@@ -156,8 +156,8 @@ public class FaceIsInsideTests
     /// <summary>
     /// Points on the face, off it each way from 1e-12 to 3e-3, at points inside, near edges and on seams, and round each edge's
     /// ends and middle in random directions, each with the tolerances 1e-7, 1e-6 and 1e-4: <c>IsOnFace</c> agrees with the
-    /// distance from the face within the tolerance but in one band, a point within an edge's own tolerance (the loft's edges
-    /// at 1e5 are 1.35e-5), which is on, as the solid classifier has it. The distance is the least of <c>face.DistanceTo(p)</c>
+    /// distance from the face within the tolerance but in one band, a point within an edge's own tolerance of that edge (the
+    /// loft's edges at 1e5 are 1.35e-5), or a vertex's of that vertex, which is on, as the solid classifier has it. The distance is the least of <c>face.DistanceTo(p)</c>
     /// and, where the surface's nearest point to it is a point of the face (known exactly here: in the face's parameter box,
     /// out of its holes), the gap to that point: both bound it from above. The distance alone misses a foot by a boundary,
     /// giving the edge's distance (a point 5e-8 off a cylinder 1e-8 radians round from its seam: 1.12e-7; a point 4.1e-5 off
@@ -190,7 +190,6 @@ public class FaceIsInsideTests
                     points.Add((e.PositionAt(t) + dir / dir.Magnitude * d, $"{d:G2} from {e.GeometryKind} at {t}"));
                 }
 
-        double edgeTolerance = face.Edges().Max(e => e.Tolerance);
         var wrong = new List<string>();
         foreach (var (p, where) in points)
         {
@@ -214,11 +213,273 @@ public class FaceIsInsideTests
                 bool on = face.IsOnFace(p, tolerance).Value;
                 if (on == distance <= tolerance)
                     continue;
-                if (on && face.Edges().Min(e => e.DistanceTo(p)) <= Math.Max(tolerance, edgeTolerance))
+                if (on && WithinOwnTolerance(face, p))
                     continue;
                 wrong.Add($"{where}, tolerance {tolerance:G1}: IsOnFace {on}, distance {distance:G3}");
             }
         }
         Assert.True(wrong.Count == 0, string.Join("\n", wrong));
+    }
+
+    // Within an edge's own tolerance of that edge, or a vertex's of that vertex: on, whatever the tolerance asked
+    private static bool WithinOwnTolerance(Face face, Point3D p) =>
+        face.Edges().Any(e => EdgeDistance(e, p) <= e.Tolerance) || face.Vertices().Any(v => v.Point.DistanceTo(p) <= v.Tolerance);
+
+    // An edge's distance, sampled (uniformly, and log-spaced by its ends to 1e-17 of its range) and refined about the best
+    // sample: Edge.DistanceTo misses the nearest point of a closed edge just past its seam vertex (giving the vertex's)
+    private static double EdgeDistance(Edge e, Point3D p)
+    {
+        // On the edge's own curve, by its parameter (the edge's PositionAt goes by length, slow on a B-spline)
+        var curve = e.AsCurve();
+        double lo = curve.Range.Minimum, span = curve.Range.Maximum - curve.Range.Minimum;
+        double At(double t) => curve.Evaluate(lo + (t * span)).DistanceTo(p);
+        double d = double.PositiveInfinity, bestT = 0, w = 0;
+        const int n = 4000;
+        for (int i = 0; i <= n; i++)
+        {
+            double x = At((double)i / n);
+            if (x < d)
+                (d, bestT, w) = (x, (double)i / n, 1.0 / n);
+        }
+        for (int k = 0; k <= 1000; k++)
+        {
+            double f = Math.Pow(10, -17 + (15.0 * k / 1000));
+            foreach (double t in new[] { f, 1 - f })
+            {
+                double x = At(t);
+                if (x < d)
+                    (d, bestT, w) = (x, t, Math.Max(1e-17, Math.Min(t, 1 - t)));
+            }
+        }
+        double a = Math.Max(0, bestT - w), b = Math.Min(1, bestT + w);
+        for (int i = 0; i < 150; i++)
+        {
+            double c = a + ((b - a) / 3), c2 = b - ((b - a) / 3);
+            if (At(c) < At(c2))
+                b = c2;
+            else
+                a = c;
+        }
+        return Math.Min(d, At(0.5 * (a + b)));
+    }
+
+    // The cone's distance to its nappe below the apex, where that nearest point is in the face: by the apex the surface's
+    // nearest point can be on the other nappe (above the apex, no point of the face), which hides this one
+    private static double ConeNappe(Point3D p, double s, Func<Point3D, bool> inside)
+    {
+        var apex = new Point3D(0, 0, 10 * s);
+        var w = new Vector3D(apex, p);
+        double rho = Math.Sqrt((w.X * w.X) + (w.Y * w.Y));
+        var radial = rho > 0 ? new Vector3D(w.X / rho, w.Y / rho, 0) : new Vector3D(1, 0, 0);
+        double alpha = Math.Atan(0.5);
+        var generator = (radial * Math.Sin(alpha)) + new Vector3D(0, 0, -Math.Cos(alpha));
+        double t = w.Dot(generator);
+        if (t <= 0)
+            return double.PositiveInfinity;
+        var foot = apex + (generator * t);
+        return inside(foot) ? foot.DistanceTo(p) : double.PositiveInfinity;
+    }
+
+    // The face's normal at a point of it, or null at a point with none (a cone's apex)
+    private static Vector3D? NormalOrNull(Face face, Point3D at)
+    {
+        try
+        {
+            return face.NormalAt(at);
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
+    }
+
+    // ---- Faces whose boundary isn't an iso line of their surface, against a closed-form test of the face ----
+
+    // A face, and whether a point of its surface is in it, worked out from the solids it was cut from (review 1's families)
+    private static (Face Face, Func<Point3D, bool> Inside) Trimmed(string name, double s)
+    {
+        switch (name)
+        {
+            case "slanted cylinder":
+            case "slanted cylinder reversed":
+            {
+                var n = new Vector3D(Math.Sin(0.4), 0, Math.Cos(0.4));
+                var cut = Operations.Split(new Cylinder(10 * s, 20 * s), new Frame3D(Point3D.Origin, new Direction3D(n.X, n.Y, n.Z)), Keep.Bottom).Value;
+                var f = cut.Faces().First(x => x.GeometryKind == GeometryKind.Cylinder);
+                return (name.EndsWith("reversed") ? (Face)(-f) : f, q => q.X * n.X + q.Y * n.Y + q.Z * n.Z <= 0 && q.Z >= -10 * s);
+            }
+            case "slanted cylinder moved":
+            {
+                // Far off and turned, so the face carries a placement
+                double th = 0.7;
+                var n = new Vector3D(Math.Sin(0.4), 0, Math.Cos(0.4));
+                var t = new Vector3D(3e4 * s, -2e4 * s, 1e4 * s);
+                var cut = Operations.Split(new Cylinder(10 * s, 20 * s), new Frame3D(Point3D.Origin, new Direction3D(n.X, n.Y, n.Z)), Keep.Bottom).Value
+                    .Rotated(Axis3D.ZAxis, Angle.FromRadians(th)).Moved(Placement.Translation(t.X, t.Y, t.Z));
+                var f = cut.Faces().First(x => x.GeometryKind == GeometryKind.Cylinder);
+                return (f, q =>
+                {
+                    double x = q.X - t.X, y = q.Y - t.Y, z = q.Z - t.Z, c = Math.Cos(-th), sn = Math.Sin(-th);
+                    return (c * x - sn * y) * n.X + z * n.Z <= 0 && z >= -10 * s;
+                });
+            }
+            case "slanted loft":
+            {
+                // Closed round but not periodic: its sides compared within its closed span
+                var n = new Vector3D(0.3, 0.1, 1);
+                n = n / n.Magnitude;
+                var c = new Point3D(0, 0, 10 * s);
+                var loft = Operations.Loft(new IShape[] { new Circle(10 * s), new Ellipse(12 * s, 8 * s).Moved(Placement.Translation(0, 0, 20 * s)) }).Value;
+                var f = Operations.Split(loft, new Frame3D(c, new Direction3D(n.X, n.Y, n.Z)), Keep.Bottom).Value.Faces().First(x => x.GeometryKind == GeometryKind.BSpline);
+                return (f, q => (q.X - c.X) * n.X + (q.Y - c.Y) * n.Y + (q.Z - c.Z) * n.Z <= 0);
+            }
+            case "cylinder holed across its seam":
+            {
+                // One hole straddling the seam (+x), and one whose rim comes 0.01 radians short of it from the other side
+                double r = 10 * s, rh = 0.5 * s, beta = (rh / r) + 0.01;
+                var h1 = new Cylinder(rh, 30 * s).Rotated(Axis3D.YAxis, Angle.FromDegrees(90)).Moved(Placement.Translation(0, 0, 4 * s));
+                var h2 = new Cylinder(rh, 30 * s).Rotated(Axis3D.YAxis, Angle.FromDegrees(90)).Rotated(Axis3D.ZAxis, Angle.FromRadians(-beta))
+                    .Moved(Placement.Translation(0, 0, -4 * s));
+                var f = (new Cylinder(r, 20 * s) - h1 - h2).Faces().First(x => x.GeometryKind == GeometryKind.Cylinder && x.Area > 100 * s * s);
+                return (f, q =>
+                {
+                    if (Math.Abs(q.Z) > 10 * s)
+                        return false;
+                    foreach (var (dir, zc) in new[] { (new Vector3D(1, 0, 0), 4 * s), (new Vector3D(Math.Cos(-beta), Math.Sin(-beta), 0), -4 * s) })
+                    {
+                        var w = new Vector3D(q.X, q.Y, q.Z - zc);
+                        double along = w.Dot(dir);
+                        if (w.Dot(w) - (along * along) < rh * rh)
+                            return false;
+                    }
+                    return true;
+                });
+            }
+            case "sphere holed off its pole":
+            {
+                double rh = 3 * s;
+                var hd = new Vector3D(Math.Sin(0.3), 0, Math.Cos(0.3));
+                var f = (new Sphere(10 * s) - new Cylinder(rh, 30 * s).Rotated(Axis3D.YAxis, Angle.FromRadians(0.3))).Faces().First(x => x.GeometryKind == GeometryKind.Sphere);
+                return (f, q =>
+                {
+                    var w = new Vector3D(q.X, q.Y, q.Z);
+                    double along = w.Dot(hd);
+                    return w.Dot(w) - (along * along) >= rh * rh;
+                });
+            }
+            case "cone to its apex cut slanted":
+            {
+                var n = new Vector3D(Math.Sin(0.5), 0, Math.Cos(0.5));
+                var c = new Point3D(0, 0, 2 * s);
+                var f = Operations.Split(new Cone(10 * s, 0, 20 * s), new Frame3D(c, new Direction3D(n.X, n.Y, n.Z)), Keep.Top).Value
+                    .Faces().First(x => x.GeometryKind == GeometryKind.Cone);
+                return (f, q => (q.X - c.X) * n.X + (q.Y - c.Y) * n.Y + (q.Z - c.Z) * n.Z >= 0 && q.Z <= 10 * s * (1 + 1e-15));
+            }
+            default:
+                throw new ArgumentException(name);
+        }
+    }
+
+    public static TheoryData<string, double> TrimmedSweeps()
+    {
+        var data = new TheoryData<string, double>();
+        foreach (double s in new[] { 1e-3, 1, 1e3, 1e5 })
+            foreach (var name in new[] { "slanted cylinder", "slanted cylinder reversed", "slanted cylinder moved", "slanted loft", "cylinder holed across its seam",
+                         "sphere holed off its pole", "cone to its apex cut slanted" })
+            {
+                // Moved to 3e9 at 1e5, where a coordinate's last place is 4.8e-7: past what these tolerances can tell
+                if (name != "slanted cylinder moved" || s < 1e5)
+                    data.Add(name, s);
+            }
+        return data;
+    }
+
+    /// <summary>
+    /// Points by each edge's ends and middle, across it (in the tangent plane, and along the surface) and along it past its
+    /// ends, at 0.5 to 1000 times the tolerance, each lifted off the surface by up to 0.97 of it: <c>IsOnFace</c> agrees with
+    /// the distance from the face, the least of the edges' and vertices' distances and, where the surface's nearest point is in
+    /// the face by a closed-form test of the face, the gap to it. A point within an edge's own tolerance of that edge, or a
+    /// vertex's of that vertex, is on (as the solid classifier has it), whatever the distance; nothing else is excused.
+    /// The classifier's polygons sag across a boundary that isn't an iso line by more than these tolerances, so these feet are
+    /// placed by the side of the nearest edge (kernel decision 89203).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TrimmedSweeps))]
+    public void IsOnFace_agrees_with_a_closed_form_test_of_a_trimmed_face(string name, double scale)
+    {
+        var (face, inside) = Trimmed(name, scale);
+        var surface = face.AsSurface();
+        double[] across = [0, 0.5, -0.5, 0.95, -0.95, 1.1, -1.1, 2, -2, 1000, -1000];
+        double[] lifts = [0, 0.97, -0.97];
+        var wrong = new List<string>();
+        var undecided = new List<string>();
+        int checks = 0;
+        foreach (double tolerance in new[] { 1e-7, 1e-6 })
+            foreach (var e in face.Edges())
+                foreach (double t in new[] { 0.0, 0.5, 0.77, 1.0 })
+                {
+                    Point3D b = e.PositionAt(t);
+                    Vector3D tangent = e.TangentAt(t);
+                    tangent = tangent / tangent.Magnitude;
+                    Vector3D normal;
+                    try
+                    {
+                        normal = face.NormalAt(b);
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // A cone's apex has no normal
+                        continue;
+                    }
+                    normal = normal / normal.Magnitude;
+                    Vector3D side = tangent.Cross(normal);
+                    if (side.Magnitude < 1e-9)
+                        continue;
+                    side = side / side.Magnitude;
+                    var points = new List<(Point3D Point, string Where)>();
+                    foreach (double a in across)
+                        foreach (double lift in lifts)
+                        {
+                            points.Add((b + (side * (a * tolerance)) + (normal * (lift * tolerance)), $"{e.GeometryKind} at {t}, {a} across, {lift} off"));
+                            if (a != 0 && surface.TryProjectNearest(b + (side * (a * tolerance)), out var moved)
+                                && NormalOrNull(face, moved.Point) is { } up)
+                                points.Add((moved.Point + (up / up.Magnitude * (lift * tolerance)), $"{e.GeometryKind} at {t}, {a} along the surface, {lift} off"));
+                            if (t is 0.0 or 1.0 && a != 0)
+                                points.Add((b + (tangent * (a * tolerance)) + (normal * (lift * tolerance)), $"{e.GeometryKind} at {t}, {a} along it, {lift} off"));
+                        }
+
+                    foreach (var (p, where) in points)
+                    {
+                        double Referee(Func<Edge, double> edgeDistance)
+                        {
+                            double least = face.Edges().Min(edgeDistance);
+                            foreach (var v in face.Vertices())
+                                least = Math.Min(least, v.Point.DistanceTo(p));
+                            if (surface.TryProjectNearest(p, out var foot) && inside(foot.Point))
+                                least = Math.Min(least, foot.Distance);
+                            return name.StartsWith("cone") ? Math.Min(least, ConeNappe(p, scale, inside)) : least;
+                        }
+
+                        double distance = Referee(x => x.DistanceTo(p));
+                        var on = face.IsOnFace(p, tolerance);
+                        if (on.IsSuccess && on.Value != distance <= tolerance)
+                            distance = Referee(x => EdgeDistance(x, p));
+                        // At the tolerance itself the referee's own accuracy decides
+                        if (Math.Abs(distance - tolerance) < 0.02 * tolerance)
+                            continue;
+                        checks++;
+                        if (!on.IsSuccess)
+                        {
+                            // Loud, not wrong: by a cone's apex at 1e5 the search can't always settle
+                            undecided.Add($"{where}, tolerance {tolerance:G1}: {on.Error?.Message}, distance {distance:G3}");
+                            continue;
+                        }
+                        if (on.Value == distance <= tolerance || (on.Value && WithinOwnTolerance(face, p)))
+                            continue;
+                        wrong.Add($"{where}, tolerance {tolerance:G1}: IsOnFace {on.Value}, distance {distance:G3}");
+                    }
+                }
+        Assert.True(wrong.Count == 0, $"{wrong.Count} wrong:\n" + string.Join("\n", wrong.Take(40)));
+        Assert.True(undecided.Count <= checks / 100, $"{undecided.Count} undecided of {checks}:\n" + string.Join("\n", undecided.Take(40)));
     }
 }

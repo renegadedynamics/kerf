@@ -5,15 +5,23 @@
   point 1e-9 off a cylindrical face was off it at a tolerance of 1e-3, and at sizes of 1e4 and more a face's own points
   (`PositionAt`, its centre) could be off it from rounding alone. Now a point within the tolerance of the face, its
   boundary included, is on it (`ClassifyPoint` gives `On`), and any other point is `Out` (a face bounds nothing). A
-  point within an edge's or vertex's own tolerance is still on. A compound of solids and loose faces is classified as
-  before, with a point on a loose face `On`; solids and shells are classified as before. Where the test can't settle a
-  point it falls back on the distance from the point to the face (`Distance`), and where that fails or is warned unproved
-  either side of the tolerance, the result is the usual `measurement.classification-unknown`, never a guess. On a
-  face with holes, a point by a seam or a hole's rim is placed by the side of the nearest edge, where OCCT's 2D
-  classifier is unsure across a band as wide as 1e-2 on a large cylinder (decision 89203). Costs per point on a face
-  already met: a plane, cylinder or torus about 1 to 3 µs (2 to 7 times faster than before), a holed plane about the
-  same; a holed cylinder's points on it about 20 µs (up to 2.3 times), its worst case 0.1 ms where it was 0.1 s; a
-  B-spline loft about 1.0 to 1.5 times at the median and 1.5 at the 95th percentile. Solids and shells are unchanged.
+  point within an edge's or vertex's own tolerance of that edge or vertex is still on, even where that is wider than the
+  tolerance asked (a face made by `ToSplines` at 1e-3 has edges of tolerance 3.5e-4). A compound of solids and loose
+  faces is classified as before, with a point on a loose face `On`; solids and shells are classified as before, and so
+  is a face wrapped in a shell of its own: `IsOnFace` on a one-face shell keeps the old test, so it and the same face
+  alone can differ by up to the tolerance. Where the test can't settle a point the result is the usual
+  `measurement.classification-unknown` (a failed result, `ClassifyPoint`'s `Unknown`), never a guess: the distance from
+  the point to the face isn't asked, as it misses a point of the face next to its boundary (decision 89204). An infinite
+  tolerance holds every point at a finite distance, a negative one is taken as none, and NaN throws
+  `ArgumentException`. On a face whose boundary isn't an iso line of its surface (a cylinder or loft cut slanted, a
+  hole), or by a seam, a point near the boundary is placed by the side of the nearest edge, where OCCT's 2D classifier
+  is wrong across its polygons' sag and unsure across a band as wide as 1e-2 on a large cylinder (decision 89203).
+  Costs per point on a face already met, interior points: a plane, cylinder or torus about 1 to 2 µs (3 to 6 times
+  faster than before), a holed plane or holed cylinder about the same or faster, a B-spline loft 0.75 to 0.8 times at
+  the median and 1.4 to 1.5 times at the 95th percentile. Points by the edges of trimmed faces: their totals fall (to
+  a tenth or less on most, the base's worst calls of 0.1 to 0.4 s gone), but the median rises where the base was
+  quickest and wrong: a cylinder cut slanted from about 1.3 to 2.2 µs to 4 to 11 µs, a loft cut slanted at 1 from 26
+  to 281 µs with tolerance 1e-7 (it is searched, where the base asked the distance). Solids and shells are unchanged.
 - An inward offset or shell of a solid with flat faces now says `offset.faces-meet` where two of its faces facing each
   other meet, far from the origin as near it (decision 89202). Its check carried a face's centre across to the face
   facing it and asked whether it landed on that face alone, which, by the fault above, was off it wherever rounding put

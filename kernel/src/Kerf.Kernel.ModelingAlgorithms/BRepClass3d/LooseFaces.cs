@@ -6,6 +6,7 @@ using Kerf.Engine.Extrema;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry.Api;
 using Kerf.Engine.Geometry.Bounds;
+using Kerf.Engine.Intersection.TwoD;
 using Kerf.Engine.Measurement.Distance;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
@@ -63,24 +64,6 @@ internal static class LooseFaces
 
     private const int PerShape = 4;
 
-    // For the tests: on this thread, how many points the distance to the face decided, how many the branch and bound
-    // search did, and how many probes were made afresh and lent
-    [ThreadStatic]
-    internal static int s_byDistance;
-
-    [ThreadStatic]
-    internal static int s_searched;
-
-    [ThreadStatic]
-    internal static int s_made;
-
-    [ThreadStatic]
-    internal static int s_lent;
-
-    // For the tests and probes: on this thread, where set, each step a point took
-    [ThreadStatic]
-    internal static List<string>? s_route;
-
     /// <summary>The faces of <paramref name="shape"/> that no shell holds; null where none (at once for a solid or a shell).</summary>
     internal static List<Face>? Of(in Shape shape)
     {
@@ -121,12 +104,24 @@ internal static class LooseFaces
     }
 
     /// <summary>
-    /// Whether the point is on the face, its boundary included, within the tolerance; null only where the distance it then
-    /// falls back on couldn't be computed or proved either side of the tolerance.
+    /// Whether the point is on the face, its boundary included, within the tolerance (or within an edge's or a vertex's own
+    /// tolerance of it); null where that couldn't be decided. An infinite tolerance holds every point at a finite distance;
+    /// a negative one is taken as none.
     /// </summary>
+    /// <exception cref="ArgumentException">The tolerance is NaN.</exception>
     internal static bool? IsOn(in Face face, in Point3D point, double tolerance)
     {
-        double tol = double.IsFinite(tolerance) && tolerance > 0 ? tolerance : 0;
+        if (double.IsNaN(tolerance))
+        {
+            throw new KernelArgumentException("The tolerance must be a number, not NaN.", nameof(tolerance));
+        }
+
+        if (double.IsPositiveInfinity(tolerance))
+        {
+            return double.IsFinite(point.X) && double.IsFinite(point.Y) && double.IsFinite(point.Z);
+        }
+
+        double tol = tolerance > 0 ? tolerance : 0;
         Probe probe = Rent(face, out Slots? slots, out bool keep);
         bool? on;
         try
@@ -158,13 +153,11 @@ internal static class LooseFaces
             slots = Kept.GetValue(tShape, static _ => new Slots());
             if (slots.Take(face) is { } kept)
             {
-                s_lent++;
                 keep = true;
                 return kept;
             }
         }
 
-        s_made++;
         if (!InexactFits.IsWatched)
         {
             keep = true;
@@ -177,26 +170,86 @@ internal static class LooseFaces
         return made;
     }
 
+    // An edge of the face as the face (turned forward) holds it: a seam is two, one each way, each with its own curve on the
+    // face. Its curve, range and tolerance; its box (no wider for the tolerance); its period where it is a closed periodic
+    // curve; its curve on the face (null where none, or not of the edge's parameter) and whether the face holds it reversed
+    private sealed record Bound(Edge Edge, Curve3D Curve, double First, double Last, double Tolerance, double X0, double Y0, double Z0,
+        double X1, double Y1, double Z1, double Size, double Period, Curve2D? OnFace, bool Reversed)
+    {
+        public double BoxDistance(in Point3D p)
+        {
+            double dx = Math.Max(0, Math.Max(X0 - p.X, p.X - X1));
+            double dy = Math.Max(0, Math.Max(Y0 - p.Y, p.Y - Y1));
+            double dz = Math.Max(0, Math.Max(Z0 - p.Z, p.Z - Z1));
+            return Math.Sqrt((dx * dx) + (dy * dy) + (dz * dz));
+        }
+
+        // The nearest point of the curve over the edge's range: an end, or a projection inside the range (clamped to it, a
+        // projection a little past an end being no point of the edge). A closed curve is projected over a second range half
+        // a period on as well, so that a foot by its seam vertex, which the projection over the range alone can miss, isn't
+        public (double T, double Distance, bool AtEnd) Nearest(in Point3D p)
+        {
+            double t = First, d = Curve.Value(First).DistanceTo(p);
+            double dl = Curve.Value(Last).DistanceTo(p);
+            if (dl < d)
+            {
+                (t, d) = (Last, dl);
+            }
+            bool end = true;
+            Project(p, First, Last, 0, ref t, ref d, ref end);
+            if (Period > 0)
+            {
+                Project(p, First + (0.5 * Period), Last + (0.5 * Period), Period, ref t, ref d, ref end);
+            }
+            return (t, d, end);
+        }
+
+        private void Project(in Point3D p, double from, double to, double back, ref double t, ref double d, ref bool end)
+        {
+            var projection = new ProjectPointOnCurve(p, Curve, from, to);
+            if (projection.NbPoints() == 0)
+            {
+                return;
+            }
+
+            double at = projection.LowerDistanceParameter();
+            if (back > 0 && at > Last)
+            {
+                at -= back;
+            }
+            at = Math.Clamp(at, First, Last);
+            double da = Curve.Value(at).DistanceTo(p);
+            if (da < d)
+            {
+                (t, d, end) = (at, da, at == First || at == Last);
+            }
+        }
+    }
+
     // What one face needs for any point, and the test of a point
     private sealed class Probe
     {
         private readonly Face _face;
+        private readonly Face _forward;
         private readonly FaceSurfaceAdaptor? _surface;
         private readonly ExtPS? _extrema;
         private readonly bool _exact;
         private readonly double _u1, _u2, _v1, _v2, _uPeriod, _vPeriod;
+        // The span the surface closes on in each parameter: its period, or where it is closed but not periodic (a loft of
+        // closed sections) its whole range; 0 where open. A seam's two sides are a span apart
+        private readonly double _uWrap, _vWrap;
         // Whether the face goes all the way round in u or v (its sides there are a seam), and the parameters of its
         // degenerate edges' iso lines (a sphere's poles, a cone's apex): no boundary in 3D, which a foot is moved off
         private readonly bool _uClosed, _vClosed;
         // Whether the face is the whole of its parameters' box (FaceNearest's test): then a foot in the box is in the face
         private readonly bool _natural;
+        // A cone's apex where the face reaches it (one of its vertices there), else null
+        private readonly Point3D? _apex;
         private readonly double[] _isoU = [], _isoV = [];
         private readonly bool _boxHolds;
         private readonly double _x0, _y0, _z0, _x1, _y1, _z1, _size;
         private readonly (Point3D Point, double Tolerance)[] _vertices;
-        // Each edge's curve, its range and tolerance, and its box (no wider for the tolerance), which a point further
-        // than the reach asked from it can't be within reach of
-        private readonly (Curve3D Curve, double First, double Last, double Tolerance, Box Box)[] _edges;
+        private readonly Bound[] _bounds;
         // The face's 2D classifier, made for the last tolerance asked, and that tolerance carried into each parameter. The
         // classifier is given the tolerance itself, in 3D, as IntTools_Context gives it the face's: it carries it into the
         // parameters for the point (the least of the two resolutions where the point is in both ranges or neither, the one of
@@ -207,10 +260,15 @@ internal static class LooseFaces
         // The same with the face's own tolerance
         private FaceClassifier2D? _own;
         private double _ownUTol, _ownVTol;
+        // How far in each parameter the classifier's answer can be wrong about the boundary (decision 89203): its polygons'
+        // sag between the points it samples each curve on the face at, and its intersections' band; negative until known
+        private double _bandU = -1, _bandV = -1;
 
         public Probe(in Face face)
         {
             _face = face;
+            _forward = face;
+            _forward.Orient(Orientation.Forward);
             var vertices = new List<(Point3D, double)>();
             for (var exp = new Explorer(face, ShapeKind.Vertex); exp.More(); exp.Next())
             {
@@ -219,20 +277,38 @@ internal static class LooseFaces
             }
             _vertices = [.. vertices];
 
-            var edges = new List<(Curve3D, double, double, double, Box)>();
-            for (var exp = new Explorer(face, ShapeKind.Edge); exp.More(); exp.Next())
+            bool onSurface = Tool.Surface(face, out _) is not null;
+            var bounds = new List<Bound>();
+            for (var exp = new Explorer(_forward, ShapeKind.Edge); exp.More(); exp.Next())
             {
                 Edge edge = ShapeCasts.Edge(exp.Current());
-                if (!Tool.Degenerated(edge) && Tool.Curve(edge, out double first, out double last) is { } curve)
+                if (Tool.Degenerated(edge) || Tool.Curve(edge, out double first, out double last) is not { } curve)
                 {
-                    var edgeBox = new Box();
-                    global::Kerf.Engine.Measurement.Bounds.Add(edge, ref edgeBox, false);
-                    edges.Add((curve, first, last, Tool.Tolerance(edge), edgeBox));
+                    continue;
                 }
-            }
-            _edges = [.. edges];
 
-            if (Tool.Surface(face, out _) is null)
+                var edgeBox = new Box();
+                global::Kerf.Engine.Measurement.Bounds.Add(edge, ref edgeBox, false);
+                double x0 = double.NegativeInfinity, y0 = double.NegativeInfinity, z0 = double.NegativeInfinity;
+                double x1 = double.PositiveInfinity, y1 = double.PositiveInfinity, z1 = double.PositiveInfinity, size = 0;
+                if (!edgeBox.IsVoid && !edgeBox.IsOpen)
+                {
+                    edgeBox.Get(out x0, out y0, out z0, out x1, out y1, out z1);
+                    size = Math.Sqrt(((x1 - x0) * (x1 - x0)) + ((y1 - y0) * (y1 - y0)) + ((z1 - z0) * (z1 - z0)));
+                }
+                double period = curve.IsPeriodic && Math.Abs(last - first - curve.Period) <= 1e-9 * curve.Period ? curve.Period : 0;
+                Curve2D? pcurve = null;
+                if (onSurface && Tool.CurveOnSurface(edge, _forward, out double first2d, out double last2d) is { } c2d
+                    && Math.Abs(first - first2d) <= 1e-9 * (1 + Math.Abs(first)) && Math.Abs(last - last2d) <= 1e-9 * (1 + Math.Abs(last)))
+                {
+                    pcurve = c2d;
+                }
+                bounds.Add(new Bound(edge, curve, first, last, Tool.Tolerance(edge), x0, y0, z0, x1, y1, z1, size, period, pcurve,
+                    edge.Orientation == Orientation.Reversed));
+            }
+            _bounds = [.. bounds];
+
+            if (!onSurface)
             {
                 // A face of triangles: the distance alone
                 return;
@@ -262,8 +338,10 @@ internal static class LooseFaces
             BrepTools.UVBounds(face, out _u1, out _u2, out _v1, out _v2);
             _uPeriod = _surface.IsUPeriodic ? _surface.UPeriod() : 0;
             _vPeriod = _surface.IsVPeriodic ? _surface.VPeriod() : 0;
-            _uClosed = _uPeriod > 0 && Math.Abs(_u2 - _u1 - _uPeriod) <= 1e-9 * _uPeriod;
-            _vClosed = _vPeriod > 0 && Math.Abs(_v2 - _v1 - _vPeriod) <= 1e-9 * _vPeriod;
+            _uWrap = _uPeriod > 0 ? _uPeriod : _surface.IsUClosed ? Span(_surface.FirstUParameter(), _surface.LastUParameter()) : 0;
+            _vWrap = _vPeriod > 0 ? _vPeriod : _surface.IsVClosed ? Span(_surface.FirstVParameter(), _surface.LastVParameter()) : 0;
+            _uClosed = _uWrap > 0 && Math.Abs(_u2 - _u1 - _uWrap) <= 1e-9 * _uWrap;
+            _vClosed = _vWrap > 0 && Math.Abs(_v2 - _v1 - _vWrap) <= 1e-9 * _vWrap;
             var isoU = new List<double>();
             var isoV = new List<double>();
             for (var exp = new Explorer(face, ShapeKind.Edge); exp.More(); exp.Next())
@@ -286,6 +364,17 @@ internal static class LooseFaces
             _isoU = [.. isoU];
             _isoV = [.. isoV];
             _natural = IsNatural(face, _u1, _u2, _v1, _v2);
+            if (kind == SurfaceKind.Cone)
+            {
+                Point3D apex = _surface.Cone().Apex;
+                foreach (var (point, own) in _vertices)
+                {
+                    if (point.DistanceTo(apex) <= Math.Max(own, Precision.Confusion()))
+                    {
+                        _apex = apex;
+                    }
+                }
+            }
             double tolSurface = Math.Min(Tool.Tolerance(face), Precision.Confusion());
             double tolU = Math.Max(_surface.UResolution(tolSurface), Precision.PConfusion());
             double tolV = Math.Max(_surface.VResolution(tolSurface), Precision.PConfusion());
@@ -311,60 +400,85 @@ internal static class LooseFaces
 
             if (_extrema is null)
             {
+                // Triangles, or a surface of no kind known: the distance alone, as nothing else can measure it
                 return NearBoundary(p, tol) ? true : ByDistance(_face, p, tol);
             }
 
             _extrema.Perform(p);
+            // How far the point whose feet are found is from the point: a foot's gap is the point's to within it
+            double shift = 0;
             if (!_extrema.IsDone)
             {
-                // A point the surface's extrema are infinitely many for, or none could be found
-                return NearBoundary(p, tol) ? true : ByDistance(_face, p, tol);
+                // A point the surface's extrema are infinitely many for (on a cone's or sphere's axis, a torus's core circle):
+                // moved aside, off the axis or circle, so its feet are finitely many, by a millionth of the tolerance, else
+                // by past the extrema's own confusion (which they take as on the axis); a foot within that of the tolerance
+                // is undecided
+                double scale = 1e-14 * (1 + Math.Abs(p.X) + Math.Abs(p.Y) + Math.Abs(p.Z));
+                foreach (double aside in new[] { Math.Max(1e-6 * tol, scale), Math.Max(4 * Precision.Confusion(), scale) })
+                {
+                    shift = aside;
+                    _extrema.Perform(new Point3D(p.X + (0.48 * shift), p.Y + (0.6 * shift), p.Z + (0.64 * shift)));
+                    if (_extrema.IsDone)
+                    {
+                        break;
+                    }
+                }
+
+                if (!_extrema.IsDone)
+                {
+                    // None could be found: searched
+                    return NearBoundary(p, tol) ? true : Searched(p, tol, boxDistance);
+                }
             }
 
-            bool band = false;
+            bool undecided = false;
             for (int i = 1; i <= _extrema.ExtCount; i++)
             {
-                if (!(Math.Sqrt(_extrema.SquareDistance(i)) <= tol))
+                double gap = Math.Sqrt(_extrema.SquareDistance(i));
+                if (!(gap <= tol + shift))
                 {
                     continue;
                 }
 
-                // A foot in the face is a point of the face within the tolerance. One in the band the tolerance asked makes
-                // about the boundary may be either side of it: the face's own tolerance tells
+                // Within the shift of the tolerance: a foot in the face leaves the point undecided, not on
+                bool within = gap <= tol - shift;
+
+                // A foot in the face is a point of the face within the tolerance
                 _extrema.Point(i).Parameter(out double u, out double v);
+                u = IntoRange(u, _u1, _u2, _uPeriod, 0);
+                v = IntoRange(v, _v1, _v2, _vPeriod, 0);
+                if (u < _u1 || u > _u2 || v < _v1 || v > _v2)
+                {
+                    // Past the face's parameters: no point of it. By a cone's apex the face reaches, a foot past the apex (on
+                    // the other nappe) can stand for the near nappe's the extrema missed, rounding there, so it isn't settled
+                    if (_apex is { } apex && _extrema.Point(i).Value().DistanceTo(apex) <= 2 * (tol + shift))
+                    {
+                        undecided = true;
+                    }
+
+                    continue;
+                }
+
                 if (_natural)
                 {
                     // Exactly: the box's sides are the face's boundary, so a foot in the closed box is a point of the face
-                    u = IntoRange(u, _u1, _u2, _uPeriod, 0);
-                    v = IntoRange(v, _v1, _v2, _vPeriod, 0);
-                    s_route?.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"foot {u:R} {v:R} gap {Math.Sqrt(_extrema.SquareDistance(i)):R} on the whole box"));
-                    if (u >= _u1 && u <= _u2 && v >= _v1 && v <= _v2)
+                    if (within)
                     {
                         return true;
                     }
 
+                    undecided = true;
                     continue;
                 }
 
-                Containment where = Classify(u, v, tol);
-                s_route?.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"foot {u:R} {v:R} gap {Math.Sqrt(_extrema.SquareDistance(i)):R}: {where} (tolerance in u, v {_uTol:R}, {_vTol:R})"));
-                if (where == Containment.On)
+                switch (InFace(u, v, _extrema.Point(i).Value(), tol))
                 {
-                    // The classifier's band (its intersections take the larger of the two resolutions of a vertex's
-                    // tolerance: 1e-7 radians across a cylinder's seam, 1e-2 at a radius of 1e5): the side of the nearest
-                    // edge the foot is on tells, and failing that the face's own tolerance
-                    where = SideOfNearestEdge(IntoRange(u, _u1, _u2, _uPeriod, 0), IntoRange(v, _v1, _v2, _vPeriod, 0), _extrema.Point(i).Value());
-                    s_route?.Add($"  by the nearest edge: {where}");
-                    if (where == Containment.Unknown)
-                    {
-                        where = ClassifyOwn(u, v);
-                        s_route?.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"  by the face's own tolerance ({_ownUTol:R}, {_ownVTol:R}): {where}"));
-                        band |= where == Containment.On;
-                    }
-                }
-                if (where == Containment.In)
-                {
-                    return true;
+                    case Containment.In when within:
+                        return true;
+                    case Containment.In:
+                    case Containment.Unknown:
+                        undecided = true;
+                        break;
                 }
             }
 
@@ -372,35 +486,289 @@ internal static class LooseFaces
             // boundary
             if (NearBoundary(p, tol))
             {
-                s_route?.Add("near the boundary");
                 return true;
             }
 
-
-            if (_exact && !band)
+            if (_exact && !undecided)
             {
                 // Closed-form extrema miss none: no foot in the face within the tolerance, and no edge or vertex within reach
                 return false;
             }
 
-            // Sampled extrema can step over a basin, and a foot left on the boundary by the classifier with the face's own
-            // tolerance may be either side of it (its intersections take the larger of the two resolutions, so on a
-            // cylinder of radius 1e5 its band is 1e-2 across the straight edges): the whole face searched for a point
-            // nearer than the tolerance, no nearer than its boundary, which is further (decision 2735's search)
-            s_searched++;
-            double slack = Math.Max(1e-3 * tol, 1e-12);
-            FaceNearest.Outcome search = FaceNearest.Search(_face, p, tol + slack, slack, boxDistance);
-            s_route?.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"searched: {search.Nearest?.Distance:R} proven {search.Proven} lower {search.Lower:R}"));
+            // Sampled extrema can step over a basin, and a foot may be left undecided: searched
+            return Searched(p, tol, boxDistance);
+        }
+
+        // The whole face searched for a point nearer than the tolerance, no nearer than its boundary, which is further
+        // (decision 2735's search), each point it meets told in or out of the face as a foot is. Where the search can't
+        // finish the point is undecided: the distance (BRepExtrema) misses feet by a boundary (decision 89204), so it isn't
+        // asked. Its slack, 2 % of the tolerance: proved means no point nearer than the limit less the slack, the tolerance
+        // itself, so the slack changes no answer but in that band past the tolerance, and a slack much finer (1e-3) leaves
+        // a ring of the surface too thin to settle within its budget about a point on the surface off the face
+        private bool? Searched(in Point3D p, double tol, double boxDistance)
+        {
+            double slack = Math.Max(0.02 * tol, 1e-12);
+            FaceNearest.Outcome search = FaceNearest.Search(_face, p, tol + slack, slack, boxDistance, (u, v) => InFace(u, v, _surface!.Value(u, v), tol));
             if (search.Nearest is { } foot && foot.Distance <= tol)
             {
                 return true;
             }
 
-            return search.Proven || search.Lower > tol ? false : ByDistance(_face, p, tol);
+            // Off where nothing is left nearer than the tolerance: proved past the limit, or past a point found beyond the
+            // tolerance by more than the slack; or every box left is further than the tolerance
+            return (search.Proven && (search.Nearest is not { } beyond || beyond.Distance - slack > tol)) || search.Lower > tol ? false : null;
         }
 
-        // Where the parameters are in the face (IntTools_FClass2d, its wires sampled once for every point of a tolerance), a
-        // parameter a period off brought back into the face's range first
+        // Whether a foot (its parameters in the face's range) is in the face. Near the boundary, within the classifier's band
+        // of it (its polygons' sag and its intersections' band, carried into 3D at the foot), the side of the nearest edge
+        // tells, exactly; the classifier where further, or where that side can't be told; Unknown where neither can
+        private Containment InFace(double u, double v, in Point3D foot, double tol)
+        {
+            (Bound? nearest, double t, double distance, bool atEnd) = NearestBound(foot, u, v);
+            bool near = nearest is not null && distance <= Margin(u, v, tol);
+            if (near)
+            {
+                Containment side = Side(nearest!, t, atEnd, u, v);
+                if (side != Containment.Unknown)
+                {
+                    return side;
+                }
+            }
+
+            Containment where = Classify(u, v, tol);
+            if (where != Containment.On)
+            {
+                return where;
+            }
+
+            if (!near && nearest is not null)
+            {
+                Containment side = Side(nearest, t, atEnd, u, v);
+                if (side != Containment.Unknown)
+                {
+                    return side;
+                }
+            }
+
+            where = ClassifyOwn(u, v);
+            return where == Containment.On ? Containment.Unknown : where;
+        }
+
+        // How near a foot must be to the boundary for the classifier's answer not to be trusted: its band in each parameter
+        // carried into 3D by the surface's derivatives at the foot, twice over (a sag estimated at the middle of each step is
+        // the whole sag of a quadratic, within 1.2 of a cubic's), and never less than twice the tolerance (its ON band)
+        private double Margin(double u, double v, double tol)
+        {
+            Band();
+            _surface!.D1(u, v, out _, out Vector3D du, out Vector3D dv);
+            double margin = 2 * ((_bandU * du.Magnitude) + (_bandV * dv.Magnitude));
+            return Math.Max(double.IsFinite(margin) ? margin : double.PositiveInfinity, 2 * tol);
+        }
+
+        // The classifier's band in each parameter: each curve on the face sampled as IntTools_FClass2d samples it (Geom2dInt's
+        // sample count, four times over past two), and the most any step's chord is from the curve at its middle, in u and
+        // in v; and its intersections' band, the larger of the two resolutions of the largest vertex tolerance
+        // (BRepClass_Intersector's MaxTol2DCurEdge), in both
+        private void Band()
+        {
+            if (_bandU >= 0)
+            {
+                return;
+            }
+
+            double sagU = 0, sagV = 0;
+            foreach (Bound bound in _bounds)
+            {
+                if (bound.OnFace is not { } pcurve)
+                {
+                    continue;
+                }
+
+                int count = Geom2dCurveTool.NbSamples(new EdgeCurve2DAdaptor(bound.Edge, _forward));
+                if (count <= 2)
+                {
+                    continue;
+                }
+                count *= 4;
+                double step = (bound.Last - bound.First) / (count - 1);
+                Point2D previous = pcurve.Value(bound.First);
+                for (int k = 1; k < count; k++)
+                {
+                    double at = bound.First + (k * step);
+                    Point2D next = pcurve.Value(k == count - 1 ? bound.Last : at);
+                    Point2D middle = pcurve.Value(at - (0.5 * step));
+                    sagU = Math.Max(sagU, Math.Abs(middle.X - (0.5 * (previous.X + next.X))));
+                    sagV = Math.Max(sagV, Math.Abs(middle.Y - (0.5 * (previous.Y + next.Y))));
+                    previous = next;
+                }
+            }
+
+            double vertexTolerance = 0;
+            foreach (var (_, tolerance) in _vertices)
+            {
+                vertexTolerance = Math.Max(vertexTolerance, tolerance);
+            }
+            double intersections = Math.Max(_surface!.UResolution(vertexTolerance), _surface.VResolution(vertexTolerance));
+            _bandU = sagU + intersections;
+            _bandV = sagV + intersections;
+        }
+
+        // The edge nearest the foot in 3D (of a seam's two ways, the one whose curve on the face is nearer its parameters),
+        // the parameter of its nearest point, the distance, and whether that point is a vertex
+        private (Bound? Nearest, double T, double Distance, bool AtEnd) NearestBound(in Point3D foot, double u, double v)
+        {
+            Bound? nearest = null;
+            double best = double.PositiveInfinity, bestGap = double.PositiveInfinity, bestT = 0;
+            bool atEnd = false;
+            foreach (Bound bound in _bounds)
+            {
+                if (bound.OnFace is not { } pcurve || bound.BoxDistance(foot) > best * (1 + 1e-9))
+                {
+                    continue;
+                }
+
+                var (t, d, end) = bound.Nearest(foot);
+                double gap = pcurve.Value(t).DistanceTo(new Point2D(u, v));
+                if (d < best * (1 - 1e-9) || (d <= best * (1 + 1e-9) && gap < bestGap))
+                {
+                    (best, bestGap, bestT, nearest, atEnd) = (d, gap, t, bound, end);
+                }
+            }
+
+            return (nearest, bestT, best, atEnd);
+        }
+
+        // Which side of the boundary the foot is on, from the nearest edge: the side of its curve on the face, the face to the
+        // left of an edge as the forward face holds it; at a vertex, the two edges meeting there at the corner of the face's
+        // parameters nearest the foot (a seam's vertex is two corners), inside both at a corner turning left, either at one
+        // turning right. Unknown where it can't be told: the foot on the edge, a vertex not met by two edges (a pole)
+        private Containment Side(Bound nearest, double t, bool atEnd, double u, double v)
+        {
+            if (!atEnd)
+            {
+                return SideOf(nearest, t, u, v, out _);
+            }
+
+            Point3D corner = nearest.Curve.Value(t);
+            var ends = new List<(Bound Bound, double T, double Gap)>();
+            foreach (Bound bound in _bounds)
+            {
+                double reach = Math.Max(bound.Tolerance, Precision.Confusion());
+                if (bound.OnFace is not { } pcurve || bound.BoxDistance(corner) > reach)
+                {
+                    continue;
+                }
+
+                foreach (double end in new[] { bound.First, bound.Last })
+                {
+                    if (bound.Curve.Value(end).DistanceTo(corner) <= reach)
+                    {
+                        ends.Add((bound, end, pcurve.Value(end).DistanceTo(new Point2D(u, v))));
+                    }
+                }
+            }
+
+            double least = double.PositiveInfinity;
+            foreach (var end in ends)
+            {
+                least = Math.Min(least, end.Gap);
+            }
+            Containment? arriving = null, leaving = null;
+            Vector2D inward = default, outward = default;
+            int meeting = 0;
+            foreach (var (bound, end, gap) in ends)
+            {
+                if (gap > least + (1e-6 * (1 + least)))
+                {
+                    continue;
+                }
+
+                meeting++;
+                Containment side = SideOf(bound, end, u, v, out Vector2D tangent);
+                // The edge, as the face holds it, arrives here if it runs forwards and this is its last parameter
+                if (!bound.Reversed == (end == bound.Last))
+                {
+                    arriving = side;
+                    inward = tangent;
+                }
+                else
+                {
+                    leaving = side;
+                    outward = tangent;
+                }
+            }
+
+            if (meeting != 2 || arriving is not { } a || leaving is not { } l || (a == Containment.Unknown && l == Containment.Unknown))
+            {
+                return Containment.Unknown;
+            }
+
+            // The foot on the line of one of them past the vertex (along a seam into a hole): the other alone tells
+            if (a == Containment.Unknown || l == Containment.Unknown)
+            {
+                return a == Containment.Unknown ? l : a;
+            }
+
+            double turn = (inward.X * outward.Y) - (inward.Y * outward.X);
+            bool inside = turn >= 0 ? a == Containment.In && l == Containment.In : a == Containment.In || l == Containment.In;
+            return inside ? Containment.In : Containment.Out;
+        }
+
+        // The side of the edge's curve on the face, at t, the parameters are on: In to the left of it as the face holds it.
+        // The parameters are taken in the span nearest the curve's point (an edge round a closed face meets the seam at both
+        // ends of the range); its tangent, as the face holds it, is given back
+        private Containment SideOf(Bound bound, double t, double u, double v, out Vector2D tangent)
+        {
+            bound.OnFace!.D1(t, out Point2D at, out tangent);
+            if (bound.Reversed)
+            {
+                tangent = -tangent;
+            }
+            // The curve on the face where the edge's own is, within its tolerance: the same parameter
+            if (_surface!.Value(at.X, at.Y).DistanceTo(bound.Curve.Value(t)) > 2 * Math.Max(bound.Tolerance, Precision.Confusion()))
+            {
+                return Containment.Unknown;
+            }
+
+            // The side of the edge's own curve in 3D, where it is clear: the face to the left of its tangent (the curve on the
+            // face's, carried by the surface's derivatives) about the surface's normal. The curve on the face can be as far as
+            // the edge's tolerance from it (an approximated curve on a surface: 5.5e-7 on a cylinder of radius 1e-2 cut
+            // slanted), and the edge's curve is the boundary the distance measures
+            // The surface's derivatives where the curve is (by a pole the frame turns fast: a foot 1.5e-4 from a sphere's pole
+            // and 2e-4 from a hole's rim, its own frame put it on the wrong side)
+            Point3D foot = _surface!.Value(u, v);
+            _surface.D1(at.X, at.Y, out _, out Vector3D su, out Vector3D sv);
+            Vector3D along = (su * tangent.X) + (sv * tangent.Y), normal = su.Cross(sv), left = normal.Cross(along);
+            var off = new Vector3D(bound.Curve.Value(t), foot);
+            double leftLength = left.Magnitude, normalLength = normal.Magnitude;
+            if (leftLength > 0 && normalLength > 0)
+            {
+                double aside = off.Dot(left) / leftLength, lifted = Math.Abs(off.Dot(normal)) / normalLength;
+                if (Math.Abs(aside) > 4 * lifted && Math.Abs(aside) > 1e-14 * (1 + Math.Abs(foot.X) + Math.Abs(foot.Y) + Math.Abs(foot.Z)))
+                {
+                    return aside > 0 ? Containment.In : Containment.Out;
+                }
+            }
+
+            if (_uWrap > 0)
+            {
+                u += _uWrap * Math.Round((at.X - u) / _uWrap);
+            }
+            if (_vWrap > 0)
+            {
+                v += _vWrap * Math.Round((at.Y - v) / _vWrap);
+            }
+            double wu = u - at.X, wv = v - at.Y;
+            double cross = (tangent.X * wv) - (tangent.Y * wu);
+            // Unknown where the foot is on the curve's line to within the parameters' rounding (a foot on a seam's line past its
+            // vertex: its u a few units in the last place off the seam's)
+            double speed = Math.Sqrt((tangent.X * tangent.X) + (tangent.Y * tangent.Y));
+            double rounding = 1e-14 * (1 + Math.Abs(at.X) + Math.Abs(at.Y) + Math.Abs(u) + Math.Abs(v));
+            return !(speed > 0) || Math.Abs(cross) <= speed * Math.Max(rounding, 1e-12 * Math.Sqrt((wu * wu) + (wv * wv)))
+                ? Containment.Unknown : cross > 0 ? Containment.In : Containment.Out;
+        }
+
+        // Where the parameters are in the face (IntTools_FClass2d, its wires sampled once for every point of a tolerance)
         private Containment Classify(double u, double v, double tol)
         {
             if (_classifier is null || _tolFor != tol)
@@ -428,14 +796,13 @@ internal static class LooseFaces
             return _own.Perform(OffSeams(u, v, _ownUTol, _ownVTol));
         }
 
-        // The parameters brought into the face's range where a period off, and moved off a seam and off a degenerate edge's
-        // iso line, twice the tolerance in that parameter into the face: a foot there is in the face, the surface going on
-        // across a seam and a pole or an apex being a point of the face, where the classifier reads it as on a boundary
+        // The parameters moved off a seam and off a degenerate edge's iso line into the face, past the tolerance in that
+        // parameter and the classifier's band there, twice over: a foot there is in the face, the surface going on across a
+        // seam and a pole or an apex being a point of the face, where the classifier reads it as on a boundary
         private Point2D OffSeams(double u, double v, double uTol, double vTol)
         {
-            u = IntoRange(u, _u1, _u2, _uPeriod, uTol);
-            v = IntoRange(v, _v1, _v2, _vPeriod, vTol);
-            double uStep = 2 * uTol, vStep = 2 * vTol;
+            Band();
+            double uStep = 2 * Math.Max(uTol, _bandU), vStep = 2 * Math.Max(vTol, _bandV);
             if (_uClosed && _u2 - _u1 > 4 * uStep)
             {
                 u = Math.Clamp(u, _u1 + uStep, _u2 - uStep);
@@ -461,159 +828,23 @@ internal static class LooseFaces
             return new Point2D(u, v);
         }
 
+        private static double Span(double first, double last) => double.IsFinite(last - first) && last > first ? last - first : 0;
+
+        // A parameter a whole number of periods off brought into [first, last] (within tol2d) where it can be; else as given
         private static double IntoRange(double x, double first, double last, double period, double tol2d)
         {
-            if (period <= 0 || (x >= first - tol2d && x <= last + tol2d))
+            if (period <= 0 || !double.IsFinite(x) || (x >= first - tol2d && x <= last + tol2d))
             {
                 return x;
             }
 
-            double moved = x + (period * Math.Floor((first - x) / period));
-            while (moved < first - tol2d)
+            double moved = x - (period * Math.Floor((x - first) / period));
+            if (moved > last + tol2d && moved - period >= first - tol2d)
             {
-                moved += period;
+                moved -= period;
             }
 
-            return moved <= last + tol2d ? moved : x;
-        }
-
-        // Which side of the face's boundary a foot near it is on, without the classifier's band: the boundary's nearest point
-        // to the foot in 3D, on an edge's curve or at a vertex, and in the face's parameters the side of that edge's curve on
-        // the face the foot is on, the face to the left of an edge as the face (turned forward) holds it. At a vertex, the
-        // two edges meeting there: in where on the face's side of both at a corner turning left, of either at one turning
-        // right. Unknown where that can't be told: no curve, a curve on the face away from the edge's (not of the same
-        // parameter), the foot on the edge, or a vertex not met by two edges.
-        private Containment SideOfNearestEdge(double u, double v, in Point3D foot)
-        {
-            Face forward = _face;
-            forward.Orient(Orientation.Forward);
-            double best = double.PositiveInfinity, bestGap = double.PositiveInfinity, bestT = 0;
-            Edge? nearest = null;
-            bool atEnd = false;
-            for (var exp = new Explorer(forward, ShapeKind.Edge); exp.More(); exp.Next())
-            {
-                Edge edge = ShapeCasts.Edge(exp.Current());
-                if (Tool.Degenerated(edge))
-                {
-                    continue;
-                }
-
-                if (Tool.Curve(edge, out double first, out double last) is not { } curve
-                    || Tool.CurveOnSurface(edge, forward, out double first2d, out double last2d) is not { } pcurve
-                    || Math.Abs(first - first2d) > 1e-9 * (1 + Math.Abs(first)) || Math.Abs(last - last2d) > 1e-9 * (1 + Math.Abs(last)))
-                {
-                    return Containment.Unknown;
-                }
-
-                double t = first, d = curve.Value(first).DistanceTo(foot);
-                double dl = curve.Value(last).DistanceTo(foot);
-                if (dl < d)
-                {
-                    (t, d) = (last, dl);
-                }
-                // The nearest point a vertex only where no point inside the edge is nearer
-                bool end = true;
-                var projection = new ProjectPointOnCurve(foot, curve, first, last);
-                if (projection.NbPoints() > 0 && projection.LowerDistance() < d)
-                {
-                    (t, d, end) = (projection.LowerDistanceParameter(), projection.LowerDistance(), false);
-                }
-
-                // A seam is met twice, once each way, at one distance: the curve on the face nearer the foot's parameters
-                double gap = pcurve.Value(t).DistanceTo(new Point2D(u, v));
-                if (d < best * (1 - 1e-9) || (d <= best * (1 + 1e-9) && gap < bestGap))
-                {
-                    (best, bestGap, bestT, nearest, atEnd) = (d, gap, t, edge, end);
-                }
-            }
-
-            if (nearest is not { } e || best == 0)
-            {
-                return Containment.Unknown;
-            }
-
-            if (!atEnd)
-            {
-                return Side(e, forward, bestT, u, v);
-            }
-
-            // A vertex: the two edges meeting there, arriving and leaving as the face holds them
-            Point3D corner = Tool.Curve(e, out _, out _)!.Value(bestT);
-            Containment? arriving = null, leaving = null;
-            Vector2D inward = default, outward = default;
-            int meeting = 0;
-            for (var exp = new Explorer(forward, ShapeKind.Edge); exp.More(); exp.Next())
-            {
-                Edge edge = ShapeCasts.Edge(exp.Current());
-                if (Tool.Degenerated(edge) || Tool.Curve(edge, out double first, out double last) is not { } curve
-                    || Tool.CurveOnSurface(edge, forward, out _, out _) is not { } pcurve)
-                {
-                    continue;
-                }
-
-                bool forwards = edge.Orientation != Orientation.Reversed;
-                double reach = Math.Max(Tool.Tolerance(edge), Precision.Confusion());
-                foreach (double t in new[] { first, last })
-                {
-                    if (curve.Value(t).DistanceTo(corner) > reach || pcurve.Value(t).DistanceTo(new Point2D(u, v)) > bestGap + (1e-6 * (1 + bestGap)))
-                    {
-                        continue;
-                    }
-
-                    meeting++;
-                    pcurve.D1(t, out _, out Vector2D tangent);
-                    if (!forwards)
-                    {
-                        tangent = -tangent;
-                    }
-                    // The edge, as the face holds it, ends here if it runs forwards and this is its last parameter
-                    bool ends = forwards == (t == last);
-                    if (ends)
-                    {
-                        arriving = Side(edge, forward, t, u, v);
-                        inward = tangent;
-                    }
-                    else
-                    {
-                        leaving = Side(edge, forward, t, u, v);
-                        outward = tangent;
-                    }
-                }
-            }
-
-            if (meeting != 2 || arriving is not { } a || leaving is not { } l || a == Containment.Unknown || l == Containment.Unknown)
-            {
-                return Containment.Unknown;
-            }
-
-            double turn = (inward.X * outward.Y) - (inward.Y * outward.X);
-            bool inside = turn >= 0 ? a == Containment.In && l == Containment.In : a == Containment.In || l == Containment.In;
-            return inside ? Containment.In : Containment.Out;
-        }
-
-        // The side of the edge's curve on the face, at t, the parameters are on: In to the left of it as the face holds it
-        private Containment Side(in Edge edge, in Face forward, double t, double u, double v)
-        {
-            if (Tool.CurveOnSurface(edge, forward, out _, out _) is not { } pcurve || Tool.Curve(edge, out _, out _) is not { } curve)
-            {
-                return Containment.Unknown;
-            }
-
-            pcurve.D1(t, out Point2D at, out Vector2D tangent);
-            // The curve on the face where the edge's own is, within its tolerance: the same parameter
-            if (_surface!.Value(at.X, at.Y).DistanceTo(curve.Value(t)) > 2 * Math.Max(Tool.Tolerance(edge), Precision.Confusion()))
-            {
-                return Containment.Unknown;
-            }
-
-            if (edge.Orientation == Orientation.Reversed)
-            {
-                tangent = -tangent;
-            }
-            double wu = u - at.X, wv = v - at.Y;
-            double cross = (tangent.X * wv) - (tangent.Y * wu);
-            double scale = Math.Sqrt((tangent.X * tangent.X) + (tangent.Y * tangent.Y)) * Math.Sqrt((wu * wu) + (wv * wv));
-            return !(scale > 0) || Math.Abs(cross) <= 1e-12 * scale ? Containment.Unknown : cross > 0 ? Containment.In : Containment.Out;
+            return moved >= first - tol2d && moved <= last + tol2d ? moved : x;
         }
 
         // Whether the face is the whole of its parameters' box: every edge's curve on it runs along a side of the box (a
@@ -661,24 +892,16 @@ internal static class LooseFaces
                 }
             }
 
-            foreach (var (curve, first, last, own, box) in _edges)
+            foreach (Bound bound in _bounds)
             {
-                double reach = Math.Max(tol, own);
-                if (!box.IsVoid && !box.IsOpen)
+                double reach = Math.Max(tol, bound.Tolerance);
+                if (bound.BoxDistance(p) > reach + Precision.Confusion() + (1e-9 * bound.Size))
                 {
-                    box.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
-                    double dx = Math.Max(0, Math.Max(x0 - p.X, p.X - x1));
-                    double dy = Math.Max(0, Math.Max(y0 - p.Y, p.Y - y1));
-                    double dz = Math.Max(0, Math.Max(z0 - p.Z, p.Z - z1));
-                    double size = Math.Sqrt(((x1 - x0) * (x1 - x0)) + ((y1 - y0) * (y1 - y0)) + ((z1 - z0) * (z1 - z0)));
-                    if (Math.Sqrt((dx * dx) + (dy * dy) + (dz * dz)) > reach + Precision.Confusion() + (1e-9 * size))
-                    {
-                        continue;
-                    }
+                    continue;
                 }
 
-                var projection = new ProjectPointOnCurve(p, curve, first, last);
-                if (projection.NbPoints() > 0 && projection.LowerDistance() <= reach)
+                (double t, double distance, _) = bound.Nearest(p);
+                if (distance <= reach)
                 {
                     return true;
                 }
@@ -693,7 +916,6 @@ internal static class LooseFaces
     // of the tolerance
     private static bool? ByDistance(in Face face, in Point3D p, double tol)
     {
-        s_byDistance++;
         Vertex vertex = new();
         new BrepBuilder().MakeVertex(ref vertex, p, Precision.Confusion());
         Result<DistanceResult> distance = MeasureOperations.DistanceBetween(vertex, face);
