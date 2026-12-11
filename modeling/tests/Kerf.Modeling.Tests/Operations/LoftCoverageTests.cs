@@ -407,6 +407,30 @@ public class LoftCoverageTests
     }
 
     [Fact]
+    public void A_fold_refusal_gives_the_nose_advice_only_for_a_fold_in_the_nose()
+    {
+        var nose = new ModelLoftOptions { End = new SectionCondition.Perpendicular() };
+        // A low nose far off its section's center, nearly over its rim, folds in the nose at any weight: the nose advice,
+        // with no weight to lower
+        var low = Loft([Circle(10, 0), Tip(9.5, 0, 0.2)], new ModelLoftOptions { End = new SectionCondition.Perpendicular(0.05) });
+        Assert.False(low.IsSuccess);
+        Assert.Contains("rounded nose", low.Error!.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("weight", low.Error.Values.Select(v => v.Name).Aggregate("", (a, b) => a + b), StringComparison.Ordinal);
+        Assert.DoesNotContain("lower the weight", low.Error.Message, StringComparison.Ordinal);
+        // A body that dips under its first cap, or twists too far, under a centred nose: the body's advice (review 2b)
+        foreach (var sections in new Shape[][]
+        {
+            [Circle(10, 0), Circle(4, 0.3), Circle(4, 10), Tip(0, 0, 20)],
+            [Rectangle(20, 10, Level(0)), Rectangle(20, 10, Level(10, 0, 0, 120)), Tip(0, 0, 20)],
+        })
+        {
+            var made = Loft(sections, nose);
+            Assert.False(made.IsSuccess);
+            Assert.DoesNotContain("rounded nose", made.Error!.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void A_tall_nose_by_weight_1_stays_near_its_section()
     {
         // Weight 1 is the section's own size round the axis, whatever the height (review 1, S2): the nose r 10, h 100 lies

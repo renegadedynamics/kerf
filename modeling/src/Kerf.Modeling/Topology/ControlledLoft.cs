@@ -506,7 +506,13 @@ internal static partial class ControlledLoft
             return Folds(patches, [.. loops.Select(x => x.Sliver)], closed, caps, size, creases, open);
         }
         if (Built(1, 1) is { } finding)
-            throw Folded(finding, options, Limits(options, Built), sections, noses[0] is not null || noses[1] is not null);
+        {
+            // In a rounded nose's span: between the tip and the section beside it (with one section, the whole loft)
+            bool InNose(Point3D at) =>
+                (noses[0] is not null && (k == 1 || (at - sections[0].Centroid).Dot(sections[0].Normal) <= 0))
+                || (noses[1] is not null && (k == 1 || (at - sections[k - 1].Centroid).Dot(sections[k - 1].Normal) >= 0));
+            throw Folded(finding, options, Limits(options, Built), sections, InNose(finding.At));
+        }
         // Built(1) left each column's grid at the weights asked. The surfaces pass through every section as made, checked
         // at five points of each span: an interpolation along the loft between sections nearly on one another could stray
         foreach (var column in allColumns)
@@ -1208,7 +1214,7 @@ internal static partial class ControlledLoft
         return null;
     }
 
-    private static ModelingException Folded(FoldFinding finding, ModelLoftOptions options, WeightLimits? limits, List<Section> sections, bool nose = false)
+    private static ModelingException Folded(FoldFinding finding, ModelLoftOptions options, WeightLimits? limits, List<Section> sections, bool inNose = false)
     {
         var where = string.Create(CultureInfo.InvariantCulture, $"({finding.At.X:G6}, {finding.At.Y:G6}, {finding.At.Z:G6})");
         var what = finding.Unproved
@@ -1244,8 +1250,8 @@ internal static partial class ControlledLoft
                 advice = $" Its end weights carry it too far: {string.Join("; ", said)}.";
             }
         }
-        else if (nose)
-            advice = " A rounded nose over a tip far off its section's center, low over it, can fold even at small weights: tilt the nose's axis nearer the section's normal with Along, lower the weight, or free the end for a sharp tip.";
+        else if (inNose)
+            advice = " It is in the rounded nose, which no smaller weight builds: a nose over a tip far off its section's center, low over it, folds however small its weight; tilt the nose's axis nearer the section's normal with Along, or free the end for a sharp tip.";
         else
             advice = " Its sections may be turned too far from one another, or too far apart for its ends' conditions: connectors, more sections or a smaller twist may build it.";
         var consequence = finding.Unproved ? "so it isn't built, as its solid may be wrong" : "so its solid would be wrong";
