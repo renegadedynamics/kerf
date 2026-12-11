@@ -1,4 +1,4 @@
-- **`Patch`: a surface across a closed loop** (decisions 87003 to 87006 and 87008 to 87011; the guide's section 3,
+- **`Patch`: a surface across a closed loop** (decisions 87003 to 87006 and 87008 to 87012; the guide's section 3,
   "Patches: a surface across a closed loop"). `new Patch(boundary, options)` and `Patch.Make` span one closed loop of
   edges, wires or curves, in any order and either way round, with a face: a plane where the loop is planar, a Coons
   patch (its edges the loop's curves exactly) where it has four sides, a plate otherwise or where
@@ -10,11 +10,13 @@
   (`PatchTangentMatch.Same` or `Coincident`). A patch off its boundary past the tolerance fails
   (`modeling.patch-inexact`); within it but past the edges' own tolerance it warns, `modeling.patch-tolerance-raised`,
   with the figure and the patch's edges that carry it, because a grown tolerance carries into every later Boolean.
-  Edge ends meet within a tenth of the applied tolerance. A plate is made at degree 2 where the loop lies near a conic
-  (a ring) or has no corners, where the kernel's degree 3 leaves its inside to rounding, and is refused
-  (`modeling.patch-unsettled`, with the figures) where its middle isn't settled by the boundary: built again from
-  finer samples, it moves, or a slight bend of the boundary moves it more than 2.5 times as far. Waved rings, stars of
-  bowed curves and caps of five sides or more are refused unless given `Points` or `TangentTo`. `PatchOptions.Timeout`
+  Edge ends meet within a tenth of the applied tolerance. A plate is of degree 3 where a face is asked tangent and of
+  degree 2 otherwise, which its boundary determines (the kernel's degree 3 left a C0 plate's middle to rounding), so a
+  loop with sharp corners or of three curved sides is often refused as off its boundary: patch it in four-sided parts.
+  The face is checked inside against a far finer approximation of its plate (`modeling.patch-inexact` past the
+  tolerance), and refused (`modeling.patch-unsettled`, with the figures) where its middle isn't settled: with no
+  tangency, a slight bend of the boundary moves it more than 2.5 times as far; asked tangent, built again from finer
+  samples, it moves by more than half the tolerance (a point a tangent cap doesn't pass through). `PatchOptions.Timeout`
   (no limit by default) bounds a patch, `modeling.patch-timed-out` past it. New codes: `modeling.patch-not-closed`,
   `-not-one-loop`, `-loop-crosses`, `-degenerate`, `-folds`, `-inexact`, `-unsettled`, `-point-outside`,
   `-not-tangent`, `-corner-overconstrained`, `-tangent-face`, `-failed`, `-timed-out` and the warning

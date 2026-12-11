@@ -633,19 +633,22 @@ public static class ModelingDiagnostics
     public static DiagnosticCode PatchFolds { get; } = new("modeling.patch-folds");
 
     /// <summary>
-    /// A <see cref="Patch"/>'s surface strays from its boundary, or from a point asked, by more than its tolerance, at the
-    /// finest the plate allows. Values <c>deviation</c> and <c>tolerance</c> (mm) and <c>edge</c> (from 1, in the
-    /// order given) or <c>point</c>; the edge is its shape: <c>modeling.patch-inexact</c>.
+    /// A <see cref="Patch"/>'s surface strays from its boundary, or from a point asked, or inside from a far finer
+    /// approximation of its plate, by more than its tolerance, at the finest the plate allows. Values <c>deviation</c> and
+    /// <c>tolerance</c> (mm) and <c>edge</c> (from 1, in the order given) or <c>point</c>, or neither inside (the loop's
+    /// edges its shapes, and with no <c>deviation</c> where the finer approximation couldn't be made); the edge is its
+    /// shape: <c>modeling.patch-inexact</c>.
     /// </summary>
     public static DiagnosticCode PatchInexact { get; } = new("modeling.patch-inexact");
 
     /// <summary>
-    /// A <see cref="Patch"/>'s plate surface isn't settled by its loop: built again from a finer sampling of the same
-    /// boundary, its inside moves by more than a thousandth of the loop's size, so its shape was set by the plate's
-    /// rounding; or, where nothing is asked tangent, built from the boundary moved a thousandth of the loop's size along the
-    /// conic the loop lies nearest, its inside moves more than 2.5 times as far, so the boundary's least part decides it.
-    /// Values <c>distance</c> (mm, the largest move), <c>limit</c> (mm) and <c>degree</c>, and <c>ratio</c> for the second;
-    /// the loop's edges are its shapes: <c>modeling.patch-unsettled</c>.
+    /// A <see cref="Patch"/>'s plate surface isn't settled by its loop: asked tangent, built again from a finer sampling of
+    /// the same boundary, its inside moves by more than half its tolerance, so its shape was set by the sampling; or, where
+    /// nothing is asked tangent, built from the boundary bent a thousandth of the loop's size in a saddle, its inside moves
+    /// more than 2.5 times as far, so the boundary's least part decides it; or the second plate couldn't be built, or is off
+    /// its own boundary by more than that thousandth. Values <c>distance</c> (mm, the largest move), <c>limit</c> (mm) and
+    /// <c>degree</c>, and <c>ratio</c> for the bend; the loop's edges are its shapes: <c>modeling.patch-unsettled</c>
+    /// (decision 87012).
     /// </summary>
     public static DiagnosticCode PatchUnsettled { get; } = new("modeling.patch-unsettled");
 

@@ -211,12 +211,12 @@ public class ConstructorFailureTests
         var covered = Cases.Select(ConstructorOf).ToHashSet();
         var missing = objects.SelectMany(t => t.GetConstructors()).Where(k => !covered.Contains(k)).Select(k => $"{k.DeclaringType!.Name}{k}").ToList();
         Assert.True(missing.Count == 0, "No case for: " + string.Join("; ", missing));
-        Assert.Equal(68, covered.Count);
+        Assert.Equal(69, covered.Count);
 
-        // Every Make an object declares is one of these constructors' twins, and there are 68 of them
+        // Every Make an object declares is one of these constructors' twins, and there are 69 of them
         var makes = objects.SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)).Where(m => m.Name == "Make").ToHashSet();
         Assert.Equal(makes.OrderBy(m => m.DeclaringType!.Name + m), covered.Select(MakeOf).OrderBy(m => m.DeclaringType!.Name + m));
-        Assert.Equal(68, makes.Count);
+        Assert.Equal(69, makes.Count);
     }
 
     [Fact]

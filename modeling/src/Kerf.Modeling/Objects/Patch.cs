@@ -19,13 +19,16 @@ namespace Kerf.Modeling;
 /// a solid.
 /// <para>
 /// A plate is the smoothest surface its boundary allows, bent as little as it can be, and that isn't always the surface
-/// the eye expects: across a lobed loop (a star, a wavy rim) it dips or rises past the loop's own heights, as a plate
-/// does by its nature. Give it points (<see cref="PatchOptions.Points"/>) or faces to be tangent to where its inside
-/// matters. A plate is checked against two more: one built from another sampling of its boundary, and, where nothing is
-/// asked tangent, one built from its boundary moved slightly along the conic the loop lies nearest. It is refused
-/// (<see cref="ModelingDiagnostics.PatchUnsettled"/>) where the first moves, its inside then set by rounding, or the second
-/// moves far more than its boundary did: near a circle, an ellipse or a rounded square, a plate's middle can hang on the
-/// boundary's least part (decision 87010).
+/// the eye expects: across a lobed loop it dips or rises past the loop's own heights, and asked tangent to a sphere along
+/// a rim it is the paraboloid the rim gives, not the sphere. It is of degree 3 where a face is asked tangent, and of
+/// degree 2 otherwise, which its boundary determines but which fits sharp corners less closely: a cornered or
+/// three-sided curved loop is often refused as off its boundary (<see cref="ModelingDiagnostics.PatchInexact"/>); patch
+/// it in parts of four sides, Coons patches, instead. Inside, the face is checked against a far finer approximation of the
+/// same plate, and refused as inexact past the tolerance there too. A plate asked tangent is built again from another
+/// sampling of its boundary, and one that isn't from its boundary bent slightly; it is refused
+/// (<see cref="ModelingDiagnostics.PatchUnsettled"/>) where the first moves by more than half its tolerance (a point the
+/// tangency's surface doesn't pass through leaves it to the sampling) or the second moves far more than its boundary did
+/// (decision 87012).
 /// </para>
 /// </remarks>
 public sealed class Patch : BaseSketchObject

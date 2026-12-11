@@ -544,19 +544,24 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   loop (`modeling.patch-not-one-loop`), crosses or turns back on itself (`modeling.patch-loop-crosses`), or encloses no
   area (`modeling.patch-degenerate`: on a line, two edges on one another, or a sliver). Gaps under a tenth of the
   applied tolerance are closed. Small fillets and chamfers in a rim (down to 0.001 mm) are not mistaken for crossings.
-- **What decides a plate's middle.** A plate held only by its boundary is shaped by its edges and nothing else, and
-  for many loops the edges don't pin the middle down: a waved ring, a loop near a circle or a rounded square seen from
-  above, a star of bowed curves, a spherical cap of five sides or more. The kernel's plate can then put the middle
-  anywhere within a wide range, its boundary exact all the while. Patch checks every plate twice over before handing it
-  back. It builds the plate again from edges sampled half as finely again, and it bends the boundary very slightly and
-  sees how far the middle moves: a settled plate moves no more than about twice as far as the bend, and one that moves
-  more than 2.5 times as far is hanging on its boundary's smallest details. Either way the patch fails
-  `modeling.patch-unsettled`, with the figures, rather than hand back an arbitrary middle. The check errs towards
-  refusing: some loops whose plate would have been right are refused too. Give the patch `Points` in its middle (a star
-  given its middle point is then a plate through it), or faces to be `TangentTo`, or patch the loop in parts of four
-  sides each, which are Coons patches. A plate that folds over on itself fails `modeling.patch-folds`, with where. The
-  checks typically cost up to half as much again as the plate, up to three times on some curved loops; a refusal
-  takes well under a second at ordinary sizes, a few seconds at most at very large or very small ones.
+- **What decides a plate's middle.** A plate held only by its boundary is shaped by its edges and nothing else. Where
+  no face is asked tangent, the plate is of degree 2, which its boundary always determines, but which follows sharp
+  corners less closely: a loop with corners, or of three curved sides, is often refused as off its boundary
+  (`modeling.patch-inexact`, with the figure). Patch such a loop in parts of four sides each, which are Coons patches,
+  exact on their boundaries. Where a face is asked tangent, the plate is of degree 3, its tangency holding its shape.
+  Patch checks each plate before handing it back:
+  - inside its boundary, the face is compared with a far finer approximation of the same plate, and refused as inexact
+    if it lies further than the tolerance from it;
+  - with no tangency, the boundary is bent very slightly and the plate built again: a settled plate moves no more than
+    about as far as the bend, and one that moves more than 2.5 times as far hangs on its boundary's smallest details;
+  - asked tangent, the plate is built again from its boundary sampled half as finely again, and refused if its inside
+    moves by more than half the tolerance. A point inside that the tangent surface doesn't pass through, such as a
+    sphere's top asked of a cap tangent to the sphere, pulls the plate by an amount that depends on the sampling, and is
+    caught here.
+
+  Either of the last two fails `modeling.patch-unsettled`, with the figures. A plate tangent to a sphere along a rim is
+  the paraboloid that rim gives, not the sphere: close to it for a shallow cap (0.06 off for a cap a tenth of the
+  radius deep), far from it for a deep one. A plate that folds over on itself fails `modeling.patch-folds`, with where.
 - **Time limit.** `PatchOptions.Timeout` bounds how long a patch may take (no limit by default). Past it the patch fails
   `modeling.patch-timed-out`, with the limit.
 - **`Enclose`** sews faces of any surface within 1e-6 mm into one solid, turned outward, and checks what it made. Faces
