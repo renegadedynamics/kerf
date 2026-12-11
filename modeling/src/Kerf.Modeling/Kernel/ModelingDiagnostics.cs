@@ -138,6 +138,43 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftNotProved { get; } = new("modeling.loft-not-proved");
 
     /// <summary>
+    /// A warning: a controlled loft strays past its sections between two neighbors, by more than its rule allows (1e-6 of
+    /// the largest section's size for <see cref="LoftInterpolation.Straight"/> and <see cref="LoftInterpolation.NoOvershoot"/>,
+    /// 5e-2 for <see cref="LoftInterpolation.Smooth"/>): <c>modeling.loft-overshoot</c>, its values <c>largest</c> (the
+    /// share of the largest section's size), <c>span</c> (its first section, from 0), <c>x</c>, <c>y</c> and <c>z</c> (where),
+    /// <c>threshold</c>, and for a NoOvershoot loft with a condition at an end, <c>largest-start-weight-without-overshoot</c> or
+    /// <c>largest-end-weight-without-overshoot</c>, the largest weight that keeps that end's span within its sections (not
+    /// given where that span bends). The figure is measured, not proved; <see cref="LoftReport.Overshoot"/> always holds it.
+    /// Where neighboring sections turn to each other the loft is also compared with the region they sweep round the bend,
+    /// so a bend is not counted as straying, while a loft that swings out of it is.
+    /// </summary>
+    public static DiagnosticCode LoftOvershoot { get; } = new("modeling.loft-overshoot");
+
+    /// <summary>
+    /// A controlled loft's options ask for what can't be built together: a ring with an end condition or with
+    /// <see cref="LoftInterpolation.NoOvershoot"/>, or a <see cref="LoftInterpolation.Straight"/> loft with an end
+    /// condition: <c>modeling.loft-options-conflict</c>, its message naming the two. Checked before anything is built.
+    /// </summary>
+    public static DiagnosticCode LoftOptionsConflict { get; } = new("modeling.loft-options-conflict");
+
+    /// <summary>
+    /// A controlled loft's <see cref="SectionCondition.Along"/> direction lies within 1e-3 of its section's plane, or points
+    /// against the loft's way there: <c>modeling.loft-direction-not-along</c>, its values <c>section</c> (counted from 0;
+    /// the message counts from 1) and <c>cosine</c> (between the direction and the section's normal turned to the loft's
+    /// way).
+    /// </summary>
+    public static DiagnosticCode LoftDirectionNotAlong { get; } = new("modeling.loft-direction-not-along");
+
+    /// <summary>
+    /// A <see cref="LoftInterpolation.NoOvershoot"/> loft would stop dead at a section, because every point of it is a
+    /// turning point of the sections either side in every direction (the loft goes back the way it came):
+    /// <c>modeling.loft-monotone-stops</c>, its value <c>section</c> (counted from 0; the message counts from 1). A
+    /// <see cref="LoftInterpolation.Smooth"/> loft may
+    /// build it.
+    /// </summary>
+    public static DiagnosticCode LoftMonotoneStops { get; } = new("modeling.loft-monotone-stops");
+
+    /// <summary>
     /// A draft couldn't be added to a face, a face isn't of a kind a draft takes (a plane, cylinder or cone), or the drafted
     /// solid failed; the faces are the diagnostic's shapes: <c>modeling.draft-failed</c>.
     /// </summary>

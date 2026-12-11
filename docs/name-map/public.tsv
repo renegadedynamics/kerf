@@ -3647,25 +3647,10 @@ Kerf.Modeling.LoftConnector.GetHashCode			member	to fill
 Kerf.Modeling.LoftConnector.Section		section	member	b123d derived (verify)
 Kerf.Modeling.LoftConnector.To		to	member	b123d derived (verify)
 Kerf.Modeling.LoftConnector.ToString			member	to fill
-Kerf.Modeling.LoftEnd			type	
-Kerf.Modeling.LoftEnd.Equals			member	to fill
-Kerf.Modeling.LoftEnd.Free			type	
-Kerf.Modeling.LoftEnd.Free.Equals			member	to fill
-Kerf.Modeling.LoftEnd.Free.GetHashCode			member	to fill
-Kerf.Modeling.LoftEnd.Free.ToString			member	to fill
-Kerf.Modeling.LoftEnd.GetHashCode			member	to fill
-Kerf.Modeling.LoftEnd.Normal			type	
-Kerf.Modeling.LoftEnd.Normal.Equals			member	to fill
-Kerf.Modeling.LoftEnd.Normal.GetHashCode			member	to fill
-Kerf.Modeling.LoftEnd.Normal.ToString			member	to fill
-Kerf.Modeling.LoftEnd.Normal.Weight		weight	member	b123d derived (verify)
-Kerf.Modeling.LoftEnd.Tangent			type	
-Kerf.Modeling.LoftEnd.Tangent.Equals			member	to fill
-Kerf.Modeling.LoftEnd.Tangent.Faces		faces	member	b123d derived (verify)
-Kerf.Modeling.LoftEnd.Tangent.GetHashCode			member	to fill
-Kerf.Modeling.LoftEnd.Tangent.ToString			member	to fill
-Kerf.Modeling.LoftEnd.Tangent.Weight		weight	member	b123d derived (verify)
-Kerf.Modeling.LoftEnd.ToString			member	to fill
+Kerf.Modeling.LoftInterpolation			enum	to fill
+Kerf.Modeling.LoftInterpolation.NoOvershoot			enum-member	to fill
+Kerf.Modeling.LoftInterpolation.Smooth			enum-member	to fill
+Kerf.Modeling.LoftInterpolation.Straight			enum-member	to fill
 Kerf.Modeling.LoftPairing			enum	
 Kerf.Modeling.LoftPairing.ArcLength		arc_length	enum-member	b123d derived (verify)
 Kerf.Modeling.LoftPairing.ArcLengthThroughout			enum-member	new in 0.11.0 (decision 62104)
@@ -3693,7 +3678,17 @@ Kerf.Modeling.LoftReport.EndReport.Requested		asked	member	b123d derived (verify
 Kerf.Modeling.LoftReport.EndReport.ToString			member	to fill
 Kerf.Modeling.LoftReport.Equals			member	to fill
 Kerf.Modeling.LoftReport.GetHashCode			member	to fill
+Kerf.Modeling.LoftReport.Interpolation			member	to fill
 Kerf.Modeling.LoftReport.LateralFaceCount		columns	member	b123d derived (verify); was Kerf.Modeling.LoftReport.Columns
+Kerf.Modeling.LoftReport.Overshoot			member	to fill
+Kerf.Modeling.LoftReport.OvershootReport			type	to fill
+Kerf.Modeling.LoftReport.OvershootReport.At			member	to fill
+Kerf.Modeling.LoftReport.OvershootReport.Equals			member	to fill
+Kerf.Modeling.LoftReport.OvershootReport.GetHashCode			member	to fill
+Kerf.Modeling.LoftReport.OvershootReport.Largest			member	to fill
+Kerf.Modeling.LoftReport.OvershootReport.Proved			member	to fill
+Kerf.Modeling.LoftReport.OvershootReport.Span			member	to fill
+Kerf.Modeling.LoftReport.OvershootReport.ToString			member	to fill
 Kerf.Modeling.LoftReport.Pairing		pairing	member	b123d derived (verify)
 Kerf.Modeling.LoftReport.PairingDeviation		pairing_departure	member	b123d derived (verify); was Kerf.Modeling.LoftReport.PairingDeparture
 Kerf.Modeling.LoftReport.Seams		seams	member	b123d derived (verify)
@@ -3763,6 +3758,7 @@ Kerf.Modeling.ModelLoftOptions.Default		default	member	b123d derived (verify); w
 Kerf.Modeling.ModelLoftOptions.End		end	member	b123d derived (verify); was Kerf.Modeling.Operations.LoftOptions.End
 Kerf.Modeling.ModelLoftOptions.Equals			member	to fill
 Kerf.Modeling.ModelLoftOptions.GetHashCode			member	to fill
+Kerf.Modeling.ModelLoftOptions.Interpolation			member	to fill
 Kerf.Modeling.ModelLoftOptions.Pairing		pairing	member	b123d derived (verify); was Kerf.Modeling.Operations.LoftOptions.Pairing
 Kerf.Modeling.ModelLoftOptions.Seams		seams	member	b123d derived (verify); was Kerf.Modeling.Operations.LoftOptions.Seams
 Kerf.Modeling.ModelLoftOptions.Start		start	member	b123d derived (verify); was Kerf.Modeling.Operations.LoftOptions.Start
@@ -3895,13 +3891,17 @@ Kerf.Modeling.ModelingDiagnostics.HoleChangedSolids		hole_changed_solids	diagnos
 Kerf.Modeling.ModelingDiagnostics.HoleFailed		hole_failed	diagnostic	code modeling.hole-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.HullFailed		hull_failed	diagnostic	code modeling.hull-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftConnectorsCross		loft_connectors_cross	diagnostic	code modeling.loft-connectors-cross; b123d derived (verify)
+Kerf.Modeling.ModelingDiagnostics.LoftDirectionNotAlong			diagnostic	code modeling.loft-direction-not-along; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftFaceInSection		loft_face_in_section	diagnostic	code modeling.loft-face-in-section; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftFaceOffSection		loft_face_off_section	diagnostic	code modeling.loft-face-off-section; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftFailed		loft_failed	diagnostic	code modeling.loft-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftInexact		loft_inexact	diagnostic	code modeling.loft-inexact; b123d derived (verify)
+Kerf.Modeling.ModelingDiagnostics.LoftMonotoneStops			diagnostic	code modeling.loft-monotone-stops; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftNoSuchSection		loft_no_such_section	diagnostic	code modeling.loft-no-such-section; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftNoSuchVertex		loft_no_such_vertex	diagnostic	code modeling.loft-no-such-vertex; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftNotProved		loft_not_proved	diagnostic	code modeling.loft-not-proved; b123d derived (verify)
+Kerf.Modeling.ModelingDiagnostics.LoftOptionsConflict			diagnostic	code modeling.loft-options-conflict; to fill
+Kerf.Modeling.ModelingDiagnostics.LoftOvershoot			diagnostic	code modeling.loft-overshoot; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftPairingApproximate		loft_pairing_approximate	diagnostic	code modeling.loft-pairing-approximate; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftPointOffSection		loft_point_off_section	diagnostic	code modeling.loft-point-off-section; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftRingTwisted		loft_ring_twisted	diagnostic	code modeling.loft-ring-twisted; b123d derived (verify)
@@ -4071,6 +4071,31 @@ Kerf.Modeling.Sagitta.Long		long	enum-member	b123d derived (verify)
 Kerf.Modeling.Sagitta.Short		short	enum-member	b123d derived (verify)
 Kerf.Modeling.SagittaArc			type	
 Kerf.Modeling.SagittaArc.Make		SagittaArc	member	decision 52001: the object's own Make; was Operations.MakeSagittaArc
+Kerf.Modeling.SectionCondition			type	to fill
+Kerf.Modeling.SectionCondition.Along			type	to fill
+Kerf.Modeling.SectionCondition.Along.Direction			member	to fill
+Kerf.Modeling.SectionCondition.Along.Equals			member	to fill
+Kerf.Modeling.SectionCondition.Along.GetHashCode			member	to fill
+Kerf.Modeling.SectionCondition.Along.ToString			member	to fill
+Kerf.Modeling.SectionCondition.Along.Weight			member	to fill
+Kerf.Modeling.SectionCondition.Equals			member	to fill
+Kerf.Modeling.SectionCondition.Free			type	to fill
+Kerf.Modeling.SectionCondition.Free.Equals			member	to fill
+Kerf.Modeling.SectionCondition.Free.GetHashCode			member	to fill
+Kerf.Modeling.SectionCondition.Free.ToString			member	to fill
+Kerf.Modeling.SectionCondition.GetHashCode			member	to fill
+Kerf.Modeling.SectionCondition.Perpendicular			type	to fill
+Kerf.Modeling.SectionCondition.Perpendicular.Equals			member	to fill
+Kerf.Modeling.SectionCondition.Perpendicular.GetHashCode			member	to fill
+Kerf.Modeling.SectionCondition.Perpendicular.ToString			member	to fill
+Kerf.Modeling.SectionCondition.Perpendicular.Weight			member	to fill
+Kerf.Modeling.SectionCondition.Tangent			type	to fill
+Kerf.Modeling.SectionCondition.Tangent.Equals			member	to fill
+Kerf.Modeling.SectionCondition.Tangent.Faces			member	to fill
+Kerf.Modeling.SectionCondition.Tangent.GetHashCode			member	to fill
+Kerf.Modeling.SectionCondition.Tangent.ToString			member	to fill
+Kerf.Modeling.SectionCondition.Tangent.Weight			member	to fill
+Kerf.Modeling.SectionCondition.ToString			member	to fill
 Kerf.Modeling.SectionPoint			type	
 Kerf.Modeling.SectionPoint.Equals			member	to fill
 Kerf.Modeling.SectionPoint.GetHashCode			member	to fill
