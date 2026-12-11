@@ -30,7 +30,7 @@ public class CurveObjectTests
         var l5 = new Polyline(new Point3D(0.2469, 0.6267, 0), new Point3D(0.225, 0.6781, 0), new Point3D(0.1369, 0.5835, 0));
         var a4 = new ThreePointArc(l4.PositionAt(1), ((l4.PositionAt(1).ToVector() + l5.PositionAt(0).ToVector()) * 0.5 + V(-0.002, -0.002)).ToPoint(), l5.PositionAt(0));
         var l6 = new Polyline(new Point3D(0.1138, 0.5954, 0), new Point3D(0.1562, 0.8146, 0), new Point3D(0.0881, 0.7752, 0));
-        var s1 = new Spline([l5.PositionAt(1), l6.PositionAt(0)], tangents: [l5.TangentAt(1), l6.TangentAt(0)], tangentScalars: [2, 2]);
+        var s1 = new Spline([new SplinePoint(l5.PositionAt(1)) { Tangents = [new SplineTangent.Along(l5.TangentAt(1))], Weight = 2 }, new SplinePoint(l6.PositionAt(0)) { Tangents = [new SplineTangent.Along(l6.TangentAt(0))], Weight = 2 }]);
         var l7 = new Line(new Point3D(0.0692, 0.7808, 0), new Point3D(0.0000, 0.9167, 0));
         var a5 = new TangentArc(l6.PositionAt(1), l7.PositionAt(0), tangent: l6.TangentAt(1));
         Shape[] outline = [l1, l2, a1, l3, a2, l4, a3, l5, a4, l6, s1, l7, a5];
@@ -44,11 +44,11 @@ public class CurveObjectTests
     public void ThreeD()
     {
         // 3D lines with a helix
-        var powerup = new Spline([new Point3D(0, 0, 0), new Point3D(50, 0, 50), new Point3D(100, 0, 0)], tangents: [new Vector3D(1, 0, 0), new Vector3D(1, 0, 0)], tangentScalars: [0.5, 2]);
+        var powerup = new Spline([new SplinePoint(new Point3D(0, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(1, 0, 0))], Weight = 0.5 }, new Point3D(50, 0, 50), new SplinePoint(new Point3D(100, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(1, 0, 0))], Weight = 2 }]);
         var corner = new RadiusArc(powerup.PositionAt(1), new Point3D(100, 60, 0), -30);
         var screw = new Helix(75, 150, 15, center: new Point3D(75, 40, 15), direction: new Vector3D(-1, 0, 0));
-        var s1 = new Spline([corner.PositionAt(1), screw.PositionAt(0)], tangents: [corner.TangentAt(1), screw.TangentAt(0)]);
-        var s2 = new Spline([screw.PositionAt(1), new Point3D(-100, 30, 10), powerup.PositionAt(0)], tangents: [screw.TangentAt(1), powerup.TangentAt(0)]);
+        var s1 = new Spline([new SplinePoint(corner.PositionAt(1)) { Tangents = [new SplineTangent.Along(corner.TangentAt(1))] }, new SplinePoint(screw.PositionAt(0)) { Tangents = [new SplineTangent.Along(screw.TangentAt(0))] }]);
+        var s2 = new Spline([new SplinePoint(screw.PositionAt(1)) { Tangents = [new SplineTangent.Along(screw.TangentAt(1))] }, new Point3D(-100, 30, 10), new SplinePoint(powerup.PositionAt(0)) { Tangents = [new SplineTangent.Along(powerup.TangentAt(0))] }]);
         var rollerCoaster = Operations.ConnectEdges([powerup, corner, screw, s1, s2]).Value[0];
         // Python's 678.9785865257071 is of the objects built in a BuildLine, and agrees; built directly, Python gave 678.99108, too few Gauss points (decision 1768)
         Check.AlmostEqual(678.9785864926869, rollerCoaster.Length, 5);

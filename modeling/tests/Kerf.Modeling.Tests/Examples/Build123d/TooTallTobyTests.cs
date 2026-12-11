@@ -66,7 +66,7 @@ public class TooTallTobyTests(ITestOutputHelper output)
         // The handle: an elliptical section swept round a half circle on the XZ plane
         Sketch section = Frame3D.YZ.Offset(-15) * (Placement.Translation(0, 40.0 / 2 - 17) * new Ellipse(10.0 / 2, 4.0 / 2));
         Curve path = Frame3D.XZ * new CenterArc(P(-15, 40.0 / 2), 17, Angle.FromDegrees(90), Angle.FromDegrees(180));
-        p += Sweep(section, path).Value;
+        p += Sweep(section, path).Value.Shape;
         p = Fillet(p, p.Edges().WhereNot(GeometryKind.Circle).GroupBy(Axis3D.XAxis)[0], 1).Value;
 
         // The cavity: a construction line at 94 degrees gives the top of its side

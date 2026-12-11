@@ -548,8 +548,12 @@ public static partial class FaceExtensions
         }
 
         /// <summary>
-        /// Whether a point lies on the face within a tolerance, its boundary included: the shorthand of the kernel's
-        /// <c>IsOnFace</c>, whose result is a failure where the point can't be decided.
+        /// Whether a point lies on the face within a tolerance, its boundary included: its distance from the face is at most
+        /// the tolerance, or it is within an edge's or a vertex's own tolerance of the boundary (the larger of the two there,
+        /// as a solid's classifier has it). The shorthand of the kernel's <c>IsOnFace</c>, whose result is a failure where the point can't be
+        /// decided. Before 0.12 a point more than 1e-12 off the face was off it whatever the tolerance (kernel decision
+        /// 89201); build123d's <c>Face.is_inside</c>, which classifies the face as a solid, still differs so, as does a face
+        /// wrapped in a shell of its own here.
         /// </summary>
         /// <exception cref="ModelingException">It couldn't be decided (<see cref="MeasurementDiagnostics.ClassificationUnknown"/>):
         /// the kernel's <c>face.IsOnFace(point, tolerance)</c> gives that as a failed result.</exception>
@@ -675,12 +679,6 @@ public static partial class FaceExtensions
 
     internal static Face FromTopoFace(Face face) => face;
 
-    internal static global::Kerf.Construction.TransitionMode TransitionMode(TransitionMode transition) => transition switch
-    {
-        Kerf.Construction.TransitionMode.Transformed => global::Kerf.Construction.TransitionMode.Transformed,
-        Kerf.Construction.TransitionMode.RoundCorner => global::Kerf.Construction.TransitionMode.RoundCorner,
-        _ => global::Kerf.Construction.TransitionMode.RightCorner,
-    };
 }
 
 /// <summary>

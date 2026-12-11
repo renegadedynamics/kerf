@@ -1,0 +1,499 @@
+using System.Collections.Immutable;
+using System.Globalization;
+
+namespace Kerf.Modeling;
+
+/// <summary>
+/// A point a <see cref="Spline"/> passes through, with what its tangent does there (decision 84003): free where
+/// <see cref="Tangents"/> is empty; otherwise every condition holds at once, measured on the curve to 1e-9 rad.
+/// </summary>
+/// <param name="Point">The point the spline passes through, exactly.</param>
+public sealed record SplinePoint(Point3D Point)
+{
+    /// <summary>The conditions on the spline's tangent at the point, all at once; none leaves it free.</summary>
+    public ImmutableArray<SplineTangent> Tangents { get; init; } = [];
+
+    /// <summary>
+    /// How strongly a tangent condition pulls the curve: the length of its tangent, the curve's speed there in its
+    /// chord-length parametrization (where 1 is about the speed of a curve drawn evenly through its points); smaller turns
+    /// tighter at the point, larger carries the direction further. Null (the default) is the length the kernel gives a
+    /// tangent from the points either side of it, as Kerf's tangents without scalars always had (and build123d's): about 1,
+    /// but not exactly, and not the same for every direction. More than 0 and finite where given. Meaningless at a free
+    /// point. This weight is a tangent's length scale, as <see cref="BlendCurve"/>'s weights are; it is not a NURBS
+    /// (rational) weight, as <see cref="BSpline"/>'s and <see cref="Bezier"/>'s weights are.
+    /// </summary>
+    public double? Weight { get; init; }
+
+    /// <summary>The point with one more condition on its tangent.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="tangent"/> is null.</exception>
+    public SplinePoint With(SplineTangent tangent)
+    {
+        ArgumentNullException.ThrowIfNull(tangent);
+        return this with { Tangents = (Tangents.IsDefault ? [] : Tangents).Add(tangent) };
+    }
+
+    /// <summary>A free point.</summary>
+    public static implicit operator SplinePoint(Point3D point) => new(point);
+
+    /// <summary>Whether the two are the same: the same point, conditions in order, and weight.</summary>
+    public bool Equals(SplinePoint? other) =>
+        other is not null && Point.Equals(other.Point) && Weight == other.Weight
+        && (Tangents.IsDefault ? [] : Tangents).SequenceEqual(other.Tangents.IsDefault ? [] : other.Tangents);
+
+    /// <inheritdoc/>
+    public override int GetHashCode()
+    {
+        var hash = new HashCode();
+        hash.Add(Point);
+        hash.Add(Weight);
+        foreach (var t in Tangents.IsDefault ? [] : Tangents)
+            hash.Add(t);
+        return hash.ToHashCode();
+    }
+}
+
+/// <summary>
+/// A condition on a <see cref="Spline"/>'s tangent at one of its <see cref="SplinePoint"/>s (decision 84003). A direction
+/// (<see cref="Along"/>, <see cref="PerpendicularTo"/>) fixes it; a plane (<see cref="TangentTo"/>,
+/// <see cref="TangentToFace"/>) keeps it in that plane, the curve choosing the direction within it.
+/// </summary>
+public abstract record SplineTangent
+{
+    private protected SplineTangent() { }
+
+    /// <summary>The curve leaves the point along <paramref name="Direction"/> (its sign counts).</summary>
+    /// <param name="Direction">Any length but zero.</param>
+    public sealed record Along(Vector3D Direction) : SplineTangent;
+
+    /// <summary>
+    /// The curve's direction lies in the plane (parallel to it; the point need not be on it). Within the plane, it is the
+    /// direction the curve takes without this condition (its other conditions kept), projected into the plane.
+    /// </summary>
+    public sealed record TangentTo(Frame3D Plane) : SplineTangent;
+
+    /// <summary>
+    /// The curve leaves the point square to the plane, along the plane's normal (its <c>ZDirection</c>), never against
+    /// it: reverse the frame for the other side.
+    /// </summary>
+    public sealed record PerpendicularTo(Frame3D Plane) : SplineTangent;
+
+    /// <summary>
+    /// The curve's direction lies in the face's tangent plane at the point, which must be on the face (within 1e-6); within
+    /// that plane, as for <see cref="TangentTo"/>.
+    /// </summary>
+    public sealed record TangentToFace(Face Face) : SplineTangent;
+}
+
+/// <summary>
+/// A spline through points, in order, exactly, with conditions on its tangent at any of them
+/// (<see cref="SplinePoint"/>; decisions 84003 and 84004).
+/// </summary>
+public class Spline : BaseEdgeObject
+{
+    // The shape its points made, so a placed copy maps them and a copy around other geometry is known (decision 84005)
+    private readonly Shape _made;
+
+    /// <summary>
+    /// <see cref="Spline"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
+    /// would throw as a <see cref="ModelingException"/>, with the same error.
+    /// </summary>
+    /// <remarks>
+    /// A failure is <see cref="ModelingDiagnostics.SplinePointsCoincident"/> (two points in a row, or the last and first of a
+    /// periodic one, closer than 1e-6), <see cref="ModelingDiagnostics.SplineTangentsConflict"/> (conditions at a point that
+    /// can't hold together), <see cref="ModelingDiagnostics.SplineTangentUndefined"/> (a plane condition where the curve
+    /// would run square to the plane, so no direction in it is the curve's), <see cref="ModelingDiagnostics.PointNotOnFace"/>
+    /// (a <see cref="SplineTangent.TangentToFace"/> point off its face), or <see cref="ModelingDiagnostics.SplineFailed"/>.
+    /// </remarks>
+    /// <exception cref="ArgumentException">Fewer than two points (three if periodic), a point that isn't finite, a weight
+    /// that isn't more than 0 and finite, an <see cref="SplineTangent.Along"/> of no length, or a null condition.</exception>
+    public static Result<Spline> Make(IEnumerable<SplinePoint> points, bool periodic = false) =>
+        Failures.Try(() => new Spline(points, periodic));
+
+    /// <summary>
+    /// A spline through the points in order, with the tangent conditions they carry; closed and smooth through the first
+    /// point if <paramref name="periodic"/> (give the first point once). Each point is on the curve within 1e-9 of the
+    /// points' extent, and each condition holds within 1e-9 rad, both measured; a miss is a failure, never a curve.
+    /// </summary>
+    /// <exception cref="ArgumentException">As for <see cref="Make(IEnumerable{SplinePoint}, bool)"/>.</exception>
+    /// <exception cref="ModelingException">As the failures of <see cref="Make(IEnumerable{SplinePoint}, bool)"/>.</exception>
+    public Spline(IEnumerable<SplinePoint> points, bool periodic = false)
+        : this(Checked(points, periodic), periodic)
+    {
+    }
+
+    private Spline(ImmutableArray<SplinePoint> points, bool periodic)
+        : base(() => Failures.Building(() => "spline", () => SplineBuilder.Build(points, periodic)))
+    {
+        Points = points;
+        IsPeriodic = periodic;
+        _made = Shape;
+    }
+
+    /// <summary>
+    /// <see cref="Spline"/> through free points as a result rather than an exception (decision 3037).
+    /// </summary>
+    /// <exception cref="ArgumentException">Fewer than two points (three if periodic), or a point that isn't finite.</exception>
+    public static Result<Spline> Make(IEnumerable<Point3D> points, bool periodic = false) =>
+        Failures.Try(() => new Spline(points, periodic));
+
+    /// <summary>A spline through the points, periodic (closed) if <paramref name="periodic"/>.</summary>
+    /// <exception cref="ArgumentException">Fewer than two points (three if periodic), or a point that isn't finite.</exception>
+    public Spline(IEnumerable<Point3D> points, bool periodic = false)
+        : this(Checked((points ?? throw new ArgumentNullException(nameof(points))).Select(p => new SplinePoint(p)), periodic), periodic)
+    {
+    }
+
+    /// <summary><see cref="Spline"/> through free points as a result rather than an exception (decision 3037).</summary>
+    /// <exception cref="ArgumentException">Fewer than two points, or a point that isn't finite.</exception>
+    public static Result<Spline> Make(params Point3D[] points) =>
+        Failures.Try(() => new Spline(points));
+
+    /// <summary>A spline through the points.</summary>
+    /// <exception cref="ArgumentException">Fewer than two points, or a point that isn't finite.</exception>
+    public Spline(params Point3D[] points) : this((IEnumerable<Point3D>)points) { }
+
+    /// <summary>The points it was made through, with their conditions, as given (where it was made: see <see cref="PointsHere"/>).</summary>
+    public ImmutableArray<SplinePoint> Points { get; }
+
+    /// <summary>Whether it was made periodic: closed, and smooth through its first point.</summary>
+    public bool IsPeriodic { get; }
+
+    /// <summary>
+    /// The points as they are where the spline is now: mapped by the placement it has been moved by; null where its shape
+    /// is no longer the one they made or a placement of it (an operation changed it).
+    /// </summary>
+    internal ImmutableArray<SplinePoint>? PointsHere()
+    {
+        if (this.IsEmpty || !Shape.SharesGeometryWith(_made))
+            return null;
+        if (TopoUtil.IsSamePlacement(_made.Placement, Shape.Placement))
+            return Points;
+        // A placement mirrors or turns the frame-free points as it moves the shape; its frames and faces move with it
+        var move = Shape.Placement.Multiplied(_made.Placement.Inverted());
+        var transform = move.Transform;
+        return [.. Points.Select(p => p with
+        {
+            Point = p.Point.Transformed(transform),
+            Tangents = [.. (p.Tangents.IsDefault ? [] : p.Tangents).Select(t => t switch
+            {
+                SplineTangent.Along a => new SplineTangent.Along(a.Direction.Transformed(transform)),
+                SplineTangent.TangentTo t2 => new SplineTangent.TangentTo(t2.Plane.Transformed(transform)),
+                SplineTangent.PerpendicularTo p2 => new SplineTangent.PerpendicularTo(p2.Plane.Transformed(transform)),
+                SplineTangent.TangentToFace f => (SplineTangent)new SplineTangent.TangentToFace(f.Face.Moved(move)),
+                _ => t,
+            })],
+        })];
+    }
+
+    private static ImmutableArray<SplinePoint> Checked(IEnumerable<SplinePoint> points, bool periodic)
+    {
+        ArgumentNullException.ThrowIfNull(points);
+        var list = points.ToImmutableArray();
+        int least = periodic ? 3 : 2;
+        if (list.Length < least)
+            throw new ArgumentException($"A {(periodic ? "periodic " : "")}spline needs at least {least} points, not {list.Length}.", nameof(points));
+        for (int i = 0; i < list.Length; i++)
+        {
+            var p = list[i] ?? throw new ArgumentException($"Point {i} is null.", nameof(points));
+            if (!double.IsFinite(p.Point.X) || !double.IsFinite(p.Point.Y) || !double.IsFinite(p.Point.Z))
+                throw new ArgumentException($"Point {i} isn't finite: {p.Point}.", nameof(points));
+            if (p.Weight is { } w && (!(w > 0) || !double.IsFinite(w)))
+                throw new ArgumentException($"Point {i}'s weight must be more than 0 and finite, not {w.ToString(CultureInfo.InvariantCulture)}.", nameof(points));
+            foreach (var t in p.Tangents.IsDefault ? [] : p.Tangents)
+            {
+                switch (t)
+                {
+                    case null:
+                        throw new ArgumentException($"Point {i} has a null tangent condition.", nameof(points));
+                    case SplineTangent.Along a when !(a.Direction.Magnitude > 0) || !double.IsFinite(a.Direction.Magnitude):
+                        throw new ArgumentException($"Point {i}'s Along direction must have a finite length more than 0.", nameof(points));
+                    case SplineTangent.TangentToFace f when f.Face.IsDefault || f.Face.IsEmpty:
+                        throw new ArgumentException($"Point {i}'s TangentToFace has an empty face.", nameof(points));
+                }
+            }
+        }
+        return list;
+    }
+}
+
+/// <summary>How a <see cref="Spline"/> is made from its points and conditions, and checked (decision 84003).</summary>
+internal static class SplineBuilder
+{
+    /// <summary>The most the curve's tangent may differ from a condition, measured, in radians.</summary>
+    internal const double AngleBound = 1e-9;
+
+    /// <summary>The most a point may be off the curve, as a fraction of the points' extent, measured.</summary>
+    internal const double DeviationBound = 1e-9;
+
+    // Under this fraction of its length, a free tangent projected into a plane has no direction there
+    private const double Undefined = 1e-6;
+
+    internal static Edge Build(ImmutableArray<SplinePoint> points, bool periodic) => BuildWithParameters(points, periodic, plainWhereFree: true).Edge;
+
+    /// <summary>
+    /// The spline's edge, and the parameter of each point on it: chord length, given to the kernel, except that free points
+    /// alone make the kernel's spline as it always has where <paramref name="plainWhereFree"/> (its parameters are then
+    /// the kernel's own, and those returned are only the chord lengths).
+    /// </summary>
+    internal static (Edge Edge, double[] Parameters) BuildWithParameters(ImmutableArray<SplinePoint> points, bool periodic, bool plainWhereFree = false)
+    {
+        var at = points.Select(p => p.Point).ToList();
+        for (int i = 1; i < at.Count + (periodic ? 1 : 0); i++)
+        {
+            var a = at[i - 1];
+            var b = at[i % at.Count];
+            double d = a.DistanceTo(b);
+            if (d <= Constants.Tolerance)
+                throw Coincident(i % at.Count, i - 1, d, periodic && i == at.Count);
+        }
+
+        // Free points only: the kernel's spline as it has always been made
+        if (plainWhereFree && points.All(p => p.Tangents.IsDefaultOrEmpty))
+        {
+            var plain = ShapeBuilders.SplineEdge(at, null, periodic);
+            return (plain, ChordLength(at, periodic));
+        }
+
+        var parameters = ChordLength(at, periodic);
+        // Fixed directions first; the planes then take the direction the curve takes with those alone
+        var directions = new Vector3D?[points.Length];
+        var planes = new List<(Vector3D Normal, string What)>[points.Length];
+        bool anyPlane = false;
+        for (int i = 0; i < points.Length; i++)
+        {
+            var (fixedDirection, normals) = Conditions(points[i], i);
+            directions[i] = fixedDirection;
+            planes[i] = normals;
+            anyPlane |= fixedDirection is null && normals.Count > 0;
+        }
+        if (anyPlane)
+        {
+            var free = Interpolate(at, directions, points, parameters, periodic);
+            var curve = free.AsCurve();
+            for (int i = 0; i < points.Length; i++)
+                if (directions[i] is null && planes[i].Count > 0)
+                    directions[i] = InPlanes(planes[i], curve.Derivative(parameters[i], 1), i);
+        }
+        var edge = Interpolate(at, directions, points, parameters, periodic);
+        Measure(edge, points, directions, parameters);
+        return (edge, parameters);
+    }
+
+    // The conditions at a point: the one direction they fix (checked against each other and the planes), and the planes
+    private static (Vector3D? Direction, List<(Vector3D Normal, string What)> Planes) Conditions(SplinePoint point, int index)
+    {
+        Vector3D? direction = null;
+        string? directionWhat = null;
+        var planes = new List<(Vector3D, string)>();
+        foreach (var t in point.Tangents.IsDefault ? [] : point.Tangents)
+        {
+            Vector3D? d = null;
+            string what;
+            switch (t)
+            {
+                case SplineTangent.Along a:
+                    d = a.Direction.Normalized();
+                    what = "Along";
+                    break;
+                case SplineTangent.PerpendicularTo p:
+                    d = (Vector3D)p.Plane.ZDirection;
+                    what = "PerpendicularTo";
+                    break;
+                case SplineTangent.TangentTo p:
+                    planes.Add(((Vector3D)p.Plane.ZDirection, "TangentTo"));
+                    continue;
+                case SplineTangent.TangentToFace f:
+                {
+                    double off = f.Face.DistanceTo(point.Point);
+                    if (off > Constants.Tolerance)
+                        throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.PointNotOnFace, string.Create(CultureInfo.InvariantCulture,
+                                $"Point {index} of the spline is {off:G6} from the face its TangentToFace names; it must be on the face (within {Constants.Tolerance:G3})."))
+                            .WithValue("point", index).WithValue("distance", off).WithShapes([f.Face])]);
+                    planes.Add((f.Face.NormalAt(point.Point), "TangentToFace"));
+                    continue;
+                }
+                default:
+                    continue;
+            }
+            if (direction is { } had)
+            {
+                double angle = AngleBetween(had, d.Value);
+                if (angle > AngleBound)
+                    throw Conflict(index, angle, $"its {directionWhat} and {what} conditions point {Degrees(angle)} apart");
+            }
+            else
+            {
+                direction = d;
+                directionWhat = what;
+            }
+        }
+        if (direction is { } fixedDirection)
+            foreach (var (normal, what) in planes)
+            {
+                double angle = Math.Abs(Math.PI / 2 - AngleBetween(fixedDirection, normal));
+                if (angle > AngleBound)
+                    throw Conflict(index, angle, $"its {directionWhat} direction leaves the plane of its {what} condition at {Degrees(angle)}");
+            }
+        return (direction, planes);
+    }
+
+    // The direction in every plane nearest the curve's own (free) direction
+    private static Vector3D InPlanes(List<(Vector3D Normal, string What)> planes, Vector3D free, int index)
+    {
+        var n0 = planes[0].Normal.Normalized();
+        // The plane least parallel to the first fixes a line with it
+        Vector3D? line = null;
+        double best = 0;
+        foreach (var (normal, _) in planes.Skip(1))
+        {
+            var cross = n0.Cross(normal.Normalized());
+            if (cross.Magnitude > best)
+            {
+                best = cross.Magnitude;
+                line = cross;
+            }
+        }
+        Vector3D direction;
+        if (line is { } l && best > AngleBound)
+        {
+            var unit = l.Normalized();
+            double along = unit.Dot(free);
+            if (Math.Abs(along) <= Undefined * free.Magnitude)
+                throw Undefinedness(index, "the planes of its conditions meet along a line square to the direction the curve takes there");
+            direction = along > 0 ? unit : -unit;
+            foreach (var (normal, what) in planes)
+            {
+                double angle = Math.Abs(Math.PI / 2 - AngleBetween(direction, normal));
+                if (angle > AngleBound)
+                    throw Conflict(index, angle, $"the planes of its conditions have no common direction: the {what} plane is {Degrees(angle)} off the line the others meet in");
+            }
+            return direction;
+        }
+        var projected = free - n0 * n0.Dot(free);
+        if (!(projected.Magnitude > Undefined * free.Magnitude))
+            throw Undefinedness(index, "the curve runs square to the plane of its condition there, so no direction in the plane is the curve's");
+        return projected.Normalized();
+    }
+
+    private static Edge Interpolate(List<Point3D> at, Vector3D?[] directions, ImmutableArray<SplinePoint> points, double[] parameters, bool periodic)
+    {
+        // Every condition at its natural length: the kernel scales them, as it always has. Otherwise each has its weight, or
+        // the length the kernel would have given it
+        bool natural = Enumerable.Range(0, at.Count).All(i => directions[i] is null || points[i].Weight is null);
+        double[]? lengths = natural ? null : NaturalLengths(at, directions, parameters);
+        var tangents = ImmutableArray.CreateRange(Enumerable.Range(0, at.Count).Select(i =>
+            directions[i] is not { } d ? Vector3D.Zero : natural ? d : d * (points[i].Weight ?? lengths![i])));
+        var options = new InterpolationOptions
+        {
+            Periodic = periodic,
+            Tangents = tangents,
+            ScaleTangents = natural,
+            Parameters = [.. parameters],
+            Tolerance = Constants.Tolerance,
+        };
+        var interpolated = BSplineCurve3D.Interpolate([.. at], options);
+        if (!interpolated.TryKeep(out var curve))
+            throw Failures.Expected(ModelingDiagnostics.SplineFailed, "No B-spline passes through the points with those tangents.", interpolated.Diagnostics);
+        return EdgeExtensions.FromCurve(curve);
+    }
+
+    // The length the kernel gives each unit direction when it scales tangents (GeomAPI_Interpolate's ScaleTangents): the
+    // derivative of the quadratic (or, through two points, linear) Lagrange interpolation of a window of points, its size
+    // by the sum of the coordinates' magnitudes. The window moves on by one at each tangent after the first, as the
+    // kernel's does, and stops at the end
+    private static double[] NaturalLengths(List<Point3D> at, Vector3D?[] directions, double[] parameters)
+    {
+        int n = at.Count;
+        int degree = n == 2 ? 1 : 2;
+        var lengths = new double[n];
+        int index = 0;
+        for (int i = 0; i < n; i++)
+        {
+            if (directions[i] is not { } d)
+                continue;
+            double u = parameters[i];
+            var derivative = Vector3D.Zero;
+            for (int j = 0; j <= degree; j++)
+            {
+                double tj = parameters[index + j];
+                double sum = 0;
+                for (int m = 0; m <= degree; m++)
+                {
+                    if (m == j)
+                        continue;
+                    double product = 1 / (tj - parameters[index + m]);
+                    for (int k = 0; k <= degree; k++)
+                        if (k != j && k != m)
+                            product *= (u - parameters[index + k]) / (tj - parameters[index + k]);
+                    sum += product;
+                }
+                derivative += at[index + j].ToVector() * sum;
+            }
+            lengths[i] = (Math.Abs(derivative.X) + Math.Abs(derivative.Y) + Math.Abs(derivative.Z)) / (Math.Abs(d.X) + Math.Abs(d.Y) + Math.Abs(d.Z));
+            if (i != 0)
+                index++;
+            if (index > n - 1 - degree)
+                index = n - 1 - degree;
+        }
+        return lengths;
+    }
+
+    // Chord length, the kernel's own parameters, so a unit tangent is about the curve's natural speed
+    private static double[] ChordLength(List<Point3D> at, bool periodic)
+    {
+        var parameters = new double[at.Count + (periodic ? 1 : 0)];
+        for (int i = 1; i < parameters.Length; i++)
+            parameters[i] = parameters[i - 1] + at[i - 1].DistanceTo(at[i % at.Count]);
+        return parameters;
+    }
+
+    // Each point on the curve and each condition's direction, as built
+    private static void Measure(Edge edge, ImmutableArray<SplinePoint> points, Vector3D?[] directions, double[] parameters)
+    {
+        var curve = edge.AsCurve();
+        double minX = double.MaxValue, minY = double.MaxValue, minZ = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue, maxZ = double.MinValue;
+        foreach (var p in points)
+        {
+            minX = Math.Min(minX, p.Point.X); maxX = Math.Max(maxX, p.Point.X);
+            minY = Math.Min(minY, p.Point.Y); maxY = Math.Max(maxY, p.Point.Y);
+            minZ = Math.Min(minZ, p.Point.Z); maxZ = Math.Max(maxZ, p.Point.Z);
+        }
+        double extent = new Vector3D(maxX - minX, maxY - minY, maxZ - minZ).Magnitude;
+        for (int i = 0; i < points.Length; i++)
+        {
+            double deviation = curve.Evaluate(parameters[i]).DistanceTo(points[i].Point);
+            if (!(deviation <= DeviationBound * extent))
+                throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.SplineFailed, string.Create(CultureInfo.InvariantCulture,
+                        $"The spline misses its point {i} by {deviation:G3}, more than {DeviationBound:G1} of the points' extent ({extent:G6})."))
+                    .WithValue("point", i).WithValue("deviation", deviation)]);
+            if (directions[i] is not { } wanted)
+                continue;
+            var derivative = curve.Derivative(parameters[i], 1);
+            double angle = AngleBetween(derivative, wanted);
+            if (!(angle <= AngleBound))
+                throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.SplineFailed, string.Create(CultureInfo.InvariantCulture,
+                        $"The spline's tangent at its point {i} is {angle:G3} rad from the one its conditions ask, more than {AngleBound:G1} rad."))
+                    .WithValue("point", i).WithValue("angle", angle)]);
+        }
+    }
+
+    /// <summary>The angle between two vectors, in radians, accurate near 0 and π.</summary>
+    internal static double AngleBetween(Vector3D a, Vector3D b) => Math.Atan2(a.CrossMagnitude(b), a.Dot(b));
+
+    private static string Degrees(double radians) => string.Create(CultureInfo.InvariantCulture, $"{radians * 180 / Math.PI:G6}°");
+
+    private static ModelingException Coincident(int point, int previous, double distance, bool closing) =>
+        Failures.Failed([Diagnostic.Error(ModelingDiagnostics.SplinePointsCoincident, string.Create(CultureInfo.InvariantCulture,
+                $"The spline's points {previous} and {point} are {distance:G3} apart, closer than {Constants.Tolerance:G3}: no curve passes through them in turn.{(closing ? " A periodic spline closes itself: give its first point once." : "")}"))
+            .WithValue("point", point).WithValue("distance", distance)]);
+
+    private static ModelingException Conflict(int point, double angle, string why) =>
+        Failures.Failed([Diagnostic.Error(ModelingDiagnostics.SplineTangentsConflict, string.Create(CultureInfo.InvariantCulture,
+                $"The tangent conditions at the spline's point {point} can't hold together: {why}."))
+            .WithValue("point", point).WithValue("angle", angle)]);
+
+    private static ModelingException Undefinedness(int point, string why) =>
+        Failures.Failed([Diagnostic.Error(ModelingDiagnostics.SplineTangentUndefined, string.Create(CultureInfo.InvariantCulture,
+                $"The spline's tangent at its point {point} isn't defined by its conditions: {why}. Give a direction (Along) there."))
+            .WithValue("point", point)]);
+}

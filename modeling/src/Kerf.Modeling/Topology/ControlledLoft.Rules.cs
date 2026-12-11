@@ -50,11 +50,10 @@ internal static partial class ControlledLoft
     /// center (the first section's normal where they meet), its first towards the first section's seam. Moving or turning
     /// the sections moves the frame with them, so the loft built in it is the same loft moved.
     /// </summary>
-    private static Frame LoftFrame(List<Section> sections, Point3D seam, double size)
+    private static Frame LoftFrame(Point3D origin, Point3D end, Vector3D normal, Point3D seam, double size)
     {
-        var origin = sections[0].Centroid;
-        var axis = sections[^1].Centroid - origin;
-        return Frame.Toward(origin, axis.Magnitude > 1e-9 * Math.Max(1, size) ? axis : sections[0].Normal, seam);
+        var axis = end - origin;
+        return Frame.Toward(origin, axis.Magnitude > 1e-9 * Math.Max(1, size) ? axis : normal, seam);
     }
 
     /// <summary>
@@ -287,5 +286,19 @@ internal static partial class ControlledLoft
             throw Refusal(ModelingDiagnostics.LoftDirectionNotAlong, string.Create(CultureInfo.InvariantCulture,
                 $"The direction asked at section {s + 1} {(cosine < 0 ? "points back against the loft's way there" : "lies in the section's plane")} (its cosine with the section's normal, turned the loft's way, is {cosine:G3}), so the loft can't leave or arrive along it."),
                 [("section", s), ("cosine", cosine)], section.Given);
+        // An open section (decision 88003): nor along its own tangent anywhere, where the loft would leave it edge on
+        if (!section.Open)
+            return;
+        var d = along.Direction.Normalized();
+        foreach (var piece in section.Pieces)
+            for (int i = 0; i <= 16; i++)
+            {
+                var tangent = piece.Tangent(piece.T0 + (piece.T1 - piece.T0) * i / 16);
+                var angle = Math.Atan2(tangent.Cross(d).Magnitude, Math.Abs(tangent.Dot(d)));
+                if (!(angle >= 1e-3))
+                    throw Refusal(ModelingDiagnostics.LoftDirectionNotAlong, string.Create(CultureInfo.InvariantCulture,
+                        $"The direction asked at section {s + 1} runs along the section itself ({angle:G3} rad from its tangent), so the loft can't leave or arrive along it."),
+                        [("section", s), ("angle", angle)], section.Given);
+            }
     }
 }

@@ -68,7 +68,7 @@ internal static partial class ControlledLoft
     private readonly record struct BendPoint(double Out, double Along, double Off);
 
     /// <summary>The spans that bend, each with its screw motion (see <see cref="BendSpan"/>); null where none does.</summary>
-    private static BendSpan?[]? Bends(List<Section> sections, bool closed, Frame loftFrame, double size)
+    private static BendSpan?[]? Bends(IReadOnlyList<Station> sections, bool closed, Frame loftFrame, double size)
     {
         var k = sections.Count;
         var spans = closed ? k : k - 1;
@@ -94,6 +94,9 @@ internal static partial class ControlledLoft
         for (int s = 0; s < spans; s++)
         {
             var e = (s + 1) % k;
+            // A span to a sharp tip is measured straight only: a point has no plane to turn (decision 88004)
+            if (!sections[s].Bends || !sections[e].Bends)
+                continue;
             var (r0, r1) = (frames[s], frames[e]);
             // The turn Q = R1·R0ᵀ, its angle and axis
             Vector3D Q(Vector3D x) => r1[0] * x.Dot(r0[0]) + r1[1] * x.Dot(r0[1]) + r1[2] * x.Dot(r0[2]);

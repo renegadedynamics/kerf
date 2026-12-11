@@ -34,7 +34,11 @@ public class IntroductoryExamplesTests
         // it broke at every knot of the extruded spline (decision 2978)
         [12] = (14628.059973873573, 6),
         [13] = (70872.25969468076, 23),
-        [14] = (91398.2236861551, 10),
+        // 14: build123d's transformed corner of 45° gives 91398.2236861551 (10 faces), 6.8% short; the corner is now refused
+        // unless a rule is chosen (kernel decision 86005). Mitered it holds 98018.448, 7.2 under the section's area times the
+        // path's length (98025.641): a miter is exact between straight edges, and here the corner joins an arc of radius 20
+        // to the line, so the wedges either side of the miter plane don't cancel
+        [14] = (98018.447953408613, 10),
         [15] = (79999.99999999999, 10),
         [16] = (1297854.872805332, 75),
         [17] = (85595.08646656378, 10),
@@ -213,7 +217,7 @@ public class IntroductoryExamplesTests
         var l3 = new Line(l2.PositionAt(1), l2.PositionAt(1) + new Vector3D(-a, a, 0));
         var path = l1 + l2 + l3;
         var sk14 = Frame3D.XZ * new Rectangle(b, b);
-        return Sweep(sk14, path).Value;
+        return Sweep(sk14, path, new ModelSweepOptions { Corners = SweepCorners.Mitered }).Value.Shape;
     }
 
     // 15. Mirroring symmetric geometry

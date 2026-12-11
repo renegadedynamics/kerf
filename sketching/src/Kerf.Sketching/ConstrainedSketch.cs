@@ -57,6 +57,7 @@ public sealed partial class ConstrainedSketch
     private readonly ImmutableDictionary<string, SketchConstraint> _constraintById;
     private readonly Solving.SolveStructure _structure;   // what solves of this structure share (unit 17C)
     private readonly ImmutableSortedDictionary<string, ImmutableArray<string>> _tags;   // each tagged point or curve's tags (decision 83006)
+    private readonly ImmutableArray<SketchDerivedPoint> _derived;   // points found after solving (decision 84007)
 
     /// <summary>An empty sketch in <paramref name="frame"/> (<see cref="Frame3D.XY"/> if null).</summary>
     public ConstrainedSketch(Frame3D? frame = null)
@@ -67,10 +68,12 @@ public sealed partial class ConstrainedSketch
 
     private ConstrainedSketch(Frame3D frame, ImmutableArray<SketchEntity> entities, ImmutableArray<SketchConstraint> constraints,
                               ImmutableDictionary<string, SketchEntity> entityById, ImmutableDictionary<string, SketchConstraint> constraintById,
-                              Solving.SolveStructure? structure = null, ImmutableSortedDictionary<string, ImmutableArray<string>>? tags = null)
+                              Solving.SolveStructure? structure = null, ImmutableSortedDictionary<string, ImmutableArray<string>>? tags = null,
+                              ImmutableArray<SketchDerivedPoint> derived = default)
     {
         Frame = frame;
         _tags = tags ?? NoTags;
+        _derived = derived.IsDefault ? [] : derived;
         Entities = entities;
         Constraints = constraints;
         _entityById = entityById;
@@ -93,7 +96,7 @@ public sealed partial class ConstrainedSketch
     public bool Contains(string id)
     {
         ArgumentNullException.ThrowIfNull(id);
-        return _entityById.ContainsKey(id) || _constraintById.ContainsKey(id);
+        return _entityById.ContainsKey(id) || _constraintById.ContainsKey(id) || IsDerived(id);
     }
 
     /// <summary>The entity with the id <paramref name="id"/>.</summary>
@@ -718,12 +721,15 @@ public sealed partial class ConstrainedSketch
     {
         ArgumentNullException.ThrowIfNull(id);
         if (_constraintById.TryGetValue(id, out var constraint))
-            return new(Frame, Entities, Constraints.Remove(constraint), _entityById, _constraintById.Remove(id), tags: _tags);
+            return new(Frame, Entities, Constraints.Remove(constraint), _entityById, _constraintById.Remove(id), tags: _tags, derived: _derived);
+        if (IsDerived(id))
+            return WithoutDerived(id);
         var entity = Entity(id);
-        string[] users = [.. Constraints.Where(c => c.References.Any(r => r == id || r.StartsWith(id + ".", StringComparison.Ordinal))).Select(c => c.Id)];
+        string[] users = [.. Constraints.Where(c => c.References.Any(r => r == id || r.StartsWith(id + ".", StringComparison.Ordinal))).Select(c => c.Id),
+                          .. DerivedNaming(id)];
         if (users.Length > 0)
             throw new ArgumentException($"'{id}' is named by {string.Join(", ", users.Select(u => $"'{u}'"))}; remove those first.", nameof(id));
-        return new(Frame, Entities.Remove(entity), Constraints, _entityById.Remove(id), _constraintById, tags: WithoutTagsOn(id));
+        return new(Frame, Entities.Remove(entity), Constraints, _entityById.Remove(id), _constraintById, tags: WithoutTagsOn(id), derived: _derived);
     }
 
     // ---- Solving ----
@@ -778,7 +784,7 @@ public sealed partial class ConstrainedSketch
         var byId = _entityById.ToBuilder();
         foreach (var e in entities)
             byId[e.Id] = e;
-        return new(Frame, entities, Constraints, byId.ToImmutable(), _constraintById, _structure, tags: _tags);
+        return new(Frame, entities, Constraints, byId.ToImmutable(), _constraintById, _structure, tags: _tags, derived: _derived);
     }
 
     // The sketch with only the constraints 'keep' marks, in their order, and every entity: what removing each of the
@@ -796,7 +802,7 @@ public sealed partial class ConstrainedSketch
             byId.Add(constraint.Id, constraint);
         }
 
-        return new(Frame, Entities, kept.ToImmutable(), _entityById, byId.ToImmutable(), tags: _tags);
+        return new(Frame, Entities, kept.ToImmutable(), _entityById, byId.ToImmutable(), tags: _tags, derived: _derived);
     }
 
     // An entity's coordinates, in PointNames' order, then a circle's or ellipse's radius; their count
@@ -820,6 +826,9 @@ public sealed partial class ConstrainedSketch
     {
         ArgumentNullException.ThrowIfNull(reference, parameter);
         int dot = reference.IndexOf('.');
+        if (dot < 0 && IsDerived(reference))
+            throw new ArgumentException($"'{reference}' is a derived point, found after solving (decision 84007): constraints and dimensions can't name it, "
+                                        + "and its position is the solution's (SketchSolution.Position).", parameter);
         if (dot < 0)
         {
             if (!_entityById.TryGetValue(reference, out var e))
@@ -939,23 +948,23 @@ public sealed partial class ConstrainedSketch
     }
 
     private ConstrainedSketch WithEntity(SketchEntity entity) =>
-        new(Frame, Entities.Add(entity), Constraints, _entityById.Add(entity.Id, entity), _constraintById, tags: _tags);
+        new(Frame, Entities.Add(entity), Constraints, _entityById.Add(entity.Id, entity), _constraintById, tags: _tags, derived: _derived);
 
     private ConstrainedSketch WithConstraint(string id, SketchConstraintKind kind, ImmutableArray<string> references, double? value = null,
                                              bool isDriven = false, bool withinEnds = false, SketchEntity? anchor = null,
                                              int multiplier = 0, SketchOffsetEnds ends = SketchOffsetEnds.Moved)
     {
         var constraint = new SketchConstraint(CheckNewId(id), kind, references, value, isDriven, withinEnds, anchor, multiplier, ends);
-        return new(Frame, Entities, Constraints.Add(constraint), _entityById, _constraintById.Add(id, constraint), tags: _tags);
+        return new(Frame, Entities, Constraints.Add(constraint), _entityById, _constraintById.Add(id, constraint), tags: _tags, derived: _derived);
     }
 
     private ConstrainedSketch Replace(SketchEntity old, SketchEntity replacement) =>
-        new(Frame, Entities.Replace(old, replacement), Constraints, _entityById.SetItem(old.Id, replacement), _constraintById, _structure, tags: _tags);
+        new(Frame, Entities.Replace(old, replacement), Constraints, _entityById.SetItem(old.Id, replacement), _constraintById, _structure, tags: _tags, derived: _derived);
 
     // A driving dimension's new value keeps the structure; a dimension made driven changes it
     private ConstrainedSketch ReplaceConstraint(SketchConstraint old, SketchConstraint replacement) =>
         new(Frame, Entities, Constraints.Replace(old, replacement), _entityById, _constraintById.SetItem(old.Id, replacement),
-            old.IsDriven == replacement.IsDriven ? _structure : null, tags: _tags);
+            old.IsDriven == replacement.IsDriven ? _structure : null, tags: _tags, derived: _derived);
 
     private ConstrainedSketch TwoPoints(string id, SketchConstraintKind kind, string first, string second, double? value = null, bool isDriven = false)
     {

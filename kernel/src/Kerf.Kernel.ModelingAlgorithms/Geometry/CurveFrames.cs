@@ -16,8 +16,11 @@ public enum CurveFrameMode
     /// <summary>The Frenet frame: the normal points to the centre of curvature, so it can flip where the curve straightens.</summary>
     Frenet = 0,
 
-    /// <summary>The corrected Frenet frame: it turns as little as it can, as a profile swept along the curve does.</summary>
-    CorrectedFrenet = 1,
+    /// <summary>
+    /// The rotation-minimizing frame: it doesn't turn about the tangent, as a profile swept along the curve doesn't
+    /// (decision 86001). Exact on lines, conics and planar curves; elsewhere carried by double reflection to 1e-10 rad.
+    /// </summary>
+    MinimalTwist = 1,
 }
 
 /// <summary>A frame on a curve: its point, and the unit tangent, normal and binormal there.</summary>
@@ -32,8 +35,8 @@ public static partial class GeometryOperations
     extension(EdgeCurve curve)
     {
         /// <summary>
-        /// The frames of a law at <paramref name="parameters"/> of the edge's curve (OCCT's <c>GeomFill_Frenet</c> or
-        /// <c>GeomFill_CorrectedFrenet</c>): the law is set up on the curve once, and evaluated at each parameter.
+        /// The frames of a law at <paramref name="parameters"/> of the edge's curve (OCCT's <c>GeomFill_Frenet</c>, or Kerf's
+        /// rotation-minimizing law): the law is set up on the curve once, and evaluated at each parameter.
         /// </summary>
         /// <exception cref="ArgumentNullException">The curve is null.</exception>
         /// <exception cref="InvalidOperationException">The law can't be set up on the curve.</exception>
@@ -61,7 +64,7 @@ public static partial class GeometryOperations
         TrihedronLaw trihedron = law switch
         {
             CurveFrameMode.Frenet => new Frenet(),
-            CurveFrameMode.CorrectedFrenet => new CorrectedFrenet(),
+            CurveFrameMode.MinimalTwist => new MinimalTwist(),
             _ => throw new KernelArgumentOutOfRangeException(nameof(law), law, "An unknown frame law."),
         };
         trihedron.SetCurve(adaptor);

@@ -120,6 +120,27 @@ public static class ConstructionDiagnostics
     /// </summary>
     public static DiagnosticCode SweepMissesSection { get; } = new("construction.sweep-misses-section");
 
+    /// <summary>
+    /// A warning on a sweep made with <see cref="TransitionMode.Transformed"/> whose spine has a corner (a join turning by
+    /// more than the corner angle): the section is turned round the corner rather than cut by it, so the solid's volume near
+    /// it is wrong, by more the sharper the corner (a disc round a 90° corner came out 50% short there):
+    /// <c>construction.sweep-transformed-corner</c>, its values <c>corners</c> (how many) and <c>degrees</c> (the sharpest
+    /// turn). <see cref="TransitionMode.RightCorner"/> (the default) or <see cref="TransitionMode.RoundCorner"/> treats a
+    /// corner (Kerf, decision 86005). The corner angle is <see cref="SweepOptions.CornerAngle"/>, or OCCT's 1e-2 rad
+    /// (0.57°) where it is null: a join turning by less is no corner to the sweep, which runs on through it tilting the
+    /// section, and says nothing (a 0.5° turn's volume came out 1.9e-5 short); give a smaller corner angle to have it
+    /// treated, and said.
+    /// </summary>
+    public static DiagnosticCode SweepTransformedCorner { get; } = new("construction.sweep-transformed-corner");
+
+    /// <summary>
+    /// A sweep in the minimal-twist frame round a closed path with corners, whose frame comes back turned (the path's
+    /// holonomy), failed: <c>construction.sweep-closed-corners-turned</c>, with the values <c>closing-turn</c> (degrees)
+    /// and <c>corners</c>. The turn is spread along the path, turning the section about each straight edge, and the
+    /// corners can't be cut where it turns. Fillet the path's corners, or sweep it open (Kerf, decision 86010).
+    /// </summary>
+    public static DiagnosticCode SweepClosedCornersTurned { get; } = new("construction.sweep-closed-corners-turned");
+
     /// <summary>A warning: the corrected Frenet and Frenet frames failed, and the sweep used the discrete frame: <c>construction.swept-with-discrete</c>.</summary>
     public static DiagnosticCode SweptWithDiscrete { get; } = new("construction.swept-with-discrete");
 

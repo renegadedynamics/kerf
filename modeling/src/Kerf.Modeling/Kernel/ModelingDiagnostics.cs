@@ -32,8 +32,41 @@ public static class ModelingDiagnostics
     /// <summary>A chamfer couldn't be built, or was invalid: <c>modeling.chamfer-failed</c>.</summary>
     public static DiagnosticCode ChamferFailed { get; } = new("modeling.chamfer-failed");
 
-    /// <summary>A warning from a sweep, such as which frame it fell back on: <c>modeling.sweep-frame-changed</c>.</summary>
-    public static DiagnosticCode SweepFrameChanged { get; } = new("modeling.sweep-frame-changed");
+    /// <summary>
+    /// A sweep's path has a corner, a join where it turns, and the sweep was asked to refuse corners (the default,
+    /// <see cref="SweepCorners.Refuse"/>), or the corner turns the path back on itself (180°, always refused):
+    /// <c>modeling.sweep-corner</c>, with the values <c>join</c> (from 0) and <c>angle</c> (degrees), saying where.
+    /// </summary>
+    public static DiagnosticCode SweepCorner { get; } = new("modeling.sweep-corner");
+
+    /// <summary>
+    /// A sweep's section is too large to turn the corners at both ends of an edge of its path: the stretches the two corners
+    /// trim from the edge's inside (the section's reach inside each turn times the tangent of half its angle) overlap, so
+    /// the sweep would cross itself: <c>modeling.sweep-corner-too-tight</c>, with the values <c>edge</c> (from 0),
+    /// <c>trimmed</c> and <c>length</c>.
+    /// </summary>
+    public static DiagnosticCode SweepCornerTooTight { get; } = new("modeling.sweep-corner-too-tight");
+
+    /// <summary>
+    /// A sweep's section reaches past the centre of curvature of a bend of its path, so the sweep would fold back through
+    /// itself, or that it doesn't couldn't be proved: <c>modeling.sweep-too-tight</c>, with the values <c>radius</c>,
+    /// <c>extent</c> and <c>at</c> (the distance along the path), and the point (kernel decision 86004).
+    /// </summary>
+    public static DiagnosticCode SweepTooTight { get; } = new("modeling.sweep-too-tight");
+
+    /// <summary>
+    /// A sweep's <see cref="ModelSweepFrame.Up(Vector3D)"/> direction runs along its path somewhere, where it can't say how
+    /// the section turns: <c>modeling.sweep-up-along-path</c>, with the point.
+    /// </summary>
+    public static DiagnosticCode SweepUpAlongPath { get; } = new("modeling.sweep-up-along-path");
+
+    /// <summary>
+    /// A warning: under <see cref="ModelSweepFrame.Up(Vector3D)"/> the section, placed square to the path where it starts,
+    /// tilts off square by more than 1° where the path's slope against the direction changes, so the sweep holds less than
+    /// the section's area times the path's length (108.39 against 119.25 on a climbing spline whose end tilts 8.5°):
+    /// <c>modeling.sweep-tilted</c>, with <c>degrees</c> and the point (review 1, S4).
+    /// </summary>
+    public static DiagnosticCode SweepTilted { get; } = new("modeling.sweep-tilted");
 
     /// <summary>
     /// A shape's box isn't finite, so no box can be built of it (<c>Operations.BoundingBox</c>): a face's box fell back to
@@ -173,6 +206,39 @@ public static class ModelingDiagnostics
     /// build it.
     /// </summary>
     public static DiagnosticCode LoftMonotoneStops { get; } = new("modeling.loft-monotone-stops");
+
+    /// <summary>
+    /// A controlled loft's holes can't be told apart from one section to the next (decision 88001): carried across by the
+    /// outer wires' own pairing, a hole's center doesn't lie nearest one hole of the next section by at least twice the
+    /// next nearest, both ways: <c>modeling.loft-holes-ambiguous</c>, its values <c>section</c> (the first of the pair,
+    /// counted from 0; the message counts from 1), <c>hole</c> (its inner wire, from 0) and <c>ratio</c> (the nearest
+    /// distance over the next nearest). A connector between the two holes says which is which.
+    /// </summary>
+    public static DiagnosticCode LoftHolesAmbiguous { get; } = new("modeling.loft-holes-ambiguous");
+
+    /// <summary>
+    /// A controlled loft's rounded nose at a point end can't be made (decision 88005): seen along the nose's axis from the
+    /// tip, the section beside it doesn't wind once round the tip (it passes beside it, or through it), so a surface
+    /// arriving square to the axis would fold: <c>modeling.loft-nose-off-axis</c>, its values <c>section</c> (the point's,
+    /// counted from 0) and <c>winding</c>. Move the tip over the section, or free the end for a sharp tip.
+    /// </summary>
+    public static DiagnosticCode LoftNoseOffAxis { get; } = new("modeling.loft-nose-off-axis");
+
+    /// <summary>
+    /// A warning: a controlled loft's section is a point (decision 88004), and the seam given for it in
+    /// <see cref="ModelLoftOptions.Seams"/> isn't the point, so it is passed over (a point has no seam to place):
+    /// <c>modeling.loft-seam-ignored</c>, its value <c>section</c> (the point's, counted from 0). Give
+    /// <see cref="SectionPoint.Vertex"/> 0, the point itself, to say nothing.
+    /// </summary>
+    public static DiagnosticCode LoftSeamIgnored { get; } = new("modeling.loft-seam-ignored");
+
+    /// <summary>
+    /// Which way an open section of a surface loft runs can't be told (decision 88003): paired with the section before it
+    /// start to start, and start to end, neither is nearer by twice the other (two segments square to each other):
+    /// <c>modeling.loft-direction-ambiguous</c>, its values <c>section</c> (counted from 0) and <c>ratio</c> (the nearer
+    /// score over the further). A seam at the end the section starts from says which.
+    /// </summary>
+    public static DiagnosticCode LoftDirectionAmbiguous { get; } = new("modeling.loft-direction-ambiguous");
 
     /// <summary>
     /// A draft couldn't be added to a face, a face isn't of a kind a draft takes (a plane, cylinder or cone), or the drafted
@@ -532,4 +598,54 @@ public static class ModelingDiagnostics
     /// result. The tags are its ids and the sub-shapes given its shapes: <c>modeling.tag-lost</c>.
     /// </summary>
     public static DiagnosticCode TagLost { get; } = new("modeling.tag-lost");
+
+    // ---- Wireframe: reference points, splines through points, joined curves (decisions 84001 to 84006) ----
+
+    /// <summary>
+    /// A point that must be on a curve isn't (<see cref="ReferencePoints.Between(Edge, Point3D, Point3D, double)"/>'s ends):
+    /// its distance is the value <c>distance</c>, and which one the value <c>which</c> (0 the first, 1 the second):
+    /// <c>modeling.point-not-on-curve</c>.
+    /// </summary>
+    public static DiagnosticCode PointNotOnCurve { get; } = new("modeling.point-not-on-curve");
+
+    /// <summary>
+    /// A point that must be on a face isn't (a spline's <see cref="SplineTangent.TangentToFace"/> point): its distance is
+    /// the value <c>distance</c>, the face the diagnostic's shape: <c>modeling.point-not-on-face</c>.
+    /// </summary>
+    public static DiagnosticCode PointNotOnFace { get; } = new("modeling.point-not-on-face");
+
+    /// <summary>
+    /// <see cref="ReferencePoints.OnFace(Face, double, double)"/>'s point is on the face's surface but outside the face
+    /// (beyond its boundary, or in a hole): <c>modeling.point-outside-face</c>.
+    /// </summary>
+    public static DiagnosticCode PointOutsideFace { get; } = new("modeling.point-outside-face");
+
+    /// <summary>
+    /// Two points of a spline in a row (or the last and first of a periodic one) are closer than
+    /// <see cref="Constants.Tolerance"/>: the second's index is the value <c>point</c>, their distance <c>distance</c>:
+    /// <c>modeling.spline-points-coincident</c>.
+    /// </summary>
+    public static DiagnosticCode SplinePointsCoincident { get; } = new("modeling.spline-points-coincident");
+
+    /// <summary>
+    /// The tangent conditions at a point of a spline can't hold together (two directions apart, a direction out of a plane
+    /// asked, a smooth join against a condition already there): the point's index is the value <c>point</c>, the angle
+    /// between them in radians <c>angle</c>: <c>modeling.spline-tangents-conflict</c>.
+    /// </summary>
+    public static DiagnosticCode SplineTangentsConflict { get; } = new("modeling.spline-tangents-conflict");
+
+    /// <summary>
+    /// A spline's plane condition leaves its tangent undefined: the curve would run square to the plane there, so no
+    /// direction in the plane is the curve's. The point's index is the value <c>point</c>:
+    /// <c>modeling.spline-tangent-undefined</c>.
+    /// </summary>
+    public static DiagnosticCode SplineTangentUndefined { get; } = new("modeling.spline-tangent-undefined");
+
+    /// <summary>
+    /// A join <see cref="Curve.Join(IEnumerable{BaseEdgeObject}, IEnumerable{int}?)"/> was asked to make smooth can't be:
+    /// both neighbours are fixed (not splines it can bend) and turn by more than <see cref="Constants.AngularTolerance"/>,
+    /// or the spline to bend has been changed by an operation since it was made. The join's index is the value
+    /// <c>join</c>, the measured turn in radians <c>angle</c>: <c>modeling.join-not-smooth</c>.
+    /// </summary>
+    public static DiagnosticCode JoinNotSmooth { get; } = new("modeling.join-not-smooth");
 }

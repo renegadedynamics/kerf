@@ -401,10 +401,9 @@ public class OperationsPartTests
     {
         var l1 = new Line(new Point3D(0, 0, 0), new Point3D(12, 0, 0));
         var l2 = new RadiusArc(l1.PositionAt(1), new Point3D(15, 20, 0), 50);
-        var l3 = new Spline([l2.PositionAt(1), new Point3D(22, 40, 0), new Point3D(20, 50, 0)], tangents: [l2.TangentAt(1), new Vector3D(-0.75, 1, 0)]);
+        var l3 = new Spline([new SplinePoint(l2.PositionAt(1)) { Tangents = [new SplineTangent.Along(l2.TangentAt(1))] }, new Point3D(22, 40, 0), new SplinePoint(new Point3D(20, 50, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(-0.75, 1, 0))] }]);
         var l4 = new RadiusArc(l3.PositionAt(1), l3.PositionAt(1) + new Vector3D(0, 5, 0), 5);
-        var l5 = new Spline([l4.PositionAt(1), l4.PositionAt(1) + new Vector3D(2.5, 2.5, 0), l4.PositionAt(1) + new Vector3D(0, 5, 0)],
-                            tangents: [l4.TangentAt(1), new Vector3D(-1, 0, 0)]);
+        var l5 = new Spline([new SplinePoint(l4.PositionAt(1)) { Tangents = [new SplineTangent.Along(l4.TangentAt(1))] }, l4.PositionAt(1) + new Vector3D(2.5, 2.5, 0), new SplinePoint(l4.PositionAt(1) + new Vector3D(0, 5, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(-1, 0, 0))] }]);
         var l6 = new Polyline(l5.PositionAt(1), l5.PositionAt(1) + new Vector3D(0, 1, 0), new Point3D(0, l5.PositionAt(1).Y + 1, 0), l1.PositionAt(0));
         var test = Revolve(FillOutline([l1, l2, l3, l4, l5, l6]).Value, axis: Axis3D.YAxis).Value;
         Assert.True(test.Volume < 22 * 22 * Math.PI * 50);
@@ -513,11 +512,11 @@ public class OperationsPartTests
     {
         var wire = (IShape1D)(new TangentRadiusArc(new Point3D(0, -2, 0), new Vector3D(-1, 0, 0), 1, Angle.FromDegrees(-180)) + new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 2, Angle.FromDegrees(-90)));
 
-        var surface = Sweep((wire.PlacementAt(0)) * new RadiusArc(new Point3D(0, 0, 0), new Point3D(0, -1, 0), 1), wire.AsShape()).Value;
+        var surface = Sweep((wire.PlacementAt(0)) * new RadiusArc(new Point3D(0, 0, 0), new Point3D(0, -1, 0), 1), wire).Value.Shape;
         var part = Thicken(surface, 0.4).Value;
         Check.AlmostEqual(2.241583787221904, part.Volume, 5);
 
-        part = Thicken(Sweep((wire.PlacementAt(0)) * new RadiusArc(new Point3D(0, 0, 0), new Point3D(0, -1, 0), 1), wire.AsShape()).Value, 0.4, new ModelThickenOptions { BothDirections = true }).Value;
+        part = Thicken(Sweep((wire.PlacementAt(0)) * new RadiusArc(new Point3D(0, 0, 0), new Point3D(0, -1, 0), 1), wire).Value.Shape, 0.4, new ModelThickenOptions { BothDirections = true }).Value;
         Check.AlmostEqual(4.711747154435256, part.Volume, 5);
     }
 
