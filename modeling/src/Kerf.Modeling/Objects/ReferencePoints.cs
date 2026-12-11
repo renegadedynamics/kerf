@@ -259,10 +259,19 @@ public static class ReferencePoints
             double? ParameterOf(Point3D q) =>
                 curve.TryProjectNearest(q, out var c) && c.Distance <= Constants.Tolerance ? InRange(c.Parameter) : null;
 
+            // The kernel's hits, each brought onto the surface first: one it gives off the surface, which can't be
+            // brought within the tolerance of it, is a crossing whose place isn't known, so the meeting isn't either
             if (hits.TryGetValue(out var found))
                 foreach (var hit in found)
-                    if (InRange(hit.CurveParameter) is { } w && TopoUtil.PointOnFace(face, curve.Evaluate(w)))
-                        candidates.Add(w);
+                    if (InRange(hit.CurveParameter) is { } w0)
+                    {
+                        if (OntoSurface(curve, range, surface, w0) is not { } w)
+                            throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.IntersectionFailed, string.Create(CultureInfo.InvariantCulture,
+                                    $"The kernel found the edge meeting the face's surface at {curve.Evaluate(w0).Describe()}, but the edge is off the surface there and can't be brought onto it within the tolerance, so where they meet isn't known."))
+                                .WithShapes([edge, face])]);
+                        if (TopoUtil.PointOnFace(face, curve.Evaluate(w)))
+                            candidates.Add(w);
+                    }
             if (sectioned)
             {
                 foreach (var common in TopoUtil.Entities(built!.Shape, ShapeKind.Edge))
@@ -277,24 +286,36 @@ public static class ReferencePoints
             }
 
             // Each candidate where the curve runs along the surface: a touch, or a stretch
+            // Each candidate where the curve runs along the surface: a touch, or a stretch. Candidates in a run near the
+            // surface already settled are that run's, so the kernel's several hits along one flat touch are one point
             var points = new List<(double W, Point3D Point)>();
-            foreach (double w in candidates.Order())
+            var settled = new List<(double A, double B)>();
+            foreach (double candidate in candidates.Order())
             {
+                double w = candidate;
                 var point = curve.Evaluate(w);
-                if (points.Any(p => p.Point.DistanceTo(point) <= Constants.Tolerance) || stretches.Any(s => Covers(curve, s, w)))
+                if (points.Any(p => p.Point.DistanceTo(point) <= Constants.Tolerance) || stretches.Any(s => Covers(curve, s, w))
+                    || settled.Any(s => w >= s.A && w <= s.B))
                     continue;
                 if (Grazes(curve, surface, w))
                 {
-                    switch (Settle(curve, range, surface, face, w))
+                    var (kind, a, b, run) = Settle(curve, range, surface, face, w);
+                    settled.Add(run);
+                    switch (kind)
                     {
-                        case (Kind.Stretch, var a, var b):
+                        case Kind.Stretch:
                             stretches.Add((a, b));
                             continue;
-                        case (Kind.Unsettled, _, _):
+                        case Kind.Unsettled:
                             throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.IntersectionUnsettled, string.Create(CultureInfo.InvariantCulture,
                                     $"The edge runs along the face's surface at {point.Describe()}, and whether it touches the face there or lies in it along a stretch can't be settled."))
                                 .WithShapes([edge, face])]);
                     }
+                    // A touch is where the curve comes nearest the surface, if that is in the face
+                    if (TopoUtil.PointOnFace(face, curve.Evaluate(a)))
+                        (w, point) = (a, curve.Evaluate(a));
+                    if (points.Any(p => p.Point.DistanceTo(point) <= Constants.Tolerance))
+                        continue;
                 }
                 points.Add((w, point));
             }
@@ -307,6 +328,26 @@ public static class ReferencePoints
                 else
                     merged.Add(s);
             return ([.. points.Where(p => !merged.Any(s => Covers(curve, s, p.W))).Select(p => p.Point)], merged.Count);
+        }
+
+        // A parameter near w where the curve is within the tolerance of the surface: w itself if it is, else Newton's steps
+        // along the surface's normal; null where they don't come within it
+        private static double? OntoSurface(Curve3D curve, Interval range, Surface surface, double w)
+        {
+            for (int i = 0; i < 30; i++)
+            {
+                var p = curve.Evaluate(w);
+                if (!surface.TryProjectNearest(p, out var on))
+                    return null;
+                if (on.Distance <= Constants.Tolerance)
+                    return w;
+                var normal = surface.Derivative(on.U, on.V, 1, 0).Cross(surface.Derivative(on.U, on.V, 0, 1));
+                double slope = curve.Derivative(w, 1).Dot(normal);
+                if (normal.Magnitude <= 1e-12 || Math.Abs(slope) <= 1e-300)
+                    return null;
+                w = Math.Clamp(w - (p - on.Point).Dot(normal) / slope, range.Minimum, range.Maximum);
+            }
+            return null;
         }
 
         private static bool Covers(Curve3D curve, (double A, double B) stretch, double w) =>
@@ -329,42 +370,96 @@ public static class ReferencePoints
 
         private enum Kind { Point, Stretch, Unsettled }
 
-        // A place the curve runs along the surface, settled: the run of parameters round w where the curve is within a
-        // distance of the surface, found by zooming in until at least 16 samples lie in it, at the tolerance and then at a
-        // hundredth of it, and so on down to a ten-thousandth of a millionth, while the distance is at least a hundred times the
-        // rounding of the coordinates there (2.2e-16 of them). On a touch of order k the run shrinks by 100^(1/k) each time
-        // (a tenth on a quadratic touch, about a half on one of the sixth order); lying in the surface it shrinks to the
-        // stretch itself, the curve's leaving it either side shrinking away. The last two runs decide: kept to four fifths
-        // or more, a stretch; to a half or less, a touch; between, unsettled. Lying in the surface, the stretch's part in
-        // the face round w is found the same way: none longer than a point, and it is a touch at the face's edge.
-        private static (Kind Kind, double A, double B) Settle(Curve3D curve, Interval range, Surface surface, Face face, double w)
+        // A place the curve runs along the surface, settled. First the run of parameters round w where the curve is within
+        // the tolerance of the surface, and in it the least distance, d, and where it is. Then, centred there, the run
+        // where the distance is within d and the tolerance, then a hundredth of it, and so on down to a ten-thousandth of
+        // a millionth, while that is at least a hundred times the coordinates' rounding; each run found by zooming in
+        // until at least 16 samples lie in it. On a touch of order k the run shrinks by 100^(1/k) each time (a tenth on a
+        // quadratic touch, about a half on one of the sixth order); lying in the surface, or along it within the
+        // tolerance, it shrinks to the stretch itself. Shrunk to a half or less at every step, its runs nested round one
+        // middle, it is a touch, at the middle of a run; kept to four fifths or more at the last step, a stretch, whose
+        // part in the face round w is found the same way (none longer than a point, and it is a touch at the face's edge);
+        // anything else, unsettled. The first run is returned too: other candidates in it are this one's.
+        private static (Kind Kind, double A, double B, (double A, double B) Run) Settle(Curve3D curve, Interval range, Surface surface, Face face, double w)
         {
             double Distance(double t) => surface.TryProjectNearest(curve.Evaluate(t), out var on) ? on.Distance : double.NaN;
-            var p = curve.Evaluate(w);
-            double rounding = 2.2e-16 * Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z)));
-            var lengths = new List<double>();
-            double a = range.Minimum, b = range.Maximum, coreA = w, coreB = w;
-            for (double limit = Constants.Tolerance; limit >= 100 * rounding && lengths.Count < 5; limit /= 100)
+            var unsettled = (Kind.Unsettled, 0.0, 0.0, (w, w));
+            if (RunAround(curve, Distance, Constants.Tolerance, w, range.Minimum, range.Maximum) is not var (ws0, ds0, l0, r0))
+                return unsettled;
+            var run = (ws0[l0], ws0[r0]);
+            unsettled = (Kind.Unsettled, 0.0, 0.0, run);
+            // The least distance in the run: the least sample, then golden sections between its neighbours
+            int m = l0;
+            for (int i = l0; i <= r0; i++)
+                if (ds0[i] < ds0[m])
+                    m = i;
+            double lo = ws0[Math.Max(m - 1, l0)], hi = ws0[Math.Min(m + 1, r0)], centre = ws0[m], least = Distance(centre);
+            const double golden = 0.6180339887498949;
+            for (int i = 0; i < 100 && hi - lo > 1e-15 * Math.Max(1, Math.Abs(centre)); i++)
             {
-                if (RunAround(curve, Distance, limit, w, a, b) is not var (ws, _, l, r))
-                    return (Kind.Unsettled, 0, 0);
-                lengths.Add(ws[r] - ws[l]);
-                (coreA, coreB) = (ws[l], ws[r]);
+                double x1 = hi - golden * (hi - lo), x2 = lo + golden * (hi - lo);
+                double d1 = Distance(x1), d2 = Distance(x2);
+                if (double.IsNaN(d1) || double.IsNaN(d2))
+                    return unsettled;
+                if (d1 <= d2) hi = x2; else lo = x1;
+                foreach (var (x, d) in new[] { (x1, d1), (x2, d2) })
+                    if (d < least)
+                        (centre, least) = (x, d);
+            }
+            if (double.IsNaN(least))
+                return unsettled;
+
+            // The coordinates' rounding: 2.2e-16 of the largest coordinate at the run's samples and the curve's ends
+            double size = 0;
+            foreach (var q in ws0.Select(curve.Evaluate).Append(curve.Evaluate(range.Minimum)).Append(curve.Evaluate(range.Maximum)))
+                size = Math.Max(size, Math.Max(Math.Abs(q.X), Math.Max(Math.Abs(q.Y), Math.Abs(q.Z))));
+            double rounding = 2.2e-16 * size;
+            var runs = new List<(double Margin, double Limit, double[] Ws, double[] Ds, int L, int R)>();
+            double a = ws0[Math.Max(l0 - 1, 0)], b = ws0[Math.Min(r0 + 1, ws0.Length - 1)];
+            for (double margin = Constants.Tolerance; margin >= 100 * rounding && runs.Count < 5; margin /= 100)
+            {
+                double limit = least + margin;
+                if (RunAround(curve, Distance, limit, centre, a, b) is not var (ws, ds, l, r))
+                    return unsettled;
+                runs.Add((margin, limit, ws, ds, l, r));
                 (a, b) = (ws[Math.Max(l - 1, 0)], ws[Math.Min(r + 1, ws.Length - 1)]);
             }
-            if (lengths.Count < 2)
-                return (Kind.Unsettled, 0, 0);
-            if (lengths[^2] <= 0)
-                return (Kind.Point, w, w);
-            double kept = lengths[^1] / lengths[^2];
-            if (kept <= 0.5)
-                return (Kind.Point, w, w);
+            if (runs.Count < 2)
+                return unsettled;
+            double Length(int i) => runs[i].Ws[runs[i].R] - runs[i].Ws[runs[i].L];
+            double Kept(int i) => Length(i - 1) <= 0 ? 0 : Length(i) / Length(i - 1);
+            var (coreA, coreB) = (runs[^1].Ws[runs[^1].L], runs[^1].Ws[runs[^1].R]);
+            // A touch shrinks at every step, and its runs are nested round one middle: where the curve wanders within the
+            // tolerance (a long, flat touch whose evaluation rounds at that size), a deeper run is round some other place
+            double Middle(int i) => (runs[i].Ws[runs[i].R] + runs[i].Ws[runs[i].L]) / 2;
+            if (Enumerable.Range(1, runs.Count - 1).All(i => Kept(i) <= 0.5)
+                && Enumerable.Range(1, runs.Count - 1).All(i => Math.Abs(Middle(i) - Middle(i - 1)) <= 0.25 * Length(i - 1)))
+            {
+                // The touch: the middle of a run, each end found by halving where the distance passes its limit; the
+                // deepest run whose margin is ten thousand times the rounding, so that rounding moves its ends little
+                var (_, limit, ws, ds, l, r) = runs.LastOrDefault(x => x.Margin >= 1e4 * rounding, runs[0]);
+                double End(int inside, int outside)
+                {
+                    if (outside < 0 || outside >= ws.Length || ds[outside] <= limit)
+                        return ws[inside];
+                    double i = ws[inside], o = ws[outside];
+                    for (int n = 0; n < 60; n++)
+                    {
+                        double mid = (i + o) / 2, d = Distance(mid);
+                        if (d <= limit) i = mid; else o = mid;
+                    }
+                    return (i + o) / 2;
+                }
+                double touch = (End(l, l - 1) + End(r, r + 1)) / 2;
+                return (Kind.Point, touch, touch, run);
+            }
+            double kept = Kept(runs.Count - 1);
             if (kept < 0.8)
-                return (Kind.Unsettled, 0, 0);
+                return unsettled;
             double Outside(double t) => TopoUtil.PointOnFace(face, curve.Evaluate(t)) ? 0 : 1;
             if (RunAround(curve, Outside, 0.5, w, coreA, coreB) is not var (fs, _, fl, fr))
-                return (Kind.Unsettled, 0, 0);
-            return fr - fl < 16 ? (Kind.Point, w, w) : (Kind.Stretch, fs[fl], fs[fr]);
+                return unsettled;
+            return fr - fl < 16 ? (Kind.Point, w, w, run) : (Kind.Stretch, fs[fl], fs[fr], run);
         }
 
         // The samples of [a, b] and the run of them round w where measure is at most limit (w's own counting as in), zoomed

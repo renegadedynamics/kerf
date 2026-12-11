@@ -6,7 +6,8 @@
   `modeling.point-not-on-curve` (`distance`), `modeling.point-outside-face`, `modeling.intersection-count` (`count`,
   `stretches`: an edge lying in the face along a stretch is found however narrow the face, a line on a planar face
   exactly), `modeling.intersection-unsettled` where a place the edge runs along the face can't be settled as a touch or
-  a stretch, and `modeling.intersection-failed` where the kernel can't intersect them.
+  a stretch, and `modeling.intersection-failed` where the kernel can't intersect them or gives a point it can't bring
+  onto the surface.
 - **Splines with conditions on their tangents** (decision 84003): `new Spline([new SplinePoint(p) { Tangents = [...],
   Weight = w }, ...])`, each point free or holding every condition at once: `SplineTangent.Along` a direction,
   `PerpendicularTo` a plane (along its +normal), `TangentTo` a plane, `TangentToFace`. Each is measured on the curve

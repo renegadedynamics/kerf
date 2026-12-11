@@ -293,6 +293,44 @@ public class ReferencePointsTests
         _ = holed;
     }
 
+    // Review 2's flat touches: a Bezier of degree k with z = (2t - 1)^k and x = 4t - 2, touching z = 0 at the origin.
+    // The run near the surface shrinks by 100^(1/k) a step: a quarter-power touch is a point, found at the touch however
+    // many hits the kernel gives along it; from the eighth power on (kept to 0.56 and more) it can't be told from a
+    // stretch, and fails loudly
+    [Theory]
+    [InlineData(4, 1.0, true)]
+    [InlineData(4, 1e4, true)]
+    [InlineData(8, 1.0, false)]
+    [InlineData(8, 1e4, false)]
+    [InlineData(12, 1.0, false)]
+    [InlineData(12, 1e4, false)]
+    [InlineData(16, 1.0, false)]
+    [InlineData(16, 1e4, false)]
+    public void A_flat_touch_is_a_point_at_the_touch_or_unsettled(int k, double s, bool point)
+    {
+        var control = Enumerable.Range(0, k + 1).Select(i => Q(s, 4.0 * i / k - 2, 0, (k - i) % 2 == 0 ? 1 : -1)).ToArray();
+        var result = ReferencePoints.Intersection(new Bezier(control).Edge, new Rectangle(10 * s, 10 * s).Faces()[0]);
+        if (point)
+        {
+            Assert.True(result.IsSuccess, result.Error?.Message);
+            Assert.True(result.Value.DistanceTo(Point3D.Origin) <= 1e-6 * s, $"{result.Value}");
+        }
+        else
+            Assert.Equal(ModelingDiagnostics.IntersectionUnsettled, result.Error?.Code);
+    }
+
+    // Review 2's S7: the kernel's two hits either side of a quadratic touch, at a large size, are one point
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1e4)]
+    public void Hits_along_one_touch_are_one_point(double s)
+    {
+        var touch = new Bezier(Q(s, -2, 0, 1), Q(s, 0, 0, -1), Q(s, 2, 0, 1)).Edge;
+        var result = ReferencePoints.Intersection(touch, new Rectangle(10 * s, 10 * s).Faces()[0]);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.True(result.Value.DistanceTo(Point3D.Origin) <= 1e-6 * s, $"{result.Value}");
+    }
+
     [Fact]
     public void A_curve_grazing_a_face_touches_it_in_one_point()
     {
