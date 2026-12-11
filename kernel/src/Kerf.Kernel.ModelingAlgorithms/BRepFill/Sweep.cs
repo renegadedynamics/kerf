@@ -1969,18 +1969,21 @@ internal sealed class Sweep
                     _error = sweep.ErrorOnSurface();
                 }
 
+                // Kerf (decision 81001): carried on as a B-spline over its own parameters, as OCCT carries it on, not along its kind:
+                // the faces carried on past a corner are trimmed by their neighbours, and a face of revolution carried on round its
+                // arc met its neighbour a second time and lost the corner (pipe/bugs/bug32807)
                 if ((ipath == 1) && (extendFirst > 0))
                 {
                     BoundedSurface bndS;
                     bndS = (BoundedSurface)tabS[isec, ipath]!;
-                    global::Kerf.Engine.Geometry.Library.GeomLib.ExtendSurfByLength(ref bndS, extendFirst, 1, sweep.ExchangeUV(), false);
+                    global::Kerf.Engine.Geometry.Library.GeomLib.ExtendSurfByLength(ref bndS, extendFirst, 1, sweep.ExchangeUV(), false, alongItsKind: false);
                     tabS[isec, ipath] = bndS;
                 }
                 if ((ipath == nbPath) && (extendLast > 0))
                 {
                     BoundedSurface bndS;
                     bndS = (BoundedSurface)tabS[isec, ipath]!;
-                    global::Kerf.Engine.Geometry.Library.GeomLib.ExtendSurfByLength(ref bndS, extendLast, 1, sweep.ExchangeUV(), true);
+                    global::Kerf.Engine.Geometry.Library.GeomLib.ExtendSurfByLength(ref bndS, extendLast, 1, sweep.ExchangeUV(), true, alongItsKind: false);
                     tabS[isec, ipath] = bndS;
                 }
             }

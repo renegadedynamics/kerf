@@ -569,10 +569,13 @@ internal static partial class SketchSolver
             : [.. diagnosis.Warnings, .. SidesChosen(system, outcome), .. (error is null ? LinesShrunk(system, outcome.X) : [])];
         if (Degenerated(system.Sketch) is { } degenerated)
             warnings = warnings.Add(degenerated);
+        // Points found after solving (decision 84007): only where the sketch has any
+        var (derivedValues, derivedWarnings) = SketchSolution.FindDerived(solved);
+        warnings = warnings.AddRange(derivedWarnings);
         // The solution holds the result's diagnostics, the same list in the same order: one set, read from either
         ImmutableArray<Diagnostic> issues = error is null ? warnings : [.. warnings, error];
         var solution = new SketchSolution(solved, driven.ToImmutable(), residuals.MoveToImmutable(), outcome.Steps, issues,
-                                          diagnosis.DegreesOfFreedom, diagnosis.FreeEntities);
+                                          diagnosis.DegreesOfFreedom, diagnosis.FreeEntities) { Derived = derivedValues };
         return error is null
             ? Result<SketchSolution>.Success(solution, issues)
             : Result<SketchSolution>.Invalid(solution, issues);
