@@ -633,6 +633,7 @@ public enum Kerf.Modeling.LoftPairing
   ArcLengthThroughout = 2
 public sealed record Kerf.Modeling.LoftReport : IEquatable<LoftReport>
   public LoftReport()
+  public ImmutableArray<LoftReport.HoleChain> Holes { get; init; }
   public required ImmutableArray<Angle> Twists { get; init; }
   public required ImmutableArray<LoftReport.Connector> Connectors { get; init; }
   public required ImmutableArray<Point3D> Seams { get; init; }
@@ -655,6 +656,12 @@ public sealed record Kerf.Modeling.LoftReport.EndReport : IEquatable<LoftReport.
   public Angle? AngleFromNormal { get; init; }
   public Angle? AngleFromRequested { get; init; }
   public SectionCondition Requested { get; init; }
+public sealed record Kerf.Modeling.LoftReport.HoleChain : IEquatable<LoftReport.HoleChain>
+  public HoleChain(ImmutableArray<int> InnerWires, ImmutableArray<Point3D> Seams, ImmutableArray<LoftReport.Connector> Connectors, int LateralFaceCount)
+  public ImmutableArray<LoftReport.Connector> Connectors { get; init; }
+  public ImmutableArray<Point3D> Seams { get; init; }
+  public ImmutableArray<int> InnerWires { get; init; }
+  public int LateralFaceCount { get; init; }
 public sealed record Kerf.Modeling.LoftReport.OvershootReport : IEquatable<LoftReport.OvershootReport>
   public OvershootReport()
   public required Point3D At { get; init; }
@@ -665,6 +672,10 @@ public sealed record Kerf.Modeling.LoftedPart : IEquatable<LoftedPart>
   public LoftedPart(Part Part, LoftReport Report)
   public LoftReport Report { get; init; }
   public Part Part { get; init; }
+public sealed record Kerf.Modeling.LoftedSurface : IEquatable<LoftedSurface>
+  public LoftedSurface(Sketch Surface, LoftReport Report)
+  public LoftReport Report { get; init; }
+  public Sketch Surface { get; init; }
 [Flags] public enum Kerf.Modeling.MadeByIncluding
   Own = 0
   Shared = 1
@@ -899,20 +910,24 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode HullFailed { get; }
   public static DiagnosticCode JoinNotSmooth { get; }
   public static DiagnosticCode LoftConnectorsCross { get; }
+  public static DiagnosticCode LoftDirectionAmbiguous { get; }
   public static DiagnosticCode LoftDirectionNotAlong { get; }
   public static DiagnosticCode LoftFaceInSection { get; }
   public static DiagnosticCode LoftFaceOffSection { get; }
   public static DiagnosticCode LoftFailed { get; }
+  public static DiagnosticCode LoftHolesAmbiguous { get; }
   public static DiagnosticCode LoftInexact { get; }
   public static DiagnosticCode LoftMonotoneStops { get; }
   public static DiagnosticCode LoftNoSuchSection { get; }
   public static DiagnosticCode LoftNoSuchVertex { get; }
+  public static DiagnosticCode LoftNoseOffAxis { get; }
   public static DiagnosticCode LoftNotProved { get; }
   public static DiagnosticCode LoftOptionsConflict { get; }
   public static DiagnosticCode LoftOvershoot { get; }
   public static DiagnosticCode LoftPairingApproximate { get; }
   public static DiagnosticCode LoftPointOffSection { get; }
   public static DiagnosticCode LoftRingTwisted { get; }
+  public static DiagnosticCode LoftSeamIgnored { get; }
   public static DiagnosticCode LoftSectionEdgeOn { get; }
   public static DiagnosticCode LoopNotClosed { get; }
   public static DiagnosticCode LoopTouchesItself { get; }
@@ -1003,6 +1018,8 @@ public static class Kerf.Modeling.Operations
   public static Result<Line> Interpolate(Edge first, Edge second, double fraction = 0.5)
   public static Result<LoftedPart> ControlledLoft(IEnumerable<Shape> sections, ModelLoftOptions? options = default)
   public static Result<LoftedPart> ControlledLoft<T>(IEnumerable<T> sections, ModelLoftOptions? options = default) where T : IShape
+  public static Result<LoftedSurface> ControlledSurfaceLoft(IEnumerable<Shape> sections, ModelLoftOptions? options = default)
+  public static Result<LoftedSurface> ControlledSurfaceLoft<T>(IEnumerable<T> sections, ModelLoftOptions? options = default) where T : IShape
   public static Result<ModelShape> BoundingBox(IEnumerable<IShape> shapes)
   public static Result<ModelShape> BoundingBox(IShape shape)
   public static Result<ModelShape> BoundingBox(Sketch shape)

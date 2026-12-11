@@ -120,12 +120,21 @@ internal static partial class ControlledLoft
         public required Vector3D Normal { get; set; }
         public required double Flatness { get; init; }
         public required double Size { get; init; }
+        /// <summary>Which of its face's holes this is (its inner wire, from 0); -1 for a section's outer wire.</summary>
+        public int Hole { get; init; } = -1;
+        /// <summary>
+        /// An open section (decision 88003): its fractions run from its start, which is its seam, to its end, and nothing
+        /// wraps round it.
+        /// </summary>
+        public bool Open { get; init; }
+        /// <summary>An open section that is straight: it has no plane, and its normal is the loft's way square to it.</summary>
+        public bool Straight { get; init; }
         public bool Reversed { get; private set; }
         /// <summary>Where the seam is, as a coordinate from the first piece's start.</summary>
         public double Seam { get; set; }
 
         // A section is planar where it is within the edges' tolerance of its plane: its cap and its normal need that
-        public bool Planar => Flatness <= EdgeTolerance;
+        public bool Planar => Flatness <= EdgeTolerance && !Straight;
 
         // The lengths round it, each way of measuring, made once (running the other way round keeps them)
         private double _arcLength = -1, _parameterLength = -1;
@@ -170,11 +179,18 @@ internal static partial class ControlledLoft
             Reversed = true;
         }
 
+        /// <summary>An open section run from its other end (decision 88003); its normal is set from the loft's way after.</summary>
+        public void Reverse()
+        {
+            Pieces = [.. Enumerable.Reverse(Pieces).Select(p => p.Reversed())];
+            Reversed = !Reversed;
+        }
+
         /// <summary>The piece and its parameter at a coordinate from the first piece's start.</summary>
         public (int Piece, double T) Locate(double coordinate, LoftPairing pairing)
         {
             var total = Length(pairing);
-            coordinate = ((coordinate % total) + total) % total;
+            coordinate = Open ? Math.Clamp(coordinate, 0, total) : ((coordinate % total) + total) % total;
             for (int i = 0; i < Pieces.Count; i++)
             {
                 var piece = Pieces[i];
@@ -207,7 +223,8 @@ internal static partial class ControlledLoft
             {
                 var before = Pieces[(i + Pieces.Count - 1) % Pieces.Count];
                 var here = Pieces[i];
-                corners[i] = Angle(before.Tangent(before.T1), here.Tangent(here.T0)) > 1e-6;
+                // An open section's start is an end, as hard a point as a corner
+                corners[i] = (Open && i == 0) || Angle(before.Tangent(before.T1), here.Tangent(here.T0)) > 1e-6;
             }
             return corners;
         }
@@ -217,7 +234,7 @@ internal static partial class ControlledLoft
         public double FractionOf(double coordinate, LoftPairing pairing)
         {
             var f = (coordinate - Seam) / Length(pairing);
-            return f - Math.Floor(f);
+            return Open ? Math.Clamp(f, 0, 1) : f - Math.Floor(f);
         }
 
         public Point3D AtFraction(double fraction, LoftPairing pairing)
@@ -270,19 +287,30 @@ internal static partial class ControlledLoft
 
     private static double Angle(Vector3D a, Vector3D b) => Math.Atan2(a.Cross(b).Magnitude, a.Dot(b));
 
-    /// <summary>A section's wire as the loft reads it: its edges chained in order, closed, with its centre and normal.</summary>
-    private static Section ReadSection(Shape given, int index)
+    /// <summary>
+    /// A section as the loft reads it: its outer wire, and a face's holes (decision 88001), each its edges chained in order,
+    /// closed, with its centre and normal.
+    /// </summary>
+    private static (Section Outer, List<Section> Holes) ReadLoops(Shape given, int index) => ReadLoops(given, index, false);
+
+    private static (Section Outer, List<Section> Holes) ReadLoops(Shape given, int index, bool surface)
     {
-        Wire wire;
         if (given.TryAs<Face>(out var face))
         {
-            if (face.InnerWires().Count > 0)
-                throw new ArgumentException($"Section {index} is a face with holes, which a controlled loft can't take yet: give its outer wire.", "sections");
-            wire = face.OuterWire().ValueOrFailure();
+            var inner = face.InnerWires();
+            var holes = new List<Section>(inner.Count);
+            for (int h = 0; h < inner.Count; h++)
+                holes.Add(ReadWire(inner[h], given, index, h));
+            return (ReadWire(face.OuterWire().ValueOrFailure(), given, index, -1), holes);
         }
-        else if (!given.TryAs(out wire))
+        if (!given.TryAs(out Wire wire))
             throw new ArgumentException($"Section {index} is a {given.Type}, where a controlled loft takes wires and faces.", "sections");
+        return (ReadWire(wire, given, index, -1, surface), []);
+    }
 
+    /// <summary>A wire of a section as the loft reads it: its edges chained in order, closed, with its centre and normal.</summary>
+    private static Section ReadWire(Wire wire, Shape given, int index, int hole, bool open = false)
+    {
         var edges = wire.OrderedEdges().ValueOrFailure().Where(e => !e.IsDegenerate).ToList();
         if (edges.Count == 0)
             throw Failures.Expected(ModelingDiagnostics.LoopNotClosed, $"Section {index + 1} has no edges, so there is nothing to loft through.", shapes: [given]);
@@ -305,23 +333,38 @@ internal static partial class ControlledLoft
             pieces.Add(new Piece { Edge = edge, Curve = curve, Basis = basis, Kind = kind, T0 = forward ? a : b, T1 = forward ? b : a }.Measured());
             vertices.Add(forward ? edge.FirstVertex : edge.LastVertex);
         }
-        // Closed: each edge ends where the next begins
+        // Closed: each edge ends where the next begins. A surface loft takes an open section too (decision 88003): its last
+        // edge's end apart from its first's start, every other edge meeting the next
         var size0 = pieces.Max(p => p.At(p.T0).DistanceTo(pieces[0].At(pieces[0].T0)));
+        var isOpen = false;
         for (int i = 0; i < pieces.Count; i++)
         {
             var next = pieces[(i + 1) % pieces.Count];
             var gap = pieces[i].At(pieces[i].T1).DistanceTo(next.At(next.T0));
             if (gap > Math.Max(1e-6, 1e-7 * size0))
+            {
+                if (open && i == pieces.Count - 1)
+                {
+                    isOpen = true;
+                    continue;
+                }
                 throw Refusal(ModelingDiagnostics.LoopNotClosed, string.Create(CultureInfo.InvariantCulture,
-                    $"Section {index + 1} isn't closed: its edge {i + 1} ends {gap:G3} mm from where the next begins, and a controlled loft goes through closed sections only."),
+                    $"Section {index + 1} isn't closed: its edge {i + 1} ends {gap:G3} mm from where the next begins, and a controlled loft goes through closed sections only{(i == pieces.Count - 1 && !open ? "; ControlledSurfaceLoft lofts open sections into a surface" : "")}."),
                     [("section", index), ("gap", gap)], given);
+            }
         }
+        // An open section's end is a vertex a caller may name too
+        if (isOpen)
+            vertices.Add(edges[^1].Orientation != Orientation.Reversed ? edges[^1].LastVertex : edges[^1].FirstVertex);
 
         // The centre of the curve (by arc length), and Newell's normal of a polygon round it, 32 points to each edge
         var samples = new List<Point3D>();
         foreach (var piece in pieces)
             for (int k = 0; k < 32; k++)
                 samples.Add(piece.At(piece.TAt(piece.ArcLength * k / 32, LoftPairing.ArcLength)));
+        // An open section's end too, so its centre is the same run either way
+        if (isOpen)
+            samples.Add(pieces[^1].At(pieces[^1].T1));
         var (sx, sy, sz) = (0.0, 0.0, 0.0);
         foreach (var p in samples)
             (sx, sy, sz) = (sx + p.X, sy + p.Y, sz + p.Z);
@@ -329,10 +372,21 @@ internal static partial class ControlledLoft
         var newell = new Vector3D(0, 0, 0);
         for (int i = 0; i < samples.Count; i++)
             newell += (samples[i] - centroid).Cross(samples[(i + 1) % samples.Count] - centroid);
+        var size = samples.Max(p => p.DistanceTo(centroid));
+        // An open section closed by its chord: a straight one encloses nothing, and has no plane
+        if (isOpen && !(newell.Magnitude > 1e-9 * size * size))
+        {
+            var chord = pieces[^1].At(pieces[^1].T1) - pieces[0].At(pieces[0].T0);
+            var any = Math.Abs(chord.X) <= Math.Abs(chord.Y) && Math.Abs(chord.X) <= Math.Abs(chord.Z) ? new Vector3D(1, 0, 0) : Math.Abs(chord.Y) <= Math.Abs(chord.Z) ? new Vector3D(0, 1, 0) : new Vector3D(0, 0, 1);
+            return new Section
+            {
+                Index = index, Given = given, Pieces = pieces, Vertices = vertices, Centroid = centroid, Normal = chord.Cross(any).Normalized(),
+                Flatness = 0, Size = size, Hole = hole, Open = true, Straight = true,
+            };
+        }
         if (!(newell.Magnitude > 0))
             throw Failures.Expected(ModelingDiagnostics.LoopNotClosed, $"Section {index + 1} encloses nothing.", shapes: [given]);
         var normal = newell.Normalized();
-        var size = samples.Max(p => p.DistanceTo(centroid));
         // Flatness is measured at each edge's own points too, as a section's plane must hold its edges for a cap
         var flatness = 0.0;
         foreach (var piece in pieces)
@@ -341,7 +395,7 @@ internal static partial class ControlledLoft
         return new Section
         {
             Index = index, Given = given, Pieces = pieces, Vertices = vertices, Centroid = centroid, Normal = normal,
-            Flatness = flatness, Size = size,
+            Flatness = flatness, Size = size, Hole = hole, Open = isOpen,
         };
     }
 }

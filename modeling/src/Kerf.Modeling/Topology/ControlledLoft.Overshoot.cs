@@ -34,7 +34,7 @@ internal static partial class ControlledLoft
     /// their frames (<see cref="BendExcess"/>), and the smaller excess stands: a point within either region, between its
     /// sections straight or round the bend, hasn't strayed past them. Both regions are set by the sections alone.
     /// </summary>
-    private static LoftReport.OvershootReport Overshoot(List<Section> sections, Column[] columns, LoftBasis vBasis, double[] v,
+    private static LoftReport.OvershootReport Overshoot(IReadOnlyList<Station> sections, Column[] columns, LoftBasis vBasis, double[] v,
                                                         bool closed, Frame loftFrame, Point3D[,] points, double size)
     {
         var k = sections.Count;
@@ -387,7 +387,7 @@ internal static partial class ControlledLoft
     /// span doesn't bend (round a bend no weight is promised to).
     /// </summary>
     private static void WarnOvershoot(LoftReport.OvershootReport overshoot, LoftInterpolation rule, List<Kerf.Geometry.Angle> twists, Column[] columns,
-                                      double[] v, Frame frame, ModelLoftOptions options, HashSet<int> conditioned, List<Section> sections)
+                                      double[] v, Frame frame, ModelLoftOptions options, HashSet<int> conditioned, IReadOnlyList<Station> sections)
     {
         var k = sections.Count;
         bool Turns(int span) => sections[span].Normal.Cross(sections[(span + 1) % k].Normal).Magnitude > LeastBend;

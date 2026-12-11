@@ -58,7 +58,7 @@ public class LoftRulesTests
 
     // Each case's sections, whether a ring, and whether NoOvershoot proves it (scaled, stretched or moved along the loft,
     // the same kind of curve, unturned)
-    private static (List<Wire> Sections, bool Closed, bool Proved) Variant(string name) => name switch
+    internal static (List<Wire> Sections, bool Closed, bool Proved) Variant(string name) => name switch
     {
         "two circles" => ([Circle(10, 0), Circle(20, 10)], false, true),
         "three circles" => ([Circle(10, 0), Circle(20, 10), Circle(12, 30)], false, true),

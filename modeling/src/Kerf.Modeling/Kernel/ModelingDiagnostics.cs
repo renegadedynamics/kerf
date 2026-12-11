@@ -175,6 +175,39 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftMonotoneStops { get; } = new("modeling.loft-monotone-stops");
 
     /// <summary>
+    /// A controlled loft's holes can't be told apart from one section to the next (decision 88001): carried across by the
+    /// outer wires' own pairing, a hole's center doesn't lie nearest one hole of the next section by at least twice the
+    /// next nearest, both ways: <c>modeling.loft-holes-ambiguous</c>, its values <c>section</c> (the first of the pair,
+    /// counted from 0; the message counts from 1), <c>hole</c> (its inner wire, from 0) and <c>ratio</c> (the nearest
+    /// distance over the next nearest). A connector between the two holes says which is which.
+    /// </summary>
+    public static DiagnosticCode LoftHolesAmbiguous { get; } = new("modeling.loft-holes-ambiguous");
+
+    /// <summary>
+    /// A controlled loft's rounded nose at a point end can't be made (decision 88005): seen along the nose's axis from the
+    /// tip, the section beside it doesn't wind once round the tip (it passes beside it, or through it), so a surface
+    /// arriving square to the axis would fold: <c>modeling.loft-nose-off-axis</c>, its values <c>section</c> (the point's,
+    /// counted from 0) and <c>winding</c>. Move the tip over the section, or free the end for a sharp tip.
+    /// </summary>
+    public static DiagnosticCode LoftNoseOffAxis { get; } = new("modeling.loft-nose-off-axis");
+
+    /// <summary>
+    /// A warning: a controlled loft's section is a point (decision 88004), and the seam given for it in
+    /// <see cref="ModelLoftOptions.Seams"/> isn't the point, so it is passed over (a point has no seam to place):
+    /// <c>modeling.loft-seam-ignored</c>, its value <c>section</c> (the point's, counted from 0). Give
+    /// <see cref="SectionPoint.Vertex"/> 0, the point itself, to say nothing.
+    /// </summary>
+    public static DiagnosticCode LoftSeamIgnored { get; } = new("modeling.loft-seam-ignored");
+
+    /// <summary>
+    /// Which way an open section of a surface loft runs can't be told (decision 88003): paired with the section before it
+    /// start to start, and start to end, neither is nearer by twice the other (two segments square to each other):
+    /// <c>modeling.loft-direction-ambiguous</c>, its values <c>section</c> (counted from 0) and <c>ratio</c> (the nearer
+    /// score over the further). A seam at the end the section starts from says which.
+    /// </summary>
+    public static DiagnosticCode LoftDirectionAmbiguous { get; } = new("modeling.loft-direction-ambiguous");
+
+    /// <summary>
     /// A draft couldn't be added to a face, a face isn't of a kind a draft takes (a plane, cylinder or cone), or the drafted
     /// solid failed; the faces are the diagnostic's shapes: <c>modeling.draft-failed</c>.
     /// </summary>
