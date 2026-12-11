@@ -82,6 +82,29 @@ public class PlateIndeterminacyTests
     }
 
     [Fact]
+    public void A_tangency_on_a_short_arc_only_still_leaves_the_quadratic_unsettled()
+    {
+        // the cubic ring near the circle, with its slope along the circle given at three points on a 1-degree arc: the
+        // free quadratic x^2 + y^2 - r^2 barely slopes along the circle there, so they pin it only weakly, and judged as
+        // precisely as a value over the half side (review 1), it stays unsettled, and the plate still leans on it
+        var plate = new PlateSolver();
+        foreach (Xy p in Circle(24, 10, k => 1e-4 * Math.Sin(1.7 * k)))
+        {
+            plate.Load(new PinpointConstraint(p, new Xyz(0, 0, 1e-3 * p.X() * p.X() * p.X()), 0, 0));
+        }
+        foreach (double degrees in new[] { 0.0, 0.5, 1 })
+        {
+            double t = degrees * Math.PI / 180;
+            var p = new Xy(10 * Math.Cos(t), 10 * Math.Sin(t));
+            plate.Load(new PinpointConstraint(p, new Xyz(0, 0, 0), 0, 1)); // d/dv, nearly along the circle near (10, 0)
+        }
+        plate.SolveTI(3, 1.0);
+        Assert.True(plate.IsDone);
+        PlateIndeterminacy weak = plate.MeasureIndeterminacy(Tolerance, 0.01, 10 * Tolerance);
+        Assert.True(weak.Realized > 10 * Tolerance, $"realized {weak.Realized}");
+    }
+
+    [Fact]
     public void Points_on_a_circle_determine_an_order_2_plate_and_a_square_an_order_3_one()
     {
         // order 2's free polynomial is linear: a circle pins it, and the witness is the constant, one tolerance

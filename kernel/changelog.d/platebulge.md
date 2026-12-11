@@ -15,8 +15,12 @@
   regularised solution misses its constraints past `Tolerance3D`, fails `construction.fill-ill-conditioned` (values
   `residual`, `tolerance`); OCCT returned it. A fillet corner whose plate misses past the tolerance it widens to fails
   as a corner the fillet couldn't build (decision 89006).
-- **Breaking (a silent result made loud):** a degree-3 `Surfaces.Fill` fails `construction.fill-slope-kink` (values
-  `jump`, `turn`, `spacing`, `tolerance`) at a joint of two C0 boundary edges that goes on straight within tolerance
-  while the slope along the boundary jumps: a smooth plate has no finite-energy answer there. Fill it at degree 2, give
-  the edges a tangency, or smooth the joint. The check is narrow: a joint that turns a little more passes, however
-  steep the surface it forces (decision 89007).
+- **Breaking (a silent result made loud):** a plate of degree 3 or more refuses a joint of two C0 boundary edges
+  that goes on straight in the plate's parameters (on the initial surface, given or computed) within tolerance while
+  the edges bend apart there: a smooth plate has no finite-energy answer. `Surfaces.Fill` fails
+  `construction.fill-slope-kink` (values `bend`, `turn`, `spacing`, `tolerance`); the engine's `MakeFilling`, DrawLite
+  and ChFi3d corners with sharp G0 sides report not done. Fill it at degree 2, give the edges a tangency, or smooth the
+  joint. The check is narrow: a joint that turns a little more passes, however steep the surface it forces
+  (decision 89007).
+- `Surfaces.Fill` warns `construction.fill-unmeasured`, and fills, where its plate can't be measured for how well the
+  boundary determines it; a diagnostic's `spread` is left out when unbounded (decision 89002).

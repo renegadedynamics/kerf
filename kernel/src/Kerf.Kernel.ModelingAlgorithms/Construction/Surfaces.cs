@@ -33,8 +33,8 @@ public static class Surfaces
     /// The plate's energy doesn't depend on how its parameter plane is turned, where OCCT's did (decision 89005). A plate
     /// singular to working precision whose regularised solution misses the boundary past the tolerance fails
     /// <see cref="ConstructionDiagnostics.FillIllConditioned"/> (decision 89006); at degree 3, a joint of C0 edges going on
-    /// straight while the slope along the boundary jumps fails <see cref="ConstructionDiagnostics.FillSlopeKink"/>
-    /// (decision 89007).
+    /// straight in the plate's parameters while the edges bend apart fails
+    /// <see cref="ConstructionDiagnostics.FillSlopeKink"/> (decision 89007).
     /// </remarks>
     /// <exception cref="ArgumentException">No bounding edge, a null edge, or a continuity other than C0, G1 and G2.</exception>
     public static Result<ShapeWithHistory<Face>> Fill(IReadOnlyList<FillConstraint> boundaries, FillOptions? options = null,
@@ -105,8 +105,8 @@ public static class Surfaces
         if (result.IsFailure && kink is { } k)
         {
             return Result<ShapeWithHistory<Face>>.Failure(Diagnostic.Error(ConstructionDiagnostics.FillSlopeKink, string.Create(CultureInfo.InvariantCulture,
-                    $"The filling's boundary goes on straight at {k.At} (turning {k.Turn * 180 / Math.PI:G3} degrees) while its slope jumps by {k.SlopeJump:G3}: a degree-{options.Degree} plate is smooth across that joint, and no surface of finite bending energy meets both sides within the 3D tolerance. Fill it at degree 2, give the edges a tangency, or make the joint smooth."))
-                .WithValue("jump", k.SlopeJump).WithValue("turn", k.Turn).WithValue("spacing", k.Spacing).WithValue("tolerance", options.Tolerance3D));
+                    $"The filling's boundary goes on straight in the plate's parameters at {k.At} (turning {k.Turn * 180 / Math.PI:G3} degrees) while its edges bend by {k.Bend * 180 / Math.PI:G3} degrees there: a degree-{options.Degree} plate is smooth across that joint, and no surface of finite bending energy meets both sides within the 3D tolerance. Fill it at degree 2, give the edges a tangency, give an initial surface on which the joint turns, or make the joint smooth."))
+                .WithValue("bend", k.Bend).WithValue("turn", k.Turn).WithValue("spacing", k.Spacing).WithValue("tolerance", options.Tolerance3D));
         }
         if (result.IsFailure && refusedResidual > 0)
         {
@@ -131,14 +131,28 @@ public static class Surfaces
                                                              PlateIndeterminacy indeterminacy, FillOptions options)
     {
         double allowed = AllowedSpread * options.Tolerance3D;
-        if (!(indeterminacy.Realized > allowed) || !result.TryGetValue(out ShapeWithHistory<Face>? built))
+        if (!result.TryGetValue(out ShapeWithHistory<Face>? built))
+        {
+            return result;
+        }
+        if (!double.IsFinite(indeterminacy.Realized))
+        {
+            // the measure couldn't be computed (review 1): the fill isn't failed on it, and says so
+            Diagnostic unmeasured = Diagnostic.Warning(ConstructionDiagnostics.FillUnmeasured,
+                "The filling's plate couldn't be measured for how well its boundary determines it, so it isn't checked for it.");
+            return Result<ShapeWithHistory<Face>>.Success(built, [.. result.Diagnostics, unmeasured]);
+        }
+        if (!(indeterminacy.Realized > allowed))
         {
             return result;
         }
         Diagnostic error = Diagnostic.Error(ConstructionDiagnostics.FillUndetermined, string.Create(CultureInfo.InvariantCulture,
-                $"The filling's surface isn't determined by its boundary: it lies {indeterminacy.Realized:G3} across itself along a shape its constraints leave free (another surface as smooth, meeting every constraint within tolerance, lies {indeterminacy.Spread:G3} from it), past the {allowed:G3} allowed ({AllowedSpread:G3} times the 3D tolerance). The boundary lies on or near a curve that leaves the plate's free polynomial undetermined (a conic at degree 3, a line at degree 2); a point inside, a tangency along an edge, or splitting the boundary determines it."))
-            .WithValue("realized", indeterminacy.Realized).WithValue("spread", indeterminacy.Spread)
-            .WithValue("tolerance", options.Tolerance3D).WithValue("allowed", allowed);
+                $"The filling's surface isn't determined by its boundary: it lies {indeterminacy.Realized:G3} across itself along a shape its constraints leave free (another surface as smooth, meeting every constraint within tolerance, lies {(double.IsFinite(indeterminacy.Spread) ? indeterminacy.Spread.ToString("G3", CultureInfo.InvariantCulture) : "any distance")} from it), past the {allowed:G3} allowed ({AllowedSpread:G3} times the 3D tolerance). The boundary lies on or near a curve that leaves the plate's free polynomial undetermined (a conic at degree 3, a line at degree 2); a point inside, a tangency along an edge, or splitting the boundary determines it."))
+            .WithValue("realized", indeterminacy.Realized).WithValue("tolerance", options.Tolerance3D).WithValue("allowed", allowed);
+        if (double.IsFinite(indeterminacy.Spread))
+        {
+            error = error.WithValue("spread", indeterminacy.Spread); // never a non-finite value in a diagnostic
+        }
         return Result<ShapeWithHistory<Face>>.Invalid(built, error, [.. result.Diagnostics.Where(d => !d.IsError)]);
     }
 }

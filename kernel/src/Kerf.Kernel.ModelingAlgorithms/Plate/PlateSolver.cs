@@ -1984,8 +1984,12 @@ internal class PlateSolver
             }
         }
         double h = 0.5 * Math.Max(uMax - uMin, vMax - vMin);
+        // A derivative of order k is held as precisely as a value is over the half side h: min(angular, 3D / h) / h^(k-1)
+        // (decision 89001, review 1). At the angular tolerance alone, a slope row that pins the quadratic exactly (a
+        // sphere's cap rim, G1) left it 0.01 h free in length, and the cap, which is that quadratic, failed undetermined.
+        double slope = Math.Min(slopeTolerance, valueTolerance / h);
         double Tolerance(int derivativeOrder)
-            => derivativeOrder == 0 ? valueTolerance : slopeTolerance / Math.Pow(h, derivativeOrder - 1);
+            => derivativeOrder == 0 ? valueTolerance : slope / Math.Pow(h, derivativeOrder - 1);
 
         var rows = new List<PlateIndeterminacy.Row>();
         var points = new List<Xy>();

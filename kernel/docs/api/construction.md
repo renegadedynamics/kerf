@@ -118,8 +118,10 @@ point inside also determines degree 3.
 The plate's bending energy doesn't depend on how its parameter plane is turned (decision 89005): OCCT stretched it to
 the points' box, so a long or turned fill differs from OCCT's. `Fill` also fails `construction.fill-ill-conditioned`
 where the plate is singular to working precision and its regularised solution misses the boundary past `Tolerance3D`
-(decision 89006), and, at degree 3, `construction.fill-slope-kink` at a joint of C0 edges that goes on straight while
-the slope along the boundary jumps, where a smooth plate has no finite-energy answer (decision 89007).
+(decision 89006), and, at degree 3, `construction.fill-slope-kink` at a joint of C0 edges that goes on straight in the
+plate's parameters while the edges bend apart, where a smooth plate has no finite-energy answer (decision 89007). Where
+the plate can't be measured for how well its boundary determines it, the fill stands with the warning
+`construction.fill-unmeasured`.
 
 ## Examples
 

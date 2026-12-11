@@ -37,12 +37,19 @@ public static class ConstructionDiagnostics
     public static DiagnosticCode FillIllConditioned { get; } = new("construction.fill-ill-conditioned");
 
     /// <summary>
-    /// A filling refused at a boundary joint that goes on straight while the slope along the boundary jumps (decision
-    /// 89007): a plate of degree 3 or more is smooth there, and none of finite bending energy meets both sides within
-    /// the 3D tolerance. Values <c>jump</c>, <c>turn</c> (radians), <c>spacing</c> (the sample spacing judged over) and
-    /// <c>tolerance</c>: <c>construction.fill-slope-kink</c>.
+    /// A filling refused at a boundary joint whose curves go on straight in the plate's parameters while they bend in
+    /// space (decision 89007): a plate of degree 3 or more is smooth in its parameters, and none of finite bending energy
+    /// meets both sides within the 3D tolerance. Values <c>bend</c> (the angle between the edges' tangents, radians),
+    /// <c>turn</c> (in the parameters, radians), <c>spacing</c> (the sample spacing judged over) and <c>tolerance</c>:
+    /// <c>construction.fill-slope-kink</c>.
     /// </summary>
     public static DiagnosticCode FillSlopeKink { get; } = new("construction.fill-slope-kink");
+
+    /// <summary>
+    /// A warning: the filling's plate couldn't be measured for how well its boundary determines it (decision 89002), so
+    /// <see cref="FillUndetermined"/> wasn't checked: <c>construction.fill-unmeasured</c>.
+    /// </summary>
+    public static DiagnosticCode FillUnmeasured { get; } = new("construction.fill-unmeasured");
 
     /// <summary>A helix couldn't be built: <c>construction.helix-failed</c>.</summary>
     public static DiagnosticCode HelixFailed { get; } = new("construction.helix-failed");

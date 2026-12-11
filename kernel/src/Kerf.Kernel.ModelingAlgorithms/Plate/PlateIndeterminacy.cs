@@ -60,8 +60,9 @@ internal readonly record struct PlateIndeterminacy(double Spread, double SpreadB
         int m = order * (order + 1) / 2; // monomials of degree < order
         int nUnknown = 3 * m;
 
-        // The parameter plane centred on the points' box and scaled by its larger half side: the basis's choice
-        // doesn't change the measure, only the rounding.
+        // The parameter plane centred on the points' box and scaled by each of its half sides: the basis's choice doesn't
+        // change the measure, only the rounding (a long box's short side, scaled by the long one, puts its v^2 and v^4
+        // below rounding, and the Gram matrix's Cholesky fails).
         double uMin = double.MaxValue, uMax = double.MinValue, vMin = double.MaxValue, vMax = double.MinValue;
         foreach (Xy p in points)
         {
@@ -76,8 +77,11 @@ internal readonly record struct PlateIndeterminacy(double Spread, double SpreadB
         {
             return new PlateIndeterminacy(double.PositiveInfinity, double.PositiveInfinity, new Xy(uc, vc), double.PositiveInfinity);
         }
+        // a side with no width is scaled by the other (its samples then span the plate's own 1e-3, below)
+        double hu = 0.5 * (uMax - uMin) > 1e-9 * h ? 0.5 * (uMax - uMin) : h;
+        double hv = 0.5 * (vMax - vMin) > 1e-9 * h ? 0.5 * (vMax - vMin) : h;
 
-        List<(double U, double V)> samples = DomainSamples(points, uc, vc, h);
+        List<(double U, double V)> samples = DomainSamples(points, uc, vc, hu, hv);
 
         // The basis at each sample, and the domain's Gram matrix of it (the mean of p p^T over the samples), the same for
         // each coordinate.
@@ -120,8 +124,8 @@ internal readonly record struct PlateIndeterminacy(double Spread, double SpreadB
             for (int t = 0; t < row.Terms.Length; t++)
             {
                 Term term = row.Terms[t];
-                Derivatives((term.Point.X() - uc) / h, (term.Point.Y() - vc) / h, order, term.Du, term.Dv, deriv);
-                double scale = Math.Pow(h, -(term.Du + term.Dv)) / row.Tolerance;
+                Derivatives((term.Point.X() - uc) / hu, (term.Point.Y() - vc) / hv, order, term.Du, term.Dv, deriv);
+                double scale = Math.Pow(hu, -term.Du) * Math.Pow(hv, -term.Dv) / row.Tolerance;
                 for (int d = 0; d < 3; d++)
                 {
                     double c = term.Coefficient.Coord(d + 1) * scale;
@@ -251,7 +255,7 @@ internal readonly record struct PlateIndeterminacy(double Spread, double SpreadB
             if (size > spread)
             {
                 spread = size;
-                at = new Xy(uc + h * samples[si].U, vc + h * samples[si].V);
+                at = new Xy(uc + hu * samples[si].U, vc + hv * samples[si].V);
             }
         }
         spread = worstRow > 0 ? spread / worstRow : double.PositiveInfinity;
@@ -289,7 +293,7 @@ internal readonly record struct PlateIndeterminacy(double Spread, double SpreadB
                 double[][] bAt = sampleBasis;
                 for (int si = 0; si < samples.Count; si++)
                 {
-                    pAt[si] = polynomial(new Xy(uc + h * samples[si].U, vc + h * samples[si].V));
+                    pAt[si] = polynomial(new Xy(uc + hu * samples[si].U, vc + hv * samples[si].V));
                 }
                 var content = new double[sensitive.Count];
                 for (int k = 0; k < sensitive.Count; k++)
@@ -375,12 +379,12 @@ internal readonly record struct PlateIndeterminacy(double Spread, double SpreadB
 
     // Samples of the domain in the scaled plane: a 41 x 41 grid of the box kept inside the points' convex hull, with
     // the hull's corners; the box's grid where the hull has no area.
-    private static List<(double U, double V)> DomainSamples(IReadOnlyList<Xy> points, double uc, double vc, double h)
+    private static List<(double U, double V)> DomainSamples(IReadOnlyList<Xy> points, double uc, double vc, double hu, double hv)
     {
         var scaled = new List<(double U, double V)>(points.Count);
         foreach (Xy p in points)
         {
-            scaled.Add(((p.X() - uc) / h, (p.Y() - vc) / h));
+            scaled.Add(((p.X() - uc) / hu, (p.Y() - vc) / hv));
         }
         List<(double U, double V)> hull = ConvexHull(scaled);
         double area = 0;
@@ -422,7 +426,7 @@ internal readonly record struct PlateIndeterminacy(double Spread, double SpreadB
             {
                 for (int j = 0; j <= n; j++)
                 {
-                    samples.Add((-halfU + 2 * halfU * i / n, -1e-3 / h + 2e-3 / h * j / n));
+                    samples.Add((-halfU + 2 * halfU * i / n, -1e-3 / hv + 2e-3 / hv * j / n));
                 }
             }
         }

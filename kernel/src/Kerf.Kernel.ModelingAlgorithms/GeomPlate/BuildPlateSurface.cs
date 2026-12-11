@@ -482,8 +482,8 @@ internal class BuildPlateSurface
             CalculNbPtsInit();
         }
 
-        // Kerf (decision 89007): a degree-3 plate is C1, so a joint where the boundary goes on straight but its slope
-        // jumps leaves it no finite-energy answer: refused, not solved
+        // Kerf (decision 89007): a degree-3 plate is C1 in its parameters, so a joint whose 2D curves go on straight while
+        // its 3D tangents bend apart leaves it no finite-energy answer: refused, not solved
         if (FindSlopeKink() is { } kink)
         {
             _slopeKink = kink;
@@ -1096,7 +1096,7 @@ internal class BuildPlateSurface
 
     // Kerf (decision 89006): OCCT's regularised second elimination returns a plate that may miss its constraints by
     // anything; where it misses one past the 3D tolerance, the plate is noise, and is refused
-    private bool SolveAccepted()
+    private bool SolveAccepted(bool initial = false)
     {
         if (KeepsRegularizedSolves || !_plate.Regularized)
         {
@@ -1107,27 +1107,31 @@ internal class BuildPlateSurface
         {
             return true;
         }
-        _refusedResidual = residual;
+        if (!initial)
+        {
+            _refusedResidual = residual;
+        }
         _plate.Refuse();
         _geomPlateSurface = null;
         return false;
     }
 
     /// <summary>
-    /// A joint of two value-only (G0) boundary curves that goes on straight within the 3D tolerance, over a sample
-    /// spacing, while the slope along the boundary jumps by more than that (decision 89007).
+    /// A joint of two value-only (G0) boundary curves that goes on straight in the plate's parameters while the curves'
+    /// tangents in space turn (decision 89007).
     /// </summary>
     /// <param name="At">The joint.</param>
-    /// <param name="Turn">The boundary's turn there, in the boundary's mean plane, radians.</param>
-    /// <param name="SlopeJump">The jump of the slope along the boundary out of that plane.</param>
+    /// <param name="Turn">The 2D curves' turn there, in the plate's parameter plane, radians.</param>
+    /// <param name="Bend">The angle between the two 3D tangents there, radians.</param>
     /// <param name="Spacing">The sample spacing it is judged over.</param>
-    internal readonly record struct SlopeKink(Point3D At, double Turn, double SlopeJump, double Spacing);
+    internal readonly record struct SlopeKink(Point3D At, double Turn, double Bend, double Spacing);
 
-    // Kerf (decision 89007): at each joint of two G0 curves, in the boundary's mean plane: the turn and the slopes out
-    // of the plane either side. A C1 surface takes the one gradient both slopes give, |jump| / sin(turn) across the
-    // boundary; where the turn is within tolerance of none over a sample spacing (turn x spacing <= tol3d) and the
-    // jump isn't (jump x spacing > tol3d), there is no such gradient within tolerance: degree 3 has no finite-energy
-    // answer. Narrow by design: a joint that turns by more is passed, however large the gradient it forces.
+    // Kerf (decision 89007): at each joint of two G0 curves, after their projection onto the initial surface: a plate of
+    // degree 3 or more is C1 in its parameters, so where the 2D curves go on straight through the joint (turn x spacing
+    // <= tol3d) its derivative maps both tangents onto one direction, and the 3D tangents, if they bend apart (bend x
+    // spacing > tol3d), can't both be met: no finite-energy answer. Judged in the plate's own parameters, so whatever
+    // initial surface was given or computed; narrow by design: a joint that turns a little in the parameters passes,
+    // however steep the surface it forces.
     private SlopeKink? FindSlopeKink()
     {
         int n = _linCont.Length();
@@ -1135,26 +1139,11 @@ internal class BuildPlateSurface
         {
             return null;
         }
-        // The mean plane's normal: the least principal direction of points along every curve
-        var points = new List<Point3D>();
-        for (int i = 1; i <= n; i++)
-        {
-            CurveAdaptorBase c = _linCont.Value(i).Curve3d();
-            double f = c.FirstParameter(), l = c.LastParameter();
-            for (int k = 0; k <= 16; k++)
-            {
-                points.Add(c.Value(f + (l - f) * k / 16));
-            }
-        }
-        if (LeastPrincipalDirection(points) is not { } normal)
-        {
-            return null;
-        }
-        var ends = new List<(int Curve, Point3D At, Vector3D Into, Vector3D OutOf, double Spacing)>();
+        var ends = new List<(int Curve, Point3D At, Vector3D Into3, Vector2D Into2, double Spacing)>();
         for (int i = 1; i <= n; i++)
         {
             CurveConstraint constraint = _linCont.Value(i);
-            if (constraint.Order() != 0)
+            if (constraint.Order() != 0 || constraint.Curve2dOnSurf() is not { } c2)
             {
                 continue;
             }
@@ -1162,8 +1151,11 @@ internal class BuildPlateSurface
             double spacing = constraint.Length() / Math.Max(1, constraint.PointCount - 1);
             c.D1(c.FirstParameter(), out Point3D p0, out Vector3D t0);
             c.D1(c.LastParameter(), out Point3D p1, out Vector3D t1);
-            ends.Add((i, p0, t0.Reversed(), t0, spacing));
-            ends.Add((i, p1, t1, t1.Reversed(), spacing));
+            c2.D1(c2.FirstParameter, out _, out Vector2D s0);
+            c2.D1(c2.LastParameter, out _, out Vector2D s1);
+            // travelling into the joint: along the curve at its last end, against it at its first
+            ends.Add((i, p0, t0.Reversed(), s0.Reversed(), spacing));
+            ends.Add((i, p1, t1, s1, spacing));
         }
         for (int a = 0; a < ends.Count; a++)
         {
@@ -1173,17 +1165,20 @@ internal class BuildPlateSurface
                 {
                     continue;
                 }
-                // travel into the joint along a, out of it along b
-                Vector3D into = ends[a].Into, outOf = ends[b].OutOf;
-                if (Slopes(into, normal) is not var (ea, sa) || Slopes(outOf, normal) is not var (eb, sb))
+                // into the joint along a, out of it along b
+                Vector2D into2 = ends[a].Into2, out2 = ends[b].Into2.Reversed();
+                Vector3D into3 = ends[a].Into3, out3 = ends[b].Into3.Reversed();
+                double l2 = into2.Magnitude * out2.Magnitude, l3 = into3.Magnitude * out3.Magnitude;
+                if (!(l2 > 0) || !(l3 > 0))
                 {
                     continue;
                 }
-                double turn = ea.AngleRadiansTo(eb), spacing = Math.Min(ends[a].Spacing, ends[b].Spacing);
-                double jump = Math.Abs(sa - sb);
-                if (turn * spacing <= _tol3d && jump * spacing > _tol3d)
+                double turn = Math.Atan2(Math.Abs(into2.Cross(out2)), into2.Dot(out2));
+                double bend = Math.Atan2(into3.CrossMagnitude(out3), into3.Dot(out3));
+                double spacing = Math.Min(ends[a].Spacing, ends[b].Spacing);
+                if (turn * spacing <= _tol3d && bend * spacing > _tol3d)
                 {
-                    return new SlopeKink(ends[a].At, turn, jump, spacing);
+                    return new SlopeKink(ends[a].At, turn, bend, spacing);
                 }
             }
         }
@@ -1194,103 +1189,6 @@ internal class BuildPlateSurface
             CurveAdaptorBase c = _linCont.Value(i).Curve3d();
             return c.Value(c.FirstParameter()).DistanceTo(c.Value(c.LastParameter())) <= _tol3d;
         }
-    }
-
-    // A tangent's direction in the plane of normal n, and its slope out of that plane; null if it is along n
-    private static (Vector3D InPlane, double Slope)? Slopes(Vector3D t, Vector3D n)
-    {
-        double up = t.Dot(n);
-        Vector3D inPlane = t - n * up;
-        double length = inPlane.Magnitude;
-        if (!(length > 1e-12 * t.Magnitude))
-        {
-            return null;
-        }
-        return (inPlane / length, up / length);
-    }
-
-    // The unit direction of least spread of the points (cyclic Jacobi on their 3 x 3 covariance, at most 50 sweeps)
-    private static Vector3D? LeastPrincipalDirection(List<Point3D> points)
-    {
-        double cx = 0, cy = 0, cz = 0;
-        foreach (Point3D p in points)
-        {
-            cx += p.X;
-            cy += p.Y;
-            cz += p.Z;
-        }
-        cx /= points.Count;
-        cy /= points.Count;
-        cz /= points.Count;
-        double[,] m = new double[3, 3];
-        foreach (Point3D p in points)
-        {
-            double[] d = [p.X - cx, p.Y - cy, p.Z - cz];
-            for (int i = 0; i < 3; i++)
-            {
-                for (int j = 0; j < 3; j++)
-                {
-                    m[i, j] += d[i] * d[j];
-                }
-            }
-        }
-        double[,] v = { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
-        for (int sweep = 0; sweep < 50; sweep++)
-        {
-            double off = m[0, 1] * m[0, 1] + m[0, 2] * m[0, 2] + m[1, 2] * m[1, 2];
-            double diag = m[0, 0] * m[0, 0] + m[1, 1] * m[1, 1] + m[2, 2] * m[2, 2];
-            if (off <= 1e-30 * diag)
-            {
-                break;
-            }
-            for (int p = 0; p < 2; p++)
-            {
-                for (int q = p + 1; q < 3; q++)
-                {
-                    if (m[p, q] == 0)
-                    {
-                        continue;
-                    }
-                    double theta = (m[q, q] - m[p, p]) / (2 * m[p, q]);
-                    double t = theta == 0 ? 1 : Math.Sign(theta) / (Math.Abs(theta) + Math.Sqrt(theta * theta + 1));
-                    double c = 1 / Math.Sqrt(t * t + 1), s = t * c;
-                    for (int k = 0; k < 3; k++)
-                    {
-                        double mkp = m[k, p], mkq = m[k, q];
-                        m[k, p] = c * mkp - s * mkq;
-                        m[k, q] = s * mkp + c * mkq;
-                    }
-                    for (int k = 0; k < 3; k++)
-                    {
-                        double mpk = m[p, k], mqk = m[q, k];
-                        m[p, k] = c * mpk - s * mqk;
-                        m[q, k] = s * mpk + c * mqk;
-                    }
-                    for (int k = 0; k < 3; k++)
-                    {
-                        double vkp = v[k, p], vkq = v[k, q];
-                        v[k, p] = c * vkp - s * vkq;
-                        v[k, q] = s * vkp + c * vkq;
-                    }
-                }
-            }
-        }
-        int least = 0;
-        for (int i = 1; i < 3; i++)
-        {
-            if (m[i, i] < m[least, least])
-            {
-                least = i;
-            }
-        }
-        // a loop that is straight (two least directions) has no plane
-        double[] values = [m[0, 0], m[1, 1], m[2, 2]];
-        Array.Sort(values);
-        if (!(values[1] > 1e-12 * values[2]))
-        {
-            return null;
-        }
-        return new Vector3D(v[0, least], v[1, least], v[2, least]);
     }
 
     /// <summary>The largest distance between the surface and the curve constraints (0 before a curve is checked).</summary>
@@ -1889,7 +1787,9 @@ internal class BuildPlateSurface
             {
                 return;
             }
-            if (!SolveAccepted())
+            // Kerf (decision 89006): the initial plate refused, Perform goes on from the plane already set, and the
+            // refusal isn't the fill's to report
+            if (!SolveAccepted(initial: true))
             {
                 return;
             }
