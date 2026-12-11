@@ -335,9 +335,11 @@ internal static partial class ControlledLoft
     /// Whether the loft's lateral surfaces fold, pinch or cross themselves (decision 2714). Each surface is cut into its
     /// Bézier patches, each halved until its normal is proved never to vanish within it (a fold or a pinch is a place where
     /// it does), and the patches' pole boxes are kept apart from those of every patch that doesn't touch them, halved
-    /// until they part, and from the end caps' planes.
+    /// until they part, and from the end caps' planes. Where the loft turns a corner along a section (a Straight loft's
+    /// creases), the faces either side are proved to meet only along it (<see cref="Creases"/>).
     /// </summary>
-    private static FoldFinding? Folds(List<Patch> patches, bool[] sliver, bool ring, IReadOnlyList<(Point3D Origin, Vector3D Normal, Point3D Min, Point3D Max, double V)> caps, double size)
+    private static FoldFinding? Folds(List<Patch> patches, bool[] sliver, bool ring, IReadOnlyList<(Point3D Origin, Vector3D Normal, Point3D Min, Point3D Max, double V)> caps, double size,
+                                     IReadOnlyList<(double V, Vector3D Normal)> creases)
     {
         var leaves = new List<(Patch Patch, Point3D Min, Point3D Max)>();
         var stack = new Stack<Patch>(patches);
@@ -392,6 +394,9 @@ internal static partial class ControlledLoft
             }
         if (unsettled is not null)
             return unsettled;
+        // The creases along a Straight loft's sections, whose faces either side the search passed over as touching
+        if (creases.Count > 0 && Creases(patches, creases, margin, ref parted) is { } creased)
+            return creased;
         // And the caps: no patch away from a cap's own section passes through its plane within the section's box
         foreach (var (origin, normal, min, max, v) in caps)
             foreach (var (patch, pmin, pmax) in leaves)
@@ -403,6 +408,246 @@ internal static partial class ControlledLoft
             }
         return null;
     }
+
+    // How deep a crease's windows are halved to prove its two sides meet only along it, and how many windows may be tried
+    private const int MostCreaseDepth = 12;
+    private const int MostCreaseWindows = 20000;
+
+    /// <summary>
+    /// The crease proof (decision 85007): at a section where a Straight loft turns a corner along the loft, the faces
+    /// either side (A behind it, B ahead) meet along the section's curve E, and the search for crossings passes over them
+    /// as touching, so they are proved here to meet nowhere else. Each is ruled: a point of A is E(u) + λ(F(u) − E(u)) with
+    /// λ in [0, 1], and of B, E(u') + μ(G(u') − E(u')). For a direction m, let α be how far all of A's far poles lie below
+    /// the least of E's poles along m, and β how far all of B's lie above the greatest. Where every difference g of E's
+    /// consecutive poles has t·g &gt; 0 for a unit t, and |m·g| ≤ κ·t·g (a rational Bézier's chords are positive
+    /// combinations of its poles' differences, so E(u) − E(u') lies in their cone), a common point gives
+    /// λα + μβ ≤ m·(E(u) − E(u')) ≤ κ·t·(E(u) − E(u')) ≤ κ(λ + μ)M, with M the furthest of A's and B's far poles from E's
+    /// poles; so where min(α, β) &gt; κM, λ = μ = 0 and the point is on E (and u = u', E running one way along t). Where
+    /// E's poles lie square to m to rounding (a planar section, m its normal), κ is taken as 0, and a common point is
+    /// within a 1e-9 share of the rulings of E. The whole crease is tried with m the section's normal; else each two
+    /// neighboring pieces as a window, with m the normal or the bisector of the two faces' rulings: a window that fails is
+    /// halved along the loft (the far halves, which don't touch E, kept apart from the other side by the crossing search,
+    /// where a crossing away from the crease is found) and across (each two neighboring halves a window again), until it
+    /// holds or the depth or count runs out (not proved). Where the two faces' rulings leave the crease the same way, the
+    /// loft folds back on itself there.
+    /// </summary>
+    private static FoldFinding? Creases(List<Patch> patches, IReadOnlyList<(double V, Vector3D Normal)> creases, double margin, ref int parted)
+    {
+        FoldFinding? unsettled = null;
+        foreach (var (v, normal) in creases)
+        {
+            var behind = patches.Where(p => Math.Abs(p.V1 - v) <= 1e-12 || (v == 0 && p.V1 >= 1 - 1e-12)).OrderBy(p => p.U0).ToList();
+            var ahead = patches.Where(p => Math.Abs(p.V0 - v) <= 1e-12).OrderBy(p => p.U0).ToList();
+            if (behind.Count != ahead.Count || behind.Count == 0 || behind.Zip(ahead).Any(x => Math.Abs(x.First.U0 - x.Second.U0) > 1e-12))
+                return new FoldFinding((behind.FirstOrDefault() ?? patches[0]).Derivatives(0.5, 1).S, true, true);
+            var items = behind.Zip(ahead, (a, b) => (A: a, B: b)).ToList();
+            // At least three pieces round, so each two neighbors are a window that doesn't close on itself; pieces so made
+            // that aren't neighbors are kept apart here, as the search passed over their patches as touching
+            var split = false;
+            while (items.Count < 3)
+            {
+                items = [.. items.SelectMany(x =>
+                {
+                    var (al, ah) = x.A.Split(true);
+                    var (bl, bh) = x.B.Split(true);
+                    return new[] { (A: al, B: bl), (A: ah, B: bh) };
+                })];
+                split = true;
+            }
+            // Where the faces leave the crease the same way, the loft folds back on itself there
+            foreach (var (a, b) in items)
+                for (int i = 1; i <= 3; i++)
+                {
+                    var s = i / 4.0;
+                    var (e, t, along) = a.Derivatives(s, 1);
+                    var into = b.Derivatives(s, 0).Sv;
+                    var (x, y) = (Square(-along, t), Square(into, t));
+                    if (x is { } xa && y is { } ya && xa.Dot(ya) >= 1 - 5e-13)
+                        return new FoldFinding(e, false, false);
+                }
+            if (Lemma(items, normal))
+                continue;
+            var n = items.Count;
+            if (split)
+                for (int i = 0; i < n; i++)
+                    for (int j = 0; j < n; j++)
+                    {
+                        var apart = Math.Min((i - j + n) % n, (j - i + n) % n);
+                        if (apart >= 2 && Apart(items[i].A, items[j].B, margin, ref parted) is { } meet)
+                        {
+                            if (!meet.Unproved)
+                                return meet;
+                            unsettled ??= meet;
+                        }
+                    }
+            var windows = 0;
+            for (int i = 0; i < n; i++)
+                if (Window([items[i], items[(i + 1) % n]], normal, 0, margin, ref parted, ref windows) is { } found)
+                {
+                    if (!found.Unproved)
+                        return found;
+                    unsettled ??= found;
+                }
+        }
+        return unsettled;
+    }
+
+    // A direction square to a unit tangent, made unit; null where there is none
+    private static Vector3D? Square(Vector3D d, Vector3D tangent)
+    {
+        var t = tangent.Normalized();
+        var x = d - t * d.Dot(t);
+        return x.Magnitude > 1e-12 * d.Magnitude ? x.Normalized() : null;
+    }
+
+    // One window of a crease (see Creases): proved, or halved along the loft and across until it is
+    private static FoldFinding? Window(List<(Patch A, Patch B)> window, Vector3D normal, int depth, double margin, ref int parted, ref int windows)
+    {
+        if (Lemma(window, normal))
+            return null;
+        if (++windows > MostCreaseWindows || depth >= MostCreaseDepth || parted > MostParts)
+        {
+            var (a0, a1) = (window[0].A.Derivatives(0, 1).S, window[^1].A.Derivatives(1, 1).S);
+            return new FoldFinding(window[window.Count / 2].A.Derivatives(0.5, 1).S, true, true, a0.DistanceTo(a1));
+        }
+        FoldFinding? unsettled = null;
+        var near = new List<(Patch A, Patch B)>();
+        var (farA, farB) = (new List<Patch>(), new List<Patch>());
+        foreach (var (a, b) in window)
+        {
+            var (af, an) = a.Split(false);
+            var (bn, bf) = b.Split(false);
+            near.Add((an, bn));
+            farA.Add(af);
+            farB.Add(bf);
+        }
+        // The far halves don't touch the crease: kept apart from the other side's pieces in the window
+        foreach (var af in farA)
+            foreach (var b in near.Select(x => x.B).Concat(farB))
+                if (Apart(af, b, margin, ref parted) is { } meet)
+                {
+                    if (!meet.Unproved)
+                        return meet;
+                    unsettled ??= meet;
+                }
+        foreach (var bf in farB)
+            foreach (var (an, _) in near)
+                if (Apart(an, bf, margin, ref parted) is { } meet)
+                {
+                    if (!meet.Unproved)
+                        return meet;
+                    unsettled ??= meet;
+                }
+        // The near halves halved across: halves that aren't neighbors don't touch, and each two neighbors are a window
+        var halves = new List<(Patch A, Patch B)>();
+        foreach (var (an, bn) in near)
+        {
+            var (al, ah) = an.Split(true);
+            var (bl, bh) = bn.Split(true);
+            halves.Add((al, bl));
+            halves.Add((ah, bh));
+        }
+        for (int i = 0; i < halves.Count; i++)
+            for (int j = i + 2; j < halves.Count; j++)
+                foreach (var (x, y) in new[] { (halves[i].A, halves[j].B), (halves[j].A, halves[i].B) })
+                    if (Apart(x, y, margin, ref parted) is { } meet)
+                    {
+                        if (!meet.Unproved)
+                            return meet;
+                        unsettled ??= meet;
+                    }
+        for (int i = 0; i + 1 < halves.Count; i++)
+            if (Window([halves[i], halves[i + 1]], normal, depth + 1, margin, ref parted, ref windows) is { } found)
+            {
+                if (!found.Unproved)
+                    return found;
+                unsettled ??= found;
+            }
+        return unsettled;
+    }
+
+    /// <summary>Whether the lemma (see <see cref="Creases"/>) holds for a run of a crease's pieces, with m the section's normal or the faces' bisector.</summary>
+    private static bool Lemma(List<(Patch A, Patch B)> window, Vector3D normal)
+    {
+        var edge = new List<Point3D>();
+        var (farA, farB) = (new List<Point3D>(), new List<Point3D>());
+        foreach (var (a, b) in window)
+        {
+            for (int i = 0; i <= a.P; i++)
+            {
+                edge.Add(a.Poles[i, a.Q].Point);
+                for (int j = 0; j < a.Q; j++)
+                    farA.Add(a.Poles[i, j].Point);
+            }
+            for (int i = 0; i <= b.P; i++)
+                for (int j = 1; j <= b.Q; j++)
+                    farB.Add(b.Poles[i, j].Point);
+        }
+        var differences = new List<Vector3D>();
+        double scale = 0;
+        foreach (var p in edge)
+            foreach (var x in farA.Concat(farB))
+                scale = Math.Max(scale, p.DistanceTo(x));
+        for (int i = 0; i + 1 < edge.Count; i++)
+        {
+            var g = edge[i + 1] - edge[i];
+            if (g.Magnitude > 1e-15 * scale)
+                differences.Add(g);
+        }
+        // The faces' rulings leaving the crease, square to it, averaged over the window: their bisector
+        var (intoA, intoB) = (new Vector3D(0, 0, 0), new Vector3D(0, 0, 0));
+        foreach (var (a, b) in window)
+        {
+            var (_, t, along) = a.Derivatives(0.5, 1);
+            if (Square(-along, t) is { } x)
+                intoA += x;
+            if (Square(b.Derivatives(0.5, 0).Sv, b.Derivatives(0.5, 0).Su) is { } y)
+                intoB += y;
+        }
+        var bisector = intoB - intoA;
+        foreach (var m in new[] { normal, bisector.Magnitude > 1e-12 ? bisector.Normalized() : normal })
+            if (Holds(m))
+                return true;
+        return false;
+
+        bool Holds(Vector3D m)
+        {
+            double edgeLow = double.MaxValue, edgeHigh = double.MinValue, aHigh = double.MinValue, bLow = double.MaxValue;
+            foreach (var p in edge)
+                (edgeLow, edgeHigh) = (Math.Min(edgeLow, Dot(m, p)), Math.Max(edgeHigh, Dot(m, p)));
+            foreach (var p in farA)
+                aHigh = Math.Max(aHigh, Dot(m, p));
+            foreach (var p in farB)
+                bLow = Math.Min(bLow, Dot(m, p));
+            var (alpha, beta) = (edgeLow - aHigh, bLow - edgeHigh);
+            if (!(alpha > 0 && beta > 0))
+                return false;
+            var least = Math.Min(alpha, beta);
+            // E square to m to rounding: a common point lies within a 1e-9 share of the rulings of E
+            double off = 0;
+            foreach (var g in differences)
+                off += Math.Abs(m.Dot(g));
+            if (off <= 1e-9 * least)
+                return true;
+            var direction = new Vector3D(0, 0, 0);
+            foreach (var g in differences)
+                direction += g / g.Magnitude;
+            if (!(direction.Magnitude > 0))
+                return false;
+            direction /= direction.Magnitude;
+            double kappa = 0;
+            foreach (var g in differences)
+            {
+                var along = direction.Dot(g);
+                if (!(along > 1e-12 * g.Magnitude))
+                    return false;
+                kappa = Math.Max(kappa, Math.Abs(m.Dot(g)) / along);
+            }
+            return least > kappa * scale * (1 + 1e-9);
+        }
+    }
+
+    private static double Dot(Vector3D m, Point3D p) => m.X * p.X + m.Y * p.Y + m.Z * p.Z;
 
     private static bool Overlap(Point3D a0, Point3D a1, Point3D b0, Point3D b1, double margin) =>
         a0.X <= b1.X + margin && b0.X <= a1.X + margin && a0.Y <= b1.Y + margin && b0.Y <= a1.Y + margin
@@ -604,7 +849,7 @@ internal static partial class ControlledLoft
             (min, max) = (new Point3D(Math.Min(min.X, p0.X), Math.Min(min.Y, p0.Y), Math.Min(min.Z, p0.Z)),
                           new Point3D(Math.Max(max.X, p1.X), Math.Max(max.Y, p1.Y), Math.Max(max.Z, p1.Z)));
         }
-        return Folds(patches, [false], false, [], min.DistanceTo(max)) is { } found ? (found.At, found.Crossing, found.Unproved) : null;
+        return Folds(patches, [false], false, [], min.DistanceTo(max), []) is { } found ? (found.At, found.Crossing, found.Unproved) : null;
     }
 
     /// <summary>For tests: <see cref="Patch.NumeratorAt"/> of the Bézier patch with these homogeneous poles.</summary>
