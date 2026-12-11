@@ -386,6 +386,37 @@ public class LoftGuidesTests
         Assert.Equal(ModelingDiagnostics.LoftTagLoopsDiffer, loops.Code);
     }
 
+    [Fact]
+    public void Tags_pair_points_at_a_fraction_on_open_sections_and_points_on_holes()
+    {
+        // Two open arcs, each with a point tagged at a fraction of its edge (no vertex there): the loft joins them, and the
+        // arc's curve isn't split (its faces are)
+        Curve Arc(double r, double z, double fraction)
+        {
+            var wire = ShapeFactory.FromEdges([ShapeFactory.Arc(new Circle3D(Level(z), r), Kerf.Geometry.Angle.FromDegrees(0), Kerf.Geometry.Angle.FromDegrees(180)).Value]).Value;
+            var curve = new Curve((Shape)wire);
+            return curve.WithTag("M", curve.Edges()[0], fraction);
+        }
+        var sheet = ControlledSurfaceLoft([Arc(10, 0, 0.25), Arc(6, 20, 0.75)], new ModelLoftOptions { Tags = ["M"] });
+        Assert.True(sheet.IsSuccess, sheet.Error?.Message);
+        var m = sheet.Value.Report.Connectors.Single(c => c.Tag == "M");
+        Assert.Equal(0, m.From.DistanceTo(P(10 * Math.Cos(Math.PI / 4), 10 * Math.Sin(Math.PI / 4), 0)), 1e-6);
+        Assert.Equal(0, m.To.DistanceTo(P(6 * Math.Cos(3 * Math.PI / 4), 6 * Math.Sin(3 * Math.PI / 4), 20)), 1e-6);
+        Assert.Equal(2, sheet.Value.Report.LateralFaceCount);
+
+        // Faces with a square hole: a tag on a corner of each hole joins the holes there, turning the hole a quarter
+        Sketch Holed(double z, (double X, double Y) tagged)
+        {
+            var face = ShapeFactory.FromWires(Circle(20, z), [Polygon(z, (4, 4), (-4, 4), (-4, -4), (4, -4))], fix: true).Value;
+            var sketch = new Sketch([face]);
+            return sketch.WithTag("H", sketch.Vertices().MinBy(v => v.Point.DistanceTo(P(tagged.X, tagged.Y, z))));
+        }
+        var tube = Built([Holed(0, (4, 4)), Holed(20, (-4, 4))], new ModelLoftOptions { Tags = ["H"] });
+        var h = tube.Report.Holes.Single().Connectors.Single(c => c.Tag == "H");
+        Assert.Equal(0, h.From.DistanceTo(P(4, 4, 0)), 1e-9);
+        Assert.Equal(0, h.To.DistanceTo(P(-4, 4, 20)), 1e-9);
+    }
+
     [Theory]
     [InlineData(LoftInterpolation.Smooth)]
     [InlineData(LoftInterpolation.Straight)]

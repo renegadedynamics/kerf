@@ -631,9 +631,16 @@ public enum Kerf.Modeling.LoftPairing
   ArcLength = 0
   Parameter = 1
   ArcLengthThroughout = 2
+public sealed record Kerf.Modeling.LoftRail : IEquatable<LoftRail>
+  public LoftRail(Curve path)
+  public Curve Path { get; init; }
+  public string? Tag { get; init; }
 public sealed record Kerf.Modeling.LoftReport : IEquatable<LoftReport>
   public LoftReport()
+  public (int U, int V) LargestDegree { get; init; }
   public ImmutableArray<LoftReport.HoleChain> Holes { get; init; }
+  public ImmutableArray<LoftReport.RailReport> Rails { get; init; }
+  public int PoleCount { get; init; }
   public required ImmutableArray<Angle> Twists { get; init; }
   public required ImmutableArray<LoftReport.Connector> Connectors { get; init; }
   public required ImmutableArray<Point3D> Seams { get; init; }
@@ -651,6 +658,8 @@ public sealed record Kerf.Modeling.LoftReport.Connector : IEquatable<LoftReport.
   public bool IsChosen { get; init; }
   public bool IsSeam { get; init; }
   public int Section { get; init; }
+  public int? Rail { get; init; }
+  public string? Tag { get; init; }
 public sealed record Kerf.Modeling.LoftReport.EndReport : IEquatable<LoftReport.EndReport>
   public EndReport(SectionCondition Requested, Angle? AngleFromNormal, Angle? AngleFromRequested)
   public Angle? AngleFromNormal { get; init; }
@@ -668,6 +677,16 @@ public sealed record Kerf.Modeling.LoftReport.OvershootReport : IEquatable<LoftR
   public required bool Proved { get; init; }
   public required double Largest { get; init; }
   public required int Span { get; init; }
+public sealed record Kerf.Modeling.LoftReport.RailReport : IEquatable<LoftReport.RailReport>
+  public RailReport()
+  public required ImmutableArray<Point3D> Crossings { get; init; }
+  public required bool Fitted { get; init; }
+  public required bool TrimmedEnd { get; init; }
+  public required bool TrimmedStart { get; init; }
+  public required double CurvatureJump { get; init; }
+  public required double Deviation { get; init; }
+  public required double ParameterSpread { get; init; }
+  public required double Strain { get; init; }
 public sealed record Kerf.Modeling.LoftedPart : IEquatable<LoftedPart>
   public LoftedPart(Part Part, LoftReport Report)
   public LoftReport Report { get; init; }
@@ -727,12 +746,15 @@ public sealed class Kerf.Modeling.ModelHistory
 public sealed record Kerf.Modeling.ModelLoftOptions : IEquatable<ModelLoftOptions>
   public ModelLoftOptions()
   public ImmutableArray<LoftConnector> Connectors { get; init; }
+  public ImmutableArray<LoftRail> Rails { get; init; }
   public ImmutableArray<SectionPoint> Seams { get; init; }
+  public ImmutableArray<string> Tags { get; init; }
   public LoftInterpolation Interpolation { get; init; }
   public LoftPairing Pairing { get; init; }
   public SectionCondition End { get; init; }
   public SectionCondition Start { get; init; }
   public bool Closed { get; init; }
+  public bool RailsByHeight { get; init; }
   public static ModelLoftOptions Default { get; }
 public sealed record Kerf.Modeling.ModelOffsetOptions : IEquatable<ModelOffsetOptions>
   public ModelOffsetOptions()
@@ -928,9 +950,23 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode LoftOvershoot { get; }
   public static DiagnosticCode LoftPairingApproximate { get; }
   public static DiagnosticCode LoftPointOffSection { get; }
+  public static DiagnosticCode LoftRailAgainstEnd { get; }
+  public static DiagnosticCode LoftRailAtCenter { get; }
+  public static DiagnosticCode LoftRailCrossesTwice { get; }
+  public static DiagnosticCode LoftRailCurvatureBreak { get; }
+  public static DiagnosticCode LoftRailFitted { get; }
+  public static DiagnosticCode LoftRailNotSmooth { get; }
+  public static DiagnosticCode LoftRailOffSection { get; }
+  public static DiagnosticCode LoftRailOffTag { get; }
+  public static DiagnosticCode LoftRailParametersDiffer { get; }
+  public static DiagnosticCode LoftRailStrained { get; }
+  public static DiagnosticCode LoftRailUnsettled { get; }
+  public static DiagnosticCode LoftRailsCross { get; }
   public static DiagnosticCode LoftRingTwisted { get; }
   public static DiagnosticCode LoftSeamIgnored { get; }
   public static DiagnosticCode LoftSectionEdgeOn { get; }
+  public static DiagnosticCode LoftTagLoopsDiffer { get; }
+  public static DiagnosticCode LoftTagsCollapse { get; }
   public static DiagnosticCode LoopNotClosed { get; }
   public static DiagnosticCode LoopTouchesItself { get; }
   public static DiagnosticCode MadeByShared { get; }

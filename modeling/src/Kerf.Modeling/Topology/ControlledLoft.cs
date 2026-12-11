@@ -43,6 +43,9 @@ internal static partial class ControlledLoft
     // How many times a tangent end's direction may be refined before the loft is refused
     private const int MostRefinements = 6;
 
+    /// <summary>A column's surface as the loft without rails made it: its poles and bases.</summary>
+    private sealed record PlainLoft(H4[,] Grid, LoftBasis U, LoftBasis V);
+
     private sealed class Column
     {
         public required double B0 { get; init; }
@@ -67,7 +70,7 @@ internal static partial class ControlledLoft
         // Where its faces are cut along the loft besides the loft's own rows (decisions 89504 and 89507)
         public List<double> Cuts { get; set; } = [];
         // Beside rails: the loft without rails there, and the rails that shape it, for the report's measures
-        public (H4[,] Grid, LoftBasis U, LoftBasis V)? Plain { get; set; }
+        public PlainLoft? Plain { get; set; }
         public List<int> Rails { get; set; } = [];
         // Beside rails: each rail's share of the column at u (decision 89504), by which the overshoot measure allows what
         // the rail itself strays

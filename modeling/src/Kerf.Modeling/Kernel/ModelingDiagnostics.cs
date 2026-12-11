@@ -205,10 +205,10 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftTagsCollapse { get; } = new("modeling.loft-tags-collapse");
 
     /// <summary>
-    /// A controlled loft's rail doesn't cross a section, or not where it can be found: it misses it by more than a millionth
-    /// of the section's size, lies in its plane there, crosses the sections out of order, or the section has no plane for
-    /// it to cross (one not planar, or straight): <c>modeling.loft-rail-off-section</c>, its values <c>rail</c>,
-    /// <c>section</c> and <c>distance</c> (from the section, where it misses it).
+    /// A controlled loft's rail doesn't cross a section, or not where it can be found: it misses the section's curve by more
+    /// than 5e-8 mm (the loft passes through both), lies in its plane there, crosses the sections out of order, or the
+    /// section has no plane for it to cross (one not planar, or straight): <c>modeling.loft-rail-off-section</c>, its
+    /// values <c>rail</c>, <c>section</c> and <c>distance</c> (from the section, where it misses it).
     /// </summary>
     public static DiagnosticCode LoftRailOffSection { get; } = new("modeling.loft-rail-off-section");
 

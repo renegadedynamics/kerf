@@ -83,7 +83,7 @@ internal static partial class ControlledLoft
             foreach (var j in railAt.Keys)
                 stop[j] = false;
             // The loft without rails, kept: its columns' boundary paths and points are what the maps take
-            var plain = columns.Select(c => (Grid: c.Grid, U: c.Basis, V: c.VBasis)).ToArray();
+            var plain = columns.Select(c => new PlainLoft(c.Grid, c.Basis, c.VBasis)).ToArray();
             var center = gridOf(CenterColumn(loop, count, first, isTip, centers, frame, ends, length, noses, v));
             Point3D Center(double x) => vBasis.Evaluate(Enumerable.Range(0, center.GetLength(1)).Select(m => center[0, m]).ToArray(), x).Point;
             Func<double, H4> Boundary(int j)
@@ -149,7 +149,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>One column made by its sides' maps, exactly (see <see cref="ApplyRails"/>).</summary>
-    private static void Swing(Column column, (H4[,] Grid, LoftBasis U, LoftBasis V) plain, SideMap? left, SideMap? right, double tA, double tB,
+    private static void Swing(Column column, PlainLoft plain, SideMap? left, SideMap? right, double tA, double tB,
         Func<double, Point3D> center, Frame frame, int count, int first, Func<int, bool> isTip, double[] v, double size)
     {
         var (grid, uBasis, vBasis) = plain;
