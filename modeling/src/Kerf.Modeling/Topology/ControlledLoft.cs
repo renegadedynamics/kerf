@@ -85,21 +85,32 @@ internal static partial class ControlledLoft
         var breaks = Breakpoints(sections, c, pairing);
         var columnCount = breaks.Count;
         var columns = new Column[columnCount];
+        // An open loop's last column ends at its sections' ends, a breakpoint of its own (decision 88003)
+        var open = sections[0].Open;
+        int Next(int j) => open ? j + 1 : (j + 1) % columnCount;
         var coordinates = Enumerable.Range(0, k).Select(s => BreakCoordinates(sections[s], c, s, breaks, pairing)).ToArray();
+        if (open)
+            for (int s = 0; s < k; s++)
+                coordinates[s] = [.. coordinates[s], sections[s].Length(pairing)];
         for (int j = 0; j < columnCount; j++)
         {
             var (b0, b1) = (breaks[j], j + 1 < columnCount ? breaks[j + 1] : 1.0);
             var (piece, ta, tb) = (new int[k], new double[k], new double[k]);
             for (int s = 0; s < k; s++)
-                (piece[s], ta[s], tb[s]) = ColumnPiece(sections[s], coordinates[s][j], coordinates[s][(j + 1) % columnCount], pairing);
+                (piece[s], ta[s], tb[s]) = ColumnPiece(sections[s], coordinates[s][j], coordinates[s][Next(j)], pairing);
             columns[j] = new Column { B0 = b0, B1 = b1, Piece = piece, TA = ta, TB = tb };
         }
 
-        // The breakpoints' points, made once so the faces either side share them to the bit: each column's start
-        var points = new Point3D[k, columnCount];
+        // The breakpoints' points, made once so the faces either side share them to the bit: each column's start (and an
+        // open loop's end)
+        var points = new Point3D[k, open ? columnCount + 1 : columnCount];
         for (int s = 0; s < k; s++)
+        {
             for (int j = 0; j < columnCount; j++)
                 points[s, j] = sections[s].Pieces[columns[j].Piece[s]].At(columns[j].TA[s]);
+            if (open)
+                points[s, columnCount] = sections[s].Pieces[columns[^1].Piece[s]].At(columns[^1].TB[s]);
+        }
 
         foreach (var column in columns)
         {
@@ -121,7 +132,7 @@ internal static partial class ControlledLoft
                 // Pinned to the shared breakpoints, so the faces either side meet to the bit
                 var curve = columns[j].Curves[s];
                 curve.Poles[0] = H4.Of(points[s, j], 1);
-                curve.Poles[^1] = H4.Of(points[s, (j + 1) % columnCount], 1);
+                curve.Poles[^1] = H4.Of(points[s, Next(j)], 1);
                 var fit = Checked(sections[s], columns[j], s);
                 if (!(fit <= EdgeTolerance))
                     throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
@@ -143,24 +154,37 @@ internal static partial class ControlledLoft
 
     internal static LoftedPart Build(IReadOnlyList<Shape> given, ModelLoftOptions options)
     {
+        var (made, report) = Run(given, options, false);
+        return new LoftedPart((Part)made, report);
+    }
+
+    /// <summary>The surface loft (decision 88003): open or closed wires, and points at its ends, lofted into one shell, uncapped.</summary>
+    internal static LoftedSurface BuildSurface(IReadOnlyList<Shape> given, ModelLoftOptions options)
+    {
+        var (made, report) = Run(given, options, true);
+        return new LoftedSurface((Sketch)made, report);
+    }
+
+    private static (ModelShape Made, LoftReport Report) Run(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface)
+    {
         Conflicts(options);
         var evened = false;
         // By arc length or parameter, each face's sections' curves as made, paired by their parameters (decision 3050)
         if (options.Pairing != LoftPairing.ArcLengthThroughout)
-            return Build(given, options, false, ref evened);
+            return Build(given, options, surface, false, ref evened);
         // By arc length throughout, paired evenly where the sections' curves don't run evenly together (decision 3075).
         // Where that loft is refused for any reason, most often that it can't be shown free of folds and crossings (a
         // reparametrized section's weights, against its neighbors', can bend the surface between them more sharply), the
         // loft as its curves were made is built instead, warned of as uneven and why, so a loft that builds by arc length
         // builds by arc length throughout (decisions 3078 and 3051). The first try's warnings stand only if it succeeds
-        LoftedPart? built = null;
+        (ModelShape, LoftReport)? built = null;
         ModelingException? refused = null;
         // The first try is a trial: its warnings are the step's, handed on as any step's, only where it is kept
         using (var first = WarningLog.Trying())
         {
             try
             {
-                built = Build(given, options, true, ref evened);
+                built = Build(given, options, surface, true, ref evened);
                 first.Stands();
             }
             catch (ModelingException e) when (evened)
@@ -168,13 +192,13 @@ internal static partial class ControlledLoft
                 refused = e;
             }
         }
-        if (built is not null)
-            return built;
+        if (built is { } kept)
+            return kept;
         var unused = false;
-        return Build(given, options, false, ref unused, refused!.Error.Code);
+        return Build(given, options, surface, false, ref unused, refused!.Error.Code);
     }
 
-    private static LoftedPart Build(IReadOnlyList<Shape> given, ModelLoftOptions options, bool even, ref bool evened, DiagnosticCode? fellBack = null)
+    private static (ModelShape Made, LoftReport Report) Build(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, bool even, ref bool evened, DiagnosticCode? fellBack = null)
     {
         var closed = options.Closed;
         // By arc length throughout is by arc length between the joined points; within the faces it differs only in what
@@ -189,8 +213,16 @@ internal static partial class ControlledLoft
         var first = startTip is null ? 0 : 1;
         var k = count - first - (endTip is null ? 0 : 1);
         bool IsTip(int s) => (s == 0 && startTip is not null) || (s == count - 1 && endTip is not null);
-        var read = Enumerable.Range(first, k).Select(i => ReadLoops(given[i], i)).ToList();
+        var read = Enumerable.Range(first, k).Select(i => ReadLoops(given[i], i, surface)).ToList();
         var sections = read.Select(x => x.Outer).ToList();
+        // Open sections make a surface, and are never mixed with closed ones (decision 88003)
+        var open = sections[0].Open;
+        if (sections.FindIndex(x => x.Open != open) is var differs and >= 0)
+            throw Failures.Failed([Diagnostic.Error(ConstructionDiagnostics.LoftSectionsDiffer, string.Create(CultureInfo.InvariantCulture,
+                $"The loft's sections are open and closed: section {first + 1} is {(open ? "open" : "closed")} and section {differs + first + 1} {(open ? "closed" : "open")}, and a loft goes through sections all open (a surface) or all closed."))
+                .WithValue("section", differs + first).WithValue("open", sections[differs].Open ? 1 : 0).WithShapes(sections[0].Given, sections[differs].Given)]);
+        if (open)
+            Directions(sections, options, first);
         // Each face's holes, in its inner wires' order (decision 88001)
         var holes = read.Select(x => x.Holes).ToList();
         var holed = holes.Any(h => h.Count > 0);
@@ -212,6 +244,22 @@ internal static partial class ControlledLoft
                 : at == 0 ? centers[1] - centers[0]
                 : at == count - 1 ? centers[count - 1] - centers[count - 2]
                 : centers[at + 1] - centers[at - 1];
+            // An open section's direction was chosen by its neighbors; its normal is turned the loft's way, a straight one's
+            // the way square to it (decision 88003)
+            if (open)
+            {
+                var section = sections[i];
+                if (section.Straight)
+                {
+                    var chord = (section.Pieces[^1].At(section.Pieces[^1].T1) - section.Pieces[0].At(section.Pieces[0].T0)).Normalized();
+                    var square = way - chord * way.Dot(chord);
+                    if (square.Magnitude > 1e-12 * Math.Max(1, way.Magnitude))
+                        section.Normal = square.Normalized();
+                }
+                else if (section.Normal.Dot(way) < 0)
+                    section.Normal = -section.Normal;
+                continue;
+            }
             // A section whose plane holds the loft's way (side on) can't be told round: refused rather than guessed
             if (!(way.Magnitude > 1e-9 * Math.Max(1, sections[i].Size)) || Math.Abs(way.Normalized().Dot(sections[i].Normal)) < 1e-3)
                 throw Refusal(ModelingDiagnostics.LoftSectionEdgeOn,
@@ -231,10 +279,10 @@ internal static partial class ControlledLoft
         var ends = closed ? [] : new[] { (Section: 0, End: options.Start), (Section: count - 1, End: options.End) };
         foreach (var (s, end) in ends)
             if (!IsTip(s) && end is SectionCondition.Perpendicular && !sections[s - first].Planar)
-                throw Refusal(ModelingDiagnostics.NotPlanar, string.Create(CultureInfo.InvariantCulture,
-                    $"Section {s + 1} is {sections[s - first].Flatness:G3} mm out of its plane, so it has no normal for the loft to leave it along."),
+                throw Refusal(ModelingDiagnostics.NotPlanar, sections[s - first].Straight ? $"Section {s + 1} is straight, so it has no plane, and no normal for the loft to leave it along."
+                        : string.Create(CultureInfo.InvariantCulture, $"Section {s + 1} is {sections[s - first].Flatness:G3} mm out of its plane, so it has no normal for the loft to leave it along."),
                     [("section", s), ("distance", sections[s - first].Flatness)], sections[s - first].Given);
-        if (!closed)
+        if (!closed && !surface)
             foreach (var s in new[] { startTip is null ? 0 : -1, endTip is null ? k - 1 : -1 }.Where(x => x >= 0))
             {
                 if (!sections[s].Planar)
@@ -381,9 +429,9 @@ internal static partial class ControlledLoft
             vBasis = BandedBasis(v, count, closed, shape == LoftInterpolation.Straight ? 1 : 3);
         // The caps, at the ends that aren't tips
         var caps = new List<(Point3D, Vector3D, Point3D, Point3D, double)>();
-        if (!closed && startTip is null)
+        if (!closed && !surface && startTip is null)
             caps.Add((sections[0].Centroid, sections[0].Normal, Corners(sections[0]).Min, Corners(sections[0]).Max, 0.0));
-        if (!closed && endTip is null)
+        if (!closed && !surface && endTip is null)
             caps.Add((sections[k - 1].Centroid, -sections[k - 1].Normal, Corners(sections[k - 1]).Min, Corners(sections[k - 1]).Max, 1.0));
         var size = sections.Max(x => x.Size) + centers.Max(x => x.DistanceTo(centers[0]));
         // Each place along the loft as the measures along it take it: a tip's normal its nose's axis, else its neighbor's,
@@ -406,7 +454,7 @@ internal static partial class ControlledLoft
             var (n, at) = (loop.Columns.Length, loop.Points);
             loop.Sliver = new bool[n];
             for (int j = 0; j < n; j++)
-                loop.Sliver[j] = Enumerable.Range(0, k).All(s => at[s, j].DistanceTo(at[s, (j + 1) % n]) < 1e-3 * size);
+                loop.Sliver[j] = Enumerable.Range(0, k).All(s => at[s, j].DistanceTo(at[s, at.GetLength(1) > n ? j + 1 : (j + 1) % n]) < 1e-3 * size);
         }
         // A column's poles along the loft by its rule
         H4[,] GridOf(Column column, double startScale, double endScale, bool[] moving)
@@ -455,7 +503,7 @@ internal static partial class ControlledLoft
             for (int l = 0; l < loops.Count; l++)
                 for (int j = 0; j < loops[l].Columns.Length; j++)
                     patches.AddRange(BezierPatches(loops[l].Columns[j].Grid, loops[l].Columns[j].Basis, vBasis, j, l, startTip, endTip));
-            return Folds(patches, [.. loops.Select(x => x.Sliver)], closed, caps, size, creases);
+            return Folds(patches, [.. loops.Select(x => x.Sliver)], closed, caps, size, creases, open);
         }
         if (Built(1, 1) is { } finding)
             throw Folded(finding, options, Limits(options, Built), sections);
@@ -509,9 +557,10 @@ internal static partial class ControlledLoft
         var overshoot = Overshoot(stations, allColumns, vBasis, v, closed, frame, along, size);
         WarnOvershoot(overshoot, rule, twists, allColumns, v, frame, options, conditioned, stations);
 
-        var (solid, record) = Assemble(loops, vBasis, v, closed, shape != LoftInterpolation.Smooth, given, startTip, endTip);
-        var part = (Part)new Part([solid]).MadeBy(record, CreditRule.ConsumeAll, "Loft");
-        return new LoftedPart(part, new LoftReport
+        var (shape1, record) = Assemble(loops, vBasis, v, closed, shape != LoftInterpolation.Smooth, given, startTip, endTip, surface);
+        ModelShape result = surface ? new Sketch(shape1).MadeBy(record, CreditRule.ConsumeAll, "Loft")
+            : new Part([shape1.As<Solid>()]).MadeBy(record, CreditRule.ConsumeAll, "Loft");
+        return (result, new LoftReport
         {
             Pairing = options.Pairing,
             Interpolation = rule,
@@ -807,16 +856,22 @@ internal static partial class ControlledLoft
             case SectionCondition.Tangent tangent:
             {
                 var count = columns.Length;
+                // An open section's first and last breakpoints have one face beside them (decision 88003)
+                var open = section.Open;
                 // At each breakpoint, made once: along the line both faces' tangent planes share where the section turns
                 // a corner there, else square to the section in the face
-                var atBreak = new Vector3D[count];
-                for (int j = 0; j < count; j++)
+                var atBreak = new Vector3D[open ? count + 1 : count];
+                for (int j = 0; j < atBreak.Length; j++)
                 {
-                    var before = columns[(j + count - 1) % count];
-                    var after = columns[j];
+                    var before = columns[open ? Math.Max(j - 1, 0) : (j + count - 1) % count];
+                    var after = columns[open ? Math.Min(j, count - 1) : j];
                     var p = points[row, j];
-                    var (acrossAfter, normalAfter) = Across(section, tangent.Faces, p, section.Pieces[after.Piece[s]].Tangent(after.TA[s]), cache);
-                    var (acrossBefore, normalBefore) = Across(section, tangent.Faces, p, section.Pieces[before.Piece[s]].Tangent(before.TB[s]), cache);
+                    var (acrossAfter, normalAfter) = open && j == count
+                        ? Across(section, tangent.Faces, p, section.Pieces[before.Piece[s]].Tangent(before.TB[s]), cache)
+                        : Across(section, tangent.Faces, p, section.Pieces[after.Piece[s]].Tangent(after.TA[s]), cache);
+                    var (acrossBefore, normalBefore) = open && j == 0
+                        ? (acrossAfter, normalAfter)
+                        : Across(section, tangent.Faces, p, section.Pieces[before.Piece[s]].Tangent(before.TB[s]), cache);
                     var shared = normalBefore.Cross(normalAfter);
                     Vector3D direction;
                     if (shared.Magnitude > 1e-6)
@@ -830,7 +885,7 @@ internal static partial class ControlledLoft
                     atBreak[j] = tangent.Weight * length * direction;
                 }
                 for (int j = 0; j < count; j++)
-                    TangentField(section, s, tangent, columns, j, atBreak[j], atBreak[(j + 1) % count], length, cache);
+                    TangentField(section, s, tangent, columns, j, atBreak[j], atBreak[open ? j + 1 : (j + 1) % count], length, cache);
                 break;
             }
         }

@@ -664,6 +664,10 @@ public sealed record Kerf.Modeling.LoftedPart : IEquatable<LoftedPart>
   public LoftedPart(Part Part, LoftReport Report)
   public LoftReport Report { get; init; }
   public Part Part { get; init; }
+public sealed record Kerf.Modeling.LoftedSurface : IEquatable<LoftedSurface>
+  public LoftedSurface(Sketch Surface, LoftReport Report)
+  public LoftReport Report { get; init; }
+  public Sketch Surface { get; init; }
 [Flags] public enum Kerf.Modeling.MadeByIncluding
   Own = 0
   Shared = 1
@@ -894,6 +898,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode HoleFailed { get; }
   public static DiagnosticCode HullFailed { get; }
   public static DiagnosticCode LoftConnectorsCross { get; }
+  public static DiagnosticCode LoftDirectionAmbiguous { get; }
   public static DiagnosticCode LoftDirectionNotAlong { get; }
   public static DiagnosticCode LoftFaceInSection { get; }
   public static DiagnosticCode LoftFaceOffSection { get; }
@@ -903,6 +908,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode LoftMonotoneStops { get; }
   public static DiagnosticCode LoftNoSuchSection { get; }
   public static DiagnosticCode LoftNoSuchVertex { get; }
+  public static DiagnosticCode LoftNoseOffAxis { get; }
   public static DiagnosticCode LoftNotProved { get; }
   public static DiagnosticCode LoftOptionsConflict { get; }
   public static DiagnosticCode LoftOvershoot { get; }
@@ -993,6 +999,8 @@ public static class Kerf.Modeling.Operations
   public static Result<Line> Interpolate(Edge first, Edge second, double fraction = 0.5)
   public static Result<LoftedPart> ControlledLoft(IEnumerable<Shape> sections, ModelLoftOptions? options = default)
   public static Result<LoftedPart> ControlledLoft<T>(IEnumerable<T> sections, ModelLoftOptions? options = default) where T : IShape
+  public static Result<LoftedSurface> ControlledSurfaceLoft(IEnumerable<Shape> sections, ModelLoftOptions? options = default)
+  public static Result<LoftedSurface> ControlledSurfaceLoft<T>(IEnumerable<T> sections, ModelLoftOptions? options = default) where T : IShape
   public static Result<ModelShape> BoundingBox(IEnumerable<IShape> shapes)
   public static Result<ModelShape> BoundingBox(IShape shape)
   public static Result<ModelShape> BoundingBox(Sketch shape)

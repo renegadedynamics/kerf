@@ -387,6 +387,170 @@ public class LoftCoverageTests
         }
     }
 
+    // ---- Open sections (decision 88003) ----
+
+    private static Wire Arc(double r, double z, double from, double to, double x = 0) =>
+        ShapeFactory.FromEdges([ShapeFactory.Arc(new Circle3D(Level(z, x), r), Kerf.Geometry.Angle.FromDegrees(from), Kerf.Geometry.Angle.FromDegrees(to)).Value]).Value;
+
+    private static Wire Segment(Point3D a, Point3D b) => ShapeFactory.Polygon([a, b]).Value;
+
+    private static LoftedSurface Sheet(IEnumerable<Shape> sections, ModelLoftOptions? options = null)
+    {
+        var result = ControlledSurfaceLoft(sections, options);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.True(result.Value.Surface.Shape.IsValid);
+        return result.Value;
+    }
+
+    private static double AreaOf(LoftedSurface made) => made.Surface.Shape.Area;
+
+    [Theory]
+    [InlineData(LoftInterpolation.Smooth, 1.0)]
+    [InlineData(LoftInterpolation.Straight, 1.0)]
+    [InlineData(LoftInterpolation.NoOvershoot, 1.0)]
+    [InlineData(LoftInterpolation.Smooth, 1e-3)]
+    [InlineData(LoftInterpolation.NoOvershoot, 1e3)]
+    public void Open_arcs_loft_into_a_sheet_of_the_frustums_area(LoftInterpolation rule, double scale)
+    {
+        // C5: half circles r 20 at z 0 to r 10 at z 20, the second given the other way round: half a frustum's side
+        var options = new ModelLoftOptions { Interpolation = rule };
+        var made = Sheet([Arc(20 * scale, 0, 0, 180), Arc(10 * scale, 20 * scale, 0, 180).Reversed()], options);
+        var slant = Math.Sqrt(100 + 400) * scale;
+        Assert.Equal(Math.PI * 30 * scale * slant / 2, AreaOf(made), 1e-7 * AreaOf(made));
+        Assert.Empty(made.Report.Holes);
+        // Its seams are the arcs' starts at x +r, the second run backwards to pair with the first
+        Assert.Equal(0, made.Report.Seams[0].DistanceTo(P(20 * scale, 0, 0)), 1e-9 * scale);
+        Assert.Equal(0, made.Report.Seams[1].DistanceTo(P(10 * scale, 0, 20 * scale)), 1e-9 * scale);
+        // C7: an S-curve of two opposite arcs through three sections
+        Wire S(double z, double r) => ShapeFactory.FromEdges([
+            ShapeFactory.Arc(new Circle3D(Level(z, -r), r), Kerf.Geometry.Angle.FromDegrees(180), Kerf.Geometry.Angle.FromDegrees(0), false).Value,
+            ShapeFactory.Arc(new Circle3D(Level(z, r), r), Kerf.Geometry.Angle.FromDegrees(180), Kerf.Geometry.Angle.FromDegrees(360)).Value]).Value;
+        Sheet([S(0, 5 * scale), S(10 * scale, 4 * scale), S(20 * scale, 5 * scale)], options);
+    }
+
+    [Theory]
+    [InlineData(LoftInterpolation.Smooth)]
+    [InlineData(LoftInterpolation.Straight)]
+    [InlineData(LoftInterpolation.NoOvershoot)]
+    public void An_open_section_lofted_to_a_point_is_a_fan_and_closed_wires_make_a_tube(LoftInterpolation rule)
+    {
+        var options = new ModelLoftOptions { Interpolation = rule };
+        // C6: a half circle r 10 to a tip 10 over its centre: half a cone's side, π·10·√200/2
+        var fan = Sheet([Arc(10, 0, 0, 180), Tip(0, 0, 10)], options);
+        Assert.Equal(Math.PI * 10 * Math.Sqrt(200) / 2, AreaOf(fan), 1e-7 * AreaOf(fan));
+        // Closed wires: an uncapped tube, its side's area
+        var tube = Sheet([Circle(10, 0), Circle(10, 20)], options);
+        Assert.Equal(2 * Math.PI * 10 * 20, AreaOf(tube), 1e-7 * AreaOf(tube));
+        Assert.Equal(tube.Report.LateralFaceCount, tube.Surface.Faces().Count());
+    }
+
+    [Theory]
+    // Two segments at an angle: start to start against start to end pair tan²(θ/2) apart as a share, a half at 70.5°
+    [InlineData(65, true)]
+    [InlineData(75, false)]
+    public void An_open_sections_direction_is_chosen_within_half_and_refused_past_it(double degrees, bool chosen)
+    {
+        var a = degrees * Math.PI / 180;
+        Shape[] sections = [Segment(P(-10, 0, 0), P(10, 0, 0)), Segment(P(10 * Math.Cos(a), 10 * Math.Sin(a), 10), P(-10 * Math.Cos(a), -10 * Math.Sin(a), 10))];
+        var result = ControlledSurfaceLoft(sections);
+        if (chosen)
+        {
+            Assert.True(result.IsSuccess, result.Error?.Message);
+            // The second runs backwards, its start at its given end
+            Assert.Equal(0, result.Value.Report.Seams[1].DistanceTo(P(-10 * Math.Cos(a), -10 * Math.Sin(a), 10)), 1e-9);
+            return;
+        }
+        Assert.Equal(ModelingDiagnostics.LoftDirectionAmbiguous, result.Error?.Code);
+        Assert.Equal(Math.Pow(Math.Tan(a / 2), 2), result.Error!.Values.Single(x => x.Name == "ratio").Value, 1e-9);
+        // A seam at the end each starts from says which; one not at an end is refused
+        var seams = new ModelLoftOptions { Seams = [new SectionPoint.Near(P(-10, 0, 0)), new SectionPoint.Near(P(10 * Math.Cos(a), 10 * Math.Sin(a), 10))] };
+        Assert.True(ControlledSurfaceLoft(sections, seams).IsSuccess);
+        Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, ControlledSurfaceLoft(sections, new ModelLoftOptions { Seams = [new SectionPoint.Near(P(0, 0, 0)), new SectionPoint.Near(P(10 * Math.Cos(a), 10 * Math.Sin(a), 10))] }).Error?.Code);
+    }
+
+    [Fact]
+    public void A_ring_of_open_sections_is_a_band_and_one_that_comes_back_reversed_is_refused()
+    {
+        // Upright segments round a circle of r 30, eight of them: a band. Each turned by half its angle round it: a Möbius band, refused
+        Shape Upright(int i, bool twisting)
+        {
+            var t = i * Math.PI / 4;
+            var tilt = twisting ? t / 2 : 0;
+            var (radial, up) = (new Vector3D(Math.Cos(t), Math.Sin(t), 0), new Vector3D(0, 0, 1));
+            var d = 5 * (Math.Cos(tilt) * up + Math.Sin(tilt) * radial);
+            var c = P(30 * Math.Cos(t), 30 * Math.Sin(t), 0);
+            return Segment(c - d, c + d);
+        }
+        var band = Sheet([.. Enumerable.Range(0, 8).Select(i => Upright(i, false))], new ModelLoftOptions { Closed = true });
+        Assert.Equal(2 * Math.PI * 30 * 10, AreaOf(band), 0.01 * AreaOf(band));
+        Assert.Equal(ModelingDiagnostics.LoftRingTwisted, ControlledSurfaceLoft([.. Enumerable.Range(0, 8).Select(i => Upright(i, true))], new ModelLoftOptions { Closed = true }).Error?.Code);
+    }
+
+    [Fact]
+    public void Open_sections_are_refused_where_they_mix_with_closed_or_go_to_a_solid_loft()
+    {
+        var mixed = ControlledSurfaceLoft([Arc(10, 0, 0, 180), Circle(10, 20)]);
+        Assert.Equal(ConstructionDiagnostics.LoftSectionsDiffer, mixed.Error?.Code);
+        Assert.Equal(0, mixed.Error!.Values.Single(x => x.Name == "open").Value);
+        Assert.Contains("open", mixed.Error.Message, StringComparison.Ordinal);
+        var solid = Loft([Arc(10, 0, 0, 180), Arc(10, 20, 0, 180)]);
+        Assert.Equal(ModelingDiagnostics.LoopNotClosed, solid.Error?.Code);
+        Assert.Contains("ControlledSurfaceLoft", solid.Error!.Message, StringComparison.Ordinal);
+        // A face isn't a surface loft's section
+        Assert.Throws<ArgumentException>(() => ControlledSurfaceLoft([ShapeFactory.FromWires(Circle(10, 0), [], fix: true).Value, Circle(10, 10)]));
+    }
+
+    [Fact]
+    public void End_conditions_on_open_sections_need_a_plane_or_a_way_off_the_section()
+    {
+        Shape[] arcs = [Arc(20, 0, 0, 180), Arc(10, 20, 0, 180)];
+        // Square to a planar arc, both ends, measured
+        var square = Sheet(arcs, new ModelLoftOptions { Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular() });
+        Assert.InRange(square.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-7 * 180 / Math.PI);
+        // A straight section has no plane
+        Shape[] segments = [Segment(P(-10, 0, 0), P(10, 0, 0)), Segment(P(-10, 5, 10), P(10, 5, 10))];
+        var straight = ControlledSurfaceLoft(segments, new ModelLoftOptions { Start = new SectionCondition.Perpendicular() });
+        Assert.Equal(ModelingDiagnostics.NotPlanar, straight.Error?.Code);
+        Assert.Contains("straight", straight.Error!.Message, StringComparison.Ordinal);
+        // Along the section itself
+        Assert.Equal(ModelingDiagnostics.LoftDirectionNotAlong, ControlledSurfaceLoft(segments, new ModelLoftOptions { Start = new SectionCondition.Along(new Vector3D(1, 0, 0)) }).Error?.Code);
+        // Along a way off it: met
+        var along = Sheet(segments, new ModelLoftOptions { Start = new SectionCondition.Along(new Vector3D(0, 1, 1)) });
+        Assert.InRange(along.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-7 * 180 / Math.PI);
+        // Tangent: the sheet carries a wall's face on across its top edge
+        var wall = ShapeFactory.FromWires(Polygon(At(P(0, 0, -10), new Vector3D(1, 0, 0), new Vector3D(0, -1, 0)), (-10, 0), (10, 0), (10, 10), (-10, 10)), [], fix: true).Value;
+        var tangent = Sheet(segments, new ModelLoftOptions { Start = new SectionCondition.Tangent([wall]) });
+        Assert.InRange(tangent.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-7 * 180 / Math.PI);
+    }
+
+    [Fact]
+    public void A_holed_section_tangent_to_a_bored_part_carries_its_bore_on_too()
+    {
+        // A tube r 20 with a bore of r 8, then lofted on from its top tangent to its faces: the outer and the bore alike
+        var tube = SolidOf(Built([Holed(Circle(20, 0), Circle(8, 0)), Holed(Circle(20, 30), Circle(8, 30))], new ModelLoftOptions { Interpolation = LoftInterpolation.Straight }));
+        var made = Built([Holed(Circle(20, 30), Circle(8, 30)), Holed(Circle(14, 50, 3), Circle(5, 50, 3))], new ModelLoftOptions { Start = new SectionCondition.Tangent(tube.Faces()) });
+        Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-7 * 180 / Math.PI);
+        // A hole on none of the faces given: the tube's outer faces alone
+        var outer = tube.Faces().Where(f => !f.ToSurface().Value.TryGetPlane(out _) && f.Center().DistanceTo(P(0, 0, f.Center().Z)) > 15).ToList();
+        Assert.Equal(ModelingDiagnostics.LoftFaceOffSection, Loft([Holed(Circle(20, 30), Circle(8, 30)), Holed(Circle(14, 50, 3), Circle(5, 50, 3))], new ModelLoftOptions { Start = new SectionCondition.Tangent(outer) }).Error?.Code);
+    }
+
+    [Fact]
+    public void Surface_lofts_build_alike_in_parallel()
+    {
+        Shape[] fan = [Arc(10, 0, 0, 180), Tip(0, 0, 10)];
+        // Every face's poles and weights, to the bit
+        static string Hash(LoftedSurface made) => string.Join(",", made.Surface.Faces().SelectMany(f =>
+            f.TryGetSurface(out var surface) && surface is BSplineSurface b
+                ? Enumerable.Range(0, b.ControlPoints.RowCount).SelectMany(i => Enumerable.Range(0, b.ControlPoints.ColumnCount)
+                    .Select(j => FormattableString.Invariant($"{b.ControlPoints[i, j].X:R}/{b.ControlPoints[i, j].Y:R}/{b.ControlPoints[i, j].Z:R}/{b.Weights[i, j]:R}")))
+                : []));
+        var alone = Hash(Sheet(fan));
+        var hashes = new string[6];
+        Parallel.For(0, hashes.Length, i => hashes[i] = Hash(Sheet(fan)));
+        Assert.All(hashes, h => Assert.Equal(alone, h));
+    }
+
     private static readonly string[] Variants =
     [
         "two circles", "three circles", "twelve circles", "vase, uneven spacing", "triangle, square, pentagon", "circle to square",

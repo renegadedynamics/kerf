@@ -286,5 +286,19 @@ internal static partial class ControlledLoft
             throw Refusal(ModelingDiagnostics.LoftDirectionNotAlong, string.Create(CultureInfo.InvariantCulture,
                 $"The direction asked at section {s + 1} {(cosine < 0 ? "points back against the loft's way there" : "lies in the section's plane")} (its cosine with the section's normal, turned the loft's way, is {cosine:G3}), so the loft can't leave or arrive along it."),
                 [("section", s), ("cosine", cosine)], section.Given);
+        // An open section (decision 88003): nor along its own tangent anywhere, where the loft would leave it edge on
+        if (!section.Open)
+            return;
+        var d = along.Direction.Normalized();
+        foreach (var piece in section.Pieces)
+            for (int i = 0; i <= 16; i++)
+            {
+                var tangent = piece.Tangent(piece.T0 + (piece.T1 - piece.T0) * i / 16);
+                var angle = Math.Atan2(tangent.Cross(d).Magnitude, Math.Abs(tangent.Dot(d)));
+                if (!(angle >= 1e-3))
+                    throw Refusal(ModelingDiagnostics.LoftDirectionNotAlong, string.Create(CultureInfo.InvariantCulture,
+                        $"The direction asked at section {s + 1} runs along the section itself ({angle:G3} rad from its tangent), so the loft can't leave or arrive along it."),
+                        [("section", s), ("angle", angle)], section.Given);
+            }
     }
 }

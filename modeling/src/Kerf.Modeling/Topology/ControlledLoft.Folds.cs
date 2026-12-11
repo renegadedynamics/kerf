@@ -344,7 +344,7 @@ internal static partial class ControlledLoft
     /// creases), the faces either side are proved to meet only along it (<see cref="Creases"/>).
     /// </summary>
     private static FoldFinding? Folds(List<Patch> patches, bool[][] sliver, bool ring, IReadOnlyList<(Point3D Origin, Vector3D Normal, Point3D Min, Point3D Max, double V)> caps, double size,
-                                     IReadOnlyList<(double V, Vector3D Normal)> creases)
+                                     IReadOnlyList<(double V, Vector3D Normal)> creases, bool open = false)
     {
         var leaves = new List<(Patch Patch, Point3D Min, Point3D Max)>();
         var stack = new Stack<Patch>(patches);
@@ -386,7 +386,7 @@ internal static partial class ControlledLoft
                 if (leaves[b].Min.X > leaves[a].Max.X + margin)
                     break;
                 if (!Overlap(leaves[a].Min, leaves[a].Max, leaves[b].Min, leaves[b].Max, margin)
-                    || Touch(leaves[a].Patch, leaves[b].Patch, sliver, ring))
+                    || Touch(leaves[a].Patch, leaves[b].Patch, sliver, ring, open))
                     continue;
                 if (Apart(leaves[a].Patch, leaves[b].Patch, margin, ref parted) is { } meet)
                 {
@@ -403,7 +403,7 @@ internal static partial class ControlledLoft
         // loop's alone
         if (creases.Count > 0)
             foreach (var loop in patches.GroupBy(p => p.Loop))
-                if (Creases(loop.ToList(), creases, margin, ref parted) is { } creased)
+                if (Creases(loop.ToList(), creases, margin, ref parted, open) is { } creased)
                     return creased;
         // And the caps: no patch away from a cap's own section passes through its plane within the section's box
         foreach (var (origin, normal, min, max, v) in caps)
@@ -439,7 +439,7 @@ internal static partial class ControlledLoft
     /// holds or the depth or count runs out (not proved). Where the two faces' rulings leave the crease the same way, the
     /// loft folds back on itself there.
     /// </summary>
-    private static FoldFinding? Creases(List<Patch> patches, IReadOnlyList<(double V, Vector3D Normal)> creases, double margin, ref int parted)
+    private static FoldFinding? Creases(List<Patch> patches, IReadOnlyList<(double V, Vector3D Normal)> creases, double margin, ref int parted, bool open = false)
     {
         FoldFinding? unsettled = null;
         foreach (var (v, normal) in creases)
@@ -480,7 +480,8 @@ internal static partial class ControlledLoft
                 for (int i = 0; i < n; i++)
                     for (int j = 0; j < n; j++)
                     {
-                        var apart = Math.Min((i - j + n) % n, (j - i + n) % n);
+                        // Round an open loop nothing wraps (decision 88003)
+                        var apart = open ? Math.Abs(i - j) : Math.Min((i - j + n) % n, (j - i + n) % n);
                         if (apart >= 2 && Apart(items[i].A, items[j].B, margin, ref parted) is { } meet)
                         {
                             if (!meet.Unproved)
@@ -489,7 +490,7 @@ internal static partial class ControlledLoft
                         }
                     }
             var windows = 0;
-            for (int i = 0; i < n; i++)
+            for (int i = 0; i < (open ? n - 1 : n); i++)
                 if (Window([items[i], items[(i + 1) % n]], normal, 0, margin, ref parted, ref windows) is { } found)
                 {
                     if (!found.Unproved)
@@ -665,7 +666,7 @@ internal static partial class ControlledLoft
     // touch, so they are kept apart), their places meet, round the columns (a section is closed) and, for a ring, round
     // the loft too. Columns narrower than a thousandth of the loft (where two sections' vertices nearly meet) are
     // passed over: the patches either side meet across them, nearer than any test could part
-    private static bool Touch(Patch a, Patch b, bool[][] slivers, bool ring)
+    private static bool Touch(Patch a, Patch b, bool[][] slivers, bool ring, bool open = false)
     {
         const double slack = 1e-12;
         if (a.Loop != b.Loop)
@@ -689,6 +690,10 @@ internal static partial class ControlledLoft
         {
             if (a.U0 <= b.U1 + slack && b.U0 <= a.U1 + slack)
                 return true;
+            // Round an open section nothing wraps, so its first and last columns don't meet (decision 88003); the gap
+            // between two columns all slivers
+            if (open)
+                return Slivers(Math.Min(a.U1, b.U1), Math.Max(a.U0, b.U0));
             // Round the section, either way, the gap all slivers
             return Slivers(a.U1, b.U0 < a.U1 ? b.U0 + columns : b.U0) || Slivers(b.U1, a.U0 < b.U1 ? a.U0 + columns : a.U0);
         }

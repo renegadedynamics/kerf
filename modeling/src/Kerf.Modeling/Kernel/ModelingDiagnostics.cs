@@ -192,6 +192,14 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftNoseOffAxis { get; } = new("modeling.loft-nose-off-axis");
 
     /// <summary>
+    /// Which way an open section of a surface loft runs can't be told (decision 88003): paired with the section before it
+    /// start to start, and start to end, neither is nearer by twice the other (two segments square to each other):
+    /// <c>modeling.loft-direction-ambiguous</c>, its values <c>section</c> (counted from 0) and <c>ratio</c> (the nearer
+    /// score over the further). A seam at the end the section starts from says which.
+    /// </summary>
+    public static DiagnosticCode LoftDirectionAmbiguous { get; } = new("modeling.loft-direction-ambiguous");
+
+    /// <summary>
     /// A draft couldn't be added to a face, a face isn't of a kind a draft takes (a plane, cylinder or cone), or the drafted
     /// solid failed; the faces are the diagnostic's shapes: <c>modeling.draft-failed</c>.
     /// </summary>
