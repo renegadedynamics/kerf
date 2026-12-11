@@ -6,6 +6,7 @@ Kerf.Booleans.BooleanChecks.Use			member
 Kerf.Booleans.BooleanDiagnostics			type	
 Kerf.Booleans.BooleanDiagnostics.EmptyResult			diagnostic	code boolean.empty-result; was Kerf.Booleans.BooleanOperations.EmptyResult
 Kerf.Booleans.BooleanDiagnostics.Failed			diagnostic	code boolean.failed; was Kerf.Booleans.BooleanOperations.Failed
+Kerf.Booleans.BooleanDiagnostics.LooseInput			diagnostic	code boolean.loose-input; new in 0.12.0 (lane BOOLFLOOR)
 Kerf.Booleans.BooleanDiagnostics.MadeAgainClosed			diagnostic	code boolean.made-again-closed; decision 7703, the owner's perf decision 5 (lane BOOLPERF)
 Kerf.Booleans.BooleanDiagnostics.NotSimplified			diagnostic	code boolean.not-simplified; was Kerf.Booleans.BooleanOperations.NotSimplified
 Kerf.Booleans.BooleanDiagnostics.Passed			diagnostic	R1: new property for the inline code boolean.passed
@@ -4703,6 +4704,7 @@ Kerf.Offsets.OffsetDiagnostics.NotPlanar			diagnostic	R1: new property for the i
 Kerf.Offsets.OffsetDiagnostics.NullInput			diagnostic	R1: new property for the inline code offset.null-input
 Kerf.Offsets.OffsetDiagnostics.NullOffset			diagnostic	R1: new property for the inline code offset.null-offset
 Kerf.Offsets.OffsetDiagnostics.ShellOpen			diagnostic	code offset.shell-open; was Kerf.Offsets.OffsetOperations.ShellOpen
+Kerf.Offsets.OffsetDiagnostics.ToleranceGrown			diagnostic	code offset.tolerance-grown; new in 0.12.0 (lane BOOLFLOOR)
 Kerf.Offsets.OffsetDiagnostics.TooLarge			diagnostic	code offset.too-large; was Kerf.Offsets.OffsetOperations.TooLarge
 Kerf.Offsets.OffsetDiagnostics.Unverified			diagnostic	code offset.unverified; was Kerf.Offsets.OffsetOperations.Unverified
 Kerf.Offsets.OffsetDiagnostics.UserBreak			diagnostic	R1: new property for the inline code offset.user-break

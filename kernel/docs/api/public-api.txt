@@ -1705,6 +1705,7 @@ public readonly struct Kerf.Booleans.BooleanChecks.Scope : IDisposable
 public static class Kerf.Booleans.BooleanDiagnostics
   public static DiagnosticCode EmptyResult { get; }
   public static DiagnosticCode Failed { get; }
+  public static DiagnosticCode LooseInput { get; }
   public static DiagnosticCode MadeAgainClosed { get; }
   public static DiagnosticCode NotSimplified { get; }
   public static DiagnosticCode Passed { get; }
@@ -2866,6 +2867,7 @@ public static class Kerf.Offsets.OffsetDiagnostics
   public static DiagnosticCode NullInput { get; }
   public static DiagnosticCode NullOffset { get; }
   public static DiagnosticCode ShellOpen { get; }
+  public static DiagnosticCode ToleranceGrown { get; }
   public static DiagnosticCode TooLarge { get; }
   public static DiagnosticCode Unverified { get; }
   public static DiagnosticCode UserBreak { get; }
