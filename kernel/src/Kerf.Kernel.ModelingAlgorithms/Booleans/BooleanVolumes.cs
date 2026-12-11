@@ -1157,6 +1157,59 @@ public static class BooleanVolumes
             $"The result's edges' tolerance, {Figure(tolerance)}, grown from its inputs' {Figure(inputs)}, is {Figure(tolerance / size)} of its size, {Figure(size)}: nothing of it can be shown right."));
     }
 
+    // The warning that an input's tolerance is loose beside the smallest input solid (decision 81003): the depth the check's
+    // points must lie inside, ten times the tolerance, passes the depth asked of a sound input, a thousandth of the solid's size
+    // (IsLoose); null where it isn't, or there is no solid. One gate for every layer, checked or not: the size is the cube
+    // root of the smallest solid's box, which needs no volume measured (a box holds more than its solid, so a thin solid's
+    // looseness is said a little less). The tolerances are one pass over the inputs
+    internal static Diagnostic? LooseInput(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools)
+    {
+        double tolerance = LargestTolerance(arguments, tools, null);
+        if (!(MarginOfTolerance * tolerance > Tolerances.Linear))
+        {
+            return null;
+        }
+        double size = SmallestSize(arguments, tools);
+        if (!IsLoose(tolerance, size))
+        {
+            return null;
+        }
+        return Diagnostic.Warning(BooleanDiagnostics.LooseInput, string.Create(CultureInfo.InvariantCulture,
+                $"An input's tolerance, {tolerance:G3}, is loose beside the smallest input solid, whose box is {size:G4} cubed: the result may be wrong anywhere within ten times that tolerance, {MarginOfTolerance * tolerance:G3}, of the inputs' surfaces, and the check of it can't see an error that close."))
+            .WithValue("tolerance", tolerance).WithValue("size", size);
+    }
+
+    // Whether a tolerance is loose beside a solid of the given size (the cube root of its box): ten times it, the depth the
+    // check's points must lie inside, passes a thousandth of the size, the depth asked of a sound input (decision 81003)
+    private static bool IsLoose(double tolerance, double size) =>
+        double.IsFinite(size) && MarginOfTolerance * tolerance > OverlapDepth * size;
+
+    // The cube root of the smallest box of the inputs' solids; infinite where there is none, or one can't be bounded
+    private static double SmallestSize(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools)
+    {
+        double smallest = double.PositiveInfinity;
+        try
+        {
+            foreach (Shape shape in arguments.Concat(tools))
+            {
+                foreach (Solid solid in shape.SubShapes<Solid>())
+                {
+                    if (solid.BoundsOrThrow(optimal: false) is { IsEmpty: false } box)
+                    {
+                        Vector3D extent = box.Maximum - box.Minimum;
+                        smallest = Math.Min(smallest, Math.Abs(extent.X * extent.Y * extent.Z));
+                    }
+                }
+            }
+        }
+        catch (Exception caught) when (Refusal.IsFailure(caught))
+        {
+            // (a solid that can't be bounded: the check says what it can of it)
+            return double.PositiveInfinity;
+        }
+        return Math.Cbrt(smallest);
+    }
+
     // Whether an edge's curve is exact: a line, a circle or a conic
     internal static bool IsExact(Edge edge) =>
         new EdgeCurveAdaptor(edge).GetType() is CurveKind.Line or CurveKind.Circle or CurveKind.Ellipse or CurveKind.Hyperbola or CurveKind.Parabola;

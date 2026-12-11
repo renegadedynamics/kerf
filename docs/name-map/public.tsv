@@ -6,6 +6,7 @@ Kerf.Booleans.BooleanChecks.Use			member
 Kerf.Booleans.BooleanDiagnostics			type	
 Kerf.Booleans.BooleanDiagnostics.EmptyResult			diagnostic	code boolean.empty-result; was Kerf.Booleans.BooleanOperations.EmptyResult
 Kerf.Booleans.BooleanDiagnostics.Failed			diagnostic	code boolean.failed; was Kerf.Booleans.BooleanOperations.Failed
+Kerf.Booleans.BooleanDiagnostics.LooseInput			diagnostic	code boolean.loose-input; new in 0.12.0 (lane BOOLFLOOR)
 Kerf.Booleans.BooleanDiagnostics.MadeAgainClosed			diagnostic	code boolean.made-again-closed; decision 7703, the owner's perf decision 5 (lane BOOLPERF)
 Kerf.Booleans.BooleanDiagnostics.NotSimplified			diagnostic	code boolean.not-simplified; was Kerf.Booleans.BooleanOperations.NotSimplified
 Kerf.Booleans.BooleanDiagnostics.Passed			diagnostic	R1: new property for the inline code boolean.passed
