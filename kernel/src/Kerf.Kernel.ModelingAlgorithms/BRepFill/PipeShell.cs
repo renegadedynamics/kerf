@@ -166,6 +166,60 @@ internal sealed class PipeShell : Transient
 
     //=================================================================================================
 
+    /// <summary>
+    /// Kerf (decision 86009): whether the first cap of <paramref name="solid"/>, as the solid holds it, faces back along the
+    /// spine where it starts, as a solid swept forward from it must; null where that can't be told (no first cap, a normal
+    /// not defined, or a cap within 1e-3 of containing the spine's tangent).
+    /// </summary>
+    private bool? CapFacesBack(Solid solid)
+    {
+        if (_first.IsDefault)
+        {
+            return null;
+        }
+
+        for (Explorer explorer = new(solid, ShapeKind.Face); explorer.More(); explorer.Next())
+        {
+            if (!explorer.Current().IsSame(_first))
+            {
+                continue;
+            }
+
+            Face face = ShapeCasts.Face(explorer.Current());
+            var surface = new FaceSurfaceAdaptor(face);
+            double u = 0.5 * (surface.FirstUParameter() + surface.LastUParameter());
+            double v = 0.5 * (surface.FirstVParameter() + surface.LastVParameter());
+            if (!double.IsFinite(u) || !double.IsFinite(v))
+            {
+                u = v = 0;
+            }
+
+            var props = new Kerf.Engine.Topology.Properties.SLProps(surface, u, v, 1, global::Kerf.Engine.Foundation.Precision.Confusion());
+            if (!props.IsNormalDefined)
+            {
+                return null;
+            }
+
+            Vector3D normal = new(props.Normal().XYZ());
+            if (face.Orientation == Reversed)
+            {
+                normal = -normal;
+            }
+
+            var spine = new WireCurveAdaptor(_spine);
+            Vector3D tangent = spine.EvalD1(spine.FirstParameter()).D1;
+            if (!(tangent.Magnitude > 0))
+            {
+                return null;
+            }
+
+            double along = normal.Dot(tangent.Normalized());
+            return Math.Abs(along) < 1e-3 ? null : along < 0;
+        }
+
+        return null;
+    }
+
     private static bool IsSameOriented(in Shape face, in Shape shell)
     {
         IndexedMap<Shape, NCollection_List<Shape>> edgeFaceMap = new(ShapeHasher.Instance);
@@ -1117,7 +1171,13 @@ internal sealed class PipeShell : Transient
             Solid solid = new();
             bs.MakeSolid(ref solid);
             bs.Add(solid, ShapeCasts.Shell(_shape));
-            if (SolidClassifier.InfinitePointState(solid, global::Kerf.Engine.Foundation.Precision.Confusion()) == In)
+            // Kerf (decision 86009): which way the solid faces is read where the sweep starts, its first cap facing back
+            // along the spine, the solid's inside lying ahead of it; OCCT's ray from a point at infinity, kept for where that
+            // can't say, turned a thin tube inside out (a disc of radius 0.01 along a steep helix, fitted to 1e-5)
+            bool reversed = CapFacesBack(solid) is { } back
+                ? !back
+                : SolidClassifier.InfinitePointState(solid, global::Kerf.Engine.Foundation.Precision.Confusion()) == In;
+            if (reversed)
             {
                 bs.MakeSolid(ref solid);
                 _shape.Reverse();

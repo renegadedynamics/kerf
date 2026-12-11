@@ -158,6 +158,22 @@ public class SweepWireKernelTests
         Assert.True(Kerf.Healing.HealingOperations.Validate(swept.Value.Shape).IsValid);
     }
 
+    // A thin tube fitted closely: OCCT's ray from infinity turned it inside out, its volume the right one's negative, and it
+    // was refused as crossing itself; the first cap facing back along the spine orients it (decision 86009)
+    [Theory]
+    [InlineData(1e-4)]
+    [InlineData(1e-5)]
+    [InlineData(1e-6)]
+    public void A_thin_tube_fitted_closely_faces_out(double tolerance)
+    {
+        Wire helix = Sweeps.Helix(8, 40, 80).Value;
+        CurveFrame start = Sweeps.PathFrames(helix, perEdge: 1).Value.Edges[0][0];
+        var swept = Sweeps.Sweep(Disc(start.Point, start.Tangent, 0.01), helix, new SweepOptions { Tolerance = tolerance });
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        double length = Math.Sqrt(Math.Pow(2 * Math.PI * 8, 2) + 40 * 40) * 2;
+        Assert.Equal(Math.PI * 1e-4 * length, Volume(swept.Value.Shape), Math.PI * 1e-4 * length * 1e-4);
+    }
+
     // OCCT #1630's cubic: the corrected Frenet frame's binormal flips half-way, and the minimal-twist frame (the default) builds
     [Fact]
     public void The_default_frame_sweeps_a_disc_round_occt_1630s_cubic()
