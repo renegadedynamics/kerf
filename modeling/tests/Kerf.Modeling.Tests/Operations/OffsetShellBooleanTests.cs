@@ -53,12 +53,12 @@ public class OffsetShellBooleanTests(ITestOutputHelper output)
         return box.Translated(new Vector3D(0, 0, bottom + 31));
     }
 
-    // The largest tolerance of the shell's edges
     // Refused loudly: the result proved wrong by the check (kerf.invalid-result), or a section edge it lost found
     // (boolean.section-edge-lost, kernel decision 89101), which comes first where both would
     private static void Refused(Diagnostic error) =>
         Assert.True(error.Code.Value is "kerf.invalid-result" or "boolean.section-edge-lost", error.ToString());
 
+    // The largest tolerance of the shell's edges
     private static double LargestEdgeTolerance(Part part) =>
         ((Shape)part).AsShape().SubShapes<Kerf.Topology.Edge>().Max(e => Kerf.Engine.Topology.Brep.Tool.Tolerance(e));
 
