@@ -158,9 +158,12 @@ public class InvalidResultTests
         }
         else
         {
-            // The point decided: the Boolean's result is checked, found invalid and carried; unchecked, it is what was asked for
+            // The point decided: the Boolean's result is checked, found invalid and carried; unchecked, it is what was asked for,
+            // or fails where the result lost an edge where the cylinder crosses the broken faces, which is looked at checked or
+            // not (decision 89101)
             Carries(checkedCut, "The Boolean's result isn't valid: ");
-            Assert.True(uncheckedCut.IsSuccess || uncheckedCut.Error!.Code == MeasurementDiagnostics.ClassificationUnknown);
+            Assert.True(uncheckedCut.IsSuccess || uncheckedCut.Error!.Code == MeasurementDiagnostics.ClassificationUnknown
+                        || uncheckedCut.Error.Code == BooleanDiagnostics.SectionEdgeLost, uncheckedCut.Error?.Message);
         }
 
         Assert.True(Box20().Cut(cylinder).IsSuccess);
