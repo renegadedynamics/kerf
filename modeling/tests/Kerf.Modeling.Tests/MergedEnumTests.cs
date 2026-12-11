@@ -23,14 +23,14 @@ public class MergedEnumTests
         Assert.Equal([0, 1, 2, 3, 4, 5, 6], new[] { Continuity.C0, Continuity.G1, Continuity.C1, Continuity.G2, Continuity.C2, Continuity.C3, Continuity.CN }.Select(v => (int)v));
         // Unit's default was Micrometer; LengthUnit's is Millimeter
         Assert.Equal(LengthUnit.Millimeter, default(LengthUnit));
-        Assert.Equal([0, 1], new[] { CurveFrameMode.Frenet, CurveFrameMode.CorrectedFrenet }.Select(v => (int)v));
+        Assert.Equal([0, 1], new[] { CurveFrameMode.Frenet, CurveFrameMode.MinimalTwist }.Select(v => (int)v));
     }
 
     [Fact]
     public void The_modelling_layer_says_its_defaults()
     {
-        // A sweep transforms its section at a corner unless told otherwise, as before the merge
-        Assert.Equal(TransitionMode.Transformed, ModelSweepOptions.Default.Transition);
+        // A sweep refuses a corner unless told what to do there (kernel decision 86005)
+        Assert.Equal(SweepCorners.Refuse, ModelSweepOptions.Default.Corners);
         // Exports without options keep the modelling layer's own settings, not the kernel's
         Assert.Equal((0.01, 0.1, "Kerf.Modeling"), (ExportTolerances.Stl.LinearDeflection, ExportTolerances.Stl.AngularDeflection?.Radians, ExportTolerances.Stl.Producer));
         Assert.False(ExportTolerances.Gltf.Binary);

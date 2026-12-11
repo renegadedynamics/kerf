@@ -213,7 +213,7 @@ public class IntroductoryExamplesTests
         var l3 = new Line(l2.PositionAt(1), l2.PositionAt(1) + new Vector3D(-a, a, 0));
         var path = l1 + l2 + l3;
         var sk14 = Frame3D.XZ * new Rectangle(b, b);
-        return Sweep(sk14, path).Value;
+        return Sweep(sk14, path).Value.Shape;
     }
 
     // 15. Mirroring symmetric geometry

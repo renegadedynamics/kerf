@@ -426,7 +426,7 @@ public class EmptyShapeOperationsTests
             ("project", () => Ops.Project(default(Face), Frame3D.XY).Value, typeof(Assembly)),   // a null shape has no dimension
             ("section", () => Ops.Section(new Part(), Frame3D.XY).Value, typeof(Sketch)),
             ("thicken", () => Ops.Thicken(new Sketch(), 1).Value, typeof(Part)),
-            ("sweep", () => Ops.Sweep(new Sketch(), line).Value, typeof(Part)),
+            ("sweep", () => Ops.Sweep(new Sketch(), line).Value.Shape, typeof(Part)),
             ("loft", () => Ops.Loft([default(Face), default(Face)]).Value, typeof(Part)),
             ("make_face", () => Ops.FillOutline(new Curve()).Value, typeof(Sketch)),
             ("make_hull", () => Ops.ConvexHull(new Curve().Edges()).Value, typeof(Sketch)),

@@ -297,7 +297,7 @@ public class WireTests
                 Check.AlmostEqual(expected, location.Origin, 5);
                 if (mode == PositionMode.Length)
                 {
-                    var corrected = reversedWire.PlacementAt(value, mode, CurveFrameMode.CorrectedFrenet);
+                    var corrected = reversedWire.PlacementAt(value, mode, CurveFrameMode.MinimalTwist);
                     Check.AlmostEqual(expected, corrected.Origin, 5);
                 }
             }

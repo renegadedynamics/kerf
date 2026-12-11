@@ -528,10 +528,13 @@ public class ShapeTests
         // oriented
         var path = ShapeFactory.Polygon([new Point3D(0, 20, 0), new Point3D(20, 20, 0), new Point3D(20, 0, 0)], closed: false).Value;
         var start = Frame3D.At(new Point3D(0, 20, 0), zDirection: new Vector3D(1, 0, 0));
-        Assert.True(Operations.Sweep(start * ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-40 * 0.5, 40 * 0.5), new Interval(-40 * 0.5, 40 * 0.5)), checkResult: true).Value, path, new ModelSweepOptions { Transition = TransitionMode.RoundCorner, Clean = false }).TryGetInvalid(out var folded));
+        // A round corner the 40-wide section can't turn, built by the kernel, which keeps what it made to look at (the layer
+        // refuses it before building)
+        Assert.True(global::Kerf.Construction.Sweeps.Sweep((start * ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-40 * 0.5, 40 * 0.5), new Interval(-40 * 0.5, 40 * 0.5)), checkResult: true).Value).OuterWire().Value, path, new global::Kerf.Construction.SweepOptions { Transition = global::Kerf.Construction.TransitionMode.RoundCorner }).TryGetInvalid(out var made));
+        var folded = made.Shape;
         Assert.False(folded.IsValid);
         Assert.False(folded.IsManifold);
-        var unfolded = Operations.Sweep(start * ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-30 * 0.5, 30 * 0.5), new Interval(-30 * 0.5, 30 * 0.5)), checkResult: true).Value, path, new ModelSweepOptions { Transition = TransitionMode.RoundCorner, Clean = false }).Value.Solids()[0];
+        var unfolded = Operations.Sweep(start * ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-30 * 0.5, 30 * 0.5), new Interval(-30 * 0.5, 30 * 0.5)), checkResult: true).Value, path, new ModelSweepOptions { Corners = SweepCorners.Round, Clean = false }).Value.Shape.Solids()[0];
         Assert.True(unfolded.IsValid);
         Assert.True(unfolded.IsManifold);
     }

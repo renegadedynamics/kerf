@@ -38,7 +38,7 @@ public class SweepThroughSectionsTests
         var line = HandleLine();
         var sections = HandleSections(line);
         var result = Sweep(sections, line, new ModelSweepOptions { Multisection = true });
-        var handle = (Part)result.Value;
+        var handle = (Part)result.Value.Shape;
         Assert.DoesNotContain(result.Diagnostics, Misses);
         // Measured as the reviewer did, apart from the sweep's own measure: each section's edges at eleven points, each
         // point's distance to the nearest face. It was 2.2e-3 at sections 1 and 5 and 8.3e-4 at 2 and 4.
@@ -89,6 +89,15 @@ public class SweepThroughSectionsTests
             return (Shape)section.Faces()[0];
         }).ToList();
         var result = Sweep(sections, path, new ModelSweepOptions { Multisection = true });
+        if (!result.IsSuccess && pathName == "spline" && count == 4)
+        {
+            // The sections are placed in the path's Frenet frames and swept in the minimal-twist frame (kernel decision
+            // 86001), which turns them against each other a little differently from the corrected Frenet law: here enough
+            // that the surface between the circle and the ellipse crosses another stretch of it, which is found and said
+            Assert.Equal("construction.sweep-folds", result.Error!.Code.Value);
+            return;
+        }
+
         if (!result.IsSuccess)
         {
             // Seven or eight of these along the line or the arc can't be made to match edge for edge
@@ -97,7 +106,7 @@ public class SweepThroughSectionsTests
             Assert.Contains("uncompatible wires", result.Error!.Message, StringComparison.Ordinal);
             return;
         }
-        var swept = (Part)result.Value;
+        var swept = (Part)result.Value.Shape;
         Assert.DoesNotContain(result.Diagnostics, Misses);
         for (int i = 0; i < count; i++)
         {
@@ -111,15 +120,17 @@ public class SweepThroughSectionsTests
     {
         // Figures from before decision 2917, which changes only sweeps through several sections
         var line = HandleLine();
-        Assert.Equal(SingleCircleVolume, Sweep(line.PlacementAt(0) * new Circle(1), line).Value.Volume, 12);
+        Assert.Equal(SingleCircleVolume, Sweep(line.PlacementAt(0) * new Circle(1), line).Value.Shape.Volume, 12);
         var wavy = PathOf("spline");
-        Assert.Equal(SingleRoundedVolume, Sweep(wavy.PlacementAt(0) * new RectangleRounded(1.8, 1.1, 0.3), wavy).Value.Volume, 12);
+        Assert.Equal(SingleRoundedVolume, Sweep(wavy.PlacementAt(0) * new RectangleRounded(1.8, 1.1, 0.3), wavy).Value.Shape.Volume, 12);
     }
 
     // The figures every precision gives since the integration breaks where a boundary crosses the surface's knots
     // (decision 2978): 81.45778651125124 and 35.55690672777819 before, the default's alone, 5.9e-6 and 6.6e-9 short of them
     private const double SingleCircleVolume = 81.45779243261475;
-    private const double SingleRoundedVolume = 35.55690673435213;
+    // Along the 3D spline the minimal-twist frame turns the rounded rectangle less than the corrected Frenet law did (kernel
+    // decision 86001): 35.55690673435213 before
+    private const double SingleRoundedVolume = 35.556833014946314;
 
     [Fact]
     public void A_sweep_further_from_a_section_than_its_tolerance_says_so()
@@ -142,7 +153,7 @@ public class SweepThroughSectionsTests
     {
         var line = HandleLine();
         var sections = HandleSections(line);
-        var handle = (Part)Sweep(sections, line, new ModelSweepOptions { Multisection = true }).Value;
+        var handle = (Part)Sweep(sections, line, new ModelSweepOptions { Multisection = true }).Value.Shape;
         // Section 2 moved 1e-3 sideways, square to the path's plane: the sides of it facing that way are that far from the
         // sweep, near enough (moved along the path, it would stay on the sweep's sides)
         var moved = Placement.Translation(0, 1e-3, 0) * sections[2];
@@ -180,12 +191,12 @@ public class SweepThroughSectionsTests
         // diagnostic refuses
         var line = HandleLine();
         var sections = HandleSections(line);
-        Result<ModelShape> result;
+        Result<Swept<ModelShape>> result;
         using (global::Kerf.Construction.SectionDeviation.FailWith(new InvalidOperationException("a measure that fails")))
             result = Sweep(sections, line, new ModelSweepOptions { Multisection = true });
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.Contains(result.Diagnostics, d => d.Message.Contains("couldn't be measured against its sections", StringComparison.Ordinal));
-        Assert.Equal(94.9431, ((Part)result.Value).Volume, 4);
+        Assert.Equal(94.9431, ((Part)result.Value.Shape).Volume, 4);
     }
 
     [Fact]
@@ -310,7 +321,7 @@ public class SweepThroughSectionsTests
         // The proof that a face is its whole box must still find a sweep's sides, or the measure asks the classifier of each
         // and costs many times what it did (decision 2917's star sweep); the caps aren't
         var line = HandleLine();
-        var handle = (Part)Sweep(HandleSections(line), line, new ModelSweepOptions { Multisection = true }).Value;
+        var handle = (Part)Sweep(HandleSections(line), line, new ModelSweepOptions { Multisection = true }).Value.Shape;
         var faces = handle.Faces().ToList();
         int whole = faces.Count(f => global::Kerf.Construction.SectionDeviation.CoversItsBox(f));
         Assert.Equal(faces.Count - 2, whole);
@@ -321,7 +332,7 @@ public class SweepThroughSectionsTests
     {
         // The test seam restores what was set before it, not nothing, so a use inside another leaves the outer in force
         var line = HandleLine();
-        Shape swept = Sweep(line.PlacementAt(0) * new Circle(1), line).Value;
+        Shape swept = Sweep(line.PlacementAt(0) * new Circle(1), line).Value.Shape;
         Shape[] sections = [line.PlacementAt(0) * new Circle(1)];
         using (global::Kerf.Construction.SectionDeviation.FailWith(new InvalidOperationException("outer")))
         {

@@ -764,28 +764,33 @@ public class OperationsGenericTests
         // Issue #451: a path of two collinear lines sweeps seams between the side faces; clean removes them
         var path = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 1)).Value, ShapeFactory.Line(new Point3D(0, 0, 1), new Point3D(0, 0, 2)).Value]).Value;
         var section = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value;
-        Assert.Equal(6, Sweep(section, path).Value.Faces().Count);
-        Assert.Equal(10, Sweep(section, path, new ModelSweepOptions { Clean = false }).Value.Faces().Count);
+        Assert.Equal(6, Sweep(section, path).Value.Shape.Faces().Count);
+        Assert.Equal(10, Sweep(section, path, new ModelSweepOptions { Clean = false }).Value.Shape.Faces().Count);
     }
 
     [Fact]
-    public void SweepFixedNormal()
+    public void SweepUp()
     {
-        // normal holds the section's orientation instead of letting it follow the path's own framing
+        // An up direction holds the section's attitude to it instead of letting it follow the path's own turning. The
+        // minimal-twist frame keeps the section square to the path, so it holds the section's area times the path's length;
+        // the up direction keeps the tilt to the vertical the section has at the start, which this path's slope leaves
+        // behind, so it holds less: 31.0687 against 31.3825 (kernel decision 86003)
         var path = new Spline([new Point3D(0, 0, 0), new Point3D(5, 3, 5), new Point3D(10, 0, 10)]).Edge;
         var section = Frame3D.At(new Point3D(0, 0, 0), zDirection: path.TangentAt(0)) * new Rectangle(2, 1);
 
-        var following = Sweep(section, path).Value;
-        var fixedNormal = Sweep(section, path, new ModelSweepOptions { Normal = new Vector3D(0, 0, 1) }).Value;
+        var following = Sweep(section, path).Value.Shape;
+        var up = Sweep(section, path, new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(0, 0, 1)) }).Value.Shape;
 
-        Assert.True(Math.Abs(following.Volume - fixedNormal.Volume) > 1e-6);
-        Check.AlmostEqual(20, fixedNormal.Volume, 3);
+        Check.AlmostEqual(2 * path.Length, following.Volume, 3);
+        Check.AlmostEqual(31.0687, up.Volume, 3);
+        Assert.True(up.Volume < 2 * path.Length - 0.3);
+        Assert.False(following.Vertices().Select(v => v.Center()).Zip(up.Vertices().Select(v => v.Center())).All(p => p.First.DistanceTo(p.Second) < 1e-3));
     }
 
     [Fact]
     public void SweepSingleSection()
     {
-        var test = Sweep(new Rectangle(2, 2), ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 10)).Value).Value;
+        var test = Sweep(new Rectangle(2, 2), ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 10)).Value).Value.Shape;
         Assert.IsType<Part>(test);
         Check.AlmostEqual(40, test.Volume, 5);
     }
@@ -805,7 +810,7 @@ public class OperationsGenericTests
                 : Fillet(Plate, Plate.Vertices(), radius: 0.2).Value;
             sections.Add(plane * section);
         }
-        var handle = Sweep(sections, handlePath, new ModelSweepOptions { Multisection = true }).Value;
+        var handle = Sweep(sections, handlePath, new ModelSweepOptions { Multisection = true }).Value.Shape;
         // 54.116 before kernel decision 2917, and 54.11 by native OCCT, both missing the sections between the ends: the
         // sweep now passes through them, blending between them by length along the path
         Check.AlmostEqual(53.786, handle.Volume, 2);
@@ -816,7 +821,7 @@ public class OperationsGenericTests
     {
         var path = new Spline([new Point3D(0, 0, 0), new Point3D(-12, 8, 10)], [new Vector3D(0, 0, 1), new Vector3D(-1, 0, 0)]).Edge;
         var binormal = ShapeFactory.Line(new Point3D(-5, 5, 0), new Point3D(-8, 10, 0)).Value;
-        var swept = Sweep(new Rectangle(4, 6), path, new ModelSweepOptions { Binormal = binormal }).Value;
+        var swept = Sweep(new Rectangle(4, 6), path, new ModelSweepOptions { Frame = ModelSweepFrame.Rail(binormal) }).Value.Shape;
 
         var endFace = swept.Faces().Where(GeometryKind.Plane).OrderBy(Axis3D.XAxis)[0];
         var faceBinormalAxis = Axis3D.Through(endFace.Center(), binormal.PositionAt(1) - endFace.Center());
@@ -829,7 +834,7 @@ public class OperationsGenericTests
     {
         var arc = new PolarLine(new Point3D(1, 0, 0), 2, Angle.FromDegrees(135));
         var arcPath = new PolarLine(arc.PositionAt(1), 10, Angle.FromDegrees(45));
-        var swept = Sweep(arc, arcPath).Value;
+        var swept = Sweep(arc, arcPath).Value.Shape;
         Assert.IsType<Sketch>(swept);
         Check.AlmostEqual(2 * 10, swept.Area, 5);
     }
@@ -839,14 +844,14 @@ public class OperationsGenericTests
     {
         var spine = ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(1, 10, 0), new Point3D(10, 10, 0)], closed: false).Value;
         var sect = spine.PerpendicularLine(2, 0);
-        var swept = Sweep(sect, spine, new ModelSweepOptions { Transition = TransitionMode.RightCorner }).Value;
+        var swept = Sweep(sect, spine, new ModelSweepOptions { Corners = SweepCorners.Mitred }).Value.Shape;
         Assert.True(swept.Area > 38);
     }
 
     [Fact]
     public void SweepNoPath()
     {
-        Assert.Throws<ArgumentNullException>(() => Sweep(new PolarLine(new Point3D(1, 0, 0), 2, Angle.FromDegrees(135)), (ModelShape)null!));
+        Assert.Throws<ArgumentNullException>(() => Sweep(new PolarLine(new Point3D(1, 0, 0), 2, Angle.FromDegrees(135)), (IShape1D)null!));
     }
 
     [Fact]
@@ -864,7 +869,7 @@ public class OperationsGenericTests
         var p = Extrude(sk, 4.65).Value;
         var topEdges = p.Edges().GroupBy(Axis3D.ZAxis)[2].OrderBy(Axis3D.XAxis)[0..3].OrderBy(Axis3D.YAxis);
         var sk2 = Frame3D.ZY.Offset(-d * 3 / 2) * (Placement.Translation(h, -d / 2) * new Rectangle(2 * lip, 2 * lip));
-        var result = p - Sweep(sk2, topEdges).Value;
+        var result = p - Sweep(sk2, topEdges).Value.Shape;
         Assert.True(result.IsValid);
     }
 
@@ -872,7 +877,8 @@ public class OperationsGenericTests
     public void EdgeSweepKeepsShell()
     {
         // Issue #777: the faces an edge sweeps out stay in their shell
-        var swept = Sweep(ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 10, 0)).Value, ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 0, 10)], closed: false).Value).Value;
+        var swept = Sweep(ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 10, 0)).Value, ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 0, 10)], closed: false).Value,
+                          new ModelSweepOptions { Corners = SweepCorners.Mitred }).Value.Shape;
         Assert.IsType<Sketch>(swept);
         Assert.Equal(2, swept.Faces().Count);
         Check.AlmostEqual(200, swept.Area, 5);

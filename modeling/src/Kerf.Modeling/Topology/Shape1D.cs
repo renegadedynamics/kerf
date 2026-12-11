@@ -222,8 +222,8 @@ public static partial class Shape1DExtensions
         /// <param name="distance">Normalised parameter, or length.</param>
         /// <param name="mode">How <paramref name="distance"/> is measured.</param>
         /// <param name="frameMode">
-        /// The moving frame: Frenet can twist or flip near flat spots; Corrected behaves like a sweep profile, smoother and
-        /// more stable.
+        /// The moving frame: Frenet can twist or flip near flat spots; MinimalTwist doesn't turn about the tangent, as a swept profile
+        /// doesn't.
         /// </param>
         /// <param name="xDirection">An x direction to use instead, which must be perpendicular to the tangent.</param>
         public Placement PlacementAt(double distance, PositionMode mode = PositionMode.Parameter,
@@ -234,7 +234,7 @@ public static partial class Shape1DExtensions
             // ParamAt and OcctParamAt measure a reversed shape from its other end
             if (self.AsShape().TryAs<Wire>(out _))
             {
-                if (frameMode == CurveFrameMode.CorrectedFrenet)
+                if (frameMode == CurveFrameMode.MinimalTwist)
                 {
                     // A comp-curve parameter
                     curve = self.Curve();
@@ -549,7 +549,7 @@ public static partial class Shape1DExtensions
 
 
 
-    private static CurveFrameMode Law(CurveFrameMode method) => method == CurveFrameMode.Frenet ? CurveFrameMode.Frenet : CurveFrameMode.CorrectedFrenet;
+    private static CurveFrameMode Law(CurveFrameMode method) => method == CurveFrameMode.Frenet ? CurveFrameMode.Frenet : CurveFrameMode.MinimalTwist;
 }
 
 /// <summary>The kernel's curve of an edge or a wire, for the code the two share (OCCT's adaptors, once).</summary>

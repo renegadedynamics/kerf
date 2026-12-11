@@ -34,3 +34,7 @@
 + loft Ds among ellipses evenly (falls back)	modeling.loft-pairing-approximate	In face 4, sections 3 and 4 are paired up to 21.744 % of the face's width from equal arc length, past 1E-05: the loft with their curves made to run evenly together couldn't be proved free of folds and crossings, so it is built with its curves as made. Connectors place points exactly where they matter.	0
 + loft a D to an ellipse evenly (kept)	modeling.loft-pairing-approximate	In face 1, sections 1 and 2 are paired up to 10.704 % of the face's width from equal arc length, past 1E-05: their exact curves couldn't be made to run evenly together there. Connectors place points exactly where they matter.	0
 + loft five ellipses evenly (falls back)	modeling.loft-pairing-approximate	In face 4, sections 4 and 5 are paired up to 16.249 % of the face's width from equal arc length, past 1E-05: the loft with their curves made to run evenly together couldn't be proved free of folds and crossings, so it is built with its curves as made. Connectors place points exactly where they matter.	0
+# Kernel decision 86003 (SWEEPWIRE): the frame asked is the only one tried; the minimal-twist frame builds this disc
+# (the corrected Frenet law's half turn on this planar Bezier, OCCT #1630, is carried round, decision 86001), so it warns of nothing
+- sweep a disc along a bend	modeling.sweep-frame-changed	The sweep used the Frenet frame, as the corrected Frenet frame couldn't make it: The sweep couldn't be built.	0
++ sweep a disc along a bend	(none)

@@ -45,8 +45,8 @@ public class OverloadSetTests
         Assert.Equal(typeof(Result<ModelShape>), Of(() => Offset(faces, 1)));
         Assert.Equal(typeof(Result<ModelShape>), Of(() => Project(faces, plane)));
         Assert.Equal(typeof(Result<ModelShape>), Of(() => BoundingBox(faces)));
-        Assert.Equal(typeof(Result<ModelShape>), Of(() => Sweep(faces, shape)));
-        Assert.Equal(typeof(Result<ModelShape>), Of(() => Sweep(faces, edges)));
+        Assert.Equal(typeof(Result<Swept<ModelShape>>), Of(() => Sweep(faces, edge)));
+        Assert.Equal(typeof(Result<Swept<ModelShape>>), Of(() => Sweep(faces, edges)));
         Assert.Equal(typeof(Result<Sketch>), Of(() => FillOutline(edges)));
         Assert.Equal(typeof(Result<Sketch>), Of(() => FindRegions(edges)));
         Assert.Equal(typeof(Result<Sketch>), Of(() => Trace(edges)));
@@ -83,7 +83,7 @@ public class OverloadSetTests
         Assert.Equal(typeof(Result<ModelShape>), Of(() => Offset(objects, 1)));
         Assert.Equal(typeof(Result<ModelShape>), Of(() => Project(objects, plane)));
         Assert.Equal(typeof(Result<ModelShape>), Of(() => BoundingBox(objects)));
-        Assert.Equal(typeof(Result<ModelShape>), Of(() => Sweep(objects, shape)));
+        Assert.Equal(typeof(Result<Swept<ModelShape>>), Of(() => Sweep(objects, edge)));
         Assert.Equal(typeof(Result<Sketch>), Of(() => FillOutline(objects)));
         Assert.Equal(typeof(Result<Sketch>), Of(() => FindRegions(mixed)));
         Assert.Equal(typeof(Result<Sketch>), Of(() => Trace(objects)));
@@ -111,10 +111,10 @@ public class OverloadSetTests
         // empty Curve, so it isn't either
         Assert.Equal(typeof(Result<ModelShape>), Of(() => BoundingBox(rect)));
         Assert.Equal(typeof(Result<ModelShape>), Of(() => BoundingBox(line)));
-        Assert.Equal(typeof(Result<Part>), Of(() => Sweep(rect, shape)));
-        Assert.Equal(typeof(Result<Sketch>), Of(() => Sweep(line, shape)));
-        Assert.Equal(typeof(Result<ModelShape>), Of(() => Sweep(face, shape)));
-        Assert.Equal(typeof(Result<ModelShape>), Of(() => Sweep(edge, edges)));
+        Assert.Equal(typeof(Result<Swept<Part>>), Of(() => Sweep(rect, edge)));
+        Assert.Equal(typeof(Result<Swept<Sketch>>), Of(() => Sweep(line, edge)));
+        Assert.Equal(typeof(Result<Swept<ModelShape>>), Of(() => Sweep(face, edge)));
+        Assert.Equal(typeof(Result<Swept<ModelShape>>), Of(() => Sweep(edge, edges)));
         Assert.Equal(typeof(Result<Sketch>), Of(() => FillOutline(line)));
         Assert.Equal(typeof(Result<Sketch>), Of(() => FindRegions(edge)));
         Assert.Equal(typeof(Result<Sketch>), Of(() => Trace(line)));

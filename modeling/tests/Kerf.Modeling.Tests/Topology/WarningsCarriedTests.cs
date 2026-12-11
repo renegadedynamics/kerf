@@ -78,7 +78,7 @@ public class WarningsCarriedTests
         yield return ("triangulate a cusp beside a cube", () => new Part(Fixture<Shape>(typeof(EmptyFaceMeshTests), "CuspAndCube")).Triangulate());
         yield return ("volume of a flipped STL", () => FlippedStl().Volume);
         yield return ("cut a block by a flipped STL", () => new Box(40, 40, 40, align: Align.Minimum).Located(Placement.At(new Point3D(-5, -5, -5))).Subtract(FlippedStl()));
-        yield return ("sweep a disc along a bend", () => Ops.Sweep((Shape)Fixture<Face>(typeof(SweepFramesTests), "Disc"), (Shape)Fixture<Edge>(typeof(SweepFramesTests), "Path")));
+        yield return ("sweep a disc along a bend", () => Ops.Sweep(Fixture<Face>(typeof(SweepFramesTests), "Disc"), Fixture<Edge>(typeof(SweepFramesTests), "Path")));
         yield return ("hole through a pinned plate", () =>
         {
             var pinned = new Box(40, 30, 10) + Placement.Translation(0, 0, 8.5) * new Cylinder(1, 5);
@@ -207,7 +207,9 @@ public class WarningsCarriedTests
                       m => ((Part)m).Moved(Placement.Translation(1, 0, 0)) + new Box(5, 5, 5));
         yield return ("offset squares, extruded, mirrored", () => Ops.Offset(new Rectangle(10, 10) + Placement.Translation(20, 0, 0) * new Rectangle(2, 2), -1.5).Value,
                       o => Ops.Mirror(Ops.Extrude(o, 2).Value, Frame3D.XZ));
-        yield return ("swept disc, mirrored, moved", () => Ops.Sweep((Shape)Fixture<Face>(typeof(SweepFramesTests), "Disc"), (Shape)Fixture<Edge>(typeof(SweepFramesTests), "Path")).Value,
+        // A swept disc warned that it fell back on the Frenet frame; the sweep now uses the frame asked or fails (kernel
+        // decision 86003), so a loft that falls back is the first step that warns
+        yield return ("fallen-back loft, mirrored, moved", () => Ops.ControlledLoft(Fixture<List<Wire>>(typeof(ControlledLoftTests), "FiveEllipses").Select(w => (Shape)w), Throughout).Value.Part,
                       s => Ops.Mirror([s], Frame3D.XZ).Moved(Placement.Translation(0, 0, 1)));
         // Review 2's B1: Project read its objects before its step, so its projection lost their warnings
         yield return ("offset squares, raised, projected", () => Ops.Offset(new Rectangle(10, 10) + Placement.Translation(20, 0, 0) * new Rectangle(2, 2), -1.5).Value,

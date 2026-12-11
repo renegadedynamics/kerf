@@ -106,7 +106,7 @@ public class GalleryTests(ITestOutputHelper output)
                                high - new Vector3D(wall / 2, 0, 0)],
                               tangents: [new Vector3D(1, 0, 1.25), new Vector3D(-0.2, 0, -1)]);
         Sketch section = path.PlacementAt(0) * new RectangleRounded(wall, 8, round);
-        return cup + Sweep(section, path).Value;
+        return cup + Sweep(section, path).Value.Shape;
     }
 
     /// <summary>The vase (vase_algebra.py): a revolved profile of arcs and splines, shelled open at the top, its rims rounded.</summary>
@@ -260,7 +260,7 @@ public class GalleryTests(ITestOutputHelper output)
             }
             sections.Add(section.Faces()[0]);
         }
-        return (Part)Sweep(sections, centerLine, new ModelSweepOptions { Multisection = true }).Value;
+        return (Part)Sweep(sections, centerLine, new ModelSweepOptions { Multisection = true }).Value.Shape;
     }
 
     /// <summary>Boxes on faces (boxes_on_faces_algebra.py): a thin box turned 45 degrees on each face of a cube.</summary>
@@ -310,7 +310,7 @@ public class GalleryTests(ITestOutputHelper output)
     internal static Part Spring()
     {
         var path = new Helix(pitch: 1, height: 10, radius: 2);
-        return Sweep(path.PlacementAt(0) * new Circle(0.3), path).Value;
+        return Sweep(path.PlacementAt(0) * new Circle(0.3), path).Value.Shape;
     }
 
     /// <summary>The pegboard J hook (pegboard_j_hook_algebra.py): a round bar swept along lines and arcs, a peg, both cut flat top and bottom.</summary>
@@ -327,8 +327,8 @@ public class GalleryTests(ITestOutputHelper output)
         var l7 = new PolarLine(l6.PositionAt(1), hookx, direction: l6.TangentAt(1));
         Curve profile = new Curve().Add([l1, l2, l3, l4, l5, l6, l7]).Value;
         Wire path = Operations.ConnectEdges(profile.Edges()).Value[0];
-        Part main = Sweep(Frame3D.YZ * new Circle(maind / 2), path).Value;
-        main += Sweep(Frame3D.XZ * new Circle(midd / 2), new Line(P(0, 0), P(0, midx + maind / 2))).Value;
+        Part main = Sweep(Frame3D.YZ * new Circle(maind / 2), path).Value.Shape;
+        main += Sweep(Frame3D.XZ * new Circle(midd / 2), new Line(P(0, 0), P(0, midx + maind / 2))).Value.Shape;
         main = Split(main, Frame3D.At(P(0, 0, -splitz))).Value;
         return Split(main, Frame3D.At(P(0, 0, splitz)), Keep.Bottom).Value;
     }

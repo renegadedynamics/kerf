@@ -32,8 +32,33 @@ public static class ModelingDiagnostics
     /// <summary>A chamfer couldn't be built, or was invalid: <c>modeling.chamfer-failed</c>.</summary>
     public static DiagnosticCode ChamferFailed { get; } = new("modeling.chamfer-failed");
 
-    /// <summary>A warning from a sweep, such as which frame it fell back on: <c>modeling.sweep-frame-changed</c>.</summary>
-    public static DiagnosticCode SweepFrameChanged { get; } = new("modeling.sweep-frame-changed");
+    /// <summary>
+    /// A sweep's path has a corner, a join where it turns, and the sweep was asked to refuse corners (the default,
+    /// <see cref="SweepCorners.Refuse"/>), or the corner turns the path back on itself (180°, always refused):
+    /// <c>modeling.sweep-corner</c>, with the values <c>join</c> (from 0) and <c>angle</c> (degrees), saying where.
+    /// </summary>
+    public static DiagnosticCode SweepCorner { get; } = new("modeling.sweep-corner");
+
+    /// <summary>
+    /// A sweep's section is too large to turn the corners at both ends of an edge of its path: the stretches the two corners
+    /// trim from the edge's inside (the section's reach inside each turn times the tangent of half its angle) overlap, so
+    /// the sweep would cross itself: <c>modeling.sweep-corner-too-tight</c>, with the values <c>edge</c> (from 0),
+    /// <c>trimmed</c> and <c>length</c>.
+    /// </summary>
+    public static DiagnosticCode SweepCornerTooTight { get; } = new("modeling.sweep-corner-too-tight");
+
+    /// <summary>
+    /// A sweep's section reaches past the centre of curvature of a bend of its path, so the sweep would fold back through
+    /// itself, or that it doesn't couldn't be proved: <c>modeling.sweep-too-tight</c>, with the values <c>radius</c>,
+    /// <c>extent</c> and <c>at</c> (the distance along the path), and the point (kernel decision 86004).
+    /// </summary>
+    public static DiagnosticCode SweepTooTight { get; } = new("modeling.sweep-too-tight");
+
+    /// <summary>
+    /// A sweep's <see cref="ModelSweepFrame.Up(Vector3D)"/> direction runs along its path somewhere, where it can't say how
+    /// the section turns: <c>modeling.sweep-up-along-path</c>, with the point.
+    /// </summary>
+    public static DiagnosticCode SweepUpAlongPath { get; } = new("modeling.sweep-up-along-path");
 
     /// <summary>
     /// A shape's box isn't finite, so no box can be built of it (<c>Operations.BoundingBox</c>): a face's box fell back to

@@ -313,7 +313,7 @@ public class SolidTests
     {
         var path = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 5)).Value;
         var section = (global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value - global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-0.1 * 0.5, 0.1 * 0.5), new Interval(-0.1 * 0.5, 0.1 * 0.5)), checkResult: true).Value).Faces()[0];
-        var swept = Operations.Sweep(section, path, new ModelSweepOptions { Clean = false }).Value.Solids()[0];
+        var swept = Operations.Sweep(section, path, new ModelSweepOptions { Clean = false }).Value.Shape.Solids()[0];
         Check.AlmostEqual(5 * (1 - 0.1 * 0.1), swept.Volume, 5);
     }
 
@@ -328,14 +328,15 @@ public class SolidTests
         var f1 = Placement.Translation(10) * global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value).Value;
         var path = Spline(new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(0, 0, 1), new Point3D(0, 0, -1));
         var binormal = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 1, 0), new Point3D(10, 1, 0)).Value;
-        var swept = Operations.Sweep([f0, f1], path, new ModelSweepOptions { Multisection = true, IsFrenet = true, Binormal = binormal, Clean = false }).Value.Solids()[0];
+        var swept = Operations.Sweep([f0, f1], path, new ModelSweepOptions { Multisection = true, Frame = ModelSweepFrame.Rail(binormal), Clean = false }).Value.Shape.Solids()[0];
         // 23.782 before kernel decision 2917's third round, when a guided sweep blended its sections by the parameter
         Check.AlmostEqual(23.862, swept.Volume, 2);
 
         path = Spline(new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(0, 0, 1), new Point3D(1, 0, 0));
-        swept = Operations.Sweep([f0, f1], path, new ModelSweepOptions { Multisection = true, IsFrenet = true, Normal = new Vector3D(5, 0, 1), Clean = false }).Value.Solids()[0];
-        // 20.75 before kernel decision 2917, which blends the sections by length along the path, not by its parameter
-        Check.AlmostEqual(19.830, swept.Volume, 2);
+        swept = Operations.Sweep([f0, f1], path, new ModelSweepOptions { Multisection = true, Clean = false }).Value.Shape.Solids()[0];
+        // 19.830 with the fixed normal (5, 0, 1) this asked for, which is dropped (kernel decision 86003); the minimal-twist
+        // frame on this planar path is the corrected Frenet law, which gave 6.981 before as now
+        Check.AlmostEqual(6.981, swept.Volume, 3);
     }
 
     [Fact]
@@ -344,18 +345,20 @@ public class SolidTests
         // A sweep that folds over itself isn't a success, but the shape can still be looked at (decision 1742)
         var path = global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(0, 20, 0), new Point3D(20, 20, 0), new Point3D(20, 0, 0)], closed: false).Value;
         var section = Frame3D.At(new Point3D(0, 20, 0), zDirection: new Vector3D(1, 0, 0)) * global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
+        // A corner is refused unless a rule is chosen, where the transformed corner it took by default held the wrong
+        // volume (kernel decision 86005); mitred, it holds the section's area times the path's length
         var failed = Operations.Sweep(section, path, new ModelSweepOptions { Clean = false });
-        Assert.Equal(DiagnosticCode.InvalidResult, failed.Error!.Code);
-        Assert.Contains("A path with a sharp corner needs", failed.Error.Message, StringComparison.Ordinal);
-        Assert.True(failed.TryGetInvalid(out var folded));
-        Assert.False(folded.IsValid);
+        Assert.Equal(ModelingDiagnostics.SweepCorner, failed.Error!.Code);
         Assert.Throws<InvalidOperationException>(() => failed.Value);
+        var mitred = Operations.Sweep(section, path, new ModelSweepOptions { Clean = false, Corners = SweepCorners.Mitred }).Value.Shape;
+        Assert.True(mitred.IsValid);
+        Check.AlmostEqual(100 * 40, mitred.Volume, 6);
 
         var arc = global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 5), Angle.FromDegrees(0), Angle.FromDegrees(180)).Value).Value;
         var profiles = new[] { 0.0, 1.0 }.Select(u => Frame3D.At(arc.PositionAt(u), zDirection: arc.TangentAt(u)) * global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-30 * 0.5, 30 * 0.5), new Interval(-30 * 0.5, 30 * 0.5)), checkResult: true).Value);
         var multi = Operations.Sweep(profiles, arc, new ModelSweepOptions { Multisection = true, Clean = false });
-        Assert.Equal(DiagnosticCode.InvalidResult, multi.Error!.Code);
-        Assert.Contains("too large for the curvature", multi.Error.Message, StringComparison.Ordinal);
+        // Measured before it is built (kernel decision 86004): the section reaches past the arc's centre
+        Assert.Equal(ModelingDiagnostics.SweepTooTight, multi.Error!.Code);
     }
 
     [Fact]
