@@ -207,6 +207,7 @@ public sealed class Kerf.Sketching.SketchSolution
   public Point3D GlobalPoint(string point)
   public Result<Curve> ToCurve(IEnumerable<string> curves)
   public Result<Curve> ToCurve(bool includeReferences = false)
+  public Result<Point2D> DerivedPosition(string id)
   public SketchEntity Entity(string id)
   public SketchMeasure Measure(string dimension)
 public sealed record Kerf.Sketching.SketchSolveOptions : IEquatable<SketchSolveOptions>

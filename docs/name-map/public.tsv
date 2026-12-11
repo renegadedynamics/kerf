@@ -3224,7 +3224,7 @@ Kerf.Modeling.BendPosition.MaterialOutside		material_outside	enum-member	b123d d
 Kerf.Modeling.Bezier			type	
 Kerf.Modeling.Bezier.Make		Bezier	member	decision 52001: the object's own Make; was Operations.MakeBezier
 Kerf.Modeling.BlendCurve			type	
-Kerf.Modeling.BlendCurve.Make		BlendCurve	member	decision 52001: the object's own Make; was Operations.MakeBlendCurve
+Kerf.Modeling.BlendCurve.Make		BlendCurve	member	decision 52001: the object's own Make; was Operations.MakeBlendCurve; its tangentScalars is weights from 0.12.0 (decision 84003)
 Kerf.Modeling.BoundingBoxExtensions		BoundBox	type	name-map.md
 Kerf.Modeling.BoundingBoxExtensions.AlignmentOffset		to_align_offset	member	b123d derived (verify); was Kerf.Modeling.BoundingBoxExtensions.ToAlignOffset
 Kerf.Modeling.BoundingBoxExtensions.Contains		find_outside_box_2d	member	b123d name-map.md
@@ -3907,6 +3907,8 @@ Kerf.Modeling.ModelingDiagnostics.HoleChangedSolids		hole_changed_solids	diagnos
 Kerf.Modeling.ModelingDiagnostics.HoleFailed		hole_failed	diagnostic	code modeling.hole-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.HullFailed		hull_failed	diagnostic	code modeling.hull-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.IntersectionCount			diagnostic	code modeling.intersection-count; new in 0.12.0 (decision 84001)
+Kerf.Modeling.ModelingDiagnostics.IntersectionFailed			diagnostic	code modeling.intersection-failed; new in 0.12.0 (decision 84001)
+Kerf.Modeling.ModelingDiagnostics.IntersectionUnsettled			diagnostic	code modeling.intersection-unsettled; new in 0.12.0 (decision 84001)
 Kerf.Modeling.ModelingDiagnostics.JoinNotSmooth			diagnostic	code modeling.join-not-smooth; new in 0.12.0 (decision 84005)
 Kerf.Modeling.ModelingDiagnostics.LoftConnectorsCross		loft_connectors_cross	diagnostic	code modeling.loft-connectors-cross; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftFaceInSection		loft_face_in_section	diagnostic	code modeling.loft-face-in-section; b123d derived (verify)
@@ -4076,7 +4078,6 @@ Kerf.Modeling.ReferencePoints			type	new in 0.12.0 (decision 84001)
 Kerf.Modeling.ReferencePoints.Along			member	new in 0.12.0 (decision 84001)
 Kerf.Modeling.ReferencePoints.Between			member	new in 0.12.0 (decision 84001)
 Kerf.Modeling.ReferencePoints.Cylindrical			member	new in 0.12.0 (decision 84001)
-Kerf.Modeling.ReferencePoints.FractionAt			member	new in 0.12.0 (decision 84001)
 Kerf.Modeling.ReferencePoints.Intersection			member	new in 0.12.0 (decision 84001)
 Kerf.Modeling.ReferencePoints.OnFace			member	new in 0.12.0 (decision 84001)
 Kerf.Modeling.ReferencePoints.Spherical			member	new in 0.12.0 (decision 84001)
@@ -4947,6 +4948,7 @@ Kerf.Sketching.SketchResidual.Residual			member
 Kerf.Sketching.SketchResidual.ToString			member	to fill
 Kerf.Sketching.SketchSolution			type	
 Kerf.Sketching.SketchSolution.DegreesOfFreedom			member	
+Kerf.Sketching.SketchSolution.DerivedPosition			member	new in 0.12.0 (decision 84007)
 Kerf.Sketching.SketchSolution.Diagnostics			member	was Kerf.Sketching.SketchSolution.Issues
 Kerf.Sketching.SketchSolution.DrivenValues			member	
 Kerf.Sketching.SketchSolution.Edge			member	

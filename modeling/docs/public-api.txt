@@ -80,8 +80,8 @@ public class Kerf.Modeling.Bezier : BaseEdgeObject, IEquatable<ModelShape>, ISha
   public static Result<Bezier> Make(IEnumerable<Point3D> controlPoints, IReadOnlyList<double>? weights = default)
   public static Result<Bezier> Make(params Point3D[] controlPoints)
 public class Kerf.Modeling.BlendCurve : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
-  public BlendCurve(Edge curve0, Edge curve1, Continuity continuity = Continuity.C2, (Point3D, Point3D)? endPoints = default, (double Start, double End)? tangentScalars = default)
-  public static Result<BlendCurve> Make(Edge curve0, Edge curve1, Continuity continuity = Continuity.C2, (Point3D, Point3D)? endPoints = default, (double Start, double End)? tangentScalars = default)
+  public BlendCurve(Edge curve0, Edge curve1, Continuity continuity = Continuity.C2, (Point3D, Point3D)? endPoints = default, (double Start, double End)? weights = default)
+  public static Result<BlendCurve> Make(Edge curve0, Edge curve1, Continuity continuity = Continuity.C2, (Point3D, Point3D)? endPoints = default, (double Start, double End)? weights = default)
 public static class Kerf.Modeling.BoundingBoxExtensions
   public static Vector3D AlignmentOffset(this BoundingBox box, Alignment align)
   public static bool Contains(this BoundingBox box, BoundingBox other, double tolerance = 1E-06)
@@ -895,6 +895,8 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode HoleFailed { get; }
   public static DiagnosticCode HullFailed { get; }
   public static DiagnosticCode IntersectionCount { get; }
+  public static DiagnosticCode IntersectionFailed { get; }
+  public static DiagnosticCode IntersectionUnsettled { get; }
   public static DiagnosticCode JoinNotSmooth { get; }
   public static DiagnosticCode LoftConnectorsCross { get; }
   public static DiagnosticCode LoftFaceInSection { get; }
@@ -1230,7 +1232,6 @@ public static class Kerf.Modeling.ReferencePoints
   public static Result<Point3D> Between(Wire wire, Point3D from, Point3D to, double fraction)
   public static Result<Point3D> Intersection(Edge edge, Face face)
   public static Result<Point3D> OnFace(Face face, double u, double v)
-  public static Result<double> FractionAt(Edge edge, Point3D point)
 public class Kerf.Modeling.RegularPolygon : BaseSketchObject, IEquatable<ModelShape>, IShape, IShape3D
   public RegularPolygon(double radius, int sideCount, bool radiusToCorners = true, Angle rotation = default, Alignment? align = default)
   public Alignment Align { get; }
