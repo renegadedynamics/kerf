@@ -3,8 +3,8 @@ namespace Kerf.Modeling;
 internal static partial class ControlledLoft
 {
     /// <summary>
-    /// A rational Bézier patch of a loft's surface, in homogeneous form, with where it lies round the loft: U is its face's
-    /// column (from 0) plus its own u, V its v along the loft.
+    /// A rational Bézier patch of a loft's surface, in homogeneous form, with where it lies round the loft: its loop (0 the
+    /// outer, then each hole's), U its face's column in the loop (from 0) plus its own u, V its v along the loft.
     /// </summary>
     private sealed class Patch
     {
@@ -15,6 +15,7 @@ internal static partial class ControlledLoft
         public required double U1 { get; init; }
         public required double V0 { get; init; }
         public required double V1 { get; init; }
+        public int Loop { get; init; }
         public int Depth => DepthU + DepthV;
         public int DepthU { get; init; }
         public int DepthV { get; init; }
@@ -85,10 +86,10 @@ internal static partial class ControlledLoft
             }
             var (um, vm) = ((U0 + U1) / 2, (V0 + V1) / 2);
             return inU
-                ? (new Patch { P = P, Q = Q, Poles = low, U0 = U0, U1 = um, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV },
-                   new Patch { P = P, Q = Q, Poles = high, U0 = um, U1 = U1, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV })
-                : (new Patch { P = P, Q = Q, Poles = low, U0 = U0, U1 = U1, V0 = V0, V1 = vm, DepthU = DepthU, DepthV = DepthV + 1 },
-                   new Patch { P = P, Q = Q, Poles = high, U0 = U0, U1 = U1, V0 = vm, V1 = V1, DepthU = DepthU, DepthV = DepthV + 1 });
+                ? (new Patch { P = P, Q = Q, Poles = low, U0 = U0, U1 = um, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV, Loop = Loop },
+                   new Patch { P = P, Q = Q, Poles = high, U0 = um, U1 = U1, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV, Loop = Loop })
+                : (new Patch { P = P, Q = Q, Poles = low, U0 = U0, U1 = U1, V0 = V0, V1 = vm, DepthU = DepthU, DepthV = DepthV + 1, Loop = Loop },
+                   new Patch { P = P, Q = Q, Poles = high, U0 = U0, U1 = U1, V0 = vm, V1 = V1, DepthU = DepthU, DepthV = DepthV + 1, Loop = Loop });
         }
 
         // The point and first derivatives at (s, t) of the patch's own [0, 1]²
@@ -338,7 +339,7 @@ internal static partial class ControlledLoft
     /// until they part, and from the end caps' planes. Where the loft turns a corner along a section (a Straight loft's
     /// creases), the faces either side are proved to meet only along it (<see cref="Creases"/>).
     /// </summary>
-    private static FoldFinding? Folds(List<Patch> patches, bool[] sliver, bool ring, IReadOnlyList<(Point3D Origin, Vector3D Normal, Point3D Min, Point3D Max, double V)> caps, double size,
+    private static FoldFinding? Folds(List<Patch> patches, bool[][] sliver, bool ring, IReadOnlyList<(Point3D Origin, Vector3D Normal, Point3D Min, Point3D Max, double V)> caps, double size,
                                      IReadOnlyList<(double V, Vector3D Normal)> creases)
     {
         var leaves = new List<(Patch Patch, Point3D Min, Point3D Max)>();
@@ -394,9 +395,12 @@ internal static partial class ControlledLoft
             }
         if (unsettled is not null)
             return unsettled;
-        // The creases along a Straight loft's sections, whose faces either side the search passed over as touching
-        if (creases.Count > 0 && Creases(patches, creases, margin, ref parted) is { } creased)
-            return creased;
+        // The creases along a Straight loft's sections, whose faces either side the search passed over as touching, each
+        // loop's alone
+        if (creases.Count > 0)
+            foreach (var loop in patches.GroupBy(p => p.Loop))
+                if (Creases(loop.ToList(), creases, margin, ref parted) is { } creased)
+                    return creased;
         // And the caps: no patch away from a cap's own section passes through its plane within the section's box
         foreach (var (origin, normal, min, max, v) in caps)
             foreach (var (patch, pmin, pmax) in leaves)
@@ -653,13 +657,16 @@ internal static partial class ControlledLoft
         a0.X <= b1.X + margin && b0.X <= a1.X + margin && a0.Y <= b1.Y + margin && b0.Y <= a1.Y + margin
         && a0.Z <= b1.Z + margin && b0.Z <= a1.Z + margin;
 
-    // Whether two patches touch round the loft: their places meet, round the columns (a section is closed) and, for a ring,
-    // round the loft too
-    // round the loft too. Columns narrower than a thousandth of the loft (where two sections' vertices nearly meet) are
+    // Whether two patches touch round the loft: of one loop (patches of a hole and of the outer, or of two holes, never
+    // touch, so they are kept apart), their places meet, round the columns (a section is closed) and, for a ring, round
+    // the loft too. Columns narrower than a thousandth of the loft (where two sections' vertices nearly meet) are
     // passed over: the patches either side meet across them, nearer than any test could part
-    private static bool Touch(Patch a, Patch b, bool[] sliver, bool ring)
+    private static bool Touch(Patch a, Patch b, bool[][] slivers, bool ring)
     {
         const double slack = 1e-12;
+        if (a.Loop != b.Loop)
+            return false;
+        var sliver = slivers[a.Loop];
         var columns = sliver.Length;
         // Whether the stretch round the columns from `from` to `to` (each a column's edge) is all slivers
         bool Slivers(double from, double to)
@@ -849,7 +856,7 @@ internal static partial class ControlledLoft
             (min, max) = (new Point3D(Math.Min(min.X, p0.X), Math.Min(min.Y, p0.Y), Math.Min(min.Z, p0.Z)),
                           new Point3D(Math.Max(max.X, p1.X), Math.Max(max.Y, p1.Y), Math.Max(max.Z, p1.Z)));
         }
-        return Folds(patches, [false], false, [], min.DistanceTo(max), []) is { } found ? (found.At, found.Crossing, found.Unproved) : null;
+        return Folds(patches, [[false]], false, [], min.DistanceTo(max), []) is { } found ? (found.At, found.Crossing, found.Unproved) : null;
     }
 
     /// <summary>For tests: <see cref="Patch.NumeratorAt"/> of the Bézier patch with these homogeneous poles.</summary>
@@ -857,7 +864,7 @@ internal static partial class ControlledLoft
         new Patch { P = poles.GetLength(0) - 1, Q = poles.GetLength(1) - 1, Poles = poles, U0 = 0, U1 = 1, V0 = 0, V1 = 1 }.NumeratorAt(inU, s, t);
 
     /// <summary>A column's surface cut into its Bézier patches (knots inserted until each inner one is as many as the degree).</summary>
-    private static IEnumerable<Patch> BezierPatches(H4[,] grid, LoftBasis u, LoftBasis v, int column)
+    private static IEnumerable<Patch> BezierPatches(H4[,] grid, LoftBasis u, LoftBasis v, int column, int loop = 0)
     {
         var (nu, nv) = (grid.GetLength(0), grid.GetLength(1));
         // Along u: every column of poles is a curve in u, given the same knots
@@ -892,7 +899,7 @@ internal static partial class ControlledLoft
                         poles[i, j] = vCurves[a * p + i].Poles[b * q + j];
                 yield return new Patch
                 {
-                    P = p, Q = q, Poles = poles, U0 = column + uValues[a], U1 = column + uValues[a + 1], V0 = vValues[b], V1 = vValues[b + 1],
+                    P = p, Q = q, Poles = poles, U0 = column + uValues[a], U1 = column + uValues[a + 1], V0 = vValues[b], V1 = vValues[b + 1], Loop = loop,
                 };
             }
     }

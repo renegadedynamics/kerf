@@ -193,6 +193,20 @@ result warns. Connectors that cross fail with `modeling.loft-connectors-cross`, 
 vertex an edit took away with `modeling.loft-no-such-vertex`, a ring whose connectors don't come round with
 `modeling.loft-ring-twisted`.
 
+Sections may be faces with holes: each hole is carried through every section as a hole through the solid, lofted by
+the outer's rule, spacing and end conditions, and the caps are faces with the holes (a ring's holes run right round
+it). Every section needs as many holes as the first (else `construction.loft-sections-differ`, its value `holes`
+saying so). A hole's partner in the next section is the hole its centre is carried nearest by the outer wires' own
+pairing, by at least twice the next nearest both ways, so holes follow an outer that moves, turns, grows or leans; two
+holes that can't be told apart (turned a quarter within an unturned circle) fail with `modeling.loft-holes-ambiguous`,
+and a connector between points of the two holes says which is which. `LoftReport.Holes` gives each hole's chain: its
+inner wire in each face, its seams, connectors and face count.
+
+```csharp
+var tube = ControlledLoft([plate.Faces().First(), flange.Faces().First()]);   // faces with matching holes
+LoftReport.HoleChain bore = tube.Value.Report.Holes[0];
+```
+
 **Holes into a part: `CutHole`, `CutCounterBoreHole`, `CutCounterSinkHole`.** Each takes the part, where each hole
 starts (a placement on the part's surface, its Z out of the part, as `face.PlacementAt(point)` gives), the hole's sizes
 and, last, its depth. A placement gives the hole's **start plane**, through its origin and square to its Z, and its

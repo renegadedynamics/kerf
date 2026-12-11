@@ -88,11 +88,11 @@ public sealed record ModelLoftOptions
 public static partial class Operations
 {
     /// <summary>
-    /// A solid lofted through closed sections (wires, or faces without holes) whose points are joined as asked: seams and
+    /// A solid lofted through closed sections (wires, or faces, each hole carried through every section) whose points are joined as asked: seams and
     /// connectors between consecutive sections, paired by arc length or parameter between them, shaped between them by one
     /// rule (<see cref="ModelLoftOptions.Interpolation"/>: smooth, straight, or without overshoot), and its ends free,
     /// square to their sections, along a direction or tangent (G1) to faces, each with a weight (decisions 2711 to 2717,
-    /// 85001 to 85008). Beside
+    /// 85001 to 85008, 88001 and 88002). Beside
     /// <see cref="Loft(IEnumerable{IShape}, bool, bool)"/>, which stays the default. The result's report says what was
     /// joined, chosen or given, how far each pair twists, how the ends were met, and how far it strays past its sections.
     /// </summary>
@@ -130,13 +130,22 @@ public static partial class Operations
     /// for Smooth, 1e-6 for Straight and NoOvershoot); <see cref="LoftReport.Overshoot"/> always says how far, and whether
     /// that is proved or measured.
     /// </para>
-    /// <para>Not yet: vertices as sections, faces with holes, open sections, conditions on middle sections, a rule for each
-    /// span, and G2 ends.</para>
+    /// <para>
+    /// Faces with holes: each hole is lofted as a loop of its own, by the outer's rule, spacing and end conditions, and is
+    /// a hole through the solid (the caps are faces with the holes). Every section must have as many holes as the first
+    /// (else <see cref="ConstructionDiagnostics.LoftSectionsDiffer"/>, its value <c>holes</c> saying so). Each hole's
+    /// partner in the next section is the hole its center is carried nearest by the outer wires' own pairing, by at least
+    /// twice the next nearest both ways; where none is, the loft fails with
+    /// <see cref="ModelingDiagnostics.LoftHolesAmbiguous"/>, and a connector between points of the two holes says which is
+    /// which (it is then the hole's seam). <see cref="LoftReport.Holes"/> gives each hole's chain.
+    /// </para>
+    /// <para>Not yet: vertices as sections, open sections, conditions on middle sections, a rule for each span, and G2
+    /// ends.</para>
     /// </remarks>
-    /// <param name="sections">The sections, in order: closed wires, or faces without holes.</param>
+    /// <param name="sections">The sections, in order: closed wires, or faces (with holes or without).</param>
     /// <param name="options">How to join them; null for <see cref="ModelLoftOptions.Default"/>.</param>
-    /// <exception cref="ArgumentException">Fewer than two sections (three for a ring), one that isn't a wire or face, a face
-    /// with holes, or seams not one per section.</exception>
+    /// <exception cref="ArgumentException">Fewer than two sections (three for a ring), one that isn't a wire or face, or
+    /// seams not one per section.</exception>
     public static Result<LoftedPart> ControlledLoft(IEnumerable<Shape> sections, ModelLoftOptions? options = null) => ControlledLoft<Shape>(sections, options);
 
     /// <summary>

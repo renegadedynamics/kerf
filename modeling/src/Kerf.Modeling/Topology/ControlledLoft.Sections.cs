@@ -120,6 +120,8 @@ internal static partial class ControlledLoft
         public required Vector3D Normal { get; set; }
         public required double Flatness { get; init; }
         public required double Size { get; init; }
+        /// <summary>Which of its face's holes this is (its inner wire, from 0); -1 for a section's outer wire.</summary>
+        public int Hole { get; init; } = -1;
         public bool Reversed { get; private set; }
         /// <summary>Where the seam is, as a coordinate from the first piece's start.</summary>
         public double Seam { get; set; }
@@ -270,19 +272,28 @@ internal static partial class ControlledLoft
 
     private static double Angle(Vector3D a, Vector3D b) => Math.Atan2(a.Cross(b).Magnitude, a.Dot(b));
 
-    /// <summary>A section's wire as the loft reads it: its edges chained in order, closed, with its centre and normal.</summary>
-    private static Section ReadSection(Shape given, int index)
+    /// <summary>
+    /// A section as the loft reads it: its outer wire, and a face's holes (decision 88001), each its edges chained in order,
+    /// closed, with its centre and normal.
+    /// </summary>
+    private static (Section Outer, List<Section> Holes) ReadLoops(Shape given, int index)
     {
-        Wire wire;
         if (given.TryAs<Face>(out var face))
         {
-            if (face.InnerWires().Count > 0)
-                throw new ArgumentException($"Section {index} is a face with holes, which a controlled loft can't take yet: give its outer wire.", "sections");
-            wire = face.OuterWire().ValueOrFailure();
+            var inner = face.InnerWires();
+            var holes = new List<Section>(inner.Count);
+            for (int h = 0; h < inner.Count; h++)
+                holes.Add(ReadWire(inner[h], given, index, h));
+            return (ReadWire(face.OuterWire().ValueOrFailure(), given, index, -1), holes);
         }
-        else if (!given.TryAs(out wire))
+        if (!given.TryAs(out Wire wire))
             throw new ArgumentException($"Section {index} is a {given.Type}, where a controlled loft takes wires and faces.", "sections");
+        return (ReadWire(wire, given, index, -1), []);
+    }
 
+    /// <summary>A wire of a section as the loft reads it: its edges chained in order, closed, with its centre and normal.</summary>
+    private static Section ReadWire(Wire wire, Shape given, int index, int hole)
+    {
         var edges = wire.OrderedEdges().ValueOrFailure().Where(e => !e.IsDegenerate).ToList();
         if (edges.Count == 0)
             throw Failures.Expected(ModelingDiagnostics.LoopNotClosed, $"Section {index + 1} has no edges, so there is nothing to loft through.", shapes: [given]);
@@ -341,7 +352,7 @@ internal static partial class ControlledLoft
         return new Section
         {
             Index = index, Given = given, Pieces = pieces, Vertices = vertices, Centroid = centroid, Normal = normal,
-            Flatness = flatness, Size = size,
+            Flatness = flatness, Size = size, Hole = hole,
         };
     }
 }

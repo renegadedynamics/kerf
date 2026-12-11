@@ -9,6 +9,249 @@ using Kerf.Modeling;
 
 public class LoftCoverageTests
 {
+    private static Point3D P(double x, double y, double z) => new(x, y, z);
+
+    private static Frame3D At(Point3D origin, Vector3D xDir, Vector3D zDir) => Frame3D.At(origin, xDir, zDir);
+
+    private static Frame3D Level(double z, double x = 0, double y = 0, double turn = 0) =>
+        At(P(x, y, z), new Vector3D(Math.Cos(turn * Math.PI / 180), Math.Sin(turn * Math.PI / 180), 0), new Vector3D(0, 0, 1));
+
+    private static Wire Circle(double r, Frame3D frame) => ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(frame, r)).Value]).Value;
+
+    private static Wire Circle(double r, double z, double x = 0, double y = 0) => Circle(r, Level(z, x, y));
+
+    private static Wire Polygon(Frame3D frame, params (double X, double Y)[] corners) =>
+        ShapeFactory.Polygon([.. corners.Select(c => frame.FromLocalCoordinates(new Point3D(c.X, c.Y, 0)))], closed: true).Value;
+
+    private static Wire Rectangle(double w, double h, Frame3D frame) => Polygon(frame, (w / 2, h / 2), (-w / 2, h / 2), (-w / 2, -h / 2), (w / 2, -h / 2));
+
+    // A face with holes, its holes in the order given
+    private static Face Holed(Wire outer, params Wire[] holes)
+    {
+        var face = ShapeFactory.FromWires(outer, holes, fix: true).Value;
+        Assert.Equal(holes.Length, face.InnerWires().Count);
+        return face;
+    }
+
+    private static Result<LoftedPart> Loft(IEnumerable<Shape> sections, ModelLoftOptions? options = null) => ControlledLoft(sections, options);
+
+    private static LoftedPart Built(IEnumerable<Shape> sections, ModelLoftOptions? options = null)
+    {
+        var result = Loft(sections, options);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        var solid = result.Value.Part.Solids().Single();
+        Assert.True(solid.IsValid);
+        return result.Value;
+    }
+
+    private static Solid SolidOf(LoftedPart made) => made.Part.Solids().Single();
+
+    private static Point3D Polar(double r, double degrees, double z) => P(r * Math.Cos(degrees * Math.PI / 180), r * Math.Sin(degrees * Math.PI / 180), z);
+
+    private static readonly LoftInterpolation[] EveryRule = [LoftInterpolation.Smooth, LoftInterpolation.Straight, LoftInterpolation.NoOvershoot];
+
+    // ---- Faces with holes (decisions 88001 and 88002) ----
+
+    [Fact]
+    public void A_frustum_tube_has_the_volume_of_its_cone_less_its_holes()
+    {
+        // The outer r 20 to 10 and the hole r 8 to 4 over 30: two frusta, by every rule (two sections are ruled by any)
+        foreach (var rule in EveryRule)
+        {
+            var made = Built([Holed(Circle(20, 0), Circle(8, 0)), Holed(Circle(10, 30), Circle(4, 30))], new ModelLoftOptions { Interpolation = rule });
+            var solid = SolidOf(made);
+            Assert.Equal(Math.PI * 30 / 3 * (400 + 200 + 100) - Math.PI * 30 / 3 * (64 + 32 + 16), solid.Volume, 1e-9 * solid.Volume);
+            var chain = Assert.Single(made.Report.Holes);
+            Assert.Equal([0, 0], chain.InnerWires.ToArray());
+            Assert.Equal(made.Report.LateralFaceCount + chain.LateralFaceCount + 2, solid.Faces().Count());
+            // Each cap a face with one hole
+            Assert.Equal(2, solid.Faces().Count(f => f.InnerWires().Count == 1));
+        }
+    }
+
+    [Theory]
+    [InlineData(LoftInterpolation.Smooth)]
+    [InlineData(LoftInterpolation.Straight)]
+    [InlineData(LoftInterpolation.NoOvershoot)]
+    public void A_holed_loft_of_two_sections_is_the_outer_loft_less_the_holes_loft(LoftInterpolation rule)
+    {
+        // H1: a circle with a hole to a square with a hole; H2: two holes, given in the other order on the second
+        var options = new ModelLoftOptions { Interpolation = rule };
+        var square = Rectangle(30, 30, Level(30));
+        var one = Built([Holed(Circle(20, 0), Circle(8, 0)), Holed(square, Rectangle(12, 12, Level(30)))], options);
+        var outer = SolidOf(Built([Circle(20, 0), square], options)).Volume;
+        var hole = SolidOf(Built([Circle(8, 0), Rectangle(12, 12, Level(30))], options)).Volume;
+        Assert.Equal(outer - hole, SolidOf(one).Volume, 1e-9 * outer);
+
+        var big = Rectangle(36, 36, Level(20));
+        var two = Built([Holed(Circle(20, 0), Circle(3, 0, 8), Circle(3, 0, -8)), Holed(big, Circle(4, 20, -10), Circle(4, 20, 10))], options);
+        // The hole at x 8 goes to the second face's second hole, at x 10
+        Assert.Equal([[0, 1], [1, 0]], two.Report.Holes.Select(h => h.InnerWires.ToArray()).ToArray());
+        var holes = SolidOf(Built([Circle(3, 0, 8), Circle(4, 20, 10)], options)).Volume + SolidOf(Built([Circle(3, 0, -8), Circle(4, 20, -10)], options)).Volume;
+        Assert.Equal(SolidOf(Built([Circle(20, 0), big], options)).Volume - holes, SolidOf(two).Volume, 1e-9 * outer);
+    }
+
+    [Theory]
+    // H3b: two holes moving off centre; H6: a rectangle twisted 100° (its seams given), its holes turned with it; H7: a circle
+    // twisted 120° by its seams, with its holes moved further out, so each hole's nearest by its raw centre is the wrong one; H8: the outer moved
+    // and shrunk, its holes with it, so both holes' raw nearest is one hole
+    [InlineData("H3b", new[] { 1, 0 })]
+    [InlineData("H6", new[] { 0, 1 })]
+    [InlineData("H7", new[] { 0, 1 })]
+    [InlineData("H8", new[] { 1, 0 })]
+    public void Holes_are_matched_by_their_centres_carried_along_the_outer_wires(string name, int[] partners)
+    {
+        var turn = 100 * Math.PI / 180;
+        var (first, second, seams) = name switch
+        {
+            "H3b" => (Holed(Circle(20, 0), Circle(3, 0, 8), Circle(3, 0, -8)), Holed(Circle(20, 20), Circle(3, 20, -6, 5), Circle(3, 20, 10, -2)), (Point3D[]?)null),
+            "H6" => (Holed(Rectangle(40, 20, Level(0)), Circle(3, 0, 12), Circle(3, 0, -12)),
+                     Holed(Rectangle(40, 20, Level(30, 0, 0, 100)), Circle(3, 30, 12 * Math.Cos(turn), 12 * Math.Sin(turn)), Circle(3, 30, -12 * Math.Cos(turn), -12 * Math.Sin(turn))),
+                     new[] { P(20, 10, 0), Level(30, 0, 0, 100).FromLocalCoordinates(P(20, 10, 0)) }),
+            "H7" => (Holed(Circle(20, 0), Circle(2, 0, 8), Circle(2, 0, -8)),
+                     Holed(Circle(20, 30), Circle(2, 30, Polar(14, 120, 0).X, Polar(14, 120, 0).Y), Circle(2, 30, Polar(14, -60, 0).X, Polar(14, -60, 0).Y)),
+                     new[] { P(20, 0, 0), Polar(20, 120, 30) }),
+            "H8" => (Holed(Circle(20, 0), Circle(3, 0, 8), Circle(3, 0, -8)), Holed(Circle(10, 20, 40), Circle(1.5, 20, 36), Circle(1.5, 20, 44)), null),
+            _ => throw new ArgumentException(name),
+        };
+        var options = seams is null ? new ModelLoftOptions() : new ModelLoftOptions { Seams = [.. seams.Select(p => (SectionPoint)new SectionPoint.Near(p))] };
+        var made = Built([first, second], options);
+        Assert.Equal(partners, made.Report.Holes.Select(h => h.InnerWires[1]).ToArray());
+        Assert.Equal([0, 1], made.Report.Holes.Select(h => h.InnerWires[0]).ToArray());
+    }
+
+    [Fact]
+    public void Sections_whose_hole_counts_differ_are_refused_saying_so()
+    {
+        var result = Loft([Holed(Circle(20, 0), Circle(3, 0, 8), Circle(3, 0, -8)), Holed(Circle(20, 20), Circle(3, 20))]);
+        Assert.Equal(ConstructionDiagnostics.LoftSectionsDiffer, result.Error?.Code);
+        Assert.Contains("holes", result.Error!.Message, StringComparison.Ordinal);
+        Assert.Equal(1, result.Error.Values.Single(x => x.Name == "holes").Value);
+        // A wire against a face with a hole, too
+        Assert.Equal(ConstructionDiagnostics.LoftSectionsDiffer, Loft([Holed(Circle(20, 0), Circle(3, 0)), Circle(20, 20)]).Error?.Code);
+    }
+
+    [Theory]
+    // The ratio, nearest over next nearest, either side of a half: the holes at x ±8 go to x ±(8 − d)
+    [InlineData(0.45, true)]
+    [InlineData(0.55, false)]
+    public void Holes_nearer_than_half_the_next_are_matched_and_further_are_refused(double ratio, bool matched)
+    {
+        var d = 16 * ratio / (1 + ratio);
+        var result = Loft([Holed(Circle(20, 0), Circle(1.5, 0, 8), Circle(1.5, 0, -8)), Holed(Circle(20, 20), Circle(1.5, 20, -8 + d), Circle(1.5, 20, 8 - d))]);
+        if (matched)
+        {
+            Assert.True(result.IsSuccess, result.Error?.Message);
+            Assert.Equal([1, 0], result.Value.Report.Holes.Select(h => h.InnerWires[1]).ToArray());
+            return;
+        }
+        Assert.Equal(ModelingDiagnostics.LoftHolesAmbiguous, result.Error?.Code);
+        Assert.Equal(ratio, result.Error!.Values.Single(x => x.Name == "ratio").Value, 1e-3);
+        Assert.Equal(0, result.Error.Values.Single(x => x.Name == "section").Value);
+    }
+
+    [Fact]
+    public void Holes_turned_a_quarter_in_an_unturned_outer_are_refused_and_a_connector_says_which()
+    {
+        // H5: the holes at x ±8 are at y ±8 on the next: each carried centre is as near both
+        Shape[] sections = [Holed(Circle(20, 0), Circle(3, 0, 8), Circle(3, 0, -8)), Holed(Circle(20, 20), Circle(3, 20, 0, 8), Circle(3, 20, 0, -8))];
+        var refused = Loft(sections);
+        Assert.Equal(ModelingDiagnostics.LoftHolesAmbiguous, refused.Error?.Code);
+        Assert.Equal(1, refused.Error!.Values.Single(x => x.Name == "ratio").Value, 1e-6);
+        // Joined, x 11 to y −11: the hole at x 8 goes to the one at y −8, and the other to the other
+        var joined = Built(sections, new ModelLoftOptions { Connectors = [new LoftConnector(0, new SectionPoint.Near(P(11, 0, 0)), new SectionPoint.Near(P(0, -11, 20)))] });
+        Assert.Equal([1, 0], joined.Report.Holes.Select(h => h.InnerWires[1]).ToArray());
+        // The connector is the hole's seam, as the outer's first connector is its
+        var connector = Assert.Single(joined.Report.Holes[0].Connectors);
+        Assert.Equal(0, connector.From.DistanceTo(P(11, 0, 0)), 1e-9);
+        Assert.Equal(0, connector.To.DistanceTo(P(0, -11, 20)), 1e-9);
+        Assert.Empty(joined.Report.Connectors.Where(c => !c.IsSeam && !c.IsChosen));
+    }
+
+    [Theory]
+    // H9: the outer r 20, 12, 20 at z 0, 5, 20 dips to 11.29 between its sections (Smooth); a hole of r 11.5, inside it at
+    // every section, runs through it there, and one of r 10 or 11 doesn't. The two cross shallowly round a circle, where
+    // the halving budget may run out before a sampled crossing is found: refused either way, as running into itself or as
+    // not shown not to
+    [InlineData(11.5, false)]
+    [InlineData(11, true)]
+    [InlineData(10, true)]
+    public void A_hole_that_runs_through_the_outer_between_sections_is_refused(double r, bool builds)
+    {
+        var result = Loft([Holed(Circle(20, 0), Circle(r, 0)), Holed(Circle(12, 5), Circle(r, 5)), Holed(Circle(20, 20), Circle(r, 20))]);
+        if (builds)
+        {
+            Assert.True(result.IsSuccess, result.Error?.Message);
+            Assert.True(SolidOf(result.Value).IsValid);
+        }
+        else
+            Assert.True(result.Error?.Code == ConstructionDiagnostics.LoftFolds || result.Error?.Code == ModelingDiagnostics.LoftNotProved, result.Error?.Message);
+    }
+
+    [Theory]
+    [InlineData(LoftInterpolation.Smooth)]
+    [InlineData(LoftInterpolation.NoOvershoot)]
+    public void A_bent_loft_with_an_off_centre_hole_measures_no_overshoot(LoftInterpolation rule)
+    {
+        // Like sections on an elbow of R 40, each square to it, r 5 with a hole of r 1.5 off its centre: the hole is carried
+        // round the bend as the outer is, so nothing strays
+        Face Section(double degrees)
+        {
+            var a = degrees * Math.PI / 180;
+            var (c, s) = (Math.Cos(a), Math.Sin(a));
+            var frame = At(P(40 * c, 40 * s, 0), new Vector3D(c, s, 0), new Vector3D(-s, c, 0));
+            var off = At(frame.FromLocalCoordinates(P(2, 1, 0)), new Vector3D(c, s, 0), new Vector3D(-s, c, 0));
+            return Holed(Circle(5, frame), Circle(1.5, off));
+        }
+        var made = Built([Section(0), Section(45), Section(90)], new ModelLoftOptions { Interpolation = rule });
+        Assert.InRange(made.Report.Overshoot.Largest, 0, 1e-9);
+        // Straight down the middle of the bend the hole's off centre: the solid holds the volume of the tube less the hole's
+        Assert.Single(made.Report.Holes);
+    }
+
+    [Fact]
+    public void A_holed_loft_square_at_its_ends_meets_them_square_round_its_holes_too()
+    {
+        var made = Built([Holed(Circle(20, 0), Circle(5, 0, 6)), Holed(Circle(15, 20, 2), Circle(4, 20, 7)), Holed(Circle(20, 40), Circle(5, 40, 6))],
+                         new ModelLoftOptions { Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular() });
+        Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-7 * 180 / Math.PI);
+        Assert.InRange(made.Report.End!.AngleFromRequested!.Value.Degrees, 0, 1e-7 * 180 / Math.PI);
+        // The hole's faces leave the first section along its normal, measured on the solid
+        var bore = SolidOf(made).Faces().Where(f => !f.ToSurface().Value.TryGetPlane(out _) && f.Center().DistanceTo(P(6, 0, f.Center().Z)) < 8).ToList();
+        Assert.NotEmpty(bore);
+    }
+
+    [Fact]
+    public void A_ring_of_holed_sections_closes_and_builds_alike_in_parallel()
+    {
+        Face Section(int i)
+        {
+            var t = i * Math.PI / 3;
+            var frame = At(P(40 * Math.Cos(t), 40 * Math.Sin(t), 0), new Vector3D(0, 0, 1), new Vector3D(-Math.Sin(t), Math.Cos(t), 0));
+            return Holed(Circle(8, frame), Circle(3, frame));
+        }
+        var sections = Enumerable.Range(0, 6).Select(i => (Shape)Section(i)).ToList();
+        var options = new ModelLoftOptions { Closed = true };
+        var one = Built(sections, options);
+        // A torus less a torus, near enough: the hole's tube runs right round
+        Assert.Equal(2 * Math.PI * 40 * Math.PI * (64 - 9), SolidOf(one).Volume, 0.01 * SolidOf(one).Volume);
+        var alone = ControlledLoftTests.PolesHash(SolidOf(one));
+        var hashes = new string[8];
+        Parallel.For(0, hashes.Length, i => hashes[i] = ControlledLoftTests.PolesHash(SolidOf(Built(sections, options))));
+        Assert.All(hashes, h => Assert.Equal(alone, h));
+    }
+
+    [Fact]
+    public void A_holed_loft_records_its_holes_faces_as_made_from_the_holes_edges()
+    {
+        var first = Holed(Circle(20, 0), Circle(5, 0));
+        var made = Built([first, Holed(Circle(15, 20), Circle(4, 20))]);
+        var holeEdge = first.InnerWires()[0].Edges().First();
+        var generated = made.Part.History!.Generated(holeEdge).Where(x => x.IsFace()).ToList();
+        Assert.NotEmpty(generated);
+        Assert.All(generated, f => Assert.Contains(SolidOf(made).Faces(), x => x.IsSame(f)));
+    }
+
     private static readonly string[] Variants =
     [
         "two circles", "three circles", "twelve circles", "vase, uneven spacing", "triangle, square, pentagon", "circle to square",

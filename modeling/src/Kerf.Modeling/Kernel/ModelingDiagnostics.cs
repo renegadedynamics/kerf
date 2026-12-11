@@ -175,6 +175,15 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftMonotoneStops { get; } = new("modeling.loft-monotone-stops");
 
     /// <summary>
+    /// A controlled loft's holes can't be told apart from one section to the next (decision 88001): carried across by the
+    /// outer wires' own pairing, a hole's center doesn't lie nearest one hole of the next section by at least twice the
+    /// next nearest, both ways: <c>modeling.loft-holes-ambiguous</c>, its values <c>section</c> (the first of the pair,
+    /// counted from 0; the message counts from 1), <c>hole</c> (its inner wire, from 0) and <c>ratio</c> (the nearest
+    /// distance over the next nearest). A connector between the two holes says which is which.
+    /// </summary>
+    public static DiagnosticCode LoftHolesAmbiguous { get; } = new("modeling.loft-holes-ambiguous");
+
+    /// <summary>
     /// A draft couldn't be added to a face, a face isn't of a kind a draft takes (a plane, cylinder or cone), or the drafted
     /// solid failed; the faces are the diagnostic's shapes: <c>modeling.draft-failed</c>.
     /// </summary>
