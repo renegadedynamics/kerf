@@ -50,6 +50,17 @@ public static partial class ShapeExtensions
         {
             // Non-destructive: where an input needs a larger tolerance, OCCT copies it rather than changing it
             var engine = TopoUtil.Boolean(operation, arg, tool, options);
+            // A result that lost an edge where its inputs cross is made again as a wrong one is, its first attempt's warnings
+            // raised as a wrong result's are, and fails with that error if none of those ways keeps it (kernel decision 89102,
+            // placeholder)
+            if (engine.Error?.Code == BooleanDiagnostics.SectionEdgeLost && RuleOf(operation) is { } lostRule
+                && BooleanOperations.RetryWithVolumeCheck(lostRule, arg, tool, (options ?? BooleanOptions.Default) with { Simplify = false, CheckResult = true }) is { IsSuccess: true } again)
+            {
+                foreach (var diagnostic in engine.Diagnostics)
+                    if (!diagnostic.IsError)
+                        WarningLog.Raise(diagnostic);
+                engine = again;
+            }
             var built = Failures.Get(engine, () => $"{TopoUtil.BooleanName(operation)} of {Names(argList)} with {Names(toolList)}");
             // The kernel made it again to close its faces' gaps, which is slow, and says why (kernel decision 3022)
             foreach (var diagnostic in engine.Diagnostics)
