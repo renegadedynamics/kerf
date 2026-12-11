@@ -56,8 +56,8 @@ internal static class SweepChecks
                 ? (FormattableString)$"The section reaches {bend.Extent:G6} towards the centre of a bend of the path of radius {bend.Radius:G6}, {bend.Abscissa:G6} along it, at ({bend.Point.X:G6}, {bend.Point.Y:G6}, {bend.Point.Z:G6}): past the centre, so the sweep would fold back through itself. Make the section smaller there, or the bend gentler."
                 : $"That the section stays inside the bends of the path couldn't be proved: near ({bend.Point.X:G6}, {bend.Point.Y:G6}, {bend.Point.Z:G6}), {bend.Abscissa:G6} along it, where its radius is {bend.Radius:G6}, the section may reach {bend.Extent:G6} towards the centre. Make the section smaller there, or the bend gentler."),
                 [("radius", bend.Radius), ("extent", bend.Extent), ("at", bend.Abscissa), ("x", bend.Point.X), ("y", bend.Point.Y), ("z", bend.Point.Z)]);
-        return new SweepReport(options.Frame, Angle.FromRadians(measure.LargestTwist),
-                               measure.ClosingTwist is { } c ? Angle.FromRadians(c) : null, bend.Ratio, bend.Radius, bend.Extent, bend.Abscissa,
+        return new SweepReport(options.Frame, measure.LargestTwist,
+                               measure.ClosingTwist, bend.Ratio, bend.Radius, bend.Extent, bend.Abscissa,
                                bend.Point, corners);
     }
 
@@ -66,25 +66,25 @@ internal static class SweepChecks
     {
         double least = Constants.AngularTolerance.Radians;
         var corners = ImmutableArray.CreateBuilder<SweepCorner>();
-        foreach (var join in measure.Joins.Where(j => j.Turn > least))
+        foreach (var join in measure.Joins.Where(j => j.Turn.Radians > least))
         {
-            double degrees = join.Turn * 180 / Math.PI;
-            if (join.Turn >= Math.PI * (1 - 1e-9))
+            double degrees = join.Turn.Degrees;
+            if (join.Turn.Radians >= Math.PI * (1 - 1e-9))
                 throw Refusal(ModelingDiagnostics.SweepCorner, Text($"The path turns back on itself at join {join.Index}, at ({join.Point.X:G6}, {join.Point.Y:G6}, {join.Point.Z:G6}): no section can turn that corner."),
                               [("join", join.Index), ("angle", degrees)]);
             if (rule == SweepCorners.Refuse)
                 throw Refusal(ModelingDiagnostics.SweepCorner, Text($"The path has a corner at join {join.Index}, at ({join.Point.X:G6}, {join.Point.Y:G6}, {join.Point.Z:G6}), where it turns by {degrees:G6}°. Choose what the sweep does there with Corners = SweepCorners.Round or SweepCorners.Mitred, or round the path's corner."),
                               [("join", join.Index), ("angle", degrees)]);
-            corners.Add(new SweepCorner(join.Index, join.Point, Angle.FromRadians(join.Turn), rule));
+            corners.Add(new SweepCorner(join.Index, join.Point, join.Turn, rule));
         }
 
         // Each corner trims the inside of the edges either side of it by the section's reach inside the turn times the
         // tangent of half its angle; an edge trimmed from both ends by more than its length leaves the sweep crossing itself
         int edges = measure.EdgeLengths.Length;
         var trims = new double[edges];
-        foreach (var join in measure.Joins.Where(j => j.Turn > least))
+        foreach (var join in measure.Joins.Where(j => j.Turn.Radians > least))
         {
-            double half = Math.Tan(join.Turn / 2);
+            double half = Math.Tan(join.Turn.Radians / 2);
             trims[join.Index] += join.ReachBefore * half;
             trims[(join.Index + 1) % edges] += join.ReachAfter * half;
         }

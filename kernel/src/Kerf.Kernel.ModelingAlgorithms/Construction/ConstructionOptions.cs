@@ -161,7 +161,7 @@ public sealed record SweepOptions
 /// <param name="Edges">For each edge of the spine, in order, its frames.</param>
 /// <param name="ClosingTwist">The closing turn spread along a closed spine, in radians, in (−π, π].</param>
 /// <param name="Length">The spine's length.</param>
-public sealed record SweepPathFrames(ImmutableArray<ImmutableArray<CurveFrame>> Edges, double? ClosingTwist, double Length);
+public sealed record SweepPathFrames(ImmutableArray<ImmutableArray<CurveFrame>> Edges, Angle? ClosingTwist, double Length);
 
 /// <summary>Kerf (decision 86004): what a sweep will meet, from <see cref="Sweeps.Measure"/>.</summary>
 /// <param name="Reach">The sections' furthest point from the spine.</param>
@@ -172,7 +172,7 @@ public sealed record SweepPathFrames(ImmutableArray<ImmutableArray<CurveFrame>> 
 /// carried from the first.</param>
 /// <param name="ClosingTwist">For a minimal-twist frame round a closed spine, the closing turn spread along it, in radians.</param>
 public sealed record SweepMeasure(double Reach, SweepBend Tightest, ImmutableArray<SweepJoin> Joins, ImmutableArray<double> EdgeLengths,
-                                  double LargestTwist, double? ClosingTwist);
+                                  Angle LargestTwist, Angle? ClosingTwist);
 
 /// <summary>A bend of a sweep's spine against its sections' reach.</summary>
 /// <param name="Ratio">κ times <paramref name="Extent"/>: 1 or more folds the sweep back through itself.</param>
@@ -190,7 +190,7 @@ public sealed record SweepBend(double Ratio, double Radius, double Extent, int E
 /// <param name="Turn">The angle the tangent turns by, in radians.</param>
 /// <param name="ReachBefore">The sections' reach towards the inside of the turn, in the frame before it.</param>
 /// <param name="ReachAfter">The same in the frame after it.</param>
-public sealed record SweepJoin(int Index, Point3D Point, double Turn, double ReachBefore, double ReachAfter);
+public sealed record SweepJoin(int Index, Point3D Point, Angle Turn, double ReachBefore, double ReachAfter);
 
 /// <summary>How <see cref="Sweeps.Loft"/> passes surfaces through its sections (OCCT's <c>BRepOffsetAPI_ThruSections</c>).</summary>
 public sealed record LoftOptions

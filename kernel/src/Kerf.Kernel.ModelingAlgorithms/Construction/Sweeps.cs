@@ -344,7 +344,7 @@ public static class Sweeps
                 double rate = TwistRate(spine, options, out double? closing);
                 MakePipeShell pipe = Prepared(spine, options, rate);
                 var edges = pipe.LawFrames(perEdge).Select(law => law.Select(Framed).ToImmutableArray()).ToImmutableArray();
-                return Result<SweepPathFrames>.Success(new SweepPathFrames(edges, closing, pipe.SpineLength()));
+                return Result<SweepPathFrames>.Success(new SweepPathFrames(edges, closing is { } turned ? Angle.FromRadians(turned) : null, pipe.SpineLength()));
             }
             catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
             {
@@ -522,12 +522,14 @@ public static class Sweeps
             }
             // Kerf (tolerance census, decision 86008): the corners' fillings (Sweep.BuildEdge, Sweep.BuildFace) stored edge
             // and face tolerances of 0.3 to 0.85 where 1e-4 was asked, silently: a tolerance grown past ten times the one
-            // asked, the surface's own error and the inputs' is said, as a fit kept past its tolerance is
+            // asked (and than the least tolerance a shape stores, Precision.Confusion), the surface's own error and the inputs'
+            // is said, as a fit kept past its tolerance is
             double grown = LargestTolerance(pipe.Shape());
-            double allowed = Math.Max(10 * options.Tolerance, Math.Max(pipe.ErrorOnSurface(), inputs.Max(LargestTolerance)));
+            double floor = 10 * Math.Max(options.Tolerance, global::Kerf.Engine.Foundation.Precision.Confusion());
+            double allowed = Math.Max(floor, Math.Max(pipe.ErrorOnSurface(), inputs.Max(LargestTolerance)));
             if (grown > allowed)
             {
-                InexactFits.Report(grown, options.Tolerance, "the sweep's edges and faces, whose tolerances grew where its corners were filled");
+                InexactFits.Report(grown, options.Tolerance, "the sweep's edges and faces, whose stored tolerances grew (the corners' fillings grow them)");
             }
             // A sweep through several sections is measured against each, as nothing in OCCT's algorithm makes sure it passes
             // through them (decision 2917); a single section is where the sweep starts, so it does

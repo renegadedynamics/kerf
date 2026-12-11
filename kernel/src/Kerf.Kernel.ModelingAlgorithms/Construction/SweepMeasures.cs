@@ -58,7 +58,7 @@ internal static class SweepMeasures
         var bend = new BendSearch(location, support, turnsKnown, Math.Abs(rate)).Run();
         var (joins, lengths) = Joins(location, support);
         double twist = LargestTwist(pipe.LawFrames(64), pipe.LawTangents(64));
-        return new SweepMeasure(reach, bend, joins, lengths, twist, closing);
+        return new SweepMeasure(reach, bend, joins, lengths, Angle.FromRadians(twist), closing is { } turned ? Angle.FromRadians(turned) : null);
     }
 
     // ---- the sections' support function ----
@@ -680,7 +680,7 @@ internal static class SweepMeasures
                 reachAfter = support.Along(back.Dot(Column(after, 1)), back.Dot(Column(after, 2)));
             }
 
-            joins.Add(new SweepJoin(i - 1, Origin(before), turn, reachBefore, reachAfter));
+            joins.Add(new SweepJoin(i - 1, Origin(before), Angle.FromRadians(turn), reachBefore, reachAfter));
         }
 
         return (joins.ToImmutable(), lengths.MoveToImmutable());

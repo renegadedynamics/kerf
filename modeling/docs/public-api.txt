@@ -834,13 +834,15 @@ public static class Kerf.Modeling.ModelShapeOperations
   public static T WithoutTag<T>(this T shape, string tag) where T : ModelShape
   public static T op_Multiply<T>(Frame3D frame, T s) where T : ModelShape
   public static T op_Multiply<T>(Placement placement, T s) where T : ModelShape
+public abstract record Kerf.Modeling.ModelSweepFrame : IEquatable<ModelSweepFrame>
+  public static ModelSweepFrame MinimalTwist { get; }
+  public static ModelSweepFrame Rail(IShape1D rail)
+  public static ModelSweepFrame Up(Vector3D direction)
 public sealed record Kerf.Modeling.ModelSweepOptions : IEquatable<ModelSweepOptions>
   public ModelSweepOptions()
-  public IShape1D? Binormal { get; init; }
-  public TransitionMode Transition { get; init; }
-  public Vector3D? Normal { get; init; }
+  public ModelSweepFrame Frame { get; init; }
+  public SweepCorners Corners { get; init; }
   public bool Clean { get; init; }
-  public bool IsFrenet { get; init; }
   public bool Multisection { get; init; }
   public static ModelSweepOptions Default { get; }
 public sealed record Kerf.Modeling.ModelTextOptions : IEquatable<ModelTextOptions>
@@ -917,7 +919,10 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode SelectorNotApplicable { get; }
   public static DiagnosticCode SheetFailed { get; }
   public static DiagnosticCode SplineFailed { get; }
-  public static DiagnosticCode SweepFrameChanged { get; }
+  public static DiagnosticCode SweepCorner { get; }
+  public static DiagnosticCode SweepCornerTooTight { get; }
+  public static DiagnosticCode SweepTooTight { get; }
+  public static DiagnosticCode SweepUpAlongPath { get; }
   public static DiagnosticCode TagAmbiguous { get; }
   public static DiagnosticCode TagLost { get; }
   public static DiagnosticCode TagNotCarried { get; }
@@ -996,12 +1001,6 @@ public static class Kerf.Modeling.Operations
   public static Result<ModelShape> Split(IShape shape, IShape2D tool, Keep keep = Keep.Top)
   public static Result<ModelShape> Split<T>(IEnumerable<T> shapes, Frame3D plane, Keep keep = Keep.Top) where T : struct, IShape
   public static Result<ModelShape> Split<T>(IEnumerable<T> shapes, IShape2D tool, Keep keep = Keep.Top) where T : struct, IShape
-  public static Result<ModelShape> Sweep(IEnumerable<IShape> sections, IEnumerable<Edge> path, ModelSweepOptions? options = default)
-  public static Result<ModelShape> Sweep(IEnumerable<IShape> sections, Shape path, ModelSweepOptions? options = default)
-  public static Result<ModelShape> Sweep(IShape section, IEnumerable<Edge> path, ModelSweepOptions? options = default)
-  public static Result<ModelShape> Sweep(IShape section, Shape path, ModelSweepOptions? options = default)
-  public static Result<ModelShape> Sweep<T>(IEnumerable<T> sections, IEnumerable<Edge> path, ModelSweepOptions? options = default) where T : struct, IShape
-  public static Result<ModelShape> Sweep<T>(IEnumerable<T> sections, Shape path, ModelSweepOptions? options = default) where T : struct, IShape
   public static Result<Part> BoundingBox(IEnumerable<Part> shapes)
   public static Result<Part> BoundingBox(Part shape)
   public static Result<Part> Chamfer(IShape target, IEnumerable<Edge> edges, double distance, Angle angle, Face? reference = default, ChamferOptions? options = default)
@@ -1032,7 +1031,6 @@ public static class Kerf.Modeling.Operations
   public static Result<Part> Split(IEnumerable<Part> shapes, IShape2D tool, Keep keep = Keep.Top)
   public static Result<Part> Split(Part shape, Frame3D plane, Keep keep = Keep.Top)
   public static Result<Part> Split(Part shape, IShape2D tool, Keep keep = Keep.Top)
-  public static Result<Part> Sweep(Sketch section, Shape path, ModelSweepOptions? options = default)
   public static Result<Part> Thicken(IEnumerable<IShape> faces, double amount, ModelThickenOptions? options = default)
   public static Result<Part> Thicken(IShape sheet, double amount, ModelThickenOptions? options = default)
   public static Result<Part> Thicken<T>(IEnumerable<T> faces, double amount, ModelThickenOptions? options = default) where T : struct, IShape
@@ -1060,10 +1058,17 @@ public static class Kerf.Modeling.Operations
   public static Result<Sketch> Split(IEnumerable<Sketch> shapes, IShape2D tool, Keep keep = Keep.Top)
   public static Result<Sketch> Split(Sketch shape, Frame3D plane, Keep keep = Keep.Top)
   public static Result<Sketch> Split(Sketch shape, IShape2D tool, Keep keep = Keep.Top)
-  public static Result<Sketch> Sweep(Curve section, Shape path, ModelSweepOptions? options = default)
   public static Result<Sketch> Trace(IEnumerable<IShape> lines, double lineWidth = 1)
   public static Result<Sketch> Trace(IShape lines, double lineWidth = 1)
   public static Result<Sketch> Trace<T>(IEnumerable<T> lines, double lineWidth = 1) where T : struct, IShape
+  public static Result<Swept<ModelShape>> Sweep(IEnumerable<IShape> sections, IEnumerable<Edge> path, ModelSweepOptions? options = default)
+  public static Result<Swept<ModelShape>> Sweep(IEnumerable<IShape> sections, IShape1D path, ModelSweepOptions? options = default)
+  public static Result<Swept<ModelShape>> Sweep(IShape section, IEnumerable<Edge> path, ModelSweepOptions? options = default)
+  public static Result<Swept<ModelShape>> Sweep(IShape section, IShape1D path, ModelSweepOptions? options = default)
+  public static Result<Swept<ModelShape>> Sweep<T>(IEnumerable<T> sections, IEnumerable<Edge> path, ModelSweepOptions? options = default) where T : struct, IShape
+  public static Result<Swept<ModelShape>> Sweep<T>(IEnumerable<T> sections, IShape1D path, ModelSweepOptions? options = default) where T : struct, IShape
+  public static Result<Swept<Part>> Sweep(Sketch section, IShape1D path, ModelSweepOptions? options = default)
+  public static Result<Swept<Sketch>> Sweep(Curve section, IShape1D path, ModelSweepOptions? options = default)
   public static Sketch Mirror(IEnumerable<Sketch> shapes, Frame3D about)
   public static Sketch Mirror(Sketch shape, Frame3D about)
   public static Sketch Scale(IEnumerable<Sketch> shapes, Vector3D by, Point3D? center = default)
@@ -1638,11 +1643,31 @@ public class Kerf.Modeling.Superellipse : BaseSketchObject, IEquatable<ModelShap
   public double Width { get; }
   public int PointCount { get; }
   public static Result<Superellipse> Make(double width, double height, double exponent = 4, int pointCount = 16, Angle rotation = default, Alignment? align = default)
-public sealed class Kerf.Modeling.SweepGuide
-  public static SweepGuide op_Implicit(Direction3D direction)
-  public static SweepGuide op_Implicit(Edge spine)
-  public static SweepGuide op_Implicit(Vector3D direction)
-  public static SweepGuide op_Implicit(Wire spine)
+public sealed record Kerf.Modeling.SweepCorner : IEquatable<SweepCorner>
+  public SweepCorner(int Join, Point3D Point, Angle Angle, SweepCorners Treatment)
+  public Angle Angle { get; init; }
+  public Point3D Point { get; init; }
+  public SweepCorners Treatment { get; init; }
+  public int Join { get; init; }
+public enum Kerf.Modeling.SweepCorners
+  Refuse = 0
+  Round = 1
+  Mitred = 2
+public sealed record Kerf.Modeling.SweepReport : IEquatable<SweepReport>
+  public SweepReport(ModelSweepFrame Frame, Angle LargestTwist, Angle? ClosingTwist, double TightestRatio, double TightestRadius, double ProfileExtent, double TightestAt, Point3D TightestPoint, ImmutableArray<SweepCorner> Corners)
+  public Angle LargestTwist { get; init; }
+  public Angle? ClosingTwist { get; init; }
+  public ImmutableArray<SweepCorner> Corners { get; init; }
+  public ModelSweepFrame Frame { get; init; }
+  public Point3D TightestPoint { get; init; }
+  public double ProfileExtent { get; init; }
+  public double TightestAt { get; init; }
+  public double TightestRadius { get; init; }
+  public double TightestRatio { get; init; }
+public sealed record Kerf.Modeling.Swept<T> : IEquatable<Swept<T>> where T : ModelShape
+  public Swept(T Shape, SweepReport Report)
+  public SweepReport Report { get; init; }
+  public T Shape { get; init; }
 public readonly record struct Kerf.Modeling.Tangent : IEquatable<Tangent>
   public Tangent(Axis3D axis, Tangency tangency)
   public Tangent(Edge edge, Tangency tangency)
