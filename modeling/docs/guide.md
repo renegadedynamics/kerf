@@ -212,11 +212,16 @@ LoftReport.HoleChain bore = tube.Value.Report.Holes[0];
 ```
 
 A loft may start or end at a point: give it as a section, `ShapeFactory.VertexAt(p)`, first or last (no option names a
-point). The loft closes to a tip there, each column's ruling running straight to it. With no condition at the point
-(`Free`) the tip is sharp, a cone's; `Perpendicular(w)` or `Along(d, w)` there rounds it into a nose square to an axis
-(the loft's way at the tip, or `d`), tangent-continuous, its roundness from `w`. The section next to the point must wind
-once round it seen along that axis (else `modeling.loft-nose-off-axis`); a point in the middle, or only points, is an
-`ArgumentException`; a ring, a `Tangent` end or a connector at a point fails with `modeling.loft-options-conflict`.
+point). The loft closes to a tip there, every point of the section beside it running to the tip (straight, by
+`Straight` or between two sections; through more sections by `Smooth`, curving as the sections ask). With no condition
+at the point (`Free`) the tip is sharp, a cone's; `Perpendicular(w)` or `Along(d, w)` there rounds it into a nose square
+to an axis (the loft's way at the tip, or `d`), tangent-continuous. A nose's weight is the section's own size, not the
+loft's speed: by weight 1 the surface comes in to the tip as fast as the section lies from the axis, so a tall nose and a
+low one are alike round (two sections to a tip, by `Smooth`: a paraboloid, half its cylinder); a larger weight is fuller, a smaller
+nearer the cone. The section next to the point must wind once round it seen along that axis (an open section closed by
+its chord, which the tip mustn't lie on either; else `modeling.loft-nose-off-axis`); a point in the middle, or only
+points, is an `ArgumentException`; a ring, a `Tangent` end or a connector at a point fails with
+`modeling.loft-options-conflict`; a seam given for a point that isn't the point warns, `modeling.loft-seam-ignored`.
 
 ```csharp
 var cone = ControlledLoft([circle, ShapeFactory.VertexAt(new Point3D(0, 0, 10))]);

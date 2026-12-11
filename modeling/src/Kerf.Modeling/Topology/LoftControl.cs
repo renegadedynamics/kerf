@@ -333,8 +333,8 @@ public sealed record LoftReport
     /// </summary>
     public required OvershootReport Overshoot { get; init; }
 
-    /// <summary>The holes it carries through its sections, one chain for each hole of a face (decision 88001); empty for sections without holes.</summary>
-    public required ImmutableArray<HoleChain> Holes { get; init; }
+    /// <summary>The holes it carries through its sections, one chain for each hole of a face (decision 88001); empty for sections without holes, and empty where not set.</summary>
+    public ImmutableArray<HoleChain> Holes { get; init; } = [];
 }
 
 /// <summary>A controlled loft's part and its report (<see cref="Operations.ControlledLoft"/>).</summary>

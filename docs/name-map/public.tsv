@@ -3918,6 +3918,7 @@ Kerf.Modeling.ModelingDiagnostics.LoftMonotoneStops			diagnostic	code modeling.l
 Kerf.Modeling.ModelingDiagnostics.LoftNoSuchSection		loft_no_such_section	diagnostic	code modeling.loft-no-such-section; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftNoSuchVertex		loft_no_such_vertex	diagnostic	code modeling.loft-no-such-vertex; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftNoseOffAxis			diagnostic	code modeling.loft-nose-off-axis; to fill
+Kerf.Modeling.ModelingDiagnostics.LoftSeamIgnored			diagnostic	code modeling.loft-seam-ignored; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftNotProved		loft_not_proved	diagnostic	code modeling.loft-not-proved; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftOptionsConflict			diagnostic	code modeling.loft-options-conflict; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftOvershoot			diagnostic	code modeling.loft-overshoot; to fill

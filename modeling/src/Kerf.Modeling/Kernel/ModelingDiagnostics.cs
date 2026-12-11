@@ -192,6 +192,14 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftNoseOffAxis { get; } = new("modeling.loft-nose-off-axis");
 
     /// <summary>
+    /// A warning: a controlled loft's section is a point (decision 88004), and the seam given for it in
+    /// <see cref="ModelLoftOptions.Seams"/> isn't the point, so it is passed over (a point has no seam to place):
+    /// <c>modeling.loft-seam-ignored</c>, its value <c>section</c> (the point's, counted from 0). Give
+    /// <see cref="SectionPoint.Vertex"/> 0, the point itself, to say nothing.
+    /// </summary>
+    public static DiagnosticCode LoftSeamIgnored { get; } = new("modeling.loft-seam-ignored");
+
+    /// <summary>
     /// Which way an open section of a surface loft runs can't be told (decision 88003): paired with the section before it
     /// start to start, and start to end, neither is nearer by twice the other (two segments square to each other):
     /// <c>modeling.loft-direction-ambiguous</c>, its values <c>section</c> (counted from 0) and <c>ratio</c> (the nearer

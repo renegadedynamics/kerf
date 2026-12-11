@@ -625,9 +625,9 @@ public enum Kerf.Modeling.LoftPairing
   ArcLengthThroughout = 2
 public sealed record Kerf.Modeling.LoftReport : IEquatable<LoftReport>
   public LoftReport()
+  public ImmutableArray<LoftReport.HoleChain> Holes { get; init; }
   public required ImmutableArray<Angle> Twists { get; init; }
   public required ImmutableArray<LoftReport.Connector> Connectors { get; init; }
-  public required ImmutableArray<LoftReport.HoleChain> Holes { get; init; }
   public required ImmutableArray<Point3D> Seams { get; init; }
   public required LoftInterpolation Interpolation { get; init; }
   public required LoftPairing Pairing { get; init; }
@@ -915,6 +915,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode LoftPairingApproximate { get; }
   public static DiagnosticCode LoftPointOffSection { get; }
   public static DiagnosticCode LoftRingTwisted { get; }
+  public static DiagnosticCode LoftSeamIgnored { get; }
   public static DiagnosticCode LoftSectionEdgeOn { get; }
   public static DiagnosticCode LoopNotClosed { get; }
   public static DiagnosticCode LoopTouchesItself { get; }

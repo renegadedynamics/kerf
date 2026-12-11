@@ -343,7 +343,7 @@ internal static partial class ControlledLoft
     /// until they part, and from the end caps' planes. Where the loft turns a corner along a section (a Straight loft's
     /// creases), the faces either side are proved to meet only along it (<see cref="Creases"/>).
     /// </summary>
-    private static FoldFinding? Folds(List<Patch> patches, bool[][] sliver, bool ring, IReadOnlyList<(Point3D Origin, Vector3D Normal, Point3D Min, Point3D Max, double V)> caps, double size,
+    private static FoldFinding? Folds(List<Patch> patches, bool[][] sliver, bool ring, IReadOnlyList<Cap> caps, double size,
                                      IReadOnlyList<(double V, Vector3D Normal)> creases, bool open = false)
     {
         var leaves = new List<(Patch Patch, Point3D Min, Point3D Max)>();
@@ -405,16 +405,202 @@ internal static partial class ControlledLoft
             foreach (var loop in patches.GroupBy(p => p.Loop))
                 if (Creases(loop.ToList(), creases, margin, ref parted, open) is { } creased)
                     return creased;
-        // And the caps: no patch away from a cap's own section passes through its plane within the section's box
-        foreach (var (origin, normal, min, max, v) in caps)
+        // And the caps: no patch away from a cap's own section passes through its plane within the section's box, and the
+        // patches on the cap's own row leave it on the solid's side, or else pass through the plane only off the cap
+        // (decision 88006)
+        foreach (var cap in caps)
             foreach (var (patch, pmin, pmax) in leaves)
             {
-                if ((v == 0 && patch.V0 <= 1e-12) || (v == 1 && patch.V1 >= 1 - 1e-12) || !Overlap(pmin, pmax, min, max, margin))
+                if ((cap.V == 0 && patch.V0 <= 1e-12) || (cap.V == 1 && patch.V1 >= 1 - 1e-12))
+                {
+                    if (LeavesCap(patch, cap, margin) is { } left)
+                    {
+                        if (!left.Unproved)
+                            return left;
+                        unsettled ??= left;
+                    }
                     continue;
-                if (Crosses(patch, origin, normal, min, max, margin) is { } meet)
+                }
+                if (!Overlap(pmin, pmax, cap.Min, cap.Max, margin))
+                    continue;
+                if (Crosses(patch, cap.Origin, cap.Normal, cap.Min, cap.Max, margin) is { } meet)
                     return meet;
             }
-        return null;
+        return unsettled;
+    }
+
+    /// <summary>
+    /// An end cap for the fold proof: its plane, through <paramref name="Origin"/> with <paramref name="Normal"/> facing the
+    /// solid's side, its section's box, its row's v (0 or 1), and its outline in its plane, made only where needed.
+    /// </summary>
+    private sealed record Cap(Point3D Origin, Vector3D Normal, Point3D Min, Point3D Max, double V, Lazy<CapOutline> Outline);
+
+    /// <summary>
+    /// A cap's outline in its plane (decision 88006): every loop of the end section (the outer and its holes) as a polygon
+    /// of points sampled along each edge, and how far the edges stray from the polygon's sides, so that a point further
+    /// than that from every side is inside the cap (by the even-odd rule) or outside it for sure.
+    /// </summary>
+    private sealed class CapOutline
+    {
+        private const int Samples = 512;
+        private readonly List<(double X, double Y)[]> _loops;
+        private readonly Vector3D _e1, _e2;
+        private readonly Point3D _origin;
+        public double Stray { get; }
+
+        private CapOutline(List<(double X, double Y)[]> loops, Point3D origin, Vector3D e1, Vector3D e2, double stray) =>
+            (_loops, _origin, _e1, _e2, Stray) = (loops, origin, e1, e2, stray);
+
+        public static CapOutline Of(IReadOnlyList<Section> loops, Point3D origin, Vector3D normal)
+        {
+            var e1 = (Math.Abs(normal.X) < 0.9 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0)).Cross(normal).Normalized();
+            var e2 = normal.Normalized().Cross(e1);
+            var made = new List<(double X, double Y)[]>();
+            double stray = 0;
+            foreach (var loop in loops)
+            {
+                var points = new List<(double X, double Y)>();
+                foreach (var piece in loop.Pieces)
+                    for (int i = 0; i < Samples; i++)
+                    {
+                        Point3D At(double f) => piece.At(piece.T0 + (piece.T1 - piece.T0) * f);
+                        var (a, m, b) = (At((double)i / Samples), At((i + 0.5) / Samples), At((i + 1.0) / Samples));
+                        // The edge's middle off its chord, twice over: a bound on the sag for curves this finely cut
+                        stray = Math.Max(stray, 2 * m.DistanceTo(new Point3D((a.X + b.X) / 2, (a.Y + b.Y) / 2, (a.Z + b.Z) / 2)));
+                        var d = a - origin;
+                        points.Add((d.Dot(e1), d.Dot(e2)));
+                    }
+                made.Add([.. points]);
+            }
+            return new CapOutline(made, origin, e1, e2, stray);
+        }
+
+        public (double X, double Y) Seen(Point3D p)
+        {
+            var d = p - _origin;
+            return (d.Dot(_e1), d.Dot(_e2));
+        }
+
+        /// <summary>Whether a point of the plane is within the cap, and how far it is from the nearest side.</summary>
+        public (bool Inside, double Distance) Where((double X, double Y) p)
+        {
+            bool inside = false;
+            double nearest = double.MaxValue;
+            foreach (var loop in _loops)
+                for (int i = 0, j = loop.Length - 1; i < loop.Length; j = i++)
+                {
+                    var (a, b) = (loop[j], loop[i]);
+                    if ((a.Y > p.Y) != (b.Y > p.Y) && p.X < a.X + (p.Y - a.Y) * (b.X - a.X) / (b.Y - a.Y))
+                        inside = !inside;
+                    var (gx, gy) = (b.X - a.X, b.Y - a.Y);
+                    var t = Math.Clamp(((p.X - a.X) * gx + (p.Y - a.Y) * gy) / Math.Max(gx * gx + gy * gy, double.Epsilon), 0, 1);
+                    var (cx, cy) = (a.X + t * gx - p.X, a.Y + t * gy - p.Y);
+                    nearest = Math.Min(nearest, cx * cx + cy * cy);
+                }
+            return (inside, Math.Sqrt(nearest));
+        }
+    }
+
+    // How many pieces of the patches on a cap's row may be tried, and how deep, to prove they leave it on the solid's side
+    private const int MostCapPieces = 20000;
+    private const int MostCapDepth = 48;
+
+    /// <summary>
+    /// A patch on a cap's own row (its row v = 0 at the start cap, v = 1 at the end) proved never to pass through the cap
+    /// (decision 88006). Its row lies in the plane, so the plane test that keeps the other patches off the cap can't be put
+    /// to it; and its normal doesn't vanish there, so a surface that sets off from the cap's rim to the cap's far side (a
+    /// low nose over an off-centre tip) is no fold either, and could come back up through the cap unseen. Halved along the
+    /// loft: the piece on the row is done once its poles off the row lie on the solid's side, within the margin and the
+    /// row's own distance from the plane (its points are positive means of its poles); each piece off the row is done
+    /// where its poles lie on one side of the plane, or where, seen in the plane, they lie off the cap by more than the
+    /// outline strays (a surface that dips outward past the rim and comes back up outside it is sound). A piece seen
+    /// within the cap that passes through the plane is a crossing; one that can't be told within the depth, not proved.
+    /// </summary>
+    private static FoldFinding? LeavesCap(Patch patch, Cap cap, double margin)
+    {
+        bool atEnd = cap.V == 1;
+        FoldFinding? unsettled = null;
+        var stack = new Stack<(Patch Patch, int Depth)>();
+        stack.Push((patch, 0));
+        int tried = 0;
+        while (stack.Count > 0)
+        {
+            var (p, depth) = stack.Pop();
+            if (++tried > MostCapPieces)
+                return unsettled ?? new FoldFinding(p.Derivatives(0.5, 0.5).S, true, true);
+            bool onRow = atEnd ? p.V1 >= 1 - 1e-12 : p.V0 <= 1e-12;
+            int row = atEnd ? p.Q : 0;
+            double low = double.MaxValue, high = double.MinValue, rowOff = 0;
+            for (int i = 0; i <= p.P; i++)
+                for (int j = 0; j <= p.Q; j++)
+                {
+                    var d = (p.Poles[i, j].Point - cap.Origin).Dot(cap.Normal);
+                    if (onRow && j == row)
+                        rowOff = Math.Max(rowOff, Math.Abs(d));
+                    else
+                        (low, high) = (Math.Min(low, d), Math.Max(high, d));
+                }
+            if (onRow)
+            {
+                if (low >= -(margin + rowOff))
+                    continue;
+                if (depth >= MostCapDepth)
+                {
+                    unsettled ??= new FoldFinding(p.Derivatives(0.5, atEnd ? 1 : 0).S, true, true);
+                    continue;
+                }
+                var (a, b) = p.Split(false);
+                stack.Push((a, depth + 1));
+                stack.Push((b, depth + 1));
+                continue;
+            }
+            // Wholly on one side of the plane, or within the margin of it
+            if (low > 0 || high < 0 || (low >= -margin && high <= margin))
+                continue;
+            // Seen in the plane: the poles' circle, off the cap or within it, by more than the outline strays
+            var outline = cap.Outline.Value;
+            double x0 = double.MaxValue, y0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue;
+            foreach (var h in p.Poles)
+            {
+                var q = outline.Seen(h.Point);
+                (x0, y0, x1, y1) = (Math.Min(x0, q.X), Math.Min(y0, q.Y), Math.Max(x1, q.X), Math.Max(y1, q.Y));
+            }
+            var middle = ((x0 + x1) / 2, (y0 + y1) / 2);
+            var radius = 0.5 * Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
+            var (inside, distance) = outline.Where(middle);
+            if (distance > radius + outline.Stray + margin)
+            {
+                if (!inside)
+                    continue;
+                // Within the cap, passing through its plane, or its poles only straddling it: halved until told
+                if (depth >= MostPartDepth)
+                {
+                    var (p0, p1) = p.Box();
+                    var extent = p0.DistanceTo(p1);
+                    double below = 0, above = 0;
+                    for (int i = 0; i <= 4; i++)
+                        for (int j = 0; j <= 4; j++)
+                        {
+                            var d = (p.Derivatives(i / 4.0, j / 4.0).S - cap.Origin).Dot(cap.Normal);
+                            (below, above) = (Math.Min(below, d), Math.Max(above, d));
+                        }
+                    var found = new FoldFinding(p.Derivatives(0.5, 0.5).S, true, !(below < -0.01 * extent && above > 0.01 * extent), extent);
+                    if (!found.Unproved)
+                        return found;
+                    unsettled ??= found;
+                    continue;
+                }
+            }
+            else if (depth >= MostCapDepth)
+            {
+                unsettled ??= new FoldFinding(p.Derivatives(0.5, 0.5).S, true, true);
+                continue;
+            }
+            var (lowHalf, highHalf) = p.Halves();
+            stack.Push((lowHalf, depth + 1));
+            stack.Push((highHalf, depth + 1));
+        }
+        return unsettled;
     }
 
     // How deep a crease's windows are halved to prove its two sides meet only along it, and how many windows may be tried

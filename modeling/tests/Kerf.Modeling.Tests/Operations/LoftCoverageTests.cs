@@ -334,6 +334,92 @@ public class LoftCoverageTests
         Assert.InRange(start.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-7 * 180 / Math.PI);
     }
 
+    // The least signed distance of the solid's curved faces from the plane through z0 square to z, the solid's side
+    // `side`, at 200 by 400 points of each
+    private static double Lowest(Solid solid, double z0, double side)
+    {
+        double lowest = double.MaxValue;
+        foreach (var face in solid.Faces())
+        {
+            if (!face.TryGetSurface(out var surface) || surface is not BSplineSurface b)
+                continue;
+            var (u, v) = b.Bounds;
+            for (int i = 0; i <= 200; i++)
+                for (int j = 0; j <= 400; j++)
+                {
+                    var at = b.Evaluate(u.Minimum + (u.Maximum - u.Minimum) * i / 200, v.Minimum + (v.Maximum - v.Minimum) * j / 400);
+                    lowest = Math.Min(lowest, side * (at.Z - z0));
+                }
+        }
+        return lowest;
+    }
+
+    // A loft that left its cap the wrong way, through the cap's disc, was built and called valid and proved (review 1, M1):
+    // now it is refused, or built never below its cap
+    private static void LeavesItsCap(Result<LoftedPart> made, double side)
+    {
+        if (made.IsSuccess)
+            Assert.True(Lowest(SolidOf(made.Value), 0, side) > -1e-7, $"{Lowest(SolidOf(made.Value), 0, side)}");
+        else
+            Assert.Contains(made.Error!.Code, new[] { ConstructionDiagnostics.LoftFolds, ModelingDiagnostics.LoftNotProved });
+    }
+
+    [Theory]
+    [InlineData(5, 3)]
+    [InlineData(3, 3)]
+    [InlineData(8, 2)]
+    [InlineData(9.5, 1)]
+    public void A_low_nose_over_an_off_centre_tip_never_passes_through_its_cap(double x, double z)
+    {
+        foreach (var weight in new[] { 1.0, 3 })
+        {
+            LeavesItsCap(Loft([Circle(10, 0), Tip(x, 0, z)], new ModelLoftOptions { End = new SectionCondition.Perpendicular(weight) }), 1);
+            // Mirrored: the tip first, below the cap
+            LeavesItsCap(Loft([Tip(x, 0, -z), Circle(10, 0)], new ModelLoftOptions { Start = new SectionCondition.Perpendicular(weight) }), -1);
+        }
+        // By weight 1 the nose builds, half its cylinder whatever the tip's place over the circle (a paraboloid sheared)
+        Assert.Equal(Math.PI * 100 * z / 2, SolidOf(Built([Circle(10, 0), Tip(x, 0, z)], new ModelLoftOptions { End = new SectionCondition.Perpendicular() })).Volume, 1e-9 * 100 * z);
+    }
+
+    [Fact]
+    public void A_loft_to_a_small_tilted_end_never_passes_through_its_cap()
+    {
+        // L1's P-t: a circle of r 10 to one of r 0.5 at (5, 0, 3) square to (5, 0, 3), square at its end: its side dipped 0.0123
+        // below the first cap and came back up through it
+        var axis = new Vector3D(5, 0, 3).Normalized();
+        var small = Circle(0.5, At(P(5, 0, 3), new Vector3D(0, 1, 0).Cross(axis), axis));
+        var made = Loft([Circle(10, 0), small], new ModelLoftOptions { End = new SectionCondition.Perpendicular() });
+        LeavesItsCap(made, 1);
+        Assert.False(made.IsSuccess);
+    }
+
+    [Fact]
+    public void A_tall_nose_by_weight_1_stays_near_its_section()
+    {
+        // Weight 1 is the section's own size round the axis, whatever the height (review 1, S2): the nose r 10, h 100 lies
+        // between its cone and its cylinder, unwarned, as the nose r 10, h 10 does; and a nose a thousand times as tall too
+        foreach (var h in new[] { 10.0, 100, 10000 })
+        {
+            var made = Loft([Circle(10, 0), Tip(0, 0, h)], new ModelLoftOptions { End = new SectionCondition.Perpendicular() });
+            var volume = SolidOf(made.Value).Volume;
+            Assert.InRange(volume, Math.PI * 100 * h / 3, Math.PI * 100 * h);
+            Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
+            Assert.InRange(made.Value.Report.End!.AngleFromRequested!.Value.Degrees, 0, 1e-7 * 180 / Math.PI);
+        }
+    }
+
+    [Fact]
+    public void A_seam_given_for_a_point_warns_unless_it_is_the_point()
+    {
+        Shape[] sections = [Circle(10, 0), Tip(0, 0, 10)];
+        var off = Loft(sections, new ModelLoftOptions { Seams = [new SectionPoint.Near(P(10, 0, 0)), new SectionPoint.Near(P(3, 0, 10))] });
+        var warning = Assert.Single(off.Diagnostics, d => d.Code == ModelingDiagnostics.LoftSeamIgnored);
+        Assert.Equal(1, warning.Values.Single(x => x.Name == "section").Value);
+        foreach (var seam in new SectionPoint[] { new SectionPoint.Vertex(0), new SectionPoint.Near(P(0, 0, 10)) })
+            Assert.DoesNotContain(Loft(sections, new ModelLoftOptions { Seams = [new SectionPoint.Near(P(10, 0, 0)), seam] }).Diagnostics,
+                d => d.Code == ModelingDiagnostics.LoftSeamIgnored);
+    }
+
     [Fact]
     public void A_nose_whose_section_does_not_wind_round_its_axis_is_refused()
     {
@@ -566,6 +652,19 @@ public class LoftCoverageTests
         var wall = ShapeFactory.FromWires(Polygon(At(P(0, 0, -10), new Vector3D(1, 0, 0), new Vector3D(0, -1, 0)), (-10, 0), (10, 0), (10, 10), (-10, 10)), [], fix: true).Value;
         var tangent = Sheet(segments, new ModelLoftOptions { Start = new SectionCondition.Tangent([wall]) });
         Assert.InRange(tangent.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-7 * 180 / Math.PI);
+    }
+
+    [Fact]
+    public void A_nose_over_an_open_section_needs_its_tip_off_the_chord_that_closes_it()
+    {
+        // A half circle closed by its chord: a tip over the chord's middle, seen along z, lies on it, refused (review 1,
+        // N2); over the half disc, a nose; free, a sharp fan
+        var nose = new ModelLoftOptions { End = new SectionCondition.Along(new Vector3D(0, 0, 1)) };
+        var onChord = ControlledSurfaceLoft([Arc(10, 0, 0, 180), Tip(0, 0, 10)], nose);
+        Assert.Equal(ModelingDiagnostics.LoftNoseOffAxis, onChord.Error?.Code);
+        Assert.Contains("chord", onChord.Error!.Message, StringComparison.Ordinal);
+        Assert.True(ControlledSurfaceLoft([Arc(10, 0, 0, 180), Tip(0, 4, 10)], nose).IsSuccess);
+        Assert.True(ControlledSurfaceLoft([Arc(10, 0, 0, 180), Tip(0, 0, 10)]).IsSuccess);
     }
 
     [Fact]

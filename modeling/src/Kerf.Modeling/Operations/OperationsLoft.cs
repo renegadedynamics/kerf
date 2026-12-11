@@ -144,8 +144,13 @@ public static partial class Operations
     /// <c>ShapeFactory.VertexAt(p)</c>, closing the loft to a tip (a cone, a lens with both). Free, the tip is sharp;
     /// <see cref="SectionCondition.Perpendicular"/> (the axis from the neighboring section's center to the tip) or
     /// <see cref="SectionCondition.Along"/> (the axis given) round it into a nose, tangent-continuous and square to that
-    /// axis, the weight its speed as anywhere. The section beside a nose must wind once round the tip seen along the axis
-    /// (else <see cref="ModelingDiagnostics.LoftNoseOffAxis"/>); <see cref="SectionCondition.Tangent"/> at a point, a ring
+    /// axis. A nose's weight is not the loft's speed, as at a section, but the section's own size: by weight 1 the surface
+    /// arrives at the tip moving in towards the axis as fast, over the tip's span, as the section lies from it, so the nose
+    /// is as round at any height (two sections to a tip, Smooth, by weight 1: a paraboloid, half its cylinder); larger is fuller,
+    /// smaller nearer the cone (decision 88006). The section beside a nose must wind once round the tip seen along the axis
+    /// (an open section closed by its chord, the tip off the chord too; else <see cref="ModelingDiagnostics.LoftNoseOffAxis"/>).
+    /// A seam given for a point that isn't the point warns with <see cref="ModelingDiagnostics.LoftSeamIgnored"/>.
+    /// <see cref="SectionCondition.Tangent"/> at a point, a ring
     /// with a point, and a connector to a point fail with <see cref="ModelingDiagnostics.LoftOptionsConflict"/>; a face with
     /// holes against a point with <see cref="ConstructionDiagnostics.LoftSectionsDiffer"/>. Open sections loft into a
     /// surface by <see cref="ControlledSurfaceLoft(IEnumerable{Shape}, ModelLoftOptions?)"/>: here an open wire fails with

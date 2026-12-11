@@ -309,7 +309,7 @@ internal static partial class ControlledLoft
                 noses[s == 0 ? 0 : 1] = NoseAxis(centers[s], sections[s == 0 ? 0 : k - 1], s, s != 0, end, given[s]);
 
         // The connectors given on holes join holes (decision 88001); the rest, the outer wires
-        var outerOptions = tipped ? TipOptions(options, first, k, count) : options;
+        var outerOptions = tipped ? TipOptions(options, first, k, count, startTip, endTip) : options;
         List<(LoftConnector Connector, int From, int To)> holeJoins = [];
         if (holed)
         {
@@ -410,7 +410,7 @@ internal static partial class ControlledLoft
             if (IsTip(s))
             {
                 if (noses[s == 0 ? 0 : 1] is { } nose)
-                    TipConditions(columns, s, s == 0 ? 1 : count - 2, centers[s], nose.Axis, nose.Reach, WeightOf(end)!.Value, length);
+                    TipConditions(columns, s, s == 0 ? 1 : count - 2, centers[s], nose.Axis, WeightOf(end)!.Value, s == 0 ? v[1] - v[0] : v[count - 1] - v[count - 2]);
             }
             else
                 foreach (var loop in loops)
@@ -428,11 +428,13 @@ internal static partial class ControlledLoft
         else
             vBasis = BandedBasis(v, count, closed, shape == LoftInterpolation.Straight ? 1 : 3);
         // The caps, at the ends that aren't tips
-        var caps = new List<(Point3D, Vector3D, Point3D, Point3D, double)>();
+        var caps = new List<Cap>();
         if (!closed && !surface && startTip is null)
-            caps.Add((sections[0].Centroid, sections[0].Normal, Corners(sections[0]).Min, Corners(sections[0]).Max, 0.0));
+            caps.Add(new Cap(sections[0].Centroid, sections[0].Normal, Corners(sections[0]).Min, Corners(sections[0]).Max, 0.0,
+                new Lazy<CapOutline>(() => CapOutline.Of([.. loops.Select(l => l.Sections[0])], sections[0].Centroid, sections[0].Normal))));
         if (!closed && !surface && endTip is null)
-            caps.Add((sections[k - 1].Centroid, -sections[k - 1].Normal, Corners(sections[k - 1]).Min, Corners(sections[k - 1]).Max, 1.0));
+            caps.Add(new Cap(sections[k - 1].Centroid, -sections[k - 1].Normal, Corners(sections[k - 1]).Min, Corners(sections[k - 1]).Max, 1.0,
+                new Lazy<CapOutline>(() => CapOutline.Of([.. loops.Select(l => l.Sections[^1])], sections[k - 1].Centroid, sections[k - 1].Normal))));
         var size = sections.Max(x => x.Size) + centers.Max(x => x.DistanceTo(centers[0]));
         // Each place along the loft as the measures along it take it: a tip's normal its nose's axis, else its neighbor's,
         // and a sharp tip's spans measured straight only (decision 88004)

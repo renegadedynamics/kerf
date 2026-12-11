@@ -37,10 +37,18 @@ internal static partial class ControlledLoft
     /// <summary>
     /// The options as the sections with edges take them, where the loft has a tip (decision 88004): a point section's seam
     /// passed over, and each connector's section counted among them. A connector to a point joins nothing the loft
-    /// doesn't join already, so it fails with <see cref="ModelingDiagnostics.LoftOptionsConflict"/>.
+    /// doesn't join already, so it fails with <see cref="ModelingDiagnostics.LoftOptionsConflict"/>. A point's seam that
+    /// isn't the point (its vertex, or a point within 1e-7 of it) warns with <see cref="ModelingDiagnostics.LoftSeamIgnored"/>.
     /// </summary>
-    private static ModelLoftOptions TipOptions(ModelLoftOptions options, int first, int k, int count)
+    private static ModelLoftOptions TipOptions(ModelLoftOptions options, int first, int k, int count, Point3D? start, Point3D? end)
     {
+        if (!options.Seams.IsEmpty)
+            foreach (var (tip, s) in new[] { (start, 0), (end, count - 1) })
+                if (tip is { } t && options.Seams[s] is not SectionPoint.Vertex { Index: 0 }
+                    && !(options.Seams[s] is SectionPoint.Near near && near.Point.DistanceTo(t) <= 1e-7 * Math.Max(1, Math.Abs(t.X) + Math.Abs(t.Y) + Math.Abs(t.Z))))
+                    WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.LoftSeamIgnored, string.Create(CultureInfo.InvariantCulture,
+                        $"Section {s + 1} is a point, so it has no seam to place: the seam given for it, which isn't the point, is passed over. Give the point itself (SectionPoint.Vertex(0)) to say nothing."))
+                        .WithValue("section", s));
         foreach (var connector in options.Connectors)
             if ((connector.Section == 0 && first == 1) || (connector.Section == count - 2 && first + k < count))
                 throw Refusal(ModelingDiagnostics.LoftOptionsConflict, string.Create(CultureInfo.InvariantCulture,
@@ -99,6 +107,14 @@ internal static partial class ControlledLoft
                 var d = piece.At(piece.TAt(piece.ArcLength * i / 32, LoftPairing.ArcLength)) - tip;
                 seen.Add((d.Dot(e1), d.Dot(e2)));
             }
+        // An open section is closed by its chord, end to start, for the winding: the tip mustn't lie on it either (where it
+        // did, which way it turned round would be left to rounding)
+        if (neighbor.Open)
+        {
+            var last = neighbor.Pieces[^1];
+            var d = last.At(last.TAt(last.ArcLength, LoftPairing.ArcLength)) - tip;
+            seen.Add((d.Dot(e1), d.Dot(e2)));
+        }
         double turned = 0, reach = 0, nearest = double.PositiveInfinity;
         for (int i = 0; i < seen.Count; i++)
         {
@@ -106,12 +122,20 @@ internal static partial class ControlledLoft
             turned += Math.Atan2(a.X * b.Y - a.Y * b.X, a.X * b.X + a.Y * b.Y);
             var r = Math.Sqrt(a.X * a.X + a.Y * a.Y);
             (reach, nearest) = (reach + r, Math.Min(nearest, r));
+            if (neighbor.Open && i == seen.Count - 1)
+            {
+                // The chord's nearest point to the tip
+                var (gx, gy) = (b.X - a.X, b.Y - a.Y);
+                var t = Math.Clamp(-(a.X * gx + a.Y * gy) / Math.Max(gx * gx + gy * gy, double.Epsilon), 0, 1);
+                var (cx, cy) = (a.X + t * gx, a.Y + t * gy);
+                nearest = Math.Min(nearest, Math.Sqrt(cx * cx + cy * cy));
+            }
         }
         reach /= seen.Count;
         var winding = turned / (2 * Math.PI);
         if (!(Math.Abs(winding - 1) < 0.5) || !(nearest > 1e-6 * Math.Max(1, neighbor.Size)))
             throw Refusal(ModelingDiagnostics.LoftNoseOffAxis, string.Create(CultureInfo.InvariantCulture,
-                $"Seen along the nose's axis from the point {(atEnd ? "ending" : "starting")} the loft, the section beside it {(nearest > 1e-6 * Math.Max(1, neighbor.Size) ? $"winds {Math.Round(winding)} times round the tip, not once" : "passes through the tip")}, so a nose rounded about that axis would fold: move the tip over the section, or free it for a sharp tip."),
+                $"Seen along the nose's axis from the point {(atEnd ? "ending" : "starting")} the loft, the section beside it {(nearest > 1e-6 * Math.Max(1, neighbor.Size) ? $"winds {Math.Round(winding)} times round the tip, not once" : (neighbor.Open ? "passes through the tip, or its chord, which closes it, does" : "passes through the tip"))}, so a nose rounded about that axis would fold: move the tip over the section, or free it for a sharp tip."),
                 [("section", s), ("winding", Math.Round(winding))], given);
         return (axis, reach);
     }
@@ -120,11 +144,13 @@ internal static partial class ControlledLoft
     /// A rounded nose's derivative row at a point end (decision 88005): D_i = c·Proj⊥d(w_i·T − A_i) at an end tip, its
     /// negative at a start tip, with A_i and w_i the neighbor's poles and weights and no weight component. Linear in the
     /// poles, so S_v there is exactly c·Proj⊥d(T − S_neighbor(u)): square to the axis everywhere round, the limit normal the
-    /// axis. c = weight·L/ρ̄ (ρ̄ the neighbor's mean distance from the axis), so weight 1 is the loft's mean speed.
+    /// axis. c = weight/Δv, Δv the tip's span along the loft's v: across that span alone S_v is then weight·(T − S) seen
+    /// square to the axis, so weight 1 arrives at the tip at the speed of the section's own size round the axis, whatever
+    /// the nose's height (decision 88006), where the loft's whole length would swell a tall nose far past its section.
     /// </summary>
-    private static void TipConditions(Column[] columns, int s, int neighbor, Point3D tip, Vector3D axis, double reach, double weight, double length)
+    private static void TipConditions(Column[] columns, int s, int neighbor, Point3D tip, Vector3D axis, double weight, double span)
     {
-        var c = weight * length / reach * (s == 0 ? -1 : 1);
+        var c = weight / span * (s == 0 ? -1 : 1);
         foreach (var column in columns)
         {
             if (column.Derivatives.Length == 0)
