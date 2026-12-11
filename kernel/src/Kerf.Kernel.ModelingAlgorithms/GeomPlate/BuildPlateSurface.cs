@@ -1035,6 +1035,21 @@ internal class BuildPlateSurface
         return result;
     }
 
+    /// <summary>
+    /// How far the last plate's free polynomial can move the surface while its constraints stay within the 3D and
+    /// angular tolerances (Kerf's, decision 89001): computed when asked, so a caller that doesn't ask pays nothing.
+    /// It measures the plate <see cref="Surface"/> holds (the builder's own may have been reset by its last check).
+    /// </summary>
+    internal PlateIndeterminacy Indeterminacy()
+        => Indeterminacy(double.PositiveInfinity);
+
+    /// <summary>
+    /// <see cref="Indeterminacy()"/> with <see cref="PlateIndeterminacy.Realized"/>: how far the surface lies, across
+    /// itself, along the free polynomials whose spread passes <paramref name="sensitiveLength"/>.
+    /// </summary>
+    internal PlateIndeterminacy Indeterminacy(double sensitiveLength)
+        => _geomPlateSurface?.MeasureIndeterminacy(_tol3d, _tolAng, sensitiveLength) ?? PlateIndeterminacy.None;
+
     /// <summary>The largest distance between the surface and the curve constraints (0 before a curve is checked).</summary>
     public double G0Error() => _g0Error;
 

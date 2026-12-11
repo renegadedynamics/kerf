@@ -1877,6 +1877,154 @@ internal class PlateSolver
         }
     }
 
+    /// <summary>
+    /// How far the solved plate's free polynomial can move its surface while every constraint stays within its
+    /// tolerance (Kerf's, decision 89001): <paramref name="valueTolerance"/> for a value, and for a derivative of
+    /// order k, <paramref name="slopeTolerance"/> divided by the constraints' box's larger half side to the power
+    /// k - 1. <see cref="PlateIndeterminacy.None"/> before a solve.
+    /// </summary>
+    internal PlateIndeterminacy MeasureIndeterminacy(double valueTolerance, double slopeTolerance,
+                                                     double sensitiveLength = double.PositiveInfinity,
+                                                     Func<Xy, Xyz>? normalAt = null)
+    {
+        if (!_ok || _order < 2 || _nEl < 1)
+        {
+            return PlateIndeterminacy.None;
+        }
+        // The box of every constraint's point (UVBox reads the pinpoints first, and a plate of linear constraints alone
+        // has none).
+        double uMin = double.MaxValue, uMax = double.MinValue, vMin = double.MaxValue, vMax = double.MinValue;
+        void Widen(in Xy p)
+        {
+            uMin = Math.Min(uMin, p.X());
+            uMax = Math.Max(uMax, p.X());
+            vMin = Math.Min(vMin, p.Y());
+            vMax = Math.Max(vMax, p.Y());
+        }
+        for (int i = 1; i <= _constraints.Length(); i++)
+        {
+            Widen(_constraints[i].Pnt2d());
+        }
+        for (int i = 1; i <= _lxyzConstraints.Length(); i++)
+        {
+            NCollection_Array1<PinpointConstraint> ppc = _lxyzConstraints[i].GetPPC();
+            for (int k = ppc.Lower(); k <= ppc.Upper(); k++)
+            {
+                Widen(ppc[k].Pnt2d());
+            }
+        }
+        for (int i = 1; i <= _lScalarConstraints.Length(); i++)
+        {
+            NCollection_Array1<PinpointConstraint> ppc = _lScalarConstraints[i].GetPPC();
+            for (int k = ppc.Lower(); k <= ppc.Upper(); k++)
+            {
+                Widen(ppc[k].Pnt2d());
+            }
+        }
+        double h = 0.5 * Math.Max(uMax - uMin, vMax - vMin);
+        double Tolerance(int derivativeOrder)
+            => derivativeOrder == 0 ? valueTolerance : slopeTolerance / Math.Pow(h, derivativeOrder - 1);
+
+        var rows = new List<PlateIndeterminacy.Row>();
+        var points = new List<Xy>();
+        Xyz[] axes = [new Xyz(1, 0, 0), new Xyz(0, 1, 0), new Xyz(0, 0, 1)];
+        for (int i = 1; i <= _constraints.Length(); i++)
+        {
+            PinpointConstraint c = _constraints[i];
+            points.Add(c.Pnt2d());
+            foreach (Xyz axis in axes)
+            {
+                rows.Add(new([new(c.Pnt2d(), c.Idu(), c.Idv(), axis)], Tolerance(c.Idu() + c.Idv())));
+            }
+        }
+        for (int i = 1; i <= _lxyzConstraints.Length(); i++)
+        {
+            LinearXyzConstraint c = _lxyzConstraints[i];
+            NCollection_Array1<PinpointConstraint> ppc = c.GetPPC();
+            NCollection_Array2<double> coeff = c.Coeff();
+            for (int row = coeff.LowerRow(); row <= coeff.UpperRow(); row++)
+            {
+                foreach (Xyz axis in axes)
+                {
+                    var terms = new List<PlateIndeterminacy.Term>();
+                    int order = 0;
+                    double norm = 0;
+                    for (int k = ppc.Lower(); k <= ppc.Upper(); k++)
+                    {
+                        double w = coeff[row, coeff.LowerCol() + k - ppc.Lower()];
+                        if (w == 0)
+                        {
+                            continue;
+                        }
+                        terms.Add(new(ppc[k].Pnt2d(), ppc[k].Idu(), ppc[k].Idv(), axis * w));
+                        order = Math.Max(order, ppc[k].Idu() + ppc[k].Idv());
+                        norm += w * w;
+                    }
+                    if (terms.Count > 0)
+                    {
+                        rows.Add(new([.. terms], Tolerance(order) * Math.Sqrt(norm)));
+                    }
+                }
+            }
+            for (int k = ppc.Lower(); k <= ppc.Upper(); k++)
+            {
+                points.Add(ppc[k].Pnt2d());
+            }
+        }
+        for (int i = 1; i <= _lScalarConstraints.Length(); i++)
+        {
+            LinearScalarConstraint c = _lScalarConstraints[i];
+            NCollection_Array1<PinpointConstraint> ppc = c.GetPPC();
+            NCollection_Array2<Xyz> coeff = c.Coeff();
+            for (int row = coeff.LowerRow(); row <= coeff.UpperRow(); row++)
+            {
+                var terms = new List<PlateIndeterminacy.Term>();
+                int order = 0;
+                double norm = 0;
+                for (int k = ppc.Lower(); k <= ppc.Upper(); k++)
+                {
+                    Xyz w = coeff[row, coeff.LowerCol() + k - ppc.Lower()];
+                    if (w.SquareModulus() == 0)
+                    {
+                        continue;
+                    }
+                    terms.Add(new(ppc[k].Pnt2d(), ppc[k].Idu(), ppc[k].Idv(), w));
+                    order = Math.Max(order, ppc[k].Idu() + ppc[k].Idv());
+                    norm += w.SquareModulus();
+                }
+                if (terms.Count > 0)
+                {
+                    rows.Add(new([.. terms], Tolerance(order) * Math.Sqrt(norm)));
+                }
+            }
+            for (int k = ppc.Lower(); k <= ppc.Upper(); k++)
+            {
+                points.Add(ppc[k].Pnt2d());
+            }
+        }
+        Xyz PolynomialPart(Xy at)
+        {
+            Xyz value = new(0, 0, 0);
+            int index = _nEl;
+            for (int idu = 0; idu < _order; idu++)
+            {
+                for (int idv = 0; idu + idv < _order; idv++)
+                {
+                    value += Solution(index) * Polm(at, idu, idv, 0, 0);
+                    index++;
+                }
+            }
+            if (normalAt is not null)
+            {
+                // Only across the surface: along it, the part reparametrises the surface without moving it
+                Xyz n = normalAt(at);
+                value = n * value.Dot(n);
+            }
+            return value;
+        }
+        return PlateIndeterminacy.Measure(_order, rows, points, _solution is null ? null : PolynomialPart, sensitiveLength);
+    }
+
     public void UVConstraints(NCollection_Sequence<Xy> seq)
     {
         for (int i = 1; i <= _constraints.Length(); i++)
