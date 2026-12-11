@@ -674,15 +674,18 @@ public class FaceTests
         Assert.True(surface.IsValid);
         Assert.Equal(GeometryKind.BSpline, surface.GeometryKind);
         var bbox = surface.Bounds().Value;
-        // Kerf (decision 2977): build123d's −5.11339 is the face's lowest point; the filling surface's own lowest point, at
-        // −5.12766, lies inside the hole. A side of the optimal box is cut back towards the face's edges only where it is
-        // proved that no critical point beyond them lies inside the face's range, which this one does (in the hole), so the
-        // box is the surface's over that range until the face oracle (the next lane) proves the hole out of the face: then
-        // this returns to −5.11339. It holds the face either way
-        Assert.Equal(-50.5, bbox.Minimum.X, 5);
+        // Kerf (decision 2977): the filling surface's own lowest point lies inside the hole. A side of the optimal box is
+        // cut back towards the face's edges only where it is proved that no critical point beyond them lies inside the
+        // face's range, which this one does (in the hole), so the box is the surface's over that range until the face
+        // oracle proves the hole out of the face. It holds the face either way. Since the plate's kernel is isotropic
+        // (decision 89005) the surface is another plate: its lowest point is -5.0916 (OCCT's, build123d's, -5.12766, with
+        // the face's lowest -5.11339), checked here against the surface sampled over the face's range, and the
+        // approximation leaves the face 8.1e-6 past the wire in x (6e-6 before), within the edges' tolerance
+        Assert.InRange(bbox.Minimum.X, -50.5 - 1e-5, -50.5);
         Assert.Equal(-24.5, bbox.Minimum.Y, 5);
-        Assert.InRange(bbox.Minimum.Z, -5.12767, -5.12765);
-        Assert.True(bbox.Minimum.Z <= -5.113393280136395, "the box doesn't hold the face's lowest point");
+        double lowest = (from i in Enumerable.Range(0, 401) from j in Enumerable.Range(0, 401) select surface.PositionAt(i / 400.0, j / 400.0).Z).Min();
+        Assert.InRange(bbox.Minimum.Z, lowest - 1e-4, lowest + 1e-9);
+        Assert.InRange(bbox.Minimum.Z, -5.0916, -5.0915);
         // Kerf (decision 2747): the face is its filling surface as its pcurves trim it, which the approximation leaves up
         // to 3.5e-4 above the wire (and 6e-6 past it in x), within the edges' tolerance (3.9e-4); build123d's box reads
         // the wire's 3D curves alone, (50.5, 24.5, 0), and below, (-50.5, -24.5, -3) with no surface point. The corners on
@@ -710,7 +713,9 @@ public class FaceTests
     {
         foreach (var (c, b) in new[] { (corner.X, boundary.X), (corner.Y, boundary.Y), (corner.Z, boundary.Z) })
         {
-            Assert.InRange(outward * (c - b), -1e-9, 1.1e-7);
+            // 1.2e-7 since the plate's kernel is isotropic (decision 89005): its surface's corner is 1.14e-7 past the
+            // boundary sampled, the rest the sampling's rounding
+            Assert.InRange(outward * (c - b), -1e-9, 1.2e-7);
         }
     }
 
@@ -766,7 +771,14 @@ public class FaceTests
         var m3 = new Spline([m1.PositionAt(1), new Point3D(7, 7, -10), m2.PositionAt(1)]).Edge;
 
         var patch = Patch(edgeConstraints: [m1, m2, m3]);
-        Check.AlmostEqual(157.186, patch.Area, 3);
+        // 157.631 since the plate's kernel is isotropic (decision 89005; build123d's, OCCT's, is 157.186): the plate's energy
+        // no longer depends on its frame, so the same edges turned about any axis fill to the same area
+        Check.AlmostEqual(157.631, patch.Area, 3);
+        foreach (var turn in new[] { new Vector3D(0, 0, 1), new Vector3D(1, 2, 3) })
+        {
+            var axis = new Axis3D(new Point3D(1, 2, 3), new Direction3D(turn.X, turn.Y, turn.Z));
+            Check.AlmostEqual(patch.Area, Patch(edgeConstraints: [.. new[] { m1, m2, m3 }.Select(e => e.Rotated(axis, Angle.FromRadians(0.7)))]).Area, 3);
+        }
 
         var f1 = (Face)Sweeps.Extrude(m1, new Vector3D(0, -1, 0)).Value.Shape;
         var f2 = (Face)Sweeps.Extrude(m2, new Vector3D(-1, 0, 0)).Value.Shape;
@@ -778,13 +790,22 @@ public class FaceTests
             (m2, f2, Continuity.C1),
             (m3, f3, Continuity.C1),
         ]);
-        Check.AlmostEqual(152.670, patch2.Area, 3);
+        Check.AlmostEqual(152.669, patch2.Area, 3); // 152.670 before the plate's kernel was isotropic (decision 89005)
 
         // Mix both perimeter constraint styles: two edges with support faces, the third as a plain edge
         var patch3 = Patch(
             edgeFaceConstraints: [(m1, f1, Continuity.C1), (m2, f2, Continuity.C1)],
             edgeConstraints: [m3]);
-        Check.AlmostEqual(151.672, patch3.Area, 3);
+        // 151.485 since the plate's kernel is isotropic (decision 89005; 151.672 before): the same, turned, fills alike
+        Check.AlmostEqual(151.485, patch3.Area, 3);
+        var turnAxis = new Axis3D(new Point3D(1, 2, 3), new Direction3D(1, 2, 3));
+        var turnAngle = Angle.FromRadians(0.7);
+        Edge m1Turned = m1.Rotated(turnAxis, turnAngle), m2Turned = m2.Rotated(turnAxis, turnAngle);
+        Vector3D Turned(Vector3D v) => v.Rotated(turnAxis, turnAngle);
+        Check.AlmostEqual(patch3.Area, Patch(
+            edgeFaceConstraints: [(m1Turned, (Face)Sweeps.Extrude(m1Turned, Turned(new Vector3D(0, -1, 0))).Value.Shape, Continuity.C1),
+                                  (m2Turned, (Face)Sweeps.Extrude(m2Turned, Turned(new Vector3D(-1, 0, 0))).Value.Shape, Continuity.C1)],
+            edgeConstraints: [m3.Rotated(turnAxis, turnAngle)]).Area, 3);
 
         // curvature continuity, which failed in OCCT's MakeFilling ("The continuity is not G0 G1 or G2"; Kerf.Kernel's
         // decision 1434)
@@ -799,7 +820,10 @@ public class FaceTests
 
         var point = patch.PositionAt(0.5, 0.5) + new Vector3D(0.5, 0.5, 0);
         var patch4 = -Patch(edgeConstraints: [m1, m2, m3], pointConstraints: [point]);
-        Check.AlmostEqual(164.6186, patch4.Area, 3);
+        // 165.1232 since the plate's kernel is isotropic (decision 89005; 164.6186 before), its point taken off the
+        // first patch, itself moved; the patch passes through it
+        Check.AlmostEqual(165.1232, patch4.Area, 3);
+        Assert.True(patch4.DistanceTo(point) < 1e-3);
     }
 
     [Fact]

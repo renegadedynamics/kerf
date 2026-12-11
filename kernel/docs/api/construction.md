@@ -105,6 +105,24 @@ public static class Surfaces
 }
 ```
 
+`Fill` fails `construction.fill-undetermined`, carrying the face, where its plate isn't determined by what it was given
+(decision 89002): a plate of degree d minimises a bending energy that leaves every polynomial of degree d - 1 free, and
+where the boundary lies on or near a curve on which such a polynomial vanishes (a circle or other conic at the default
+degree 3, a line at degree 2), another plate as smooth, meeting every constraint within `Tolerance3D`, can lie far from
+the one returned (`spread`, at least; decision 89001). `Fill` fails where the face leans on such a polynomial by more
+than ten times `Tolerance3D` (`allowed`) across itself (`realized`); a flat loop, or a symmetric one, doesn't pull the
+plate that way and fills. OCCT returns such a plate as done; a saddle ring's middle came out 12.7 below the ring where
+symmetry puts it at 0. Degree 2 (`FillOptions.Degree = 2`) is determined by any boundary that isn't straight; a tangency along an edge or a
+point inside also determines degree 3.
+
+The plate's bending energy doesn't depend on how its parameter plane is turned (decision 89005): OCCT stretched it to
+the points' box, so a long or turned fill differs from OCCT's. `Fill` also fails `construction.fill-ill-conditioned`
+where the plate is singular to working precision and its regularised solution misses the boundary past `Tolerance3D`
+(decision 89006), and, at degree 3, `construction.fill-slope-kink` at a joint of C0 edges that goes on straight in the
+plate's parameters while the edges bend apart, where a smooth plate has no finite-energy answer (decision 89007). Where
+the plate can't be measured for how well its boundary determines it, the fill stands with the warning
+`construction.fill-unmeasured`.
+
 ## Examples
 
 ```csharp

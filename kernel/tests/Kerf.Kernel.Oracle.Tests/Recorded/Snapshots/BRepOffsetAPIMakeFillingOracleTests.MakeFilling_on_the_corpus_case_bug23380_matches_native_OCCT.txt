@@ -1,0 +1,83 @@
+# The port's own values in the known items of this test's replay (decision 2994), compared exactly in place of native's.
+# Written by KERF_TAPE_SNAPSHOT=1, never by hand: review the diff of every refresh in its commit.
+item	bug23380
+	bug23380, build 1: Add index: port 1
+	bug23380, build 1: Add index: port 2
+	bug23380, build 1: Add index: port 3
+	bug23380, build 1: Add index: port 4
+	bug23380, build 1: outcome: port done
+	bug23380, build 1: result: port 284 lines, SHA-256 8AA9B13724110388; native 
+	tape: diverges at step 186, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 01041B41
+	bug23380, build 1: G0Error: port 40437BCEF6BFB22F (38.9672535358444)
+	bug23380, build 1: G1Error: port 3FF8FB9CF160C01C (1.5614289692712253)
+	bug23380, build 1: G2Error: port 0000000000000000 (0)
+	bug23380, build 1: G0Error(1): port 3F75FF62EB1F6B08 (0.005370508575618833)
+	bug23380, build 1: G1Error(1): port 3F91D6381FF2A173 (0.01741874403947592)
+	bug23380, build 1: G2Error(1): port 0000000000000000 (0)
+	bug23380, build 1: G0Error(2): port Standard_OutOfRange
+	bug23380, build 1: G1Error(2): port Standard_OutOfRange
+	bug23380, build 1: G2Error(2): port Standard_OutOfRange
+	bug23380, build 1: G0Error(3): port 3F8D3085234E1337 (0.014252700939104563)
+	bug23380, build 1: G1Error(3): port 0000000000000000 (0)
+	bug23380, build 1: G2Error(3): port 0000000000000000 (0)
+	bug23380, build 1: G0Error(4): port Standard_OutOfRange
+	bug23380, build 1: G1Error(4): port Standard_OutOfRange
+	bug23380, build 1: G2Error(4): port Standard_OutOfRange
+	bug23380, build 1: Generated of input 0 sub-shape 0: port 
+	bug23380, build 1: Generated of input 0 sub-shape 1: port 
+	bug23380, build 1: Generated of input 0 sub-shape 2: port 
+	bug23380, build 1: Generated of input 0 sub-shape 3: port 
+	bug23380, build 1: Generated of input 0 sub-shape 4: port 
+	bug23380, build 1: Generated of input 0 sub-shape 5: port 
+	bug23380, build 1: Generated of input 0 sub-shape 6: port 
+	bug23380, build 1: Generated of input 0 sub-shape 7: port 
+	bug23380, build 1: Generated of input 0 sub-shape 8: port 
+	bug23380, build 1: Generated of input 1 sub-shape 0: port 105 lines, SHA-256 087AD1919926448D
+	bug23380, build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 12228335FF9F6339
+	bug23380, build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 9ECFDFA1F71F2A8D
+	bug23380, build 1: Generated of input 2 sub-shape 0: port 105 lines, SHA-256 087AD1919926448D
+	bug23380, build 1: Generated of input 2 sub-shape 1: port 
+	bug23380, build 1: Generated of input 2 sub-shape 2: port 
+	bug23380, build 1: Generated of input 2 sub-shape 3: port 
+	bug23380, build 1: Generated of input 2 sub-shape 4: port 20 lines, SHA-256 12228335FF9F6339
+	bug23380, build 1: Generated of input 2 sub-shape 5: port 20 lines, SHA-256 9ECFDFA1F71F2A8D
+	bug23380, build 1: Generated of input 2 sub-shape 6: port 20 lines, SHA-256 12228335FF9F6339
+	bug23380, build 1: Generated of input 2 sub-shape 7: port 
+	bug23380, build 1: Generated of input 2 sub-shape 8: port 20 lines, SHA-256 9ECFDFA1F71F2A8D
+	bug23380, build 1: Generated of input 2 sub-shape 9: port 
+	bug23380, build 1: Generated of input 2 sub-shape 10: port 
+	bug23380, build 1: Generated of input 2 sub-shape 11: port 
+	bug23380, build 1: Generated of input 3 sub-shape 0: port 173 lines, SHA-256 E52B40B0FA95053F
+	bug23380, build 1: Generated of input 3 sub-shape 1: port 20 lines, SHA-256 71E50FCBB9061D7B
+	bug23380, build 1: Generated of input 3 sub-shape 2: port 
+	bug23380, build 1: Generated of input 4 sub-shape 0: port 
+	bug23380, build 1: Generated of input 4 sub-shape 1: port 
+	bug23380, build 1: Generated of input 4 sub-shape 2: port 173 lines, SHA-256 E52B40B0FA95053F
+	bug23380, build 1: Generated of input 4 sub-shape 3: port 
+	bug23380, build 1: Generated of input 4 sub-shape 4: port 
+	bug23380, build 1: Generated of input 4 sub-shape 5: port 
+	bug23380, build 1: Generated of input 4 sub-shape 6: port 
+	bug23380, build 1: Generated of input 4 sub-shape 7: port 
+	bug23380, build 1: Generated of input 4 sub-shape 8: port 
+	bug23380, build 1: Generated of input 4 sub-shape 9: port 
+	bug23380, build 1: Generated of input 4 sub-shape 10: port 
+	bug23380, build 1: Generated of input 4 sub-shape 11: port 
+	bug23380, build 1: Generated of input 4 sub-shape 12: port 20 lines, SHA-256 71E50FCBB9061D7B
+	bug23380, build 1: Generated of input 4 sub-shape 13: port 
+	bug23380, build 1: Generated of input 4 sub-shape 14: port 
+	bug23380, build 1: Generated of input 4 sub-shape 15: port 
+	bug23380, build 1: Generated of input 4 sub-shape 16: port 20 lines, SHA-256 71E50FCBB9061D7B
+	bug23380, build 1: Generated of input 4 sub-shape 17: port 
+	bug23380, build 1: Generated of input 4 sub-shape 18: port 
+	bug23380, build 1: Generated of input 4 sub-shape 19: port 
+	bug23380, build 1: Generated of input 4 sub-shape 20: port 
+	bug23380, build 1: Generated of input 4 sub-shape 21: port 
+	bug23380, build 1: Generated of input 4 sub-shape 22: port 
+	bug23380, build 1: Generated of input 4 sub-shape 23: port 
+	bug23380, build 1: Generated of input 5 sub-shape 0: port 56 lines, SHA-256 9847E0ACAE7B0F09
+	bug23380, build 1: Generated of input 5 sub-shape 1: port 
+	bug23380, build 1: Generated of input 5 sub-shape 2: port 20 lines, SHA-256 2B33C2E26BF82322
+	bug23380, build 1: Generated of input 6 sub-shape 0: port 56 lines, SHA-256 57276897D76B1600
+	bug23380, build 1: Generated of input 6 sub-shape 1: port 
+	bug23380, build 1: Generated of input 6 sub-shape 2: port 
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 71301D79

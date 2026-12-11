@@ -14,6 +14,7 @@ Kerf.Booleans.BooleanDiagnostics.RetriedWithFuzzyTolerance			diagnostic	code boo
 Kerf.Booleans.BooleanDiagnostics.RetriedWithInputsSwapped			diagnostic	code boolean.retried-with-inputs-swapped; was Kerf.Booleans.BooleanOperations.BuiltOtherWayRound
 Kerf.Booleans.BooleanDiagnostics.RetriedWithSeparateCrossingVertices			diagnostic	code boolean.retried-with-separate-crossing-vertices; was Kerf.Booleans.BooleanOperations.BuiltWithCrossingsApart
 Kerf.Booleans.BooleanDiagnostics.RetriedWithSpheresTurned			diagnostic	code boolean.retried-with-spheres-turned; was Kerf.Booleans.BooleanOperations.BuiltWithSpheresTurned
+Kerf.Booleans.BooleanDiagnostics.SectionEdgeLost			diagnostic	code boolean.section-edge-lost; decision 89101 (placeholder; lane RIMSEAM)
 Kerf.Booleans.BooleanDiagnostics.ToleranceGrown			diagnostic	code boolean.tolerance-grown; was Kerf.Booleans.BooleanOperations.ToleranceGrown
 Kerf.Booleans.BooleanKind			enum	was Kerf.Booleans.BooleanVolumeRule (rename spec)
 Kerf.Booleans.BooleanKind.Cut			enum-member	was Kerf.Booleans.BooleanVolumeRule.Cut
@@ -79,6 +80,10 @@ Kerf.Construction.ConstructionDiagnostics.EmptyShell			diagnostic	R1: new proper
 Kerf.Construction.ConstructionDiagnostics.EmptyWire			diagnostic	R1: new property for the inline code construction.empty-wire
 Kerf.Construction.ConstructionDiagnostics.Failed			diagnostic	code construction.failed; was Kerf.Construction.Primitives.Failed
 Kerf.Construction.ConstructionDiagnostics.FillFailed			diagnostic	code construction.fill-failed; was Kerf.Construction.Surfaces.FillFailed
+Kerf.Construction.ConstructionDiagnostics.FillIllConditioned			diagnostic	code construction.fill-ill-conditioned; lane PLATEBULGE: a fill whose regularised plate misses its constraints past the tolerance
+Kerf.Construction.ConstructionDiagnostics.FillSlopeKink			diagnostic	code construction.fill-slope-kink; lane PLATEBULGE: a degree-3 fill refused at a straight joint where the slope jumps
+Kerf.Construction.ConstructionDiagnostics.FillUndetermined			diagnostic	code construction.fill-undetermined; lane PLATEBULGE: a filling that leans on a plate polynomial its boundary leaves free
+Kerf.Construction.ConstructionDiagnostics.FillUnmeasured			diagnostic	code construction.fill-unmeasured; lane PLATEBULGE: a fill whose plate couldn't be measured for determinacy (warning)
 Kerf.Construction.ConstructionDiagnostics.HelixFailed			diagnostic	code construction.helix-failed; was Kerf.Construction.Sweeps.HelixFailed
 Kerf.Construction.ConstructionDiagnostics.HelixToleranceExceeded			diagnostic	code construction.helix-tolerance-exceeded; was Kerf.Construction.Sweeps.HelixTolerance
 Kerf.Construction.ConstructionDiagnostics.ImpossibleContact			diagnostic	R1: new property for the inline code construction.impossible-contact

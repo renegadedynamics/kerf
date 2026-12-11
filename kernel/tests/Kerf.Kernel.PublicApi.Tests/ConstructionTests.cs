@@ -204,6 +204,175 @@ public class ConstructionTests
         KernelAssert.Throws<ArgumentException>(() => Surfaces.Fill([new FillConstraint(square.AllEdges()[0], Continuity.C2)]));
     }
 
+    [Fact]
+    public void A_filling_whose_boundary_leaves_its_plate_undetermined_fails_carrying_the_face()
+    {
+        // a saddle ring z = 2 cos 2t over a circle: the degree-3 plate's quadratic x^2 + y^2 - r^2 vanishes on the
+        // boundary, so its middle is left to rounding (OCCT's face: 12.7 below the ring, where symmetry puts it at 0)
+        Point3D[] ring = [.. Enumerable.Range(0, 24).Select(k =>
+        {
+            double t = 2 * Math.PI * k / 24;
+            return new Point3D(10 * Math.Cos(t), 10 * Math.Sin(t), 2 * Math.Cos(2 * t));
+        })];
+        Edge edge = ShapeFactory.FromCurve(GeometryOperations.Interpolate(ring, new InterpolationOptions { Periodic = true }).Value).Value;
+        Result<ShapeWithHistory<Face>> undetermined = Surfaces.Fill([new FillConstraint(edge)]);
+        Assert.False(undetermined.IsSuccess);
+        Diagnostic error = Assert.Single(undetermined.Diagnostics, d => d.IsError);
+        Assert.Equal(ConstructionDiagnostics.FillUndetermined, error.Code);
+        Assert.True(error.TryGetValue("spread", out double spread) && spread > 100 * 1e-4, $"spread {spread}");
+        Assert.True(error.TryGetValue("allowed", out double allowed) && allowed > 0);
+        Assert.True(error.TryGetValue("realized", out double realized) && realized > allowed, $"realized {realized}");
+        Assert.True(undetermined.TryGetInvalid(out ShapeWithHistory<Face>? face) && face is not null);
+
+        // degree 2's free polynomial is linear, which a ring determines: the same boundary fills, its middle near 0
+        ShapeWithHistory<Face> flat = Surfaces.Fill([new FillConstraint(edge)], new FillOptions { Degree = 2 }).Value;
+        Assert.True(flat.Shape.TryFindSurface(-1, out Surface? surface));
+        Assert.True(surface!.TryProjectNearest(new Point3D(0, 0, 0), out SurfacePoint nearest));
+        Assert.Equal(0, nearest.Point.Z, 2);
+    }
+
+    [Fact]
+    public void A_boundary_going_on_straight_while_its_slope_jumps_fails_at_degree_3_and_fills_at_degree_2()
+    {
+        // a square whose two opposite sides are each two straight pieces meeting in line, rising then falling: they go on
+        // straight in the plate's parameters (its plane) while bending in space, and a degree-3 plate is smooth there
+        Edge[] edges =
+        [
+            ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(5, 0, 1)).Value,
+            ShapeFactory.Line(new Point3D(5, 0, 1), new Point3D(10, 0, 0)).Value,
+            ShapeFactory.Line(new Point3D(10, 0, 0), new Point3D(10, 10, 0)).Value,
+            ShapeFactory.Line(new Point3D(10, 10, 0), new Point3D(5, 10, 1)).Value,
+            ShapeFactory.Line(new Point3D(5, 10, 1), new Point3D(0, 10, 0)).Value,
+            ShapeFactory.Line(new Point3D(0, 10, 0), new Point3D(0, 0, 0)).Value,
+        ];
+        Result<ShapeWithHistory<Face>> kinked = Surfaces.Fill([.. edges.Select(e => new FillConstraint(e))]);
+        Assert.False(kinked.IsSuccess);
+        Diagnostic error = Assert.Single(kinked.Diagnostics, d => d.IsError);
+        Assert.Equal(ConstructionDiagnostics.FillSlopeKink, error.Code);
+        Assert.True(error.TryGetValue("bend", out double bend));
+        Assert.Equal(2 * Math.Atan(0.2), bend, 6);
+        Assert.True(error.TryGetValue("turn", out double turn) && turn < 1e-9);
+
+        // degree 2 is only continuous across it, and fills
+        Assert.True(Surfaces.Fill([.. edges.Select(e => new FillConstraint(e))], new FillOptions { Degree = 2 }).IsSuccess);
+    }
+
+    [Fact]
+    public void A_joint_that_turns_on_the_initial_surface_given_fills_at_degree_3()
+    {
+        // a loop on the lower half of the cylinder x^2 + z^2 = 100 (axis y), with V-joints at (10, 0, 0) and (-10, 0, 0):
+        // straight in the loop's mean plane, but corners on the cylinder, whose parameters the plate is solved in
+        const double R = 10, L = 20, phi = 0.5;
+        static Point3D On(double theta, double y) => new(R * Math.Cos(theta), y, R * Math.Sin(theta));
+        static Point3D[] Path(Func<double, (double Theta, double Y)> at)
+            => [.. Enumerable.Range(0, 17).Select(k => { (double t, double y) = at(k / 16.0); return On(t, y); })];
+        Point3D[][] parts =
+        [
+            Path(t => (-phi * (1 - t), -L * (1 - t))),
+            Path(t => (-phi * t, L * t)),
+            Path(t => (-phi - (Math.PI - 2 * phi) * t, L)),
+            Path(t => (-(Math.PI - phi) - phi * t, L * (1 - t))),
+            Path(t => (-Math.PI + phi * t, -L * t)),
+            Path(t => (-(Math.PI - phi) + (Math.PI - 2 * phi) * t, -L)),
+        ];
+        for (int i = 0; i < parts.Length; i++)
+        {
+            parts[i][^1] = parts[(i + 1) % parts.Length][0];
+        }
+        FillConstraint[] loop = [.. parts.Select(p => new FillConstraint(ShapeFactory.FromCurve(GeometryOperations.Interpolate(p).Value).Value))];
+        Shape cylinder = Primitives.Cylinder(R, 4 * L, new Frame3D(new Point3D(0, -2 * L, 0), Direction3D.UnitY)).Value.Shape;
+        Face lateral = cylinder.AllFaces().Single(f => !f.TryFindSurface(1e-7, out _, planarOnly: true));
+        Result<ShapeWithHistory<Face>> onCylinder = Surfaces.Fill(loop, new FillOptions { InitialSurface = lateral });
+        Assert.True(onCylinder.IsSuccess, onCylinder.Error?.Message);
+        Assert.True(onCylinder.Value.Shape.TryGetSurface(out Surface? surface));
+        Assert.True(surface!.TryProjectNearest(new Point3D(0, 0, -20), out SurfacePoint bottom));
+        Assert.Equal(-R, bottom.Point.Z, 1);
+    }
+
+    [Fact]
+    public void A_joint_that_turns_on_a_stretched_initial_surface_fills_at_degree_3()
+    {
+        // a five-edge polygon on a cylinder of radius 1,000 (axis z), 10 by 20 along the arc, its top side two pieces
+        // turning 0.02 rad at the middle, filled on that cylinder: the cylinder's u is an angle, so the joint's turn is
+        // 2e-5 in raw parameters, and judged there it was refused; it is judged in the surface's metric (review 2)
+        const double R = 1000;
+        static Point3D On(double s, double z) => new(R * Math.Cos(s / R), R * Math.Sin(s / R), z);
+        (double S, double Z)[] corners = [(0, 0), (10, 0), (10, 20), (5, 20.05), (0, 20)];
+        FillConstraint[] loop = [.. Enumerable.Range(0, corners.Length).Select(i =>
+        {
+            (double s0, double z0) = corners[i];
+            (double s1, double z1) = corners[(i + 1) % corners.Length];
+            Point3D[] points = [.. Enumerable.Range(0, 17).Select(k => On(s0 + (s1 - s0) * k / 16, z0 + (z1 - z0) * k / 16))];
+            return new FillConstraint(ShapeFactory.FromCurve(GeometryOperations.Interpolate(points).Value).Value);
+        })];
+        Shape cylinder = Primitives.Cylinder(R, 40, new Frame3D(new Point3D(0, 0, -10), Direction3D.UnitZ)).Value.Shape;
+        Face lateral = cylinder.AllFaces().Single(f => !f.TryFindSurface(1e-7, out _, planarOnly: true));
+        Result<ShapeWithHistory<Face>> filled = Surfaces.Fill(loop, new FillOptions { InitialSurface = lateral });
+        Assert.True(filled.IsSuccess, filled.Error?.Message);
+    }
+
+    [Fact]
+    public void A_sphere_caps_rim_filled_tangent_to_it_fills_at_degree_3_as_the_plates_paraboloid()
+    {
+        // the rim at z0 = 6 of a sphere of radius 10, G1 to it: the degree-3 plate's energy is zero on the quadratic
+        // z0 + (rho^2 - r^2) / (2 z0), which meets every value and slope exactly, so it is the plate, determined; its slope
+        // rows are judged as precisely as a value over the half side (decision 89001), where at the angular tolerance
+        // alone the quadratic counted as free and the cap failed undetermined
+        Shape cap = Primitives.Sphere(10, new SphereOptions { MinLatitude = Angle.FromRadians(Math.Asin(0.6)) }).Value.Shape;
+        Face flat = cap.AllFaces().Single(f => f.TryFindSurface(1e-7, out _, planarOnly: true));
+        Face sphere = cap.AllFaces().Single(f => !f.IsSame(flat));
+        Edge rim = flat.AllEdges().Single(e => !e.IsDegenerate);
+        Result<ShapeWithHistory<Face>> filled = Surfaces.Fill([new FillConstraint(rim, Continuity.G1) { AdjacentFace = sphere }]);
+        Assert.True(filled.IsSuccess, filled.Error?.Message);
+        Assert.True(filled.Value.Shape.TryGetSurface(out Surface? surface));
+        Assert.True(surface!.TryProjectNearest(new Point3D(0, 0, 20), out SurfacePoint top));
+        Assert.Equal(6 + 64 / 12.0, top.Point.Z, 2);
+        // symmetric about the axis, to a tenth of the tolerance
+        double Gap(double x, double y) => surface.TryProjectNearest(new Point3D(x, y, 20), out SurfacePoint p) ? p.Point.DistanceTo(new Point3D(x, y, 20)) : double.NaN;
+        double reference = Gap(4, 0);
+        foreach ((double x, double y) in new[] { (0.0, 4.0), (-4.0, 0.0), (0.0, -4.0), (4 / Math.Sqrt(2), 4 / Math.Sqrt(2)) })
+        {
+            Assert.Equal(reference, Gap(x, y), 5);
+        }
+    }
+
+    [Fact]
+    public void A_long_narrow_strip_fills_at_degree_3()
+    {
+        // 3,000 by 1: the measure's polynomials, scaled by one half side, put the short side's v^2 and v^4 below rounding
+        // and it couldn't be computed, which failed the fill with an infinite value; scaled by each side it measures
+        // the strip (review 1)
+        const double A = 3000;
+        static Point3D At(double x, double y) => new(x, y, 0.1 * Math.Sin(6 * Math.PI * x / A) + 0.05 * y);
+        Point3D[][] sides =
+        [
+            [.. Enumerable.Range(0, 25).Select(k => At(-A / 2 + A * k / 24, -0.5))],
+            [.. Enumerable.Range(0, 5).Select(k => At(A / 2, -0.5 + k / 4.0))],
+            [.. Enumerable.Range(0, 25).Select(k => At(A / 2 - A * k / 24, 0.5))],
+            [.. Enumerable.Range(0, 5).Select(k => At(-A / 2, 0.5 - k / 4.0))],
+        ];
+        Result<ShapeWithHistory<Face>> strip = Surfaces.Fill([.. sides.Select(p => new FillConstraint(ShapeFactory.FromCurve(GeometryOperations.Interpolate(p).Value).Value))]);
+        Assert.True(strip.IsSuccess, strip.Error?.Message);
+        Assert.DoesNotContain(strip.Diagnostics, d => d.Code == ConstructionDiagnostics.FillUnmeasured);
+    }
+
+    [Fact]
+    public void A_flat_circle_fills_though_its_plate_leaves_the_quadratic_free()
+    {
+        // the same ring flat, tilted: the degree-3 plate's quadratic is as free, but nothing pulls the plate along it, so
+        // the face is the circle's plane and fills
+        Point3D[] ring = [.. Enumerable.Range(0, 24).Select(k =>
+        {
+            double t = 2 * Math.PI * k / 24;
+            return new Point3D(10 * Math.Cos(t), 10 * Math.Sin(t) * Math.Cos(0.3), 5 + 10 * Math.Sin(t) * Math.Sin(0.3));
+        })];
+        Edge edge = ShapeFactory.FromCurve(GeometryOperations.Interpolate(ring, new InterpolationOptions { Periodic = true }).Value).Value;
+        ShapeWithHistory<Face> cap = Surfaces.Fill([new FillConstraint(edge)]).Value;
+        Assert.True(cap.Shape.TryFindSurface(-1, out Surface? surface));
+        Assert.True(surface!.TryProjectNearest(new Point3D(0, 0, 5), out SurfacePoint nearest));
+        Assert.Equal(0, nearest.Point.DistanceTo(new Point3D(0, 0, 5)), 6);
+    }
+
     private static double MaxZOfSurface(Surface surface)
     {
         double max = double.MinValue;

@@ -1,0 +1,138 @@
+# The port's own values in the known items of this test's replay (decision 2994), compared exactly in place of native's.
+# Written by KERF_TAPE_SNAPSHOT=1, never by hand: review the diff of every refresh in its commit.
+item	MakeSurface 0
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Add index: port 1
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Add index: port 2
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Add index: port 3
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Add index: port 4
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Add index: port 5
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Add index: port 6
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Add index: port 7
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: outcome: port done
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: result: port 182 lines, SHA-256 8D63E21ABFB086BA; native 
+	tape: diverges at step 91, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check A2085960
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: G0Error: port 3F1987F0E7EFC958 (9.739311097670589E-05)
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: G1Error: port 0000000000000000 (0)
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: G2Error: port 0000000000000000 (0)
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: G0Error(1): port Standard_OutOfRange
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: G1Error(1): port Standard_OutOfRange
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: G2Error(1): port Standard_OutOfRange
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: G0Error(2): port Standard_OutOfRange
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: G1Error(2): port Standard_OutOfRange
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: G2Error(2): port Standard_OutOfRange
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: G0Error(3): port Standard_OutOfRange
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: G1Error(3): port Standard_OutOfRange
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: G2Error(3): port Standard_OutOfRange
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: G0Error(4): port Standard_OutOfRange
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: G1Error(4): port Standard_OutOfRange
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: G2Error(4): port Standard_OutOfRange
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: G0Error(5): port Standard_OutOfRange
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: G1Error(5): port Standard_OutOfRange
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: G2Error(5): port Standard_OutOfRange
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: G0Error(6): port Standard_OutOfRange
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: G1Error(6): port Standard_OutOfRange
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: G2Error(6): port Standard_OutOfRange
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: G0Error(7): port Standard_OutOfRange
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: G1Error(7): port Standard_OutOfRange
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: G2Error(7): port Standard_OutOfRange
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 0 sub-shape 0: port 72 lines, SHA-256 64EE55918278CDD7
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 0 sub-shape 1: port 20 lines, SHA-256 32ABCADBEE5C62FE
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 0 sub-shape 2: port 20 lines, SHA-256 1F3472497B8F4627
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 1 sub-shape 0: port 72 lines, SHA-256 EA88D5AA862FEDB3
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 1F3472497B8F4627
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 1A1085F3E0B09219
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 2 sub-shape 0: port 72 lines, SHA-256 22A723B4B7B1E26E
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 2 sub-shape 1: port 20 lines, SHA-256 1A1085F3E0B09219
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 2 sub-shape 2: port 20 lines, SHA-256 81B6F1A29A5212EA
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 3 sub-shape 0: port 72 lines, SHA-256 B5AD1B0BFD3E8C8C
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 3 sub-shape 1: port 20 lines, SHA-256 81B6F1A29A5212EA
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 3 sub-shape 2: port 20 lines, SHA-256 04C78DC9D85C771D
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 4 sub-shape 0: port 72 lines, SHA-256 E3AA896825983633
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 4 sub-shape 1: port 20 lines, SHA-256 04C78DC9D85C771D
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 4 sub-shape 2: port 20 lines, SHA-256 082990B94FE9C753
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 5 sub-shape 0: port 72 lines, SHA-256 376A727F454BFD64
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 5 sub-shape 1: port 20 lines, SHA-256 082990B94FE9C753
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 5 sub-shape 2: port 20 lines, SHA-256 67CC916D99A80F5D
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 6 sub-shape 0: port 72 lines, SHA-256 311903A697665CB0
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 6 sub-shape 1: port 20 lines, SHA-256 67CC916D99A80F5D
+	MakeSurface 0 (7 edges (line, line, line, line, line, line, line), R 40.92), build 1: Generated of input 6 sub-shape 2: port 20 lines, SHA-256 32ABCADBEE5C62FE
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 22F30F4E
+item	MakeSurface 1
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Add index: port 1
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Add index: port 2
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Add index: port 3
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Add index: port 4
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Add index: port 5
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: outcome: port done
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: result: port 146 lines, SHA-256 C4B9EEF5194B0248; native 
+	tape: diverges at step 420, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 41196307
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: G0Error: port 3EF3CF3619D93AEC (1.8891734376242955E-05)
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: G1Error: port 0000000000000000 (0)
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: G2Error: port 0000000000000000 (0)
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: G0Error(1): port Standard_OutOfRange
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: G1Error(1): port Standard_OutOfRange
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: G2Error(1): port Standard_OutOfRange
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: G0Error(2): port 3EF3CF3619D93AEC (1.8891734376242955E-05)
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: G1Error(2): port 0000000000000000 (0)
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: G2Error(2): port 0000000000000000 (0)
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: G0Error(3): port Standard_OutOfRange
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: G1Error(3): port Standard_OutOfRange
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: G2Error(3): port Standard_OutOfRange
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: G0Error(4): port Standard_OutOfRange
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: G1Error(4): port Standard_OutOfRange
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: G2Error(4): port Standard_OutOfRange
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: G0Error(5): port 3EE12E599A6B5859 (8.192565315406365E-06)
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: G1Error(5): port 0000000000000000 (0)
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: G2Error(5): port 0000000000000000 (0)
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 0 sub-shape 0: port 72 lines, SHA-256 6FB32E01C5911AE9
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 0 sub-shape 1: port 20 lines, SHA-256 BB039A8B71C87732
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 0 sub-shape 2: port 20 lines, SHA-256 7EF4BD8140C2070D
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 1 sub-shape 0: port 72 lines, SHA-256 3E1C19FBE50AE664
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 7EF4BD8140C2070D
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 3412770D8C2E091A
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 2 sub-shape 0: port 72 lines, SHA-256 EF5C36C2E40B8430
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 2 sub-shape 1: port 20 lines, SHA-256 3412770D8C2E091A
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 2 sub-shape 2: port 20 lines, SHA-256 0E16E562AA640AF8
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 3 sub-shape 0: port 72 lines, SHA-256 537A682B55BD5191
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 3 sub-shape 1: port 20 lines, SHA-256 0E16E562AA640AF8
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 3 sub-shape 2: port 20 lines, SHA-256 9FDA350C7C7C3EC0
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 4 sub-shape 0: port 72 lines, SHA-256 DFE964C5DE88919D
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 4 sub-shape 1: port 20 lines, SHA-256 9FDA350C7C7C3EC0
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 1: Generated of input 4 sub-shape 2: port 20 lines, SHA-256 BB039A8B71C87732
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Add index: port 6
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: outcome: port done
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: result: port 195 lines, SHA-256 7620C199210C6B00
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: G0Error: port 3EF3C4F71CE55075 (1.885356487581242E-05)
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: G1Error: port 0000000000000000 (0)
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: G2Error: port 0000000000000000 (0)
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: G0Error(1): port Standard_OutOfRange
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: G1Error(1): port Standard_OutOfRange
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: G2Error(1): port Standard_OutOfRange
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: G0Error(2): port 3EF3C4F71CE55075 (1.885356487581242E-05)
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: G1Error(2): port 0000000000000000 (0)
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: G2Error(2): port 0000000000000000 (0)
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: G0Error(3): port Standard_OutOfRange
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: G1Error(3): port Standard_OutOfRange
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: G2Error(3): port Standard_OutOfRange
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: G0Error(4): port Standard_OutOfRange
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: G1Error(4): port Standard_OutOfRange
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: G2Error(4): port Standard_OutOfRange
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: G0Error(5): port 3EDA71508F65F5B1 (6.304415583688868E-06)
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: G1Error(5): port 0000000000000000 (0)
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: G2Error(5): port 0000000000000000 (0)
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 0 sub-shape 0: port 109 lines, SHA-256 509D3484D53185B8
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 0 sub-shape 1: port 20 lines, SHA-256 BB039A8B71C87732
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 0 sub-shape 2: port 20 lines, SHA-256 7EF4BD8140C2070D
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 1 sub-shape 0: port 109 lines, SHA-256 3E22FDAE57835A6D
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 7EF4BD8140C2070D
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 3412770D8C2E091A
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 2 sub-shape 0: port 109 lines, SHA-256 5EB3CF0EC9ED53F0
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 2 sub-shape 1: port 20 lines, SHA-256 3412770D8C2E091A
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 2 sub-shape 2: port 20 lines, SHA-256 0E16E562AA640AF8
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 3 sub-shape 0: port 109 lines, SHA-256 D9C502CEBAE9ADE5
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 3 sub-shape 1: port 20 lines, SHA-256 0E16E562AA640AF8
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 3 sub-shape 2: port 20 lines, SHA-256 9FDA350C7C7C3EC0
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 4 sub-shape 0: port 109 lines, SHA-256 A1EB544533C96B61
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 4 sub-shape 1: port 20 lines, SHA-256 9FDA350C7C7C3EC0
+	MakeSurface 1 (5 edges (line, line, line, line, line), R 13.64), build 2: Generated of input 4 sub-shape 2: port 20 lines, SHA-256 BB039A8B71C87732
+	tape: its body ends after 11 calls past its divergence; the arguments' running check DD4BD924

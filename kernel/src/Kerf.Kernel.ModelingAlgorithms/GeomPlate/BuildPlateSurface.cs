@@ -59,6 +59,10 @@ internal class BuildPlateSurface
     private int _nbBounds;
     private bool _isLinear;
     private bool _free;
+    // Kerf (decision 89006): the residual a regularised solve left, past the 3D tolerance, when Perform refused it
+    private double _refusedResidual;
+    // Kerf (decision 89007): the joint at which Perform refused a degree-3 plate, tangent but with its slope jumping
+    private SlopeKink? _slopeKink;
 
     // Arrays of sequences: OCCT default-constructs the elements, a C# array of classes holds nulls.
     private static NCollection_HArray1<NCollection_Sequence<double>> NewSequences(int upper)
@@ -320,6 +324,8 @@ internal class BuildPlateSurface
     public void Perform(ProgressRange progress = default)
     {
         _geomPlateSurface = null;
+        _refusedResidual = 0;
+        _slopeKink = null;
 
         if (_nbBounds == 0)
         {
@@ -476,6 +482,17 @@ internal class BuildPlateSurface
             CalculNbPtsInit();
         }
 
+        // Kerf (decision 89007): a degree-3 plate is C1 in its parameters, so a joint whose 2D curves go on straight while
+        // its 3D tangents bend apart leaves it no finite-energy answer: refused, not solved
+        if (FindSlopeKink() is { } kink)
+        {
+            _slopeKink = kink;
+            _plate.Init();
+            _plate.Refuse(); // Init keeps the initial surface's solve done
+            _geomPlateSurface = null;
+            return;
+        }
+
         //======================================================================
         // Management of incompatibilites between curves
         //======================================================================
@@ -536,6 +553,10 @@ internal class BuildPlateSurface
                 {
                     return;
                 }
+                if (!SolveAccepted())
+                {
+                    return;
+                }
 
                 _geomPlateSurface = new PlateSurface(_surfInit, _plate);
                 double umin, umax, vmin, vmax;
@@ -568,6 +589,10 @@ internal class BuildPlateSurface
                 }
 
                 if (!_plate.IsDone)
+                {
+                    return;
+                }
+                if (!SolveAccepted())
                 {
                     return;
                 }
@@ -1033,6 +1058,144 @@ internal class BuildPlateSurface
             result.SetValue(_initOrder!.Value(i), i);
         }
         return result;
+    }
+
+    /// <summary>
+    /// How far the last plate's free polynomial can move the surface while its constraints stay within the 3D and
+    /// angular tolerances (Kerf's, decision 89001): computed when asked, so a caller that doesn't ask pays nothing.
+    /// It measures the plate <see cref="Surface"/> holds (the builder's own may have been reset by its last check).
+    /// </summary>
+    internal PlateIndeterminacy Indeterminacy()
+        => Indeterminacy(double.PositiveInfinity);
+
+    /// <summary>
+    /// <see cref="Indeterminacy()"/> with <see cref="PlateIndeterminacy.Realized"/>: how far the surface lies, across
+    /// itself, along the free polynomials whose spread passes <paramref name="sensitiveLength"/>.
+    /// </summary>
+    internal PlateIndeterminacy Indeterminacy(double sensitiveLength)
+        => _geomPlateSurface?.MeasureIndeterminacy(_tol3d, _tolAng, sensitiveLength) ?? PlateIndeterminacy.None;
+
+    /// <summary>
+    /// Whether <see cref="Perform"/> keeps a solve that fell back to OCCT's regularised elimination whatever it misses
+    /// its constraints by (Kerf's, decision 89006): ChFi3d's corners, which judge it against their own widened
+    /// approximation tolerance; false, the default, refuses one that misses past the 3D tolerance.
+    /// </summary>
+    internal bool KeepsRegularizedSolves { get; set; }
+
+    /// <summary>
+    /// The residual of the solve <see cref="Perform"/> refused (decision 89006): its regularised plate missed a value
+    /// constraint by this, past the 3D tolerance; 0 when nothing was refused.
+    /// </summary>
+    internal double RefusedResidual => _refusedResidual;
+
+    /// <summary>The joint at which <see cref="Perform"/> refused the plate (decision 89007), or null.</summary>
+    internal SlopeKink? Kink => _slopeKink;
+
+    /// <summary>How far the plate <see cref="Surface"/> holds misses its value constraints (decision 89006).</summary>
+    internal double SurfaceResidual() => _geomPlateSurface?.ValueResidual() ?? 0;
+
+    // Kerf (decision 89006): OCCT's regularised second elimination returns a plate that may miss its constraints by
+    // anything; where it misses one past the 3D tolerance, the plate is noise, and is refused
+    private bool SolveAccepted(bool initial = false)
+    {
+        if (KeepsRegularizedSolves || !_plate.Regularized)
+        {
+            return true;
+        }
+        double residual = _plate.ValueResidual();
+        if (!(residual > _tol3d))
+        {
+            return true;
+        }
+        if (!initial)
+        {
+            _refusedResidual = residual;
+        }
+        _plate.Refuse();
+        _geomPlateSurface = null;
+        return false;
+    }
+
+    /// <summary>
+    /// A joint of two value-only (G0) boundary curves that goes on straight in the plate's parameters while the curves'
+    /// tangents in space turn (decision 89007).
+    /// </summary>
+    /// <param name="At">The joint.</param>
+    /// <param name="Turn">The 2D curves' turn there, in the initial surface's metric (their tangents on it), radians.</param>
+    /// <param name="Bend">The angle between the two 3D tangents there, radians.</param>
+    /// <param name="Spacing">The sample spacing it is judged over.</param>
+    internal readonly record struct SlopeKink(Point3D At, double Turn, double Bend, double Spacing);
+
+    // Kerf (decision 89007): at each joint of two G0 curves, after their projection onto the initial surface: a plate of
+    // degree 3 or more is C1 in its parameters, so where the 2D curves go on straight through the joint (turn x spacing
+    // <= tol3d) its derivative maps both tangents onto one direction, and the 3D tangents, if they bend apart (bend x
+    // spacing > tol3d), can't both be met: no finite-energy answer. Judged in the plate's own parameters, so whatever
+    // initial surface was given or computed; narrow by design: a joint that turns a little in the parameters passes,
+    // however steep the surface it forces.
+    private SlopeKink? FindSlopeKink()
+    {
+        int n = _linCont.Length();
+        if (_degree < 3 || n == 0)
+        {
+            return null;
+        }
+        if (_surfInit is null)
+        {
+            return null;
+        }
+        var ends = new List<(int Curve, Point3D At, Vector3D Into3, Vector2D Into2, Point2D At2, double Spacing)>();
+        for (int i = 1; i <= n; i++)
+        {
+            CurveConstraint constraint = _linCont.Value(i);
+            if (constraint.Order() != 0 || constraint.Curve2dOnSurf() is not { } c2)
+            {
+                continue;
+            }
+            CurveAdaptorBase c = constraint.Curve3d();
+            double spacing = constraint.Length() / Math.Max(1, constraint.PointCount - 1);
+            c.D1(c.FirstParameter(), out Point3D p0, out Vector3D t0);
+            c.D1(c.LastParameter(), out Point3D p1, out Vector3D t1);
+            c2.D1(c2.FirstParameter, out Point2D q0, out Vector2D s0);
+            c2.D1(c2.LastParameter, out Point2D q1, out Vector2D s1);
+            // travelling into the joint: along the curve at its last end, against it at its first
+            ends.Add((i, p0, t0.Reversed(), s0.Reversed(), q0, spacing));
+            ends.Add((i, p1, t1, s1, q1, spacing));
+        }
+        for (int a = 0; a < ends.Count; a++)
+        {
+            for (int b = a + 1; b < ends.Count; b++)
+            {
+                if ((ends[a].Curve == ends[b].Curve && !Closed(ends[a].Curve)) || ends[a].At.DistanceTo(ends[b].At) > _tol3d)
+                {
+                    continue;
+                }
+                // into the joint along a, out of it along b; the 2D tangents' turn taken in the initial surface's metric,
+                // as the tangents DS0 c' on it (review 2: a stretched parameter, a cylinder's angle, shrinks a raw turn)
+                Vector2D into2 = ends[a].Into2, out2 = ends[b].Into2.Reversed();
+                Vector3D into3 = ends[a].Into3, out3 = ends[b].Into3.Reversed();
+                _surfInit.D1(ends[a].At2.X, ends[a].At2.Y, out _, out Vector3D su, out Vector3D sv);
+                Vector3D intoOn = su * into2.X + sv * into2.Y, outOn = su * out2.X + sv * out2.Y;
+                double l2 = intoOn.Magnitude * outOn.Magnitude, l3 = into3.Magnitude * out3.Magnitude;
+                if (!(l2 > 0) || !(l3 > 0))
+                {
+                    continue;
+                }
+                double turn = Math.Atan2(intoOn.CrossMagnitude(outOn), intoOn.Dot(outOn));
+                double bend = Math.Atan2(into3.CrossMagnitude(out3), into3.Dot(out3));
+                double spacing = Math.Min(ends[a].Spacing, ends[b].Spacing);
+                if (turn * spacing <= _tol3d && bend * spacing > _tol3d)
+                {
+                    return new SlopeKink(ends[a].At, turn, bend, spacing);
+                }
+            }
+        }
+        return null;
+
+        bool Closed(int i)
+        {
+            CurveAdaptorBase c = _linCont.Value(i).Curve3d();
+            return c.Value(c.FirstParameter()).DistanceTo(c.Value(c.LastParameter())) <= _tol3d;
+        }
     }
 
     /// <summary>The largest distance between the surface and the curve constraints (0 before a curve is checked).</summary>
@@ -1628,6 +1791,12 @@ internal class BuildPlateSurface
             }
 
             if (!_plate.IsDone)
+            {
+                return;
+            }
+            // Kerf (decision 89006): the initial plate refused, Perform goes on from the plane already set, and the
+            // refusal isn't the fill's to report
+            if (!SolveAccepted(initial: true))
             {
                 return;
             }

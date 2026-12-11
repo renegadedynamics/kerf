@@ -1713,6 +1713,7 @@ public static class Kerf.Booleans.BooleanDiagnostics
   public static DiagnosticCode RetriedWithInputsSwapped { get; }
   public static DiagnosticCode RetriedWithSeparateCrossingVertices { get; }
   public static DiagnosticCode RetriedWithSpheresTurned { get; }
+  public static DiagnosticCode SectionEdgeLost { get; }
   public static DiagnosticCode ToleranceGrown { get; }
 public enum Kerf.Booleans.BooleanKind
   Intersect = 0
@@ -1763,6 +1764,10 @@ public static class Kerf.Construction.ConstructionDiagnostics
   public static DiagnosticCode EmptyWire { get; }
   public static DiagnosticCode Failed { get; }
   public static DiagnosticCode FillFailed { get; }
+  public static DiagnosticCode FillIllConditioned { get; }
+  public static DiagnosticCode FillSlopeKink { get; }
+  public static DiagnosticCode FillUndetermined { get; }
+  public static DiagnosticCode FillUnmeasured { get; }
   public static DiagnosticCode HelixFailed { get; }
   public static DiagnosticCode HelixToleranceExceeded { get; }
   public static DiagnosticCode ImpossibleContact { get; }

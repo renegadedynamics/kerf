@@ -43,7 +43,9 @@ public sealed record BooleanOptions
 
     /// <summary>Check the result, and fail with <c>kerf.invalid-result</c>, carrying it, if it isn't valid or if its volume breaks a rule
     /// of <see cref="BooleanVolumes"/>: true by default. The validity check costs about 15% of a small Boolean; a caller that checks
-    /// a later step can leave it out.</summary>
+    /// a later step can leave it out. Left out, a common, cut or fuse of solids can still fail: one whose result lost an edge
+    /// where the inputs' faces cross is proved wrong, not merely unchecked, and fails with
+    /// <c>boolean.section-edge-lost</c>, carrying the result as made for <c>TryGetInvalid</c> (decision 89101, placeholder).</summary>
     public bool CheckResult { get; init; } = true;
 
     /// <summary>
@@ -844,12 +846,12 @@ public static class BooleanOperations
     // given as the two; with it left as one; and with no crossing held apart at all, OCCT's vertices, closed by the steps that
     // bring each edge's pieces and each section's curves to one point of them
     // and, last, that again with each piece of an edge too small to keep taken into its neighbour (decision 2368)
-    private static readonly (double Apart, bool Touches, bool SmallPieces)[] WaysApart =
+    internal static readonly (double Apart, bool Touches, bool SmallPieces)[] WaysApart =
         [(CrossingsApart, true, false), (CrossingsApart, false, false), (double.PositiveInfinity, false, false), (double.PositiveInfinity, false, true)];
 
     // A Boolean made with its crossings held apart one of those ways; with its inputs the other way round where the result
     // it's to stand in for was made so, as the intersections depend on the order (decision 2365)
-    private static Result<ShapeWithHistory<Shape>> MadeApart(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, BooleanOptions? options,
+    internal static Result<ShapeWithHistory<Shape>> MadeApart(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, BooleanOptions? options,
                                                   (double Apart, bool Touches, bool SmallPieces) way, bool otherWayRound, CancellationToken cancellationToken)
     {
         BooleanOperation again = rule switch
@@ -1035,10 +1037,17 @@ public static class BooleanOperations
         operation.SetToFillHistory(true);
 
         bool unsimplified = false;
+        Diagnostic? lost = null;
         Result<ShapeWithHistory<Shape>> result = EngineOperation.Run<Shape>(range =>
         {
             operation.Build(range);
             bool done = operation.IsDone && !operation.HasErrors;
+            // Every crossing of an object's face and a tool's at an angle is an edge of a common's, cut's or fuse's result as
+            // made, checked or not, as no later step has the crossings (decision 89101, placeholder)
+            if (done && operation is BooleanOperation boolean && RuleOf(boolean) is not null)
+            {
+                lost = SectionEdgesLost.Find(boolean, operation.InternalShape(), options.FuzzyTolerance);
+            }
             if (done && options.Simplify)
             {
                 // The simplification only tidies: where it moved the boundary of a valid result into another valid one, the result
@@ -1076,6 +1085,11 @@ public static class BooleanOperations
         if (unsimplified)
         {
             result = WithWarnings(result, [Diagnostic.Warning(BooleanDiagnostics.NotSimplified, "The result wasn't simplified: merging its faces would have moved its boundary.")]);
+        }
+        // A result that lost a crossing is proved wrong, and carried as an invalid one is, to be made again (decision 89101, placeholder)
+        if (lost is not null && result.TryGetValue(out ShapeWithHistory<Shape>? partial))
+        {
+            return Result<ShapeWithHistory<Shape>>.Invalid(partial, lost, result.Diagnostics);
         }
         if (result.TryGetValue(out ShapeWithHistory<Shape>? built) && !built.Shape.Children.Any())
         {

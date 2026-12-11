@@ -115,6 +115,12 @@ internal static class BRepTestFillingCommands
             Henri.Add(Cont);
         }
         Henri.Perform();
+        if (!Henri.IsDone)
+        {
+            // Kerf (decisions 89006, 89007): the plate may be refused, where native Draw would dereference no surface
+            di.Append("the plate couldn't be built\n");
+            return 1;
+        }
 
         double ErrG0 = 1.1 * Henri.G0Error();
         di.Append(" dist. max = ").Append(Henri.G0Error()).Append(" ; angle max = ").Append(Henri.G1Error()).Append("\n");
@@ -250,6 +256,12 @@ internal static class BRepTestFillingCommands
             }
         }
         Henri.Perform();
+        if (!Henri.IsDone)
+        {
+            // Kerf (decisions 89006, 89007): the plate may be refused, where native Draw would dereference no surface
+            di.Append("the plate couldn't be built\n");
+            return 1;
+        }
         int nbcarreau = 9;
         int degmax = 8;
         double seuil;
@@ -319,6 +331,12 @@ internal static class BRepTestFillingCommands
         }
 
         Henri.Perform();
+        if (!Henri.IsDone)
+        {
+            // Kerf (decisions 89006, 89007): the plate may be refused, where native Draw would dereference no surface
+            di.Append("the plate couldn't be built\n");
+            return 1;
+        }
 
         double dmax = Henri.G0Error(), anmax = Henri.G1Error();
         di.Append(" dist. max = ").Append(dmax).Append(" ; angle max = ").Append(anmax).Append("\n");
