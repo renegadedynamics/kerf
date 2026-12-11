@@ -127,7 +127,7 @@ public class WireOrientationTests
         {
             var point = wire.PositionAt(f);
             var tangent = wire.TangentAt(f);
-            foreach (var frameMode in new[] { CurveFrameMode.Frenet, CurveFrameMode.CorrectedFrenet })
+            foreach (var frameMode in new[] { CurveFrameMode.Frenet, CurveFrameMode.MinimalTwist })
             {
                 var placement = wire.PlacementAt(f, frameMode: frameMode);
                 Check.AlmostEqual(point, placement.Origin, 7);
@@ -230,7 +230,7 @@ public class WireOrientationTests
         // At 1 the wire ends as its last edge does, not as it starts
         Check.AlmostEqual(edges[^1].TangentAt(1), wire.TangentAt(1), 7);
         Check.AlmostEqual(edges[0].TangentAt(0), wire.TangentAt(0), 7);
-        foreach (var frameMode in new[] { CurveFrameMode.Frenet, CurveFrameMode.CorrectedFrenet })
+        foreach (var frameMode in new[] { CurveFrameMode.Frenet, CurveFrameMode.MinimalTwist })
         {
             Check.AlmostEqual(wire.TangentAt(1), wire.PlacementAt(1, frameMode: frameMode).Frame.ZDirection.ToVector(), 6);
             Check.AlmostEqual(wire.TangentAt(0), wire.PlacementAt(0, frameMode: frameMode).Frame.ZDirection.ToVector(), 6);
