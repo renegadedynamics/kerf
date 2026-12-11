@@ -1286,7 +1286,8 @@ public static partial class Operations
     /// against the splitter from both sides (a sheet twisted through the solid, a shell whose faces' normals disagree) is on
     /// neither: <see cref="Keep.Top"/>, <see cref="Keep.Bottom"/> and <see cref="Keep.Both"/> fail with
     /// <see cref="ModelingDiagnostics.SplitNoSide"/>, and <see cref="Keep.All"/> returns it after those with sides, with that
-    /// warning. <see cref="Keep.All"/> needs no sides: it returns every piece of each solid the splitter divides (those on top,
+    /// warning; a piece against a splitter face whose way round couldn't be told (no point found inside its face on the
+    /// splitter) likewise, with <see cref="ModelingDiagnostics.SplitSideUnknown"/>. <see cref="Keep.All"/> needs no sides: it returns every piece of each solid the splitter divides (those on top,
     /// then those beneath, then any on neither side), once they are valid and their volumes sum to the solid's.
     /// </remarks>
     /// <returns>
@@ -1356,22 +1357,14 @@ public static partial class Operations
                     {
                         ShapeList<Shape> all = [.. top, .. bottom, .. sorted.Unsided.Select(u => u.Piece)];
                         WholeOf(piece, all, what, by);
-                        foreach (var (unsided, against) in sorted.Unsided)
-                            WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.SplitNoSide, ShapeExtensions.NoSideMessage(unsided, against, what))
-                                .WithShapes([piece, unsided, .. against.Select(f => f.AsShape()), by]));
+                        foreach (var unsided in sorted.Unsided)
+                            WarningLog.Raise(Diagnostic.Warning(unsided.Code, unsided.Message(what)).WithShapes(unsided.Shapes(piece, by)));
                         newObjects.AddRange(all);
                         continue;
                     }
                     // Divided, with a piece on neither side: which pieces to keep can't be told
                     if (count > 1 && sorted.Unsided.Count > 0)
-                    {
-                        var (unsided, against) = sorted.Unsided[0];
-                        throw Failures.Expected(against.Count == 0 ? ModelingDiagnostics.NotSplit : ModelingDiagnostics.SplitNoSide,
-                            against.Count == 0
-                                ? $"The face or shell to split by divides {what}, but doesn't reach its piece at {Point(unsided.BoxWithWarnings().Center)}, so which side of it that lies on can't be told. Keep.All returns the pieces."
-                                : ShapeExtensions.NoSideMessage(unsided, against, what),
-                            shapes: [piece, unsided, .. against.Select(f => f.AsShape()), by]);
-                    }
+                        throw ShapeExtensions.NoSide(sorted.Unsided[0], what, by, piece);
                     // Divided, but with every piece on one side: the pieces' faces on the splitter face both ways wherever it
                     // divides a solid, so this is a guard, never a guess
                     if (count > 1 && (top.Count == 0 || bottom.Count == 0))
@@ -1393,7 +1386,7 @@ public static partial class Operations
                                 shapes: [piece, by]);
                         // On neither side of a planar splitter whose faces' normals disagree: no side to keep it by
                         if (sorted.Unsided.Count > 0)
-                            throw ShapeExtensions.NoSide(sorted.Unsided[0], what, by);
+                            throw ShapeExtensions.NoSide(sorted.Unsided[0], what, by, piece);
                         WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.NotSplit,
                             $"The face or shell to split by doesn't reach {what}, so nothing of it was cut: it is kept whole on the side of the splitter's plane it lies on, or left out if that's the side not kept.")
                             .WithShapes([piece, by]));

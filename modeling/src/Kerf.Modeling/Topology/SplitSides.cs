@@ -14,9 +14,12 @@ internal enum SplitSide
     /// <summary>On the side away from the splitter's normal.</summary>
     Bottom,
 
-    /// <summary>Against the splitter from both sides (a twisted sheet, a shell whose faces disagree), or against a face whose
-    /// way round couldn't be told: no side to sort it by.</summary>
+    /// <summary>Against the splitter from both sides (a twisted sheet, a shell whose faces disagree): no side to sort it by.</summary>
     Unsided,
+
+    /// <summary>Against a face of the splitter whose way round couldn't be told (no point inside its image was found): no
+    /// side read, so none is given.</summary>
+    Unknown,
 }
 
 /// <summary>
@@ -33,15 +36,18 @@ internal enum SplitSide
 /// piece takes it is their orientations: equal, or one reversed. How the image faces against the splitter face, as the
 /// splitter has it (its own orientation and its shell's composed in, as its faces are explored), is read once per image by
 /// their normals at a point inside the image, which lies on the splitter face's surface (OCCT's own test of a split, its
-/// <c>IsSplitToReverse</c>): the normals there are on one line, so their sign is the answer, and where no point inside the
-/// image gives normals on one line the image is doubted. The history's own orientation of an image isn't relied on: it
+/// <c>IsSplitToReverse</c>): the normals there are on one line, so their sign is the answer. The point is looked for first
+/// at a few fixed fractions of the image's parameter box (its middle and around it), then, as OCCT's <c>PointInFace</c>
+/// hatches, from the middle and quarter points of each of the image's edges, a little to either side of the edge's curve in
+/// the face's parameters, nearer and nearer: so a face in a band at its box's edge (a ring, a frame, an L or a C section) is
+/// found. Only where none of those is in the image with normals on one line is the image doubted. The history's own orientation of an image isn't relied on: it
 /// follows the face as the Boolean stored it, which needn't be as the splitter has it. No point off the splitter is
 /// projected and no margin is needed.
 /// </para>
 /// <para>
 /// Every such face of a piece must agree. A piece touching the splitter from both sides (a sheet with a half twist through a
-/// ring, a shell whose faces' normals disagree), or against a doubted image, is <see cref="SplitSide.Unsided"/>: never sorted
-/// by a guess. A piece with no face on the splitter is <see cref="SplitSide.None"/>, for the split to judge as one the
+/// ring, a shell whose faces' normals disagree) is <see cref="SplitSide.Unsided"/>; one against a doubted image, otherwise
+/// agreeing, is <see cref="SplitSide.Unknown"/>: neither is sorted by a guess. A piece with no face on the splitter is <see cref="SplitSide.None"/>, for the split to judge as one the
 /// splitter didn't reach. Faces a piece holds internal or external (a splitter ending inside it) aren't counted.
 /// </para>
 /// <para>Immutable once made; one per split.</para>
@@ -90,7 +96,7 @@ internal sealed class SplitSides
             else
                 top = true;
         }
-        var side = doubted || (top && bottom) ? SplitSide.Unsided : top ? SplitSide.Top : bottom ? SplitSide.Bottom : SplitSide.None;
+        var side = top && bottom ? SplitSide.Unsided : doubted ? SplitSide.Unknown : top ? SplitSide.Top : bottom ? SplitSide.Bottom : SplitSide.None;
         return (side, against);
     }
 
@@ -101,14 +107,13 @@ internal sealed class SplitSides
         if (!image.UVBounds().TryGetValue(out var bounds) || !image.ToSurface().TryGetValue(out var surface)
             || !of.TryGetSurface(out var ofSurface) || ofSurface is null)
             return null;
-        foreach (var (fu, fv) in Fractions)
+        double diagonal = Math.Sqrt(Math.Pow(bounds.U.Maximum - bounds.U.Minimum, 2) + Math.Pow(bounds.V.Maximum - bounds.V.Minimum, 2));
+        foreach (var uv in Candidates(image, bounds.U, bounds.V, diagonal))
         {
-            double u = bounds.U.Minimum + fu * (bounds.U.Maximum - bounds.U.Minimum);
-            double v = bounds.V.Minimum + fv * (bounds.V.Maximum - bounds.V.Minimum);
-            if (image.Classify(new Point2D(u, v)) is not { IsSuccess: true, Diagnostics.Length: 0 } state || state.Value != Containment.In)
+            if (image.Classify(uv) is not { IsSuccess: true, Diagnostics.Length: 0 } state || state.Value != Containment.In)
                 continue;
-            var normal = TopoUtil.FaceNormalVector(image, u, v);
-            if (!(normal.Magnitude > 0) || !ofSurface.TryProjectNearest(surface.Evaluate(u, v), out var foot))
+            var normal = TopoUtil.FaceNormalVector(image, uv.X, uv.Y);
+            if (!(normal.Magnitude > 0) || !ofSurface.TryProjectNearest(surface.Evaluate(uv.X, uv.Y), out var foot))
                 continue;
             var ofNormal = TopoUtil.FaceNormalVector(of, foot.U, foot.V);
             if (!(ofNormal.Magnitude > 0))
@@ -119,6 +124,38 @@ internal sealed class SplitSides
         }
         return null;
     }
+
+    // Points of an image's parameters to try, lazily: the fixed fractions of its box, then beside each of its edges (the
+    // middle, then the quarter points, of the edge's curve on the face), either side of it, a thousandth, a hundred
+    // thousandth and ten millionth of the box's diagonal off, as OCCT's PointInFace steps in from an edge
+    private static IEnumerable<Point2D> Candidates(Face image, Interval us, Interval vs, double diagonal)
+    {
+        foreach (var (fu, fv) in Fractions)
+            yield return new Point2D(us.Minimum + fu * (us.Maximum - us.Minimum), vs.Minimum + fv * (vs.Maximum - vs.Minimum));
+        if (!(diagonal > 0))
+            yield break;
+        var curves = new List<(Curve2D Curve, Interval Range)>();
+        foreach (var edge in image.SubShapes<Edge>())
+            if (!edge.IsDegenerate && edge.CurveOnFace(image) is { IsSuccess: true, Value: { } onFace })
+                curves.Add(onFace);
+        foreach (double step in Steps)
+            foreach (double at in At)
+                foreach (var (curve, range) in curves)
+                {
+                    double t = range.Minimum + at * (range.Maximum - range.Minimum);
+                    var d = curve.Derivatives(t, 1);
+                    double length = d.FirstDerivative.Magnitude;
+                    if (!(length > 0))
+                        continue;
+                    var across = new Vector2D(-d.FirstDerivative.Y / length, d.FirstDerivative.X / length) * (step * diagonal);
+                    yield return d.Point + across;
+                    yield return d.Point - across;
+                }
+    }
+
+    // Where along an edge, and how far off it, a point beside it is tried
+    private static readonly double[] At = [0.5, 0.25, 0.75];
+    private static readonly double[] Steps = [1e-3, 1e-5, 1e-7];
 
     // Where in an image's parameters a point inside it is looked for: the middle, then around it
     private static readonly (double U, double V)[] Fractions =

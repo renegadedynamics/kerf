@@ -353,7 +353,8 @@ public static partial class ShapeExtensions
         /// A solid piece's side is read from its own faces on the splitter: on top where they face against the splitter's
         /// normal (decision 82004, placeholder). One against the splitter from both sides is on neither, and one a curved
         /// splitter didn't reach has none: <see cref="Keep.Top"/>, <see cref="Keep.Bottom"/> and <see cref="Keep.Both"/> throw
-        /// <see cref="ModelingException"/> (<see cref="ModelingDiagnostics.SplitNoSide"/>, <see cref="ModelingDiagnostics.NotSplit"/>).
+        /// <see cref="ModelingException"/> (<see cref="ModelingDiagnostics.SplitNoSide"/>, <see cref="ModelingDiagnostics.NotSplit"/>),
+        /// as does one against a splitter face whose way round couldn't be told (<see cref="ModelingDiagnostics.SplitSideUnknown"/>).
         /// A piece a planar splitter didn't reach is sorted by its plane; a face or edge a curved one didn't reach, by its
         /// half-space.
         /// </remarks>
@@ -440,7 +441,7 @@ public static partial class ShapeExtensions
 
             var tops = new List<Shape>();
             var bottoms = new List<Shape>();
-            var unsided = new List<(Shape, IReadOnlyList<Face>)>();
+            var unsided = new List<UnsidedPiece>();
             if (tool is Frame3D plane)
             {
                 // A piece lies wholly on one side of the plane and so does its centre of mass. Its geometric centre
@@ -466,7 +467,7 @@ public static partial class ShapeExtensions
                 {
                     case SplitSide.Top: tops.Add(part); break;
                     case SplitSide.Bottom: bottoms.Add(part); break;
-                    default: unsided.Add((part, against)); break;
+                    default: unsided.Add(new UnsidedPiece(part, against, side)); break;
                 }
             }
             return new SortedSplit(all, new(tops), new(bottoms), unsided);
@@ -475,30 +476,44 @@ public static partial class ShapeExtensions
 
     /// <summary>
     /// The pieces of a split: every one in the kernel's order; and, where sorted, those on top of the tool, those beneath it,
-    /// and those on neither side, each with the splitter faces it lies against (none where the splitter didn't reach it).
+    /// and those on neither side.
     /// </summary>
     internal readonly record struct SortedSplit(ShapeList<Shape> Pieces, ShapeList<Shape> Top, ShapeList<Shape> Bottom,
-                                                IReadOnlyList<(Shape Piece, IReadOnlyList<Face> Against)> Unsided);
+                                                IReadOnlyList<UnsidedPiece> Unsided);
 
     /// <summary>
-    /// The failure for a piece of a split with no side: one against the splitter from both sides
-    /// (<see cref="ModelingDiagnostics.SplitNoSide"/>), or a solid a curved splitter didn't reach
-    /// (<see cref="ModelingDiagnostics.NotSplit"/>).
+    /// A piece of a split with no side, the splitter faces it lies against (none where the splitter didn't reach it), and
+    /// why: <see cref="SplitSide.Unsided"/> against the splitter from both sides, <see cref="SplitSide.Unknown"/> against a
+    /// face whose way round couldn't be told, <see cref="SplitSide.None"/> not reached.
     /// </summary>
-    internal static Exception NoSide((Shape Piece, IReadOnlyList<Face> Against) unsided, string what, Shape? by)
+    internal readonly record struct UnsidedPiece(Shape Piece, IReadOnlyList<Face> Against, SplitSide Why)
     {
-        var (piece, against) = unsided;
-        Shape[] shapes = by is { } b ? [piece, .. against.Select(f => f.AsShape()), b] : [piece, .. against.Select(f => f.AsShape())];
-        return against.Count == 0
-            ? Failures.Expected(ModelingDiagnostics.NotSplit,
-                $"The face or shell to split by doesn't reach the piece of {what} at {Point(piece)}, and can't say which side of it that lies on (a curved splitter, or a planar one whose faces' normals disagree), so there is no side of it to keep.",
-                shapes: shapes)
-            : Failures.Expected(ModelingDiagnostics.SplitNoSide, NoSideMessage(piece, against, what), shapes: shapes);
+        /// <summary>Its code: <see cref="ModelingDiagnostics.NotSplit"/> where the splitter didn't reach it,
+        /// <see cref="ModelingDiagnostics.SplitSideUnknown"/> where a face's way round couldn't be told, otherwise
+        /// <see cref="ModelingDiagnostics.SplitNoSide"/>.</summary>
+        internal DiagnosticCode Code => Against.Count == 0 ? ModelingDiagnostics.NotSplit
+            : Why == SplitSide.Unknown ? ModelingDiagnostics.SplitSideUnknown : ModelingDiagnostics.SplitNoSide;
+
+        /// <summary>What it is told, of the piece of <paramref name="what"/>: where it is, and why it has no side.</summary>
+        internal string Message(string what)
+        {
+            string at = $"the piece of {what} at {Point(Piece)}";
+            string faces = $"{(Against.Count == 1 ? "its face" : $"{Against.Count} of its faces")} at {string.Join(", ", Against.Select(f => Point(f.AsShape())))}";
+            return Against.Count == 0
+                ? $"The face or shell to split by doesn't reach {at}, and can't say which side of it that lies on (a curved splitter, or a planar one whose faces' normals disagree), so there is no side of it to keep. Keep.All returns the pieces."
+                : Why == SplitSide.Unknown
+                    ? $"Which side of the face or shell to split by {at} lies on couldn't be told: no point inside the piece's face on the splitter ({faces}) was found to compare the two faces' normals at, so no side is given rather than a guess. Keep.All returns the pieces."
+                    : $"{char.ToUpperInvariant(at[0])}{at[1..]} lies against the face or shell to split by from both sides ({faces}), so it is on neither side: a sheet twisted through the solid, or a shell whose faces' normals disagree, has no top there. Keep.All returns the pieces.";
+        }
+
+        /// <summary>Its shapes: the solid split where given, the piece, the splitter faces it lies against, the splitter.</summary>
+        internal Shape[] Shapes(Shape? solid, Shape? by) =>
+            [.. solid is { } s ? [s] : Array.Empty<Shape>(), Piece, .. Against.Select(f => f.AsShape()), .. by is { } b ? [b] : Array.Empty<Shape>()];
     }
 
-    /// <summary>What a piece of a split with no side is told: where it is, and the splitter faces it lies against.</summary>
-    internal static string NoSideMessage(Shape piece, IReadOnlyList<Face> against, string what) =>
-        $"The piece of {what} at {Point(piece)} lies against the face or shell to split by from both sides ({(against.Count == 1 ? "its face" : $"{against.Count} of its faces")} at {string.Join(", ", against.Select(f => Point(f.AsShape())))}), so it is on neither side: a sheet twisted through the solid, or a shell whose faces' normals disagree, has no top there. Keep.All returns the pieces.";
+    /// <summary>The failure for a piece of a split with no side, as <see cref="UnsidedPiece"/> gives its code and message.</summary>
+    internal static Exception NoSide(UnsidedPiece unsided, string what, Shape? by, Shape? solid = null) =>
+        Failures.Expected(unsided.Code, unsided.Message(what), shapes: unsided.Shapes(solid, by));
 
     // A shape named by the centre of its box, as a maker finds it
     private static string Point(Shape shape) => Formatting.Point(shape.BoxWithWarnings().Center);

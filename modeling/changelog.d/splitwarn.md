@@ -12,7 +12,9 @@
   scale, so a splitter folding back over the object (an S or spiral shell, a smooth S face at scale 1, any of them at a
   small scale) could put a piece on the wrong side with no warning. A piece against the splitter from both sides (a
   sheet twisted through the solid, a shell whose faces' normals disagree) is on neither: `Keep.Top`, `Keep.Bottom` and
-  `Keep.Both` fail with the new `modeling.split-no-side`, and `Keep.All` returns it last with that warning. A closed
+  `Keep.Both` fail with the new `modeling.split-no-side`, and `Keep.All` returns it last with that warning; a piece
+  whose side couldn't be read (no point found inside its face on the splitter) is treated alike under its own code,
+  `modeling.split-side-unknown`, never given a guessed side. A closed
   splitter now has sides: a sphere's face keeps its inside beneath its outward normal, where `Keep.Top`, `Keep.Bottom`
   and `Keep.Both` failed `modeling.not-split`. Sorting costs about 0.1 ms a piece where the half-space cost 2 to 20 ms;
   with the check above, a split by a face costs less than in 0.11.0 on every case measured (decision 82004).

@@ -141,6 +141,19 @@ public class SplitSidesTests(ITestOutputHelper output)
         yield return ("Swarf's Up to a ball's underside", Extrude(new Rectangle(10, 10).Faces(), 40).Value.Shape.AsShape(), ball, Near(ball));
         var sphere = new Sphere(4).Faces()[0];
         yield return ("a sphere's face in a box", new Box(20, 20, 20).Shape.AsShape(), sphere, Near(sphere));
+        // Review 2's M1: thin-walled sections cut across, whose faces on the splitter are rings, frames, L and C sections lying
+        // in a band at their parameter box's edge, where the fixed points inside the box all miss
+        var across = new Rectangle(100, 100).Translated(new Vector3D(0, 0, 10)).Faces()[0];
+        Shape Section(Sketch profile) => Extrude(profile.Faces(), 20).Value.Shape.AsShape();
+        yield return ("a pipe 10 / 9", Section(new Circle(10) - new Circle(9)), across, Near(across));
+        yield return ("a pipe 10 / 8.5", Section(new Circle(10) - new Circle(8.5)), across, Near(across));
+        var tilted = Placement.At(new Point3D(0, 0, 10)) * (Placement.Rotation(Axis3D.XAxis, Angle.FromDegrees(25)) * new Rectangle(100, 100).Faces()[0]);
+        yield return ("a pipe 10 / 9 by a tilted plane", Section(new Circle(10) - new Circle(9)), tilted, Near(tilted));
+        yield return ("a square frame 20, wall 1.5", Section(new Rectangle(20, 20) - new Rectangle(17, 17)), across, Near(across));
+        yield return ("a square frame 40, wall 2", Section(new Rectangle(40, 40) - new Rectangle(36, 36)), across, Near(across));
+        yield return ("an L angle 40 x 40 x 3", Section(new Rectangle(40, 3).Translated(new Vector3D(0, -18.5, 0)) + new Rectangle(3, 40).Translated(new Vector3D(-18.5, 0, 0))), across, Near(across));
+        yield return ("a C channel 50 x 50 x 3", Section(new Rectangle(50, 3).Translated(new Vector3D(0, -23.5, 0)) + new Rectangle(3, 50).Translated(new Vector3D(-23.5, 0, 0)) + new Rectangle(3, 50).Translated(new Vector3D(23.5, 0, 0))), across, Near(across));
+        yield return ("a tube 20 / 18", Section(new Circle(20) - new Circle(18)), across, Near(across));
         var flat = Strip(0);
         yield return ("a ring by a flat strip", (new Cylinder(10, 1) - new Cylinder(6, 1)).Shape.AsShape(), flat, Near(flat));
     }
@@ -216,5 +229,23 @@ public class SplitSidesTests(ITestOutputHelper output)
         Assert.Equal(obj.Volume, all.Value.Volume, 1e-6 * obj.Volume);
         Assert.Equal([ModelingDiagnostics.SplitNoSide, ModelingDiagnostics.SplitNoSide], step.Raised.Select(d => d.Code));
         Assert.Equal(parts.Select(p => p.Volume), all.Value.Solids().Select(s => s.Volume));
+    }
+
+    [Fact]
+    public void A_piece_whose_side_couldnt_be_read_is_told_so_not_that_it_lies_both_ways()
+    {
+        // Review 2's S1: a piece against an image whose way round couldn't be told (no point found inside it) has its own code
+        // and wording; it isn't said to lie against the splitter from both sides
+        var made = TopoUtil.Boolean(BooleanKind.Split, [Prism().Shape.AsShape()], [new Rectangle(40, 30).Translated(new Vector3D(0, 0, -8)).Faces()[0].AsShape()]).Value;
+        var piece = TopoUtil.TopLevelShapes(TopoUtil.Downcast(made.Shape))[0];
+        var face = piece.SubShapes<Face>().First();
+        var unknown = new ShapeExtensions.UnsidedPiece(piece, [face], SplitSide.Unknown);
+        Assert.Equal(ModelingDiagnostics.SplitSideUnknown, unknown.Code);
+        Assert.Contains("couldn't be told", unknown.Message("the part"), StringComparison.Ordinal);
+        Assert.DoesNotContain("both sides", unknown.Message("the part"), StringComparison.Ordinal);
+        var both = new ShapeExtensions.UnsidedPiece(piece, [face], SplitSide.Unsided);
+        Assert.Equal(ModelingDiagnostics.SplitNoSide, both.Code);
+        Assert.Contains("from both sides", both.Message("the part"), StringComparison.Ordinal);
+        Assert.Equal(ModelingDiagnostics.NotSplit, new ShapeExtensions.UnsidedPiece(piece, [], SplitSide.None).Code);
     }
 }

@@ -314,6 +314,15 @@ public static class ModelingDiagnostics
     public static DiagnosticCode SplitNoSide { get; } = new("modeling.split-no-side");
 
     /// <summary>
+    /// Which side of a face or shell given to <c>Split</c> a piece lies on couldn't be told: no point was found inside the
+    /// piece's face on the splitter (after a few fixed points of it, then beside each of its edges) to compare that face's
+    /// normal with the splitter's at, so no side is given rather than a guess. As <see cref="SplitNoSide"/>:
+    /// <see cref="Keep.Top"/>, <see cref="Keep.Bottom"/> and <see cref="Keep.Both"/> fail, and <see cref="Keep.All"/> returns
+    /// every piece with this as a warning; the same shapes: <c>modeling.split-side-unknown</c>.
+    /// </summary>
+    public static DiagnosticCode SplitSideUnknown { get; } = new("modeling.split-side-unknown");
+
+    /// <summary>
     /// <c>Project</c> made nothing of what it was given: in algebra mode only faces project to something, so solids, shells,
     /// edges and wires alone give nothing; what was given is the diagnostic's shapes: <c>modeling.nothing-projected</c>.
     /// </summary>

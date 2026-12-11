@@ -908,6 +908,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode SheetFailed { get; }
   public static DiagnosticCode SplineFailed { get; }
   public static DiagnosticCode SplitNoSide { get; }
+  public static DiagnosticCode SplitSideUnknown { get; }
   public static DiagnosticCode SweepFrameChanged { get; }
   public static DiagnosticCode TaperApproximate { get; }
   public static DiagnosticCode TaperChangesShape { get; }
