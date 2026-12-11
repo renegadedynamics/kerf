@@ -89,7 +89,7 @@ internal sealed class MinimalTwist : TrihedronLaw
         bool conic = c.GetType() is Line or Circle or Ellipse or Hyperbola or Parabola;
         if (conic || CorrectedFrenet.FindPlane(c, ref plane))
         {
-            _inner = new CorrectedFrenet();
+            _inner = new CorrectedFrenet { SnapsTangent = true };
             _inner.SetCurve(c);
             if (!conic && Turns(_inner, c))
             {
@@ -110,7 +110,7 @@ internal sealed class MinimalTwist : TrihedronLaw
             return true;
         }
 
-        var frenet = new Frenet();
+        var frenet = new Frenet { SnapsTangent = true };
         frenet.SetCurve(c);
         Vector3D t0 = default, n0 = default, b0 = default;
         frenet.D0(c.FirstParameter(), ref t0, ref n0, ref b0);

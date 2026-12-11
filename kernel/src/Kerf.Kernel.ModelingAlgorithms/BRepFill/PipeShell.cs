@@ -166,11 +166,11 @@ internal sealed class PipeShell : Transient
 
     //=================================================================================================
 
-    /// <summary>
-    /// Kerf (decision 86009): whether the first cap of <paramref name="solid"/>, as the solid holds it, faces back along the
-    /// spine where it starts, as a solid swept forward from it must; null where that can't be told (no first cap, a normal
-    /// not defined, or a cap within 1e-3 of containing the spine's tangent).
-    /// </summary>
+    /// <summary>Kerf (decisions 86009, 86018): whether <see cref="MakeSolid"/> orients the solid by its first cap, or the sign
+    /// of its volume, before OCCT's ray from infinity; set by Kerf's sweeps only.</summary>
+    internal bool OrientsByCaps { get; set; }
+
+    // Kerf (decision 86018): the volume the solid's shell bounds, signed; null where it isn't finite and non-zero
     private static double? SignedVolume(Solid solid)
     {
         try
@@ -184,6 +184,11 @@ internal sealed class PipeShell : Transient
         }
     }
 
+    /// <summary>
+    /// Kerf (decision 86009): whether the first cap of <paramref name="solid"/>, as the solid holds it, faces back along the
+    /// spine where it starts, as a solid swept forward from it must; null where that can't be told (no first cap, a normal
+    /// not defined, or a cap within 1e-3 of containing the spine's tangent).
+    /// </summary>
     private bool? CapFacesBack(Solid solid)
     {
         if (_first.IsDefault)
@@ -1189,9 +1194,10 @@ internal sealed class PipeShell : Transient
             // can't say, turned a thin tube inside out (a disc of radius 0.01 along a steep helix, fitted to 1e-5)
             // A closed spine's sweep has no cap: there the sign of the volume the shell bounds says (review 2: a disc of
             // radius 0.01 round a closed spline, tilted under a constant binormal, came back inside out by the ray)
-            bool reversed = CapFacesBack(solid) is { } back
+            // Only for Kerf's sweeps (OrientsByCaps): OCCT's own MakePipeShell keeps the ray, bit for bit
+            bool reversed = OrientsByCaps && CapFacesBack(solid) is { } back
                 ? !back
-                : SignedVolume(solid) is { } volume
+                : OrientsByCaps && SignedVolume(solid) is { } volume
                     ? volume < 0
                     : SolidClassifier.InfinitePointState(solid, global::Kerf.Engine.Foundation.Precision.Confusion()) == In;
             if (reversed)

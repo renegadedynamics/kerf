@@ -50,9 +50,10 @@
   a constant binormal, a proved least angle of the path from it. A tilted section's bend is proved with its tilt.
   `LargestTwist` is unwrapped, so a twist past half a turn (448° on a steep helix under an up direction) is all reported
   (decision 86013).
-- **Fixed: the Frenet frame's normal on a straight piece could turn 90° with the size of the path**, the tangent's
-  rounding picking a different axis: an L section along filleted straight runs measured a tightest ratio of 0.2319 at
-  size 1 and 0.2748 at 1000; now 0.274768 at every size (decision 86014).
+- **Fixed: the minimal-twist frame's normal on a straight piece could turn 90° with the size of the path**, the
+  tangent's rounding picking a different axis: an L section along filleted straight runs measured a tightest ratio of
+  0.2319 at size 1 and 0.2748 at 1000; now 0.274768 at every size (decision 86014). OCCT's Frenet law itself, and an
+  explicit Frenet frame, are unchanged.
 - **Fixed: a constant-binormal sweep refused right sweeps along ordinary 3D splines** (decision 86015): the bounds
   between the points checked are refined where they are loose, and widened by the frame's own turn rate; a failed bound
   says the direction couldn't be shown clear, not that it came within 0°. `UpClearance` is 0 where nothing was shown.

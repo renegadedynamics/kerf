@@ -520,6 +520,18 @@ public static class Sweeps
 
     private static bool Closed(Wire spine)
     {
+        // A spine of degenerate edges alone has no curve to close (the sweep fails on it as before)
+        bool curved = false;
+        for (var edges = new Kerf.Engine.Topology.Tools.WireExplorer(spine); edges.More() && !curved; edges.Next())
+        {
+            curved = !Tool.Degenerated(edges.Current());
+        }
+
+        if (!curved)
+        {
+            return false;
+        }
+
         var adaptor = new WireCurveAdaptor(spine);
         return Tool.IsClosed(spine) || adaptor.EvalD0(adaptor.FirstParameter()).DistanceTo(adaptor.EvalD0(adaptor.LastParameter())) <= Tolerances.Linear;
     }
@@ -546,7 +558,7 @@ public static class Sweeps
         MakePipeShell? built = null;
         return EngineOperation.Run<Shape>(range =>
         {
-            var pipe = new MakePipeShell(spine);
+            var pipe = new MakePipeShell(spine) { OrientsByCaps = true };
             built = pipe;
             frame(pipe);
             foreach (Shape section in sections)

@@ -93,9 +93,10 @@ public class WarningsReachObjectsTests(ITestOutputHelper output)
     }
     private static bool IsObject(Type type) => typeof(ModelShape).IsAssignableFrom(type);
 
-    // Whether the member makes an object: one, or a result of one
+    // Whether the member makes an object: one, or a result of one, or a result of a sweep of one (Swept<T>)
     private static bool MakesObject(Type returned) =>
-        IsObject(returned) || returned.IsGenericType && returned.GetGenericTypeDefinition() == typeof(Result<>) && IsObject(returned.GetGenericArguments()[0]);
+        IsObject(returned) || returned.IsGenericType && returned.GetGenericTypeDefinition() == typeof(Result<>) && returned.GetGenericArguments()[0] is var made
+        && (IsObject(made) || made.IsGenericType && made.GetGenericTypeDefinition() == typeof(Swept<>) && IsObject(made.GetGenericArguments()[0]));
 
     // Whether a warned object (or a list of one) can be given for the parameter
     private static bool TakesObject(Type parameter, ModelShape given) =>
@@ -260,7 +261,9 @@ public class WarningsReachObjectsTests(ITestOutputHelper output)
                 var errors = ((ImmutableArray<Diagnostic>)type.GetProperty("Diagnostics")!.GetValue(made)!).Where(d => d.IsError).ToList();
                 return (Outcome.Failed, "failed: " + (errors.Count > 0 ? errors[0].Message.Split((char)10)[0] : ""));
             }
-            shape = type.GetProperty("Value")!.GetValue(made) as ModelShape;
+            var value = type.GetProperty("Value")!.GetValue(made);
+            shape = value as ModelShape ?? (value?.GetType() is { IsGenericType: true } swept && swept.GetGenericTypeDefinition() == typeof(Swept<>)
+                ? swept.GetProperty("Shape")!.GetValue(value) as ModelShape : null);
         }
         if (shape is null)
             return (Outcome.Failed, "made no object");

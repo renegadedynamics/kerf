@@ -61,6 +61,14 @@ internal class MakePipeShell : MakeSweep
     }
 
     /// <summary>Kerf (decision 86001): a trihedron law of the caller's own, copied onto each edge.</summary>
+    /// <summary>Kerf (decisions 86009, 86018): <see cref="MakeSolid"/> orients the solid by its first cap, or the sign of its
+    /// volume, where OCCT casts a ray from infinity (Kerf's sweeps set it; OCCT's API leaves it off).</summary>
+    internal bool OrientsByCaps
+    {
+        get => _pipe.OrientsByCaps;
+        set => _pipe.OrientsByCaps = value;
+    }
+
     internal void SetMode(TrihedronLaw law)
     {
         _pipe.Set(law);

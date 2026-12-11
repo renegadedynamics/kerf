@@ -259,6 +259,14 @@ internal class CorrectedFrenet : TrihedronLaw
         return found;
     }
 
+    /// <summary>Kerf (decision 86014): whether its Frenet law snaps the tangent it takes an arbitrary normal from (set only
+    /// by the minimal-twist law).</summary>
+    internal bool SnapsTangent
+    {
+        get => _frenet.SnapsTangent;
+        init => _frenet = new Frenet { SnapsTangent = value };
+    }
+
     public CorrectedFrenet()
     {
         _isFrenet = false;
@@ -280,7 +288,7 @@ internal class CorrectedFrenet : TrihedronLaw
     public override TrihedronLaw Copy()
     {
         // OCCT: the copy is made with the default constructor, so it loses ForEvaluation.
-        CorrectedFrenet copy = new CorrectedFrenet();
+        CorrectedFrenet copy = new CorrectedFrenet { SnapsTangent = SnapsTangent };
         if (_curve is not null)
         {
             copy.SetCurve(_curve);
