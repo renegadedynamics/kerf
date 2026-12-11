@@ -1429,8 +1429,11 @@ internal static partial class GeomLib
     /// <summary>
     /// Extends the bounded surface by Length in U (InU) or V, after its end (After) or before its start, with
     /// continuity Continuity (0 to 3; nothing is done otherwise). Planes, cylinders and extrusions trimmed in the
-    /// extended direction are re-trimmed; other surfaces become B-splines. Surface receives the new surface; the
-    /// caller's surface is never changed (OCCT changes a B-spline surface in place: the port changes a copy).
+    /// extended direction are re-trimmed; other surfaces become B-splines, or, where no B-spline is within 1e-7 of the
+    /// surface at its own parameters, are carried on exactly (decision 81001). Surface receives the new surface, the given
+    /// one where the given one was at the same parameters (where it can't be, past 1e-7, the warning
+    /// <c>geometry.conversion-inexact</c> says so); the caller's surface is never changed (OCCT changes a B-spline surface in
+    /// place: the port changes a copy).
     /// </summary>
     public static void ExtendSurfByLength(ref BoundedSurface surface,
                                           double length,
@@ -1442,19 +1445,21 @@ internal static partial class GeomLib
         {
             return;
         }
-        int cont = continuity;
+        BoundedSurface given = surface;
+        double reported = 0.0;
 
         // Kpart ?
         TrimmedSurface? ts = surface as TrimmedSurface;
         if (ExtendKPart(ref ts, length, inU, after))
         {
             surface = ts!;
-            return;
         }
-
         //  BSplineSurface format with a degree sufficient for the desired continuity
-        global::Kerf.Geometry.BSplineSurface? bs = surface as global::Kerf.Geometry.BSplineSurface;
-        if (bs is null)
+        else if (surface is global::Kerf.Geometry.BSplineSurface givenSpline)
+        {
+            surface = ExtendBSpline(givenSpline, length, continuity, inU, after);
+        }
+        else
         {
             // BS = GeomConvert::SurfaceToBSplineSurface(Surface);
             double tol = global::Kerf.Engine.Foundation.Precision.Confusion(); // 1.e-4;
@@ -1464,28 +1469,345 @@ internal static partial class GeomLib
             int thePrec = 1;
             Surface surf = surface; // to resolve ambiguity
             ApproxSurface theApprox = new(surf, tol, uCont, vCont, degU, degV, nmax, thePrec);
-            // Kerf (decision 2797): the approximation only within its tolerance, measured; otherwise the exact conversion,
-            // and where there is none (it fails) the approximation, said past its tolerance
+            // Kerf (decision 2797): the approximation only within its tolerance, measured. Kerf (decision 81001): otherwise
+            // the surface carried on exactly, keeping its parameters, where its kind has such a continuation, or made a B-spline
+            // over its own parameters exactly and carried on as one; otherwise the exact conversion where it keeps the
+            // parameters (a trimmed B-spline or Bezier); otherwise the nearer of it and the approximation, said past its
+            // tolerance. The exact conversion of a surface of revolution (or any rational one) moves its parameters:
+            // the face's pcurves, kept in the old ones, then lie up to the extension's length from its edges, and the edges'
+            // tolerances grow to cover it (0.83 on a revolved Bezier shell, where the true gap is 3.5e-5)
             if (theApprox.IsWithin)
             {
-                bs = theApprox.Surface();
+                surface = ExtendBSpline(theApprox.Surface()!, length, continuity, inU, after);
+            }
+            else if (TryExtendExactly(surface, length, continuity, inU, after) is { } exact)
+            {
+                surface = exact;
+            }
+            // (where the continuation would move the bounds round by a period, an angle carried on before its start: the
+            // surface as a B-spline over its own parameters, exactly, as decision 2898 makes it, carried on as a B-spline is)
+            else if (ExactBSpline(surface) is { } ownParameters)
+            {
+                surface = ExtendBSpline(ownParameters, length, continuity, inU, after);
             }
             else
             {
+                BoundedSurface? converted = null;
                 try
                 {
-                    bs = global::Kerf.Engine.Geometry.Conversion.GeomConvert.SurfaceToBSplineSurface(surface);
+                    converted = ExtendBSpline(global::Kerf.Engine.Geometry.Conversion.GeomConvert.SurfaceToBSplineSurface(surface),
+                                              length, continuity, inU, after);
                 }
                 catch (Exception caught) when (Refusal.IsFailure(caught) && theApprox.HasResult)
                 {
-                    bs = theApprox.Surface();
-                    global::Kerf.InexactFits.Report(theApprox.Deviation, tol, "a surface extended");
+                }
+                // (of the two, the one nearer the surface at its own parameters: the approximation's proved bound against the
+                // conversion's measured drift)
+                if (theApprox.HasResult && (converted is null || ParameterDrift(given, converted) > Max(tol, theApprox.Deviation)))
+                {
+                    surface = ExtendBSpline(theApprox.Surface()!, length, continuity, inU, after);
+                    reported = theApprox.Deviation;
+                }
+                else
+                {
+                    surface = converted!; // (null only where the approximation has a result)
                 }
             }
         }
+
+        // Kerf (decision 81001): whichever route, the surface carried on is the given one where the given one was, at the same
+        // parameters (a grid of them): where it isn't, it is said, as an approximation past its tolerance
+        double drift = Max(reported, ParameterDrift(given, surface));
+        double kept = global::Kerf.Engine.Foundation.Precision.Confusion();
+        if (drift > kept)
+        {
+            global::Kerf.InexactFits.Report(drift, kept, "a surface extended");
+        }
+    }
+
+    // How far a surface carried on strays from the given one at the given one's parameters: the largest distance over a grid of
+    // them (21 by 21 over its bounds); infinite where the carried on one can't be read at one of them
+    internal static double ParameterDrift(Surface given, Surface extended)
+    {
+        const int N = 20;
+        given.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
+        if (global::Kerf.Engine.Foundation.Precision.IsInfinite(u1) || global::Kerf.Engine.Foundation.Precision.IsInfinite(u2)
+            || global::Kerf.Engine.Foundation.Precision.IsInfinite(v1) || global::Kerf.Engine.Foundation.Precision.IsInfinite(v2))
+        {
+            return 0.0;
+        }
+        double worst = 0.0;
+        try
+        {
+            for (int i = 0; i <= N; i++)
+            {
+                double u = i == N ? u2 : u1 + (u2 - u1) * i / N;
+                for (int j = 0; j <= N; j++)
+                {
+                    double v = j == N ? v2 : v1 + (v2 - v1) * j / N;
+                    double d = given.Value(u, v).DistanceTo(extended.Value(u, v));
+                    if (!(d <= worst))
+                    {
+                        worst = double.IsNaN(d) ? double.PositiveInfinity : d;
+                    }
+                }
+            }
+        }
+        catch (Exception caught) when (Refusal.IsFailure(caught))
+        {
+            return double.PositiveInfinity;
+        }
+        return worst;
+    }
+
+    // Kerf (decision 81001): the trimmed surface carried on by Length past a bound exactly, keeping its parameters, where its kind
+    // has such a continuation: its basis retrimmed further along an angle or a straight line (a whole turn at most, never past
+    // a cone's apex or a sphere's pole), the meridian of a surface of revolution or the curve of an extrusion carried on as
+    // ExtendCurveToPoint carries on a curve (where it is a conic or a line, retrimmed further along it), the basis of an offset
+    // surface carried on and offset again; null where it has none (a B-spline or Bezier, whose exact conversion keeps its
+    // parameters) or the continuation fails
+    private static BoundedSurface? TryExtendExactly(BoundedSurface surface, double length, int continuity, bool inU, bool after)
+    {
+        if (surface is not TrimmedSurface trimmed || !(length > 0.0))
+        {
+            return null;
+        }
+        trimmed.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
+        if (global::Kerf.Engine.Foundation.Precision.IsInfinite(u1) || global::Kerf.Engine.Foundation.Precision.IsInfinite(u2)
+            || global::Kerf.Engine.Foundation.Precision.IsInfinite(v1) || global::Kerf.Engine.Foundation.Precision.IsInfinite(v2))
+        {
+            return null;
+        }
+        try
+        {
+            Surface? basis = ExtendedBasis(trimmed.BasisSurface, length, continuity, inU, after, ref u1, ref u2, ref v1, ref v2);
+            if (basis is null)
+            {
+                return null;
+            }
+            TrimmedSurface result = new(basis, u1, u2, v1, v2);
+            // (its bounds where they were asked for, never moved round by a period, and the given bounds within them)
+            result.ParameterBounds(out double r1, out double r2, out double s1, out double s2);
+            trimmed.ParameterBounds(out double g1, out double g2, out double h1, out double h2);
+            double eps = global::Kerf.Engine.Foundation.Precision.PConfusion();
+            if (Math.Abs(r1 - u1) > eps || Math.Abs(r2 - u2) > eps || Math.Abs(s1 - v1) > eps || Math.Abs(s2 - v2) > eps
+                || r1 > g1 + eps || r2 < g2 - eps || s1 > h1 + eps || s2 < h2 - eps)
+            {
+                return null;
+            }
+            return ParameterDrift(surface, result) <= global::Kerf.Engine.Foundation.Precision.Confusion() ? result : null;
+        }
+        catch (Exception caught) when (Refusal.IsFailure(caught))
+        {
+            return null;
+        }
+    }
+
+    // The basis carried on (the same where it is only retrimmed) and the bounds moved by the extension; null where there is no
+    // exact continuation
+    private static Surface? ExtendedBasis(Surface basis, double length, int continuity, bool inU, bool after,
+                                          ref double u1, ref double u2, ref double v1, ref double v2)
+    {
+        double delta = length / BoundarySpeed(basis, inU, after, u1, u2, v1, v2);
+        if (!(delta > 0.0) || double.IsInfinity(delta))
+        {
+            return null;
+        }
+        switch (basis)
+        {
+            case PlaneSurface:
+            case CylindricalSurface:
+            case SphericalSurface:
+            case ToroidalSurface:
+                return Retrimmed(basis, delta, inU, after, ref u1, ref u2, ref v1, ref v2) ? basis : null;
+            case ConicalSurface cone:
+            {
+                if (!Retrimmed(basis, delta, inU, after, ref u1, ref u2, ref v1, ref v2))
+                {
+                    return null;
+                }
+                // (never past the apex, where the cone's other half begins)
+                double sin = Math.Sin(cone.SemiAngle.Radians);
+                if (!inU && Math.Abs(sin) > 0.0)
+                {
+                    double apex = -cone.ReferenceRadius / sin;
+                    if (after && v1 < apex && apex < v2)
+                    {
+                        v2 = apex;
+                    }
+                    else if (!after && v1 < apex && apex < v2)
+                    {
+                        v1 = apex;
+                    }
+                }
+                return basis;
+            }
+            case RevolutionSurface when inU:
+                return Retrimmed(basis, delta, inU, after, ref u1, ref u2, ref v1, ref v2) ? basis : null;
+            case RevolutionSurface revolution:
+            {
+                Curve3D? meridian = ExtendedCurve(revolution.BasisCurve, length, delta, continuity, after, ref v1, ref v2);
+                return meridian is null ? null : new RevolutionSurface(meridian, revolution.Axis);
+            }
+            case ExtrusionSurface when !inU:
+                return Retrimmed(basis, delta, inU, after, ref u1, ref u2, ref v1, ref v2) ? basis : null;
+            case ExtrusionSurface extrusion:
+            {
+                Curve3D? curve = ExtendedCurve(extrusion.BasisCurve, length, delta, continuity, after, ref u1, ref u2);
+                return curve is null ? null : new ExtrusionSurface(curve, extrusion.Direction);
+            }
+            case global::Kerf.Geometry.OffsetSurface offset:
+            {
+                Surface inner = offset.BasisSurface is TrimmedSurface t ? t.BasisSurface : offset.BasisSurface;
+                Surface? extended = ExtendedBasis(inner, length, continuity, inU, after, ref u1, ref u2, ref v1, ref v2);
+                return extended is null ? null : new global::Kerf.Geometry.OffsetSurface(new TrimmedSurface(extended, u1, u2, v1, v2), offset.Offset);
+            }
+            default:
+                return null;
+        }
+    }
+
+    // The largest speed of the surface across the bound carried on, along it (|dS/du| for U, |dS/dv| for V, at 9 points): the
+    // parameter step that carries every point of the bound on by Length at most, as OCCT's lambmin does
+    private static double BoundarySpeed(Surface basis, bool inU, bool after, double u1, double u2, double v1, double v2)
+    {
+        double worst = 0.0;
+        for (int i = 0; i <= 8; i++)
+        {
+            double u = inU ? (after ? u2 : u1) : u1 + (u2 - u1) * i / 8;
+            double v = inU ? v1 + (v2 - v1) * i / 8 : (after ? v2 : v1);
+            basis.D1(u, v, out _, out Vector3D du, out Vector3D dv);
+            worst = Max(worst, (inU ? du : dv).Magnitude);
+        }
+        return worst;
+    }
+
+    // The bound moved by Delta along the basis's own parameter, a whole period at most where it is periodic; false where it is
+    // bounded and the bound is already at its end
+    private static bool Retrimmed(Surface basis, double delta, bool inU, bool after,
+                                  ref double u1, ref double u2, ref double v1, ref double v2)
+    {
+        basis.ParameterBounds(out double b1, out double b2, out double c1, out double c2);
+        bool periodic = inU ? basis.IsUPeriodic : basis.IsVPeriodic;
+        double period = periodic ? (inU ? basis.UPeriod : basis.VPeriod) : 0.0;
+        ref double lo = ref (inU ? ref u1 : ref v1);
+        ref double hi = ref (inU ? ref u2 : ref v2);
+        double first = inU ? b1 : c1, last = inU ? b2 : c2;
+        if (periodic)
+        {
+            double room = period - (hi - lo);
+            if (!(room > global::Kerf.Engine.Foundation.Precision.PConfusion()))
+            {
+                return false;
+            }
+            delta = Min(delta, room);
+        }
+        else
+        {
+            double end = after ? last : first;
+            double room = after ? end - hi : lo - end;
+            if (!(room > global::Kerf.Engine.Foundation.Precision.PConfusion()))
+            {
+                return false;
+            }
+            delta = Min(delta, room);
+        }
+        if (after)
+        {
+            hi += delta;
+        }
+        else
+        {
+            lo -= delta;
+        }
+        return true;
+    }
+
+    // A meridian (or an extrusion's curve) carried on past the bound t1 or t2 by Length: a line or conic retrimmed further along
+    // itself (Delta, less than a turn; a circle or ellipse only where its parameters stay in the period they are in, as a
+    // trimmed curve's copy brings them back into it), another bounded curve retrimmed within its own range and carried on past
+    // its end as ExtendCurveToPoint carries it on, to the point Length along its tangent (a circle's or ellipse's parameters kept
+    // to 1e-8 there); null where the curve has no such continuation
+    private static Curve3D? ExtendedCurve(Curve3D curve, double length, double delta, int continuity, bool after,
+                                          ref double t1, ref double t2)
+    {
+        Curve3D basis = curve is TrimmedCurve3D trimmed ? trimmed.BasisCurve : curve;
+        double eps = global::Kerf.Engine.Foundation.Precision.PConfusion();
+        if (basis is LineCurve3D || basis is ConicCurve3D)
+        {
+            double n1 = after ? t1 : t1 - delta, n2 = after ? t2 + delta : t2;
+            if (basis.IsPeriodic)
+            {
+                if (n1 >= basis.FirstParameter - eps && n2 - n1 < basis.Period - eps)
+                {
+                    TrimmedCurve3D arc = new(basis, n1, n2);
+                    if (Math.Abs(arc.FirstParameter - n1) <= eps && Math.Abs(arc.LastParameter - n2) <= eps)
+                    {
+                        t1 = n1;
+                        t2 = n2;
+                        return arc;
+                    }
+                }
+            }
+            else if (basis is LineCurve3D || (n1 >= basis.FirstParameter - eps && n2 <= basis.LastParameter + eps))
+            {
+                t1 = n1;
+                t2 = n2;
+                return basis;
+            }
+        }
+        if (curve is not BoundedCurve3D bounded)
+        {
+            return null;
+        }
+        double first = curve.FirstParameter, last = curve.LastParameter;
+        double bound = after ? t2 : t1;
+        double within = after ? last - bound : bound - first;
+        if (within >= delta)
+        {
+            // (the curve itself reaches far enough: the surface retrimmed along it)
+            if (after)
+            {
+                t2 += delta;
+            }
+            else
+            {
+                t1 -= delta;
+            }
+            return curve;
+        }
+        double end = after ? last : first;
+        curve.D1(end, out Point3D p, out Vector3D d);
+        if (!(d.Magnitude > global::Kerf.Engine.Foundation.Precision.Confusion()))
+        {
+            return null;
+        }
+        double rest = length * (1.0 - Max(within, 0.0) / delta);
+        Point3D target = p.Translated((after ? rest : -rest) / d.Magnitude * d);
+        BoundedCurve3D extended = (BoundedCurve3D)bounded.Copy();
+        ExtendCurveToPoint(ref extended, target, Max(continuity, 1), after);
+        if (after)
+        {
+            t2 = extended.LastParameter;
+        }
+        else
+        {
+            t1 = extended.FirstParameter;
+        }
+        return extended;
+    }
+
+    // The B-spline surface carried on by Length past a bound as OCCT carries it on (BSplCLib::TangExtendToConstraint)
+    private static global::Kerf.Geometry.BSplineSurface ExtendBSpline(global::Kerf.Geometry.BSplineSurface given,
+                                                                      double length,
+                                                                      int continuity,
+                                                                      bool inU,
+                                                                      bool after)
+    {
+        int cont = continuity;
         // OCCT changes the caller's B-spline surface (or ApproxSurface's frozen one) in place below: the port changes a
         // copy (decision 245), which the caller receives as OCCT's caller receives its own surface.
-        bs = (global::Kerf.Geometry.BSplineSurface)bs!.Copy();
+        global::Kerf.Geometry.BSplineSurface bs = (global::Kerf.Geometry.BSplineSurface)given.Copy();
         if (inU && (bs.UDegree < continuity + 1))
         {
             bs.IncreaseDegree(continuity + 1, bs.VDegree);
@@ -1923,7 +2245,7 @@ internal static partial class GeomLib
                                       vDeg,
                                       bs.IsUPeriodic,
                                       bs.IsVPeriodic);
-        surface = res;
+        return res;
     }
 
     //=================================================================================================

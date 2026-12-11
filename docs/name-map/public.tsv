@@ -4583,6 +4583,7 @@ Kerf.Offsets.OffsetDiagnostics.NotPlanar			diagnostic	R1: new property for the i
 Kerf.Offsets.OffsetDiagnostics.NullInput			diagnostic	R1: new property for the inline code offset.null-input
 Kerf.Offsets.OffsetDiagnostics.NullOffset			diagnostic	R1: new property for the inline code offset.null-offset
 Kerf.Offsets.OffsetDiagnostics.ShellOpen			diagnostic	code offset.shell-open; was Kerf.Offsets.OffsetOperations.ShellOpen
+Kerf.Offsets.OffsetDiagnostics.ToleranceGrown			diagnostic	code offset.tolerance-grown; new in 0.12.0 (lane BOOLFLOOR)
 Kerf.Offsets.OffsetDiagnostics.TooLarge			diagnostic	code offset.too-large; was Kerf.Offsets.OffsetOperations.TooLarge
 Kerf.Offsets.OffsetDiagnostics.Unverified			diagnostic	code offset.unverified; was Kerf.Offsets.OffsetOperations.Unverified
 Kerf.Offsets.OffsetDiagnostics.UserBreak			diagnostic	R1: new property for the inline code offset.user-break

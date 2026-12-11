@@ -2864,6 +2864,7 @@ public static class Kerf.Offsets.OffsetDiagnostics
   public static DiagnosticCode NullInput { get; }
   public static DiagnosticCode NullOffset { get; }
   public static DiagnosticCode ShellOpen { get; }
+  public static DiagnosticCode ToleranceGrown { get; }
   public static DiagnosticCode TooLarge { get; }
   public static DiagnosticCode Unverified { get; }
   public static DiagnosticCode UserBreak { get; }

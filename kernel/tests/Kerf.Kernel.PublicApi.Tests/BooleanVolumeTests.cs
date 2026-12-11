@@ -60,8 +60,18 @@ public class BooleanVolumeTests
 
     [Fact]
     public void An_empty_common_of_shapes_that_overlap_by_less_than_their_tolerances_passes() =>
-        // Depth under a thousandth of the size proves nothing
-        Assert.Null(Check(BooleanKind.Intersect, Box(10), Box(10, at: 10 - 1e-3), Compound()));
+        // Overlapping by less than ten times their tolerances proves nothing
+        Assert.Null(Check(BooleanKind.Intersect, Box(10), Box(10, at: 10 - 5e-7), Compound()));
+
+    // Overlapping by 1e-3, a slab of 0.1, past ten times their tolerances though under a thousandth of their size: the points of
+    // their faces inside each other prove an empty common wrong, as they prove a cut that removed nothing wrong (decision 81004;
+    // the common was passed, the depth of the grid's points a thousandth of the size)
+    [Fact]
+    public void An_empty_common_of_shapes_that_overlap_past_their_tolerances_fires_as_the_cut_does()
+    {
+        Fires(Check(BooleanKind.Intersect, Box(10), Box(10, at: 10 - 1e-3), Compound()), "on the object's faces inside the other input");
+        Fires(Check(BooleanKind.Cut, Box(10), Box(10, at: 10 - 1e-3), Box(10)));
+    }
 
     // Decision 2952: a result as large as one input, or a cut that left nothing, says that input lies inside the other; a point
     // of it outside the other by more than ten times their tolerances proves it doesn't. Boxes 5e-3 apart are inside each
@@ -178,18 +188,48 @@ public class BooleanVolumeTests
         // bug25722's kind: a fuse with a fuzzy value bridges a gap, and comes out a little more than its inputs together
         Assert.Null(Check(BooleanKind.Fuse, Box(10), Box(10, at: 10), Box(20.01), fuzzy: 1e-3));
 
-    [Fact]
-    public void A_shapes_own_tolerance_widens_the_margin()
+    // A box written and read back with its vertices' tolerances the given one instead of 1e-7
+    private static Shape Loosened(double tolerance)
     {
-        // A box written and read back with its vertices' tolerances 0.05 instead of 1e-7
         using var written = new MemoryStream();
         Assert.True(Brep.Write(Box(10), written).IsSuccess);
         string text = System.Text.Encoding.UTF8.GetString(written.ToArray());
-        string looser = System.Text.RegularExpressions.Regex.Replace(text, @"(?m)^Ve\s+1e-07", "Ve\n0.05");
+        string looser = System.Text.RegularExpressions.Regex.Replace(text, @"(?m)^Ve\s+1e-07", "Ve\n" + tolerance.ToString("R", System.Globalization.CultureInfo.InvariantCulture));
         Assert.NotEqual(text, looser);
         using var reading = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(looser));
-        Shape loose = Brep.Read(reading).Value;
-        Assert.Null(Check(BooleanKind.Intersect, loose, Box(20), Box(10.05)));
+        return Brep.Read(reading).Value;
+    }
+
+    [Fact]
+    public void A_shapes_own_tolerance_widens_the_margin()
+    {
+        // 5e-4 on a box of 10, not loose beside it (ten times it is half a thousandth of its side): the margin, 0.8, grows by
+        // 8000 x 10 x 5e-4 / 20 = 2, and a common 1.5 too large passes, as it fails between tight inputs
+        Assert.Null(Check(BooleanKind.Intersect, Loosened(5e-4), Box(20), Box(10.005)));
+        Fires(Check(BooleanKind.Intersect, Box(10), Box(20), Box(10.005)));
+    }
+
+    // A solid of the result turned inside out is wrong however small, within every margin (decision 81004: a shell less a box
+    // whose top was 1e-5 below its rim made a solid of -0.0316): a cut that removed nothing, with a cube of 0.02 inside out
+    [Fact]
+    public void A_result_with_a_solid_inside_out_fires_however_small()
+    {
+        Fires(Check(BooleanKind.Cut, Box(10), Box(1, at: 20), Compound(Box(10), Box(0.02, 0.02, 0.02, at: 50).Reversed())), "turned inside out");
+        Assert.Null(Check(BooleanKind.Cut, Box(10), Box(1, at: 20), Box(10)));
+    }
+
+    [Fact]
+    public void A_rule_broken_past_a_loose_inputs_reach_fails()
+    {
+        // 0.05 on a box of 10 is loose beside it (decision 81003), and that tolerance reaches 0.05 x 600 = 30 of volume: a
+        // common 50 too large, which the margin grown with that tolerance once excused, now fails, past even that reach, and no
+        // point proves it either way (decision 81004); between tight inputs it fails too
+        Fires(Check(BooleanKind.Intersect, Loosened(0.05), Box(20), Box(10.5)), "Only an input's loose tolerance, 0.05, could excuse it",
+              "past even what that tolerance reaches, 30");
+        Fires(Check(BooleanKind.Intersect, Box(10), Box(20), Box(10.5)));
+        // A common 5 too large, within that reach, is left to boolean.loose-input, which the operation says: the tolerance could
+        // make it right
+        Assert.Null(Check(BooleanKind.Intersect, Loosened(0.05), Box(20), Box(10.05)));
         Fires(Check(BooleanKind.Intersect, Box(10), Box(20), Box(10.05)));
     }
 
