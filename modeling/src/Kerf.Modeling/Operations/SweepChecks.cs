@@ -14,6 +14,9 @@ internal static class SweepChecks
     // A direction within this of the path's tangent (radians) can't say how the section turns there
     private const double UpAlongPath = 1e-3;
 
+    /// <summary>The tilt off square past which a sweep under <see cref="ModelSweepFrame.Up(Vector3D)"/> says so: 1°.</summary>
+    internal static Angle TiltSaid { get; } = Angle.FromDegrees(1);
+
     /// <summary>The kernel's options for the layer's: the frame asked and no other, corners from 1e-5° on.</summary>
     public static SweepOptions KernelOptions(ModelSweepOptions options, bool makeSolid)
     {
@@ -35,37 +38,74 @@ internal static class SweepChecks
         };
     }
 
+    // The kernel's fit tolerance, absolute, and the least a sweep is fitted to: ten times the least tolerance a shape keeps
+    private const double Fit = 1e-4;
+    private const double LeastFit = 10 * Tolerances.Linear;
+
+    /// <summary>
+    /// The kernel's options with the swept surfaces' fit tolerance scaled to the sections (review 1, M1): 1e-4 of their reach
+    /// <paramref name="reach"/> up to a reach of 1, and 1e-4 beyond, so a small sweep is fitted as closely, for its size, as
+    /// one of size 1; but never below ten times <see cref="Tolerances.Linear"/>, and where that floor binds (a reach below
+    /// 1e-2) the fit is coarser than 1e-4 of the reach, which is said as an inexact fit.
+    /// </summary>
+    public static SweepOptions Fitted(SweepOptions kernel, double reach)
+    {
+        double wanted = Fit * Math.Min(1, reach);
+        if (!(reach > 0) || !double.IsFinite(reach))
+            return kernel;
+        double tolerance = Math.Clamp(wanted, LeastFit, Fit);
+        if (tolerance > wanted)
+            WarningLog.Raise(Diagnostic.Warning(GeometryDiagnostics.ConversionInexact, Text($"The sections reach only {reach:G6} from the path, so the sweep's surfaces are fitted to {tolerance:G3}, the least a sweep is fitted to, which is {tolerance / reach:G3} of the reach, coarser than the 1e-4 of it a larger sweep is fitted to: its volume may be off by about {2 * tolerance / reach:G3} of itself."))
+                .WithValue("largest", tolerance).WithValue("tolerance", wanted));
+        return kernel with { Tolerance = tolerance };
+    }
+
     /// <summary>The report of a sweep of nothing.</summary>
     public static SweepReport Nothing(ModelSweepOptions options) =>
-        new(options.Frame, Angle.FromRadians(0), null, 0, double.PositiveInfinity, 0, 0, Point3D.Origin, []);
+        new(options.Frame, Angle.FromRadians(0), null, 0, double.PositiveInfinity, 0, 0, Point3D.Origin, [], Angle.FromRadians(0), Point3D.Origin);
 
     /// <summary>
     /// What a sweep of <paramref name="profiles"/> along <paramref name="path"/> will meet, or the layer's refusal where it
     /// would be wrong.
     /// </summary>
-    public static SweepReport Measured(IReadOnlyList<Shape> profiles, Wire path, ModelSweepOptions options, SweepOptions kernel)
+    public static SweepReport Measured(IReadOnlyList<Shape> profiles, Wire path, ModelSweepOptions options, SweepOptions kernel) =>
+        Measured(profiles, path, options, kernel, out _);
+
+    /// <summary>As <see cref="Measured(IReadOnlyList{Shape}, Wire, ModelSweepOptions, SweepOptions)"/>, with the sections'
+    /// reach from the path, <paramref name="reach"/>.</summary>
+    public static SweepReport Measured(IReadOnlyList<Shape> profiles, Wire path, ModelSweepOptions options, SweepOptions kernel, out double reach)
     {
         if (options.Frame is ModelSweepFrame.UpFrame up)
             UpAcrossPath(path, up.Direction);
         Reversals(path);
-        var measure = Failures.Get(Sweeps.Measure(profiles, path, kernel), () => "the sweep's measure");
+        // The measure lays the sweep's own laws, so where it fails the sweep would: said as the sweep's failure
+        var measure = Failures.Get(Sweeps.Measure(profiles, path, kernel), () => "sweep");
+        reach = measure.Reach;
         var corners = Corners(measure, options.Corners);
         var bend = measure.Tightest;
+        // An up direction the path runs along is said first: there the tilted section's bend can't be proved either, and
+        // the direction is the cause
+        if (options.Frame is ModelSweepFrame.UpFrame && measure.UpClearance is { } clearance && clearance.Radians < UpAlongPath)
+            throw Refusal(ModelingDiagnostics.SweepUpAlongPath, Text($"The up direction comes within {clearance.Degrees:G3}° of the path's tangent somewhere (proved from the path's curvature between samples), so it can't say how the section turns there. Give a direction across the path, or ModelSweepFrame.MinimalTwist."), []);
         if (bend.Ratio >= 1 || !bend.Proven)
             throw Refusal(ModelingDiagnostics.SweepTooTight, Text(bend.Proven
                 ? (FormattableString)$"The section reaches {bend.Extent:G6} towards the centre of a bend of the path of radius {bend.Radius:G6}, {bend.Abscissa:G6} along it, at ({bend.Point.X:G6}, {bend.Point.Y:G6}, {bend.Point.Z:G6}): past the centre, so the sweep would fold back through itself. Make the section smaller there, or the bend gentler."
                 : $"That the section stays inside the bends of the path couldn't be proved: near ({bend.Point.X:G6}, {bend.Point.Y:G6}, {bend.Point.Z:G6}), {bend.Abscissa:G6} along it, where its radius is {bend.Radius:G6}, the section may reach {bend.Extent:G6} towards the centre. Make the section smaller there, or the bend gentler."),
                 [("radius", bend.Radius), ("extent", bend.Extent), ("at", bend.Abscissa), ("x", bend.Point.X), ("y", bend.Point.Y), ("z", bend.Point.Z)]);
+        var tilt = measure.LargestTilt;
+        if (options.Frame is ModelSweepFrame.UpFrame && tilt.Radians > TiltSaid.Radians)
+            WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.SweepTilted, Text($"The section tilts {tilt.Degrees:G4}° off square to the path at ({measure.TiltPoint.X:G6}, {measure.TiltPoint.Y:G6}, {measure.TiltPoint.Z:G6}): the up direction keeps the attitude it starts with where the path's slope against it changes, so the sweep holds less than the section's area times the path's length. Use ModelSweepFrame.MinimalTwist to keep it square."))
+                .WithValue("degrees", tilt.Degrees).WithValue("x", measure.TiltPoint.X).WithValue("y", measure.TiltPoint.Y).WithValue("z", measure.TiltPoint.Z));
         return new SweepReport(options.Frame, measure.LargestTwist,
                                measure.ClosingTwist, bend.Ratio, bend.Radius, bend.Extent, bend.Abscissa,
-                               bend.Point, corners);
+                               bend.Point, corners, tilt, measure.TiltPoint);
     }
 
     // The corners: refused unless a rule was asked, a turn back on itself always, and two whose trims overlap along an edge
-    private static ImmutableArray<SweepCorner> Corners(SweepMeasure measure, SweepCorners rule)
+    private static ImmutableArray<SweepCornerReport> Corners(SweepMeasure measure, SweepCorners rule)
     {
         double least = Constants.AngularTolerance.Radians;
-        var corners = ImmutableArray.CreateBuilder<SweepCorner>();
+        var corners = ImmutableArray.CreateBuilder<SweepCornerReport>();
         foreach (var join in measure.Joins.Where(j => j.Turn.Radians > least))
         {
             double degrees = join.Turn.Degrees;
@@ -73,9 +113,9 @@ internal static class SweepChecks
                 throw Refusal(ModelingDiagnostics.SweepCorner, Text($"The path turns back on itself at join {join.Index}, at ({join.Point.X:G6}, {join.Point.Y:G6}, {join.Point.Z:G6}): no section can turn that corner."),
                               [("join", join.Index), ("angle", degrees)]);
             if (rule == SweepCorners.Refuse)
-                throw Refusal(ModelingDiagnostics.SweepCorner, Text($"The path has a corner at join {join.Index}, at ({join.Point.X:G6}, {join.Point.Y:G6}, {join.Point.Z:G6}), where it turns by {degrees:G6}°. Choose what the sweep does there with Corners = SweepCorners.Round or SweepCorners.Mitred, or round the path's corner."),
+                throw Refusal(ModelingDiagnostics.SweepCorner, Text($"The path has a corner at join {join.Index}, at ({join.Point.X:G6}, {join.Point.Y:G6}, {join.Point.Z:G6}), where it turns by {degrees:G6}°. Choose what the sweep does there with Corners = SweepCorners.Round or SweepCorners.Mitered, or round the path's corner."),
                               [("join", join.Index), ("angle", degrees)]);
-            corners.Add(new SweepCorner(join.Index, join.Point, join.Turn, rule));
+            corners.Add(new SweepCornerReport(join.Index, join.Point, join.Turn, rule));
         }
 
         // Each corner trims the inside of the edges either side of it by the section's reach inside the turn times the

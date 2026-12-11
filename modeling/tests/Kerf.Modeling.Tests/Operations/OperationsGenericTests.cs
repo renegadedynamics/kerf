@@ -844,7 +844,7 @@ public class OperationsGenericTests
     {
         var spine = ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(1, 10, 0), new Point3D(10, 10, 0)], closed: false).Value;
         var sect = spine.PerpendicularLine(2, 0);
-        var swept = Sweep(sect, spine, new ModelSweepOptions { Corners = SweepCorners.Mitred }).Value.Shape;
+        var swept = Sweep(sect, spine, new ModelSweepOptions { Corners = SweepCorners.Mitered }).Value.Shape;
         Assert.True(swept.Area > 38);
     }
 
@@ -878,7 +878,7 @@ public class OperationsGenericTests
     {
         // Issue #777: the faces an edge sweeps out stay in their shell
         var swept = Sweep(ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 10, 0)).Value, ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 0, 10)], closed: false).Value,
-                          new ModelSweepOptions { Corners = SweepCorners.Mitred }).Value.Shape;
+                          new ModelSweepOptions { Corners = SweepCorners.Mitered }).Value.Shape;
         Assert.IsType<Sketch>(swept);
         Assert.Equal(2, swept.Faces().Count);
         Check.AlmostEqual(200, swept.Area, 5);

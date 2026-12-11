@@ -70,8 +70,8 @@ public enum SweepCorners
     /// <summary>The section is turned round the corner, about the line through it square to the plane the corner turns in.</summary>
     Round,
 
-    /// <summary>The two stretches either side of the corner are cut by the plane that halves it, and meet there: a mitre.</summary>
-    Mitred,
+    /// <summary>The two stretches either side of the corner are cut by the plane that halves it, and meet there: a miter.</summary>
+    Mitered,
 }
 
 /// <summary>A corner of a sweep's path, and what was done at it.</summary>
@@ -79,8 +79,8 @@ public enum SweepCorners
 /// last edge's).</param>
 /// <param name="Point">Where.</param>
 /// <param name="Angle">The angle the path's tangent turns by there.</param>
-/// <param name="Treatment">What the sweep did: <see cref="SweepCorners.Round"/> or <see cref="SweepCorners.Mitred"/>.</param>
-public sealed record SweepCorner(int Join, Point3D Point, Angle Angle, SweepCorners Treatment);
+/// <param name="Treatment">What the sweep did: <see cref="SweepCorners.Round"/> or <see cref="SweepCorners.Mitered"/>.</param>
+public sealed record SweepCornerReport(int Join, Point3D Point, Angle Angle, SweepCorners Treatment);
 
 /// <summary>
 /// What a sweep met along its path (<see cref="Swept{T}"/>), measured before it was built: the frame's twist, the tightest
@@ -88,20 +88,28 @@ public sealed record SweepCorner(int Join, Point3D Point, Angle Angle, SweepCorn
 /// </summary>
 /// <param name="Frame">The frame used.</param>
 /// <param name="LargestTwist">The largest angle between the frame used and the rotation-minimizing frame carried from the
-/// path's start: 0 (to rounding) for <see cref="ModelSweepFrame.MinimalTwist"/> on an open path, its share of the closing
-/// twist on a closed one, what the frame chose for the others.</param>
+/// path's start, unwrapped as it accumulates, so it may be more than a turn (448° for Up on a steep helix): 0 (to rounding)
+/// for <see cref="ModelSweepFrame.MinimalTwist"/> on an open path, its share of the closing twist on a closed one, what
+/// the frame chose for the others.</param>
 /// <param name="ClosingTwist">For <see cref="ModelSweepFrame.MinimalTwist"/> round a closed path, the turn spread along it,
 /// in (−180°, 180°]; null otherwise.</param>
 /// <param name="TightestRatio">At the tightest bend, the sections' reach towards the centre of curvature over the radius
 /// there: under 1, or the sweep would have folded and been refused (<see cref="ModelingDiagnostics.SweepTooTight"/>). 0 on a
 /// path without bends.</param>
 /// <param name="TightestRadius">The path's radius of curvature at the tightest bend (infinite on a path without bends).</param>
-/// <param name="ProfileExtent">The sections' reach towards the centre of curvature at the tightest bend.</param>
+/// <param name="TightestExtent">The sections' reach towards the centre of curvature at the tightest bend.</param>
 /// <param name="TightestAt">The distance along the path to the tightest bend.</param>
 /// <param name="TightestPoint">The path's point at the tightest bend.</param>
 /// <param name="Corners">The corners, in order along the path.</param>
+/// <param name="LargestTilt">The largest angle between the section's normal and the path's tangent, the section placed
+/// square to the path where it starts: 0 for <see cref="ModelSweepFrame.MinimalTwist"/>; under
+/// <see cref="ModelSweepFrame.Up(Vector3D)"/> the tilt the section keeps where the path's slope against the direction
+/// changes (8.5° at the end of a climbing spline), past 1° said as
+/// <see cref="ModelingDiagnostics.SweepTilted"/>. Sampled, 64 to an edge.</param>
+/// <param name="TiltPoint">Where <paramref name="LargestTilt"/> is, on the path.</param>
 public sealed record SweepReport(ModelSweepFrame Frame, Angle LargestTwist, Angle? ClosingTwist, double TightestRatio, double TightestRadius,
-                                 double ProfileExtent, double TightestAt, Point3D TightestPoint, ImmutableArray<SweepCorner> Corners);
+                                 double TightestExtent, double TightestAt, Point3D TightestPoint, ImmutableArray<SweepCornerReport> Corners,
+                                 Angle LargestTilt, Point3D TiltPoint);
 
 /// <summary>A sweep's shape and its report (<see cref="Operations.Sweep{T}(IEnumerable{T}, IShape1D, ModelSweepOptions?)"/>).</summary>
 /// <typeparam name="T">The shape's class: a <see cref="Part"/> from faces, a <see cref="Sketch"/> from curves.</typeparam>

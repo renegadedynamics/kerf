@@ -263,14 +263,14 @@ Options are records, not keyword arguments:
 ```csharp
 Extrude(face, 10, new ModelExtrudeOptions { BothDirections = true, Taper = Angle.FromDegrees(5) });
 Extrude(face, Until.Next, target);
-Sweep([section], path, new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(0, 0, 1)), Corners = SweepCorners.Mitred });
+Sweep([section], path, new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(0, 0, 1)), Corners = SweepCorners.Mitered });
 ```
 
 A sweep returns its shape with a report (`Sweep(…).Value.Shape`, `.Value.Report`), measured before it is built: the
 largest twist of the frame, the closing twist round a closed path, the tightest bend against the section's reach, and
 the corners and what was done at each. A sweep that would be wrong is refused instead: a section reaching past the
 centre of a bend (`modeling.sweep-too-tight`), a corner with no rule chosen (`modeling.sweep-corner`; choose
-`SweepCorners.Mitred` or `SweepCorners.Round`), two corners too close for the section
+`SweepCorners.Mitered` or `SweepCorners.Round`), two corners too close for the section
 (`modeling.sweep-corner-too-tight`), an up direction along the path (`modeling.sweep-up-along-path`), or a path that
 comes back through the sweep (`construction.sweep-folds`). The default frame, `ModelSweepFrame.MinimalTwist`, turns the
 section no more than the path's bending makes it; `Up(axis)` suits threads and springs, `Rail(curve)` follows a curve.

@@ -921,6 +921,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode SplineFailed { get; }
   public static DiagnosticCode SweepCorner { get; }
   public static DiagnosticCode SweepCornerTooTight { get; }
+  public static DiagnosticCode SweepTilted { get; }
   public static DiagnosticCode SweepTooTight { get; }
   public static DiagnosticCode SweepUpAlongPath { get; }
   public static DiagnosticCode TagAmbiguous { get; }
@@ -1352,12 +1353,12 @@ public static class Kerf.Modeling.Shape1DExtensions
   public static Frame3D? CommonPlane<TSelf>(this TSelf self, IEnumerable<IShape1D?> lines, double tolerance = 1E-06) where TSelf : IShape1D
   public static Frame3D? CommonPlane<TSelf>(this TSelf self, params IShape1D?[] lines) where TSelf : IShape1D
   public static IReadOnlyList<Placement> DistributePlacements<TSelf>(this TSelf self, int count, double start = 0, double stop = 1, bool positionsOnly = false) where TSelf : IShape1D
-  public static IReadOnlyList<Placement> Placements<TSelf>(this TSelf self, IEnumerable<double> distances, PositionMode mode = PositionMode.Parameter, CurveFrameMode frameMode = CurveFrameMode.Frenet, Vector3D? xDirection = default) where TSelf : IShape1D
-  public static IReadOnlyList<Placement> Placements<TSelf>(this TSelf self, double deflection, CurveFrameMode frameMode = CurveFrameMode.Frenet, Vector3D? xDirection = default) where TSelf : IShape1D
+  public static IReadOnlyList<Placement> Placements<TSelf>(this TSelf self, IEnumerable<double> distances, PositionMode mode = PositionMode.Parameter, CurveFrameMode frameMode = CurveFrameMode.MinimalTwist, Vector3D? xDirection = default) where TSelf : IShape1D
+  public static IReadOnlyList<Placement> Placements<TSelf>(this TSelf self, double deflection, CurveFrameMode frameMode = CurveFrameMode.MinimalTwist, Vector3D? xDirection = default) where TSelf : IShape1D
   public static IReadOnlyList<Point3D> Positions<TSelf>(this TSelf self, IEnumerable<double> distances, PositionMode mode = PositionMode.Parameter) where TSelf : IShape1D
   public static IReadOnlyList<Point3D> Positions<TSelf>(this TSelf self, double deflection) where TSelf : IShape1D
   public static IShape1D Offset2D<TSelf>(this TSelf self, double distance, JoinKind kind = JoinKind.Arc, Side side = Side.Both, bool closed = true, Frame3D? frame = default, bool asBSpline = true) where TSelf : IShape1D
-  public static Placement PlacementAt<TSelf>(this TSelf self, double distance, PositionMode mode = PositionMode.Parameter, CurveFrameMode frameMode = CurveFrameMode.Frenet, Vector3D? xDirection = default) where TSelf : IShape1D
+  public static Placement PlacementAt<TSelf>(this TSelf self, double distance, PositionMode mode = PositionMode.Parameter, CurveFrameMode frameMode = CurveFrameMode.MinimalTwist, Vector3D? xDirection = default) where TSelf : IShape1D
   public static Point3D EndPoint<TSelf>(this TSelf self) where TSelf : IShape1D
   public static Point3D PositionAt<TSelf>(this TSelf self, double position, PositionMode mode = PositionMode.Parameter) where TSelf : IShape1D
   public static Point3D StartPoint<TSelf>(this TSelf self) where TSelf : IShape1D
@@ -1643,8 +1644,8 @@ public class Kerf.Modeling.Superellipse : BaseSketchObject, IEquatable<ModelShap
   public double Width { get; }
   public int PointCount { get; }
   public static Result<Superellipse> Make(double width, double height, double exponent = 4, int pointCount = 16, Angle rotation = default, Alignment? align = default)
-public sealed record Kerf.Modeling.SweepCorner : IEquatable<SweepCorner>
-  public SweepCorner(int Join, Point3D Point, Angle Angle, SweepCorners Treatment)
+public sealed record Kerf.Modeling.SweepCornerReport : IEquatable<SweepCornerReport>
+  public SweepCornerReport(int Join, Point3D Point, Angle Angle, SweepCorners Treatment)
   public Angle Angle { get; init; }
   public Point3D Point { get; init; }
   public SweepCorners Treatment { get; init; }
@@ -1652,16 +1653,18 @@ public sealed record Kerf.Modeling.SweepCorner : IEquatable<SweepCorner>
 public enum Kerf.Modeling.SweepCorners
   Refuse = 0
   Round = 1
-  Mitred = 2
+  Mitered = 2
 public sealed record Kerf.Modeling.SweepReport : IEquatable<SweepReport>
-  public SweepReport(ModelSweepFrame Frame, Angle LargestTwist, Angle? ClosingTwist, double TightestRatio, double TightestRadius, double ProfileExtent, double TightestAt, Point3D TightestPoint, ImmutableArray<SweepCorner> Corners)
+  public SweepReport(ModelSweepFrame Frame, Angle LargestTwist, Angle? ClosingTwist, double TightestRatio, double TightestRadius, double TightestExtent, double TightestAt, Point3D TightestPoint, ImmutableArray<SweepCornerReport> Corners, Angle LargestTilt, Point3D TiltPoint)
+  public Angle LargestTilt { get; init; }
   public Angle LargestTwist { get; init; }
   public Angle? ClosingTwist { get; init; }
-  public ImmutableArray<SweepCorner> Corners { get; init; }
+  public ImmutableArray<SweepCornerReport> Corners { get; init; }
   public ModelSweepFrame Frame { get; init; }
   public Point3D TightestPoint { get; init; }
-  public double ProfileExtent { get; init; }
+  public Point3D TiltPoint { get; init; }
   public double TightestAt { get; init; }
+  public double TightestExtent { get; init; }
   public double TightestRadius { get; init; }
   public double TightestRatio { get; init; }
 public sealed record Kerf.Modeling.Swept<T> : IEquatable<Swept<T>> where T : ModelShape

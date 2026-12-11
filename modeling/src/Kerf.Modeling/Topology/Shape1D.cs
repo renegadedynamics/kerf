@@ -222,12 +222,13 @@ public static partial class Shape1DExtensions
         /// <param name="distance">Normalised parameter, or length.</param>
         /// <param name="mode">How <paramref name="distance"/> is measured.</param>
         /// <param name="frameMode">
-        /// The moving frame: Frenet can twist or flip near flat spots; MinimalTwist doesn't turn about the tangent, as a swept profile
-        /// doesn't.
+        /// The moving frame: MinimalTwist (the default) doesn't turn about the tangent, as a swept profile doesn't, so a section
+        /// placed with it lies in the frame <see cref="Operations"/>' sweep carries it in; Frenet follows the curvature, and
+        /// can twist or flip near flat spots and where the curve bends the other way.
         /// </param>
         /// <param name="xDirection">An x direction to use instead, which must be perpendicular to the tangent.</param>
         public Placement PlacementAt(double distance, PositionMode mode = PositionMode.Parameter,
-                                   CurveFrameMode frameMode = CurveFrameMode.Frenet, Vector3D? xDirection = null)
+                                   CurveFrameMode frameMode = CurveFrameMode.MinimalTwist, Vector3D? xDirection = null)
         {
             ShapeCurve curve;
             double param;
@@ -257,14 +258,14 @@ public static partial class Shape1DExtensions
 
         /// <summary>The local coordinate systems at several positions along the curve.</summary>
         public IReadOnlyList<Placement> Placements(IEnumerable<double> distances, PositionMode mode = PositionMode.Parameter,
-                                                 CurveFrameMode frameMode = CurveFrameMode.Frenet, Vector3D? xDirection = null) =>
+                                                 CurveFrameMode frameMode = CurveFrameMode.MinimalTwist, Vector3D? xDirection = null) =>
             [.. distances.Select(d => self.PlacementAt(d, mode, frameMode, xDirection))];
 
         /// <summary>
         /// Local coordinate systems wherever the curve needs one for the polygon through them to stay within
         /// <paramref name="deflection"/> of it, found in one pass over the whole curve.
         /// </summary>
-        public IReadOnlyList<Placement> Placements(double deflection, CurveFrameMode frameMode = CurveFrameMode.Frenet, Vector3D? xDirection = null)
+        public IReadOnlyList<Placement> Placements(double deflection, CurveFrameMode frameMode = CurveFrameMode.MinimalTwist, Vector3D? xDirection = null)
         {
             var (curve, parameters) = self.DeflectionParameters(deflection);
             return [.. curve.Frames([.. parameters], Shape1DExtensions.Law(frameMode)).Select(f => self.FrameLocation(f, xDirection))];

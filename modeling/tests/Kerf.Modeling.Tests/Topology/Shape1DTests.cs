@@ -187,13 +187,18 @@ public class Shape1DTests
         Check.AlmostEqual(new Point3D(0, 1, 0), loc.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, -90, -90), loc.Orientation, 5);
 
+        // The minimal-twist frame (the default since 0.12) carries the x axis on round the polyline's corners; Frenet's, on a
+        // straight edge with no curvature to follow, was turned half round from it
         var path = CurveObjects.Polyline(new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0), new Point3D(0, 10, 0));
         loc = path.PlacementAt(0.75);
         Check.AlmostEqual(new Point3D(7.5, 10, 0), loc.Origin, 5);
-        Check.AlmostEqual(new Vector3D(0, -90, 180), loc.Orientation, 5);
+        Check.AlmostEqual(new Vector3D(0, -90, 0), loc.Orientation, 5);
 
         loc = path.PlacementAt(0.75 * 30, PositionMode.Length);
         Check.AlmostEqual(new Point3D(7.5, 10, 0), loc.Origin, 5);
+        Check.AlmostEqual(new Vector3D(0, -90, 0), loc.Orientation, 5);
+
+        loc = path.PlacementAt(0.75, frameMode: CurveFrameMode.Frenet);
         Check.AlmostEqual(new Vector3D(0, -90, 180), loc.Orientation, 5);
     }
 

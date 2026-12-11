@@ -61,6 +61,14 @@ public static class ModelingDiagnostics
     public static DiagnosticCode SweepUpAlongPath { get; } = new("modeling.sweep-up-along-path");
 
     /// <summary>
+    /// A warning: under <see cref="ModelSweepFrame.Up(Vector3D)"/> the section, placed square to the path where it starts,
+    /// tilts off square by more than 1° where the path's slope against the direction changes, so the sweep holds less than
+    /// the section's area times the path's length (108.39 against 119.25 on a climbing spline whose end tilts 8.5°):
+    /// <c>modeling.sweep-tilted</c>, with <c>degrees</c> and the point (review 1, S4).
+    /// </summary>
+    public static DiagnosticCode SweepTilted { get; } = new("modeling.sweep-tilted");
+
+    /// <summary>
     /// A shape's box isn't finite, so no box can be built of it (<c>Operations.BoundingBox</c>): a face's box fell back to
     /// the whole space where no finite bound could be proved, which <c>Bounds()</c> warns of with the kernel's
     /// <c>measurement.box-fallback</c> (kernel decision 2977), and it couldn't be measured from a mesh either (kernel

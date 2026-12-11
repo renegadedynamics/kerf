@@ -88,22 +88,16 @@ public class SweepThroughSectionsTests
             };
             return (Shape)section.Faces()[0];
         }).ToList();
+        // Placed in the path's minimal-twist frames (PlacementAt's default), the frames the sweep carries them in
         var result = Sweep(sections, path, new ModelSweepOptions { Multisection = true });
-        if (!result.IsSuccess && pathName == "spline" && count == 4)
-        {
-            // The sections are placed in the path's Frenet frames and swept in the minimal-twist frame (kernel decision
-            // 86001), which turns them against each other a little differently from the corrected Frenet law: here enough
-            // that the surface between the circle and the ellipse crosses another stretch of it, which is found and said
-            Assert.Equal("construction.sweep-folds", result.Error!.Code.Value);
-            return;
-        }
-
         if (!result.IsSuccess)
         {
-            // Seven or eight of these along the line or the arc can't be made to match edge for edge
-            // (BRepFill_CompatibleWires), before decision 2917 as after: a refusal, which is loud, not wrong
-            Assert.True(pathName != "spline" && count >= 7, result.Error!.Message);
+            // Seven or eight of these can't be made to match edge for edge (BRepFill_CompatibleWires), before decision 2917
+            // as after: a refusal, which is loud, not wrong, and the sweep's own failure. Along the spline, placed in its
+            // Frenet frames, they matched; in its minimal-twist frames they don't, as along the line and the arc
+            Assert.True(count >= 7, result.Error!.Message);
             Assert.Contains("uncompatible wires", result.Error!.Message, StringComparison.Ordinal);
+            Assert.StartsWith("sweep failed", result.Error!.Message, StringComparison.Ordinal);
             return;
         }
         var swept = (Part)result.Value.Shape;
@@ -131,6 +125,21 @@ public class SweepThroughSectionsTests
     // Along the 3D spline the minimal-twist frame turns the rounded rectangle less than the corrected Frenet law did (kernel
     // decision 86001): 35.55690673435213 before
     private const double SingleRoundedVolume = 35.556833014946314;
+
+    // Placed in the path's Frenet frames instead, the four sections along the 3D spline are 11.7°, 152.1° and 161.1° off the
+    // frames the sweep carries them in (the first is placed alike), so the surface between them turns against itself and
+    // crosses another stretch of it: found and said. Before 0.12 the corrected Frenet sweep failed and fell back on Frenet
+    [Fact]
+    public void Sections_placed_in_frenet_frames_along_a_3d_path_turn_against_the_sweep()
+    {
+        Curve path = PathOf("spline");
+        Sketch[] shapes = [new Circle(1), new Ellipse(1.4, 0.7), new Rectangle(1.6, 1.2), new RectangleRounded(1.8, 1.1, 0.3)];
+        var sections = Enumerable.Range(0, 4).Select(i => (Shape)(path.PlacementAt(i / 3.0, frameMode: CurveFrameMode.Frenet) * shapes[i]).Faces()[0]).ToList();
+        var result = Sweep(sections, path, new ModelSweepOptions { Multisection = true });
+        Assert.Equal("construction.sweep-folds", result.Error!.Code.Value);
+        var twisted = Enumerable.Range(0, 4).Select(i => (Shape)(path.PlacementAt(i / 3.0) * shapes[i]).Faces()[0]).ToList();
+        Assert.Equal(46.788942, Sweep(twisted, path, new ModelSweepOptions { Multisection = true }).Value.Shape.Volume, 5);
+    }
 
     [Fact]
     public void A_sweep_further_from_a_section_than_its_tolerance_says_so()

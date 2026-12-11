@@ -346,13 +346,13 @@ public class SolidTests
         var path = global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(0, 20, 0), new Point3D(20, 20, 0), new Point3D(20, 0, 0)], closed: false).Value;
         var section = Frame3D.At(new Point3D(0, 20, 0), zDirection: new Vector3D(1, 0, 0)) * global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         // A corner is refused unless a rule is chosen, where the transformed corner it took by default held the wrong
-        // volume (kernel decision 86005); mitred, it holds the section's area times the path's length
+        // volume (kernel decision 86005); mitered, it holds the section's area times the path's length
         var failed = Operations.Sweep(section, path, new ModelSweepOptions { Clean = false });
         Assert.Equal(ModelingDiagnostics.SweepCorner, failed.Error!.Code);
         Assert.Throws<InvalidOperationException>(() => failed.Value);
-        var mitred = Operations.Sweep(section, path, new ModelSweepOptions { Clean = false, Corners = SweepCorners.Mitred }).Value.Shape;
-        Assert.True(mitred.IsValid);
-        Check.AlmostEqual(100 * 40, mitred.Volume, 6);
+        var mitered = Operations.Sweep(section, path, new ModelSweepOptions { Clean = false, Corners = SweepCorners.Mitered }).Value.Shape;
+        Assert.True(mitered.IsValid);
+        Check.AlmostEqual(100 * 40, mitered.Volume, 6);
 
         var arc = global::Kerf.Construction.ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 5), Angle.FromDegrees(0), Angle.FromDegrees(180)).Value).Value;
         var profiles = new[] { 0.0, 1.0 }.Select(u => Frame3D.At(arc.PositionAt(u), zDirection: arc.TangentAt(u)) * global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-30 * 0.5, 30 * 0.5), new Interval(-30 * 0.5, 30 * 0.5)), checkResult: true).Value);

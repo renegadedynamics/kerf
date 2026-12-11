@@ -1504,6 +1504,21 @@ public static partial class Operations
         return SweepCore(sections, WireExtensions.MakeWireOrEmpty(edges), options ?? ModelSweepOptions.Default, given);
     }
 
+    // The first corner the report has where either edge meeting it is curved, or null
+    private static int? CurvedMiter(Wire path, SweepReport report)
+    {
+        var edges = path.Edges().ToList();
+        foreach (var corner in report.Corners)
+        {
+            var before = edges[corner.Join % edges.Count];
+            var after = edges[(corner.Join + 1) % edges.Count];
+            if (before.GeometryKind != GeometryKind.Line || after.GeometryKind != GeometryKind.Line)
+                return corner.Join;
+        }
+
+        return null;
+    }
+
     private static Swept<ModelShape> SweepCore(IEnumerable<Shape> sections, Wire pathWire, ModelSweepOptions options, IEnumerable<IShape>? given = null)
     {
         using var log = HistoryLog.Open();
@@ -1535,25 +1550,37 @@ public static partial class Operations
         // lies within the outer wires' and the curves' reach
         Vector3D? up = options.Frame is ModelSweepFrame.UpFrame u ? u.Direction : null;
         List<Shape> measured = [.. faceList.Select(f => (Shape)f.OuterWire().ValueOrFailure()), .. edgeList.Select(e => (Shape)WireExtensions.MakeWire([e]))];
-        var report = Failures.Doing(() => "sweep", () => SweepChecks.Measured(measured, pathWire, options, SweepChecks.KernelOptions(options, true)));
+        double reach = 0;
+        var report = Failures.Doing(() => "sweep", () => SweepChecks.Measured(measured, pathWire, options, SweepChecks.KernelOptions(options, true), out reach));
+        // Fitted as closely for their size as sections of size 1 are (review 1, M1), or saying not
+        var kernel = SweepChecks.Fitted(SweepChecks.KernelOptions(options, true), reach);
 
         // Sweep to create solids
         var newSolids = new List<Shape>();
         if (faceList.Count > 0)
         {
-            var kernel = SweepChecks.KernelOptions(options, true);
-            if (multisection)
-                newSolids.Add(Failures.Doing(() => "multi-section sweep",
-                    () => (Solid)SolidExtensions.SweepMultiCore(faceList.Select(f => f.OuterWire().ValueOrFailure()), pathWire, kernel, up)));
-            else
-                newSolids.AddRange(faceList.Select(face => SolidExtensions.SweepCore(face.OuterWire().ValueOrFailure(), face.InnerWires(), pathWire, kernel, up, face)));
+            try
+            {
+                if (multisection)
+                    newSolids.Add(Failures.Doing(() => "multi-section sweep",
+                        () => (Solid)SolidExtensions.SweepMultiCore(faceList.Select(f => f.OuterWire().ValueOrFailure()), pathWire, kernel, up)));
+                else
+                    newSolids.AddRange(faceList.Select(face => SolidExtensions.SweepCore(face.OuterWire().ValueOrFailure(), face.InnerWires(), pathWire, kernel, up, face)));
+            }
+            catch (ModelingException e) when (options.Corners == SweepCorners.Mitered && CurvedMiter(pathWire, report) is { } join)
+            {
+                // A mitered corner meeting a curved edge: OCCT extends the curve's tube past the corner and cuts it by the
+                // miter plane, which often leaves a solid it can't orient or one crossing itself (review 1's line to an arc)
+                string advice = $" The mitered corner at join {join} meets a curved edge, where the miter often can't be built: use SweepCorners.Round there, or end the curve with a straight piece at the corner.";
+                throw Failures.Failed([.. e.Diagnostics.Select(d => d.IsError ? d with { Message = d.Message + advice } : d)], e);
+            }
         }
 
         // Sweep to create faces, kept together in the shell each section sweeps out
         var newShells = new List<Shape>();
         if (edgeList.Count > 0)
             foreach (var sec in sectionList)
-                newShells.Add(ShapeBuilders.SweptShell(sec, pathWire, SweepChecks.KernelOptions(options, false)));
+                newShells.Add(ShapeBuilders.SweptShell(sec, pathWire, kernel with { MakeSolid = false }));
 
         if (clean)
         {

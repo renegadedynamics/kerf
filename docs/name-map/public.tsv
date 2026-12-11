@@ -105,9 +105,11 @@ Kerf.Construction.ConstructionDiagnostics.PointProjectionFailed			diagnostic	R1:
 Kerf.Construction.ConstructionDiagnostics.PointWithInfiniteParameter			diagnostic	R1: new property for the inline code construction.point-with-infinite-parameter
 Kerf.Construction.ConstructionDiagnostics.ProjectionEmpty			diagnostic	code construction.projection-empty; was Kerf.Construction.ShapeProjections.ProjectionEmpty
 Kerf.Construction.ConstructionDiagnostics.ShellParametersOutOfRange			diagnostic	R1: new property for the inline code construction.shell-parameters-out-of-range
+Kerf.Construction.ConstructionDiagnostics.SweepClosedCornersTurned			diagnostic	code construction.sweep-closed-corners-turned; new in 0.12.0 (decisions 86001 to 86014)
 Kerf.Construction.ConstructionDiagnostics.SweepFailed			diagnostic	code construction.sweep-failed; was Kerf.Construction.Sweeps.SweepFailed
 Kerf.Construction.ConstructionDiagnostics.SweepFolds			diagnostic	code construction.sweep-folds; was Kerf.Construction.Sweeps.SweepFolds
 Kerf.Construction.ConstructionDiagnostics.SweepMissesSection			diagnostic	code construction.sweep-misses-section; was Kerf.Construction.Sweeps.SweepMissesSection
+Kerf.Construction.ConstructionDiagnostics.SweepTransformedCorner			diagnostic	code construction.sweep-transformed-corner; new in 0.12.0 (decisions 86001 to 86014)
 Kerf.Construction.ConstructionDiagnostics.SweptWithDiscrete			diagnostic	code construction.swept-with-discrete; was Kerf.Construction.Sweeps.SweptWithDiscrete
 Kerf.Construction.ConstructionDiagnostics.SweptWithFrenet			diagnostic	code construction.swept-with-frenet; was Kerf.Construction.Sweeps.SweptWithFrenet
 Kerf.Construction.ConstructionDiagnostics.TransformFailed			diagnostic	code construction.transform-failed; was Kerf.Construction.ShapeTransforms.TransformFailed
@@ -214,18 +216,18 @@ Kerf.Construction.SphereOptions.SweepAngle			member	was Kerf.Construction.Sphere
 Kerf.Construction.SphereOptions.ToString			member	to fill
 Kerf.Construction.Surfaces			type	
 Kerf.Construction.Surfaces.Fill			member	
-Kerf.Construction.SweepBend			type	to fill
-Kerf.Construction.SweepBend.Abscissa			member	to fill
-Kerf.Construction.SweepBend.Deconstruct			member	to fill
-Kerf.Construction.SweepBend.Edge			member	to fill
-Kerf.Construction.SweepBend.Equals			member	to fill
-Kerf.Construction.SweepBend.Extent			member	to fill
-Kerf.Construction.SweepBend.GetHashCode			member	to fill
-Kerf.Construction.SweepBend.Point			member	to fill
-Kerf.Construction.SweepBend.Proven			member	to fill
-Kerf.Construction.SweepBend.Radius			member	to fill
-Kerf.Construction.SweepBend.Ratio			member	to fill
-Kerf.Construction.SweepBend.ToString			member	to fill
+Kerf.Construction.SweepBend			type	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepBend.Abscissa			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepBend.Deconstruct			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepBend.Edge			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepBend.Equals			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepBend.Extent			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepBend.GetHashCode			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepBend.Point			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepBend.Proven			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepBend.Radius			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepBend.Ratio			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepBend.ToString			member	new in 0.12.0 (decisions 86001 to 86014)
 Kerf.Construction.SweepFrame			enum	
 Kerf.Construction.SweepFrame.Auxiliary			enum-member	
 Kerf.Construction.SweepFrame.Binormal			enum-member	
@@ -233,33 +235,36 @@ Kerf.Construction.SweepFrame.CorrectedFrenet			enum-member
 Kerf.Construction.SweepFrame.Discrete			enum-member	
 Kerf.Construction.SweepFrame.Fixed			enum-member	
 Kerf.Construction.SweepFrame.Frenet			enum-member	
-Kerf.Construction.SweepFrame.MinimalTwist			enum-member	to fill
-Kerf.Construction.SweepJoin			type	to fill
-Kerf.Construction.SweepJoin.Deconstruct			member	to fill
-Kerf.Construction.SweepJoin.Equals			member	to fill
-Kerf.Construction.SweepJoin.GetHashCode			member	to fill
-Kerf.Construction.SweepJoin.Index			member	to fill
-Kerf.Construction.SweepJoin.Point			member	to fill
-Kerf.Construction.SweepJoin.ReachAfter			member	to fill
-Kerf.Construction.SweepJoin.ReachBefore			member	to fill
-Kerf.Construction.SweepJoin.ToString			member	to fill
-Kerf.Construction.SweepJoin.Turn			member	to fill
-Kerf.Construction.SweepMeasure			type	to fill
-Kerf.Construction.SweepMeasure.ClosingTwist			member	to fill
-Kerf.Construction.SweepMeasure.Deconstruct			member	to fill
-Kerf.Construction.SweepMeasure.EdgeLengths			member	to fill
-Kerf.Construction.SweepMeasure.Equals			member	to fill
-Kerf.Construction.SweepMeasure.GetHashCode			member	to fill
-Kerf.Construction.SweepMeasure.Joins			member	to fill
-Kerf.Construction.SweepMeasure.LargestTwist			member	to fill
-Kerf.Construction.SweepMeasure.Reach			member	to fill
-Kerf.Construction.SweepMeasure.Tightest			member	to fill
-Kerf.Construction.SweepMeasure.ToString			member	to fill
+Kerf.Construction.SweepFrame.MinimalTwist			enum-member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepJoin			type	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepJoin.Deconstruct			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepJoin.Equals			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepJoin.GetHashCode			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepJoin.Index			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepJoin.Point			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepJoin.ReachAfter			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepJoin.ReachBefore			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepJoin.ToString			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepJoin.Turn			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepMeasure			type	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepMeasure.ClosingTwist			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepMeasure.Deconstruct			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepMeasure.EdgeLengths			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepMeasure.Equals			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepMeasure.GetHashCode			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepMeasure.Joins			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepMeasure.LargestTilt			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepMeasure.LargestTwist			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepMeasure.Reach			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepMeasure.Tightest			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepMeasure.TiltPoint			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepMeasure.ToString			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepMeasure.UpClearance			member	new in 0.12.0 (decisions 86001 to 86014)
 Kerf.Construction.SweepOptions			type	
 Kerf.Construction.SweepOptions.AuxiliaryPath			member	was Kerf.Construction.SweepOptions.AuxiliarySpine
 Kerf.Construction.SweepOptions.Binormal			member	
 Kerf.Construction.SweepOptions.CheckResult			member	
-Kerf.Construction.SweepOptions.CornerAngle			member	to fill
+Kerf.Construction.SweepOptions.CornerAngle			member	new in 0.12.0 (decisions 86001 to 86014)
 Kerf.Construction.SweepOptions.Default			member	
 Kerf.Construction.SweepOptions.Equals			member	to fill
 Kerf.Construction.SweepOptions.FixedFrame			member	
@@ -273,20 +278,20 @@ Kerf.Construction.SweepOptions.Tolerance			member
 Kerf.Construction.SweepOptions.Transition			member	
 Kerf.Construction.SweepOptions.TryOtherFrames			member	
 Kerf.Construction.SweepOptions.TurnProfileNormalToPath			member	was Kerf.Construction.SweepOptions.WithCorrection
-Kerf.Construction.SweepPathFrames			type	to fill
-Kerf.Construction.SweepPathFrames.ClosingTwist			member	to fill
-Kerf.Construction.SweepPathFrames.Deconstruct			member	to fill
-Kerf.Construction.SweepPathFrames.Edges			member	to fill
-Kerf.Construction.SweepPathFrames.Equals			member	to fill
-Kerf.Construction.SweepPathFrames.GetHashCode			member	to fill
-Kerf.Construction.SweepPathFrames.Length			member	to fill
-Kerf.Construction.SweepPathFrames.ToString			member	to fill
+Kerf.Construction.SweepPathFrames			type	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepPathFrames.ClosingTwist			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepPathFrames.Deconstruct			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepPathFrames.Edges			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepPathFrames.Equals			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepPathFrames.GetHashCode			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepPathFrames.Length			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.SweepPathFrames.ToString			member	new in 0.12.0 (decisions 86001 to 86014)
 Kerf.Construction.Sweeps			type	
 Kerf.Construction.Sweeps.Extrude			member	
 Kerf.Construction.Sweeps.Helix			member	
 Kerf.Construction.Sweeps.Loft			member	
-Kerf.Construction.Sweeps.Measure			member	to fill
-Kerf.Construction.Sweeps.PathFrames			member	to fill
+Kerf.Construction.Sweeps.Measure			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Construction.Sweeps.PathFrames			member	new in 0.12.0 (decisions 86001 to 86014)
 Kerf.Construction.Sweeps.Revolve			member	
 Kerf.Construction.Sweeps.Ruled			member	
 Kerf.Construction.Sweeps.Sweep			member	
@@ -1570,7 +1575,7 @@ Kerf.Geometry.CurveFrame.Tangent			member
 Kerf.Geometry.CurveFrame.ToString			member	to fill
 Kerf.Geometry.CurveFrameMode			enum	was Kerf.Geometry.FrameLaw (rename spec); was Kerf.Modeling.FrameMethod (rename spec)
 Kerf.Geometry.CurveFrameMode.Frenet		frenet	enum-member	was Kerf.Geometry.FrameLaw.Frenet; b123d derived (verify); was Kerf.Modeling.FrameMethod.Frenet
-Kerf.Geometry.CurveFrameMode.MinimalTwist			enum-member	to fill
+Kerf.Geometry.CurveFrameMode.MinimalTwist			enum-member	new in 0.12.0 (decisions 86001 to 86014)
 Kerf.Geometry.CurveKind	GeomAbs_CurveType		enum	
 Kerf.Geometry.CurveKind.BSplineCurve			enum-member	
 Kerf.Geometry.CurveKind.BezierCurve			enum-member	
@@ -3692,24 +3697,24 @@ Kerf.Modeling.LoftConnector.Section		section	member	b123d derived (verify)
 Kerf.Modeling.LoftConnector.To		to	member	b123d derived (verify)
 Kerf.Modeling.LoftConnector.ToString			member	to fill
 Kerf.Modeling.LoftEnd			type	
-Kerf.Modeling.LoftEnd.Equals			member	to fill
+Kerf.Modeling.LoftEnd.Equals			member	new in 0.12.0 (decisions 86001 to 86014)
 Kerf.Modeling.LoftEnd.Free			type	
-Kerf.Modeling.LoftEnd.Free.Equals			member	to fill
-Kerf.Modeling.LoftEnd.Free.GetHashCode			member	to fill
-Kerf.Modeling.LoftEnd.Free.ToString			member	to fill
-Kerf.Modeling.LoftEnd.GetHashCode			member	to fill
+Kerf.Modeling.LoftEnd.Free.Equals			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.LoftEnd.Free.GetHashCode			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.LoftEnd.Free.ToString			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.LoftEnd.GetHashCode			member	new in 0.12.0 (decisions 86001 to 86014)
 Kerf.Modeling.LoftEnd.Normal			type	
-Kerf.Modeling.LoftEnd.Normal.Equals			member	to fill
-Kerf.Modeling.LoftEnd.Normal.GetHashCode			member	to fill
-Kerf.Modeling.LoftEnd.Normal.ToString			member	to fill
+Kerf.Modeling.LoftEnd.Normal.Equals			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.LoftEnd.Normal.GetHashCode			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.LoftEnd.Normal.ToString			member	new in 0.12.0 (decisions 86001 to 86014)
 Kerf.Modeling.LoftEnd.Normal.Weight		weight	member	b123d derived (verify)
 Kerf.Modeling.LoftEnd.Tangent			type	
-Kerf.Modeling.LoftEnd.Tangent.Equals			member	to fill
+Kerf.Modeling.LoftEnd.Tangent.Equals			member	new in 0.12.0 (decisions 86001 to 86014)
 Kerf.Modeling.LoftEnd.Tangent.Faces		faces	member	b123d derived (verify)
-Kerf.Modeling.LoftEnd.Tangent.GetHashCode			member	to fill
-Kerf.Modeling.LoftEnd.Tangent.ToString			member	to fill
+Kerf.Modeling.LoftEnd.Tangent.GetHashCode			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.LoftEnd.Tangent.ToString			member	new in 0.12.0 (decisions 86001 to 86014)
 Kerf.Modeling.LoftEnd.Tangent.Weight		weight	member	b123d derived (verify)
-Kerf.Modeling.LoftEnd.ToString			member	to fill
+Kerf.Modeling.LoftEnd.ToString			member	new in 0.12.0 (decisions 86001 to 86014)
 Kerf.Modeling.LoftPairing			enum	
 Kerf.Modeling.LoftPairing.ArcLength		arc_length	enum-member	b123d derived (verify)
 Kerf.Modeling.LoftPairing.ArcLengthThroughout			enum-member	new in 0.11.0 (decision 62104)
@@ -3883,19 +3888,19 @@ Kerf.Modeling.ModelShapeOperations.WithTag			member	new in 0.12.0 (decision 8300
 Kerf.Modeling.ModelShapeOperations.WithTags			member	new in 0.12.0 (decision 83001)
 Kerf.Modeling.ModelShapeOperations.WithoutTag			member	new in 0.12.0 (decision 83001)
 Kerf.Modeling.ModelShapeOperations.op_Multiply		op_multiply	member	b123d derived (verify)
-Kerf.Modeling.ModelSweepFrame			type	to fill
-Kerf.Modeling.ModelSweepFrame.Equals			member	to fill
-Kerf.Modeling.ModelSweepFrame.GetHashCode			member	to fill
-Kerf.Modeling.ModelSweepFrame.MinimalTwist			member	to fill
-Kerf.Modeling.ModelSweepFrame.Rail			member	to fill
-Kerf.Modeling.ModelSweepFrame.ToString			member	to fill
-Kerf.Modeling.ModelSweepFrame.Up			member	to fill
+Kerf.Modeling.ModelSweepFrame			type	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.ModelSweepFrame.Equals			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.ModelSweepFrame.GetHashCode			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.ModelSweepFrame.MinimalTwist			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.ModelSweepFrame.Rail			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.ModelSweepFrame.ToString			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.ModelSweepFrame.Up			member	new in 0.12.0 (decisions 86001 to 86014)
 Kerf.Modeling.ModelSweepOptions			type	was Kerf.Modeling.Operations.SweepOptions (rename spec)
 Kerf.Modeling.ModelSweepOptions.Clean		relocate	member	b123d name-map.md; was Kerf.Modeling.Operations.SweepOptions.Clean
-Kerf.Modeling.ModelSweepOptions.Corners			member	to fill
+Kerf.Modeling.ModelSweepOptions.Corners			member	new in 0.12.0 (decisions 86001 to 86014)
 Kerf.Modeling.ModelSweepOptions.Default		default	member	b123d derived (verify); was Kerf.Modeling.Operations.SweepOptions.Default
 Kerf.Modeling.ModelSweepOptions.Equals			member	to fill
-Kerf.Modeling.ModelSweepOptions.Frame			member	to fill
+Kerf.Modeling.ModelSweepOptions.Frame			member	new in 0.12.0 (decisions 86001 to 86014)
 Kerf.Modeling.ModelSweepOptions.GetHashCode			member	to fill
 Kerf.Modeling.ModelSweepOptions.Multisection		multisection	member	b123d derived (verify); was Kerf.Modeling.Operations.SweepOptions.Multisection
 Kerf.Modeling.ModelSweepOptions.ToString			member	to fill
@@ -3977,10 +3982,11 @@ Kerf.Modeling.ModelingDiagnostics.RegionsNotPlanar		regions_not_planar	diagnosti
 Kerf.Modeling.ModelingDiagnostics.SelectorNotApplicable		selector_not_applicable	diagnostic	code modeling.selector-not-applicable; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.SheetFailed			diagnostic	code modeling.sheet-failed; decision 52009 (Operations.Sew, was Shell.MakeSheet's ArgumentException)
 Kerf.Modeling.ModelingDiagnostics.SplineFailed		spline_failed	diagnostic	code modeling.spline-failed; b123d derived (verify)
-Kerf.Modeling.ModelingDiagnostics.SweepCorner			diagnostic	code modeling.sweep-corner; to fill
-Kerf.Modeling.ModelingDiagnostics.SweepCornerTooTight			diagnostic	code modeling.sweep-corner-too-tight; to fill
-Kerf.Modeling.ModelingDiagnostics.SweepTooTight			diagnostic	code modeling.sweep-too-tight; to fill
-Kerf.Modeling.ModelingDiagnostics.SweepUpAlongPath			diagnostic	code modeling.sweep-up-along-path; to fill
+Kerf.Modeling.ModelingDiagnostics.SweepCorner			diagnostic	code modeling.sweep-corner; new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.ModelingDiagnostics.SweepCornerTooTight			diagnostic	code modeling.sweep-corner-too-tight; new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.ModelingDiagnostics.SweepTilted			diagnostic	code modeling.sweep-tilted; new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.ModelingDiagnostics.SweepTooTight			diagnostic	code modeling.sweep-too-tight; new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.ModelingDiagnostics.SweepUpAlongPath			diagnostic	code modeling.sweep-up-along-path; new in 0.12.0 (decisions 86001 to 86014)
 Kerf.Modeling.ModelingDiagnostics.TagAmbiguous			diagnostic	code modeling.tag-ambiguous; new in 0.12.0 (decision 83001)
 Kerf.Modeling.ModelingDiagnostics.TagLost			diagnostic	code modeling.tag-lost; new in 0.12.0 (decision 83005)
 Kerf.Modeling.ModelingDiagnostics.TagNotCarried			diagnostic	code modeling.tag-not-carried; new in 0.12.0 (decision 83003)
@@ -4507,40 +4513,42 @@ Kerf.Modeling.Superellipse.Height		box_height	member	b123d name-map.md
 Kerf.Modeling.Superellipse.Make		Superellipse	member	decision 52001: the object's own Make; was Operations.MakeSuperellipse
 Kerf.Modeling.Superellipse.PointCount		point_count	member	b123d derived (verify)
 Kerf.Modeling.Superellipse.Width		width	member	b123d derived (verify)
-Kerf.Modeling.SweepCorner			type	to fill
-Kerf.Modeling.SweepCorner.Angle			member	to fill
-Kerf.Modeling.SweepCorner.Deconstruct			member	to fill
-Kerf.Modeling.SweepCorner.Equals			member	to fill
-Kerf.Modeling.SweepCorner.GetHashCode			member	to fill
-Kerf.Modeling.SweepCorner.Join			member	to fill
-Kerf.Modeling.SweepCorner.Point			member	to fill
-Kerf.Modeling.SweepCorner.ToString			member	to fill
-Kerf.Modeling.SweepCorner.Treatment			member	to fill
-Kerf.Modeling.SweepCorners			enum	to fill
-Kerf.Modeling.SweepCorners.Mitred			enum-member	to fill
-Kerf.Modeling.SweepCorners.Refuse			enum-member	to fill
-Kerf.Modeling.SweepCorners.Round			enum-member	to fill
-Kerf.Modeling.SweepReport			type	to fill
-Kerf.Modeling.SweepReport.ClosingTwist			member	to fill
-Kerf.Modeling.SweepReport.Corners			member	to fill
-Kerf.Modeling.SweepReport.Deconstruct			member	to fill
-Kerf.Modeling.SweepReport.Equals			member	to fill
-Kerf.Modeling.SweepReport.Frame			member	to fill
-Kerf.Modeling.SweepReport.GetHashCode			member	to fill
-Kerf.Modeling.SweepReport.LargestTwist			member	to fill
-Kerf.Modeling.SweepReport.ProfileExtent			member	to fill
-Kerf.Modeling.SweepReport.TightestAt			member	to fill
-Kerf.Modeling.SweepReport.TightestPoint			member	to fill
-Kerf.Modeling.SweepReport.TightestRadius			member	to fill
-Kerf.Modeling.SweepReport.TightestRatio			member	to fill
-Kerf.Modeling.SweepReport.ToString			member	to fill
-Kerf.Modeling.Swept			type	to fill
-Kerf.Modeling.Swept.Deconstruct			member	to fill
-Kerf.Modeling.Swept.Equals			member	to fill
-Kerf.Modeling.Swept.GetHashCode			member	to fill
-Kerf.Modeling.Swept.Report			member	to fill
-Kerf.Modeling.Swept.Shape			member	to fill
-Kerf.Modeling.Swept.ToString			member	to fill
+Kerf.Modeling.SweepCornerReport			type	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepCornerReport.Angle			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepCornerReport.Deconstruct			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepCornerReport.Equals			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepCornerReport.GetHashCode			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepCornerReport.Join			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepCornerReport.Point			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepCornerReport.ToString			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepCornerReport.Treatment			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepCorners			enum	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepCorners.Mitered			enum-member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepCorners.Refuse			enum-member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepCorners.Round			enum-member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepReport			type	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepReport.ClosingTwist			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepReport.Corners			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepReport.Deconstruct			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepReport.Equals			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepReport.Frame			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepReport.GetHashCode			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepReport.LargestTilt			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepReport.LargestTwist			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepReport.TightestAt			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepReport.TightestExtent			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepReport.TightestPoint			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepReport.TightestRadius			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepReport.TightestRatio			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepReport.TiltPoint			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.SweepReport.ToString			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.Swept			type	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.Swept.Deconstruct			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.Swept.Equals			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.Swept.GetHashCode			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.Swept.Report			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.Swept.Shape			member	new in 0.12.0 (decisions 86001 to 86014)
+Kerf.Modeling.Swept.ToString			member	new in 0.12.0 (decisions 86001 to 86014)
 Kerf.Modeling.Tangent			type	
 Kerf.Modeling.Tangent.Axis		axis	member	b123d derived (verify)
 Kerf.Modeling.Tangent.Edge		edge	member	b123d derived (verify)
