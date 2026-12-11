@@ -5,6 +5,7 @@
   tilted 0.001 degree across the rim's seam, lost the sliver above the rim, a quarter to a half of the cut, saying only
   `boolean.empty-result` or `boolean.made-again-closed` (BOOLFLOOR review, S1). A checked Boolean is first made again the
   usual ways, and one of those that keeps its edges is the result: the swept tubes' fuse that failed `kerf.invalid-result`
-  is now made right. The check also runs where the result isn't checked (`CheckResult = false`), as such a result is
-  wrong, not merely unproven; there it fails carrying the result as made. It costs about 0.6% of
-  the builder's time on a Boolean that keeps its edges (decision 89101).
+  is now made right. Breaking: `CheckResult = false` no longer means a Boolean never fails for a wrong result. The check
+  runs there too, as such a result is wrong, not merely unproven, and the Boolean fails with `boolean.section-edge-lost`,
+  carrying the result as made for `TryGetInvalid`. It costs about 0.6% of the builder's time on an ordinary
+  Boolean and 1% to 2% on large ones, such as a plate with 900 holes (decision 89101).
