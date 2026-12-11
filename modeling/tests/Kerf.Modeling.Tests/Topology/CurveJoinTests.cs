@@ -41,6 +41,45 @@ public class CurveJoinTests
         Assert.Contains("reversed would start there", reversed.Message, StringComparison.Ordinal);
     }
 
+    // Ends meet where they are closer than the larger of their vertices' tolerances, 1e-7 for curves Kerf makes, as
+    // Wire.FromEdges joins them
+    [Theory]
+    [InlineData(0.5e-7, true)]
+    [InlineData(0.99e-7, true)]
+    [InlineData(1.01e-7, false)]
+    [InlineData(5e-7, false)]
+    public void A_gap_is_joined_within_the_ends_vertex_tolerance_and_refused_beyond(double gap, bool joins)
+    {
+        var a = new Line(P(-10, 0), P(0, 0));
+        Assert.Equal(1e-7, a.Edge.LastVertex.Tolerance);
+        var result = Curve.Join([a, new Line(P(gap, 0), P(10, 0))]);
+        Assert.Equal(joins, result.IsSuccess);
+        var smooth = Curve.Join([a, new Spline(P(gap, 0), P(5, 3), P(10, 0))], [0]);
+        Assert.Equal(joins, smooth.IsSuccess);
+        if (!joins)
+        {
+            Assert.Equal(ModelingDiagnostics.PathNotJoined, result.Error!.Code);
+            Assert.True(result.Error.TryGetValue("distance", out double d) && Math.Abs(d - gap) < 1e-15);
+            Assert.True(result.Error.TryGetValue("tolerance", out double t) && t == 1e-7);
+        }
+    }
+
+    [Fact]
+    public void A_join_s_index_is_into_Edges_even_where_they_are_listed_in_another_order_than_the_chain()
+    {
+        var e1 = new Line(P(0, 0), P(10, 0)).Edge;
+        var e2 = new Line(P(10, 0), P(10, 10)).Edge;
+        var e3 = new Line(P(10, 10), P(0, 10)).Edge;
+        var wire = Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([e3, e1, e2]).Value;
+        foreach (var curve in new[] { new Curve([wire]), new Curve(wire.AsShape()) })
+        {
+            var edges = curve.Edges();
+            foreach (var join in curve.Joins().Value)
+                Assert.True(edges[join.Index].EndPoint().DistanceTo(join.Point) <= 1e-9 || edges[join.Index].StartPoint().DistanceTo(join.Point) <= 1e-9 && !edges[join.Index].IsForward,
+                            $"join at {join.Point}: edge {join.Index} runs {edges[join.Index].StartPoint()} to {edges[join.Index].EndPoint()}");
+        }
+    }
+
     [Fact]
     public void Lines_join_smoothly_only_where_collinear_else_the_angle_is_said()
     {
@@ -86,7 +125,7 @@ public class CurveJoinTests
         var join = curve.Joins().Value[0];
         Assert.True(join.Angle.Radians <= 1e-9);
         var whole = new Spline(P(0, 0), P(5, 4), P(10, 0), P(15, -4), P(20, 0, 3)).Edge;
-        var at = ReferencePoints.FractionAt(whole, P(10, 0)).Value;
+        var at = whole.ParameterAtPoint(P(10, 0));
         Assert.True(curve.Edges()[0].TangentAt(1).AngleTo(whole.TangentAt(at)).Radians <= 1e-9);
     }
 

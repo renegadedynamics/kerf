@@ -6,9 +6,11 @@ namespace Kerf.Modeling;
 
 /// <summary>
 /// A join between two edges of a curve that runs as one chain (<see cref="Curve.Joins"/>; decision 84005): where edge
-/// <see cref="Index"/> ends and the next begins (for a closed chain's last join, the first).
+/// <see cref="Index"/> ends and the next in the chain begins (for a closed chain's last join, the first).
 /// </summary>
-/// <param name="Index">The join's index: the index of the edge it ends, in the chain's order.</param>
+/// <param name="Index">The index, in the curve's <c>Edges()</c>, of the edge the join ends. For a curve made by
+/// <see cref="Curve.Join"/> that is the element's index, and the join's; a curve holding a wire made from edges in any
+/// order may list its edges in another order than the chain's, and the index is still into <c>Edges()</c>.</param>
 /// <param name="Point">Where the two edges meet.</param>
 /// <param name="Angle">How far the curve turns there, measured on the edges: 0° where the next edge runs straight on, up to
 /// 180° where it turns right back.</param>
@@ -29,7 +31,9 @@ public partial class Curve
     /// </summary>
     /// <returns>
     /// The curve, one wire; or a failure: <see cref="ModelingDiagnostics.PathNotJoined"/> where an element doesn't start
-    /// within <see cref="Constants.Tolerance"/> of where the one before ends (values <c>join</c> and <c>distance</c>; the
+    /// where the one before ends, within the larger of the two end vertices' tolerances, as <c>Wire.FromEdges</c> and
+    /// Kerf's other wire-joining take them (1e-7 for curves Kerf makes; a gap of that or more is refused before
+    /// building, values <c>join</c>, <c>distance</c> and <c>tolerance</c>; the
     /// message says if the element reversed would fit: elements are never reversed for you), where a closed element (a
     /// periodic spline) isn't alone, or where the closing join is asked smooth on a curve that doesn't close;
     /// <see cref="ModelingDiagnostics.JoinNotSmooth"/> where a smooth join is between two fixed elements that turn by more
@@ -87,19 +91,24 @@ internal static class CurveJoiner
             for (int i = 0; i < n; i++)
                 if (edges[i].IsClosed)
                     throw NotJoined(i, 0, $"Element {i} is closed (it starts where it ends), so it can't be joined to others; a closed element is a curve on its own.");
+        // Ends meet where they are closer than the larger of their vertices' tolerances: the kernel's wire builder's test
+        // (BRepLib_MakeWire), which Wire.FromEdges and Kerf's other wire-joining use
+        static bool Meet(Vertex a, Vertex b) => a.Point.DistanceTo(b.Point) < Math.Max(a.Tolerance, b.Tolerance);
         for (int i = 0; i + 1 < n; i++)
         {
-            double gap = ends[i].DistanceTo(starts[i + 1]);
-            if (gap > Constants.Tolerance)
+            if (!Meet(edges[i].LastVertex, edges[i + 1].FirstVertex))
             {
-                string hint = ends[i].DistanceTo(ends[i + 1]) <= Constants.Tolerance ? $" Element {i + 1} reversed would start there."
-                    : starts[i].DistanceTo(starts[i + 1]) <= Constants.Tolerance && i == 0 ? $" Element {i} reversed would end there."
+                double gap = ends[i].DistanceTo(starts[i + 1]);
+                double tolerance = Math.Max(edges[i].LastVertex.Tolerance, edges[i + 1].FirstVertex.Tolerance);
+                string hint = Meet(edges[i].LastVertex, edges[i + 1].LastVertex) ? $" Element {i + 1} reversed would start there."
+                    : i == 0 && Meet(edges[i].FirstVertex, edges[i + 1].FirstVertex) ? $" Element {i} reversed would end there."
                     : "";
                 throw NotJoined(i, gap, string.Create(CultureInfo.InvariantCulture,
-                    $"Element {i + 1} starts {gap:G6} from where element {i} ends; elements join end to start, in the order given.{hint}"));
+                    $"Element {i + 1} starts {gap:G6} from where element {i} ends, not within their ends' tolerance, {tolerance:G3}; elements join end to start, in the order given.{hint}"),
+                    tolerance);
             }
         }
-        bool closed = n == 1 ? edges[0].IsClosed : ends[n - 1].DistanceTo(starts[0]) <= Constants.Tolerance;
+        bool closed = n == 1 ? edges[0].IsClosed : Meet(edges[n - 1].LastVertex, edges[0].FirstVertex);
         if (smooth.Contains(n - 1) && !closed)
             throw NotJoined(n - 1, ends[n - 1].DistanceTo(starts[0]), string.Create(CultureInfo.InvariantCulture,
                 $"Join {n - 1} would be where the last element meets the first, but the curve doesn't close: its ends are {ends[n - 1].DistanceTo(starts[0]):G6} apart."));
@@ -246,11 +255,11 @@ internal static class CurveJoiner
         var wire = Wire.FromEdges(edges);
         if (!wire.TryGetValue(out var joined))
             throw Failures.Expected(ModelingDiagnostics.PathNotJoined,
-                "The elements meet within the layer's tolerance but not within their own edges' tolerances, so the kernel can't join them into one wire.",
+                "The elements meet within their ends' tolerances, but the kernel couldn't join them into one wire.",
                 wire.Diagnostics, shapes: [.. edges.Select(e => (Shape)e)]);
 
         // Each join asked smooth is, measured
-        var joins = JoinsOf(joined, closed);
+        var joins = JoinsOf(joined, closed, [.. TopoUtil.Entities(joined, ShapeKind.Edge).Select(e => e.As<Edge>())]);
         foreach (var join in joins)
             if (SmoothJoin(join.Index) && !join.Smooth)
                 throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.JoinNotSmooth, string.Create(CultureInfo.InvariantCulture,
@@ -267,8 +276,9 @@ internal static class CurveJoiner
         var shape = curve.Shape;
         if (shape.TryAs(out Edge edge) && !shape.IsDefault)
             return JoinsOf(edge, edge.IsClosed);
+        var all = curve.Edges();
         if (shape.TryAs(out Wire wire) && !shape.IsDefault)
-            return JoinsOf(wire, wire.IsClosed);
+            return JoinsOf(wire, wire.IsClosed, all);
         var wires = curve.Wires();
         if (wires.Count != 1)
             throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.PathNotJoined, string.Create(CultureInfo.InvariantCulture,
@@ -276,20 +286,29 @@ internal static class CurveJoiner
         if (wires[0].Edges().Count != curve.Edges().Count)
             throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.PathNotJoined,
                 "The curve's edges branch, so it has no one sequence of joins.")]);
-        return JoinsOf(wires[0], wires[0].IsClosed);
+        return JoinsOf(wires[0], wires[0].IsClosed, all);
     }
 
     private static ImmutableArray<CurveJoin> JoinsOf(Edge edge, bool closed) =>
         closed ? [Measure(0, edge, edge)] : [];
 
-    private static ImmutableArray<CurveJoin> JoinsOf(Wire wire, bool closed)
+    // In the chain's order (the wire's edges as they connect), each join indexed by where the edge it ends is in the
+    // curve's Edges(), which may list them in another order (a curve holding a wire made from edges in any order)
+    private static ImmutableArray<CurveJoin> JoinsOf(Wire wire, bool closed, IReadOnlyList<Edge> all)
     {
         var edges = wire.Edges().ToList();
+        int IndexOf(Edge e)
+        {
+            for (int k = 0; k < all.Count; k++)
+                if (all[k].IsSame(e))
+                    return k;
+            throw new InvalidOperationException("A wire's edge isn't among its curve's edges.");
+        }
         var joins = ImmutableArray.CreateBuilder<CurveJoin>();
         for (int i = 0; i + 1 < edges.Count; i++)
-            joins.Add(Measure(i, edges[i], edges[i + 1]));
+            joins.Add(Measure(IndexOf(edges[i]), edges[i], edges[i + 1]));
         if (closed)
-            joins.Add(Measure(edges.Count - 1, edges[^1], edges[0]));
+            joins.Add(Measure(IndexOf(edges[^1]), edges[^1], edges[0]));
         return joins.ToImmutable();
     }
 
@@ -299,6 +318,9 @@ internal static class CurveJoiner
         return new CurveJoin(index, starting.StartPoint(), Angle.FromRadians(angle), angle <= Constants.AngularTolerance.Radians);
     }
 
-    private static ModelingException NotJoined(int join, double distance, string message) =>
-        Failures.Failed([Diagnostic.Error(ModelingDiagnostics.PathNotJoined, message).WithValue("join", join).WithValue("distance", distance)]);
+    private static ModelingException NotJoined(int join, double distance, string message, double? tolerance = null)
+    {
+        var error = Diagnostic.Error(ModelingDiagnostics.PathNotJoined, message).WithValue("join", join).WithValue("distance", distance);
+        return Failures.Failed([tolerance is { } t ? error.WithValue("tolerance", t) : error]);
+    }
 }
