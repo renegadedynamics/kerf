@@ -7,10 +7,10 @@ using Kerf.Measurement;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// <see cref="Patch"/>'s work (decisions 87003 to 87006 and 87008 to 87010): the loop ordered and checked, the surface
+/// <see cref="Patch"/>'s work (decisions 87003 to 87006 and 87008 to 87013): the loop ordered and checked, the surface
 /// chosen and built, and measured against the loop through the kernel's public geometry alone.
 /// </summary>
-internal static class PatchBuilder
+internal static partial class PatchBuilder
 {
     // Ends closer than a tenth of the applied tolerance meet (decision 87009); gaps over SnapAbove are closed by moving the
     // ends to meet
@@ -774,6 +774,11 @@ internal static class PatchBuilder
                 return Finished(planar, plane, loop);
         }
 
+        // The quadric the loop lies on: the faces' own, if every edge is asked tangent to faces on one and the loop bounds a
+        // region of it away from them, or the sphere a loop asked nothing tangent lies on (decision 87013)
+        if (OnQuadric(loop) is { } onQuadric)
+            return onQuadric;
+
         // A Coons patch, if the loop has the sides for one and nothing else is asked
         if (!tangent && options.Points.IsEmpty && CoonsFor(sides.Count))
         {
@@ -1348,6 +1353,7 @@ internal static class PatchBuilder
     {
         PatchConstruction.Plane => "plane",
         PatchConstruction.Coons => "Coons patch",
+        PatchConstruction.Quadric => "surface",
         _ => "plate surface",
     };
 

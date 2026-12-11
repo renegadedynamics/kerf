@@ -468,32 +468,185 @@ public class PatchTests(ITestOutputHelper output)
         Assert.All(matched.Report.Edges, e => Assert.Equal(PatchTangentMatch.Coincident, e.Match));
     }
 
-    // A sphere of radius 10 cut at height z0: the rim above, and the sphere's face below it
-    private static (Edge Rim, Face Below) SphereRim(double z0)
+    // A sphere of radius 10 times the scale cut at height z0 (times the scale): the rim above, and the sphere's face below it
+    private static (Edge Rim, Face Below) SphereRim(double z0, double scale = 1)
     {
-        Part sphere = new Sphere(10);
-        var cut = sphere - new Box(40, 40, 40).Moved(Placement.Translation(new Vector3D(0, 0, z0 + 20)));
+        Part sphere = new Sphere(10 * scale);
+        var cut = sphere - new Box(40 * scale, 40 * scale, 40 * scale).Moved(Placement.Translation(new Vector3D(0, 0, (z0 + 20) * scale)));
         var below = cut.Faces().Single(f => f.ToSurface().Value.TryGetSphere(out _));
         return (below.Edges().Single(e => !e.IsDegenerate && !e.IsSeam(below)), below);
     }
 
     [Theory]
-    [InlineData(2)]
-    [InlineData(6)]
-    [InlineData(9)]
-    public void A_cap_tangent_to_a_sphere_is_the_paraboloid_its_rim_gives(double z0)
+    [InlineData(2, 0.01)]
+    [InlineData(6, 0.01)]
+    [InlineData(9, 0.01)]
+    [InlineData(2, 1)]
+    [InlineData(6, 1)]
+    [InlineData(9, 1)]
+    [InlineData(2, 100)]
+    [InlineData(6, 100)]
+    [InlineData(9, 100)]
+    public void A_cap_tangent_to_a_sphere_is_the_sphere(double z0, double scale)
     {
-        // Lane PLATEBULGE: the plate a sphere's rim asked tangent gives is the paraboloid of zero energy through it, not the
-        // sphere, its top at (R² + z0²) / (2 z0): 26, 11.33 and 10.06 here, off the sphere by 16, 1.33 and 0.056. A plate is
-        // the smoothest surface the rim allows, which the sphere isn't (decision 87012)
-        var (rim, below) = SphereRim(z0);
+        // The owner (decision 87013): a rim asked tangent all round to faces on one sphere is closed by the sphere itself,
+        // trimmed by the rim on the side away from them, where the plate was the paraboloid its rim gives (16 off the sphere
+        // at z0 = 2, 1.33 at 6, 0.056 at 9; lane PLATEBULGE). Exact: with the face below, the whole sphere's volume
+        var (rim, below) = SphereRim(z0, scale);
         var made = Patch.Make([rim], new PatchOptions { TangentTo = [below] });
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
-        Say($"cap at {z0}", made.Value);
-        double top = Inside(FaceOf(made.Value)).Max(p => p.Z);
-        output.WriteLine(FormattableString.Invariant($"  top {top:R}"));
-        Assert.Equal((100 + z0 * z0) / (2 * z0), top, 0.05 * (100 + z0 * z0) / (2 * z0));
-        Assert.True(made.Value.Report.TangentAngle!.Value.Degrees <= 0.01);
+        Say($"cap at {z0} times {scale}", made.Value);
+        Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
+        Assert.True(FaceOf(made.Value).ToSurface().Value.TryGetSphere(out var sphere) && Math.Abs(sphere.Radius - 10 * scale) <= 1e-9 * scale);
+        Assert.True(made.Value.Report.Deviation <= 1e-9 * scale, $"{made.Value.Report.Deviation}");
+        Assert.True(made.Value.Report.TangentAngle!.Value.Degrees <= 1e-6);
+        Assert.True(Inside(FaceOf(made.Value)).Min(p => p.Z) >= z0 * scale - 1e-9 * scale);
+        var closed = Enclose([below, made.Value]);
+        Assert.True(closed.IsSuccess, string.Join("; ", closed.Diagnostics));
+        double volume = 4.0 / 3 * Math.PI * Math.Pow(10 * scale, 3);
+        Assert.Equal(volume, closed.Value.Volume, volume * 1e-6);
+    }
+
+    [Fact]
+    public void A_great_circle_with_its_face_below_is_closed_by_the_hemisphere_above()
+    {
+        // The loop divides the sphere into two halves of one size; which is the patch is settled by the face asked tangent,
+        // which lies below along the whole loop: the half above (decision 87013)
+        var (rim, below) = SphereRim(0);
+        var made = Patch.Make([rim], new PatchOptions { TangentTo = [below] });
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
+        Assert.True(Inside(FaceOf(made.Value)).Min(p => p.Z) >= -1e-9);
+        Assert.Equal(2 * Math.PI * 100, FaceOf(made.Value).Area, 1e-6 * 2 * Math.PI * 100);
+    }
+
+    [Fact]
+    public void A_loop_on_a_sphere_with_nothing_tangent_is_the_smaller_part_of_the_sphere()
+    {
+        // The octant's three quarter circles: an eighth of the sphere, exact, where the plate was off its corners
+        // (decision 87013)
+        double h = 10 / Math.Sqrt(2);
+        Edge[] octant = [new ThreePointArc(P(10, 0, 0), P(h, h, 0), P(0, 10, 0)).Edges()[0], new ThreePointArc(P(0, 10, 0), P(0, h, h), P(0, 0, 10)).Edges()[0],
+                         new ThreePointArc(P(0, 0, 10), P(h, 0, h), P(10, 0, 0)).Edges()[0]];
+        var made = Patch.Make(octant.Select(e => (IShape)e));
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
+        Assert.Equal(4 * Math.PI * 100 / 8, FaceOf(made.Value).Area, 1e-6 * 4 * Math.PI * 100 / 8);
+        Assert.True(made.Value.Report.Deviation <= 1e-9);
+        Assert.True(Inside(FaceOf(made.Value)).All(p => p.X >= -1e-9 && p.Y >= -1e-9 && p.Z >= -1e-9));
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(6)]
+    public void A_filleted_cube_corners_rim_with_nothing_tangent_is_its_sphere(double radius)
+    {
+        // Review 3's cube of 20, every edge filleted: the corner sphere's three edges, given alone, lie on that sphere, so
+        // the patch is the corner itself, exact (decision 87013)
+        Part box = new Box(20, 20, 20);
+        var faces = Fillet(box, box.Edges(), radius).Value.Faces().ToList();
+        var corner = faces.Where(f => f.ToSurface().Value.TryGetSphere(out _)).MaxBy(f => { var q = f.Center(); return q.X + q.Y + q.Z; });
+        var rim = corner.Edges().Where(e => !e.IsDegenerate).ToList();
+        var made = Patch.Make(rim.Select(e => (IShape)e));
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
+        Assert.Equal(corner.Area, FaceOf(made.Value).Area, 1e-6 * corner.Area);
+        Assert.True(FaceOf(made.Value).ToSurface().Value.TryGetSphere(out var sphere) && Math.Abs(sphere.Radius - radius) <= 1e-6 * radius);
+    }
+
+    [Fact]
+    public void A_loop_halving_a_sphere_with_nothing_tangent_is_refused_as_ambiguous()
+    {
+        // A tennis ball's seam: a loop on the sphere that the point reflection through its center carries onto itself, so
+        // the two regions it divides the sphere into are congruent, and nothing says which is the patch (decision 87013)
+        var seam = new Spline([.. Enumerable.Range(0, 128).Select(i =>
+        {
+            double t = 2 * Math.PI * i / 128;
+            var v = new Vector3D(Math.Cos(t), Math.Sin(t), 0.3 * Math.Cos(3 * t)).Normalized();
+            return P(10 * v.X, 10 * v.Y, 10 * v.Z);
+        })], periodic: true).Edges()[0];
+        var made = Patch.Make([seam]);
+        Assert.False(made.IsSuccess);
+        output.WriteLine(made.Error!.Message);
+        Assert.Equal(ModelingDiagnostics.PatchRegionAmbiguous, made.Error!.Code);
+    }
+
+    [Fact]
+    public void A_great_circle_with_faces_on_both_sides_is_refused_as_ambiguous()
+    {
+        // The equator in two halves, one asked tangent to a quarter of the sphere below it, the other to a quarter above: the
+        // region away from the first is the region towards the second. Neither is the patch: refused, saying where
+        // (decision 87013)
+        Part sphere = new Sphere(10);
+        var quarters = (sphere - new Box(40, 40, 40).Moved(Placement.Translation(new Vector3D(-20, 0, 0)))) ; // x > 0 half
+        var right = quarters.Faces().Single(f => f.ToSurface().Value.TryGetSphere(out _));
+        var left = (sphere - new Box(40, 40, 40).Moved(Placement.Translation(new Vector3D(20, 0, 0)))).Faces().Single(f => f.ToSurface().Value.TryGetSphere(out _));
+        Face Half(Face half, double z) => (new Part(half) - new Box(40, 40, 40).Moved(Placement.Translation(new Vector3D(0, 0, z)))).Faces().Single(f => f.ToSurface().Value.TryGetSphere(out _));
+        var lowRight = Half(right, 20);
+        var highLeft = Half(left, -20);
+        Edge OnEquator(Face f) => f.Edges().Single(e => !e.IsDegenerate && !e.IsSeam(f) && Math.Abs(e.Center().Z) < 1e-6 && e.Length > 10);
+        var made = Patch.Make([OnEquator(lowRight), OnEquator(highLeft)], new PatchOptions { TangentTo = [lowRight, highLeft] });
+        Assert.False(made.IsSuccess);
+        output.WriteLine(made.Error!.Message);
+        Assert.Equal(ModelingDiagnostics.PatchRegionAmbiguous, made.Error!.Code);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(100)]
+    public void A_cone_cut_below_its_apex_is_closed_by_its_tip(double scale)
+    {
+        // A cone of base radius 10, apex 20 up, cut at 12: its rim asked tangent to its side gives the tip, exact, apex and
+        // all, and the two enclose the cone's volume
+        Part cone = new Cone(10 * scale, 0, 20 * scale);
+        var cut = cone - new Box(40 * scale, 40 * scale, 40 * scale).Moved(Placement.Translation(new Vector3D(0, 0, 12 * scale + 20 * scale - 10 * scale)));
+        var side = cut.Faces().Single(f => f.ToSurface().Value.TryGetCone(out _));
+        var rim = side.Edges().Where(e => !e.IsDegenerate && !e.IsSeam(side)).MaxBy(e => e.Center().Z);
+        var made = Patch.Make([rim], new PatchOptions { TangentTo = [side] });
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Say($"cone tip times {scale}", made.Value);
+        Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
+        Assert.True(FaceOf(made.Value).ToSurface().Value.TryGetCone(out _));
+        var bottom = cut.Faces().Where(f => f.ToSurface().Value.TryGetPlane(out _)).MinBy(f => f.Center().Z);
+        var closed = Enclose([bottom, side, made.Value]);
+        Assert.True(closed.IsSuccess, string.Join("; ", closed.Diagnostics));
+        double volume = Math.PI * Math.Pow(10 * scale, 2) * 20 * scale / 3;
+        Assert.Equal(volume, closed.Value.Volume, volume * 1e-6);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(100)]
+    public void A_window_in_a_cylinders_wall_is_closed_by_the_cylinder(double scale)
+    {
+        // A tube of radius 10 with a hole cut through one side of its wall: the hole's rim asked tangent to the wall gives
+        // the wall's own surface over the hole, exact (decision 87013)
+        Part tube = new Cylinder(10 * scale, 30 * scale) - new Cylinder(9 * scale, 40 * scale);
+        var holed = tube - new Box(10 * scale, 6 * scale, 8 * scale).Moved(Placement.Translation(new Vector3D(10 * scale, 0, 0)));
+        var wall = holed.Faces().Where(f => f.ToSurface().Value.TryGetCylinder(out var c) && Math.Abs(c.Radius - 10 * scale) < 1e-9 * scale).Single();
+        var rim = wall.Edges().Where(e => !e.IsDegenerate && !e.IsSeam(wall) && Math.Abs(e.Center().Z) < 5 * scale && e.Center().X > 0).ToList();
+        Assert.True(rim.Count >= 4, $"{rim.Count}");
+        var made = Patch.Make([.. rim.Select(e => (IShape)e)], new PatchOptions { TangentTo = [wall] });
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Say($"window times {scale}", made.Value);
+        Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
+        Assert.True(FaceOf(made.Value).ToSurface().Value.TryGetCylinder(out var cylinder) && Math.Abs(cylinder.Radius - 10 * scale) <= 1e-9 * scale);
+        Assert.True(made.Value.Report.Deviation <= 1e-9 * scale);
+        Assert.True(Inside(FaceOf(made.Value)).All(p => p.X > 0));
+    }
+
+    [Fact]
+    public void A_cylinders_end_bounds_no_region_of_it_and_is_left_to_the_plate()
+    {
+        // The rim of a cylinder's end asked tangent to its side: the cylinder beyond the rim is unbounded, so no region of it
+        // is a patch; the plate is tried, which can't turn square to its plane, and is refused so (decision 87013)
+        Part cylinder = new Cylinder(5, 10);
+        var wall = cylinder.Faces().Single(f => f.ToSurface().Value.TryGetCylinder(out _));
+        var rim = wall.Edges().Where(e => !e.IsSeam(wall)).MaxBy(e => e.Center().Z);
+        var made = Patch.Make([rim], new PatchOptions { TangentTo = [wall] });
+        Assert.False(made.IsSuccess);
+        output.WriteLine(made.Error!.Message);
+        Assert.Equal(ModelingDiagnostics.PatchNotTangent, made.Error!.Code);
     }
 
     [Theory]
@@ -559,20 +712,20 @@ public class PatchTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_cone_frustums_top_patched_tangent_to_its_side_is_a_plate()
+    public void A_cone_frustums_top_patched_tangent_to_its_side_is_the_cones_tip()
     {
+        // The frustum's side lies on a cone whose apex is 10 above its top: the rim asked tangent to it is closed by the cone
+        // itself, up to its apex (decision 87013; a dome-shaped plate before)
         Part cone = new Cone(10, 5, 10);
         var side = cone.Faces().Single(f => f.ToSurface().Value.TryGetCone(out _));
         var rim = side.Edges().Where(e => !e.IsSeam(side)).MaxBy(e => e.Center().Z);
         var made = Patch.Make([rim], new PatchOptions { TangentTo = [side] });
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
         Say("cone top", made.Value);
-        Assert.Equal(PatchConstruction.Plate, made.Value.Report.Construction);
-        Assert.True(made.Value.Report.TangentAngle!.Value.Degrees <= 0.01);
-        // A dome above the rim, as a surface tangent to a 45° side must be
-        var surface = FaceOf(made.Value).ToSurface().Value;
-        var (u, v) = surface.Bounds;
-        Assert.True(surface.Evaluate((u.Minimum + u.Maximum) / 2, (v.Minimum + v.Maximum) / 2).Z > rim.Center().Z + 1);
+        Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
+        Assert.True(made.Value.Report.TangentAngle!.Value.Degrees <= 1e-6);
+        Assert.Equal(15, Inside(FaceOf(made.Value)).Max(p => p.Z), 0.5);
+        Assert.Equal(Math.PI * 5 * Math.Sqrt(125), FaceOf(made.Value).Area, 1e-6 * Math.PI * 5 * Math.Sqrt(125));
     }
 
     [Fact]
@@ -849,16 +1002,15 @@ public class PatchTests(ITestOutputHelper output)
     [Fact]
     public void A_slow_patch_stops_at_its_time_limit()
     {
-        // Review 2 (S1): a twelve-sided cap at 65°, refused after both degrees, takes seconds; with a limit of a tenth of a
-        // second it stops there, refused as timed out
-        var loop = SphericalCap(12, 65);
+        // Review 2 (S1): a plate that takes some tenths of a second (a waved ring, its finest rung); with a limit of a
+        // twentieth of a second it stops there, refused as timed out
         var watch = System.Diagnostics.Stopwatch.StartNew();
-        var made = Patch.Make(loop.Select(e => (IShape)e), new PatchOptions { Timeout = TimeSpan.FromSeconds(0.1) });
+        var made = Patch.Make([Wave(2, 2)], new PatchOptions { Timeout = TimeSpan.FromSeconds(0.05) });
         watch.Stop();
         Assert.False(made.IsSuccess);
         output.WriteLine($"{made.Error!.Message} ({watch.ElapsedMilliseconds} ms)");
         Assert.Equal(ModelingDiagnostics.PatchTimedOut, made.Error!.Code);
-        Assert.True(made.Error.TryGetValue("limit", out var limit) && limit == 0.1);
+        Assert.True(made.Error.TryGetValue("limit", out var limit) && limit == 0.05);
         Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"{watch.ElapsedMilliseconds} ms");
     }
 
@@ -1091,15 +1243,22 @@ public class PatchTests(ITestOutputHelper output)
     [InlineData(6, 35)]
     [InlineData(8, 50)]
     [InlineData(12, 65)]
-    public void Spherical_caps_of_splines_are_refused_loudly(int sides, double degrees)
+    public void Spherical_caps_of_splines_are_the_sphere_or_refused_loudly(int sides, double degrees)
     {
-        // Their corners are off at degree 2, the plate of a loop with nothing asked tangent (decision 87012: 3 sides at 35°,
-        // 1.6e-3 at its finest); at degree 3 the plates were domes near the sphere (review 1) whose middles moved with the
-        // curves' starts (review 3). Refused, the figure said
+        // Splines through points of great circles: where they lie on the sphere within the tolerance, the patch is the sphere
+        // (decision 87013); where they don't, the plate, of degree 2 with nothing tangent, is off its corners (decision
+        // 87012: 3 sides at 35°, 1.6e-3 at its finest), and refused with the figure
         var made = Patch.Make(SphericalCap(sides, degrees).Select(e => (IShape)e));
-        Assert.False(made.IsSuccess);
+        if (made.IsSuccess)
+        {
+            Say($"cap {sides} at {degrees}", made.Value);
+            Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
+            // the sphere fitted to the splines, which lie on the true one within some 1e-5
+            Assert.True(Inside(FaceOf(made.Value)).All(p => Math.Abs(p.DistanceTo(Point3D.Origin) - 10) <= 1e-3));
+            return;
+        }
         output.WriteLine($"cap {sides} at {degrees}: {made.Error!.Message}");
-        Assert.Contains(made.Error!.Code, new[] { ModelingDiagnostics.PatchUnsettled, ModelingDiagnostics.PatchInexact });
+        Assert.Equal(ModelingDiagnostics.PatchInexact, made.Error!.Code);
     }
 
     public static TheoryData<string> ThreeSided() => [.. ThreeSidedCases.Keys];
@@ -1111,9 +1270,9 @@ public class PatchTests(ITestOutputHelper output)
     {
         ["octant"] = (() => [new ThreePointArc(P(10, 0, 0), P(7.0710678118654755, 7.0710678118654755, 0), P(0, 10, 0)).Edges()[0],
                              new ThreePointArc(P(0, 10, 0), P(0, 7.0710678118654755, 7.0710678118654755), P(0, 0, 10)).Edges()[0],
-                             new ThreePointArc(P(0, 0, 10), P(7.0710678118654755, 0, 7.0710678118654755), P(10, 0, 0)).Edges()[0]], ModelingDiagnostics.PatchInexact),
-        ["cap at 20"] = (() => SphericalCap(3, 20), ModelingDiagnostics.PatchInexact),
-        ["cap at 35"] = (() => SphericalCap(3, 35), ModelingDiagnostics.PatchInexact),
+                             new ThreePointArc(P(0, 0, 10), P(7.0710678118654755, 0, 7.0710678118654755), P(10, 0, 0)).Edges()[0]], null),
+        ["cap at 20"] = (() => SphericalCap(3, 20), null),
+        ["cap at 35"] = (() => SphericalCap(3, 35), null),
         ["cap at 50"] = (() => SphericalCap(3, 50), ModelingDiagnostics.PatchInexact),
         ["star of three"] = (() => SplineLoop(3), ModelingDiagnostics.PatchInexact),
         ["tent"] = (() => [new ThreePointArc(P(0, -5, 0), P(0, 0, 5), P(0, 5, 0)).Edges()[0], Line(P(0, 5, 0), P(10, 0, 0)), Line(P(10, 0, 0), P(0, -5, 0))], ModelingDiagnostics.PatchInexact),
@@ -1134,7 +1293,8 @@ public class PatchTests(ITestOutputHelper output)
             return;
         }
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
-        Assert.Equal(PatchConstruction.Plate, made.Value.Report.Construction);
+        // The octant's arcs lie on one sphere: that sphere's eighth (decision 87013)
+        Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
         Assert.Equal(3, made.Value.Report.Sides);
         Assert.True(FaceOf(made.Value).Validate().IsValid);
     }

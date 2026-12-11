@@ -963,6 +963,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode PatchNotOneLoop { get; }
   public static DiagnosticCode PatchNotTangent { get; }
   public static DiagnosticCode PatchPointOutside { get; }
+  public static DiagnosticCode PatchRegionAmbiguous { get; }
   public static DiagnosticCode PatchTangentFace { get; }
   public static DiagnosticCode PatchTimedOut { get; }
   public static DiagnosticCode PatchToleranceRaised { get; }
@@ -1183,6 +1184,7 @@ public enum Kerf.Modeling.PatchConstruction
   Plane = 0
   Coons = 1
   Plate = 2
+  Quadric = 3
 public sealed record Kerf.Modeling.PatchEdgeReport : IEquatable<PatchEdgeReport>
   public PatchEdgeReport(Edge Boundary, Edge PatchEdge, double Deviation, Face? TangentTo, PatchTangentMatch? Match, Angle? TangentAngle)
   public Angle? TangentAngle { get; init; }

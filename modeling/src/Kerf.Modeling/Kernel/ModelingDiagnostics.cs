@@ -659,6 +659,16 @@ public static class ModelingDiagnostics
     public static DiagnosticCode PatchTimedOut { get; } = new("modeling.patch-timed-out");
 
     /// <summary>
+    /// A <see cref="Patch"/>'s loop lies on a quadric, but which region of it is the patch is ambiguous: the faces asked
+    /// tangent all round lie on one side of the loop along one edge and on the other along another, the side of an edge
+    /// can't be told, or they cover part of the region; or, with nothing asked tangent, the loop divides the sphere it lies
+    /// on into two regions of nearly one size (the smaller over nine tenths of the larger: a great circle). Value
+    /// <c>edge</c> (from 1, in the order given); the loop's edges are its shapes: <c>modeling.patch-region-ambiguous</c>
+    /// (decision 87013).
+    /// </summary>
+    public static DiagnosticCode PatchRegionAmbiguous { get; } = new("modeling.patch-region-ambiguous");
+
+    /// <summary>
     /// A point asked of a <see cref="Patch"/> (<see cref="PatchOptions.Points"/>) lies outside its loop: the patch's surface
     /// passes through it only beyond the face's boundary. Values <c>point</c> (from 1) and <c>distance</c> (mm, from the
     /// face): <c>modeling.patch-point-outside</c>.

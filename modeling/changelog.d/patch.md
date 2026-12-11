@@ -1,6 +1,8 @@
-- **`Patch`: a surface across a closed loop** (decisions 87003 to 87006 and 87008 to 87012; the guide's section 3,
+- **`Patch`: a surface across a closed loop** (decisions 87003 to 87006 and 87008 to 87013; the guide's section 3,
   "Patches: a surface across a closed loop"). `new Patch(boundary, options)` and `Patch.Make` span one closed loop of
-  edges, wires or curves, in any order and either way round, with a face: a plane where the loop is planar, a Coons
+  edges, wires or curves, in any order and either way round, with a face: a plane where the loop is planar, the sphere,
+  cylinder, cone or torus itself where the loop lies on one (asked tangent all round to its faces, or on a sphere with
+  nothing tangent; `PatchConstruction.Quadric`, `modeling.patch-region-ambiguous` where the region isn't clear), a Coons
   patch (its edges the loop's curves exactly) where it has four sides, a plate otherwise or where
   `PatchOptions.TangentTo` (G1 to faces) or `Points` are asked. `patch.Report` (`PatchReport`) names the construction,
   the sides, the tolerance applied (`AppliedTolerance`: `PatchOptions.Tolerance`, 1e-4 mm, at most 1e-5 times the
@@ -19,7 +21,7 @@
   samples, it moves by more than half the tolerance (a point a tangent cap doesn't pass through). `PatchOptions.Timeout`
   (no limit by default) bounds a patch, `modeling.patch-timed-out` past it. New codes: `modeling.patch-not-closed`,
   `-not-one-loop`, `-loop-crosses`, `-degenerate`, `-folds`, `-inexact`, `-unsettled`, `-point-outside`,
-  `-not-tangent`, `-corner-overconstrained`, `-tangent-face`, `-failed`, `-timed-out` and the warning
+  `-not-tangent`, `-corner-overconstrained`, `-tangent-face`, `-failed`, `-timed-out`, `-region-ambiguous` and the warning
   `-tolerance-raised`.
 - **`Operations.Enclose`: faces of any surface sewn into one solid** (decision 87007): patches and other faces within
   1e-6 mm, turned outward, and checked before the solid is returned: `modeling.enclose-open` (the free edges),

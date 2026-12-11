@@ -79,9 +79,9 @@ Kerf.Construction.ConstructionDiagnostics.EmptyShell			diagnostic	R1: new proper
 Kerf.Construction.ConstructionDiagnostics.EmptyWire			diagnostic	R1: new property for the inline code construction.empty-wire
 Kerf.Construction.ConstructionDiagnostics.Failed			diagnostic	code construction.failed; was Kerf.Construction.Primitives.Failed
 Kerf.Construction.ConstructionDiagnostics.FillFailed			diagnostic	code construction.fill-failed; was Kerf.Construction.Surfaces.FillFailed
+Kerf.Construction.ConstructionDiagnostics.FillIllConditioned			diagnostic	code construction.fill-ill-conditioned; lane PLATEBULGE: a fill whose regularised plate misses its constraints past the tolerance
 Kerf.Construction.ConstructionDiagnostics.FillInexact			diagnostic	code construction.fill-inexact; to fill
 Kerf.Construction.ConstructionDiagnostics.FillNotTangent			diagnostic	code construction.fill-not-tangent; to fill
-Kerf.Construction.ConstructionDiagnostics.FillIllConditioned			diagnostic	code construction.fill-ill-conditioned; lane PLATEBULGE: a fill whose regularised plate misses its constraints past the tolerance
 Kerf.Construction.ConstructionDiagnostics.FillSlopeKink			diagnostic	code construction.fill-slope-kink; lane PLATEBULGE: a degree-3 fill refused at a straight joint where the slope jumps
 Kerf.Construction.ConstructionDiagnostics.FillUndetermined			diagnostic	code construction.fill-undetermined; lane PLATEBULGE: a filling that leans on a plate polynomial its boundary leaves free
 Kerf.Construction.ConstructionDiagnostics.FillUnmeasured			diagnostic	code construction.fill-unmeasured; lane PLATEBULGE: a fill whose plate couldn't be measured for determinacy (warning)
@@ -4000,13 +4000,13 @@ Kerf.Modeling.ModelingDiagnostics.LoftMonotoneStops			diagnostic	code modeling.l
 Kerf.Modeling.ModelingDiagnostics.LoftNoSuchSection		loft_no_such_section	diagnostic	code modeling.loft-no-such-section; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftNoSuchVertex		loft_no_such_vertex	diagnostic	code modeling.loft-no-such-vertex; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftNoseOffAxis			diagnostic	code modeling.loft-nose-off-axis; to fill
-Kerf.Modeling.ModelingDiagnostics.LoftSeamIgnored			diagnostic	code modeling.loft-seam-ignored; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftNotProved		loft_not_proved	diagnostic	code modeling.loft-not-proved; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftOptionsConflict			diagnostic	code modeling.loft-options-conflict; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftOvershoot			diagnostic	code modeling.loft-overshoot; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftPairingApproximate		loft_pairing_approximate	diagnostic	code modeling.loft-pairing-approximate; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftPointOffSection		loft_point_off_section	diagnostic	code modeling.loft-point-off-section; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftRingTwisted		loft_ring_twisted	diagnostic	code modeling.loft-ring-twisted; b123d derived (verify)
+Kerf.Modeling.ModelingDiagnostics.LoftSeamIgnored			diagnostic	code modeling.loft-seam-ignored; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftSectionEdgeOn		loft_section_side_on	diagnostic	code modeling.loft-section-edge-on; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.LoftSectionSideOn
 Kerf.Modeling.ModelingDiagnostics.LoopNotClosed		loop_not_closed	diagnostic	code modeling.loop-not-closed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoopTouchesItself		loop_touches_itself	diagnostic	code modeling.loop-touches-itself; b123d derived (verify)
@@ -4035,6 +4035,7 @@ Kerf.Modeling.ModelingDiagnostics.PatchNotClosed			diagnostic	code modeling.patc
 Kerf.Modeling.ModelingDiagnostics.PatchNotOneLoop			diagnostic	code modeling.patch-not-one-loop; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchNotTangent			diagnostic	code modeling.patch-not-tangent; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchPointOutside			diagnostic	code modeling.patch-point-outside; to fill
+Kerf.Modeling.ModelingDiagnostics.PatchRegionAmbiguous			diagnostic	code modeling.patch-region-ambiguous; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchTangentFace			diagnostic	code modeling.patch-tangent-face; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchTimedOut			diagnostic	code modeling.patch-timed-out; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchToleranceRaised			diagnostic	code modeling.patch-tolerance-raised; to fill
@@ -4128,6 +4129,7 @@ Kerf.Modeling.PatchConstruction			enum	to fill
 Kerf.Modeling.PatchConstruction.Coons			enum-member	to fill
 Kerf.Modeling.PatchConstruction.Plane			enum-member	to fill
 Kerf.Modeling.PatchConstruction.Plate			enum-member	to fill
+Kerf.Modeling.PatchConstruction.Quadric			enum-member	to fill
 Kerf.Modeling.PatchEdgeReport			type	to fill
 Kerf.Modeling.PatchEdgeReport.Boundary			member	to fill
 Kerf.Modeling.PatchEdgeReport.Deconstruct			member	to fill

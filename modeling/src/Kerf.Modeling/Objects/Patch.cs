@@ -19,8 +19,9 @@ namespace Kerf.Modeling;
 /// a solid.
 /// <para>
 /// A plate is the smoothest surface its boundary allows, bent as little as it can be, and that isn't always the surface
-/// the eye expects: across a lobed loop it dips or rises past the loop's own heights, and asked tangent to a sphere along
-/// a rim it is the paraboloid the rim gives, not the sphere. It is of degree 3 where a face is asked tangent, and of
+/// the eye expects: across a lobed loop it dips or rises past the loop's own heights. A loop on a sphere, or asked
+/// tangent all round to faces on one sphere, cylinder, cone or torus, isn't a plate but that surface itself
+/// (<see cref="PatchConstruction.Quadric"/>, decision 87013). A plate is of degree 3 where a face is asked tangent, and of
 /// degree 2 otherwise, which its boundary determines but which fits sharp corners less closely: a cornered or
 /// three-sided curved loop is often refused as off its boundary (<see cref="ModelingDiagnostics.PatchInexact"/>); patch
 /// it in parts of four sides, Coons patches, instead. Inside, the face is checked against a far finer approximation of the
@@ -130,6 +131,11 @@ public enum PatchConstruction
 
     /// <summary>A plate surface, approximated through the boundary, tangent to faces or through points as asked.</summary>
     Plate,
+
+    /// <summary>The quadric the loop lies on, trimmed by it: the sphere, cylinder, cone or torus of the faces asked tangent
+    /// all round, on the side away from them, or, with nothing asked tangent, the sphere the loop lies on, its smaller part.
+    /// Exact, and as smooth across the loop as that surface (decision 87013).</summary>
+    Quadric,
 }
 
 /// <summary>How a loop edge asked tangent to a face (<see cref="PatchOptions.TangentTo"/>) was found on it.</summary>

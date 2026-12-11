@@ -509,21 +509,22 @@ Edge[] sides = [new Spline(new Point3D(0, 0, 0), new Point3D(5, -1, 2), new Poin
                 new Spline(new Point3D(0, 10, 0), new Point3D(-1, 5, 2), new Point3D(0, 0, 0)).Edges()[0]];
 Patch roof = new Patch([.. sides]);                      // roof.Report.Construction is Coons, Deviation 0
 
-// Tangent to a cone's side along its rim: a plate, as a dome
+// Tangent to a cone's side along its rim: the cone itself, up to its apex (Quadric)
 Part cone = new Cone(10, 5, 10);
 Face side = cone.Faces().Single(f => f.ToSurface().Value.TryGetCone(out _));
 Edge rim2 = side.Edges().Where(e => !e.IsSeam(side)).MaxBy(e => e.Center().Z);
 Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] });
 ```
 
-- **Which surface.** A loop in one plane gives a plane, exact. A loop of exactly four sides (a side is a run of edges
-  meeting smoothly) gives a Coons patch: its edges are the loop's curves exactly. Anything else (two, three, five or
-  more sides), or a patch asked tangent to faces (`TangentTo`) or through points (`Points`), gives a plate: an
-  approximated surface, within the tolerance of its boundary. `patch.Report` says which (`Construction`), how many
-  sides, the tolerance applied (`AppliedTolerance`), the largest distance from the loop (`Deviation`, found by sampling
-  each edge densely and refining around every peak), and for each edge given the patch's edge along it, its distance,
-  the angle it meets a `TangentTo` face at (`TangentAngle`), and the face it was made tangent to with how that edge was
-  found on it (`Match`: the face's own edge, or one lying along it).
+- **Which surface.** A loop in one plane gives a plane, exact. A loop on a sphere, or asked tangent all round to faces
+  on one sphere, cylinder, cone or torus, gives that surface trimmed by the loop, exact (`Quadric`, below). A loop of
+  exactly four sides (a side is a run of edges meeting smoothly) gives a Coons patch: its edges are the loop's curves
+  exactly. Anything else (two, three, five or more sides), or a patch asked tangent to faces (`TangentTo`) or through
+  points (`Points`), gives a plate: an approximated surface, within the tolerance of its boundary. `patch.Report`
+  says which (`Construction`), how many sides, the tolerance applied (`AppliedTolerance`), the largest distance from
+  the loop (`Deviation`, found by sampling each edge densely and refining around every peak), and for each edge given
+  the patch's edge along it, its distance, the angle it meets a `TangentTo` face at (`TangentAngle`), and the face it
+  was made tangent to with how that edge was found on it (`Match`: the face's own edge, or one lying along it).
 - **Tolerance.** `Tolerance` (1e-4 mm) is applied as at most 1e-5 times the loop's size, so a small loop is held as
   closely as a large one. A patch further from its boundary than that fails, `modeling.patch-inexact`, with the
   figure. One off by more than the boundary edges' own tolerance, within the patch's, succeeds with the warning
@@ -559,9 +560,16 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
     sphere's top asked of a cap tangent to the sphere, pulls the plate by an amount that depends on the sampling, and is
     caught here.
 
-  Either of the last two fails `modeling.patch-unsettled`, with the figures. A plate tangent to a sphere along a rim is
-  the paraboloid that rim gives, not the sphere: close to it for a shallow cap (0.06 off for a cap a tenth of the
-  radius deep), far from it for a deep one. A plate that folds over on itself fails `modeling.patch-folds`, with where.
+  Either of the last two fails `modeling.patch-unsettled`, with the figures. A plate that folds over on itself fails
+  `modeling.patch-folds`, with where.
+- **Loops on a sphere or another quadric.** Where every edge is asked tangent to faces lying on one sphere, cylinder,
+  cone or torus, the patch is that surface itself over the region the loop bounds on the side away from the faces: a
+  sphere's cap, a cone's tip, a window in a tube's wall, exact and as smooth across the rim as the surface. Where nothing
+  is asked tangent and the loop lies on a sphere (an octant of quarter circles, a filleted box's corner), the patch is
+  the smaller of the two parts of the sphere it divides. `Report.Construction` is `Quadric`. Where the region is not
+  clear, the patch fails `modeling.patch-region-ambiguous`, naming the edge: faces asked tangent on both sides of the
+  loop, or a loop that halves its sphere with nothing to say which half. A rim that bounds no region of the surface (a
+  cylinder's end: the cylinder goes on) is left to the plate.
 - **Time limit.** `PatchOptions.Timeout` bounds how long a patch may take (no limit by default). Past it the patch fails
   `modeling.patch-timed-out`, with the limit.
 - **`Enclose`** sews faces of any surface within 1e-6 mm into one solid, turned outward, and checks what it made. Faces

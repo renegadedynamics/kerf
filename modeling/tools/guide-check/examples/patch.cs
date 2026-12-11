@@ -1,7 +1,7 @@
 #:package Kerf.Modeling@0.12.0
 #:property PublishAot=false
 // The guide's "Patches: a surface across a closed loop" (0.12.0): a box's open top patched and enclosed, a Coons patch of
-// four curved sides, a plate tangent to a cone, and the refusals
+// four curved sides, a cone's tip tangent to its side, and the refusals
 using Kerf;
 using Kerf.Geometry;
 using Kerf.Topology;
@@ -27,7 +27,7 @@ Part cone = new Cone(10, 5, 10);
 Face side = cone.Faces().Single(f => f.ToSurface().Value.TryGetCone(out _));
 Edge rim2 = side.Edges().Where(e => !e.IsSeam(side)).MaxBy(e => e.Center().Z);
 Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] });
-Console.WriteLine($"3 dome {dome.Value.Report.Construction}, tangent within 0.01° {dome.Value.Report.TangentAngle!.Value.Degrees <= 0.01}, matched {dome.Value.Report.Edges[0].Match} (guide: Plate)");
+Console.WriteLine($"3 dome {dome.Value.Report.Construction}, tangent within 0.01° {dome.Value.Report.TangentAngle!.Value.Degrees <= 0.01}, matched {dome.Value.Report.Edges[0].Match} (guide: Quadric)");
 
 Part cylinder = new Cylinder(5, 10);
 Face wall = cylinder.Faces().Single(f => f.ToSurface().Value.TryGetCylinder(out _));

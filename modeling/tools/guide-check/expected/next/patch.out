@@ -1,6 +1,6 @@
 1 lid Plane, area 400.000; enclosed volume 4000.000 (guide: Plane, 4000)
 2 roof Coons, 4 sides, deviation under 1e-12 True, valid True (guide: Coons, 0)
-3 dome Plate, tangent within 0.01° True, matched Same (guide: Plate)
+3 dome Quadric, tangent within 0.01° True, matched Same (guide: Quadric)
 4 modeling.patch-not-tangent (guide: modeling.patch-not-tangent)
 5 modeling.patch-corner-overconstrained (guide: modeling.patch-corner-overconstrained)
 6 modeling.patch-not-closed (guide: modeling.patch-not-closed)
