@@ -13,7 +13,7 @@ internal static partial class ControlledLoft
     /// (decision 2716), kept only where it names every piece of the sections it was given. Each hole is a loop of faces
     /// made as the outer's are, turned to face into the hole, and an inner wire of each cap (decision 88002).
     /// </summary>
-    private static (Shape Made, ModelHistory? Record) Assemble(List<Loop> loops, LoftBasis vBasis, double[] v, bool closed, bool banded,
+    private static (Shape Made, ModelHistory? Record) Assemble(List<Loop> loops, double[] v, bool closed, bool banded,
                                                                 IReadOnlyList<Shape> given, Point3D? startTip = null, Point3D? endTip = null, bool surface = false)
     {
         // An open loop's breakpoints run from its sections' starts to their ends, one more than its columns, and its first
@@ -24,7 +24,6 @@ internal static partial class ControlledLoft
         var first = startTip is null ? 0 : 1;
         var k = loops[0].Sections.Count + first + (endTip is null ? 0 : 1);
         Point3D? TipAt(int s) => s == 0 && startTip is not null ? startTip : s == k - 1 && endTip is not null ? endTip : null;
-        var (vKnots, vMultiplicities) = vBasis.Distinct();
         var middle = k / 2;
         // The rows of edges round the loft, each a section at a v; a ring's first row is its last too
         (double V, int Section)[] rows;
@@ -47,30 +46,53 @@ internal static partial class ControlledLoft
         var faces = new List<Face>();
         var made = loops.Select(loop => Lateral(loop.Columns, loop.Points)).ToList();
         for (int l = 0; l < loops.Count; l++)
-            foreach (var face in made[l].Lateral)
-                faces.Add(face);
+            foreach (var list in made[l].Lateral)
+                faces.AddRange(list);
 
-        // A loop's lateral faces, its rows' edges and vertices, and its breakpoints' edges
-        (Face[,] Lateral, Edge[,] RowEdges, Vertex[,] Vertices, Edge[,] BreakEdges) Lateral(Column[] columns, Point3D[,] points)
+        // A loop's lateral faces, its rows' edges and vertices, and its breakpoints' edges. Within a band, a column may be cut
+        // further along the loft (decisions 89504 and 89507: where a rail's curvature can't run on smoothly, or where a
+        // column closes to a point at a middle section): its band is then several faces, and the breakpoints either side
+        // have an edge for each piece between the cuts of either neighbor
+        (List<Face>[,] Lateral, Edge[,] RowEdges, Vertex[,] Vertices, List<Edge>[,] BreakEdges) Lateral(Column[] columns, Point3D[,] points)
         {
             var count = columns.Length;
             var breaks = open ? count + 1 : count;
             int Next(int j) => open ? j + 1 : (j + 1) % count;
-            var surfaces = new Surface[count, bands.Length];
+            int Before(int j) => (j + count - 1) % count;
+            // Each column's cuts within each band, besides the band's own ends
+            var cuts = new double[count, bands.Length][];
+            for (int j = 0; j < count; j++)
+                for (int b = 0; b < bands.Length; b++)
+                    cuts[j, b] = [.. columns[j].Cuts.Where(x => x > bands[b].V0 && x < bands[b].V1).Order()];
+            // Each column's band's pieces along the loft, and each piece's surface
+            var whole = new BSplineSurface[count];
+            var pieces = new (double V0, double V1, Surface Surface)[count, bands.Length][];
             for (int j = 0; j < count; j++)
             {
-                var whole = SurfaceOf(columns[j].Grid, columns[j].Basis, vBasis);
+                whole[j] = SurfaceOf(columns[j].Grid, columns[j].Basis, columns[j].VBasis);
                 for (int b = 0; b < bands.Length; b++)
-                    // Cut exactly at the middle section: the default tolerance would snap the cut to a knot within 1e-9 of it
-                    surfaces[j, b] = bands.Length == 1 ? whole : whole.Segmented(0, 1, bands[b].V0, bands[b].V1, 1e-15, 1e-15);
+                {
+                    var at = new[] { bands[b].V0 }.Concat(cuts[j, b]).Append(bands[b].V1).ToArray();
+                    pieces[j, b] = new (double, double, Surface)[at.Length - 1];
+                    for (int i = 0; i + 1 < at.Length; i++)
+                        // Cut exactly at the middle section: the default tolerance would snap the cut to a knot within 1e-9 of it
+                        pieces[j, b][i] = (at[i], at[i + 1], bands.Length == 1 && at.Length == 2 ? whole[j] : whole[j].Segmented(0, 1, at[i], at[i + 1], 1e-15, 1e-15));
+                }
             }
+            Surface PieceAt(int j, int b, double a0, double a1) => pieces[j, b].First(x => x.V0 <= a0 && x.V1 >= a1).Surface;
 
             var vertices = new Vertex[rows.Length, breaks];
+            // Where a column closes to a point on a row's section (decision 89507)
+            bool Closes(int r, int j) => TipAt(rows[r].Section) is null && columns[j].Collapsed.Length > 0 && columns[j].Collapsed[rows[r].Section - first];
             for (int r = 0; r < rows.Length; r++)
             {
                 var tip = TipAt(rows[r].Section) is { } t ? Vertex.VertexAt(t) : default;
                 for (int j = 0; j < breaks; j++)
                     vertices[r, j] = TipAt(rows[r].Section) is null ? Vertex.VertexAt(points[rows[r].Section - first, j]) : tip;
+                // Both ends of a column closed to a point are one vertex
+                for (int j = 0; j < count; j++)
+                    if (Closes(r, j))
+                        vertices[r, Next(j)] = vertices[r, j];
             }
             // Each row's edges, one per column: the section's own curve there, on every band it bounds
             var rowEdges = new Edge[rows.Length, count];
@@ -81,14 +103,14 @@ internal static partial class ControlledLoft
                     for (int b = 0; b < bands.Length; b++)
                     {
                         if (bands[b].Bottom == r)
-                            on.Add((Across(bands[b].V0), surfaces[j, b]));
+                            on.Add((Across(bands[b].V0), pieces[j, b][0].Surface));
                         if (bands[b].Top == r)
-                            on.Add((Across(bands[b].V1), surfaces[j, b]));
+                            on.Add((Across(bands[b].V1), pieces[j, b][^1].Surface));
                     }
-                    if (TipAt(rows[r].Section) is not null)
+                    if (TipAt(rows[r].Section) is not null || Closes(r, j))
                     {
                         // The tip: a point of space, a line in the one band's parameters it bounds
-                        rowEdges[r, j] = Failures.Get(Edge.Degenerate(vertices[r, 0], on[0].Item1, on[0].Item2, new Interval(0, 1), EdgeTolerance), () => "a loft's tip");
+                        rowEdges[r, j] = Failures.Get(Edge.Degenerate(vertices[r, TipAt(rows[r].Section) is null ? j : 0], on[0].Item1, on[0].Item2, new Interval(0, 1), EdgeTolerance), () => "a loft's tip");
                         continue;
                     }
                     var curve = columns[j].Curves[rows[r].Section].ToBSpline();
@@ -96,12 +118,41 @@ internal static partial class ControlledLoft
                                                   () => "a loft's section edge");
                 }
 
-            // Each breakpoint's edges, one per band: the iso-curve both columns either side share, on both
-            var breakEdges = new Edge[breaks, bands.Length];
+            // The cuts' vertices on each breakpoint, made once: on the column after it (or, at an open loop's end, before)
+            var cutVertices = new Dictionary<(int J, double V), Vertex>();
+            Vertex CutVertex(int j, double at)
+            {
+                if (!cutVertices.TryGetValue((j, at), out var vertex))
+                {
+                    var column = columns[Math.Min(j, count - 1)];
+                    var p = Evaluate(column.Grid, column.Basis, column.VBasis, j == count ? 1 : 0, at).S;
+                    cutVertices[(j, at)] = vertex = Vertex.VertexAt(p);
+                }
+                return vertex;
+            }
+            // A cut's own edges across its column (the surface's iso-curve there), shared by the two faces it parts
+            var cutEdges = new Dictionary<(int J, double V), Edge>();
+            for (int j = 0; j < count; j++)
+                for (int b = 0; b < bands.Length; b++)
+                    for (int i = 0; i + 1 < pieces[j, b].Length; i++)
+                    {
+                        var at = pieces[j, b][i].V1;
+                        var curve = IsoAlong(columns[j], at);
+                        var on = new List<(Curve2D, Surface)> { (Across(at), pieces[j, b][i].Surface), (Across(at), pieces[j, b][i + 1].Surface) };
+                        cutEdges[(j, at)] = Failures.Get(Edge.FromCurves(curve, new Interval(0, 1), CutVertex(j, at), CutVertex(Next(j), at), on, EdgeTolerance),
+                                                         () => "a loft's edge across a column");
+                    }
+
+            // Each breakpoint's edges, a list per band: the iso-curve both columns either side share, on both, in a piece
+            // between each two cuts of either
+            var breakEdges = new List<Edge>[breaks, bands.Length];
             for (int j = 0; j < breaks; j++)
             {
-                // An open loop's last breakpoint is its last column's far side
+                // An open loop's last breakpoint is its last column's far side; each column has its own basis along the
+                // loft (decision 89503), and the two either side carry the same curve
                 var grid = columns[Math.Min(j, count - 1)].Grid;
+                var vBasis = columns[Math.Min(j, count - 1)].VBasis;
+                var (vKnots, vMultiplicities) = vBasis.Distinct();
                 var side = j == count ? grid.GetLength(0) - 1 : 0;
                 var vCount = grid.GetLength(1);
                 var poles = new Point3D[vCount];
@@ -112,35 +163,68 @@ internal static partial class ControlledLoft
                 var iso = rational
                     ? new BSplineCurve3D(poles, vKnots, vMultiplicities, vBasis.Degree, weights: weights)
                     : new BSplineCurve3D(poles, vKnots, vMultiplicities, vBasis.Degree);
-                var before = (j + count - 1) % count;
+                var before = Before(j);
+                var hasAfter = j < count;
+                var hasBefore = !open || j > 0;
                 for (int b = 0; b < bands.Length; b++)
                 {
-                    var on = new List<(Curve2D, Surface)>();
-                    if (j < count)
-                        on.Add((Along(0), surfaces[j, b]));
-                    if (!open || j > 0)
-                        on.Add((Along(1), surfaces[before, b]));
-                    // A banded loft's edge is its band's own span of the iso-curve, which turns a corner at each section
-                    var curve = banded ? iso.Segmented(bands[b].V0, bands[b].V1, 1e-15) : iso;
-                    breakEdges[j, b] = Failures.Get(Edge.FromCurves(curve, new Interval(bands[b].V0, bands[b].V1), vertices[bands[b].Bottom, j], vertices[bands[b].Top, j], on, EdgeTolerance),
-                                                    () => "a loft's edge between faces");
+                    var at = (hasAfter ? cuts[j, b] : []).Concat(hasBefore ? cuts[before, b] : []).Distinct().Order().ToList();
+                    var ends = new[] { bands[b].V0 }.Concat(at).Append(bands[b].V1).ToArray();
+                    breakEdges[j, b] = [];
+                    for (int i = 0; i + 1 < ends.Length; i++)
+                    {
+                        var (a0, a1) = (ends[i], ends[i + 1]);
+                        var on = new List<(Curve2D, Surface)>();
+                        if (hasAfter)
+                            on.Add((Along(0), PieceAt(j, b, a0, a1)));
+                        if (hasBefore)
+                            on.Add((Along(1), PieceAt(before, b, a0, a1)));
+                        // A banded loft's edge is its band's own span of the iso-curve, which turns a corner at each section
+                        var curve = banded || ends.Length > 2 ? iso.Segmented(a0, a1, 1e-15) : iso;
+                        var from = i == 0 ? vertices[bands[b].Bottom, j] : CutVertex(j, a0);
+                        var to = i + 2 == ends.Length ? vertices[bands[b].Top, j] : CutVertex(j, a1);
+                        breakEdges[j, b].Add(Failures.Get(Edge.FromCurves(curve, new Interval(a0, a1), from, to, on, EdgeTolerance),
+                                                          () => "a loft's edge between faces"));
+                    }
                 }
             }
 
-            // The lateral faces, each bounded anticlockwise in its parameters: its bottom row, its right breakpoint up, its top
-            // row back, its left breakpoint down. A section runs anticlockwise about the loft's way, so S_u × S_v points out
-            var lateral = new Face[count, bands.Length];
+            // The lateral faces, each bounded anticlockwise in its parameters: its bottom row (or cut), its right breakpoint's
+            // pieces up, its top row (or cut) back, its left breakpoint's pieces down. A section runs anticlockwise about the
+            // loft's way, so S_u × S_v points out
+            var lateral = new List<Face>[count, bands.Length];
             for (int j = 0; j < count; j++)
                 for (int b = 0; b < bands.Length; b++)
                 {
-                    var loop = new[] { rowEdges[bands[b].Bottom, j], breakEdges[Next(j), b], rowEdges[bands[b].Top, j].Reversed(), breakEdges[j, b].Reversed() };
-                    var wire = Failures.Get(Wire.FromEdges(loop), () => "a loft's face's wire");
-                    lateral[j, b] = Failures.Get(Face.FromSurface(surfaces[j, b], boundary: wire, checkResult: false), () => "a loft's face");
-                    // A hole's faces face into it
-                    if (columns != loops[0].Columns)
-                        lateral[j, b] = lateral[j, b].Reversed();
+                    lateral[j, b] = [];
+                    for (int i = 0; i < pieces[j, b].Length; i++)
+                    {
+                        var (a0, a1, surface) = pieces[j, b][i];
+                        var bottom = i == 0 ? rowEdges[bands[b].Bottom, j] : cutEdges[(j, a0)];
+                        var top = i + 1 == pieces[j, b].Length ? rowEdges[bands[b].Top, j] : cutEdges[(j, a1)];
+                        var right = breakEdges[Next(j), b].Where((_, n) => Between(Next(j), b, n, a0, a1)).ToList();
+                        var left = breakEdges[j, b].Where((_, n) => Between(j, b, n, a0, a1)).Reverse().Select(e => e.Reversed()).ToList();
+                        var loop = new List<Edge> { bottom };
+                        loop.AddRange(right);
+                        loop.Add(top.Reversed());
+                        loop.AddRange(left);
+                        var wire = Failures.Get(Wire.FromEdges(loop), () => "a loft's face's wire");
+                        var face = Failures.Get(Face.FromSurface(surface, boundary: wire, checkResult: false), () => "a loft's face");
+                        // A hole's faces face into it
+                        lateral[j, b].Add(columns != loops[0].Columns ? face.Reversed() : face);
+                    }
                 }
             return (lateral, rowEdges, vertices, breakEdges);
+
+            // Whether a breakpoint's n-th piece in a band lies within [a0, a1]
+            bool Between(int j, int b, int n, double a0, double a1)
+            {
+                var hasAfter = j < count;
+                var hasBefore = !open || j > 0;
+                var at = (hasAfter ? cuts[j, b] : []).Concat(hasBefore ? cuts[Before(j), b] : []).Distinct().Order().ToList();
+                var ends = new[] { bands[b].V0 }.Concat(at).Append(bands[b].V1).ToArray();
+                return ends[n] >= a0 && ends[n + 1] <= a1;
+            }
         }
         // The caps, on the end sections' planes, bounded by the lateral faces' own edges (the first row's and the last's):
         // the first faces back along the loft
@@ -150,7 +234,8 @@ internal static partial class ControlledLoft
         {
             var r = capRows[c];
             var section = loops[0].Sections[rows[r].Section - first];
-            Wire RowWire(int l) => Failures.Get(Wire.FromEdges([.. Enumerable.Range(0, loops[l].Columns.Length).Select(j => made[l].RowEdges[r, j])]), () => "a loft's cap's wire");
+            // A column closed to a point leaves only its vertex on the cap
+            Wire RowWire(int l) => Failures.Get(Wire.FromEdges([.. Enumerable.Range(0, loops[l].Columns.Length).Select(j => made[l].RowEdges[r, j]).Where(e => !e.IsDegenerate)]), () => "a loft's cap's wire");
             var wire = RowWire(0);
             // Its holes' wires run the other way round it
             var holes = Enumerable.Range(1, loops.Count - 1).Select(l => RowWire(l).Reversed()).ToList();
@@ -173,7 +258,7 @@ internal static partial class ControlledLoft
         {
             // A ring has no caps to join its loops, so each hole is a shell of its own within the outer's, bounding a void
             var shells = closed && loops.Count > 1
-                ? loops.Select((_, l) => Shell.Create([.. made[l].Lateral.Cast<Face>()])).ToList()
+                ? loops.Select((_, l) => Shell.Create([.. made[l].Lateral.Cast<List<Face>>().SelectMany(x => x)])).ToList()
                 : [Shell.Create(faces)];
             var closedUp = Solid.FromShells(shells, checkResult: true);
             if (!closedUp.TryKeep(out var made1))
@@ -231,17 +316,22 @@ internal static partial class ControlledLoft
                 {
                     // An open section's end: the last breakpoint's edge
                     if (open && EndVertex(s) is { } last)
-                        Add(generated, last, breakEdges[count, b]);
+                        foreach (var edge in breakEdges[count, b])
+                            Add(generated, last, edge);
                     for (int j = 0; j < count; j++)
                     {
                         var piece = sections[s - first].Pieces[columns[j].Piece[s - first]];
-                        Add(generated, piece.Edge, lateral[j, b]);
-                        if (VertexAt(s, j) is { } vertex)
-                            Add(generated, vertex, breakEdges[j, b]);
-                        else
+                        foreach (var face in lateral[j, b])
+                            Add(generated, piece.Edge, face);
+                        foreach (var edge in breakEdges[j, b])
                         {
-                            // The breakpoint lies inside an edge: the edge it lies in, the column's own (it starts there)
-                            Add(generated, piece.Edge, breakEdges[j, b]);
+                            if (VertexAt(s, j) is { } vertex)
+                                Add(generated, vertex, edge);
+                            else
+                            {
+                                // The breakpoint lies inside an edge: the edge it lies in, the column's own (it starts there)
+                                Add(generated, piece.Edge, edge);
+                            }
                         }
                     }
                 }
@@ -283,6 +373,24 @@ internal static partial class ControlledLoft
         if (!record.NamesEveryPieceOf(given, result))
             record = null;
         return (result, record);
+    }
+
+    /// <summary>A column's surface's curve across it at <paramref name="at"/> along the loft, exactly (its poles' rows there).</summary>
+    private static BSplineCurve3D IsoAlong(Column column, double at)
+    {
+        var grid = column.Grid;
+        var (nu, nv) = (grid.GetLength(0), grid.GetLength(1));
+        var row = column.VBasis.Row(at, 0);
+        var poles = new H4[nu];
+        for (int i = 0; i < nu; i++)
+        {
+            var h = new H4(0, 0, 0, 0);
+            for (int m = 0; m < nv; m++)
+                if (row[m] != 0)
+                    h += row[m] * grid[i, m];
+            poles[i] = h;
+        }
+        return new HCurve(column.Basis.Degree, [.. column.Basis.Knots], poles).ToBSpline();
     }
 
     /// <summary>The kernel's surface of a column's homogeneous poles, rational only where its weights differ.</summary>

@@ -1,0 +1,523 @@
+// The controlled loft's tag sets, rails, automatic corner matching and two points closing to one (decisions 89501 to
+// 89508): rails followed exactly (every rail test measures the loft's distance from each rail and its pole count), the
+// owner's circle-to-circle case circles all the way at today's poles across, and every refusal by its code.
+using System.Numerics;
+using Kerf.Construction;
+using static Kerf.Modeling.Operations;
+
+namespace Kerf.Modeling.Tests;
+
+using Kerf.Modeling;
+
+public class LoftGuidesTests
+{
+    private static Point3D P(double x, double y, double z) => new(x, y, z);
+
+    private static Frame3D Level(double z, double x = 0) => Frame3D.At(P(x, 0, z), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1));
+
+    private static Wire Circle(double r, double z, double x = 0) => ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Level(z, x), r)).Value]).Value;
+
+    // A circle as four quarter arcs: the same circle with more vertices (and so knots) than one edge has
+    private static Wire Quarters(double r, double z) => ShapeFactory.FromEdges([.. Enumerable.Range(0, 4).Select(q =>
+        ShapeFactory.Arc(new Circle3D(Level(z), r), Kerf.Geometry.Angle.FromDegrees(90 * q), Kerf.Geometry.Angle.FromDegrees(90 * q + 90)).Value)]).Value;
+
+    private static Wire Ellipse(double a, double b, double z) => ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Level(z), a, b))).Value]).Value;
+
+    private static Wire Polygon(double z, params (double X, double Y)[] c) => ShapeFactory.Polygon([.. c.Select(p => P(p.X, p.Y, z))], closed: true).Value;
+
+    private static Wire Square(double z) => Polygon(z, (10, 10), (-10, 10), (-10, -10), (10, -10));
+
+    private static Wire Triangle(double z) => Polygon(z, (12, 0), (-6, 10.392304845413264), (-6, -10.392304845413264));
+
+    private static readonly double[] Four = [0, Math.PI / 2, Math.PI, 3 * Math.PI / 2];
+
+    private static readonly LoftInterpolation[] Rules = [LoftInterpolation.Smooth, LoftInterpolation.Straight, LoftInterpolation.NoOvershoot];
+
+    // A rail through points at heights z0 to z1 at angle theta, radius rho(z), turned by twist(z)
+    private static Curve Rail(double theta, Func<double, double> rho, double z0 = 0, double z1 = 40, int points = 17, Func<double, double>? twist = null, double scale = 1) =>
+        new Spline([.. Enumerable.Range(0, points).Select(j =>
+        {
+            var z = z0 + (z1 - z0) * j / (points - 1);
+            var a = theta + (twist?.Invoke(z) ?? 0);
+            var r = rho(z);
+            return P(scale * r * Math.Cos(a), scale * r * Math.Sin(a), scale * z);
+        })]);
+
+    private static double Bowed(double z, double bow = 4) => 10 + bow * Math.Sin(Math.PI * z / 40);
+
+    private static ModelLoftOptions Rails(LoftInterpolation rule, params Curve[] rails) => new() { Interpolation = rule, Rails = [.. rails.Select(r => new LoftRail(r))] };
+
+    private static LoftedPart Built(IEnumerable<IShape> sections, ModelLoftOptions options)
+    {
+        var made = ControlledLoft(sections, options);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(((Shape)made.Value.Part.Solids().Single()).IsValid);
+        return made.Value;
+    }
+
+    private static Diagnostic Refused(IEnumerable<IShape> sections, ModelLoftOptions options)
+    {
+        var made = ControlledLoft(sections, options);
+        Assert.False(made.IsSuccess);
+        return made.Error!;
+    }
+
+    private static double Value(Diagnostic d, string name) => d.Values.Single(x => x.Name == name).Value;
+
+    // Every rail test: the loft follows each rail within 1e-9 of its size (the report measures it), and says its poles
+    private static LoftedPart Followed(IEnumerable<IShape> sections, ModelLoftOptions options, double size = 40)
+    {
+        var made = Built(sections, options);
+        Assert.Equal(options.Rails.Length, made.Report.Rails.Length);
+        Assert.All(made.Report.Rails, r => Assert.InRange(r.Deviation, 0, 1e-9 * size));
+        Assert.True(made.Report.PoleCount > 0);
+        return made;
+    }
+
+    // The loft's lateral faces' points at v (each face's surface over its whole u range), for faces spanning v 0 to 1
+    private static List<Point3D> Across(LoftedPart made, double v, int each = 64)
+    {
+        var points = new List<Point3D>();
+        foreach (var face in made.Part.Faces())
+            if (face.TryGetSurface(out var surface) && surface is BSplineSurface b)
+            {
+                var (u0, u1) = (b.UKnotSequence[0], b.UKnotSequence[^1]);
+                for (int i = 0; i <= each; i++)
+                    points.Add(b.Evaluate(u0 + (u1 - u0) * i / each, v));
+            }
+        return points;
+    }
+
+    // The largest departure from a circle about the z axis through (cx, cy), and from one height
+    private static (double Radius, double Height) OffCircle(List<Point3D> points, double radius, double cx = 0, double cy = 0)
+    {
+        double r = 0, h = 0;
+        foreach (var p in points)
+        {
+            r = Math.Max(r, Math.Abs(Math.Sqrt((p.X - cx) * (p.X - cx) + (p.Y - cy) * (p.Y - cy)) - radius));
+            h = Math.Max(h, Math.Abs(p.Z - points[0].Z));
+        }
+        return (r, h);
+    }
+
+    // ---- The owner's case: circle to circle, four rails consistent with a surface of revolution ----
+
+    [Theory]
+    [InlineData(LoftInterpolation.Smooth)]
+    [InlineData(LoftInterpolation.Straight)]
+    [InlineData(LoftInterpolation.NoOvershoot)]
+    public void Circles_with_four_rails_alike_are_circles_all_the_way_at_today_s_poles_across(LoftInterpolation rule)
+    {
+        IShape[] sections = [Circle(10, 0), Circle(10, 40)];
+        var plain = Built(sections, new ModelLoftOptions { Interpolation = rule });
+        var made = Followed(sections, Rails(rule, [.. Four.Select(t => Rail(t, z => Bowed(z)))]));
+        // Across, the poles are today's: each face as many poles across as without rails; along, the rail's own (17
+        // points through which the spline runs, so 19 poles)
+        var across = plain.Report.PoleCount / (plain.Report.LateralFaceCount * 2);
+        Assert.Equal(made.Report.LateralFaceCount * across * 19, made.Report.PoleCount);
+        Assert.Equal(plain.Report.LargestDegree.U, made.Report.LargestDegree.U);
+        // Every curve across is a circle, of the rails' radius at its height
+        for (int i = 0; i <= 20; i++)
+        {
+            var v = i / 20.0;
+            var points = Across(made, v);
+            var z = points[0].Z;
+            var rail = made.Report.Rails[0];
+            var (r, h) = OffCircle(points, Math.Sqrt(points[0].X * points[0].X + points[0].Y * points[0].Y));
+            Assert.InRange(r, 0, 1e-12 * 40);
+            Assert.InRange(h, 0, 1e-12 * 40);
+        }
+        Assert.All(made.Report.Rails, r => Assert.Equal(0, r.ParameterSpread, 1e-12));
+        Assert.All(made.Report.Rails, r => Assert.InRange(r.Strain, 0.5, 1.5));
+        // Its rails are its sections' only guides, so nothing it does strays past them: no overshoot warned
+        Assert.DoesNotContain(ControlledLoft(sections, Rails(rule, [.. Four.Select(t => Rail(t, z => Bowed(z)))])).Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
+    }
+
+    [Theory]
+    [InlineData(5, 7)]
+    [InlineData(17, 19)]
+    public void The_poles_along_the_loft_are_the_rail_s_own(int points, int poles)
+    {
+        IShape[] sections = [Circle(10, 0), Circle(10, 40)];
+        var plain = Built(sections, new ModelLoftOptions());
+        var made = Followed(sections, Rails(LoftInterpolation.Smooth, [.. Four.Select(t => Rail(t, z => Bowed(z), points: points))]));
+        var across = plain.Report.PoleCount / (plain.Report.LateralFaceCount * 2);
+        Assert.Equal(made.Report.LateralFaceCount * across * poles, made.Report.PoleCount);
+    }
+
+    [Fact]
+    public void Three_sections_and_a_twist_stay_circles()
+    {
+        var three = Followed([Circle(10, 0), Circle(14, 20), Circle(10, 40)], Rails(LoftInterpolation.Smooth, [.. Four.Select(t => Rail(t, z => Bowed(z)))]));
+        var twisted = Followed([Circle(10, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, [.. Four.Select(t => Rail(t, z => Bowed(z), twist: z => Math.PI / 6 * z / 40))]));
+        foreach (var made in new[] { three, twisted })
+            for (int i = 0; i <= 10; i++)
+            {
+                var points = Across(made, i / 10.0);
+                Assert.InRange(OffCircle(points, Math.Sqrt(points[0].X * points[0].X + points[0].Y * points[0].Y)).Radius, 0, 1e-11);
+            }
+    }
+
+    [Fact]
+    public void Rails_running_past_the_ends_are_trimmed_there()
+    {
+        var made = Followed([Circle(10, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, [.. Four.Select(t => Rail(t, z => Bowed(z), -5, 45, 21))]));
+        Assert.All(made.Report.Rails, r => Assert.True(r.TrimmedStart && r.TrimmedEnd));
+        Assert.All(made.Report.Rails, r => Assert.Equal(10, r.Crossings[0].DistanceTo(P(0, 0, 0)), 1e-9));
+    }
+
+    [Fact]
+    public void A_circle_given_as_four_arcs_lofts_the_same()
+    {
+        var rails = Rails(LoftInterpolation.Smooth, [.. Four.Select(t => Rail(t, z => Bowed(z)))]);
+        var one = Followed([Circle(10, 0), Circle(10, 40)], rails);
+        var four = Followed([Quarters(10, 0), Quarters(10, 40)], rails);
+        Assert.Equal(one.Part.Solids().Single().Volume, four.Part.Solids().Single().Volume, 1e-7);
+        foreach (var v in new[] { 0.25, 0.5, 0.75 })
+            foreach (var p in Across(four, v))
+                Assert.InRange(one.Part.Solids().Single().DistanceTo(p), 0, 1e-9);
+    }
+
+    // ---- Rails that disagree, a lone rail, dissimilar sections ----
+
+    [Fact]
+    public void Between_two_rails_that_agree_the_loft_keeps_their_radius_whatever_a_third_does()
+    {
+        // Rail 0 bowed 6, the others 4: half way up, the loft half way between rails 1 and 2 lies at their radius, 14
+        var made = Followed([Circle(10, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, [.. Four.Select((t, i) => Rail(t, z => Bowed(z, i == 0 ? 6 : 4)))]));
+        var solid = made.Part.Solids().Single();
+        var mid = global::Kerf.Modeling.Operations.Section(((IShape)made.Part).AsShape(), Frame3D.At(P(0, 0, 20), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))).Value;
+        var at135 = mid.Edges().SelectMany(e => Enumerable.Range(0, 400).Select(i => e.PositionAt(i / 399.0))).MinBy(p => Math.Abs(Math.Atan2(p.Y, p.X) - 3 * Math.PI / 4));
+        Assert.Equal(14, Math.Sqrt(at135.X * at135.X + at135.Y * at135.Y), 1e-5);
+        // The rails drawn alike but bowed differently reach a height at different places along their own parameters:
+        // said and warned
+        Assert.Contains(made.Report.Rails, r => r.ParameterSpread > 0.1);
+    }
+
+    [Fact]
+    public void A_lone_rail_reaches_half_way_round()
+    {
+        var made = Followed([Circle(10, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, Rail(0, z => Bowed(z))));
+        var mid = global::Kerf.Modeling.Operations.Section(((IShape)made.Part).AsShape(), Frame3D.At(P(0, 0, 20), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))).Value;
+        var points = mid.Edges().SelectMany(e => Enumerable.Range(0, 400).Select(i => e.PositionAt(i / 399.0))).ToList();
+        double RadiusAt(double angle) { var p = points.MinBy(q => Math.Abs(Math.Atan2(q.Y, q.X) - angle)); return Math.Sqrt(p.X * p.X + p.Y * p.Y); }
+        Assert.Equal(14, RadiusAt(0), 1e-3);
+        Assert.Equal(10, RadiusAt(Math.PI - 1e-3), 1e-2);
+        Assert.InRange(made.Report.Rails[0].Strain, 0.5, 1.5);
+    }
+
+    [Fact]
+    public void Dissimilar_sections_follow_their_rails_exactly()
+    {
+        var rails = Four.Select((t, i) => Rail(t, z => { var r0 = i % 2 == 0 ? 12.0 : 8.0; var f = z / 40; return ((1 - f) * r0 + f * 10) * (1 + 0.4 * Math.Sin(Math.PI * f)); })).ToArray();
+        foreach (var rule in Rules)
+            Followed([Ellipse(12, 8, 0), Circle(10, 40)], Rails(rule, rails));
+    }
+
+    [Fact]
+    public void Tiny_and_huge_lofts_follow_their_rails_alike()
+    {
+        foreach (var scale in new[] { 1e-3, 1e3 })
+        {
+            var made = Followed([Circle(10 * scale, 0), Circle(10 * scale, 40 * scale)],
+                                Rails(LoftInterpolation.Smooth, [.. Four.Select(t => Rail(t, z => Bowed(z), scale: scale))]), 40 * scale);
+            var points = Across(made, 0.5);
+            Assert.InRange(OffCircle(points, 14 * scale).Radius, 0, 1e-11 * scale);
+        }
+    }
+
+    [Fact]
+    public void Lofts_with_rails_built_together_build_the_same_poles()
+    {
+        var hashes = new string[8];
+        Parallel.For(0, 8, i => hashes[i] = ControlledLoftTests.PolesHash(Followed([Circle(10, 0), Circle(10, 40)],
+            Rails(LoftInterpolation.Smooth, [.. Four.Select((t, k) => Rail(t, z => Bowed(z, k == 0 ? 6 : 4)))])).Part.Solids().Single()));
+        Assert.All(hashes, h => Assert.Equal(hashes[0], h));
+    }
+
+    // ---- Five sections spaced unlike the rails' crossings: a Möbius map per span, slope-continuous at the sections ----
+
+    [Fact]
+    public void Rails_spaced_unlike_the_sections_are_followed_exactly_and_the_curvature_break_is_said()
+    {
+        double[] zs = [0, 10, 20, 30, 40];
+        double[] rs = [10, 12, 14, 12, 10];
+        double Radius(double z) { double s = 0; for (int i = 0; i < 5; i++) { double l = 1; for (int j = 0; j < 5; j++) if (j != i) l *= (z - zs[j]) / (zs[i] - zs[j]); s += l * rs[i]; } return s; }
+        var rails = Four.Select((t, k) => Rail(t, z => Radius(z) + (k == 0 ? 4 : 2) * Math.Abs(Math.Sin(Math.PI * 4 * z / 40)))).ToArray();
+        var made = ControlledLoft([.. zs.Select((z, i) => (Shape)Circle(rs[i], z))], Rails(LoftInterpolation.Smooth, rails));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.All(made.Value.Report.Rails, r => Assert.InRange(r.Deviation, 0, 1e-9 * 40));
+        // Said always, and warned under Smooth past rounding
+        Assert.All(made.Value.Report.Rails, r => Assert.True(r.CurvatureJump >= 0));
+        if (made.Value.Report.Rails.Any(r => r.CurvatureJump > 1e-7))
+            Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftRailCurvatureBreak);
+    }
+
+    [Fact]
+    public void Rails_by_height_even_rails_drawn_with_different_spacing_at_a_cost_in_poles()
+    {
+        var rails = Four.Select((t, i) => Rail(t, z => Bowed(z, i == 0 ? 6 : 4))).ToArray();
+        var asDrawn = Followed([Circle(10, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, rails));
+        var byHeight = Followed([Circle(10, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, rails) with { RailsByHeight = true });
+        Assert.All(byHeight.Report.Rails, r => Assert.True(r.Fitted));
+        Assert.All(byHeight.Report.Rails, r => Assert.InRange(r.ParameterSpread, 0, 1e-6));
+        Assert.True(byHeight.Report.PoleCount > asDrawn.Report.PoleCount);
+    }
+
+    // ---- Open sections, holes, point ends ----
+
+    [Fact]
+    public void Open_sections_holes_and_point_ends_take_rails()
+    {
+        // An open half circle with rails at its ends and middle: a surface
+        var arc = (double z) => ShapeFactory.FromEdges([ShapeFactory.Arc(new Circle3D(Level(z), 10), Kerf.Geometry.Angle.FromDegrees(0), Kerf.Geometry.Angle.FromDegrees(180)).Value]).Value;
+        var sheet = ControlledSurfaceLoft([arc(0), arc(40)], Rails(LoftInterpolation.Smooth, [.. new[] { 0, Math.PI / 2, Math.PI }.Select(t => Rail(t, z => Bowed(z)))]));
+        Assert.True(sheet.IsSuccess, sheet.Error?.Message);
+        Assert.All(sheet.Value.Report.Rails, r => Assert.InRange(r.Deviation, 0, 1e-9 * 40));
+        // A face with a hole: the outer follows its rails, the hole is carried through as without them
+        var holed = (double z) => ShapeFactory.FromWires(Circle(10, z), [Circle(4, z)], fix: true).Value;
+        Followed([holed(0), holed(40)], Rails(LoftInterpolation.Smooth, [.. Four.Select(t => Rail(t, z => Bowed(z)))]));
+        // Circles to a point, the rails ending there
+        var tip = ShapeFactory.VertexAt(P(0, 0, 40));
+        Followed([Circle(10, 0), Circle(10, 20), tip], Rails(LoftInterpolation.Smooth, [.. Four.Select(t => Rail(t, z => z <= 20 ? 10 + Math.Sin(Math.PI * z / 20) : 10 * Math.Sqrt(Math.Max(0, 1 - (z - 20) / 20))))]));
+    }
+
+    // ---- Refusals ----
+
+    [Fact]
+    public void A_rail_that_misses_or_crosses_a_section_twice_is_refused_naming_it()
+    {
+        var off = Refused([Circle(10, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, Rail(0, z => Bowed(z) + 0.01 * (1 - z / 40))));
+        Assert.Equal(ModelingDiagnostics.LoftRailOffSection, off.Code);
+        Assert.Equal(0, Value(off, "section"));
+        Assert.Equal(0.01, Value(off, "distance"), 1e-6);
+        // A rail on the cylinder that climbs past the middle section, comes back down through it and climbs again
+        var wavy = new Spline([P(10, 0, 0), P(10 * Math.Cos(0.3), 10 * Math.Sin(0.3), 25), P(10 * Math.Cos(0.6), 10 * Math.Sin(0.6), 15), P(10 * Math.Cos(0.9), 10 * Math.Sin(0.9), 40)]);
+        var twice = Refused([Circle(10, 0), Circle(10, 20), Circle(10, 40)], Rails(LoftInterpolation.Smooth, wavy));
+        Assert.Contains(twice.Code, new[] { ModelingDiagnostics.LoftRailCrossesTwice, ModelingDiagnostics.LoftRailOffSection });
+    }
+
+    [Fact]
+    public void Rails_that_cross_are_refused()
+    {
+        // Rails 0 and 1 swap their places round the section between the first and the last
+        var a = Rail(0, z => 10, twist: z => Math.PI / 2 * z / 40 * 1.5);
+        var b = Rail(Math.PI / 2, z => 10, twist: z => -Math.PI / 4 * z / 40);
+        var crossed = Refused([Circle(10, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, a, b));
+        Assert.Equal(ModelingDiagnostics.LoftRailsCross, crossed.Code);
+    }
+
+    [Fact]
+    public void A_rail_against_its_end_s_condition_is_refused()
+    {
+        // The section's normal is z; the rail leaves the first section leaning outward
+        var options = Rails(LoftInterpolation.Smooth, [.. Four.Select(t => Rail(t, z => Bowed(z)))]) with { Start = new SectionCondition.Perpendicular() };
+        var refused = Refused([Circle(10, 0), Circle(10, 40)], options);
+        Assert.Equal(ModelingDiagnostics.LoftRailAgainstEnd, refused.Code);
+    }
+
+    [Fact]
+    public void A_ring_takes_no_rails()
+    {
+        var ring = Enumerable.Range(0, 3).Select(i => (Shape)Circle(5, 0, 30 * i)).ToList();
+        Assert.Throws<ArgumentException>(() => new ModelLoftOptions { Rails = [null!] });
+        var refused = ControlledLoft(ring, new ModelLoftOptions { Closed = true, Rails = [new LoftRail(Rail(0, z => 10))] });
+        Assert.False(refused.IsSuccess);
+    }
+
+    [Fact]
+    public void A_rail_forcing_a_ridge_warns_of_its_strain()
+    {
+        // Two rails 10° apart, one bowed 4, the other not: the loft bends sharply between them
+        var made = ControlledLoft([Circle(10, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, Rail(0, z => Bowed(z)), Rail(Math.PI / 18, z => 10)));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Contains(made.Value.Report.Rails, r => r.Strain > 5);
+        Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftRailStrained);
+    }
+
+    // ---- Tag sets ----
+
+    private static Curve Tagged(Wire w, params (string Tag, Point3D At)[] tags)
+    {
+        var curve = new Curve((Shape)w);
+        foreach (var (tag, at) in tags)
+            curve = curve.WithTag(tag, curve.Vertices().MinBy(v => v.Point.DistanceTo(at)));
+        return curve;
+    }
+
+    private static readonly ModelLoftOptions FourTags = new() { Tags = ["A", "B", "C", "D"] };
+
+    [Fact]
+    public void Tag_sets_join_their_points_and_say_so()
+    {
+        foreach (var rule in Rules)
+        {
+            var made = Built([
+                Tagged(Square(0), ("A", P(10, 10, 0)), ("B", P(-10, 10, 0)), ("C", P(-10, -10, 0)), ("D", P(10, -10, 0))),
+                Tagged(Square(20), ("A", P(-10, 10, 20)), ("B", P(-10, -10, 20)), ("C", P(10, -10, 20)), ("D", P(10, 10, 20)))],
+                FourTags with { Interpolation = rule });
+            // A quarter turn, each tag's corners joined
+            Assert.Equal(["A", "B", "C", "D"], made.Report.Connectors.Where(c => c.Tag is not null).Select(c => c.Tag).Order());
+            var a = made.Report.Connectors.Single(c => c.Tag == "A");
+            Assert.Equal(0, a.From.DistanceTo(P(10, 10, 0)), 1e-9);
+            Assert.Equal(0, a.To.DistanceTo(P(-10, 10, 20)), 1e-9);
+        }
+    }
+
+    [Fact]
+    public void A_tag_missing_out_of_order_or_on_another_loop_is_refused_naming_it()
+    {
+        var missing = Refused([Tagged(Square(0), ("A", P(10, 10, 0))), Tagged(Square(20))], new ModelLoftOptions { Tags = ["A"] });
+        Assert.Equal(ModelingDiagnostics.TagNotFound, missing.Code);
+        Assert.Equal(1, Value(missing, "section"));
+        Assert.Equal("A", missing.Ids.Single());
+
+        var order = Refused([
+            Tagged(Square(0), ("A", P(10, 10, 0)), ("B", P(-10, 10, 0)), ("C", P(-10, -10, 0)), ("D", P(10, -10, 0))),
+            Tagged(Square(20), ("B", P(10, 10, 20)), ("A", P(-10, 10, 20)), ("C", P(-10, -10, 20)), ("D", P(10, -10, 20)))], FourTags);
+        Assert.Equal(ModelingDiagnostics.LoftConnectorsCross, order.Code);
+
+        // A tag on a hole of one face and on the outer wire of the next
+        var holed = ShapeFactory.FromWires(Circle(20, 0), [Circle(5, 0)], fix: true).Value;
+        var first = new Sketch([holed]).WithTag("H", new Sketch([holed]).Vertices().MinBy(v => v.Point.DistanceTo(P(5, 0, 0))));
+        var holed2 = ShapeFactory.FromWires(Circle(20, 20), [Circle(5, 20)], fix: true).Value;
+        var second = new Sketch([holed2]).WithTag("H", new Sketch([holed2]).Vertices().MinBy(v => v.Point.DistanceTo(P(20, 0, 20))));
+        var loops = Refused([first, second], new ModelLoftOptions { Tags = ["H"] });
+        Assert.Equal(ModelingDiagnostics.LoftTagLoopsDiffer, loops.Code);
+    }
+
+    [Theory]
+    [InlineData(LoftInterpolation.Smooth)]
+    [InlineData(LoftInterpolation.Straight)]
+    [InlineData(LoftInterpolation.NoOvershoot)]
+    public void Two_tags_on_one_vertex_close_the_faces_between_them_to_it(LoftInterpolation rule)
+    {
+        // The square's corners (10, 10) and (10, -10) both join the triangle's vertex (12, 0), at the top and at the
+        // bottom: the ruled body's volume by the prismatoid rule (its middle section the average of the paired points)
+        var square = Tagged(Square(0), ("A", P(10, 10, 0)), ("B", P(-10, 10, 0)), ("C", P(-10, -10, 0)), ("D", P(10, -10, 0)));
+        var triangle = Tagged(Triangle(20), ("A", P(12, 0, 20)), ("B", P(-6, 10.392, 20)), ("C", P(-6, -10.392, 20)), ("D", P(12, 0, 20)));
+        var middle = (20.392304845413264 + 10) / 2 * 19;
+        var expected = 20.0 / 6 * (400 + 4 * middle + 0.5 * 18 * 20.784609690826528);
+        var top = Built([square, triangle], FourTags with { Interpolation = rule });
+        Assert.Equal(expected, top.Part.Solids().Single().Volume, 1e-6);
+        var bottom = Built([Tagged(Triangle(0), ("A", P(12, 0, 0)), ("B", P(-6, 10.392, 0)), ("C", P(-6, -10.392, 0)), ("D", P(12, 0, 0))),
+                            Tagged(Square(20), ("A", P(10, 10, 20)), ("B", P(-10, 10, 20)), ("C", P(-10, -10, 20)), ("D", P(10, -10, 20)))], FourTags with { Interpolation = rule });
+        Assert.Equal(expected, bottom.Part.Solids().Single().Volume, 1e-6);
+    }
+
+    [Fact]
+    public void Closing_to_a_point_at_a_middle_section_is_refused_in_0_12()
+    {
+        var refused = Refused([
+            Tagged(Square(0), ("A", P(10, 10, 0)), ("B", P(-10, 10, 0)), ("C", P(-10, -10, 0)), ("D", P(10, -10, 0))),
+            Tagged(Triangle(10), ("A", P(12, 0, 10)), ("B", P(-6, 10.392, 10)), ("C", P(-6, -10.392, 10)), ("D", P(12, 0, 10))),
+            Tagged(Square(20), ("A", P(10, 10, 20)), ("B", P(-10, 10, 20)), ("C", P(-10, -10, 20)), ("D", P(10, -10, 20)))], FourTags);
+        Assert.Equal(ModelingDiagnostics.LoftTagsCollapse, refused.Code);
+        Assert.Equal(1, Value(refused, "section"));
+    }
+
+    // ---- Automatic corner matching (decision 89505) ----
+
+    [Fact]
+    public void Unequal_corner_counts_join_corners_to_corners()
+    {
+        // A triangle to a square: the triangle's corners each joined to a corner of the square (three joins, with the
+        // seams), the square's fourth corner landing within an edge of the triangle
+        var made = Built([Triangle(0), Square(20)], new ModelLoftOptions());
+        var joins = made.Report.Connectors.Where(c => c.IsChosen && !c.IsSeam).ToList();
+        Point3D[] triangle = [P(12, 0, 0), P(-6, 10.392304845413264, 0), P(-6, -10.392304845413264, 0)];
+        Point3D[] square = [P(10, 10, 20), P(-10, 10, 20), P(-10, -10, 20), P(10, -10, 20)];
+        // Each corner of the triangle that isn't at its seam is joined to a distinct corner of the square
+        var corners = triangle.Where(t => made.Report.Seams[0].DistanceTo(t) > 1e-6).ToList();
+        Assert.Equal(corners.Count, joins.Count);
+        Assert.All(joins, c => Assert.Contains(corners, t => t.DistanceTo(c.From) < 1e-6));
+        Assert.All(joins, c => Assert.Contains(square, q => q.DistanceTo(c.To) < 1e-6));
+        Assert.Equal(joins.Count, joins.Select(c => c.To).Distinct().Count());
+    }
+
+    [Fact]
+    public void Corner_matching_keeps_order_and_prefers_near_corners()
+    {
+        // Fewer corners each to a distinct one of the more, in order, the nearer in place and turn
+        Assert.Equal([0, 2], Kerf.Modeling.ControlledLoft.MatchCorners([(0.25, Math.PI / 2), (0.75, Math.PI / 2)], [(0.2, Math.PI / 2), (0.5, Math.PI / 2), (0.8, Math.PI / 2)]));
+        Assert.Equal([1], Kerf.Modeling.ControlledLoft.MatchCorners([(0.5, 1.0)], [(0.1, 1.0), (0.45, 1.0), (0.9, 1.0)]));
+    }
+
+    // ---- Lofts without tags or rails: the same poles as before, but those corner matching changes ----
+
+    // The base build's hashes (integration/offline at 9a5ec8486), by the catalogue in LoftCatalogue.cs; recorded by the probe
+    // kerf-tools/work/loftguides-proto/catalogue
+    private static readonly Dictionary<string, string> Base = new()
+    {
+        ["two circles Smooth"] = "2BC24D7ACF50222C",
+        ["vase Smooth"] = "2D0EF5C519927548",
+        ["circle square circle Smooth"] = "6D57B48E5C3420CA",
+        ["ellipses turned Smooth"] = "430334620BF6EDCC",
+        ["squares turned Smooth"] = "9E51FF5CC7F03CC2",
+        ["blob to circle Smooth"] = "3F9EF3EBE712BBD2",
+        ["triangle to square Smooth"] = "DA143CBF90A5C7C4",
+        ["square to pentagon Smooth"] = "86F776FD760FE6FC",
+        ["hexagon to square Smooth"] = "F39175A8DBB135C8",
+        ["triangle square pentagon Smooth"] = "DF06B3EF16C54F72",
+        ["square to circle Smooth"] = "1B98D1D29232E51D",
+        ["rectangle to rectangle Smooth"] = "13B0540F3D01BE0E",
+        ["holes Smooth"] = "F1348DA978B32534",
+        ["tip Smooth"] = "EFCB36F778ABA739",
+        ["open arcs Smooth"] = "66978138D70FE0F0",
+        ["two circles Straight"] = "2BC24D7ACF50222C",
+        ["vase Straight"] = "8DBB10449FA2D687",
+        ["circle square circle Straight"] = "85BCFD91F3181BA8",
+        ["ellipses turned Straight"] = "2ADAF0A12B9F66C0",
+        ["squares turned Straight"] = "45B0E4CF3AB69679",
+        ["blob to circle Straight"] = "3F9EF3EBE712BBD2",
+        ["triangle to square Straight"] = "DA143CBF90A5C7C4",
+        ["square to pentagon Straight"] = "86F776FD760FE6FC",
+        ["hexagon to square Straight"] = "F39175A8DBB135C8",
+        ["triangle square pentagon Straight"] = "D71945E3BFE80F4D",
+        ["square to circle Straight"] = "1B98D1D29232E51D",
+        ["rectangle to rectangle Straight"] = "13B0540F3D01BE0E",
+        ["holes Straight"] = "F1348DA978B32534",
+        ["tip Straight"] = "F69F47089D45644E",
+        ["open arcs Straight"] = "66978138D70FE0F0",
+        ["two circles NoOvershoot"] = "2BC24D7ACF50222C",
+        ["vase NoOvershoot"] = "447194269483079A",
+        ["circle square circle NoOvershoot"] = "CFF14F46ED64CB9D",
+        ["ellipses turned NoOvershoot"] = "A4115BF48CB005D2",
+        ["squares turned NoOvershoot"] = "800EF0CB47780C3C",
+        ["blob to circle NoOvershoot"] = "3F9EF3EBE712BBD2",
+        ["triangle to square NoOvershoot"] = "DA143CBF90A5C7C4",
+        ["square to pentagon NoOvershoot"] = "86F776FD760FE6FC",
+        ["hexagon to square NoOvershoot"] = "F39175A8DBB135C8",
+        ["triangle square pentagon NoOvershoot"] = "52E2C9B5B00ABBC5",
+        ["square to circle NoOvershoot"] = "1B98D1D29232E51D",
+        ["rectangle to rectangle NoOvershoot"] = "13B0540F3D01BE0E",
+        ["holes NoOvershoot"] = "F1348DA978B32534",
+        ["tip NoOvershoot"] = "29E2EE1C38DB8883",
+        ["open arcs NoOvershoot"] = "66978138D70FE0F0",
+        ["vase square ends"] = "F061A3DBD97A874B",
+        ["along start"] = "B47DA8E9EDB98157",
+        ["nose"] = "EAEF2E8FDA3F3422",
+        ["ring of circles"] = "EE6F0C1EAE3D4510",
+        ["by parameter"] = "DFAA96E58CC8B8DA",
+        ["arc length throughout"] = "254A7F7607EB469C",
+        ["connector"] = "814EB82BF973C671",
+        ["seams"] = "8CD43AABCFAC8BB4",
+    };
+
+    [Fact]
+    public void Lofts_without_tags_or_rails_build_the_same_poles_but_where_corner_counts_differ()
+    {
+        var record = Environment.GetEnvironmentVariable("KERF_LOFTGUIDES_RECORD");
+        var made = LoftCatalogue.All().Select(c => (c.Name, c.CornersDiffer, Hash: LoftCatalogue.Outcome(c))).ToList();
+        if (record is not null)
+        {
+            File.WriteAllLines(record, made.Select(m => $"        [\"{m.Name}\"] = \"{m.Hash}\","));
+            return;
+        }
+        foreach (var (name, differ, hash) in made)
+            if (differ)
+                Assert.NotEqual(Base[name], hash);
+            else
+                Assert.Equal(Base[name], hash);
+    }
+}

@@ -50,14 +50,28 @@ internal static partial class ControlledLoft
         public required int[] Piece { get; init; }
         public required double[] TA { get; init; }
         public required double[] TB { get; init; }
+        // Each section where the column closes to a point (decision 89507)
+        public bool[] Collapsed { get; init; } = [];
         public HCurve[] Curves { get; set; } = [];
         // Each section's derivative poles along the loft (homogeneous), where it has a condition
         public H4[]?[] Derivatives { get; set; } = [];
         // For each section reparametrized to pair evenly, its own parameter at u (a start that Newton's method settles);
         // null where its curve is as made, whose parameter runs with u
         public Func<double, double>?[] Guess { get; set; } = [];
-        public LoftBasis Basis => Curves[0].Basis;
+        public LoftBasis Basis => UBasis ?? Curves[0].Basis;
         public H4[,] Grid { get; set; } = new H4[0, 0];
+        // Its surface's basis across, where a rail's blend raised it (decision 89503); else its sections' curves'
+        public LoftBasis? UBasis { get; set; }
+        // Its surface's basis along the loft: the loft's, or, beside a rail, its own (decision 89503)
+        public LoftBasis VBasis { get; set; } = null!;
+        // Where its faces are cut along the loft besides the loft's own rows (decisions 89504 and 89507)
+        public List<double> Cuts { get; set; } = [];
+        // Beside rails: the loft without rails there, and the rails that shape it, for the report's measures
+        public (H4[,] Grid, LoftBasis U, LoftBasis V)? Plain { get; set; }
+        public List<int> Rails { get; set; } = [];
+        // Beside rails: each rail's share of the column at u (decision 89504), by which the overshoot measure allows what
+        // the rail itself strays
+        public Func<double, List<(RailPath Rail, double Share)>>? RailShares { get; set; }
     }
 
     /// <summary>
@@ -96,9 +110,21 @@ internal static partial class ControlledLoft
         {
             var (b0, b1) = (breaks[j], j + 1 < columnCount ? breaks[j + 1] : 1.0);
             var (piece, ta, tb) = (new int[k], new double[k], new double[k]);
+            var collapsed = new bool[k];
             for (int s = 0; s < k; s++)
+            {
+                // A column closed to a point on a section (decision 89507): its piece there is where the point is
+                var total = sections[s].Length(pairing);
+                var gap = ((coordinates[s][Next(j)] - coordinates[s][j]) % total + total) % total;
+                if (c.Collapses.Contains(s) && !open && (gap < 1e-12 * total || total - gap < 1e-12 * total))
+                {
+                    var (at, t) = sections[s].Locate(coordinates[s][j], pairing);
+                    (piece[s], ta[s], tb[s], collapsed[s]) = (at, t, t, true);
+                    continue;
+                }
                 (piece[s], ta[s], tb[s]) = ColumnPiece(sections[s], coordinates[s][j], coordinates[s][Next(j)], pairing);
-            columns[j] = new Column { B0 = b0, B1 = b1, Piece = piece, TA = ta, TB = tb };
+            }
+            columns[j] = new Column { B0 = b0, B1 = b1, Piece = piece, TA = ta, TB = tb, Collapsed = collapsed };
         }
 
         // The breakpoints' points, made once so the faces either side share them to the bit: each column's start (and an
@@ -117,13 +143,23 @@ internal static partial class ControlledLoft
             var curves = new HCurve[k];
             var approximated = new bool[k];
             for (int s = 0; s < k; s++)
-                curves[s] = Exact(sections[s], column.Piece[s], column.TA[s], column.TB[s], out approximated[s]);
+                curves[s] = column.Collapsed[s]
+                    ? new HCurve(1, [0, 0, 1, 1], [H4.Of(sections[s].Pieces[column.Piece[s]].At(column.TA[s]), 1), H4.Of(sections[s].Pieces[column.Piece[s]].At(column.TA[s]), 1)])
+                    : Exact(sections[s], column.Piece[s], column.TA[s], column.TB[s], out approximated[s]);
             column.Curves = curves;
             column.Guess = new Func<double, double>?[k];
             // Where the curves as made pair further apart than the tolerance, some are reparametrized (decision 3075)
-            if (even)
+            if (even && !column.Collapsed.Any(x => x))
                 evened |= Evened(sections, column, pairing, closed, approximated);
             Compatible(curves, least);
+            // A point's curve takes its neighbor's weights, so the loft's rulings to it are its iso-lines (as a tip's)
+            for (int s = 0; s < k; s++)
+                if (column.Collapsed[s])
+                {
+                    var neighbor = curves[s == 0 ? 1 : s - 1];
+                    var point = curves[s].Poles[0].Point;
+                    curves[s] = new HCurve(neighbor.Degree, [.. neighbor.Knots], [.. neighbor.Poles.Select(h => H4.Of(point, h.W))]);
+                }
             column.Curves = curves;
         }
         for (int j = 0; j < columnCount; j++)
@@ -152,26 +188,26 @@ internal static partial class ControlledLoft
         return off;
     }
 
-    internal static LoftedPart Build(IReadOnlyList<Shape> given, ModelLoftOptions options)
+    internal static LoftedPart Build(IReadOnlyList<Shape> given, ModelLoftOptions options, IReadOnlyList<IShape>? objects = null)
     {
-        var (made, report) = Run(given, options, false);
+        var (made, report) = Run(given, options, false, objects);
         return new LoftedPart((Part)made, report);
     }
 
     /// <summary>The surface loft (decision 88003): open or closed wires, and points at its ends, lofted into one shell, uncapped.</summary>
-    internal static LoftedSurface BuildSurface(IReadOnlyList<Shape> given, ModelLoftOptions options)
+    internal static LoftedSurface BuildSurface(IReadOnlyList<Shape> given, ModelLoftOptions options, IReadOnlyList<IShape>? objects = null)
     {
-        var (made, report) = Run(given, options, true);
+        var (made, report) = Run(given, options, true, objects);
         return new LoftedSurface((Sketch)made, report);
     }
 
-    private static (ModelShape Made, LoftReport Report) Run(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface)
+    private static (ModelShape Made, LoftReport Report) Run(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, IReadOnlyList<IShape>? objects)
     {
         Conflicts(options);
         var evened = false;
         // By arc length or parameter, each face's sections' curves as made, paired by their parameters (decision 3050)
         if (options.Pairing != LoftPairing.ArcLengthThroughout)
-            return Build(given, options, surface, false, ref evened);
+            return Build(given, options, surface, false, ref evened, objects);
         // By arc length throughout, paired evenly where the sections' curves don't run evenly together (decision 3075).
         // Where that loft is refused for any reason, most often that it can't be shown free of folds and crossings (a
         // reparametrized section's weights, against its neighbors', can bend the surface between them more sharply), the
@@ -184,7 +220,7 @@ internal static partial class ControlledLoft
         {
             try
             {
-                built = Build(given, options, surface, true, ref evened);
+                built = Build(given, options, surface, true, ref evened, objects);
                 first.Stands();
             }
             catch (ModelingException e) when (evened)
@@ -195,10 +231,10 @@ internal static partial class ControlledLoft
         if (built is { } kept)
             return kept;
         var unused = false;
-        return Build(given, options, surface, false, ref unused, refused!.Error.Code);
+        return Build(given, options, surface, false, ref unused, objects, refused!.Error.Code);
     }
 
-    private static (ModelShape Made, LoftReport Report) Build(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, bool even, ref bool evened, DiagnosticCode? fellBack = null)
+    private static (ModelShape Made, LoftReport Report) Build(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, bool even, ref bool evened, IReadOnlyList<IShape>? objects, DiagnosticCode? fellBack = null)
     {
         var closed = options.Closed;
         // By arc length throughout is by arc length between the joined points; within the faces it differs only in what
@@ -308,6 +344,34 @@ internal static partial class ControlledLoft
             if (IsTip(s) && end is not SectionCondition.Free)
                 noses[s == 0 ? 0 : 1] = NoseAxis(centers[s], sections[s == 0 ? 0 : k - 1], s, s != 0, end, given[s]);
 
+        // Tag sets become connectors (decision 89501), each said in the report as the tag's
+        var sources = new Dictionary<LoftConnector, (string? Tag, int? Rail)>();
+        foreach (var (connector, tag) in TagConnectors(objects, options, count, IsTip, first, sections, holes, pairing))
+            sources.TryAdd(connector, (tag, null));
+        // Rails (decision 89502): read, crossed with the sections, their crossings joined as connectors (the rail's own,
+        // and its tag's); a lone rail on a loop without corners reaches half way round, where it stops (decision 89503)
+        List<RailPath> rails = [];
+        List<Point3D> halfway = [];
+        if (!options.Rails.IsEmpty)
+        {
+            if (closed)
+                throw Refusal(ModelingDiagnostics.LoftOptionsConflict, "A ring takes no rails: the loft follows rails between a first section and a last.", []);
+            rails = ReadRails(options, objects, count, IsTip, first, sections, centers, options.Interpolation != LoftInterpolation.Smooth, pairing);
+            foreach (var (connector, rail, tag) in RailConnectors(rails, count, closed, IsTip))
+                if (!sources.TryAdd(connector, (tag, rail)))
+                    sources[connector] = (sources[connector].Tag ?? tag, rail);
+            foreach (var (connector, point) in HalfwayStops(rails, count, closed, IsTip, first, sections, pairing))
+            {
+                sources.TryAdd(connector, (null, null));
+                halfway.Add(point);
+            }
+        }
+        if (sources.Count > 0)
+            options = options with { Connectors = [.. options.Connectors, .. sources.Keys] };
+        // Counted among the sections with edges, as the pairing counts them
+        IReadOnlyDictionary<LoftConnector, (string? Tag, int? Rail)> sourcesHere = first == 0 ? sources
+            : sources.ToDictionary(x => x.Key with { Section = x.Key.Section - first }, x => x.Value);
+
         // The connectors given on holes join holes (decision 88001); the rest, the outer wires
         var outerOptions = tipped ? TipOptions(options, first, k, count, startTip, endTip) : options;
         List<(LoftConnector Connector, int From, int To)> holeJoins = [];
@@ -316,14 +380,14 @@ internal static partial class ControlledLoft
             (var onOuter, holeJoins) = RouteConnectors(sections, holes, options, pairing);
             outerOptions = options with { Connectors = [.. onOuter] };
         }
-        var c = Correspond(sections, outerOptions);
+        var c = Correspond(sections, outerOptions, sourcesHere);
         var loops = new List<Loop> { new() { Sections = sections, C = c } };
         if (holed)
             foreach (var chain in HoleChains(sections, holes, c, holeJoins, pairing, closed))
             {
                 var chained = Enumerable.Range(0, k).Select(s => holes[s][chain[s]]).ToList();
                 var joins = holeJoins.Where(x => x.From == chain[x.Connector.Section]).Select(x => x.Connector);
-                loops.Add(new Loop { Sections = chained, C = Correspond(chained, options with { Seams = [], Connectors = [.. joins] }) });
+                loops.Add(new Loop { Sections = chained, C = Correspond(chained, options with { Seams = [], Connectors = [.. joins] }, sourcesHere) });
             }
 
         // Along the loft, v runs by the mean distance between the outer wires' partners, section to section, from 0 to 1;
@@ -359,6 +423,9 @@ internal static partial class ControlledLoft
             v[s] /= length;
         if (!closed)
             v[count - 1] = 1;
+        // With rails, the sections' places along the loft are the rails' spacing (decision 89504)
+        if (rails.Count > 0)
+            Spacing(rails, v, count, options.RailsByHeight);
 
         // Each loop's columns, its sections' curves across each exact and compatible. A tangent end's direction is blended
         // to the corners' by cubics: at degree 3 or more a face whose sections are lines takes that blend exactly, where a
@@ -454,7 +521,10 @@ internal static partial class ControlledLoft
             var (n, at) = (loop.Columns.Length, loop.Points);
             loop.Sliver = new bool[n];
             for (int j = 0; j < n; j++)
-                loop.Sliver[j] = Enumerable.Range(0, k).All(s => at[s, j].DistanceTo(at[s, at.GetLength(1) > n ? j + 1 : (j + 1) % n]) < 1e-3 * size);
+                // A column closed to a point at an end (decision 89507) is passed over as a sliver is: its neighbors meet at
+                // the point, where they are taken as touching; its own patches are proved as a tip's
+                loop.Sliver[j] = Enumerable.Range(0, k).All(s => at[s, j].DistanceTo(at[s, at.GetLength(1) > n ? j + 1 : (j + 1) % n]) < 1e-3 * size)
+                                 || loop.Columns[j].Collapsed.Any(x => x);
         }
         // A column's poles along the loft by its rule
         H4[,] GridOf(Column column, double startScale, double endScale, bool[] moving)
@@ -478,6 +548,30 @@ internal static partial class ControlledLoft
                 }
             return grid;
         }
+        // Each rail mapped onto the loft's v: exactly (affine or Möbius, set above), or fitted where asked or needed
+        if (rails.Count > 0)
+        {
+            Func<double, double>? height = null;
+            if (options.RailsByHeight)
+            {
+                var centerGrid = GridOf(CenterColumn(loops[0], count, first, IsTip, centers, frame, ends, length, noses, v), 1, 1, new bool[count]);
+                var centerPoles = Enumerable.Range(0, centerGrid.GetLength(1)).Select(m => centerGrid[0, m]).ToArray();
+                height = x => frame.Of(vBasis.Evaluate(centerPoles, x).Point).Z;
+            }
+            foreach (var rail in rails)
+            {
+                if (!rail.Fitted && !options.RailsByHeight)
+                    continue;
+                var unfitted = !options.RailsByHeight;
+                FitRail(rail, v, count, height, frame);
+                if (unfitted)
+                    WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.LoftRailFitted, string.Create(CultureInfo.InvariantCulture,
+                        $"Rail {rail.Index + 1}'s crossings are spaced too unevenly against the sections' for the loft to follow it exactly, so it is fitted to the loft's spacing within 5e-8 mm, with {rail.Pieces[0].Poles.Length} poles along the loft."))
+                        .WithValue("rail", rail.Index).WithValue("poles", rail.Pieces[0].Poles.Length));
+            }
+            foreach (var rail in rails)
+                RailKnots(rail, v, count);
+        }
         FoldFinding? Built(double startScale, double endScale)
         {
             var patches = new List<Patch>();
@@ -485,10 +579,20 @@ internal static partial class ControlledLoft
             foreach (var loop in loops)
                 for (int j = 0; j < loop.Columns.Length; j++)
                 {
-                    loop.Columns[j].Grid = GridOf(loop.Columns[j], startScale, endScale, moving);
+                    (loop.Columns[j].Grid, loop.Columns[j].VBasis, loop.Columns[j].UBasis, loop.Columns[j].Cuts, loop.Columns[j].Plain, loop.Columns[j].Rails, loop.Columns[j].RailShares) = (GridOf(loop.Columns[j], startScale, endScale, moving), vBasis, null, [], null, [], null);
                     if (!WeightsPositive(loop.Columns[j].Grid))
                         return new FoldFinding(loop.Points[0, j], false, true);
                 }
+            // The rails' faces, made from the loft without rails by the rails' maps (decision 89503)
+            if (rails.Count > 0)
+            {
+                ApplyRails(loops, rails, halfway, column => GridOf(column, startScale, endScale, new bool[count]), vBasis, count, first, IsTip,
+                           centers, frame, ends, length, noses, v, size);
+                foreach (var loop in loops)
+                    for (int j = 0; j < loop.Columns.Length; j++)
+                        if (!WeightsPositive(loop.Columns[j].Grid))
+                            return new FoldFinding(loop.Points[0, j], false, true);
+            }
             // A NoOvershoot loft that would stop dead at a section (every pole's slope there nothing: it turns back the way
             // it came) is refused as that, before its folds are sought
             if (shape == LoftInterpolation.NoOvershoot && !checkedStops)
@@ -502,11 +606,23 @@ internal static partial class ControlledLoft
             }
             for (int l = 0; l < loops.Count; l++)
                 for (int j = 0; j < loops[l].Columns.Length; j++)
-                    patches.AddRange(BezierPatches(loops[l].Columns[j].Grid, loops[l].Columns[j].Basis, vBasis, j, l, startTip, endTip));
+                {
+                    // A column closed to a point at an end is proved as a tip's (decision 89507)
+                    var column = loops[l].Columns[j];
+                    var closesFirst = startTip is null && column.Collapsed.Length > 0 && column.Collapsed[0];
+                    var closesLast = endTip is null && column.Collapsed.Length > 0 && column.Collapsed[^1];
+                    patches.AddRange(BezierPatches(column.Grid, column.Basis, column.VBasis, j, l,
+                        closesFirst ? loops[l].Points[0, j] : startTip, closesLast ? loops[l].Points[k - 1, j] : endTip));
+                }
             return Folds(patches, [.. loops.Select(x => x.Sliver)], closed, caps, size, creases, open);
         }
         if (Built(1, 1) is { } finding)
         {
+            // Where two rails meet between the sections, that is why it folds
+            if (rails.Count > 1 && RailsMeet(rails, size) is { } meet)
+                throw Refusal(ModelingDiagnostics.LoftRailsCross, string.Create(CultureInfo.InvariantCulture,
+                    $"Rails {meet.Rail + 1} and {meet.Other + 1} meet or cross near ({meet.At.X:G6}, {meet.At.Y:G6}, {meet.At.Z:G6}), between the sections, so the loft would fold between them."),
+                    [("rail", meet.Rail), ("other", meet.Other), ("x", meet.At.X), ("y", meet.At.Y), ("z", meet.At.Z)], [.. sections.Select(x => x.Given)]);
             // In a rounded nose's span: between the tip and the section beside it (with one section, the whole loft)
             bool InNose(Point3D at) =>
                 (noses[0] is not null && (k == 1 || (at - sections[0].Centroid).Dot(sections[0].Normal) <= 0))
@@ -524,7 +640,7 @@ internal static partial class ControlledLoft
                     for (int m = 0; m <= 4; m++)
                     {
                         var u = values[a] + (values[a + 1] - values[a]) * m / 4;
-                        var off = Evaluate(column.Grid, column.Basis, vBasis, u, v[s]).S.DistanceTo(curve.PointAt(u));
+                        var off = Evaluate(column.Grid, column.Basis, column.VBasis, u, v[s]).S.DistanceTo(curve.PointAt(u));
                         if (!(off <= EdgeTolerance))
                             throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
                                 $"The loft's surface strays {off:G3} mm from section {s + 1}, beyond {EdgeTolerance:G1} mm: its sections may lie too close along it."),
@@ -533,16 +649,21 @@ internal static partial class ControlledLoft
             }
 
         var (startReport, startAsked) = closed ? (null, null)
-            : startTip is { } st ? TipReport(options.Start, allColumns, vBasis, 0, st, noses[0]?.Axis)
-            : EndReport(sections[0], options.Start, allColumns, vBasis, 0, faces);
+            : startTip is { } st ? TipReport(options.Start, allColumns, 0, st, noses[0]?.Axis)
+            : EndReport(sections[0], options.Start, allColumns, 0, faces);
         var (endReport, endAsked) = closed ? (null, null)
-            : endTip is { } et ? TipReport(options.End, allColumns, vBasis, 1, et, noses[1]?.Axis)
-            : EndReport(sections[k - 1], options.End, allColumns, vBasis, 1, faces);
+            : endTip is { } et ? TipReport(options.End, allColumns, 1, et, noses[1]?.Axis)
+            : EndReport(sections[k - 1], options.End, allColumns, 1, faces);
         // An end condition is met, measured on the surfaces as made, or the loft is refused: judged on the number measured,
         // so a NaN refuses as it always did (the report holds no angle for it)
         foreach (var (asked, s) in new[] { (startAsked, 0), (endAsked, count - 1) })
             if (asked is { } offAsked && !(offAsked <= AngularTolerance * 180 / Math.PI))
-                throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
+                // Where rails lead the loft, it is a rail that leaves the section other than as the condition asks
+                throw rails.Count > 0
+                    ? Refusal(ModelingDiagnostics.LoftRailAgainstEnd, string.Create(CultureInfo.InvariantCulture,
+                        $"The loft's rails lead it away from section {s + 1} {offAsked:G3}° from the condition asked there: a rail must leave a section with a condition along the loft's own direction and at its own speed (a spline's tangent condition at that point makes it agree), or the end left free."),
+                        [("section", s), ("angle", offAsked * Math.PI / 180)], given[s])
+                    : Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
                     $"The loft meets section {s + 1} {offAsked:G3}° from the condition asked, beyond {AngularTolerance * 180 / Math.PI:G2}°."),
                     [("largest", offAsked * Math.PI / 180), ("tolerance", AngularTolerance)], given[s]);
 
@@ -560,10 +681,19 @@ internal static partial class ControlledLoft
                 for (int j = 0; j < columnCount; j++)
                     along[s, j] = IsTip(s) ? centers[s] : points[s - first, j];
         }
-        var overshoot = Overshoot(stations, allColumns, vBasis, v, closed, frame, along, size);
+        var overshoot = Overshoot(stations, allColumns, v, closed, frame, along, size);
         WarnOvershoot(overshoot, rule, twists, allColumns, v, frame, options, conditioned, stations);
 
-        var (shape1, record) = Assemble(loops, vBasis, v, closed, shape != LoftInterpolation.Smooth, given, startTip, endTip, surface);
+        var railReports = rails.Select(rail => RailReportOf(rail, rails, loops, first, count, v, frame, size, rule)).ToList();
+        var (shape1, record) = Assemble(loops, v, closed, shape != LoftInterpolation.Smooth, given, startTip, endTip, surface);
+        // What later operations carry: the lateral faces' poles and degrees
+        var (poleCount, largestDegree) = (0, (U: 0, V: 0));
+        foreach (var face in shape1.Faces())
+            if (face.TryGetSurface(out var faceSurface) && faceSurface is BSplineSurface b)
+            {
+                poleCount += b.ControlPoints.RowCount * b.ControlPoints.ColumnCount;
+                largestDegree = (Math.Max(largestDegree.U, b.UDegree), Math.Max(largestDegree.V, b.VDegree));
+            }
         ModelShape result = surface ? new Sketch(shape1).MadeBy(record, CreditRule.ConsumeAll, "Loft")
             : new Part([shape1.As<Solid>()]).MadeBy(record, CreditRule.ConsumeAll, "Loft");
         return (result, new LoftReport
@@ -579,6 +709,9 @@ internal static partial class ControlledLoft
             LateralFaceCount = columnCount,
             Overshoot = overshoot,
             Holes = HoleReport(loops, pairing),
+            Rails = [.. railReports],
+            PoleCount = poleCount,
+            LargestDegree = largestDegree,
         });
     }
 
@@ -1286,15 +1419,18 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>How the loft meets an end section, measured on its surfaces at eight points across each column.</summary>
-    private static (LoftReport.EndReport? Report, double? Asked) EndReport(Section section, SectionCondition asked, Column[] columns, LoftBasis vBasis, double v, FaceCache cache)
+    private static (LoftReport.EndReport? Report, double? Asked) EndReport(Section section, SectionCondition asked, Column[] columns, double v, FaceCache cache)
     {
         double offNormal = 0, offAsked = 0;
         var direction = asked is SectionCondition.Along along ? along.Direction.Normalized() : default;
         foreach (var column in columns)
             for (int m = 0; m <= 8; m++)
             {
+                // A column closed to a point here has no plane along its row (decision 89507)
+                if (column.Collapsed.Length > 0 && column.Collapsed[v == 0 ? 0 : ^1])
+                    break;
                 var u = m / 8.0;
-                var (p, su, sv) = Evaluate(column.Grid, column.Basis, vBasis, u, v);
+                var (p, su, sv) = Evaluate(column.Grid, column.Basis, column.VBasis, u, v);
                 var normal = su.Cross(sv).Normalized();
                 var angle = Math.Asin(Math.Min(1, Math.Abs(normal.Dot(section.Normal))));
                 offNormal = Math.Max(offNormal, angle);

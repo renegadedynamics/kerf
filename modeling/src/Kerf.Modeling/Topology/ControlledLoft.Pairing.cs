@@ -34,21 +34,38 @@ internal static partial class ControlledLoft
             return 1;
         }
 
-        /// <summary>Section 0's fraction carried to section s's.</summary>
+        /// <summary>
+        /// The section whose fractions are the master's: section 0's, or the last's where the first closes two points to
+        /// one (decision 89507).
+        /// </summary>
+        public int Master { get; init; }
+
+        /// <summary>The master section's fraction carried to section s's.</summary>
         public double ToSection(int s, double f)
         {
-            for (int p = 0; p < s; p++)
-                f = Map(p, f);
+            if (s >= Master)
+                for (int p = Master; p < s; p++)
+                    f = Map(p, f);
+            else
+                for (int p = Master - 1; p >= s; p--)
+                    f = Unmap(p, f);
             return f;
         }
 
-        /// <summary>Section s's fraction carried back to section 0's.</summary>
+        /// <summary>Section s's fraction carried back to the master section's.</summary>
         public double ToMaster(int s, double f)
         {
-            for (int p = s - 1; p >= 0; p--)
-                f = Unmap(p, f);
+            if (s >= Master)
+                for (int p = s - 1; p >= Master; p--)
+                    f = Unmap(p, f);
+            else
+                for (int p = s; p < Master; p++)
+                    f = Map(p, f);
             return f;
         }
+
+        /// <summary>The sections where two points close to one (decision 89507).</summary>
+        public HashSet<int> Collapses { get; init; } = [];
 
         /// <summary>The partner on the next section of section s's fraction f (round to section 0 for a ring's last).</summary>
         public double Next(int s, double f) => Map(s, f);
@@ -90,7 +107,7 @@ internal static partial class ControlledLoft
     /// The sections' seams and anchors: as given; or, where no seams are given, carried along each pair's connectors, and
     /// chosen where a pair has none (decision 2713).
     /// </summary>
-    private static Correspondence Correspond(List<Section> sections, ModelLoftOptions options)
+    private static Correspondence Correspond(List<Section> sections, ModelLoftOptions options, IReadOnlyDictionary<LoftConnector, (string? Tag, int? Rail)>? sources = null)
     {
         var k = sections.Count;
         var pairing = Between(options.Pairing);
@@ -98,8 +115,10 @@ internal static partial class ControlledLoft
         var pairs = closed ? k : k - 1;
         // The connectors given, by pair, each end a coordinate round its section
         var given = new List<(double From, double To)>[pairs];
+        // What made each given connector (a tag, a rail), for the report
+        var made = new List<(string? Tag, int? Rail)>[pairs];
         for (int p = 0; p < pairs; p++)
-            given[p] = [];
+            (given[p], made[p]) = ([], []);
         foreach (var connector in options.Connectors)
         {
             if (connector.Section < 0 || connector.Section >= pairs)
@@ -108,6 +127,7 @@ internal static partial class ControlledLoft
                     [("section", connector.Section), ("sections", k)]);
             var (a, b) = (sections[connector.Section], sections[(connector.Section + 1) % k]);
             given[connector.Section].Add((Resolve(a, connector.From, pairing), Resolve(b, connector.To, pairing)));
+            made[connector.Section].Add(sources is not null && sources.TryGetValue(connector, out var source) ? source : (null, null));
         }
 
         var seams = new double[k];
@@ -167,32 +187,92 @@ internal static partial class ControlledLoft
         // Each pair's anchors: the seams, then the connectors given, or chosen where none are and no seams were given
         var anchors = new List<(double A, double B)>[pairs];
         var reported = new List<LoftReport.Connector>();
+        // The end sections where two points close to one (decision 89507)
+        var collapses = new HashSet<int>();
         for (int p = 0; p < pairs; p++)
         {
             var (a, b) = (sections[p], sections[(p + 1) % k]);
             var list = new List<(double A, double B)> { (0, 0) };
             var chosen = given[p].Count == 0 && !seamsGiven;
+            var seamAt = reported.Count;
             reported.Add(new LoftReport.Connector(p, a.AtFraction(0, pairing), b.AtFraction(0, pairing), IsSeam: true, IsChosen: !seamsGiven));
             var joins = given[p].Count > 0 ? given[p] : chosen ? ChosenConnectors(a, b, pairing) : [];
-            foreach (var (from, to) in joins)
+            for (int j = 0; j < joins.Count; j++)
             {
+                var (from, to) = joins[j];
                 var (fa, fb) = (a.FractionOf(from, pairing), b.FractionOf(to, pairing));
-                // The seams' own pair, given again
+                var (tag, rail) = given[p].Count > 0 ? made[p][j] : (null, null);
+                // The seams' own pair, given again (by a tag or rail at the seams, said on the seams' line)
                 if (Near(fa, 0) && Near(fb, 0))
+                {
+                    if (tag is not null || rail is not null)
+                        reported[seamAt] = reported[seamAt] with { Tag = tag, Rail = rail };
                     continue;
+                }
                 list.Add((fa, fb));
-                reported.Add(new LoftReport.Connector(p, a.AtFraction(fa, pairing), b.AtFraction(fb, pairing), IsSeam: false, IsChosen: chosen));
+                reported.Add(new LoftReport.Connector(p, a.AtFraction(fa, pairing), b.AtFraction(fb, pairing), IsSeam: false, IsChosen: chosen) { Tag = tag, Rail = rail });
             }
-            list.Sort((x, y) => x.A.CompareTo(y.A));
+            // A point joined at the seam on one section only (two tags on the seam's vertex: decision 89507) lies at the seam's
+            // fraction 0 or, round the section, 1: whichever keeps the other section's fractions in order
+            if (!closed)
+                for (int i = 1; i < list.Count; i++)
+                {
+                    var (fa, fb) = list[i];
+                    static bool AtSeam(double f) => f < 1e-9 || f > 1 - 1e-9;
+                    if (AtSeam(fa) != AtSeam(fb))
+                    {
+                        var others = list.Where((_, n) => n != i && n > 0).ToList();
+                        bool InOrder((double A, double B) x) => others.Append(x).OrderBy(y => y.A).ThenBy(y => y.B).Zip(others.Append(x).OrderBy(y => y.A).ThenBy(y => y.B).Skip(1)).All(z => z.Second.B >= z.First.B - 1e-9);
+                        var atEnd = AtSeam(fa) ? (1.0, fb) : (fa, 1.0);
+                        var atStart = AtSeam(fa) ? (0.0, fb) : (fa, 0.0);
+                        // Where either would do (nothing else joined to say which side closes), it crosses the seams
+                        if (InOrder(atStart) == InOrder(atEnd))
+                            throw Refusal(ModelingDiagnostics.LoftConnectorsCross, string.Create(CultureInfo.InvariantCulture,
+                                $"A connector between sections {p + 1} and {(p + 1) % k + 1} joins one's seam to a point away from the other's, so it crosses the seams, at {fa:F4} of the way round the first from its seam, and the loft would fold through itself."),
+                                [("section", p), ("at", fa)], a.Given, b.Given);
+                        list[i] = InOrder(atEnd) ? atEnd : atStart;
+                    }
+                }
+            list.Sort((x, y) => x.A != y.A ? x.A.CompareTo(y.A) : x.B.CompareTo(y.B));
+            list.Add((1, 1));
             for (int i = 1; i < list.Count; i++)
-                if (list[i].A - list[i - 1].A < 1e-9 || list[i].B - list[i - 1].B < 1e-9 || Near(list[i].B, 0))
+            {
+                var (dA, dB) = (list[i].A - list[i - 1].A, list[i].B - list[i - 1].B);
+                var (tieA, tieB) = (Math.Abs(dA) < 1e-9, Math.Abs(dB) < 1e-9);
+                // The same pair of points joined twice (a tag and a rail through them): once is enough
+                if (tieA && tieB)
+                {
+                    if (i == list.Count - 1)
+                        list.RemoveAt(i - 1);
+                    else
+                        list.RemoveAt(i);
+                    i--;
+                    continue;
+                }
+                // Two points of one section joined to one point of the other, the faces between them closing to it
+                // (decision 89507): at the loft's first or last section, the points still in order on the other
+                if (!closed && ((tieA && dB > 0) || (tieB && dA > 0)))
+                {
+                    var at = tieA ? p : p + 1;
+                    if (at != 0 && at != k - 1)
+                        throw Refusal(ModelingDiagnostics.LoftTagsCollapse, string.Create(CultureInfo.InvariantCulture,
+                            $"Two points of section {(tieA ? p + 2 : p + 1)} are joined to one point of section {at + 1}, a middle section of the loft: the faces between them can close to a point at the loft's first or last section only (in 0.12)."),
+                            [("section", at)], a.Given, b.Given);
+                    collapses.Add(at);
+                    continue;
+                }
+                if (!(dA > 0 && dB > 0) || (i < list.Count - 1 && Near(list[i].B, 0) && list[i].B < 0.5))
                     throw Refusal(ModelingDiagnostics.LoftConnectorsCross, string.Create(CultureInfo.InvariantCulture,
                         $"The connectors between sections {p + 1} and {(p + 1) % k + 1} cross or meet (or one crosses the seams), at {list[i].A:F4} of the way round the first from its seam, so the loft would fold through itself between them."),
                         [("section", p), ("at", list[i].A)], a.Given, b.Given);
-            list.Add((1, 1));
+            }
             anchors[p] = list;
         }
-        var correspondence = new Correspondence { Anchors = anchors, Connectors = reported, Closed = closed, Count = k };
+        // Collapsed at the first section, whose fractions can't then tell the faces apart: the last section's are the master's
+        if (collapses.Contains(0) && collapses.Contains(k - 1))
+            throw Refusal(ModelingDiagnostics.LoftTagsCollapse, "Points close to one at both the loft's first and last sections, so no section keeps the faces between them apart: join them on one end only.",
+                          [("section", 0)], sections[0].Given, sections[k - 1].Given);
+        var correspondence = new Correspondence { Anchors = anchors, Connectors = reported, Closed = closed, Count = k, Master = collapses.Contains(0) ? k - 1 : 0, Collapses = collapses };
 
         // Round a ring, the joins must bring every point of section 0 back to itself, or the faces can't close
         if (closed)
@@ -345,15 +425,87 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// The connectors chosen for a pair with none given: its corners joined in order from the seams, where both sections
-    /// have as many and both seams are corners; otherwise none (the seams alone).
+    /// have as many and both seams are corners; where they have different numbers of corners (decision 89505), the fewer
+    /// matched each to a distinct one of the more, in order round from the seams, by dynamic programming over the
+    /// difference of their places round the sections and of how sharply they turn (Cohen, Elber and Bar-Yehuda); the
+    /// corners left over pair by arc length between, so they land within the other section's edges. Otherwise none (the
+    /// seams alone).
     /// </summary>
     private static List<(double From, double To)> ChosenConnectors(Section a, Section b, LoftPairing pairing)
     {
         var ca = CornerCoordinates(a, pairing);
         var cb = CornerCoordinates(b, pairing);
-        if (ca.Count != cb.Count || ca.Count < 2 || !Near(a.FractionOf(ca[0], pairing), 0) || !Near(b.FractionOf(cb[0], pairing), 0))
+        if (ca.Count == cb.Count)
+        {
+            if (ca.Count < 2 || !Near(a.FractionOf(ca[0], pairing), 0) || !Near(b.FractionOf(cb[0], pairing), 0))
+                return [];
+            return [.. ca.Skip(1).Zip(cb.Skip(1))];
+        }
+        // The corners within each section, the seams' own (fraction 0) left out: the seams are joined already
+        var ta = CornerTurns(a, pairing).Where(x => !Near(x.Fraction, 0)).ToList();
+        var tb = CornerTurns(b, pairing).Where(x => !Near(x.Fraction, 0)).ToList();
+        if (ta.Count == 0 || tb.Count == 0)
             return [];
-        return [.. ca.Skip(1).Zip(cb.Skip(1))];
+        var swap = ta.Count > tb.Count;
+        var (few, many) = swap ? (tb, ta) : (ta, tb);
+        var matched = MatchCorners([.. few.Select(x => (x.Fraction, x.Turn))], [.. many.Select(x => (x.Fraction, x.Turn))]);
+        var joins = new List<(double From, double To)>();
+        for (int i = 0; i < few.Count; i++)
+        {
+            var (f, m) = (few[i].Coordinate, many[matched[i]].Coordinate);
+            joins.Add(swap ? (m, f) : (f, m));
+        }
+        return joins;
+    }
+
+    // How much a corner's turning counts against the difference of the corners' places round the sections (both as
+    // fractions of a whole: the place's of the section, the turn's of a half turn); set on the variant sweep
+    internal const double CornerTurnWeight = 0.25;
+
+    /// <summary>
+    /// The fewer corners matched each to a distinct one of the more, keeping their order (each list in order round from the
+    /// seam): the least total cost |fraction difference| + weight·|turn difference|/π, by dynamic programming. Returns, for
+    /// each of the fewer, the index of its match among the more.
+    /// </summary>
+    internal static int[] MatchCorners(IReadOnlyList<(double Fraction, double Turn)> few, IReadOnlyList<(double Fraction, double Turn)> many)
+    {
+        int m = few.Count, n = many.Count;
+        double Cost(int i, int j) => Math.Abs(few[i].Fraction - many[j].Fraction) + CornerTurnWeight * Math.Abs(few[i].Turn - many[j].Turn) / Math.PI;
+        // best[i, j]: the least cost of matching the first i of the fewer among the first j of the more
+        var best = new double[m + 1, n + 1];
+        var took = new bool[m + 1, n + 1];
+        for (int i = 1; i <= m; i++)
+            best[i, 0] = double.PositiveInfinity;
+        for (int i = 1; i <= m; i++)
+            for (int j = 1; j <= n; j++)
+            {
+                var skip = best[i, j - 1];
+                var take = best[i - 1, j - 1] + Cost(i - 1, j - 1);
+                (best[i, j], took[i, j]) = take <= skip ? (take, true) : (skip, false);
+            }
+        var match = new int[m];
+        for (int i = m, j = n; i > 0; j--)
+            if (took[i, j])
+                match[--i] = j - 1;
+        return match;
+    }
+
+    /// <summary>A section's corners in order round it from its seam: each one's coordinate, its fraction round, and how far it turns (radians).</summary>
+    private static List<(double Coordinate, double Fraction, double Turn)> CornerTurns(Section s, LoftPairing pairing)
+    {
+        var flags = s.Corners();
+        var coordinates = s.VertexCoordinates(pairing);
+        var list = new List<(double, double, double)>();
+        for (int i = 0; i < flags.Length; i++)
+        {
+            if (!flags[i])
+                continue;
+            var before = s.Pieces[(i + s.Pieces.Count - 1) % s.Pieces.Count];
+            var here = s.Pieces[i];
+            var turn = s.Open && i == 0 ? Math.PI : Angle(before.Tangent(before.T1), here.Tangent(here.T0));
+            list.Add((coordinates[i], s.FractionOf(coordinates[i], pairing), turn));
+        }
+        return [.. list.OrderBy(x => x.Item2)];
     }
 
     /// <summary>A section's corners, in order round it from its seam.</summary>
@@ -381,9 +533,14 @@ internal static partial class ControlledLoft
                 candidates.Add((c.ToMaster(s, sections[s].FractionOf(coordinates[i], pairing)), flags[i] ? 1 : 0));
         }
         for (int p = 0; p < c.Anchors.Length; p++)
-            foreach (var (a, _) in c.Anchors[p])
+            foreach (var (a, b) in c.Anchors[p])
+            {
                 if (a < 1)
                     candidates.Add((c.ToMaster(p, a), 2));
+                // Where the first section closes two points to one, the faces between them are told apart on the next
+                if (p == 0 && c.Collapses.Contains(0) && b < 1)
+                    candidates.Add((c.ToMaster(1, b), 2));
+            }
         candidates = [.. candidates.Select(x => x.At >= 1 - 1e-6 ? (At: 1.0, x.Rank) : x).OrderBy(x => x.At)];
         var kept = new List<(double At, int Rank)>();
         foreach (var candidate in candidates)

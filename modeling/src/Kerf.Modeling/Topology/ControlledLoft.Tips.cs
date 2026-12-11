@@ -169,7 +169,7 @@ internal static partial class ControlledLoft
     /// normal at the tip (from S_uv × S_v there, S_u vanishing) and the nose's axis, at nine points across each face; both
     /// of the report's angles are it. A sharp tip has no plane: both null.
     /// </summary>
-    private static (LoftReport.EndReport Report, double? Asked) TipReport(SectionCondition asked, Column[] columns, LoftBasis vBasis, double v, Point3D tip, Vector3D? axis)
+    private static (LoftReport.EndReport Report, double? Asked) TipReport(SectionCondition asked, Column[] columns, double v, Point3D tip, Vector3D? axis)
     {
         if (axis is not { } d)
             return (new LoftReport.EndReport(asked, null, null), null);
@@ -177,7 +177,7 @@ internal static partial class ControlledLoft
         foreach (var column in columns)
             for (int m = 0; m <= 8; m++)
             {
-                var n = TipNormal(column.Grid, column.Basis, vBasis, m / 8.0, v, tip);
+                var n = TipNormal(column.Grid, column.Basis, column.VBasis, m / 8.0, v, tip);
                 var angle = Math.Atan2(n.Cross(d).Magnitude, Math.Abs(n.Dot(d)));
                 off = Math.Max(off, double.IsFinite(angle) ? angle : double.PositiveInfinity);
             }

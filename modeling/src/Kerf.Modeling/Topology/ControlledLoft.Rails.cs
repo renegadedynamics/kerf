@@ -1,0 +1,762 @@
+using System.Globalization;
+using Kerf.Construction;
+
+namespace Kerf.Modeling;
+
+// A controlled loft's rails (decisions 89502 to 89504, 89508): where each crosses the sections, how the loft's v runs along
+// it, and the loft's faces beside it made from the loft without rails by each rail's map, a complex multiplier about the
+// sections' centers in the plane square to the loft's axis (a swung surface, exactly: no fitting).
+internal static partial class ControlledLoft
+{
+    // How near a rail must pass a section (as a share of the section's size, at least 1e-6 mm), as a point given on one
+    private const double RailOnSection = 1e-6;
+    // How near a rail must meet a section's curve for the loft to pass through both (the edges' tolerance, halved)
+    private const double RailMeets = EdgeTolerance / 2;
+
+    /// <summary>One rail as the loft reads it: its pieces (exact curves, each on [0, 1]) run the loft's way, its parameter
+    /// t running from 0 to the number of pieces, and where it crosses each section along the loft.</summary>
+    private sealed class RailPath
+    {
+        public required int Index { get; init; }
+        public required LoftRail Given { get; init; }
+        public required List<HCurve> Pieces { get; set; }
+        /// <summary>Its parameter at each section along the loft (a point section's too).</summary>
+        public double[] At { get; set; } = [];
+        public Point3D[] Crossings { get; set; } = [];
+        public bool TrimmedStart { get; set; }
+        public bool TrimmedEnd { get; set; }
+        /// <summary>The joins between its pieces strictly between its first and last crossings, by parameter.</summary>
+        public List<double> Joins { get; } = [];
+        /// <summary>v to its parameter, and the factor its homogeneous point is scaled by there (a Möbius map's), and where
+        /// along v the map's pieces end (a cut, its faces' rows).</summary>
+        public Func<double, (double T, double Scale)> Phi { get; set; } = null!;
+        public List<double> Cuts { get; } = [];
+        public int Degree => Pieces.Max(p => p.Degree);
+        public bool Rational { get; set; }
+        public double CurvatureJump { get; set; }
+        public bool Fitted { get; set; }
+        /// <summary>The v of each knot of its pieces within the loft, with its multiplicity's continuity, through Phi.</summary>
+        public List<(double V, int Continuity)> Knots { get; } = [];
+
+        public H4 Hom(double t)
+        {
+            var n = Pieces.Count;
+            var k = Math.Clamp((int)Math.Floor(t), 0, n - 1);
+            return Pieces[k].Evaluate(Math.Clamp(t - k, 0, 1));
+        }
+
+        public Point3D Point(double t) => Hom(t).Point;
+
+        public Vector3D Tangent(double t)
+        {
+            var n = Pieces.Count;
+            var k = Math.Clamp((int)Math.Floor(t), 0, n - 1);
+            return Pieces[k].TangentAt(Math.Clamp(t - k, 0, 1));
+        }
+
+        public H4 AtV(double v)
+        {
+            var (t, scale) = Phi(v);
+            return scale * Hom(t);
+        }
+    }
+
+    /// <summary>
+    /// The loft's rails read: each one's pieces, its crossings with the sections, and the connectors that join them, said in
+    /// the report as the rail's (and its tag's). A rail that misses a section, crosses one twice, crosses them out of order,
+    /// lies in a section's plane, or crosses a section with no plane fails with
+    /// <see cref="ModelingDiagnostics.LoftRailOffSection"/> or <see cref="ModelingDiagnostics.LoftRailCrossesTwice"/>; one
+    /// whose tag's point isn't at its crossing with <see cref="ModelingDiagnostics.LoftRailOffTag"/>; one that turns a corner
+    /// between its first and last crossings with <see cref="ModelingDiagnostics.LoftRailNotSmooth"/>.
+    /// </summary>
+    private static List<RailPath> ReadRails(ModelLoftOptions options, IReadOnlyList<IShape>? objects, int count, Func<int, bool> isTip,
+        int first, List<Section> sections, Point3D[] centers, bool banded, LoftPairing pairing)
+    {
+        var rails = new List<RailPath>();
+        for (int r = 0; r < options.Rails.Length; r++)
+        {
+            var given = options.Rails[r];
+            var shape = ((IShape)given.Path).AsShape();
+            Wire wire;
+            if (shape.TryAs<Wire>(out var w))
+                wire = w;
+            else if (shape.TryAs<Edge>(out var e))
+                wire = Failures.Get(Wire.FromEdges([e]), () => "a rail's wire");
+            else if (given.Path.Wires() is { Count: 1 } wires)
+                wire = wires[0];
+            else
+                throw Refusal(ModelingDiagnostics.LoftRailNotSmooth, string.Create(CultureInfo.InvariantCulture,
+                    $"Rail {r + 1} isn't one connected curve, so the loft can't follow it."), [("rail", r)], shape);
+            var read = ReadWire(wire, shape, -1, -1, open: true);
+            var pieces = new List<HCurve>();
+            for (int i = 0; i < read.Pieces.Count; i++)
+                pieces.Add(Exact(read, i, read.Pieces[i].T0, read.Pieces[i].T1, out _));
+            var rail = new RailPath { Index = r, Given = given, Pieces = pieces };
+            rail.Rational = pieces.Any(p => p.Poles.Any(h => Math.Abs(h.W - p.Poles[0].W) > 1e-15 * Math.Abs(p.Poles[0].W)));
+            Cross(rail, count, isTip, first, sections, centers, pairing);
+            // Its tag, where given, at every crossing
+            if (given.Tag is { } tag)
+                for (int s = 0; s < count; s++)
+                {
+                    if (isTip(s))
+                        continue;
+                    var section = sections[s - first];
+                    var p = TaggedPointOn(objects, s, tag, section.Given);
+                    var off = p.DistanceTo(rail.Crossings[s]);
+                    if (off > RailOnSection * Math.Max(1, section.Size))
+                        throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.LoftRailOffTag, string.Create(CultureInfo.InvariantCulture,
+                            $"Rail {r + 1} crosses section {s + 1} {off:G3} mm from the tag \"{tag}\"'s point there, which it was said to run through."))
+                            .WithIds(tag).WithValue("rail", r).WithValue("section", s).WithValue("distance", off).WithShapes(section.Given, shape)]);
+                }
+            // Smooth between its first and last crossings: a corner is allowed only at a section of a loft whose spans are
+            // faces of their own
+            for (int k = 1; k < pieces.Count; k++)
+            {
+                var (lo, hi) = (rail.At[0], rail.At[^1]);
+                if (k <= lo + 1e-12 || k >= hi - 1e-12)
+                    continue;
+                var angle = Angle(pieces[k - 1].TangentAt(1), pieces[k].TangentAt(0));
+                var atSection = rail.At.Any(t => Math.Abs(t - k) < 1e-9);
+                if (angle > AngularTolerance && !(banded && atSection))
+                    throw Refusal(ModelingDiagnostics.LoftRailNotSmooth, string.Create(CultureInfo.InvariantCulture,
+                        $"Rail {r + 1} turns a corner of {angle * 180 / Math.PI:G3}° between its crossings, which the loft can't follow smoothly: join its curves smoothly there{(banded ? "" : ", or make the corner at a section of a Straight or NoOvershoot loft")}."),
+                        [("rail", r), ("angle", angle)], shape);
+                if (!atSection)
+                    rail.Joins.Add(k);
+            }
+            rails.Add(rail);
+        }
+        // Round every section the rails come in one order: else two of them cross between sections
+        if (rails.Count > 1)
+        {
+            int[]? order0 = null;
+            for (int s = 0; s < count; s++)
+            {
+                if (isTip(s))
+                    continue;
+                var section = sections[s - first];
+                var total = section.Length(pairing);
+                var c0 = section.Project(rails[0].Crossings[s], pairing).Coordinate;
+                var order = rails.Select(x => (x.Index, F: ((section.Project(x.Crossings[s], pairing).Coordinate - c0) % total + total) % total))
+                                 .OrderBy(x => x.F).Select(x => x.Index).ToArray();
+                if (order0 is null)
+                    order0 = order;
+                else if (!order.SequenceEqual(order0))
+                {
+                    var at = Enumerable.Range(0, order.Length).First(i => order[i] != order0[i]);
+                    throw Refusal(ModelingDiagnostics.LoftRailsCross, string.Create(CultureInfo.InvariantCulture,
+                        $"Rails {order0[at] + 1} and {order[at] + 1} come round section {s + 1} in the other order than round the sections before, so they cross between them and the loft would fold."),
+                        [("rail", order0[at]), ("other", order[at]), ("section", s)], section.Given);
+                }
+            }
+        }
+        return rails;
+    }
+
+    /// <summary>Two rails that meet or cross (within a millionth of the loft's size), sampled along both: the pair and where.</summary>
+    private static (int Rail, int Other, Point3D At)? RailsMeet(List<RailPath> rails, double size)
+    {
+        var points = rails.Select(r => Enumerable.Range(0, 257).Select(i => r.AtV(i / 256.0).Point).ToArray()).ToList();
+        for (int a = 0; a < rails.Count; a++)
+            for (int b = a + 1; b < rails.Count; b++)
+            {
+                var best = (Distance: double.PositiveInfinity, At: new Point3D(0, 0, 0));
+                for (int i = 1; i < 256; i++)
+                    for (int j = 1; j < 256; j++)
+                    {
+                        var d = points[a][i].DistanceTo(points[b][j]);
+                        if (d < best.Distance)
+                            best = (d, points[a][i]);
+                    }
+                if (best.Distance < Math.Max(1e-6 * Math.Max(1, size), 2 * (points[a][1].DistanceTo(points[a][0]) + points[b][1].DistanceTo(points[b][0])) / 3))
+                    return (rails[a].Index, rails[b].Index, best.At);
+            }
+        return null;
+    }
+
+    /// <summary>
+    /// Where a rail crosses each section: the roots of its height above the section's plane, counted for certain from its
+    /// pieces' Bézier coefficients (halved until each piece holds none, or one where its height runs one way), each one
+    /// kept where it lies on the section; a point section's crossing is the rail's nearest point to it. The rail is run so
+    /// its crossings come in the sections' order.
+    /// </summary>
+    private static void Cross(RailPath rail, int count, Func<int, bool> isTip, int first, List<Section> sections, Point3D[] centers, LoftPairing pairing)
+    {
+        var r = rail.Index;
+        var at = new double[count];
+        var points = new Point3D[count];
+        for (int s = 0; s < count; s++)
+        {
+            if (isTip(s))
+            {
+                var (t, d) = Nearest(rail, centers[s]);
+                if (d > RailMeets)
+                    throw Refusal(ModelingDiagnostics.LoftRailOffSection, string.Create(CultureInfo.InvariantCulture,
+                        $"Rail {r + 1} passes {d:G3} mm from the point section {s + 1}, where it must end or pass through, within {RailMeets:G1} mm."),
+                        [("rail", r), ("section", s), ("distance", d)]);
+                (at[s], points[s]) = (t, centers[s]);
+                continue;
+            }
+            var section = sections[s - first];
+            var size = Math.Max(1, section.Size);
+            if (!section.Planar)
+                throw Refusal(ModelingDiagnostics.LoftRailOffSection, string.Create(CultureInfo.InvariantCulture,
+                    $"Section {s + 1} {(section.Straight ? "is straight" : "isn't planar")}, so it has no plane for rail {r + 1} to cross: rails cross planar sections only (in 0.12)."),
+                    [("rail", r), ("section", s)], section.Given);
+            var found = new List<(double T, Point3D P, double Off)>();
+            for (int k = 0; k < rail.Pieces.Count; k++)
+                foreach (var (tau, grazes) in PlaneRoots(rail.Pieces[k], section.Centroid, section.Normal, 1e-12 * size))
+                {
+                    var p = rail.Pieces[k].PointAt(tau);
+                    var off = section.Project(p, pairing).Distance;
+                    if (grazes && off <= RailOnSection * size)
+                        throw Refusal(ModelingDiagnostics.LoftRailUnsettled, string.Create(CultureInfo.InvariantCulture,
+                            $"Rail {r + 1} runs along section {s + 1}'s plane near the section, so where it crosses the section can't be told for certain: make it cross the section's plane at an angle."),
+                            [("rail", r), ("section", s)], section.Given);
+                    if (grazes)
+                        continue;
+                    var t = k + tau;
+                    if (found.Any(x => Math.Abs(x.T - t) < 1e-12 || x.P.DistanceTo(p) < 1e-12 * size))
+                        continue;
+                    found.Add((t, p, off));
+                }
+            var on = found.Where(x => x.Off <= RailMeets).ToList();
+            if (on.Count == 0)
+            {
+                // How far it misses: from its nearest crossing of the plane, or where it has none, from its nearest point
+                var miss = found.Count > 0 ? found.Min(x => x.Off) : section.Pieces.Min(pc => Nearest(rail, pc.At((pc.T0 + pc.T1) / 2)).Distance);
+                throw Refusal(ModelingDiagnostics.LoftRailOffSection, string.Create(CultureInfo.InvariantCulture,
+                    $"Rail {r + 1} misses section {s + 1} by {miss:G3} mm: it must cross each section within {RailMeets:G1} mm, as the loft passes through both."),
+                    [("rail", r), ("section", s), ("distance", miss)], section.Given);
+            }
+            if (on.Count > 1)
+            {
+                var apart = on[0].P.DistanceTo(on[1].P);
+                throw Refusal(ModelingDiagnostics.LoftRailCrossesTwice, string.Create(CultureInfo.InvariantCulture,
+                    $"Rail {r + 1} crosses section {s + 1} {on.Count} times ({apart:G3} mm apart), where it must cross it once."),
+                    [("rail", r), ("section", s), ("apart", apart)], section.Given);
+            }
+            // The crossing exactly on the section: its nearest point there
+            var coordinate = section.Project(on[0].P, pairing).Coordinate;
+            var (piece, tt) = section.Locate(coordinate, pairing);
+            (at[s], points[s]) = (on[0].T, section.Pieces[piece].At(tt));
+        }
+        // In the sections' order, either way along the rail
+        var increasing = at[^1] > at[0];
+        for (int s = 1; s < count; s++)
+            if (increasing ? !(at[s] > at[s - 1]) : !(at[s] < at[s - 1]))
+                throw Refusal(ModelingDiagnostics.LoftRailOffSection, string.Create(CultureInfo.InvariantCulture,
+                    $"Rail {r + 1} crosses section {s + 1} before section {s}, out of the sections' order, so the loft can't run along it."),
+                    [("rail", r), ("section", s)]);
+        var n = rail.Pieces.Count;
+        if (!increasing)
+        {
+            rail.Pieces = [.. Enumerable.Reverse(rail.Pieces).Select(Reversed)];
+            for (int s = 0; s < count; s++)
+                at[s] = n - at[s];
+        }
+        rail.At = at;
+        rail.Crossings = points;
+        rail.TrimmedStart = at[0] > 1e-9;
+        rail.TrimmedEnd = at[^1] < n - 1e-9;
+    }
+
+    private static HCurve Reversed(HCurve c)
+    {
+        var knots = new double[c.Knots.Length];
+        for (int i = 0; i < knots.Length; i++)
+            knots[i] = 1 - c.Knots[knots.Length - 1 - i];
+        return new HCurve(c.Degree, knots, [.. Enumerable.Reverse(c.Poles)]);
+    }
+
+    /// <summary>The rail's nearest point to p: its parameter and distance (sampled, then Newton's method on each piece).</summary>
+    private static (double T, double Distance) Nearest(RailPath rail, Point3D p)
+    {
+        var (bestT, best) = (0.0, double.PositiveInfinity);
+        for (int k = 0; k < rail.Pieces.Count; k++)
+        {
+            var piece = rail.Pieces[k];
+            for (int i = 0; i <= 64; i++)
+            {
+                var d = piece.PointAt(i / 64.0).DistanceTo(p);
+                if (d < best)
+                    (best, bestT) = (d, k + i / 64.0);
+            }
+        }
+        var kk = Math.Clamp((int)Math.Floor(bestT), 0, rail.Pieces.Count - 1);
+        var c = rail.Pieces[kk];
+        var tau = bestT - kk;
+        for (int iteration = 0; iteration < 50; iteration++)
+        {
+            var h = c.Evaluate(tau);
+            var pt = h.Point;
+            var d1 = c.TangentAt(tau);
+            // A step along the unit tangent by the offset's component, in the parameter by the speed
+            var speed = (c.Evaluate(Math.Min(1, tau + 1e-7)).Point - c.Evaluate(Math.Max(0, tau - 1e-7)).Point).Magnitude / (Math.Min(1, tau + 1e-7) - Math.Max(0, tau - 1e-7));
+            if (!(speed > 0))
+                break;
+            var step = (p - pt).Dot(d1) / speed;
+            var next = Math.Clamp(tau + step, 0, 1);
+            if (Math.Abs(next - tau) < 1e-15)
+                break;
+            tau = next;
+        }
+        var final = c.PointAt(tau).DistanceTo(p);
+        return final < best ? (kk + tau, final) : (bestT, best);
+    }
+
+    /// <summary>
+    /// The parameters where a curve crosses the plane through <paramref name="origin"/> square to <paramref name="normal"/>,
+    /// each with whether it only grazes the plane there (its count can't be settled). The height's sign is its homogeneous
+    /// numerator's, a B-spline whose coefficients are the poles' heights: split into Béziers, each halved until its
+    /// coefficients hold one sign (no root), or run one way with a change of sign (one root, found by bisection).
+    /// </summary>
+    private static List<(double T, bool Grazes)> PlaneRoots(HCurve curve, Point3D origin, Vector3D normal, double flat)
+    {
+        var copy = new HCurve(curve.Degree, [.. curve.Knots], [.. curve.Poles]);
+        var inner = new List<double>();
+        foreach (var (u, times) in copy.InnerKnots())
+            for (int n = times; n < copy.Degree; n++)
+                inner.Add(u);
+        copy.InsertKnots(inner);
+        var p = copy.Degree;
+        var values = copy.Knots.Distinct().ToArray();
+        var found = new List<(double, bool)>();
+        for (int b = 0; b + 1 < values.Length; b++)
+        {
+            var coefficients = new double[p + 1];
+            for (int i = 0; i <= p; i++)
+            {
+                var h = copy.Poles[b * p + i];
+                coefficients[i] = h.Spatial.Dot(normal) - h.W * (origin - new Point3D(0, 0, 0)).Dot(normal);
+            }
+            Isolate(coefficients, values[b], values[b + 1], 0);
+        }
+        return found;
+
+        void Isolate(double[] c, double a, double b, int depth)
+        {
+            var scale = c.Max(Math.Abs);
+            var tiny = Math.Max(flat, 1e-15 * scale);
+            if (c.All(x => x > tiny) || c.All(x => x < -tiny))
+                return;
+            bool rising = true, falling = true;
+            for (int i = 0; i + 1 < c.Length; i++)
+            {
+                rising &= c[i + 1] - c[i] > 0;
+                falling &= c[i + 1] - c[i] < 0;
+            }
+            if ((rising || falling) && Math.Sign(c[0]) != Math.Sign(c[^1]))
+            {
+                // One root: bisection on the Bézier
+                double lo = 0, hi = 1;
+                var s0 = Math.Sign(c[0]);
+                for (int i = 0; i < 80; i++)
+                {
+                    var m = (lo + hi) / 2;
+                    if (Math.Sign(DeCasteljau(c, m)) == s0)
+                        lo = m;
+                    else
+                        hi = m;
+                }
+                found.Add((a + (b - a) * (lo + hi) / 2, false));
+                return;
+            }
+            if ((rising || falling) && Math.Abs(c[0]) <= tiny)
+            {
+                found.Add((a, false));
+                return;
+            }
+            if ((rising || falling) && Math.Abs(c[^1]) <= tiny)
+            {
+                found.Add((b, false));
+                return;
+            }
+            if (rising || falling)
+                return;
+            if (depth >= 40 || b - a < 1e-14)
+            {
+                // Unsettled: the curve keeps within the plane's tolerance here, or touches it
+                if (c.All(x => Math.Abs(x) <= 1e3 * tiny))
+                    found.Add(((a + b) / 2, true));
+                else if (Math.Abs(DeCasteljau(c, 0.5)) <= 1e3 * tiny)
+                    found.Add(((a + b) / 2, true));
+                return;
+            }
+            var (left, right) = Halves(c);
+            Isolate(left, a, (a + b) / 2, depth + 1);
+            Isolate(right, (a + b) / 2, b, depth + 1);
+        }
+    }
+
+    private static double DeCasteljau(double[] c, double t)
+    {
+        var w = (double[])c.Clone();
+        for (int r = 1; r < w.Length; r++)
+            for (int i = 0; i + r < w.Length; i++)
+                w[i] = (1 - t) * w[i] + t * w[i + 1];
+        return w[0];
+    }
+
+    private static (double[] Left, double[] Right) Halves(double[] c)
+    {
+        var n = c.Length;
+        var (left, right) = (new double[n], new double[n]);
+        var w = (double[])c.Clone();
+        for (int r = 0; r < n; r++)
+        {
+            left[r] = w[0];
+            right[n - 1 - r] = w[n - 1 - r];
+            for (int i = 0; i + 1 < n - r; i++)
+                w[i] = (w[i] + w[i + 1]) / 2;
+        }
+        return (left, right);
+    }
+
+    /// <summary>The connectors that join each rail's crossings, section to section (none to a point section).</summary>
+    private static IEnumerable<(LoftConnector Connector, int Rail, string? Tag)> RailConnectors(List<RailPath> rails, int count, bool closed, Func<int, bool> isTip)
+    {
+        foreach (var rail in rails)
+            for (int s = 0; s < (closed ? count : count - 1); s++)
+            {
+                var next = (s + 1) % count;
+                if (!isTip(s) && !isTip(next))
+                    yield return (new LoftConnector(s, new SectionPoint.Near(rail.Crossings[s]), new SectionPoint.Near(rail.Crossings[next])), rail.Index, rail.Given.Tag);
+            }
+    }
+
+    /// <summary>
+    /// The halfway stops of a lone rail on a loop without corners (decision 89503, as ruled): the point half way round each
+    /// section by arc length from the rail's crossing, joined section to section, where the rail's reach ends.
+    /// </summary>
+    private static List<(LoftConnector Connector, Point3D First)> HalfwayStops(List<RailPath> rails, int count, bool closed, Func<int, bool> isTip, int first,
+        List<Section> sections, LoftPairing pairing)
+    {
+        if (rails.Count != 1 || sections.Any(s => s.Open) || sections.Any(s => s.Corners().Any(c => c)))
+            return [];
+        var rail = rails[0];
+        var half = new Point3D?[count];
+        for (int s = 0; s < count; s++)
+        {
+            if (isTip(s))
+                continue;
+            var section = sections[s - first];
+            var c = section.Project(rail.Crossings[s], LoftPairing.ArcLength).Coordinate + section.Length(LoftPairing.ArcLength) / 2;
+            var (piece, t) = section.Locate(c, LoftPairing.ArcLength);
+            half[s] = section.Pieces[piece].At(t);
+        }
+        var stops = new List<(LoftConnector, Point3D)>();
+        for (int s = 0; s < (closed ? count : count - 1); s++)
+        {
+            var next = (s + 1) % count;
+            if (!isTip(s) && !isTip(next))
+                stops.Add((new LoftConnector(s, new SectionPoint.Near(half[s]!.Value), new SectionPoint.Near(half[next]!.Value)), half[first]!.Value));
+        }
+        return stops;
+    }
+
+    /// <summary>
+    /// The loft's v at its sections taken from the rails (decision 89504) and each rail's map from v to its parameter: where
+    /// every rail's crossings are spaced alike (their parameters affine in one another), the sections' v are those spacings
+    /// and each map is affine, so the rails are followed exactly, curvature-continuously; otherwise the sections' v are the
+    /// rails' spacings' mean and each rail's map is a Möbius map on each span, slope-continuous at the sections (its faces
+    /// cut there), its one free slope set by least squares on the logarithms of the spans' slopes. Where a Möbius span's
+    /// slopes would differ from its secant's by more than a thousand times (or with <see cref="ModelLoftOptions.RailsByHeight"/>),
+    /// the rail is fitted to the loft's spacing instead (within 5e-8 mm).
+    /// </summary>
+    private static void Spacing(List<RailPath> rails, double[] v, int count, bool byHeight)
+    {
+        var tau = rails.Select(r => Enumerable.Range(0, count).Select(s => (r.At[s] - r.At[0]) / (r.At[^1] - r.At[0])).ToArray()).ToList();
+        var alike = tau.All(t => Enumerable.Range(0, count).All(s => Math.Abs(t[s] - tau[0][s]) < 1e-9));
+        if (!byHeight)
+            for (int s = 1; s + 1 < count; s++)
+                v[s] = alike ? tau[0][s] : tau.Average(t => t[s]);
+        foreach (var rail in rails)
+        {
+            var (a, b) = (rail.At[0], rail.At[^1]);
+            if (byHeight)
+                continue;    // fitted later, once the loft's heights are known
+            var affine = Enumerable.Range(0, count).All(s => Math.Abs(a + (b - a) * v[s] - rail.At[s]) < 1e-9 * Math.Max(1, Math.Abs(b - a)));
+            if (affine)
+            {
+                rail.Phi = x => (a + (b - a) * x, 1);
+                continue;
+            }
+            // A Möbius map on each span: x the span's fraction, y = x / (λ + (1 − λ) x), slopes 1/λ and λ at its ends (as
+            // fractions of its secant); λ chained so the slope runs on across each section, the one free λ by least squares
+            var spans = count - 1;
+            var secant = Enumerable.Range(0, spans).Select(s => (rail.At[s + 1] - rail.At[s]) / (v[s + 1] - v[s])).ToArray();
+            var shift = new double[spans];
+            var sign = new double[spans];
+            sign[0] = 1;
+            for (int s = 0; s + 1 < spans; s++)
+            {
+                shift[s + 1] = Math.Log(secant[s + 1] / secant[s]) - shift[s];
+                sign[s + 1] = -sign[s];
+            }
+            var a0 = -Enumerable.Range(0, spans).Sum(s => sign[s] * shift[s]) / spans;
+            var lambda = Enumerable.Range(0, spans).Select(s => Math.Exp(sign[s] * a0 + shift[s])).ToArray();
+            if (lambda.Any(l => !(l > 1e-3 && l < 1e3)))
+            {
+                rail.Fitted = true;
+                continue;
+            }
+            // Each span's homogeneous point scaled by (λ + (1 − λ) x)^p, and by a constant so the weight runs on at the sections
+            var degree = rail.Degree;
+            var kappa = new double[spans];
+            kappa[0] = 1;
+            for (int s = 1; s < spans; s++)
+                kappa[s] = kappa[s - 1] / Math.Pow(lambda[s], degree);
+            var vs = (double[])v.Clone();
+            var at = rail.At;
+            rail.Phi = x =>
+            {
+                int s = 0;
+                while (s < spans - 1 && x > vs[s + 1])
+                    s++;
+                var f = (x - vs[s]) / (vs[s + 1] - vs[s]);
+                var l = lambda[s];
+                var d = l + (1 - l) * f;
+                var y = f / d;
+                return (at[s] + y * (at[s + 1] - at[s]), kappa[s] * Math.Pow(d, degree));
+            };
+            rail.Rational = true;
+            for (int s = 1; s + 1 < count; s++)
+                rail.Cuts.Add(v[s]);
+        }
+    }
+
+    /// <summary>
+    /// A rail fitted to the loft's spacing (decision 89508 for <see cref="ModelLoftOptions.RailsByHeight"/>; the warned
+    /// fallback otherwise): its point at each v (its height along the loft's axis matching <paramref name="height"/> at v, or
+    /// its parameter by the spans' secants) interpolated by a cubic B-spline whose knots start from the loft's and the
+    /// rail's own and are halved where it strays past 5e-8 mm, until it doesn't.
+    /// </summary>
+    private static void FitRail(RailPath rail, double[] v, int count, Func<double, double>? height, Frame frame)
+    {
+        double ParameterAt(double x)
+        {
+            if (height is null)
+                return Pchip(v, rail.At, count, x);
+            // The parameter whose height is the loft's at x, by bisection within the span's crossings
+            int k = 0;
+            while (k < count - 2 && x > v[k + 1])
+                k++;
+            var target = height(x);
+            double lo = rail.At[k], hi = rail.At[k + 1];
+            double H(double t) => frame.Of(rail.Point(t)).Z;
+            var rising = H(hi) > H(lo);
+            for (int i = 0; i < 80; i++)
+            {
+                var m = (lo + hi) / 2;
+                if ((H(m) < target) == rising)
+                    lo = m;
+                else
+                    hi = m;
+            }
+            return (lo + hi) / 2;
+        }
+        var breaks = new SortedSet<double>(v.Take(count));
+        foreach (var piece in rail.Pieces.Select((p, i) => (p, i)))
+            foreach (var (u, _) in piece.p.InnerKnots())
+            {
+                var t = piece.i + u;
+                for (int s = 0; s + 1 < count; s++)
+                    if (t > rail.At[s] && t < rail.At[s + 1])
+                    {
+                        double lo = v[s], hi = v[s + 1];
+                        for (int i = 0; i < 60; i++)
+                        {
+                            var m = (lo + hi) / 2;
+                            if (ParameterAt(m) < t)
+                                lo = m;
+                            else
+                                hi = m;
+                        }
+                        breaks.Add((lo + hi) / 2);
+                    }
+            }
+        var breakList = breaks.ToList();
+        LoftBasis basis = null!;
+        H4[] poles = [];
+        for (int round = 0; round < 24; round++)
+        {
+            var knots = new List<double> { breakList[0], breakList[0], breakList[0] };
+            knots.AddRange(breakList);
+            knots.AddRange([breakList[^1], breakList[^1], breakList[^1]]);
+            basis = new LoftBasis(3, [.. knots]);
+            var nodes = basis.Greville();
+            var lu = LoftLu.Of([.. nodes.Select(x => basis.Row(x, 0))]) ?? throw new InvalidOperationException("A rail's fit is singular.");
+            poles = lu.Solve([.. nodes.Select(x => H4.Of(rail.Point(ParameterAt(x)), 1))]);
+            var split = new List<double>();
+            for (int i = 0; i + 1 < breakList.Count; i++)
+            {
+                double worst = 0;
+                for (int j = 1; j < 12; j++)
+                {
+                    var x = breakList[i] + (breakList[i + 1] - breakList[i]) * j / 12;
+                    worst = Math.Max(worst, basis.Evaluate(poles, x).Point.DistanceTo(rail.Point(ParameterAt(x))));
+                }
+                if (worst > 5e-8)
+                    split.Add((breakList[i] + breakList[i + 1]) / 2);
+            }
+            if (split.Count == 0)
+                break;
+            breakList = [.. breakList.Concat(split).Order()];
+            if (breakList.Count > 4000)
+                throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
+                    $"Rail {rail.Index + 1} couldn't be fitted to the loft's spacing within 5e-8 mm."), [("rail", rail.Index)]);
+        }
+        // The fitted rail replaces the rail as drawn: one piece on [0, 1], run by v itself
+        var normalized = basis.Knots.Select(x => x).ToArray();
+        rail.Pieces = [new HCurve(3, normalized, poles)];
+        rail.Phi = x => (x, 1);
+        rail.At = [.. v.Take(count)];
+        rail.Fitted = true;
+        rail.Rational = false;
+        rail.Joins.Clear();
+    }
+
+    /// <summary>A monotone cubic (Fritsch and Carlson) through (x_s, y_s), s from 0 to count − 1, at <paramref name="at"/>.</summary>
+    private static double Pchip(double[] x, double[] y, int count, double at)
+    {
+        var d = new double[count - 1];
+        for (int i = 0; i + 1 < count; i++)
+            d[i] = (y[i + 1] - y[i]) / (x[i + 1] - x[i]);
+        var m = new double[count];
+        (m[0], m[count - 1]) = (d[0], d[count - 2]);
+        for (int i = 1; i + 1 < count; i++)
+            m[i] = d[i - 1] * d[i] <= 0 ? 0 : 2 / (1 / d[i - 1] + 1 / d[i]);
+        int k = 0;
+        while (k < count - 2 && at > x[k + 1])
+            k++;
+        var h = x[k + 1] - x[k];
+        var t = (at - x[k]) / h;
+        return (2 * t * t * t - 3 * t * t + 1) * y[k] + (t * t * t - 2 * t * t + t) * h * m[k] + (-2 * t * t * t + 3 * t * t) * y[k + 1] + (t * t * t - t * t) * h * m[k + 1];
+    }
+
+    /// <summary>The v of each of a rail's knots and joins within the loft, with its continuity there.</summary>
+    private static void RailKnots(RailPath rail, double[] v, int count)
+    {
+        rail.Knots.Clear();
+        double VAt(double t)
+        {
+            double lo = 0, hi = 1;
+            for (int i = 0; i < 60; i++)
+            {
+                var m = (lo + hi) / 2;
+                if (rail.Phi(m).T < t)
+                    lo = m;
+                else
+                    hi = m;
+            }
+            return (lo + hi) / 2;
+        }
+        for (int k = 0; k < rail.Pieces.Count; k++)
+            foreach (var (u, times) in rail.Pieces[k].InnerKnots())
+            {
+                var t = k + u;
+                if (t > rail.At[0] + 1e-12 && t < rail.At[^1] - 1e-12)
+                    rail.Knots.Add((VAt(t), rail.Pieces[k].Degree - times));
+            }
+        foreach (var join in rail.Joins)
+        {
+            var at = VAt(join);
+            rail.Knots.Add((at, 0));
+            rail.Cuts.Add(at);
+        }
+    }
+
+    /// <summary>
+    /// A loop's centers along the loft (decision 89503): each section's center (its least-squares circle's, in the plane
+    /// square to the loft's axis; a point section's point) carried along by the loft's own rule, as its poles are, with the
+    /// ends' conditions as its poles take them. For similar sections it is the center of each of the loft's curves across.
+    /// </summary>
+    private static Column CenterColumn(Loop loop, int count, int first, Func<int, bool> isTip, Point3D[] centers, Frame frame,
+        IReadOnlyList<(int Section, SectionCondition End)> ends, double length, (Vector3D Axis, double Reach)?[] noses, double[] v)
+    {
+        var curves = new HCurve[count];
+        for (int s = 0; s < count; s++)
+        {
+            var c = isTip(s) ? centers[s] : CircleCenter(loop.Sections[s - first], frame);
+            curves[s] = new HCurve(0, [0, 1], [H4.Of(c, 1)]);
+        }
+        var column = new Column { B0 = 0, B1 = 1, Piece = [], TA = [], TB = [], Curves = curves, Guess = new Func<double, double>?[count] };
+        column.Derivatives = new H4[]?[count];
+        foreach (var (s, end) in ends)
+        {
+            switch (end)
+            {
+                case SectionCondition.Free:
+                    break;
+                case SectionCondition.Perpendicular p when !isTip(s):
+                    column.Derivatives[s] = [H4.OfVector(p.Weight * length * loop.Sections[s - first].Normal)];
+                    break;
+                case SectionCondition.Along a when !isTip(s):
+                    column.Derivatives[s] = [H4.OfVector(a.Weight * length * a.Direction.Normalized())];
+                    break;
+                case SectionCondition.Tangent when !isTip(s):
+                {
+                    // The mean of the loop's columns' derivatives at their starts (each a point of the section, weight 1)
+                    var sum = new Vector3D(0, 0, 0);
+                    foreach (var other in loop.Columns)
+                        sum += other.Derivatives[s]![0].Spatial;
+                    column.Derivatives[s] = [H4.OfVector(sum / loop.Columns.Length)];
+                    break;
+                }
+                default:
+                    if (isTip(s) && noses[s == 0 ? 0 : 1] is { } nose)
+                    {
+                        // A nose's row, as the poles' (TipConditions)
+                        var neighbor = s == 0 ? 1 : count - 2;
+                        var span = s == 0 ? v[1] - v[0] : v[count - 1] - v[count - 2];
+                        var c = WeightOf(end)!.Value / span * (s == 0 ? -1 : 1);
+                        var d = (centers[s] - new Point3D(0, 0, 0)) - curves[neighbor].Poles[0].Spatial;
+                        d -= nose.Axis * d.Dot(nose.Axis);
+                        column.Derivatives[s] = [H4.OfVector(c * d)];
+                    }
+                    break;
+            }
+        }
+        return column;
+    }
+
+    /// <summary>The center of a section's least-squares circle in the plane square to the frame's axis, at its mean height.</summary>
+    private static Point3D CircleCenter(Section section, Frame frame)
+    {
+        const int n = 256;
+        double sxx = 0, sxy = 0, sx = 0, syy = 0, sy = 0, sxz = 0, syz = 0, sz = 0, height = 0;
+        var total = section.Length(LoftPairing.ArcLength);
+        var count = section.Open ? n + 1 : n;
+        for (int i = 0; i < count; i++)
+        {
+            var (piece, t) = section.Locate(total * i / n, LoftPairing.ArcLength);
+            var (x, y, h) = frame.Of(section.Pieces[piece].At(t));
+            var z = -(x * x + y * y);
+            (sxx, sxy, sx, syy, sy) = (sxx + x * x, sxy + x * y, sx + x, syy + y * y, sy + y);
+            (sxz, syz, sz) = (sxz + x * z, syz + y * z, sz + z);
+            height += h;
+        }
+        // Normal equations for x² + y² + D x + E y + F = 0
+        var m = new double[,] { { sxx, sxy, sx }, { sxy, syy, sy }, { sx, sy, count } };
+        var b = new[] { sxz, syz, sz };
+        var solved = Solve3(m, b);
+        var (cx, cy) = solved is { } s ? (-s[0] / 2, -s[1] / 2) : (sx / count, sy / count);
+        return frame.Origin + frame.E1 * cx + frame.E2 * cy + frame.E3 * (height / count);
+    }
+
+    private static double[]? Solve3(double[,] a, double[] b)
+    {
+        var det = a[0, 0] * (a[1, 1] * a[2, 2] - a[1, 2] * a[2, 1]) - a[0, 1] * (a[1, 0] * a[2, 2] - a[1, 2] * a[2, 0]) + a[0, 2] * (a[1, 0] * a[2, 1] - a[1, 1] * a[2, 0]);
+        if (!(Math.Abs(det) > 1e-300))
+            return null;
+        double D(int col)
+        {
+            var m = (double[,])a.Clone();
+            for (int i = 0; i < 3; i++)
+                m[i, col] = b[i];
+            return m[0, 0] * (m[1, 1] * m[2, 2] - m[1, 2] * m[2, 1]) - m[0, 1] * (m[1, 0] * m[2, 2] - m[1, 2] * m[2, 0]) + m[0, 2] * (m[1, 0] * m[2, 1] - m[1, 1] * m[2, 0]);
+        }
+        return [D(0) / det, D(1) / det, D(2) / det];
+    }
+}

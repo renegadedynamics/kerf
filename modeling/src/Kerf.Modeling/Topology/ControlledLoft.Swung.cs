@@ -1,0 +1,402 @@
+using System.Globalization;
+using System.Numerics;
+
+namespace Kerf.Modeling;
+
+// The faces beside a controlled loft's rails (decision 89503): each column between a rail and the next rail or stop made from
+// the loft without rails by the rails' maps, blended across the column by a partition of unity, and represented exactly
+// (a tensor-product NURBS of the smallest degrees that hold it, found and then checked against the definition).
+internal static partial class ControlledLoft
+{
+    private static Complex Planar((double X, double Y, double Z) p) => new(p.X, p.Y);
+
+    /// <summary>A column's homogeneous point at (u, v).</summary>
+    private static H4 EvalH(H4[,] grid, LoftBasis uBasis, LoftBasis vBasis, double u, double v)
+    {
+        var (ru, rv) = (uBasis.Row(u, 0), vBasis.Row(v, 0));
+        var h = H4.Zero;
+        for (int i = 0; i < ru.Length; i++)
+        {
+            if (ru[i] == 0)
+                continue;
+            var row = H4.Zero;
+            for (int m = 0; m < rv.Length; m++)
+                if (rv[m] != 0)
+                    row += rv[m] * grid[i, m];
+            h += ru[i] * row;
+        }
+        return h;
+    }
+
+    /// <summary>One side's map in a column: a rail's (with its own reference for similar sections), or none (a stop).</summary>
+    private sealed class SideMap
+    {
+        public RailPath? Rail { get; init; }
+        public Func<double, H4> Q { get; init; } = null!;
+        public bool Similar { get; set; }
+        public double VRef { get; set; }
+        public bool Turns { get; set; } = true;
+    }
+
+    /// <summary>
+    /// The loft's rails applied to every loop's columns (decision 89503). Each column between a rail and the next rail or
+    /// stop (a corner on any section, an open section's end, a lone rail's halfway point) takes S = β·S_L + (1 − β)·S_R:
+    /// each side's map, a rail's (the similarity about the center that takes the loft's point at the rail to the rail's,
+    /// and the rail's lift along the axis) or a stop's (none), and β the cubic that is 1 at the left with no slope and 0 at
+    /// the right with none, in the face's own u across the region. Where both sides' maps are one (rails that agree) the
+    /// column keeps its own degree across; where the sections are similar the map is a swung surface, section poles times
+    /// rail poles.
+    /// </summary>
+    private static void ApplyRails(List<Loop> loops, List<RailPath> rails, List<Point3D> stops, Func<Column, H4[,]> gridOf, LoftBasis vBasis,
+        int count, int first, Func<int, bool> isTip, Point3D[] centers, Frame frame, IReadOnlyList<(int Section, SectionCondition End)> ends,
+        double length, (Vector3D Axis, double Reach)?[] noses, double[] v, double size)
+    {
+        foreach (var loop in loops)
+        {
+            var columns = loop.Columns;
+            var n = columns.Length;
+            var open = loop.Sections[0].Open;
+            var breaks = open ? n + 1 : n;
+            var at = loop.Points;
+            var tol = 1e-7 * Math.Max(1, size);
+            // Each rail's breakpoint on this loop
+            var railAt = new Dictionary<int, RailPath>();
+            foreach (var rail in rails)
+                for (int j = 0; j < breaks; j++)
+                    if (at[0, j].DistanceTo(rail.Crossings[first]) <= tol)
+                        railAt[j] = rail;
+            if (railAt.Count == 0)
+                continue;
+            // The stops: an open loop's ends, every breakpoint that is a corner on some section, a lone rail's halfway points
+            var stop = new bool[breaks];
+            if (open)
+                (stop[0], stop[n]) = (true, true);
+            for (int j = open ? 1 : 0; j < (open ? n : n); j++)
+            {
+                var (before, after) = (columns[(j + n - 1) % n], columns[j]);
+                for (int s = 0; s < count && !stop[j]; s++)
+                    if (!isTip(s) && Angle(before.Curves[s].TangentAt(1), after.Curves[s].TangentAt(0)) > 1e-6)
+                        stop[j] = true;
+                if (stops.Any(p => p.DistanceTo(at[0, j]) <= tol))
+                    stop[j] = true;
+            }
+            foreach (var j in railAt.Keys)
+                stop[j] = false;
+            // The loft without rails, kept: its columns' boundary paths and points are what the maps take
+            var plain = columns.Select(c => (Grid: c.Grid, U: c.Basis, V: c.VBasis)).ToArray();
+            var center = gridOf(CenterColumn(loop, count, first, isTip, centers, frame, ends, length, noses, v));
+            Point3D Center(double x) => vBasis.Evaluate(Enumerable.Range(0, center.GetLength(1)).Select(m => center[0, m]).ToArray(), x).Point;
+            Func<double, H4> Boundary(int j)
+            {
+                var (grid, _, vb) = plain[Math.Min(j, n - 1)];
+                var side = j == n ? grid.GetLength(0) - 1 : 0;
+                var poles = Enumerable.Range(0, grid.GetLength(1)).Select(m => grid[side, m]).ToArray();
+                return x => vb.Evaluate(poles, x);
+            }
+            // At an end with a condition, each rail must leave along the loft's own way there (the condition's)
+            foreach (var (j, rail) in railAt)
+                foreach (var (s, end) in ends)
+                {
+                    if (end is SectionCondition.Free || isTip(s))
+                        continue;
+                    var x = s == 0 ? 0.0 : 1.0;
+                    var h = s == 0 ? 1e-6 : -1e-6;
+                    var q = Boundary(j);
+                    var along = q(x + h).Point - q(x).Point;
+                    var leaves = rail.AtV(x + h).Point - rail.AtV(x).Point;
+                    var angle = Angle(along, leaves);
+                    if (angle > 1e-6)
+                        throw Refusal(ModelingDiagnostics.LoftRailAgainstEnd, string.Create(CultureInfo.InvariantCulture,
+                            $"Rail {rail.Index + 1} leaves section {s + 1} {angle * 180 / Math.PI:G3}° from the direction its condition asks: give the rail's spline a tangent condition there (along the loft's way), or leave the end free."),
+                            [("rail", rail.Index), ("section", s), ("angle", angle)]);
+                }
+            // The master fraction of each breakpoint, for β
+            double Fraction(int j) => j == n ? 1.0 : columns[j].B0;
+            int Mark(int j, int step)
+            {
+                for (int i = 0; i < breaks; i++)
+                {
+                    var b = open ? j + step * i : ((j + step * i) % n + n) % n;
+                    if (b < 0 || b >= breaks)
+                        return -1;
+                    if (railAt.ContainsKey(b) || stop[b])
+                        return b;
+                }
+                return -1;
+            }
+            for (int j = 0; j < n; j++)
+            {
+                var (left, right) = (Mark(j, -1), Mark(open ? j + 1 : (j + 1) % n, 1));
+                var leftRail = left >= 0 && railAt.TryGetValue(left, out var lr) ? lr : null;
+                var rightRail = right >= 0 && railAt.TryGetValue(right, out var rr) ? rr : null;
+                if (leftRail is null && rightRail is null)
+                    continue;
+                // The region's fractions, round from its left
+                var (f0, f1) = (Fraction(left), Fraction(right));
+                var width = f1 - f0;
+                if (!open && width <= 1e-12)
+                    width += 1;
+                double Across(double f) { var d = f - f0; if (!open && d < -1e-12) d += 1; return d / width; }
+                var tA = Across(columns[j].B0);
+                var tB = Across(j + 1 < n ? columns[j + 1].B0 : (open ? 1 : columns[0].B0 + 1));
+                if (tB < tA)
+                    tB += 1;
+                var mapL = leftRail is null ? null : new SideMap { Rail = leftRail, Q = Boundary(left) };
+                var mapR = rightRail is null ? null : new SideMap { Rail = rightRail, Q = Boundary(right) };
+                Swing(columns[j], plain[j], mapL, mapR, tA, tB, Center, frame, count, first, isTip, v, size);
+            }
+        }
+    }
+
+    /// <summary>One column made by its sides' maps, exactly (see <see cref="ApplyRails"/>).</summary>
+    private static void Swing(Column column, (H4[,] Grid, LoftBasis U, LoftBasis V) plain, SideMap? left, SideMap? right, double tA, double tB,
+        Func<double, Point3D> center, Frame frame, int count, int first, Func<int, bool> isTip, double[] v, double size)
+    {
+        var (grid, uBasis, vBasis) = plain;
+        var origin = frame.Origin;
+        var ref0 = Enumerable.Range(0, count).First(s => !isTip(s));
+        // Sample places along the loft, off the tips
+        var samples = Enumerable.Range(0, 17).Select(i => i / 16.0).Where(x => !(isTip(0) && x == 0) && !(isTip(count - 1) && x == 1)).ToArray();
+        var uSamples = new[] { 0.0, 0.2, 0.5, 0.8, 1.0 };
+        Point3D Out(Complex z, double h) => origin + frame.E1 * z.Real + frame.E2 * z.Imaginary + frame.E3 * h;
+        // Is a rail's map a similarity of this column's curves across, the same shape at every v?
+        void Settle(SideMap map)
+        {
+            var vRef = v[ref0];
+            var c0 = frame.Of(center(vRef));
+            var q0 = frame.Of(map.Q(vRef).Point);
+            var dq0 = Planar(q0) - Planar(c0);
+            if (!(dq0.Magnitude > RailOnSection * Math.Max(1, size)))
+                throw Refusal(ModelingDiagnostics.LoftRailAtCenter, string.Create(CultureInfo.InvariantCulture,
+                    $"Rail {map.Rail!.Index + 1} crosses section {ref0 + 1} at its center, about which the loft turns and scales it: move the rail off the center."),
+                    [("rail", map.Rail!.Index), ("section", ref0)]);
+            var similar = true;
+            var turns = false;
+            foreach (var x in samples)
+            {
+                var c = frame.Of(center(x));
+                var q = frame.Of(map.Q(x).Point);
+                var dq = Planar(q) - Planar(c);
+                if (Math.Abs(Complex.Abs(dq) * Math.Sin((dq / dq0).Phase)) > 1e-10 * Math.Max(1, size))
+                    turns = true;
+                foreach (var u in uSamples)
+                {
+                    var p = frame.Of(EvalH(grid, uBasis, vBasis, u, x).Point);
+                    var p0 = frame.Of(EvalH(grid, uBasis, vBasis, u, vRef).Point);
+                    var nHere = (Planar(p) - Planar(c)) / dq;
+                    var nRef = (Planar(p0) - Planar(c0)) / dq0;
+                    if ((nHere - nRef).Magnitude * dq.Magnitude > 1e-10 * Math.Max(1, size)
+                        || Math.Abs((p.Z - q.Z) - (p0.Z - q0.Z)) > 1e-10 * Math.Max(1, size))
+                        similar = false;
+                }
+                if (!similar && !(dq.Magnitude > RailOnSection * Math.Max(1, size)))
+                    throw Refusal(ModelingDiagnostics.LoftRailAtCenter, string.Create(CultureInfo.InvariantCulture,
+                        $"Rail {map.Rail!.Index + 1} passes the loft's center between its sections, about which the loft turns and scales it: move the rail off the center."),
+                        [("rail", map.Rail!.Index)]);
+            }
+            (map.Similar, map.VRef, map.Turns) = (similar, vRef, turns);
+        }
+        if (left is not null)
+            Settle(left);
+        if (right is not null)
+            Settle(right);
+        // Rails that agree: one map across the column (the same object both sides); β then has nothing to blend
+        if (left is not null && right is not null && (left.Rail == right.Rail || Agree(left, right)))
+            right = left;
+        var blend = left != right;
+        bool Agree(SideMap a, SideMap b)
+        {
+            foreach (var x in samples)
+            {
+                var c = Planar(frame.Of(center(x)));
+                var (ga, gb) = (frame.Of(a.Rail!.AtV(x).Point), frame.Of(b.Rail!.AtV(x).Point));
+                var (qa, qb) = (frame.Of(a.Q(x).Point), frame.Of(b.Q(x).Point));
+                var ma = (Planar(ga) - c) / (Planar(qa) - c);
+                var mb = (Planar(gb) - c) / (Planar(qb) - c);
+                if ((ma - mb).Magnitude * Math.Max(1, size) > 1e-10 * Math.Max(1, size) || Math.Abs((ga.Z - qa.Z) - (gb.Z - qb.Z)) > 1e-10 * Math.Max(1, size))
+                    return false;
+            }
+            return true;
+        }
+        var weightsAlong = Enumerable.Range(0, grid.GetLength(0)).Any(i => Enumerable.Range(0, grid.GetLength(1)).Any(m => Math.Abs(grid[i, m].W - grid[i, 0].W) > 1e-14 * Math.Abs(grid[i, 0].W)));
+        var sides = blend ? new[] { left, right } : [left];
+        // The surface at (u, v) and its denominator: the plain loft's weight (or a similar map's reference weight), times
+        // each dissimilar map's |q − c|² (or |q − c| where it doesn't turn), times each rational rail's weight
+        (Point3D P, double Den) At(double u, double x)
+        {
+            var h = EvalH(grid, uBasis, vBasis, u, x);
+            var (p, w) = (h.Point, h.W);
+            var pf = frame.Of(p);
+            var c = frame.Of(center(x));
+            double den = 1;
+            var plainNeeded = left is null || right is null || sides.Any(x => x is { Similar: false });
+            if (plainNeeded)
+                den *= w;
+            if (sides.Any(x => x is { Similar: true }) && (weightsAlong || !plainNeeded))
+                den *= EvalH(grid, uBasis, vBasis, u, v[ref0]).W;
+            (Complex Z, double H) Map(SideMap? map)
+            {
+                if (map is null)
+                    return (Planar(pf), pf.Z);
+                var gh = map.Rail!.AtV(x);
+                var g = frame.Of(gh.Point);
+                var q = frame.Of(map.Q(x).Point);
+                if (map.Rail.Rational)
+                    den *= gh.W;
+                if (map.Similar)
+                {
+                    var c0 = frame.Of(center(map.VRef));
+                    var q0 = frame.Of(map.Q(map.VRef).Point);
+                    var p0 = frame.Of(EvalH(grid, uBasis, vBasis, u, map.VRef).Point);
+                    var nRef = (Planar(p0) - Planar(c0)) / (Planar(q0) - Planar(c0));
+                    return (Planar(c) + (Planar(g) - Planar(c)) * nRef, g.Z + (p0.Z - q0.Z));
+                }
+                var dq = Planar(q) - Planar(c);
+                den *= map.Turns ? dq.Magnitude * dq.Magnitude : dq.Magnitude;
+                return (Planar(c) + (Planar(g) - Planar(c)) / dq * (Planar(pf) - Planar(c)), pf.Z + g.Z - q.Z);
+            }
+            var (zl, hl) = Map(left);
+            if (!blend)
+                return (Out(zl, hl), den);
+            var (zr, hr) = Map(right);
+            var t = tA + (tB - tA) * u;
+            var beta = 1 - t * t * (3 - 2 * t);
+            return (Out(beta * zl + (1 - beta) * zr, beta * hl + (1 - beta) * hr), den);
+        }
+        H4 Field(double u, double x)
+        {
+            var (p, den) = At(u, x);
+            return H4.Of(p, den);
+        }
+        // The smallest degrees that hold it: along v from the loft's and the rails' knots, across from the column's own
+        var railKnots = sides.Where(s => s is not null).SelectMany(s => s!.Rail!.Knots).ToList();
+        var cuts = sides.Where(s => s is not null).SelectMany(s => s!.Rail!.Cuts).Distinct().ToList();
+        var leastV = Math.Max(vBasis.Degree, sides.Where(s => s is not null).Select(s => s!.Rail!.Degree).DefaultIfEmpty(0).Max());
+        LoftBasis VSpace(int d)
+        {
+            var knots = new List<(double At, int Times)>();
+            void Add(double x, int times)
+            {
+                times = Math.Clamp(times, 1, d);
+                var i = knots.FindIndex(k => Math.Abs(k.At - x) <= 1e-12);
+                if (i < 0)
+                    knots.Add((x, times));
+                else if (knots[i].Times < times)
+                    knots[i] = (knots[i].At, times);
+            }
+            var (values, multiplicities) = vBasis.Distinct();
+            for (int i = 1; i + 1 < values.Length; i++)
+                Add(values[i], d - (vBasis.Degree - multiplicities[i]));
+            foreach (var (x, continuity) in railKnots)
+                if (x > 1e-12 && x < 1 - 1e-12)
+                    Add(x, d - continuity);
+            foreach (var x in cuts)
+                Add(x, d);
+            var list = new List<double>();
+            for (int i = 0; i <= d; i++)
+                list.Add(0);
+            foreach (var (x, times) in knots.OrderBy(k => k.At))
+                for (int i = 0; i < times; i++)
+                    list.Add(x);
+            for (int i = 0; i <= d; i++)
+                list.Add(1);
+            return new LoftBasis(d, [.. list]);
+        }
+        LoftBasis USpace(int d)
+        {
+            var (values, multiplicities) = uBasis.Distinct();
+            var list = new List<double>();
+            for (int i = 0; i <= d; i++)
+                list.Add(values[0]);
+            for (int i = 1; i + 1 < values.Length; i++)
+                for (int k = 0; k < Math.Clamp(d - (uBasis.Degree - multiplicities[i]), 1, d); k++)
+                    list.Add(values[i]);
+            for (int i = 0; i <= d; i++)
+                list.Add(values[^1]);
+            return new LoftBasis(d, [.. list]);
+        }
+        // A degree holds the surface where every slice the other way is reproduced by interpolation
+        bool Holds(LoftBasis basis, Func<double, H4> slice)
+        {
+            var nodes = basis.Greville();
+            var lu = LoftLu.Of([.. nodes.Select(x => basis.Row(x, 0))]);
+            if (lu is null)
+                return false;
+            var poles = lu.Solve([.. nodes.Select(slice)]);
+            var (values, _) = basis.Distinct();
+            double scale = 0, worst = 0;
+            for (int i = 0; i + 1 < values.Length; i++)
+                foreach (var f in new[] { 0.21, 0.5, 0.79 })
+                {
+                    var x = values[i] + (values[i + 1] - values[i]) * f;
+                    var (a, b) = (basis.Evaluate(poles, x), slice(x));
+                    scale = Math.Max(scale, Math.Max(Math.Abs(b.X), Math.Max(Math.Abs(b.Y), Math.Max(Math.Abs(b.Z), Math.Abs(b.W)))));
+                    worst = Math.Max(worst, Math.Max(Math.Abs(a.X - b.X), Math.Max(Math.Abs(a.Y - b.Y), Math.Max(Math.Abs(a.Z - b.Z), Math.Abs(a.W - b.W)))));
+                }
+            return worst <= 1e-11 * Math.Max(scale, 1e-300);
+        }
+        LoftBasis? vSpace = null, uSpace = null;
+        for (int d = leastV; d <= leastV + 4 * vBasis.Degree + 8 && vSpace is null; d++)
+        {
+            var candidate = VSpace(d);
+            if (uSamples.All(u => Holds(candidate, x => Field(u, x))))
+                vSpace = candidate;
+        }
+        var leastU = uBasis.Degree + (blend ? 3 : 0);
+        for (int d = uBasis.Degree; d <= leastU + 2 * uBasis.Degree + 2 && uSpace is null; d++)
+        {
+            var candidate = USpace(d);
+            if (new[] { 0.0, 0.3, 0.5, 0.7, 1.0 }.All(x => Holds(candidate, u => Field(u, x))))
+                uSpace = candidate;
+        }
+        if (vSpace is null || uSpace is null)
+            throw Refusal(ModelingDiagnostics.LoftInexact, "The loft's surface beside a rail couldn't be represented exactly: no B-spline of moderate degree holds it.", []);
+        // The tensor-product interpolation at both Greville sets
+        var (un, vn) = (uSpace.Greville(), vSpace.Greville());
+        var luU = LoftLu.Of([.. un.Select(x => uSpace.Row(x, 0))])!;
+        var luV = LoftLu.Of([.. vn.Select(x => vSpace.Row(x, 0))])!;
+        var alongV = un.Select(u => luV.Solve([.. vn.Select(x => Field(u, x))])).ToArray();
+        var made = new H4[un.Length, vn.Length];
+        for (int m = 0; m < vn.Length; m++)
+        {
+            var solved = luU.Solve([.. Enumerable.Range(0, un.Length).Select(i => alongV[i][m])]);
+            for (int i = 0; i < un.Length; i++)
+                made[i, m] = solved[i];
+        }
+        // Checked against the definition everywhere it is sampled
+        var (uv, _) = uSpace.Distinct();
+        var (vv, _) = vSpace.Distinct();
+        double off = 0;
+        for (int a = 0; a + 1 < uv.Length; a++)
+            for (int b = 0; b + 1 < vv.Length; b++)
+                foreach (var (fu, fv) in new[] { (0.3, 0.6), (0.7, 0.2), (0.5, 0.5) })
+                {
+                    var (u, x) = (uv[a] + (uv[a + 1] - uv[a]) * fu, vv[b] + (vv[b + 1] - vv[b]) * fv);
+                    off = Math.Max(off, EvalH(made, uSpace, vSpace, u, x).Point.DistanceTo(At(u, x).P));
+                }
+        if (!(off <= 1e-9 * Math.Max(1, size)))
+            throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
+                $"The loft's surface beside a rail strays {off:G3} mm from what its rails ask, as made."), [("largest", off)]);
+        column.Plain = plain;
+        column.RailShares = u =>
+        {
+            // One rail's map of similar sections: every point is a section's point carried along the rail, so all of
+            // its straying is the rail's (an infinite share allows it all)
+            if (!blend)
+                return [(left!.Rail!, left.Similar ? double.PositiveInfinity : 1.0)];
+            var t = tA + (tB - tA) * u;
+            var beta = 1 - t * t * (3 - 2 * t);
+            var shares = new List<(RailPath, double)>();
+            if (left is not null)
+                shares.Add((left.Rail!, beta));
+            if (right is not null)
+                shares.Add((right.Rail!, 1 - beta));
+            return shares;
+        };
+        column.Rails = [.. sides.Where(x => x is not null).Select(x => x!.Rail!.Index)];
+        column.Grid = made;
+        column.UBasis = uSpace;
+        column.VBasis = vSpace;
+        column.Cuts = [.. cuts.Where(x => x > 1e-12 && x < 1 - 1e-12).Order()];
+    }
+}

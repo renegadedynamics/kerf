@@ -34,7 +34,7 @@ internal static partial class ControlledLoft
     /// their frames (<see cref="BendExcess"/>), and the smaller excess stands: a point within either region, between its
     /// sections straight or round the bend, hasn't strayed past them. Both regions are set by the sections alone.
     /// </summary>
-    private static LoftReport.OvershootReport Overshoot(IReadOnlyList<Station> sections, Column[] columns, LoftBasis vBasis, double[] v,
+    private static LoftReport.OvershootReport Overshoot(IReadOnlyList<Station> sections, Column[] columns, double[] v,
                                                         bool closed, Frame loftFrame, Point3D[,] points, double size)
     {
         var k = sections.Count;
@@ -53,17 +53,18 @@ internal static partial class ControlledLoft
         // The spans that bend, measured also in their frames (the smaller figure stands)
         var bends = Bends(sections, closed, loftFrame, size);
 
-        var q = vBasis.Degree;
-        // The sections' parameters along the loft that lie within it, each made a knot as many times as the degree
-        var inner = new List<double>();
-        for (int s = 1; s < spans; s++)
-            for (int n = vBasis.Knots.Count(x => x == v[s]); n < q; n++)
-                inner.Add(v[s]);
         var proved = true;
         // Every unproved cell's samples and crossings; the largest of all are refined after
         var candidates = new List<(double Excess, double U, double V, int Span, double U0, double U1, CellMeasure Measure)>();
         foreach (var column in columns)
         {
+            var vBasis = column.VBasis;
+            var q = vBasis.Degree;
+            // The sections' parameters along the loft that lie within it, each made a knot as many times as the degree
+            var inner = new List<double>();
+            for (int s = 1; s < spans; s++)
+                for (int n = vBasis.Knots.Count(x => x == v[s]); n < q; n++)
+                    inner.Add(v[s]);
             var grid = column.Grid;
             var (nu, nv) = (grid.GetLength(0), grid.GetLength(1));
             // Each u-pole's way along the loft, cut at the sections, and its first pole at each section
@@ -105,7 +106,7 @@ internal static partial class ControlledLoft
                 if (open.Count == 0)
                     continue;
                 proved = false;
-                var measure = new CellMeasure(rows, uBasis, vBasis, v, spanFrames, BoxFrame, bends, size);
+                var measure = new CellMeasure(rows, uBasis, vBasis, v, spanFrames, BoxFrame, bends, size, column.RailShares);
                 foreach (var s in open)
                     foreach (var (u, excess, at) in measure.Candidates(s, u0, u1))
                         candidates.Add((excess, u, at, s, u0, u1, measure));
@@ -252,7 +253,7 @@ internal static partial class ControlledLoft
 
     /// <summary>The measure of a column's interval of u: the loft's poles along v at a u, and the excess past the sections there.</summary>
     private sealed class CellMeasure(H4[][] rows, LoftBasis uBasis, LoftBasis vBasis, double[] v, Frame[] spanFrames, Func<int, Frame> boxFrame,
-                                     BendSpan?[]? bends, double size)
+                                     BendSpan?[]? bends, double size, Func<double, List<(RailPath Rail, double Share)>>? railShares = null)
     {
         private readonly H4[] _along = new H4[rows.Length];
         public double Floor { get; } = 1e-12 * Math.Max(1, size);
@@ -290,13 +291,36 @@ internal static partial class ControlledLoft
         private double Excess(int s, double at, (double X, double Y, double Z) a, (double X, double Y, double Z) b, double ra, double rb, BendEnds? bent)
         {
             var p = Point(at);
+            var excess = PastBoth(s, p, a, b, ra, rb);
+            if (excess > 0 && bent is { } ends && BendExcess(bends![s]!, v[s], v[s + 1], p, at, ends, size) is { } inFrame)
+                excess = Math.Min(excess, inFrame);
+            // Beside rails, what the rails themselves stray past their crossings is the maker's, and allowed in their shares
+            // (decision 89504): only what the loft adds beyond it counts
+            if (excess > 0 && railShares is not null)
+            {
+                double allowed = 0;
+                foreach (var (rail, share) in railShares(_u))
+                {
+                    if (double.IsPositiveInfinity(share))
+                        return 0;
+                    var (g, ga, gb) = (rail.AtV(at).Point, rail.AtV(v[s]).Point, rail.AtV(v[s + 1]).Point);
+                    var (bx, by) = (boxFrame(s).Of(ga), boxFrame(s).Of(gb));
+                    var (ax, ay, _) = spanFrames[s].Of(ga);
+                    var (cx, cy, _) = spanFrames[s].Of(gb);
+                    allowed += share * PastBoth(s, g, bx, by, Math.Sqrt(ax * ax + ay * ay), Math.Sqrt(cx * cx + cy * cy));
+                }
+                excess = Math.Max(0, excess - allowed);
+            }
+            return excess;
+        }
+
+        // How far p lies past both of a span's ends in each coordinate of its box frame, or further from its axis
+        private double PastBoth(int s, Point3D p, (double X, double Y, double Z) a, (double X, double Y, double Z) b, double ra, double rb)
+        {
             var (x, y, z) = boxFrame(s).Of(p);
             var excess = Math.Max(Past(x, a.X, b.X), Math.Max(Past(y, a.Y, b.Y), Past(z, a.Z, b.Z)));
             var (sx, sy, _) = spanFrames[s].Of(p);
-            excess = Math.Max(excess, Math.Sqrt(sx * sx + sy * sy) - Math.Max(ra, rb));
-            if (excess > 0 && bent is { } ends && BendExcess(bends![s]!, v[s], v[s + 1], p, at, ends, size) is { } inFrame)
-                excess = Math.Min(excess, inFrame);
-            return excess;
+            return Math.Max(excess, Math.Sqrt(sx * sx + sy * sy) - Math.Max(ra, rb));
         }
 
         // The largest excess along span s at u, and where along it
