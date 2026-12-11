@@ -142,13 +142,21 @@ public sealed partial class SketchSolution
     /// <exception cref="ArgumentException">No entity has the id <paramref name="id"/>.</exception>
     public SketchEntity Entity(string id) => Sketch.Entity(id);
 
-    /// <summary>A point's solved position: a point entity's id, or an entity's point (<c>"bottom.start"</c>).</summary>
+    /// <summary>
+    /// A point's solved position: a point entity's id, an entity's point (<c>"bottom.start"</c>), or a derived point's id
+    /// (<see cref="ConstrainedSketch.PointAlong"/>; <see cref="DerivedPosition"/> asks without throwing).
+    /// </summary>
     /// <exception cref="ArgumentException"><paramref name="point"/> names no point.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="point"/> is a derived point that wasn't found (an end of
+    /// its <c>PointBetween</c> off its curve once solved); the message says why, as the solve's
+    /// <see cref="SketchingDiagnostics.DerivedPointFailed"/> warning did.</exception>
     public Point2D Position(string point) =>
         DerivedGlobal(point) is { } derived ? Local(Frame, derived) : Sketch.Position(point);
 
-    /// <summary>A point's solved position in space, on the sketch's plane.</summary>
+    /// <summary>A point's solved position in space, on the sketch's plane; for a derived point as <see cref="Position"/>.</summary>
     /// <exception cref="ArgumentException"><paramref name="point"/> names no point.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="point"/> is a derived point that wasn't found; the
+    /// message says why.</exception>
     public Point3D GlobalPoint(string point) => DerivedGlobal(point) ?? Global(Frame, Sketch.Position(point));
 
     /// <summary>

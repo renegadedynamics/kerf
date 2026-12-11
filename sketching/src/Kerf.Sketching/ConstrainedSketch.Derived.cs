@@ -199,13 +199,46 @@ public sealed partial class SketchSolution
             }
             else
                 p = Global(solved.Frame, solved.Position(path));
-            var f = ReferencePoints.FractionAt(edge, p);
-            if (f.TryGetValue(out double value))
-                return value;
-            double? distance = f.Error is { } e && e.TryGetValue("distance", out var dv) ? dv : null;
-            why = (string.Create(CultureInfo.InvariantCulture, $"the point '{path}' it is measured from isn't on the curve{(distance is { } dd ? $" ({dd:G6} from it)" : "")}"), distance);
+            // On the curve within the modeling layer's tolerance, then its arc-length fraction as PositionAt takes it
+            double distance = edge.DistanceTo(p);
+            if (distance <= Constants.Tolerance)
+            {
+                try
+                {
+                    return edge.ParameterAtPoint(p);
+                }
+                catch (Exception e) when (e is ArgumentException or ModelingException)
+                {
+                    why = ($"the point '{path}' it is measured from couldn't be placed on the curve: {e.Message}", null);
+                    return null;
+                }
+            }
+            why = (string.Create(CultureInfo.InvariantCulture, $"the point '{path}' it is measured from isn't on the curve ({distance:G6} from it)"), distance);
             return null;
         }
+    }
+
+    /// <summary>
+    /// A derived point's solved position (<see cref="ConstrainedSketch.PointAlong"/>,
+    /// <see cref="ConstrainedSketch.PointBetween"/>), or the failure saying why it wasn't found, the solve's
+    /// <see cref="SketchingDiagnostics.DerivedPointFailed"/> diagnostic, as an error: <see cref="Position"/> without the
+    /// throw, for a caller asking during a drag, where a curve can collapse.
+    /// </summary>
+    /// <exception cref="ArgumentException"><paramref name="id"/> isn't a derived point of the sketch (see
+    /// <see cref="ConstrainedSketch.DerivedPoints"/>).</exception>
+    public Result<Point2D> DerivedPosition(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+        if (!Sketch.IsDerived(id))
+            throw new ArgumentException($"'{id}' isn't a derived point of the sketch.", nameof(id));
+        if (Derived.TryGetValue(id, out var value) && value.Global is { } point)
+            return Local(Frame, point);
+        var why = value?.Failure is { } failure
+            ? Diagnostic.Error(failure.Code, failure.Message).WithIds(id)
+            : Diagnostic.Error(SketchingDiagnostics.DerivedPointFailed, $"The derived point '{id}' wasn't found.").WithIds(id);
+        if (value?.Failure is { } f && f.TryGetValue("distance", out double distance))
+            why = why.WithValue("distance", distance);
+        return Result<Point2D>.Failure(why);
     }
 
     /// <summary>The derived point's value, or null where <paramref name="id"/> is no derived point's.</summary>

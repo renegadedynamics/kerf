@@ -63,6 +63,14 @@ public class DerivedPointTests
         Assert.Contains("'d'", warning.Message, StringComparison.Ordinal);
         Assert.Throws<InvalidOperationException>(() => result.Value.GlobalPoint("d"));
         Assert.Throws<InvalidOperationException>(() => result.Value.Position("d"));
+        // Asked without throwing: the failure says why
+        var asked = result.Value.DerivedPosition("d");
+        Assert.False(asked.IsSuccess);
+        Assert.Equal(SketchingDiagnostics.DerivedPointFailed, asked.Error!.Code);
+        Assert.True(asked.Error.TryGetValue("distance", out double distance) && Math.Abs(distance - 5) < 1e-9);
+        Assert.Throws<ArgumentException>(() => result.Value.DerivedPosition("l.start"));
+        var found = new ConstrainedSketch().Line("l", new(0, 0), new(10, 0)).PointAlong("m", "l", 0.25).Solve().Value.DerivedPosition("m");
+        Assert.Equal(2.5, found.Value.X, 12);
     }
 
     [Fact]
