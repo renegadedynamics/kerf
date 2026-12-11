@@ -34,6 +34,10 @@ internal class Bop : ToolsProvider
     protected int[] _dims = [-1, -1];
     protected Shape _rc = new();
 
+    // Kerf (decision 82001): the open argument solids CheckArgsForOpenSolid found warned of by the solid builder, whose
+    // warnings RemoveOpenSolidsUnusedFaces drops once the result is built without their splits
+    private readonly HashSet<Shape> _openSolidsWarned = new(ShapeHasher.Instance);
+
     public Bop()
     {
         Clear();
@@ -834,6 +838,9 @@ internal class Bop : ToolsProvider
                 if (report.GetAlerts(Fail).IsEmpty())
                 {
                     // Success. Merge the report into the main report.
+                    // Kerf (decision 82001): first drop the warnings that the open solids' faces went unused when their splits
+                    // were built: they were what sent the operation this way, and the result isn't made of those splits
+                    RemoveOpenSolidsUnusedFaces();
                     _report.Merge(report);
                     return;
                 }
@@ -1329,6 +1336,8 @@ internal class Bop : ToolsProvider
     {
         // Analyze the report to find if BuilderSolid has generated warnings
         // for any of the solids and collect these solids to check if they are open.
+        _openSolidsWarned.Clear();
+        bool openWarned = false;
         HashSet<Shape> failedSolids = new(ShapeHasher.Instance);
         {
             NCollection_List<Alert> list = _report.GetAlerts(Warning);
@@ -1453,7 +1462,11 @@ internal class Bop : ToolsProvider
             if (failedSolids.Contains(solid))
             {
                 // Warning has been generated for this solid, return positive result right away.
-                return true;
+                // Kerf (decision 82001): noted, and the other solids looked at too, so that each open solid warned of is
+                // known; the answer is the same
+                _openSolidsWarned.Add(solid);
+                openWarned = true;
+                continue;
             }
 
             // Check the splits not to acquire new INTERNAL faces
@@ -1490,7 +1503,50 @@ internal class Bop : ToolsProvider
             }
         }
 
-        return false;
+        return openWarned;
+    }
+
+    /// <summary>
+    /// Kerf (decision 82001): removes the warnings that faces went unused in building the splits of the open argument
+    /// solids CheckArgsForOpenSolid found, once the result has been built from the split faces instead (BuildBOP): the
+    /// solid builder can't close an open solid's splits, the warning is what sent the operation that way, and the result
+    /// isn't made of those splits. OCCT keeps them. A warning that also names any other solid, every other alert, and the
+    /// same warning where the route isn't taken or fails, are kept.
+    /// </summary>
+    private void RemoveOpenSolidsUnusedFaces()
+    {
+        if (_openSolidsWarned.Count == 0)
+        {
+            return;
+        }
+
+        List<Alert> stale = [];
+        for (NCollection_List<Alert>.Iterator it = new(_report.GetAlerts(Warning)); it.More(); it.Next())
+        {
+            if (it.Value().GetType() != typeof(AlertSolidBuilderUnusedFaces) || it.Value() is not AlertWithShape shapeAlert
+                || shapeAlert.InternalGetShape() is not { IsDefault: false } warnShape)
+            {
+                continue;
+            }
+
+            int solids = 0;
+            bool allOpen = true;
+            for (Explorer expS = new(warnShape, ShapeKind.Solid); expS.More(); expS.Next())
+            {
+                solids++;
+                allOpen &= _openSolidsWarned.Contains(expS.Current());
+            }
+
+            if (solids > 0 && allOpen)
+            {
+                stale.Add(it.Value());
+            }
+        }
+
+        foreach (Alert alert in stale)
+        {
+            _report.RemoveAlert(Warning, alert);
+        }
     }
 
     private static ShapeKind TypeToExplore(int dim)

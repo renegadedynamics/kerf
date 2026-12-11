@@ -8,20 +8,32 @@ internal static partial class ControlledLoft
     /// <summary>
     /// The solid, built directly (decision 2715): one face per column (two for a ring, cut at a middle section, so no
     /// face meets itself), each breakpoint's edge carrying its curve on both faces it bounds, the end sections' edges
-    /// shared by the lateral faces and the caps. And its record (decision 2716), kept only where it names every piece of
-    /// the sections it was given.
+    /// shared by the lateral faces and the caps. A banded loft (Straight or NoOvershoot, decision 85001) has a band of
+    /// faces for each span, so each section within it is a row of edges the faces either side share. And its record
+    /// (decision 2716), kept only where it names every piece of the sections it was given.
     /// </summary>
     private static (Solid Solid, ModelHistory? Record) Assemble(List<Section> sections, Column[] columns, Point3D[,] points,
-                                                                 LoftBasis vBasis, double[] v, bool closed, IReadOnlyList<Shape> given)
+                                                                 LoftBasis vBasis, double[] v, bool closed, bool banded, IReadOnlyList<Shape> given)
     {
         var k = sections.Count;
         var count = columns.Length;
         var (vKnots, vMultiplicities) = vBasis.Distinct();
         var middle = k / 2;
         // The rows of edges round the loft, each a section at a v; a ring's first row is its last too
-        var rows = closed ? new[] { (V: 0.0, Section: 0), (V: v[middle], Section: middle) } : [(0.0, 0), (1.0, k - 1)];
-        // The bands of faces along the loft, each between two rows (the ring's second ends on its first)
-        var bands = closed ? new[] { (Bottom: 0, Top: 1, V0: 0.0, V1: v[middle]), (Bottom: 1, Top: 0, V0: v[middle], V1: 1.0) } : [(0, 1, 0.0, 1.0)];
+        (double V, int Section)[] rows;
+        // The bands of faces along the loft, each between two rows (a ring's last ends on its first)
+        (int Bottom, int Top, double V0, double V1)[] bands;
+        if (banded)
+        {
+            rows = [.. Enumerable.Range(0, k).Select(s => (v[s], s))];
+            var spans = closed ? k : k - 1;
+            bands = [.. Enumerable.Range(0, spans).Select(s => (s, (s + 1) % k, v[s], v[s + 1]))];
+        }
+        else
+        {
+            rows = closed ? [(0.0, 0), (v[middle], middle)] : [(0.0, 0), (1.0, k - 1)];
+            bands = closed ? [(0, 1, 0.0, v[middle]), (1, 0, v[middle], 1.0)] : [(0, 1, 0.0, 1.0)];
+        }
 
         var surfaces = new Surface[count, bands.Length];
         for (int j = 0; j < count; j++)
@@ -75,7 +87,9 @@ internal static partial class ControlledLoft
             for (int b = 0; b < bands.Length; b++)
             {
                 var on = new List<(Curve2D, Surface)> { (Along(0), surfaces[j, b]), (Along(1), surfaces[before, b]) };
-                breakEdges[j, b] = Failures.Get(Edge.FromCurves(iso, new Interval(bands[b].V0, bands[b].V1), vertices[bands[b].Bottom, j], vertices[bands[b].Top, j], on, EdgeTolerance),
+                // A banded loft's edge is its band's own span of the iso-curve, which turns a corner at each section
+                var curve = banded ? iso.Segmented(bands[b].V0, bands[b].V1, 1e-15) : iso;
+                breakEdges[j, b] = Failures.Get(Edge.FromCurves(curve, new Interval(bands[b].V0, bands[b].V1), vertices[bands[b].Bottom, j], vertices[bands[b].Top, j], on, EdgeTolerance),
                                                 () => "a loft's edge between faces");
             }
         }
@@ -92,18 +106,20 @@ internal static partial class ControlledLoft
                 lateral[j, b] = Failures.Get(Face.FromSurface(surfaces[j, b], boundary: wire, checkResult: false), () => "a loft's face");
                 faces.Add(lateral[j, b]);
             }
-        // The caps, on the end sections' planes, bounded by the lateral faces' own edges: the first faces back along the loft
-        var caps = new Face[closed ? 0 : 2];
-        if (!closed)
-            for (int r = 0; r < 2; r++)
-            {
-                var section = sections[rows[r].Section];
-                var wire = Failures.Get(Wire.FromEdges([.. Enumerable.Range(0, count).Select(j => rowEdges[r, j])]), () => "a loft's cap's wire");
-                var plane = new PlaneSurface(section.Centroid, section.Normal.ToDirection());
-                var cap = Failures.Get(Face.FromSurface(plane, boundary: wire, checkResult: false), () => "a loft's cap");
-                caps[r] = r == 0 ? cap.Reversed() : cap;
-                faces.Add(caps[r]);
-            }
+        // The caps, on the end sections' planes, bounded by the lateral faces' own edges (the first row's and the last's):
+        // the first faces back along the loft
+        var capRows = closed ? [] : new[] { 0, rows.Length - 1 };
+        var caps = new Face[capRows.Length];
+        for (int c = 0; c < capRows.Length; c++)
+        {
+            var r = capRows[c];
+            var section = sections[rows[r].Section];
+            var wire = Failures.Get(Wire.FromEdges([.. Enumerable.Range(0, count).Select(j => rowEdges[r, j])]), () => "a loft's cap's wire");
+            var plane = new PlaneSurface(section.Centroid, section.Normal.ToDirection());
+            var cap = Failures.Get(Face.FromSurface(plane, boundary: wire, checkResult: false), () => "a loft's cap");
+            caps[c] = c == 0 ? cap.Reversed() : cap;
+            faces.Add(caps[c]);
+        }
 
         var shell = Shell.Create(faces);
         var made = Solid.FromShells([shell], checkResult: true);
@@ -138,7 +154,11 @@ internal static partial class ControlledLoft
         }
         for (int b = 0; b < bands.Length; b++)
         {
-            var inBand = closed ? (b == 0 ? Enumerable.Range(0, middle + 1) : Enumerable.Range(middle, k - middle).Append(0)) : Enumerable.Range(0, k);
+            // The sections the band runs through, its ends included (a ring's last band ends at the first section)
+            var (v0, v1) = (bands[b].V0, bands[b].V1);
+            var inBand = Enumerable.Range(0, k).Where(s => v[s] >= v0 && v[s] <= v1);
+            if (closed && bands[b].Top == 0)
+                inBand = inBand.Append(0);
             foreach (var s in inBand)
                 for (int j = 0; j < count; j++)
                 {
@@ -166,14 +186,14 @@ internal static partial class ControlledLoft
                     Add(generated, piece.Edge, vertices[r, j]);
             }
         }
-        for (int r = 0; r < caps.Length; r++)
+        for (int c = 0; c < caps.Length; c++)
         {
-            var section = sections[rows[r].Section];
+            var section = sections[rows[capRows[c]].Section];
             if (section.Given.TryAs<Face>(out var face))
-                Add(modified, face, caps[r]);
+                Add(modified, face, caps[c]);
             else
                 foreach (var piece in section.Pieces)
-                    Add(generated, piece.Edge, caps[r]);
+                    Add(generated, piece.Edge, caps[c]);
         }
         // Each piece of the result found again in the solid as it was made (the shell keeps them as built)
         var record = ModelHistory.FromAlgorithm(s => modified.TryGetValue(s, out var m) ? m : [],

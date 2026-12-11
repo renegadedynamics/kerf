@@ -623,16 +623,10 @@ public sealed record Kerf.Modeling.LoftConnector : IEquatable<LoftConnector>
   public SectionPoint From { get; init; }
   public SectionPoint To { get; init; }
   public int Section { get; init; }
-public abstract record Kerf.Modeling.LoftEnd : IEquatable<LoftEnd>
-public sealed record Kerf.Modeling.LoftEnd.Free : LoftEnd, IEquatable<LoftEnd.Free>, IEquatable<LoftEnd>
-  public Free()
-public sealed record Kerf.Modeling.LoftEnd.Normal : LoftEnd, IEquatable<LoftEnd.Normal>, IEquatable<LoftEnd>
-  public Normal(double weight = 1)
-  public double Weight { get; init; }
-public sealed record Kerf.Modeling.LoftEnd.Tangent : LoftEnd, IEquatable<LoftEnd.Tangent>, IEquatable<LoftEnd>
-  public Tangent(IEnumerable<Face> faces, double weight = 1)
-  public ImmutableArray<Face> Faces { get; init; }
-  public double Weight { get; init; }
+public enum Kerf.Modeling.LoftInterpolation
+  Smooth = 0
+  Straight = 1
+  NoOvershoot = 2
 public enum Kerf.Modeling.LoftPairing
   ArcLength = 0
   Parameter = 1
@@ -642,9 +636,11 @@ public sealed record Kerf.Modeling.LoftReport : IEquatable<LoftReport>
   public required ImmutableArray<Angle> Twists { get; init; }
   public required ImmutableArray<LoftReport.Connector> Connectors { get; init; }
   public required ImmutableArray<Point3D> Seams { get; init; }
+  public required LoftInterpolation Interpolation { get; init; }
   public required LoftPairing Pairing { get; init; }
   public required LoftReport.EndReport? End { get; init; }
   public required LoftReport.EndReport? Start { get; init; }
+  public required LoftReport.OvershootReport Overshoot { get; init; }
   public required double PairingDeviation { get; init; }
   public required int LateralFaceCount { get; init; }
 public sealed record Kerf.Modeling.LoftReport.Connector : IEquatable<LoftReport.Connector>
@@ -655,10 +651,16 @@ public sealed record Kerf.Modeling.LoftReport.Connector : IEquatable<LoftReport.
   public bool IsSeam { get; init; }
   public int Section { get; init; }
 public sealed record Kerf.Modeling.LoftReport.EndReport : IEquatable<LoftReport.EndReport>
-  public EndReport(LoftEnd Requested, Angle? AngleFromNormal, Angle? AngleFromRequested)
+  public EndReport(SectionCondition Requested, Angle? AngleFromNormal, Angle? AngleFromRequested)
   public Angle? AngleFromNormal { get; init; }
   public Angle? AngleFromRequested { get; init; }
-  public LoftEnd Requested { get; init; }
+  public SectionCondition Requested { get; init; }
+public sealed record Kerf.Modeling.LoftReport.OvershootReport : IEquatable<LoftReport.OvershootReport>
+  public OvershootReport()
+  public required Point3D At { get; init; }
+  public required bool Proved { get; init; }
+  public required double Largest { get; init; }
+  public required int Span { get; init; }
 public sealed record Kerf.Modeling.LoftedPart : IEquatable<LoftedPart>
   public LoftedPart(Part Part, LoftReport Report)
   public LoftReport Report { get; init; }
@@ -715,9 +717,10 @@ public sealed record Kerf.Modeling.ModelLoftOptions : IEquatable<ModelLoftOption
   public ModelLoftOptions()
   public ImmutableArray<LoftConnector> Connectors { get; init; }
   public ImmutableArray<SectionPoint> Seams { get; init; }
-  public LoftEnd End { get; init; }
-  public LoftEnd Start { get; init; }
+  public LoftInterpolation Interpolation { get; init; }
   public LoftPairing Pairing { get; init; }
+  public SectionCondition End { get; init; }
+  public SectionCondition Start { get; init; }
   public bool Closed { get; init; }
   public static ModelLoftOptions Default { get; }
 public sealed record Kerf.Modeling.ModelOffsetOptions : IEquatable<ModelOffsetOptions>
@@ -896,13 +899,17 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode HullFailed { get; }
   public static DiagnosticCode JoinNotSmooth { get; }
   public static DiagnosticCode LoftConnectorsCross { get; }
+  public static DiagnosticCode LoftDirectionNotAlong { get; }
   public static DiagnosticCode LoftFaceInSection { get; }
   public static DiagnosticCode LoftFaceOffSection { get; }
   public static DiagnosticCode LoftFailed { get; }
   public static DiagnosticCode LoftInexact { get; }
+  public static DiagnosticCode LoftMonotoneStops { get; }
   public static DiagnosticCode LoftNoSuchSection { get; }
   public static DiagnosticCode LoftNoSuchVertex { get; }
   public static DiagnosticCode LoftNotProved { get; }
+  public static DiagnosticCode LoftOptionsConflict { get; }
+  public static DiagnosticCode LoftOvershoot { get; }
   public static DiagnosticCode LoftPairingApproximate { get; }
   public static DiagnosticCode LoftPointOffSection { get; }
   public static DiagnosticCode LoftRingTwisted { get; }
@@ -935,6 +942,8 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode SplinePointsCoincident { get; }
   public static DiagnosticCode SplineTangentUndefined { get; }
   public static DiagnosticCode SplineTangentsConflict { get; }
+  public static DiagnosticCode SplitNoSide { get; }
+  public static DiagnosticCode SplitSideUnknown { get; }
   public static DiagnosticCode SweepFrameChanged { get; }
   public static DiagnosticCode TagAmbiguous { get; }
   public static DiagnosticCode TagLost { get; }
@@ -1247,6 +1256,20 @@ public enum Kerf.Modeling.Sagitta
 public class Kerf.Modeling.SagittaArc : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public SagittaArc(Point3D startPoint, Point3D endPoint, double sagitta)
   public static Result<SagittaArc> Make(Point3D startPoint, Point3D endPoint, double sagitta)
+public abstract record Kerf.Modeling.SectionCondition : IEquatable<SectionCondition>
+public sealed record Kerf.Modeling.SectionCondition.Along : SectionCondition, IEquatable<SectionCondition.Along>, IEquatable<SectionCondition>
+  public Along(Vector3D direction, double weight = 1)
+  public Vector3D Direction { get; init; }
+  public double Weight { get; init; }
+public sealed record Kerf.Modeling.SectionCondition.Free : SectionCondition, IEquatable<SectionCondition.Free>, IEquatable<SectionCondition>
+  public Free()
+public sealed record Kerf.Modeling.SectionCondition.Perpendicular : SectionCondition, IEquatable<SectionCondition.Perpendicular>, IEquatable<SectionCondition>
+  public Perpendicular(double weight = 1)
+  public double Weight { get; init; }
+public sealed record Kerf.Modeling.SectionCondition.Tangent : SectionCondition, IEquatable<SectionCondition.Tangent>, IEquatable<SectionCondition>
+  public Tangent(IEnumerable<Face> faces, double weight = 1)
+  public ImmutableArray<Face> Faces { get; init; }
+  public double Weight { get; init; }
 public abstract record Kerf.Modeling.SectionPoint : IEquatable<SectionPoint>
 public sealed record Kerf.Modeling.SectionPoint.Near : SectionPoint, IEquatable<SectionPoint.Near>, IEquatable<SectionPoint>
   public Near(Point3D Point)
