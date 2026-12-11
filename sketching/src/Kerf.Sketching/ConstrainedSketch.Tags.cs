@@ -86,13 +86,13 @@ public sealed partial class ConstrainedSketch
         _tags.RemoveRange(_tags.Keys.Where(k => k == id || k.StartsWith(id + ".", StringComparison.Ordinal)));
 
     private ConstrainedSketch With(ImmutableSortedDictionary<string, ImmutableArray<string>> tags) =>
-        new(Frame, Entities, Constraints, _entityById, _constraintById, _structure, tags: tags);
+        new(Frame, Entities, Constraints, _entityById, _constraintById, _structure, tags: tags, derived: _derived);
 
     // An entity's id (a curve or a point entity) or a point's path
     private void CheckTaggable(string path, string parameter)
     {
         ArgumentNullException.ThrowIfNull(path, parameter);
-        if (_entityById.ContainsKey(path))
+        if (_entityById.ContainsKey(path) || IsDerived(path))
             return;
         if (_constraintById.ContainsKey(path))
             throw new ArgumentException($"'{path}' is a constraint; a tag is put on a point or curve.", parameter);

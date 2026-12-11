@@ -144,11 +144,12 @@ public sealed partial class SketchSolution
 
     /// <summary>A point's solved position: a point entity's id, or an entity's point (<c>"bottom.start"</c>).</summary>
     /// <exception cref="ArgumentException"><paramref name="point"/> names no point.</exception>
-    public Point2D Position(string point) => Sketch.Position(point);
+    public Point2D Position(string point) =>
+        DerivedGlobal(point) is { } derived ? Local(Frame, derived) : Sketch.Position(point);
 
     /// <summary>A point's solved position in space, on the sketch's plane.</summary>
     /// <exception cref="ArgumentException"><paramref name="point"/> names no point.</exception>
-    public Point3D GlobalPoint(string point) => Global(Frame, Sketch.Position(point));
+    public Point3D GlobalPoint(string point) => DerivedGlobal(point) ?? Global(Frame, Sketch.Position(point));
 
     /// <summary>
     /// A dimension's value measured on the solved geometry, driving or driven: a distance, length, radius or diameter in
@@ -207,21 +208,23 @@ public sealed partial class SketchSolution
         return MakeEdge(entity);
     }
 
-    private Edge MakeEdge(SketchEntity entity)
+    private Edge MakeEdge(SketchEntity entity) => MakeEdge(Frame, entity);
+
+    private static Edge MakeEdge(Frame3D frame, SketchEntity entity)
     {
         switch (entity)
         {
             case SketchLine line:
-                return global::Kerf.Construction.ShapeFactory.Line(Global(Frame, line.Start), Global(Frame, line.End)).Value;
+                return global::Kerf.Construction.ShapeFactory.Line(Global(frame, line.Start), Global(frame, line.End)).Value;
             case SketchCircle circle:
-                return global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame.WithOrigin(Global(Frame, circle.Center)), circle.Radius)).Value;
+                return global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(frame.WithOrigin(Global(frame, circle.Center)), circle.Radius)).Value;
             case SketchEllipse ellipse:
-                return MakeEllipse(ellipse, null);
+                return MakeEllipse(frame, ellipse, null);
             case SketchEllipseArc ellipseArc:
-                return MakeEllipse(ellipseArc, ellipseArc);
+                return MakeEllipse(frame, ellipseArc, ellipseArc);
             case SketchSpline spline:
                 // The kernel's B-spline of the same control points, knots and degree: the same curve (unit 19D2)
-                return new BSpline(spline.ControlPoints.Select(p => Global(Frame, p)), spline.Knots, spline.Degree).Edge;
+                return new BSpline(spline.ControlPoints.Select(p => Global(frame, p)), spline.Knots, spline.Degree).Edge;
             default:
             {
                 // Through the middle of the counter-clockwise arc: the centre plus the radius along the chord's clockwise
@@ -230,7 +233,7 @@ public sealed partial class SketchSolution
                 double qx = arc.End.X - arc.Start.X, qy = arc.End.Y - arc.Start.Y;
                 double chord = Math.Sqrt(qx * qx + qy * qy), r = arc.Radius;
                 var middle = new Point2D(arc.Center.X + r * qy / chord, arc.Center.Y - r * qx / chord);
-                return new ThreePointArc(Global(Frame, arc.Start), Global(Frame, middle), Global(Frame, arc.End)).Edge;
+                return new ThreePointArc(Global(frame, arc.Start), Global(frame, middle), Global(frame, arc.End)).Edge;
             }
         }
     }
@@ -243,12 +246,12 @@ public sealed partial class SketchSolution
     // end's, counter-clockwise, the parameter of P being the angle of (X/a, Y/b), X and Y its coordinates along the axes.
     // Before D3 this was Kerf.Modeling's Edge.MakeEllipse, which D3 deleted (decision 3039): the same steps, in the
     // kernel's public calls, so the same edge to the bit.
-    private Edge MakeEllipse(IEllipse ellipse, SketchEllipseArc? arc)
+    private static Edge MakeEllipse(Frame3D frame, IEllipse ellipse, SketchEllipseArc? arc)
     {
         double mx = ellipse.MajorAxisEnd.X - ellipse.Center.X, my = ellipse.MajorAxisEnd.Y - ellipse.Center.Y;
         double a = Math.Sqrt(mx * mx + my * my), b = ellipse.MinorRadius;
-        var xDir = Frame.XDirection * (mx / a) + Frame.YDirection * (my / a);
-        var plane = Frame3D.At(Global(Frame, ellipse.Center), xDir, Frame.ZDirection);
+        var xDir = frame.XDirection * (mx / a) + frame.YDirection * (my / a);
+        var plane = Frame3D.At(Global(frame, ellipse.Center), xDir, frame.ZDirection);
         double correction = b > a ? 90.0 * DegToRad : 0.0;
         var curve = Ellipse3D.FromRadii(plane, a, b);   // turned a quarter where b is the larger: angles on it less the correction
         // A full ellipse, as the factory made one where the arc's ends are at one parameter
@@ -268,4 +271,10 @@ public sealed partial class SketchSolution
     }
 
     private static Point3D Global(Frame3D plane, Point2D p) => plane.FromLocalCoordinates(new Point3D(p.X, p.Y, 0));
+
+    private static Point2D Local(Frame3D plane, Point3D p)
+    {
+        var local = plane.ToLocalCoordinates(p);
+        return new Point2D(local.X, local.Y);
+    }
 }

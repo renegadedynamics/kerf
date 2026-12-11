@@ -238,7 +238,8 @@ does: a null; an id that is empty, has a `.` or is taken; a reference to no enti
 (a circle where a line is needed, a circle's "ends", a spline where only lines, circles or arcs are taken: `Equal`,
 `Concentric`, `Midpoint`, `Length`, `Radius` and the other dimensions, `Tangent` along a spline, or at a spline's inner
 control point); a constraint between a thing and itself; a spline of a degree outside 1 to 9 or with too few control points; a value that isn't finite,
-a negative length, a sweep outside (0°, 360°); removing an entity that constraints still name (`Remove` them first).
+a negative length, a sweep outside (0°, 360°); removing an entity that constraints or derived points still name (`Remove` them first); a constraint naming a derived
+point; a derived point's fraction outside 0 to 1.
 
 Anything a maker's sketch can cause is the `Result<SketchSolution>` of `Solve()`, never an exception.
 
@@ -256,7 +257,12 @@ A success carries a `SketchSolution`:
   each point's on the vertices of every end at it or joined to it by `Coincident`, for `FindRegions` to carry on to the
   faces; `ToCurve(ids)` for some curves; made once, so asked again it is the same object. A tag with nothing to be on
   is a warning, `sketching.tag-not-on-curve`; `SketchEdge.Tags` gives an edge's own, only to read: `Edges()` carry
-  no tags into `FindRegions`, so give it `ToCurve(ids)`;
+  no tags into `FindRegions`, so give it `ToCurve(ids)`; a tagged derived point (below) is a tagged point of its
+  curve's edge there;
+- `Position(id)` and `GlobalPoint(id)` of a derived point (`PointAlong`, `PointBetween`): where it was found on the
+  solution's edge for its curve, by arc length, after the solve and taking no part in it (decision 84007); one not
+  found (an end of a `PointBetween` off the curve) throws `InvalidOperationException` saying why, and the solve warned
+  `sketching.derived-point-failed`;
 - `DrivenValues`, `Measure(id)`: the dimensions' values;
 - `Residuals` (by constraint id, and by arc id for an arc's own equation, in the solver's order), `MaximumResidual`,
   `Iterations`;
