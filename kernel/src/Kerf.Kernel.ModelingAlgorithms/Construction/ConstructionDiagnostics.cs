@@ -29,6 +29,21 @@ public static class ConstructionDiagnostics
     /// </summary>
     public static DiagnosticCode FillUndetermined { get; } = new("construction.fill-undetermined");
 
+    /// <summary>
+    /// A filling whose plate couldn't be solved to tolerance (decision 89006): its equations are singular to working
+    /// precision, and the regularised solution misses a constraint past the 3D tolerance. Values <c>residual</c> and
+    /// <c>tolerance</c>: <c>construction.fill-ill-conditioned</c>.
+    /// </summary>
+    public static DiagnosticCode FillIllConditioned { get; } = new("construction.fill-ill-conditioned");
+
+    /// <summary>
+    /// A filling refused at a boundary joint that goes on straight while the slope along the boundary jumps (decision
+    /// 89007): a plate of degree 3 or more is smooth there, and none of finite bending energy meets both sides within
+    /// the 3D tolerance. Values <c>jump</c>, <c>turn</c> (radians), <c>spacing</c> (the sample spacing judged over) and
+    /// <c>tolerance</c>: <c>construction.fill-slope-kink</c>.
+    /// </summary>
+    public static DiagnosticCode FillSlopeKink { get; } = new("construction.fill-slope-kink");
+
     /// <summary>A helix couldn't be built: <c>construction.helix-failed</c>.</summary>
     public static DiagnosticCode HelixFailed { get; } = new("construction.helix-failed");
 

@@ -232,6 +232,32 @@ public class ConstructionTests
     }
 
     [Fact]
+    public void A_boundary_going_on_straight_while_its_slope_jumps_fails_at_degree_3_and_fills_at_degree_2()
+    {
+        // a square whose two opposite sides are each two straight pieces meeting in line, rising then falling: a degree-3
+        // plate is smooth across those joints, where the two slopes (0.2 and -0.2) give no gradient at all
+        Edge[] edges =
+        [
+            ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(5, 0, 1)).Value,
+            ShapeFactory.Line(new Point3D(5, 0, 1), new Point3D(10, 0, 0)).Value,
+            ShapeFactory.Line(new Point3D(10, 0, 0), new Point3D(10, 10, 0)).Value,
+            ShapeFactory.Line(new Point3D(10, 10, 0), new Point3D(5, 10, 1)).Value,
+            ShapeFactory.Line(new Point3D(5, 10, 1), new Point3D(0, 10, 0)).Value,
+            ShapeFactory.Line(new Point3D(0, 10, 0), new Point3D(0, 0, 0)).Value,
+        ];
+        Result<ShapeWithHistory<Face>> kinked = Surfaces.Fill([.. edges.Select(e => new FillConstraint(e))]);
+        Assert.False(kinked.IsSuccess);
+        Diagnostic error = Assert.Single(kinked.Diagnostics, d => d.IsError);
+        Assert.Equal(ConstructionDiagnostics.FillSlopeKink, error.Code);
+        Assert.True(error.TryGetValue("jump", out double jump));
+        Assert.Equal(0.4, jump, 6);
+        Assert.True(error.TryGetValue("turn", out double turn) && turn < 1e-9);
+
+        // degree 2 is only continuous across it, and fills
+        Assert.True(Surfaces.Fill([.. edges.Select(e => new FillConstraint(e))], new FillOptions { Degree = 2 }).IsSuccess);
+    }
+
+    [Fact]
     public void A_flat_circle_fills_though_its_plate_leaves_the_quadratic_free()
     {
         // the same ring flat, tilted: the degree-3 plate's quadratic is as free, but nothing pulls the plate along it, so

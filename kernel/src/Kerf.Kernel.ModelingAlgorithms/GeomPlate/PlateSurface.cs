@@ -52,6 +52,9 @@ internal class PlateSurface : Surface
                                                      double sensitiveLength = double.PositiveInfinity)
         => _surfinter.MeasureIndeterminacy(valueTolerance, slopeTolerance, sensitiveLength, UnitNormal);
 
+    /// <summary>How far the plate misses its value constraints (Kerf's, decision 89006).</summary>
+    internal double ValueResidual() => _surfinter.ValueResidual();
+
     // The initial surface's unit normal at a parameter point (zero where it has none): the plate's deformation of it is
     // what's measured, and evaluating the plate's own derivatives at every sample would cost more than the solve
     private Xyz UnitNormal(Xy at)

@@ -115,6 +115,12 @@ plate that way and fills. OCCT returns such a plate as done; a saddle ring's mid
 symmetry puts it at 0. Degree 2 (`FillOptions.Degree = 2`) is determined by any boundary that isn't straight; a tangency along an edge or a
 point inside also determines degree 3.
 
+The plate's bending energy doesn't depend on how its parameter plane is turned (decision 89005): OCCT stretched it to
+the points' box, so a long or turned fill differs from OCCT's. `Fill` also fails `construction.fill-ill-conditioned`
+where the plate is singular to working precision and its regularised solution misses the boundary past `Tolerance3D`
+(decision 89006), and, at degree 3, `construction.fill-slope-kink` at a joint of C0 edges that goes on straight while
+the slope along the boundary jumps, where a smooth plate has no finite-energy answer (decision 89007).
+
 ## Examples
 
 ```csharp

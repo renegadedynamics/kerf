@@ -717,6 +717,15 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
     [Fact]
     public void Surfaces_of_build123d_tests_as_native()
     {
+        // Known items (decision 2994): the fillings, whose plates moved away from native's (decisions 89005, 89006)
+        Tape.KnownItem("case 0: MakeSurface with a point", new Tape.TapePoint(40, 37719, 2902117660, 17, 0), KnownCauses.IsotropicPlate);
+        Tape.KnownItem("case 1: MakeSurface", new Tape.TapePoint(71, 55568, 958758103, 30, 0), KnownCauses.IsotropicPlate);
+        Tape.KnownItem("case 2: MakeSurface circle", new Tape.TapePoint(96, 62733, 3391400280, 41, 0), KnownCauses.IsotropicPlate);
+        Tape.KnownItem("case 5: MakeSurfacePatch edges", new Tape.TapePoint(157, 84054, 3956680562, 67, 0), KnownCauses.IsotropicPlate);
+        Tape.KnownItem("case 6: MakeSurfacePatch faces", new Tape.TapePoint(195, 122789, 1274175744, 84, 0), KnownCauses.IsotropicPlate);
+        Tape.KnownItem("case 7: MakeSurfacePatch mixed", new Tape.TapePoint(229, 165473, 1821907684, 99, 0), KnownCauses.IsotropicPlate);
+        Tape.KnownItem("case 8: MakeSurfacePatch point", new Tape.TapePoint(257, 188062, 1214702166, 111, 0), KnownCauses.IsotropicPlate);
+        Tape.KnownItem("case 9: MakeSurfacePatch two lines", new Tape.TapePoint(278, 190157, 2763042866, 120, 0), KnownCauses.IsotropicPlate);
         Cases();
         Report();
     }

@@ -1,0 +1,26 @@
+# The port's own values in the known items of this test's replay (decision 2994), compared exactly in place of native's.
+# Written by KERF_TAPE_SNAPSHOT=1, never by hand: review the diff of every refresh in its commit.
+item	case 0: MakeSurface with a point
+	MakeSurface with a point result: port 246 lines, SHA-256 EF2A7A70076FB392; native 237 lines, SHA-256 BDD503161491CD46
+	tape: replays as recorded, to step 40
+item	case 1: MakeSurface
+	MakeSurface result: port 119 lines, SHA-256 702FDD3E6416BABA; native 119 lines, SHA-256 6D9BD189B137E621
+	tape: replays as recorded, to step 71
+item	case 2: MakeSurface circle
+	MakeSurface circle result: port 95 lines, SHA-256 BC6487EDFFC6CBE2; native 95 lines, SHA-256 8EA0CB9F4CEAAA03
+	tape: replays as recorded, to step 96
+item	case 5: MakeSurfacePatch edges
+	MakeSurfacePatch edges result: port 104 lines, SHA-256 7C7CCF9DB07E9B61; native 104 lines, SHA-256 2051292EA182DDEC
+	tape: replays as recorded, to step 157
+item	case 6: MakeSurfacePatch faces
+	MakeSurfacePatch faces result: port 149 lines, SHA-256 6FE5E532019C399A; native 149 lines, SHA-256 43795FFAEFDD7DFA
+	tape: replays as recorded, to step 195
+item	case 7: MakeSurfacePatch mixed
+	MakeSurfacePatch mixed result: port 149 lines, SHA-256 BADBE7947C689935; native 149 lines, SHA-256 494059CFBE2D3A60
+	tape: replays as recorded, to step 229
+item	case 8: MakeSurfacePatch point
+	MakeSurfacePatch point result: port 140 lines, SHA-256 A3070403893A23C9; native 140 lines, SHA-256 343B8746BE8EF651
+	tape: replays as recorded, to step 257
+item	case 9: MakeSurfacePatch two lines
+	MakeSurfacePatch two lines result: port 76 lines, SHA-256 588A8F210792BF46; native 76 lines, SHA-256 BE25C584C9FC8929
+	tape: replays as recorded, to step 278

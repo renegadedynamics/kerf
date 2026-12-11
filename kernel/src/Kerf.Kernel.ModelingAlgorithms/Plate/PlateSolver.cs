@@ -40,8 +40,15 @@ internal class PlateSolver
     private readonly NCollection_Sequence<LinearScalarConstraint> _lScalarConstraints = new();
     private readonly double[] _ddu = new double[10];
     private readonly double[] _ddv = new double[10];
+    // Kerf (decision 89005): the radial kernel's scales, the same in u and v (up to the anisotropy asked for), where
+    // OCCT takes each axis over its own half side; _ddu and _ddv scale the polynomial basis only
+    private readonly double[] _kdu = new double[10];
+    private readonly double[] _kdv = new double[10];
     private int _maxConstraintOrder;
     private bool _polynomialPartOnly;
+    // Kerf (decision 89006): whether the last solve needed OCCT's regularised second Gauss (1e-8 on the polynomial
+    // diagonal), which no longer interpolates exactly
+    private bool _regularized;
     // OCCT's SolEm caches the last point's U, V, U2, R and L in the plate (Uold, Vold, U2, R, L, through a
     // const_cast); the port computes them on each call (decision 870), which gives the same values.
 
@@ -118,10 +125,13 @@ internal class PlateSolver
         _lScalarConstraints.Assign(Ref._lScalarConstraints);
         _maxConstraintOrder = Ref._maxConstraintOrder;
         _polynomialPartOnly = Ref._polynomialPartOnly;
+        _regularized = Ref._regularized;
         for (i = 0; i < 10; i++)
         {
             _ddu[i] = Ref._ddu[i];
             _ddv[i] = Ref._ddv[i];
+            _kdu[i] = Ref._kdu[i];
+            _kdv[i] = Ref._kdv[i];
         }
     }
 
@@ -181,11 +191,14 @@ internal class PlateSolver
         _lScalarConstraints.Assign(Ref._lScalarConstraints);
         _maxConstraintOrder = Ref._maxConstraintOrder;
         _polynomialPartOnly = Ref._polynomialPartOnly;
+        _regularized = Ref._regularized;
 
         for (i = 0; i < 10; i++)
         {
             _ddu[i] = Ref._ddu[i];
             _ddv[i] = Ref._ddv[i];
+            _kdu[i] = Ref._kdu[i];
+            _kdv[i] = Ref._kdv[i];
         }
         return this;
     }
@@ -278,6 +291,7 @@ internal class PlateSolver
     {
         int iterationNumber = 0;
         _ok = false;
+        _regularized = false;
         _order = ord;
         if (ord <= 1)
         {
@@ -332,6 +346,20 @@ internal class PlateSolver
         for (i = 1; i <= 9; i++)
         {
             _ddv[i] = _ddv[i - 1] / dv;
+        }
+
+        // Kerf (decision 89005): the kernel over one length, the box's larger half side, so the plate's energy doesn't
+        // change when the parameter plane turns; OCCT's du and dv stretch it to the box, a square, which made a plate
+        // on a long or turned domain depend on its frame. The anisotropy asked for still stretches one axis.
+        double kernelLength = Math.Max(0.5 * (xmax - xmin), 0.5 * (ymax - ymin));
+        double ku = anisotropie > 1.0 ? kernelLength * anisotropie : kernelLength;
+        double kv = anisotropie < 1.0 ? kernelLength / anisotropie : kernelLength;
+        _kdu[0] = 1;
+        _kdv[0] = 1;
+        for (i = 1; i <= 9; i++)
+        {
+            _kdu[i] = _kdu[i - 1] / ku;
+            _kdv[i] = _kdv[i - 1] / kv;
         }
 
         if (_lScalarConstraints.IsEmpty())
@@ -427,6 +455,7 @@ internal class PlateSolver
 
         if (!algo_gauss.IsDone)
         {
+            _regularized = true;
             int nbm = _order * (_order + 1) / 2;
             for (i = _nEl; i < _nEl + nbm; i++)
             {
@@ -535,6 +564,7 @@ internal class PlateSolver
 
         if (!algo_gauss.IsDone)
         {
+            _regularized = true;
             for (i = nCC1 + nCC2; i < n_dimat; i++)
             {
                 mat[i, i] = 1.0e-8;
@@ -879,6 +909,7 @@ internal class PlateSolver
 
         if (!algo_gauss.IsDone)
         {
+            _regularized = true;
             for (i = nCC1 + nCC2; i < nCC1 + nCC2 + nbm; i++)
             {
                 mat[i, i]                                       = 1.0e-8;
@@ -1159,6 +1190,37 @@ internal class PlateSolver
         }
     }
 
+    /// <summary>
+    /// Whether the last solve fell back to OCCT's regularised second Gauss elimination, its matrix singular at the
+    /// first's pivot (Kerf's, decision 89006): the plate then meets its constraints only approximately.
+    /// </summary>
+    internal bool Regularized => _regularized;
+
+    /// <summary>
+    /// The largest distance between the solved plate and its value constraints (pinpoints of no derivative), 0 when
+    /// there are none or nothing is solved (Kerf's, decision 89006): how far the solve misses what it interpolates.
+    /// </summary>
+    internal double ValueResidual()
+    {
+        if (!_ok || _solution is null)
+        {
+            return 0;
+        }
+        double worst = 0;
+        for (int i = 1; i <= _constraints.Length(); i++)
+        {
+            PinpointConstraint c = _constraints[i];
+            if (c.Idu() + c.Idv() == 0)
+            {
+                worst = Math.Max(worst, (Evaluate(c.Pnt2d()) - c.Value()).Modulus());
+            }
+        }
+        return worst;
+    }
+
+    /// <summary>Sets the plate as not solved, for a caller that refuses its solution (decision 89006).</summary>
+    internal void Refuse() => _ok = false;
+
     public bool IsDone
     {
         get
@@ -1298,15 +1360,15 @@ internal class PlateSolver
             // to avoid some code
             IU = iv;
             IV = iu;
-            u = point2d.Y() * _ddv[1];
-            v = point2d.X() * _ddu[1];
+            u = point2d.Y() * _kdv[1];
+            v = point2d.X() * _kdu[1];
         }
         else
         {
             IU = iu;
             IV = iv;
-            u = point2d.X() * _ddu[1];
-            v = point2d.Y() * _ddv[1];
+            u = point2d.X() * _kdu[1];
+            v = point2d.Y() * _kdv[1];
         }
 
         double u2 = u * u;
@@ -1779,7 +1841,7 @@ internal class PlateSolver
                 break;
         }
 
-        return duv * _ddu[iu] * _ddv[iv];
+        return duv * _kdu[iu] * _kdv[iv];
     }
 
     public void UVBox(out double uMin, out double uMax, out double vMin, out double vMax)

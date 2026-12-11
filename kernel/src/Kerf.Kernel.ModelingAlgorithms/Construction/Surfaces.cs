@@ -30,6 +30,11 @@ public static class Surfaces
     /// <see cref="FillOptions.Tolerance3D"/>. OCCT returned it as done. A flat or symmetric loop, which doesn't pull the
     /// plate that way, fills. <see cref="FillOptions.Degree"/> 2, a tangency along an edge, or a point inside determines
     /// it.
+    /// The plate's energy doesn't depend on how its parameter plane is turned, where OCCT's did (decision 89005). A plate
+    /// singular to working precision whose regularised solution misses the boundary past the tolerance fails
+    /// <see cref="ConstructionDiagnostics.FillIllConditioned"/> (decision 89006); at degree 3, a joint of C0 edges going on
+    /// straight while the slope along the boundary jumps fails <see cref="ConstructionDiagnostics.FillSlopeKink"/>
+    /// (decision 89007).
     /// </remarks>
     /// <exception cref="ArgumentException">No bounding edge, a null edge, or a continuity other than C0, G1 and G2.</exception>
     public static Result<ShapeWithHistory<Face>> Fill(IReadOnlyList<FillConstraint> boundaries, FillOptions? options = null,
@@ -59,6 +64,8 @@ public static class Surfaces
         }
         Point3D[] points = options.Points.IsDefault ? [] : [.. options.Points];
         PlateIndeterminacy indeterminacy = PlateIndeterminacy.None;
+        double refusedResidual = 0;
+        BuildPlateSurface.SlopeKink? kink = null;
         Result<ShapeWithHistory<Face>> result = EngineOperation.Run<Face>(range =>
         {
             var filling = new MakeFilling(options.Degree, options.SamplesPerCurve, options.Iterations, options.Anisotropic,
@@ -84,12 +91,29 @@ public static class Surfaces
                 filling.Add(point);
             }
             EngineOutcome outcome = MakerOutcome.Of(filling, range, [.. inputs]);
-            if (filling.IsDone && filling.InternalFilling().InternalBuilder() is { } builder)
+            if (filling.InternalFilling().InternalBuilder() is { } builder)
             {
-                indeterminacy = builder.Indeterminacy(AllowedSpread * options.Tolerance3D);
+                if (filling.IsDone)
+                {
+                    indeterminacy = builder.Indeterminacy(AllowedSpread * options.Tolerance3D);
+                }
+                refusedResidual = builder.RefusedResidual;
+                kink = builder.Kink;
             }
             return outcome;
         }, Failure, progress, cancellationToken, options.CheckResult ? "The filling's face" : null);
+        if (result.IsFailure && kink is { } k)
+        {
+            return Result<ShapeWithHistory<Face>>.Failure(Diagnostic.Error(ConstructionDiagnostics.FillSlopeKink, string.Create(CultureInfo.InvariantCulture,
+                    $"The filling's boundary goes on straight at {k.At} (turning {k.Turn * 180 / Math.PI:G3} degrees) while its slope jumps by {k.SlopeJump:G3}: a degree-{options.Degree} plate is smooth across that joint, and no surface of finite bending energy meets both sides within the 3D tolerance. Fill it at degree 2, give the edges a tangency, or make the joint smooth."))
+                .WithValue("jump", k.SlopeJump).WithValue("turn", k.Turn).WithValue("spacing", k.Spacing).WithValue("tolerance", options.Tolerance3D));
+        }
+        if (result.IsFailure && refusedResidual > 0)
+        {
+            return Result<ShapeWithHistory<Face>>.Failure(Diagnostic.Error(ConstructionDiagnostics.FillIllConditioned, string.Create(CultureInfo.InvariantCulture,
+                    $"The filling's plate couldn't be solved to tolerance: its equations are singular to working precision, and the regularised solution misses a constraint by {refusedResidual:G3}, past the 3D tolerance {options.Tolerance3D:G3}. The boundary's points are nearly collinear in the plate's parameters, or repeat."))
+                .WithValue("residual", refusedResidual).WithValue("tolerance", options.Tolerance3D));
+        }
         return Determined(result, indeterminacy, options);
     }
 
