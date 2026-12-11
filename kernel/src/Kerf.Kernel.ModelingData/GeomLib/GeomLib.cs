@@ -1433,13 +1433,17 @@ internal static partial class GeomLib
     /// surface at its own parameters, are carried on exactly (decision 81001). Surface receives the new surface, the given
     /// one where the given one was at the same parameters (where it can't be, past 1e-7, the warning
     /// <c>geometry.conversion-inexact</c> says so); the caller's surface is never changed (OCCT changes a B-spline surface in
-    /// place: the port changes a copy).
+    /// place: the port changes a copy). Where <paramref name="alongItsKind"/> is false the surface isn't carried on by its
+    /// kind (an arc carried on along its circle) but as a B-spline over its own parameters, as OCCT carries it on: a sweep's
+    /// faces, carried on past a corner to be trimmed by their neighbours, must go on roughly along their tangent, and an arc
+    /// carried on round its circle meets the neighbour a second time (decision 81001).
     /// </summary>
     public static void ExtendSurfByLength(ref BoundedSurface surface,
                                           double length,
                                           int continuity,
                                           bool inU,
-                                          bool after)
+                                          bool after,
+                                          bool alongItsKind = true)
     {
         if (continuity < 0 || continuity > 3)
         {
@@ -1480,7 +1484,7 @@ internal static partial class GeomLib
             {
                 surface = ExtendBSpline(theApprox.Surface()!, length, continuity, inU, after);
             }
-            else if (TryExtendExactly(surface, length, continuity, inU, after) is { } exact)
+            else if (alongItsKind && TryExtendExactly(surface, length, continuity, inU, after) is { } exact)
             {
                 surface = exact;
             }
