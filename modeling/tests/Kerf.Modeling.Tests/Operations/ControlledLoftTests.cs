@@ -184,7 +184,7 @@ public class ControlledLoftTests
     [InlineData("twisted rectangles, connectors", 4000.0, 4, 90.0, false)]
     [InlineData("twisted rectangles, automatic", 6500.0, 4, 0.0, true)]
     [InlineData("twisted rectangles, connectors, normal both ends", 4493.496437401836, 4, 90.0, false)]
-    [InlineData("square to triangle, automatic", 3770.7879789233334, 4, -10.539869944039188, true)]
+    [InlineData("square to triangle, automatic", 3750.0423396407314, 4, -15.0, true)]
     [InlineData("square to triangle, connectors", 3750.0423396407314, 4, 15.0, false)]
     [InlineData("ring, closed", 15406.98645937549, 5, 0.0, true)]
     [InlineData("ring of three squares, closed", 13257.98290653596, 4, 0.0, true)]
@@ -212,10 +212,8 @@ public class ControlledLoftTests
             Assert.All(figures.ConnectorMiss, miss => Assert.InRange(miss, 0, 1e-10));
         foreach (var (section, _) in c.Conditions)
             Assert.InRange(figures.EndAngle[section], 0, 1e-9);
-        // The referee's twist is its own mean; where the corners of unequal sections are joined (decision 89505) the
-        // pairing runs unevenly round the faces, and the two means part by a few hundredths of a degree
         foreach (var t in figures.Twists)
-            Assert.Equal(twist, t.Mean, name == "square to triangle, automatic" ? 0.05 : 0.01);
+            Assert.Equal(twist, t.Mean, 0.01);
     }
 
     [Fact]

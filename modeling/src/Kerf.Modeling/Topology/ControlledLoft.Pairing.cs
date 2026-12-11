@@ -177,7 +177,7 @@ internal static partial class ControlledLoft
             {
                 seams[target] = given[pair].Count > 0
                     ? Carried(sections[from], sections[target], given[pair], seams[from], forward, pairing)
-                    : ChosenSeam(sections[target], sections[from], seams[from], pairing);
+                    : CornerSeam(sections[target], sections[from], seams[from], ChosenSeam(sections[target], sections[from], seams[from], pairing), pairing);
                 known[target] = true;
             }
         }
@@ -456,6 +456,66 @@ internal static partial class ControlledLoft
             joins.Add(swap ? (m, f) : (f, m));
         }
         return joins;
+    }
+
+    /// <summary>
+    /// The seam chosen on <paramref name="target"/> where its corners and <paramref name="from"/>'s are unequal in number
+    /// (decision 89505; review 1, S5): the corners matched round the closed sections, over every rotation of the more's (so
+    /// the seam chosen by shape alone doesn't anchor the match), and the seam placed where the from section's seam falls
+    /// between the matched pairs, so the corners match without crossing the seams. Elsewhere the shape's seam as chosen.
+    /// </summary>
+    private static double CornerSeam(Section target, Section from, double fromSeam, double chosen, LoftPairing pairing)
+    {
+        if (target.Open || from.Open)
+            return chosen;
+        var (ca, cb) = (CornerCoordinates(from, pairing), CornerCoordinates(target, pairing));
+        if (ca.Count == cb.Count || ca.Count == 0 || cb.Count == 0)
+            return chosen;
+        from.Seam = fromSeam;
+        target.Seam = chosen;
+        var ta = CornerTurns(from, pairing);
+        var tb = CornerTurns(target, pairing);
+        var fromFew = ta.Count < tb.Count;
+        var (few, many) = fromFew ? (ta, tb) : (tb, ta);
+        var n = many.Count;
+        (double Cost, List<(double From, double To)> Pairs) best = (double.PositiveInfinity, []);
+        for (int r = 0; r < n; r++)
+            foreach (var offset in new[] { -1.0, 0.0 })
+            {
+                var rotated = Enumerable.Range(0, n).Select(k => (Fraction: many[(r + k) % n].Fraction + (r + k >= n ? 1 : 0) + offset, many[(r + k) % n].Turn)).ToList();
+                var match = MatchCorners([.. few.Select(x => (x.Fraction, x.Turn))], rotated);
+                var cost = 0.0;
+                var pairs = new List<(double, double)>();
+                for (int i = 0; i < few.Count; i++)
+                {
+                    var m = rotated[match[i]];
+                    cost += Math.Abs(few[i].Fraction - m.Fraction) + CornerTurnWeight * Math.Abs(few[i].Turn - m.Turn) / Math.PI;
+                    pairs.Add(fromFew ? (few[i].Fraction, m.Fraction) : (m.Fraction, few[i].Fraction));
+                }
+                if (cost < best.Cost - 1e-12)
+                    best = (cost, pairs);
+            }
+        // Where the from section's seam (its fraction 0) falls between the matched pairs, round the section
+        var list = best.Pairs.Select(x => { var k = Math.Floor(x.From); return (From: x.From - k, To: x.To - k); }).OrderBy(x => x.From).ToList();
+        var round = new List<(double From, double To)> { (list[^1].From - 1, list[^1].To - 1) };
+        round.AddRange(list);
+        round.Add((list[0].From + 1, list[0].To + 1));
+        double at = 0;
+        for (int i = 1; i < round.Count; i++)
+            if (round[i].From >= 0)
+            {
+                var (a, b) = (round[i - 1], round[i]);
+                at = b.From - a.From <= 1e-12 ? b.To : a.To + (0 - a.From) / (b.From - a.From) * (b.To - a.To);
+                break;
+            }
+        var total = target.Length(pairing);
+        var seam = chosen + Wrap(at) * total;
+        seam = ((seam % total) + total) % total;
+        // At a vertex within a millionth of the way round, the vertex
+        foreach (var vertex in target.VertexCoordinates(pairing).Append(total))
+            if (Math.Abs(vertex - seam) < 1e-6 * total)
+                return vertex % total;
+        return seam;
     }
 
     // How much a corner's turning counts against the difference of the corners' places round the sections (both as

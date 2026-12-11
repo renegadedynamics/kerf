@@ -45,6 +45,23 @@ public class LoftGuidesTests
 
     private static double Bowed(double z, double bow = 4) => 10 + bow * Math.Sin(Math.PI * z / 40);
 
+    // The rail's distance from the z axis where it reaches height z (by bisection on its one edge)
+    private static double RadiusOnRail(Curve rail, double z)
+    {
+        var edge = rail.Edges()[0];
+        double lo = 0, hi = 1;
+        for (int i = 0; i < 200; i++)
+        {
+            var m = (lo + hi) / 2;
+            if (edge.PositionAt(m).Z < z)
+                lo = m;
+            else
+                hi = m;
+        }
+        var p = edge.PositionAt((lo + hi) / 2);
+        return Math.Sqrt(p.X * p.X + p.Y * p.Y);
+    }
+
     private static ModelLoftOptions Rails(LoftInterpolation rule, params Curve[] rails) => new() { Interpolation = rule, Rails = [.. rails.Select(r => new LoftRail(r))] };
 
     private static LoftedPart Built(IEnumerable<IShape> sections, ModelLoftOptions options)
@@ -69,17 +86,18 @@ public class LoftGuidesTests
     {
         var made = Built(sections, options);
         Assert.Equal(options.Rails.Length, made.Report.Rails.Length);
-        Assert.All(made.Report.Rails, r => Assert.InRange(r.Deviation, 0, 1e-9 * size));
+        // A fitted rail is followed within its fit's 5e-8 mm (and its deviation measured against the rail as drawn)
+        Assert.All(made.Report.Rails, r => Assert.InRange(r.Deviation, 0, r.Fitted ? 1e-7 : 1e-9 * size));
         Assert.True(made.Report.PoleCount > 0);
         return made;
     }
 
-    // The loft's lateral faces' points at v (each face's surface over its whole u range), for faces spanning v 0 to 1
+    // The loft's lateral faces' points at v (each face's surface over its whole u range), of the faces whose v holds it
     private static List<Point3D> Across(LoftedPart made, double v, int each = 64)
     {
         var points = new List<Point3D>();
         foreach (var face in made.Part.Faces())
-            if (face.TryGetSurface(out var surface) && surface is BSplineSurface b)
+            if (face.TryGetSurface(out var surface) && surface is BSplineSurface b && b.VKnotSequence[0] <= v && v <= b.VKnotSequence[^1])
             {
                 var (u0, u1) = (b.UKnotSequence[0], b.UKnotSequence[^1]);
                 for (int i = 0; i <= each; i++)
@@ -148,14 +166,23 @@ public class LoftGuidesTests
     [Fact]
     public void Three_sections_and_a_twist_stay_circles()
     {
-        var three = Followed([Circle(10, 0), Circle(14, 20), Circle(10, 40)], Rails(LoftInterpolation.Smooth, [.. Four.Select(t => Rail(t, z => Bowed(z)))]));
-        var twisted = Followed([Circle(10, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, [.. Four.Select(t => Rail(t, z => Bowed(z), twist: z => Math.PI / 6 * z / 40))]));
-        foreach (var made in new[] { three, twisted })
-            for (int i = 0; i <= 10; i++)
-            {
-                var points = Across(made, i / 10.0);
-                Assert.InRange(OffCircle(points, Math.Sqrt(points[0].X * points[0].X + points[0].Y * points[0].Y)).Radius, 0, 1e-11);
-            }
+        // Under every rule, with and without a twist, on 2, 3 and 5 sections unevenly spaced (review 1, M2: NoOvershoot's
+        // own slopes don't turn with the sections, so similarity is decided on the sections themselves)
+        double[][] spacings = [[0, 40], [0, 13, 40], [0, 7, 20, 31, 40]];
+        foreach (var rule in Rules)
+            foreach (var zs in spacings)
+                foreach (var twist in new[] { 0.0, Math.PI / 6 })
+                {
+                    var rails = Four.Select(t => Rail(t, z => Bowed(z), twist: z => twist * z / 40)).ToArray();
+                    // Each section the circle through the rails at its height (the rails are splines through 17 points)
+                    var sections = zs.Select(z => (IShape)Circle(RadiusOnRail(rails[0], z), z)).ToArray();
+                    var made = Followed(sections, Rails(rule, rails));
+                    for (int i = 0; i <= 10; i++)
+                    {
+                        var points = Across(made, i / 10.0);
+                        Assert.InRange(OffCircle(points, Math.Sqrt(points[0].X * points[0].X + points[0].Y * points[0].Y)).Radius, 0, 1e-9);
+                    }
+                }
     }
 
     [Fact]
@@ -282,6 +309,91 @@ public class LoftGuidesTests
         Followed([Circle(10, 0), Circle(10, 20), tip], Rails(LoftInterpolation.Smooth, [.. Four.Select(t => Rail(t, z => z <= 20 ? 10 + Math.Sin(Math.PI * z / 20) : 10 * Math.Sqrt(Math.Max(0, 1 - (z - 20) / 20))))]));
     }
 
+    // ---- Review 1: a rail in a section's plane doesn't hang; leaning ends; the overshoot allowance; fitted rails ----
+
+    [Fact]
+    public void A_rail_lying_in_a_section_s_plane_is_refused_at_once()
+    {
+        Curve[] rails =
+        [
+            new Spline([P(10, 0, 0), P(12, 0, 0), P(14, 0, 0)]),
+            new Spline([P(20, 0, 0), P(22, 0, 0), P(24, 0, 0)]),
+            new Curve((Shape)ShapeFactory.Polygon([P(10, 0, 0), P(14, 0, 0), P(14, 0, 40), P(10, 0, 40)], closed: false).Value),
+        ];
+        foreach (var rail in rails)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var made = ControlledLoft([Circle(10, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, rail));
+            Assert.False(made.IsSuccess);
+            Assert.Contains(made.Error!.Code, new[] { ModelingDiagnostics.LoftRailUnsettled, ModelingDiagnostics.LoftRailOffSection, ModelingDiagnostics.LoftRailNotSmooth });
+            Assert.InRange(watch.Elapsed.TotalSeconds, 0, 5);
+        }
+    }
+
+    [Fact]
+    public void Rails_set_the_speed_of_a_leaning_end()
+    {
+        // Circles r10 whose centres run along f(z), the top one at x 6; four rails, translates of one another, each leaving
+        // the first section along (0.3, 0, 1) as the end asks: the loft leaves it at the rails' velocity, exactly
+        var lean = new Vector3D(0.3, 0, 1);
+        double F(double z) => 0.3 * z - 6 * (z / 40) * (z / 40);
+        Curve RailAt(double t) => new Spline([.. Enumerable.Range(0, 9).Select(j =>
+        {
+            var z = 40.0 * j / 8;
+            var p = P(10 * Math.Cos(t) + F(z), 10 * Math.Sin(t), z);
+            return j == 0 ? new SplinePoint(p) { Tangents = [new SplineTangent.Along(lean)] } : new SplinePoint(p);
+        })]);
+        var made = Followed([Circle(10, 0), Circle(10, 40, F(40))], new ModelLoftOptions { Rails = [.. Four.Select(t => new LoftRail(RailAt(t)))], Start = new SectionCondition.Along(lean) });
+        Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-5);
+        // Rails leaving at different speeds can't hold it, and say so
+        Curve Bulging(double t) => new Spline([
+            new SplinePoint(P(10 * Math.Cos(t), 10 * Math.Sin(t), 0)) { Tangents = [new SplineTangent.Along(lean)] },
+            new SplinePoint(P(3 + 12 * Math.Cos(t), 12 * Math.Sin(t), 20)),
+            new SplinePoint(P(6 + 10 * Math.Cos(t), 10 * Math.Sin(t), 40))]);
+        var refused = Refused([Circle(10, 0), Circle(10, 40, 6)], new ModelLoftOptions { Rails = [.. Four.Select(t => new LoftRail(Bulging(t)))], Start = new SectionCondition.Along(lean) });
+        Assert.Equal(ModelingDiagnostics.LoftRailAgainstEnd, refused.Code);
+        Assert.Contains("alike", refused.Message);
+    }
+
+    [Fact]
+    public void Rails_scaling_the_sections_aren_t_warned_as_overshoot()
+    {
+        // Ellipse to circle, the rails scaling the loft by up to 1.4 (review 1, S2: the allowance is the rails' scaling)
+        var rails = Four.Select((t, i) => Rail(t, z => { var r0 = i % 2 == 0 ? 12.0 : 8.0; var f = z / 40; return ((1 - f) * r0 + f * 10) * (1 + 0.4 * Math.Sin(Math.PI * f)); })).ToArray();
+        foreach (var rule in Rules)
+        {
+            var made = ControlledLoft([Ellipse(12, 8, 0), Circle(10, 40)], Rails(rule, rails));
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
+        }
+    }
+
+    [Fact]
+    public void A_fitted_rail_s_deviation_is_measured_against_the_rail_as_drawn()
+    {
+        var rails = Four.Select((t, i) => Rail(t, z => Bowed(z, i == 0 ? 6 : 4))).ToArray();
+        var made = Followed([Circle(10, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, rails) with { RailsByHeight = true });
+        // Within the fit's tolerance of the drawn rail, and not the fit's own rounding
+        Assert.All(made.Report.Rails, r => Assert.InRange(r.Deviation, 1e-12, 1e-7));
+    }
+
+    [Fact]
+    public void Corners_are_matched_round_the_sections_however_they_are_turned()
+    {
+        // A square to a triangle turned 60°: its corners within 15° of three of the square's, so no join turns past 45°
+        foreach (var turn in new[] { 0.0, 40, 50, 60 })
+        {
+            var a = turn * Math.PI / 180;
+            var triangle = Polygon(20, [.. Enumerable.Range(0, 3).Select(i => (12 * Math.Cos(a + 2 * Math.PI * i / 3), 12 * Math.Sin(a + 2 * Math.PI * i / 3)))]);
+            var made = Built([Square(0), triangle], new ModelLoftOptions());
+            foreach (var c in made.Report.Connectors.Where(c => !c.IsSeam))
+            {
+                var angle = Math.Abs(Math.Atan2(c.To.Y, c.To.X) - Math.Atan2(c.From.Y, c.From.X)) * 180 / Math.PI;
+                Assert.InRange(Math.Min(angle, 360 - angle), 0, 45 + 1e-6);
+            }
+        }
+    }
+
     // ---- Refusals ----
 
     [Fact]
@@ -292,9 +404,17 @@ public class LoftGuidesTests
         Assert.Equal(0, Value(off, "section"));
         Assert.Equal(0.01, Value(off, "distance"), 1e-6);
         // A rail on the cylinder that climbs past the middle section, comes back down through it and climbs again
-        var wavy = new Spline([P(10, 0, 0), P(10 * Math.Cos(0.3), 10 * Math.Sin(0.3), 25), P(10 * Math.Cos(0.6), 10 * Math.Sin(0.6), 15), P(10 * Math.Cos(0.9), 10 * Math.Sin(0.9), 40)]);
-        var twice = Refused([Circle(10, 0), Circle(10, 20), Circle(10, 40)], Rails(LoftInterpolation.Smooth, wavy));
-        Assert.Contains(twice.Code, new[] { ModelingDiagnostics.LoftRailCrossesTwice, ModelingDiagnostics.LoftRailOffSection });
+        // A rail in the squares' side x = 10 that climbs past the middle section, comes back down through it and climbs again
+        var wavy = new Spline([P(10, -5, 0), P(10, -3, 25), P(10, 0, 15), P(10, 3, 40)]);
+        var twice = Refused([Square(0), Square(20), Square(40)], Rails(LoftInterpolation.Smooth, wavy));
+        Assert.Equal(ModelingDiagnostics.LoftRailCrossesTwice, twice.Code);
+        Assert.Equal(1, Value(twice, "section"));
+        // A rail through a hole is refused as such: rails run on outer wires only, in this release
+        var holed = (double z) => ShapeFactory.FromWires(Circle(10, z), [Circle(4, z)], fix: true).Value;
+        var hole = Refused([holed(0), holed(40)], Rails(LoftInterpolation.Smooth, Rail(0, z => 4)));
+        Assert.Equal(ModelingDiagnostics.LoftRailOffSection, hole.Code);
+        Assert.Equal(0, Value(hole, "hole"));
+        Assert.Contains("outer wires only", hole.Message);
     }
 
     [Fact]

@@ -42,8 +42,9 @@ internal static partial class ControlledLoft
             for (int i = 0; i + 1 < values.Length; i++)
                 for (int m = 0; m <= 4; m++)
                     places.Add(values[i] + (values[i + 1] - values[i]) * m / 4);
+            // Against the rail as drawn: where it was fitted, each place's nearest point on the drawn rail (review 1, S3)
             foreach (var x in places)
-                deviation = Math.Max(deviation, edge(x).DistanceTo(rail.AtV(x).Point));
+                deviation = Math.Max(deviation, rail.Drawn is { } drawn ? Nearest(drawn, edge(x)).Distance : edge(x).DistanceTo(rail.AtV(x).Point));
             for (int s = 0; s < count; s++)
                 deviation = Math.Max(deviation, edge(v[s]).DistanceTo(rail.Crossings[s]));
         }

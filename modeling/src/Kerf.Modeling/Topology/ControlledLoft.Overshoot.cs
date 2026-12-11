@@ -106,7 +106,7 @@ internal static partial class ControlledLoft
                 if (open.Count == 0)
                     continue;
                 proved = false;
-                var measure = new CellMeasure(rows, uBasis, vBasis, v, spanFrames, BoxFrame, bends, size, column.RailShares);
+                var measure = new CellMeasure(rows, uBasis, vBasis, v, spanFrames, BoxFrame, bends, size, column.RailAllowance);
                 foreach (var s in open)
                     foreach (var (u, excess, at) in measure.Candidates(s, u0, u1))
                         candidates.Add((excess, u, at, s, u0, u1, measure));
@@ -253,7 +253,7 @@ internal static partial class ControlledLoft
 
     /// <summary>The measure of a column's interval of u: the loft's poles along v at a u, and the excess past the sections there.</summary>
     private sealed class CellMeasure(H4[][] rows, LoftBasis uBasis, LoftBasis vBasis, double[] v, Frame[] spanFrames, Func<int, Frame> boxFrame,
-                                     BendSpan?[]? bends, double size, Func<double, List<(RailPath Rail, double Share)>>? railShares = null)
+                                     BendSpan?[]? bends, double size, Func<int, double, double, double>? railAllowance = null)
     {
         private readonly H4[] _along = new H4[rows.Length];
         public double Floor { get; } = 1e-12 * Math.Max(1, size);
@@ -294,23 +294,10 @@ internal static partial class ControlledLoft
             var excess = PastBoth(s, p, a, b, ra, rb);
             if (excess > 0 && bent is { } ends && BendExcess(bends![s]!, v[s], v[s + 1], p, at, ends, size) is { } inFrame)
                 excess = Math.Min(excess, inFrame);
-            // Beside rails, what the rails themselves stray past their crossings is the maker's, and allowed in their shares
-            // (decision 89504): only what the loft adds beyond it counts
-            if (excess > 0 && railShares is not null)
-            {
-                double allowed = 0;
-                foreach (var (rail, share) in railShares(_u))
-                {
-                    if (double.IsPositiveInfinity(share))
-                        return 0;
-                    var (g, ga, gb) = (rail.AtV(at).Point, rail.AtV(v[s]).Point, rail.AtV(v[s + 1]).Point);
-                    var (bx, by) = (boxFrame(s).Of(ga), boxFrame(s).Of(gb));
-                    var (ax, ay, _) = spanFrames[s].Of(ga);
-                    var (cx, cy, _) = spanFrames[s].Of(gb);
-                    allowed += share * PastBoth(s, g, bx, by, Math.Sqrt(ax * ax + ay * ay), Math.Sqrt(cx * cx + cy * cy));
-                }
-                excess = Math.Max(0, excess - allowed);
-            }
+            // Beside rails, what the rails' maps carry the sections to is the maker's, and allowed in their shares
+            // (decision 89504; review 1, S2): only what the loft adds beyond it counts
+            if (excess > 0 && railAllowance is not null)
+                excess = Math.Max(0, excess - railAllowance(s, _u, at));
             return excess;
         }
 

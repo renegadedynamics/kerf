@@ -31,6 +31,13 @@ internal static partial class ControlledLoft
                     continue;
                 points[s] = TaggedPointOn(objects, s, tag, sections[s - first].Given);
                 loops[s] = LoopOf(sections[s - first], holes[s - first], points[s]!.Value, pairing);
+                // On its section, within a millionth of the section's size, or said with its tag (review 1)
+                var loop = loops[s] < 0 ? sections[s - first] : holes[s - first][loops[s]];
+                var off = loop.Project(points[s]!.Value, pairing).Distance;
+                if (off > 1e-6 * Math.Max(1, sections[s - first].Size))
+                    throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.LoftPointOffSection, string.Create(CultureInfo.InvariantCulture,
+                        $"The tag \"{tag}\"'s point on section {s + 1} is {off:G3} mm off the section, so it can't be joined to the next."))
+                        .WithIds(tag).WithValue("section", s).WithValue("distance", off).WithShapes(sections[s - first].Given)]);
             }
             for (int s = 0; s < (closed ? count : count - 1); s++)
             {

@@ -84,7 +84,7 @@ internal static partial class ControlledLoft
                 stop[j] = false;
             // The loft without rails, kept: its columns' boundary paths and points are what the maps take
             var plain = columns.Select(c => new PlainLoft(c.Grid, c.Basis, c.VBasis)).ToArray();
-            var center = gridOf(CenterColumn(loop, count, first, isTip, centers, frame, ends, length, noses, v));
+            var center = gridOf(CenterColumn(loop, count, first, isTip, centers, frame, ends, length, noses, v, rails));
             Point3D Center(double x) => vBasis.Evaluate(Enumerable.Range(0, center.GetLength(1)).Select(m => center[0, m]).ToArray(), x).Point;
             Func<double, H4> Boundary(int j)
             {
@@ -92,6 +92,28 @@ internal static partial class ControlledLoft
                 var side = j == n ? grid.GetLength(0) - 1 : 0;
                 var poles = Enumerable.Range(0, grid.GetLength(1)).Select(m => grid[side, m]).ToArray();
                 return x => vb.Evaluate(poles, x);
+            }
+            // At an end with a condition, the rails set the loft's speed there (review 1, S1), so they must leave it alike:
+            // one velocity, which the loft's center takes, and so every point of the section; rails leaving at different
+            // speeds or directions can't hold a condition all round in this release
+            foreach (var (s, end) in ends)
+            {
+                if (end is SectionCondition.Free || isTip(s) || railAt.Count < 2)
+                    continue;
+                var x = s == 0 ? 0.0 : 1.0;
+                var h = s == 0 ? 1e-6 : -1e-6;
+                Vector3D Leave(RailPath rail)
+                {
+                    var (a, b, c) = (rail.AtV(x).Point, rail.AtV(x + h).Point, rail.AtV(x + 2 * h).Point);
+                    return (-3 * (a - new Point3D(0, 0, 0)) + 4 * (b - new Point3D(0, 0, 0)) - (c - new Point3D(0, 0, 0))) / (2 * h);
+                }
+                var leaving = railAt.Values.Distinct().Select(r => (Rail: r, Velocity: Leave(r))).ToList();
+                var mean = leaving.Aggregate(new Vector3D(0, 0, 0), (sum, r) => sum + r.Velocity) / leaving.Count;
+                var worst = leaving.MaxBy(r => (r.Velocity - mean).Magnitude);
+                if ((worst.Velocity - mean).Magnitude > 1e-5 * mean.Magnitude)
+                    throw Refusal(ModelingDiagnostics.LoftRailAgainstEnd, string.Create(CultureInfo.InvariantCulture,
+                        $"The rails leave section {s + 1}, which has a condition, at different velocities (rail {worst.Rail.Index + 1} {(worst.Velocity - mean).Magnitude / mean.Magnitude:P2} off their mean): there the rails set the loft's speed, and in this release they must leave a section with a condition alike, in one direction at one speed, or the end be left free."),
+                        [("rail", worst.Rail.Index), ("section", s), ("angle", Angle(worst.Velocity, mean))]);
             }
             // At an end with a condition, each rail must leave along the loft's own way there (the condition's)
             foreach (var (j, rail) in railAt)
@@ -105,7 +127,8 @@ internal static partial class ControlledLoft
                     var along = q(x + h).Point - q(x).Point;
                     var leaves = rail.AtV(x + h).Point - rail.AtV(x).Point;
                     var angle = Angle(along, leaves);
-                    if (angle > 1e-6)
+                    // A first look only (the surface as made is measured to 1e-7 rad after): differences of a millionth
+                    if (angle > 1e-5)
                         throw Refusal(ModelingDiagnostics.LoftRailAgainstEnd, string.Create(CultureInfo.InvariantCulture,
                             $"Rail {rail.Index + 1} leaves section {s + 1} {angle * 180 / Math.PI:G3}° from the direction its condition asks: give the rail's spline a tangent condition there (along the loft's way), or leave the end free."),
                             [("rail", rail.Index), ("section", s), ("angle", angle)]);
@@ -170,7 +193,35 @@ internal static partial class ControlledLoft
                 throw Refusal(ModelingDiagnostics.LoftRailAtCenter, string.Create(CultureInfo.InvariantCulture,
                     $"Rail {map.Rail!.Index + 1} crosses section {ref0 + 1} at its center, about which the loft turns and scales it: move the rail off the center."),
                     [("rail", map.Rail!.Index), ("section", ref0)]);
+            // Similar is decided on the sections themselves (review 1, M2): each section's curve across this column the
+            // same shape about its center relative to the rail's point there, whatever the loft's rule does between them;
+            // the map then carries the reference section along the rail, the swung form, exactly under every rule
             var similar = true;
+            for (int s = 0; s < count && similar; s++)
+            {
+                if (isTip(s))
+                    continue;
+                var x = v[s];
+                var c = frame.Of(center(x));
+                var q = frame.Of(map.Q(x).Point);
+                var dq = Planar(q) - Planar(c);
+                if (!(dq.Magnitude > RailOnSection * Math.Max(1, size)))
+                    throw Refusal(ModelingDiagnostics.LoftRailAtCenter, string.Create(CultureInfo.InvariantCulture,
+                        $"Rail {map.Rail!.Index + 1} crosses section {s + 1} at its center, about which the loft turns and scales it: move the rail off the center."),
+                        [("rail", map.Rail!.Index), ("section", s)]);
+                foreach (var u in uSamples.Concat([0.1, 0.35, 0.65, 0.9]))
+                {
+                    var p = frame.Of(column.Curves[s].PointAt(u));
+                    var p0 = frame.Of(column.Curves[ref0].PointAt(u));
+                    var nHere = (Planar(p) - Planar(c)) / dq;
+                    var nRef = (Planar(p0) - Planar(c0)) / dq0;
+                    if ((nHere - nRef).Magnitude * dq.Magnitude > 1e-10 * Math.Max(1, size)
+                        || Math.Abs((p.Z - q.Z) - (p0.Z - q0.Z)) > 1e-10 * Math.Max(1, size))
+                        similar = false;
+                }
+            }
+            // Whether the rail's point turns about the center along the loft (a dissimilar map's denominator), and that it
+            // keeps off the center between the sections
             var turns = false;
             foreach (var x in samples)
             {
@@ -179,16 +230,6 @@ internal static partial class ControlledLoft
                 var dq = Planar(q) - Planar(c);
                 if (Math.Abs(Complex.Abs(dq) * Math.Sin((dq / dq0).Phase)) > 1e-10 * Math.Max(1, size))
                     turns = true;
-                foreach (var u in uSamples)
-                {
-                    var p = frame.Of(EvalH(grid, uBasis, vBasis, u, x).Point);
-                    var p0 = frame.Of(EvalH(grid, uBasis, vBasis, u, vRef).Point);
-                    var nHere = (Planar(p) - Planar(c)) / dq;
-                    var nRef = (Planar(p0) - Planar(c0)) / dq0;
-                    if ((nHere - nRef).Magnitude * dq.Magnitude > 1e-10 * Math.Max(1, size)
-                        || Math.Abs((p.Z - q.Z) - (p0.Z - q0.Z)) > 1e-10 * Math.Max(1, size))
-                        similar = false;
-                }
                 if (!similar && !(dq.Magnitude > RailOnSection * Math.Max(1, size)))
                     throw Refusal(ModelingDiagnostics.LoftRailAtCenter, string.Create(CultureInfo.InvariantCulture,
                         $"Rail {map.Rail!.Index + 1} passes the loft's center between its sections, about which the loft turns and scales it: move the rail off the center."),
@@ -268,6 +309,12 @@ internal static partial class ControlledLoft
             var (p, den) = At(u, x);
             return H4.Of(p, den);
         }
+        var centerMoves = samples.Any(x => (Planar(frame.Of(center(x))) - Planar(frame.Of(center(samples[0])))).Magnitude > 1e-12 * Math.Max(1, size));
+        // A banded rule's sections are rows of edges (its basis C0 there): the faces keep those knots, so the fold and crease
+        // proofs see each band's patches apart
+        var (loftKnots, loftTimes) = vBasis.Distinct();
+        var banded = Enumerable.Range(1, Math.Max(0, loftKnots.Length - 2)).Any(i => loftTimes[i] >= vBasis.Degree);
+        var plainAlong = left is null || right is null || sides.Any(x => x is { Similar: false }) || centerMoves || banded;
         // The smallest degrees that hold it: along v from the loft's and the rails' knots, across from the column's own
         var railKnots = sides.Where(s => s is not null).SelectMany(s => s!.Rail!.Knots).ToList();
         var cuts = sides.Where(s => s is not null).SelectMany(s => s!.Rail!.Cuts).Distinct().ToList();
@@ -284,9 +331,12 @@ internal static partial class ControlledLoft
                 else if (knots[i].Times < times)
                     knots[i] = (knots[i].At, times);
             }
+            // The loft's own knots only where the surface takes something from the loft between its sections: a stop's
+            // side, a dissimilar map, or a center that moves across the axis
             var (values, multiplicities) = vBasis.Distinct();
-            for (int i = 1; i + 1 < values.Length; i++)
-                Add(values[i], d - (vBasis.Degree - multiplicities[i]));
+            if (plainAlong)
+                for (int i = 1; i + 1 < values.Length; i++)
+                    Add(values[i], d - (vBasis.Degree - multiplicities[i]));
             foreach (var (x, continuity) in railKnots)
                 if (x > 1e-12 && x < 1 - 1e-12)
                     Add(x, d - continuity);
@@ -378,20 +428,29 @@ internal static partial class ControlledLoft
             throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
                 $"The loft's surface beside a rail strays {off:G3} mm from what its rails ask, as made."), [("largest", off)]);
         column.Plain = plain;
-        column.RailShares = u =>
+        // What the overshoot measure allows here (review 1, S2): each rail's share of how far its map scales the loft's
+        // point away from the center (|m| − 1, where it grows) and of how far the rail's own height strays past its
+        // crossings; everything where one map of similar sections carries the column, every point a section's carried
+        column.RailAllowance = (s, u, x) =>
         {
-            // One rail's map of similar sections: every point is a section's point carried along the rail, so all of
-            // its straying is the rail's (an infinite share allows it all)
-            if (!blend)
-                return [(left!.Rail!, left.Similar ? double.PositiveInfinity : 1.0)];
+            if (!blend && left!.Similar)
+                return double.PositiveInfinity;
             var t = tA + (tB - tA) * u;
-            var beta = 1 - t * t * (3 - 2 * t);
-            var shares = new List<(RailPath, double)>();
-            if (left is not null)
-                shares.Add((left.Rail!, beta));
-            if (right is not null)
-                shares.Add((right.Rail!, 1 - beta));
-            return shares;
+            var beta = blend ? 1 - t * t * (3 - 2 * t) : 1;
+            var p = Planar(frame.Of(EvalH(grid, uBasis, vBasis, u, x).Point));
+            var c = Planar(frame.Of(center(x)));
+            double allowed = 0;
+            foreach (var (map, share) in new[] { (left, beta), (blend ? right : null, 1 - beta) })
+            {
+                if (map is null || share <= 0)
+                    continue;
+                var g = frame.Of(map.Rail!.AtV(x).Point);
+                var q = Planar(frame.Of(map.Q(x).Point));
+                var m = (Planar(g) - c) / (q - c);
+                var (h0, h1) = (frame.Of(map.Rail.AtV(v[s]).Point).Z, frame.Of(map.Rail.AtV(v[s + 1]).Point).Z);
+                allowed += share * (Math.Max(0, m.Magnitude - 1) * (p - c).Magnitude + Past(g.Z, h0, h1));
+            }
+            return allowed;
         };
         column.Rails = [.. sides.Where(x => x is not null).Select(x => x!.Rail!.Index)];
         column.Grid = made;

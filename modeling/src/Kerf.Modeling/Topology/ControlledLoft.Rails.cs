@@ -35,6 +35,8 @@ internal static partial class ControlledLoft
         public bool Rational { get; set; }
         public double CurvatureJump { get; set; }
         public bool Fitted { get; set; }
+        /// <summary>The rail as drawn, where it was fitted (its pieces then the fit's): what its deviation is measured against.</summary>
+        public RailPath? Drawn { get; set; }
         /// <summary>The v of each knot of its pieces within the loft, with its multiplicity's continuity, through Phi.</summary>
         public List<(double V, int Continuity)> Knots { get; } = [];
 
@@ -70,7 +72,7 @@ internal static partial class ControlledLoft
     /// between its first and last crossings with <see cref="ModelingDiagnostics.LoftRailNotSmooth"/>.
     /// </summary>
     private static List<RailPath> ReadRails(ModelLoftOptions options, IReadOnlyList<IShape>? objects, int count, Func<int, bool> isTip,
-        int first, List<Section> sections, Point3D[] centers, bool banded, LoftPairing pairing)
+        int first, List<Section> sections, List<List<Section>> holes, Point3D[] centers, bool banded, LoftPairing pairing)
     {
         var rails = new List<RailPath>();
         for (int r = 0; r < options.Rails.Length; r++)
@@ -93,7 +95,7 @@ internal static partial class ControlledLoft
                 pieces.Add(Exact(read, i, read.Pieces[i].T0, read.Pieces[i].T1, out _));
             var rail = new RailPath { Index = r, Given = given, Pieces = pieces };
             rail.Rational = pieces.Any(p => p.Poles.Any(h => Math.Abs(h.W - p.Poles[0].W) > 1e-15 * Math.Abs(p.Poles[0].W)));
-            Cross(rail, count, isTip, first, sections, centers, pairing);
+            Cross(rail, count, isTip, first, sections, holes, centers, pairing);
             // Its tag, where given, at every crossing
             if (given.Tag is { } tag)
                 for (int s = 0; s < count; s++)
@@ -180,7 +182,7 @@ internal static partial class ControlledLoft
     /// kept where it lies on the section; a point section's crossing is the rail's nearest point to it. The rail is run so
     /// its crossings come in the sections' order.
     /// </summary>
-    private static void Cross(RailPath rail, int count, Func<int, bool> isTip, int first, List<Section> sections, Point3D[] centers, LoftPairing pairing)
+    private static void Cross(RailPath rail, int count, Func<int, bool> isTip, int first, List<Section> sections, List<List<Section>> holes, Point3D[] centers, LoftPairing pairing)
     {
         var r = rail.Index;
         var at = new double[count];
@@ -207,6 +209,10 @@ internal static partial class ControlledLoft
             for (int k = 0; k < rail.Pieces.Count; k++)
                 foreach (var (tau, grazes) in PlaneRoots(rail.Pieces[k], section.Centroid, section.Normal, 1e-12 * size))
                 {
+                    if (double.IsNaN(tau))
+                        throw Refusal(ModelingDiagnostics.LoftRailUnsettled, string.Create(CultureInfo.InvariantCulture,
+                            $"Rail {r + 1} runs so close along section {s + 1}'s plane that where it crosses the section can't be counted for certain: make it cross the section's plane at an angle."),
+                            [("rail", r), ("section", s)], section.Given);
                     var p = rail.Pieces[k].PointAt(tau);
                     var off = section.Project(p, pairing).Distance;
                     if (grazes && off <= RailOnSection * size)
@@ -221,6 +227,13 @@ internal static partial class ControlledLoft
                     found.Add((t, p, off));
                 }
             var on = found.Where(x => x.Off <= RailMeets).ToList();
+            // A rail through a hole: rails run on outer wires only, in 0.12 (review 1, S4)
+            if (on.Count == 0)
+                for (int h = 0; h < holes[s - first].Count; h++)
+                    if (found.Any(x => holes[s - first][h].Project(x.P, pairing).Distance <= RailMeets))
+                        throw Refusal(ModelingDiagnostics.LoftRailOffSection, string.Create(CultureInfo.InvariantCulture,
+                            $"Rail {r + 1} crosses hole {h + 1} of section {s + 1}: in this release rails run on the sections' outer wires only, not on their holes."),
+                            [("rail", r), ("section", s), ("hole", h)], section.Given);
             if (on.Count == 0)
             {
                 // How far it misses: from its nearest crossing of the plane, or where it has none, from its nearest point
@@ -247,7 +260,7 @@ internal static partial class ControlledLoft
             if (increasing ? !(at[s] > at[s - 1]) : !(at[s] < at[s - 1]))
                 throw Refusal(ModelingDiagnostics.LoftRailOffSection, string.Create(CultureInfo.InvariantCulture,
                     $"Rail {r + 1} crosses section {s + 1} before section {s}, out of the sections' order, so the loft can't run along it."),
-                    [("rail", r), ("section", s)]);
+                    [("rail", r), ("section", s), ("out-of-order", 1)]);
         var n = rail.Pieces.Count;
         if (!increasing)
         {
@@ -322,6 +335,7 @@ internal static partial class ControlledLoft
         var p = copy.Degree;
         var values = copy.Knots.Distinct().ToArray();
         var found = new List<(double, bool)>();
+        var work = 0;
         for (int b = 0; b + 1 < values.Length; b++)
         {
             var coefficients = new double[p + 1];
@@ -336,6 +350,20 @@ internal static partial class ControlledLoft
 
         void Isolate(double[] c, double a, double b, int depth)
         {
+            // Lying in the plane (every coefficient within its tolerance): a stretch that grazes it, settled at once
+            if (c.All(x => Math.Abs(x) <= flat))
+            {
+                found.Add((a, true));
+                found.Add((b, true));
+                found.Add(((a + b) / 2, true));
+                return;
+            }
+            // The whole search bounded, not only its depth: past this many pieces it is unsettled (a NaN says so)
+            if (++work > 20000)
+            {
+                found.Add((double.NaN, true));
+                return;
+            }
             var scale = c.Max(Math.Abs);
             var tiny = Math.Max(flat, 1e-15 * scale);
             if (c.All(x => x > tiny) || c.All(x => x < -tiny))
@@ -607,7 +635,8 @@ internal static partial class ControlledLoft
                 throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
                     $"Rail {rail.Index + 1} couldn't be fitted to the loft's spacing within 5e-8 mm."), [("rail", rail.Index)]);
         }
-        // The fitted rail replaces the rail as drawn: one piece on [0, 1], run by v itself
+        // The fitted rail replaces the rail as drawn (kept, to measure the loft against): one piece on [0, 1], run by v itself
+        rail.Drawn = new RailPath { Index = rail.Index, Given = rail.Given, Pieces = rail.Pieces, At = rail.At, Crossings = rail.Crossings };
         var normalized = basis.Knots.Select(x => x).ToArray();
         rail.Pieces = [new HCurve(3, normalized, poles)];
         rail.Phi = x => (x, 1);
@@ -673,8 +702,25 @@ internal static partial class ControlledLoft
     /// ends' conditions as its poles take them. For similar sections it is the center of each of the loft's curves across.
     /// </summary>
     private static Column CenterColumn(Loop loop, int count, int first, Func<int, bool> isTip, Point3D[] centers, Frame frame,
-        IReadOnlyList<(int Section, SectionCondition End)> ends, double length, (Vector3D Axis, double Reach)?[] noses, double[] v)
+        IReadOnlyList<(int Section, SectionCondition End)> ends, double length, (Vector3D Axis, double Reach)?[] noses, double[] v,
+        IReadOnlyList<RailPath>? rails = null)
     {
+        // With rails, an end's speed is the rails' (review 1, S1): the center leaves as the rails do, so the swung surface
+        // leaves every point of the section at the rails' velocity, which the condition then only has to point; the mean
+        // of the rails' velocities there, each one-sided to second order
+        Vector3D? RailsLeave(int s)
+        {
+            if (rails is null || rails.Count == 0)
+                return null;
+            var (x, h) = s == 0 ? (v[0], 1e-6) : (v[count - 1], -1e-6);
+            var sum = new Vector3D(0, 0, 0);
+            foreach (var rail in rails)
+            {
+                var (a, b, c) = (rail.AtV(x).Point, rail.AtV(x + h).Point, rail.AtV(x + 2 * h).Point);
+                sum += (-3 * (a - new Point3D(0, 0, 0)) + 4 * (b - new Point3D(0, 0, 0)) - (c - new Point3D(0, 0, 0))) / (2 * h);
+            }
+            return sum / rails.Count;
+        }
         var curves = new HCurve[count];
         for (int s = 0; s < count; s++)
         {
@@ -685,6 +731,11 @@ internal static partial class ControlledLoft
         column.Derivatives = new H4[]?[count];
         foreach (var (s, end) in ends)
         {
+            if (end is not SectionCondition.Free && !isTip(s) && RailsLeave(s) is { } leave)
+            {
+                column.Derivatives[s] = [H4.OfVector(leave)];
+                continue;
+            }
             switch (end)
             {
                 case SectionCondition.Free:

@@ -72,9 +72,9 @@ internal static partial class ControlledLoft
         // Beside rails: the loft without rails there, and the rails that shape it, for the report's measures
         public PlainLoft? Plain { get; set; }
         public IReadOnlyList<int> Rails { get; set; } = [];
-        // Beside rails: each rail's share of the column at u (decision 89504), by which the overshoot measure allows what
-        // the rail itself strays
-        public Func<double, List<(RailPath Rail, double Share)>>? RailShares { get; set; }
+        // Beside rails: how far, at span s and (u, v), the rails' maps carry the sections past them (decision 89504), which
+        // the overshoot measure allows; infinite where one similar map carries the column
+        public Func<int, double, double, double>? RailAllowance { get; set; }
     }
 
     /// <summary>
@@ -359,7 +359,7 @@ internal static partial class ControlledLoft
         {
             if (closed)
                 throw Refusal(ModelingDiagnostics.LoftOptionsConflict, "A ring takes no rails: the loft follows rails between a first section and a last.", []);
-            rails = ReadRails(options, objects, count, IsTip, first, sections, centers, options.Interpolation != LoftInterpolation.Smooth, pairing);
+            rails = ReadRails(options, objects, count, IsTip, first, sections, holes, centers, options.Interpolation != LoftInterpolation.Smooth, pairing);
             foreach (var (connector, rail, tag) in RailConnectors(rails, count, closed, IsTip))
                 if (!sources.TryAdd(connector, (tag, rail)))
                     sources[connector] = (sources[connector].Tag ?? tag, rail);
@@ -582,7 +582,7 @@ internal static partial class ControlledLoft
             foreach (var loop in loops)
                 for (int j = 0; j < loop.Columns.Length; j++)
                 {
-                    (loop.Columns[j].Grid, loop.Columns[j].VBasis, loop.Columns[j].UBasis, loop.Columns[j].Cuts, loop.Columns[j].Plain, loop.Columns[j].Rails, loop.Columns[j].RailShares) = (GridOf(loop.Columns[j], startScale, endScale, moving), vBasis, null, Array.Empty<double>(), null, Array.Empty<int>(), null);
+                    (loop.Columns[j].Grid, loop.Columns[j].VBasis, loop.Columns[j].UBasis, loop.Columns[j].Cuts, loop.Columns[j].Plain, loop.Columns[j].Rails, loop.Columns[j].RailAllowance) = (GridOf(loop.Columns[j], startScale, endScale, moving), vBasis, null, Array.Empty<double>(), null, Array.Empty<int>(), null);
                     if (!WeightsPositive(loop.Columns[j].Grid))
                         return new FoldFinding(loop.Points[0, j], false, true);
                 }
@@ -664,7 +664,7 @@ internal static partial class ControlledLoft
                 // Where rails lead the loft, it is a rail that leaves the section other than as the condition asks
                 throw rails.Count > 0
                     ? Refusal(ModelingDiagnostics.LoftRailAgainstEnd, string.Create(CultureInfo.InvariantCulture,
-                        $"The loft's rails lead it away from section {s + 1} {offAsked:G3}° from the condition asked there: a rail must leave a section with a condition along the loft's own direction and at its own speed (a spline's tangent condition at that point makes it agree), or the end left free."),
+                        $"The loft's rails lead it away from section {s + 1} {offAsked:G3}° from the condition asked there: with rails, the loft leaves a section with a condition at the rails' velocity, so the rails must leave it along the condition's direction (a spline's tangent condition at that point), and for Tangent the faces' directions must be one direction all round (a cylinder's) in this release; or the end left free."),
                         [("section", s), ("angle", offAsked * Math.PI / 180)], given[s])
                     : Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
                     $"The loft meets section {s + 1} {offAsked:G3}° from the condition asked, beyond {AngularTolerance * 180 / Math.PI:G2}°."),
