@@ -9,3 +9,10 @@
   runs there too, as such a result is wrong, not merely unproven, and the Boolean fails with `boolean.section-edge-lost`,
   carrying the result as made for `TryGetInvalid`. It costs about 0.6% of the builder's time on an ordinary
   Boolean and 1% to 2% on large ones, such as a plate with 900 holes (decision 89101).
+- Results change: OCCT #344's fuse and common, made right before by swapping their inputs (their volumes right to 1e-6),
+  now fail `boolean.section-edge-lost` both ways round: each lacks a side of a sliver up to 5e-4 thick where two nearly
+  tangent faces of the plates cross (decision 89101).
+- Not seen by that check: material thinner than about ten tolerances where the faces cross, as a crossing with another
+  face of the same solid that near isn't looked at. A plate 2e-7 to 5e-7 thick under a tilted box, or a tube with a wall
+  of 5e-7, whose common is wrongly empty, is still a silent success when unchecked; checked Booleans and Kerf.Modeling's
+  still fail it with `kerf.invalid-result` (decision 89101).
