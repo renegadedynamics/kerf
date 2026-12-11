@@ -1,0 +1,174 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Construction;
+using Kerf.Geometry;
+using Kerf.Measurement;
+using Kerf.Topology;
+
+namespace Kerf.Kernel.PublicApi.Tests;
+
+/// <summary>
+/// The kernel's sweep along a wire (decisions 86001–86008): its defaults (the minimal-twist frame, right corners), the
+/// warning on a transformed corner, <see cref="Sweeps.Measure"/>, <see cref="Sweeps.PathFrames"/>, the minimal-twist
+/// frame of a curve, the closing twist spread round a closed spine, and the crossing check.
+/// </summary>
+public class SweepWireKernelTests
+{
+    private static Wire Disc(Point3D at, Vector3D normal, double radius) =>
+        Wire.FromEdges([Edge.Circle(new Circle3D(new Frame3D(at, new Direction3D(normal)), radius)).Value]).Value;
+
+    private static double Volume(Shape shape) => MeasureOperations.IntegrateVolume(shape).Value;
+
+    private static Wire L() => ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(20, 0, 0), new Point3D(20, 20, 0)]).Value;
+
+    [Fact]
+    public void The_defaults_are_the_minimal_twist_frame_and_right_corners()
+    {
+        Assert.Equal(SweepFrame.MinimalTwist, SweepOptions.Default.Frame);
+        Assert.Equal(TransitionMode.RightCorner, SweepOptions.Default.Transition);
+        Assert.Equal(SweepFrame.MinimalTwist, new SweepOptions().Frame);
+        Assert.Equal(TransitionMode.RightCorner, new SweepOptions().Transition);
+    }
+
+    // A disc round a right-angled corner: by default (right corners) the area times the path's length, exactly, as a miter
+    // between straight edges is; transformed, the section is turned round the corner, the volume is wrong, and it says so
+    [Fact]
+    public void A_corner_is_right_by_default_and_a_transformed_one_warns()
+    {
+        Wire disc = Disc(Point3D.Origin, new Vector3D(1, 0, 0), 1);
+        var right = Sweeps.Sweep(disc, L());
+        Assert.True(right.IsSuccess, right.Error?.Message);
+        Assert.DoesNotContain(right.Diagnostics, d => d.Code == ConstructionDiagnostics.SweepTransformedCorner);
+        Assert.Equal(Math.PI * 40, Volume(right.Value.Shape), Math.PI * 40 * 1e-6);
+
+        var transformed = Sweeps.Sweep(disc, L(), new SweepOptions { Transition = TransitionMode.Transformed });
+        Assert.True(transformed.IsSuccess, transformed.Error?.Message);
+        Diagnostic warning = Assert.Single(transformed.Diagnostics, d => d.Code == ConstructionDiagnostics.SweepTransformedCorner);
+        Assert.Equal(Severity.Warning, warning.Severity);
+        Assert.Equal(1, warning.Values.Single(v => v.Name == "corners").Value);
+        Assert.Equal(90, warning.Values.Single(v => v.Name == "degrees").Value, 6);
+        Assert.Contains("(20, 0, 0)", warning.Message, StringComparison.Ordinal);
+        Assert.True(Math.Abs(Volume(transformed.Value.Shape) - Math.PI * 40) > 0.01 * Math.PI * 40);
+
+        // a smooth path has no corner, so transformed says nothing
+        Wire arc = Wire.FromEdges([Edge.Arc(new Circle3D(Frame3D.XY, 10), Angle.FromDegrees(0), Angle.FromDegrees(90)).Value]).Value;
+        var smooth = Sweeps.Sweep(Disc(new Point3D(10, 0, 0), new Vector3D(0, 1, 0), 1), arc, new SweepOptions { Transition = TransitionMode.Transformed });
+        Assert.True(smooth.IsSuccess, smooth.Error?.Message);
+        Assert.DoesNotContain(smooth.Diagnostics, d => d.Code == ConstructionDiagnostics.SweepTransformedCorner);
+    }
+
+    [Fact]
+    public void Measure_gives_the_reach_the_tightest_bend_and_the_joins()
+    {
+        Wire arc = Wire.FromEdges([Edge.Arc(new Circle3D(Frame3D.XY, 4), Angle.FromDegrees(0), Angle.FromDegrees(90)).Value]).Value;
+        SweepMeasure bend = Sweeps.Measure([Disc(new Point3D(4, 0, 0), new Vector3D(0, 1, 0), 1)], arc).Value;
+        // the reach is a bound, the section's support points refined to a millionth of it
+        Assert.InRange(bend.Reach, 1, 1 + 2e-6);
+        Assert.Equal(0.25, bend.Tightest.Ratio, 6);
+        Assert.Equal(4, bend.Tightest.Radius, 6);
+        Assert.Empty(bend.Joins);
+        Assert.Equal(2 * Math.PI, Assert.Single(bend.EdgeLengths), 6);
+        Assert.Null(bend.ClosingTwist);
+        Assert.Equal(0, bend.LargestTwist.Degrees, 6);
+
+        SweepMeasure corner = Sweeps.Measure([Disc(Point3D.Origin, new Vector3D(1, 0, 0), 1)], L()).Value;
+        SweepJoin join = Assert.Single(corner.Joins);
+        Assert.Equal(90, join.Turn.Degrees, 6);
+        Assert.Equal(20, join.Point.X, 9);
+        Assert.Equal(0, join.Point.Y, 9);
+        Assert.Equal(0, corner.Tightest.Ratio, 9);
+        Assert.Equal([20.0, 20.0], corner.EdgeLengths.Select(l => Math.Round(l, 9)));
+    }
+
+    // The minimal-twist frame turns about the tangent as little as can be: each frame is the one before carried along by
+    // the double reflection (Wang et al. 2008) to within the samples' error, on a helix, where Frenet turns by the torsion
+    [Fact]
+    public void The_minimal_twist_frame_does_not_turn_about_the_tangent()
+    {
+        Wire helix = Sweeps.Helix(5, 20, 40).Value;
+        SweepPathFrames path = Sweeps.PathFrames(helix, new SweepOptions { Frame = SweepFrame.MinimalTwist }, 256).Value;
+        Assert.Null(path.ClosingTwist);
+        AssertMinimalTwist(path.Edges.SelectMany(e => e).ToArray());
+
+        EdgeCurve curve = helix.AllEdges()[0].ToCurve();
+        double[] parameters = [.. Enumerable.Range(0, 257).Select(i => curve.Range.Minimum + (curve.Range.Maximum - curve.Range.Minimum) * i / 256)];
+        CurveFrame[] frames = [.. curve.Frames(parameters, CurveFrameMode.MinimalTwist)];
+        AssertMinimalTwist(frames);
+        CurveFrame[] frenet = [.. curve.Frames(parameters, CurveFrameMode.Frenet)];
+        // Frenet turns about a helix's tangent by its torsion: 0.0147 rad a step here, a hundred times the bound above
+        Assert.True(Turned(frenet) > 0.01, $"Frenet turned {Turned(frenet)} rad a step");
+    }
+
+    private static void AssertMinimalTwist(CurveFrame[] frames)
+    {
+        foreach (CurveFrame f in frames)
+        {
+            Assert.Equal(0, f.Tangent.Dot(f.Normal), 9);
+            Assert.Equal(1, f.Normal.Magnitude, 9);
+            Assert.Equal(1, f.Tangent.Magnitude, 9);
+        }
+
+        Assert.True(Turned(frames) < 1e-4, $"turned {Turned(frames)} rad");
+    }
+
+    // The largest angle between a frame's normal and the one before it carried on by the double reflection
+    private static double Turned(CurveFrame[] frames)
+    {
+        double most = 0;
+        for (int i = 1; i < frames.Length; i++)
+        {
+            CurveFrame a = frames[i - 1], b = frames[i];
+            Vector3D v1 = new(a.Point, b.Point);
+            double c1 = v1.Dot(v1);
+            if (c1 < 1e-24)
+            {
+                continue;
+            }
+
+            Vector3D n = a.Normal - v1 * (2 / c1 * v1.Dot(a.Normal)), t = a.Tangent - v1 * (2 / c1 * v1.Dot(a.Tangent));
+            Vector3D v2 = b.Tangent - t;
+            double c2 = v2.Dot(v2);
+            Vector3D carried = c2 < 1e-24 ? n : n - v2 * (2 / c2 * v2.Dot(n));
+            most = Math.Max(most, Math.Atan2(carried.Cross(b.Normal).Magnitude, carried.Dot(b.Normal)));
+        }
+
+        return most;
+    }
+
+    // Round a closed spine that isn't planar the minimal-twist frame comes back turned; the turn is spread along the spine
+    // by length, so the last frame is the first again, and the turn is reported
+    [Fact]
+    public void The_closing_twist_is_spread_so_the_frame_comes_back_to_itself()
+    {
+        Point3D[] points = [new(10, 0, 0), new(0, 10, 4), new(-10, 0, -3), new(0, -10, 5)];
+        BSplineCurve3D loop = GeometryOperations.Interpolate(points, new InterpolationOptions { Periodic = true }).Value;
+        Wire spine = Wire.FromEdges([Edge.FromCurve(loop).Value]).Value;
+        SweepPathFrames path = Sweeps.PathFrames(spine, new SweepOptions { Frame = SweepFrame.MinimalTwist }).Value;
+        Angle closing = Assert.NotNull(path.ClosingTwist);
+        Assert.True(Math.Abs(closing.Degrees) > 1, $"closing twist {closing.Degrees}°");
+        CurveFrame first = path.Edges[0][0], last = path.Edges[^1][^1];
+        Assert.True(first.Normal.Cross(last.Normal).Magnitude < 1e-6 && first.Normal.Dot(last.Normal) > 0, "the frame comes back to itself");
+
+        // the measure reports the same turn
+        Wire disc = Disc(first.Point, first.Tangent, 0.5);
+        SweepMeasure measure = Sweeps.Measure([disc], spine).Value;
+        Assert.Equal(closing.Degrees, Assert.NotNull(measure.ClosingTwist).Degrees, 6);
+        var swept = Sweeps.Sweep(disc, spine);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.True(Kerf.Healing.HealingOperations.Validate(swept.Value.Shape).IsValid);
+    }
+
+    // OCCT #1630's cubic: the corrected Frenet frame's binormal flips half-way, and the minimal-twist frame (the default) builds
+    [Fact]
+    public void The_default_frame_sweeps_a_disc_round_occt_1630s_cubic()
+    {
+        Curve3D cubic = new BezierCurve3D([new Point3D(0, 0, 0), new Point3D(0, 0, 15), new Point3D(15, 15, 15), new Point3D(15, 15, 0)]);
+        Wire spine = Wire.FromEdges([Edge.FromCurve(cubic).Value]).Value;
+        Wire disc = Disc(Point3D.Origin, new Vector3D(0, 0, 1), 1);
+        var swept = Sweeps.Sweep(disc, spine);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.DoesNotContain(swept.Diagnostics, d => d.Code == ConstructionDiagnostics.SweptWithFrenet);
+        Assert.Equal(108.904680, Volume(swept.Value.Shape), 5);
+        Assert.Equal(0, Sweeps.Measure([disc], spine).Value.LargestTwist.Degrees, 3);
+    }
+}

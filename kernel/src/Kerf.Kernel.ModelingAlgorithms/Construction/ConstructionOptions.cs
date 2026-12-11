@@ -104,17 +104,26 @@ public sealed record SweepOptions
     /// <summary>Check the result, and fail with <c>kerf.invalid-result</c>, carrying it, if it isn't valid (a sweep that folds over itself): true by default.</summary>
     public bool CheckResult { get; init; } = true;
 
-    /// <summary>The defaults: a solid where the profiles are closed, corrected Frenet, transformed corners.</summary>
+    /// <summary>The defaults: a solid where the profiles are closed, the minimal-twist frame, right corners.</summary>
     public static SweepOptions Default { get; } = new();
 
     /// <summary>Close the result into a solid when the profiles are closed (ignored for open profiles).</summary>
     public bool MakeSolid { get; init; } = true;
 
-    /// <summary>How the corners of a spine that isn't tangent-continuous are treated.</summary>
-    public TransitionMode Transition { get; init; } = TransitionMode.Transformed;
+    /// <summary>
+    /// How the corners of a spine that isn't tangent-continuous are treated: <see cref="TransitionMode.RightCorner"/> by
+    /// default (Kerf, decision 86005; OCCT's default is <see cref="TransitionMode.Transformed"/>). Transformed turns the
+    /// section round a corner, so the solid's volume there is wrong (a disc round a 90° corner came out 50% short there), and
+    /// a sweep that meets a corner with it carries the warning <see cref="ConstructionDiagnostics.SweepTransformedCorner"/>.
+    /// </summary>
+    public TransitionMode Transition { get; init; } = TransitionMode.RightCorner;
 
-    /// <summary>How the profile's orientation follows the spine.</summary>
-    public SweepFrame Frame { get; init; } = SweepFrame.CorrectedFrenet;
+    /// <summary>
+    /// How the profile's orientation follows the spine: <see cref="SweepFrame.MinimalTwist"/> by default (Kerf, decision
+    /// 86001; OCCT's default is <see cref="SweepFrame.CorrectedFrenet"/>, which turns the section where the spine's curvature
+    /// changes direction).
+    /// </summary>
+    public SweepFrame Frame { get; init; } = SweepFrame.MinimalTwist;
 
     /// <summary>
     /// If a sweep with the corrected Frenet frame fails, try the Frenet frame and then the discrete one, and take the first

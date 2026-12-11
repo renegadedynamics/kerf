@@ -1792,6 +1792,7 @@ public static class Kerf.Construction.ConstructionDiagnostics
   public static DiagnosticCode SweepFailed { get; }
   public static DiagnosticCode SweepFolds { get; }
   public static DiagnosticCode SweepMissesSection { get; }
+  public static DiagnosticCode SweepTransformedCorner { get; }
   public static DiagnosticCode SweptWithDiscrete { get; }
   public static DiagnosticCode SweptWithFrenet { get; }
   public static DiagnosticCode TransformFailed { get; }

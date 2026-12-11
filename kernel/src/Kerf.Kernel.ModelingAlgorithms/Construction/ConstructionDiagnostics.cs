@@ -89,6 +89,16 @@ public static class ConstructionDiagnostics
     /// </summary>
     public static DiagnosticCode SweepMissesSection { get; } = new("construction.sweep-misses-section");
 
+    /// <summary>
+    /// A warning on a sweep made with <see cref="TransitionMode.Transformed"/> whose spine has a corner (a join turning by
+    /// more than the corner angle): the section is turned round the corner rather than cut by it, so the solid's volume near
+    /// it is wrong, by more the sharper the corner (a disc round a 90° corner came out 50% short there):
+    /// <c>construction.sweep-transformed-corner</c>, its values <c>corners</c> (how many) and <c>degrees</c> (the sharpest
+    /// turn). <see cref="TransitionMode.RightCorner"/> (the default) or <see cref="TransitionMode.RoundCorner"/> treats a
+    /// corner (Kerf, decision 86005).
+    /// </summary>
+    public static DiagnosticCode SweepTransformedCorner { get; } = new("construction.sweep-transformed-corner");
+
     /// <summary>A warning: the corrected Frenet and Frenet frames failed, and the sweep used the discrete frame: <c>construction.swept-with-discrete</c>.</summary>
     public static DiagnosticCode SweptWithDiscrete { get; } = new("construction.swept-with-discrete");
 

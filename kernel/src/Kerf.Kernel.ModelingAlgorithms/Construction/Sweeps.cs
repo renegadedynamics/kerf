@@ -534,9 +534,11 @@ public static class Sweeps
             // A sweep through several sections is measured against each, as nothing in OCCT's algorithm makes sure it passes
             // through them (decision 2917); a single section is where the sweep starts, so it does
             Diagnostic? misses = sections.Length > 1 ? MissedSection(pipe, options.Tolerance) : null;
+            Diagnostic? transformed = options.Transition == TransitionMode.Transformed ? TransformedCorners(pipe, options) : null;
+            Diagnostic[] warnings = [.. new[] { misses, transformed }.OfType<Diagnostic>()];
             // Checked below, a fold first: a folded sweep can be valid, and the fold is what went wrong (decision 2866)
             EngineOutcome outcome = new(true, pipe.Shape, MakerOutcome.HistoryOf(new PipeHistory(pipe, sections), inputs),
-                                        Warnings: misses is null ? default : [misses]);
+                                        Warnings: warnings.Length == 0 ? default : [.. warnings]);
             return options.CheckResult ? outcome with { Valid = true } : outcome;
         }, Failure, progress, cancellationToken, options.CheckResult ? "The sweep's result" : null,
            made => SurfaceFolds.Problem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice)
@@ -544,6 +546,52 @@ public static class Sweeps
                    ?? (built is null ? null : SweepCrossing.Problem(built, SweepMeasures.ReachOf(built), options.Tolerance, SweepAdvice))
                    ?? Validity.Problem(made, "The sweep's result")
                    ?? (options.MakeSolid ? EnclosesNothing(made, "The sweep", ConstructionDiagnostics.SweepFolds) : null));
+    }
+
+    /// <summary>
+    /// Kerf (decision 86005): the warning for a sweep made with <see cref="TransitionMode.Transformed"/> whose spine has a
+    /// corner, a join of its location law turning by more than the corner angle; null for none. Transformed turns the
+    /// section round such a join, and the volume near it is wrong.
+    /// </summary>
+    private static Diagnostic? TransformedCorners(MakePipeShell pipe, SweepOptions options)
+    {
+        if (pipe.Location is not { } location)
+        {
+            return null;
+        }
+
+        double least = options.CornerAngle?.Radians ?? 1e-2;
+        int count = location.LawCount, corners = 0;
+        bool closed = location.IsClosed();
+        (Point3D Point, double Turn)? sharpest = null;
+        for (int k = 1; k < count || (closed && k == count && count > 1); k++)
+        {
+            int next = k == count ? 1 : k + 1;
+            location.Law(k).GetDomain(out _, out double last);
+            location.Law(next).GetDomain(out double first, out _);
+            var end = location.Law(k).GetCurve()!.EvalD1(last);
+            var start = location.Law(next).GetCurve()!.EvalD1(first);
+            Vector3D t0 = end.D1.Normalized(), t1 = start.D1.Normalized();
+            double turn = Math.Atan2(t0.Cross(t1).Magnitude, t0.Dot(t1));
+            if (turn > least)
+            {
+                corners++;
+                if (sharpest is null || turn > sharpest.Value.Turn)
+                {
+                    sharpest = (end.Point, turn);
+                }
+            }
+        }
+
+        if (sharpest is not { } worst)
+        {
+            return null;
+        }
+
+        double degrees = worst.Turn * 180 / Math.PI;
+        return Diagnostic.Warning(ConstructionDiagnostics.SweepTransformedCorner, FormattableString.Invariant(
+            $"The sweep's path has {corners} corner{(corners == 1 ? "" : "s")}, the sharpest at ({worst.Point.X:G6}, {worst.Point.Y:G6}, {worst.Point.Z:G6}) turning by {degrees:G6}°, and TransitionMode.Transformed turns the section round a corner rather than cutting it there, so the solid's volume near it is wrong, more so the sharper it is (a disc round a 90° corner came out 50% short there). Use TransitionMode.RightCorner or TransitionMode.RoundCorner."))
+            .WithValue("corners", corners).WithValue("degrees", degrees);
     }
 
     private static double LargestTolerance(Shape shape) =>

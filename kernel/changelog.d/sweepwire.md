@@ -18,3 +18,16 @@
   turned by (value `closingTurn`), where OCCT blamed sharp corners (decision 86002).
 - A sweep whose stored edge, face or vertex tolerances grew past ten times the tolerance asked (the corners' fillings
   stored 0.3 to 0.85 where 1e-4 was asked) reports it as an inexact fit (decision 86008).
+- **Breaking: `SweepOptions`' defaults are now the minimal-twist frame and right corners** (decisions 86001, 86005),
+  where they were OCCT's corrected Frenet frame and transformed corners. Transformed corners turn the section round a
+  corner, so the volume near it is wrong, silently: a disc round a corner of 30° came out 6.7% short there, 90° 50%,
+  150° 93%; right corners hold the section's area times the path's length exactly between straight edges. The corrected
+  Frenet frame turns the section where a path's curvature changes direction off a plane. **Migration:** to keep the old
+  results, write `Frame = SweepFrame.CorrectedFrenet` and `Transition = TransitionMode.Transformed`; the fallback to the
+  Frenet and discrete frames (`TryOtherFrames`) still applies only to the corrected Frenet frame. A right corner too tight
+  for a thin profile fails where transformed built it (OCCT #639's T profiles), saying so.
+- A sweep made with `TransitionMode.Transformed` whose path has a corner warns, `construction.sweep-transformed-corner`,
+  with how many (`corners`) and the sharpest turn (`degrees`), naming where it is and the volume risk.
+- The Bernstein curvature roots that the measure and the fillets' bend limits share no longer allocate as they halve,
+  and the binomial table is read without a lock. Ordinary sweeps, checks and all, take 0.6× to 1.6× the base's time
+  (best of 11), and 1.1× to 1.8× its allocation.
