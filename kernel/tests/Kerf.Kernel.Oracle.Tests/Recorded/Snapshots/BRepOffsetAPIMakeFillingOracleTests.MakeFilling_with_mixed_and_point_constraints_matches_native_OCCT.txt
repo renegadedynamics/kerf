@@ -1,0 +1,1239 @@
+# The port's own values in the known items of this test's replay (decision 2994), compared exactly in place of native's.
+# Written by KERF_TAPE_SNAPSHOT=1, never by hand: review the diff of every refresh in its commit.
+item	mixed 0
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Add index: port 1
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Add index: port 2
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Add index: port 3
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Add index: port 4
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Add index: port 5
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Add index: port 6
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Add index: port 7
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Add index: port 8
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: outcome: port done
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: result: port 185 lines, SHA-256 E5E93E2FE2837352; native 
+	tape: diverges at step 190, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 9FE88BC5
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: G0Error: port 3F3307E5DB6001F3 (0.0002903877424387517)
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: G1Error: port 0000000000000000 (0)
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: G2Error: port 0000000000000000 (0)
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: G0Error(1): port Standard_OutOfRange
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: G1Error(1): port Standard_OutOfRange
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: G2Error(1): port Standard_OutOfRange
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: G0Error(2): port Standard_OutOfRange
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: G1Error(2): port Standard_OutOfRange
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: G2Error(2): port Standard_OutOfRange
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: G0Error(3): port Standard_OutOfRange
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: G1Error(3): port Standard_OutOfRange
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: G2Error(3): port Standard_OutOfRange
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: G0Error(4): port Standard_OutOfRange
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: G1Error(4): port Standard_OutOfRange
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: G2Error(4): port Standard_OutOfRange
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: G0Error(5): port Standard_OutOfRange
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: G1Error(5): port Standard_OutOfRange
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: G2Error(5): port Standard_OutOfRange
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: G0Error(6): port Standard_OutOfRange
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: G1Error(6): port Standard_OutOfRange
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: G2Error(6): port Standard_OutOfRange
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: G0Error(7): port Standard_OutOfRange
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: G1Error(7): port Standard_OutOfRange
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: G2Error(7): port Standard_OutOfRange
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Generated of input 0 sub-shape 0: port 72 lines, SHA-256 7D4AC276D44A54AC
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Generated of input 0 sub-shape 1: port 20 lines, SHA-256 114517C245350CC9
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Generated of input 0 sub-shape 2: port 20 lines, SHA-256 B37A785CFC3CCF34
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Generated of input 1 sub-shape 0: port 72 lines, SHA-256 92E75861D36D62C0
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 B37A785CFC3CCF34
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 8D1D19D00F52A1A5
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Generated of input 2 sub-shape 0: port 73 lines, SHA-256 781E9062A462644C
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Generated of input 2 sub-shape 1: port 20 lines, SHA-256 8D1D19D00F52A1A5
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Generated of input 2 sub-shape 2: port 20 lines, SHA-256 E2EBD604A26F5573
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Generated of input 3 sub-shape 0: port 73 lines, SHA-256 566087CE2EA7AA04
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Generated of input 3 sub-shape 1: port 20 lines, SHA-256 E2EBD604A26F5573
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Generated of input 3 sub-shape 2: port 20 lines, SHA-256 39A1EBC30DF90639
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Generated of input 4 sub-shape 0: port 72 lines, SHA-256 C7A387A34A109CC2
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Generated of input 4 sub-shape 1: port 20 lines, SHA-256 39A1EBC30DF90639
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Generated of input 4 sub-shape 2: port 20 lines, SHA-256 197142E67D7D129C
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Generated of input 5 sub-shape 0: port 73 lines, SHA-256 E2EC92ACB2FA89CB
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Generated of input 5 sub-shape 1: port 20 lines, SHA-256 197142E67D7D129C
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Generated of input 5 sub-shape 2: port 20 lines, SHA-256 5CF177C377473E31
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Generated of input 6 sub-shape 0: port 72 lines, SHA-256 34B559DCF74F4B4B
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Generated of input 6 sub-shape 1: port 20 lines, SHA-256 5CF177C377473E31
+	mixed 0 (7 edges (line, line, bspline, bspline, arc, bspline, arc), R 35.94), build 1: Generated of input 6 sub-shape 2: port 20 lines, SHA-256 114517C245350CC9
+	tape: its body ends after 3 calls past its divergence; the arguments' running check EEFE8A63
+item	mixed 1
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Add index: port 1
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Add index: port 2
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Add index: port 3
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Add index: port 4
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Add index: port 5
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: outcome: port done
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: result: port 112 lines, SHA-256 E68BFB6430545DDF; native 
+	tape: diverges at step 538, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 7E1B8BEA
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: G0Error: port 3F9C27834965E6F3 (0.02749447951780488)
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: G1Error: port 0000000000000000 (0)
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: G2Error: port 0000000000000000 (0)
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: G0Error(1): port Standard_OutOfRange
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: G1Error(1): port Standard_OutOfRange
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: G2Error(1): port Standard_OutOfRange
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: G0Error(2): port Standard_OutOfRange
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: G1Error(2): port Standard_OutOfRange
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: G2Error(2): port Standard_OutOfRange
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: G0Error(3): port Standard_OutOfRange
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: G1Error(3): port Standard_OutOfRange
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: G2Error(3): port Standard_OutOfRange
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Generated of input 0 sub-shape 0: port 72 lines, SHA-256 5B8BA43AF1E2415F
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Generated of input 0 sub-shape 1: port 20 lines, SHA-256 FE62E41E086D3696
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Generated of input 0 sub-shape 2: port 20 lines, SHA-256 69D65E4168757D2D
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Generated of input 1 sub-shape 0: port 73 lines, SHA-256 842E10F68A08A086
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 69D65E4168757D2D
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 B6F77337B2B0252C
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Generated of input 2 sub-shape 0: port 73 lines, SHA-256 D06E45E1553A7B13
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Generated of input 2 sub-shape 1: port 20 lines, SHA-256 B6F77337B2B0252C
+	mixed 1 (3 edges (arc, bspline, bspline), R 28.79), build 1: Generated of input 2 sub-shape 2: port 20 lines, SHA-256 FE62E41E086D3696
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 0F65A626
+item	mixed 2
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: Add index: port 1
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: Add index: port 2
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: Add index: port 3
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: Add index: port 4
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: Add index: port 5
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: Add index: port 6
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: Add index: port 7
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: outcome: port done
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: result: port 128 lines, SHA-256 D1CBF0B4F70E4058; native 
+	tape: diverges at step 809, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 9801710E
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: G0Error: port 3F11E70702EE9626 (6.829242987168495E-05)
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: G1Error: port 0000000000000000 (0)
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: G2Error: port 0000000000000000 (0)
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: G0Error(1): port Standard_OutOfRange
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: G1Error(1): port Standard_OutOfRange
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: G2Error(1): port Standard_OutOfRange
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: G0Error(2): port Standard_OutOfRange
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: G1Error(2): port Standard_OutOfRange
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: G2Error(2): port Standard_OutOfRange
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: G0Error(3): port Standard_OutOfRange
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: G1Error(3): port Standard_OutOfRange
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: G2Error(3): port Standard_OutOfRange
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: G0Error(4): port Standard_OutOfRange
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: G1Error(4): port Standard_OutOfRange
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: G2Error(4): port Standard_OutOfRange
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: Generated of input 0 sub-shape 0: port 72 lines, SHA-256 476957CE4DB3EBFD
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: Generated of input 0 sub-shape 1: port 20 lines, SHA-256 120691AF2D5EB474
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: Generated of input 0 sub-shape 2: port 20 lines, SHA-256 9C7DC80BA1257275
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: Generated of input 1 sub-shape 0: port 72 lines, SHA-256 5E69606542843ECE
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 9C7DC80BA1257275
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 B8913ACE33A15251
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: Generated of input 2 sub-shape 0: port 72 lines, SHA-256 735E57E55132B5AA
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: Generated of input 2 sub-shape 1: port 20 lines, SHA-256 B8913ACE33A15251
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: Generated of input 2 sub-shape 2: port 20 lines, SHA-256 D262D9F2185A5FE5
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: Generated of input 3 sub-shape 0: port 72 lines, SHA-256 9F38FBB947562D1E
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: Generated of input 3 sub-shape 1: port 20 lines, SHA-256 D262D9F2185A5FE5
+	mixed 2 (4 edges (arc, line, arc, arc), R 14.02), build 1: Generated of input 3 sub-shape 2: port 20 lines, SHA-256 120691AF2D5EB474
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 0CA55B32
+item	mixed 3
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Add index: port 1
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Add index: port 2
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Add index: port 3
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Add index: port 4
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Add index: port 5
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Add index: port 6
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Add index: port 7
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Add index: port 8
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Add index: port 9
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Add index: port 10
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: outcome: port done
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: result: port 166 lines, SHA-256 BAD24C29E529F0E2; native 
+	tape: diverges at step 1255, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 33B145C7
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: G0Error: port 3F6189A1541C92ED (0.002140822501035414)
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: G1Error: port 0000000000000000 (0)
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: G2Error: port 0000000000000000 (0)
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: G0Error(1): port Standard_OutOfRange
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: G1Error(1): port Standard_OutOfRange
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: G2Error(1): port Standard_OutOfRange
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: G0Error(2): port Standard_OutOfRange
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: G1Error(2): port Standard_OutOfRange
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: G2Error(2): port Standard_OutOfRange
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: G0Error(3): port Standard_OutOfRange
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: G1Error(3): port Standard_OutOfRange
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: G2Error(3): port Standard_OutOfRange
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: G0Error(4): port Standard_OutOfRange
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: G1Error(4): port Standard_OutOfRange
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: G2Error(4): port Standard_OutOfRange
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: G0Error(5): port Standard_OutOfRange
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: G1Error(5): port Standard_OutOfRange
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: G2Error(5): port Standard_OutOfRange
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: G0Error(6): port Standard_OutOfRange
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: G1Error(6): port Standard_OutOfRange
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: G2Error(6): port Standard_OutOfRange
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Generated of input 0 sub-shape 0: port 72 lines, SHA-256 F1DF7A9D65430FEA
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Generated of input 0 sub-shape 1: port 20 lines, SHA-256 1FAE0BE3E99461FF
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Generated of input 0 sub-shape 2: port 20 lines, SHA-256 FFAFE38ECCFA7625
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Generated of input 1 sub-shape 0: port 73 lines, SHA-256 287F8B564516CA19
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Generated of input 1 sub-shape 1: port 20 lines, SHA-256 FFAFE38ECCFA7625
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Generated of input 1 sub-shape 2: port 20 lines, SHA-256 8333F7478D2FA693
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Generated of input 2 sub-shape 0: port 72 lines, SHA-256 30AB33D7A12A073D
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Generated of input 2 sub-shape 1: port 20 lines, SHA-256 8333F7478D2FA693
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Generated of input 2 sub-shape 2: port 20 lines, SHA-256 898E2A6C3A62F210
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Generated of input 3 sub-shape 0: port 72 lines, SHA-256 41BE8EA04C009199
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Generated of input 3 sub-shape 1: port 20 lines, SHA-256 898E2A6C3A62F210
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Generated of input 3 sub-shape 2: port 20 lines, SHA-256 4C0DD787AFBF332A
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Generated of input 4 sub-shape 0: port 73 lines, SHA-256 C995189C1ADAE269
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Generated of input 4 sub-shape 1: port 20 lines, SHA-256 4C0DD787AFBF332A
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Generated of input 4 sub-shape 2: port 20 lines, SHA-256 DB51D66508CC0909
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Generated of input 5 sub-shape 0: port 72 lines, SHA-256 568DD453085B583D
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Generated of input 5 sub-shape 1: port 20 lines, SHA-256 DB51D66508CC0909
+	mixed 3 (6 edges (arc, bspline, arc, line, bspline, arc), R 8.895), build 1: Generated of input 5 sub-shape 2: port 20 lines, SHA-256 1FAE0BE3E99461FF
+	tape: its body ends after 3 calls past its divergence; the arguments' running check E944A0FD
+item	point on a face 0
+	box hole with a point on a face: box hole 0 (25 x 25.2 x 26.5, G1), build 1: Add index: port 1
+	box hole with a point on a face: box hole 0 (25 x 25.2 x 26.5, G1), build 1: Add index: port 2
+	box hole with a point on a face: box hole 0 (25 x 25.2 x 26.5, G1), build 1: Add index: port 3
+	box hole with a point on a face: box hole 0 (25 x 25.2 x 26.5, G1), build 1: Add index: port 4
+	box hole with a point on a face: box hole 0 (25 x 25.2 x 26.5, G1), build 1: Add index: port 5
+	box hole with a point on a face: box hole 0 (25 x 25.2 x 26.5, G1), build 1: outcome: port not done; native done
+	tape: ends short of the recording's item, after step 1680; the arguments' running check 9235C7A8
+item	point on a face 1
+	box hole with a point on a face: box hole 1 (15.1 x 28.1 x 22.2, G1), build 1: Add index: port 1
+	box hole with a point on a face: box hole 1 (15.1 x 28.1 x 22.2, G1), build 1: Add index: port 2
+	box hole with a point on a face: box hole 1 (15.1 x 28.1 x 22.2, G1), build 1: Add index: port 3
+	box hole with a point on a face: box hole 1 (15.1 x 28.1 x 22.2, G1), build 1: Add index: port 4
+	box hole with a point on a face: box hole 1 (15.1 x 28.1 x 22.2, G1), build 1: Add index: port 5
+	box hole with a point on a face: box hole 1 (15.1 x 28.1 x 22.2, G1), build 1: outcome: port not done; native done
+	tape: ends short of the recording's item, after step 2396; the arguments' running check 1744CC33
+item	point on a face 2
+	box hole with a point on a face: box hole 2 (5.44 x 20.7 x 7.54, G1), build 1: Add index: port 1
+	box hole with a point on a face: box hole 2 (5.44 x 20.7 x 7.54, G1), build 1: Add index: port 2
+	box hole with a point on a face: box hole 2 (5.44 x 20.7 x 7.54, G1), build 1: Add index: port 3
+	box hole with a point on a face: box hole 2 (5.44 x 20.7 x 7.54, G1), build 1: Add index: port 4
+	box hole with a point on a face: box hole 2 (5.44 x 20.7 x 7.54, G1), build 1: Add index: port 5
+	box hole with a point on a face: box hole 2 (5.44 x 20.7 x 7.54, G1), build 1: outcome: port not done; native done
+	tape: ends short of the recording's item, after step 3112; the arguments' running check 1EED968D
+item	point on a face 3
+	box hole with a point on a face: box hole 3 (19.5 x 26.1 x 2.82, G1), build 1: Add index: port 1
+	box hole with a point on a face: box hole 3 (19.5 x 26.1 x 2.82, G1), build 1: Add index: port 2
+	box hole with a point on a face: box hole 3 (19.5 x 26.1 x 2.82, G1), build 1: Add index: port 3
+	box hole with a point on a face: box hole 3 (19.5 x 26.1 x 2.82, G1), build 1: Add index: port 4
+	box hole with a point on a face: box hole 3 (19.5 x 26.1 x 2.82, G1), build 1: Add index: port 5
+	box hole with a point on a face: box hole 3 (19.5 x 26.1 x 2.82, G1), build 1: outcome: port not done; native done
+	tape: ends short of the recording's item, after step 3828; the arguments' running check 2253483F
+item	free side 0
+	box hole 0 (7.56 x 6.45 x 29, G1, one side free), build 1: Add index: port 1
+	box hole 0 (7.56 x 6.45 x 29, G1, one side free), build 1: Add index: port 1
+	box hole 0 (7.56 x 6.45 x 29, G1, one side free), build 1: Add index: port 2
+	box hole 0 (7.56 x 6.45 x 29, G1, one side free), build 1: Add index: port 3
+	box hole 0 (7.56 x 6.45 x 29, G1, one side free), build 1: outcome: port not done; native done
+	tape: ends short of the recording's item, after step 4541; the arguments' running check FED48096
+item	free side 1
+	box hole 1 (17.7 x 1.11 x 2.36, G1, one side free), build 1: Add index: port 1
+	box hole 1 (17.7 x 1.11 x 2.36, G1, one side free), build 1: Add index: port 1
+	box hole 1 (17.7 x 1.11 x 2.36, G1, one side free), build 1: Add index: port 2
+	box hole 1 (17.7 x 1.11 x 2.36, G1, one side free), build 1: Add index: port 3
+	box hole 1 (17.7 x 1.11 x 2.36, G1, one side free), build 1: outcome: port not done; native done
+	tape: ends short of the recording's item, after step 5242; the arguments' running check 3B407079
+item	free side 2
+	box hole 2 (9.26 x 22.9 x 4.79, G1, one side free), build 1: Add index: port 1
+	box hole 2 (9.26 x 22.9 x 4.79, G1, one side free), build 1: Add index: port 1
+	box hole 2 (9.26 x 22.9 x 4.79, G1, one side free), build 1: Add index: port 2
+	box hole 2 (9.26 x 22.9 x 4.79, G1, one side free), build 1: Add index: port 3
+	box hole 2 (9.26 x 22.9 x 4.79, G1, one side free), build 1: outcome: port not done; native done
+	tape: ends short of the recording's item, after step 5943; the arguments' running check D91E6AD3
+item	free side 3
+	box hole 3 (4.35 x 17 x 1.29, G1, one side free), build 1: Add index: port 1
+	box hole 3 (4.35 x 17 x 1.29, G1, one side free), build 1: Add index: port 1
+	box hole 3 (4.35 x 17 x 1.29, G1, one side free), build 1: Add index: port 2
+	box hole 3 (4.35 x 17 x 1.29, G1, one side free), build 1: Add index: port 3
+	box hole 3 (4.35 x 17 x 1.29, G1, one side free), build 1: outcome: port not done; native done
+	tape: ends short of the recording's item, after step 6644; the arguments' running check 7B0D192F
+item	free side 4
+	box hole 4 (7.44 x 28.3 x 27.9, G1, one side free), build 1: Add index: port 1
+	box hole 4 (7.44 x 28.3 x 27.9, G1, one side free), build 1: Add index: port 1
+	box hole 4 (7.44 x 28.3 x 27.9, G1, one side free), build 1: Add index: port 2
+	box hole 4 (7.44 x 28.3 x 27.9, G1, one side free), build 1: Add index: port 3
+	box hole 4 (7.44 x 28.3 x 27.9, G1, one side free), build 1: outcome: port not done; native done
+	tape: ends short of the recording's item, after step 7345; the arguments' running check F4724ADB
+item	free side 6
+	box hole 6 (2.84 x 14.6 x 4.21, G1, one side free), build 1: Add index: port 1
+	box hole 6 (2.84 x 14.6 x 4.21, G1, one side free), build 1: Add index: port 1
+	box hole 6 (2.84 x 14.6 x 4.21, G1, one side free), build 1: Add index: port 2
+	box hole 6 (2.84 x 14.6 x 4.21, G1, one side free), build 1: Add index: port 3
+	box hole 6 (2.84 x 14.6 x 4.21, G1, one side free), build 1: outcome: port not done; native done
+	tape: ends short of the recording's item, after step 8278; the arguments' running check 0496F7E7
+item	free side 7
+	box hole 7 (20.9 x 5.77 x 10.6, G1, one side free), build 1: Add index: port 1
+	box hole 7 (20.9 x 5.77 x 10.6, G1, one side free), build 1: Add index: port 1
+	box hole 7 (20.9 x 5.77 x 10.6, G1, one side free), build 1: Add index: port 2
+	box hole 7 (20.9 x 5.77 x 10.6, G1, one side free), build 1: Add index: port 3
+	box hole 7 (20.9 x 5.77 x 10.6, G1, one side free), build 1: outcome: port not done; native done
+	tape: ends short of the recording's item, after step 8979; the arguments' running check CEA70B57
+item	free side 8
+	box hole 8 (25.5 x 9.47 x 3.79, G1, one side free), build 1: Add index: port 1
+	box hole 8 (25.5 x 9.47 x 3.79, G1, one side free), build 1: Add index: port 1
+	box hole 8 (25.5 x 9.47 x 3.79, G1, one side free), build 1: Add index: port 2
+	box hole 8 (25.5 x 9.47 x 3.79, G1, one side free), build 1: Add index: port 3
+	box hole 8 (25.5 x 9.47 x 3.79, G1, one side free), build 1: outcome: port not done; native done
+	tape: ends short of the recording's item, after step 9680; the arguments' running check 126F4FA8
+item	free side 9
+	box hole 9 (12.2 x 13.1 x 28.4, G1, one side free), build 1: Add index: port 1
+	box hole 9 (12.2 x 13.1 x 28.4, G1, one side free), build 1: Add index: port 1
+	box hole 9 (12.2 x 13.1 x 28.4, G1, one side free), build 1: Add index: port 2
+	box hole 9 (12.2 x 13.1 x 28.4, G1, one side free), build 1: Add index: port 3
+	box hole 9 (12.2 x 13.1 x 28.4, G1, one side free), build 1: outcome: port not done; native done
+	tape: ends short of the recording's item, after step 10381; the arguments' running check F801EAE8
+item	initial surface 0
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Add index: port 1
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Add index: port 2
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Add index: port 3
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Add index: port 4
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: outcome: port done
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: result: port 126 lines, SHA-256 59DB129D87F8C21B; native 
+	tape: diverges at step 11086, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 57C6824B
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: G0Error: port 3D194C583ADA5B53 (2.2469334198890888E-14)
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: G1Error: port 0000000000000000 (0)
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: G2Error: port 0000000000000000 (0)
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: G0Error(1): port Standard_OutOfRange
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: G1Error(1): port Standard_OutOfRange
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: G2Error(1): port Standard_OutOfRange
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: G0Error(2): port 3D194C583ADA5B53 (2.2469334198890888E-14)
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: G1Error(2): port 0000000000000000 (0)
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: G2Error(2): port 0000000000000000 (0)
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: G0Error(3): port Standard_OutOfRange
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: G1Error(3): port Standard_OutOfRange
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: G2Error(3): port Standard_OutOfRange
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: G0Error(4): port 3D06A09E667F3BCD (1.0048591735576161E-14)
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: G1Error(4): port 0000000000000000 (0)
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: G2Error(4): port 0000000000000000 (0)
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 0 sub-shape 0: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 0 sub-shape 1: port 55 lines, SHA-256 A06B5988194F09CB
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 0 sub-shape 2: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 0 sub-shape 3: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 01DA738BEFAFF40E
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 0 sub-shape 5: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 E01049102D042A78
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 0 sub-shape 7: port 20 lines, SHA-256 01DA738BEFAFF40E
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 0 sub-shape 8: port 20 lines, SHA-256 E01049102D042A78
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 0 sub-shape 9: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 0 sub-shape 10: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 0 sub-shape 11: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 1 sub-shape 0: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 1 sub-shape 1: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 1 sub-shape 2: port 55 lines, SHA-256 3AF01CA05C11EC15
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 1 sub-shape 3: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 1 sub-shape 4: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 1 sub-shape 5: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 1 sub-shape 6: port 20 lines, SHA-256 E01049102D042A78
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 1 sub-shape 7: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 1 sub-shape 8: port 20 lines, SHA-256 E01049102D042A78
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 1 sub-shape 9: port 20 lines, SHA-256 33A35E3A4BA33FB6
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 1 sub-shape 10: port 20 lines, SHA-256 33A35E3A4BA33FB6
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 1 sub-shape 11: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 2 sub-shape 0: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 2 sub-shape 1: port 55 lines, SHA-256 6BF858A36511B086
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 2 sub-shape 2: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 2 sub-shape 3: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 2 sub-shape 4: port 20 lines, SHA-256 99E5456D60D34876
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 2 sub-shape 5: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 2 sub-shape 6: port 20 lines, SHA-256 33A35E3A4BA33FB6
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 2 sub-shape 7: port 20 lines, SHA-256 99E5456D60D34876
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 2 sub-shape 8: port 20 lines, SHA-256 33A35E3A4BA33FB6
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 2 sub-shape 9: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 2 sub-shape 10: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 2 sub-shape 11: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 3 sub-shape 0: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 3 sub-shape 1: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 3 sub-shape 2: port 55 lines, SHA-256 720B20ED9245DD6E
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 3 sub-shape 3: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 3 sub-shape 4: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 3 sub-shape 5: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 3 sub-shape 6: port 20 lines, SHA-256 01DA738BEFAFF40E
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 3 sub-shape 7: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 3 sub-shape 8: port 20 lines, SHA-256 01DA738BEFAFF40E
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 3 sub-shape 9: port 20 lines, SHA-256 99E5456D60D34876
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 3 sub-shape 10: port 20 lines, SHA-256 99E5456D60D34876
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 3 sub-shape 11: port 
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 4 sub-shape 0: port 55 lines, SHA-256 6BF858A36511B086
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 4 sub-shape 1: port 20 lines, SHA-256 33A35E3A4BA33FB6
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 4 sub-shape 2: port 20 lines, SHA-256 99E5456D60D34876
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 5 sub-shape 0: port 55 lines, SHA-256 3AF01CA05C11EC15
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 5 sub-shape 1: port 20 lines, SHA-256 E01049102D042A78
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 5 sub-shape 2: port 20 lines, SHA-256 33A35E3A4BA33FB6
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 6 sub-shape 0: port 55 lines, SHA-256 A06B5988194F09CB
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 6 sub-shape 1: port 20 lines, SHA-256 E01049102D042A78
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 6 sub-shape 2: port 20 lines, SHA-256 01DA738BEFAFF40E
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 7 sub-shape 0: port 55 lines, SHA-256 720B20ED9245DD6E
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 7 sub-shape 1: port 20 lines, SHA-256 01DA738BEFAFF40E
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 7 sub-shape 2: port 20 lines, SHA-256 99E5456D60D34876
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 8 sub-shape 0: port 55 lines, SHA-256 6BF858A36511B086
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 8 sub-shape 1: port 55 lines, SHA-256 3AF01CA05C11EC15
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 8 sub-shape 2: port 55 lines, SHA-256 A06B5988194F09CB
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 8 sub-shape 3: port 55 lines, SHA-256 720B20ED9245DD6E
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 8 sub-shape 4: port 20 lines, SHA-256 33A35E3A4BA33FB6
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 8 sub-shape 5: port 20 lines, SHA-256 99E5456D60D34876
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 8 sub-shape 6: port 20 lines, SHA-256 E01049102D042A78
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 8 sub-shape 7: port 20 lines, SHA-256 33A35E3A4BA33FB6
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 8 sub-shape 8: port 20 lines, SHA-256 E01049102D042A78
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 8 sub-shape 9: port 20 lines, SHA-256 01DA738BEFAFF40E
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 8 sub-shape 10: port 20 lines, SHA-256 01DA738BEFAFF40E
+	initial surface: box hole 0 (2.88 x 24.3 x 25.9, C0), build 1: Generated of input 8 sub-shape 11: port 20 lines, SHA-256 99E5456D60D34876
+	tape: its body ends after 3 calls past its divergence; the arguments' running check BDA6924B
+item	initial surface 1
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Add index: port 1
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Add index: port 2
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Add index: port 3
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Add index: port 4
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: outcome: port done
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: result: port 126 lines, SHA-256 32D79E387297A5E3; native 
+	tape: diverges at step 11802, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 2C0F7612
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: G0Error: port 3D18000000000000 (2.1316282072803006E-14)
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: G1Error: port 3FF921FB54442D11 (1.570796326794895)
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: G2Error: port 0000000000000000 (0)
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: G0Error(1): port Standard_OutOfRange
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: G1Error(1): port Standard_OutOfRange
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: G2Error(1): port Standard_OutOfRange
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: G0Error(2): port Standard_OutOfRange
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: G1Error(2): port Standard_OutOfRange
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: G2Error(2): port Standard_OutOfRange
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: G0Error(3): port Standard_OutOfRange
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: G1Error(3): port Standard_OutOfRange
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: G2Error(3): port Standard_OutOfRange
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: G0Error(4): port Standard_OutOfRange
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: G1Error(4): port Standard_OutOfRange
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: G2Error(4): port Standard_OutOfRange
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 0 sub-shape 0: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 0 sub-shape 1: port 55 lines, SHA-256 30E4A99416394320
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 0 sub-shape 2: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 0 sub-shape 3: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 58D0F642C43A237C
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 0 sub-shape 5: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 E42A09D5820F4A23
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 0 sub-shape 7: port 20 lines, SHA-256 58D0F642C43A237C
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 0 sub-shape 8: port 20 lines, SHA-256 E42A09D5820F4A23
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 0 sub-shape 9: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 0 sub-shape 10: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 0 sub-shape 11: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 1 sub-shape 0: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 1 sub-shape 1: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 1 sub-shape 2: port 55 lines, SHA-256 2A6E5BA1BF5F3B37
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 1 sub-shape 3: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 1 sub-shape 4: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 1 sub-shape 5: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 1 sub-shape 6: port 20 lines, SHA-256 E42A09D5820F4A23
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 1 sub-shape 7: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 1 sub-shape 8: port 20 lines, SHA-256 E42A09D5820F4A23
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 1 sub-shape 9: port 20 lines, SHA-256 67602B2BD732527C
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 1 sub-shape 10: port 20 lines, SHA-256 67602B2BD732527C
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 1 sub-shape 11: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 2 sub-shape 0: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 2 sub-shape 1: port 55 lines, SHA-256 86A8ADE6270E7482
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 2 sub-shape 2: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 2 sub-shape 3: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 2 sub-shape 4: port 20 lines, SHA-256 CE0969DDF984149D
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 2 sub-shape 5: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 2 sub-shape 6: port 20 lines, SHA-256 67602B2BD732527C
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 2 sub-shape 7: port 20 lines, SHA-256 CE0969DDF984149D
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 2 sub-shape 8: port 20 lines, SHA-256 67602B2BD732527C
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 2 sub-shape 9: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 2 sub-shape 10: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 2 sub-shape 11: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 3 sub-shape 0: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 3 sub-shape 1: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 3 sub-shape 2: port 55 lines, SHA-256 E8C88BE745CD1F51
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 3 sub-shape 3: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 3 sub-shape 4: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 3 sub-shape 5: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 3 sub-shape 6: port 20 lines, SHA-256 58D0F642C43A237C
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 3 sub-shape 7: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 3 sub-shape 8: port 20 lines, SHA-256 58D0F642C43A237C
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 3 sub-shape 9: port 20 lines, SHA-256 CE0969DDF984149D
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 3 sub-shape 10: port 20 lines, SHA-256 CE0969DDF984149D
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 3 sub-shape 11: port 
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 4 sub-shape 0: port 55 lines, SHA-256 86A8ADE6270E7482
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 4 sub-shape 1: port 20 lines, SHA-256 67602B2BD732527C
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 4 sub-shape 2: port 20 lines, SHA-256 CE0969DDF984149D
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 5 sub-shape 0: port 55 lines, SHA-256 2A6E5BA1BF5F3B37
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 5 sub-shape 1: port 20 lines, SHA-256 E42A09D5820F4A23
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 5 sub-shape 2: port 20 lines, SHA-256 67602B2BD732527C
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 6 sub-shape 0: port 55 lines, SHA-256 30E4A99416394320
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 6 sub-shape 1: port 20 lines, SHA-256 E42A09D5820F4A23
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 6 sub-shape 2: port 20 lines, SHA-256 58D0F642C43A237C
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 7 sub-shape 0: port 55 lines, SHA-256 E8C88BE745CD1F51
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 7 sub-shape 1: port 20 lines, SHA-256 58D0F642C43A237C
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 7 sub-shape 2: port 20 lines, SHA-256 CE0969DDF984149D
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 8 sub-shape 0: port 55 lines, SHA-256 86A8ADE6270E7482
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 8 sub-shape 1: port 55 lines, SHA-256 2A6E5BA1BF5F3B37
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 8 sub-shape 2: port 55 lines, SHA-256 30E4A99416394320
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 8 sub-shape 3: port 55 lines, SHA-256 E8C88BE745CD1F51
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 8 sub-shape 4: port 20 lines, SHA-256 67602B2BD732527C
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 8 sub-shape 5: port 20 lines, SHA-256 CE0969DDF984149D
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 8 sub-shape 6: port 20 lines, SHA-256 E42A09D5820F4A23
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 8 sub-shape 7: port 20 lines, SHA-256 67602B2BD732527C
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 8 sub-shape 8: port 20 lines, SHA-256 E42A09D5820F4A23
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 8 sub-shape 9: port 20 lines, SHA-256 58D0F642C43A237C
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 8 sub-shape 10: port 20 lines, SHA-256 58D0F642C43A237C
+	initial surface: box hole 1 (19.6 x 25 x 18.8, G1), build 1: Generated of input 8 sub-shape 11: port 20 lines, SHA-256 CE0969DDF984149D
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 7DDC0140
+item	initial surface 2
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Add index: port 1
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Add index: port 2
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Add index: port 3
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Add index: port 4
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: outcome: port done
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: result: port 126 lines, SHA-256 5A223AE39C2B619D; native 
+	tape: diverges at step 12518, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 3AB68FFD
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: G0Error: port 3D13988E1409212E (1.7404671430534633E-14)
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: G1Error: port 0000000000000000 (0)
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: G2Error: port 0000000000000000 (0)
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: G0Error(1): port 3D101FE03F61BAD0 (1.432144669219779E-14)
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: G1Error(1): port 0000000000000000 (0)
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: G2Error(1): port 0000000000000000 (0)
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: G0Error(2): port Standard_OutOfRange
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: G1Error(2): port Standard_OutOfRange
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: G2Error(2): port Standard_OutOfRange
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: G0Error(3): port 3D11E3779B97F4A8 (1.5888218580782548E-14)
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: G1Error(3): port 0000000000000000 (0)
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: G2Error(3): port 0000000000000000 (0)
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: G0Error(4): port Standard_OutOfRange
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: G1Error(4): port Standard_OutOfRange
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: G2Error(4): port Standard_OutOfRange
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 0 sub-shape 0: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 0 sub-shape 1: port 55 lines, SHA-256 58EDF56284257514
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 0 sub-shape 2: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 0 sub-shape 3: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 8BEE347AFEF45EC6
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 0 sub-shape 5: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 77F0414E01A326A8
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 0 sub-shape 7: port 20 lines, SHA-256 8BEE347AFEF45EC6
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 0 sub-shape 8: port 20 lines, SHA-256 77F0414E01A326A8
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 0 sub-shape 9: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 0 sub-shape 10: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 0 sub-shape 11: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 1 sub-shape 0: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 1 sub-shape 1: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 1 sub-shape 2: port 55 lines, SHA-256 C9324575E37F74A0
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 1 sub-shape 3: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 1 sub-shape 4: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 1 sub-shape 5: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 1 sub-shape 6: port 20 lines, SHA-256 77F0414E01A326A8
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 1 sub-shape 7: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 1 sub-shape 8: port 20 lines, SHA-256 77F0414E01A326A8
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 1 sub-shape 9: port 20 lines, SHA-256 1A9CCFF90CBD3D6C
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 1 sub-shape 10: port 20 lines, SHA-256 1A9CCFF90CBD3D6C
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 1 sub-shape 11: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 2 sub-shape 0: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 2 sub-shape 1: port 55 lines, SHA-256 23C776E0CA1E8FCA
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 2 sub-shape 2: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 2 sub-shape 3: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 2 sub-shape 4: port 20 lines, SHA-256 62952537389B4263
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 2 sub-shape 5: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 2 sub-shape 6: port 20 lines, SHA-256 1A9CCFF90CBD3D6C
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 2 sub-shape 7: port 20 lines, SHA-256 62952537389B4263
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 2 sub-shape 8: port 20 lines, SHA-256 1A9CCFF90CBD3D6C
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 2 sub-shape 9: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 2 sub-shape 10: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 2 sub-shape 11: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 3 sub-shape 0: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 3 sub-shape 1: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 3 sub-shape 2: port 55 lines, SHA-256 DC1CBF8CF09760B0
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 3 sub-shape 3: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 3 sub-shape 4: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 3 sub-shape 5: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 3 sub-shape 6: port 20 lines, SHA-256 8BEE347AFEF45EC6
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 3 sub-shape 7: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 3 sub-shape 8: port 20 lines, SHA-256 8BEE347AFEF45EC6
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 3 sub-shape 9: port 20 lines, SHA-256 62952537389B4263
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 3 sub-shape 10: port 20 lines, SHA-256 62952537389B4263
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 3 sub-shape 11: port 
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 4 sub-shape 0: port 55 lines, SHA-256 23C776E0CA1E8FCA
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 4 sub-shape 1: port 20 lines, SHA-256 1A9CCFF90CBD3D6C
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 4 sub-shape 2: port 20 lines, SHA-256 62952537389B4263
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 5 sub-shape 0: port 55 lines, SHA-256 C9324575E37F74A0
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 5 sub-shape 1: port 20 lines, SHA-256 77F0414E01A326A8
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 5 sub-shape 2: port 20 lines, SHA-256 1A9CCFF90CBD3D6C
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 6 sub-shape 0: port 55 lines, SHA-256 58EDF56284257514
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 6 sub-shape 1: port 20 lines, SHA-256 77F0414E01A326A8
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 6 sub-shape 2: port 20 lines, SHA-256 8BEE347AFEF45EC6
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 7 sub-shape 0: port 55 lines, SHA-256 DC1CBF8CF09760B0
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 7 sub-shape 1: port 20 lines, SHA-256 8BEE347AFEF45EC6
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 7 sub-shape 2: port 20 lines, SHA-256 62952537389B4263
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 8 sub-shape 0: port 55 lines, SHA-256 23C776E0CA1E8FCA
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 8 sub-shape 1: port 55 lines, SHA-256 C9324575E37F74A0
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 8 sub-shape 2: port 55 lines, SHA-256 58EDF56284257514
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 8 sub-shape 3: port 55 lines, SHA-256 DC1CBF8CF09760B0
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 8 sub-shape 4: port 20 lines, SHA-256 1A9CCFF90CBD3D6C
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 8 sub-shape 5: port 20 lines, SHA-256 62952537389B4263
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 8 sub-shape 6: port 20 lines, SHA-256 77F0414E01A326A8
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 8 sub-shape 7: port 20 lines, SHA-256 1A9CCFF90CBD3D6C
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 8 sub-shape 8: port 20 lines, SHA-256 77F0414E01A326A8
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 8 sub-shape 9: port 20 lines, SHA-256 8BEE347AFEF45EC6
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 8 sub-shape 10: port 20 lines, SHA-256 8BEE347AFEF45EC6
+	initial surface: box hole 2 (28.4 x 11.3 x 27.7, C0), build 1: Generated of input 8 sub-shape 11: port 20 lines, SHA-256 62952537389B4263
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 3270E6AB
+item	initial surface 3
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Add index: port 1
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Add index: port 2
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Add index: port 3
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Add index: port 4
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: outcome: port done
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: result: port 126 lines, SHA-256 1E52A1DD1BFF95D1; native 
+	tape: diverges at step 13234, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 892C2CB9
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: G0Error: port 3D21E3779B97F4A8 (3.1776437161565096E-14)
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: G1Error: port 3FF921FB54442D15 (1.570796326794896)
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: G2Error: port 0000000000000000 (0)
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: G0Error(1): port Standard_OutOfRange
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: G1Error(1): port Standard_OutOfRange
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: G2Error(1): port Standard_OutOfRange
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: G0Error(2): port Standard_OutOfRange
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: G1Error(2): port Standard_OutOfRange
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: G2Error(2): port Standard_OutOfRange
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: G0Error(3): port Standard_OutOfRange
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: G1Error(3): port Standard_OutOfRange
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: G2Error(3): port Standard_OutOfRange
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: G0Error(4): port Standard_OutOfRange
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: G1Error(4): port Standard_OutOfRange
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: G2Error(4): port Standard_OutOfRange
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 0 sub-shape 0: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 0 sub-shape 1: port 55 lines, SHA-256 D617EA8F3D58BBC8
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 0 sub-shape 2: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 0 sub-shape 3: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 9AE6ECEA6BD584D4
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 0 sub-shape 5: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 7387D60C123A39C8
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 0 sub-shape 7: port 20 lines, SHA-256 9AE6ECEA6BD584D4
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 0 sub-shape 8: port 20 lines, SHA-256 7387D60C123A39C8
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 0 sub-shape 9: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 0 sub-shape 10: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 0 sub-shape 11: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 1 sub-shape 0: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 1 sub-shape 1: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 1 sub-shape 2: port 55 lines, SHA-256 A9E4C41F7F9B3637
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 1 sub-shape 3: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 1 sub-shape 4: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 1 sub-shape 5: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 1 sub-shape 6: port 20 lines, SHA-256 7387D60C123A39C8
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 1 sub-shape 7: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 1 sub-shape 8: port 20 lines, SHA-256 7387D60C123A39C8
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 1 sub-shape 9: port 20 lines, SHA-256 9CBFDD3A3DB3A04A
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 1 sub-shape 10: port 20 lines, SHA-256 9CBFDD3A3DB3A04A
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 1 sub-shape 11: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 2 sub-shape 0: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 2 sub-shape 1: port 55 lines, SHA-256 F625476FAEBDD406
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 2 sub-shape 2: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 2 sub-shape 3: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 2 sub-shape 4: port 20 lines, SHA-256 AA21072CEA6B6455
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 2 sub-shape 5: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 2 sub-shape 6: port 20 lines, SHA-256 9CBFDD3A3DB3A04A
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 2 sub-shape 7: port 20 lines, SHA-256 AA21072CEA6B6455
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 2 sub-shape 8: port 20 lines, SHA-256 9CBFDD3A3DB3A04A
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 2 sub-shape 9: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 2 sub-shape 10: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 2 sub-shape 11: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 3 sub-shape 0: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 3 sub-shape 1: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 3 sub-shape 2: port 55 lines, SHA-256 3B415061E91F54AA
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 3 sub-shape 3: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 3 sub-shape 4: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 3 sub-shape 5: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 3 sub-shape 6: port 20 lines, SHA-256 9AE6ECEA6BD584D4
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 3 sub-shape 7: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 3 sub-shape 8: port 20 lines, SHA-256 9AE6ECEA6BD584D4
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 3 sub-shape 9: port 20 lines, SHA-256 AA21072CEA6B6455
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 3 sub-shape 10: port 20 lines, SHA-256 AA21072CEA6B6455
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 3 sub-shape 11: port 
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 4 sub-shape 0: port 55 lines, SHA-256 F625476FAEBDD406
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 4 sub-shape 1: port 20 lines, SHA-256 9CBFDD3A3DB3A04A
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 4 sub-shape 2: port 20 lines, SHA-256 AA21072CEA6B6455
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 5 sub-shape 0: port 55 lines, SHA-256 A9E4C41F7F9B3637
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 5 sub-shape 1: port 20 lines, SHA-256 7387D60C123A39C8
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 5 sub-shape 2: port 20 lines, SHA-256 9CBFDD3A3DB3A04A
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 6 sub-shape 0: port 55 lines, SHA-256 D617EA8F3D58BBC8
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 6 sub-shape 1: port 20 lines, SHA-256 7387D60C123A39C8
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 6 sub-shape 2: port 20 lines, SHA-256 9AE6ECEA6BD584D4
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 7 sub-shape 0: port 55 lines, SHA-256 3B415061E91F54AA
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 7 sub-shape 1: port 20 lines, SHA-256 9AE6ECEA6BD584D4
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 7 sub-shape 2: port 20 lines, SHA-256 AA21072CEA6B6455
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 8 sub-shape 0: port 55 lines, SHA-256 F625476FAEBDD406
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 8 sub-shape 1: port 55 lines, SHA-256 A9E4C41F7F9B3637
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 8 sub-shape 2: port 55 lines, SHA-256 D617EA8F3D58BBC8
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 8 sub-shape 3: port 55 lines, SHA-256 3B415061E91F54AA
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 8 sub-shape 4: port 20 lines, SHA-256 9CBFDD3A3DB3A04A
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 8 sub-shape 5: port 20 lines, SHA-256 AA21072CEA6B6455
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 8 sub-shape 6: port 20 lines, SHA-256 7387D60C123A39C8
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 8 sub-shape 7: port 20 lines, SHA-256 9CBFDD3A3DB3A04A
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 8 sub-shape 8: port 20 lines, SHA-256 7387D60C123A39C8
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 8 sub-shape 9: port 20 lines, SHA-256 9AE6ECEA6BD584D4
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 8 sub-shape 10: port 20 lines, SHA-256 9AE6ECEA6BD584D4
+	initial surface: box hole 3 (15.9 x 16.2 x 28.3, G1), build 1: Generated of input 8 sub-shape 11: port 20 lines, SHA-256 AA21072CEA6B6455
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 910EF4F7
+item	initial surface 4
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Add index: port 1
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Add index: port 2
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Add index: port 3
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Add index: port 4
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: outcome: port done
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: result: port 128 lines, SHA-256 A9C7183F7748E1CD; native 
+	tape: diverges at step 13950, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 481CF466
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: G0Error: port 3D104760C95DB310 (1.4458497151625688E-14)
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: G1Error: port 0000000000000000 (0)
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: G2Error: port 0000000000000000 (0)
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: G0Error(1): port Standard_OutOfRange
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: G1Error(1): port Standard_OutOfRange
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: G2Error(1): port Standard_OutOfRange
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: G0Error(2): port Standard_OutOfRange
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: G1Error(2): port Standard_OutOfRange
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: G2Error(2): port Standard_OutOfRange
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: G0Error(3): port Standard_OutOfRange
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: G1Error(3): port Standard_OutOfRange
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: G2Error(3): port Standard_OutOfRange
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: G0Error(4): port Standard_OutOfRange
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: G1Error(4): port Standard_OutOfRange
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: G2Error(4): port Standard_OutOfRange
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 0 sub-shape 0: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 0 sub-shape 1: port 55 lines, SHA-256 3E476943193D2AF8
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 0 sub-shape 2: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 0 sub-shape 3: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 28E4A83378B29031
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 0 sub-shape 5: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 CB8C2F9A7B512C33
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 0 sub-shape 7: port 20 lines, SHA-256 28E4A83378B29031
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 0 sub-shape 8: port 20 lines, SHA-256 CB8C2F9A7B512C33
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 0 sub-shape 9: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 0 sub-shape 10: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 0 sub-shape 11: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 1 sub-shape 0: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 1 sub-shape 1: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 1 sub-shape 2: port 56 lines, SHA-256 50E2FCC73EF4046C
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 1 sub-shape 3: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 1 sub-shape 4: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 1 sub-shape 5: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 1 sub-shape 6: port 20 lines, SHA-256 CB8C2F9A7B512C33
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 1 sub-shape 7: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 1 sub-shape 8: port 20 lines, SHA-256 CB8C2F9A7B512C33
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 1 sub-shape 9: port 20 lines, SHA-256 5380DB6B005CB4F7
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 1 sub-shape 10: port 20 lines, SHA-256 5380DB6B005CB4F7
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 1 sub-shape 11: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 2 sub-shape 0: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 2 sub-shape 1: port 55 lines, SHA-256 912682D3415021EA
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 2 sub-shape 2: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 2 sub-shape 3: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 2 sub-shape 4: port 20 lines, SHA-256 DAF9BCB337F37E4D
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 2 sub-shape 5: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 2 sub-shape 6: port 20 lines, SHA-256 5380DB6B005CB4F7
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 2 sub-shape 7: port 20 lines, SHA-256 DAF9BCB337F37E4D
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 2 sub-shape 8: port 20 lines, SHA-256 5380DB6B005CB4F7
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 2 sub-shape 9: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 2 sub-shape 10: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 2 sub-shape 11: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 3 sub-shape 0: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 3 sub-shape 1: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 3 sub-shape 2: port 56 lines, SHA-256 B4A001FC8151A072
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 3 sub-shape 3: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 3 sub-shape 4: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 3 sub-shape 5: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 3 sub-shape 6: port 20 lines, SHA-256 28E4A83378B29031
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 3 sub-shape 7: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 3 sub-shape 8: port 20 lines, SHA-256 28E4A83378B29031
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 3 sub-shape 9: port 20 lines, SHA-256 DAF9BCB337F37E4D
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 3 sub-shape 10: port 20 lines, SHA-256 DAF9BCB337F37E4D
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 3 sub-shape 11: port 
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 4 sub-shape 0: port 55 lines, SHA-256 912682D3415021EA
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 4 sub-shape 1: port 20 lines, SHA-256 5380DB6B005CB4F7
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 4 sub-shape 2: port 20 lines, SHA-256 DAF9BCB337F37E4D
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 5 sub-shape 0: port 56 lines, SHA-256 50E2FCC73EF4046C
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 5 sub-shape 1: port 20 lines, SHA-256 CB8C2F9A7B512C33
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 5 sub-shape 2: port 20 lines, SHA-256 5380DB6B005CB4F7
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 6 sub-shape 0: port 55 lines, SHA-256 3E476943193D2AF8
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 6 sub-shape 1: port 20 lines, SHA-256 CB8C2F9A7B512C33
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 6 sub-shape 2: port 20 lines, SHA-256 28E4A83378B29031
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 7 sub-shape 0: port 56 lines, SHA-256 B4A001FC8151A072
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 7 sub-shape 1: port 20 lines, SHA-256 28E4A83378B29031
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 7 sub-shape 2: port 20 lines, SHA-256 DAF9BCB337F37E4D
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 8 sub-shape 0: port 55 lines, SHA-256 912682D3415021EA
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 8 sub-shape 1: port 56 lines, SHA-256 50E2FCC73EF4046C
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 8 sub-shape 2: port 55 lines, SHA-256 3E476943193D2AF8
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 8 sub-shape 3: port 56 lines, SHA-256 B4A001FC8151A072
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 8 sub-shape 4: port 20 lines, SHA-256 5380DB6B005CB4F7
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 8 sub-shape 5: port 20 lines, SHA-256 DAF9BCB337F37E4D
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 8 sub-shape 6: port 20 lines, SHA-256 CB8C2F9A7B512C33
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 8 sub-shape 7: port 20 lines, SHA-256 5380DB6B005CB4F7
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 8 sub-shape 8: port 20 lines, SHA-256 CB8C2F9A7B512C33
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 8 sub-shape 9: port 20 lines, SHA-256 28E4A83378B29031
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 8 sub-shape 10: port 20 lines, SHA-256 28E4A83378B29031
+	initial surface: box hole 4 (8.43 x 7.58 x 10.9, C0), build 1: Generated of input 8 sub-shape 11: port 20 lines, SHA-256 DAF9BCB337F37E4D
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 08B7A55C
+item	initial surface 5
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Add index: port 1
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Add index: port 2
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Add index: port 3
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Add index: port 4
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: outcome: port done
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: result: port 126 lines, SHA-256 9F34745A9C3DE683; native 
+	tape: diverges at step 14666, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 14682F9E
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: G0Error: port 3D12548EB9151E85 (1.6280579355608324E-14)
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: G1Error: port 3FF921FB54442D16 (1.5707963267948961)
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: G2Error: port 0000000000000000 (0)
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: G0Error(1): port Standard_OutOfRange
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: G1Error(1): port Standard_OutOfRange
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: G2Error(1): port Standard_OutOfRange
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: G0Error(2): port Standard_OutOfRange
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: G1Error(2): port Standard_OutOfRange
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: G2Error(2): port Standard_OutOfRange
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: G0Error(3): port Standard_OutOfRange
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: G1Error(3): port Standard_OutOfRange
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: G2Error(3): port Standard_OutOfRange
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: G0Error(4): port Standard_OutOfRange
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: G1Error(4): port Standard_OutOfRange
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: G2Error(4): port Standard_OutOfRange
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 0 sub-shape 0: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 0 sub-shape 1: port 55 lines, SHA-256 3EB1D51D3C624DFB
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 0 sub-shape 2: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 0 sub-shape 3: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 275C70A60E2157A0
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 0 sub-shape 5: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 2B710BA5264454AA
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 0 sub-shape 7: port 20 lines, SHA-256 275C70A60E2157A0
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 0 sub-shape 8: port 20 lines, SHA-256 2B710BA5264454AA
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 0 sub-shape 9: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 0 sub-shape 10: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 0 sub-shape 11: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 1 sub-shape 0: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 1 sub-shape 1: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 1 sub-shape 2: port 55 lines, SHA-256 58FB61ADF3697691
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 1 sub-shape 3: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 1 sub-shape 4: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 1 sub-shape 5: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 1 sub-shape 6: port 20 lines, SHA-256 2B710BA5264454AA
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 1 sub-shape 7: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 1 sub-shape 8: port 20 lines, SHA-256 2B710BA5264454AA
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 1 sub-shape 9: port 20 lines, SHA-256 EB78081B11C95FB8
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 1 sub-shape 10: port 20 lines, SHA-256 EB78081B11C95FB8
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 1 sub-shape 11: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 2 sub-shape 0: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 2 sub-shape 1: port 55 lines, SHA-256 B5274D608066C523
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 2 sub-shape 2: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 2 sub-shape 3: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 2 sub-shape 4: port 20 lines, SHA-256 E28C2916EE7FF37E
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 2 sub-shape 5: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 2 sub-shape 6: port 20 lines, SHA-256 EB78081B11C95FB8
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 2 sub-shape 7: port 20 lines, SHA-256 E28C2916EE7FF37E
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 2 sub-shape 8: port 20 lines, SHA-256 EB78081B11C95FB8
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 2 sub-shape 9: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 2 sub-shape 10: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 2 sub-shape 11: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 3 sub-shape 0: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 3 sub-shape 1: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 3 sub-shape 2: port 55 lines, SHA-256 8CE87EB5E3835A20
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 3 sub-shape 3: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 3 sub-shape 4: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 3 sub-shape 5: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 3 sub-shape 6: port 20 lines, SHA-256 275C70A60E2157A0
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 3 sub-shape 7: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 3 sub-shape 8: port 20 lines, SHA-256 275C70A60E2157A0
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 3 sub-shape 9: port 20 lines, SHA-256 E28C2916EE7FF37E
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 3 sub-shape 10: port 20 lines, SHA-256 E28C2916EE7FF37E
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 3 sub-shape 11: port 
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 4 sub-shape 0: port 55 lines, SHA-256 B5274D608066C523
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 4 sub-shape 1: port 20 lines, SHA-256 EB78081B11C95FB8
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 4 sub-shape 2: port 20 lines, SHA-256 E28C2916EE7FF37E
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 5 sub-shape 0: port 55 lines, SHA-256 58FB61ADF3697691
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 5 sub-shape 1: port 20 lines, SHA-256 2B710BA5264454AA
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 5 sub-shape 2: port 20 lines, SHA-256 EB78081B11C95FB8
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 6 sub-shape 0: port 55 lines, SHA-256 3EB1D51D3C624DFB
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 6 sub-shape 1: port 20 lines, SHA-256 2B710BA5264454AA
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 6 sub-shape 2: port 20 lines, SHA-256 275C70A60E2157A0
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 7 sub-shape 0: port 55 lines, SHA-256 8CE87EB5E3835A20
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 7 sub-shape 1: port 20 lines, SHA-256 275C70A60E2157A0
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 7 sub-shape 2: port 20 lines, SHA-256 E28C2916EE7FF37E
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 8 sub-shape 0: port 55 lines, SHA-256 B5274D608066C523
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 8 sub-shape 1: port 55 lines, SHA-256 58FB61ADF3697691
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 8 sub-shape 2: port 55 lines, SHA-256 3EB1D51D3C624DFB
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 8 sub-shape 3: port 55 lines, SHA-256 8CE87EB5E3835A20
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 8 sub-shape 4: port 20 lines, SHA-256 EB78081B11C95FB8
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 8 sub-shape 5: port 20 lines, SHA-256 E28C2916EE7FF37E
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 8 sub-shape 6: port 20 lines, SHA-256 2B710BA5264454AA
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 8 sub-shape 7: port 20 lines, SHA-256 EB78081B11C95FB8
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 8 sub-shape 8: port 20 lines, SHA-256 2B710BA5264454AA
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 8 sub-shape 9: port 20 lines, SHA-256 275C70A60E2157A0
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 8 sub-shape 10: port 20 lines, SHA-256 275C70A60E2157A0
+	initial surface: box hole 5 (11.9 x 16.8 x 24.4, G1), build 1: Generated of input 8 sub-shape 11: port 20 lines, SHA-256 E28C2916EE7FF37E
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 82DF774C
+item	initial surface 6
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Add index: port 1
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Add index: port 2
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Add index: port 3
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Add index: port 4
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: outcome: port done
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: result: port 126 lines, SHA-256 CE09DE84ADB8CA02; native 
+	tape: diverges at step 15382, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check A5445A76
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: G0Error: port 3D207E0F66AFED07 (2.929642751054232E-14)
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: G1Error: port 0000000000000000 (0)
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: G2Error: port 0000000000000000 (0)
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: G0Error(1): port 3D207E0F66AFED07 (2.929642751054232E-14)
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: G1Error(1): port 0000000000000000 (0)
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: G2Error(1): port 0000000000000000 (0)
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: G0Error(2): port Standard_OutOfRange
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: G1Error(2): port Standard_OutOfRange
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: G2Error(2): port Standard_OutOfRange
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: G0Error(3): port 3D2007FE00FF6070 (2.847716647714797E-14)
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: G1Error(3): port 0000000000000000 (0)
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: G2Error(3): port 0000000000000000 (0)
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: G0Error(4): port Standard_OutOfRange
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: G1Error(4): port Standard_OutOfRange
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: G2Error(4): port Standard_OutOfRange
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 0 sub-shape 0: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 0 sub-shape 1: port 55 lines, SHA-256 AAB5687FA1108B3D
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 0 sub-shape 2: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 0 sub-shape 3: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 65CD620C0974F3C2
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 0 sub-shape 5: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 57188EDA16347436
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 0 sub-shape 7: port 20 lines, SHA-256 65CD620C0974F3C2
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 0 sub-shape 8: port 20 lines, SHA-256 57188EDA16347436
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 0 sub-shape 9: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 0 sub-shape 10: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 0 sub-shape 11: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 1 sub-shape 0: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 1 sub-shape 1: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 1 sub-shape 2: port 55 lines, SHA-256 444931623BE5BD18
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 1 sub-shape 3: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 1 sub-shape 4: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 1 sub-shape 5: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 1 sub-shape 6: port 20 lines, SHA-256 57188EDA16347436
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 1 sub-shape 7: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 1 sub-shape 8: port 20 lines, SHA-256 57188EDA16347436
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 1 sub-shape 9: port 20 lines, SHA-256 52618837CAECCD66
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 1 sub-shape 10: port 20 lines, SHA-256 52618837CAECCD66
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 1 sub-shape 11: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 2 sub-shape 0: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 2 sub-shape 1: port 55 lines, SHA-256 AEFC47CA0F45C877
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 2 sub-shape 2: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 2 sub-shape 3: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 2 sub-shape 4: port 20 lines, SHA-256 17CD473746C69EBA
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 2 sub-shape 5: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 2 sub-shape 6: port 20 lines, SHA-256 52618837CAECCD66
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 2 sub-shape 7: port 20 lines, SHA-256 17CD473746C69EBA
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 2 sub-shape 8: port 20 lines, SHA-256 52618837CAECCD66
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 2 sub-shape 9: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 2 sub-shape 10: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 2 sub-shape 11: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 3 sub-shape 0: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 3 sub-shape 1: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 3 sub-shape 2: port 55 lines, SHA-256 A182D1074529BEEE
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 3 sub-shape 3: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 3 sub-shape 4: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 3 sub-shape 5: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 3 sub-shape 6: port 20 lines, SHA-256 65CD620C0974F3C2
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 3 sub-shape 7: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 3 sub-shape 8: port 20 lines, SHA-256 65CD620C0974F3C2
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 3 sub-shape 9: port 20 lines, SHA-256 17CD473746C69EBA
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 3 sub-shape 10: port 20 lines, SHA-256 17CD473746C69EBA
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 3 sub-shape 11: port 
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 4 sub-shape 0: port 55 lines, SHA-256 AEFC47CA0F45C877
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 4 sub-shape 1: port 20 lines, SHA-256 52618837CAECCD66
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 4 sub-shape 2: port 20 lines, SHA-256 17CD473746C69EBA
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 5 sub-shape 0: port 55 lines, SHA-256 444931623BE5BD18
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 5 sub-shape 1: port 20 lines, SHA-256 57188EDA16347436
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 5 sub-shape 2: port 20 lines, SHA-256 52618837CAECCD66
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 6 sub-shape 0: port 55 lines, SHA-256 AAB5687FA1108B3D
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 6 sub-shape 1: port 20 lines, SHA-256 57188EDA16347436
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 6 sub-shape 2: port 20 lines, SHA-256 65CD620C0974F3C2
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 7 sub-shape 0: port 55 lines, SHA-256 A182D1074529BEEE
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 7 sub-shape 1: port 20 lines, SHA-256 65CD620C0974F3C2
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 7 sub-shape 2: port 20 lines, SHA-256 17CD473746C69EBA
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 8 sub-shape 0: port 55 lines, SHA-256 AEFC47CA0F45C877
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 8 sub-shape 1: port 55 lines, SHA-256 444931623BE5BD18
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 8 sub-shape 2: port 55 lines, SHA-256 AAB5687FA1108B3D
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 8 sub-shape 3: port 55 lines, SHA-256 A182D1074529BEEE
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 8 sub-shape 4: port 20 lines, SHA-256 52618837CAECCD66
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 8 sub-shape 5: port 20 lines, SHA-256 17CD473746C69EBA
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 8 sub-shape 6: port 20 lines, SHA-256 57188EDA16347436
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 8 sub-shape 7: port 20 lines, SHA-256 52618837CAECCD66
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 8 sub-shape 8: port 20 lines, SHA-256 57188EDA16347436
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 8 sub-shape 9: port 20 lines, SHA-256 65CD620C0974F3C2
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 8 sub-shape 10: port 20 lines, SHA-256 65CD620C0974F3C2
+	initial surface: box hole 6 (27.7 x 9.5 x 20.6, C0), build 1: Generated of input 8 sub-shape 11: port 20 lines, SHA-256 17CD473746C69EBA
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 2A51B16C
+item	initial surface 7
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Add index: port 1
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Add index: port 2
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Add index: port 3
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Add index: port 4
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: outcome: port done
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: result: port 126 lines, SHA-256 015E31090B8B880A; native 
+	tape: diverges at step 16098, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 7D041B9C
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: G0Error: port 3D294C583ADA5B53 (4.4938668397781776E-14)
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: G1Error: port 3FF921FB54442D15 (1.570796326794896)
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: G2Error: port 0000000000000000 (0)
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: G0Error(1): port Standard_OutOfRange
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: G1Error(1): port Standard_OutOfRange
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: G2Error(1): port Standard_OutOfRange
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: G0Error(2): port 3D10000000000000 (1.4210854715202004E-14)
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: G1Error(2): port 3FF921FB54442D09 (1.5707963267948932)
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: G2Error(2): port 0000000000000000 (0)
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: G0Error(3): port Standard_OutOfRange
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: G1Error(3): port Standard_OutOfRange
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: G2Error(3): port Standard_OutOfRange
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: G0Error(4): port 3D16A09E667F3BCD (2.0097183471152322E-14)
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: G1Error(4): port 3FF921FB54442D08 (1.570796326794893)
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: G2Error(4): port 0000000000000000 (0)
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 0 sub-shape 0: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 0 sub-shape 1: port 55 lines, SHA-256 0470FF4BF316F46E
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 0 sub-shape 2: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 0 sub-shape 3: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 E974DCC7554F8DA7
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 0 sub-shape 5: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 A39246386D9B5D28
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 0 sub-shape 7: port 20 lines, SHA-256 E974DCC7554F8DA7
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 0 sub-shape 8: port 20 lines, SHA-256 A39246386D9B5D28
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 0 sub-shape 9: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 0 sub-shape 10: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 0 sub-shape 11: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 1 sub-shape 0: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 1 sub-shape 1: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 1 sub-shape 2: port 55 lines, SHA-256 981A0A32BC04ADA1
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 1 sub-shape 3: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 1 sub-shape 4: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 1 sub-shape 5: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 1 sub-shape 6: port 20 lines, SHA-256 A39246386D9B5D28
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 1 sub-shape 7: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 1 sub-shape 8: port 20 lines, SHA-256 A39246386D9B5D28
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 1 sub-shape 9: port 20 lines, SHA-256 6577D88FD3FBE3E4
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 1 sub-shape 10: port 20 lines, SHA-256 6577D88FD3FBE3E4
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 1 sub-shape 11: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 2 sub-shape 0: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 2 sub-shape 1: port 55 lines, SHA-256 D43E72FE6A8D88B9
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 2 sub-shape 2: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 2 sub-shape 3: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 2 sub-shape 4: port 20 lines, SHA-256 14642510CF338027
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 2 sub-shape 5: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 2 sub-shape 6: port 20 lines, SHA-256 6577D88FD3FBE3E4
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 2 sub-shape 7: port 20 lines, SHA-256 14642510CF338027
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 2 sub-shape 8: port 20 lines, SHA-256 6577D88FD3FBE3E4
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 2 sub-shape 9: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 2 sub-shape 10: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 2 sub-shape 11: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 3 sub-shape 0: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 3 sub-shape 1: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 3 sub-shape 2: port 55 lines, SHA-256 B5BEFBFC7F1ABACC
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 3 sub-shape 3: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 3 sub-shape 4: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 3 sub-shape 5: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 3 sub-shape 6: port 20 lines, SHA-256 E974DCC7554F8DA7
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 3 sub-shape 7: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 3 sub-shape 8: port 20 lines, SHA-256 E974DCC7554F8DA7
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 3 sub-shape 9: port 20 lines, SHA-256 14642510CF338027
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 3 sub-shape 10: port 20 lines, SHA-256 14642510CF338027
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 3 sub-shape 11: port 
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 4 sub-shape 0: port 55 lines, SHA-256 D43E72FE6A8D88B9
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 4 sub-shape 1: port 20 lines, SHA-256 6577D88FD3FBE3E4
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 4 sub-shape 2: port 20 lines, SHA-256 14642510CF338027
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 5 sub-shape 0: port 55 lines, SHA-256 981A0A32BC04ADA1
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 5 sub-shape 1: port 20 lines, SHA-256 A39246386D9B5D28
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 5 sub-shape 2: port 20 lines, SHA-256 6577D88FD3FBE3E4
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 6 sub-shape 0: port 55 lines, SHA-256 0470FF4BF316F46E
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 6 sub-shape 1: port 20 lines, SHA-256 A39246386D9B5D28
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 6 sub-shape 2: port 20 lines, SHA-256 E974DCC7554F8DA7
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 7 sub-shape 0: port 55 lines, SHA-256 B5BEFBFC7F1ABACC
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 7 sub-shape 1: port 20 lines, SHA-256 E974DCC7554F8DA7
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 7 sub-shape 2: port 20 lines, SHA-256 14642510CF338027
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 8 sub-shape 0: port 55 lines, SHA-256 D43E72FE6A8D88B9
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 8 sub-shape 1: port 55 lines, SHA-256 981A0A32BC04ADA1
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 8 sub-shape 2: port 55 lines, SHA-256 0470FF4BF316F46E
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 8 sub-shape 3: port 55 lines, SHA-256 B5BEFBFC7F1ABACC
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 8 sub-shape 4: port 20 lines, SHA-256 6577D88FD3FBE3E4
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 8 sub-shape 5: port 20 lines, SHA-256 14642510CF338027
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 8 sub-shape 6: port 20 lines, SHA-256 A39246386D9B5D28
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 8 sub-shape 7: port 20 lines, SHA-256 6577D88FD3FBE3E4
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 8 sub-shape 8: port 20 lines, SHA-256 A39246386D9B5D28
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 8 sub-shape 9: port 20 lines, SHA-256 E974DCC7554F8DA7
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 8 sub-shape 10: port 20 lines, SHA-256 E974DCC7554F8DA7
+	initial surface: box hole 7 (10.8 x 25.9 x 16.9, G1), build 1: Generated of input 8 sub-shape 11: port 20 lines, SHA-256 14642510CF338027
+	tape: its body ends after 3 calls past its divergence; the arguments' running check FA2C5F1A
+item	initial surface 8
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Add index: port 1
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Add index: port 2
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Add index: port 3
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Add index: port 4
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: outcome: port done
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: result: port 126 lines, SHA-256 3AC4F5251BD4F32A; native 
+	tape: diverges at step 16814, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check E3AA74C4
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: G0Error: port 3D20000000000000 (2.842170943040401E-14)
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: G1Error: port 0000000000000000 (0)
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: G2Error: port 0000000000000000 (0)
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: G0Error(1): port Standard_OutOfRange
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: G1Error(1): port Standard_OutOfRange
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: G2Error(1): port Standard_OutOfRange
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: G0Error(2): port 3D11E3779B97F4A8 (1.5888218580782548E-14)
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: G1Error(2): port 0000000000000000 (0)
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: G2Error(2): port 0000000000000000 (0)
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: G0Error(3): port Standard_OutOfRange
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: G1Error(3): port Standard_OutOfRange
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: G2Error(3): port Standard_OutOfRange
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: G0Error(4): port 3D13988E1409212E (1.7404671430534633E-14)
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: G1Error(4): port 0000000000000000 (0)
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: G2Error(4): port 0000000000000000 (0)
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 0 sub-shape 0: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 0 sub-shape 1: port 55 lines, SHA-256 4480C2859AE5B8FB
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 0 sub-shape 2: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 0 sub-shape 3: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 573557C3B6EB7947
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 0 sub-shape 5: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 9F1A4B312DBA4775
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 0 sub-shape 7: port 20 lines, SHA-256 573557C3B6EB7947
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 0 sub-shape 8: port 20 lines, SHA-256 9F1A4B312DBA4775
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 0 sub-shape 9: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 0 sub-shape 10: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 0 sub-shape 11: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 1 sub-shape 0: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 1 sub-shape 1: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 1 sub-shape 2: port 55 lines, SHA-256 912DEC01E1982752
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 1 sub-shape 3: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 1 sub-shape 4: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 1 sub-shape 5: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 1 sub-shape 6: port 20 lines, SHA-256 9F1A4B312DBA4775
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 1 sub-shape 7: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 1 sub-shape 8: port 20 lines, SHA-256 9F1A4B312DBA4775
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 1 sub-shape 9: port 20 lines, SHA-256 EAC5B60632B249AA
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 1 sub-shape 10: port 20 lines, SHA-256 EAC5B60632B249AA
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 1 sub-shape 11: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 2 sub-shape 0: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 2 sub-shape 1: port 55 lines, SHA-256 AF453019945F365F
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 2 sub-shape 2: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 2 sub-shape 3: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 2 sub-shape 4: port 20 lines, SHA-256 185D8E9769EB1233
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 2 sub-shape 5: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 2 sub-shape 6: port 20 lines, SHA-256 EAC5B60632B249AA
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 2 sub-shape 7: port 20 lines, SHA-256 185D8E9769EB1233
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 2 sub-shape 8: port 20 lines, SHA-256 EAC5B60632B249AA
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 2 sub-shape 9: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 2 sub-shape 10: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 2 sub-shape 11: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 3 sub-shape 0: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 3 sub-shape 1: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 3 sub-shape 2: port 55 lines, SHA-256 7DAAD4C924B98782
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 3 sub-shape 3: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 3 sub-shape 4: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 3 sub-shape 5: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 3 sub-shape 6: port 20 lines, SHA-256 573557C3B6EB7947
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 3 sub-shape 7: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 3 sub-shape 8: port 20 lines, SHA-256 573557C3B6EB7947
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 3 sub-shape 9: port 20 lines, SHA-256 185D8E9769EB1233
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 3 sub-shape 10: port 20 lines, SHA-256 185D8E9769EB1233
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 3 sub-shape 11: port 
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 4 sub-shape 0: port 55 lines, SHA-256 AF453019945F365F
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 4 sub-shape 1: port 20 lines, SHA-256 EAC5B60632B249AA
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 4 sub-shape 2: port 20 lines, SHA-256 185D8E9769EB1233
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 5 sub-shape 0: port 55 lines, SHA-256 912DEC01E1982752
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 5 sub-shape 1: port 20 lines, SHA-256 9F1A4B312DBA4775
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 5 sub-shape 2: port 20 lines, SHA-256 EAC5B60632B249AA
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 6 sub-shape 0: port 55 lines, SHA-256 4480C2859AE5B8FB
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 6 sub-shape 1: port 20 lines, SHA-256 9F1A4B312DBA4775
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 6 sub-shape 2: port 20 lines, SHA-256 573557C3B6EB7947
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 7 sub-shape 0: port 55 lines, SHA-256 7DAAD4C924B98782
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 7 sub-shape 1: port 20 lines, SHA-256 573557C3B6EB7947
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 7 sub-shape 2: port 20 lines, SHA-256 185D8E9769EB1233
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 8 sub-shape 0: port 55 lines, SHA-256 AF453019945F365F
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 8 sub-shape 1: port 55 lines, SHA-256 912DEC01E1982752
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 8 sub-shape 2: port 55 lines, SHA-256 4480C2859AE5B8FB
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 8 sub-shape 3: port 55 lines, SHA-256 7DAAD4C924B98782
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 8 sub-shape 4: port 20 lines, SHA-256 EAC5B60632B249AA
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 8 sub-shape 5: port 20 lines, SHA-256 185D8E9769EB1233
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 8 sub-shape 6: port 20 lines, SHA-256 9F1A4B312DBA4775
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 8 sub-shape 7: port 20 lines, SHA-256 EAC5B60632B249AA
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 8 sub-shape 8: port 20 lines, SHA-256 9F1A4B312DBA4775
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 8 sub-shape 9: port 20 lines, SHA-256 573557C3B6EB7947
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 8 sub-shape 10: port 20 lines, SHA-256 573557C3B6EB7947
+	initial surface: box hole 8 (14.4 x 20.6 x 15.5, C0), build 1: Generated of input 8 sub-shape 11: port 20 lines, SHA-256 185D8E9769EB1233
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 0CC9C57C
+item	initial surface 9
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Add index: port 1
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Add index: port 2
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Add index: port 3
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Add index: port 4
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: outcome: port done
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: result: port 126 lines, SHA-256 E8DDE7B1A2377715; native 
+	tape: diverges at step 17530, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 82B37A81
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: G0Error: port 3D18000000000000 (2.1316282072803006E-14)
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: G1Error: port 3FF921FB54442D14 (1.5707963267948957)
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: G2Error: port 0000000000000000 (0)
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: G0Error(1): port Standard_OutOfRange
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: G1Error(1): port Standard_OutOfRange
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: G2Error(1): port Standard_OutOfRange
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: G0Error(2): port 3D11E3779B97F4A8 (1.5888218580782548E-14)
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: G1Error(2): port 3FF921FB54442D07 (1.5707963267948928)
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: G2Error(2): port 0000000000000000 (0)
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: G0Error(3): port Standard_OutOfRange
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: G1Error(3): port Standard_OutOfRange
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: G2Error(3): port Standard_OutOfRange
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: G0Error(4): port 3D11E3779B97F4A8 (1.5888218580782548E-14)
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: G1Error(4): port 3FF921FB54442CCB (1.5707963267948795)
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: G2Error(4): port 0000000000000000 (0)
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 0 sub-shape 0: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 0 sub-shape 1: port 55 lines, SHA-256 3C7890A15CC88F77
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 0 sub-shape 2: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 0 sub-shape 3: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 0 sub-shape 4: port 20 lines, SHA-256 9A4368C8724E7991
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 0 sub-shape 5: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 0 sub-shape 6: port 20 lines, SHA-256 221EB38F418405F0
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 0 sub-shape 7: port 20 lines, SHA-256 9A4368C8724E7991
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 0 sub-shape 8: port 20 lines, SHA-256 221EB38F418405F0
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 0 sub-shape 9: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 0 sub-shape 10: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 0 sub-shape 11: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 1 sub-shape 0: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 1 sub-shape 1: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 1 sub-shape 2: port 55 lines, SHA-256 947B2190CD03F991
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 1 sub-shape 3: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 1 sub-shape 4: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 1 sub-shape 5: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 1 sub-shape 6: port 20 lines, SHA-256 221EB38F418405F0
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 1 sub-shape 7: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 1 sub-shape 8: port 20 lines, SHA-256 221EB38F418405F0
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 1 sub-shape 9: port 20 lines, SHA-256 3A8FF5DE51226405
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 1 sub-shape 10: port 20 lines, SHA-256 3A8FF5DE51226405
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 1 sub-shape 11: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 2 sub-shape 0: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 2 sub-shape 1: port 55 lines, SHA-256 6E6ACFE42DFE7938
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 2 sub-shape 2: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 2 sub-shape 3: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 2 sub-shape 4: port 20 lines, SHA-256 ACF7AFF02EFD8092
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 2 sub-shape 5: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 2 sub-shape 6: port 20 lines, SHA-256 3A8FF5DE51226405
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 2 sub-shape 7: port 20 lines, SHA-256 ACF7AFF02EFD8092
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 2 sub-shape 8: port 20 lines, SHA-256 3A8FF5DE51226405
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 2 sub-shape 9: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 2 sub-shape 10: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 2 sub-shape 11: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 3 sub-shape 0: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 3 sub-shape 1: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 3 sub-shape 2: port 55 lines, SHA-256 254D9B9CD93522CA
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 3 sub-shape 3: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 3 sub-shape 4: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 3 sub-shape 5: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 3 sub-shape 6: port 20 lines, SHA-256 9A4368C8724E7991
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 3 sub-shape 7: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 3 sub-shape 8: port 20 lines, SHA-256 9A4368C8724E7991
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 3 sub-shape 9: port 20 lines, SHA-256 ACF7AFF02EFD8092
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 3 sub-shape 10: port 20 lines, SHA-256 ACF7AFF02EFD8092
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 3 sub-shape 11: port 
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 4 sub-shape 0: port 55 lines, SHA-256 6E6ACFE42DFE7938
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 4 sub-shape 1: port 20 lines, SHA-256 3A8FF5DE51226405
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 4 sub-shape 2: port 20 lines, SHA-256 ACF7AFF02EFD8092
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 5 sub-shape 0: port 55 lines, SHA-256 947B2190CD03F991
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 5 sub-shape 1: port 20 lines, SHA-256 221EB38F418405F0
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 5 sub-shape 2: port 20 lines, SHA-256 3A8FF5DE51226405
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 6 sub-shape 0: port 55 lines, SHA-256 3C7890A15CC88F77
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 6 sub-shape 1: port 20 lines, SHA-256 221EB38F418405F0
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 6 sub-shape 2: port 20 lines, SHA-256 9A4368C8724E7991
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 7 sub-shape 0: port 55 lines, SHA-256 254D9B9CD93522CA
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 7 sub-shape 1: port 20 lines, SHA-256 9A4368C8724E7991
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 7 sub-shape 2: port 20 lines, SHA-256 ACF7AFF02EFD8092
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 8 sub-shape 0: port 55 lines, SHA-256 6E6ACFE42DFE7938
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 8 sub-shape 1: port 55 lines, SHA-256 947B2190CD03F991
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 8 sub-shape 2: port 55 lines, SHA-256 3C7890A15CC88F77
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 8 sub-shape 3: port 55 lines, SHA-256 254D9B9CD93522CA
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 8 sub-shape 4: port 20 lines, SHA-256 3A8FF5DE51226405
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 8 sub-shape 5: port 20 lines, SHA-256 ACF7AFF02EFD8092
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 8 sub-shape 6: port 20 lines, SHA-256 221EB38F418405F0
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 8 sub-shape 7: port 20 lines, SHA-256 3A8FF5DE51226405
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 8 sub-shape 8: port 20 lines, SHA-256 221EB38F418405F0
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 8 sub-shape 9: port 20 lines, SHA-256 9A4368C8724E7991
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 8 sub-shape 10: port 20 lines, SHA-256 9A4368C8724E7991
+	initial surface: box hole 9 (5.63 x 21.8 x 11.7, G1), build 1: Generated of input 8 sub-shape 11: port 20 lines, SHA-256 ACF7AFF02EFD8092
+	tape: its body ends after 3 calls past its divergence; the arguments' running check F110ED41

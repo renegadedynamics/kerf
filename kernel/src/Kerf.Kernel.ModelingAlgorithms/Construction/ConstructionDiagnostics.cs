@@ -20,6 +20,37 @@ public static class ConstructionDiagnostics
     /// <summary>A filling the engine couldn't build: <c>construction.fill-failed</c>.</summary>
     public static DiagnosticCode FillFailed { get; } = new("construction.fill-failed");
 
+    /// <summary>
+    /// A filling whose plate leans on a shape its constraints leave free (decisions 89001, 89002): a polynomial that moves
+    /// the plate more than <c>allowed</c> while every constraint stays within its tolerance, along which the face lies
+    /// more than <c>allowed</c> across itself. Values <c>realized</c> (how far the face lies along such shapes),
+    /// <c>spread</c> (how far another plate as good lies from it, at least), <c>tolerance</c> (the 3D tolerance) and
+    /// <c>allowed</c>; the failure carries the face: <c>construction.fill-undetermined</c>.
+    /// </summary>
+    public static DiagnosticCode FillUndetermined { get; } = new("construction.fill-undetermined");
+
+    /// <summary>
+    /// A filling whose plate couldn't be solved to tolerance (decision 89006): its equations are singular to working
+    /// precision, and the regularised solution misses a constraint past the 3D tolerance. Values <c>residual</c> and
+    /// <c>tolerance</c>: <c>construction.fill-ill-conditioned</c>.
+    /// </summary>
+    public static DiagnosticCode FillIllConditioned { get; } = new("construction.fill-ill-conditioned");
+
+    /// <summary>
+    /// A filling refused at a boundary joint whose curves go on straight in the plate's parameters while they bend in
+    /// space (decision 89007): a plate of degree 3 or more is smooth in its parameters, and none of finite bending energy
+    /// meets both sides within the 3D tolerance. Values <c>bend</c> (the angle between the edges' tangents, radians),
+    /// <c>turn</c> (in the parameters, radians), <c>spacing</c> (the sample spacing judged over) and <c>tolerance</c>:
+    /// <c>construction.fill-slope-kink</c>.
+    /// </summary>
+    public static DiagnosticCode FillSlopeKink { get; } = new("construction.fill-slope-kink");
+
+    /// <summary>
+    /// A warning: the filling's plate couldn't be measured for how well its boundary determines it (decision 89002), so
+    /// <see cref="FillUndetermined"/> wasn't checked: <c>construction.fill-unmeasured</c>.
+    /// </summary>
+    public static DiagnosticCode FillUnmeasured { get; } = new("construction.fill-unmeasured");
+
     /// <summary>A helix couldn't be built: <c>construction.helix-failed</c>.</summary>
     public static DiagnosticCode HelixFailed { get; } = new("construction.helix-failed");
 

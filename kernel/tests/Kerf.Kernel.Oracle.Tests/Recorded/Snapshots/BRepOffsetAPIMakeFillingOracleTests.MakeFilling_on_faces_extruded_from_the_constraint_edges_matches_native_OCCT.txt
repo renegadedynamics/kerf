@@ -1,0 +1,70 @@
+# The port's own values in the known items of this test's replay (decision 2994), compared exactly in place of native's.
+# Written by KERF_TAPE_SNAPSHOT=1, never by hand: review the diff of every refresh in its commit.
+item	extruded supports 0
+	extruded supports 0: Add index: port 1
+	extruded supports 0: Add index: port 2
+	extruded supports 0: Add index: port 3
+	extruded supports 0: outcome: port done
+	extruded supports 0: face: port 62 lines, SHA-256 B9334274A3FF5E7A; native 
+	tape: diverges at step 59, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 27710A30
+	extruded supports 0: G0Error: port 3F4AAEB953C4C32B (0.0008142857473441891)
+	extruded supports 0: G1Error: port 3FBB0A6D2332AD86 (0.10562784299206926)
+	extruded supports 0: G2Error: port 0000000000000000 (0)
+	extruded supports 0: G0Error(1): port Standard_OutOfRange
+	extruded supports 0: G1Error(1): port Standard_OutOfRange
+	extruded supports 0: G0Error(2): port Standard_OutOfRange
+	extruded supports 0: G1Error(2): port Standard_OutOfRange
+	extruded supports 0: G0Error(3): port Standard_OutOfRange
+	extruded supports 0: G1Error(3): port Standard_OutOfRange
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 5C386DB0
+item	extruded supports 1
+	extruded supports 1: Add index: port 1
+	extruded supports 1: Add index: port 2
+	extruded supports 1: Add index: port 3
+	extruded supports 1: outcome: port done
+	extruded supports 1: face: port 62 lines, SHA-256 CA80EDB9C0C817F6; native 
+	tape: diverges at step 139, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 7878AC93
+	extruded supports 1: G0Error: port 3F251419C2ADB6BB (0.00016081633051661333)
+	extruded supports 1: G1Error: port 3FBA981AD795DBBB (0.1038834358531479)
+	extruded supports 1: G2Error: port 0000000000000000 (0)
+	extruded supports 1: G0Error(1): port Standard_OutOfRange
+	extruded supports 1: G1Error(1): port Standard_OutOfRange
+	extruded supports 1: G0Error(2): port Standard_OutOfRange
+	extruded supports 1: G1Error(2): port Standard_OutOfRange
+	extruded supports 1: G0Error(3): port Standard_OutOfRange
+	extruded supports 1: G1Error(3): port Standard_OutOfRange
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 70A492B9
+item	extruded supports 2
+	extruded supports 2: Add index: port 1
+	extruded supports 2: Add index: port 2
+	extruded supports 2: Add index: port 3
+	extruded supports 2: outcome: port done
+	extruded supports 2: face: port 62 lines, SHA-256 0C4CA1576408CBB1; native 
+	tape: diverges at step 219, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording has BRepTools.Write(TopoDS_Shape,string,bool,bool,TopTools_FormatVersion); the arguments' running check 043876C7
+	extruded supports 2: G0Error: port 3F31D5EA9A6A5DE3 (0.00027214982621034787)
+	extruded supports 2: G1Error: port 3FBA0461CD0A33A6 (0.1016293645463536)
+	extruded supports 2: G2Error: port 0000000000000000 (0)
+	extruded supports 2: G0Error(1): port Standard_OutOfRange
+	extruded supports 2: G1Error(1): port Standard_OutOfRange
+	extruded supports 2: G0Error(2): port Standard_OutOfRange
+	extruded supports 2: G1Error(2): port Standard_OutOfRange
+	extruded supports 2: G0Error(3): port Standard_OutOfRange
+	extruded supports 2: G1Error(3): port Standard_OutOfRange
+	tape: its body ends after 3 calls past its divergence; the arguments' running check A451C227
+item	extruded supports 3
+	extruded supports 3: Add index: port 1
+	extruded supports 3: Add index: port 2
+	extruded supports 3: Add index: port 3
+	extruded supports 3: outcome: port done; native Standard_Failure
+	extruded supports 3: face: port 62 lines, SHA-256 D8A69679CC286C81; native 
+	tape: diverges at step 297, native call BRepOffsetAPI_MakeFilling.G0Error() where the recording's item has ended; the arguments' running check 344A5327
+	extruded supports 3: G0Error: port 3F6427B69573F197 (0.002460342988000085)
+	extruded supports 3: G1Error: port 3FCE9EB0A1AC2AD2 (0.23921783346334863)
+	extruded supports 3: G2Error: port 401122442CA721E3 (4.283463189793539)
+	extruded supports 3: G0Error(1): port Standard_OutOfRange
+	extruded supports 3: G1Error(1): port Standard_OutOfRange
+	extruded supports 3: G0Error(2): port Standard_OutOfRange
+	extruded supports 3: G1Error(2): port Standard_OutOfRange
+	extruded supports 3: G0Error(3): port Standard_OutOfRange
+	extruded supports 3: G1Error(3): port Standard_OutOfRange
+	tape: its body ends after 3 calls past its divergence; the arguments' running check 9C1AA439

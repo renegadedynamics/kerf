@@ -37,6 +37,10 @@ internal static class KnownCauses
     public const string DistancePairs =
         "decision 2719's distance pairs (d3cd51256): an edge's or face's nearest points searched by branch and bound, which finds a nearer pair or one where native's search failed";
 
+    /// <summary>Decisions 89005 and 89006 (lane PLATEBULGE; the owner's direction of 11 December 2026).</summary>
+    public const string IsotropicPlate =
+        "decisions 89005 and 89006's plate (fix/plate-bulge; the owner's direction of 11 December 2026): its radial kernel takes one length in u and v where OCCT stretched each to the box, and a regularised solve that misses its constraints past the 3D tolerance is refused, so every filling's plate moved away from native's, intentionally";
+
     /// <summary>Decision 2893 (the owner's decision 9).</summary>
     public const string StraightMitre =
         "decision 2893's straight mitre (fix/straight-mitre; the owner's decision 9 of 5 December 2026): a mitred offset carries each curved face on along its tangent past its edge, where native OCCT carried it on round its own curve, so the port's result differs from native's (build123d's Offset3D cup: the cone's wall carried on straight, the same cone, exact to 1.5e-15) and feeds its arguments";

@@ -44,6 +44,27 @@ internal class PlateSurface : Surface
         _vmax = 0.0;
     }
 
+    /// <summary>
+    /// How far the plate's free polynomial can move this surface while its constraints stay within the tolerances
+    /// (Kerf's, decision 89001; see <see cref="PlateSolver.MeasureIndeterminacy"/>).
+    /// </summary>
+    internal PlateIndeterminacy MeasureIndeterminacy(double valueTolerance, double slopeTolerance,
+                                                     double sensitiveLength = double.PositiveInfinity)
+        => _surfinter.MeasureIndeterminacy(valueTolerance, slopeTolerance, sensitiveLength, UnitNormal);
+
+    /// <summary>How far the plate misses its value constraints (Kerf's, decision 89006).</summary>
+    internal double ValueResidual() => _surfinter.ValueResidual();
+
+    // The initial surface's unit normal at a parameter point (zero where it has none): the plate's deformation of it is
+    // what's measured, and evaluating the plate's own derivatives at every sample would cost more than the solve
+    private Xyz UnitNormal(Xy at)
+    {
+        ResD1 d1 = _surfinit.EvalD1(at.X(), at.Y());
+        Xyz n = d1.D1U.XYZ().Crossed(d1.D1V.XYZ());
+        double length = n.Modulus();
+        return length > 0 ? n / length : new Xyz(0, 0, 0);
+    }
+
     protected internal override void UReverse()
     {
         CheckMutable();
