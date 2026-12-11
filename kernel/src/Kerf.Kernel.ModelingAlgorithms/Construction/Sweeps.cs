@@ -283,15 +283,22 @@ public static class Sweeps
     /// <summary>
     /// Kerf (decision 86002): a failed sweep of closed profiles round a closed spine whose frame comes back turned says so,
     /// with the angle: the section can't meet itself where the spine closes, whatever the spine's corners. OCCT measured
-    /// the turn (<c>TransformInG0Law</c>) and threw it away, and the failure read as a fault of the shapes.
+    /// the turn (<c>TransformInG0Law</c>) and threw it away, and the failure read as a fault of the shapes. In the
+    /// minimal-twist frame, which spreads the turn along the spine, a failure round a closed spine with corners is
+    /// <see cref="ConstructionDiagnostics.SweepClosedCornersTurned"/> (decision 86010).
     /// </summary>
     private static Result<ShapeWithHistory<Shape>> ClosingTurnSaid(Result<ShapeWithHistory<Shape>> failed, IReadOnlyList<Shape> profiles,
                                                                    Wire spine, SweepOptions options)
     {
-        if (failed.Error is not { } error || options.Frame is SweepFrame.Fixed or SweepFrame.Auxiliary or SweepFrame.MinimalTwist
+        if (failed.Error is not { } error || options.Frame is SweepFrame.Fixed or SweepFrame.Auxiliary
             || !profiles.All(static p => p.Type == ShapeKind.Wire && Tool.IsClosed(p)))
         {
             return failed;
+        }
+
+        if (options.Frame == SweepFrame.MinimalTwist)
+        {
+            return CornersTurnedSaid(failed, error, spine, options);
         }
 
         double? turn;
@@ -312,9 +319,52 @@ public static class Sweeps
         Diagnostic said = error with
         {
             Message = error.Message + FormattableString.Invariant(
-                $" The spine is closed, and round it the sweep's frame comes back turned by {angle * 180 / Math.PI:G6}°, so the section can't meet itself where the spine closes: the minimal-twist frame spreads that turn along the spine."),
+                $" The spine is closed, and round it the sweep's frame comes back turned by {angle * 180 / Math.PI:G6}°, so the section can't meet itself where the spine closes: the minimal-twist frame spreads that turn along a spine without corners."),
         };
-        said = said.WithValue("closingTurn", angle * 180 / Math.PI);
+        said = said.WithValue("closing-turn", angle * 180 / Math.PI);
+        ImmutableArray<Diagnostic> diagnostics = [.. failed.Diagnostics.Select(d => ReferenceEquals(d, error) ? said : d)];
+        return failed.TryGetInvalid(out ShapeWithHistory<Shape>? invalid)
+            ? Result<ShapeWithHistory<Shape>>.Invalid(invalid, diagnostics)
+            : Result<ShapeWithHistory<Shape>>.Failure(diagnostics);
+    }
+
+    /// <summary>
+    /// Kerf (decision 86010, review 1's S3): a failed minimal-twist sweep round a closed spine with corners, whose frame
+    /// comes back turned, is <see cref="ConstructionDiagnostics.SweepClosedCornersTurned"/>. The turn is spread along the
+    /// spine, so the frame does come back to itself, but the section then turns about each straight edge, and OCCT's
+    /// corners (right or round) don't trim tubes that turn: every such spine the review and its probes tried failed, as
+    /// crossing itself or invalid, the closed 3D pentagon (0,0,0), (20,0,3), (26,15,−2), (10,25,5), (−6,14,0) under every
+    /// rule. The same spine with its corners filleted builds, and so does one with corners whose frame comes back
+    /// untwisted. The failure is said as what it is, with the turn and the corners; any such sweep that does build is kept.
+    /// </summary>
+    private static Result<ShapeWithHistory<Shape>> CornersTurnedSaid(Result<ShapeWithHistory<Shape>> failed, Diagnostic error,
+                                                                     Wire spine, SweepOptions options)
+    {
+        double? closing;
+        (int Count, (Point3D Point, double Turn) Sharpest)? corners;
+        try
+        {
+            if (TwistRate(spine, options, out closing) == 0 || closing is null)
+            {
+                return failed;
+            }
+
+            corners = Corners(Prepared(spine, options, 0), options);
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return failed;
+        }
+
+        if (corners is not { } found)
+        {
+            return failed;
+        }
+
+        double degrees = closing.Value * 180 / Math.PI;
+        Diagnostic said = Diagnostic.Error(ConstructionDiagnostics.SweepClosedCornersTurned, FormattableString.Invariant(
+            $"The sweep's path is closed and has {found.Count} corner{(found.Count == 1 ? "" : "s")}, and round it the minimal-twist frame comes back turned by {degrees:G6}°, which the sweep spreads along the path, turning the section about each straight edge; the corners can't be cut where the section turns, so the sweep failed ({error.Message}). Fillet the path's corners (a closed path without corners spreads the turn and builds), or sweep the path open."))
+            .WithValue("closing-turn", degrees).WithValue("corners", found.Count);
         ImmutableArray<Diagnostic> diagnostics = [.. failed.Diagnostics.Select(d => ReferenceEquals(d, error) ? said : d)];
         return failed.TryGetInvalid(out ShapeWithHistory<Shape>? invalid)
             ? Result<ShapeWithHistory<Shape>>.Invalid(invalid, diagnostics)
@@ -555,6 +605,22 @@ public static class Sweeps
     /// </summary>
     private static Diagnostic? TransformedCorners(MakePipeShell pipe, SweepOptions options)
     {
+        if (Corners(pipe, options) is not { } found)
+        {
+            return null;
+        }
+
+        var (corners, worst) = found;
+        double degrees = worst.Turn * 180 / Math.PI;
+        return Diagnostic.Warning(ConstructionDiagnostics.SweepTransformedCorner, FormattableString.Invariant(
+            $"The sweep's path has {corners} corner{(corners == 1 ? "" : "s")}, the sharpest at ({worst.Point.X:G6}, {worst.Point.Y:G6}, {worst.Point.Z:G6}) turning by {degrees:G6}°, and TransitionMode.Transformed turns the section round a corner rather than cutting it there, so the solid's volume near it is wrong, more so the sharper it is (a disc round a 90° corner came out 50% short there). Use TransitionMode.RightCorner or TransitionMode.RoundCorner."))
+            .WithValue("corners", corners).WithValue("degrees", degrees);
+    }
+
+    // The joins of the location law turning by more than the corner angle (the closing one of a closed spine counted), and
+    // the sharpest; null for none
+    private static (int Count, (Point3D Point, double Turn) Sharpest)? Corners(MakePipeShell pipe, SweepOptions options)
+    {
         if (pipe.Location is not { } location)
         {
             return null;
@@ -583,15 +649,7 @@ public static class Sweeps
             }
         }
 
-        if (sharpest is not { } worst)
-        {
-            return null;
-        }
-
-        double degrees = worst.Turn * 180 / Math.PI;
-        return Diagnostic.Warning(ConstructionDiagnostics.SweepTransformedCorner, FormattableString.Invariant(
-            $"The sweep's path has {corners} corner{(corners == 1 ? "" : "s")}, the sharpest at ({worst.Point.X:G6}, {worst.Point.Y:G6}, {worst.Point.Z:G6}) turning by {degrees:G6}°, and TransitionMode.Transformed turns the section round a corner rather than cutting it there, so the solid's volume near it is wrong, more so the sharper it is (a disc round a 90° corner came out 50% short there). Use TransitionMode.RightCorner or TransitionMode.RoundCorner."))
-            .WithValue("corners", corners).WithValue("degrees", degrees);
+        return sharpest is { } worst ? (corners, worst) : null;
     }
 
     private static double LargestTolerance(Shape shape) =>

@@ -99,6 +99,14 @@ public static class ConstructionDiagnostics
     /// </summary>
     public static DiagnosticCode SweepTransformedCorner { get; } = new("construction.sweep-transformed-corner");
 
+    /// <summary>
+    /// A sweep in the minimal-twist frame round a closed path with corners, whose frame comes back turned (the path's
+    /// holonomy), failed: <c>construction.sweep-closed-corners-turned</c>, with the values <c>closing-turn</c> (degrees)
+    /// and <c>corners</c>. The turn is spread along the path, turning the section about each straight edge, and the
+    /// corners can't be cut where it turns. Fillet the path's corners, or sweep it open (Kerf, decision 86010).
+    /// </summary>
+    public static DiagnosticCode SweepClosedCornersTurned { get; } = new("construction.sweep-closed-corners-turned");
+
     /// <summary>A warning: the corrected Frenet and Frenet frames failed, and the sweep used the discrete frame: <c>construction.swept-with-discrete</c>.</summary>
     public static DiagnosticCode SweptWithDiscrete { get; } = new("construction.swept-with-discrete");
 

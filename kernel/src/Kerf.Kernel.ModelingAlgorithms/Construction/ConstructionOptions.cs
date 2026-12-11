@@ -177,11 +177,28 @@ public sealed record SweepPathFrames(ImmutableArray<ImmutableArray<CurveFrame>> 
 /// <param name="Tightest">The tightest bend: the first found at or past a ratio of 1, or else the largest ratio met.</param>
 /// <param name="Joins">Each join of the spine's edges, in order (and the closing one of a closed spine).</param>
 /// <param name="EdgeLengths">Each edge's length along the spine.</param>
-/// <param name="LargestTwist">The largest angle, in radians, between the frames used and the rotation-minimizing frame
-/// carried from the first.</param>
+/// <param name="LargestTwist">The largest angle between the frames used and the rotation-minimizing frame carried from the
+/// first, unwrapped as it accumulates, so it may be more than a turn.</param>
 /// <param name="ClosingTwist">For a minimal-twist frame round a closed spine, the closing turn spread along it, in radians.</param>
 public sealed record SweepMeasure(double Reach, SweepBend Tightest, ImmutableArray<SweepJoin> Joins, ImmutableArray<double> EdgeLengths,
-                                  Angle LargestTwist, Angle? ClosingTwist);
+                                  Angle LargestTwist, Angle? ClosingTwist)
+{
+    /// <summary>
+    /// The largest angle between the section's normal, carried by the frames from a section square to the path where it
+    /// starts, and the path's tangent: 0 in the minimal-twist frame; under <see cref="SweepFrame.Binormal"/> the tilt a
+    /// section keeps where the path's slope against the binormal changes. Sampled, 64 to an edge.
+    /// </summary>
+    public Angle LargestTilt { get; init; }
+
+    /// <summary>Where <see cref="LargestTilt"/> is, on the spine.</summary>
+    public Point3D TiltPoint { get; init; }
+
+    /// <summary>
+    /// For <see cref="SweepFrame.Binormal"/>, the least angle between the spine's tangent and the binormal, a lower bound
+    /// proved from samples and the curvature's bound between them; null for other frames.
+    /// </summary>
+    public Angle? UpClearance { get; init; }
+}
 
 /// <summary>A bend of a sweep's spine against its sections' reach.</summary>
 /// <param name="Ratio">κ times <paramref name="Extent"/>: 1 or more folds the sweep back through itself.</param>

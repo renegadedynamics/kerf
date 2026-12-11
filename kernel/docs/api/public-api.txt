@@ -1789,6 +1789,7 @@ public static class Kerf.Construction.ConstructionDiagnostics
   public static DiagnosticCode PointWithInfiniteParameter { get; }
   public static DiagnosticCode ProjectionEmpty { get; }
   public static DiagnosticCode ShellParametersOutOfRange { get; }
+  public static DiagnosticCode SweepClosedCornersTurned { get; }
   public static DiagnosticCode SweepFailed { get; }
   public static DiagnosticCode SweepFolds { get; }
   public static DiagnosticCode SweepMissesSection { get; }
@@ -1929,10 +1930,13 @@ public sealed record Kerf.Construction.SweepJoin : IEquatable<SweepJoin>
   public int Index { get; init; }
 public sealed record Kerf.Construction.SweepMeasure : IEquatable<SweepMeasure>
   public SweepMeasure(double Reach, SweepBend Tightest, ImmutableArray<SweepJoin> Joins, ImmutableArray<double> EdgeLengths, Angle LargestTwist, Angle? ClosingTwist)
+  public Angle LargestTilt { get; init; }
   public Angle LargestTwist { get; init; }
   public Angle? ClosingTwist { get; init; }
+  public Angle? UpClearance { get; init; }
   public ImmutableArray<SweepJoin> Joins { get; init; }
   public ImmutableArray<double> EdgeLengths { get; init; }
+  public Point3D TiltPoint { get; init; }
   public SweepBend Tightest { get; init; }
   public double Reach { get; init; }
 public sealed record Kerf.Construction.SweepOptions : IEquatable<SweepOptions>

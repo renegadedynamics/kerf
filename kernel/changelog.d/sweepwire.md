@@ -10,12 +10,13 @@
   tolerance is left as it was); null keeps OCCT's 0.57°, under which a turn is smoothed by tilting the section
   (decision 86005).
 - The cause of OCCT #1630 is found: on some planar curves the corrected Frenet law turns its binormal over near the
-  ends, and the sweep fails. The minimal-twist frame checks for it and carries the frame itself there (decision 86001).
+  ends, and the sweep fails. The minimal-twist frame checks for it (at 256 points: a check, not a proof) and carries
+  the frame itself there (decision 86001).
 - A sweep that crosses itself where its path comes back within twice its sections' reach is refused,
   `construction.sweep-folds`: the clearance is proved on the spine, and where it can't be, the swept faces are intersected
   (decision 86006). Springs whose coils clear each other cost 40 to 140 ms more; where coils cross, about 1 s.
 - A failed sweep round a closed path, in a frame other than the minimal-twist one, says the angle its frame comes back
-  turned by (value `closingTurn`), where OCCT blamed sharp corners (decision 86002).
+  turned by (value `closing-turn`), where OCCT blamed sharp corners (decision 86002).
 - A sweep whose stored edge, face or vertex tolerances grew past ten times the tolerance asked (the corners' fillings
   stored 0.3 to 0.85 where 1e-4 was asked) reports it as an inexact fit (decision 86008).
 - **Breaking: `SweepOptions`' defaults are now the minimal-twist frame and right corners** (decisions 86001, 86005),
@@ -34,3 +35,20 @@
 - **Fixed: a thin swept tube fitted closely came back inside out and was refused** (decision 86009): a disc of radius 0.01
   along a steep helix, fitted to 1e-5, measured −0.0403624 and failed `construction.sweep-folds`. The solid is now
   oriented by its first cap, which must face back along the path, and OCCT's ray from infinity only where the cap can't say.
+- A minimal-twist sweep round a closed path with corners whose frame comes back turned, which OCCT can't build, fails as
+  `construction.sweep-closed-corners-turned`, with the turn (`closing-turn`) and the corners (`corners`), advising to
+  fillet the corners (decision 86010). It failed before as crossing itself or invalid: review 1's closed 3D pentagon
+  under every rule.
+- **Fixed: a failed sweep round a closed path in a frame other than the minimal-twist one threw** where it should have
+  said its closing turn, its value named `closingTurn`, which a value's name can't be (decision 86002).
+- **Fixed: false refusals of sweeps as crossing or folding:** a rib reaching nearly to its arc's centre (its exact
+  planar and cylindrical faces met at their shared edge; decision 86011), and a square offset from a twisting loop (its
+  faces' sample cells crossed where the surfaces don't; decision 86012). Real crossings between planar and cylindrical
+  faces are still found.
+- `SweepMeasure.LargestTilt` and `TiltPoint`: the section's largest tilt from square, and where; `UpClearance`: under
+  a constant binormal, a proved least angle of the path from it. A tilted section's bend is proved with its tilt.
+  `LargestTwist` is unwrapped, so a twist past half a turn (448° on a steep helix under an up direction) is all reported
+  (decision 86013).
+- **Fixed: the Frenet frame's normal on a straight piece could turn 90° with the size of the path**, the tangent's
+  rounding picking a different axis: an L section along filleted straight runs measured a tightest ratio of 0.2319 at
+  size 1 and 0.2748 at 1000; now 0.274768 at every size (decision 86014).

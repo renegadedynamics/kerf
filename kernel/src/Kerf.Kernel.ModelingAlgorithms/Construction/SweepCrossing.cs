@@ -75,7 +75,7 @@ internal static class SweepCrossing
             {
                 foreach (var b in faces.Where(f => f.Path == q.Law))
                 {
-                    var found = Crossing(a, p, b, q, tolerance);
+                    var found = Crossing(location, reach, a, p, b, q, tolerance);
                     if (found is { Done: false })
                     {
                         return Doubt("the intersection of two stretches of its surface that come close couldn't be computed", advice);
@@ -412,10 +412,10 @@ internal static class SweepCrossing
 
     private readonly record struct Found(bool Done, Point3D? At);
 
-    private static Found Crossing((Face Face, int Path, bool PathAlongU) a, Piece p, (Face Face, int Path, bool PathAlongU) b, Piece q,
-                                  double tolerance)
+    private static Found Crossing(LocationLaw location, double reach, (Face Face, int Path, bool PathAlongU) a, Piece p,
+                                  (Face Face, int Path, bool PathAlongU) b, Piece q, double tolerance)
     {
-        if (Slice(a, p) is not { } sa || Slice(b, q) is not { } sb)
+        if (Slice(location, a, p) is not { } sa || Slice(location, b, q) is not { } sb)
         {
             return new Found(true, null);
         }
@@ -447,8 +447,11 @@ internal static class SweepCrossing
 
             for (int s = 0; s <= 8; s++)
             {
+                // A crossing is a point of both faces that sections from both stretches pass through (review 1, S1): a point
+                // of the two faces' shared boundary, swept from one stretch, isn't, whatever the faces' parameters
                 Point3D point = line.Value(f + (l - f) * s / 8);
-                if (Inside(a.Face, sa, point, near) && Inside(b.Face, sb, point, near))
+                if (Inside(a.Face, sa, point, near) && Inside(b.Face, sb, point, near)
+                    && Generated(location, p, point, reach, near) && Generated(location, q, point, reach, near))
                 {
                     return new Found(true, point);
                 }
@@ -459,8 +462,10 @@ internal static class SweepCrossing
     }
 
     // The face's surface over the piece's stretch of the path (to the face's own bounds at its law's ends, where a corner's
-    // surface runs on past them), or null where the face has no part there
-    private static Surface? Slice((Face Face, int Path, bool PathAlongU) face, Piece piece)
+    // surface runs on past them), or null where the face has no part there. Only a surface parametrized along the path by
+    // its law's parameter, as a swept surface is, is sliced so; a plane, cylinder or other surface the sweep made exactly is
+    // taken whole, to the face's bounds, and its points are told apart by the sections through them (review 1, S1)
+    private static Surface? Slice(LocationLaw location, (Face Face, int Path, bool PathAlongU) face, Piece piece)
     {
         Surface? surface = Tool.Surface(face.Face);
         if (surface is null)
@@ -469,6 +474,11 @@ internal static class SweepCrossing
         }
 
         BrepTools.UVBounds(face.Face, out double u0, out double u1, out double v0, out double v1);
+        if (!AlongPath(location, face, surface, u0, u1, v0, v1))
+        {
+            return new TrimmedSurface(surface, u0, u1, v0, v1);
+        }
+
         (double lo, double hi) = face.PathAlongU ? (u0, u1) : (v0, v1);
         double a = Math.Max(lo, piece.A), b = Math.Min(hi, piece.B);
         if (!(b > a))
@@ -477,6 +487,97 @@ internal static class SweepCrossing
         }
 
         return face.PathAlongU ? new TrimmedSurface(surface, a, b, v0, v1) : new TrimmedSurface(surface, u0, u1, a, b);
+    }
+
+    // Whether the face's parameter along the path is its law's: at a quarter, the middle and three quarters of its range,
+    // the section at that parameter of the law passes through the face's point there
+    private static bool AlongPath(LocationLaw location, (Face Face, int Path, bool PathAlongU) face, Surface surface,
+                                  double u0, double u1, double v0, double v1)
+    {
+        SurfaceLocationLaw law = location.Law(face.Path);
+        law.GetDomain(out double first, out double last);
+        double size = Math.Max(1e-9, (last - first) * 1e-7);
+        foreach (double k in (double[])[0.25, 0.5, 0.75])
+        {
+            double w = face.PathAlongU ? u0 + k * (u1 - u0) : v0 + k * (v1 - v0);
+            if (w < first - size || w > last + size)
+            {
+                return false;
+            }
+
+            Point3D x = face.PathAlongU ? surface.Value(w, 0.5 * (v0 + v1)) : surface.Value(0.5 * (u0 + u1), w);
+            (Point3D at, Vector3D normal) = SectionPlane(law, Math.Clamp(w, first, last));
+            if (Math.Abs(new Vector3D(at, x).Dot(normal)) > 1e-6 * Math.Max(1, at.DistanceTo(x)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // The plane of the section at w of the law: through the path's point, square to the frame's third axis
+    private static (Point3D At, Vector3D Normal) SectionPlane(SurfaceLocationLaw law, double w)
+    {
+        Matrix3x3 m = new();
+        Vector3D v = new();
+        law.D0(w, ref m, ref v);
+        return (new Point3D(v.X, v.Y, v.Z), new Vector3D(m.Column(3)).Normalized());
+    }
+
+    // Whether a section of the piece's stretch passes through the point, within the reach of the path: a root, over the
+    // stretch, of the point's height above the section's plane, found by 64 samples and bisection
+    private static bool Generated(LocationLaw location, Piece piece, Point3D point, double reach, double near)
+    {
+        SurfaceLocationLaw law = location.Law(piece.Law);
+        law.GetDomain(out double first, out double last);
+        double a = Math.Max(first, piece.A), b = Math.Min(last, piece.B);
+        if (!(b >= a))
+        {
+            return false;
+        }
+
+        const int samples = 64;
+        double previous = double.NaN, previousW = a;
+        for (int i = 0; i <= samples; i++)
+        {
+            double w = a + (b - a) * i / samples;
+            (Point3D at, Vector3D normal) = SectionPlane(law, w);
+            double height = new Vector3D(at, point).Dot(normal);
+            if (Math.Abs(height) <= near && at.DistanceTo(point) <= reach + near)
+            {
+                return true;
+            }
+
+            if (i > 0 && Math.Sign(height) != Math.Sign(previous))
+            {
+                double lo = previousW, hi = w, flo = previous;
+                for (int k = 0; k < 60 && hi - lo > 1e-15 * Math.Max(1, Math.Abs(hi)); k++)
+                {
+                    double mid = 0.5 * (lo + hi);
+                    (Point3D am, Vector3D nm) = SectionPlane(law, mid);
+                    double fm = new Vector3D(am, point).Dot(nm);
+                    if (Math.Sign(fm) == Math.Sign(flo))
+                    {
+                        (lo, flo) = (mid, fm);
+                    }
+                    else
+                    {
+                        hi = mid;
+                    }
+                }
+
+                (Point3D root, _) = SectionPlane(law, 0.5 * (lo + hi));
+                if (root.DistanceTo(point) <= reach + near)
+                {
+                    return true;
+                }
+            }
+
+            (previous, previousW) = (height, w);
+        }
+
+        return false;
     }
 
     // Whether the point lies on the slice, within `near`, at a place inside the face (or on its boundary)

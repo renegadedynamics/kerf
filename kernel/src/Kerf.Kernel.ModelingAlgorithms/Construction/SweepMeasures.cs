@@ -57,8 +57,113 @@ internal static class SweepMeasures
         bool turnsKnown = options.Frame == SweepFrame.MinimalTwist;
         var bend = new BendSearch(location, support, turnsKnown, Math.Abs(rate)).Run();
         var (joins, lengths) = Joins(location, support);
-        double twist = LargestTwist(pipe.LawFrames(64), pipe.LawTangents(64));
-        return new SweepMeasure(reach, bend, joins, lengths, Angle.FromRadians(twist), closing is { } turned ? Angle.FromRadians(turned) : null);
+        List<List<Transform3D>> frames = pipe.LawFrames(64);
+        List<List<Vector3D?>> tangents = pipe.LawTangents(64);
+        double twist = LargestTwist(frames, tangents);
+        var (tilt, tiltPoint) = LargestTilt(frames, tangents);
+        Angle? clearance = null;
+        if (options.Frame == SweepFrame.Binormal && options.Binormal is { } binormal)
+        {
+            Vector3D up = new Vector3D(binormal.X, binormal.Y, binormal.Z).Normalized();
+            var (least, bound) = UpBounds(location, frames, tangents, up, reach);
+            clearance = Angle.FromRadians(least);
+            // Review 1, S4: the bend's proof is κ·extent < 1 for a section square to the path; a constant-binormal frame
+            // tilts it, and folds it where κ·R·|n×B| / (cos β · cos θ) reaches 1 (n the section's normal, β the tangent's
+            // slope out of the plane square to B, θ the tilt), which is bounded here from 64 samples a law with the
+            // curvature's bound between them; a bound of 1 or more is a bend not proved
+            if (!(bound < 1))
+            {
+                bend = bend with { Ratio = Math.Max(bend.Ratio, bound), Proven = bend.Ratio >= 1 && bend.Proven };
+            }
+        }
+
+        return new SweepMeasure(reach, bend, joins, lengths, Angle.FromRadians(twist), closing is { } turned ? Angle.FromRadians(turned) : null)
+        {
+            LargestTilt = Angle.FromRadians(tilt),
+            TiltPoint = tiltPoint,
+            UpClearance = clearance,
+        };
+    }
+
+    // Review 1, S4: the largest angle between the section's normal, carried by the frames from a section square to the path
+    // where it starts, and the path's tangent, and where it is; 64 samples a law
+    private static (double Tilt, Point3D Point) LargestTilt(List<List<Transform3D>> laws, List<List<Vector3D?>> tangents)
+    {
+        double largest = 0;
+        Point3D where = default;
+        bool started = false;
+        Vector3D start = default;
+        for (int i = 0; i < laws.Count; i++)
+        {
+            for (int j = 0; j < laws[i].Count; j++)
+            {
+                Transform3D frame = laws[i][j];
+                Vector3D tangent = tangents[i][j] is { } d && d.Magnitude > 0 ? d.Normalized() : Column(frame, 3);
+                Vector3D n1 = Column(frame, 1), n2 = Column(frame, 2), n3 = Column(frame, 3);
+                if (!started)
+                {
+                    // The start's tangent in the frame's own axes
+                    start = new Vector3D(tangent.Dot(n1), tangent.Dot(n2), tangent.Dot(n3));
+                    started = true;
+                    where = Origin(frame);
+                    continue;
+                }
+
+                Vector3D normal = n1 * start.X + n2 * start.Y + n3 * start.Z;
+                double tilt = Math.Atan2(normal.Cross(tangent).Magnitude, normal.Dot(tangent));
+                if (tilt > largest)
+                {
+                    (largest, where) = (tilt, Origin(frame));
+                }
+            }
+        }
+
+        return (largest, where);
+    }
+
+    // Review 1, S4: for a constant-binormal frame, the least angle between the path's tangent and the binormal B, proved
+    // from 64 samples a law and the law's largest curvature (the tangent turns by at most κ·Δs between samples), and the
+    // bound on the tilted section's fold, κ·R·|n×B| / (cos β · cos θ), its factors' largest sampled, widened by the same turn
+    private static (double Least, double Bound) UpBounds(LocationLaw location, List<List<Transform3D>> laws, List<List<Vector3D?>> tangents,
+                                                         Vector3D up, double reach)
+    {
+        double least = double.PositiveInfinity, bound = 0;
+        Vector3D start = default;
+        bool started = false;
+        for (int i = 0; i < laws.Count && i < location.LawCount; i++)
+        {
+            SurfaceLocationLaw law = location.Law(i + 1);
+            law.GetDomain(out double first, out double last);
+            CurveAdaptorBase? curve = law.GetCurve();
+            double kappa = curve is null ? double.PositiveInfinity : LargestCurvature(curve, first, last);
+            double length = location.Abscissa(i + 1, last) - location.Abscissa(i + 1, first);
+            int count = laws[i].Count;
+            double slack = count > 1 ? kappa * Math.Abs(length) / (count - 1) / 2 : double.PositiveInfinity;
+            double factor = 0;
+            for (int j = 0; j < count; j++)
+            {
+                Transform3D frame = laws[i][j];
+                Vector3D tangent = tangents[i][j] is { } d && d.Magnitude > 0 ? d.Normalized() : Column(frame, 3);
+                Vector3D n1 = Column(frame, 1), n2 = Column(frame, 2), n3 = Column(frame, 3);
+                if (!started)
+                {
+                    start = new Vector3D(tangent.Dot(n1), tangent.Dot(n2), tangent.Dot(n3));
+                    started = true;
+                }
+
+                double off = Math.Atan2(tangent.Cross(up).Magnitude, Math.Abs(tangent.Dot(up)));
+                least = Math.Min(least, off - slack);
+                Vector3D normal = (n1 * start.X + n2 * start.Y + n3 * start.Z).Normalized();
+                double cosTilt = Math.Cos(Math.Min(Math.PI / 2, Math.Atan2(normal.Cross(tangent).Magnitude, normal.Dot(tangent)) + slack));
+                double cosSlope = Math.Sin(Math.Max(0, off - slack));
+                double across = Math.Min(1, normal.Cross(up).Magnitude + slack);
+                factor = Math.Max(factor, cosTilt > 0 && cosSlope > 0 ? across / (cosSlope * cosTilt) : double.PositiveInfinity);
+            }
+
+            bound = Math.Max(bound, kappa * reach * factor);
+        }
+
+        return (Math.Max(0, least), bound);
     }
 
     // ---- the sections' support function ----
@@ -741,7 +846,9 @@ internal static class SweepMeasures
     // normal, square to the path, is the one compared
     private static double LargestTwist(List<List<Transform3D>> laws, List<List<Vector3D?>> tangents)
     {
-        double largest = 0;
+        // Unwrapped as it accumulates (review 1, S5): each sample's angle is taken nearest the one before, so a frame that
+        // turns by more than half a turn (Up on a steep helix, 448°) reports all of it
+        double largest = 0, total = 0, previousAngle = 0;
         Vector3D carried = default;
         Point3D previousPoint = default;
         Vector3D previousTangent = default;
@@ -756,8 +863,11 @@ internal static class SweepMeasures
                 Vector3D normal = Column(frame, 1);
                 normal = (normal - tangent * tangent.Dot(normal)).Normalized();
                 carried = started ? MinimalTwist.Reflected(previousPoint, previousTangent, carried, point, tangent) : normal;
+                double angle = MinimalTwist.Angle(tangent, carried, normal);
+                total += started ? Math.IEEERemainder(angle - previousAngle, 2 * Math.PI) : angle;
+                previousAngle = angle;
                 started = true;
-                largest = Math.Max(largest, Math.Abs(MinimalTwist.Angle(tangent, carried, normal)));
+                largest = Math.Max(largest, Math.Abs(total));
                 (previousPoint, previousTangent) = (point, tangent);
             }
         }

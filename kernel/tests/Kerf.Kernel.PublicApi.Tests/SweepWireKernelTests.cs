@@ -10,7 +10,8 @@ namespace Kerf.Kernel.PublicApi.Tests;
 /// <summary>
 /// The kernel's sweep along a wire (decisions 86001–86008): its defaults (the minimal-twist frame, right corners), the
 /// warning on a transformed corner, <see cref="Sweeps.Measure"/>, <see cref="Sweeps.PathFrames"/>, the minimal-twist
-/// frame of a curve, the closing twist spread round a closed spine, and the crossing check.
+/// frame of a curve, the closing twist spread round a closed spine, the crossing check, the first cap's facing and the
+/// tolerance census.
 /// </summary>
 public class SweepWireKernelTests
 {
@@ -172,6 +173,61 @@ public class SweepWireKernelTests
         Assert.True(swept.IsSuccess, swept.Error?.Message);
         double length = Math.Sqrt(Math.Pow(2 * Math.PI * 8, 2) + 40 * 40) * 2;
         Assert.Equal(Math.PI * 1e-4 * length, Volume(swept.Value.Shape), Math.PI * 1e-4 * length * 1e-4);
+    }
+
+    // The tolerance census (decision 86008): a disc of radius 4 round a corner turning by about 150°, right-cornered, fills
+    // the corner with a vertex whose stored tolerance grows to about 0.047 where 1e-4 was asked; that is said, as a fit kept
+    // past its tolerance is, and the corner's result is refused as invalid rather than given
+    [Fact]
+    public void A_corner_whose_stored_tolerances_grew_says_so()
+    {
+        Point3D[] corner = [new Point3D(0, 0, 0), new Point3D(20, 0, 0), new Point3D(2, 6, 3)];
+        var swept = Sweeps.Sweep(Disc(corner[0], new Vector3D(1, 0, 0), 4), ShapeFactory.Polygon(corner).Value);
+        Assert.False(swept.IsSuccess);
+        Diagnostic grown = Assert.Single(swept.Diagnostics, d => d.Code == GeometryDiagnostics.ConversionInexact);
+        Assert.Equal(Severity.Warning, grown.Severity);
+        Assert.Contains("stored tolerances grew", grown.Message, StringComparison.Ordinal);
+
+        // a smaller disc round the same corner keeps its tolerances, and says nothing
+        var small = Sweeps.Sweep(Disc(corner[0], new Vector3D(1, 0, 0), 0.5), ShapeFactory.Polygon(corner).Value);
+        Assert.True(small.IsSuccess, small.Error?.Message);
+        Assert.DoesNotContain(small.Diagnostics, d => d.Code == GeometryDiagnostics.ConversionInexact);
+    }
+
+    // Review 1's closed 3D pentagon (decision 86010): round it the minimal-twist frame comes back turned by 5.3864°, spread
+    // along it, and OCCT can't cut its corners where the section turns; the failure says so, under either rule. A square
+    // lifted at one corner comes back untwisted, and builds
+    [Theory]
+    [InlineData(TransitionMode.RightCorner)]
+    [InlineData(TransitionMode.RoundCorner)]
+    public void A_closed_path_with_corners_whose_frame_comes_back_turned_says_so(TransitionMode transition)
+    {
+        Point3D[] pentagon = [new(0, 0, 0), new(20, 0, 3), new(26, 15, -2), new(10, 25, 5), new(-6, 14, 0), new(0, 0, 0)];
+        Wire disc = Disc(pentagon[0], new Vector3D(20, 0, 3), 0.5);
+        var swept = Sweeps.Sweep(disc, ShapeFactory.Polygon(pentagon).Value, new SweepOptions { Transition = transition });
+        Assert.False(swept.IsSuccess);
+        Assert.Equal(ConstructionDiagnostics.SweepClosedCornersTurned, swept.Error!.Code);
+        Assert.Equal(5.3864, swept.Error.Values.Single(v => v.Name == "closing-turn").Value, 4);
+        Assert.Equal(5, swept.Error.Values.Single(v => v.Name == "corners").Value);
+        Assert.Contains("Fillet the path's corners", swept.Error.Message, StringComparison.Ordinal);
+
+        Point3D[] lifted = [new(0, 0, 0), new(20, 0, 0), new(20, 20, 6), new(0, 20, 0), new(0, 0, 0)];
+        var square = Sweeps.Sweep(Disc(lifted[0], new Vector3D(1, 0, 0), 0.5), ShapeFactory.Polygon(lifted).Value, new SweepOptions { Transition = transition });
+        Assert.True(square.IsSuccess, square.Error?.Message);
+    }
+
+    // The same pentagon in the corrected Frenet frame: its failure says the turn the frame comes back by, as the value
+    // closing-turn (named closingTurn at first, which a value's name can't be, so saying it threw)
+    [Fact]
+    public void A_closed_path_failing_in_the_corrected_frenet_frame_says_its_closing_turn()
+    {
+        Point3D[] pentagon = [new(0, 0, 0), new(20, 0, 3), new(26, 15, -2), new(10, 25, 5), new(-6, 14, 0), new(0, 0, 0)];
+        Wire disc = Disc(pentagon[0], new Vector3D(20, 0, 3), 0.5);
+        var swept = Sweeps.Sweep(disc, ShapeFactory.Polygon(pentagon).Value,
+                                 new SweepOptions { Frame = SweepFrame.CorrectedFrenet, Transition = TransitionMode.RoundCorner });
+        Assert.False(swept.IsSuccess);
+        Assert.Contains(swept.Error!.Values, v => v.Name == "closing-turn");
+        Assert.Contains("comes back turned by", swept.Error.Message, StringComparison.Ordinal);
     }
 
     // OCCT #1630's cubic: the corrected Frenet frame's binormal flips half-way, and the minimal-twist frame (the default) builds

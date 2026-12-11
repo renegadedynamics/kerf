@@ -123,7 +123,8 @@ internal sealed class MinimalTwist : TrihedronLaw
     }
 
     // Whether the law's binormal leaves the start's anywhere along the curve, as it mustn't on a planar curve: 256 samples,
-    // and a quarter turn
+    // and a quarter turn. A check, not a proof (review 1): a binormal turning over and back between samples, or by less than
+    // a quarter turn, isn't seen; the plane's normal, which a planar curve's binormal must be, would make it one
     private static bool Turns(TrihedronLaw law, CurveAdaptorBase c)
     {
         Vector3D t = default, n = default, b0 = default, b = default;
