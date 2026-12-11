@@ -1290,9 +1290,15 @@ public static partial class Operations
 
     /// <summary>The objects split by a face or shell, keeping the pieces on top of it, beneath it, or both.</summary>
     /// <remarks>
-    /// "Top" is the side a curved face's normal points to: the same face reversed swaps top and bottom. <see cref="Keep.All"/>
-    /// needs no sides: it returns every piece of each solid the splitter divides, once they are valid and their volumes sum to
-    /// the solid's.
+    /// "Top" is the side a face's normal points to: the same face reversed swaps top and bottom. A piece's side is read from
+    /// its own faces on the splitter (decision 82004, placeholder), so it is the side of the face that cut it off however the
+    /// splitter folds elsewhere, and a closed splitter (a sphere's face) has its inside beneath its outward normal. A piece
+    /// against the splitter from both sides (a sheet twisted through the solid, a shell whose faces' normals disagree) is on
+    /// neither: <see cref="Keep.Top"/>, <see cref="Keep.Bottom"/> and <see cref="Keep.Both"/> fail with
+    /// <see cref="ModelingDiagnostics.SplitNoSide"/>, and <see cref="Keep.All"/> returns it after those with sides, with that
+    /// warning; a piece against a splitter face whose way round couldn't be told (no point found inside its face on the
+    /// splitter) likewise, with <see cref="ModelingDiagnostics.SplitSideUnknown"/>. <see cref="Keep.All"/> needs no sides: it returns every piece of each solid the splitter divides (those on top,
+    /// then those beneath, then any on neither side), once they are valid and their volumes sum to the solid's.
     /// </remarks>
     /// <returns>
     /// As the plane's form, judged solid by solid (a part and a list of the same solids give one answer). Where the face or
@@ -1301,11 +1307,11 @@ public static partial class Operations
     /// both, and one the plane passes through (the face too small, or beside it) fails with
     /// <see cref="ModelingDiagnostics.NotSplit"/>, as there is no side of it to keep; a curved splitter must divide every solid
     /// it's given, and fails with <see cref="ModelingDiagnostics.NotSplit"/> where it doesn't, as the sides of its surface
-    /// can't be told reliably. Where it divides a solid but every piece is judged to lie on one side of it (a closed splitter,
-    /// such as a sphere's face, or one that touches the solid tangentially), the sides can't be told:
-    /// <see cref="Keep.Top"/>, <see cref="Keep.Bottom"/> and <see cref="Keep.Both"/> fail with
-    /// <see cref="ModelingDiagnostics.NotSplit"/>, and <see cref="Keep.All"/> returns the pieces. Pieces that aren't valid, or
-    /// whose volumes (areas, lengths) don't sum to the solid's, fail with <c>kerf.invalid-result</c>.
+    /// can't be told reliably. Where it divides a solid but every piece is judged to lie on one side of it (a guard: the
+    /// pieces' faces on the splitter face both ways), <see cref="Keep.Top"/>, <see cref="Keep.Bottom"/> and
+    /// <see cref="Keep.Both"/> fail with <see cref="ModelingDiagnostics.NotSplit"/>, and <see cref="Keep.All"/> returns the
+    /// pieces. Pieces that aren't valid, or whose volumes (areas, lengths) don't sum to the solid's, fail with
+    /// <c>kerf.invalid-result</c>, whichever side is kept.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="shapes"/> or <paramref name="tool"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="keep"/> is <see cref="Keep.Inside"/> or <see cref="Keep.Outside"/>,
@@ -1341,7 +1347,7 @@ public static partial class Operations
                 // (whose surface's sides can't be told reliably): that fails, never dropped or kept as if split. One wholly on a
                 // side of a planar splitter's plane (touching it included) is kept whole, or left out, by that side, with a
                 // warning that nothing was cut
-                var planar = PlaneOf(by);
+                var planar = ShapeExtensions.PlaneOf(by);
                 var pieces = TopoUtil.TopLevelShapes(TopoUtil.Downcast(obj));
                 for (int n = 0; n < pieces.Count; n++)
                 {
@@ -1350,30 +1356,47 @@ public static partial class Operations
                     // part's solids follows how they were built, not anything a maker sees
                     var what = pieces.Count == 1 ? ObjectWord(obj)
                         : $"the {TopoUtil.KindName(piece).ToLowerInvariant()} at {Point(piece.BoxWithWarnings().Center)} of {ObjectWord(obj)}";
-                    var (top, bottom) = splitBoth(piece);
-                    // Every piece needs no sides: all the kernel's pieces, top then bottom as before where the sides were told, once
-                    // they're proved to be the solid's (decision 3087, placeholder)
-                    if (keep == Keep.All && top.Count + bottom.Count > 1)
+                    // Sorted by the pieces' own faces on the splitter (decision 82004, placeholder); a piece against it from both sides
+                    // is on neither
+                    var sorted = piece.SplitSorted(by);
+                    var (top, bottom) = (sorted.Top, sorted.Bottom);
+                    int count = sorted.Pieces.Count;
+                    // Every piece needs no sides: all the kernel's pieces, top then bottom as before where the sides were told and then
+                    // any on neither side, with a warning saying so, once they're proved to be the solid's (decision 3087, placeholder)
+                    if (keep == Keep.All && count > 1)
                     {
-                        ShapeList<Shape> all = [.. top, .. bottom];
+                        ShapeList<Shape> all = [.. top, .. bottom, .. sorted.Unsided.Select(u => u.Piece)];
                         WholeOf(piece, all, what, by);
+                        foreach (var unsided in sorted.Unsided)
+                            WarningLog.Raise(Diagnostic.Warning(unsided.Code, unsided.Message(what)).WithShapes(unsided.Shapes(piece, by)));
                         newObjects.AddRange(all);
                         continue;
                     }
-                    // Divided, but with every piece judged on one side: a closed splitter (a sphere's face) or one touching the solid
-                    // tangentially, whose half-space doesn't sort them, so which pieces to keep can't be told
-                    if (top.Count + bottom.Count > 1 && (top.Count == 0 || bottom.Count == 0))
+                    // Divided, with a piece on neither side: which pieces to keep can't be told
+                    if (count > 1 && sorted.Unsided.Count > 0)
+                        throw ShapeExtensions.NoSide(sorted.Unsided[0], what, by, piece);
+                    // Divided, but with every piece on one side: the pieces' faces on the splitter face both ways wherever it
+                    // divides a solid, so this is a guard, never a guess
+                    if (count > 1 && (top.Count == 0 || bottom.Count == 0))
                         throw Failures.Expected(ModelingDiagnostics.NotSplit,
-                            $"The face or shell to split by divides {what} into {top.Count + bottom.Count} pieces, but which side of it each lies on can't be told: every piece is judged to lie on one side, as for a closed splitter (a sphere's face, say) or one touching the solid tangentially. Keep.All returns the pieces; or split by a plane or an open face.",
+                            $"The face or shell to split by divides {what} into {count} pieces, but which side of it each lies on can't be told: every piece is judged to lie on one side. Keep.All returns the pieces; or split by a plane or an open face.",
                             shapes: [piece, by]);
-                    if (top.Count + bottom.Count <= 1)
+                    // Divided and sorted: the pieces are proved the solid's, as Keep.All's are, whichever side is kept, so a
+                    // piece that isn't valid or a part of the solid lost fails rather than being kept or left out unseen
+                    // (decision 82002, placeholder)
+                    if (count > 1)
+                        WholeOf(piece, [.. top, .. bottom], what, by);
+                    if (count <= 1)
                     {
-                        if (planar is not { } plane || PlaneDivides(piece, plane))
+                        if (planar is not { } plane || ShapeExtensions.PlaneDivides(piece, plane))
                             throw Failures.Expected(ModelingDiagnostics.NotSplit,
                                 planar is null
                                     ? $"The curved face or shell to split by doesn't divide {what}, so there is no side of it to keep: a curved splitter must cut right through each solid it's given."
                                     : $"The face or shell to split by meets {what} but doesn't divide it, so there is no side of it to keep: make the splitter reach right across, or split by a plane.",
                                 shapes: [piece, by]);
+                        // On neither side of a planar splitter whose faces' normals disagree: no side to keep it by
+                        if (sorted.Unsided.Count > 0)
+                            throw ShapeExtensions.NoSide(sorted.Unsided[0], what, by, piece);
                         WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.NotSplit,
                             $"The face or shell to split by doesn't reach {what}, so nothing of it was cut: it is kept whole on the side of the splitter's plane it lies on, or left out if that's the side not kept.")
                             .WithShapes([piece, by]));
@@ -1431,25 +1454,6 @@ public static partial class Operations
         1 => "the curve",
         _ => $"the {TopoUtil.KindName(obj).ToLowerInvariant()}",
     };
-
-    // The one plane a planar face or shell lies in, or null for a curved splitter (or faces in several planes)
-    private static Frame3D? PlaneOf(Shape splitter)
-    {
-        var faces = splitter.Faces();
-        if (faces.Count == 0 || faces.Any(f => !f.TryGetPlane(out _)))
-            return null;
-        var plane = Frame3D.Of(faces[0]);
-        return faces.All(f => Math.Abs(plane.ToLocalCoordinates(f.Center()).Z) <= Constants.Tolerance && Frame3D.Of(f).ZDirection.ToVector().Cross(plane.ZDirection).Magnitude <= 1e-9)
-            ? plane : null;
-    }
-
-    // Whether a plane passes through a solid: its whole plane divides it (one only touching it, a line ending on it, lies on
-    // a side)
-    private static bool PlaneDivides(Shape piece, Frame3D plane)
-    {
-        var (top, bottom) = piece.SplitBoth(plane);
-        return top.Count > 0 && bottom.Count > 0;
-    }
 
     // ---- sweep ----
 

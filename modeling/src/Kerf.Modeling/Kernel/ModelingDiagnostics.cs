@@ -171,6 +171,43 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftNotProved { get; } = new("modeling.loft-not-proved");
 
     /// <summary>
+    /// A warning: a controlled loft strays past its sections between two neighbors, by more than its rule allows (1e-6 of
+    /// the largest section's size for <see cref="LoftInterpolation.Straight"/> and <see cref="LoftInterpolation.NoOvershoot"/>,
+    /// 5e-2 for <see cref="LoftInterpolation.Smooth"/>): <c>modeling.loft-overshoot</c>, its values <c>largest</c> (the
+    /// share of the largest section's size), <c>span</c> (its first section, from 0), <c>x</c>, <c>y</c> and <c>z</c> (where),
+    /// <c>threshold</c>, and for a NoOvershoot loft with a condition at an end, <c>largest-start-weight-without-overshoot</c> or
+    /// <c>largest-end-weight-without-overshoot</c>, the largest weight that keeps that end's span within its sections (not
+    /// given where that span bends). The figure is measured, not proved; <see cref="LoftReport.Overshoot"/> always holds it.
+    /// Where neighboring sections turn to each other the loft is also compared with the region they sweep round the bend,
+    /// so a bend is not counted as straying, while a loft that swings out of it is.
+    /// </summary>
+    public static DiagnosticCode LoftOvershoot { get; } = new("modeling.loft-overshoot");
+
+    /// <summary>
+    /// A controlled loft's options ask for what can't be built together: a ring with an end condition or with
+    /// <see cref="LoftInterpolation.NoOvershoot"/>, or a <see cref="LoftInterpolation.Straight"/> loft with an end
+    /// condition: <c>modeling.loft-options-conflict</c>, its message naming the two. Checked before anything is built.
+    /// </summary>
+    public static DiagnosticCode LoftOptionsConflict { get; } = new("modeling.loft-options-conflict");
+
+    /// <summary>
+    /// A controlled loft's <see cref="SectionCondition.Along"/> direction lies within 1e-3 of its section's plane, or points
+    /// against the loft's way there: <c>modeling.loft-direction-not-along</c>, its values <c>section</c> (counted from 0;
+    /// the message counts from 1) and <c>cosine</c> (between the direction and the section's normal turned to the loft's
+    /// way).
+    /// </summary>
+    public static DiagnosticCode LoftDirectionNotAlong { get; } = new("modeling.loft-direction-not-along");
+
+    /// <summary>
+    /// A <see cref="LoftInterpolation.NoOvershoot"/> loft would stop dead at a section, because every point of it is a
+    /// turning point of the sections either side in every direction (the loft goes back the way it came):
+    /// <c>modeling.loft-monotone-stops</c>, its value <c>section</c> (counted from 0; the message counts from 1). A
+    /// <see cref="LoftInterpolation.Smooth"/> loft may
+    /// build it.
+    /// </summary>
+    public static DiagnosticCode LoftMonotoneStops { get; } = new("modeling.loft-monotone-stops");
+
+    /// <summary>
     /// A draft couldn't be added to a face, a face isn't of a kind a draft takes (a plane, cylinder or cone), or the drafted
     /// solid failed; the faces are the diagnostic's shapes: <c>modeling.draft-failed</c>.
     /// </summary>
@@ -331,11 +368,29 @@ public static class ModelingDiagnostics
     /// <summary>
     /// A face or shell given to <c>Split</c> doesn't divide a solid: a warning where the solid lies wholly on one side of a
     /// planar splitter's plane (it is kept whole, or left out, by that side), a failure where that plane passes through it or
-    /// the splitter is curved (no side of it to keep), or where it divides a solid but every piece lies on one side of it (a
-    /// closed splitter, a sphere's face, has no top or bottom). The solid and the splitter are the diagnostic's shapes:
+    /// the splitter is curved (no side of it to keep), or where it divides a solid but every piece is judged to lie on one side
+    /// of it (a guard: the pieces' faces on the splitter tell their sides). The solid and the splitter are the diagnostic's shapes:
     /// <c>modeling.not-split</c>.
     /// </summary>
     public static DiagnosticCode NotSplit { get; } = new("modeling.not-split");
+
+    /// <summary>
+    /// A piece of a split by a face or shell lies against the splitter from both sides (a sheet twisted through the solid,
+    /// a shell whose faces' normals disagree), so it is on neither side: <c>Split</c>'s <see cref="Keep.Top"/>,
+    /// <see cref="Keep.Bottom"/> and <see cref="Keep.Both"/> fail, and <see cref="Keep.All"/> returns every piece, those on
+    /// neither side last, with this as a warning. The solid, the piece, the splitter faces it lies against and the splitter
+    /// are the diagnostic's shapes (the shape's own <c>Split</c> throws it, without the solid): <c>modeling.split-no-side</c>.
+    /// </summary>
+    public static DiagnosticCode SplitNoSide { get; } = new("modeling.split-no-side");
+
+    /// <summary>
+    /// Which side of a face or shell given to <c>Split</c> a piece lies on couldn't be told: no point was found inside the
+    /// piece's face on the splitter (after a few fixed points of it, then beside each of its edges) to compare that face's
+    /// normal with the splitter's at, so no side is given rather than a guess. As <see cref="SplitNoSide"/>:
+    /// <see cref="Keep.Top"/>, <see cref="Keep.Bottom"/> and <see cref="Keep.Both"/> fail, and <see cref="Keep.All"/> returns
+    /// every piece with this as a warning; the same shapes: <c>modeling.split-side-unknown</c>.
+    /// </summary>
+    public static DiagnosticCode SplitSideUnknown { get; } = new("modeling.split-side-unknown");
 
     /// <summary>
     /// <c>Project</c> made nothing of what it was given: in algebra mode only faces project to something, so solids, shells,
@@ -510,4 +565,54 @@ public static class ModelingDiagnostics
     /// result. The tags are its ids and the sub-shapes given its shapes: <c>modeling.tag-lost</c>.
     /// </summary>
     public static DiagnosticCode TagLost { get; } = new("modeling.tag-lost");
+
+    // ---- Wireframe: reference points, splines through points, joined curves (decisions 84001 to 84006) ----
+
+    /// <summary>
+    /// A point that must be on a curve isn't (<see cref="ReferencePoints.Between(Edge, Point3D, Point3D, double)"/>'s ends):
+    /// its distance is the value <c>distance</c>, and which one the value <c>which</c> (0 the first, 1 the second):
+    /// <c>modeling.point-not-on-curve</c>.
+    /// </summary>
+    public static DiagnosticCode PointNotOnCurve { get; } = new("modeling.point-not-on-curve");
+
+    /// <summary>
+    /// A point that must be on a face isn't (a spline's <see cref="SplineTangent.TangentToFace"/> point): its distance is
+    /// the value <c>distance</c>, the face the diagnostic's shape: <c>modeling.point-not-on-face</c>.
+    /// </summary>
+    public static DiagnosticCode PointNotOnFace { get; } = new("modeling.point-not-on-face");
+
+    /// <summary>
+    /// <see cref="ReferencePoints.OnFace(Face, double, double)"/>'s point is on the face's surface but outside the face
+    /// (beyond its boundary, or in a hole): <c>modeling.point-outside-face</c>.
+    /// </summary>
+    public static DiagnosticCode PointOutsideFace { get; } = new("modeling.point-outside-face");
+
+    /// <summary>
+    /// Two points of a spline in a row (or the last and first of a periodic one) are closer than
+    /// <see cref="Constants.Tolerance"/>: the second's index is the value <c>point</c>, their distance <c>distance</c>:
+    /// <c>modeling.spline-points-coincident</c>.
+    /// </summary>
+    public static DiagnosticCode SplinePointsCoincident { get; } = new("modeling.spline-points-coincident");
+
+    /// <summary>
+    /// The tangent conditions at a point of a spline can't hold together (two directions apart, a direction out of a plane
+    /// asked, a smooth join against a condition already there): the point's index is the value <c>point</c>, the angle
+    /// between them in radians <c>angle</c>: <c>modeling.spline-tangents-conflict</c>.
+    /// </summary>
+    public static DiagnosticCode SplineTangentsConflict { get; } = new("modeling.spline-tangents-conflict");
+
+    /// <summary>
+    /// A spline's plane condition leaves its tangent undefined: the curve would run square to the plane there, so no
+    /// direction in the plane is the curve's. The point's index is the value <c>point</c>:
+    /// <c>modeling.spline-tangent-undefined</c>.
+    /// </summary>
+    public static DiagnosticCode SplineTangentUndefined { get; } = new("modeling.spline-tangent-undefined");
+
+    /// <summary>
+    /// A join <see cref="Curve.Join(IEnumerable{BaseEdgeObject}, IEnumerable{int}?)"/> was asked to make smooth can't be:
+    /// both neighbours are fixed (not splines it can bend) and turn by more than <see cref="Constants.AngularTolerance"/>,
+    /// or the spline to bend has been changed by an operation since it was made. The join's index is the value
+    /// <c>join</c>, the measured turn in radians <c>angle</c>: <c>modeling.join-not-smooth</c>.
+    /// </summary>
+    public static DiagnosticCode JoinNotSmooth { get; } = new("modeling.join-not-smooth");
 }

@@ -38,3 +38,7 @@
 # (the corrected Frenet law's half turn on this planar Bezier, OCCT #1630, is carried round, decision 86001), so it warns of nothing
 - sweep a disc along a bend	modeling.sweep-frame-changed	The sweep used the Frenet frame, as the corrected Frenet frame couldn't make it: The sweep couldn't be built.	0
 + sweep a disc along a bend	(none)
+# LOFTRULES (decision 85006): a Smooth loft that strays past its sections by more than 5e-2 of its largest section warns;
+# these two twist 30° a section (8.15° as paired), and stray 5.5% and 16% past them
++ loft Ds among ellipses evenly (falls back)	modeling.loft-overshoot	The loft strays past its sections between sections 4 and 5 by 0.161 of its largest section's size, at (1.78777, -0.648238, 35.3437), past 0.05 for a Smooth loft. The sections turn 8.15° about the loft between them, and no rule follows a turn without straying.	0
++ loft five ellipses evenly (falls back)	modeling.loft-overshoot	The loft strays past its sections between sections 4 and 5 by 0.0554 of its largest section's size, at (-3.33328, 0.40513, 35.3593), past 0.05 for a Smooth loft. The sections turn 8.15° about the loft between them, and no rule follows a turn without straying.	0

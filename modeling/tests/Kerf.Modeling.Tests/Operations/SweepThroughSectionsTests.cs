@@ -18,7 +18,7 @@ public class SweepThroughSectionsTests
     private const double Tolerance = 1e-4;
 
     private static Spline HandleLine() =>
-        new([P(-10, 0, 0), P(0, 0, 5), P(10, 0, 0)], tangents: [new Vector3D(0, 0, 1), new Vector3D(0, 0, -1)], tangentScalars: [1.5, 1.5]);
+        new([new SplinePoint(P(-10, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(0, 0, 1))], Weight = 1.5 }, P(0, 0, 5), new SplinePoint(P(10, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(0, 0, -1))], Weight = 1.5 }]);
 
     private static Sketch Rounded(Placement at)
     {

@@ -64,11 +64,27 @@ public sealed partial class SketchSolution
             return Result<Curve>.Success(curve);
 
         var placed = new List<(string Tag, IShape SubShape)>();
+        var marks = new List<(string Tag, Edge Edge, double Fraction)>();
         var warnings = ImmutableArray.CreateBuilder<Diagnostic>();
         var groups = Sketch.CoincidentGroups();
         var byId = edges.ToDictionary(e => e.Entity.Id, e => e.Edge, StringComparer.Ordinal);
         foreach (var (path, on) in tags)
         {
+            if (Sketch.IsDerived(path))
+            {
+                // A derived point: a point along its curve's edge, which it doesn't split (decision 84007)
+                var derived = Sketch.DerivedPoints.First(d => d.Id == path);
+                Derived.TryGetValue(path, out var value);
+                if (value is not { Global: not null })
+                    foreach (var t in on)
+                        warnings.Add(NotOnCurve(t, path, $"the derived point '{path}' wasn't found ({value?.Failure?.Message ?? "no solution value"})"));
+                else if (byId.TryGetValue(derived.Curve, out var along))
+                    marks.AddRange(on.Select(t => (t, along, value.Fraction)));
+                else
+                    foreach (var t in on)
+                        warnings.Add(NotOnCurve(t, path, $"its curve '{derived.Curve}' isn't in it ({WhyLeftOut(Sketch.Entity(derived.Curve))})"));
+                continue;
+            }
             if (Sketch.TryGetEntity(path, out var tagged) && tagged is not SketchPoint)
             {
                 // A curve: its edge, if it is in the curve
@@ -93,6 +109,8 @@ public sealed partial class SketchSolution
         }
         if (placed.Count > 0)
             curve = curve.WithTags(placed);
+        foreach (var (tag, edge, fraction) in marks)
+            curve = curve.WithTag(tag, edge, fraction);
         return Result<Curve>.Success(curve, warnings.ToImmutable());
     }
 

@@ -40,7 +40,7 @@ public class ParallelOperationsTests
         Sketch profile = Placement.FromFrame(Frame3D.XZ) * new Rectangle(3, 4, align: new Alignment(Align.Minimum, Align.Minimum));
         Part ring = Placement.Translation(size, 0, 0) * Revolve(profile.Moved(Placement.Translation(new Vector3D(6, 0, 0))), Axis3D.ZAxis).Value;
         Part loft = Placement.Translation(-size, 0, 0) * Loft([new Rectangle(8, 8), Placement.Translation(new Vector3D(0, 0, 12 + k)) * new Circle(3)]).Value;
-        Curve path = new Spline([new Point3D(0, 0, 0), new Point3D(0, 3, 10), new Point3D(0, 0, 20 + k)], [new Vector3D(0, 0, 1), new Vector3D(0, 0, 1)]);
+        Curve path = new Spline([new SplinePoint(new Point3D(0, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(0, 0, 1))] }, new Point3D(0, 3, 10), new SplinePoint(new Point3D(0, 0, 20 + k)) { Tangents = [new SplineTangent.Along(new Vector3D(0, 0, 1))] }]);
         Part swept = Placement.Translation(0, -size, 0) * Sweep(new Circle(1.5), path).Value.Shape;
         Part hull = Placement.Translation(0, size, 0) * new ConvexPolyhedron([new(0, 0, 0), new(6 + k, 0, 0), new(0, 6, 0), new(0, 0, 6), new(4, 4, 4)]);
         Sketch label = new Text($"K{k}", 5, new ModelTextOptions { Font = "Liberation Sans" });

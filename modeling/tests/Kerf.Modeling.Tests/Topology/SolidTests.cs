@@ -319,7 +319,7 @@ public class SolidTests
 
     // Spline(points, tangents=...) is Edge.make_spline with the tangents normalized and scale=True, as the Spline object makes it
     static Edge Spline(Point3D start, Point3D end, Point3D tangent0, Point3D tangent1) =>
-        new global::Kerf.Modeling.Spline([start, end], [tangent0.ToVector(), tangent1.ToVector()]).Edge;
+        new global::Kerf.Modeling.Spline([new SplinePoint(start) { Tangents = [new SplineTangent.Along(tangent0.ToVector())] }, new SplinePoint(end) { Tangents = [new SplineTangent.Along(tangent1.ToVector())] }]).Edge;
 
     [Fact]
     public void SweepMulti()

@@ -799,8 +799,7 @@ public class OperationsGenericTests
     public void SweepMultiSection()
     {
         const int segmentCount = 6;
-        var handlePath = ShapeFactory.FromEdgesInAnyOrder([new Spline([new Point3D(-10, 0, 0), new Point3D(0, 0, 5), new Point3D(10, 0, 0)], tangents: [new Vector3D(0, 0, 1), new Vector3D(0, 0, -1)],
-                                             tangentScalars: [1.5, 1.5]).Edge]).Value;
+        var handlePath = ShapeFactory.FromEdgesInAnyOrder([new Spline([new SplinePoint(new Point3D(-10, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(0, 0, 1))], Weight = 1.5 }, new Point3D(0, 0, 5), new SplinePoint(new Point3D(10, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(0, 0, -1))], Weight = 1.5 }]).Edge]).Value;
         var sections = new List<Shape>();
         for (int i = 0; i <= segmentCount; i++)
         {
@@ -819,7 +818,7 @@ public class OperationsGenericTests
     [Fact]
     public void SweepBinormal()
     {
-        var path = new Spline([new Point3D(0, 0, 0), new Point3D(-12, 8, 10)], [new Vector3D(0, 0, 1), new Vector3D(-1, 0, 0)]).Edge;
+        var path = new Spline([new SplinePoint(new Point3D(0, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(0, 0, 1))] }, new SplinePoint(new Point3D(-12, 8, 10)) { Tangents = [new SplineTangent.Along(new Vector3D(-1, 0, 0))] }]).Edge;
         var binormal = ShapeFactory.Line(new Point3D(-5, 5, 0), new Point3D(-8, 10, 0)).Value;
         var swept = Sweep(new Rectangle(4, 6), path, new ModelSweepOptions { Frame = ModelSweepFrame.Rail(binormal) }).Value.Shape;
 
