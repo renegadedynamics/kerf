@@ -6,7 +6,7 @@
 - **Results change: convention.** Such shells' volumes move by parts in 1e7 to 1e6, as the wall past the rim is carried
   on exactly; they were right before to within that.
 - **New warnings:** `offset.tolerance-grown` from `Offset` and `Hollow` where the result is far looser than the tolerance
-  asked, and `boolean.loose-input` from every Boolean where an input is loose beside its size: the result may be wrong
+  asked, and `boolean.loose-input` from `Add`, `Subtract` and `Intersect` (not `Split`) where an input is loose beside its size: the result may be wrong
   within ten times that tolerance of the inputs' surfaces, which the check can't see (decisions 81002 and 81003).
 - **Results change: were wrong.** A Boolean of loose inputs whose result only the loose tolerance could excuse, and one
   whose result holds a solid turned inside out, fail with `kerf.invalid-result` (decision 81004). `Offset` of a

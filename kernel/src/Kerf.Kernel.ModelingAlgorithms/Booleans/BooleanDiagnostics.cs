@@ -54,7 +54,7 @@ public static class BooleanDiagnostics
     /// <summary>
     /// A warning: an input's tolerance is loose beside the smallest input solid, so the result may be wrong anywhere within ten
     /// times that tolerance of the inputs' surfaces, and the check of it can't see an error that close (decision 81003):
-    /// <c>boolean.loose-input</c>. It is said, checked or not, where ten times the inputs' largest tolerance, the depth the
+    /// <c>boolean.loose-input</c>. A fuse, cut, common or section says it (a split or partition doesn't), checked or not, where ten times the inputs' largest tolerance, the depth the
     /// check's points must lie inside a solid, passes a thousandth of the cube root of the smallest input solid's box, the
     /// depth it asks of a sound input. Its values: <c>tolerance</c>, the inputs' largest, and <c>size</c>, that cube root. A
     /// shell whose edges were 0.83 loose, with walls 0.5 thick, took a common 71 short of nothing as right (decision 81001).

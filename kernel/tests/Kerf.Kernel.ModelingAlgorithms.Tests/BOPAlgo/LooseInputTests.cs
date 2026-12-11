@@ -61,8 +61,8 @@ public class LooseInputTests
                               static d => d.Code == BooleanDiagnostics.LooseInput);
     }
 
-    // A common larger than its inputs by 40%, past the margin of size (0.1) and past what the loose tolerance reaches (0.5 x 600
-    // = 300 of volume): it was passed, and now fails, as only that tolerance could excuse it
+    // A common larger than its inputs by 40%, past the margin of size (0.1) and past what the loose tolerance reaches (its edges'
+    // tubes and vertices' balls, 0.5 loose, 98 of volume): it was passed, and now fails, as only that tolerance could excuse it
     [Fact]
     public void A_rule_broken_past_a_loose_inputs_reach_fails()
     {
@@ -78,19 +78,54 @@ public class LooseInputTests
         Assert.NotNull(sound);
         Assert.Equal(DiagnosticCode.InvalidResult, sound.Code);
 
-        // Within that reach (2% larger) it is left to boolean.loose-input: the tolerance could make it right
+        // Within that reach (2% larger, the box 0.2 longer than both inputs) it could be right, and no point of the inputs proves
+        // it wrong at a sound input's depth, so it is left to boolean.loose-input
         Assert.Null(BooleanVolumes.Check(BooleanKind.Intersect, [Loosened(Box(0), 0.5)], [Box(0)], Box(0, 10.2)));
         // Within the margin of size, the loose input's result is judged as before: the common of a box with itself
         Assert.Null(BooleanVolumes.Check(BooleanKind.Intersect, [Loosened(Box(0), 0.5)], [Box(0)], Box(0)));
     }
 
-    // A fuzzy value excuses what it was asked to: the same breach within the margin it grows (half the input at most, 500, and
-    // the reach, 300) isn't failed for the loose input
+    // A fuzzy value excuses what it was asked to: the same breach within the margin it grows (half the input at most, 500)
+    // isn't failed for the loose input
     [Fact]
     public void A_rule_broken_within_the_fuzzy_values_margin_is_not_failed_for_a_loose_input()
     {
         Shape larger = Box(0, 14);
         Assert.Null(BooleanVolumes.Check(BooleanKind.Intersect, [Loosened(Box(0), 0.5)], [Box(0)], larger, fuzzyTolerance: 1));
+    }
+
+    // Review 2's block of 100 whose one far corner vertex is loose (as STEP files' often are), with a box of 50 inside it: its
+    // tolerance reaches only that vertex's ball, so a common grown on every face past the tool and a fuse missing a cube at the
+    // opposite corner, which review 1's reach (the block's area times the tolerance, 3000 at 0.05) excused, said only by
+    // boolean.loose-input, fail (decision 81004)
+    [Theory]
+    [InlineData(0.05, 0.2, 14)]
+    [InlineData(0.2, 0.5, 22)]
+    public void A_block_with_one_far_vertex_loose_excuses_no_grown_common_or_lost_corner(double tolerance, double grown, double cube)
+    {
+        Shape block = new MakeBox(new Point3D(-50, -50, -50), 100, 100, 100).Shape();
+        Shape loose = new Copy(block).InternalShape();
+        var builder = new BrepBuilder();
+        Vertex far = loose.AllVertices().Single(v => Kerf.Engine.Topology.Brep.Tool.Pnt(v).DistanceTo(new Point3D(-50, -50, -50)) < 1e-9);
+        builder.UpdateVertex(far, tolerance);
+        Shape tool = new MakeBox(new Point3D(-25, -25, -25), 50, 50, 50).Shape();
+
+        Shape bigger = new MakeBox(new Point3D(-25 - grown, -25 - grown, -25 - grown), 50 + 2 * grown, 50 + 2 * grown, 50 + 2 * grown).Shape();
+        Diagnostic? common = BooleanVolumes.Check(BooleanKind.Intersect, [loose], [tool], bigger);
+        Assert.NotNull(common);
+        Assert.Equal(DiagnosticCode.InvalidResult, common.Code);
+
+        Shape corner = new MakeBox(new Point3D(50 - cube, 50 - cube, 50 - cube), cube, cube, cube).Shape();
+        Shape lost = BooleanOperations.Cut([block], [corner]).Value.Shape;
+        Diagnostic? fuse = BooleanVolumes.Check(BooleanKind.Fuse, [loose], [tool], lost);
+        Assert.NotNull(fuse);
+        Assert.Equal(DiagnosticCode.InvalidResult, fuse.Code);
+
+        // The real Booleans are right, and say the input is loose
+        Result<ShapeWithHistory<Shape>> real = BooleanOperations.Intersect([loose], [tool]);
+        Assert.True(real.IsSuccess, real.Error?.Message);
+        Assert.Contains(real.Diagnostics, static d => d.Code == BooleanDiagnostics.LooseInput);
+        Assert.Equal(125000, real.Value.Shape.IntegrateVolume().Value, 1e-3);
     }
 
     [Fact]

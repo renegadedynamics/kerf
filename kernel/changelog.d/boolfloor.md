@@ -17,14 +17,18 @@
 - **`offset.tolerance-grown`** (decision 81002): a warning from `Offset`, `ThickSolid` and `Hollow` where the result's edges
   or vertices have a tolerance more than 100 times the larger of the tolerance asked and the input's; its values `largest`
   and `asked`.
-- **`boolean.loose-input`** (decision 81003): a warning from every Boolean, checked or not, where an input's tolerance is
+- **`boolean.loose-input`** (decision 81003): a warning from `Fuse`, `Cut`, `Common` and `Section`, checked or not (not `Split` or
+  `Partition`), where an input's tolerance is
   loose beside the smallest input solid (ten times it past a thousandth of the cube root of the solid's box), so the result
   may be wrong anywhere within ten times that tolerance of the inputs' surfaces and the check can't see it; its values
   `tolerance` and `size`.
 - **Results change: were wrong. A Boolean of loose inputs whose result only the loose tolerance could excuse fails with
   `kerf.invalid-result`** (decision 81004), where it passed unproved: a result past a rule of volume by more than the
-  tolerance's reach (the check's margin grew with the tolerance, 62 to 60,394 for a shell 0.83 loose, and asked nothing
-  more), an empty common with points of both inputs inside each other, and a common within the rules missing a point deep
+  tolerance's reach, the volume of the zones the sub-shapes' own tolerances span (the check's margin grew with the
+  tolerance, 62 to 60,394 for a shell 0.83 loose, and asked nothing more), or within that reach with a point proving it
+  wrong at a sound input's depth; a block of 100 with one far vertex 0.05 loose passed a common grown 0.2 on every face
+  and a fuse missing a cube of 14 at the opposite corner, and a box of 10 with its vertices 0.05 loose a common 5 larger
+  than the box (its vertices' balls reach 0.004); an empty common with points of both inputs inside each other, and a common within the rules missing a point deep
   in both. A cylinder shelled with its top and side open, its seam 10.5 loose, had an empty common with a box over half of
   it where 314.16 is right, a success. A fuzzy value still excuses what it was asked to.
 - **Results change: were wrong. A Boolean whose result holds a solid turned inside out fails with `kerf.invalid-result`,

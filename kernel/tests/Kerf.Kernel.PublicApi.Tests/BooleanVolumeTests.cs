@@ -221,15 +221,12 @@ public class BooleanVolumeTests
     [Fact]
     public void A_rule_broken_past_a_loose_inputs_reach_fails()
     {
-        // 0.05 on a box of 10 is loose beside it (decision 81003), and that tolerance reaches 0.05 x 600 = 30 of volume: a
-        // common 50 too large, which the margin grown with that tolerance once excused, now fails, past even that reach, and no
-        // point proves it either way (decision 81004); between tight inputs it fails too
-        Fires(Check(BooleanKind.Intersect, Loosened(0.05), Box(20), Box(10.5)), "Only an input's loose tolerance, 0.05, could excuse it",
-              "past even what that tolerance reaches, 30");
-        Fires(Check(BooleanKind.Intersect, Box(10), Box(20), Box(10.5)));
-        // A common 5 too large, within that reach, is left to boolean.loose-input, which the operation says: the tolerance could
-        // make it right
-        Assert.Null(Check(BooleanKind.Intersect, Loosened(0.05), Box(20), Box(10.05)));
+        // 0.05 on a box of 10 is loose beside it (decision 81003), and its tolerances reach only their vertices' balls, 8 x
+        // 4/3 pi 0.05^3 = 0.004 of volume: a common 5 too large, which the margin grown with that tolerance once excused (and
+        // review 1's reach, its area times 0.05, 30), now fails, past what the tolerance reaches, and no point proves it either
+        // way (decision 81004); between tight inputs it fails too
+        Fires(Check(BooleanKind.Intersect, Loosened(0.05), Box(20), Box(10.05)), "Only an input's loose tolerance, 0.05, could excuse it",
+              "past even what that tolerance reaches");
         Fires(Check(BooleanKind.Intersect, Box(10), Box(20), Box(10.05)));
     }
 

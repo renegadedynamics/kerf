@@ -382,47 +382,82 @@ public static class BooleanVolumes
             // past what the fuzzy value excuses, the result isn't shown right: the points can still prove it wrong, and where they
             // don't, it fails, as nothing vouches for it. A shell whose edges were 0.83 loose, walls 0.5 thick, had a common of
             // -71 and a cut 71 larger than its object excused so (the margin 62 grown to 60,394)
-            if (shared.Trustworthy && ExcusedByLooseInput(arguments, tools, outcome, least, most, plain, size, fuzzyValue, shared.InputTolerance) is { } reach)
+            if (shared.Trustworthy && ExcusedByLooseInput(arguments, tools, outcome, least, most, plain, size, fuzzyValue, shared.InputTolerance) is { } excused)
             {
                 shared.Claim(rule, a.Sum, b.Sum, r, margin, outcome.Count == 0);
-                return ProvedByPoints(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum))
-                       ?? ProvedByInputFaces(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum))
-                       ?? ProvedInsideTools(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum))
+                double smaller = Math.Min(a.Sum, b.Sum);
+                // Within what the tolerance reaches, it could be right, but nothing vouches for it either: the points are asked
+                // at a sound input's depth, the loose tolerance left out, and a point found proves it wrong (review 2: a block
+                // whose one far vertex was 0.05 loose excused a common grown 0.2 on every face and a fuse missing a cube of 14)
+                Diagnostic? plainly = ProvedByPoints(rule, shared, fuzzyValue, smaller, plainDepth: true)
+                                      ?? (rule == BooleanKind.Intersect ? ProvedToOverlap(rule, shared, fuzzyValue, 0, smaller, plainDepth: true) : null);
+                if (!excused.Past)
+                {
+                    return plainly;
+                }
+                return plainly
+                       ?? ProvedByPoints(rule, shared, fuzzyValue, smaller)
+                       ?? ProvedByInputFaces(rule, shared, fuzzyValue, smaller)
+                       ?? ProvedInsideTools(rule, shared, fuzzyValue, smaller)
                        ?? Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
-                           $"{Message(rule, a, b, outcome, outcome.Count > 0 && outcome.Smallest < -plain, least, most)} Only an input's loose tolerance, {shared.InputTolerance:G3}, could excuse it, and the result is past even what that tolerance reaches, {Figure(reach)}, so it can't be shown right."));
+                           $"{Message(rule, a, b, outcome, outcome.Count > 0 && outcome.Smallest < -plain, least, most)} Only an input's loose tolerance, {shared.InputTolerance:G3}, could excuse it, and the result is past even what that tolerance reaches, {Figure(excused.Reach)}, so it can't be shown right."));
             }
             return null;
         }
         return Diagnostic.Error(DiagnosticCode.InvalidResult, Message(rule, a, b, outcome, negative, least, most));
     }
 
-    // What a result past a rule that only an input's loose tolerance excuses is past (decision 81004), or null where it isn't
-    // so: the inputs loose as boolean.loose-input says (IsLoose, its gate), and the result past the margin the fuzzy value
-    // grows by more than the tolerance's reach (ToleranceReach), which is returned. Within that reach it is left to the
-    // warning, as the tolerance could make it right
-    private static double? ExcusedByLooseInput(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, in Measure outcome, double least, double most,
-                                               double plain, double size, double fuzzyValue, double inputTolerance)
+    // Whether a result past a rule is excused only by an input's loose tolerance (decision 81004), or null where it isn't so: the
+    // inputs loose as boolean.loose-input says (IsLoose, its gate), and the result past the margin the fuzzy value grows. Past
+    // it by more than the tolerance's reach (ToleranceReach, returned) it can't be right; within it, it could be
+    private static (double Reach, bool Past)? ExcusedByLooseInput(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, in Measure outcome,
+                                                                 double least, double most, double plain, double size, double fuzzyValue,
+                                                                 double inputTolerance)
     {
         if (!IsLoose(inputTolerance, SmallestSize(arguments, tools)))
         {
             return null;
         }
+        double fuzzy = Math.Min(plain + size * MarginOfTolerance * fuzzyValue / Math.Cbrt(size), size * MostOfSize);
+        double sum = outcome.Sum, smallest = outcome.Count > 0 ? outcome.Smallest : 0;
+        bool Breaks(double by) => sum < least - by || sum > most + by || smallest < -by;
+        if (!Breaks(fuzzy))
+        {
+            return null;
+        }
         double reach = ToleranceReach(arguments, tools);
-        double fuzzy = Math.Min(plain + size * MarginOfTolerance * fuzzyValue / Math.Cbrt(size), size * MostOfSize) + reach;
-        bool negative = outcome.Count > 0 && outcome.Smallest < -fuzzy;
-        return outcome.Sum < least - fuzzy || outcome.Sum > most + fuzzy || negative ? reach : null;
+        return (reach, Breaks(fuzzy + reach));
     }
 
-    // How much volume the inputs' tolerances could move: each input's area times its largest tolerance, the layer that
-    // tolerance spans over its faces (a box of 10 whose vertices are 0.05 loose, 30). Asked only of a result past a rule
+    // How much volume the inputs' tolerances could move: the volume of the zone each sub-shape's own tolerance spans, a face's
+    // area times its tolerance, an edge's tube (pi t^2 times its length), a vertex's ball (review 2: each input's area times
+    // its largest tolerance anywhere let one far vertex 0.05 loose on a block of 100 excuse 3000, where its ball is 5e-4; a
+    // box of 10 whose eight vertices are 0.05 loose reaches 0.004). Asked only of a result past a rule
     private static double ToleranceReach(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools)
     {
-        var analysis = new ShapeToleranceAnalysis();
         double reach = 0;
         foreach (Shape shape in arguments.Concat(tools))
         {
-            double area = shape.IntegrateArea().TryGetValue(out double measured) ? measured : double.PositiveInfinity;
-            reach += analysis.Tolerance(shape, 1) * area;
+            foreach (Face face in shape.AllFaces())
+            {
+                double area = face.IntegrateArea().TryGetValue(out double measured) ? measured : double.PositiveInfinity;
+                reach += global::Kerf.Engine.Topology.Brep.Tool.Tolerance(face) * area;
+            }
+            foreach (Edge edge in shape.AllEdges())
+            {
+                if (global::Kerf.Engine.Topology.Brep.Tool.Degenerated(edge))
+                {
+                    continue;
+                }
+                double t = global::Kerf.Engine.Topology.Brep.Tool.Tolerance(edge);
+                double length = edge.IntegrateLength().TryGetValue(out double measured) ? measured : double.PositiveInfinity;
+                reach += Math.PI * t * t * length;
+            }
+            foreach (Vertex vertex in shape.AllVertices())
+            {
+                double t = global::Kerf.Engine.Topology.Brep.Tool.Tolerance(vertex);
+                reach += 4.0 / 3.0 * Math.PI * t * t * t;
+            }
         }
         return reach;
     }
@@ -1750,9 +1785,11 @@ public static class BooleanVolumes
     // inputs' box are asked what the operation says of them, and two that disagree, deep in or out of all three, prove it wrong
     // (decision 1924). A point outside a shape's box is outside it, and further from it than its distance to the box, so neither
     // needs a classifier; and of the inputs only what decides the operation's answer is asked (unit 13K)
-    private static Diagnostic? ProvedByPoints(BooleanKind rule, Shared shared, double fuzzyValue, double smallerVolume)
+    // Kerf (decision 81004): asked of a result of loose inputs past a rule (plainDepth), whatever the result's tolerance, at a
+    // sound input's depth, the tolerance left out, and only the grid
+    private static Diagnostic? ProvedByPoints(BooleanKind rule, Shared shared, double fuzzyValue, double smallerVolume, bool plainDepth = false)
     {
-        if (!shared.OneEach || shared.ResultTolerance <= NearlyTouching || shared.Result.Shape.AllFaces().Length > MostFacesAsked
+        if (!shared.OneEach || (!plainDepth && shared.ResultTolerance <= NearlyTouching) || shared.Result.Shape.AllFaces().Length > MostFacesAsked
             || shared.Argument.Shape.AllFaces().Length > MostFacesAsked || shared.Tool.Shape.AllFaces().Length > MostFacesAsked)
         {
             return null;
@@ -1811,7 +1848,7 @@ public static class BooleanVolumes
                         {
                             return null;
                         }
-                        depth = OverlapDepth * Math.Cbrt(smallerVolume) + MarginOfTolerance * (shared.LargestTolerance + fuzzyValue);
+                        depth = OverlapDepth * Math.Cbrt(smallerVolume) + MarginOfTolerance * ((plainDepth ? 0 : shared.LargestTolerance) + fuzzyValue);
                     }
                     if (shared.Argument.Deep(point, depth) && shared.Tool.Deep(point, depth) && shared.Result.Deep(point, depth) && found++ == 0)
                     {
@@ -1833,7 +1870,7 @@ public static class BooleanVolumes
                 }
             }
         }
-        return (rule == BooleanKind.Fuse ? null : ProvedOffBoundary(rule, shared, fuzzyValue, smallerVolume)) ?? ProvedOpen(rule, shared);
+        return plainDepth ? null : (rule == BooleanKind.Fuse ? null : ProvedOffBoundary(rule, shared, fuzzyValue, smallerVolume)) ?? ProvedOpen(rule, shared);
     }
 
     // A result's faces must close: the volume they bound is then the same about any point. Where an edge's curve on a face is off
