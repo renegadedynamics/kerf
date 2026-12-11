@@ -20,6 +20,27 @@ public static class ConstructionDiagnostics
     /// <summary>A filling the engine couldn't build: <c>construction.fill-failed</c>.</summary>
     public static DiagnosticCode FillFailed { get; } = new("construction.fill-failed");
 
+    /// <summary>
+    /// A warning on a filling (<see cref="Surfaces.Fill"/>) whose face strays from a bounding edge further than its
+    /// <see cref="FillOptions.Tolerance3D"/>: <c>construction.fill-inexact</c>, its values <c>largest</c> (the largest
+    /// distance, at one parameter, between the edge's curve and the face's surface along the edge's curve on it, which the
+    /// edge's tolerance was raised to cover), <c>tolerance</c> and <c>edge</c> (the constraint's place, from 1), the edge
+    /// among its shapes. A plate surface passes through its constraints only at the points it samples on them, and its
+    /// approximation only within what its degree and segments allow; the edges' tolerances grow to cover the rest, and
+    /// later Booleans work to them, so the growth is said (decision 87001).
+    /// </summary>
+    public static DiagnosticCode FillInexact { get; } = new("construction.fill-inexact");
+
+    /// <summary>
+    /// A filling (<see cref="Surfaces.Fill"/>) asked to be tangent (G1 or G2) to a face along an edge that isn't, past its
+    /// <see cref="FillOptions.AngularTolerance"/>: <c>construction.fill-not-tangent</c>, carrying the face, its values
+    /// <c>angle</c> (the largest angle in degrees between the two surfaces' normals along the edge), <c>tolerance</c> (in
+    /// degrees) and <c>edge</c> (the constraint's place, from 1), the edge and its face among its shapes. A plate surface is
+    /// a graph over its average plane, so it can't be tangent to a face square to that plane (a cylinder's cap tangent to
+    /// its side): OCCT returns such a filling, 90° off, as done (decision 87001).
+    /// </summary>
+    public static DiagnosticCode FillNotTangent { get; } = new("construction.fill-not-tangent");
+
     /// <summary>A helix couldn't be built: <c>construction.helix-failed</c>.</summary>
     public static DiagnosticCode HelixFailed { get; } = new("construction.helix-failed");
 

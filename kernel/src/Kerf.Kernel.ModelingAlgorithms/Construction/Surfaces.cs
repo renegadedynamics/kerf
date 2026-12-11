@@ -1,8 +1,10 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Collections.Immutable;
+using System.Globalization;
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
 
@@ -20,7 +22,14 @@ public static class Surfaces
     /// The face filling <paramref name="boundaries"/>: the edges that bound it, in any order, each touching the face
     /// with its continuity (and, for G1 or G2, along its support face), and edges inside it that it passes through.
     /// </summary>
-    /// <remarks>The history says which edge and vertex of the face each boundary edge and vertex generated.</remarks>
+    /// <remarks>
+    /// The history says which edge and vertex of the face each boundary edge and vertex generated. The face is measured
+    /// against what was asked (decision 87001): a G1 or G2 edge whose face it meets more than
+    /// <see cref="FillOptions.AngularTolerance"/> off fails, <see cref="ConstructionDiagnostics.FillNotTangent"/>, carrying
+    /// the face; a bounding edge it strays from further than <see cref="FillOptions.Tolerance3D"/>, its tolerance raised to
+    /// cover that, is the warning <see cref="ConstructionDiagnostics.FillInexact"/> with the figure. OCCT returned both as
+    /// done.
+    /// </remarks>
     /// <exception cref="ArgumentException">No bounding edge, a null edge, or a continuity other than C0, G1 and G2.</exception>
     public static Result<ShapeWithHistory<Face>> Fill(IReadOnlyList<FillConstraint> boundaries, FillOptions? options = null,
                                            IProgress<double>? progress = null, CancellationToken cancellationToken = default)
@@ -48,7 +57,7 @@ public static class Surfaces
             }
         }
         Point3D[] points = options.Points.IsDefault ? [] : [.. options.Points];
-        return EngineOperation.Run<Face>(range =>
+        Result<ShapeWithHistory<Face>> result = EngineOperation.Run<Face>(range =>
         {
             var filling = new MakeFilling(options.Degree, options.SamplesPerCurve, options.Iterations, options.Anisotropic,
                                           options.Tolerance2D, options.Tolerance3D, options.AngularTolerance.Radians,
@@ -74,6 +83,146 @@ public static class Surfaces
             }
             return MakerOutcome.Of(filling, range, [.. inputs]);
         }, Failure, progress, cancellationToken, options.CheckResult ? "The filling's face" : null);
+        return Measured(result, constraints, options);
+    }
+
+    // Kerf (decision 87001): OCCT's filling is done whatever its face misses by. Each bounding edge's face edge is measured
+    // against the face (the largest distance at one parameter between its curve and the surface along its curve on the
+    // face), and each tangency asked against its face (the largest angle between the normals along the edge). A tangency
+    // missed past the angular tolerance fails, carrying the face: what was asked isn't what was made. A boundary further off
+    // than the 3D tolerance is a warning with the figure, as the edges' tolerances were raised to cover it.
+    private static Result<ShapeWithHistory<Face>> Measured(Result<ShapeWithHistory<Face>> result, FillConstraint[] constraints,
+                                                           FillOptions options)
+    {
+        ShapeWithHistory<Face> built;
+        if (!result.TryGetValue(out built!) && !result.TryGetInvalid(out built!))
+        {
+            return result;
+        }
+        Face face = built.Shape;
+        double farthest = 0, steepest = 0;
+        int farthestAt = -1, steepestAt = -1;
+        for (int i = 0; i < constraints.Length; i++)
+        {
+            FillConstraint constraint = constraints[i];
+            if (!constraint.IsBoundary || FaceEdgeOf(built, constraint.Edge) is not { } made)
+            {
+                continue;
+            }
+            double distance = BoundaryFit.Deviation(made, face);
+            if (distance > farthest)
+            {
+                (farthest, farthestAt) = (distance, i);
+            }
+            if (constraint.Continuity != Continuity.C0 && constraint.AdjacentFace is { IsDefault: false } support)
+            {
+                Edge onSupport = Kerf.Engine.Construction.Filling.SurfaceFilling.EdgeOnSupport(constraint.Edge, support);
+                double angle = BoundaryFit.NormalAngle(made, face, onSupport, support);
+                if (angle > steepest)
+                {
+                    (steepest, steepestAt) = (angle, i);
+                }
+            }
+        }
+        if (steepestAt >= 0 && steepest > options.AngularTolerance.Radians)
+        {
+            FillConstraint missed = constraints[steepestAt];
+            double degrees = steepest * 180 / Math.PI;
+            Diagnostic error = Diagnostic.Error(ConstructionDiagnostics.FillNotTangent, string.Create(CultureInfo.InvariantCulture,
+                    $"The filling isn't tangent to the face along edge {steepestAt + 1}: its surface is {degrees:G3}° off the face's, past the {options.AngularTolerance.Degrees:G3}° asked."))
+                .WithValue("angle", degrees).WithValue("tolerance", options.AngularTolerance.Degrees).WithValue("edge", steepestAt + 1)
+                .WithShapes(missed.Edge, missed.AdjacentFace!.Value);
+            return Result<ShapeWithHistory<Face>>.Invalid(built, error, [.. result.Diagnostics.Where(d => !d.IsError)]);
+        }
+        if (farthestAt >= 0 && farthest > options.Tolerance3D)
+        {
+            result = result.WithWarning(Diagnostic.Warning(ConstructionDiagnostics.FillInexact, string.Create(CultureInfo.InvariantCulture,
+                    $"The filling strays {farthest:G3} from edge {farthestAt + 1}, past its 3D tolerance of {options.Tolerance3D:G3}: that edge's tolerance was raised to cover it."))
+                .WithValue("largest", farthest).WithValue("tolerance", options.Tolerance3D).WithValue("edge", farthestAt + 1)
+                .WithShapes(constraints[farthestAt].Edge));
+        }
+        return result;
+    }
+
+    // The face's edge a bounding edge generated, by the history
+    private static Edge? FaceEdgeOf(ShapeWithHistory<Face> built, Edge edge)
+    {
+        foreach (Shape made in built.History.Generated(edge))
+        {
+            if (made.TryAs(out Edge madeEdge) && !Tool.Degenerated(madeEdge))
+            {
+                return madeEdge;
+            }
+        }
+        return null;
+    }
+}
+
+/// <summary>
+/// How far an edge's curve on a face strays from its 3D curve, and the angle between two faces along an edge: the
+/// measures <see cref="Surfaces.Fill"/> checks its face by (decision 87001).
+/// </summary>
+internal static class BoundaryFit
+{
+    // Samples along an edge: enough that the plate's error between the points it samples (15 a curve by default) is seen
+    private const int Samples = 64;
+
+    /// <summary>The largest distance, at one parameter, between <paramref name="edge"/>'s curve and <paramref name="face"/>'s
+    /// surface along the edge's curve on it.</summary>
+    public static double Deviation(Edge edge, Face face)
+    {
+        Curve3D? curve = Tool.Curve(edge, out double first, out double last);
+        Curve2D? onFace = Tool.CurveOnSurface(edge, face, out double f2, out double l2);
+        Surface? surface = Tool.Surface(face);
+        if (curve is null || onFace is null || surface is null)
+        {
+            return 0;
+        }
+        double largest = 0;
+        for (int i = 0; i <= Samples; i++)
+        {
+            double t = first + (last - first) * i / Samples;
+            Point2D uv = onFace.Evaluate(Math.Clamp(t, Math.Min(f2, l2), Math.Max(f2, l2)));
+            largest = Math.Max(largest, curve.Evaluate(t).DistanceTo(surface.Evaluate(uv.X, uv.Y)));
+        }
+        return largest;
+    }
+
+    /// <summary>
+    /// The largest angle, in radians from 0 to π/2, between the normals of <paramref name="face"/> and <paramref name="support"/>
+    /// along an edge, read at the same parameters on <paramref name="edge"/> (on the face) and <paramref name="onSupport"/>
+    /// (on the support), which share a curve; points where either normal vanishes are passed over.
+    /// </summary>
+    public static double NormalAngle(Edge edge, Face face, Edge onSupport, Face support)
+    {
+        Curve2D? onFace = Tool.CurveOnSurface(edge, face, out double first, out double last);
+        Curve2D? onOther = Tool.CurveOnSurface(onSupport, support, out double f2, out double l2);
+        Surface? surface = Tool.Surface(face);
+        Surface? other = Tool.Surface(support);
+        if (onFace is null || onOther is null || surface is null || other is null)
+        {
+            return 0;
+        }
+        double largest = 0;
+        for (int i = 0; i <= Samples; i++)
+        {
+            double t = first + (last - first) * i / Samples;
+            if (Normal(surface, onFace.Evaluate(t)) is not { } a
+                || Normal(other, onOther.Evaluate(Math.Clamp(t, Math.Min(f2, l2), Math.Max(f2, l2)))) is not { } b)
+            {
+                continue;
+            }
+            largest = Math.Max(largest, Math.Acos(Math.Min(1, Math.Abs(a.Dot(b)))));
+        }
+        return largest;
+    }
+
+    private static Vector3D? Normal(Surface surface, Point2D uv)
+    {
+        SurfaceDerivatives d = surface.Derivatives(uv.X, uv.Y, 1);
+        Vector3D n = d.DerivativeU.Cross(d.DerivativeV);
+        double length = n.Magnitude;
+        return length > 1e-12 * Math.Max(1, d.DerivativeU.Magnitude * d.DerivativeV.Magnitude) ? n / length : null;
     }
 }
 
