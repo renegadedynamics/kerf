@@ -30,8 +30,9 @@
 - A sweep made with `TransitionMode.Transformed` whose path has a corner warns, `construction.sweep-transformed-corner`,
   with how many (`corners`) and the sharpest turn (`degrees`), naming where it is and the volume risk.
 - The Bernstein curvature roots that the measure and the fillets' bend limits share no longer allocate as they halve,
-  and the binomial table is read without a lock. Ordinary sweeps, checks and all, take 0.6× to 1.6× the base's time
-  (best of 11), and 1.1× to 1.8× its allocation.
+  and the binomial table is read without a lock. Ordinary sweeps, checks and all, take 0.55× to 1.4× the base's time
+  (best of 11, two runs each), and 1.04× to 1.8× its allocation; a straight sweep of a rectangle, 1 ms in the base,
+  takes about 1 ms more (1.6× to 2.3×), the measure's and checks' fixed cost.
 - **Fixed: a thin swept tube fitted closely came back inside out and was refused** (decision 86009): a disc of radius 0.01
   along a steep helix, fitted to 1e-5, measured −0.0403624 and failed `construction.sweep-folds`. The solid is now
   oriented by its first cap, which must face back along the path, and OCCT's ray from infinity only where the cap can't say.
