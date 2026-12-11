@@ -104,20 +104,9 @@ internal static class Failures
         return value;
     }
 
-    /// <summary>
-    /// As <see cref="Get{T}"/>, for a kernel sweep: its word that the frame asked failed and another was used
-    /// (<c>construction.swept-with-frenet</c>, <c>construction.swept-with-discrete</c>) is raised as the layer's
-    /// <see cref="ModelingDiagnostics.SweepFrameChanged"/>, keeping its words, shapes and values, and its other warnings as
-    /// they are: each warning under one code (decision 3033).
-    /// </summary>
-    internal static T GetSwept<T>(Result<T> result, Func<string> what)
-    {
-        static bool IsFrame(Diagnostic d) =>
-            !d.IsError && (d.Code == global::Kerf.Construction.ConstructionDiagnostics.SweptWithFrenet || d.Code == global::Kerf.Construction.ConstructionDiagnostics.SweptWithDiscrete);
-        if (result.TryGetValue(out var value) && result.Diagnostics.Any(IsFrame))
-            result = Result<T>.Success(value, [.. result.Diagnostics.Select(d => IsFrame(d) ? d with { Code = ModelingDiagnostics.SweepFrameChanged } : d)]);
-        return Get(result, what);
-    }
+    /// <summary>As <see cref="Get{T}"/>, for a kernel sweep, which the layer runs in the frame asked and no other (kernel
+    /// decision 86003), so it has no word of another frame to raise.</summary>
+    internal static T GetSwept<T>(Result<T> result, Func<string> what) => Get(result, what);
 
     /// <summary>
     /// A kernel result's value, if it succeeded, its warnings raised for the step running as <see cref="Get{T}"/> raises
@@ -439,6 +428,9 @@ internal static class Failures
         // FOLDPROOF: its part carried none of the loft's warnings)
         if (value is LoftedPart lofted)
             return (T)(object)(lofted with { Part = Carried(lofted.Part, log) });
+        // A sweep's shape, given with its report, likewise
+        if (value is ISwept swept)
+            return (T)swept.Carrying(shape => Carried(shape, log));
         if (value is not ModelShape made)
             return value;
         // What the object already carries came from the step too (a copy of an input, an object made inside it)

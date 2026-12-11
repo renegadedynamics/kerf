@@ -32,8 +32,41 @@ public static class ModelingDiagnostics
     /// <summary>A chamfer couldn't be built, or was invalid: <c>modeling.chamfer-failed</c>.</summary>
     public static DiagnosticCode ChamferFailed { get; } = new("modeling.chamfer-failed");
 
-    /// <summary>A warning from a sweep, such as which frame it fell back on: <c>modeling.sweep-frame-changed</c>.</summary>
-    public static DiagnosticCode SweepFrameChanged { get; } = new("modeling.sweep-frame-changed");
+    /// <summary>
+    /// A sweep's path has a corner, a join where it turns, and the sweep was asked to refuse corners (the default,
+    /// <see cref="SweepCorners.Refuse"/>), or the corner turns the path back on itself (180°, always refused):
+    /// <c>modeling.sweep-corner</c>, with the values <c>join</c> (from 0) and <c>angle</c> (degrees), saying where.
+    /// </summary>
+    public static DiagnosticCode SweepCorner { get; } = new("modeling.sweep-corner");
+
+    /// <summary>
+    /// A sweep's section is too large to turn the corners at both ends of an edge of its path: the stretches the two corners
+    /// trim from the edge's inside (the section's reach inside each turn times the tangent of half its angle) overlap, so
+    /// the sweep would cross itself: <c>modeling.sweep-corner-too-tight</c>, with the values <c>edge</c> (from 0),
+    /// <c>trimmed</c> and <c>length</c>.
+    /// </summary>
+    public static DiagnosticCode SweepCornerTooTight { get; } = new("modeling.sweep-corner-too-tight");
+
+    /// <summary>
+    /// A sweep's section reaches past the centre of curvature of a bend of its path, so the sweep would fold back through
+    /// itself, or that it doesn't couldn't be proved: <c>modeling.sweep-too-tight</c>, with the values <c>radius</c>,
+    /// <c>extent</c> and <c>at</c> (the distance along the path), and the point (kernel decision 86004).
+    /// </summary>
+    public static DiagnosticCode SweepTooTight { get; } = new("modeling.sweep-too-tight");
+
+    /// <summary>
+    /// A sweep's <see cref="ModelSweepFrame.Up(Vector3D)"/> direction runs along its path somewhere, where it can't say how
+    /// the section turns: <c>modeling.sweep-up-along-path</c>, with the point.
+    /// </summary>
+    public static DiagnosticCode SweepUpAlongPath { get; } = new("modeling.sweep-up-along-path");
+
+    /// <summary>
+    /// A warning: under <see cref="ModelSweepFrame.Up(Vector3D)"/> the section, placed square to the path where it starts,
+    /// tilts off square by more than 1° where the path's slope against the direction changes, so the sweep holds less than
+    /// the section's area times the path's length (108.39 against 119.25 on a climbing spline whose end tilts 8.5°):
+    /// <c>modeling.sweep-tilted</c>, with <c>degrees</c> and the point (review 1, S4).
+    /// </summary>
+    public static DiagnosticCode SweepTilted { get; } = new("modeling.sweep-tilted");
 
     /// <summary>
     /// A shape's box isn't finite, so no box can be built of it (<c>Operations.BoundingBox</c>): a face's box fell back to
@@ -173,6 +206,39 @@ public static class ModelingDiagnostics
     /// build it.
     /// </summary>
     public static DiagnosticCode LoftMonotoneStops { get; } = new("modeling.loft-monotone-stops");
+
+    /// <summary>
+    /// A controlled loft's holes can't be told apart from one section to the next (decision 88001): carried across by the
+    /// outer wires' own pairing, a hole's center doesn't lie nearest one hole of the next section by at least twice the
+    /// next nearest, both ways: <c>modeling.loft-holes-ambiguous</c>, its values <c>section</c> (the first of the pair,
+    /// counted from 0; the message counts from 1), <c>hole</c> (its inner wire, from 0) and <c>ratio</c> (the nearest
+    /// distance over the next nearest). A connector between the two holes says which is which.
+    /// </summary>
+    public static DiagnosticCode LoftHolesAmbiguous { get; } = new("modeling.loft-holes-ambiguous");
+
+    /// <summary>
+    /// A controlled loft's rounded nose at a point end can't be made (decision 88005): seen along the nose's axis from the
+    /// tip, the section beside it doesn't wind once round the tip (it passes beside it, or through it), so a surface
+    /// arriving square to the axis would fold: <c>modeling.loft-nose-off-axis</c>, its values <c>section</c> (the point's,
+    /// counted from 0) and <c>winding</c>. Move the tip over the section, or free the end for a sharp tip.
+    /// </summary>
+    public static DiagnosticCode LoftNoseOffAxis { get; } = new("modeling.loft-nose-off-axis");
+
+    /// <summary>
+    /// A warning: a controlled loft's section is a point (decision 88004), and the seam given for it in
+    /// <see cref="ModelLoftOptions.Seams"/> isn't the point, so it is passed over (a point has no seam to place):
+    /// <c>modeling.loft-seam-ignored</c>, its value <c>section</c> (the point's, counted from 0). Give
+    /// <see cref="SectionPoint.Vertex"/> 0, the point itself, to say nothing.
+    /// </summary>
+    public static DiagnosticCode LoftSeamIgnored { get; } = new("modeling.loft-seam-ignored");
+
+    /// <summary>
+    /// Which way an open section of a surface loft runs can't be told (decision 88003): paired with the section before it
+    /// start to start, and start to end, neither is nearer by twice the other (two segments square to each other):
+    /// <c>modeling.loft-direction-ambiguous</c>, its values <c>section</c> (counted from 0) and <c>ratio</c> (the nearer
+    /// score over the further). A seam at the end the section starts from says which.
+    /// </summary>
+    public static DiagnosticCode LoftDirectionAmbiguous { get; } = new("modeling.loft-direction-ambiguous");
 
     /// <summary>
     /// A draft couldn't be added to a face, a face isn't of a kind a draft takes (a plane, cylinder or cone), or the drafted

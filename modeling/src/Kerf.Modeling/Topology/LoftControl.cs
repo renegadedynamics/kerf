@@ -249,6 +249,16 @@ public sealed record LoftReport
     public sealed record EndReport(SectionCondition Requested, Angle? AngleFromNormal, Angle? AngleFromRequested);
 
     /// <summary>
+    /// A hole the loft carries through its sections (decision 88001): one hole of each face, matched section to section,
+    /// lofted as its own loop of faces by the outer's rule and spacing, so it is a hole through the solid.
+    /// </summary>
+    /// <param name="InnerWires">Which inner wire of each section's face it is, as the face's <c>InnerWires()</c> lists them.</param>
+    /// <param name="Seams">Its seam on each section, where its first face starts.</param>
+    /// <param name="Connectors">The lines it runs along between sections, as <see cref="Connectors"/> says for the outer.</param>
+    /// <param name="LateralFaceCount">How many faces round it.</param>
+    public sealed record HoleChain(ImmutableArray<int> InnerWires, ImmutableArray<Point3D> Seams, ImmutableArray<Connector> Connectors, int LateralFaceCount);
+
+    /// <summary>
     /// How far a controlled loft strays past its sections between neighbors (<see cref="Overshoot"/>). At each point across
     /// a span, the loft is compared with the two sections' points it runs between: in each coordinate of the loft's frame
     /// (its axis from the first section's center to the last's, and across it towards the first section's seam; for a
@@ -285,7 +295,7 @@ public sealed record LoftReport
     /// <summary>The rule the loft took between its sections.</summary>
     public required LoftInterpolation Interpolation { get; init; }
 
-    /// <summary>Each section's seam, where its first face starts.</summary>
+    /// <summary>Each section's seam, where its first face starts: an open section's start, a point section's point.</summary>
     public required ImmutableArray<Point3D> Seams { get; init; }
 
     /// <summary>Every line joined between consecutive sections, seams first, each pair of sections in turn.</summary>
@@ -294,7 +304,7 @@ public sealed record LoftReport
     /// <summary>
     /// For each pair of consecutive sections (the last and the first too, for a closed loft), the mean angle that the
     /// loft turns about its way between them, each point of one taken to its partner, about their centers; positive
-    /// anticlockwise looking along the loft; held in degrees.
+    /// anticlockwise looking along the loft; held in degrees. A pair with a point section doesn't twist: 0.
     /// </summary>
     public required ImmutableArray<Angle> Twists { get; init; }
 
@@ -322,7 +332,16 @@ public sealed record LoftReport
     /// or not (<see cref="ModelingDiagnostics.LoftOvershoot"/>). Where none is found, 0 at the first section's seam.
     /// </summary>
     public required OvershootReport Overshoot { get; init; }
+
+    /// <summary>The holes it carries through its sections, one chain for each hole of a face (decision 88001); empty for sections without holes, and empty where not set.</summary>
+    public ImmutableArray<HoleChain> Holes { get; init; } = [];
 }
 
 /// <summary>A controlled loft's part and its report (<see cref="Operations.ControlledLoft"/>).</summary>
 public sealed record LoftedPart(Part Part, LoftReport Report);
+
+/// <summary>
+/// A controlled surface loft's surface, one shell as a sketch (a sweep of a curve gives one too), and its report
+/// (<see cref="Operations.ControlledSurfaceLoft"/>).
+/// </summary>
+public sealed record LoftedSurface(Sketch Surface, LoftReport Report);

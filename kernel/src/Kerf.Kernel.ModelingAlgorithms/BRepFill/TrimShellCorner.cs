@@ -386,7 +386,7 @@ internal sealed class TrimShellCorner
             {
                 Vertex merged = ShapeCasts.Vertex(commonVertices.First());
                 throw new global::Kerf.Engine.Foundation.ConstructionErrorException(FormattableString.Invariant(
-                    $"BRepFill_TrimShellCorner: at the corner near {Tool.Pnt(merged)} the profile's sides merged into one vertex of tolerance {Tool.Tolerance(merged):G3}, so the corner can't be trimmed; the profile is too thin there for the corner to be trimmed (the transformed transition can sweep it)"));
+                    $"BRepFill_TrimShellCorner: at the corner near {Tool.Pnt(merged)} the profile's sides merged into one vertex of tolerance {Tool.Tolerance(merged):G3}, so the corner can't be trimmed; the profile is too thin there for the corner to be trimmed: round the spine's corner, or make the profile thicker there (the transformed transition sweeps it, but turns the section round the corner, so its volume there is wrong)"));
             }
             newEdge = new LibraryMakeEdge(ShapeCasts.Vertex(commonVertices.First()),
                                             ShapeCasts.Vertex(commonVertices.Last())).InternalEdge();

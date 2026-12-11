@@ -225,7 +225,7 @@ public class MadeByTests
         Part[] made =
         [
             Ops.Extrude(profile, 5, new ModelExtrudeOptions { Taper = Angle.FromDegrees(5) }).Value,
-            Ops.Sweep(profile, path).Value,
+            Ops.Sweep(profile, path).Value.Shape,
             Ops.Thicken(profile, 2).Value,
             Ops.Revolve(Placement.Translation(20, 0, 0) * new Rectangle(4, 4), Axis3D.YAxis, Angle.FromDegrees(90)).Value,
         ];

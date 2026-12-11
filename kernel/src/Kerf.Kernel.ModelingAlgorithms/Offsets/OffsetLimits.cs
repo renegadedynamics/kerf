@@ -877,8 +877,12 @@ internal static class OffsetLimits
     {
         Vector3D inward = new Vector3D(outward) * -1;
         Point3D across = centre.Translated(inward * gap), halfway = centre.Translated(inward * (gap / 2));
-        return global::Kerf.Engine.Classification.KeptClassifiers.Decided(to, across, tolerance) == Containment.On
-            && global::Kerf.Engine.Classification.KeptClassifiers.Decided(input, halfway, tolerance) == Containment.In;
+        // Kerf (decision 89201): the face alone is in no shell, so the classifier never walked it and called the point off
+        // it unless within 1e-12; LooseFaces tests it, and where it can't, the check can't vouch for the offset (2941)
+        bool onTo = global::Kerf.Engine.Classification.LooseFaces.IsOn(to, across, tolerance)
+                    ?? throw new Kerf.Engine.Foundation.UndecidedPointException(Diagnostic.Error(MeasurementDiagnostics.ClassificationUnknown,
+                        "Whether a face's centre carried across the solid lands on the face facing it couldn't be decided: its distance from that face couldn't be computed."));
+        return onTo && global::Kerf.Engine.Classification.KeptClassifiers.Decided(input, halfway, tolerance) == Containment.In;
     }
 
     // From a point to the nearest point of an axis

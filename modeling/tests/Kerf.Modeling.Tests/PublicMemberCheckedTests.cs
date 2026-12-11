@@ -213,22 +213,22 @@ public class PublicMemberCheckedTests
     public void Sweep_every_remaining_section()
     {
         // along a straight path of 5: a section's area or length times 5
-        Shape path = new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 5)).Shape;
+        Line path = new(new Point3D(0, 0, 0), new Point3D(0, 0, 5));
         Face square = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value;
 
-        Assert.Equal(20.0, ((Part)Sweep(new[] { new Sketch(square.AsShape()) }, path).Value).Volume, 6);
-        Assert.Equal(20.0, ((Part)Sweep(new Shape[] { square.AsShape() }, path.Edges()).Value).Volume, 6);
-        Assert.Equal(20.0, Sweep(new[] { new Sketch(square.AsShape()) }, path.Edges()).Value.Volume, 6);
-        Assert.Equal(20.0, Sweep(Shell.Create([square]), path).Value.Volume, 6);
+        Assert.Equal(20.0, ((Part)Sweep(new[] { new Sketch(square.AsShape()) }, path).Value.Shape).Volume, 6);
+        Assert.Equal(20.0, ((Part)Sweep(new Shape[] { square.AsShape() }, path.Edges()).Value.Shape).Volume, 6);
+        Assert.Equal(20.0, Sweep(new[] { new Sketch(square.AsShape()) }, path.Edges()).Value.Shape.Volume, 6);
+        Assert.Equal(20.0, Sweep(Shell.Create([square]), path).Value.Shape.Volume, 6);
 
         Line section = new(new Point3D(0, 0, 0), new Point3D(2, 0, 0));
-        Assert.Equal(10.0, Sweep(section, path).Value.Area, 6);
-        Assert.Equal(10.0, Sweep(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([section.Edge]).Value, path).Value.Area, 6);
+        Assert.Equal(10.0, Sweep(section, path).Value.Shape.Area, 6);
+        Assert.Equal(10.0, Sweep(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([section.Edge]).Value, path).Value.Shape.Area, 6);
 
         // a line object of two straight parts, as such and as a wire: its length 2 + 2, times 5
         Polyline corner = new(new Point3D(0, 0, 0), new Point3D(2, 0, 0), new Point3D(2, 2, 0));
         Assert.Equal(4.0, corner.Wire.Edges().Sum(e => e.Length), 6);
-        Assert.Equal(20.0, Sweep(corner, path).Value.Area, 6);
+        Assert.Equal(20.0, Sweep(corner, path).Value.Shape.Area, 6);
     }
 
     [Fact]

@@ -187,13 +187,18 @@ public class Shape1DTests
         Check.AlmostEqual(new Point3D(0, 1, 0), loc.Origin, 5);
         Check.AlmostEqual(new Vector3D(0, -90, -90), loc.Orientation, 5);
 
+        // The minimal-twist frame (the default since 0.12) carries the x axis on round the polyline's corners; Frenet's, on a
+        // straight edge with no curvature to follow, was turned half round from it
         var path = CurveObjects.Polyline(new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0), new Point3D(0, 10, 0));
         loc = path.PlacementAt(0.75);
         Check.AlmostEqual(new Point3D(7.5, 10, 0), loc.Origin, 5);
-        Check.AlmostEqual(new Vector3D(0, -90, 180), loc.Orientation, 5);
+        Check.AlmostEqual(new Vector3D(0, -90, 0), loc.Orientation, 5);
 
         loc = path.PlacementAt(0.75 * 30, PositionMode.Length);
         Check.AlmostEqual(new Point3D(7.5, 10, 0), loc.Origin, 5);
+        Check.AlmostEqual(new Vector3D(0, -90, 0), loc.Orientation, 5);
+
+        loc = path.PlacementAt(0.75, frameMode: CurveFrameMode.Frenet);
         Check.AlmostEqual(new Vector3D(0, -90, 180), loc.Orientation, 5);
     }
 
@@ -270,7 +275,7 @@ public class Shape1DTests
     {
         // The corrected frame keeps a constant x direction along a planar polyline
         var path = CurveObjects.Polyline(new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(10, 10, 0), new Point3D(0, 10, 0));
-        var locs = path.Placements(deflection: 0.1, frameMode: CurveFrameMode.CorrectedFrenet);
+        var locs = path.Placements(deflection: 0.1, frameMode: CurveFrameMode.MinimalTwist);
         Assert.True(locs.Count >= 4);
         foreach (Placement loc in locs)
         {
@@ -298,15 +303,15 @@ public class Shape1DTests
     [Fact]
     public void LocationsDeflectionReversed()
     {
-        // A reversed edge is framed as LocationAt frames it
+        // A reversed edge is framed as LocationAt frames it, from its start (since 0.12, decision 89301; its end before)
         var line = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(4, 0, 0)).Value.Reversed();
         var locs = line.Placements(deflection: 0.1);
         Assert.Equal(2, locs.Count);
         var (first, last) = (locs[0], locs[1]);
-        Check.AlmostEqual(line.PlacementAt(1).Origin, first.Origin, 5);
-        Check.AlmostEqual(Axis3D.Through(line.PlacementAt(1).Frame.Origin, line.PlacementAt(1).Frame.ZDirection).Direction, Axis3D.Through(first.Frame.Origin, first.Frame.ZDirection).Direction, 5);
-        Check.AlmostEqual(line.PlacementAt(0).Origin, last.Origin, 5);
-        Check.AlmostEqual(Axis3D.Through(line.PlacementAt(0).Frame.Origin, line.PlacementAt(0).Frame.ZDirection).Direction, Axis3D.Through(last.Frame.Origin, last.Frame.ZDirection).Direction, 5);
+        Check.AlmostEqual(line.PlacementAt(0).Origin, first.Origin, 5);
+        Check.AlmostEqual(Axis3D.Through(line.PlacementAt(0).Frame.Origin, line.PlacementAt(0).Frame.ZDirection).Direction, Axis3D.Through(first.Frame.Origin, first.Frame.ZDirection).Direction, 5);
+        Check.AlmostEqual(line.PlacementAt(1).Origin, last.Origin, 5);
+        Check.AlmostEqual(Axis3D.Through(line.PlacementAt(1).Frame.Origin, line.PlacementAt(1).Frame.ZDirection).Direction, Axis3D.Through(last.Frame.Origin, last.Frame.ZDirection).Direction, 5);
     }
 
     [Fact]
@@ -318,7 +323,7 @@ public class Shape1DTests
             foreach (var mode in new[] { PositionMode.Parameter, PositionMode.Length })
             {
                 var value = mode == PositionMode.Parameter ? position : position * path.Length;
-                var location = path.PlacementAt(value, mode, frameMode: CurveFrameMode.CorrectedFrenet);
+                var location = path.PlacementAt(value, mode, frameMode: CurveFrameMode.MinimalTwist);
                 Check.AlmostEqual(path.PositionAt(value, mode), location.Origin, 5);
             }
     }
@@ -331,7 +336,7 @@ public class Shape1DTests
 
         // Several locations along the curve
         var locations = new[] { 0.0, 0.25, 0.5, 0.75, 1.0 }
-            .Select(t => path.PlacementAt(t, frameMode: CurveFrameMode.CorrectedFrenet)).ToList();
+            .Select(t => path.PlacementAt(t, frameMode: CurveFrameMode.MinimalTwist)).ToList();
         // All have the same orientation, to five places: a frame read from a placement carries the quaternion's noise
         // (1.2e-16 here), no longer rounded away at 14 places (decision 3060)
         Assert.All(locations.Skip(1), l => Assert.True(locations[0].Frame.XDirection.IsNear(l.Frame.XDirection), $"{l.Frame.XDirection}"));

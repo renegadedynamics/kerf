@@ -197,6 +197,51 @@ result warns. Connectors that cross fail with `modeling.loft-connectors-cross`, 
 vertex an edit took away with `modeling.loft-no-such-vertex`, a ring whose connectors don't come round with
 `modeling.loft-ring-twisted`.
 
+Sections may be faces with holes: each hole is carried through every section as a hole through the solid, lofted by
+the outer's rule, spacing and end conditions, and the caps are faces with the holes (a ring's holes run right round
+it). Every section needs as many holes as the first (else `construction.loft-sections-differ`, its value `holes`
+saying so). A hole's partner in the next section is the hole its centre is carried nearest by the outer wires' own
+pairing, by at least twice the next nearest both ways, so holes follow an outer that moves, turns, grows or leans; two
+holes that can't be told apart (turned a quarter within an unturned circle) fail with `modeling.loft-holes-ambiguous`,
+and a connector between points of the two holes says which is which. `LoftReport.Holes` gives each hole's chain: its
+inner wire in each face, its seams, connectors and face count.
+
+```csharp
+var tube = ControlledLoft([plate.Faces().First(), flange.Faces().First()]);   // faces with matching holes
+LoftReport.HoleChain bore = tube.Value.Report.Holes[0];
+```
+
+A loft may start or end at a point: give it as a section, `ShapeFactory.VertexAt(p)`, first or last (no option names a
+point). The loft closes to a tip there, every point of the section beside it running to the tip (straight, by
+`Straight` or between two sections; through more sections by `Smooth`, curving as the sections ask). With no condition
+at the point (`Free`) the tip is sharp, a cone's; `Perpendicular(w)` or `Along(d, w)` there rounds it into a nose square
+to an axis (the loft's way at the tip, or `d`), tangent-continuous. A nose's weight is the section's own size, not the
+loft's speed: by weight 1 the surface comes in to the tip as fast as the section lies from the axis, so with two sections
+to a tip a tall nose and a low one are alike round (by `Smooth`, a paraboloid, half its cylinder); a larger weight is
+fuller, a smaller nearer the cone. Through more sections `Smooth` may swell the body whatever the nose (unevenly spaced
+sections overshoot, and warn); `NoOvershoot` keeps a body and its nose within their sections. The section next to the point must wind once round it seen along that axis (an open section closed by
+its chord, which the tip mustn't lie on either; else `modeling.loft-nose-off-axis`); a point in the middle, or only
+points, is an `ArgumentException`; a ring, a `Tangent` end or a connector at a point fails with
+`modeling.loft-options-conflict`; a seam given for a point that isn't the point warns, `modeling.loft-seam-ignored`.
+
+```csharp
+var cone = ControlledLoft([circle, ShapeFactory.VertexAt(new Point3D(0, 0, 10))]);
+var dome = ControlledLoft([circle, ShapeFactory.VertexAt(new Point3D(0, 0, 10))],
+    new ModelLoftOptions { End = new SectionCondition.Perpendicular(1) });
+```
+
+**A lofted surface: `ControlledSurfaceLoft`.** Takes the same options and wires that may be open (an arc, a polyline),
+or closed for a tube with no caps, and points at either end, and returns `Result<LoftedSurface>`: one shell, as a
+`Sketch`, and the report. Open and closed together fail with `construction.loft-sections-differ` (value `open`). An
+open section runs from start to end or end to start, whichever pairs nearer with the one before; where neither is
+nearer by twice, the loft fails with `modeling.loft-direction-ambiguous`, and a seam at the end it should start from
+says which. A straight open section has no plane, so `Perpendicular` on it fails with `modeling.not-planar`.
+
+```csharp
+var hood = ControlledSurfaceLoft([lowArc, highArc]);         // two open arcs, one face
+Sketch skin = hood.Value.Surface;
+```
+
 **Holes into a part: `CutHole`, `CutCounterBoreHole`, `CutCounterSinkHole`.** Each takes the part, where each hole
 starts (a placement on the part's surface, its Z out of the part, as `face.PlacementAt(point)` gives), the hole's sizes
 and, last, its depth. A placement gives the hole's **start plane**, through its origin and square to its Z, and its
@@ -306,8 +351,17 @@ Options are records, not keyword arguments:
 ```csharp
 Extrude(face, 10, new ModelExtrudeOptions { BothDirections = true, Taper = Angle.FromDegrees(5) });
 Extrude(face, Until.Next, target);
-Sweep([section], path, new ModelSweepOptions { IsFrenet = true });
+Sweep([section], path, new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(0, 0, 1)), Corners = SweepCorners.Mitered });
 ```
+
+A sweep returns its shape with a report (`Sweep(…).Value.Shape`, `.Value.Report`), measured before it is built: the
+largest twist of the frame, the closing twist round a closed path, the tightest bend against the section's reach, and
+the corners and what was done at each. A sweep that would be wrong is refused instead: a section reaching past the
+centre of a bend (`modeling.sweep-too-tight`), a corner with no rule chosen (`modeling.sweep-corner`; choose
+`SweepCorners.Mitered` or `SweepCorners.Round`), two corners too close for the section
+(`modeling.sweep-corner-too-tight`), an up direction along the path (`modeling.sweep-up-along-path`), or a path that
+comes back through the sweep (`construction.sweep-folds`). The default frame, `ModelSweepFrame.MinimalTwist`, turns the
+section no more than the path's bending makes it; `Up(axis)` suits threads and springs, `Rail(curve)` follows a curve.
 
 A tapered extrusion's section is the face's outline moved in (or out) with sharp corners: each edge offset along its own
 normal, and where a corner opens so that its sides must be carried on past their ends to meet, each is carried on along

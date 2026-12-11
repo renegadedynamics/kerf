@@ -356,7 +356,7 @@ public class HistoryRecordsTests
     [Fact]
     public void ASweepsNewFacesAreAllButTheFaceItStartedFrom()
     {
-        var swept = Ops.Sweep(Profile, Path).Value;
+        var swept = Ops.Sweep(Profile, Path).Value.Shape;
         Assert.NotNull(swept.History);
         Assert.Equal(6, swept.Faces().Count);
         // The far end and the four walls; the cap at the start is the rectangle
@@ -376,7 +376,7 @@ public class HistoryRecordsTests
     [Fact]
     public void ASweptFaceWithAHoleRecordsItsHoleToo()
     {
-        var ring = Ops.Sweep(new Circle(5) - new Circle(2), Path).Value;
+        var ring = Ops.Sweep(new Circle(5) - new Circle(2), Path).Value.Shape;
         Assert.NotNull(ring.History);
         // Outside, inside, the far end; the start is the ring itself
         Assert.Equal(4, ring.Faces().Count);
@@ -387,7 +387,7 @@ public class HistoryRecordsTests
     [Fact]
     public void ASweepThenACutAnswersForBoth()
     {
-        var swept = Ops.Sweep(Profile, Path).Value;
+        var swept = Ops.Sweep(Profile, Path).Value.Shape;
         var drilled = swept - Placement.Translation(0, 0, 15) * new Cylinder(2, 40);
         Assert.Equal(6, drilled.FacesMadeBy(swept).Value.Count);
         // The hole's wall is the cut's
@@ -401,9 +401,9 @@ public class HistoryRecordsTests
     public void ASweepThatRecordsNothingSaysSo()
     {
         // Several sections, and curves, are still swept without a record: unknown, never "none"
-        var multi = Ops.Sweep([Profile, Placement.Translation(0, 0, 30) * new Rectangle(6, 12)], Path, new ModelSweepOptions { Multisection = true }).Value;
+        var multi = Ops.Sweep([Profile, Placement.Translation(0, 0, 30) * new Rectangle(6, 12)], Path, new ModelSweepOptions { Multisection = true }).Value.Shape;
         Assert.Equal(ModelingDiagnostics.NoHistory, multi.Faces(Select.New).Error!.Code);
-        var curve = Ops.Sweep(new Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0)), Path).Value;
+        var curve = Ops.Sweep(new Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0)), Path).Value.Shape;
         Assert.Equal(ModelingDiagnostics.NoHistory, curve.Faces(Select.New).Error!.Code);
     }
 

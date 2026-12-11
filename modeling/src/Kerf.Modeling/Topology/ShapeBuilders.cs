@@ -240,12 +240,12 @@ internal static class ShapeBuilders
 
     // Before D3, the public Shell.Sweep
     /// <summary>A 1D profile swept along a 1D path.</summary>
-    internal static Shell SweptShell(Shape profile, Shape path, TransitionMode transition = TransitionMode.Transformed)
+    internal static Shell SweptShell(Shape profile, Wire path, SweepOptions options)
     {
         var profileWire = WireExtensions.MakeWireOrEmpty(profile.Edges());
-        var pathWire = WireExtensions.MakeWireOrEmpty(WireExtensions.MakeWireOrEmpty(path.Edges()).OrderEdges());
-        // BRepOffsetAPI_MakePipeShell's defaults (corrected Frenet), not closed into a solid
-        var options = new SweepOptions { MakeSolid = false, Transition = FaceExtensions.TransitionMode(transition) };
+        var pathWire = WireExtensions.MakeWireOrEmpty(path.OrderEdges());
+        // Not closed into a solid
+        options = options with { MakeSolid = false };
         var built = Failures.GetSwept(Sweeps.Sweep(profileWire, pathWire, options), () => "sweep");
         var result = (Shell)built.Shape;
         return result.Clean();
