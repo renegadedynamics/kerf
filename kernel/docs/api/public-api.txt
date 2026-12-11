@@ -2485,7 +2485,7 @@ public static class Kerf.Geometry.GeometryOperations
   public static Result<ImmutableArray<Curve3D>> Intersect(this Surface surface, Surface other, double tolerance = 1E-07)
   public static Result<ImmutableArray<CurveCurveHit2D>> Intersect(this Curve2D curve, Curve2D other, double tolerance = 1E-06)
   public static Result<ImmutableArray<CurveCurveHit2D>> SelfIntersections(this Curve2D curve, double tolerance = 1E-06)
-  public static Result<ImmutableArray<CurveSurfaceExtremum>> Extrema(this Curve3D curve, Surface surface, Interval curveRange, Interval u, Interval v)
+  public static Result<ImmutableArray<CurveSurfaceExtremum>> Extrema(this Curve3D curve, Surface surface, Interval curveRange, Interval uRange, Interval vRange)
   public static Result<ImmutableArray<CurveSurfaceHit>> Intersect(this Curve3D curve, Surface surface)
   public static Result<TrimmedCurve3D> Arc(in Circle3D circle, Angle startAngle, Angle endAngle, bool counterclockwise = true)
   public static Result<TrimmedCurve3D> Arc(in Ellipse3D ellipse, Angle startAngle, Angle endAngle, bool counterclockwise = true)

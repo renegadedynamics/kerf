@@ -437,6 +437,70 @@ public class ReferencePointsTests
         Assert.True(Math.Abs(result.Value.X - x0) <= 1e-12 * s, $"{result.Value}");
     }
 
+    // A cubic z = f(x) from x = from to x = to as the Bezier that is exactly it, in the plane y = 0
+    private static Edge CubicCurve(Func<double, double> f, Func<double, double> slope, double from, double to)
+    {
+        double h = (to - from) / 3;
+        return new Bezier(P(from, 0, f(from)), P(from + h, 0, f(from) + h * slope(from)), P(to - h, 0, f(to) - h * slope(to)), P(to, 0, f(to))).Edge;
+    }
+
+    // Review 4's M4: z = x (x - 0.1)^2 crosses the plane at 0 and touches it at 0.1. Run from 1 to -1, the kernel's
+    // intersection gives only the touch, the extrema only the touch, the section nothing; the proof finds the crossing
+    [Theory]
+    [InlineData(1.0, 1.0)]
+    [InlineData(1.0, -1.0)]
+    [InlineData(1e4, 1.0)]
+    [InlineData(1e4, -1.0)]
+    public void A_crossing_no_source_finds_beside_a_touch_is_found(double s, double direction)
+    {
+        var edge = CubicCurve(x => x * (x / s - 0.1) * (x / s - 0.1), x => (x / s - 0.1) * (x / s - 0.1) + 2 * x / s * (x / s - 0.1), -direction * s, direction * s);
+        var result = ReferencePoints.Intersection(edge, new Rectangle(10 * s, 10 * s).Faces()[0]);
+        Assert.Equal(ModelingDiagnostics.IntersectionCount, result.Error?.Code);
+        Assert.True(result.Error!.TryGetValue("count", out double count) && count == 2, result.Error.Message);
+    }
+
+    // A crossing and a touch a gap apart, from 1e-1 down to 1e-4: z = H u (u - 1)^2 with u = x / gap and H = 1, so that each
+    // keeps its own run within the tolerance (the crossing's about 1e-6 of the gap long, the touch's about 1e-3 of it)
+    [Theory]
+    [InlineData(1e-1)]
+    [InlineData(1e-2)]
+    [InlineData(1e-3)]
+    [InlineData(1e-4)]
+    public void A_crossing_and_a_touch_however_close_are_two_points(double gap)
+    {
+        double F(double x) => x / gap * (x / gap - 1) * (x / gap - 1);
+        double Slope(double x) => ((x / gap - 1) * (x / gap - 1) + 2 * x / gap * (x / gap - 1)) / gap;
+        foreach (var (from, to) in new[] { (-gap, 2 * gap), (2 * gap, -gap) })
+        {
+            var result = ReferencePoints.Intersection(CubicCurve(F, Slope, from, to), new Rectangle(10, 10).Faces()[0]);
+            Assert.Equal(ModelingDiagnostics.IntersectionCount, result.Error?.Code);
+            Assert.True(result.Error!.TryGetValue("count", out double count) && count == 2, $"from {from}: {result.Error.Message}");
+        }
+    }
+
+    // The same pair with the slope a^2 at the crossing (z = x (x - a)^2 on [-1, 1]): for a gap of 1e-2 or less the curve is
+    // within the tolerance of the plane all the way from the crossing to the touch, one meeting, which is one point or
+    // unsettled; for 1e-1, two points
+    [Theory]
+    [InlineData(1e-1)]
+    [InlineData(1e-2)]
+    [InlineData(1e-3)]
+    [InlineData(1e-4)]
+    public void A_crossing_and_a_touch_in_one_run_are_one_point_or_unsettled(double a)
+    {
+        foreach (double direction in new[] { 1.0, -1.0 })
+        {
+            var edge = CubicCurve(x => x * (x - a) * (x - a), x => (x - a) * (x - a) + 2 * x * (x - a), -direction, direction);
+            var result = ReferencePoints.Intersection(edge, new Rectangle(10, 10).Faces()[0]);
+            if (a > 0.05)
+                Assert.True(result.Error?.TryGetValue("count", out double count) == true && count == 2, result.Error?.Message);
+            else if (result.IsSuccess)
+                Assert.True(Math.Abs(result.Value.Z) <= 1e-6 && result.Value.X >= -0.01 && result.Value.X <= a + 0.01, $"{result.Value}");
+            else
+                Assert.Equal(ModelingDiagnostics.IntersectionUnsettled, result.Error?.Code);
+        }
+    }
+
     [Fact]
     public void A_curve_grazing_a_face_touches_it_in_one_point()
     {

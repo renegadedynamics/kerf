@@ -508,8 +508,9 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// An edge runs along a face's surface somewhere (its tangent within the angular tolerance of the surface's) and
-    /// whether it touches the face there or lies in it along a stretch can't be settled
-    /// (<see cref="ReferencePoints.Intersection(Edge, Face)"/>); the edge and face are the diagnostic's shapes:
+    /// whether it touches the face there or lies in it along a stretch can't be settled, or it can't be shown that every
+    /// place they meet has been found (<see cref="ReferencePoints.Intersection(Edge, Face)"/>); the edge and face are the
+    /// diagnostic's shapes:
     /// <c>modeling.intersection-unsettled</c>.
     /// </summary>
     public static DiagnosticCode IntersectionUnsettled { get; } = new("modeling.intersection-unsettled");
@@ -517,7 +518,8 @@ public static class ModelingDiagnostics
     /// <summary>
     /// The kernel couldn't intersect an edge with a face, gave a point where they meet that is off the surface and can't
     /// be brought onto it within the tolerance, or couldn't measure the edge's distance from the surface where it may
-    /// touch it (<see cref="ReferencePoints.Intersection(Edge, Face)"/>), so where they meet isn't known; the kernel's
+    /// touch it; or the edge's curve has no bound on its speed, which the proof that every place they meet has been
+    /// found needs (<see cref="ReferencePoints.Intersection(Edge, Face)"/>); so where they meet isn't known; the kernel's
     /// diagnostics, if any, follow it: <c>modeling.intersection-failed</c>.
     /// </summary>
     public static DiagnosticCode IntersectionFailed { get; } = new("modeling.intersection-failed");

@@ -142,6 +142,12 @@ public class GeometryOperationTests
         var parallel = new LineCurve3D(new Line3D(new Point3D(0, 0, 1), Direction3D.UnitX));
         var none = parallel.Extrema(plane, new Interval(-5, 5), new Interval(-20, 20), new Interval(-20, 20));
         Assert.Equal(GeometryDiagnostics.ExtremaFailed, none.Error?.Code);
+        // The parallel failure carries the one distance (review 4's N11)
+        Assert.True(none.Error!.TryGetValue("distance", out double distance) && Math.Abs(distance - 1) <= 1e-12, none.Error.Message);
+        // A NaN bound is the caller's to see (review 4's S12), not an empty success
+        Assert.ThrowsAny<ArgumentException>(() => circle.Extrema(plane, new Interval(0, 2 * Math.PI), new Interval(double.NaN, double.NaN), new Interval(-20, 20)));
+        Assert.ThrowsAny<ArgumentException>(() => circle.Extrema(plane, new Interval(0, 2 * Math.PI), new Interval(-20, 20), new Interval(double.NaN, 1)));
+        Assert.ThrowsAny<ArgumentException>(() => circle.Extrema(plane, new Interval(double.NaN, 1), new Interval(-20, 20), new Interval(-20, 20)));
     }
 
     [Fact]

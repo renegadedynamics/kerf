@@ -432,7 +432,11 @@ foreach (CurveJoin join in joined.Joins().Value)
   planar face exactly), and a touch where the edge meets the surface without crossing it however small the parts; a
   place the edge runs along the face that can't be settled as a touch or a stretch fails with
   `modeling.intersection-unsettled`, never giving points. A touch is given where the edge comes nearest the surface; one
-  so flat (of the seventh order or more) that it can't be told from a stretch fails the same way.
+  so flat (of the seventh order or more) that it can't be told from a stretch fails the same way, and so do touches on
+  parts beyond about 1e5 mm, where the rounding leaves too few steps to tell. Every place the edge comes within the
+  tolerance of the face is shown to have been found, by a bound on how fast its distance from the face can change; where
+  that can't be shown, it fails with `modeling.intersection-unsettled` too. On a face that isn't a plane, cylinder, cone,
+  sphere or torus (a B-spline face, say), that bound is weaker and costs more, and a touch there can fail so.
 - **A spline's points** are each free, or hold every condition given at once: `Along` a direction (its sign counts),
   `PerpendicularTo` a plane (along the plane's +normal; flip the frame for the other side), `TangentTo` a plane, or
   `TangentToFace` (the point must be on the face). Two planes fix their common line. Each condition is measured on the

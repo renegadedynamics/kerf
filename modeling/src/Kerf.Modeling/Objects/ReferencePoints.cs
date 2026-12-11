@@ -10,7 +10,7 @@ namespace Kerf.Modeling;
 /// decides there is no such point. A vertex's point is <c>vertex.Point</c>, and a point by its coordinates in a frame
 /// <c>frame.FromLocalCoordinates(new Point3D(x, y, z))</c>; the forms here are the others.
 /// </summary>
-public static class ReferencePoints
+public static partial class ReferencePoints
 {
     /// <summary>
     /// The point at <paramref name="fraction"/> of the edge's arc length from its start, as the edge runs (a reversed edge
@@ -136,13 +136,15 @@ public static class ReferencePoints
     /// within <see cref="Constants.Tolerance"/> are one). Where the edge lies in the face along a stretch, that stretch is
     /// no point: a line on a planar face is settled exactly, and otherwise every place the edge runs along the face's
     /// surface (its tangent within <see cref="Constants.AngularTolerance"/> of the surface) is examined until it is known
-    /// to be a touch or a stretch, however short the stretch or narrow the face.
+    /// to be a touch or a stretch, however short the stretch or narrow the face. Every place the edge comes within the
+    /// tolerance of the face is shown to have been found: a bound on how fast the edge's distance from the face can change
+    /// rules out the rest of it.
     /// </summary>
     /// <returns>The point; or a failure: <see cref="ModelingDiagnostics.IntersectionCount"/>, saying how many points there
     /// are (value <c>count</c>, those not on a stretch) and how many stretches the edge lies in the face along (value
     /// <c>stretches</c>); <see cref="ModelingDiagnostics.IntersectionUnsettled"/> where the edge runs along the face's
-    /// surface somewhere and whether it lies in it there can't be settled; or
-    /// <see cref="ModelingDiagnostics.IntersectionFailed"/> where the kernel couldn't intersect them.</returns>
+    /// surface somewhere and whether it lies in it there can't be settled, or where it can't be shown that every place they
+    /// meet has been found; or <see cref="ModelingDiagnostics.IntersectionFailed"/> where the kernel couldn't intersect them.</returns>
     /// <exception cref="ArgumentException">The edge or face is empty.</exception>
     public static Result<Point3D> Intersection(Edge edge, Face face)
     {
@@ -168,7 +170,7 @@ public static class ReferencePoints
     }
 
     // Where an edge meets a face: the points apart from any stretch, and how many stretches it lies in the face along
-    private static class Meeting
+    private static partial class Meeting
     {
         private static double SinAngular => Math.Sin(Constants.AngularTolerance.Radians);
 
@@ -289,7 +291,8 @@ public static class ReferencePoints
             }
             // The distance's minima are settled whatever the curve's direction there: near a touch the curve can be
             // within the tolerance of the surface yet further from parallel to it than the angular tolerance
-            var minima = Nearest(curve, range, surface, edge, face).Select(w => InRange(w)).OfType<double>()
+            var (starts, parallel) = Nearest(curve, range, surface, edge, face);
+            var minima = starts.Select(w => InRange(w)).OfType<double>()
                 .Where(w => InFace(face, curve.Evaluate(w))).ToHashSet();
             // A minimum at a crossing the kernel already gave, the curve not running along the surface there, is that
             // crossing: settling it would only find it again
@@ -301,6 +304,7 @@ public static class ReferencePoints
             // surface already settled are that run's, so the kernel's several hits along one flat touch are one point
             var points = new List<(double W, Point3D Point, bool Settled)>();
             var settled = new List<(double A, double B)>();
+            var accounted = new List<(double A, double B)>(stretches);
             foreach (double candidate in candidates.Order())
             {
                 double w = candidate;
@@ -310,8 +314,9 @@ public static class ReferencePoints
                     continue;
                 if (minima.Contains(candidate) || Grazes(curve, surface, w))
                 {
-                    var (kind, a, b, run) = Settle(curve, range, period, surface, face, w);
+                    var (kind, a, b, run, reach) = Settle(curve, range, period, surface, face, w);
                     settled.Add(run);
+                    accounted.Add(reach);
                     // Points taken before in the run (crossings the kernel gave in the band round a touch) are its
                     points.RemoveAll(p => !p.Settled && Within(period, run, p.W));
                     switch (kind)
@@ -333,6 +338,8 @@ public static class ReferencePoints
                 }
                 points.Add((w, point, false));
             }
+            // Then the proof that nothing else is missed, which settles what it finds
+            Complete(curve, range, period, surface, face, edge, parallel, points, stretches, accounted);
             // Stretches that overlap are one; points on a stretch are part of it
             stretches.Sort();
             var merged = new List<(double A, double B)>();
@@ -394,7 +401,7 @@ public static class ReferencePoints
         // is within ten times it; where the extrema can't be found, the local minima of the distance sampled at 1024
         // places along the part of the curve within the face's box, only as places to start. A distance that can't be
         // measured where a start is needed fails loudly
-        private static List<double> Nearest(Curve3D curve, Interval range, Surface surface, Edge edge, Face face)
+        private static (List<double> Starts, double? Parallel) Nearest(Curve3D curve, Interval range, Surface surface, Edge edge, Face face)
         {
             double Distance(double t) => surface.TryProjectNearest(curve.Evaluate(t), out var on) ? on.Distance : double.NaN;
             var starts = new List<double>();
@@ -434,8 +441,12 @@ public static class ReferencePoints
                     if (e.Distance <= 10 * Constants.Tolerance && t >= range.Minimum && t <= range.Maximum)
                         Start(t, Math.Max(range.Minimum, t - reach), Math.Min(range.Maximum, t + reach));
                 }
-                return starts;
+                return (starts, null);
             }
+            // The curve keeps one distance from the surface, beyond the tolerance: no starts are needed
+            double? parallel = extrema.Diagnostics.Select(d => d.TryGetValue("distance", out double x) ? x : (double?)null).FirstOrDefault(x => x is not null);
+            if (parallel is > Constants.Tolerance)
+                return (starts, parallel);
             // The extrema failed: sampled minima over the part of the curve within the face's box, grown by ten times
             // the tolerance (the whole curve where the box isn't known)
             bool known = face.AsShape().Bounds(false).TryGetValue(out var box);
@@ -456,7 +467,7 @@ public static class ReferencePoints
             for (int i = 0; i <= n; i++)
                 if (ds[i] <= 10 * Constants.Tolerance && (i == 0 || ds[i] <= ds[i - 1]) && (i == n || ds[i] <= ds[i + 1]))
                     Start(ts[i], ts[Math.Max(i - 1, 0)], ts[Math.Min(i + 1, n)]);
-            return starts;
+            return (starts, parallel);
         }
 
         // Whether w is in [A, B], on a closed edge (period not 0) round its seam
@@ -493,16 +504,19 @@ public static class ReferencePoints
         // middle, it is a touch, at the middle of a run; kept to four fifths or more at the last step, a stretch, whose
         // part in the face round w is found the same way (none longer than a point, and it is a touch at the face's edge);
         // anything else, unsettled. The first run is returned too: other candidates in it are this one's.
-        private static (Kind Kind, double A, double B, (double A, double B) Run) Settle(Curve3D curve, Interval range, double period, Surface surface, Face face, double w)
+        private static (Kind Kind, double A, double B, (double A, double B) Run, (double A, double B) Reach) Settle(Curve3D curve, Interval range, double period, Surface surface, Face face, double w)
         {
             // An open edge's runs stop at its ends; a closed one's go round its seam
             var (first, last) = period > 0 ? (w - period / 2, w + period / 2) : (range.Minimum, range.Maximum);
             double Distance(double t) => surface.TryProjectNearest(curve.Evaluate(t), out var on) ? on.Distance : double.NaN;
-            var unsettled = (Kind.Unsettled, 0.0, 0.0, (w, w));
+            var unsettled = (Kind.Unsettled, 0.0, 0.0, (w, w), (w, w));
             if (RunAround(curve, Distance, Constants.Tolerance, w, first, last) is not var (ws0, ds0, l0, r0))
                 return unsettled;
             var run = (ws0[l0], ws0[r0]);
-            unsettled = (Kind.Unsettled, 0.0, 0.0, run);
+            // The run reaches to the samples either side of it, beyond the tolerance (or the edge's ends): the proof takes
+            // all of that as this place's (decision 84001)
+            var reach = (ws0[Math.Max(l0 - 1, 0)], ws0[Math.Min(r0 + 1, ws0.Length - 1)]);
+            unsettled = (Kind.Unsettled, 0.0, 0.0, run, reach);
             // The least distance in the run: the least sample, then golden sections between its neighbours
             int m = l0;
             for (int i = l0; i <= r0; i++)
@@ -577,7 +591,7 @@ public static class ReferencePoints
                 if (refined >= deepest.Ws[deepest.L] && refined <= deepest.Ws[deepest.R] && refined >= first && refined <= last
                     && Distance(refined) <= Distance(touch) + 16 * rounding)
                     touch = refined;
-                return (Kind.Point, touch, touch, run);
+                return (Kind.Point, touch, touch, run, reach);
             }
             double kept = Kept(runs.Count - 1);
             if (kept < 0.8)
@@ -585,7 +599,7 @@ public static class ReferencePoints
             double Outside(double t) => InFace(face, curve.Evaluate(t)) ? 0 : 1;
             if (RunAround(curve, Outside, 0.5, w, coreA, coreB) is not var (fs, _, fl, fr))
                 return unsettled;
-            return fr - fl < 16 ? (Kind.Point, w, w, run) : (Kind.Stretch, fs[fl], fs[fr], run);
+            return fr - fl < 16 ? (Kind.Point, w, w, run, reach) : (Kind.Stretch, fs[fl], fs[fr], run, reach);
         }
 
         // The samples of [a, b] and the run of them round w where measure is at most limit (w's own counting as in), zoomed
