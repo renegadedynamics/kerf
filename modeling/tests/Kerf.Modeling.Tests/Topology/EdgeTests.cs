@@ -463,7 +463,7 @@ public class EdgeTests
     {
         var path = new RegularPolygon(5, 5).SingleFace().OuterWire().Value;
         var profile = path.PlacementAt(0) * (new Circle(0.6) & new Rectangle(2, 1));
-        var target = Sweep(profile, path, new ModelSweepOptions { Transition = TransitionMode.RightCorner }).Value;
+        var target = Sweep(profile, path, new ModelSweepOptions { Corners = SweepCorners.Mitered }).Value.Shape;
         var insideEdges = target.Edges().Where(Convexity.Concave);
         Assert.Equal(5, insideEdges.Count);
         Assert.All(insideEdges, e => Assert.Equal(GeometryKind.Ellipse, e.GeometryKind));

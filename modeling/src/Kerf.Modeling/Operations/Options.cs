@@ -1,4 +1,3 @@
-using Kerf.Construction;
 using System.Collections.Immutable;
 
 namespace Kerf.Modeling;
@@ -85,26 +84,21 @@ public sealed record ModelExtrudeOptions
     public bool Clean { get; init; } = true;
 }
 
-/// <summary>How <see cref="Operations.Sweep{T}(IEnumerable{T}, Shape, ModelSweepOptions?)"/> sweeps.</summary>
+/// <summary>How <see cref="Operations.Sweep{T}(IEnumerable{T}, IShape1D, ModelSweepOptions?)"/> sweeps.</summary>
 public sealed record ModelSweepOptions
 {
-    /// <summary>The defaults: each section swept on its own, corrected Frenet frames, transformed corners, cleaned.</summary>
+    /// <summary>The defaults: each section swept on its own, the minimal-twist frame, corners refused, cleaned.</summary>
     public static ModelSweepOptions Default { get; } = new();
 
     /// <summary>Sweep one solid through all the sections (their outer wires).</summary>
     public bool Multisection { get; init; }
 
-    /// <summary>Use the path's Frenet frame.</summary>
-    public bool IsFrenet { get; init; }
+    /// <summary>How the sections turn along the path: <see cref="ModelSweepFrame.MinimalTwist"/> by default.</summary>
+    /// <exception cref="ArgumentNullException">Set to null.</exception>
+    public ModelSweepFrame Frame { get; init => field = value ?? throw new ArgumentNullException(nameof(value)); } = ModelSweepFrame.MinimalTwist;
 
-    /// <summary>How a section turns a corner of the path.</summary>
-    public TransitionMode Transition { get; init; } = TransitionMode.Transformed;
-
-    /// <summary>A fixed normal for the sections.</summary>
-    public Vector3D? Normal { get; init; }
-
-    /// <summary>An edge or wire guiding the rotation of the sections along the path.</summary>
-    public IShape1D? Binormal { get; init; }
+    /// <summary>What to do at a corner of the path: <see cref="SweepCorners.Refuse"/> by default.</summary>
+    public SweepCorners Corners { get; init; } = SweepCorners.Refuse;
 
     /// <summary>Remove extraneous internal structure.</summary>
     public bool Clean { get; init; } = true;

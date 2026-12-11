@@ -795,9 +795,8 @@ public static partial class SolidExtensions
         return Math.Sqrt(x * x + y * y + z * z);
     }
 
-    internal static Shape SweepCore(Wire outerWire, IReadOnlyList<Wire> innerWires, IShape1D path, bool makeSolid, bool isFrenet,
-                                   SweepGuide? mode, TransitionMode transition, Face? profile = null) =>
-        Failures.Doing(() => "sweep", () => SolidExtensions.SweepShapes(outerWire, innerWires, path, makeSolid, isFrenet, mode, transition, profile));
+    internal static Shape SweepCore(Wire outerWire, IReadOnlyList<Wire> innerWires, Wire path, SweepOptions options, Vector3D? up, Face? profile = null) =>
+        Failures.Doing(() => "sweep", () => SolidExtensions.SweepShapes(outerWire, innerWires, path, options, up, profile));
 
     // A swept face's record (decision 2763): the kernel's names where each edge and vertex of its wire went, the copy at the start
     // modified from it and the one at the end generated; the face itself is the cap at the start, which those copies bound, and
@@ -834,38 +833,162 @@ public static partial class SolidExtensions
         }
     }
 
-    private static Shape SweepShapes(Wire outerWire, IReadOnlyList<Wire> innerWires, IShape1D path, bool makeSolid, bool isFrenet,
-                                     SweepGuide? mode, TransitionMode transition, Face? profile)
+    private static Shape SweepShapes(Wire outerWire, IReadOnlyList<Wire> innerWires, Wire pathWire, SweepOptions options, Vector3D? up, Face? profile)
     {
         var shapes = new List<Shape>();
-        var pathWire = TopoUtil.AsWire(path);
-        var options = SolidExtensions.SweepFrameOf(path, mode, isFrenet) with { Transition = FaceExtensions.TransitionMode(transition), MakeSolid = makeSolid };
-        foreach (var wire in innerWires.Prepend(outerWire))
+        var raws = new List<ShapeWithHistory<Shape>>();
+        var wires = innerWires.Prepend(outerWire).ToList();
+        foreach (var wire in wires)
         {
             // Checked, a shell too: a sweep that folds over itself or crosses itself fails with the kernel's own code
             // (construction.sweep-folds), valid or not, where a shell was returned unchecked (decision 2866)
             var swept = Sweeps.Sweep(wire, pathWire, options);
             if (swept.TryGetInvalid(out var edgeOn) && swept.Error?.Code == ConstructionDiagnostics.NoVolume)
-                SolidExtensions.EnclosingSomething(edgeOn.Shape, mode);
+                SolidExtensions.EnclosingSomething(edgeOn.Shape, up);
             if (swept.Error?.Code == ConstructionDiagnostics.SweepFolds)
                 Failures.Get(swept, () => "sweep");
-            shapes.Add(swept.TryGetInvalid(out _)
-                ? throw Failures.Expected(ConstructionDiagnostics.SweepFailed, "A path with a sharp corner needs transition=Transition.RIGHT or "
-                                          + "Transition.ROUND, or a filleted path, and the section must be small enough to turn each corner.", swept)
-                : SweptFrom(Failures.GetSwept(swept, () => "sweep"), wire, profile, outer: shapes.Count == 0));
-            // The holes turn as the outside does, in the frame it ended up in
-            options = options with
-            {
-                TryOtherFrames = false,
-                Frame = swept.Diagnostics.Any(d => d.Code == ConstructionDiagnostics.SweptWithFrenet) ? SweepFrame.Frenet
-                      : swept.Diagnostics.Any(d => d.Code == ConstructionDiagnostics.SweptWithDiscrete) ? SweepFrame.Discrete
-                      : options.Frame,
-            };
+            // An invalid result is said as one, the kernel's check after it: its corners and bends were measured before it
+            // was built (kernel decisions 86004, 86005), so a sharp corner isn't what's wrong (it said so before 0.12)
+            if (swept.TryGetInvalid(out _))
+                throw Failures.Expected(ConstructionDiagnostics.SweepFailed, "The sweep came out invalid, so it isn't kept: the kernel's "
+                                        + "check follows. The section may cross itself, or cross the path's other sections.", swept);
+            var kept = Failures.GetSwept(swept, () => "sweep");
+            raws.Add(kept);
+            shapes.Add(SweptFrom(kept, wire, profile, outer: shapes.Count == 0));
         }
         var outer = shapes[0];
         if (shapes.Count > 1)
-            outer = outer.Cut(shapes.Skip(1)).AfterSteps(shapes);
-        return makeSolid ? SolidExtensions.EnclosingSomething(outer, mode) : outer;
+            outer = (options.MakeSolid && options.CheckResult ? pathWire.IsClosed ? Nested(shapes) : Capped(raws, wires, shapes) : null)
+                ?? outer.Cut(shapes.Skip(1)).AfterSteps(shapes);
+        return options.MakeSolid ? SolidExtensions.EnclosingSomething(outer, up) : outer;
+    }
+
+    // A face with holes swept (review 2): each hole lies strictly inside the section, and the outer wire's sweep was checked
+    // not to fold (its bends proved within the sections' whole reach) nor cross itself, so it is an embedding of the section
+    // along the path and, round a closed path (no caps), each hole's sweep lies strictly inside it; along an open path the
+    // holes' caps lie on the outer's, which a cavity mustn't, so it is cut. The solid is the outer sweep's shell with the holes'
+    // shells as cavities, without the Boolean, which took 0.9 s at size 1 and 12 s at a thousandth of it for a tube along a
+    // closed spline (its intersections' tolerances absolute). Kept only valid and holding the outer's volume less the holes';
+    // the Boolean otherwise. Its faces are the sweeps' own, so the sweeps' records are its record
+    private static Shape? Nested(List<Shape> shapes)
+    {
+        var shells = new List<Shell>();
+        foreach (var shape in shapes)
+        {
+            var own = shape.Shells();
+            if (shape.Solids().Count != 1 || own.Count != 1)
+                return null;
+            shells.Add(shells.Count == 0 ? own[0] : (Shell)own[0].Reversed());
+        }
+        var made = Solid.FromShells(shells, checkResult: true);
+        if (!made.TryGetValue(out var solid))
+            return null;
+        double expected = shapes[0].Volume - shapes.Skip(1).Sum(s => s.Volume);
+        if (!(expected > 0) || Math.Abs(solid.Volume - expected) > 1e-9 * Math.Abs(shapes[0].Volume))
+            return null;
+        Shape nested = solid;
+        return HistoryLog.Current is not null && ModelHistory.Of(shapes) is { } record ? nested.MadeBy(record) : nested;
+    }
+
+    // A face with holes swept along an open path (review 2): as in Nested, each hole's sweep lies strictly inside the outer's
+    // but for its caps, which lie on the outer's. The solid is the outer sweep's walls, the holes' walls reversed, and at each
+    // end the outer's cap with the holes' caps' wires as its holes, on the outer cap's surface and sharing the walls' edges;
+    // the walls and caps are told apart by the sweeps' own records (the walls are what the wires' edges generated, the cap
+    // at the start is bounded by the edges' copies there). Kept only one valid shell of as many faces, holding the outer's
+    // volume less the holes'; the Boolean otherwise, whose absolute tolerances took 4.3 s for a tube along a spline at a
+    // thousandth of the size, against 0.9 s at size 1
+    private static Shape? Capped(List<ShapeWithHistory<Shape>> raws, List<Wire> wires, List<Shape> shapes)
+    {
+        if (raws.Count != wires.Count)
+            return null;
+        try
+        {
+            var faces = new List<Face>();
+            Face? outerStart = null, outerEnd = null;
+            var holeStarts = new List<Wire>();
+            var holeEnds = new List<Wire>();
+            var startCaps = new List<Face>();
+            var endCaps = new List<Face>();
+            for (int i = 0; i < raws.Count; i++)
+            {
+                var shape = raws[i].Shape;
+                if (shape.Solids().Count != 1 || shape.Shells().Count != 1)
+                    return null;
+                var record = ModelHistory.FromHistory(raws[i].History, [wires[i]]);
+                var edges = wires[i].Edges().Select(e => (Shape)e).ToList();
+                var generated = edges.SelectMany(e => record.Generated(e)).Where(g => g.IsFace()).ToList();
+                var starts = edges.SelectMany(e => record.Modified(e)).Where(g => g.IsEdge()).ToList();
+                var all = shape.Faces();
+                var walls = all.Where(f => generated.Any(g => g.IsSame(f))).ToList();
+                var caps = all.Where(f => !generated.Any(g => g.IsSame(f))).ToList();
+                if (caps.Count != 2 || walls.Count + 2 != all.Count || starts.Count == 0)
+                    return null;
+                bool firstIsStart = starts.All(b => caps[0].Edges().Any(e => e.IsSame(b)));
+                if (firstIsStart == starts.All(b => caps[1].Edges().Any(e => e.IsSame(b))))
+                    return null;
+                Face start = caps[firstIsStart ? 0 : 1], end = caps[firstIsStart ? 1 : 0];
+                startCaps.Add(start);
+                endCaps.Add(end);
+                if (i == 0)
+                {
+                    faces.AddRange(walls);
+                    (outerStart, outerEnd) = (start, end);
+                }
+                else
+                {
+                    faces.AddRange(walls.Select(f => (Face)f.Reversed()));
+                    if (start.InnerWires().Count != 0 || end.InnerWires().Count != 0)
+                        return null;
+                    holeStarts.Add(start.OuterWire().Value);
+                    holeEnds.Add(end.OuterWire().Value);
+                }
+            }
+
+            var rings = new List<Face>();
+            foreach (var (cap, holes) in new[] { (outerStart!.Value, holeStarts), (outerEnd!.Value, holeEnds) })
+            {
+                if (cap.InnerWires().Count != 0 || !cap.TryGetSurface(out var surface))
+                    return null;
+                // The holes' wires run as their own caps face; one way round they bound holes of this cap, which faces
+                // either way to its surface, so the face is kept the way round that is valid
+                Face? annulus = null;
+                foreach (bool reversed in new[] { false, true })
+                {
+                    var made = Face.FromSurface(surface!, boundary: cap.OuterWire().Value,
+                                                holes: reversed ? holes.Select(w => (Wire)w.Reversed()) : holes, checkResult: false);
+                    if (made.TryKeep(out var face) && face.IsValid)
+                    {
+                        annulus = face;
+                        break;
+                    }
+                }
+                if (annulus is not { } ring)
+                    return null;
+                // Facing as the outer's cap faces
+                rings.Add(ring.NormalAt().Dot(cap.NormalAt()) < 0 ? (Face)ring.Reversed() : ring);
+                faces.Add(rings[^1]);
+            }
+
+            var made2 = Solid.FromShells([Shell.Create(faces)], checkResult: true);
+            if (!made2.TryGetValue(out var solid) || solid.Faces().Count != faces.Count || solid.Shells().Count != 1)
+                return null;
+            double expected = shapes[0].Volume - shapes.Skip(1).Sum(s => s.Volume);
+            if (!(expected > 0) || Math.Abs(solid.Volume - expected) > 1e-9 * Math.Abs(shapes[0].Volume))
+                return null;
+            Shape capped = solid;
+            if (HistoryLog.Current is null)
+                return capped;
+            // The sweeps' records, then this step's: each sweep's cap at an end became that end's ring, and the walls are kept
+            var step = new ModelHistory(shapes, []);
+            foreach (var (ends, ring) in new[] { (startCaps, rings[0]), (endCaps, rings[1]) })
+                foreach (var cap in ends)
+                    step = step.WithModified(cap, ring);
+            return capped.MadeBy(ModelHistory.AfterSteps(shapes, step));
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or ModelingException)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -873,41 +996,19 @@ public static partial class SolidExtensions
     /// to a sweep's direction, so one square to the path, or a path in the section's plane, leaves it edge-on (decision 1742).
     /// The test is against its area, so it holds at any size, and a sliver at 1e-6 of a right angle still passes.
     /// </summary>
-    private static TShape EnclosingSomething<TShape>(TShape swept, SweepGuide? mode) where TShape : struct, IShape<TShape>
+    private static TShape EnclosingSomething<TShape>(TShape swept, Vector3D? up) where TShape : struct, IShape<TShape>
     {
         if (Math.Abs(swept.Volume) > 1e-10 * Math.Pow(swept.Area, 1.5))
             return swept;
-        throw Failures.Expected(ConstructionDiagnostics.SweepFailed, mode?.Direction is { } direction
+        throw Failures.Expected(ConstructionDiagnostics.SweepFailed, up is { } direction
             ? $"The sweep encloses no volume: the direction ({Formatting.Number(direction.X)}, {Formatting.Number(direction.Y)}, {Formatting.Number(direction.Z)}) "
               + "is square to the path, which leaves the section edge-on. Give a direction along the path, or none."
             : "The sweep encloses no volume: the path lies in the section's plane, which leaves the section edge-on.",
             shapes: swept.AsShape());
     }
 
-    /// <summary>
-    /// The sweep's frame: fixed (a binormal vector, the profiles turned to the path), along an auxiliary spine (a wire or
-    /// edge, by curvilinear equivalence), or Frenet or corrected Frenet.
-    /// </summary>
-    private static SweepOptions SweepFrameOf(IShape1D path, SweepGuide? mode, bool isFrenet)
+    internal static Shape SweepMultiCore(IEnumerable<Wire> profiles, Wire pathWire, SweepOptions options, Vector3D? up)
     {
-        if (mode?.Direction is { } v)
-        {
-            var system = new Frame3D();
-            var start = path.StartPoint();
-            var dir = v.ToDirection();
-            system = system.WithOrigin(start);
-            system = system.WithDirection(dir);
-            return new SweepOptions { Frame = SweepFrame.Fixed, FixedFrame = system, TurnProfileNormalToPath = true };
-        }
-        if (mode?.Spine is { } spine)
-            return new SweepOptions { Frame = SweepFrame.Auxiliary, AuxiliaryPath = spine, MatchAuxiliaryPathByLength = true };
-        return new SweepOptions { Frame = isFrenet ? SweepFrame.Frenet : SweepFrame.CorrectedFrenet };
-    }
-
-    internal static Shape SweepMultiCore(IEnumerable<Wire> profiles, IShape1D path, bool makeSolid, bool isFrenet, SweepGuide? binormal)
-    {
-        var pathWire = TopoUtil.AsWire(path);
-        var options = SolidExtensions.SweepFrameOf(path, binormal, isFrenet) with { MakeSolid = makeSolid };
         // Checked, a shell too (decision 2866)
         var made = Sweeps.Sweep([.. profiles.Select(p => p)], pathWire, options);
         if (made.Error?.Code == ConstructionDiagnostics.SweepFolds)
@@ -916,7 +1017,7 @@ public static partial class SolidExtensions
             throw Failures.Expected(ConstructionDiagnostics.SweepFailed, "The profiles may be too large for the curvature of the path "
                                     + "or cross each other along it.", made);
         var swept = Failures.GetSwept(made, () => "sweep").Shape;
-        return makeSolid ? SolidExtensions.EnclosingSomething((Solid)swept, binormal) : swept;
+        return options.MakeSolid ? SolidExtensions.EnclosingSomething((Solid)swept, up) : swept;
     }
 
     // The kernel's failed thickening as the layer's: a thickness past a centre the face curves about says the most that fits
@@ -957,29 +1058,4 @@ public static partial class SolidExtensions
         // The kernel's record names the side it keeps, a copy, as modified into it (decision 2763)
         return solid.Shape.MadeFrom(solid.History, [surface.AsShape()]);
     }
-}
-
-/// <summary>
-/// What turns a sweep's sections along the path, in place of its own frames: a fixed binormal direction, or an auxiliary
-/// spine they follow. A <see cref="Vector3D"/>, <see cref="Direction3D"/>, <see cref="Wire"/> or <see cref="Edge"/> converts to one.
-/// </summary>
-public sealed class SweepGuide
-{
-    private SweepGuide(Vector3D? direction, Wire? spine) => (Direction, Spine) = (direction, spine);
-
-    internal Vector3D? Direction { get; }
-
-    internal Wire? Spine { get; }
-
-    /// <summary>The sections keep a fixed binormal direction.</summary>
-    public static implicit operator SweepGuide(Vector3D direction) => new(direction, null);
-
-    /// <inheritdoc cref="op_Implicit(Vector3D)"/>
-    public static implicit operator SweepGuide(Direction3D direction) => new((Vector3D)direction, null);
-
-    /// <summary>The sections follow an auxiliary spine, point for point by the fraction of its length.</summary>
-    public static implicit operator SweepGuide(Wire spine) => new(null, spine);
-
-    /// <inheritdoc cref="op_Implicit(Wire)"/>
-    public static implicit operator SweepGuide(Edge spine) => new(null, WireExtensions.MakeWire([spine]));
 }

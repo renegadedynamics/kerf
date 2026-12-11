@@ -677,7 +677,7 @@ public static partial class Operations
         foreach (var toTrace in traceWires)
         {
             var tracePen = toTrace.PerpendicularLine(lineWidth, 0);
-            newFaces.AddRange(ShapeBuilders.SweptShell(tracePen, toTrace, TransitionMode.RightCorner).Faces());
+            newFaces.AddRange(ShapeBuilders.SweptShell(tracePen, toTrace, new SweepOptions { Transition = TransitionMode.RightCorner }).Faces());
         }
 
         var combinedFaces = newFaces.Count > 1 ? newFaces[0].Fuse(newFaces.Skip(1)) : newFaces[0];

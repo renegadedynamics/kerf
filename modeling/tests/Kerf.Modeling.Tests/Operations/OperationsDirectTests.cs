@@ -294,18 +294,15 @@ public class OperationsDirectTests
     {
         ModelSweepOptions d = ModelSweepOptions.Default;
         Assert.False(d.Multisection);
-        Assert.False(d.IsFrenet);
-        Assert.Equal(TransitionMode.Transformed, d.Transition);
-        Assert.Null(d.Normal);
-        Assert.Null(d.Binormal);
+        Assert.Equal(ModelSweepFrame.MinimalTwist, d.Frame);
+        Assert.Equal(SweepCorners.Refuse, d.Corners);
         Assert.True(d.Clean);
 
         // straight along Z, a prism whichever frame it takes
         var section = new Rectangle(1, 1);
         Edge path = ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 3)).Value;
-        Assert.Equal(3, Sweep(section, path, d).Value.Volume, 6);
-        Assert.Equal(3, Sweep(section, path, d with { IsFrenet = true }).Value.Volume, 6);
-        Assert.Equal(3, Sweep(section, path, d with { Normal = new Vector3D(0, 0, 1) }).Value.Volume, 6);
+        Assert.Equal(3, Sweep(section, path, d).Value.Shape.Volume, 6);
+        Assert.Equal(3, Sweep(section, path, d with { Frame = ModelSweepFrame.Up(new Vector3D(1, 0, 0)) }).Value.Shape.Volume, 6);
     }
 
     [Fact]

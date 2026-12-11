@@ -64,6 +64,8 @@ internal sealed class Sweep
     private NCollection_HArray2<Shape>? _vEdges;
     private readonly Dictionary<Shape, Shape> _vEdgesModified = new(ShapeHasher.Instance);
     private NCollection_HArray2<Shape>? _faces;
+    // Kerf (decision 86006): whether each face's surface, by section edge and path edge, has its parameters exchanged
+    private readonly Dictionary<(int Section, int Path), bool> _exchanged = [];
     private readonly NCollection_List<Shape> _auxShape = new();
     private NCollection_HArray1<Shape>? _tapes;
     private double _error;
@@ -1963,6 +1965,7 @@ internal sealed class Sweep
                 tabS[isec, ipath] = sweep.InternalSurface();
                 tabErr[isec, ipath] = sweep.ErrorOnSurface();
                 exchUV[isec, ipath] = sweep.ExchangeUV();
+                _exchanged[(isec, iPath)] = sweep.ExchangeUV();
                 uReverse[isec, ipath] = sweep.UReversed();
                 if (sweep.ErrorOnSurface() > _error)
                 {
@@ -3161,6 +3164,10 @@ internal sealed class Sweep
 
     /// <summary>The faces (or degenerated edges) of the sweep: row the section's edge, column the path's.</summary>
     public NCollection_HArray2<Shape>? SubShape() => _faces;
+
+    /// <summary>Kerf (decision 86006): whether the surface of the face of section edge <paramref name="section"/> and path
+    /// edge <paramref name="path"/> has its parameters exchanged (null where it wasn't built as a swept surface).</summary>
+    internal bool? Exchanged(int section, int path) => _exchanged.TryGetValue((section, path), out bool e) ? e : null;
 
     //=================================================================================================
 

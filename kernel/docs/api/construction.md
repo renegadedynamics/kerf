@@ -15,7 +15,7 @@ All new, over the engine's `BRepPrimAPI`, `BRepBuilderAPI`, `BRepOffsetAPI_MakeP
 - `Projections`: wires projected onto shapes. `Surfaces`: `Fill` (plate surfaces through boundary curves).
 - Options: `BoxOptions`… where a primitive has more than its sizes, `ExtrudeOptions`, `RevolveOptions`, `SweepOptions`,
   `LoftOptions`, `FillOptions`; enums `Transition` (Transformed, RightCorner, RoundCorner), `SweepFrame` (Frenet,
-  CorrectedFrenet, Fixed, Binormal, Auxiliary).
+  CorrectedFrenet, Fixed, Binormal, Auxiliary, and MinimalTwist, rotation-minimizing off a plane too, decision 86001).
 
 ```csharp
 public static class Primitives

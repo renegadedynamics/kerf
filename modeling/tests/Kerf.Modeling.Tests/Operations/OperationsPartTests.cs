@@ -512,11 +512,11 @@ public class OperationsPartTests
     {
         var wire = (IShape1D)(new TangentRadiusArc(new Point3D(0, -2, 0), new Vector3D(-1, 0, 0), 1, Angle.FromDegrees(-180)) + new TangentRadiusArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), 2, Angle.FromDegrees(-90)));
 
-        var surface = Sweep((wire.PlacementAt(0)) * new RadiusArc(new Point3D(0, 0, 0), new Point3D(0, -1, 0), 1), wire.AsShape()).Value;
+        var surface = Sweep((wire.PlacementAt(0)) * new RadiusArc(new Point3D(0, 0, 0), new Point3D(0, -1, 0), 1), wire).Value.Shape;
         var part = Thicken(surface, 0.4).Value;
         Check.AlmostEqual(2.241583787221904, part.Volume, 5);
 
-        part = Thicken(Sweep((wire.PlacementAt(0)) * new RadiusArc(new Point3D(0, 0, 0), new Point3D(0, -1, 0), 1), wire.AsShape()).Value, 0.4, new ModelThickenOptions { BothDirections = true }).Value;
+        part = Thicken(Sweep((wire.PlacementAt(0)) * new RadiusArc(new Point3D(0, 0, 0), new Point3D(0, -1, 0), 1), wire).Value.Shape, 0.4, new ModelThickenOptions { BothDirections = true }).Value;
         Check.AlmostEqual(4.711747154435256, part.Volume, 5);
     }
 

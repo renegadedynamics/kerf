@@ -240,12 +240,13 @@ public static partial class Shape1DExtensions
         /// <param name="distance">Normalised parameter, or length.</param>
         /// <param name="mode">How <paramref name="distance"/> is measured.</param>
         /// <param name="frameMode">
-        /// The moving frame: Frenet can twist or flip near flat spots; Corrected behaves like a sweep profile, smoother and
-        /// more stable.
+        /// The moving frame: MinimalTwist (the default) doesn't turn about the tangent, as a swept profile doesn't, so a section
+        /// placed with it lies in the frame <see cref="Operations"/>' sweep carries it in; Frenet follows the curvature, and
+        /// can twist or flip near flat spots and where the curve bends the other way.
         /// </param>
         /// <param name="xDirection">An x direction to use instead, which must be perpendicular to the tangent.</param>
         public Placement PlacementAt(double distance, PositionMode mode = PositionMode.Parameter,
-                                   CurveFrameMode frameMode = CurveFrameMode.Frenet, Vector3D? xDirection = null)
+                                   CurveFrameMode frameMode = CurveFrameMode.MinimalTwist, Vector3D? xDirection = null)
         {
             ShapeCurve curve;
             double param;
@@ -254,7 +255,7 @@ public static partial class Shape1DExtensions
             // ParamAt and OcctParamAt measure a reversed shape from its other end
             if (self.AsShape().TryAs<Wire>(out _))
             {
-                if (frameMode == CurveFrameMode.CorrectedFrenet)
+                if (frameMode == CurveFrameMode.MinimalTwist)
                 {
                     // A comp-curve parameter: that curve walks the wire as it runs
                     curve = self.Curve();
@@ -280,7 +281,7 @@ public static partial class Shape1DExtensions
 
         /// <summary>The local coordinate systems at several positions along the curve.</summary>
         public IReadOnlyList<Placement> Placements(IEnumerable<double> distances, PositionMode mode = PositionMode.Parameter,
-                                                 CurveFrameMode frameMode = CurveFrameMode.Frenet, Vector3D? xDirection = null) =>
+                                                 CurveFrameMode frameMode = CurveFrameMode.MinimalTwist, Vector3D? xDirection = null) =>
             [.. distances.Select(d => self.PlacementAt(d, mode, frameMode, xDirection))];
 
         /// <summary>
@@ -288,7 +289,7 @@ public static partial class Shape1DExtensions
         /// <paramref name="deflection"/> of it, found in one pass over the whole curve, from its start to its end as it runs
         /// (a reversed edge's from its other end; before 0.12 from its curve's start).
         /// </summary>
-        public IReadOnlyList<Placement> Placements(double deflection, CurveFrameMode frameMode = CurveFrameMode.Frenet, Vector3D? xDirection = null)
+        public IReadOnlyList<Placement> Placements(double deflection, CurveFrameMode frameMode = CurveFrameMode.MinimalTwist, Vector3D? xDirection = null)
         {
             var (curve, parameters) = self.DeflectionParameters(deflection);
             bool runsWithShape = self.RunsWithCurve();
@@ -547,7 +548,7 @@ public static partial class Shape1DExtensions
 
 
 
-    private static CurveFrameMode Law(CurveFrameMode method) => method == CurveFrameMode.Frenet ? CurveFrameMode.Frenet : CurveFrameMode.CorrectedFrenet;
+    private static CurveFrameMode Law(CurveFrameMode method) => method == CurveFrameMode.Frenet ? CurveFrameMode.Frenet : CurveFrameMode.MinimalTwist;
 
     /// <summary>The Placement of a frame on the curve: at its point, its Z along the tangent, turned round where the curve
     /// runs against the shape there.</summary>

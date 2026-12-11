@@ -272,8 +272,8 @@ public class OperationsDirectTests
 
         Kerf.Construction.SweepOptions sweep = Kerf.Construction.SweepOptions.Default;
         Assert.True(sweep.MakeSolid);
-        Assert.Equal(TransitionMode.Transformed, sweep.Transition);
-        Assert.Equal(SweepFrame.CorrectedFrenet, sweep.Frame);
+        Assert.Equal(TransitionMode.RightCorner, sweep.Transition);
+        Assert.Equal(SweepFrame.MinimalTwist, sweep.Frame);
         Assert.Null(sweep.Binormal);
         Assert.Null(sweep.FixedFrame);
         Assert.Null(sweep.AuxiliaryPath);

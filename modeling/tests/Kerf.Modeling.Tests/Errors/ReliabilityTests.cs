@@ -115,7 +115,7 @@ public class ReliabilityTests
     public void A_fillet_that_cannot_fit_a_pipe_still_fails_and_a_small_one_works()
     {
         var path = new Spline(new Point3D(0, 0, 0), new Point3D(10, 0, 10), new Point3D(20, 10, 20), new Point3D(20, 20, 30));
-        Shape pipe = Ops.Sweep(Frame3D.XY * new Circle(1), (Shape)path).Value;
+        Shape pipe = Ops.Sweep(Frame3D.XY * new Circle(1), path).Value.Shape;
         Assert.False(Ops.Fillet(pipe, pipe.Edges(), 0.72).IsSuccess);
         Assert.True(Ops.Fillet(pipe, pipe.Edges(), 0.1).IsSuccess);
     }

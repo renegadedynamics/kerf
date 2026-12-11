@@ -234,7 +234,7 @@ public class OneWayToFailTests
     [Fact]
     public void Edges_that_dont_join_fail_the_same_in_every_form()
     {
-        Shape gapped = Gapped;
+        Curve gapped = Gapped;
         Assert.Equal(ModelingDiagnostics.PathNotJoined, Sweep([new Circle(1)], gapped).Error!.Code);
         Assert.Equal(ModelingDiagnostics.PathNotJoined, Sweep(new Circle(1), gapped).Error!.Code);
         Assert.Equal(ModelingDiagnostics.PathNotJoined, Sweep([new Circle(1)], Gapped.Edges()).Error!.Code);

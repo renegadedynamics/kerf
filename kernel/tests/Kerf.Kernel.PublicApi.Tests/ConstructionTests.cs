@@ -319,8 +319,10 @@ public class ConstructionTests
         Assert.Contains("too thin there for the corner to be trimmed", right.Error!.Message, StringComparison.Ordinal);
         Result<ShapeWithHistory<Shape>> round = Sweeps.Sweep(profiles, spine, new SweepOptions { Transition = TransitionMode.RoundCorner });
         Assert.Contains("too thin there for the corner to be trimmed", round.Error!.Message, StringComparison.Ordinal);
-        Result<ShapeWithHistory<Shape>> transformed = Sweeps.Sweep(profiles, spine);
+        // Transformed builds it, turning the section round the corner, and says the volume there is wrong (decision 86005)
+        Result<ShapeWithHistory<Shape>> transformed = Sweeps.Sweep(profiles, spine, new SweepOptions { Transition = TransitionMode.Transformed });
         Assert.True(transformed.IsSuccess, transformed.Error?.Message);
+        Assert.Contains(transformed.Diagnostics, d => d.Code == ConstructionDiagnostics.SweepTransformedCorner);
     }
 
     [Fact]

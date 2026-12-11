@@ -201,35 +201,35 @@ public static partial class Operations
     /// <inheritdoc cref="Split{T}(IEnumerable{T}, IShape2D, Keep)"/>
     public static Result<ModelShape> Split(IShape shape, IShape2D tool, Keep keep = Keep.Top) => Split(Single(shape), tool, keep);
 
-    /// <inheritdoc cref="Sweep{T}(IEnumerable{T}, Shape, ModelSweepOptions?)"/>
-    public static Result<ModelShape> Sweep(IEnumerable<IShape> sections, Shape path, ModelSweepOptions? options = null)
+    /// <inheritdoc cref="Sweep{T}(IEnumerable{T}, IShape1D, ModelSweepOptions?)"/>
+    public static Result<Swept<ModelShape>> Sweep(IEnumerable<IShape> sections, IShape1D path, ModelSweepOptions? options = null)
     {
         var given = Listed(sections);
         return Failures.Try(() => SweepOrThrow(Shapes(given), path, options, given));
     }
 
     /// <inheritdoc cref="Sweep{T}(IEnumerable{T}, IEnumerable{Edge}, ModelSweepOptions?)"/>
-    public static Result<ModelShape> Sweep(IEnumerable<IShape> sections, IEnumerable<Edge> path, ModelSweepOptions? options = null)
+    public static Result<Swept<ModelShape>> Sweep(IEnumerable<IShape> sections, IEnumerable<Edge> path, ModelSweepOptions? options = null)
     {
         var given = Listed(sections);
         return Failures.Try(() => SweepOrThrow(Shapes(given), path, options, given));
     }
 
-    /// <inheritdoc cref="Sweep{T}(IEnumerable{T}, Shape, ModelSweepOptions?)"/>
-    public static Result<ModelShape> Sweep(IShape section, Shape path, ModelSweepOptions? options = null) => Sweep(Single(section), path, options);
+    /// <inheritdoc cref="Sweep{T}(IEnumerable{T}, IShape1D, ModelSweepOptions?)"/>
+    public static Result<Swept<ModelShape>> Sweep(IShape section, IShape1D path, ModelSweepOptions? options = null) => Sweep(Single(section), path, options);
 
     /// <inheritdoc cref="Sweep{T}(IEnumerable{T}, IEnumerable{Edge}, ModelSweepOptions?)"/>
-    public static Result<ModelShape> Sweep(IShape section, IEnumerable<Edge> path, ModelSweepOptions? options = null) => Sweep(Single(section), path, options);
+    public static Result<Swept<ModelShape>> Sweep(IShape section, IEnumerable<Edge> path, ModelSweepOptions? options = null) => Sweep(Single(section), path, options);
 
     /// <summary>A sketch swept along a path gives a <see cref="Part"/>.</summary>
-    /// <inheritdoc cref="Sweep{T}(IEnumerable{T}, Shape, ModelSweepOptions?)"/>
-    public static Result<Part> Sweep(Sketch section, Shape path, ModelSweepOptions? options = null) =>
-        Sweep(Single(section), path, options).Narrowed<Part>();
+    /// <inheritdoc cref="Sweep{T}(IEnumerable{T}, IShape1D, ModelSweepOptions?)"/>
+    public static Result<Swept<Part>> Sweep(Sketch section, IShape1D path, ModelSweepOptions? options = null) =>
+        Sweep(Single(section), path, options).Map(s => s.As<Part>());
 
     /// <summary>A curve swept along a path gives a <see cref="Sketch"/>.</summary>
-    /// <inheritdoc cref="Sweep{T}(IEnumerable{T}, Shape, ModelSweepOptions?)"/>
-    public static Result<Sketch> Sweep(Curve section, Shape path, ModelSweepOptions? options = null) =>
-        Sweep(Single(section), path, options).Narrowed<Sketch>();
+    /// <inheritdoc cref="Sweep{T}(IEnumerable{T}, IShape1D, ModelSweepOptions?)"/>
+    public static Result<Swept<Sketch>> Sweep(Curve section, IShape1D path, ModelSweepOptions? options = null) =>
+        Sweep(Single(section), path, options).Map(s => s.As<Sketch>());
 
     /// <inheritdoc cref="Loft(IEnumerable{IShape}, bool, bool)"/>
     public static Result<Part> Loft<T>(IEnumerable<T> sections, bool ruled = false, bool clean = true) where T : IShape
@@ -1461,38 +1461,44 @@ public static partial class Operations
     /// Sections swept along a path. Faces (and the faces of sketches and solids) sweep into solids, returned as a Part;
     /// edges and wires sweep into faces, returned in a Sketch that holds each section's faces as a shell. With
     /// <see cref="ModelSweepOptions.Multisection"/> the faces' outer wires are the sections of one solid along the path.
+    /// What the sweep will meet is measured before it is built (kernel decisions 86003 to 86007), and returned with it:
+    /// a sweep that would be wrong is refused, not built.
     /// </summary>
     /// <param name="sections">The cross sections.</param>
-    /// <param name="path">The path to follow: an edge, wire or curve.</param>
-    /// <param name="options">One solid through all sections, the frame, corners, a normal or binormal, and the clean.</param>
+    /// <param name="path">The path to follow: an edge, wire, curve or helix.</param>
+    /// <param name="options">One solid through all sections, the frame, the corners, and the clean.</param>
     /// <returns>
-    /// A Part for face sections, otherwise a Sketch; or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when the
-    /// sections have neither faces nor edges but aren't all empty (a sketch of points), carrying what they have.
+    /// The swept shape, a Part for face sections, otherwise a Sketch, with its <see cref="SweepReport"/>; or a failure:
+    /// <see cref="ModelingDiagnostics.NoFaces"/> when the sections have neither faces nor edges but aren't all empty (a
+    /// sketch of points), carrying what they have; <see cref="ModelingDiagnostics.SweepCorner"/> at a corner of the path
+    /// with corners refused (the default) or one that turns it back on itself;
+    /// <see cref="ModelingDiagnostics.SweepCornerTooTight"/> where two corners' trims overlap along an edge;
+    /// <see cref="ModelingDiagnostics.SweepTooTight"/> where the section reaches past a bend's centre, or that it doesn't
+    /// couldn't be proved; <see cref="ModelingDiagnostics.SweepUpAlongPath"/> where an up direction runs along the path; the
+    /// kernel's <c>construction.sweep-folds</c> where the path comes back through the sweep.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
     /// <exception cref="ArgumentException">The path is empty, or there are no sections.</exception>
-    public static Result<ModelShape> Sweep<T>(IEnumerable<T> sections, Shape path, ModelSweepOptions? options = null) where T : struct, IShape =>
+    public static Result<Swept<ModelShape>> Sweep<T>(IEnumerable<T> sections, IShape1D path, ModelSweepOptions? options = null) where T : struct, IShape =>
         Failures.Try(() => SweepOrThrow(Shapes(sections), path, options));
 
-    internal static ModelShape SweepOrThrow(IEnumerable<Shape> sections, Shape path, ModelSweepOptions? options, IEnumerable<IShape>? given = null)
+    internal static Swept<ModelShape> SweepOrThrow(IEnumerable<Shape> sections, IShape1D path, ModelSweepOptions? options, IEnumerable<IShape>? given = null)
     {
-        // Phase 5: in builder mode the path defaults to the pending edges and the sections to the pending faces, and the
-        // result is combined with mode
-        if (path.IsEmpty)
+        ArgumentNullException.ThrowIfNull(path);
+        if (path.AsShape().IsEmpty)
             throw new ArgumentException("Can't sweep along an empty path.", nameof(path));
-        var pathWire = path.IsWire() ? (Wire)path : WireExtensions.MakeWireOrEmpty(path.Edges());
-        return SweepCore(sections, pathWire, options ?? ModelSweepOptions.Default, given);
+        return SweepCore(sections, TopoUtil.AsWire(path), options ?? ModelSweepOptions.Default, given);
     }
 
     /// <summary>Sections swept along a path of edges, which must join into a wire.</summary>
-    /// <inheritdoc cref="Sweep{T}(IEnumerable{T}, Shape, ModelSweepOptions?)"/>
+    /// <inheritdoc cref="Sweep{T}(IEnumerable{T}, IShape1D, ModelSweepOptions?)"/>
     /// <exception cref="ArgumentException">There are no sections, or no edges of a path.</exception>
     /// <returns>As the other forms, or a failure, <see cref="ModelingDiagnostics.PathNotJoined"/>, where the path's edges don't
     /// join into a wire, carrying them.</returns>
-    public static Result<ModelShape> Sweep<T>(IEnumerable<T> sections, IEnumerable<Edge> path, ModelSweepOptions? options = null) where T : struct, IShape =>
+    public static Result<Swept<ModelShape>> Sweep<T>(IEnumerable<T> sections, IEnumerable<Edge> path, ModelSweepOptions? options = null) where T : struct, IShape =>
         Failures.Try(() => SweepOrThrow(Shapes(sections), path, options));
 
-    internal static ModelShape SweepOrThrow(IEnumerable<Shape> sections, IEnumerable<Edge> path, ModelSweepOptions? options, IEnumerable<IShape>? given = null)
+    internal static Swept<ModelShape> SweepOrThrow(IEnumerable<Shape> sections, IEnumerable<Edge> path, ModelSweepOptions? options, IEnumerable<IShape>? given = null)
     {
         // No edges is no path, refused before anything is built (decision 3034), as an empty path shape is; edges that don't
         // join fail in Wire.Make with modeling.path-not-joined, as for every operation that joins edges
@@ -1502,17 +1508,31 @@ public static partial class Operations
         return SweepCore(sections, WireExtensions.MakeWireOrEmpty(edges), options ?? ModelSweepOptions.Default, given);
     }
 
-    private static ModelShape SweepCore(IEnumerable<Shape> sections, Wire pathWire, ModelSweepOptions options, IEnumerable<IShape>? given = null)
+    // The first corner the report has where either edge meeting it is curved, or null
+    private static int? CurvedMiter(Wire path, SweepReport report)
+    {
+        var edges = path.Edges().ToList();
+        foreach (var corner in report.Corners)
+        {
+            var before = edges[corner.Join % edges.Count];
+            var after = edges[(corner.Join + 1) % edges.Count];
+            if (before.GeometryKind != GeometryKind.Line || after.GeometryKind != GeometryKind.Line)
+                return corner.Join;
+        }
+
+        return null;
+    }
+
+    private static Swept<ModelShape> SweepCore(IEnumerable<Shape> sections, Wire pathWire, ModelSweepOptions options, IEnumerable<IShape>? given = null)
     {
         using var log = HistoryLog.Open();
         if (given is not null)
             log.Bring(given);
-        var (multisection, isFrenet, transition, normal, binormal, clean) =
-            (options.Multisection, options.IsFrenet, options.Transition, options.Normal, options.Binormal, options.Clean);
+        var (multisection, clean) = (options.Multisection, options.Clean);
         var sectionList = sections?.ToList() ?? [];
         if (sectionList.Count > 0 && sectionList.All(s => s.IsEmpty))
             // Nothing swept along anything is nothing, one dimension up
-            return NothingOf((sectionList[0].Dim ?? 0) + 1);
+            return new Swept<ModelShape>(NothingOf((sectionList[0].Dim ?? 0) + 1), SweepChecks.Nothing(options));
         if (sectionList.Count == 0)
             throw new ArgumentException("No sections provided");
 
@@ -1530,26 +1550,42 @@ public static partial class Operations
         if (faceList.Count == 0 && edgeList.Count == 0)
             throw Failures.NoFaces("sweep", sectionList, "no faces or curves were given");
 
+        // Measured first, refused where it would be wrong (kernel decisions 86003 to 86005): what each section sweeps out
+        // lies within the outer wires' and the curves' reach
+        Vector3D? up = options.Frame is ModelSweepFrame.UpFrame u ? u.Direction : null;
+        List<Shape> measured = [.. faceList.Select(f => (Shape)f.OuterWire().ValueOrFailure()), .. edgeList.Select(e => (Shape)WireExtensions.MakeWire([e]))];
+        double reach = 0;
+        var report = Failures.Doing(() => "sweep", () => SweepChecks.Measured(measured, pathWire, options, SweepChecks.KernelOptions(options, true), out reach));
+        // Fitted as closely for their size as sections of size 1 are (review 1, M1), or saying not
+        var kernel = SweepChecks.Fitted(SweepChecks.KernelOptions(options, true), reach,
+            SweepChecks.Exact(pathWire, [.. faceList.SelectMany(f => f.Edges()), .. edgeList], options));
+
         // Sweep to create solids
         var newSolids = new List<Shape>();
         if (faceList.Count > 0)
         {
-            SweepGuide? binormalMode = binormal is not null
-                ? binormal.AsShape().IsEdge() ? (Edge)binormal.AsShape() : (Wire)binormal.AsShape()
-                : normal is { } n ? n : null;
-            if (multisection)
-                newSolids.Add(Failures.Doing(() => "multi-section sweep",
-                    () => (Solid)SolidExtensions.SweepMultiCore(faceList.Select(f => f.OuterWire().ValueOrFailure()), pathWire, true, isFrenet, binormalMode)));
-            else
-                newSolids.AddRange(faceList.Select(face => SolidExtensions.SweepCore(face.OuterWire().ValueOrFailure(), face.InnerWires(), pathWire, true,
-                                                                                    isFrenet, binormalMode, transition, face)));
+            try
+            {
+                if (multisection)
+                    newSolids.Add(Failures.Doing(() => "multi-section sweep",
+                        () => (Solid)SolidExtensions.SweepMultiCore(faceList.Select(f => f.OuterWire().ValueOrFailure()), pathWire, kernel, up)));
+                else
+                    newSolids.AddRange(faceList.Select(face => SolidExtensions.SweepCore(face.OuterWire().ValueOrFailure(), face.InnerWires(), pathWire, kernel, up, face)));
+            }
+            catch (ModelingException e) when (options.Corners == SweepCorners.Mitered && CurvedMiter(pathWire, report) is { } join)
+            {
+                // A mitered corner meeting a curved edge: OCCT extends the curve's tube past the corner and cuts it by the
+                // miter plane, which often leaves a solid it can't orient or one crossing itself (review 1's line to an arc)
+                string advice = $" The mitered corner at join {join} meets a curved edge, where the miter often can't be built: use SweepCorners.Round there, or end the curve with a straight piece at the corner.";
+                throw Failures.Failed([.. e.Diagnostics.Select(d => d.IsError ? d with { Message = d.Message + advice } : d)], e);
+            }
         }
 
         // Sweep to create faces, kept together in the shell each section sweeps out
         var newShells = new List<Shape>();
         if (edgeList.Count > 0)
             foreach (var sec in sectionList)
-                newShells.Add(ShapeBuilders.SweptShell(sec, pathWire, transition));
+                newShells.Add(ShapeBuilders.SweptShell(sec, pathWire, kernel with { MakeSolid = false }));
 
         if (clean)
         {
@@ -1566,8 +1602,8 @@ public static partial class Operations
             var record = multisection || edgeList.Count > 0 ? null : Recorded(faceList.Select(f => (Shape)f), newSolids);
             if (record is not null && !record.KeepsAllOf(faceList.Select(f => (Shape)f), TopoUtil.MakeCompound(newSolids), everyPiece: true))
                 record = null;
-            return new Part(newSolids).MadeBy(record, CreditRule.ConsumeAll, "Sweep");
+            return new Swept<ModelShape>(new Part(newSolids).MadeBy(record, CreditRule.ConsumeAll, "Sweep"), report);
         }
-        return new Sketch(newShells).MadeBy(null, CreditRule.ConsumeAll, "Sweep");
+        return new Swept<ModelShape>(new Sketch(newShells).MadeBy(null, CreditRule.ConsumeAll, "Sweep"), report);
     }
 }

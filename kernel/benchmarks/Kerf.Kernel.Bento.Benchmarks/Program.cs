@@ -275,7 +275,7 @@ if (args.Length > 0 && args[0] == "measures")
 
     // Besides the examples, faces the default is known to get wrong (OCCT #1675) and parts of other sizes
     Shape Swept(double size) => Sweep(Frame3D.At(new Point3D(size, 0, 0), zDirection: new Vector3D(0, 1, 0)) * new Circle(size / 10),
-                                      new Helix(size / 2, size * 2, size), new ModelSweepOptions { IsFrenet = true }).Value;
+                                      new Helix(size / 2, size * 2, size), new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(0, 0, 1)) }).Value.Shape;
     Shape Lofted() => Loft(new Shape[]
     {
         Frame3D.At(new Point3D(0, 0, 0)) * new Rectangle(20, 10),

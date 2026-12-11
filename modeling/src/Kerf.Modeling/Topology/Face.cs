@@ -679,12 +679,6 @@ public static partial class FaceExtensions
 
     internal static Face FromTopoFace(Face face) => face;
 
-    internal static global::Kerf.Construction.TransitionMode TransitionMode(TransitionMode transition) => transition switch
-    {
-        Kerf.Construction.TransitionMode.Transformed => global::Kerf.Construction.TransitionMode.Transformed,
-        Kerf.Construction.TransitionMode.RoundCorner => global::Kerf.Construction.TransitionMode.RoundCorner,
-        _ => global::Kerf.Construction.TransitionMode.RightCorner,
-    };
 }
 
 /// <summary>
