@@ -43,7 +43,9 @@ public sealed record BooleanOptions
 
     /// <summary>Check the result, and fail with <c>kerf.invalid-result</c>, carrying it, if it isn't valid or if its volume breaks a rule
     /// of <see cref="BooleanVolumes"/>: true by default. The validity check costs about 15% of a small Boolean; a caller that checks
-    /// a later step can leave it out.</summary>
+    /// a later step can leave it out. Left out, a common, cut or fuse of solids can still fail: one whose result lost an edge
+    /// where the inputs' faces cross is proved wrong, not merely unchecked, and fails with
+    /// <c>boolean.section-edge-lost</c>, carrying the result as made for <c>TryGetInvalid</c> (decision 89101, placeholder).</summary>
     public bool CheckResult { get; init; } = true;
 
     /// <summary>
