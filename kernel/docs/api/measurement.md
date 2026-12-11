@@ -34,6 +34,9 @@ public static class MeasureOperations   // extension members on Shape (and Edge,
     // The same for many points of one face, its wires sampled once for them all (decision 3025); safe between threads, and
     // kept only by its holder: hold one while asking a face many points, then let it go
     public static FaceParameterClassifier ParameterClassifier(Face face, double tolerance = Tolerances.Linear);
+    // Kerf (decisions 89601 to 89606): every place an edge meets a face within T, each a crossing, touch or stretch with
+    // its extent, certified by subdivision on the tolerance band, not sampled; never a partial answer (see below)
+    public static Result<ImmutableArray<EdgeFaceMeeting>> Intersect(Edge edge, Face face, IntersectionOptions? options = null);
     // BRepIntCurveSurface_Inter: where a line meets the faces, sorted along the line
     public static ImmutableArray<LineHit> Intersect(Shape shape, in Line3D line, double tolerance = Tolerances.Linear);
     // How far along an edge, from one of its vertices, the point of its curve nearest a point lies, along the curve
@@ -144,6 +147,33 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   what the edge has beyond its start refuses with `measurement.length-past-end`, naming both lengths (decision 2970),
   where it gave the edge's whole rest, shorter than asked. From outside the range, or along a periodic curve, it walks as
   OCCT does.
+
+## Where an edge meets a face (decisions 89601 to 89606)
+
+`edge.Intersect(face, options)` gives every place where the edge's curve comes within `IntersectionOptions.Tolerance` T
+(1e-7 by default; Kerf.Modeling's `ReferencePoints.Intersections` uses 1e-6) of the face as trimmed, its edges included.
+
+- **Complete and bounded.** Every place within T is in a meeting; no meeting reaches further than 1.1T from the face,
+  except where `EdgeTolerances` (the default) lets the face reach an edge's or vertex's own larger tolerance, as the
+  point classifier and the solid classifier take it: such a meeting is flagged `OnBoundary` and its `Distance` says how
+  far it really is. `EdgeTolerances = false` keeps strictly to T.
+- **Kinds.** A run longer than `StretchLength` (1000 × T, measured along the curve) is a `Stretch`, with its nearest
+  place and its side at its two ends: within T throughout, crossings inside it mean nothing. A shorter run is cut at
+  each sign change of the signed distance that can be proved, one `Crossing` each; with none it is a `Touch`. An exact
+  tangency, the signed distance within rounding of nought, is a `Touch` with its measured extent: two crossings less
+  than about 1e-13 deep at unit scale (the coordinates' rounding) can't be told from it. Where the work limit stops the
+  separation, the touch carries `MayBeTwoCrossings` and the warning `measurement.intersection-may-be-two`.
+- **How.** The curve is cut into exact rational Bézier pieces (lines, conics, Bézier and B-spline curves). Each "within
+  x of the surface" is a sign condition on polynomials of the piece's homogeneous coordinates (plane, cylinder, sphere,
+  cone, ring torus), decided over the whole piece from its Bernstein coefficients, with their rounding bounded, and the
+  piece halved until each part is certainly beyond T or certainly within 1.03T. The face's edges and vertices give
+  tubes the same way; between them, a run near the surface is wholly in the face or wholly out, and one call of the
+  point classifier says which. Nothing is sampled, and OCCT's curve–surface intersection isn't used.
+- **Failures, never partial answers.** `measurement.intersection-unsettled` where the work limit (20,000 + 200 per
+  piece, edge and vertex; `WorkLimit`) is reached, `-undecided` where the point classifier can't decide,
+  `-unsupported` for a curve or surface not yet certified (offset curves; B-spline, Bézier, swept and offset faces;
+  a cone face across its apex; spindle tori). A thin torus far from its centre (a small fillet on a large part) may
+  need more work than the limit at T = 1e-7: unsettled, loud.
 
 ## Examples
 

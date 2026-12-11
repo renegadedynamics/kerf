@@ -563,6 +563,58 @@ public static class MeasureOperations
         }
     }
 
+    extension(Edge edge)
+    {
+        /// <summary>
+        /// Every place where the edge meets the face (the face as trimmed, its edges included) within
+        /// <see cref="IntersectionOptions.Tolerance"/> T: where it crosses, touches or runs along it, each with its extent
+        /// (decision 89601). Certified, not sampled: every place of the edge within T of the face is in a meeting, and every
+        /// meeting lies within 1.1 T of the face (or, as <see cref="IntersectionOptions.EdgeTolerances"/> has it by default,
+        /// within an edge's or vertex's own larger tolerance, flagged <see cref="MeetingFlags.OnBoundary"/>). A run longer than
+        /// <see cref="IntersectionOptions.StretchLength"/> is a stretch; a shorter one is split at each sign change of the
+        /// signed distance that can be proved, one crossing each, and with none it is a touch. Two crossings within rounding
+        /// of each other (about 1e-13 apart in depth at unit scale) read as one tangent touch, with its measured extent.
+        /// In order of the edge curve's parameter; a closed edge's meeting across its seam is one.
+        /// </summary>
+        /// <returns>
+        /// The meetings, with the warning <see cref="MeasurementDiagnostics.IntersectionMayBeTwo"/> where a touch may be two
+        /// crossings not told apart within the work limit; or a failure: <see cref="MeasurementDiagnostics.IntersectionUnsettled"/>
+        /// where the work limit was reached (never a partial answer), <see cref="MeasurementDiagnostics.IntersectionUndecided"/>
+        /// where the point classifier couldn't say whether a run near the surface is near the face, or
+        /// <see cref="MeasurementDiagnostics.IntersectionUnsupported"/> for a curve or surface of a kind not yet certified.
+        /// </returns>
+        /// <exception cref="ArgumentException">The edge or face is null; the edge is degenerate or has no 3D curve; the face has
+        /// no surface; the tolerance isn't finite and positive, the stretch length is negative or not finite, or the work limit
+        /// is less than 1.</exception>
+        public Result<ImmutableArray<EdgeFaceMeeting>> Intersect(Face face, IntersectionOptions? options = null)
+        {
+            MakerOutcome.NotNull(edge, nameof(edge));
+            MakerOutcome.NotNull(face, nameof(face));
+            options ??= new IntersectionOptions();
+            if (!(double.IsFinite(options.Tolerance) && options.Tolerance > 0))
+            {
+                throw new KernelArgumentException("The tolerance must be finite and positive.", nameof(options));
+            }
+
+            if (options.StretchLength is { } length && !(double.IsFinite(length) && length >= 0))
+            {
+                throw new KernelArgumentException("The stretch length must be finite and not negative.", nameof(options));
+            }
+
+            if (options.WorkLimit is < 1)
+            {
+                throw new KernelArgumentException("The work limit must be at least 1.", nameof(options));
+            }
+
+            if (Engine.Topology.Brep.Tool.Degenerated(edge))
+            {
+                throw new KernelArgumentException("The edge is degenerate: it has no curve to intersect.", nameof(edge));
+            }
+
+            return Engine.Intersection.EdgeFace.EdgeFaceIntersector.Run(edge, face, options);
+        }
+    }
+
     extension(Face face)
     {
         /// <summary>

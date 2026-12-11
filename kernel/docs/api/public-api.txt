@@ -2704,10 +2704,29 @@ public readonly record struct Kerf.Measurement.DistanceSolution : IEquatable<Dis
   public Point3D PointOnB { get; init; }
   public Shape FeatureA { get; init; }
   public Shape FeatureB { get; init; }
+public sealed record Kerf.Measurement.EdgeFaceMeeting : IEquatable<EdgeFaceMeeting>
+  public EdgeFaceMeeting(MeetingKind Kind, MeetingEnd Start, MeetingEnd End, MeetingEnd Point, FaceSide Side, MeetingFlags Flags)
+  public FaceSide Side { get; init; }
+  public MeetingEnd End { get; init; }
+  public MeetingEnd Point { get; init; }
+  public MeetingEnd Start { get; init; }
+  public MeetingFlags Flags { get; init; }
+  public MeetingKind Kind { get; init; }
 public sealed class Kerf.Measurement.FaceParameterClassifier
   public Face Face { get; }
   public double Tolerance { get; }
   public Result<Containment> Classify(Point2D parameters)
+public enum Kerf.Measurement.FaceSide
+  Front = 0
+  Back = 1
+  Mixed = 2
+  Unknown = 3
+public sealed record Kerf.Measurement.IntersectionOptions : IEquatable<IntersectionOptions>
+  public IntersectionOptions()
+  public bool EdgeTolerances { get; init; }
+  public double Tolerance { get; init; }
+  public double? StretchLength { get; init; }
+  public int? WorkLimit { get; init; }
 public readonly record struct Kerf.Measurement.LineHit : IEquatable<LineHit>
   public LineHit(Point3D Point, double LineParameter, Face Face, double U, double V, Containment Containment)
   public Containment Containment { get; init; }
@@ -2744,6 +2763,7 @@ public static class Kerf.Measurement.MeasureOperations
   public static Result<Containment> Classify(this Solid solid, Point3D point, double tolerance = 1E-07)
   public static Result<Containment> ClassifyPoint<TShape>(this TShape shape, Point3D point, double tolerance = 1E-07) where TShape : struct, IShape<TShape>
   public static Result<DistanceResult> Distance<TShape, TOther>(this TShape shape, TOther other, DistanceOptions? options = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape> where TOther : struct, IShape<TOther>
+  public static Result<ImmutableArray<EdgeFaceMeeting>> Intersect(this Edge edge, Face face, IntersectionOptions? options = default)
   public static Result<ImmutableArray<LineHit>> Intersect<TShape>(this TShape shape, in Line3D line, double tolerance = 1E-07) where TShape : struct, IShape<TShape>
   public static Result<MassProperties> Measure<TShape>(this TShape shape, Dimension dimension, MassOptions? options = default) where TShape : struct, IShape<TShape>
   public static Result<OrientedBox> OrientedBounds<TShape>(this TShape shape, bool optimal = true) where TShape : struct, IShape<TShape>
@@ -2763,7 +2783,26 @@ public static class Kerf.Measurement.MeasurementDiagnostics
   public static DiagnosticCode ClassificationUnknown { get; }
   public static DiagnosticCode DistanceFailed { get; }
   public static DiagnosticCode DistanceUnproven { get; }
+  public static DiagnosticCode IntersectionMayBeTwo { get; }
+  public static DiagnosticCode IntersectionUndecided { get; }
+  public static DiagnosticCode IntersectionUnsettled { get; }
+  public static DiagnosticCode IntersectionUnsupported { get; }
   public static DiagnosticCode LengthPastEnd { get; }
+public readonly record struct Kerf.Measurement.MeetingEnd : IEquatable<MeetingEnd>
+  public MeetingEnd(double Parameter, Point3D Point, double Distance)
+  public Point3D Point { get; init; }
+  public double Distance { get; init; }
+  public double Parameter { get; init; }
+[Flags] public enum Kerf.Measurement.MeetingFlags
+  None = 0
+  NearTolerance = 1
+  OnBoundary = 2
+  AtEdgeEnd = 4
+  MayBeTwoCrossings = 8
+public enum Kerf.Measurement.MeetingKind
+  Crossing = 0
+  Touch = 1
+  Stretch = 2
 public readonly struct Kerf.Meshing.EdgePolyline
   public CurveKind Kind { get; }
   public Edge Edge { get; }

@@ -621,6 +621,13 @@ public static class ModelingDiagnostics
     public static DiagnosticCode PointOutsideFace { get; } = new("modeling.point-outside-face");
 
     /// <summary>
+    /// <see cref="ReferencePoints.Intersection(Edge, Face)"/> found other than one crossing or touch and no stretch:
+    /// <c>modeling.intersection-count</c>, with the values <c>crossings</c>, <c>touches</c> and <c>stretches</c> (decision
+    /// 89607). <see cref="ReferencePoints.Intersections"/> gives them all.
+    /// </summary>
+    public static DiagnosticCode IntersectionCount { get; } = new("modeling.intersection-count");
+
+    /// <summary>
     /// Two points of a spline in a row (or the last and first of a periodic one) are closer than
     /// <see cref="Constants.Tolerance"/>: the second's index is the value <c>point</c>, their distance <c>distance</c>:
     /// <c>modeling.spline-points-coincident</c>.

@@ -233,4 +233,27 @@ public class ReferencePointsTests
         Parallel.For(0, 64, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i => found[i] = ReferencePoints.Along(Curve("spline", 1), i / 63.0).Value);
         Assert.Equal(expected, found);
     }
+
+    // Intersection (decisions 89601 to 89607): the one point, or how many there are; review 5's M7 (a touch 9.5e-7 off a
+    // cylinder inside the tolerance, along 10 mm) is a stretch, never nothing
+    [Fact]
+    public void Intersection_gives_the_one_crossing_and_counts_the_rest()
+    {
+        var plate = new Box(20, 20, 2).Faces().First(f => f.GeometryKind == GeometryKind.Plane && f.Center().Z > 0.5);
+        var through = new Line(P(1, 2, -5), P(3, 1, 5)).Edge;
+        var point = ReferencePoints.Intersection(through, plate);
+        Assert.True(point.IsSuccess);
+        Assert.Equal(1, point.Value.Z, 1e-12);
+
+        var side = new Cylinder(5, 10).Faces().First(f => f.GeometryKind == GeometryKind.Cylinder);
+        var across = new Line(P(-10, 1, 0), P(10, 1, 0)).Edge;
+        var two = ReferencePoints.Intersection(across, side);
+        Assert.False(two.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.IntersectionCount, two.Diagnostics[0].Code);
+        Assert.Equal(2, ReferencePoints.Intersections(across, side).Value.Length);
+
+        var hovering = new Kerf.Geometry.CircleCurve3D(new Frame3D(P(1e-7, 0, 1), Direction3D.UnitZ, Direction3D.UnitX), 5 - 1.05e-6);
+        var m7 = ReferencePoints.Intersections(Kerf.Construction.ShapeFactory.FromCurve(hovering).Value, side);
+        Assert.Contains(m7.Value, m => m.Kind == Kerf.Measurement.MeetingKind.Stretch);
+    }
 }
