@@ -1121,7 +1121,7 @@ internal class BuildPlateSurface
     /// tangents in space turn (decision 89007).
     /// </summary>
     /// <param name="At">The joint.</param>
-    /// <param name="Turn">The 2D curves' turn there, in the plate's parameter plane, radians.</param>
+    /// <param name="Turn">The 2D curves' turn there, in the initial surface's metric (their tangents on it), radians.</param>
     /// <param name="Bend">The angle between the two 3D tangents there, radians.</param>
     /// <param name="Spacing">The sample spacing it is judged over.</param>
     internal readonly record struct SlopeKink(Point3D At, double Turn, double Bend, double Spacing);
@@ -1139,7 +1139,11 @@ internal class BuildPlateSurface
         {
             return null;
         }
-        var ends = new List<(int Curve, Point3D At, Vector3D Into3, Vector2D Into2, double Spacing)>();
+        if (_surfInit is null)
+        {
+            return null;
+        }
+        var ends = new List<(int Curve, Point3D At, Vector3D Into3, Vector2D Into2, Point2D At2, double Spacing)>();
         for (int i = 1; i <= n; i++)
         {
             CurveConstraint constraint = _linCont.Value(i);
@@ -1151,11 +1155,11 @@ internal class BuildPlateSurface
             double spacing = constraint.Length() / Math.Max(1, constraint.PointCount - 1);
             c.D1(c.FirstParameter(), out Point3D p0, out Vector3D t0);
             c.D1(c.LastParameter(), out Point3D p1, out Vector3D t1);
-            c2.D1(c2.FirstParameter, out _, out Vector2D s0);
-            c2.D1(c2.LastParameter, out _, out Vector2D s1);
+            c2.D1(c2.FirstParameter, out Point2D q0, out Vector2D s0);
+            c2.D1(c2.LastParameter, out Point2D q1, out Vector2D s1);
             // travelling into the joint: along the curve at its last end, against it at its first
-            ends.Add((i, p0, t0.Reversed(), s0.Reversed(), spacing));
-            ends.Add((i, p1, t1, s1, spacing));
+            ends.Add((i, p0, t0.Reversed(), s0.Reversed(), q0, spacing));
+            ends.Add((i, p1, t1, s1, q1, spacing));
         }
         for (int a = 0; a < ends.Count; a++)
         {
@@ -1165,15 +1169,18 @@ internal class BuildPlateSurface
                 {
                     continue;
                 }
-                // into the joint along a, out of it along b
+                // into the joint along a, out of it along b; the 2D tangents' turn taken in the initial surface's metric,
+                // as the tangents DS0 c' on it (review 2: a stretched parameter, a cylinder's angle, shrinks a raw turn)
                 Vector2D into2 = ends[a].Into2, out2 = ends[b].Into2.Reversed();
                 Vector3D into3 = ends[a].Into3, out3 = ends[b].Into3.Reversed();
-                double l2 = into2.Magnitude * out2.Magnitude, l3 = into3.Magnitude * out3.Magnitude;
+                _surfInit.D1(ends[a].At2.X, ends[a].At2.Y, out _, out Vector3D su, out Vector3D sv);
+                Vector3D intoOn = su * into2.X + sv * into2.Y, outOn = su * out2.X + sv * out2.Y;
+                double l2 = intoOn.Magnitude * outOn.Magnitude, l3 = into3.Magnitude * out3.Magnitude;
                 if (!(l2 > 0) || !(l3 > 0))
                 {
                     continue;
                 }
-                double turn = Math.Atan2(Math.Abs(into2.Cross(out2)), into2.Dot(out2));
+                double turn = Math.Atan2(intoOn.CrossMagnitude(outOn), intoOn.Dot(outOn));
                 double bend = Math.Atan2(into3.CrossMagnitude(out3), into3.Dot(out3));
                 double spacing = Math.Min(ends[a].Spacing, ends[b].Spacing);
                 if (turn * spacing <= _tol3d && bend * spacing > _tol3d)

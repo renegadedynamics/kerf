@@ -290,6 +290,28 @@ public class ConstructionTests
     }
 
     [Fact]
+    public void A_joint_that_turns_on_a_stretched_initial_surface_fills_at_degree_3()
+    {
+        // a five-edge polygon on a cylinder of radius 1,000 (axis z), 10 by 20 along the arc, its top side two pieces
+        // turning 0.02 rad at the middle, filled on that cylinder: the cylinder's u is an angle, so the joint's turn is
+        // 2e-5 in raw parameters, and judged there it was refused; it is judged in the surface's metric (review 2)
+        const double R = 1000;
+        static Point3D On(double s, double z) => new(R * Math.Cos(s / R), R * Math.Sin(s / R), z);
+        (double S, double Z)[] corners = [(0, 0), (10, 0), (10, 20), (5, 20.05), (0, 20)];
+        FillConstraint[] loop = [.. Enumerable.Range(0, corners.Length).Select(i =>
+        {
+            (double s0, double z0) = corners[i];
+            (double s1, double z1) = corners[(i + 1) % corners.Length];
+            Point3D[] points = [.. Enumerable.Range(0, 17).Select(k => On(s0 + (s1 - s0) * k / 16, z0 + (z1 - z0) * k / 16))];
+            return new FillConstraint(ShapeFactory.FromCurve(GeometryOperations.Interpolate(points).Value).Value);
+        })];
+        Shape cylinder = Primitives.Cylinder(R, 40, new Frame3D(new Point3D(0, 0, -10), Direction3D.UnitZ)).Value.Shape;
+        Face lateral = cylinder.AllFaces().Single(f => !f.TryFindSurface(1e-7, out _, planarOnly: true));
+        Result<ShapeWithHistory<Face>> filled = Surfaces.Fill(loop, new FillOptions { InitialSurface = lateral });
+        Assert.True(filled.IsSuccess, filled.Error?.Message);
+    }
+
+    [Fact]
     public void A_sphere_caps_rim_filled_tangent_to_it_fills_at_degree_3_as_the_plates_paraboloid()
     {
         // the rim at z0 = 6 of a sphere of radius 10, G1 to it: the degree-3 plate's energy is zero on the quadratic
