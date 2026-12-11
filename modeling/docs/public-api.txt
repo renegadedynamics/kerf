@@ -874,6 +874,8 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode DraftFailed { get; }
   public static DiagnosticCode DxfNotPlanar { get; }
   public static DiagnosticCode DxfTextAsOutlines { get; }
+  public static DiagnosticCode EncloseInvalid { get; }
+  public static DiagnosticCode EncloseOpen { get; }
   public static DiagnosticCode ExtentNotReached { get; }
   public static DiagnosticCode ExtrudeFailed { get; }
   public static DiagnosticCode FaceFailed { get; }
@@ -912,6 +914,18 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode NothingExported { get; }
   public static DiagnosticCode NothingProjected { get; }
   public static DiagnosticCode OffsetFailed { get; }
+  public static DiagnosticCode PatchCornerOverconstrained { get; }
+  public static DiagnosticCode PatchDegenerate { get; }
+  public static DiagnosticCode PatchFailed { get; }
+  public static DiagnosticCode PatchFolds { get; }
+  public static DiagnosticCode PatchInexact { get; }
+  public static DiagnosticCode PatchLoopCrosses { get; }
+  public static DiagnosticCode PatchNotClosed { get; }
+  public static DiagnosticCode PatchNotOneLoop { get; }
+  public static DiagnosticCode PatchNotTangent { get; }
+  public static DiagnosticCode PatchStrays { get; }
+  public static DiagnosticCode PatchTangentFace { get; }
+  public static DiagnosticCode PatchToleranceRaised { get; }
   public static DiagnosticCode PathNotJoined { get; }
   public static DiagnosticCode RegionsNotPlanar { get; }
   public static DiagnosticCode SelectorNotApplicable { get; }
@@ -1012,6 +1026,7 @@ public static class Kerf.Modeling.Operations
   public static Result<Part> CutHole(Part part, IEnumerable<Placement> at, double radius, double? depth = default)
   public static Result<Part> Draft(IShape target, Face face, Frame3D neutralPlane, Angle angle)
   public static Result<Part> Draft(IShape target, IEnumerable<Face> faces, Frame3D neutralPlane, Angle angle)
+  public static Result<Part> Enclose(IEnumerable<IShape> surfaces)
   public static Result<Part> Extrude(IEnumerable<IShape> faces, Until until, Shape target, ModelExtrudeOptions? options = default)
   public static Result<Part> Extrude(IEnumerable<IShape> faces, double amount, ModelExtrudeOptions? options = default)
   public static Result<Part> Extrude(IShape profile, Until until, Shape target, ModelExtrudeOptions? options = default)
@@ -1104,6 +1119,44 @@ public class Kerf.Modeling.Part : ModelShape, IEquatable<ModelShape>, IShape, IS
   public static Part op_Subtraction(Part a, IEnumerable<Shape> b)
   public static Part op_Subtraction(Part a, Part b)
   public static Part op_Subtraction(Part a, Shape b)
+public sealed class Kerf.Modeling.Patch : BaseSketchObject, IEquatable<ModelShape>, IShape, IShape3D
+  public Patch(IEnumerable<IShape> boundary, PatchOptions? options = default)
+  public PatchOptions Options { get; }
+  public PatchReport Report { get; }
+  public static Result<Patch> Make(IEnumerable<IShape> boundary, PatchOptions? options = default)
+public enum Kerf.Modeling.PatchConstruction
+  Plane = 0
+  Coons = 1
+  Plate = 2
+public sealed record Kerf.Modeling.PatchEdgeReport : IEquatable<PatchEdgeReport>
+  public PatchEdgeReport(Edge Boundary, Edge PatchEdge, double Deviation, Face? TangentTo, PatchTangentMatch? Match, Angle? Angle)
+  public Angle? Angle { get; init; }
+  public Edge Boundary { get; init; }
+  public Edge PatchEdge { get; init; }
+  public Face? TangentTo { get; init; }
+  public PatchTangentMatch? Match { get; init; }
+  public double Deviation { get; init; }
+public sealed record Kerf.Modeling.PatchOptions : IEquatable<PatchOptions>
+  public PatchOptions()
+  public Angle AngularTolerance { get; init; }
+  public ImmutableArray<Face> TangentTo { get; init; }
+  public ImmutableArray<Point3D> Points { get; init; }
+  public double Tolerance { get; init; }
+  public int MaxDegree { get; init; }
+  public int MaxSegments { get; init; }
+  public static PatchOptions Default { get; }
+public sealed record Kerf.Modeling.PatchReport : IEquatable<PatchReport>
+  public PatchReport(PatchConstruction Construction, int Sides, double Tolerance, double Deviation, Angle? TangentAngle, ImmutableArray<PatchEdgeReport> Edges, ImmutableArray<double> PointDeviations)
+  public Angle? TangentAngle { get; init; }
+  public ImmutableArray<PatchEdgeReport> Edges { get; init; }
+  public ImmutableArray<double> PointDeviations { get; init; }
+  public PatchConstruction Construction { get; init; }
+  public double Deviation { get; init; }
+  public double Tolerance { get; init; }
+  public int Sides { get; init; }
+public enum Kerf.Modeling.PatchTangentMatch
+  Same = 0
+  Coincident = 1
 public sealed class Kerf.Modeling.PlacementComparer : IEqualityComparer<Placement>
   public static PlacementComparer Rounded { get; }
   public bool Equals(Placement a, Placement b)

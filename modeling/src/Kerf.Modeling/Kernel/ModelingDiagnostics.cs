@@ -477,4 +477,99 @@ public static class ModelingDiagnostics
     /// result. The tags are its ids and the sub-shapes given its shapes: <c>modeling.tag-lost</c>.
     /// </summary>
     public static DiagnosticCode TagLost { get; } = new("modeling.tag-lost");
+
+    /// <summary>
+    /// The edges given to <see cref="Patch"/> don't close into a loop: an end meets no other within 1e-6 mm. Values
+    /// <c>gap</c> (mm, to the nearest other end); the edges given are its shapes: <c>modeling.patch-not-closed</c>.
+    /// </summary>
+    public static DiagnosticCode PatchNotClosed { get; } = new("modeling.patch-not-closed");
+
+    /// <summary>
+    /// The edges given to <see cref="Patch"/> aren't one loop: three ends meet at a point (a branch), or edges are left over
+    /// once a loop has closed (a second loop). The edges at the branch, or those left over, are its shapes:
+    /// <c>modeling.patch-not-one-loop</c>.
+    /// </summary>
+    public static DiagnosticCode PatchNotOneLoop { get; } = new("modeling.patch-not-one-loop");
+
+    /// <summary>
+    /// The loop given to <see cref="Patch"/> crosses or touches itself, or turns back on itself at a corner, so it bounds
+    /// no one surface. Value <c>distance</c> (mm); the two edges are its shapes: <c>modeling.patch-loop-crosses</c>.
+    /// </summary>
+    public static DiagnosticCode PatchLoopCrosses { get; } = new("modeling.patch-loop-crosses");
+
+    /// <summary>
+    /// The loop given to <see cref="Patch"/> encloses no area: its points lie on a line, two of its edges lie on one another,
+    /// or it is a sliver (its area under its tolerance times its length). The message says which; values <c>area</c> or
+    /// <c>width</c>; the edges are its shapes: <c>modeling.patch-degenerate</c>.
+    /// </summary>
+    public static DiagnosticCode PatchDegenerate { get; } = new("modeling.patch-degenerate");
+
+    /// <summary>
+    /// A <see cref="Patch"/>'s surface folds over itself, its normal turning back between neighboring points; the face, not
+    /// valid to use, is its shape: <c>modeling.patch-folds</c>.
+    /// </summary>
+    public static DiagnosticCode PatchFolds { get; } = new("modeling.patch-folds");
+
+    /// <summary>
+    /// A <see cref="Patch"/>'s surface strays from its boundary, or from a point asked, by more than its tolerance, at the
+    /// finest the plate allows. Values <c>deviation</c> and <c>tolerance</c> (mm) and <c>edge</c> (from 1, in the
+    /// order given) or <c>point</c>; the edge is its shape: <c>modeling.patch-inexact</c>.
+    /// </summary>
+    public static DiagnosticCode PatchInexact { get; } = new("modeling.patch-inexact");
+
+    /// <summary>
+    /// A <see cref="Patch"/>'s plate surface, held only by its boundary, reaches beyond the loop's extent across its
+    /// average plane by more than a quarter of that extent: its boundary is on the loop, but its inside bulges where no
+    /// surface the loop bounds would. Values <c>distance</c> and <c>extent</c> (mm); the loop's edges are its shapes:
+    /// <c>modeling.patch-strays</c>.
+    /// </summary>
+    public static DiagnosticCode PatchStrays { get; } = new("modeling.patch-strays");
+
+    /// <summary>
+    /// A <see cref="Patch"/> asked tangent to a face along an edge meets it at a larger angle than its angular tolerance.
+    /// Values <c>angle</c> and <c>tolerance</c> (degrees) and <c>edge</c> (from 1); the edge and the face are its shapes:
+    /// <c>modeling.patch-not-tangent</c>.
+    /// </summary>
+    public static DiagnosticCode PatchNotTangent { get; } = new("modeling.patch-not-tangent");
+
+    /// <summary>
+    /// A corner of a <see cref="Patch"/>'s loop where two edges asked tangent to two faces meet, and the faces' tangent planes
+    /// there differ: no surface can be tangent to both at one point (the top of a box asked tangent to its sides). Values
+    /// <c>angle</c> (degrees, between the faces' normals) and <c>corner</c> (from 1); the two edges are its shapes:
+    /// <c>modeling.patch-corner-overconstrained</c>.
+    /// </summary>
+    public static DiagnosticCode PatchCornerOverconstrained { get; } = new("modeling.patch-corner-overconstrained");
+
+    /// <summary>
+    /// A face given to <see cref="PatchOptions.TangentTo"/> holds none of the loop's edges, or an edge of the loop lies on
+    /// two of the faces: the face (and edge) are its shapes: <c>modeling.patch-tangent-face</c>.
+    /// </summary>
+    public static DiagnosticCode PatchTangentFace { get; } = new("modeling.patch-tangent-face");
+
+    /// <summary>
+    /// The surface a <see cref="Patch"/> spans couldn't be made at all: the kernel's plate or Coons patch failed, its
+    /// diagnostics following: <c>modeling.patch-failed</c>.
+    /// </summary>
+    public static DiagnosticCode PatchFailed { get; } = new("modeling.patch-failed");
+
+    /// <summary>
+    /// A warning: a <see cref="Patch"/>'s surface is off its boundary by more than the boundary edges' own tolerance, within
+    /// the patch's: the patch's edges carry the larger tolerance, which every later operation on them inherits. Values
+    /// <c>largest</c> and <c>tolerance</c> (mm) and <c>edge</c> (from 1); the edge is its shape:
+    /// <c>modeling.patch-tolerance-raised</c>.
+    /// </summary>
+    public static DiagnosticCode PatchToleranceRaised { get; } = new("modeling.patch-tolerance-raised");
+
+    /// <summary>
+    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape})"/> don't close: sewn, they leave free edges,
+    /// which are its shapes, their number its <c>count</c> value: <c>modeling.enclose-open</c>.
+    /// </summary>
+    public static DiagnosticCode EncloseOpen { get; } = new("modeling.enclose-open");
+
+    /// <summary>
+    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape})"/> close, but don't make one valid solid: a face
+    /// was left out by the sewing, they sew into more than one shell, or the solid isn't valid. Its shapes are what was
+    /// made: <c>modeling.enclose-invalid</c>.
+    /// </summary>
+    public static DiagnosticCode EncloseInvalid { get; } = new("modeling.enclose-invalid");
 }

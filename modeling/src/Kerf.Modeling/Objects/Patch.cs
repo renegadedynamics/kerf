@@ -1,0 +1,140 @@
+using System.Collections.Immutable;
+
+namespace Kerf.Modeling;
+
+/// <summary>
+/// A surface spanning a closed loop of edges: a face whose boundary is the loop, measured against it (decisions 87003 to
+/// 87006). The loop's edges, wires or curves may be given in any order and either way round. A planar loop gives a plane;
+/// a loop of two, three or four sides (runs of edges meeting smoothly) the Coons patch of them, its boundary exact; any
+/// other, or one asked tangent to faces (<see cref="PatchOptions.TangentTo"/>) or through points, a plate surface,
+/// within <see cref="PatchOptions.Tolerance"/> of its boundary. <see cref="Report"/> says which, and how far off it is.
+/// </summary>
+/// <remarks>
+/// A loop that doesn't close, isn't one loop, crosses itself, or encloses no area is refused before anything is built.
+/// A surface further from its boundary than the tolerance, or less tangent to a face than the angular tolerance, fails;
+/// one further off than the boundary edges' own tolerance, within the patch's, is the warning
+/// <see cref="ModelingDiagnostics.PatchToleranceRaised"/>: a tolerance grown without a word is carried into every later
+/// Boolean, so every raise is said. <see cref="Operations.Enclose(IEnumerable{IShape})"/> sews patches and other faces into
+/// a solid.
+/// </remarks>
+public sealed class Patch : BaseSketchObject
+{
+    /// <summary>
+    /// <see cref="Patch"/> as a result rather than an exception: the patch, or the failure its constructor would throw as a
+    /// <see cref="ModelingException"/>, with the same error.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<Patch> Make(IEnumerable<IShape> boundary, PatchOptions? options = null) =>
+        Failures.Try(() => new Patch(boundary, options));
+
+    /// <summary>A surface spanning the closed loop <paramref name="boundary"/> (edges, wires or curves).</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="boundary"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// No edges were given, a shape given isn't an edge, wire or curve, or an option is out of its range (a tolerance not
+    /// positive and finite, a degree under 3, segments under 1).
+    /// </exception>
+    public Patch(IEnumerable<IShape> boundary, PatchOptions? options = null)
+        : this(PatchBuilder.Given(boundary, options ?? PatchOptions.Default), new Holder())
+    {
+    }
+
+    private Patch(PatchBuilder.Request request, Holder holder)
+        : base(() => Failures.Building(() => "patch", () => holder.Build(request)))
+    {
+        Report = holder.Report!;
+        Options = request.Options;
+    }
+
+    // Carries the report out of the base constructor's step, which builds the face
+    private sealed class Holder
+    {
+        public PatchReport? Report;
+
+        public Shape Build(PatchBuilder.Request request)
+        {
+            var (face, report) = PatchBuilder.Build(request);
+            Report = report;
+            return face;
+        }
+    }
+
+    /// <summary>How the patch was made, and how far it is from what was asked.</summary>
+    public PatchReport Report { get; }
+
+    /// <summary>The options it was made with.</summary>
+    public PatchOptions Options { get; }
+}
+
+/// <summary>How a <see cref="Patch"/> is made.</summary>
+public sealed record PatchOptions
+{
+    /// <summary>The default options.</summary>
+    public static PatchOptions Default { get; } = new();
+
+    /// <summary>
+    /// Faces the patch is to be tangent to (G1), each along the loop's edges that lie on it: the face's own edges, or edges
+    /// lying along them within 1e-6 mm (the report says which, and how each was matched). Empty for none.
+    /// </summary>
+    public ImmutableArray<Face> TangentTo { get; init; } = [];
+
+    /// <summary>Points inside the loop the patch is to pass through (a plate surface then). Empty for none.</summary>
+    public ImmutableArray<Point3D> Points { get; init; } = [];
+
+    /// <summary>
+    /// The largest distance accepted between the patch and its boundary or a point asked, in mm; applied as at most 1e-5
+    /// times the loop's size (its box's diagonal), so a small loop is held as closely as a large one.
+    /// </summary>
+    public double Tolerance { get; init; } = 1e-4;
+
+    /// <summary>The largest angle accepted between the patch and a face it is asked tangent to.</summary>
+    public Angle AngularTolerance { get; init; } = Angle.FromDegrees(0.01);
+
+    /// <summary>The highest degree a plate surface may take, at its finest.</summary>
+    public int MaxDegree { get; init; } = 12;
+
+    /// <summary>The most segments a plate surface may take, at its finest.</summary>
+    public int MaxSegments { get; init; } = 30;
+}
+
+/// <summary>Which surface a <see cref="Patch"/> is.</summary>
+public enum PatchConstruction
+{
+    /// <summary>A plane: the loop lies in one. Exact.</summary>
+    Plane,
+
+    /// <summary>The Coons patch of two, three or four sides: its boundary is the loop's curves exactly.</summary>
+    Coons,
+
+    /// <summary>A plate surface, approximated through the boundary, tangent to faces or through points as asked.</summary>
+    Plate,
+}
+
+/// <summary>How a loop edge asked tangent to a face (<see cref="PatchOptions.TangentTo"/>) was found on it.</summary>
+public enum PatchTangentMatch
+{
+    /// <summary>The edge is the face's own.</summary>
+    Same,
+
+    /// <summary>The edge lies along one of the face's edges, within 1e-6 mm, and that edge was the one used.</summary>
+    Coincident,
+}
+
+/// <summary>How a <see cref="Patch"/> was made, and how far it is from what was asked.</summary>
+/// <param name="Construction">The surface made.</param>
+/// <param name="Sides">The loop's sides: runs of edges meeting within the angular tolerance.</param>
+/// <param name="Tolerance">The tolerance applied, mm: the one asked, or 1e-5 times the loop's size if smaller.</param>
+/// <param name="Deviation">The largest distance between the patch's boundary and the loop, mm.</param>
+/// <param name="TangentAngle">The largest angle to a face asked tangent, or null if none was.</param>
+/// <param name="Edges">Each edge of the loop, in the order given.</param>
+/// <param name="PointDeviations">Each point asked, its distance from the patch, mm.</param>
+public sealed record PatchReport(PatchConstruction Construction, int Sides, double Tolerance, double Deviation, Angle? TangentAngle,
+                                 ImmutableArray<PatchEdgeReport> Edges, ImmutableArray<double> PointDeviations);
+
+/// <summary>One edge of a <see cref="Patch"/>'s loop, and the patch's edge along it.</summary>
+/// <param name="Boundary">The edge given.</param>
+/// <param name="PatchEdge">The patch's edge along it (one edge may run along several given, as a Coons patch's side).</param>
+/// <param name="Deviation">The largest distance between the two, both ways, mm.</param>
+/// <param name="TangentTo">The face it was asked tangent to, or null.</param>
+/// <param name="Match">How it was found on that face, or null.</param>
+/// <param name="Angle">The largest angle between the patch and that face along it, or null.</param>
+public sealed record PatchEdgeReport(Edge Boundary, Edge PatchEdge, double Deviation, Face? TangentTo, PatchTangentMatch? Match, Angle? Angle);

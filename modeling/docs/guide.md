@@ -390,6 +390,63 @@ Sketch arc = new Text("ROUND THE ARC", 6, new ModelTextOptions { Font = "Liberat
 - A single-stroke engraving font (one whose family starts with "olf " or says "SingleLine") draws its strokes at
   `SingleLineWidth`, 4% of the size by default.
 
+### Patches: a surface across a closed loop
+
+`Patch` spans one closed loop of edges, wires or curves with a face: a lid for an open box, a cap for a swept tube, a
+surface between curves. The edges may come in any order and either way round. `Enclose` sews patches and other faces
+into a solid:
+
+```csharp
+Part box = new Box(20, 20, 10);
+Face top = box.Faces().MaxBy(f => f.Center().Z);
+var walls = box.Faces().Where(f => !f.IsSame(top)).Select(f => (IShape)f).ToList();
+var rim = top.Edges().Select(e => (IShape)e);
+
+Patch lid = new Patch(rim);                              // a plane: lid.Report.Construction is Plane
+Part closed = Enclose([.. walls, lid]).Value;             // 20 · 20 · 10 = 4000
+
+// Four curved sides: a Coons patch, on its boundary exactly
+Edge[] sides = [new Spline(new Point3D(0, 0, 0), new Point3D(5, -1, 2), new Point3D(10, 0, 0)).Edges()[0],
+                new Spline(new Point3D(10, 0, 0), new Point3D(11, 5, 2), new Point3D(10, 10, 0)).Edges()[0],
+                new Spline(new Point3D(10, 10, 0), new Point3D(5, 11, 2), new Point3D(0, 10, 0)).Edges()[0],
+                new Spline(new Point3D(0, 10, 0), new Point3D(-1, 5, 2), new Point3D(0, 0, 0)).Edges()[0]];
+Patch roof = new Patch([.. sides]);                      // roof.Report.Construction is Coons, Deviation 0
+
+// Tangent to a cone's side along its rim: a plate, as a dome
+Part cone = new Cone(10, 5, 10);
+Face side = cone.Faces().Single(f => f.ToSurface().Value.TryGetCone(out _));
+Edge rim2 = side.Edges().Where(e => !e.IsSeam(side)).MaxBy(e => e.Center().Z);
+Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] });
+```
+
+- **Which surface.** A loop in one plane gives a plane, exact. A loop of exactly four sides (a side is a run of edges
+  meeting smoothly) gives a Coons patch: its edges are the loop's curves exactly. Anything else, or a patch asked
+  tangent to faces (`TangentTo`) or through points (`Points`), gives a plate: an approximated surface, within the
+  tolerance of its boundary. `patch.Report` says which (`Construction`), how many sides, the tolerance applied, the
+  largest distance from the loop (`Deviation`), and for each edge given the patch's edge along it, its distance, and the
+  face it was made tangent to with how that edge was found on it (`Match`: the face's own edge, or one lying along it).
+- **Tolerance.** `Tolerance` (1e-4 mm) is applied as at most 1e-5 times the loop's size, so a small loop is held as
+  closely as a large one. A patch further from its boundary than that fails, `modeling.patch-inexact`, with the
+  figure. One off by more than the boundary edges' own tolerance, within the patch's, succeeds with the warning
+  `modeling.patch-tolerance-raised` and the figure: the patch's edges then carry the larger tolerance, and everything
+  made from them inherits it. A tolerance grown without a word is how a later Boolean goes quietly wrong, so every
+  raise is said.
+- **Tangency.** `TangentTo` makes the patch tangent (G1) to each face along the loop's edges lying on it. A patch that
+  meets a face at more than `AngularTolerance` (0.01°) fails, `modeling.patch-not-tangent`, with the angle: a cylinder's
+  top asked tangent to its side would have to turn straight down, which a plate can't. A corner where two such edges'
+  faces meet at an angle (a box's top asked tangent to its walls) can't be tangent to both, and fails
+  `modeling.patch-corner-overconstrained`, naming the corners.
+- **Refused before anything is built:** a loop that doesn't close (`modeling.patch-not-closed`, with the gap), isn't one
+  loop (`modeling.patch-not-one-loop`), crosses or turns back on itself (`modeling.patch-loop-crosses`), or encloses no
+  area (`modeling.patch-degenerate`: on a line, two edges on one another, or a sliver). Gaps under 1e-6 mm are closed.
+- **A plate that bulges is refused.** The kernel's plate held only by its boundary has been seen to bulge far out of
+  curved loops (a saddle-shaped ring 4 mm high, 7 mm up in its middle), its boundary exact all the while. A plate
+  reaching beyond the loop's extent across its plane by more than a quarter of it fails, `modeling.patch-strays`.
+  Patch such a loop in parts of four sides each, or give it points or faces to follow.
+- **`Enclose`** sews faces of any surface within 1e-6 mm into one solid, turned outward. Faces that leave edges free
+  fail `modeling.enclose-open`, the free edges its shapes; ones that don't make one valid solid,
+  `modeling.enclose-invalid`. (`Sew` makes sheets of planar and cylindrical faces.)
+
 ## 4. Selecting faces and edges
 
 Selections are lists you filter, order and group, with LINQ alongside:

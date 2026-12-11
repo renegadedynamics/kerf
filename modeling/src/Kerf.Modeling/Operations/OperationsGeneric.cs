@@ -1,3 +1,5 @@
+using Kerf.Healing;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling;
 
@@ -561,6 +563,62 @@ public static partial class Operations
             var sheet = SewnSheet(list, mergeCoplanar);
             return (Sketch)new Sketch((Shape)sheet).MadeBy(ModelHistory.Of([sheet]), CreditRule.Carry, "Sew");
         });
+    }
+
+    /// <summary>
+    /// Faces sewn into one closed solid (decision 87007): patches (<see cref="Patch"/>) and the faces of sketches, parts and
+    /// shells, meeting edge to edge within 1e-6 mm, any surface. The solid is turned outward, its volume positive. Unlike
+    /// <see cref="Sew(IEnumerable{Face}, bool)"/>, which makes sheets of planar and cylindrical faces, it takes faces of any
+    /// surface and makes a solid of them.
+    /// </summary>
+    /// <param name="surfaces">The faces, or shapes holding them.</param>
+    /// <returns>
+    /// The solid, or a failure: <see cref="ModelingDiagnostics.EncloseOpen"/> where the faces leave edges free (they are its
+    /// shapes); <see cref="ModelingDiagnostics.EncloseInvalid"/> where sewing left a face out, made more than one shell, or the
+    /// solid isn't valid; <see cref="ModelingDiagnostics.NoFaces"/> where no faces were given.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="surfaces"/> is null.</exception>
+    public static Result<Part> Enclose(IEnumerable<IShape> surfaces)
+    {
+        var given = Listed(surfaces);
+        return Failures.Try(() => EncloseCore(given));
+    }
+
+    private static Part EncloseCore(List<IShape> given)
+    {
+        using var log = HistoryLog.Open();
+        log.Bring(given);
+        var faces = given.SelectMany(g => g.AsShape().IsDefault ? [] : g.AsShape().SubShapes<Face>().ToList()).ToList();
+        if (faces.Count == 0)
+            throw Failures.NoFaces("enclose", given.Select(g => g.AsShape()));
+        var sewing = Failures.Get(HealingOperations.Sew(faces.Select(f => (Shape)f), new SewOptions { Tolerance = 1e-6 }), () => "enclose");
+        var sewn = sewing.Shape;
+        // Free edges: on one face only (a seam is on its face twice)
+        var uses = new Dictionary<Shape, int>(ShapeComparer.Same);
+        foreach (var face in sewn.SubShapes<Face>())
+            foreach (var edge in face.SubShapes<Edge>())
+                if (!edge.IsDegenerate)
+                    uses[edge] = uses.GetValueOrDefault(edge) + 1;
+        Shape[] free = [.. uses.Where(u => u.Value == 1).Select(u => u.Key)];
+        if (free.Length > 0)
+            throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseOpen, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"The faces don't close: sewn within 1e-6 mm, {free.Length} edge{(free.Length == 1 ? "" : "s")} {(free.Length == 1 ? "is" : "are")} on one face only, so they enclose nothing. Add the faces missing, or patch the openings (Patch)."))
+                .WithValue("count", free.Length).WithShapes(free)]);
+        var shells = sewn.SubShapes<Shell>().ToList();
+        int sewnFaces = sewn.SubShapes<Face>().Count();
+        if (shells.Count != 1 || sewnFaces != faces.Count)
+            throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseInvalid, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"The faces don't make one solid: sewn, they are {shells.Count} shell{(shells.Count == 1 ? "" : "s")} of {sewnFaces} faces, from {faces.Count} given."))
+                .WithShapes([sewn])]);
+        var solid = Failures.Get(shells[0].MakeSolid(), () => "enclose").Shape;
+        if (solid.IntegrateVolume().TryGetValue(out var volume) && volume < 0)
+            solid = solid.Reversed();
+        var report = solid.Validate();
+        if (!report.IsValid)
+            throw Failures.Invalid(solid, report, "The solid the faces enclose");
+        var part = new Part((Shape)solid);
+        return (Part)part.MadeBy(ModelHistory.FromAlgorithm(s => sewing.History.Modified(s), s => sewing.History.Generated(s),
+                                                            faces.Select(f => (Shape)f), solid), CreditRule.Carry, "Enclose");
     }
 
     // A sheet of faces sewn into one shell, each face's record kept (before D3, the public Shell.MakeSheet)
