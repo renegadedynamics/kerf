@@ -259,19 +259,22 @@ internal static partial class ControlledLoft
         var sliver = new bool[columnCount];
         for (int j = 0; j < columnCount; j++)
             sliver[j] = Enumerable.Range(0, k).All(s => points[s, j].DistanceTo(points[s, (j + 1) % columnCount]) < 1e-3 * size);
+        // A column's poles along the loft by its rule
+        H4[,] GridOf(Column column, double startScale, double endScale, bool[] moving) => shape switch
+        {
+            LoftInterpolation.Straight => StraightGrid(column, k, closed),
+            LoftInterpolation.NoOvershoot => MonotoneGrid(column, v, frame, startScale, endScale, conditioned.Contains(0),
+                                                          conditioned.Contains(k - 1), moving, 1e-12 * Math.Max(1, length)),
+            LoftInterpolation.Smooth => Interpolated(column, rows, vLu!, vBasis.PoleCount, startScale, endScale, k - 1),
+            _ => throw new ArgumentOutOfRangeException(nameof(options), options.Interpolation, "The loft's interpolation isn't one of LoftInterpolation's values."),
+        };
         FoldFinding? Built(double startScale, double endScale)
         {
             var patches = new List<Patch>();
             var moving = new bool[k];
             for (int j = 0; j < columnCount; j++)
             {
-                columns[j].Grid = shape switch
-                {
-                    LoftInterpolation.Straight => StraightGrid(columns[j], k, closed),
-                    LoftInterpolation.NoOvershoot => MonotoneGrid(columns[j], v, frame, startScale, endScale, conditioned.Contains(0),
-                                                                  conditioned.Contains(k - 1), moving, 1e-12 * Math.Max(1, length)),
-                    _ => Interpolated(columns[j], rows, vLu!, vBasis.PoleCount, startScale, endScale, k - 1),
-                };
+                columns[j].Grid = GridOf(columns[j], startScale, endScale, moving);
                 if (!WeightsPositive(columns[j].Grid))
                     return new FoldFinding(points[0, j], false, true);
             }
@@ -323,7 +326,7 @@ internal static partial class ControlledLoft
 
         // How far the loft strays past its sections between them, proved or measured, and warned of past its rule's share
         var twists = Twists(sections, c, pairing);
-        var overshoot = Overshoot(sections, columns, vBasis, v, closed, frame, points, size);
+        var overshoot = Overshoot(sections, columns, vBasis, v, closed, frame, points, size, column => GridOf(column, 1, 1, new bool[k]));
         WarnOvershoot(overshoot, rule, twists, columns, v, frame, options, conditioned, k);
 
         var (solid, record) = Assemble(sections, columns, points, vBasis, v, closed, shape != LoftInterpolation.Smooth, given);

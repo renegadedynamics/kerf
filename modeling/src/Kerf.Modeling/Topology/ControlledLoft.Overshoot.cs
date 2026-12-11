@@ -21,7 +21,7 @@ internal static partial class ControlledLoft
     /// <summary>
     /// How far the loft strays past its sections between neighbors (decision 85006), as a share of the largest section's
     /// size. Each cell (a span, a column, an interval of the column's u) is first proved from its poles, where it can be:
-    /// with the weights constant along the span, every point is a convex combination over the active poles of their ways
+    /// with the poles' rational weights constant along the span, every point is a convex combination over the active poles of their ways
     /// along the span, so in each coordinate it keeps between the span's two section points where every way keeps between
     /// its own ends, all the same way (or stays put), or where the ways are one affine family a·G + b of a common G that
     /// keeps between 0 and 1. About the span's axis, it keeps within the larger of the two sections' radii where the ways
@@ -32,7 +32,8 @@ internal static partial class ControlledLoft
     /// largest are then refined in u by golden section between their neighbors.
     /// </summary>
     private static LoftReport.OvershootReport Overshoot(List<Section> sections, Column[] columns, LoftBasis vBasis, double[] v,
-                                                        bool closed, Frame loftFrame, Point3D[,] points, double size)
+                                                        bool closed, Frame loftFrame, Point3D[,] points, double size,
+                                                        Func<Column, H4[,]> gridOf)
     {
         var k = sections.Count;
         var spans = closed ? k : k - 1;
@@ -47,6 +48,8 @@ internal static partial class ControlledLoft
             spanFrames[s] = Frame.Toward(a.Centroid, axis.Magnitude > 1e-9 * Math.Max(1, size) ? axis : a.Normal, points[s, 0]);
         }
         Frame BoxFrame(int s) => closed ? spanFrames[s] : loftFrame;
+        // The spans that bend, measured also in their frames (the smaller figure stands)
+        var bends = Bends(sections, columns, v, closed, loftFrame, size, gridOf, vBasis);
 
         var q = vBasis.Degree;
         // The sections' parameters along the loft that lie within it, each made a knot as many times as the degree
@@ -100,7 +103,7 @@ internal static partial class ControlledLoft
                 if (open.Count == 0)
                     continue;
                 proved = false;
-                var measure = new CellMeasure(rows, uBasis, vBasis, v, spanFrames, BoxFrame);
+                var measure = new CellMeasure(rows, uBasis, vBasis, v, spanFrames, BoxFrame, bends, sections, size);
                 foreach (var s in open)
                     foreach (var (u, excess, at) in measure.Candidates(s, u0, u1))
                         candidates.Add((excess, u, at, s, u0, u1, measure));
@@ -112,7 +115,7 @@ internal static partial class ControlledLoft
         for (int i = 0; i < Math.Min(RefinedPeaks, candidates.Count); i++)
         {
             var (excess, u, at, s, u0, u1, measure) = candidates[i];
-            if (!(excess > 0))
+            if (!(excess > measure.Floor))
                 break;
             if (excess > best.Excess)
                 best = (excess, u, at, s, measure);
@@ -122,15 +125,15 @@ internal static partial class ControlledLoft
                 best = (found.F, found.X, measure.AlongSpan(s, found.X).At, s, measure);
         }
         if (best.Measure is not { } worst)
-            return new LoftReport.OvershootReport(0, 0, points[0, 0], proved);
-        return new LoftReport.OvershootReport(best.Excess / scale, best.Span, worst.PointAt(best.U, best.V), proved);
+            return new LoftReport.OvershootReport { Largest = 0, Span = 0, At = points[0, 0], Proved = proved };
+        return new LoftReport.OvershootReport { Largest = best.Excess / scale, Span = best.Span, At = worst.PointAt(best.U, best.V), Proved = proved };
     }
 
     /// <summary>Whether a cell is proved to keep between its sections (see <see cref="Overshoot"/>).</summary>
     private static bool CellProved(H4[][] ways, int i0, int i1, int m0, int m1, Frame box, Frame span, double tolerance)
     {
         var n = m1 - m0 + 1;
-        // A span of degree 1 is a segment between its sections' points at every u, whatever the weights
+        // A span of degree 1 is a segment between its sections' points at every u, whatever the rational weights
         if (n == 2)
             return true;
         for (int i = i0; i <= i1; i++)
@@ -246,9 +249,11 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>The measure of a column's interval of u: the loft's poles along v at a u, and the excess past the sections there.</summary>
-    private sealed class CellMeasure(H4[][] rows, LoftBasis uBasis, LoftBasis vBasis, double[] v, Frame[] spanFrames, Func<int, Frame> boxFrame)
+    private sealed class CellMeasure(H4[][] rows, LoftBasis uBasis, LoftBasis vBasis, double[] v, Frame[] spanFrames, Func<int, Frame> boxFrame,
+                                     BendSpan?[]? bends, List<Section> sections, double size)
     {
         private readonly H4[] _along = new H4[rows.Length];
+        public double Floor { get; } = 1e-12 * Math.Max(1, size);
         private double _u = double.NaN;
 
         // The loft's poles along v at u, made once for each u
@@ -265,9 +270,12 @@ internal static partial class ControlledLoft
 
         // The two sections' points at u, in the span's box frame and their distances from its axis
         private (double X, double Y, double Z, double Ra, double Rb, (double X, double Y, double Z) A, (double X, double Y, double Z) B) Ends(int s, double u)
+            => Ends(s, u, out _, out _);
+
+        private (double X, double Y, double Z, double Ra, double Rb, (double X, double Y, double Z) A, (double X, double Y, double Z) B) Ends(int s, double u, out Point3D pa, out Point3D pb)
         {
             At(u);
-            var (pa, pb) = (Point(v[s]), Point(v[s + 1]));
+            (pa, pb) = (Point(v[s]), Point(v[s + 1]));
             var (box, span) = (boxFrame(s), spanFrames[s]);
             var (a, b) = (box.Of(pa), box.Of(pb));
             var (ax, ay, _) = span.Of(pa);
@@ -276,31 +284,37 @@ internal static partial class ControlledLoft
         }
 
         // How far past both sections' points at u the loft is at `at` along span s
-        private double Excess(int s, double at, (double X, double Y, double Z) a, (double X, double Y, double Z) b, double ra, double rb)
+        // In a span that bends, the smaller of that and its excess in the span's frame (see BendExcess)
+        private double Excess(int s, double at, (double X, double Y, double Z) a, (double X, double Y, double Z) b, double ra, double rb, BendEnds? bent)
         {
             var p = Point(at);
             var (x, y, z) = boxFrame(s).Of(p);
             var excess = Math.Max(Past(x, a.X, b.X), Math.Max(Past(y, a.Y, b.Y), Past(z, a.Z, b.Z)));
             var (sx, sy, _) = spanFrames[s].Of(p);
-            return Math.Max(excess, Math.Sqrt(sx * sx + sy * sy) - Math.Max(ra, rb));
+            excess = Math.Max(excess, Math.Sqrt(sx * sx + sy * sy) - Math.Max(ra, rb));
+            if (excess > 0 && bent is { } ends && BendExcess(bends![s]!, v[s], v[s + 1], p, at, ends, vBasis, size) is { } inFrame)
+                excess = Math.Min(excess, inFrame);
+            return excess;
         }
-
-        private static double Past(double x, double a, double b) => Math.Max(0, Math.Max(x - Math.Max(a, b), Math.Min(a, b) - x));
 
         // The largest excess along span s at u, and where along it
         public (double Excess, double At) AlongSpan(int s, double u)
         {
-            var (_, _, _, ra, rb, a, b) = Ends(s, u);
+            var (_, _, _, ra, rb, a, b) = Ends(s, u, out var pa, out var pb);
             var (v0, v1) = (v[s], v[s + 1]);
+            BendEnds? bent = bends?[s] is { } bend
+                ? BendEnds.Of(bend, pa, pb, sections[s].Centroid, sections[(s + 1) % sections.Count].Centroid)
+                : null;
             Span<double> f = stackalloc double[OvershootAlong + 1];
             for (int m = 1; m < OvershootAlong; m++)
-                f[m] = Excess(s, v0 + (v1 - v0) * m / OvershootAlong, a, b, ra, rb);
+                f[m] = Excess(s, v0 + (v1 - v0) * m / OvershootAlong, a, b, ra, rb, bent);
             (double Excess, double At) best = (0, v0);
             for (int m = 1; m < OvershootAlong; m++)
             {
-                if (!(f[m] > 0) || f[m] < f[m - 1] || f[m] < f[m + 1])
+                // Peaks at rounding's level (a bend's frame reads like sections there to 1e-14) aren't refined
+                if (!(f[m] > Floor) || f[m] < f[m - 1] || f[m] < f[m + 1])
                     continue;
-                var found = GoldenMax(t => Excess(s, t, a, b, ra, rb), v0 + (v1 - v0) * (m - 1) / OvershootAlong, v0 + (v1 - v0) * (m + 1) / OvershootAlong,
+                var found = GoldenMax(t => Excess(s, t, a, b, ra, rb, bent), v0 + (v1 - v0) * (m - 1) / OvershootAlong, v0 + (v1 - v0) * (m + 1) / OvershootAlong,
                                       v0 + (v1 - v0) * m / OvershootAlong, f[m]);
                 if (found.F > best.Excess)
                     best = (found.F, found.X);
@@ -393,7 +407,7 @@ internal static partial class ControlledLoft
                 if (!conditioned.Contains(end) || WeightOf(condition) is not { } weight)
                     continue;
                 if (WeightWithoutOvershoot(columns, v, frame, end, weight) is { } most && most > 0)
-                    warning = warning.WithValue($"{name}-weight-without-overshoot", Down(most));
+                    warning = warning.WithValue($"largest-{name}-weight-without-overshoot", Down(most));
             }
         WarningLog.Raise(warning);
     }

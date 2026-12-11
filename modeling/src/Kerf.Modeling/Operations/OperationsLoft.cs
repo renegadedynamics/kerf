@@ -20,7 +20,13 @@ public sealed record ModelLoftOptions
     /// The shape the loft takes between its sections, one rule for the whole loft: <see cref="LoftInterpolation.Smooth"/>
     /// (the default), <see cref="LoftInterpolation.Straight"/> or <see cref="LoftInterpolation.NoOvershoot"/>.
     /// </summary>
-    public LoftInterpolation Interpolation { get; init; } = LoftInterpolation.Smooth;
+    /// <exception cref="ArgumentOutOfRangeException">The value isn't one of <see cref="LoftInterpolation"/>'s.</exception>
+    public LoftInterpolation Interpolation
+    {
+        get;
+        init => field = Enum.IsDefined(value) ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "The interpolation must be Smooth, Straight or NoOvershoot.");
+    } = LoftInterpolation.Smooth;
 
     /// <summary>
     /// Each section's seam, where its first face starts, one for every section; empty (the default) to have them chosen:

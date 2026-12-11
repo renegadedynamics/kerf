@@ -648,11 +648,11 @@ public sealed record Kerf.Modeling.LoftReport.EndReport : IEquatable<LoftReport.
   public Angle? AngleFromRequested { get; init; }
   public SectionCondition Requested { get; init; }
 public sealed record Kerf.Modeling.LoftReport.OvershootReport : IEquatable<LoftReport.OvershootReport>
-  public OvershootReport(double Largest, int Span, Point3D At, bool Proved)
-  public Point3D At { get; init; }
-  public bool Proved { get; init; }
-  public double Largest { get; init; }
-  public int Span { get; init; }
+  public OvershootReport()
+  public required Point3D At { get; init; }
+  public required bool Proved { get; init; }
+  public required double Largest { get; init; }
+  public required int Span { get; init; }
 public sealed record Kerf.Modeling.LoftedPart : IEquatable<LoftedPart>
   public LoftedPart(Part Part, LoftReport Report)
   public LoftReport Report { get; init; }

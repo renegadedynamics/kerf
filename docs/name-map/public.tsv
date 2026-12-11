@@ -3682,7 +3682,6 @@ Kerf.Modeling.LoftReport.LateralFaceCount		columns	member	b123d derived (verify)
 Kerf.Modeling.LoftReport.Overshoot			member	to fill
 Kerf.Modeling.LoftReport.OvershootReport			type	to fill
 Kerf.Modeling.LoftReport.OvershootReport.At			member	to fill
-Kerf.Modeling.LoftReport.OvershootReport.Deconstruct			member	to fill
 Kerf.Modeling.LoftReport.OvershootReport.Equals			member	to fill
 Kerf.Modeling.LoftReport.OvershootReport.GetHashCode			member	to fill
 Kerf.Modeling.LoftReport.OvershootReport.Largest			member	to fill

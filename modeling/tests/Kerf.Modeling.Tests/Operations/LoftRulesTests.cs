@@ -210,8 +210,8 @@ public class LoftRulesTests
         Assert.True(at.Value.Report.Overshoot.Proved);
         var five = Loft(Vase(), new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot, Start = new SectionCondition.Perpendicular(5) });
         var warning = Overshot(five)!;
-        Assert.Equal(2.12, Value(warning, "start-weight-without-overshoot"));
-        Assert.DoesNotContain(warning.Values, x => x.Name == "end-weight-without-overshoot");
+        Assert.Equal(2.12, Value(warning, "largest-start-weight-without-overshoot"));
+        Assert.DoesNotContain(warning.Values, x => x.Name == "largest-end-weight-without-overshoot");
         Assert.Equal(0.1295, five.Value.Report.Overshoot.Largest, 1e-3);
         Assert.Equal(1e-6, Value(warning, "threshold"));
         // Measured as asked: the square end's speed 1 is the loft's mean speed, a third of the span as its handle
@@ -240,6 +240,114 @@ public class LoftRulesTests
         Assert.Equal(result.Value.Report.Overshoot.Largest, Value(warning!, "largest"));
         Assert.False(result.Value.Report.Overshoot.Proved);
         Assert.Contains("NoOvershoot keeps between them", warning!.Message, StringComparison.Ordinal);
+    }
+
+    // A circle of radius r round a bend of radius R about the z axis, in the plane through the axis at the angle given
+    private static Wire Round(double r, double angle, double R = 40)
+    {
+        var (c, s) = (Math.Cos(angle), Math.Sin(angle));
+        return Circle(r, At(P(R * c, R * s, 0), new Vector3D(c, s, 0), new Vector3D(-s, c, 0)));
+    }
+
+    private static List<Wire> Bent(string name) => name switch
+    {
+        "ring of 3, r 5, 6, 5" => [Round(5, 0), Round(6, 2 * Math.PI / 3), Round(5, 4 * Math.PI / 3)],
+        "ring of 4, r 5, 7, 5, 7" => [.. Enumerable.Range(0, 4).Select(i => Round(5 + i % 2 * 2, i * Math.PI / 2))],
+        "ring of 8" => [.. Enumerable.Range(0, 8).Select(i => Round(5, i * Math.PI / 4))],
+        "ring of 24" => [.. Enumerable.Range(0, 24).Select(i => Round(5, i * Math.PI / 12))],
+        "elbow 0, 45, 90" => [Round(5, 0), Round(5, Math.PI / 4), Round(5, Math.PI / 2)],
+        "elbow of 5 over 90" => [.. Enumerable.Range(0, 5).Select(i => Round(5, i * Math.PI / 8))],
+        "elbow of 9 over 90" => [.. Enumerable.Range(0, 9).Select(i => Round(5, i * Math.PI / 16))],
+        "elbow 0, 15, 30" => [Round(5, 0), Round(5, Math.PI / 12), Round(5, Math.PI / 6)],
+        _ => throw new ArgumentException(name),
+    };
+
+    [Theory]
+    // Bent lofts (the review's referee cases): the bend isn't counted as straying. Like sections measure nothing to
+    // rounding; the ring of 3 and 4, whose sizes change, measure their sizes' bulge alone, under 5e-2
+    [InlineData("ring of 3, r 5, 6, 5", 0.045)]
+    [InlineData("ring of 4, r 5, 7, 5, 7", 1e-9)]
+    [InlineData("ring of 8", 1e-9)]
+    [InlineData("ring of 24", 1e-9)]
+    [InlineData("elbow 0, 45, 90", 1e-9)]
+    [InlineData("elbow of 5 over 90", 1e-9)]
+    [InlineData("elbow of 9 over 90", 1e-9)]
+    [InlineData("elbow 0, 15, 30", 1e-9)]
+    public void A_bend_is_not_overshoot(string name, double most)
+    {
+        var sections = Bent(name);
+        var closed = name.StartsWith("ring", StringComparison.Ordinal);
+        foreach (var rule in new[] { LoftInterpolation.Smooth, LoftInterpolation.NoOvershoot })
+        {
+            if (closed && rule == LoftInterpolation.NoOvershoot)
+                continue;
+            var result = Loft(sections, new ModelLoftOptions { Interpolation = rule, Closed = closed });
+            Assert.True(result.IsSuccess, $"{rule}: {result.Error?.Message}");
+            Assert.True(result.Value.Part.Solids().Single().IsValid);
+            Assert.InRange(result.Value.Report.Overshoot.Largest, 0, most);
+            Assert.Null(Overshot(result));
+        }
+    }
+
+    [Fact]
+    public void A_bend_measures_nothing_however_it_is_moved_or_scaled()
+    {
+        // The elbow turned about (1, 2, 3) by 0.7 rad, moved, and scaled by 1e-3 and 1e3
+        var axis = new Vector3D(1, 2, 3).Normalized();
+        Vector3D Turn(Vector3D x) => x * Math.Cos(0.7) + axis.Cross(x) * Math.Sin(0.7) + axis * (axis.Dot(x) * (1 - Math.Cos(0.7)));
+        foreach (var scale in new[] { 1e-3, 1.0, 1e3 })
+        {
+            var sections = new[] { 0.0, Math.PI / 4, Math.PI / 2 }.Select(angle =>
+            {
+                var (c, sn) = (Math.Cos(angle), Math.Sin(angle));
+                var centre = P(7, -3, 11) + Turn(new Vector3D(40 * c, 40 * sn, 0)) * scale;
+                return Circle(5 * scale, At(centre, Turn(new Vector3D(c, sn, 0)), Turn(new Vector3D(-sn, c, 0))));
+            }).ToList();
+            foreach (var rule in new[] { LoftInterpolation.Smooth, LoftInterpolation.NoOvershoot })
+            {
+                var result = Loft(sections, Rule(rule));
+                Assert.True(result.IsSuccess, $"{scale} {rule}: {result.Error?.Message}");
+                Assert.InRange(result.Value.Report.Overshoot.Largest, 0, 1e-9);
+                Assert.Null(Overshot(result));
+            }
+        }
+    }
+
+    [Fact]
+    public void A_bulge_round_a_bend_still_warns()
+    {
+        // A ring whose sizes change unevenly round it bulges between its sections as an uneven vase does
+        List<Wire> ring = [Round(5, 0), Round(8, 0.3), Round(5, 2), Round(6, 3.5), Round(5, 5)];
+        var result = Loft(ring, new ModelLoftOptions { Closed = true });
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.InRange(Value(Overshot(result)!, "largest"), 0.3, 0.5);
+        // The same spacing with one size measures nothing
+        var even = Loft([Round(5, 0), Round(5, 0.3), Round(5, 2), Round(5, 3.5), Round(5, 5)], new ModelLoftOptions { Closed = true });
+        Assert.InRange(even.Value.Report.Overshoot.Largest, 0, 1e-9);
+    }
+
+    [Theory]
+    // A Smooth vase with square ends bulges past 5e-2 at any weight, which 0.11 built without a word (a result made
+    // loud); NoOvershoot keeps between its sections, proved
+    [InlineData(1.0, true, 0.0700)]
+    [InlineData(0.01, true, 0.0700)]
+    [InlineData(0.01, false, 0.0579)]
+    public void A_Smooth_vase_with_square_ends_warns_at_any_weight(double weight, bool both, double largest)
+    {
+        var square = new SectionCondition.Perpendicular(weight);
+        var options = new ModelLoftOptions { Start = square, End = both ? square : new SectionCondition.Free() };
+        var result = Loft(Vase(), options);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal(largest, Value(Overshot(result)!, "largest"), 5e-4);
+        var kept = Loft(Vase(), options with { Interpolation = LoftInterpolation.NoOvershoot });
+        Assert.Null(Overshot(kept));
+        Assert.True(kept.Value.Report.Overshoot.Proved);
+    }
+
+    [Fact]
+    public void An_undefined_interpolation_is_refused_at_once()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ModelLoftOptions { Interpolation = (LoftInterpolation)7 });
     }
 
     [Fact]

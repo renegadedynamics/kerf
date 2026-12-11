@@ -62,10 +62,13 @@ public enum LoftInterpolation
     /// Never past its sections where that can be proved, measured everywhere: slope-continuous (C1) between neighboring
     /// sections, so curvature may jump at a section (a smooth edge there), with each pole's way along the loft made
     /// monotone between sections (Fritsch and Carlson) in the loft's own frame. Proved, and said by
-    /// <see cref="LoftReport.OvershootReport.Proved"/>, where neighboring sections are scaled, stretched or moved along the
-    /// loft without turning about it and keep their kind of curve; elsewhere (sections that twist, sections moving sideways
-    /// while they grow, a circle beside a spline) measured, and warned past 1e-6 of the largest section with
-    /// <see cref="ModelingDiagnostics.LoftOvershoot"/>. Not for a ring.
+    /// <see cref="LoftReport.OvershootReport.Proved"/>, where neighboring sections are scaled about the loft's axis at one
+    /// pace or moved along it, without turning about it, and keep their kind of curve and their rational weights.
+    /// Elsewhere it is measured, not proved, and warned past 1e-6 of the largest section with
+    /// <see cref="ModelingDiagnostics.LoftOvershoot"/>: sections stretched (an ellipse changing its aspect) measure nothing
+    /// to rounding; like sections round a bend measure nothing to rounding where each lies in a plane through the bend's
+    /// axis; sections that twist, sections moving sideways while they grow (5% in a case tested), and a circle beside a
+    /// spline stray, by what the warning says. Not for a ring.
     /// </summary>
     NoOvershoot,
 }
@@ -248,17 +251,31 @@ public sealed record LoftReport
     /// a span, the loft is compared with the two sections' points it runs between: in each coordinate of the loft's frame
     /// (its axis from the first section's center to the last's, and across it towards the first section's seam; for a
     /// ring, the span's own), how far past both; and how much further from the span's axis (the line through its two
-    /// sections' centers) than both.
+    /// sections' centers) than both. Where the span's sections turn to each other (a bend), the loft is also compared with
+    /// them in the bend's frame, the sections' frames blended along the loft by the loft's own rule, and the smaller figure
+    /// stands: a loft through like sections round a bend keeps its place in that frame, so it measures nothing for its
+    /// bending, while a bulge across the frame is measured as it is in a straight loft.
     /// </summary>
-    /// <param name="Largest">The furthest, as a share of the largest section's size (its furthest point from its center).</param>
-    /// <param name="Span">The span it is in, by its first section (from 0).</param>
-    /// <param name="At">Where it is.</param>
-    /// <param name="Proved">Whether the loft's surfaces prove there is none (within 1e-12 of the loft's size) on every span:
-    /// always for <see cref="LoftInterpolation.Straight"/>, and for any loft where each pole's way between neighboring
-    /// sections keeps between them, all at one pace or all the same way (the common case of
-    /// <see cref="LoftInterpolation.NoOvershoot"/>). Where it is false, <paramref name="Largest"/> is measured (by sampling,
-    /// refined about its peaks and where the two sections' coordinates cross), not proved.</param>
-    public sealed record OvershootReport(double Largest, int Span, Point3D At, bool Proved);
+    public sealed record OvershootReport
+    {
+        /// <summary>The furthest, as a share of the largest section's size (its furthest point from its center); 0 where none is found.</summary>
+        public required double Largest { get; init; }
+
+        /// <summary>The span it is in, by its first section (from 0).</summary>
+        public required int Span { get; init; }
+
+        /// <summary>Where it is; where none is found, the first section's seam.</summary>
+        public required Point3D At { get; init; }
+
+        /// <summary>
+        /// Whether the loft's surfaces prove there is none (within 1e-12 of the loft's size) on every span, by the straight
+        /// comparison: always for <see cref="LoftInterpolation.Straight"/>, and for any loft where each pole's way between
+        /// neighboring sections keeps between them, all at one pace or all the same way. Where it is false,
+        /// <see cref="Largest"/> is measured (by sampling, refined about its peaks and where the two sections' coordinates
+        /// cross), not proved.
+        /// </summary>
+        public required bool Proved { get; init; }
+    }
 
     /// <summary>The pairing used.</summary>
     public required LoftPairing Pairing { get; init; }

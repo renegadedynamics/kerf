@@ -141,19 +141,28 @@ every face may be given, its caps are passed over); a weight of 1 carries the lo
   It never strays past its sections, and takes no end conditions.
 - `LoftInterpolation.NoOvershoot` is smooth to the first derivative, with an edge along each section within it where
   its curvature may change, and keeps each point's way between its two sections in the loft's own frame (its first
-  section's centre to its last's, turned towards the first seam). Where neighbouring sections are scaled, stretched or
-  moved along the loft, unturned and of the same kind of curve, that is proved; where they twist, move sideways while
-  they grow, or change kind (a circle beside a square), it is measured, and small. Not for a ring.
+  section's centre to its last's, turned towards the first seam). Where neighbouring sections are scaled about the
+  loft's axis at one pace or moved along it, unturned and of the same kind of curve, that is proved. Elsewhere it is
+  measured, not proved: stretched sections (an ellipse changing its aspect) and like sections round a bend measure
+  nothing to rounding; sections that twist, move sideways while they grow (5% in one case), or change kind (a circle
+  beside a square, 1.4%) stray, and warn. Not for a ring.
 
 Every loft's `LoftReport.Overshoot` says how far it strays past its sections between them (`Largest`, as a share of its
 largest section's size), in which span and where, and whether that is proved from its surfaces (`Proved`) or measured.
+Where neighbouring sections turn to each other (a bend, a ring), the loft is also measured in the bend's frame, the
+sections' frames blended along the loft by its own rule, and the smaller figure stands: like sections round a bend
+measure nothing for the bending, and a bulge across the bend is measured as in a straight loft.
 Past 5e-2 for Smooth, or 1e-6 for the other rules, the result warns with `modeling.loft-overshoot`, its values `largest`,
 `span`, `x`, `y`, `z` and `threshold`, and for a NoOvershoot loft with an end condition the largest weight that keeps its
-end span within its sections (`start-weight-without-overshoot`, `end-weight-without-overshoot`). Options that can't be
+end span within its sections (`largest-start-weight-without-overshoot`, `largest-end-weight-without-overshoot`). A
+Smooth loft with an end condition on a vase-like body bulges past 5% at any weight (7.0% square at both ends at weight
+1 or 0.01, 5.8% at the start alone at 0.01): lowering the weight doesn't quiet it; NoOvershoot does. Options that can't be
 built together (a ring with an end condition or NoOvershoot, a Straight loft with an end condition) fail with
 `modeling.loft-options-conflict`; a direction within 1e-3 of its section's plane or against the loft's way with
 `modeling.loft-direction-not-along`; a NoOvershoot loft that would stop dead at a section (it lies beyond both its
-neighbours every way) with `modeling.loft-monotone-stops`.
+neighbours every way) with `modeling.loft-monotone-stops`; the `section` values count from 0, as the messages count
+from 1. A Straight loft's creases are proved not to cross; creases that come very near each other without crossing
+can't always be proved, and are refused as `modeling.loft-not-proved`.
 
 ```csharp
 var duct = ControlledLoft([circle, square], new ModelLoftOptions
