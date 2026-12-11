@@ -3677,6 +3677,16 @@ Kerf.Modeling.LoftReport.EndReport.Requested		asked	member	b123d derived (verify
 Kerf.Modeling.LoftReport.EndReport.ToString			member	to fill
 Kerf.Modeling.LoftReport.Equals			member	to fill
 Kerf.Modeling.LoftReport.GetHashCode			member	to fill
+Kerf.Modeling.LoftReport.HoleChain			type	to fill
+Kerf.Modeling.LoftReport.HoleChain.Connectors			member	to fill
+Kerf.Modeling.LoftReport.HoleChain.Deconstruct			member	to fill
+Kerf.Modeling.LoftReport.HoleChain.Equals			member	to fill
+Kerf.Modeling.LoftReport.HoleChain.GetHashCode			member	to fill
+Kerf.Modeling.LoftReport.HoleChain.InnerWires			member	to fill
+Kerf.Modeling.LoftReport.HoleChain.LateralFaceCount			member	to fill
+Kerf.Modeling.LoftReport.HoleChain.Seams			member	to fill
+Kerf.Modeling.LoftReport.HoleChain.ToString			member	to fill
+Kerf.Modeling.LoftReport.Holes			member	to fill
 Kerf.Modeling.LoftReport.Interpolation			member	to fill
 Kerf.Modeling.LoftReport.LateralFaceCount		columns	member	b123d derived (verify); was Kerf.Modeling.LoftReport.Columns
 Kerf.Modeling.LoftReport.Overshoot			member	to fill
@@ -3894,6 +3904,7 @@ Kerf.Modeling.ModelingDiagnostics.LoftDirectionNotAlong			diagnostic	code modeli
 Kerf.Modeling.ModelingDiagnostics.LoftFaceInSection		loft_face_in_section	diagnostic	code modeling.loft-face-in-section; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftFaceOffSection		loft_face_off_section	diagnostic	code modeling.loft-face-off-section; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftFailed		loft_failed	diagnostic	code modeling.loft-failed; b123d derived (verify)
+Kerf.Modeling.ModelingDiagnostics.LoftHolesAmbiguous			diagnostic	code modeling.loft-holes-ambiguous; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftInexact		loft_inexact	diagnostic	code modeling.loft-inexact; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftMonotoneStops			diagnostic	code modeling.loft-monotone-stops; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftNoSuchSection		loft_no_such_section	diagnostic	code modeling.loft-no-such-section; b123d derived (verify)

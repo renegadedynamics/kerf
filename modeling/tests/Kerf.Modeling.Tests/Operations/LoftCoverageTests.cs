@@ -1,5 +1,5 @@
-// The controlled loft's coverage (decisions 88001 to 88006): faces with holes, open sections (a surface loft) and points as
-// end sections, each measured on what was built; and the lofts without any of them, to the bit as before.
+// The controlled loft's coverage: faces with holes (decisions 88001 and 88002), each measured on what was built; and the
+// lofts without holes, to the bit as the L1 base built them.
 using Kerf.Construction;
 using static Kerf.Modeling.Operations;
 

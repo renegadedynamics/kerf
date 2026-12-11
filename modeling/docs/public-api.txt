@@ -627,6 +627,7 @@ public sealed record Kerf.Modeling.LoftReport : IEquatable<LoftReport>
   public LoftReport()
   public required ImmutableArray<Angle> Twists { get; init; }
   public required ImmutableArray<LoftReport.Connector> Connectors { get; init; }
+  public required ImmutableArray<LoftReport.HoleChain> Holes { get; init; }
   public required ImmutableArray<Point3D> Seams { get; init; }
   public required LoftInterpolation Interpolation { get; init; }
   public required LoftPairing Pairing { get; init; }
@@ -647,6 +648,12 @@ public sealed record Kerf.Modeling.LoftReport.EndReport : IEquatable<LoftReport.
   public Angle? AngleFromNormal { get; init; }
   public Angle? AngleFromRequested { get; init; }
   public SectionCondition Requested { get; init; }
+public sealed record Kerf.Modeling.LoftReport.HoleChain : IEquatable<LoftReport.HoleChain>
+  public HoleChain(ImmutableArray<int> InnerWires, ImmutableArray<Point3D> Seams, ImmutableArray<LoftReport.Connector> Connectors, int LateralFaceCount)
+  public ImmutableArray<LoftReport.Connector> Connectors { get; init; }
+  public ImmutableArray<Point3D> Seams { get; init; }
+  public ImmutableArray<int> InnerWires { get; init; }
+  public int LateralFaceCount { get; init; }
 public sealed record Kerf.Modeling.LoftReport.OvershootReport : IEquatable<LoftReport.OvershootReport>
   public OvershootReport()
   public required Point3D At { get; init; }
@@ -891,6 +898,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode LoftFaceInSection { get; }
   public static DiagnosticCode LoftFaceOffSection { get; }
   public static DiagnosticCode LoftFailed { get; }
+  public static DiagnosticCode LoftHolesAmbiguous { get; }
   public static DiagnosticCode LoftInexact { get; }
   public static DiagnosticCode LoftMonotoneStops { get; }
   public static DiagnosticCode LoftNoSuchSection { get; }
