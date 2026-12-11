@@ -15,11 +15,12 @@ public sealed record SplinePoint(Point3D Point)
 
     /// <summary>
     /// How strongly a tangent condition pulls the curve: the length of its tangent, the curve's speed there in its
-    /// chord-length parametrisation (where 1 is about the speed of a curve drawn evenly through its points); smaller turns
+    /// chord-length parametrization (where 1 is about the speed of a curve drawn evenly through its points); smaller turns
     /// tighter at the point, larger carries the direction further. Null (the default) is the length the kernel gives a
     /// tangent from the points either side of it, as Kerf's tangents without scalars always had (and build123d's): about 1,
     /// but not exactly, and not the same for every direction. More than 0 and finite where given. Meaningless at a free
-    /// point.
+    /// point. This weight is a tangent's length scale, as <see cref="BlendCurve"/>'s weights are; it is not a NURBS
+    /// (rational) weight, as <see cref="BSpline"/>'s and <see cref="Bezier"/>'s weights are.
     /// </summary>
     public double? Weight { get; init; }
 

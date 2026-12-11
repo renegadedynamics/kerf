@@ -441,21 +441,23 @@ public class BlendCurve : BaseEdgeObject
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<BlendCurve> Make(Edge curve0, Edge curve1, Continuity continuity = Continuity.C2, (Point3D, Point3D)? endPoints = null,
-                                          (double Start, double End)? tangentScalars = null) =>
-        Failures.Try(() => new BlendCurve(curve0, curve1, continuity, endPoints, tangentScalars));
+                                          (double Start, double End)? weights = null) =>
+        Failures.Try(() => new BlendCurve(curve0, curve1, continuity, endPoints, weights));
 
     /// <summary>
     /// A blend from <paramref name="curve0"/> to <paramref name="curve1"/>, joining <paramref name="endPoints"/> (each the
     /// start or end of its curve; by default the closest pair of ends) with the first derivatives scaled by
-    /// <paramref name="tangentScalars"/> (by default 1) to adjust the blend's tension.
+    /// <paramref name="weights"/> (by default 1) to adjust the blend's tension. A weight here is a tangent's length scale,
+    /// as <see cref="SplinePoint.Weight"/> is: it multiplies the edge's derivative at that end. It is not a NURBS
+    /// (rational) weight, as <see cref="Bezier"/>'s and <see cref="BSpline"/>'s weights are.
     /// </summary>
     /// <exception cref="ModelingException">
     /// <see cref="ModelingDiagnostics.NoSolution"/>: an end point isn't at the start or end of its curve; or the blend
     /// couldn't be made (<see cref="Make"/> gives the same as a result).
     /// </exception>
     public BlendCurve(Edge curve0, Edge curve1, Continuity continuity = Continuity.C2, (Point3D, Point3D)? endPoints = null,
-                      (double Start, double End)? tangentScalars = null)
-        : base(() => Failures.Building(() => "blend curve", Blend(curve0, curve1, ContinuityLevels.Checked(continuity, nameof(continuity)), endPoints, tangentScalars ?? (1.0, 1.0))))
+                      (double Start, double End)? weights = null)
+        : base(() => Failures.Building(() => "blend curve", Blend(curve0, curve1, ContinuityLevels.Checked(continuity, nameof(continuity)), endPoints, weights ?? (1.0, 1.0))))
     {
     }
 
