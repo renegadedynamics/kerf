@@ -287,13 +287,14 @@ internal static class SectionEdgesLost
             {
                 return null;
             }
-            // No longer than two of what a vertex at either end grew to: the filler drops such a piece itself, its ends'
-            // tolerance spheres covering it (FindValidRange), as it does a piece with an edge (OCCT #344's fuse, right, had a
-            // piece by a vertex grown to 0.052 by near coincident faces, a hundredth from the crossing)
+            // No longer than what the vertices at its two ends grew to, together: the filler drops such a piece itself, its
+            // ends' tolerance spheres covering it (FindValidRange), as it does a piece with an edge (OCCT #344's fuse had a
+            // piece by a vertex grown to 0.052 by near coincident faces, a hundredth from the crossing). The sum, not twice the
+            // larger, as a longer piece has a part outside both spheres (review 3, N1)
             Point3D start = new(), end = new();
             crossing.D0(t1, ref start);
             crossing.D0(t2, ref end);
-            if (length <= (Grown * Math.Max(GrownAt(start, section), GrownAt(end, section))) + fuzzyValue)
+            if (length <= GrownAt(start, section) + GrownAt(end, section) + fuzzyValue)
             {
                 return null;
             }

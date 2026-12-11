@@ -213,8 +213,11 @@ public class BooleanDistancesKeptTests
     [InlineData(6.0, 6.0, true)]
     public void The_hollow_spheres_pockets_made_right_again_read_their_distances_back(double x, double y, bool up)
     {
-        // The engine's cut there is refused, Kerf's own Boolean is made seven ways and refused each, and the prism run further
-        // is right (decision 3139): every check asks the same points of the sphere and the prism, which are read back
+        // The engine's cut there is refused, Kerf's own Boolean is refused, and the prism run further is right (decision 3139).
+        // Kerf's Boolean and each way it is made again now fail boolean.section-edge-lost (decision 89101, placeholder) before
+        // their volume checks measure a distance, so the extrusion keeps and reads none. The checks those ways made before, of
+        // Kerf's Boolean as made and made again, ask the same points of the sphere and the prism, which inside the scope are
+        // read back, the check saying the same as unscoped
         Shape body = HollowSphere();
         Face disc = ShapeFactory.FromWire(ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(x, y, 0),
             up ? Direction3D.UnitZ : new Direction3D(0, 0, -1)), 2)).Value]).Value).Value;
@@ -223,6 +226,24 @@ public class BooleanDistancesKeptTests
         Assert.True(made.IsSuccess, made.Error?.Message);
         double expected = Cut(body, Primitives.Cylinder(2, 100, new Frame3D(new Point3D(x, y, -50), Direction3D.UnitZ)).Value.Shape).IntegrateVolume().Value;
         Assert.Equal(expected, made.Value.Shape.IntegrateVolume().Value, 1e-6 * expected);
-        Assert.True(KeptDistances.s_read - read > 1000, $"{KeptDistances.s_read - read} distances read back");
+        Assert.Equal(read, KeptDistances.s_read);
+
+        var prism = new Kerf.Engine.Features.MakeDraftPrism(body, disc, new Face(), 0, 0, false) { ReachPastShape = true, ReachMargin = 0.1 };
+        prism.PerformThruAll();
+        Shape tool = prism.Prism;
+        Result<ShapeWithHistory<Shape>> cut = BooleanOperations.Cut([body], [tool], new BooleanOptions { CheckResult = false });
+        Assert.Equal(BooleanDiagnostics.SectionEdgeLost, cut.Error?.Code);
+        Assert.True(cut.TryGetInvalid(out ShapeWithHistory<Shape>? asMade));
+        string? fresh = BooleanVolumes.CheckAgain(BooleanKind.Cut, [body], [tool], asMade.Shape, 0)?.Message;
+        string? kept;
+        read = KeptDistances.s_read;
+        using (KeptDistances.Keep())
+        {
+            _ = BooleanVolumes.Check(BooleanKind.Cut, [body], [tool], asMade.Shape);
+            kept = BooleanVolumes.CheckAgain(BooleanKind.Cut, [body], [tool], asMade.Shape, 0)?.Message;
+        }
+        Assert.NotNull(fresh);
+        Assert.Equal(fresh, kept);
+        Assert.True(KeptDistances.s_read - read > 500, $"{KeptDistances.s_read - read} distances read back");
     }
 }

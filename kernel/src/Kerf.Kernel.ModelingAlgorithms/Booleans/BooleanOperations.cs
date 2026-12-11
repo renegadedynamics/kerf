@@ -846,12 +846,12 @@ public static class BooleanOperations
     // given as the two; with it left as one; and with no crossing held apart at all, OCCT's vertices, closed by the steps that
     // bring each edge's pieces and each section's curves to one point of them
     // and, last, that again with each piece of an edge too small to keep taken into its neighbour (decision 2368)
-    private static readonly (double Apart, bool Touches, bool SmallPieces)[] WaysApart =
+    internal static readonly (double Apart, bool Touches, bool SmallPieces)[] WaysApart =
         [(CrossingsApart, true, false), (CrossingsApart, false, false), (double.PositiveInfinity, false, false), (double.PositiveInfinity, false, true)];
 
     // A Boolean made with its crossings held apart one of those ways; with its inputs the other way round where the result
     // it's to stand in for was made so, as the intersections depend on the order (decision 2365)
-    private static Result<ShapeWithHistory<Shape>> MadeApart(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, BooleanOptions? options,
+    internal static Result<ShapeWithHistory<Shape>> MadeApart(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, BooleanOptions? options,
                                                   (double Apart, bool Touches, bool SmallPieces) way, bool otherWayRound, CancellationToken cancellationToken)
     {
         BooleanOperation again = rule switch

@@ -145,14 +145,16 @@ public class BooleanVolumeIssueTests
     }
 
     [Fact]
-    public void Issue_344_a_fuse_that_lost_a_piece_of_its_larger_input_fails_both_ways_round()
+    public void Issue_344_a_fuse_that_lost_a_piece_of_its_larger_input_and_the_common_fail_both_ways_round()
     {
         // The exact fuse is valid and inside every rule of volume, and has lost a piece of the first plate less the second,
         // 4,283 of 66,604 (decision 2311). Points of the plates' faces prove it (unit 15AM): outside the other plate, where
         // they must be on the fuse's boundary, and not on it. The fuse the other way round was returned, its volume right to
         // 1e-6; it lacks a sliver of the second plate, up to 5e-4 thick (its face 41, nearly tangent to the first plate's face
         // 77, has points outside the first plate 1e-6 to 5e-4 from that fuse), and the section edge where those faces cross
-        // is lost both ways, so both now fail loudly (decision 89101, placeholder), the first carrying the fuse as made
+        // is lost both ways, so both now fail loudly (decision 89101, placeholder), the first carrying the fuse as made. The
+        // common, made right the other way round before (40,428.42), lacks the sliver's other side (points of the first
+        // plate's face 77 inside the second up to 4.7e-4 from it), and fails likewise (review 3, S2)
         (Shape a, Shape b) = Issue344();
         var precise = new MassOptions { Tolerance = 1e-6 };
         Shape exact = Lost(a.Fuse(b, Unchecked));
@@ -169,6 +171,11 @@ public class BooleanVolumeIssueTests
         // The plates less what they share: 55,930.72 and 51,101.24 less 40,428.41
         Assert.True(otherWay.TryGetInvalid(out ShapeWithHistory<Shape>? swapped));
         Assert.Equal(1, swapped.Shape.IntegrateVolume(precise).Value / 66603.55, 1e-6);
+        Assert.Equal(BooleanDiagnostics.SectionEdgeLost, a.Intersect(b).Error?.Code);
+        Result<ShapeWithHistory<Shape>> common = b.Intersect(a);
+        Assert.Equal(BooleanDiagnostics.SectionEdgeLost, common.Error?.Code);
+        Assert.True(common.TryGetInvalid(out ShapeWithHistory<Shape>? inBoth));
+        Assert.Equal(40428.42, inBoth.Shape.IntegrateVolume(precise).Value, 0.01);
     }
 
     // The corpus's bugs/modalg_7/bug25983_1, its fuse's inputs: a sweep of a square along a helix-like spline and its mirror
