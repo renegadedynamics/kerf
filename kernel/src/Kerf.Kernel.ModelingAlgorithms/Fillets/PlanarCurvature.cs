@@ -394,49 +394,26 @@ internal static class PlanarCurvature
             return (new Bernstein(lc, lm), new Bernstein(rc, rm));
         }
 
-        // The two halves at the middle, by de Casteljau
-        private (Bernstein Left, Bernstein Right) Halves()
-        {
-            int n = Degree;
-            var lc = new double[n + 1];
-            var rc = new double[n + 1];
-            var lm = new double[n + 1];
-            var rm = new double[n + 1];
-            double[] c = (double[])_c.Clone(), m = (double[])_m.Clone();
-            lc[0] = c[0];
-            lm[0] = m[0];
-            rc[n] = c[n];
-            rm[n] = m[n];
-            for (int r = 1; r <= n; r++)
-            {
-                for (int i = 0; i <= n - r; i++)
-                {
-                    c[i] = 0.5 * (c[i] + c[i + 1]);
-                    m[i] = 0.5 * (m[i] + m[i + 1]);
-                }
-                lc[r] = c[0];
-                lm[r] = m[0];
-                rc[n - r] = c[n - r];
-                rm[n - r] = m[n - r];
-            }
-            return (new Bernstein(lc, lm), new Bernstein(rc, rm));
-        }
-
         /// <summary>
         /// Adds to <paramref name="roots"/> a point of every interval of [lo, hi] (this polynomial's [0, 1]) where it may vanish,
         /// and both ends of every interval where it may vanish throughout. An interval whose coefficients are all of one sign,
         /// beyond their rounding, has no root, and is dropped; one whose coefficients change sign once, and none is within its
         /// rounding of zero, has one, found by bisection; any other is halved.
         /// </summary>
-        public void Roots(double lo, double hi, List<double> roots, ref int budget, int depth)
+        public void Roots(double lo, double hi, List<double> roots, ref int budget, int depth) =>
+            RootsOf(_c, _m, lo, hi, roots, ref budget, depth);
+
+        // Roots, on the coefficients and their magnitudes as spans, halving onto the stack: allocation-free
+        private static void RootsOf(
+            ReadOnlySpan<double> c, ReadOnlySpan<double> m, double lo, double hi, List<double> roots, ref int budget, int depth)
         {
-            int n = Degree;
+            int n = c.Length - 1;
             bool positive = true, negative = true, small = true;
             int changes = 0, last = 0;
             for (int i = 0; i <= n; i++)
             {
-                double noise = 1e-12 * _m[i];
-                int sign = _c[i] > noise ? 1 : _c[i] < -noise ? -1 : 0;
+                double noise = 1e-12 * m[i];
+                int sign = c[i] > noise ? 1 : c[i] < -noise ? -1 : 0;
                 positive &= sign > 0;
                 negative &= sign < 0;
                 small &= sign == 0;
@@ -464,13 +441,17 @@ internal static class PlanarCurvature
                 return;
             }
             budget--;
+            int size = n + 1;
+            double[]? rented = size <= 32 ? null : System.Buffers.ArrayPool<double>.Shared.Rent(6 * size);
+            Span<double> buffer = rented is null ? stackalloc double[6 * 32] : rented.AsSpan();
+            Span<double> work = buffer[..size];
             if (changes == 1)
             {
                 // One root, the ends of opposite signs: by bisection on the value, to the last bits
-                double a = 0, b = 1, fa = _c[0];
+                double a = 0, b = 1, fa = c[0];
                 for (int k = 0; k < 64 && b - a > 1e-15; k++)
                 {
-                    double mid = 0.5 * (a + b), fm = At(mid);
+                    double mid = 0.5 * (a + b), fm = AtOf(c, mid, work);
                     if ((fm < 0) == (fa < 0) && fm != 0)
                     {
                         (a, fa) = (mid, fm);
@@ -481,33 +462,88 @@ internal static class PlanarCurvature
                     }
                 }
                 roots.Add(lo + 0.5 * (a + b) * (hi - lo));
+                Return(rented);
                 return;
             }
-            (Bernstein left, Bernstein right) = Halves();
+
+            // The two halves at the middle, by de Casteljau
+            Span<double> wm = buffer.Slice(size, size);
+            Span<double> lc = buffer.Slice(2 * size, size), rc = buffer.Slice(3 * size, size);
+            Span<double> lm = buffer.Slice(4 * size, size), rm = buffer.Slice(5 * size, size);
+            c.CopyTo(work);
+            m.CopyTo(wm);
+            lc[0] = work[0];
+            lm[0] = wm[0];
+            rc[n] = work[n];
+            rm[n] = wm[n];
+            for (int r = 1; r <= n; r++)
+            {
+                for (int i = 0; i <= n - r; i++)
+                {
+                    work[i] = 0.5 * (work[i] + work[i + 1]);
+                    wm[i] = 0.5 * (wm[i] + wm[i + 1]);
+                }
+                lc[r] = work[0];
+                lm[r] = wm[0];
+                rc[n - r] = work[n - r];
+                rm[n - r] = wm[n - r];
+            }
             double middle = 0.5 * (lo + hi);
-            left.Roots(lo, middle, roots, ref budget, depth + 1);
-            right.Roots(middle, hi, roots, ref budget, depth + 1);
+            RootsOf(lc, lm, lo, middle, roots, ref budget, depth + 1);
+            RootsOf(rc, rm, middle, hi, roots, ref budget, depth + 1);
+            Return(rented);
+
+            static void Return(double[]? rented)
+            {
+                if (rented is not null)
+                {
+                    System.Buffers.ArrayPool<double>.Shared.Return(rented);
+                }
+            }
         }
 
-        private static readonly List<double[]> Rows = [[1.0]];
+        // The value at t, by de Casteljau in work
+        private static double AtOf(ReadOnlySpan<double> c, double t, Span<double> work)
+        {
+            c.CopyTo(work);
+            for (int r = 1; r < c.Length; r++)
+            {
+                for (int i = 0; i < c.Length - r; i++)
+                {
+                    work[i] = (1 - t) * work[i] + t * work[i + 1];
+                }
+            }
+            return work[0];
+        }
 
-        // C(n, k), by Pascal's triangle, kept
+        private static readonly object Growing = new();
+        private static volatile double[][] s_rows = [[1.0]];
+
+        // C(n, k), by Pascal's triangle, kept: read without a lock, the table replaced whole when it grows
         private static double Binomial(int n, int k)
         {
-            lock (Rows)
+            double[][] rows = s_rows;
+            if (n < rows.Length)
             {
-                while (Rows.Count <= n)
+                return rows[n][k];
+            }
+
+            lock (Growing)
+            {
+                var grown = new List<double[]>(s_rows);
+                while (grown.Count <= n)
                 {
-                    double[] previous = Rows[^1];
+                    double[] previous = grown[^1];
                     var row = new double[previous.Length + 1];
                     row[0] = row[^1] = 1.0;
                     for (int i = 1; i < previous.Length; i++)
                     {
                         row[i] = previous[i - 1] + previous[i];
                     }
-                    Rows.Add(row);
+                    grown.Add(row);
                 }
-                return Rows[n][k];
+                s_rows = [.. grown];
+                return s_rows[n][k];
             }
         }
     }

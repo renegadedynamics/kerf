@@ -64,9 +64,11 @@ internal static class SweepMeasures
     // ---- the sections' support function ----
 
     /// <summary>Kerf (decision 86006): the furthest the sweep's sections reach from the spine, in their frames.</summary>
-    internal static double ReachOf(MakePipeShell pipe) => SupportOf(pipe).Far;
+    internal static double ReachOf(MakePipeShell pipe) => SupportOf(pipe, 1e-3).Far;
 
-    private static Support SupportOf(MakePipeShell pipe)
+    // The support, its polygons refined until each is within `fineness` of the reach of its chord: a millionth for the
+    // bends, which are told apart at a thousandth; a thousandth for the clearance, which is an upper bound either way
+    private static Support SupportOf(MakePipeShell pipe, double fineness = 1e-6)
     {
         var points = new List<(double X, double Y, double Z)>();
         foreach (Shape local in pipe.LocalSections())
@@ -81,7 +83,7 @@ internal static class SweepMeasures
         }
 
         // The flatness the support polygon is refined to: a millionth of the reach, so h is within it of the truth, above it
-        double flat = 1e-6 * Math.Max(reach, 1e-300);
+        double flat = fineness * Math.Max(reach, 1e-300);
         points.Clear();
         foreach (Shape local in pipe.LocalSections())
         {
@@ -162,55 +164,67 @@ internal static class SweepMeasures
 
     private static void Flatten(double[][] polygon, double flat, List<(double, double, double)> into, int depth)
     {
-        int n = polygon.Length - 1;
-        (double ax, double ay) = (polygon[0][0] / polygon[0][3], polygon[0][1] / polygon[0][3]);
-        (double bx, double by) = (polygon[n][0] / polygon[n][3], polygon[n][1] / polygon[n][3]);
+        int n = polygon.Length;
+        Span<double> poles = n <= 32 ? stackalloc double[4 * n] : new double[4 * n];
+        for (int i = 0; i < n; i++)
+        {
+            for (int c = 0; c < 4; c++)
+            {
+                poles[4 * i + c] = polygon[i][c];
+            }
+        }
+
+        Flatten(poles, n, flat, into, depth);
+    }
+
+    // Kerf (review 1, M3): halved in place on the stack, where cloning each pole of each half allocated megabytes for a disc
+    private static void Flatten(ReadOnlySpan<double> poles, int count, double flat, List<(double, double, double)> into, int depth)
+    {
+        int n = count - 1;
+        (double ax, double ay) = (poles[0] / poles[3], poles[1] / poles[3]);
+        (double bx, double by) = (poles[4 * n] / poles[4 * n + 3], poles[4 * n + 1] / poles[4 * n + 3]);
         double worst = 0;
         if (flat > 0)
         {
             double dx = bx - ax, dy = by - ay, len = Math.Sqrt(dx * dx + dy * dy);
             for (int i = 1; i < n; i++)
             {
-                double px = polygon[i][0] / polygon[i][3] - ax, py = polygon[i][1] / polygon[i][3] - ay;
+                double px = poles[4 * i] / poles[4 * i + 3] - ax, py = poles[4 * i + 1] / poles[4 * i + 3] - ay;
                 worst = Math.Max(worst, len > 0 ? Math.Abs(px * dy - py * dx) / len : Math.Sqrt(px * px + py * py));
             }
         }
 
         if (flat <= 0 || worst <= flat || depth >= 24)
         {
-            foreach (double[] p in polygon)
+            for (int i = 0; i <= n; i++)
             {
-                into.Add((p[0] / p[3], p[1] / p[3], p[2] / p[3]));
+                double w = poles[4 * i + 3];
+                into.Add((poles[4 * i] / w, poles[4 * i + 1] / w, poles[4 * i + 2] / w));
             }
 
             return;
         }
 
-        var (left, right) = Halves(polygon);
-        Flatten(left, flat, into, depth + 1);
-        Flatten(right, flat, into, depth + 1);
-    }
-
-    private static (double[][], double[][]) Halves(double[][] polygon)
-    {
-        int n = polygon.Length;
-        var work = polygon.Select(p => (double[])p.Clone()).ToArray();
-        var left = new double[n][];
-        var right = new double[n][];
-        for (int level = 0; level < n; level++)
+        int size = 4 * count;
+        Span<double> work = count <= 32 ? stackalloc double[size] : new double[size];
+        Span<double> left = count <= 32 ? stackalloc double[size] : new double[size];
+        Span<double> right = count <= 32 ? stackalloc double[size] : new double[size];
+        poles[..size].CopyTo(work);
+        for (int level = 0; level < count; level++)
         {
-            left[level] = (double[])work[0].Clone();
-            right[n - 1 - level] = (double[])work[n - 1 - level].Clone();
-            for (int s = 0; s + 1 < n - level; s++)
+            work.Slice(0, 4).CopyTo(left.Slice(4 * level, 4));
+            work.Slice(4 * (count - 1 - level), 4).CopyTo(right.Slice(4 * (count - 1 - level), 4));
+            for (int s = 0; s + 1 < count - level; s++)
             {
                 for (int c = 0; c < 4; c++)
                 {
-                    work[s][c] = 0.5 * (work[s][c] + work[s + 1][c]);
+                    work[4 * s + c] = 0.5 * (work[4 * s + c] + work[4 * (s + 1) + c]);
                 }
             }
         }
 
-        return (left, right);
+        Flatten(left, count, flat, into, depth + 1);
+        Flatten(right, count, flat, into, depth + 1);
     }
 
     /// <summary>The sections' support function in their frame's plane, from points that hold them.</summary>
@@ -240,30 +254,37 @@ internal static class SweepMeasures
 
     private sealed class BendSearch(LocationLaw location, Support support, bool turnsKnown, double rate)
     {
-        private SweepBend _best = new(0, double.PositiveInfinity, 0, 0, 0, Point3D.Origin, true);
+        // A point of a law where f was taken: the bend is made of it only for the report, as its abscissa is an integral
+        private readonly record struct Spot(int Index, double T, double Ratio, double Kappa, double Extent, Point3D Point);
+
+        private Spot? _best;
+        private bool _bestProven = true;
         private bool _doubt;
         private int _pieces;
 
         public SweepBend Run()
         {
-            if (!(support.Reach > 0))
+            if (support.Reach > 0)
             {
-                return _best;
-            }
-
-            for (int law = 1; law <= location.LawCount; law++)
-            {
-                if (Edge(law) is { } found)
+                for (int law = 1; law <= location.LawCount; law++)
                 {
-                    return found;
+                    if (Edge(law) is { } found)
+                    {
+                        return Bend(found, true);
+                    }
                 }
             }
 
-            return _doubt ? _best with { Proven = false } : _best;
+            SweepBend best = _best is { } spot ? Bend(spot, _bestProven) : new(0, double.PositiveInfinity, 0, 0, 0, Point3D.Origin, true);
+            return _doubt ? best with { Proven = false } : best;
         }
 
+        private SweepBend Bend(Spot spot, bool proven) =>
+            new(spot.Ratio, spot.Kappa > 0 ? 1 / spot.Kappa : double.PositiveInfinity, spot.Extent, spot.Index - 1,
+                location.Abscissa(spot.Index, spot.T), spot.Point, proven);
+
         // The edge's tight spot (f ≥ 1, found), or null having proved it or left it in doubt
-        private SweepBend? Edge(int index)
+        private Spot? Edge(int index)
         {
             SurfaceLocationLaw law = location.Law(index);
             law.GetDomain(out double first, out double last);
@@ -275,7 +296,7 @@ internal static class SweepMeasures
                 case CurveKind.Circle:
                 {
                     double r = curve.Circle().Radius;
-                    return Search(index, curve, first, last, (a, b) => (1 / r, Turned(0, r * (b - a))));
+                    return Search(index, curve, first, last, (_, _) => 1 / r, (a, b) => Turned(0, r * (b - a)));
                 }
                 case CurveKind.Ellipse:
                 {
@@ -285,8 +306,8 @@ internal static class SweepMeasures
                     {
                         double sin2 = ContainsMultiple(a, b, Math.PI) ? 0 : Math.Min(Math.Sin(a) * Math.Sin(a), Math.Sin(b) * Math.Sin(b));
                         double q = big * big * sin2 + small * small * (1 - sin2);
-                        return (big * small / (q * Math.Sqrt(q)), Turned(0, big * (b - a)));
-                    });
+                        return big * small / (q * Math.Sqrt(q));
+                    }, (a, b) => Turned(0, big * (b - a)), [0, Math.PI, 2 * Math.PI, -Math.PI]);
                 }
                 case CurveKind.Parabola:
                 {
@@ -294,9 +315,12 @@ internal static class SweepMeasures
                     return Search(index, curve, first, last, (a, b) =>
                     {
                         double t = a <= 0 && b >= 0 ? 0 : Math.Min(Math.Abs(a), Math.Abs(b)), u = t / (2 * focal);
+                        return 1 / (2 * focal) / Math.Pow(1 + u * u, 1.5);
+                    }, (a, b) =>
+                    {
                         double far = Math.Max(Math.Abs(a), Math.Abs(b)) / (2 * focal);
-                        return (1 / (2 * focal) / Math.Pow(1 + u * u, 1.5), Turned(0, Math.Sqrt(1 + far * far) * (b - a)));
-                    });
+                        return Turned(0, Math.Sqrt(1 + far * far) * (b - a));
+                    }, [0]);
                 }
                 case CurveKind.Hyperbola:
                 {
@@ -304,21 +328,29 @@ internal static class SweepMeasures
                     double big = h.MajorRadius, small = h.MinorRadius;
                     return Search(index, curve, first, last, (a, b) =>
                     {
-                        double t = a <= 0 && b >= 0 ? 0 : Math.Min(Math.Abs(a), Math.Abs(b)), far = Math.Max(Math.Abs(a), Math.Abs(b));
+                        double t = a <= 0 && b >= 0 ? 0 : Math.Min(Math.Abs(a), Math.Abs(b));
                         double q = big * big * Math.Sinh(t) * Math.Sinh(t) + small * small * Math.Cosh(t) * Math.Cosh(t);
+                        return big * small / (q * Math.Sqrt(q));
+                    }, (a, b) =>
+                    {
+                        double far = Math.Max(Math.Abs(a), Math.Abs(b));
                         double speed = Math.Sqrt(big * big * Math.Sinh(far) * Math.Sinh(far) + small * small * Math.Cosh(far) * Math.Cosh(far));
-                        return (big * small / (q * Math.Sqrt(q)), Turned(0, speed * (b - a)));
-                    });
+                        return Turned(0, speed * (b - a));
+                    }, [0]);
                 }
                 case CurveKind.BSplineCurve:
                 case CurveKind.BezierCurve:
                 {
                     foreach (Span span in Spans(curve, first, last))
                     {
-                        SweepBend? found = Search(index, curve, span.Start, span.End, (a, b) =>
+                        Spot? found = Search(index, curve, span.Start, span.End, (a, b) =>
                         {
                             double ta = (a - span.Start) / (span.End - span.Start), tb = (b - span.Start) / (span.End - span.Start);
-                            return (span.Largest(ta, tb), Turned(span.Torsion(ta, tb), span.Length(ta, tb)));
+                            return span.Largest(ta, tb);
+                        }, (a, b) =>
+                        {
+                            double ta = (a - span.Start) / (span.End - span.Start), tb = (b - span.Start) / (span.End - span.Start);
+                            return Turned(span.Torsion(ta, tb), span.Length(ta, tb));
                         }, span.Peaks);
                         if (found is not null)
                         {
@@ -334,13 +366,13 @@ internal static class SweepMeasures
                     for (int i = 0; i <= 4096; i++)
                     {
                         double t = first + (last - first) * i / 4096;
-                        var (ratio, bend) = At(index, curve, t);
-                        if (ratio >= 1)
+                        Spot spot = At(index, curve, t);
+                        if (spot.Ratio >= 1)
                         {
-                            return bend;
+                            return spot;
                         }
 
-                        if (curve.EvalD2(t) is var d && Kappa(d.D1, d.D2) * support.Reach >= 0.5)
+                        if (spot.Kappa * support.Reach >= 0.5)
                         {
                             _doubt = true;
                         }
@@ -355,10 +387,12 @@ internal static class SweepMeasures
         // frame's own turning isn't known
         private double Turned(double torsion, double length) => turnsKnown ? torsion + rate * length : double.PositiveInfinity;
 
-        private SweepBend? Search(int index, CurveAdaptorBase curve, double first, double last, Func<double, double, (double Kappa, double Turn)> bound,
-                                  IEnumerable<double>? candidates = null)
+        // Kerf (review 1, S6): f is taken at the same points of every piece whatever the proof needs, its ends, its middle
+        // and its curvature's peaks, so the figure reported doesn't depend on the scale or on how the proof went; the proof
+        // then halves only where the curvature's bound times the reach reaches 1
+        private Spot? Search(int index, CurveAdaptorBase curve, double first, double last, Func<double, double, double> kappaBound,
+                             Func<double, double, double> turnBound, IEnumerable<double>? candidates = null)
         {
-            // The candidates for the tightest point: the ends, and the curvature's peaks, so the report names it
             foreach (double t in (candidates ?? []).Append(first).Append(last).Append(0.5 * (first + last)))
             {
                 if (t < first || t > last)
@@ -366,11 +400,17 @@ internal static class SweepMeasures
                     continue;
                 }
 
-                var (ratio, bend) = At(index, curve, t);
-                if (ratio >= 1)
+                Spot spot = At(index, curve, t);
+                if (spot.Ratio >= 1)
                 {
-                    return bend;
+                    return spot;
                 }
+            }
+
+            double reach = support.Reach;
+            if (kappaBound(first, last) * reach < 1)
+            {
+                return null;
             }
 
             var stack = new Stack<(double A, double B, int Depth)>();
@@ -379,22 +419,20 @@ internal static class SweepMeasures
             while (stack.Count > 0)
             {
                 var (a, b, depth) = stack.Pop();
-                var (kappa, turn) = bound(a, b);
-                double reach = support.Reach;
+                double kappa = kappaBound(a, b);
                 if (kappa * reach < 1)
                 {
                     continue;
                 }
 
                 double mid = 0.5 * (a + b);
-                var (ratio, bend) = At(index, curve, mid);
-                if (ratio >= 1)
+                Spot spot = At(index, curve, mid, report: false);
+                if (spot.Ratio >= 1)
                 {
-                    return bend;
+                    return spot;
                 }
 
-                double extent = bend.Extent;
-                double upper = kappa * Math.Min(reach, extent + reach * turn);
+                double upper = kappa * Math.Min(reach, spot.Extent + reach * turnBound(a, b));
                 if (upper < 1)
                 {
                     continue;
@@ -404,9 +442,10 @@ internal static class SweepMeasures
                 {
                     // Left in doubt: the bound is reported, and the sweep refused on it
                     _doubt = true;
-                    if (upper > _best.Ratio || _best.Proven)
+                    if (_bestProven || _best is not { } best || upper > best.Ratio)
                     {
-                        _best = bend with { Ratio = upper, Proven = false };
+                        _best = spot with { Ratio = upper };
+                        _bestProven = false;
                     }
 
                     continue;
@@ -419,8 +458,8 @@ internal static class SweepMeasures
             return null;
         }
 
-        // f at a parameter of the edge, and the bend there; the largest f met is kept for the report
-        private (double Ratio, SweepBend Bend) At(int index, CurveAdaptorBase curve, double t)
+        // f at a parameter of the edge; the largest f at the report's points is kept for the report
+        private Spot At(int index, CurveAdaptorBase curve, double t, bool report = true)
         {
             Curve3D.ResD2 d = curve.EvalD2(t);
             double speed = d.D1.Magnitude;
@@ -433,15 +472,13 @@ internal static class SweepMeasures
             location.Law(index).D0(t, ref m, ref v);
             Vector3D normal = new(m[1, 1], m[2, 1], m[3, 1]), binormal = new(m[1, 2], m[2, 2], m[3, 2]);
             double extent = kappa > 0 ? support.Along(k.Dot(normal) / kappa, k.Dot(binormal) / kappa) : 0;
-            double ratio = kappa * extent;
-            var bend = new SweepBend(ratio, kappa > 0 ? 1 / kappa : double.PositiveInfinity, extent, index - 1,
-                                     location.Abscissa(index, t), d.Point, true);
-            if (ratio > _best.Ratio && (_best.Proven || ratio >= 1))
+            var spot = new Spot(index, t, kappa * extent, kappa, extent, d.Point);
+            if ((report || spot.Ratio >= 1) && _bestProven && (_best is not { } best || spot.Ratio > best.Ratio))
             {
-                _best = bend;
+                _best = spot;
             }
 
-            return (ratio, bend);
+            return spot;
         }
     }
 
@@ -636,7 +673,14 @@ internal static class SweepMeasures
             Bernstein numerator = span.F.Derivative() * span.G - 3.0 * (span.F * span.G.Derivative());
             var roots = new List<double>();
             int budget = 4096;
-            numerator.Roots(0, 1, roots, ref budget, 0);
+            // Where (κ²)′'s numerator is lost in rounding against F·G (a helix's span, of nearly constant curvature), its
+            // roots are rounding's: the span's ends and middle are taken instead
+            double size = Math.Max(Math.Abs(numerator.UpperBound()), Math.Abs(numerator.LowerBound()));
+            double against = Math.Abs(span.F.UpperBound()) * Math.Abs(span.G.UpperBound());
+            if (size > 1e-9 * against)
+            {
+                numerator.Roots(0, 1, roots, ref budget, 0);
+            }
             span.Peaks = [.. roots.Select(t => start + t * (end - start))];
             spans.Add(span);
         }
