@@ -78,6 +78,8 @@ Kerf.Construction.ConstructionDiagnostics.EmptyShell			diagnostic	R1: new proper
 Kerf.Construction.ConstructionDiagnostics.EmptyWire			diagnostic	R1: new property for the inline code construction.empty-wire
 Kerf.Construction.ConstructionDiagnostics.Failed			diagnostic	code construction.failed; was Kerf.Construction.Primitives.Failed
 Kerf.Construction.ConstructionDiagnostics.FillFailed			diagnostic	code construction.fill-failed; was Kerf.Construction.Surfaces.FillFailed
+Kerf.Construction.ConstructionDiagnostics.FillInexact			diagnostic	code construction.fill-inexact; to fill
+Kerf.Construction.ConstructionDiagnostics.FillNotTangent			diagnostic	code construction.fill-not-tangent; to fill
 Kerf.Construction.ConstructionDiagnostics.HelixFailed			diagnostic	code construction.helix-failed; was Kerf.Construction.Sweeps.HelixFailed
 Kerf.Construction.ConstructionDiagnostics.HelixToleranceExceeded			diagnostic	code construction.helix-tolerance-exceeded; was Kerf.Construction.Sweeps.HelixTolerance
 Kerf.Construction.ConstructionDiagnostics.ImpossibleContact			diagnostic	R1: new property for the inline code construction.impossible-contact
@@ -213,6 +215,7 @@ Kerf.Construction.SphereOptions.MinLatitude			member
 Kerf.Construction.SphereOptions.SweepAngle			member	was Kerf.Construction.SphereOptions.Angle
 Kerf.Construction.SphereOptions.ToString			member	to fill
 Kerf.Construction.Surfaces			type	
+Kerf.Construction.Surfaces.Coons			member	to fill
 Kerf.Construction.Surfaces.Fill			member	
 Kerf.Construction.SweepFrame			enum	
 Kerf.Construction.SweepFrame.Auxiliary			enum-member	
@@ -3885,7 +3888,10 @@ Kerf.Modeling.ModelingDiagnostics.DraftFailed		draft_failed	diagnostic	code mode
 Kerf.Modeling.ModelingDiagnostics.DxfNotPlanar		dxf_not_planar	diagnostic	code modeling.dxf-not-planar; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.DxfTextAsOutlines		dxf_text_as_outlines	diagnostic	code modeling.dxf-text-as-outlines; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.EncloseInvalid			diagnostic	code modeling.enclose-invalid; to fill
+Kerf.Modeling.ModelingDiagnostics.EncloseNoVolume			diagnostic	code modeling.enclose-no-volume; to fill
+Kerf.Modeling.ModelingDiagnostics.EncloseNotManifold			diagnostic	code modeling.enclose-not-manifold; to fill
 Kerf.Modeling.ModelingDiagnostics.EncloseOpen			diagnostic	code modeling.enclose-open; to fill
+Kerf.Modeling.ModelingDiagnostics.EncloseSelfIntersects			diagnostic	code modeling.enclose-self-intersects; to fill
 Kerf.Modeling.ModelingDiagnostics.ExtentNotReached		limit_not_reached	diagnostic	code modeling.extent-not-reached; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.LimitNotReached
 Kerf.Modeling.ModelingDiagnostics.ExtrudeFailed		extrude_failed	diagnostic	code modeling.extrude-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.FaceFailed		face_failed	diagnostic	code modeling.face-failed; b123d derived (verify)
@@ -3933,9 +3939,10 @@ Kerf.Modeling.ModelingDiagnostics.PatchLoopCrosses			diagnostic	code modeling.pa
 Kerf.Modeling.ModelingDiagnostics.PatchNotClosed			diagnostic	code modeling.patch-not-closed; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchNotOneLoop			diagnostic	code modeling.patch-not-one-loop; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchNotTangent			diagnostic	code modeling.patch-not-tangent; to fill
-Kerf.Modeling.ModelingDiagnostics.PatchStrays			diagnostic	code modeling.patch-strays; to fill
+Kerf.Modeling.ModelingDiagnostics.PatchPointOutside			diagnostic	code modeling.patch-point-outside; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchTangentFace			diagnostic	code modeling.patch-tangent-face; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchToleranceRaised			diagnostic	code modeling.patch-tolerance-raised; to fill
+Kerf.Modeling.ModelingDiagnostics.PatchUnsettled			diagnostic	code modeling.patch-unsettled; to fill
 Kerf.Modeling.ModelingDiagnostics.PathNotJoined		path_not_joined	diagnostic	code modeling.path-not-joined; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.RegionsNotPlanar		regions_not_planar	diagnostic	code modeling.regions-not-planar; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.SelectorNotApplicable		selector_not_applicable	diagnostic	code modeling.selector-not-applicable; b123d derived (verify)
@@ -4013,7 +4020,6 @@ Kerf.Modeling.PatchConstruction.Coons			enum-member	to fill
 Kerf.Modeling.PatchConstruction.Plane			enum-member	to fill
 Kerf.Modeling.PatchConstruction.Plate			enum-member	to fill
 Kerf.Modeling.PatchEdgeReport			type	to fill
-Kerf.Modeling.PatchEdgeReport.Angle			member	to fill
 Kerf.Modeling.PatchEdgeReport.Boundary			member	to fill
 Kerf.Modeling.PatchEdgeReport.Deconstruct			member	to fill
 Kerf.Modeling.PatchEdgeReport.Deviation			member	to fill
@@ -4021,6 +4027,7 @@ Kerf.Modeling.PatchEdgeReport.Equals			member	to fill
 Kerf.Modeling.PatchEdgeReport.GetHashCode			member	to fill
 Kerf.Modeling.PatchEdgeReport.Match			member	to fill
 Kerf.Modeling.PatchEdgeReport.PatchEdge			member	to fill
+Kerf.Modeling.PatchEdgeReport.TangentAngle			member	to fill
 Kerf.Modeling.PatchEdgeReport.TangentTo			member	to fill
 Kerf.Modeling.PatchEdgeReport.ToString			member	to fill
 Kerf.Modeling.PatchOptions			type	to fill
@@ -4035,6 +4042,7 @@ Kerf.Modeling.PatchOptions.TangentTo			member	to fill
 Kerf.Modeling.PatchOptions.ToString			member	to fill
 Kerf.Modeling.PatchOptions.Tolerance			member	to fill
 Kerf.Modeling.PatchReport			type	to fill
+Kerf.Modeling.PatchReport.AppliedTolerance			member	to fill
 Kerf.Modeling.PatchReport.Construction			member	to fill
 Kerf.Modeling.PatchReport.Deconstruct			member	to fill
 Kerf.Modeling.PatchReport.Deviation			member	to fill
@@ -4045,7 +4053,6 @@ Kerf.Modeling.PatchReport.PointDeviations			member	to fill
 Kerf.Modeling.PatchReport.Sides			member	to fill
 Kerf.Modeling.PatchReport.TangentAngle			member	to fill
 Kerf.Modeling.PatchReport.ToString			member	to fill
-Kerf.Modeling.PatchReport.Tolerance			member	to fill
 Kerf.Modeling.PatchTangentMatch			enum	to fill
 Kerf.Modeling.PatchTangentMatch.Coincident			enum-member	to fill
 Kerf.Modeling.PatchTangentMatch.Same			enum-member	to fill

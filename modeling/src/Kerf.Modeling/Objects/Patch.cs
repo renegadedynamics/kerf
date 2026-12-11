@@ -5,9 +5,10 @@ namespace Kerf.Modeling;
 /// <summary>
 /// A surface spanning a closed loop of edges: a face whose boundary is the loop, measured against it (decisions 87003 to
 /// 87006). The loop's edges, wires or curves may be given in any order and either way round. A planar loop gives a plane;
-/// a loop of two, three or four sides (runs of edges meeting smoothly) the Coons patch of them, its boundary exact; any
-/// other, or one asked tangent to faces (<see cref="PatchOptions.TangentTo"/>) or through points, a plate surface,
-/// within <see cref="PatchOptions.Tolerance"/> of its boundary. <see cref="Report"/> says which, and how far off it is.
+/// a loop of four sides (runs of edges meeting smoothly) the Coons patch of them, its boundary exact; any other (two,
+/// three, five or more sides), or one asked tangent to faces (<see cref="PatchOptions.TangentTo"/>) or through points, a
+/// plate surface, within <see cref="PatchOptions.Tolerance"/> of its boundary. <see cref="Report"/> says which, and how
+/// far off it is.
 /// </summary>
 /// <remarks>
 /// A loop that doesn't close, isn't one loop, crosses itself, or encloses no area is refused before anything is built.
@@ -16,6 +17,13 @@ namespace Kerf.Modeling;
 /// <see cref="ModelingDiagnostics.PatchToleranceRaised"/>: a tolerance grown without a word is carried into every later
 /// Boolean, so every raise is said. <see cref="Operations.Enclose(IEnumerable{IShape})"/> sews patches and other faces into
 /// a solid.
+/// <para>
+/// A plate is the smoothest surface its boundary allows, bent as little as it can be, and that isn't always the surface
+/// the eye expects: across a lobed loop (a star, a wavy rim) it dips or rises past the loop's own heights, as a plate
+/// does by its nature. Give it points (<see cref="PatchOptions.Points"/>) or faces to be tangent to where its inside
+/// matters. A plate is built twice, at two samplings of its boundary, and refused (<see cref="ModelingDiagnostics.PatchUnsettled"/>)
+/// where the two differ: its inside was then set by rounding, not by the loop.
+/// </para>
 /// </remarks>
 public sealed class Patch : BaseSketchObject
 {
@@ -73,7 +81,7 @@ public sealed record PatchOptions
 
     /// <summary>
     /// Faces the patch is to be tangent to (G1), each along the loop's edges that lie on it: the face's own edges, or edges
-    /// lying along them within 1e-6 mm (the report says which, and how each was matched). Empty for none.
+    /// lying along them within 1e-6 mm, or a tenth of the applied tolerance if less (the report says which, and how each was matched). Empty for none.
     /// </summary>
     public ImmutableArray<Face> TangentTo { get; init; } = [];
 
@@ -102,7 +110,7 @@ public enum PatchConstruction
     /// <summary>A plane: the loop lies in one. Exact.</summary>
     Plane,
 
-    /// <summary>The Coons patch of two, three or four sides: its boundary is the loop's curves exactly.</summary>
+    /// <summary>The Coons patch of four sides: its boundary is the loop's curves exactly.</summary>
     Coons,
 
     /// <summary>A plate surface, approximated through the boundary, tangent to faces or through points as asked.</summary>
@@ -115,19 +123,22 @@ public enum PatchTangentMatch
     /// <summary>The edge is the face's own.</summary>
     Same,
 
-    /// <summary>The edge lies along one of the face's edges, within 1e-6 mm, and that edge was the one used.</summary>
+    /// <summary>The edge lies along one of the face's edges, within 1e-6 mm (or a tenth of the applied tolerance if less), and that edge was the one used.</summary>
     Coincident,
 }
 
 /// <summary>How a <see cref="Patch"/> was made, and how far it is from what was asked.</summary>
 /// <param name="Construction">The surface made.</param>
 /// <param name="Sides">The loop's sides: runs of edges meeting within the angular tolerance.</param>
-/// <param name="Tolerance">The tolerance applied, mm: the one asked, or 1e-5 times the loop's size if smaller.</param>
+/// <param name="AppliedTolerance">The tolerance applied, mm: the one asked, or 1e-5 times the loop's size if smaller.</param>
 /// <param name="Deviation">The largest distance between the patch's boundary and the loop, mm.</param>
-/// <param name="TangentAngle">The largest angle to a face asked tangent, or null if none was.</param>
+/// <param name="TangentAngle">
+/// The largest angle to a face asked tangent, 0° to 180°, or null if none was: the angle between the patch's surface and
+/// the face's continued across the edge, so a patch folded back onto the face reads 180°.
+/// </param>
 /// <param name="Edges">Each edge of the loop, in the order given.</param>
-/// <param name="PointDeviations">Each point asked, its distance from the patch, mm.</param>
-public sealed record PatchReport(PatchConstruction Construction, int Sides, double Tolerance, double Deviation, Angle? TangentAngle,
+/// <param name="PointDeviations">Each point asked, its distance from the patch's face (within its boundary), mm.</param>
+public sealed record PatchReport(PatchConstruction Construction, int Sides, double AppliedTolerance, double Deviation, Angle? TangentAngle,
                                  ImmutableArray<PatchEdgeReport> Edges, ImmutableArray<double> PointDeviations);
 
 /// <summary>One edge of a <see cref="Patch"/>'s loop, and the patch's edge along it.</summary>
@@ -136,5 +147,5 @@ public sealed record PatchReport(PatchConstruction Construction, int Sides, doub
 /// <param name="Deviation">The largest distance between the two, both ways, mm.</param>
 /// <param name="TangentTo">The face it was asked tangent to, or null.</param>
 /// <param name="Match">How it was found on that face, or null.</param>
-/// <param name="Angle">The largest angle between the patch and that face along it, or null.</param>
-public sealed record PatchEdgeReport(Edge Boundary, Edge PatchEdge, double Deviation, Face? TangentTo, PatchTangentMatch? Match, Angle? Angle);
+/// <param name="TangentAngle">The largest angle between the patch and that face along it, 0° to 180°, or null.</param>
+public sealed record PatchEdgeReport(Edge Boundary, Edge PatchEdge, double Deviation, Face? TangentTo, PatchTangentMatch? Match, Angle? TangentAngle);

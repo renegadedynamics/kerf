@@ -1,3 +1,5 @@
+using System.Globalization;
+using Kerf.Construction;
 using Kerf.Healing;
 using Kerf.Measurement;
 
@@ -574,8 +576,11 @@ public static partial class Operations
     /// <param name="surfaces">The faces, or shapes holding them.</param>
     /// <returns>
     /// The solid, or a failure: <see cref="ModelingDiagnostics.EncloseOpen"/> where the faces leave edges free (they are its
-    /// shapes); <see cref="ModelingDiagnostics.EncloseInvalid"/> where sewing left a face out, made more than one shell, or the
-    /// solid isn't valid; <see cref="ModelingDiagnostics.NoFaces"/> where no faces were given.
+    /// shapes); <see cref="ModelingDiagnostics.EncloseNotManifold"/> where an edge is on more than two faces;
+    /// <see cref="ModelingDiagnostics.EncloseInvalid"/> where sewing left a face out, made more than one shell, or the solid
+    /// isn't valid; <see cref="ModelingDiagnostics.EncloseSelfIntersects"/> where faces cross away from their shared edges;
+    /// <see cref="ModelingDiagnostics.EncloseNoVolume"/> where they enclose none;
+    /// <see cref="ModelingDiagnostics.NoFaces"/> where no faces were given.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="surfaces"/> is null.</exception>
     public static Result<Part> Enclose(IEnumerable<IShape> surfaces)
@@ -593,7 +598,7 @@ public static partial class Operations
             throw Failures.NoFaces("enclose", given.Select(g => g.AsShape()));
         var sewing = Failures.Get(HealingOperations.Sew(faces.Select(f => (Shape)f), new SewOptions { Tolerance = 1e-6 }), () => "enclose");
         var sewn = sewing.Shape;
-        // Free edges: on one face only (a seam is on its face twice)
+        // Each edge's uses: once on each face it bounds, twice on a face it is a seam of
         var uses = new Dictionary<Shape, int>(ShapeComparer.Same);
         foreach (var face in sewn.SubShapes<Face>())
             foreach (var edge in face.SubShapes<Edge>())
@@ -601,24 +606,99 @@ public static partial class Operations
                     uses[edge] = uses.GetValueOrDefault(edge) + 1;
         Shape[] free = [.. uses.Where(u => u.Value == 1).Select(u => u.Key)];
         if (free.Length > 0)
-            throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseOpen, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseOpen, string.Create(CultureInfo.InvariantCulture,
                 $"The faces don't close: sewn within 1e-6 mm, {free.Length} edge{(free.Length == 1 ? "" : "s")} {(free.Length == 1 ? "is" : "are")} on one face only, so they enclose nothing. Add the faces missing, or patch the openings (Patch)."))
                 .WithValue("count", free.Length).WithShapes(free)]);
+        Shape[] fins = [.. uses.Where(u => u.Value > 2).Select(u => u.Key)];
+        if (fins.Length > 0)
+            throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseNotManifold, string.Create(CultureInfo.InvariantCulture,
+                $"The faces don't bound one solid: sewn, {fins.Length} edge{(fins.Length == 1 ? " is" : "s are")} on more than two faces (a fin, or a face given twice), where each edge of a solid's skin is on two. Leave out the extra faces."))
+                .WithValue("count", fins.Length).WithShapes(fins)]);
         var shells = sewn.SubShapes<Shell>().ToList();
         int sewnFaces = sewn.SubShapes<Face>().Count();
         if (shells.Count != 1 || sewnFaces != faces.Count)
-            throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseInvalid, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseInvalid, string.Create(CultureInfo.InvariantCulture,
                 $"The faces don't make one solid: sewn, they are {shells.Count} shell{(shells.Count == 1 ? "" : "s")} of {sewnFaces} faces, from {faces.Count} given."))
                 .WithShapes([sewn])]);
         var solid = Failures.Get(shells[0].MakeSolid(), () => "enclose").Shape;
-        if (solid.IntegrateVolume().TryGetValue(out var volume) && volume < 0)
-            solid = solid.Reversed();
         var report = solid.Validate();
         if (!report.IsValid)
-            throw Failures.Invalid(solid, report, "The solid the faces enclose");
+            throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseInvalid, "The solid the faces enclose isn't valid; the kernel's check follows.")
+                .WithShapes([solid]), report.ToDiagnostic("The solid the faces enclose")]);
+        CheckCrossings(solid);
+        var volume = Failures.Get(solid.IntegrateVolume(), () => "enclose");
+        if (volume < 0)
+        {
+            solid = solid.Reversed();
+            volume = -volume;
+        }
+        var box = Failures.Get(solid.Bounds(), () => "enclose");
+        double boxVolume = (box.Maximum.X - box.Minimum.X) * (box.Maximum.Y - box.Minimum.Y) * (box.Maximum.Z - box.Minimum.Z);
+        if (!(volume > 1e-6 * boxVolume))
+            throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseNoVolume, string.Create(CultureInfo.InvariantCulture,
+                $"The faces close but enclose no volume to speak of: {volume:G3} mm³, under a millionth of their box's {boxVolume:G3}."))
+                .WithValue("volume", volume).WithShapes([solid])]);
         var part = new Part((Shape)solid);
         return (Part)part.MadeBy(ModelHistory.FromAlgorithm(s => sewing.History.Modified(s), s => sewing.History.Generated(s),
                                                             faces.Select(f => (Shape)f), solid), CreditRule.Carry, "Enclose");
+    }
+
+    // The solid's faces checked for crossing one another (decision 87007): the kernel's validity check doesn't look, and a
+    // solid whose faces cross has the wrong volume. Each pair of faces whose boxes meet is sectioned; what the section finds
+    // away from the edges and vertices the two share is a crossing
+    private static void CheckCrossings(Solid solid)
+    {
+        var faces = solid.SubShapes<Face>().ToList();
+        var boxes = faces.Select(f => f.Bounds().TryGetValue(out var b) ? b : (BoundingBox?)null).ToList();
+        for (int i = 0; i < faces.Count; i++)
+            for (int j = i + 1; j < faces.Count; j++)
+            {
+                if (boxes[i] is not { } a || boxes[j] is not { } b)
+                    continue;
+                double gap = 1e-6;
+                if (a.Minimum.X > b.Maximum.X + gap || b.Minimum.X > a.Maximum.X + gap || a.Minimum.Y > b.Maximum.Y + gap || b.Minimum.Y > a.Maximum.Y + gap
+                    || a.Minimum.Z > b.Maximum.Z + gap || b.Minimum.Z > a.Maximum.Z + gap)
+                    continue;
+                var shared = faces[i].SubShapes<Edge>().Where(e => faces[j].SubShapes<Edge>().Any(o => o.IsSame(e))).ToList();
+                var corners = faces[i].SubShapes<Vertex>().Where(v => faces[j].SubShapes<Vertex>().Any(o => o.IsSame(v))).ToList();
+                double near = Math.Max(1e-5, 10 * faces[i].SubShapes<Edge>().Concat(faces[j].SubShapes<Edge>()).Max(e => e.Tolerance));
+                bool OnShared(Point3D p) =>
+                    shared.Any(e => MeasureOperations.Distance(e, ShapeFactory.VertexAt(p)).TryGetValue(out var d) && d.Value <= near)
+                    || corners.Any(v => v.Point.DistanceTo(p) <= near);
+                var section = Kerf.Booleans.BooleanOperations.Section([faces[i]], [faces[j]]);
+                if (!section.TryGetValue(out var cut))
+                    throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseInvalid, string.Create(CultureInfo.InvariantCulture,
+                        $"The faces couldn't be checked for crossing one another: the kernel's section of faces {i + 1} and {j + 1} of the solid failed, its diagnostics following."))
+                        .WithShapes([faces[i], faces[j]]), .. section.Diagnostics]);
+                Point3D? crossing = null;
+                foreach (var edge in cut.Shape.SubShapes<Edge>())
+                {
+                    if (edge.IsDegenerate || !edge.TryGetCurve(out var curve, out var range) || curve is null)
+                        continue;
+                    foreach (var f in (ReadOnlySpan<double>)[0.5, 0.25, 0.75])
+                    {
+                        var p = curve.Evaluate(range.Minimum + (range.Maximum - range.Minimum) * f);
+                        if (!OnShared(p))
+                        {
+                            crossing = p;
+                            break;
+                        }
+                    }
+                    if (crossing is not null)
+                        break;
+                }
+                if (crossing is null)
+                    foreach (var vertex in cut.Shape.SubShapes<Vertex>())
+                        if (!OnShared(vertex.Point))
+                        {
+                            crossing = vertex.Point;
+                            break;
+                        }
+                if (crossing is { } at)
+                    throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseSelfIntersects, string.Create(CultureInfo.InvariantCulture,
+                        $"The faces cross one another: two of them meet at {Formatting.Point(at)}, away from the edges they share, so the solid would pass through itself (the validity check passes it, but its volume is wrong). Patch or trim the faces so that they meet only at their edges."))
+                        .WithShapes([faces[i], faces[j]])]);
+            }
     }
 
     // A sheet of faces sewn into one shell, each face's record kept (before D3, the public Shell.MakeSheet)

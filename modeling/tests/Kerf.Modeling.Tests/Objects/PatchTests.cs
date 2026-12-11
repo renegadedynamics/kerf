@@ -1,4 +1,4 @@
-// Patch (decisions 87003 to 87006) and Operations.Enclose (decision 87007): the variant sweep of lane PA's brief, each
+// Patch (decisions 87003 to 87006, 87008 to 87010) and Operations.Enclose (decision 87007): the variant sweep of lane PA's brief, each
 // patch measured by the test itself (its face's validity, area, and how far the face's boundary is from the loop), the
 // refusals by code, the scales, the threads, and collapsed corners used downstream (Enclose, a Boolean cut, an offset and a
 // mesh: the review's ruling 3, which sent two- and three-sided loops to the plate when the offset refused them).
@@ -67,7 +67,7 @@ public class PatchTests(ITestOutputHelper output)
     private static Face FaceOf(Patch patch) => patch.Faces().Single();
 
     private void Say(string name, Patch patch) =>
-        output.WriteLine(FormattableString.Invariant($"{name}: {patch.Report.Construction}, {patch.Report.Sides} sides, deviation {patch.Report.Deviation:G3}, tolerance {patch.Report.Tolerance:G3}, angle {patch.Report.TangentAngle?.Degrees:G3}, area {FaceOf(patch).Area:R}"));
+        output.WriteLine(FormattableString.Invariant($"{name}: {patch.Report.Construction}, {patch.Report.Sides} sides, deviation {patch.Report.Deviation:G3}, tolerance {patch.Report.AppliedTolerance:G3}, angle {patch.Report.TangentAngle?.Degrees:G3}, area {FaceOf(patch).Area:R}"));
 
     // ---- The sweep ----
 
@@ -141,7 +141,7 @@ public class PatchTests(ITestOutputHelper output)
         Say("pentagon", patch);
         Assert.Equal(PatchConstruction.Plate, patch.Report.Construction);
         Assert.Equal(5, patch.Report.Sides);
-        Assert.Equal(1e-4, patch.Report.Tolerance);
+        Assert.Equal(1e-4, patch.Report.AppliedTolerance);
         Assert.True(patch.Report.Deviation <= 1e-4);
         Assert.True(Off(FaceOf(patch), loop) <= 1e-4);
         Assert.True(FaceOf(patch).Validate().IsValid);
@@ -149,23 +149,34 @@ public class PatchTests(ITestOutputHelper output)
         if (patch.Report.Deviation > 1e-7)
         {
             var raised = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.PatchToleranceRaised);
-            Assert.True(raised.TryGetValue("largest", out var largest) && largest == patch.Report.Deviation);
+            Assert.True(raised.TryGetValue("deviation", out var deviation) && deviation == patch.Report.Deviation);
         }
     }
 
-    [Theory]
-    [InlineData(3)]
-    [InlineData(5)]
-    public void Loops_of_three_and_five_splines_whose_plates_bulge_are_refused(int sides)
+    [Fact]
+    public void A_lobed_loop_dips_below_its_own_heights_as_a_plate_does()
     {
-        // The kernel's plate through these curved boundaries bulges far out of them (three sides: some 44 mm up, from a
-        // loop 2 mm high), its boundary exact all the while (decision 87005): refused, never returned. Three sides go to the
-        // plate, not a Coons patch with a collapsed corner, which an offset can't cross (ruling 3, decision 87004)
-        var made = Patch.Make(SplineLoop(sides).Select(e => (IShape)e));
+        // Five splines bowed up and out round a star, the loop from 0 to 2.7 high: the plate, the smoothest surface the loop
+        // allows, dips below 0 inside it. Its nature, not noise: it is the same built again from another sampling (settled),
+        // and accepted; the guide says so and suggests points or faces where the inside matters (decision 87010)
+        var loop = SplineLoop(5);
+        var made = Patch.Make(loop.Select(e => (IShape)e));
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Say("star5", made.Value);
+        Assert.Equal(PatchConstruction.Plate, made.Value.Report.Construction);
+        Assert.True(Inside(FaceOf(made.Value)).Min(p => p.Z) < -0.5);
+    }
+
+    [Fact]
+    public void A_plate_its_loop_doesnt_settle_is_refused()
+    {
+        // Three such splines: the kernel's plate puts its inside some 44 mm up, from a loop 2 mm high, and built again from
+        // another sampling its inside moves (decision 87010): refused, never returned
+        var made = Patch.Make(SplineLoop(3).Select(e => (IShape)e));
         Assert.False(made.IsSuccess);
-        output.WriteLine($"spline{sides}: {made.Error!.Message}");
-        Assert.Equal(ModelingDiagnostics.PatchStrays, made.Error!.Code);
-        Assert.True(made.Error.TryGetValue("distance", out var d) && made.Error.TryGetValue("extent", out var extent) && d > extent);
+        output.WriteLine($"spline3: {made.Error!.Message}");
+        Assert.Equal(ModelingDiagnostics.PatchUnsettled, made.Error!.Code);
+        Assert.True(made.Error.TryGetValue("distance", out var d) && made.Error.TryGetValue("limit", out var limit) && d > limit);
     }
 
     [Fact]
@@ -218,16 +229,53 @@ public class PatchTests(ITestOutputHelper output)
         Assert.Equal(FaceOf(caps[0]).Area * 20, solid.Value.Volume, 1e-3);
     }
 
-    [Fact]
-    public void A_lofted_tubes_waved_end_whose_plate_bulges_is_refused()
+    // A closed spline through 48 points of z = A cos(k t) on a circle of radius 10: the review's rings
+    private static Edge Wave(double amplitude, int k) => new Spline(Enumerable.Range(0, 48).Select(i =>
     {
-        // A lofted tube's end of a space curve: the kernel's plate through a ring waved ±2 up and down (a saddle) has its middle near 7 mm up, where any surface
-        // the ring bounds evenly is at 0 (a thin-plate spline through it: 0): refused, never returned
-        var made = Patch.Make([Ring(0, (x, y) => 2 * (x * x - y * y) / 100)]);
-        Assert.False(made.IsSuccess);
-        output.WriteLine(made.Error!.Message);
-        Assert.Equal(ModelingDiagnostics.PatchStrays, made.Error!.Code);
-        Assert.True(made.Error.TryGetValue("distance", out var d) && d > 1);
+        double t = 2 * Math.PI * i / 48;
+        return P(10 * Math.Cos(t), 10 * Math.Sin(t), amplitude * Math.Cos(k * t));
+    }).ToList(), periodic: true).Edges()[0];
+
+    [Theory]
+    [InlineData(0.5, 2)]
+    [InlineData(2, 2)]
+    [InlineData(6, 2)]
+    [InlineData(0.5, 3)]
+    [InlineData(3, 3)]
+    public void A_waved_ring_is_a_plate_whose_middle_is_where_symmetry_puts_it(double amplitude, int k)
+    {
+        // Turned a half-wave, each ring is itself with z made -z, so any sound surface has its middle at z = 0. The kernel's
+        // plate at degree 3 puts it where rounding does (-6.1 for A = 2, k = 2; review 1 found +1.16 and -1.32 for the last
+        // two): the ring lies on a circle, a conic, so the plate is made at degree 2 (decision 87010, lane PLATEBULGE)
+        var made = Patch.Make([Wave(amplitude, k)]);
+        if (!made.IsSuccess)
+        {
+            // The two tallest: the plate can't come within the tolerance at its finest, and says so
+            output.WriteLine($"A {amplitude} k {k}: {made.Error!.Message}");
+            Assert.Equal(ModelingDiagnostics.PatchInexact, made.Error!.Code);
+            Assert.True(amplitude * k >= 9);
+            return;
+        }
+        Say($"ring A {amplitude} k {k}", made.Value);
+        Assert.Equal(PatchConstruction.Plate, made.Value.Report.Construction);
+        var middle = Inside(FaceOf(made.Value)).MinBy(p => p.X * p.X + p.Y * p.Y);
+        Assert.True(Math.Abs(middle.Z) <= 1e-3 * amplitude, $"{middle}");
+    }
+
+    // The face's surface on a grid of its parameters, the points inside the face
+    private static List<Point3D> Inside(Face face, int grid = 41)
+    {
+        var surface = face.ToSurface().Value;
+        var (u, v) = surface.Bounds;
+        var points = new List<Point3D>();
+        for (int i = 1; i < grid; i++)
+            for (int j = 1; j < grid; j++)
+            {
+                double s = u.Minimum + (u.Maximum - u.Minimum) * i / grid, t = v.Minimum + (v.Maximum - v.Minimum) * j / grid;
+                if (face.Classify(new Point2D(s, t)).Value == Containment.In)
+                    points.Add(surface.Evaluate(s, t));
+            }
+        return points;
     }
 
     [Fact]
@@ -296,7 +344,7 @@ public class PatchTests(ITestOutputHelper output)
         Say("bowed wing", made.Value);
         Assert.Equal(PatchConstruction.Plate, made.Value.Report.Construction);
         Assert.True(made.Value.Report.TangentAngle!.Value.Degrees <= 0.05);
-        Assert.True(made.Value.Report.Edges[0].Angle!.Value.Degrees <= 0.05);
+        Assert.True(made.Value.Report.Edges[0].TangentAngle!.Value.Degrees <= 0.05);
         // At the default 0.01° the plate can't be made tangent enough along the seam: refused with its figure
         var tight = Patch.Make([.. bowed.Select(e => (IShape)e)], new PatchOptions { TangentTo = [side] });
         if (!tight.IsSuccess)
@@ -373,7 +421,7 @@ public class PatchTests(ITestOutputHelper output)
     private static readonly Dictionary<string, (Func<List<Edge>> Loop, DiagnosticCode Code)> RefusalCases = new()
     {
         ["open"] = (() => Square().Take(3).ToList(), ModelingDiagnostics.PatchNotClosed),
-        ["gap of 1e-5"] = (() => [.. Square().Take(3), Line(P(0, 10, 0), P(0, 1e-5, 0))], ModelingDiagnostics.PatchNotClosed),
+        ["gap of 1e-4"] = (() => [.. Square().Take(3), Line(P(0, 10, 0), P(0, 1e-4, 0))], ModelingDiagnostics.PatchNotClosed),
         ["two loops"] = (() => [.. Square(), .. Square(5).Select(e => e.Moved(Placement.Translation(new Vector3D(20, 0, 0))))], ModelingDiagnostics.PatchNotOneLoop),
         ["branch"] = (() => [.. Square(), Line(P(0, 0, 0), P(-5, -5, 0))], ModelingDiagnostics.PatchNotOneLoop),
         ["bowtie"] = (() => [Line(P(0, 0, 0), P(10, 10, 0)), Line(P(10, 10, 0), P(10, 0, 0)), Line(P(10, 0, 0), P(0, 10, 0)), Line(P(0, 10, 0), P(0, 0, 0))], ModelingDiagnostics.PatchLoopCrosses),
@@ -428,7 +476,7 @@ public class PatchTests(ITestOutputHelper output)
         var patch = new Patch([.. loop.Select(e => (IShape)e)]);
         Say($"spline4 at {scale}", patch);
         Assert.Equal(PatchConstruction.Coons, patch.Report.Construction);
-        Assert.True(scale < 1 ? patch.Report.Tolerance < 1e-6 : patch.Report.Tolerance == 1e-4, $"{patch.Report.Tolerance}");
+        Assert.True(scale < 1 ? patch.Report.AppliedTolerance < 1e-6 : patch.Report.AppliedTolerance == 1e-4, $"{patch.Report.AppliedTolerance}");
         Assert.True(patch.Report.Deviation <= 1e-12 * scale * 10);
         Assert.True(FaceOf(patch).Validate().IsValid);
     }
@@ -442,9 +490,9 @@ public class PatchTests(ITestOutputHelper output)
         if (made.IsSuccess)
         {
             Say($"pentagon at {scale}", made.Value);
-            Assert.True(made.Value.Report.Deviation <= made.Value.Report.Tolerance);
-            Assert.True(made.Value.Report.Tolerance <= 1e-5 * 20 * scale);
-            Assert.True(Off(FaceOf(made.Value), Pentagon(scale)) <= made.Value.Report.Tolerance);
+            Assert.True(made.Value.Report.Deviation <= made.Value.Report.AppliedTolerance);
+            Assert.True(made.Value.Report.AppliedTolerance <= 1e-5 * 20 * scale);
+            Assert.True(Off(FaceOf(made.Value), Pentagon(scale)) <= made.Value.Report.AppliedTolerance);
         }
         else
         {
@@ -542,15 +590,10 @@ public class PatchTests(ITestOutputHelper output)
         foreach (var loop in new[] { top, [top[0], bottom[0]] })
         {
             var made = Patch.Make(loop.Select(e => (IShape)e));
-            output.WriteLine(made.IsSuccess ? $"{loop.Count} sides: {made.Value.Report.Construction}" : $"{loop.Count} sides: {made.Error!.Message}");
-            // A plate, or the plate's bulge refused: never a Coons patch with a collapsed corner
-            if (made.IsSuccess)
-            {
-                Assert.Equal(PatchConstruction.Plate, made.Value.Report.Construction);
-                Assert.Equal(0, FaceOf(made.Value).SubShapes<Edge>().Count(e => e.IsDegenerate));
-            }
-            else
-                Assert.Equal(ModelingDiagnostics.PatchStrays, made.Error!.Code);
+            Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+            output.WriteLine($"{loop.Count} sides: {made.Value.Report.Construction}");
+            Assert.Equal(PatchConstruction.Plate, made.Value.Report.Construction);
+            Assert.Equal(0, FaceOf(made.Value).SubShapes<Edge>().Count(e => e.IsDegenerate));
         }
     }
 
@@ -573,5 +616,292 @@ public class PatchTests(ITestOutputHelper output)
         var made = Enclose([Line(P(0, 0, 0), P(1, 0, 0))]);
         Assert.Equal(ModelingDiagnostics.NoFaces, made.Error!.Code);
         Assert.Throws<ArgumentNullException>(() => Enclose(null!));
+    }
+
+    [Fact]
+    public void Faces_on_an_edge_three_times_are_refused_as_not_manifold()
+    {
+        // Review 1: a box's walls, its top, and a patch of the top's rim, the top given twice over: each rim edge on three
+        // faces, a fin of no thickness, was returned valid with the box's volume
+        Part box = new Box(20, 20, 10);
+        var top = box.Faces().MaxBy(f => f.Center().Z);
+        var lid = new Patch([.. top.Edges().Select(e => (IShape)e)]);
+        var made = Enclose([.. box.Faces().Select(f => (IShape)f), lid]);
+        Assert.False(made.IsSuccess);
+        output.WriteLine(made.Error!.Message);
+        Assert.Equal(ModelingDiagnostics.EncloseNotManifold, made.Error!.Code);
+        Assert.True(made.Error.TryGetValue("count", out var count) && count == 4);
+    }
+
+    [Fact]
+    public void Faces_that_cross_are_refused_though_the_validity_check_passes_them()
+    {
+        // Review 1: four walls of the square 0..10 from the floor up to a skew roof loop, the floor, and a plate roof
+        // through (5, 5, -5), below the floor: it passes through the floor, and the solid was returned valid at 510.1
+        Point3D[] roof = [P(0, 0, 10), P(10, 0, 11), P(10, 10, 10), P(0, 10, 11)];
+        Point3D[] floor = [P(0, 0, 0), P(10, 0, 0), P(10, 10, 0), P(0, 10, 0)];
+        var faces = new List<IShape>();
+        for (int i = 0; i < 4; i++)
+        {
+            int j = (i + 1) % 4;
+            var wall = Wire.FromEdges([Line(floor[i], floor[j]), Line(floor[j], roof[j]), Line(roof[j], roof[i]), Line(roof[i], floor[i])]).Value;
+            faces.Add(ShapeFactory.FromWire(wall, planarOnly: true).Value);
+        }
+        faces.Add(ShapeFactory.FromWire(Wire.FromEdges([.. Enumerable.Range(0, 4).Select(i => Line(floor[i], floor[(i + 1) % 4]))]).Value, planarOnly: true).Value);
+        var plate = Patch.Make([.. Enumerable.Range(0, 4).Select(i => (IShape)Line(roof[i], roof[(i + 1) % 4]))], new PatchOptions { Points = [P(5, 5, -5)] });
+        Assert.True(plate.IsSuccess, string.Join("; ", plate.Diagnostics));
+        var made = Enclose([.. faces, plate.Value]);
+        Assert.False(made.IsSuccess);
+        output.WriteLine(made.Error!.Message);
+        Assert.Equal(ModelingDiagnostics.EncloseSelfIntersects, made.Error!.Code);
+        Assert.Equal(2, made.Error.Shapes.Length);
+
+        // The same with its roof above the floor encloses, its volume between the floor and the roof
+        var high = Patch.Make([.. Enumerable.Range(0, 4).Select(i => (IShape)Line(roof[i], roof[(i + 1) % 4]))], new PatchOptions { Points = [P(5, 5, 12)] });
+        var good = Enclose([.. faces, high.Value]);
+        Assert.True(good.IsSuccess, string.Join("; ", good.Diagnostics));
+        Assert.InRange(good.Value.Volume, 1050, 1250);
+    }
+
+    // ---- Review 1 ----
+
+    // How far the face's surface along each of its edges' curves on it is from the loop, at 2000 points an edge: the
+    // review's independent measure
+    private static double DenseOff(Face face, IEnumerable<Edge> loop)
+    {
+        var surface = face.ToSurface().Value;
+        var edges = loop.ToList();
+        double largest = 0;
+        foreach (var edge in face.Edges().Where(e => !e.IsDegenerate))
+        {
+            var pcurve = edge.CurveOnFace(face).Value!.Value;
+            for (int k = 0; k <= 2000; k++)
+            {
+                var uv = pcurve.Curve.Evaluate(pcurve.Range.Minimum + (pcurve.Range.Maximum - pcurve.Range.Minimum) * k / 2000);
+                var p = surface.Evaluate(uv.X, uv.Y);
+                largest = Math.Max(largest, edges.Min(e => e.DistanceTo(p)));
+            }
+        }
+        return largest;
+    }
+
+    public static TheoryData<double, int, double, double, double> DenseCases() => new()
+    {
+        { 2, 2, 0, 0, 0 }, { 2, 2, 0, 0, 0.5 }, { 2, 2, 0, 0, -0.5 }, { 2, 2, 3, 2, 0.4 }, { 1, 2, 0, 0, 0 },
+        { 6, 2, double.NaN, 0, 0 }, { 3, 3, double.NaN, 0, 0 },
+    };
+
+    [Theory]
+    [MemberData(nameof(DenseCases))]
+    public void The_reported_deviation_is_the_largest_found_densely(double amplitude, int k, double x, double y, double z)
+    {
+        // Review 1's rings, with points and without: 65 samples an edge missed the largest between them (1.79e-4 reported
+        // as 5.4e-5). Now 128 an edge and each local largest refined (decision 87008): what is reported is no less than the
+        // review's 2000 samples find, and within the tolerance, or refused
+        var options = double.IsNaN(x) ? PatchOptions.Default : new PatchOptions { Points = [P(x, y, z)] };
+        var made = Patch.Make([Wave(amplitude, k)], options);
+        if (!made.IsSuccess)
+        {
+            output.WriteLine($"A {amplitude} k {k}: {made.Error!.Message}");
+            Assert.Equal(ModelingDiagnostics.PatchInexact, made.Error!.Code);
+            return;
+        }
+        var dense = DenseOff(FaceOf(made.Value), [Wave(amplitude, k)]);
+        output.WriteLine(FormattableString.Invariant($"A {amplitude} k {k} point ({x}, {y}, {z}): reported {made.Value.Report.Deviation:G4}, dense {dense:G4}"));
+        Assert.True(made.Value.Report.Deviation >= dense * (1 - 1e-6), $"{made.Value.Report.Deviation} < {dense}");
+        Assert.True(dense <= made.Value.Report.AppliedTolerance);
+    }
+
+    [Theory]
+    [InlineData(30, 5, 0, 20)]
+    [InlineData(30, 30, 3, 28.4)]
+    public void A_point_outside_the_loop_is_refused_with_its_distance(double x, double y, double z, double distance)
+    {
+        // Review 1: the plate passed through the point on its extension, beyond the face, and the point was reported met
+        Edge[] saddle = [Line(P(0, 0, 0), P(10, 0, 1)), Line(P(10, 0, 1), P(10, 10, 0)), Line(P(10, 10, 0), P(0, 10, 1)), Line(P(0, 10, 1), P(0, 0, 0))];
+        var made = Patch.Make([.. saddle.Select(e => (IShape)e)], new PatchOptions { Points = [P(x, y, z)] });
+        Assert.False(made.IsSuccess);
+        output.WriteLine(made.Error!.Message);
+        Assert.True(made.Error!.Code == ModelingDiagnostics.PatchPointOutside || made.Error.Code == ModelingDiagnostics.PatchInexact, made.Error.Code.ToString());
+        if (made.Error.Code == ModelingDiagnostics.PatchPointOutside)
+        {
+            Assert.True(made.Error.TryGetValue("point", out var point) && point == 1);
+            Assert.True(made.Error.TryGetValue("distance", out var d) && Math.Abs(d - distance) < 0.5, $"{d}");
+        }
+    }
+
+    [Fact]
+    public void A_point_inside_the_loop_is_measured_on_the_face()
+    {
+        Edge[] saddle = [Line(P(0, 0, 0), P(10, 0, 1)), Line(P(10, 0, 1), P(10, 10, 0)), Line(P(10, 10, 0), P(0, 10, 1)), Line(P(0, 10, 1), P(0, 0, 0))];
+        var made = Patch.Make([.. saddle.Select(e => (IShape)e)], new PatchOptions { Points = [P(5, 5, 2)] });
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Assert.True(made.Value.Report.PointDeviations[0] <= 1e-4);
+        Assert.True(FaceOf(made.Value).DistanceTo(P(5, 5, 2)) <= 1e-4);
+    }
+
+    [Theory]
+    [InlineData("fillet", 0.02)]
+    [InlineData("fillet", 0.01)]
+    [InlineData("fillet", 0.001)]
+    [InlineData("chamfer", 0.02)]
+    [InlineData("chamfer", 0.01)]
+    [InlineData("chamfer", 0.001)]
+    public void A_box_top_with_small_rounds_or_bevels_is_a_plane(string kind, double size)
+    {
+        // Review 1: under 0.05 the rim was refused as crossing itself, the refinement running into the corner two edges
+        // share. At each vertex the edges are now left out of the search as far as each stays in a cone about the way it
+        // leaves, where they can't meet (decision 87009)
+        Part box = new Box(20, 20, 10);
+        var vertical = box.Edges().Where(e => Math.Abs(e.FirstVertex.Point.Z - e.LastVertex.Point.Z) > 1).ToList();
+        Part rounded = kind == "fillet" ? Fillet(box, vertical, size).Value : Chamfer(box, vertical, size).Value;
+        var top = rounded.Faces().MaxBy(f => f.Center().Z);
+        var made = Patch.Make([.. top.Edges().Select(e => (IShape)e)]);
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Assert.Equal(PatchConstruction.Plane, made.Value.Report.Construction);
+        Assert.Equal(top.Area, FaceOf(made.Value).Area, 6);
+    }
+
+    [Fact]
+    public void Corners_cut_by_a_hundredth_are_no_crossing()
+    {
+        Edge[] cut = [Line(P(0, 0, 0), P(10, 0, 0)), Line(P(10, 0, 0), P(10, 9.99, 0)), Line(P(10, 9.99, 0), P(9.99, 10, 0)), Line(P(9.99, 10, 0), P(0, 10, 0)), Line(P(0, 10, 0), P(0, 0, 0))];
+        var plane = Patch.Make([.. cut.Select(e => (IShape)e)]);
+        Assert.True(plane.IsSuccess, string.Join("; ", plane.Diagnostics));
+        Assert.Equal(PatchConstruction.Plane, plane.Value.Report.Construction);
+        Edge[] quad = [Line(P(0, 0, 0), P(10, 0, 2)), Line(P(10, 0, 2), P(0.01, 10, 0)), Line(P(0.01, 10, 0), P(0, 10, 0)), Line(P(0, 10, 0), P(0, 0, 0))];
+        var skew = Patch.Make([.. quad.Select(e => (IShape)e)]);
+        output.WriteLine(skew.IsSuccess ? $"quad: {skew.Value.Report.Construction}" : $"quad: {skew.Error!.Message}");
+        Assert.True(skew.IsSuccess || skew.Error!.Code != ModelingDiagnostics.PatchLoopCrosses);
+    }
+
+    // A spherical cap of n sides on a sphere of radius 10: splines through points of great circles, its half-angle a
+    private static List<Edge> SphericalCap(int n, double degrees)
+    {
+        double a = degrees * Math.PI / 180;
+        var corners = Enumerable.Range(0, n).Select(i => { double t = 2 * Math.PI * i / n; return new Vector3D(Math.Sin(a) * Math.Cos(t), Math.Sin(a) * Math.Sin(t), Math.Cos(a)); }).ToList();
+        return [.. Enumerable.Range(0, n).Select(i => Spline([.. Enumerable.Range(0, 9).Select(k =>
+        {
+            var v = (corners[i] * (1 - k / 8.0) + corners[(i + 1) % n] * (k / 8.0)).Normalized();
+            return P(10 * v.X, 10 * v.Y, 10 * v.Z);
+        })]))];
+    }
+
+    [Theory]
+    [InlineData(3, 20, 0.02)]
+    [InlineData(5, 20, 0.02)]
+    [InlineData(6, 20, 0.02)]
+    [InlineData(3, 35, 0.2)]
+    [InlineData(5, 35, 0.3)]
+    [InlineData(6, 35, 0.3)]
+    [InlineData(3, 50, 1.2)]
+    [InlineData(5, 50, 1.2)]
+    [InlineData(6, 50, 1.2)]
+    public void Spherical_caps_are_domed_plates_near_the_sphere(int sides, double degrees, double near)
+    {
+        // Review 1 (S1): the old height bound refused every one, though the plate sat on the sphere. A plate is the smoothest
+        // surface through the loop, not the sphere, so it strays from it the more the larger the cap
+        var loop = SphericalCap(sides, degrees);
+        var made = Patch.Make(loop.Select(e => (IShape)e));
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Say($"cap {sides} at {degrees}", made.Value);
+        Assert.Equal(PatchConstruction.Plate, made.Value.Report.Construction);
+        var inside = Inside(FaceOf(made.Value));
+        double off = inside.Max(p => Math.Abs(p.DistanceTo(Point3D.Origin) - 10));
+        output.WriteLine(FormattableString.Invariant($"  off the sphere by up to {off:G3}"));
+        Assert.True(off <= near, $"{off}");
+        Assert.True(inside.Max(p => p.Z) > loop.Max(e => e.Center().Z));
+    }
+
+    public static TheoryData<string> ThreeSided() => [.. ThreeSidedCases.Keys];
+
+    // Review 1's seven curved three-sided loops, and what each gives today: a plate, or a refusal by code. Ruling 3
+    // (decision 87004) keeps them from collapsed-corner Coons patches; were that to change (PatchBuilder.CoonsFor), these
+    // would be its cases
+    private static readonly Dictionary<string, (Func<List<Edge>> Loop, DiagnosticCode? Refused)> ThreeSidedCases = new()
+    {
+        ["octant"] = (() => [new ThreePointArc(P(10, 0, 0), P(7.0710678118654755, 7.0710678118654755, 0), P(0, 10, 0)).Edges()[0],
+                             new ThreePointArc(P(0, 10, 0), P(0, 7.0710678118654755, 7.0710678118654755), P(0, 0, 10)).Edges()[0],
+                             new ThreePointArc(P(0, 0, 10), P(7.0710678118654755, 0, 7.0710678118654755), P(10, 0, 0)).Edges()[0]], null),
+        ["cap at 20"] = (() => SphericalCap(3, 20), null),
+        ["cap at 35"] = (() => SphericalCap(3, 35), null),
+        ["cap at 50"] = (() => SphericalCap(3, 50), null),
+        ["star of three"] = (() => SplineLoop(3), ModelingDiagnostics.PatchUnsettled),
+        ["tent"] = (() => [new ThreePointArc(P(0, -5, 0), P(0, 0, 5), P(0, 5, 0)).Edges()[0], Line(P(0, 5, 0), P(10, 0, 0)), Line(P(10, 0, 0), P(0, -5, 0))], ModelingDiagnostics.PatchInexact),
+        ["nearly flat"] = (() => [Spline(P(0, 0, 0), P(5, -1, 0.5), P(10, 0, 0)), Spline(P(10, 0, 0), P(6, 5, 0.5), P(0, 10, 0)), Spline(P(0, 10, 0), P(-1, 5, 0.2), P(0, 0, 0))], null),
+    };
+
+    [Theory]
+    [MemberData(nameof(ThreeSided))]
+    public void Curved_three_sided_loops_are_plates_or_refused(string name)
+    {
+        var (loop, refused) = ThreeSidedCases[name];
+        var made = Patch.Make(loop().Select(e => (IShape)e));
+        output.WriteLine(made.IsSuccess ? $"{name}: {made.Value.Report.Construction}, deviation {made.Value.Report.Deviation:G3}" : $"{name}: {made.Error!.Message}");
+        if (refused is { } code)
+        {
+            Assert.False(made.IsSuccess);
+            Assert.Equal(code, made.Error!.Code);
+            return;
+        }
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Assert.Equal(PatchConstruction.Plate, made.Value.Report.Construction);
+        Assert.Equal(3, made.Value.Report.Sides);
+        Assert.True(FaceOf(made.Value).Validate().IsValid);
+    }
+
+    [Fact]
+    public void A_patch_folded_back_onto_its_tangent_face_is_refused_at_180_degrees()
+    {
+        // Review 1 (S6): the box top's rim asked tangent to the top itself made a plane on the top, angle 0 as lines
+        Part box = new Box(20, 20, 10);
+        var top = box.Faces().MaxBy(f => f.Center().Z);
+        var made = Patch.Make([.. top.Edges().Select(e => (IShape)e)], new PatchOptions { TangentTo = [top] });
+        Assert.False(made.IsSuccess);
+        output.WriteLine(made.Error!.Message);
+        Assert.Equal(ModelingDiagnostics.PatchNotTangent, made.Error!.Code);
+        Assert.True(made.Error.TryGetValue("angle", out var angle) && angle > 170, $"{angle}");
+    }
+
+    [Fact]
+    public void A_raise_says_which_edges_carry_it()
+    {
+        // Review 1 (S7): a gap closed in a plane said its edges carried the larger tolerance; they don't, and now it says so
+        Edge[] loop = [Line(P(0, 0, 0), P(10, 0, 0)), Line(P(10, 0, 0), P(10, 10, 0)), Line(P(10, 10, 0), P(0, 10, 0)), Line(P(0, 10, 0), P(0, 5e-7, 0))];
+        var made = Patch.Make(loop.Select(e => (IShape)e));
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        var raised = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.PatchToleranceRaised);
+        output.WriteLine(raised.Message);
+        Assert.Contains("none of the patch's edges carries it", raised.Message);
+        // A plate's edges do carry it
+        var plate = Patch.Make(Pentagon().Select(e => (IShape)e));
+        var said = Assert.Single(plate.Diagnostics, d => d.Code == ModelingDiagnostics.PatchToleranceRaised);
+        output.WriteLine(said.Message);
+        Assert.Contains("carry tolerances up to", said.Message);
+    }
+
+    [Fact]
+    public void A_plate_through_two_points_one_above_the_other_folds_or_is_refused()
+    {
+        // Two points at one place in the loop's plane, one above the other: no surface over the plane passes through both
+        // without folding (S8)
+        var made = Patch.Make(Pentagon().Select(e => (IShape)e), new PatchOptions { Points = [P(0, 0, 3), P(0, 0, -3)] });
+        Assert.False(made.IsSuccess);
+        output.WriteLine($"{made.Error!.Code}: {made.Error.Message}");
+        Assert.Contains(made.Error!.Code, new[] { ModelingDiagnostics.PatchFolds, ModelingDiagnostics.PatchInexact, ModelingDiagnostics.PatchUnsettled });
+    }
+
+    [Fact]
+    public void Ends_meet_within_a_tenth_of_the_applied_tolerance_at_any_scale()
+    {
+        // Review 1 (N4): the join was 1e-6 whatever the size. A gap of 1e-5 at 1000 times the size, a tenth of the
+        // tolerance, now closes (said); one of 1e-3 doesn't
+        Edge[] Gapped(double gap) => [Line(P(0, 0, 0), P(1e4, 0, 0)), Line(P(1e4, 0, 0), P(1e4, 1e4, 0)), Line(P(1e4, 1e4, 0), P(0, 1e4, 0)), Line(P(0, 1e4, 0), P(0, gap, 0))];
+        var closed = Patch.Make(Gapped(1e-5).Select(e => (IShape)e));
+        Assert.True(closed.IsSuccess, string.Join("; ", closed.Diagnostics));
+        Assert.Contains(closed.Diagnostics, d => d.Code == ModelingDiagnostics.PatchToleranceRaised);
+        var open = Patch.Make(Gapped(1e-3).Select(e => (IShape)e));
+        Assert.Equal(ModelingDiagnostics.PatchNotClosed, open.Error!.Code);
+        Assert.True(open.Error.TryGetValue("tolerance", out var join) && join == 1e-5);
     }
 }

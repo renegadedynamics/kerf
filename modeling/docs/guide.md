@@ -420,32 +420,53 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
 ```
 
 - **Which surface.** A loop in one plane gives a plane, exact. A loop of exactly four sides (a side is a run of edges
-  meeting smoothly) gives a Coons patch: its edges are the loop's curves exactly. Anything else, or a patch asked
-  tangent to faces (`TangentTo`) or through points (`Points`), gives a plate: an approximated surface, within the
-  tolerance of its boundary. `patch.Report` says which (`Construction`), how many sides, the tolerance applied, the
-  largest distance from the loop (`Deviation`), and for each edge given the patch's edge along it, its distance, and the
-  face it was made tangent to with how that edge was found on it (`Match`: the face's own edge, or one lying along it).
+  meeting smoothly) gives a Coons patch: its edges are the loop's curves exactly. Anything else (two, three, five or
+  more sides), or a patch asked tangent to faces (`TangentTo`) or through points (`Points`), gives a plate: an
+  approximated surface, within the tolerance of its boundary. `patch.Report` says which (`Construction`), how many
+  sides, the tolerance applied (`AppliedTolerance`), the largest distance from the loop (`Deviation`, found by sampling
+  each edge densely and refining around every peak), and for each edge given the patch's edge along it, its distance,
+  the angle it meets a `TangentTo` face at (`TangentAngle`), and the face it was made tangent to with how that edge was
+  found on it (`Match`: the face's own edge, or one lying along it).
 - **Tolerance.** `Tolerance` (1e-4 mm) is applied as at most 1e-5 times the loop's size, so a small loop is held as
   closely as a large one. A patch further from its boundary than that fails, `modeling.patch-inexact`, with the
   figure. One off by more than the boundary edges' own tolerance, within the patch's, succeeds with the warning
-  `modeling.patch-tolerance-raised` and the figure: the patch's edges then carry the larger tolerance, and everything
-  made from them inherits it. A tolerance grown without a word is how a later Boolean goes quietly wrong, so every
-  raise is said.
-- **Tangency.** `TangentTo` makes the patch tangent (G1) to each face along the loop's edges lying on it. A patch that
-  meets a face at more than `AngularTolerance` (0.01°) fails, `modeling.patch-not-tangent`, with the angle: a cylinder's
-  top asked tangent to its side would have to turn straight down, which a plate can't. A corner where two such edges'
-  faces meet at an angle (a box's top asked tangent to its walls) can't be tangent to both, and fails
-  `modeling.patch-corner-overconstrained`, naming the corners.
+  `modeling.patch-tolerance-raised` and the figure, naming the patch's edges that carry the larger tolerance:
+  everything made from them inherits it. A tolerance grown without a word is how a later Boolean goes quietly wrong,
+  so every raise is said.
+- **Points.** `Points` are measured to the finished face, inside its boundary. A point further off than the tolerance
+  fails `modeling.patch-inexact`; one that lies outside the loop altogether fails `modeling.patch-point-outside`,
+  naming the point and its distance.
+- **Tangency.** `TangentTo` makes the patch tangent (G1) to each face along the loop's edges lying on it. The angle is
+  measured with a side, from 0° (the patch carries on smoothly from the face) to 180° (it folds back over it), so a
+  patch turned the wrong way is caught too. A patch that meets a face at more than `AngularTolerance` (0.01°) fails,
+  `modeling.patch-not-tangent`, with the angle: a cylinder's top asked tangent to its side would have to turn straight
+  down, which a plate can't, and a box's top asked tangent to itself along its rim would have to fold back. A corner
+  where two such edges' faces meet at an angle (a box's top asked tangent to its walls) can't be tangent to both, and
+  fails `modeling.patch-corner-overconstrained`, naming the corners.
 - **Refused before anything is built:** a loop that doesn't close (`modeling.patch-not-closed`, with the gap), isn't one
   loop (`modeling.patch-not-one-loop`), crosses or turns back on itself (`modeling.patch-loop-crosses`), or encloses no
-  area (`modeling.patch-degenerate`: on a line, two edges on one another, or a sliver). Gaps under 1e-6 mm are closed.
-- **A plate that bulges is refused.** The kernel's plate held only by its boundary has been seen to bulge far out of
-  curved loops (a saddle-shaped ring 4 mm high, 7 mm up in its middle), its boundary exact all the while. A plate
-  reaching beyond the loop's extent across its plane by more than a quarter of it fails, `modeling.patch-strays`.
-  Patch such a loop in parts of four sides each, or give it points or faces to follow.
-- **`Enclose`** sews faces of any surface within 1e-6 mm into one solid, turned outward. Faces that leave edges free
-  fail `modeling.enclose-open`, the free edges its shapes; ones that don't make one valid solid,
-  `modeling.enclose-invalid`. (`Sew` makes sheets of planar and cylindrical faces.)
+  area (`modeling.patch-degenerate`: on a line, two edges on one another, or a sliver). Gaps under a tenth of the
+  applied tolerance are closed. Small fillets and chamfers in a rim (down to 0.001 mm) are not mistaken for crossings.
+- **What decides a plate's middle.** A plate held only by its boundary is shaped by its edges and nothing else, so where
+  the boundary doesn't say, the middle is the plate's own choice. Two things follow:
+  - A loop whose edges dip between their corners (a star, or a loop of waved curves) gives a plate that dips with
+    them: the middle follows the edges' lobes, not a flat lid across the corners. That is a correct plate, and it is
+    accepted. If you want the middle somewhere else, say so: give the patch `Points` to pass through, or faces to be
+    tangent to.
+  - A loop that comes close to a circle or an ellipse seen from above (a waved ring, say) leaves the kernel's usual
+    plate free to bulge far out of it, its boundary exact all the while. Patch spots such loops and builds them with a
+    stiffer plate that can't bulge, at some cost in how closely it follows sharp corners.
+  To be sure, every plate is built twice, the second time sampling its edges half as finely again, and the two are
+  compared across the middle. If they differ by more than a thousandth of the loop's size, the middle isn't settled by
+  the boundary, and the patch fails `modeling.patch-unsettled` with the figure, rather than hand back one arbitrary
+  answer. Add `Points` or `TangentTo`, or patch the loop in parts of four sides each. A plate that folds over on
+  itself fails `modeling.patch-folds`, with where. The second plate costs about 15% more time typically, at most
+  about twice.
+- **`Enclose`** sews faces of any surface within 1e-6 mm into one solid, turned outward, and checks what it made. Faces
+  that leave edges free fail `modeling.enclose-open`, the free edges its shapes; an edge shared by more than two faces,
+  `modeling.enclose-not-manifold`; faces that cross one another, `modeling.enclose-self-intersects`, the two faces its
+  shapes; a solid with no volume, `modeling.enclose-no-volume`; and anything else that doesn't make one valid solid,
+  `modeling.enclose-invalid`, with the kernel's reason. (`Sew` makes sheets of planar and cylindrical faces.)
 
 ## 4. Selecting faces and edges
 

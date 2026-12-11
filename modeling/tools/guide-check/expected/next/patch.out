@@ -5,4 +5,5 @@
 5 modeling.patch-corner-overconstrained (guide: modeling.patch-corner-overconstrained)
 6 modeling.patch-not-closed (guide: modeling.patch-not-closed)
 7 modeling.enclose-open (guide: modeling.enclose-open)
+8 modeling.patch-not-tangent, angle over 170° True (guide: modeling.patch-not-tangent, folded back)
 exit 0

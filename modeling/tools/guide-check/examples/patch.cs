@@ -36,3 +36,5 @@ Console.WriteLine($"4 {Patch.Make([circle], new PatchOptions { TangentTo = [wall
 Console.WriteLine($"5 {Patch.Make([.. top.Edges().Select(e => (IShape)e)], new PatchOptions { TangentTo = [.. box.Faces().Where(f => Math.Abs(f.Center().Z) < 1e-9)] }).Error!.Code} (guide: modeling.patch-corner-overconstrained)");
 Console.WriteLine($"6 {Patch.Make([.. top.Edges().Take(3).Select(e => (IShape)e)]).Error!.Code} (guide: modeling.patch-not-closed)");
 Console.WriteLine($"7 {Enclose(walls).Error!.Code} (guide: modeling.enclose-open)");
+Result<Patch> folded = Patch.Make([.. top.Edges().Select(e => (IShape)e)], new PatchOptions { TangentTo = [top] });
+Console.WriteLine($"8 {folded.Error!.Code}, angle over 170° {folded.Error.TryGetValue("angle", out var turn) && turn > 170} (guide: modeling.patch-not-tangent, folded back)");

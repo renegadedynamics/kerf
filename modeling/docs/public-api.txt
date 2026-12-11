@@ -875,7 +875,10 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode DxfNotPlanar { get; }
   public static DiagnosticCode DxfTextAsOutlines { get; }
   public static DiagnosticCode EncloseInvalid { get; }
+  public static DiagnosticCode EncloseNoVolume { get; }
+  public static DiagnosticCode EncloseNotManifold { get; }
   public static DiagnosticCode EncloseOpen { get; }
+  public static DiagnosticCode EncloseSelfIntersects { get; }
   public static DiagnosticCode ExtentNotReached { get; }
   public static DiagnosticCode ExtrudeFailed { get; }
   public static DiagnosticCode FaceFailed { get; }
@@ -923,9 +926,10 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode PatchNotClosed { get; }
   public static DiagnosticCode PatchNotOneLoop { get; }
   public static DiagnosticCode PatchNotTangent { get; }
-  public static DiagnosticCode PatchStrays { get; }
+  public static DiagnosticCode PatchPointOutside { get; }
   public static DiagnosticCode PatchTangentFace { get; }
   public static DiagnosticCode PatchToleranceRaised { get; }
+  public static DiagnosticCode PatchUnsettled { get; }
   public static DiagnosticCode PathNotJoined { get; }
   public static DiagnosticCode RegionsNotPlanar { get; }
   public static DiagnosticCode SelectorNotApplicable { get; }
@@ -1129,8 +1133,8 @@ public enum Kerf.Modeling.PatchConstruction
   Coons = 1
   Plate = 2
 public sealed record Kerf.Modeling.PatchEdgeReport : IEquatable<PatchEdgeReport>
-  public PatchEdgeReport(Edge Boundary, Edge PatchEdge, double Deviation, Face? TangentTo, PatchTangentMatch? Match, Angle? Angle)
-  public Angle? Angle { get; init; }
+  public PatchEdgeReport(Edge Boundary, Edge PatchEdge, double Deviation, Face? TangentTo, PatchTangentMatch? Match, Angle? TangentAngle)
+  public Angle? TangentAngle { get; init; }
   public Edge Boundary { get; init; }
   public Edge PatchEdge { get; init; }
   public Face? TangentTo { get; init; }
@@ -1146,13 +1150,13 @@ public sealed record Kerf.Modeling.PatchOptions : IEquatable<PatchOptions>
   public int MaxSegments { get; init; }
   public static PatchOptions Default { get; }
 public sealed record Kerf.Modeling.PatchReport : IEquatable<PatchReport>
-  public PatchReport(PatchConstruction Construction, int Sides, double Tolerance, double Deviation, Angle? TangentAngle, ImmutableArray<PatchEdgeReport> Edges, ImmutableArray<double> PointDeviations)
+  public PatchReport(PatchConstruction Construction, int Sides, double AppliedTolerance, double Deviation, Angle? TangentAngle, ImmutableArray<PatchEdgeReport> Edges, ImmutableArray<double> PointDeviations)
   public Angle? TangentAngle { get; init; }
   public ImmutableArray<PatchEdgeReport> Edges { get; init; }
   public ImmutableArray<double> PointDeviations { get; init; }
   public PatchConstruction Construction { get; init; }
+  public double AppliedTolerance { get; init; }
   public double Deviation { get; init; }
-  public double Tolerance { get; init; }
   public int Sides { get; init; }
 public enum Kerf.Modeling.PatchTangentMatch
   Same = 0

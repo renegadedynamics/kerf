@@ -479,7 +479,7 @@ public static class ModelingDiagnostics
     public static DiagnosticCode TagLost { get; } = new("modeling.tag-lost");
 
     /// <summary>
-    /// The edges given to <see cref="Patch"/> don't close into a loop: an end meets no other within 1e-6 mm. Values
+    /// The edges given to <see cref="Patch"/> don't close into a loop: an end meets no other within the join tolerance (a tenth of the applied tolerance). Values
     /// <c>gap</c> (mm, to the nearest other end); the edges given are its shapes: <c>modeling.patch-not-closed</c>.
     /// </summary>
     public static DiagnosticCode PatchNotClosed { get; } = new("modeling.patch-not-closed");
@@ -505,8 +505,9 @@ public static class ModelingDiagnostics
     public static DiagnosticCode PatchDegenerate { get; } = new("modeling.patch-degenerate");
 
     /// <summary>
-    /// A <see cref="Patch"/>'s surface folds over itself, its normal turning back between neighboring points; the face, not
-    /// valid to use, is its shape: <c>modeling.patch-folds</c>.
+    /// A <see cref="Patch"/>'s plate surface folds over itself: inside the loop its normal points both ways across the
+    /// loop's mean plane. Values <c>angle</c> (degrees, the normal's largest turn from the mean plane's) and the point's
+    /// <c>x</c>, <c>y</c>, <c>z</c>; the loop's edges are its shapes: <c>modeling.patch-folds</c>.
     /// </summary>
     public static DiagnosticCode PatchFolds { get; } = new("modeling.patch-folds");
 
@@ -518,12 +519,19 @@ public static class ModelingDiagnostics
     public static DiagnosticCode PatchInexact { get; } = new("modeling.patch-inexact");
 
     /// <summary>
-    /// A <see cref="Patch"/>'s plate surface, held only by its boundary, reaches beyond the loop's extent across its
-    /// average plane by more than a quarter of that extent: its boundary is on the loop, but its inside bulges where no
-    /// surface the loop bounds would. Values <c>distance</c> and <c>extent</c> (mm); the loop's edges are its shapes:
-    /// <c>modeling.patch-strays</c>.
+    /// A <see cref="Patch"/>'s plate surface isn't settled by its loop: built again from a finer sampling of the same
+    /// boundary, its inside moves by more than a thousandth of the loop's size, so its shape was set by rounding, not by the
+    /// loop. Values <c>distance</c> (mm, the largest move) and <c>limit</c> (mm); the loop's edges are its shapes:
+    /// <c>modeling.patch-unsettled</c>.
     /// </summary>
-    public static DiagnosticCode PatchStrays { get; } = new("modeling.patch-strays");
+    public static DiagnosticCode PatchUnsettled { get; } = new("modeling.patch-unsettled");
+
+    /// <summary>
+    /// A point asked of a <see cref="Patch"/> (<see cref="PatchOptions.Points"/>) lies outside its loop: the patch's surface
+    /// passes through it only beyond the face's boundary. Values <c>point</c> (from 1) and <c>distance</c> (mm, from the
+    /// face): <c>modeling.patch-point-outside</c>.
+    /// </summary>
+    public static DiagnosticCode PatchPointOutside { get; } = new("modeling.patch-point-outside");
 
     /// <summary>
     /// A <see cref="Patch"/> asked tangent to a face along an edge meets it at a larger angle than its angular tolerance.
@@ -554,8 +562,10 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A warning: a <see cref="Patch"/>'s surface is off its boundary by more than the boundary edges' own tolerance, within
-    /// the patch's: the patch's edges carry the larger tolerance, which every later operation on them inherits. Values
-    /// <c>largest</c> and <c>tolerance</c> (mm) and <c>edge</c> (from 1); the edge is its shape:
+    /// the patch's. The message says which of the patch's edges carry a tolerance raised to cover it (every later
+    /// operation on them inherits it), or that none does, where the patch's own edges meet exactly and the distance is to
+    /// the edges given. Values
+    /// <c>deviation</c> and <c>tolerance</c> (mm) and <c>edge</c> (from 1); the edge is its shape:
     /// <c>modeling.patch-tolerance-raised</c>.
     /// </summary>
     public static DiagnosticCode PatchToleranceRaised { get; } = new("modeling.patch-tolerance-raised");
@@ -572,4 +582,24 @@ public static class ModelingDiagnostics
     /// made: <c>modeling.enclose-invalid</c>.
     /// </summary>
     public static DiagnosticCode EncloseInvalid { get; } = new("modeling.enclose-invalid");
+
+    /// <summary>
+    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape})"/>, sewn, have edges on more than two faces (a
+    /// fin, or a face doubled), so they bound no one solid. Value <c>count</c>; the edges are its shapes:
+    /// <c>modeling.enclose-not-manifold</c>.
+    /// </summary>
+    public static DiagnosticCode EncloseNotManifold { get; } = new("modeling.enclose-not-manifold");
+
+    /// <summary>
+    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape})"/> cross one another away from the edges they
+    /// share (a roof pushed through the floor), so the solid would pass through itself, though the validity check passes it.
+    /// The two faces are its shapes: <c>modeling.enclose-self-intersects</c>.
+    /// </summary>
+    public static DiagnosticCode EncloseSelfIntersects { get; } = new("modeling.enclose-self-intersects");
+
+    /// <summary>
+    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape})"/> close, but enclose no volume to speak of
+    /// (under a millionth of their box's). Value <c>volume</c>: <c>modeling.enclose-no-volume</c>.
+    /// </summary>
+    public static DiagnosticCode EncloseNoVolume { get; } = new("modeling.enclose-no-volume");
 }
