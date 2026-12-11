@@ -22,7 +22,7 @@ internal static partial class ControlledLoft
             for (int i = 1; i < list.Count; i++)
                 if (f <= list[i].A)
                     return list[i - 1].B + (f - list[i - 1].A) / (list[i].A - list[i - 1].A) * (list[i].B - list[i - 1].B);
-            return 1;
+            return list[^1].B;
         }
 
         public double Unmap(int pair, double f)
@@ -31,7 +31,7 @@ internal static partial class ControlledLoft
             for (int i = 1; i < list.Count; i++)
                 if (f <= list[i].B)
                     return list[i - 1].A + (f - list[i - 1].B) / (list[i].B - list[i - 1].B) * (list[i].A - list[i - 1].A);
-            return 1;
+            return list[^1].A;
         }
 
         /// <summary>
@@ -40,8 +40,46 @@ internal static partial class ControlledLoft
         /// </summary>
         public int Master { get; init; }
 
+        /// <summary>
+        /// Each middle section's points closed to (decision 89507): where in its fractions, and how many dummy intervals
+        /// open there; its anchors' fractions run on through them.
+        /// </summary>
+        public List<(double At, int Gaps)>[] Opened { get; init; } = [];
+
+        // A section's fraction as its anchors hold it (opened at its closing points), and back
+        private double Extended(int s, double f)
+        {
+            if (s >= Opened.Length || Opened[s] is not { Count: > 0 } groups)
+                return f;
+            var shift = 0.0;
+            foreach (var (at, gaps) in groups)
+                if (f > at + 1e-12)
+                    shift += gaps * OpenedWidth;
+            return f + shift;
+        }
+
+        private double Real(int s, double f)
+        {
+            if (s >= Opened.Length || Opened[s] is not { Count: > 0 } groups)
+                return f;
+            var shift = 0.0;
+            foreach (var (at, gaps) in groups)
+            {
+                var start = at + shift;
+                if (f <= start)
+                    break;
+                if (f <= start + gaps * OpenedWidth)
+                    return at;
+                shift += gaps * OpenedWidth;
+            }
+            return f - shift;
+        }
+
         /// <summary>The master section's fraction carried to section s's.</summary>
-        public double ToSection(int s, double f)
+        public double ToSection(int s, double f) => Real(s, ToSectionExtended(s, f));
+
+        /// <summary>As <see cref="ToSection"/>, in section s's fractions as its anchors hold them.</summary>
+        public double ToSectionExtended(int s, double f)
         {
             if (s >= Master)
                 for (int p = Master; p < s; p++)
@@ -53,7 +91,10 @@ internal static partial class ControlledLoft
         }
 
         /// <summary>Section s's fraction carried back to the master section's.</summary>
-        public double ToMaster(int s, double f)
+        public double ToMaster(int s, double f) => ToMasterExtended(s, Extended(s, f));
+
+        /// <summary>As <see cref="ToMaster"/>, from section s's fractions as its anchors hold them.</summary>
+        public double ToMasterExtended(int s, double f)
         {
             if (s >= Master)
                 for (int p = s - 1; p >= Master; p--)
@@ -253,12 +294,7 @@ internal static partial class ControlledLoft
                 // (decision 89507): at the loft's first or last section, the points still in order on the other
                 if (!closed && ((tieA && dB > 0) || (tieB && dA > 0)))
                 {
-                    var at = tieA ? p : p + 1;
-                    if (at != 0 && at != k - 1)
-                        throw Refusal(ModelingDiagnostics.LoftTagsCollapse, string.Create(CultureInfo.InvariantCulture,
-                            $"Two points of section {(tieA ? p + 2 : p + 1)} are joined to one point of section {at + 1}, a middle section of the loft: the faces between them can close to a point at the loft's first or last section only (in 0.12)."),
-                            [("section", at)], a.Given, b.Given);
-                    collapses.Add(at);
+                    collapses.Add(tieA ? p : p + 1);
                     continue;
                 }
                 if (!(dA > 0 && dB > 0) || (i < list.Count - 1 && Near(list[i].B, 0) && list[i].B < 0.5))
@@ -272,7 +308,27 @@ internal static partial class ControlledLoft
         if (collapses.Contains(0) && collapses.Contains(k - 1))
             throw Refusal(ModelingDiagnostics.LoftTagsCollapse, "Points close to one at both the loft's first and last sections, so no section keeps the faces between them apart: join them on one end only.",
                           [("section", 0)], sections[0].Given, sections[k - 1].Given);
-        var correspondence = new Correspondence { Anchors = anchors, Connectors = reported, Closed = closed, Count = k, Master = collapses.Contains(0) ? k - 1 : 0, Collapses = collapses };
+        // At a middle section (decision 89507, review 1's ruling), the point the faces close to is given room in that
+        // section's fractions: each gap between the points joined to it opens a dummy interval there, on both pairs beside
+        // it alike, so the maps between sections carry a place across the point (its real fraction the point's)
+        var opened = collapses.Any(s => s > 0 && s < k - 1) ? new List<(double At, int Gaps)>[k] : [];
+        for (int s = 1; s + 1 < k && opened.Length > 0; s++)
+        {
+            if (!collapses.Contains(s))
+                continue;
+            var before = anchors[s - 1].Select(x => x.B).ToList();
+            var after = anchors[s].Select(x => x.A).ToList();
+            var groups = before.GroupBy(x => Math.Round(x / 1e-9)).Where(g => g.Count() > 1).Select(g => (At: g.First(), Gaps: g.Count() - 1)).ToList();
+            var matching = after.GroupBy(x => Math.Round(x / 1e-9)).Where(g => g.Count() > 1).Select(g => (At: g.First(), Gaps: g.Count() - 1)).ToList();
+            if (groups.Count != matching.Count || groups.Zip(matching).Any(z => Math.Abs(z.First.At - z.Second.At) > 1e-9 || z.First.Gaps != z.Second.Gaps))
+                throw Refusal(ModelingDiagnostics.LoftTagsCollapse, string.Create(CultureInfo.InvariantCulture,
+                    $"Points close to one at section {s + 1} from one side only: joined to one point of a middle section, the faces either side must close to it alike, two points of the section before and two of the section after."),
+                    [("section", s)], sections[s].Given);
+            opened[s] = groups;
+            anchors[s - 1] = [.. Opened(anchors[s - 1], groups, onA: false)];
+            anchors[s] = [.. Opened(anchors[s], groups, onA: true)];
+        }
+        var correspondence = new Correspondence { Anchors = anchors, Connectors = reported, Closed = closed, Count = k, Master = collapses.Contains(0) ? k - 1 : 0, Collapses = collapses, Opened = opened };
 
         // Round a ring, the joins must bring every point of section 0 back to itself, or the faces can't close
         if (closed)
@@ -291,6 +347,33 @@ internal static partial class ControlledLoft
                     [("miss", miss)], sections[0].Given);
         }
         return correspondence;
+    }
+
+    // The dummy intervals' width in a section's fractions (any width does: a place within one is all it carries)
+    private const double OpenedWidth = 0.5;
+
+    /// <summary>A pair's anchors with a middle section's points opened (see <see cref="Correspond"/>): on that section's side.</summary>
+    private static IEnumerable<(double A, double B)> Opened(List<(double A, double B)> list, List<(double At, int Gaps)> groups, bool onA)
+    {
+        var seen = new Dictionary<double, int>();
+        foreach (var (a, b) in list)
+        {
+            var f = onA ? a : b;
+            var shift = 0.0;
+            foreach (var (at, gaps) in groups)
+            {
+                if (Math.Abs(f - at) <= 1e-9)
+                {
+                    var key = Math.Round(at / 1e-9);
+                    seen.TryGetValue(key, out var n);
+                    seen[key] = n + 1;
+                    shift += n * OpenedWidth;
+                }
+                else if (f > at)
+                    shift += gaps * OpenedWidth;
+            }
+            yield return onA ? (a + shift, b) : (a, b + shift);
+        }
     }
 
     private static bool Near(double fraction, double to) => Math.Abs(fraction - to) < 1e-12 || Math.Abs(fraction - to - 1) < 1e-12 || Math.Abs(fraction - to + 1) < 1e-12;
@@ -468,8 +551,8 @@ internal static partial class ControlledLoft
     {
         if (target.Open || from.Open)
             return chosen;
-        var (ca, cb) = (CornerCoordinates(from, pairing), CornerCoordinates(target, pairing));
-        if (ca.Count == cb.Count || ca.Count == 0 || cb.Count == 0)
+        var (na, nb) = (from.CornerCount(), target.CornerCount());
+        if (na == nb || na == 0 || nb == 0)
             return chosen;
         from.Seam = fromSeam;
         target.Seam = chosen;
@@ -595,11 +678,11 @@ internal static partial class ControlledLoft
         for (int p = 0; p < c.Anchors.Length; p++)
             foreach (var (a, b) in c.Anchors[p])
             {
-                if (a < 1)
-                    candidates.Add((c.ToMaster(p, a), 2));
+                if (a < c.Anchors[p][^1].A)
+                    candidates.Add((c.ToMasterExtended(p, a), 2));
                 // Where the first section closes two points to one, the faces between them are told apart on the next
                 if (p == 0 && c.Collapses.Contains(0) && b < 1)
-                    candidates.Add((c.ToMaster(1, b), 2));
+                    candidates.Add((c.ToMasterExtended(1, b), 2));
             }
         candidates = [.. candidates.Select(x => x.At >= 1 - 1e-6 ? (At: 1.0, x.Rank) : x).OrderBy(x => x.At)];
         var kept = new List<(double At, int Rank)>();

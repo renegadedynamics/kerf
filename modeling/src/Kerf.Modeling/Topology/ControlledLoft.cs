@@ -348,9 +348,11 @@ internal static partial class ControlledLoft
                 noses[s == 0 ? 0 : 1] = NoseAxis(centers[s], sections[s == 0 ? 0 : k - 1], s, s != 0, end, given[s]);
 
         // Tag sets become connectors (decision 89501), each said in the report as the tag's
-        var sources = new Dictionary<LoftConnector, (string? Tag, int? Rail)>();
-        foreach (var (connector, tag) in TagConnectors(objects, options, count, IsTip, first, sections, holes, pairing))
-            sources.TryAdd(connector, (tag, null));
+        // (made only where there are tags or rails, so a loft without them makes nothing more)
+        var sources = options.Tags.IsEmpty && options.Rails.IsEmpty ? null : new Dictionary<LoftConnector, (string? Tag, int? Rail)>();
+        if (sources is not null)
+            foreach (var (connector, tag) in TagConnectors(objects, options, count, IsTip, first, sections, holes, pairing))
+                sources.TryAdd(connector, (tag, null));
         // Rails (decision 89502): read, crossed with the sections, their crossings joined as connectors (the rail's own,
         // and its tag's); a lone rail on a loop without corners reaches half way round, where it stops (decision 89503)
         List<RailPath> rails = [];
@@ -361,18 +363,18 @@ internal static partial class ControlledLoft
                 throw Refusal(ModelingDiagnostics.LoftOptionsConflict, "A ring takes no rails: the loft follows rails between a first section and a last.", []);
             rails = ReadRails(options, objects, count, IsTip, first, sections, holes, centers, options.Interpolation != LoftInterpolation.Smooth, pairing);
             foreach (var (connector, rail, tag) in RailConnectors(rails, count, closed, IsTip))
-                if (!sources.TryAdd(connector, (tag, rail)))
+                if (!sources!.TryAdd(connector, (tag, rail)))
                     sources[connector] = (sources[connector].Tag ?? tag, rail);
             foreach (var (connector, point) in HalfwayStops(rails, count, closed, IsTip, first, sections, pairing))
             {
-                sources.TryAdd(connector, (null, null));
+                sources!.TryAdd(connector, (null, null));
                 halfway.Add(point);
             }
         }
-        if (sources.Count > 0)
+        if (sources is { Count: > 0 })
             options = options with { Connectors = [.. options.Connectors, .. sources.Keys] };
         // Counted among the sections with edges, as the pairing counts them
-        IReadOnlyDictionary<LoftConnector, (string? Tag, int? Rail)> sourcesHere = first == 0 ? sources
+        IReadOnlyDictionary<LoftConnector, (string? Tag, int? Rail)>? sourcesHere = sources is null || first == 0 ? sources
             : sources.ToDictionary(x => x.Key with { Section = x.Key.Section - first }, x => x.Value);
 
         // The connectors given on holes join holes (decision 88001); the rest, the outer wires
@@ -575,6 +577,17 @@ internal static partial class ControlledLoft
             foreach (var rail in rails)
                 RailKnots(rail, v, count);
         }
+        // A column closed to a point at a middle section (decision 89507) is cut there: a face either side, each closing to it
+        IReadOnlyList<double> MiddleCuts(Column column)
+        {
+            if (column.Collapsed.Length == 0)
+                return Array.Empty<double>();
+            var at = new List<double>();
+            for (int s = 1; s + 1 < column.Collapsed.Length; s++)
+                if (column.Collapsed[s])
+                    at.Add(v[s + first]);
+            return at.Count == 0 ? Array.Empty<double>() : at;
+        }
         FoldFinding? Built(double startScale, double endScale)
         {
             var patches = new List<Patch>();
@@ -582,7 +595,7 @@ internal static partial class ControlledLoft
             foreach (var loop in loops)
                 for (int j = 0; j < loop.Columns.Length; j++)
                 {
-                    (loop.Columns[j].Grid, loop.Columns[j].VBasis, loop.Columns[j].UBasis, loop.Columns[j].Cuts, loop.Columns[j].Plain, loop.Columns[j].Rails, loop.Columns[j].RailAllowance) = (GridOf(loop.Columns[j], startScale, endScale, moving), vBasis, null, Array.Empty<double>(), null, Array.Empty<int>(), null);
+                    (loop.Columns[j].Grid, loop.Columns[j].VBasis, loop.Columns[j].UBasis, loop.Columns[j].Cuts, loop.Columns[j].Plain, loop.Columns[j].Rails, loop.Columns[j].RailAllowance) = (GridOf(loop.Columns[j], startScale, endScale, moving), vBasis, null, MiddleCuts(loop.Columns[j]), null, Array.Empty<int>(), null);
                     if (!WeightsPositive(loop.Columns[j].Grid))
                         return new FoldFinding(loop.Points[0, j], false, true);
                 }
@@ -614,8 +627,12 @@ internal static partial class ControlledLoft
                     var column = loops[l].Columns[j];
                     var closesFirst = startTip is null && column.Collapsed.Length > 0 && column.Collapsed[0];
                     var closesLast = endTip is null && column.Collapsed.Length > 0 && column.Collapsed[^1];
+                    List<(double V, Point3D Tip)>? middle = null;
+                    for (int s = 1; s + 1 < column.Collapsed.Length; s++)
+                        if (column.Collapsed[s])
+                            (middle ??= []).Add((v[s + first], loops[l].Points[s, j]));
                     patches.AddRange(BezierPatches(column.Grid, column.Basis, column.VBasis, j, l,
-                        closesFirst ? loops[l].Points[0, j] : startTip, closesLast ? loops[l].Points[k - 1, j] : endTip));
+                        closesFirst ? loops[l].Points[0, j] : startTip, closesLast ? loops[l].Points[k - 1, j] : endTip, middle));
                 }
             return Folds(patches, [.. loops.Select(x => x.Sliver)], closed, caps, size, creases, open);
         }
@@ -719,18 +736,22 @@ internal static partial class ControlledLoft
     /// </summary>
     private static (int Poles, (int U, int V) Degree) LateralPoles(List<Loop> loops, double[] v, int count, bool closed, bool banded)
     {
-        var rows = banded ? Enumerable.Range(0, closed ? count + 1 : count).Select(s => s == count ? 1.0 : v[s]).ToList()
+        double[] rows = banded ? [.. Enumerable.Range(0, closed ? count + 1 : count).Select(s => s == count ? 1.0 : v[s])]
             : closed ? [0.0, v[count / 2], 1.0] : [0.0, 1.0];
         var (poles, du, dv) = (0, 0, 0);
         foreach (var loop in loops)
             foreach (var column in loop.Columns)
             {
                 var basis = column.VBasis;
-                var ends = rows.Concat(column.Cuts).Distinct().Order().ToList();
+                IReadOnlyList<double> ends = column.Cuts.Count == 0 ? rows : [.. rows.Concat(column.Cuts).Distinct().Order()];
                 var across = column.Grid.GetLength(0);
+                var knots = basis.Knots;
                 for (int i = 0; i + 1 < ends.Count; i++)
                 {
-                    var inside = basis.Knots.Count(x => x > ends[i] + 1e-15 && x < ends[i + 1] - 1e-15);
+                    var inside = 0;
+                    foreach (var x in knots)
+                        if (x > ends[i] + 1e-15 && x < ends[i + 1] - 1e-15)
+                            inside++;
                     poles += across * (inside + basis.Degree + 1);
                 }
                 (du, dv) = (Math.Max(du, column.Basis.Degree), Math.Max(dv, basis.Degree));

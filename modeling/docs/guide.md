@@ -249,9 +249,12 @@ loft's faces there, not the section's curves. Give the tagged objects themselves
 `Sketch` of one region is taken as its wire or face). A tag missing from a section fails with `modeling.tag-not-found`,
 tags out of order round a section with `modeling.loft-connectors-cross`, a tag on a hole of one section and the outer
 wire of the next with `modeling.loft-tag-loops-differ`, each naming the section (value `section`, from 0) and the tag.
-Two tags on one vertex of the first or last section, on two points of the section beside it, close the faces between
-them to that vertex: a triangle there, as from a triangle to a square; a connector from one vertex to two points does the
-same. At a middle section that is refused, `modeling.loft-tags-collapse`, in this release.
+Two tags on one vertex of a section, on two points of the section beside it, close the face between them to that
+vertex: a triangle there, as from a triangle to a square; a connector from one vertex to two points does the same. At a
+middle section the face closes to the vertex from both sides, so the points either side must close to it alike
+(`modeling.loft-tags-collapse` if not). Where the face would leave that point flat, as a Smooth loft does through
+sections mirrored about it or a NoOvershoot loft where the point lies beyond both its neighbours, it can't be proved
+free of a pinch and is refused; a Straight loft builds it.
 
 `ModelLoftOptions.Rails` are curves the loft follows exactly (`new LoftRail(curve)`, a `Spline` through points or any
 joined `Curve`): each must cross every section once, within 5e-8 mm of its curve, and may run on past the first and last

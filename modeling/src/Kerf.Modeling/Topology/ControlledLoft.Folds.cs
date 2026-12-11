@@ -730,7 +730,10 @@ internal static partial class ControlledLoft
             var ahead = patches.Where(p => Math.Abs(p.V0 - v) <= 1e-12).OrderBy(p => p.U0).ToList();
             if (behind.Count != ahead.Count || behind.Count == 0 || behind.Zip(ahead).Any(x => Math.Abs(x.First.U0 - x.Second.U0) > 1e-12))
                 return new FoldFinding((behind.FirstOrDefault() ?? patches[0]).Derivatives(0.5, 1).S, true, true);
-            var items = behind.Zip(ahead, (a, b) => (A: a, B: b)).ToList();
+            // A column closed to a point at the crease (decision 89507) meets it only there: its patches are proved as a tip's
+            var items = behind.Zip(ahead, (a, b) => (A: a, B: b)).Where(x => x.A.EndTip is null || Math.Abs(x.A.V1 - v) > 1e-12).ToList();
+            if (items.Count == 0)
+                continue;
             // At least three pieces round, so each two neighbors are a window that doesn't close on itself; pieces so made
             // that aren't neighbors are kept apart here, as the search passed over their patches as touching
             var split = false;
@@ -955,12 +958,11 @@ internal static partial class ControlledLoft
             return false;
         var sliver = slivers[a.Loop];
         var columns = sliver.Length;
-        // Whether the stretch round the columns from `from` to `to` (each a column's edge) is all slivers
+        // Whether the stretch round the columns from `from` to `to` is all within slivers (a patch halved across a sliver
+        // ends within it)
         bool Slivers(double from, double to)
         {
-            if (Math.Abs(from - Math.Round(from)) > slack || Math.Abs(to - Math.Round(to)) > slack)
-                return false;
-            var (j, end) = ((int)Math.Round(from), (int)Math.Round(to));
+            var (j, end) = ((int)Math.Floor(from + slack), (int)Math.Ceiling(to - slack));
             if (end < j)
                 end += columns;
             for (; j < end; j++)
@@ -1184,7 +1186,8 @@ internal static partial class ControlledLoft
         new Patch { P = poles.GetLength(0) - 1, Q = poles.GetLength(1) - 1, Poles = poles, U0 = 0, U1 = 1, V0 = 0, V1 = 1 }.NumeratorAt(inU, s, t);
 
     /// <summary>A column's surface cut into its Bézier patches (knots inserted until each inner one is as many as the degree).</summary>
-    private static IEnumerable<Patch> BezierPatches(H4[,] grid, LoftBasis u, LoftBasis v, int column, int loop = 0, Point3D? startTip = null, Point3D? endTip = null)
+    private static IEnumerable<Patch> BezierPatches(H4[,] grid, LoftBasis u, LoftBasis v, int column, int loop = 0, Point3D? startTip = null, Point3D? endTip = null,
+                                                    IReadOnlyList<(double V, Point3D Tip)>? middle = null)
     {
         var (nu, nv) = (grid.GetLength(0), grid.GetLength(1));
         // Along u: every column of poles is a curve in u, given the same knots
@@ -1205,11 +1208,21 @@ internal static partial class ControlledLoft
             for (int m = 0; m < nv; m++)
                 poles[m] = uCurves[m].Poles[i];
             vCurves[i] = new HCurve(v.Degree, [.. v.Knots], poles);
+            // Cut where the column closes to a point at a middle section (decision 89507): the patches either side end on it
+            if (middle is not null)
+                vCurves[i].InsertKnots([.. middle.Select(x => x.V).Where(x => !v.Knots.Any(knot => Math.Abs(knot - x) < 1e-15))]);
             Saturate(vCurves[i]);
         }
         var (uValues, _) = LoftBasis.DistinctKnots(uCurves[0].Knots);
         var (vValues, _) = LoftBasis.DistinctKnots(vCurves[0].Knots);
         var (p, q) = (u.Degree, v.Degree);
+        Point3D? MiddleAt(double at)
+        {
+            foreach (var (place, tip) in middle ?? [])
+                if (Math.Abs(place - at) < 1e-12)
+                    return tip;
+            return null;
+        }
         for (int a = 0; a + 1 < uValues.Length; a++)
             for (int b = 0; b + 1 < vValues.Length; b++)
             {
@@ -1217,10 +1230,19 @@ internal static partial class ControlledLoft
                 for (int i = 0; i <= p; i++)
                     for (int j = 0; j <= q; j++)
                         poles[i, j] = vCurves[a * p + i].Poles[b * q + j];
+                var (start, end) = (b == 0 ? startTip : MiddleAt(vValues[b]), b + 2 == vValues.Length ? endTip : MiddleAt(vValues[b + 1]));
+                // A middle point's row is the point to the bit, as the tip's factor takes it, with the weights it has
+                for (int i = 0; i <= p; i++)
+                {
+                    if (start is { } s0 && b > 0)
+                        poles[i, 0] = H4.Of(s0, poles[i, 0].W);
+                    if (end is { } s1 && b + 2 < vValues.Length)
+                        poles[i, q] = H4.Of(s1, poles[i, q].W);
+                }
                 yield return new Patch
                 {
                     P = p, Q = q, Poles = poles, U0 = column + uValues[a], U1 = column + uValues[a + 1], V0 = vValues[b], V1 = vValues[b + 1], Loop = loop,
-                    StartTip = b == 0 ? startTip : null, EndTip = b + 2 == vValues.Length ? endTip : null,
+                    StartTip = start, EndTip = end,
                 };
             }
     }

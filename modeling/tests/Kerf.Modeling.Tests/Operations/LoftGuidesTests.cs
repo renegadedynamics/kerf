@@ -556,15 +556,65 @@ public class LoftGuidesTests
         Assert.Equal(expected, bottom.Part.Solids().Single().Volume, 1e-6);
     }
 
-    [Fact]
-    public void Closing_to_a_point_at_a_middle_section_is_refused_in_0_12()
+    [Theory]
+    [InlineData(LoftInterpolation.Smooth)]
+    [InlineData(LoftInterpolation.Straight)]
+    public void Two_tags_on_one_vertex_of_a_middle_section_close_the_faces_to_it(LoftInterpolation rule)
     {
-        var refused = Refused([
-            Tagged(Square(0), ("A", P(10, 10, 0)), ("B", P(-10, 10, 0)), ("C", P(-10, -10, 0)), ("D", P(10, -10, 0))),
-            Tagged(Triangle(10), ("A", P(12, 0, 10)), ("B", P(-6, 10.392, 10)), ("C", P(-6, -10.392, 10)), ("D", P(12, 0, 10))),
-            Tagged(Square(20), ("A", P(10, 10, 20)), ("B", P(-10, 10, 20)), ("C", P(-10, -10, 20)), ("D", P(10, -10, 20)))], FourTags);
-        Assert.Equal(ModelingDiagnostics.LoftTagsCollapse, refused.Code);
-        Assert.Equal(1, Value(refused, "section"));
+        // Square, triangle, quadrilateral: the outer sections' corners A and D both join the triangle's vertex (12, 0), so the
+        // face between them closes to that point at the middle section and opens again. Each rule gives a valid solid with
+        // one vertex there that the faces' edges share
+        Curve Four(double z, (double X, double Y) a, (double X, double Y) b, (double X, double Y) c, (double X, double Y) d) =>
+            Tagged(Polygon(z, a, b, c, d), ("A", P(a.X, a.Y, z)), ("B", P(b.X, b.Y, z)), ("C", P(c.X, c.Y, z)), ("D", P(d.X, d.Y, z)));
+        var triangle = Tagged(Triangle(10), ("A", P(12, 0, 10)), ("B", P(-6, 10.392, 10)), ("C", P(-6, -10.392, 10)), ("D", P(12, 0, 10)));
+        var made = Built([Four(0, (10, 10), (-10, 10), (-10, -10), (10, -10)), triangle, Four(20, (16, 12), (-12, 12), (-12, -12), (14, -12))],
+                         FourTags with { Interpolation = rule });
+        var solid = made.Part.Solids().Single();
+        Assert.True(((Shape)solid).IsValid);
+        Assert.Single(made.Part.Vertices(), x => x.Point.DistanceTo(P(12, 0, 10)) < 1e-7);
+        if (rule != LoftInterpolation.Straight)
+            return;
+        // Straight, each half is ruled, its volume the prismatoid rule's (the middle section the average of the paired points)
+        double Shoelace(params (double X, double Y)[] p) => 0.5 * Math.Abs(p.Select((x, i) => x.X * p[(i + 1) % p.Length].Y - p[(i + 1) % p.Length].X * x.Y).Sum());
+        (double X, double Y) Mid((double X, double Y) x, (double X, double Y) y) => ((x.X + y.X) / 2, (x.Y + y.Y) / 2);
+        (double X, double Y)[] tri = [(12, 0), (-6, 10.392304845413264), (-6, -10.392304845413264), (12, 0)];
+        double Half((double X, double Y)[] quad) =>
+            10.0 / 6 * (Shoelace(quad) + 4 * Shoelace([.. quad.Select((q, i) => Mid(q, tri[i]))]) + Shoelace(tri[..3]));
+        Assert.Equal(Half([(10, 10), (-10, 10), (-10, -10), (10, -10)]) + Half([(16, 12), (-12, 12), (-12, -12), (14, -12)]), solid.Volume, 1e-6);
+    }
+
+    [Fact]
+    public void A_rail_on_a_loft_closing_to_a_middle_point_is_followed()
+    {
+        // The square, triangle and quadrilateral closing to the triangle's vertex, with a rail across the far sides
+        Curve Four(double z, (double X, double Y) a, (double X, double Y) b, (double X, double Y) c, (double X, double Y) d) =>
+            Tagged(Polygon(z, a, b, c, d), ("A", P(a.X, a.Y, z)), ("B", P(b.X, b.Y, z)), ("C", P(c.X, c.Y, z)), ("D", P(d.X, d.Y, z)));
+        var triangle = Tagged(Triangle(10), ("A", P(12, 0, 10)), ("B", P(-6, 10.392, 10)), ("C", P(-6, -10.392, 10)), ("D", P(12, 0, 10)));
+        var rail = new Spline([P(-10, 0, 0), P(-6, 0, 10), P(-12, 0, 20)]);
+        var made = Followed([Four(0, (10, 10), (-10, 10), (-10, -10), (10, -10)), triangle, Four(20, (16, 12), (-12, 12), (-12, -12), (14, -12))],
+                            FourTags with { Rails = [new LoftRail(rail)] });
+        Assert.True(((Shape)made.Part.Solids().Single()).IsValid);
+        Assert.Single(made.Part.Vertices(), x => x.Point.DistanceTo(P(12, 0, 10)) < 1e-7);
+    }
+
+    [Fact]
+    public void A_middle_point_whose_face_leaves_it_flat_is_refused()
+    {
+        // The face closing to a middle point leaves it, to first order, along S_v at each point across it. Where those all
+        // lie along one line (square, triangle, the same square: mirrored about the triangle, under Smooth) or in one plane
+        // (NoOvershoot, its slope across the loft nothing at the point, where the section lies beyond both its neighbors)
+        // the fold proof can't show the face free of a pinch there, and it is refused, loudly; Straight rules it and builds
+        Curve Four(double z, (double X, double Y) a, (double X, double Y) b, (double X, double Y) c, (double X, double Y) d) =>
+            Tagged(Polygon(z, a, b, c, d), ("A", P(a.X, a.Y, z)), ("B", P(b.X, b.Y, z)), ("C", P(c.X, c.Y, z)), ("D", P(d.X, d.Y, z)));
+        var triangle = Tagged(Triangle(10), ("A", P(12, 0, 10)), ("B", P(-6, 10.392, 10)), ("C", P(-6, -10.392, 10)), ("D", P(12, 0, 10)));
+        var square = Four(0, (10, 10), (-10, 10), (-10, -10), (10, -10));
+        var mirrored = Refused([square, triangle, Four(20, (10, 10), (-10, 10), (-10, -10), (10, -10))], FourTags);
+        Assert.Equal(ModelingDiagnostics.LoftNotProved, mirrored.Code);
+        Assert.True(Built([square, triangle, Four(20, (10, 10), (-10, 10), (-10, -10), (10, -10))], FourTags with { Interpolation = LoftInterpolation.Straight }).Part.IsValid);
+        var flat = Refused([square, triangle, Four(20, (16, 12), (-12, 12), (-12, -12), (14, -12))], FourTags with { Interpolation = LoftInterpolation.NoOvershoot });
+        Assert.Equal(ConstructionDiagnostics.LoftFolds, flat.Code);
+        Assert.Equal(12, Value(flat, "x"), 1e-6);
+        Assert.Equal(10, Value(flat, "z"), 1e-6);
     }
 
     // ---- Automatic corner matching (decision 89505) ----

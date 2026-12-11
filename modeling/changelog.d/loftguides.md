@@ -8,11 +8,14 @@
     `modeling.loft-connectors-cross`; a tag on a hole of one section and the outer wire of the next with the new
     `modeling.loft-tag-loops-differ`. Each names the tag and its section (value `section`).
   - `LoftReport.Connector` gains `Tag` and `Rail`, saying what made each line.
-- **Breaking: two points of one end section joined to one point of the next close the faces between them to it**
-  (decision 89507). Two tags on one vertex, or two connectors from one vertex, of the first or last section make a
-  triangular face there, proved as a tip is.
-  - Connectors meeting at one vertex were refused with `modeling.loft-connectors-cross`; at an end section they now
-    build. At a middle section the new `modeling.loft-tags-collapse` refuses them, in this release.
+- **Breaking: two points of one section joined to one point of the next close the faces between them to it**
+  (decision 89507). Two tags on one vertex, or two connectors from one vertex, make the face between them close to that
+  vertex, proved as a tip is: a triangular face at the first or last section; at a middle section, a face either side
+  of it, each closing to the point.
+  - Connectors meeting at one vertex were refused with `modeling.loft-connectors-cross`; they now build.
+  - Where the face leaves a middle point flat (to first order along one line or in one plane, as Smooth through
+    sections mirrored about it, or NoOvershoot where the point lies beyond both neighbours), the fold proof can't show
+    it free of a pinch, and it is refused (`modeling.loft-not-proved` or `construction.loft-folds`); Straight builds it.
   - A connector from one section's seam to a point away from the other's is still refused as crossing the seams.
 - **`ControlledLoft` follows rails** (decisions 89502 to 89504 and 89508; the guide's "Tags and rails on a loft").
   - `ModelLoftOptions.Rails` takes `LoftRail(curve)` (with an optional `Tag`). Each rail must cross every section once,

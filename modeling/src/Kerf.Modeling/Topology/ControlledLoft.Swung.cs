@@ -456,6 +456,6 @@ internal static partial class ControlledLoft
         column.Grid = made;
         column.UBasis = uSpace;
         column.VBasis = vSpace;
-        column.Cuts = [.. cuts.Where(x => x > 1e-12 && x < 1 - 1e-12).Order()];
+        column.Cuts = [.. cuts.Where(x => x > 1e-12 && x < 1 - 1e-12).Concat(column.Cuts).Distinct().Order()];
     }
 }

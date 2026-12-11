@@ -216,6 +216,20 @@ internal static partial class ControlledLoft
         }
 
         /// <summary>Whether the section turns sharply at the start of each piece (a corner, not a smooth join).</summary>
+        /// <summary>How many of <see cref="Corners"/> are corners, made without them.</summary>
+        public int CornerCount()
+        {
+            var count = 0;
+            for (int i = 0; i < Pieces.Count; i++)
+            {
+                var before = Pieces[(i + Pieces.Count - 1) % Pieces.Count];
+                var here = Pieces[i];
+                if ((Open && i == 0) || Angle(before.Tangent(before.T1), here.Tangent(here.T0)) > 1e-6)
+                    count++;
+            }
+            return count;
+        }
+
         public bool[] Corners()
         {
             var corners = new bool[Pieces.Count];

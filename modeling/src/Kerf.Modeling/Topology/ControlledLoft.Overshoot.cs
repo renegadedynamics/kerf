@@ -56,15 +56,21 @@ internal static partial class ControlledLoft
         var proved = true;
         // Every unproved cell's samples and crossings; the largest of all are refined after
         var candidates = new List<(double Excess, double U, double V, int Span, double U0, double U1, CellMeasure Measure)>();
+        LoftBasis? lastBasis = null;
+        var inner = new List<double>();
         foreach (var column in columns)
         {
             var vBasis = column.VBasis;
             var q = vBasis.Degree;
-            // The sections' parameters along the loft that lie within it, each made a knot as many times as the degree
-            var inner = new List<double>();
-            for (int s = 1; s < spans; s++)
-                for (int n = vBasis.Knots.Count(x => x == v[s]); n < q; n++)
-                    inner.Add(v[s]);
+            // The sections' parameters along the loft that lie within it, each made a knot as many times as the degree (made
+            // once for the columns that share the loft's basis)
+            if (!ReferenceEquals(vBasis, lastBasis))
+            {
+                (lastBasis, inner) = (vBasis, []);
+                for (int s = 1; s < spans; s++)
+                    for (int n = vBasis.Knots.Count(x => x == v[s]); n < q; n++)
+                        inner.Add(v[s]);
+            }
             var grid = column.Grid;
             var (nu, nv) = (grid.GetLength(0), grid.GetLength(1));
             // Each u-pole's way along the loft, cut at the sections, and its first pole at each section
