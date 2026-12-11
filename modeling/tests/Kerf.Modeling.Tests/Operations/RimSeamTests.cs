@@ -140,6 +140,25 @@ public class RimSeamTests
         ModelRightOrLost(shell, tool, want);
     }
 
+    // With a fuzzy value of 1e-4 the check was blind to the same case, as it took ten of the fuzzy value, 1e-3, for an edge's
+    // reach, and the whole sliver, under 8.7e-4 thick, lies within that of the rim (review 1, S1): the fuzzy value is now added
+    // once. Unchecked and checked alike, right or loud
+    [Theory]
+    [InlineData(1e-3)]
+    [InlineData(1e-2)]
+    public void A_turned_shells_rim_crossed_near_its_seam_with_a_fuzzy_value_is_cut_right_or_fails_loudly(double z0)
+    {
+        Part shell = TurnedShell(2);
+        Part tool = Wedge(-7, 0.001, z0);
+        double want = Math.Tan(0.001 * Math.PI / 180) * Sliver(40, 42, z0);
+
+        var unchecked_ = BooleanOperations.Cut([(KShape)shell.Shape], [(KShape)tool.Shape], new BooleanOptions { CheckResult = false, Simplify = false, FuzzyTolerance = 1e-4 });
+        var checked_ = BooleanOperations.Cut([(KShape)shell.Shape], [(KShape)tool.Shape], new BooleanOptions { FuzzyTolerance = 1e-4 });
+
+        RightOrLost(unchecked_, want);
+        RightOrLost(checked_, want);
+    }
+
     // Controls: crossing at the seam itself, on the far side of it, and a cylinder's wall, each right before and still
     [Theory]
     [InlineData(0.0, false)]
