@@ -162,10 +162,16 @@ public static partial class WireExtensions
 
             int index;
             double local;
+            // The ends are those of the first and last edges with a length: a degenerate edge there (a cone's apex) has no
+            // curve to evaluate, and gave NaN or a zero tangent at 0 or 1
             if (distance <= 0.0)
-                (index, local) = (0, 0.0);
+                (index, local) = (Math.Max(0, lengths.FindIndex(l => l > 0)), 0.0);
             else if (distance >= total)
-                (index, local) = (edges.Count - 1, lengths[^1]);
+            {
+                index = lengths.FindLastIndex(l => l > 0);
+                index = index < 0 ? edges.Count - 1 : index;
+                local = lengths[index];
+            }
             else
             {
                 // bisect_right

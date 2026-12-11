@@ -308,4 +308,54 @@ public class WireOrientationTests
         // The right of a forward L (along +x then +y) lies below and beyond it
         Assert.True(centre.Y < 5 && centre.X > 5);
     }
+
+    [Fact]
+    public void ADegenerateEdgeAtAnEndIsPassedOver()
+    {
+        // A cone face's outer wire starts with the apex's degenerate edge: 0 and 1 gave NaN, and a placement there threw
+        var face = new Cone(5, 0, 10).Faces().Single(f => f.OuterWire().Value.Edges().Any(e => e.Length == 0));
+        var made = face.OuterWire().Value;
+        foreach (var wire in new[] { made, (Wire)made.Reversed() })
+        {
+            var edges = wire.Edges().Where(e => e.Length > 0).ToList();
+            Check.AlmostEqual(wire.StartPoint(), wire.PositionAt(0), 9);
+            Check.AlmostEqual(wire.EndPoint(), wire.PositionAt(1), 9);
+            Check.AlmostEqual(edges[0].TangentAt(0), wire.TangentAt(0), 9);
+            Check.AlmostEqual(edges[^1].TangentAt(1), wire.TangentAt(1), 9);
+            foreach (var f in new[] { 0.0, 1.0 })
+                Check.AlmostEqual(wire.TangentAt(f), wire.PlacementAt(f).Frame.ZDirection.ToVector(), 7);
+            Assert.Equal(3, wire.DistributePlacements(3).Count);
+        }
+    }
+
+    [Fact]
+    public void AReversedEdgeWalkedByDeflectionRunsFromItsStart()
+    {
+        // Before 0.12 a reversed edge's points and frames by deflection ran from its end (decision 89301)
+        var arc = Arc(P(1, 2), 3, 30, 200);
+        foreach (var edge in new[] { arc, arc.Reversed() })
+        {
+            var points = edge.Positions(0.05);
+            Check.AlmostEqual(edge.StartPoint(), points[0], 9);
+            Check.AlmostEqual(edge.EndPoint(), points[^1], 9);
+            var placements = edge.Placements(0.05);
+            Check.AlmostEqual(edge.StartPoint(), placements[0].Origin, 9);
+            Check.AlmostEqual(edge.TangentAt(0), placements[0].Frame.ZDirection.ToVector(), 7);
+            Check.AlmostEqual(edge.EndPoint(), placements[^1].Origin, 9);
+            Check.AlmostEqual(edge.TangentAt(1), placements[^1].Frame.ZDirection.ToVector(), 7);
+        }
+    }
+
+    [Fact]
+    public void ATrimFromAClosedWiresStartIsTheFirstPiece()
+    {
+        // A forward wire of one reversed ellipse: its start's parameter was 1.0000000003, so a trim by points from the start
+        // gave the piece from 0.6 to the end
+        var wire = Of(ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 4, 2))).Value.Reversed());
+        Assert.True(wire.IsForward);
+        Assert.Equal(0, wire.ParameterAtPoint(wire.StartPoint()));
+        var trimmed = wire.Trim(wire.PositionAt(0), wire.PositionAt(0.6));
+        Check.AlmostEqual(0.6 * wire.Length, trimmed.Length, 6);
+        Check.AlmostEqual(wire.PositionAt(0.3), trimmed.PositionAt(0.5), 6);
+    }
 }

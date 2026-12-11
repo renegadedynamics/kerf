@@ -100,6 +100,11 @@ public static partial class Shape1DExtensions
         /// way round (from its other end where it is open). 0 is <c>StartPoint()</c> and 1 <c>EndPoint()</c>; tangents,
         /// placements and <c>ParameterAtPoint</c> follow the same direction. Before 0.12 a reversed wire's positions ran as
         /// if it weren't reversed (decision 89301).</para>
+        /// <para>A reversed closed wire starts where its <c>Edges()</c> do, which needn't be where the forward wire starts. To
+        /// walk it from the forward wire's start, offset by that point's position:
+        /// <c>var s = reversed.ParameterAtPoint(forward.StartPoint()); reversed.PositionAt((s + f) % 1)</c>. On a closed
+        /// wire <c>ParameterAtPoint</c> gives the start as 0, never 1, and so a point within <see cref="Constants.Tolerance"/>
+        /// (of length) before the end, the end included.</para>
         /// </remarks>
         public Point3D PositionAt(double position, PositionMode mode = PositionMode.Parameter)
         {
@@ -112,7 +117,8 @@ public static partial class Shape1DExtensions
         public IReadOnlyList<Point3D> Positions(IEnumerable<double> distances, PositionMode mode = PositionMode.Parameter) =>
             [.. distances.Select(d => self.PositionAt(d, mode))];
 
-        /// <summary>Points along the curve such that the polygon through them stays within <paramref name="deflection"/> of it.</summary>
+        /// <summary>Points along the curve such that the polygon through them stays within <paramref name="deflection"/> of it,
+        /// from its start to its end as it runs (a reversed edge's from its other end; before 0.12 from its curve's start).</summary>
         public IReadOnlyList<Point3D> Positions(double deflection)
         {
             var (curve, parameters) = self.DeflectionParameters(deflection);
@@ -120,14 +126,15 @@ public static partial class Shape1DExtensions
         }
 
         /// <summary>The curve and the parameters along it that keep a polygon through them within <paramref name="deflection"/>.</summary>
-        private (ShapeCurve, IReadOnlyList<double>) DeflectionParameters(double deflection)
+        private (ShapeCurve Curve, IReadOnlyList<double> Parameters) DeflectionParameters(double deflection)
         {
             var curve = self.Curve();
             // GCPnts_UniformDeflection where the curve is C2, else GCPnts_QuasiUniformDeflection (the kernel's Discretize)
             var parameters = curve.Discretize(deflection);
             if (parameters.IsEmpty)
                 throw new InvalidOperationException("Deflection calculation failed");
-            return (curve, parameters);
+            // From the start to the end as the shape runs: a reversed edge's curve runs from its end (decision 89301)
+            return (curve, self.RunsWithCurve() ? parameters : [.. Enumerable.Reverse(parameters)]);
         }
 
         /// <summary>The derivative of the curve of the given <paramref name="order"/> at a position or point.</summary>
@@ -278,7 +285,8 @@ public static partial class Shape1DExtensions
 
         /// <summary>
         /// Local coordinate systems wherever the curve needs one for the polygon through them to stay within
-        /// <paramref name="deflection"/> of it, found in one pass over the whole curve.
+        /// <paramref name="deflection"/> of it, found in one pass over the whole curve, from its start to its end as it runs
+        /// (a reversed edge's from its other end; before 0.12 from its curve's start).
         /// </summary>
         public IReadOnlyList<Placement> Placements(double deflection, CurveFrameMode frameMode = CurveFrameMode.Frenet, Vector3D? xDirection = null)
         {
