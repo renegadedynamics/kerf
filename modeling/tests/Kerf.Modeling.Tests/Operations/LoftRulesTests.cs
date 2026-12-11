@@ -385,6 +385,27 @@ public class LoftRulesTests
         Assert.Null(Overshot(light));
     }
 
+    [Theory]
+    // A span turning half round, either side of where 0.12.0's first measure stopped following the bend (1e-3 short of
+    // half a turn) and at and past it: the measure follows the bend smoothly, 6.7e-4 at every angle (the faces reach
+    // 7e-5 of r past the tube outward), quiet. Before, from 179.95° on, the span was measured straight and read 4.46, warned
+    [InlineData("0, 1, 180.9, 181.9")]
+    [InlineData("0, 1, 180.93, 181.93")]
+    [InlineData("0, 1, 180.95, 181.95")]
+    [InlineData("0, 1, 180.97, 181.97")]
+    [InlineData("0, 1, 180.99, 181.99")]
+    [InlineData("0, 1, 181, 182")]
+    [InlineData("0, 1, 181.03, 182.03")]
+    public void A_span_turning_half_round_follows_the_bend(string angles)
+    {
+        var result = Loft(Arc([.. angles.Split(", ").Select(double.Parse)]), new ModelLoftOptions());
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        var reach = Outward(result.Value);
+        Assert.InRange(reach, 0, 1e-3);
+        Assert.InRange(result.Value.Report.Overshoot.Largest, Math.Max(0, reach - 2e-4), 1e-3);
+        Assert.Null(Overshot(result));
+    }
+
     [Fact]
     public void A_quarter_bend_of_two_sections_square_at_both_ends_is_quiet()
     {
