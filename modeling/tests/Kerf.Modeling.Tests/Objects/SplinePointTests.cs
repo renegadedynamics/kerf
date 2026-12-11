@@ -15,7 +15,7 @@ public class SplinePointTests
     // The tangent where the curve passes a point, as it runs
     private static Vector3D TangentThrough(Spline spline, Point3D point)
     {
-        var f = ReferencePoints.FractionAt(spline.Edge, point).Value;
+        var f = spline.Edge.ParameterAtPoint(point);
         return spline.Edge.TangentAt(f);
     }
 

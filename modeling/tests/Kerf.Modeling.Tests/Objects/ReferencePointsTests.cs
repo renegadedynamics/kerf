@@ -80,7 +80,7 @@ public class ReferencePointsTests
         Assert.True(ReferencePoints.Along(edge, 1).Value.DistanceTo(edge.EndPoint()) <= 1e-14 * length);
         // The inverse
         foreach (double f in (double[])[0.1, 0.5, 0.9])
-            Assert.Equal(f, ReferencePoints.FractionAt(edge, ReferencePoints.Along(edge, f).Value).Value, 7);
+            Assert.Equal(f, edge.ParameterAtPoint(ReferencePoints.Along(edge, f).Value), 7);
     }
 
     [Theory]
@@ -135,7 +135,6 @@ public class ReferencePointsTests
         Assert.Equal(ModelingDiagnostics.PointNotOnCurve, result.Error!.Code);
         Assert.True(result.Error.TryGetValue("distance", out double d) && Math.Abs(d - 0.001) < 1e-6);
         Assert.True(result.Error.TryGetValue("which", out double which) && which == 1);
-        Assert.Equal(ModelingDiagnostics.PointNotOnCurve, ReferencePoints.FractionAt(edge, P(0, 1)).Error!.Code);
     }
 
     [Fact]
@@ -235,6 +234,74 @@ public class ReferencePointsTests
             Assert.True(r.Error.TryGetValue("count", out double c));
             return (int)c;
         }
+    }
+
+    // The review's input: a cubic whose span [30, 30.3] lies in z = 0 exactly (x 18.88 to 19.24), against a face only
+    // 0.289 wide inside that stretch, and the same scaled
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1e-3)]
+    [InlineData(1e4)]
+    public void An_edge_lying_in_a_face_narrower_than_any_sampling_is_a_stretch_not_a_point(double s)
+    {
+        Point3D[] control = [Q(s, 0, 0, -5), Q(s, 2, 0, 5), Q(s, 4, 0, 5), Q(s, 5, 0, 0), Q(s, 15, 0, 0), Q(s, 25, 0, 0), Q(s, 35, 0, 0), Q(s, 40, 0, 5), Q(s, 42, 0, 5)];
+        var edge = new BSpline(control, [0, 0, 0, 0, 10, 20, 30, 30.3, 45, 50, 50, 50, 50], 3).Edge;
+        var face = new Rectangle(0.289 * s, 1 * s).Faces()[0].AsShape().Moved(Placement.At(Q(s, 19.06, 0, 0))).As<Face>();
+        var result = ReferencePoints.Intersection(edge, face);
+        Assert.Equal(ModelingDiagnostics.IntersectionCount, result.Error?.Code);
+        Assert.True(result.Error!.TryGetValue("stretches", out double stretches) && stretches == 1, result.Error.Message);
+        Assert.True(result.Error.TryGetValue("count", out double count) && count == 0, result.Error.Message);
+        // Against a large face: its one crossing and the stretch
+        var large = ReferencePoints.Intersection(edge, new Rectangle(100 * s, 100 * s).Faces()[0]);
+        Assert.True(large.Error!.TryGetValue("stretches", out stretches) && stretches == 1, large.Error.Message);
+        Assert.True(large.Error.TryGetValue("count", out count) && count == 1, large.Error.Message);
+    }
+
+    [Fact]
+    public void A_shorter_stretch_and_a_face_narrower_still_are_a_stretch()
+    {
+        Point3D[] control = [P(0, 0, -5), P(2, 0, 5), P(4, 0, 5), P(5, 0, 0), P(6, 0, 0), P(7, 0, 0), P(8, 0, 0), P(10, 0, 5), P(12, 0, 5)];
+        var edge = new BSpline(control, [0, 0, 0, 0, 10, 20, 30, 30.1, 45, 50, 50, 50, 50], 3).Edge;
+        var curve = edge.AsCurve();
+        var (a, b) = (curve.Evaluate(30), curve.Evaluate(30.1));
+        var mid = curve.Evaluate(30.05);
+        var face = new Rectangle(a.DistanceTo(b) * 0.8, 1).Faces()[0].AsShape().Moved(Placement.At(P(mid.X, 0, 0))).As<Face>();
+        var result = ReferencePoints.Intersection(edge, face);
+        Assert.True(result.Error!.TryGetValue("stretches", out double stretches) && stretches == 1, result.Error.Message);
+    }
+
+    [Fact]
+    public void A_line_on_a_planar_face_is_settled_exactly()
+    {
+        // A long line across a small face lies in it for 0.5
+        var across = ReferencePoints.Intersection(new Line(P(-50, 0), P(50, 0)).Edge, new Rectangle(0.5, 0.5).Faces()[0]);
+        Assert.True(across.Error!.TryGetValue("stretches", out double stretches) && stretches == 1);
+        Assert.True(across.Error.TryGetValue("count", out double count) && count == 0);
+        // Touching only a corner is one point
+        Assert.Equal(0, ReferencePoints.Intersection(new Line(P(0, 1), P(1, 0)).Edge, new Rectangle(1, 1).Faces()[0]).Value.DistanceTo(P(0.5, 0.5)), 12);
+        // Along a side, and parallel but off the plane
+        var side = ReferencePoints.Intersection(new Line(P(-2, -0.5), P(2, -0.5)).Edge, new Rectangle(1, 1).Faces()[0]);
+        Assert.True(side.Error!.TryGetValue("stretches", out stretches) && stretches == 1);
+        var above = ReferencePoints.Intersection(new Line(P(-2, 0, 1e-3), P(2, 0, 1e-3)).Edge, new Rectangle(1, 1).Faces()[0]);
+        Assert.True(above.Error!.TryGetValue("count", out count) && count == 0);
+        Assert.True(above.Error.TryGetValue("stretches", out stretches) && stretches == 0);
+        // In and out of a face with a hole: two stretches
+        var holed = new Rectangle(10, 10).Faces()[0].AsShape().As<Face>();
+        var ring = (new Rectangle(10, 10) - new Circle(2)).Faces()[0];
+        var twice = ReferencePoints.Intersection(new Line(P(-20, 0), P(20, 0)).Edge, ring);
+        Assert.True(twice.Error!.TryGetValue("stretches", out stretches) && stretches == 2, twice.Error.Message);
+        _ = holed;
+    }
+
+    [Fact]
+    public void A_curve_grazing_a_face_touches_it_in_one_point()
+    {
+        var graze = new Spline(P(0, 0, 1), P(5, 0, 0), P(10, 0, 1)).Edge;
+        var at = ReferencePoints.Intersection(graze, new Rectangle(100, 100).Faces()[0]);
+        Assert.True(at.IsSuccess, at.Error?.Message);
+        Assert.True(at.Value.DistanceTo(P(5, 0, 0)) < 1e-6);
+        var arc = ReferencePoints.Intersection(new ThreePointArc(P(-1, 0), P(0, 1), P(1, 0)).Edge, new Rectangle(100, 100).Faces()[0]);
+        Assert.True(arc.Error!.TryGetValue("stretches", out double stretches) && stretches == 1, arc.Error.Message);
     }
 
     [Fact]

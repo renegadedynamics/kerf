@@ -1,4 +1,5 @@
 using System.Globalization;
+using Kerf.Booleans;
 
 namespace Kerf.Modeling;
 
@@ -62,20 +63,6 @@ public static class ReferencePoints
         CheckFraction(fraction, nameof(fraction));
         var walk = Walk.Of(wire, nameof(wire));
         return Failures.Try(() => walk.At(walk.Between(from, to, fraction)));
-    }
-
-    /// <summary>
-    /// The fraction of the edge's arc length, from its start as it runs, at <paramref name="point"/>, a point on it: what
-    /// <see cref="Along(Edge, double)"/> takes to give that point. A point within <see cref="Constants.Tolerance"/> of an
-    /// end is that end (0 or 1; a closed edge's seam is 0).
-    /// </summary>
-    /// <returns>The fraction; or a failure, <see cref="ModelingDiagnostics.PointNotOnCurve"/>, where the point is further from
-    /// the edge than its tolerance or <see cref="Constants.Tolerance"/>.</returns>
-    /// <exception cref="ArgumentException">The edge is empty.</exception>
-    public static Result<double> FractionAt(Edge edge, Point3D point)
-    {
-        var walk = Walk.Of(edge, nameof(edge));
-        return Failures.Try(() => walk.FractionOf(point, -1));
     }
 
     /// <summary>
@@ -145,11 +132,16 @@ public static class ReferencePoints
 
     /// <summary>
     /// The one point where the edge crosses or touches the face (the face as trimmed; a touch is one point, and points
-    /// within <see cref="Constants.Tolerance"/> are one).
+    /// within <see cref="Constants.Tolerance"/> are one). Where the edge lies in the face along a stretch, that stretch is
+    /// no point: a line on a planar face is settled exactly, and otherwise every place the edge runs along the face's
+    /// surface (its tangent within <see cref="Constants.AngularTolerance"/> of the surface) is examined until it is known
+    /// to be a touch or a stretch, however short the stretch or narrow the face.
     /// </summary>
-    /// <returns>The point; or a failure, <see cref="ModelingDiagnostics.IntersectionCount"/>, saying how many there are
-    /// (value <c>count</c>), and whether the edge lies in the face's surface along a stretch (value <c>stretches</c>, 1 if it
-    /// does), which is no point.</returns>
+    /// <returns>The point; or a failure: <see cref="ModelingDiagnostics.IntersectionCount"/>, saying how many points there
+    /// are (value <c>count</c>, those not on a stretch) and how many stretches the edge lies in the face along (value
+    /// <c>stretches</c>); <see cref="ModelingDiagnostics.IntersectionUnsettled"/> where the edge runs along the face's
+    /// surface somewhere and whether it lies in it there can't be settled; or
+    /// <see cref="ModelingDiagnostics.IntersectionFailed"/> where the kernel couldn't intersect them.</returns>
     /// <exception cref="ArgumentException">The edge or face is empty.</exception>
     public static Result<Point3D> Intersection(Edge edge, Face face)
     {
@@ -161,59 +153,253 @@ public static class ReferencePoints
         {
             if (!edge.TryGetCurve(out var curve, out var range))
                 throw new ArgumentException("The edge has no curve (it is degenerate).", nameof(edge));
-            var hits = curve.Intersect(face.AsSurface());
-            if (!hits.TryGetValue(out var found))
-                throw Failures.Expected(ModelingDiagnostics.IntersectionCount, "The edge's intersection with the face couldn't be computed, so how many points they meet in isn't known.",
-                                        hits.Diagnostics, shapes: [edge, face]);
-            bool stretch = hits.Diagnostics.Any(d => d.Code == GeometryDiagnostics.CurveInSurface) || LiesIn(curve, range, face, found);
-            var points = new List<Point3D>();
-            double slack = 1e-9 * Math.Max(1, range.Maximum - range.Minimum);
-            foreach (var hit in found)
-            {
-                double w = hit.CurveParameter;
-                if (curve.IsPeriodic)
-                    w = range.Minimum + Numerics.FloorMod(w - range.Minimum, curve.Period);
-                bool inRange = w >= range.Minimum - slack && w <= range.Maximum + slack
-                               || (curve.IsPeriodic && Math.Abs(w - range.Minimum - curve.Period) <= slack);
-                if (!inRange || !TopoUtil.PointOnFace(face, hit.Point))
-                    continue;
-                if (!points.Any(p => p.DistanceTo(hit.Point) <= Constants.Tolerance))
-                    points.Add(hit.Point);
-            }
-            if (points.Count == 1 && !stretch)
+            var (points, stretches) = edge.GeometryKind == GeometryKind.Line && face.TryGetPlane(out var plane)
+                ? Meeting.LineOnPlane(edge, face, plane)
+                : Meeting.Of(curve, range, edge, face);
+            if (points.Count == 1 && stretches == 0)
                 return points[0];
-            string where = stretch ? " and lies in the face's surface along a stretch, which is no point" : "";
+            string along = stretches == 0 ? ""
+                : string.Create(CultureInfo.InvariantCulture, $" and lies in it along {stretches} stretch{(stretches == 1 ? "" : "es")}, which {(stretches == 1 ? "is" : "are")} no point");
             throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.IntersectionCount, string.Create(CultureInfo.InvariantCulture,
-                    $"The edge meets the face in {points.Count} point{(points.Count == 1 ? "" : "s")}{where}; one point was asked for."))
-                .WithValue("count", points.Count).WithValue("stretches", stretch ? 1 : 0).WithShapes([edge, face])]);
+                    $"The edge meets the face in {points.Count} point{(points.Count == 1 ? "" : "s")}{along}; one point was asked for."))
+                .WithValue("count", points.Count).WithValue("stretches", stretches).WithShapes([edge, face])]);
         });
     }
 
-    // Whether the edge lies in the face along a stretch, which the kernel's intersection doesn't always say (a line in a
-    // plane comes back as no points): two neighbouring points of 65 along the edge, and the point between them, all in
-    // the face; or, round a point found, the edge in the face a hundredth of its range either side. A stretch shorter
-    // than about a sixty-fourth of the edge and away from the points found isn't seen.
-    private static bool LiesIn(Curve3D curve, Interval range, Face face, IEnumerable<CurveSurfaceHit> found)
+    // Where an edge meets a face: the points apart from any stretch, and how many stretches it lies in the face along
+    private static class Meeting
     {
-        double span = range.Maximum - range.Minimum;
-        bool In(double w) => w >= range.Minimum && w <= range.Maximum && TopoUtil.PointOnFace(face, curve.Evaluate(w));
-        const int n = 64;
-        bool previous = In(range.Minimum);
-        for (int i = 1; i <= n; i++)
+        private static double SinAngular => Math.Sin(Constants.AngularTolerance.Radians);
+
+        // A line and a planar face, exactly: two dot products say whether the line crosses the plane, misses it or lies in
+        // it; lying in it, it is cut where the face's edges and vertices meet it, and each piece is in the face or not
+        internal static (List<Point3D> Points, int Stretches) LineOnPlane(Edge line, Face face, Frame3D plane)
         {
-            double w = range.Minimum + span * i / n;
-            bool here = In(w);
-            if (previous && here && In(w - span / (2 * n)))
-                return true;
-            previous = here;
+            Point3D p0 = line.StartPoint(), p1 = line.EndPoint();
+            Vector3D d = p1 - p0;
+            double length = d.Magnitude;
+            Vector3D n = (Vector3D)plane.ZDirection;
+            Point3D o = plane.Origin;
+            double along = d.Dot(n) / length;           // the sine of the line's angle to the plane
+            double height = (p0 - o).Dot(n);            // the start's height above the plane
+            if (Math.Abs(along) > SinAngular)
+            {
+                // Crossing the plane once: inside the line and the face, or nowhere
+                double t = -height / d.Dot(n);
+                if (t * length < -Constants.Tolerance || (t - 1) * length > Constants.Tolerance)
+                    return ([], 0);
+                var crossing = p0 + d * Math.Clamp(t, 0, 1);
+                return TopoUtil.PointOnFace(face, crossing) ? ([crossing], 0) : ([], 0);
+            }
+            if (Math.Abs(height) > Constants.Tolerance || Math.Abs(height + along * length) > Constants.Tolerance)
+                return ([], 0);   // parallel to the plane, off it
+            // In the plane: cut at the face's boundary and vertices, then each piece in or out by its middle
+            var cuts = new List<double> { 0, 1 };
+            double T(Point3D q) => (q - p0).Dot(d) / (length * length);
+            foreach (var boundary in face.Edges())
+                foreach (var q in line.FindIntersections(boundary, Constants.Tolerance))
+                    cuts.Add(Math.Clamp(T(q), 0, 1));
+            foreach (var vertex in face.Vertices())
+            {
+                double t = T(vertex.Point);
+                if (t >= 0 && t <= 1 && (p0 + d * t).DistanceTo(vertex.Point) <= Constants.Tolerance)
+                    cuts.Add(t);
+            }
+            cuts.Sort();
+            var at = new List<double>();
+            foreach (double t in cuts)
+                if (at.Count == 0 || (t - at[^1]) * length > Constants.Tolerance)
+                    at.Add(t);
+            if ((1 - at[^1]) * length <= Constants.Tolerance)
+                at[^1] = 1;
+            var inside = new bool[at.Count - 1];
+            for (int i = 0; i + 1 < at.Count; i++)
+                inside[i] = TopoUtil.PointOnFace(face, p0 + d * ((at[i] + at[i + 1]) / 2));
+            int stretches = 0;
+            for (int i = 0; i < inside.Length; i++)
+                if (inside[i] && (i == 0 || !inside[i - 1]))
+                    stretches++;
+            var points = new List<Point3D>();
+            for (int i = 0; i < at.Count; i++)
+            {
+                bool before = i > 0 && inside[i - 1];
+                bool after = i < inside.Length && inside[i];
+                var q = p0 + d * at[i];
+                if (!before && !after && TopoUtil.PointOnFace(face, q))
+                    points.Add(q);
+            }
+            return (points, stretches);
         }
-        foreach (var hit in found)
+
+        // Any edge and face: the kernel's points where the curve meets the surface, and the Boolean section's points and
+        // coincident edges, each point where the curve runs along the surface settled as a touch or a stretch
+        internal static (List<Point3D> Points, int Stretches) Of(Curve3D curve, Interval range, Edge edge, Face face)
         {
-            double w = hit.CurveParameter;
-            if (In(w - span / 100) && In(w + span / 100) && In(w - span / 200) && In(w + span / 200))
-                return true;
+            var surface = face.AsSurface();
+            var hits = curve.Intersect(surface);
+            var section = BooleanOperations.Section([edge.AsShape()], [face.AsShape()]);
+            bool sectioned = section.TryGetValue(out var built);
+            if (!hits.IsSuccess && !sectioned)
+                throw Failures.Expected(ModelingDiagnostics.IntersectionFailed,
+                    "The kernel couldn't intersect the edge with the face (neither the curve with the surface nor the edges with the face), so where they meet isn't known.",
+                    [.. hits.Diagnostics, .. section.Diagnostics], shapes: [edge, face]);
+
+            var stretches = new List<(double A, double B)>();
+            var candidates = new List<double>();
+            double span = range.Maximum - range.Minimum;
+            double slack = 1e-9 * Math.Max(1, span);
+            double? InRange(double w)
+            {
+                if (curve.IsPeriodic)
+                    w = range.Minimum + Numerics.FloorMod(w - range.Minimum, curve.Period);
+                if (w >= range.Minimum - slack && w <= range.Maximum + slack)
+                    return Math.Clamp(w, range.Minimum, range.Maximum);
+                return curve.IsPeriodic && Math.Abs(w - range.Minimum - curve.Period) <= slack ? range.Maximum : null;
+            }
+            double? ParameterOf(Point3D q) =>
+                curve.TryProjectNearest(q, out var c) && c.Distance <= Constants.Tolerance ? InRange(c.Parameter) : null;
+
+            if (hits.TryGetValue(out var found))
+                foreach (var hit in found)
+                    if (InRange(hit.CurveParameter) is { } w && TopoUtil.PointOnFace(face, curve.Evaluate(w)))
+                        candidates.Add(w);
+            if (sectioned)
+            {
+                foreach (var common in TopoUtil.Entities(built!.Shape, ShapeKind.Edge))
+                {
+                    var piece = common.As<Edge>();
+                    if (piece.Length > Constants.Tolerance && ParameterOf(piece.StartPoint()) is { } a && ParameterOf(piece.EndPoint()) is { } b)
+                        stretches.Add((Math.Min(a, b), Math.Max(a, b)));
+                }
+                foreach (var vertex in TopoUtil.Entities(built!.Shape, ShapeKind.Vertex))
+                    if (ParameterOf(vertex.As<Vertex>().Point) is { } w)
+                        candidates.Add(w);
+            }
+
+            // Each candidate where the curve runs along the surface: a touch, or a stretch
+            var points = new List<(double W, Point3D Point)>();
+            foreach (double w in candidates.Order())
+            {
+                var point = curve.Evaluate(w);
+                if (points.Any(p => p.Point.DistanceTo(point) <= Constants.Tolerance) || stretches.Any(s => Covers(curve, s, w)))
+                    continue;
+                if (Grazes(curve, surface, w))
+                {
+                    switch (Settle(curve, range, surface, face, w))
+                    {
+                        case (Kind.Stretch, var a, var b):
+                            stretches.Add((a, b));
+                            continue;
+                        case (Kind.Unsettled, _, _):
+                            throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.IntersectionUnsettled, string.Create(CultureInfo.InvariantCulture,
+                                    $"The edge runs along the face's surface at {point.Describe()}, and whether it touches the face there or lies in it along a stretch can't be settled."))
+                                .WithShapes([edge, face])]);
+                    }
+                }
+                points.Add((w, point));
+            }
+            // Stretches that overlap are one; points on a stretch are part of it
+            stretches.Sort();
+            var merged = new List<(double A, double B)>();
+            foreach (var s in stretches)
+                if (merged.Count > 0 && curve.Evaluate(s.A).DistanceTo(curve.Evaluate(merged[^1].B)) <= Constants.Tolerance || merged.Count > 0 && s.A <= merged[^1].B)
+                    merged[^1] = (merged[^1].A, Math.Max(merged[^1].B, s.B));
+                else
+                    merged.Add(s);
+            return ([.. points.Where(p => !merged.Any(s => Covers(curve, s, p.W))).Select(p => p.Point)], merged.Count);
         }
-        return false;
+
+        private static bool Covers(Curve3D curve, (double A, double B) stretch, double w) =>
+            w >= stretch.A && w <= stretch.B
+            || curve.Evaluate(w).DistanceTo(curve.Evaluate(stretch.A)) <= Constants.Tolerance
+            || curve.Evaluate(w).DistanceTo(curve.Evaluate(stretch.B)) <= Constants.Tolerance;
+
+        // Whether the curve runs along the surface at w: its tangent within the angular tolerance of the surface's tangent
+        // plane there. Where either has no direction (a cusp, a pole), it may, so it is examined
+        private static bool Grazes(Curve3D curve, Surface surface, double w)
+        {
+            var tangent = curve.Derivative(w, 1);
+            if (!surface.TryProjectNearest(curve.Evaluate(w), out var on))
+                return true;
+            var normal = surface.Derivative(on.U, on.V, 1, 0).Cross(surface.Derivative(on.U, on.V, 0, 1));
+            if (tangent.Magnitude <= 1e-12 || normal.Magnitude <= 1e-12)
+                return true;
+            return Math.Abs(tangent.Normalized().Dot(normal.Normalized())) <= SinAngular;
+        }
+
+        private enum Kind { Point, Stretch, Unsettled }
+
+        // A place the curve runs along the surface, settled: the run of parameters round w where the curve is within a
+        // distance of the surface, found by zooming in until at least 16 samples lie in it, at the tolerance and then at a
+        // hundredth of it, and so on down to a ten-thousandth of a millionth, while the distance is at least a hundred times the
+        // rounding of the coordinates there (2.2e-16 of them). On a touch of order k the run shrinks by 100^(1/k) each time
+        // (a tenth on a quadratic touch, about a half on one of the sixth order); lying in the surface it shrinks to the
+        // stretch itself, the curve's leaving it either side shrinking away. The last two runs decide: kept to four fifths
+        // or more, a stretch; to a half or less, a touch; between, unsettled. Lying in the surface, the stretch's part in
+        // the face round w is found the same way: none longer than a point, and it is a touch at the face's edge.
+        private static (Kind Kind, double A, double B) Settle(Curve3D curve, Interval range, Surface surface, Face face, double w)
+        {
+            double Distance(double t) => surface.TryProjectNearest(curve.Evaluate(t), out var on) ? on.Distance : double.NaN;
+            var p = curve.Evaluate(w);
+            double rounding = 2.2e-16 * Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z)));
+            var lengths = new List<double>();
+            double a = range.Minimum, b = range.Maximum, coreA = w, coreB = w;
+            for (double limit = Constants.Tolerance; limit >= 100 * rounding && lengths.Count < 5; limit /= 100)
+            {
+                if (RunAround(curve, Distance, limit, w, a, b) is not var (ws, _, l, r))
+                    return (Kind.Unsettled, 0, 0);
+                lengths.Add(ws[r] - ws[l]);
+                (coreA, coreB) = (ws[l], ws[r]);
+                (a, b) = (ws[Math.Max(l - 1, 0)], ws[Math.Min(r + 1, ws.Length - 1)]);
+            }
+            if (lengths.Count < 2)
+                return (Kind.Unsettled, 0, 0);
+            if (lengths[^2] <= 0)
+                return (Kind.Point, w, w);
+            double kept = lengths[^1] / lengths[^2];
+            if (kept <= 0.5)
+                return (Kind.Point, w, w);
+            if (kept < 0.8)
+                return (Kind.Unsettled, 0, 0);
+            double Outside(double t) => TopoUtil.PointOnFace(face, curve.Evaluate(t)) ? 0 : 1;
+            if (RunAround(curve, Outside, 0.5, w, coreA, coreB) is not var (fs, _, fl, fr))
+                return (Kind.Unsettled, 0, 0);
+            return fr - fl < 16 ? (Kind.Point, w, w) : (Kind.Stretch, fs[fl], fs[fr]);
+        }
+
+        // The samples of [a, b] and the run of them round w where measure is at most limit (w's own counting as in), zoomed
+        // in on the run until it has at least 16 samples or they are a thousandth of the tolerance apart; null where a
+        // measure can't be made
+        private static (double[] W, double[] M, int L, int R)? RunAround(Curve3D curve, Func<double, double> measure, double limit, double w, double a, double b)
+        {
+            const int n = 256;
+            for (int round = 0; round < 40; round++)
+            {
+                var ws = new double[n + 1];
+                var ms = new double[n + 1];
+                int k = 0;
+                for (int i = 0; i <= n; i++)
+                {
+                    ws[i] = i == n ? b : a + (b - a) * i / n;
+                    ms[i] = measure(ws[i]);
+                    if (double.IsNaN(ms[i]))
+                        return null;
+                    if (Math.Abs(ws[i] - w) < Math.Abs(ws[k] - w))
+                        k = i;
+                }
+                ms[k] = Math.Min(ms[k], limit);
+                int l = k, r = k;
+                while (l > 0 && ms[l - 1] <= limit)
+                    l--;
+                while (r < n && ms[r + 1] <= limit)
+                    r++;
+                double step = curve.Evaluate(ws[Math.Min(k + 1, n)]).DistanceTo(curve.Evaluate(ws[Math.Max(k - 1, 0)])) / 2;
+                if (r - l >= 16 || step <= 1e-3 * Constants.Tolerance)
+                    return (ws, ms, l, r);
+                (a, b) = (ws[Math.Max(l - 1, 0)], ws[Math.Min(r + 1, n)]);
+            }
+            return null;
+        }
     }
 
     internal static void CheckFraction(double fraction, string name)
