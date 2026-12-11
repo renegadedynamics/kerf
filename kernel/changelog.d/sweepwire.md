@@ -1,0 +1,20 @@
+- **Breaking: `CurveFrameMode.CorrectedFrenet` is now `CurveFrameMode.MinimalTwist`, rotation-minimizing off a plane too**
+  (decision 86001). The corrected Frenet law twisted where a path isn't planar: 14.46° too far over two turns of a helix,
+  1.52° along a 3D spline, 3.94° round a closed 3D loop. Planar curves give exactly what they gave. `SweepFrame.MinimalTwist`
+  sweeps in it; round a closed path its closing turn is spread evenly, so the sweep closes on itself (decision 86002).
+- `Sweeps.Measure`: what a sweep will meet, measured on its own laws without building it (decision 86004): its tightest
+  bend against the sections' reach towards the centre of curvature, proved below 1 or found at or past it
+  (`SweepBend.Proven` false for a bound that could be neither), the joins and the sections' reach into each, the edges'
+  lengths and the frames' twist. `Sweeps.PathFrames`: the frames a sweep places its sections in.
+- `SweepOptions.CornerAngle`: the smallest turn treated as a corner (OCCT's `angmin`; the surfaces' angular fitting
+  tolerance is left as it was); null keeps OCCT's 0.57°, under which a turn is smoothed by tilting the section
+  (decision 86005).
+- The cause of OCCT #1630 is found: on some planar curves the corrected Frenet law turns its binormal over near the
+  ends, and the sweep fails. The minimal-twist frame checks for it and carries the frame itself there (decision 86001).
+- A sweep that crosses itself where its path comes back within twice its sections' reach is refused,
+  `construction.sweep-folds`: the clearance is proved on the spine, and where it can't be, the swept faces are intersected
+  (decision 86006). Springs whose coils clear each other cost 40 to 140 ms more; where coils cross, about 1 s.
+- A failed sweep round a closed path, in a frame other than the minimal-twist one, says the angle its frame comes back
+  turned by (value `closingTurn`), where OCCT blamed sharp corners (decision 86002).
+- A sweep whose stored edge, face or vertex tolerances grew past ten times the tolerance asked (the corners' fillings
+  stored 0.3 to 0.85 where 1e-4 was asked) reports it as an inexact fit (decision 86008).

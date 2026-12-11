@@ -4,6 +4,8 @@ using Kerf.Engine.Collections;
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Construction.Filling;
 using Kerf.Engine.Construction.Helix;
+using Kerf.Engine.Construction.Surfaces;
+using System.Collections.Immutable;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Healing.Checks;
@@ -242,8 +244,8 @@ public static class Sweeps
 
     /// <summary>A sweep through several profiles (wires or vertices) placed along <paramref name="path"/>.</summary>
     /// <remarks>
-    /// The corrected Frenet frame can fail where others work (OCCT #1630, cause not found), so by default the others are
-    /// tried: see <see cref="SweepOptions.TryOtherFrames"/>.
+    /// The corrected Frenet frame can fail where others work (OCCT #1630: its binormal turns over on some planar curves,
+    /// decision 86001), so by default the others are tried: see <see cref="SweepOptions.TryOtherFrames"/>.
     /// </remarks>
     /// <exception cref="ArgumentException">No profiles, a profile that isn't a wire or a vertex, or a frame option
     /// missing its value.</exception>
@@ -260,7 +262,7 @@ public static class Sweeps
         Result<ShapeWithHistory<Shape>> first = SweepInFrame(profiles, path, options, progress, cancellationToken);
         if (first.IsSuccess || !options.TryOtherFrames || options.Frame != SweepFrame.CorrectedFrenet)
         {
-            return first;
+            return first.IsSuccess ? first : ClosingTurnSaid(first, profiles, path, options);
         }
 
         foreach ((SweepFrame frame, DiagnosticCode code, string name) in OtherFrames)
@@ -275,7 +277,201 @@ public static class Sweeps
             }
         }
 
-        return first;
+        return ClosingTurnSaid(first, profiles, path, options);
+    }
+
+    /// <summary>
+    /// Kerf (decision 86002): a failed sweep of closed profiles round a closed spine whose frame comes back turned says so,
+    /// with the angle: the section can't meet itself where the spine closes, whatever the spine's corners. OCCT measured
+    /// the turn (<c>TransformInG0Law</c>) and threw it away, and the failure read as a fault of the shapes.
+    /// </summary>
+    private static Result<ShapeWithHistory<Shape>> ClosingTurnSaid(Result<ShapeWithHistory<Shape>> failed, IReadOnlyList<Shape> profiles,
+                                                                   Wire spine, SweepOptions options)
+    {
+        if (failed.Error is not { } error || options.Frame is SweepFrame.Fixed or SweepFrame.Auxiliary or SweepFrame.MinimalTwist
+            || !profiles.All(static p => p.Type == ShapeKind.Wire && Tool.IsClosed(p)))
+        {
+            return failed;
+        }
+
+        double? turn;
+        try
+        {
+            turn = ClosingTurn(spine, options)?.Turn;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return failed;
+        }
+
+        if (turn is not { } angle || Math.Abs(angle) <= 1e-6)
+        {
+            return failed;
+        }
+
+        Diagnostic said = error with
+        {
+            Message = error.Message + FormattableString.Invariant(
+                $" The spine is closed, and round it the sweep's frame comes back turned by {angle * 180 / Math.PI:G6}°, so the section can't meet itself where the spine closes: the minimal-twist frame spreads that turn along the spine."),
+        };
+        said = said.WithValue("closingTurn", angle * 180 / Math.PI);
+        ImmutableArray<Diagnostic> diagnostics = [.. failed.Diagnostics.Select(d => ReferenceEquals(d, error) ? said : d)];
+        return failed.TryGetInvalid(out ShapeWithHistory<Shape>? invalid)
+            ? Result<ShapeWithHistory<Shape>>.Invalid(invalid, diagnostics)
+            : Result<ShapeWithHistory<Shape>>.Failure(diagnostics);
+    }
+
+    /// <summary>
+    /// Kerf (decisions 86001, 86002): the frames a sweep along <paramref name="spine"/> with <paramref name="options"/> places
+    /// its sections in, after its corners are treated, as the sweep itself computes them: for each edge of the spine in
+    /// order, <paramref name="perEdge"/> + 1 frames evenly over its parameter range, and the closed spine's closing turn.
+    /// </summary>
+    /// <remarks>Measured on the sweep's own location law, prepared without building. The point of each frame is the spine's.</remarks>
+    /// <exception cref="ArgumentException">A frame option missing its value, or <paramref name="perEdge"/> under 1.</exception>
+    public static Result<SweepPathFrames> PathFrames(Wire spine, SweepOptions? options = null, int perEdge = 64)
+    {
+        options ??= SweepOptions.Default;
+        MakerOutcome.NotNull(spine, nameof(spine));
+        if (perEdge < 1)
+        {
+            throw new KernelArgumentOutOfRangeException(nameof(perEdge), perEdge, "At least one step to each edge.");
+        }
+
+        return InexactFits.Watched(() =>
+        {
+            try
+            {
+                double rate = TwistRate(spine, options, out double? closing);
+                MakePipeShell pipe = Prepared(spine, options, rate);
+                var edges = pipe.LawFrames(perEdge).Select(law => law.Select(Framed).ToImmutableArray()).ToImmutableArray();
+                return Result<SweepPathFrames>.Success(new SweepPathFrames(edges, closing, pipe.SpineLength()));
+            }
+            catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
+            {
+                return Result<SweepPathFrames>.Failure(FailureDiagnostics.ToDiagnostic(e));
+            }
+        });
+
+        static CurveFrame Framed(Transform3D m) => new(new Point3D(m.Value(1, 4), m.Value(2, 4), m.Value(3, 4)),
+                                                       new Vector3D(m.Value(1, 3), m.Value(2, 3), m.Value(3, 3)),
+                                                       new Vector3D(m.Value(1, 1), m.Value(2, 1), m.Value(3, 1)),
+                                                       new Vector3D(m.Value(1, 2), m.Value(2, 2), m.Value(3, 2)));
+    }
+
+    /// <summary>
+    /// Kerf (decision 86004): what a sweep of <paramref name="profiles"/> along <paramref name="spine"/> with
+    /// <paramref name="options"/> will meet, measured on its own laws without building it: its tightest bend against the
+    /// sections' reach towards the centre of curvature (proved below 1, or found at or past it), the spine's joins and the
+    /// sections' reach into each, and the frames' twist.
+    /// </summary>
+    /// <remarks>A bend whose ratio is 1 or more folds the sweep back through itself; one left unproved
+    /// (<see cref="SweepBend.Proven"/> false) is a doubt, not a fold.</remarks>
+    /// <exception cref="ArgumentException">No profiles, or a frame option missing its value.</exception>
+    public static Result<SweepMeasure> Measure(IReadOnlyList<Shape> profiles, Wire spine, SweepOptions? options = null)
+    {
+        options ??= SweepOptions.Default;
+        KernelArgumentNullException.ThrowIfNull(profiles);
+        MakerOutcome.NotNull(spine, nameof(spine));
+        Shape[] sections = Sections(profiles, nameof(profiles));
+        return InexactFits.Watched(() =>
+        {
+            try
+            {
+                double rate = TwistRate(spine, options, out double? closing);
+                var pipe = new MakePipeShell(spine);
+                FrameOf(options, rate)(pipe);
+                foreach (Shape section in sections)
+                {
+                    pipe.Add(section, options.MoveProfileToPath, options.TurnProfileNormalToPath);
+                }
+
+                SetCorners(pipe, options);
+                pipe.PrepareOnly();
+                return Result<SweepMeasure>.Success(SweepMeasures.Measure(sections, spine, options, pipe, closing));
+            }
+            catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
+            {
+                return Result<SweepMeasure>.Failure(FailureDiagnostics.ToDiagnostic(e));
+            }
+        });
+    }
+
+    // A pipe shell on the spine with the options' frame and corners, a stand-in section placed and its laws prepared
+    private static MakePipeShell Prepared(Wire spine, SweepOptions options, double rate)
+    {
+        var pipe = new MakePipeShell(spine);
+        FrameOf(options, rate)(pipe);
+        // Any wire will do: only the laws are wanted, and a section is what prepares them
+        var adaptor = new WireCurveAdaptor(spine);
+        var start = adaptor.EvalD1(adaptor.FirstParameter());
+        Vector3D along = start.D1.Normalized();
+        Vector3D across = Math.Abs(along.Z) < 0.9 ? new Vector3D(0, 0, 1) : new Vector3D(1, 0, 0);
+        Vector3D side = along.Cross(across).Normalized();
+        Wire stand = ShapeFactory.Polygon([start.Point, start.Point.Translated(side)]).Value;
+        pipe.Add(stand, options.MoveProfileToPath, options.TurnProfileNormalToPath);
+        SetCorners(pipe, options);
+        pipe.PrepareOnly();
+        return pipe;
+    }
+
+    private static void SetCorners(MakePipeShell pipe, SweepOptions options)
+    {
+        // The corner angle is the transition's (OCCT's angmin), which decides where the law is left discontinuous for a
+        // corner to fill and below which a turn is smoothed by tilting; the approximation's angular tolerance is left as
+        // it was, as it governs the swept surfaces' fit too
+        pipe.SetTolerance(options.Tolerance);
+        if (options.CornerAngle is { } corner)
+        {
+            pipe.SetTransitionMode(options.Transition, corner.Radians);
+        }
+        else
+        {
+            pipe.SetTransitionMode(options.Transition);
+        }
+    }
+
+    /// <summary>The closing turn round a closed spine, in radians from the first frame to the last carried across the closing
+    /// join (null for an open spine), and the spine's length.</summary>
+    private static (double Turn, double Length)? ClosingTurn(Wire spine, SweepOptions options)
+    {
+        if (!Closed(spine))
+        {
+            return null;
+        }
+
+        MakePipeShell pipe = Prepared(spine, options, 0);
+        List<List<Transform3D>> laws = pipe.LawFrames(1);
+        Transform3D a = laws[0][0], b = laws[^1][^1];
+        Vector3D t0 = new(a.Value(1, 3), a.Value(2, 3), a.Value(3, 3)), n0 = new(a.Value(1, 1), a.Value(2, 1), a.Value(3, 1));
+        Vector3D t1 = new(b.Value(1, 3), b.Value(2, 3), b.Value(3, 3)), n1 = new(b.Value(1, 1), b.Value(2, 1), b.Value(3, 1));
+        Vector3D carried = MinimalTwist.Transported(n1, t1, t0);
+        return (MinimalTwist.Angle(t0, n0, carried), pipe.SpineLength());
+    }
+
+    // The minimal-twist frame's rate round a closed spine (decision 86002): the closing turn wrapped into (−π, π], spread
+    // evenly by length so that the frame comes back to itself; 0 otherwise
+    private static double TwistRate(Wire spine, SweepOptions options, out double? closing)
+    {
+        closing = null;
+        if (options.Frame != SweepFrame.MinimalTwist || ClosingTurn(spine, options) is not { } turn || !(turn.Length > 0))
+        {
+            return 0;
+        }
+
+        double angle = Math.IEEERemainder(turn.Turn, 2 * Math.PI);
+        if (angle <= -Math.PI)
+        {
+            angle += 2 * Math.PI;
+        }
+
+        closing = angle;
+        return Math.Abs(angle) <= 1e-12 ? 0 : -angle / turn.Length;
+    }
+
+    private static bool Closed(Wire spine)
+    {
+        var adaptor = new WireCurveAdaptor(spine);
+        return Tool.IsClosed(spine) || adaptor.EvalD0(adaptor.FirstParameter()).DistanceTo(adaptor.EvalD0(adaptor.LastParameter())) <= Tolerances.Linear;
     }
 
     private static readonly (SweepFrame Frame, DiagnosticCode Code, string Name)[] OtherFrames =
@@ -296,17 +492,18 @@ public static class Sweeps
         {
             return Result<ShapeWithHistory<Shape>>.Failure(refused);
         }
-        Action<MakePipeShell> frame = FrameOf(options);
+        Action<MakePipeShell> frame = FrameOf(options, TwistRate(spine, options, out _));
+        MakePipeShell? built = null;
         return EngineOperation.Run<Shape>(range =>
         {
             var pipe = new MakePipeShell(spine);
+            built = pipe;
             frame(pipe);
             foreach (Shape section in sections)
             {
                 pipe.Add(section, options.MoveProfileToPath, options.TurnProfileNormalToPath);
             }
-            pipe.SetTolerance(options.Tolerance);
-            pipe.SetTransitionMode(options.Transition);
+            SetCorners(pipe, options);
             pipe.Build(range);
             if (pipe.IsDone && options.MakeSolid && closed && !pipe.MakeSolid())
             {
@@ -323,6 +520,15 @@ public static class Sweeps
             {
                 InexactFits.Report(pipe.ErrorOnSurface(), options.Tolerance, "the swept surface");
             }
+            // Kerf (tolerance census, decision 86008): the corners' fillings (Sweep.BuildEdge, Sweep.BuildFace) stored edge
+            // and face tolerances of 0.3 to 0.85 where 1e-4 was asked, silently: a tolerance grown past ten times the one
+            // asked, the surface's own error and the inputs' is said, as a fit kept past its tolerance is
+            double grown = LargestTolerance(pipe.Shape());
+            double allowed = Math.Max(10 * options.Tolerance, Math.Max(pipe.ErrorOnSurface(), inputs.Max(LargestTolerance)));
+            if (grown > allowed)
+            {
+                InexactFits.Report(grown, options.Tolerance, "the sweep's edges and faces, whose tolerances grew where its corners were filled");
+            }
             // A sweep through several sections is measured against each, as nothing in OCCT's algorithm makes sure it passes
             // through them (decision 2917); a single section is where the sweep starts, so it does
             Diagnostic? misses = sections.Length > 1 ? MissedSection(pipe, options.Tolerance) : null;
@@ -331,9 +537,15 @@ public static class Sweeps
                                         Warnings: misses is null ? default : [misses]);
             return options.CheckResult ? outcome with { Valid = true } : outcome;
         }, Failure, progress, cancellationToken, options.CheckResult ? "The sweep's result" : null,
-           made => SurfaceFolds.Problem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice) ?? Validity.Problem(made, "The sweep's result")
+           made => SurfaceFolds.Problem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice)
+                   // Kerf (decision 86006): the path coming back on itself, proved clear or the surfaces intersected
+                   ?? (built is null ? null : SweepCrossing.Problem(built, SweepMeasures.ReachOf(built), options.Tolerance, SweepAdvice))
+                   ?? Validity.Problem(made, "The sweep's result")
                    ?? (options.MakeSolid ? EnclosesNothing(made, "The sweep", ConstructionDiagnostics.SweepFolds) : null));
     }
+
+    private static double LargestTolerance(Shape shape) =>
+        Math.Max(Tool.MaxTolerance(shape, ShapeKind.Vertex), Math.Max(Tool.MaxTolerance(shape, ShapeKind.Edge), Tool.MaxTolerance(shape, ShapeKind.Face)));
 
     // The warning for a sweep that passes further from one of its sections than its tolerance, the furthest; null for none
     private static Diagnostic? MissedSection(MakePipeShell pipe, double tolerance)
@@ -583,8 +795,9 @@ public static class Sweeps
         return [.. sections];
     }
 
-    private static Action<MakePipeShell> FrameOf(SweepOptions options) => options.Frame switch
+    private static Action<MakePipeShell> FrameOf(SweepOptions options, double rate = 0) => options.Frame switch
     {
+        SweepFrame.MinimalTwist => pipe => pipe.SetMode(new MinimalTwist(rate)),
         SweepFrame.CorrectedFrenet => static pipe => pipe.SetMode(false),
         SweepFrame.Frenet => static pipe => pipe.SetMode(true),
         SweepFrame.Discrete => static pipe => pipe.SetDiscreteMode(),

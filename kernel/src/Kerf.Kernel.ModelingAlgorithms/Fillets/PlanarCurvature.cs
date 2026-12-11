@@ -330,6 +330,70 @@ internal static class PlanarCurvature
             return b[0];
         }
 
+        /// <summary>Kerf (decision 86004): the same polynomial on [a, b] of its [0, 1], reparametrized to [0, 1], by de Casteljau.</summary>
+        public Bernstein Restricted(double a, double b)
+        {
+            if (a <= 0 && b >= 1)
+            {
+                return this;
+            }
+
+            Bernstein left = b >= 1 ? this : Split(b).Left;
+            return a <= 0 ? left : left.Split(a / b).Right;
+        }
+
+        /// <summary>A bound above its values: its largest coefficient, past its rounding (the convex hull property).</summary>
+        public double UpperBound()
+        {
+            double most = double.NegativeInfinity;
+            for (int i = 0; i < _c.Length; i++)
+            {
+                most = Math.Max(most, _c[i] + 1e-12 * _m[i]);
+            }
+
+            return most;
+        }
+
+        /// <summary>A bound below its values: its least coefficient, past its rounding.</summary>
+        public double LowerBound()
+        {
+            double least = double.PositiveInfinity;
+            for (int i = 0; i < _c.Length; i++)
+            {
+                least = Math.Min(least, _c[i] - 1e-12 * _m[i]);
+            }
+
+            return least;
+        }
+
+        // The two parts either side of t, by de Casteljau
+        private (Bernstein Left, Bernstein Right) Split(double t)
+        {
+            int n = Degree;
+            var lc = new double[n + 1];
+            var rc = new double[n + 1];
+            var lm = new double[n + 1];
+            var rm = new double[n + 1];
+            double[] c = (double[])_c.Clone(), m = (double[])_m.Clone();
+            lc[0] = c[0];
+            lm[0] = m[0];
+            rc[n] = c[n];
+            rm[n] = m[n];
+            for (int r = 1; r <= n; r++)
+            {
+                for (int i = 0; i <= n - r; i++)
+                {
+                    c[i] = (1 - t) * c[i] + t * c[i + 1];
+                    m[i] = (1 - t) * m[i] + t * m[i + 1];
+                }
+                lc[r] = c[0];
+                lm[r] = m[0];
+                rc[n - r] = c[n - r];
+                rm[n - r] = m[n - r];
+            }
+            return (new Bernstein(lc, lm), new Bernstein(rc, rm));
+        }
+
         // The two halves at the middle, by de Casteljau
         private (Bernstein Left, Bernstein Right) Halves()
         {

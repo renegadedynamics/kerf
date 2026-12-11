@@ -312,6 +312,65 @@ internal sealed class PipeShell : Transient
         _section = null; // Il faut relocaliser les sections.
     }
 
+    /// <summary>
+    /// Kerf (decision 86001): a trihedron law of the caller's own, copied onto each edge of the spine as
+    /// <see cref="Set(bool)"/> copies the corrected Frenet law (and marked as that sets it, so that the sweep treats it the same).
+    /// </summary>
+    internal void Set(TrihedronLaw law)
+    {
+        _trihedron = Trihedron.IsFrenet; // as Set(false) marks the corrected Frenet law
+        CurveAndTrihedron loc = new(law);
+        _location = new Edge3DLaw(_spine, loc);
+        _section = null;
+    }
+
+    /// <summary>Kerf (decision 86002): the spine's length, as its location law measures it.</summary>
+    internal double SpineLength()
+    {
+        if (_location is null)
+        {
+            return 0;
+        }
+
+        _location.CurvilinearBounds(_location.LawCount, out _, out double length);
+        return length;
+    }
+
+    /// <summary>Kerf: prepares the laws (the sections placed, the corners treated) without building.</summary>
+    internal void PrepareOnly() => Prepare();
+
+    /// <summary>
+    /// Kerf (decision 86001): the frames of the location law as the sweep placed its sections, after its corners were
+    /// treated: for each of the spine's laws in order, <paramref name="per"/> + 1 frames evenly over its domain.
+    /// </summary>
+    internal List<List<Transform3D>> LawFrames(int per) => LawSamples(per, (i, t) => _location!.Frame(i, t));
+
+    // Kerf (decision 86001): the path's own derivative at the same samples as LawFrames, null where a law has no curve
+    internal List<List<Vector3D?>> LawTangents(int per) => LawSamples(per, (i, t) => _location!.Tangent(i, t));
+
+    private List<List<T>> LawSamples<T>(int per, Func<int, double, T> at)
+    {
+        var frames = new List<List<T>>();
+        if (_location is null)
+        {
+            return frames;
+        }
+
+        for (int i = 1; i <= _location.LawCount; i++)
+        {
+            _location.Law(i).GetDomain(out double first, out double last);
+            var law = new List<T>(per + 1);
+            for (int j = 0; j <= per; j++)
+            {
+                law.Add(at(i, j == per ? last : first + (last - first) * j / per));
+            }
+
+            frames.Add(law);
+        }
+
+        return frames;
+    }
+
     //=======================================================================
     // function : Set
     // purpose  : Construct a law of location of Darboux type
@@ -861,6 +920,7 @@ internal sealed class PipeShell : Transient
         {
             _shape = mkSw.Shape();
             _errorOnSurf = mkSw.ErrorOnSurface();
+            _swept = mkSw;
             if ((_trihedron == Trihedron.IsGuidePlanWithContact) || (_trihedron == Trihedron.IsGuideACWithContact))
             {
                 try
@@ -1448,6 +1508,53 @@ internal sealed class PipeShell : Transient
     /// places it, then taken back by the law's frame there (Kerf, decision 2917). That is where it was given, unless it
     /// was moved into contact with the path or turned square to it.
     /// </summary>
+    /// <summary>Kerf (decision 86004): the location law, once prepared (null before).</summary>
+    internal LocationLaw? Location => _location;
+
+    /// <summary>
+    /// Kerf (decision 86004): each section in the coordinates of the location law's frame it is carried in (x along the
+    /// frame's normal, y its binormal, z the tangent), as the sweep carries it.
+    /// </summary>
+    // Kerf (decision 86006): the sweep that built the shape, for its faces by section and path edge
+    private Sweep? _swept;
+
+    /// <summary>Kerf (decision 86006): the swept faces, each with the path's edge it follows (from 1) and whether the
+    /// path runs along its surface's u (else its v); faces whose surfaces weren't swept are left out.</summary>
+    internal List<(Face Face, int Path, bool PathAlongU)> SweptFaces()
+    {
+        var faces = new List<(Face, int, bool)>();
+        if (_swept?.SubShape() is not { } all)
+        {
+            return faces;
+        }
+
+        for (int i = all.LowerRow(); i <= all.UpperRow(); i++)
+        {
+            for (int j = all.LowerCol(); j <= all.UpperCol(); j++)
+            {
+                Shape face = all.Value(i, j);
+                if (!face.IsDefault && face.Type == ShapeKind.Face && _swept.Exchanged(i, j) is { } exchanged)
+                {
+                    faces.Add((ShapeCasts.Face(face), j, exchanged));
+                }
+            }
+        }
+
+        return faces;
+    }
+
+    internal List<Shape> LocalSections()
+    {
+        var local = new List<Shape>();
+        for (int i = 1; i <= _seq.Length(); i++)
+        {
+            FillingSection sec = _seq[i];
+            SectionPlacement place = new(_location!, sec.InternalWire(), sec.Vertex(), sec.WithContact(), sec.WithCorrection());
+            local.Add(new Transform(sec.InternalWire(), place.Transformation(), true).InternalShape());
+        }
+        return local;
+    }
+
     internal List<Shape> PlacedSections()
     {
         var placed = new List<Shape>();

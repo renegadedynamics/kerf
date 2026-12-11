@@ -144,7 +144,7 @@ internal class CorrectedFrenet : TrihedronLaw
         }
     }
 
-    private static bool FindPlane(CurveAdaptorBase theC, ref PlaneSurface? p)
+    internal static bool FindPlane(CurveAdaptorBase theC, ref PlaneSurface? p)
     {
         bool found = true;
         NCollection_HArray1<Point3D>? tabP = null;

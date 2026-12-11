@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using System.Collections.Immutable;
 using Kerf.Geometry;
 using Kerf.Topology;
 
@@ -88,6 +89,13 @@ public enum SweepFrame
 
     /// <summary>The normal follows an auxiliary spine (<see cref="SweepOptions.AuxiliaryPath"/>).</summary>
     Auxiliary,
+
+    /// <summary>
+    /// Kerf (decision 86001): the rotation-minimizing frame, which doesn't turn about the spine's tangent (the corrected
+    /// Frenet frame only approximates it, turning 10% too far on a helix). Round a closed spine the turn it comes back with
+    /// is spread evenly along the spine's length, so that the section meets itself (decision 86002).
+    /// </summary>
+    MinimalTwist,
 }
 
 /// <summary>How <see cref="Sweeps.Sweep(Shape, Wire, SweepOptions?, IProgress{double}?, CancellationToken)"/> sweeps.</summary>
@@ -136,7 +144,53 @@ public sealed record SweepOptions
 
     /// <summary>The 3D tolerance of the approximation.</summary>
     public double Tolerance { get; init; } = 1e-4;
+
+    /// <summary>
+    /// Kerf (decision 86005): the smallest turn of the spine treated as a corner by <see cref="Transition"/>, which is also
+    /// the angular tolerance of the sweep. Null for OCCT's 1e-2 radians (0.57°), below which a turn is made continuous by
+    /// tilting the section, whatever the transition.
+    /// </summary>
+    public Angle? CornerAngle { get; init; }
 }
+
+/// <summary>
+/// Kerf (decisions 86001, 86002): the frames a sweep places its sections in (<see cref="Sweeps.PathFrames"/>): for each
+/// edge of the spine in order, its frames evenly over its parameter range; the turn a minimal-twist frame came back with
+/// round a closed spine, spread along it, in radians (null for an open spine or another frame); and the spine's length.
+/// </summary>
+/// <param name="Edges">For each edge of the spine, in order, its frames.</param>
+/// <param name="ClosingTwist">The closing turn spread along a closed spine, in radians, in (−π, π].</param>
+/// <param name="Length">The spine's length.</param>
+public sealed record SweepPathFrames(ImmutableArray<ImmutableArray<CurveFrame>> Edges, double? ClosingTwist, double Length);
+
+/// <summary>Kerf (decision 86004): what a sweep will meet, from <see cref="Sweeps.Measure"/>.</summary>
+/// <param name="Reach">The sections' furthest point from the spine.</param>
+/// <param name="Tightest">The tightest bend: the first found at or past a ratio of 1, or else the largest ratio met.</param>
+/// <param name="Joins">Each join of the spine's edges, in order (and the closing one of a closed spine).</param>
+/// <param name="EdgeLengths">Each edge's length along the spine.</param>
+/// <param name="LargestTwist">The largest angle, in radians, between the frames used and the rotation-minimizing frame
+/// carried from the first.</param>
+/// <param name="ClosingTwist">For a minimal-twist frame round a closed spine, the closing turn spread along it, in radians.</param>
+public sealed record SweepMeasure(double Reach, SweepBend Tightest, ImmutableArray<SweepJoin> Joins, ImmutableArray<double> EdgeLengths,
+                                  double LargestTwist, double? ClosingTwist);
+
+/// <summary>A bend of a sweep's spine against its sections' reach.</summary>
+/// <param name="Ratio">κ times <paramref name="Extent"/>: 1 or more folds the sweep back through itself.</param>
+/// <param name="Radius">The spine's radius of curvature there.</param>
+/// <param name="Extent">The sections' reach towards the centre of curvature.</param>
+/// <param name="Edge">The spine's edge, from 0.</param>
+/// <param name="Abscissa">The distance along the spine.</param>
+/// <param name="Point">The spine's point.</param>
+/// <param name="Proven">False where the ratio is a bound that couldn't be brought below 1 nor shown reached.</param>
+public sealed record SweepBend(double Ratio, double Radius, double Extent, int Edge, double Abscissa, Point3D Point, bool Proven);
+
+/// <summary>A join of a sweep's spine.</summary>
+/// <param name="Index">The edge the join ends, from 0.</param>
+/// <param name="Point">Where.</param>
+/// <param name="Turn">The angle the tangent turns by, in radians.</param>
+/// <param name="ReachBefore">The sections' reach towards the inside of the turn, in the frame before it.</param>
+/// <param name="ReachAfter">The same in the frame after it.</param>
+public sealed record SweepJoin(int Index, Point3D Point, double Turn, double ReachBefore, double ReachAfter);
 
 /// <summary>How <see cref="Sweeps.Loft"/> passes surfaces through its sections (OCCT's <c>BRepOffsetAPI_ThruSections</c>).</summary>
 public sealed record LoftOptions
