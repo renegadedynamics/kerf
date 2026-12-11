@@ -13,7 +13,7 @@ All new, over the engine's `BRepPrimAPI`, `BRepBuilderAPI`, `BRepOffsetAPI_MakeP
   (`Edge.Line`, `Wire.FromEdges`, `Face.FromWire`), checked and connected, unlike Topology's raw `Create`.
 - `ShapeTransforms`: `Transformed`, `Mirrored`, `Scaled` (copying geometry where a placement can't express it).
 - `Projections`: wires projected onto shapes. `Surfaces`: `Fill` (plate surfaces through boundary curves, measured
-  against what was asked: decision 87001).
+  against what was asked: decision 87001) and `Coons` (the Coons patch of two to four sides, its boundary exact: decision 87002).
 - Options: `BoxOptions`… where a primitive has more than its sizes, `ExtrudeOptions`, `RevolveOptions`, `SweepOptions`,
   `LoftOptions`, `FillOptions`; enums `Transition` (Transformed, RightCorner, RoundCorner), `SweepFrame` (Frenet,
   CorrectedFrenet, Fixed, Binormal, Auxiliary).
@@ -105,6 +105,8 @@ public static class Surfaces
     // FillConstraint: an Edge with a Continuity (C0, G1, G2) and an optional support Face; FillOptions: degree, points on curve, iterations, tolerances
     // A tangency missed past AngularTolerance fails (construction.fill-not-tangent, carrying the face); a boundary strayed
     // from past Tolerance3D warns (construction.fill-inexact, its figure): OCCT said both were done
+    public static Result<ShapeWithHistory<Face>> Coons(IReadOnlyList<Edge> sides, bool checkResult = true, …);
+    // two, three or four sides in loop order, meeting within 1e-7: GeomFill_BSplineCurves' Stretch style; three collapse a corner, two make a ruled patch
 }
 ```
 
@@ -151,6 +153,7 @@ IReadOnlyList<Shape> capFaces = spun.Value.History.Generated(profile);   // what
 | `BRepOffsetAPI_ThruSections` | `Sweeps.Loft` |
 | `BRepFill.Face`, `BRepFill.Shell` | `Sweeps.Ruled` |
 | `BRepOffsetAPI_MakeFilling` | `Surfaces.Fill` |
+| `GeomFill_BSplineCurves` (Stretch style) | `Surfaces.Coons` |
 | `BRepBuilderAPI_MakeVertex/Edge/Wire/Polygon/Face/Solid` | `Vertex.At`, `Edge.Line`/`FromCurve`, `Wire.FromEdges`/`Polygon`, `Face.FromWire`/`FromSurface`, `Solid.FromShells` |
 | `BRepBuilderAPI_WireError`, `FaceError`, `EdgeError` | Diagnostics (`construction.wire-not-connected`, `construction.non-manifold-wire`…) |
 | `BRepBuilderAPI_Transform`, `GTransform` | `ShapeTransforms.Transformed` |

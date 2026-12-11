@@ -1903,6 +1903,7 @@ public sealed record Kerf.Construction.SphereOptions : IEquatable<SphereOptions>
   public Angle SweepAngle { get; init; }
   public static SphereOptions Default { get; }
 public static class Kerf.Construction.Surfaces
+  public static Result<ShapeWithHistory<Face>> Coons(IReadOnlyList<Edge> sides, bool checkResult = true, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
   public static Result<ShapeWithHistory<Face>> Fill(IReadOnlyList<FillConstraint> boundaries, FillOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
 public enum Kerf.Construction.SweepFrame
   CorrectedFrenet = 0

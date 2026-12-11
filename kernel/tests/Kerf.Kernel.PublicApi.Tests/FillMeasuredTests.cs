@@ -83,3 +83,95 @@ public class FillMeasuredTests
         Assert.Empty(result.Diagnostics);
     }
 }
+
+/// <summary><see cref="Surfaces.Coons"/>: the Coons patch of two, three or four sides, its boundary exact (decision 87002).</summary>
+public class CoonsTests
+{
+    // The farthest a side's points are from the edge it generated (projected onto that edge's curve)
+    private static double Farthest(Edge side, Edge made)
+    {
+        Assert.True(side.TryGetCurve(out Curve3D? c, out Interval r));
+        Assert.True(made.TryGetCurve(out Curve3D? m, out Interval mr));
+        double farthest = 0;
+        for (int i = 0; i <= 40; i++)
+        {
+            Point3D p = c!.Evaluate(r.At(i / 40.0));
+            double nearest = Math.Min(p.DistanceTo(m!.Evaluate(mr.Minimum)), p.DistanceTo(m.Evaluate(mr.Maximum)));
+            foreach (CurvePoint foot in m.Project(p))
+                if (mr.Contains(foot.Parameter, 1e-9))
+                    nearest = Math.Min(nearest, foot.Distance);
+            farthest = Math.Max(farthest, nearest);
+        }
+        return farthest;
+    }
+
+    [Fact]
+    public void Four_sides_any_way_round_give_a_patch_on_them_exactly()
+    {
+        Edge[] sides =
+        [
+            FillMeasuredTests.Spline(new(0, 0, 0), new(5, -1, 2), new(10, 0, 0)),
+            FillMeasuredTests.Spline(new(10, 10, 0), new(11, 5, 3), new(10, 0, 0)),   // reversed
+            FillMeasuredTests.Spline(new(10, 10, 0), new(5, 11, 2), new(0, 10, 0)),
+            FillMeasuredTests.Spline(new(0, 0, 0), new(-1, 5, 3), new(0, 10, 0)),      // reversed
+        ];
+        var patch = Surfaces.Coons(sides).Value;
+        Assert.Equal(4, patch.Shape.AllEdges().Length);
+        foreach (Edge side in sides)
+        {
+            Edge made = (Edge)Assert.Single(patch.History.Generated(side));
+            Assert.InRange(Farthest(side, made), 0, 1e-12);
+        }
+        Assert.True(patch.Shape.Validate().IsValid);
+    }
+
+    [Fact]
+    public void Four_lines_in_a_plane_give_a_flat_patch_of_their_area()
+    {
+        Wire square = ConstructionTests.Square(10);
+        var patch = Surfaces.Coons([.. square.AllEdges()]).Value.Shape;
+        Assert.Equal(100, patch.IntegrateArea().Value, 9);
+        Assert.Equal(0, patch.AllVertices().Max(v => Math.Abs(v.Point.Z)), 12);
+    }
+
+    [Fact]
+    public void Three_sides_collapse_the_corner_the_last_meets_the_first_at()
+    {
+        Edge[] sides =
+        [
+            FillMeasuredTests.Spline(new(0, 0, 0), new(5, -1, 2), new(10, 0, 0)),
+            FillMeasuredTests.Spline(new(10, 0, 0), new(8, 5, 2), new(5, 9, 0)),
+            FillMeasuredTests.Spline(new(5, 9, 0), new(2, 5, 2), new(0, 0, 0)),
+        ];
+        Face patch = Surfaces.Coons(sides).Value.Shape;
+        Edge collapsed = Assert.Single(patch.AllEdges(), e => e.IsDegenerate);
+        Assert.Equal(0, collapsed.FirstVertex.Point.DistanceTo(new Point3D(0, 0, 0)), 12);
+        Assert.True(patch.Validate().IsValid);
+    }
+
+    [Fact]
+    public void Two_sides_give_the_ruled_patch_between_them()
+    {
+        Edge a = ShapeFactory.Arc(new Circle3D(new Frame3D(new Point3D(5, 0, 0), Direction3D.UnitZ), 5), Angle.FromDegrees(0), Angle.FromDegrees(180)).Value;
+        Edge b = FillMeasuredTests.Spline(new(10, 0, 0), new(5, -3, 2), new(0, 0, 0));
+        Face patch = Surfaces.Coons([a, b]).Value.Shape;
+        Assert.Equal(2, patch.AllEdges().Count(e => e.IsDegenerate));
+        Assert.True(patch.Validate().IsValid);
+    }
+
+    [Fact]
+    public void Sides_that_dont_meet_fail_with_the_gap()
+    {
+        Edge[] sides =
+        [
+            ShapeFactory.Line(new(0, 0, 0), new(10, 0, 0)).Value, ShapeFactory.Line(new(10, 0, 1e-6), new(10, 10, 0)).Value,
+            ShapeFactory.Line(new(10, 10, 0), new(0, 10, 0)).Value, ShapeFactory.Line(new(0, 10, 0), new(0, 0, 0)).Value,
+        ];
+        var result = Surfaces.Coons(sides);
+        Assert.Equal(ConstructionDiagnostics.FillFailed, result.Error!.Code);
+        Assert.True(result.Error.TryGetValue("gap", out double gap));
+        Assert.Equal(1e-6, gap, 12);
+        KernelAssert.Throws<ArgumentException>(() => Surfaces.Coons([sides[0]]));
+        KernelAssert.Throws<ArgumentException>(() => Surfaces.Coons([.. sides, sides[0]]));
+    }
+}

@@ -4,15 +4,19 @@ using System.Collections.Immutable;
 using System.Globalization;
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
+using CoonsFilling = Kerf.Engine.Construction.Surfaces.BSplineCurves;
+using FillingStyle = Kerf.Engine.Construction.Surfaces.FillingStyle;
 
 namespace Kerf.Construction;
 
 /// <summary>
 /// Surfaces through curves (docs/api/construction.md): an n-sided filling, a plate surface bounded by edges and passing
-/// through further curves and points, over OCCT's <c>BRepOffsetAPI_MakeFilling</c>.
+/// through further curves and points, over OCCT's <c>BRepOffsetAPI_MakeFilling</c>; and the Coons patch of two, three or
+/// four sides, over OCCT's <c>GeomFill_BSplineCurves</c>.
 /// </summary>
 public static class Surfaces
 {
@@ -155,6 +159,145 @@ public static class Surfaces
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// The Coons patch bounded by two, three or four sides: a B-spline face whose bounding edges are the sides' curves
+    /// exactly, the bilinearly blended Coons patch of their control points (OCCT's <c>GeomFill_BSplineCurves</c> in the
+    /// Stretch style), so it lies in the sides' plane where they are planar.
+    /// </summary>
+    /// <param name="sides">The sides in order round the loop, each running either way; consecutive sides (and the last and
+    /// the first) meet end to end within 1e-7. Three sides: the patch's fourth side collapses to the corner where the last
+    /// and the first meet, a degenerate edge; two sides: the ruled surface between them, both its other sides collapsed.</param>
+    /// <param name="checkResult">Check the face, and fail with <c>kerf.invalid-result</c>, carrying it, if it isn't valid.</param>
+    /// <param name="progress">The progress to report.</param>
+    /// <param name="cancellationToken">Stops the operation.</param>
+    /// <returns>
+    /// The face, its history saying which of its edges and vertices each side and corner generated; or
+    /// <c>construction.fill-failed</c> for sides that don't meet (values <c>gap</c> and <c>corner</c>, from 1) or a patch
+    /// that can't be made. The face's edges are B-splines: a circular side is its exact rational form. Nothing checks
+    /// whether the patch folds over itself (a bowtie's does): that is the caller's to check (Kerf.Modeling's <c>Patch</c>
+    /// does). Decision 87002.
+    /// </returns>
+    /// <exception cref="ArgumentException">Fewer than two or more than four sides, a null side, or a degenerate one.</exception>
+    public static Result<ShapeWithHistory<Face>> Coons(IReadOnlyList<Edge> sides, bool checkResult = true, IProgress<double>? progress = null,
+                                                       CancellationToken cancellationToken = default)
+    {
+        KernelArgumentNullException.ThrowIfNull(sides);
+        Edge[] given = [.. sides];
+        if (given.Length is < 2 or > 4)
+        {
+            throw new KernelArgumentException($"A Coons patch has two, three or four sides, not {given.Length}.", nameof(sides));
+        }
+        foreach (Edge side in given)
+        {
+            MakerOutcome.NotNull(side, nameof(sides));
+            if (Tool.Degenerated(side))
+            {
+                throw new KernelArgumentException("A Coons patch's side can't be a degenerate edge.", nameof(sides));
+            }
+        }
+        return EngineOperation.Run<Face>(range => CoonsOutcome(given), CoonsFailure, progress, cancellationToken,
+                                         checkResult ? "The Coons patch's face" : null);
+    }
+
+    private static readonly Diagnostic CoonsFailure = Diagnostic.Error(ConstructionDiagnostics.FillFailed, "The Coons patch couldn't be built.");
+
+    // The meeting of sides within which GeomFill_BSplineCurves arranges them (Precision::Confusion)
+    private const double CornerGap = 1e-7;
+
+    private static EngineOutcome CoonsOutcome(Edge[] sides)
+    {
+        var curves = new BSplineCurve3D[sides.Length];
+        for (int i = 0; i < sides.Length; i++)
+        {
+            Curve3D curve = Tool.Curve(sides[i], out double first, out double last)
+                ?? throw new FailureException("A Coons patch's side has no curve.");
+            Result<BSplineCurve3D> converted = new TrimmedCurve3D(curve, first, last).ToBSpline();
+            if (!converted.TryGetValue(out BSplineCurve3D? bspline))
+            {
+                return new EngineOutcome(false, static () => default, Failure: converted.Error);
+            }
+            curves[i] = bspline;
+        }
+        // Each corner: an end of a side within the gap of an end of the next
+        for (int i = 0; i < curves.Length; i++)
+        {
+            BSplineCurve3D a = curves[i], b = curves[(i + 1) % curves.Length];
+            double gap = new[] { a.StartPoint.DistanceTo(b.StartPoint), a.StartPoint.DistanceTo(b.EndPoint),
+                                 a.EndPoint.DistanceTo(b.StartPoint), a.EndPoint.DistanceTo(b.EndPoint) }.Min();
+            if (!(gap <= CornerGap))
+            {
+                return new EngineOutcome(false, static () => default, Failure: Diagnostic.Error(ConstructionDiagnostics.FillFailed,
+                        string.Create(CultureInfo.InvariantCulture, $"The Coons patch's sides {i + 1} and {(i + 1) % curves.Length + 1} don't meet: they are {gap:G3} apart, more than {CornerGap:G1}."))
+                    .WithValue("gap", gap).WithValue("corner", i + 1));
+            }
+        }
+        var filling = new CoonsFilling();
+        if (curves.Length == 4)
+        {
+            filling.Init(curves[0], curves[1], curves[2], curves[3], FillingStyle.StretchStyle);
+        }
+        else if (curves.Length == 3)
+        {
+            // The corner where the last side meets the first collapses: a side of two poles there
+            Point3D corner = Near(curves[0].StartPoint, curves[2]) ? curves[0].StartPoint : curves[0].EndPoint;
+            var point = new BSplineCurve3D([corner, corner], [0.0, 1.0], [2, 2], 1);
+            filling.Init(curves[0], curves[1], curves[2], point, FillingStyle.StretchStyle);
+        }
+        else
+        {
+            // The ruled surface between the two, the second turned to start where the first does
+            BSplineCurve3D second = curves[1].StartPoint.DistanceTo(curves[0].StartPoint) <= CornerGap
+                ? curves[1] : (BSplineCurve3D)curves[1].Reversed();
+            filling.Init(curves[0], second, FillingStyle.StretchStyle);
+        }
+        BSplineSurface surface = filling.Surface()!;
+        Result<Face> made = ShapeFactory.FromSurface(surface, checkResult: false);
+        if (!made.TryGetValue(out Face face))
+        {
+            return new EngineOutcome(false, static () => default, Failure: made.Error);
+        }
+        // The history: each side generated the face's edge along it, each corner the face's vertex there
+        var history = new History();
+        List<Edge> faceEdges = [.. face.SubShapes<Edge>().Where(e => !Tool.Degenerated(e))];
+        foreach (Edge side in sides)
+        {
+            Edge along = faceEdges.MinBy(e => FarthestOf(side, e));
+            history.AddGenerated(side, along);
+            foreach (Vertex vertex in side.SubShapes<Vertex>())
+            {
+                Point3D p = Tool.Pnt(vertex);
+                Vertex at = face.SubShapes<Vertex>().MinBy(v => Tool.Pnt(v).DistanceTo(p));
+                history.AddGenerated(vertex, at);
+            }
+        }
+        return new EngineOutcome(true, () => face, history);
+
+        static bool Near(Point3D p, BSplineCurve3D curve) =>
+            Math.Min(p.DistanceTo(curve.StartPoint), p.DistanceTo(curve.EndPoint)) <= CornerGap;
+    }
+
+    // The farthest of a side's midpoint and ends from an edge's curve (which of the face's edges runs along the side)
+    private static double FarthestOf(Edge side, Edge edge)
+    {
+        Curve3D curve = Tool.Curve(side, out double first, out double last)!;
+        Curve3D other = Tool.Curve(edge, out double f, out double l)!;
+        double farthest = 0;
+        foreach (double t in (ReadOnlySpan<double>)[first, (first + last) / 2, last])
+        {
+            Point3D p = curve.Evaluate(t);
+            double nearest = Math.Min(p.DistanceTo(other.Evaluate(f)), p.DistanceTo(other.Evaluate(l)));
+            foreach (CurvePoint foot in other.Project(p))
+            {
+                if (foot.Parameter >= f - Tolerances.Parametric && foot.Parameter <= l + Tolerances.Parametric)
+                {
+                    nearest = Math.Min(nearest, foot.Distance);
+                }
+            }
+            farthest = Math.Max(farthest, nearest);
+        }
+        return farthest;
     }
 }
 
