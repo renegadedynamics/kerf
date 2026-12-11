@@ -42,8 +42,8 @@ public static partial class WireExtensions
         /// <summary>The edges sorted along the wire, each turned to run the way the wire does.</summary>
         public ShapeList<Edge> OrderEdges()
         {
-            // Sorting by a reversed wire runs against the orientation of its edges
-            var sorted = (self.IsForward ? self.Edges().OrderBy(self) : self.Edges().OrderByDescending(self));
+            // Positions along a wire follow its orientation, as its edges do, reversed or not (decision 89301)
+            var sorted = self.Edges().OrderBy(self);
             var ordered = new List<Edge> { sorted[0] };
             foreach (var edge in sorted.Skip(1))
                 ordered.Add((ordered[^1].PositionAt(1) - edge.PositionAt(0)).Magnitude < Constants.Tolerance ? edge : edge.Reversed());
@@ -75,6 +75,11 @@ public static partial class WireExtensions
             var closest = extrema[0].Point;
             if ((closest - target).Magnitude > Constants.Tolerance)
                 throw new InvalidOperationException("Failed to find point on curve");
+            // A closed wire's start and end are one point, which the projection gives as the start: the end of the wire is
+            // the last parameter, so a frame there has the tangent the wire ends with (decision 89301)
+            var range = curve.Range;
+            if (curve.IsClosed && position > 0.5 && Math.Abs(extrema[0].Parameter - range.Minimum) <= Tolerances.Parametric)
+                return range.Maximum;
             return extrema[0].Parameter;
         }
 
@@ -132,20 +137,21 @@ public static partial class WireExtensions
                     break;
                 distanceAlongWire += edge.ToCurve().Length;
             }
-            // The explorer follows the wire's orientation while positions measure a reversed wire from its other end
-            var u = distanceAlongWire / self.Length;
-            var normalized = self.IsForward ? u : 1 - u;
+            // The explorer follows the wire's orientation, as positions do (decision 89301)
+            var length = self.Length;
+            // A closed wire's start is its end too: given as 0, whichever end of the edge the point was found at
+            if (self.IsClosed && Math.Abs(length - distanceAlongWire) <= Constants.Tolerance)
+                distanceAlongWire = 0;
+            var normalized = distanceAlongWire / length;
             return normalize ? normalized : self.ParameterAt(normalized);
         }
 
         internal (EdgeCurve Curve, double Param, bool Forward) OcctParamAtOfWire(double position, PositionMode mode = PositionMode.Parameter)
         {
-            // The absolute distance along the wire
-            double distance;
-            if (mode == PositionMode.Parameter)
-                distance = (self.IsForward ? position : 1.0 - position) * self.Length;
-            else
-                distance = self.IsForward ? position : self.Length - position;
+            // The absolute distance along the wire, walking its edges as Edges() gives them, each the way it runs in the
+            // wire: a reversed wire's edges come in the other order, each reversed, so it is walked from its other end
+            // (decision 89301)
+            double distance = mode == PositionMode.Parameter ? position * self.Length : position;
 
             var edges = self.Edges();
             var lengths = edges.Select(e => e.Length).ToList();
@@ -283,10 +289,8 @@ public static partial class WireExtensions
             var startU = start.ToParam(self);
             var endU = end.ToParam(self);
             (startU, endU) = (Math.Min(startU, endU), Math.Max(startU, endU));
+            // The edges run the way the wire's positions do, a reversed wire's too (decision 89301)
             var ordered = self.Edges().OrderBy(self);
-            if (!self.IsForward)
-                // The edges of a reversed wire run against its positions, so turn each around
-                ordered = new ShapeList<Edge>(ordered.Select(e => e.Reversed()));
             if (ordered.Count == 1)
                 return WireExtensions.MakeWireOrEmpty([ordered[0].Trim(startU, endU)]);
 

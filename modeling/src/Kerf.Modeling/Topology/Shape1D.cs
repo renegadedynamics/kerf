@@ -93,8 +93,13 @@ public static partial class Shape1DExtensions
 
         /// <summary>The point at a position along the curve.</summary>
         /// <remarks>
-        /// Positions are normally within the shape: [0, 1] as a parameter or [0, length] as a length. Beyond that an edge
-        /// extrapolates or wraps where its curve allows, while a wire clamps to its first or last point.
+        /// <para>Positions are normally within the shape: [0, 1] as a parameter or [0, length] as a length. Beyond that an edge
+        /// extrapolates or wraps where its curve allows, while a wire clamps to its first or last point.</para>
+        /// <para>Positions follow the shape's orientation: a reversed edge is measured from its other end, and a wire walks
+        /// its edges as <c>Edges()</c> gives them, each the way it runs in the wire, so a reversed wire is walked the other
+        /// way round (from its other end where it is open). 0 is <c>StartPoint()</c> and 1 <c>EndPoint()</c>; tangents,
+        /// placements and <c>ParameterAtPoint</c> follow the same direction. Before 0.12 a reversed wire's positions ran as
+        /// if it weren't reversed (decision 89301).</para>
         /// </remarks>
         public Point3D PositionAt(double position, PositionMode mode = PositionMode.Parameter)
         {
@@ -147,13 +152,10 @@ public static partial class Shape1DExtensions
                 if (d.Magnitude == 0)
                     return new Vector3D(0, 0, 0);
                 var derivative = d;
-                // An odd derivative runs the way the shape does
-                if (order % 2 == 1)
-                {
-                    bool forward = self.AsShape().TryAs<Wire>(out _) ? closestForward == self.IsForward : self.IsForward;
-                    if (!forward)
-                        derivative = -derivative;
-                }
+                // An odd derivative runs the way the shape does: the way the edge it falls on runs, as the wire is walked
+                // in the edge's own orientation there (decision 89301)
+                if (order % 2 == 1 && !closestForward)
+                    derivative = -derivative;
                 return derivative;
             }
         }
@@ -185,21 +187,30 @@ public static partial class Shape1DExtensions
             return Angle.FromDegrees(Numerics.FloorMod(planeFrame.XDirection.ToVector().SignedAngleTo(tangent, planeFrame.ZDirection.ToVector()).Degrees + 360, 360.0));
         }
 
-        /// <summary>The start point. A circle may start and end at the same point.</summary>
+        /// <summary>The start point, as the shape runs: a reversed edge's or open wire's other end. A circle may start and
+        /// end at the same point.</summary>
         public Point3D StartPoint()
         {
             var curve = self.Curve();
-            var p = curve.Evaluate(self.IsForward ? curve.Range.Minimum : curve.Range.Maximum);
+            var p = curve.Evaluate(self.RunsWithCurve() ? curve.Range.Minimum : curve.Range.Maximum);
             return p;
         }
 
-        /// <summary>The end point. A circle may start and end at the same point.</summary>
+        /// <summary>The end point, as the shape runs: a reversed edge's or open wire's other end. A circle may start and
+        /// end at the same point.</summary>
         public Point3D EndPoint()
         {
             var curve = self.Curve();
-            var p = curve.Evaluate(self.IsForward ? curve.Range.Maximum : curve.Range.Minimum);
+            var p = curve.Evaluate(self.RunsWithCurve() ? curve.Range.Maximum : curve.Range.Minimum);
             return p;
         }
+
+        /// <summary>
+        /// Whether the shape runs the way its kernel curve (<see cref="Curve"/>) is parametrised: an edge's curve ignores the
+        /// edge's orientation, while a wire's (OCCT's <c>BRepAdaptor_CompCurve</c>) already walks the edges as the wire is
+        /// oriented, as <c>Edges()</c> gives them, so a wire always does (decision 89301).
+        /// </summary>
+        private bool RunsWithCurve() => self.AsShape().TryAs<Wire>(out _) || self.IsForward;
 
         /// <summary>As the other forms of <c>Center</c>.</summary>
         internal Point3D CenterOfShape1D(CenterOf centerOf)
@@ -231,28 +242,33 @@ public static partial class Shape1DExtensions
         {
             ShapeCurve curve;
             double param;
+            // Whether the curve the frame is taken on runs the way the shape does there, so its tangent needs no turning
+            bool runsWithShape;
             // ParamAt and OcctParamAt measure a reversed shape from its other end
             if (self.AsShape().TryAs<Wire>(out _))
             {
                 if (frameMode == CurveFrameMode.CorrectedFrenet)
                 {
-                    // A comp-curve parameter
+                    // A comp-curve parameter: that curve walks the wire as it runs
                     curve = self.Curve();
                     param = self.ParameterAt(mode == PositionMode.Parameter ? distance : distance / self.Length);
+                    runsWithShape = true;
                 }
                 else
                 {
-                    // An edge-curve parameter
-                    var (c, p, _) = self.OcctParamAt(mode == PositionMode.Parameter ? distance * self.Length : distance, PositionMode.Length);
-                    (curve, param) = (new ShapeCurve(c), p);
+                    // An edge-curve parameter: that curve runs the way the edge does only where the edge is forward in the
+                    // wire as walked (decision 89301)
+                    var (c, p, edgeForward) = self.OcctParamAt(mode == PositionMode.Parameter ? distance * self.Length : distance, PositionMode.Length);
+                    (curve, param, runsWithShape) = (new ShapeCurve(c), p, edgeForward);
                 }
             }
             else
             {
                 param = self.ParameterAt(mode == PositionMode.Parameter ? distance : distance / self.Length);
                 curve = self.Curve();
+                runsWithShape = self.IsForward;
             }
-            return self.FrameLocation(curve.Frames([param], Shape1DExtensions.Law(frameMode))[0], xDirection);
+            return Shape1DExtensions.FrameLocation(curve.Frames([param], Shape1DExtensions.Law(frameMode))[0], xDirection, runsWithShape);
         }
 
         /// <summary>The local coordinate systems at several positions along the curve.</summary>
@@ -267,34 +283,8 @@ public static partial class Shape1DExtensions
         public IReadOnlyList<Placement> Placements(double deflection, CurveFrameMode frameMode = CurveFrameMode.Frenet, Vector3D? xDirection = null)
         {
             var (curve, parameters) = self.DeflectionParameters(deflection);
-            return [.. curve.Frames([.. parameters], Shape1DExtensions.Law(frameMode)).Select(f => self.FrameLocation(f, xDirection))];
-        }
-
-        /// <summary>The Placement of a frame on the curve: at its point, its Z along the tangent.</summary>
-        private Placement FrameLocation(CurveFrame frame, Vector3D? xDir)
-        {
-            var (pnt, tangent, normal, _) = frame;
-            var trsf = new Transform3D();
-            var zDir = new Direction3D(tangent);
-            var target = new CoordinateSystem();
-            if (xDir is { } x)
-            {
-                var xd = x.ToDirection();
-                // Whether the X direction lies along the tangent depends on the curve, so it is a failure, not an argument
-                // error (decision 3034); the kernel's coordinate system would refuse it as an argument
-                if (zDir.ToVector().Cross(xd.ToVector()).Magnitude == 0.0)
-                    throw Failures.Expected(ModelingDiagnostics.ConstructionFailed,
-                        $"Unable to create placement with given x_dir {x.Describe()}. x_dir must not lie along the shape's tangent {tangent.Describe()}.");
-                trsf = trsf.WithChangeOfCoordinates(new CoordinateSystem(pnt, zDir, xd), target);
-            }
-            else
-            {
-                var nd = new Direction3D(normal);
-                var ax3 = new CoordinateSystem(pnt, zDir, nd);
-                trsf = trsf.WithChangeOfCoordinates(ax3, target);
-            }
-            var loc = Placement.FromTransform(trsf);
-            return self.IsForward ? loc : Placement.FromFrame(loc.Frame.Reversed());
+            bool runsWithShape = self.RunsWithCurve();
+            return [.. curve.Frames([.. parameters], Shape1DExtensions.Law(frameMode)).Select(f => Shape1DExtensions.FrameLocation(f, xDirection, runsWithShape))];
         }
 
         /// <summary>Placements evenly spread along the curve, from <paramref name="start"/> to <paramref name="stop"/>.</summary>
@@ -550,6 +540,34 @@ public static partial class Shape1DExtensions
 
 
     private static CurveFrameMode Law(CurveFrameMode method) => method == CurveFrameMode.Frenet ? CurveFrameMode.Frenet : CurveFrameMode.CorrectedFrenet;
+
+    /// <summary>The Placement of a frame on the curve: at its point, its Z along the tangent, turned round where the curve
+    /// runs against the shape there.</summary>
+    private static Placement FrameLocation(CurveFrame frame, Vector3D? xDir, bool runsWithShape)
+    {
+        var (pnt, tangent, normal, _) = frame;
+        var trsf = new Transform3D();
+        var zDir = new Direction3D(tangent);
+        var target = new CoordinateSystem();
+        if (xDir is { } x)
+        {
+            var xd = x.ToDirection();
+            // Whether the X direction lies along the tangent depends on the curve, so it is a failure, not an argument
+            // error (decision 3034); the kernel's coordinate system would refuse it as an argument
+            if (zDir.ToVector().Cross(xd.ToVector()).Magnitude == 0.0)
+                throw Failures.Expected(ModelingDiagnostics.ConstructionFailed,
+                    $"Unable to create placement with given x_dir {x.Describe()}. x_dir must not lie along the shape's tangent {tangent.Describe()}.");
+            trsf = trsf.WithChangeOfCoordinates(new CoordinateSystem(pnt, zDir, xd), target);
+        }
+        else
+        {
+            var nd = new Direction3D(normal);
+            var ax3 = new CoordinateSystem(pnt, zDir, nd);
+            trsf = trsf.WithChangeOfCoordinates(ax3, target);
+        }
+        var loc = Placement.FromTransform(trsf);
+        return runsWithShape ? loc : Placement.FromFrame(loc.Frame.Reversed());
+    }
 }
 
 /// <summary>The kernel's curve of an edge or a wire, for the code the two share (OCCT's adaptors, once).</summary>
