@@ -95,7 +95,10 @@ public static class ConstructionDiagnostics
     /// it is wrong, by more the sharper the corner (a disc round a 90° corner came out 50% short there):
     /// <c>construction.sweep-transformed-corner</c>, its values <c>corners</c> (how many) and <c>degrees</c> (the sharpest
     /// turn). <see cref="TransitionMode.RightCorner"/> (the default) or <see cref="TransitionMode.RoundCorner"/> treats a
-    /// corner (Kerf, decision 86005).
+    /// corner (Kerf, decision 86005). The corner angle is <see cref="SweepOptions.CornerAngle"/>, or OCCT's 1e-2 rad
+    /// (0.57°) where it is null: a join turning by less is no corner to the sweep, which runs on through it tilting the
+    /// section, and says nothing (a 0.5° turn's volume came out 1.9e-5 short); give a smaller corner angle to have it
+    /// treated, and said.
     /// </summary>
     public static DiagnosticCode SweepTransformedCorner { get; } = new("construction.sweep-transformed-corner");
 

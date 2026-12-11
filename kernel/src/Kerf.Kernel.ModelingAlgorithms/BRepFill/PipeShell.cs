@@ -171,6 +171,19 @@ internal sealed class PipeShell : Transient
     /// spine where it starts, as a solid swept forward from it must; null where that can't be told (no first cap, a normal
     /// not defined, or a cap within 1e-3 of containing the spine's tangent).
     /// </summary>
+    private static double? SignedVolume(Solid solid)
+    {
+        try
+        {
+            double volume = global::Kerf.Measurement.MeasureOperations.IntegrateVolumeOrThrow(solid);
+            return double.IsFinite(volume) && volume != 0 ? volume : null;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
     private bool? CapFacesBack(Solid solid)
     {
         if (_first.IsDefault)
@@ -1174,9 +1187,13 @@ internal sealed class PipeShell : Transient
             // Kerf (decision 86009): which way the solid faces is read where the sweep starts, its first cap facing back
             // along the spine, the solid's inside lying ahead of it; OCCT's ray from a point at infinity, kept for where that
             // can't say, turned a thin tube inside out (a disc of radius 0.01 along a steep helix, fitted to 1e-5)
+            // A closed spine's sweep has no cap: there the sign of the volume the shell bounds says (review 2: a disc of
+            // radius 0.01 round a closed spline, tilted under a constant binormal, came back inside out by the ray)
             bool reversed = CapFacesBack(solid) is { } back
                 ? !back
-                : SolidClassifier.InfinitePointState(solid, global::Kerf.Engine.Foundation.Precision.Confusion()) == In;
+                : SignedVolume(solid) is { } volume
+                    ? volume < 0
+                    : SolidClassifier.InfinitePointState(solid, global::Kerf.Engine.Foundation.Precision.Confusion()) == In;
             if (reversed)
             {
                 bs.MakeSolid(ref solid);

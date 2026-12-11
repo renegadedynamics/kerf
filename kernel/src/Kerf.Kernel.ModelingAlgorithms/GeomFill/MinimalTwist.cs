@@ -39,6 +39,11 @@ internal sealed class MinimalTwist : TrihedronLaw
     private Vector3D[] _normals = [];
     private double[] _s = [];
 
+    // Kerf (review 2): the curve and the start's normal the frame is carried from, until a frame other than the start's is
+    // asked; a section placed at the start (PlacementAt(0)) needs no carrying
+    private CurveAdaptorBase? _pending;
+    private Vector3D _n0;
+
     /// <summary>A rotation-minimizing law, turned about the tangent by <paramref name="rate"/> radians per unit of length.</summary>
     public MinimalTwist(double rate = 0) => _rate = rate;
 
@@ -49,7 +54,14 @@ internal sealed class MinimalTwist : TrihedronLaw
     internal bool IsPlanar => _inner is not null;
 
     /// <summary>How many samples carry the frame (0 where it is planar).</summary>
-    internal int SampleCount => _t.Length;
+    internal int SampleCount
+    {
+        get
+        {
+            Carried();
+            return _t.Length;
+        }
+    }
 
     public override TrihedronLaw Copy()
     {
@@ -66,6 +78,7 @@ internal sealed class MinimalTwist : TrihedronLaw
     {
         base.SetCurve(c);
         _inner = null;
+        _pending = null;
         if (c is null)
         {
             // A law copied before it was given a curve (CurveAndTrihedron.Copy does so, as OCCT's does)
@@ -101,6 +114,21 @@ internal sealed class MinimalTwist : TrihedronLaw
         frenet.SetCurve(c);
         Vector3D t0 = default, n0 = default, b0 = default;
         frenet.D0(c.FirstParameter(), ref t0, ref n0, ref b0);
+        (_pending, _n0) = (c, n0);
+        return true;
+    }
+
+    // The frame carried along the curve, if it isn't yet: from the start's Frenet normal, sampled ever more finely until the
+    // end's settles
+    private void Carried()
+    {
+        if (_pending is not { } c)
+        {
+            return;
+        }
+
+        _pending = null;
+        Vector3D n0 = _n0;
         int per = 64;
         Carry(c, per, n0);
         while (_t.Length * 2 <= Budget)
@@ -118,8 +146,6 @@ internal sealed class MinimalTwist : TrihedronLaw
         {
             Lengths(c, 0);
         }
-
-        return true;
     }
 
     // Whether the law's binormal leaves the start's anywhere along the curve, as it mustn't on a planar curve: 256 samples,
@@ -305,6 +331,15 @@ internal sealed class MinimalTwist : TrihedronLaw
         {
             Curve3D.ResD1 d = _curve!.EvalD1(param);
             tangent = d.D1.Normalized();
+            if (_pending is { } c && param == c.FirstParameter())
+            {
+                // The start's frame, as the carried one begins (no twist yet there)
+                normal = Square(_n0, tangent);
+                biNormal = tangent.Cross(normal);
+                return true;
+            }
+
+            Carried();
             int i = Before(param);
             normal = param == _t[i] ? _normals[i] : Reflected(_x[i], _tangents[i], _normals[i], d.Point, tangent);
             biNormal = tangent.Cross(normal);
@@ -341,6 +376,7 @@ internal sealed class MinimalTwist : TrihedronLaw
             tangent = d.D1.Normalized();
             dTangent = FDeriv(d.D1, d.D2);
             d2Tangent = DDeriv(d.D1, d.D2, d.D3);
+            Carried();
             int i = Before(param);
             Vector3D u = param == _t[i] ? _normals[i] : Reflected(_x[i], _tangents[i], _normals[i], d.Point, tangent);
             // The frame's own equation: u′ = −(u·T′)T, and its derivative

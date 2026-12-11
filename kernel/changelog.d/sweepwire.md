@@ -53,3 +53,11 @@
 - **Fixed: the Frenet frame's normal on a straight piece could turn 90° with the size of the path**, the tangent's
   rounding picking a different axis: an L section along filleted straight runs measured a tightest ratio of 0.2319 at
   size 1 and 0.2748 at 1000; now 0.274768 at every size (decision 86014).
+- **Fixed: a constant-binormal sweep refused right sweeps along ordinary 3D splines** (decision 86015): the bounds
+  between the points checked are refined where they are loose, and widened by the frame's own turn rate; a failed bound
+  says the direction couldn't be shown clear, not that it came within 0°. `UpClearance` is 0 where nothing was shown.
+- A sweep along straight edges skips the frame sampling, a single straight edge the crossing proof, and the
+  minimal-twist frame is carried only past the curve's start (decision 86016).
+- **Fixed: a thin swept tube round a closed path could come back inside out and be refused**; with no cap, the sign of
+  its volume orients it (decision 86018).
+- The transformed-corner warning's threshold is documented: the corner angle, or OCCT's 0.57° where none is given.

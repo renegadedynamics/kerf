@@ -230,6 +230,29 @@ public class SweepWireKernelTests
         Assert.Contains("comes back turned by", swept.Error.Message, StringComparison.Ordinal);
     }
 
+    // Review 2, S1 to S3: under a constant binormal the clearance of the path's tangent from it is a bound refined where
+    // the curvature between the points checked leaves it loose: on this 3D spline, whose tangent keeps 34.37° off Z at
+    // the least, it is shown to within 1.3° of that, where 64 points to the edge had shown 1.1°
+    [Fact]
+    public void The_up_clearance_is_a_close_bound()
+    {
+        Curve3D spline = BSplineCurve3D.Interpolate([new Point3D(0, 0, 0), new Point3D(20, 20, 10), new Point3D(40, -20, 20), new Point3D(60, 20, 0), new Point3D(80, 0, 40)]).Value;
+        Wire spine = Wire.FromEdges([Edge.FromCurve(spline).Value]).Value;
+        CurveFrame start = Sweeps.PathFrames(spine, perEdge: 1).Value.Edges[0][0];
+        var options = new SweepOptions { Frame = SweepFrame.Binormal, Binormal = new Direction3D(0, 0, 1) };
+        SweepMeasure measure = Sweeps.Measure([Disc(start.Point, start.Tangent, 0.5)], spine, options).Value;
+        double least = double.MaxValue;
+        for (int i = 0; i <= 20000; i++)
+        {
+            Vector3D d = spline.Derivative(spline.FirstParameter + (spline.LastParameter - spline.FirstParameter) * i / 20000, 1);
+            least = Math.Min(least, Math.Acos(Math.Abs(d.Z) / d.Magnitude));
+        }
+        double truth = least * 180 / Math.PI;
+        Assert.InRange(measure.UpClearance!.Value.Degrees, 0.9 * truth, truth);
+        Assert.True(measure.Tightest.Proven);
+        Assert.True(measure.Tightest.Ratio < 1);
+    }
+
     // OCCT #1630's cubic: the corrected Frenet frame's binormal flips half-way, and the minimal-twist frame (the default) builds
     [Fact]
     public void The_default_frame_sweeps_a_disc_round_occt_1630s_cubic()

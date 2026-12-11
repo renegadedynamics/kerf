@@ -593,7 +593,9 @@ public static class Sweeps
         }, Failure, progress, cancellationToken, options.CheckResult ? "The sweep's result" : null,
            made => SurfaceFolds.Problem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice)
                    // Kerf (decision 86006): the path coming back on itself, proved clear or the surfaces intersected
-                   ?? (built is null ? null : SweepCrossing.Problem(built, SweepMeasures.ReachOf(built), options.Tolerance, SweepAdvice))
+                   // (a single straight edge can't come back on itself: review 2)
+                   ?? (built is null || built.Location is { LawCount: 1 } one && SweepMeasures.Straight(one)
+                       ? null : SweepCrossing.Problem(built, SweepMeasures.ReachOf(built), options.Tolerance, SweepAdvice))
                    ?? Validity.Problem(made, "The sweep's result")
                    ?? (options.MakeSolid ? EnclosesNothing(made, "The sweep", ConstructionDiagnostics.SweepFolds) : null));
     }

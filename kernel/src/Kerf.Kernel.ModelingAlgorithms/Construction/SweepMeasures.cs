@@ -8,6 +8,7 @@ using Kerf.Engine.Construction.Surfaces;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry.Adaptors;
 using Kerf.Engine.Geometry.Conversion;
+using Kerf.Engine.Measurement;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
@@ -57,20 +58,32 @@ internal static class SweepMeasures
         bool turnsKnown = options.Frame == SweepFrame.MinimalTwist;
         var bend = new BendSearch(location, support, turnsKnown, Math.Abs(rate)).Run();
         var (joins, lengths) = Joins(location, support);
-        List<List<Transform3D>> frames = pipe.LawFrames(64);
-        List<List<Vector3D?>> tangents = pipe.LawTangents(64);
-        double twist = LargestTwist(frames, tangents);
-        var (tilt, tiltPoint) = LargestTilt(frames, tangents);
+        double twist = 0, tilt = 0;
+        Point3D tiltPoint;
+        if (turnsKnown && rate == 0 && Straight(location))
+        {
+            // Kerf (review 2): straight edges in the minimal-twist frame carry the section square and untwisted, turned at
+            // the corners by the least rotation, so there is nothing to sample
+            location.Law(1).GetDomain(out double first, out _);
+            tiltPoint = Origin(location.Frame(1, first));
+        }
+        else
+        {
+            List<List<Transform3D>> frames = pipe.LawFrames(64);
+            List<List<Vector3D?>> tangents = pipe.LawTangents(64);
+            twist = LargestTwist(frames, tangents);
+            (tilt, tiltPoint) = LargestTilt(frames, tangents);
+        }
+
         Angle? clearance = null;
         if (options.Frame == SweepFrame.Binormal && options.Binormal is { } binormal)
         {
             Vector3D up = new Vector3D(binormal.X, binormal.Y, binormal.Z).Normalized();
-            var (least, bound) = UpBounds(location, frames, tangents, up, reach);
-            clearance = Angle.FromRadians(least);
+            var (least, bound) = UpBounds(location, up, reach);
+            clearance = Angle.FromRadians(Math.Max(0, least));
             // Review 1, S4: the bend's proof is κ·extent < 1 for a section square to the path; a constant-binormal frame
-            // tilts it, and folds it where κ·R·|n×B| / (cos β · cos θ) reaches 1 (n the section's normal, β the tangent's
-            // slope out of the plane square to B, θ the tilt), which is bounded here from 64 samples a law with the
-            // curvature's bound between them; a bound of 1 or more is a bend not proved
+            // tilts it, and folds it where κ·R·|n×B| / (sin(off) · cos θ) reaches 1, bounded in UpBounds; a bound of 1 or
+            // more is a bend not proved
             if (!(bound < 1))
             {
                 bend = bend with { Ratio = Math.Max(bend.Ratio, bound), Proven = bend.Ratio >= 1 && bend.Proven };
@@ -83,6 +96,20 @@ internal static class SweepMeasures
             TiltPoint = tiltPoint,
             UpClearance = clearance,
         };
+    }
+
+    // Whether every law of the sweep runs along a line
+    internal static bool Straight(LocationLaw location)
+    {
+        for (int i = 1; i <= location.LawCount; i++)
+        {
+            if (location.Law(i).GetCurve()?.GetType() != CurveKind.Line)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // Review 1, S4: the largest angle between the section's normal, carried by the frames from a section square to the path
@@ -121,29 +148,36 @@ internal static class SweepMeasures
         return (largest, where);
     }
 
-    // Review 1, S4: for a constant-binormal frame, the least angle between the path's tangent and the binormal B, proved
-    // from 64 samples a law and the law's largest curvature (the tangent turns by at most κ·Δs between samples), and the
-    // bound on the tilted section's fold, κ·R·|n×B| / (cos β · cos θ), its factors' largest sampled, widened by the same turn
-    private static (double Least, double Bound) UpBounds(LocationLaw location, List<List<Transform3D>> laws, List<List<Vector3D?>> tangents,
-                                                         Vector3D up, double reach)
+    // Review 1, S4, and review 2, S1 to S3: for a constant-binormal frame, a lower bound on the angle between the path's
+    // tangent and the binormal B, and a bound on the tilted section's fold, κ·R·|n×B| / (sin(off) · cos θ) (n the section's
+    // normal, off the tangent's angle from B, θ the section's tilt from square). Between two evaluations Δs apart the
+    // tangent is within κ·Δs/2 of one of them; the frame turns only about B, at the rate of the tangent's projection
+    // square to B, at most κ / sin(off), so |n×B| is constant and the tilt moves by at most (κ + κ / sin(off))·Δs/2. A
+    // stretch is halved where that slack is a large part of what it bounds (a tenth of the clearance, or a fold bound of
+    // 1 or more that the stretch's own values keep below 0.9), up to 2¹⁴ stretches a law; a stretch still past 1 takes its
+    // own largest curvature. The least is a bound, not a sample: below 0 nothing about the clearance was shown
+    private static (double Least, double Bound) UpBounds(LocationLaw location, Vector3D up, double reach)
     {
+        const int mostStretches = 1 << 14;
         double least = double.PositiveInfinity, bound = 0;
         Vector3D start = default;
         bool started = false;
-        for (int i = 0; i < laws.Count && i < location.LawCount; i++)
+        for (int i = 1; i <= location.LawCount; i++)
         {
-            SurfaceLocationLaw law = location.Law(i + 1);
+            SurfaceLocationLaw law = location.Law(i);
             law.GetDomain(out double first, out double last);
             CurveAdaptorBase? curve = law.GetCurve();
-            double kappa = curve is null ? double.PositiveInfinity : LargestCurvature(curve, first, last);
-            double length = location.Abscissa(i + 1, last) - location.Abscissa(i + 1, first);
-            int count = laws[i].Count;
-            double slack = count > 1 ? kappa * Math.Abs(length) / (count - 1) / 2 : double.PositiveInfinity;
-            double factor = 0;
-            for (int j = 0; j < count; j++)
+            if (curve is null)
             {
-                Transform3D frame = laws[i][j];
-                Vector3D tangent = tangents[i][j] is { } d && d.Magnitude > 0 ? d.Normalized() : Column(frame, 3);
+                return (double.NegativeInfinity, double.PositiveInfinity);
+            }
+
+            double kappa = LargestCurvature(curve, first, last);
+            double length = Math.Abs(location.Abscissa(i, last) - location.Abscissa(i, first));
+            Sample At(double u)
+            {
+                Transform3D frame = location.Frame(i, u);
+                Vector3D tangent = location.Tangent(i, u) is { } d && d.Magnitude > 0 ? d.Normalized() : Column(frame, 3);
                 Vector3D n1 = Column(frame, 1), n2 = Column(frame, 2), n3 = Column(frame, 3);
                 if (!started)
                 {
@@ -151,20 +185,66 @@ internal static class SweepMeasures
                     started = true;
                 }
 
-                double off = Math.Atan2(tangent.Cross(up).Magnitude, Math.Abs(tangent.Dot(up)));
-                least = Math.Min(least, off - slack);
                 Vector3D normal = (n1 * start.X + n2 * start.Y + n3 * start.Z).Normalized();
-                double cosTilt = Math.Cos(Math.Min(Math.PI / 2, Math.Atan2(normal.Cross(tangent).Magnitude, normal.Dot(tangent)) + slack));
-                double cosSlope = Math.Sin(Math.Max(0, off - slack));
-                double across = Math.Min(1, normal.Cross(up).Magnitude + slack);
-                factor = Math.Max(factor, cosTilt > 0 && cosSlope > 0 ? across / (cosSlope * cosTilt) : double.PositiveInfinity);
+                return new Sample(u,
+                                  Math.Atan2(tangent.Cross(up).Magnitude, Math.Abs(tangent.Dot(up))),
+                                  Math.Atan2(normal.Cross(tangent).Magnitude, normal.Dot(tangent)),
+                                  normal.Cross(up).Magnitude);
             }
 
-            bound = Math.Max(bound, kappa * reach * factor);
+            var stack = new Stack<(Sample A, Sample B)>();
+            stack.Push((At(first), At(last)));
+            int stretches = 1;
+            while (stack.Count > 0)
+            {
+                var (a, b) = stack.Pop();
+                double ds = Math.Abs(AbscissaPoint.Length(curve, a.U, b.U, Precision.Confusion()));
+                var (lo, fold) = Bounds(a, b, ds, kappa, reach);
+                double off = Math.Min(a.Off, b.Off);
+                // The fold bound the stretch's own values give, which halving converges to; none where the section turns
+                // past square to the path (a tilt of 90° or more), which no halving proves
+                double tiltEnds = Math.Max(a.Tilt, b.Tilt);
+                double own = off > 0 && tiltEnds < Math.PI / 2
+                    ? kappa * reach * Math.Max(a.Across, b.Across) / (Math.Sin(off) * Math.Cos(tiltEnds)) : double.PositiveInfinity;
+                bool loose = off - lo > 0.1 * off || (!(fold < 1) && own < 0.9);
+                if (loose && stretches < mostStretches && ds > 1e-9 * Math.Max(length, 1e-300))
+                {
+                    Sample mid = At(0.5 * (a.U + b.U));
+                    stack.Push((mid, b));
+                    stack.Push((a, mid));
+                    stretches++;
+                    continue;
+                }
+
+                if (!(fold < 1) && ds > 0 && LargestCurvature(curve, a.U, b.U) is var local && double.IsFinite(local) && local < kappa)
+                {
+                    // The stretch's own largest curvature, where the law's is too much
+                    (lo, fold) = Bounds(a, b, ds, local, reach);
+                }
+
+                least = Math.Min(least, lo);
+                bound = Math.Max(bound, fold);
+            }
         }
 
-        return (Math.Max(0, least), bound);
+        return (least, bound);
+
+        static (double Least, double Fold) Bounds(Sample a, Sample b, double ds, double kappa, double reach)
+        {
+            double turn = kappa * ds / 2;
+            double off = Math.Min(a.Off, b.Off) - turn;
+            if (!(off > 0))
+            {
+                return (off, double.PositiveInfinity);
+            }
+
+            double tilt = Math.Max(a.Tilt, b.Tilt) + turn + turn / Math.Sin(off);
+            double across = Math.Max(a.Across, b.Across);
+            return (off, tilt < Math.PI / 2 ? kappa * reach * across / (Math.Sin(off) * Math.Cos(tilt)) : double.PositiveInfinity);
+        }
     }
+
+    private readonly record struct Sample(double U, double Off, double Tilt, double Across);
 
     // ---- the sections' support function ----
 

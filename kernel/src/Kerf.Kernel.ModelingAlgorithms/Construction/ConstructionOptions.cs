@@ -194,8 +194,9 @@ public sealed record SweepMeasure(double Reach, SweepBend Tightest, ImmutableArr
     public Point3D TiltPoint { get; init; }
 
     /// <summary>
-    /// For <see cref="SweepFrame.Binormal"/>, the least angle between the spine's tangent and the binormal, a lower bound
-    /// proved from samples and the curvature's bound between them; null for other frames.
+    /// For <see cref="SweepFrame.Binormal"/>, a lower bound on the angle between the spine's tangent and the binormal, shown
+    /// from evaluations and the curvature's bound between them, refined where that bound is loose; 0 where the tangent
+    /// couldn't be shown to stay off the binormal (a bound, not the least angle itself); null for other frames.
     /// </summary>
     public Angle? UpClearance { get; init; }
 }
