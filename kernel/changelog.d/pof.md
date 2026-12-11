@@ -13,7 +13,9 @@
   `measurement.classification-unknown` (a failed result, `ClassifyPoint`'s `Unknown`), never a guess: the distance from
   the point to the face isn't asked, as it misses a point of the face next to its boundary (decision 89204). An infinite
   tolerance holds every point at a finite distance, a negative one is taken as none, and NaN throws
-  `ArgumentException`. On a face whose boundary isn't an iso line of its surface (a cylinder or loft cut slanted, a
+  `ArgumentException`. A tolerance finer than four units in the last place of the point's coordinates (1e-7 at 3e9)
+  leaves a point by the face undecided rather than off, as rounding there can't tell its distance from the tolerance.
+  An INTERNAL edge has the face on both sides and an EXTERNAL one bounds nothing. On a face whose boundary isn't an iso line of its surface (a cylinder or loft cut slanted, a
   hole), or by a seam, a point near the boundary is placed by the side of the nearest edge, where OCCT's 2D classifier
   is wrong across its polygons' sag and unsure across a band as wide as 1e-2 on a large cylinder (decision 89203).
   Costs per point on a face already met, interior points: a plane, cylinder or torus about 1 to 3 µs (3 to 6 times

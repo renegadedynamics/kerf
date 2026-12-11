@@ -176,6 +176,9 @@ internal static class LooseFaces
     private sealed record Bound(Edge Edge, Curve3D Curve, double First, double Last, double Tolerance, double X0, double Y0, double Z0,
         double X1, double Y1, double Z1, double Size, double Period, Curve2D? OnFace, bool Reversed)
     {
+        // An INTERNAL edge: the face on both sides of it, as a seam's (no boundary in 3D but its own tolerance)
+        public bool Internal { get; init; }
+
         public double BoxDistance(in Point3D p)
         {
             double dx = Math.Max(0, Math.Max(X0 - p.X, p.X - X1));
@@ -346,8 +349,9 @@ internal static class LooseFaces
                     continue;
                 }
 
-                if (Tool.Curve(edge, out double first, out double last) is not { } curve)
+                if (edge.Orientation == Orientation.External || Tool.Curve(edge, out double first, out double last) is not { } curve)
                 {
+                    // An EXTERNAL edge isn't the face's: no boundary of it
                     continue;
                 }
 
@@ -368,7 +372,7 @@ internal static class LooseFaces
                     pcurve = c2d;
                 }
                 bounds.Add(new Bound(edge, curve, first, last, Tool.Tolerance(edge), x0, y0, z0, x1, y1, z1, size, period, pcurve,
-                    edge.Orientation == Orientation.Reversed));
+                    edge.Orientation == Orientation.Reversed) { Internal = edge.Orientation == Orientation.Internal });
             }
             _bounds = [.. bounds];
             _degenerate = [.. degenerate];
@@ -490,6 +494,13 @@ internal static class LooseFaces
                 return NearBoundary(p, tol) ? true : ByDistance(_face, p, tol);
             }
 
+            // A tolerance below a few units in the last place of the point's coordinates (1e-7 at 3e9, whose last place is
+            // 4.8e-7): no distance within that of it can be told from the tolerance, so a foot within it is undecided, as is
+            // off by less (the search's too); only what lies further, or an edge's or vertex's own tolerance, is told
+            double magnitude = Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z)));
+            double resolution = 4 * (Math.BitIncrement(magnitude) - magnitude);
+            double unresolved = tol < resolution ? resolution : 0;
+
             _extrema.Perform(p);
             // How far the point whose feet are found is from the point: a foot's gap is the point's to within it
             double shift = 0;
@@ -513,21 +524,24 @@ internal static class LooseFaces
                 if (!_extrema.IsDone)
                 {
                     // None could be found: searched
-                    return NearBoundary(p, tol) ? true : Searched(p, tol, boxDistance);
+                    return NearBoundary(p, tol) ? true : Searched(p, tol, boxDistance, unresolved);
                 }
             }
+
+            // Past the point's resolution as well as the shift
+            double band = Math.Max(shift, unresolved);
 
             bool undecided = false;
             for (int i = 1; i <= _extrema.ExtCount; i++)
             {
                 double gap = Math.Sqrt(_extrema.SquareDistance(i));
-                if (!(gap <= tol + shift))
+                if (!(gap <= tol + band))
                 {
                     continue;
                 }
 
-                // Within the shift of the tolerance: a foot in the face leaves the point undecided, not on
-                bool within = gap <= tol - shift;
+                // Within the shift (or the resolution) of the tolerance: a foot in the face leaves the point undecided, not on
+                bool within = gap <= tol - band;
 
                 // A foot in the face is a point of the face within the tolerance
                 _extrema.Point(i).Parameter(out double u, out double v);
@@ -582,7 +596,7 @@ internal static class LooseFaces
             }
 
             // Sampled extrema can step over a basin, and a foot may be left undecided: searched
-            return Searched(p, tol, boxDistance);
+            return Searched(p, tol, boxDistance, unresolved);
         }
 
         // The whole face searched for a point nearer than the tolerance, no nearer than its boundary, which is further
@@ -591,18 +605,18 @@ internal static class LooseFaces
         // asked. Its slack, 2 % of the tolerance: proved means no point nearer than the limit less the slack, the tolerance
         // itself, so the slack changes no answer but in that band past the tolerance, and a slack much finer (1e-3) leaves
         // a ring of the surface too thin to settle within its budget about a point on the surface off the face
-        private bool? Searched(in Point3D p, double tol, double boxDistance)
+        private bool? Searched(in Point3D p, double tol, double boxDistance, double unresolved)
         {
-            double slack = Math.Max(0.02 * tol, 1e-12);
+            double slack = Math.Max(Math.Max(0.02 * tol, 1e-12), unresolved);
             FaceNearest.Outcome search = FaceNearest.Search(_face, p, tol + slack, slack, boxDistance, (u, v) => InFace(u, v, _surface!.Value(u, v), tol));
-            if (search.Nearest is { } foot && foot.Distance <= tol)
+            if (search.Nearest is { } foot && foot.Distance <= tol - unresolved)
             {
                 return true;
             }
 
             // Off where nothing is left nearer than the tolerance: proved past the limit, or past a point found beyond the
             // tolerance by more than the slack; or every box left is further than the tolerance
-            return (search.Proven && (search.Nearest is not { } beyond || beyond.Distance - slack > tol)) || search.Lower > tol ? false : null;
+            return (search.Proven && (search.Nearest is not { } beyond || beyond.Distance - slack > tol)) || search.Lower > tol + unresolved ? false : null;
         }
 
         // Whether a foot (its parameters in the face's range) is in the face. Near the boundary, within the classifier's band
@@ -822,7 +836,12 @@ internal static class LooseFaces
         {
             if (!atEnd)
             {
-                // A seam (an edge the face holds both ways) has the face on both sides of it in 3D
+                // A seam (an edge the face holds both ways), or an INTERNAL edge, has the face on both sides of it in 3D
+                if (nearest.Internal)
+                {
+                    return Containment.In;
+                }
+
                 foreach (Bound other in _bounds)
                 {
                     if (!ReferenceEquals(other, nearest) && other.Edge.IsSame(nearest.Edge))
@@ -856,11 +875,19 @@ internal static class LooseFaces
             var ends = new List<(Bound Bound, double T, Point2D At)>();
             double least = double.PositiveInfinity;
             Point2D nearestEnd = default;
+            bool inner = false;
             foreach (Bound bound in _bounds)
             {
                 double reach = Math.Max(Math.Max(bound.Tolerance, vertexReach), Precision.Confusion());
                 if (bound.OnFace is not { } pcurve || bound.BoxDistance(corner) > reach)
                 {
+                    continue;
+                }
+
+                if (bound.Internal)
+                {
+                    // The face on both sides: it parts nothing at the corner
+                    inner |= bound.Curve.Value(bound.First).DistanceTo(corner) <= reach || bound.Curve.Value(bound.Last).DistanceTo(corner) <= reach;
                     continue;
                 }
 
@@ -878,6 +905,12 @@ internal static class LooseFaces
                         }
                     }
                 }
+            }
+
+            if (ends.Count == 0 && inner)
+            {
+                // Only INTERNAL edges end here: the face is all round
+                return Containment.In;
             }
 
             // The corner nearest the foot, the foot in its image, and the ends at it (their points within the band of it)

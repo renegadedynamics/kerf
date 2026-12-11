@@ -158,6 +158,22 @@ public class FaceIsInsideTests
             }
     }
 
+    [Fact]
+    public void A_tolerance_finer_than_the_coordinates_can_tell_leaves_a_point_by_the_face_undecided()
+    {
+        // At 3e9 a coordinate's last place is 4.8e-7: a tolerance of 1e-7 can't be told from a distance of 0 or 1e-6, so a
+        // point by the surface is undecided, not off (28 points on the face were off); one clearly off is off, and a
+        // tolerance past the resolution decides
+        var side = new Cylinder(10, 20).Moved(Placement.Translation(3e9, -2e9, 1e9)).Faces().First(f => f.GeometryKind == GeometryKind.Cylinder);
+        var on = side.PositionAt(0.3, 0.4);
+        Assert.False(side.IsOnFace(on, 1e-7).IsSuccess);
+        Assert.False(side.IsOnFace(on, 1e-6).IsSuccess);
+        Assert.True(side.IsOnFace(on, 1e-4).Value);
+        Assert.False(side.IsOnFace(on + (side.NormalAt(on) * 1e-3), 1e-7).Value);
+        // Near the origin a tolerance of none still tells a point 1e-9 off
+        Assert.False(CylinderSide().IsOnFace(new Point3D(10.000000001 * Math.Cos(0.7), 10.000000001 * Math.Sin(0.7), 3), 0).Value);
+    }
+
     // ---- The sweep: every kind of face, at five scales, against its distance as a referee ----
 
     private static (Shape Shape, Func<Shape, Face> Pick, (double U, double V)[] Points) Case(string name, double s) => name switch
