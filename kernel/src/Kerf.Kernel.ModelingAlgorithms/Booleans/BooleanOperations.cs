@@ -1030,10 +1030,17 @@ public static class BooleanOperations
         operation.SetToFillHistory(true);
 
         bool unsimplified = false;
+        Diagnostic? lost = null;
         Result<ShapeWithHistory<Shape>> result = EngineOperation.Run<Shape>(range =>
         {
             operation.Build(range);
             bool done = operation.IsDone && !operation.HasErrors;
+            // Every crossing of an object's face and a tool's at an angle is an edge of a common's, cut's or fuse's result as
+            // made, checked or not, as no later step has the crossings (decision 89101, placeholder)
+            if (done && operation is BooleanOperation boolean && RuleOf(boolean) is not null)
+            {
+                lost = SectionEdgesLost.Find(boolean, operation.InternalShape(), options.FuzzyTolerance);
+            }
             if (done && options.Simplify)
             {
                 // The simplification only tidies: where it moved the boundary of a valid result into another valid one, the result
@@ -1071,6 +1078,11 @@ public static class BooleanOperations
         if (unsimplified)
         {
             result = WithWarnings(result, [Diagnostic.Warning(BooleanDiagnostics.NotSimplified, "The result wasn't simplified: merging its faces would have moved its boundary.")]);
+        }
+        // A result that lost a crossing is proved wrong, and carried as an invalid one is, to be made again (decision 89101, placeholder)
+        if (lost is not null && result.TryGetValue(out ShapeWithHistory<Shape>? partial))
+        {
+            return Result<ShapeWithHistory<Shape>>.Invalid(partial, lost, result.Diagnostics);
         }
         if (result.TryGetValue(out ShapeWithHistory<Shape>? built) && !built.Shape.Children.Any())
         {
