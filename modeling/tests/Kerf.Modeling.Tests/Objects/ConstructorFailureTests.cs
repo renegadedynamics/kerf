@@ -114,7 +114,8 @@ public class ConstructorFailureTests
         C<Polyline>(Any, [new Point3D[] { O, O }], [new Point3D[] { O, X1 }]),
         C<RadiusArc>(NoSolution, [O, X4, 1.0, D], [O, X4, 3.0, D]),
         C<SagittaArc>(Any, [O, X4, 0.0], [O, X4, 1.0]),
-        C<Spline>(Any, [new Point3D[] { O, X1, new(1 + 1e-7, 0, 0), new(2, 1, 0) }, D, D, D], [new Point3D[] { O, X1, new(2, 1, 0) }, D, D, D]),
+        C<Spline>(Any, [new Point3D[] { O, X1, new(1 + 1e-7, 0, 0), new(2, 1, 0) }, D], [new Point3D[] { O, X1, new(2, 1, 0) }, D]),
+        C<Spline>(Any, [new SplinePoint[] { O, X1, new Point3D(1 + 1e-7, 0, 0), new Point3D(2, 1, 0) }, D], [new SplinePoint[] { O, X1, new Point3D(2, 1, 0) }, D]),
         C<Spline>(Any, [new Point3D[] { O, O }], [new Point3D[] { O, X1, new(2, 1, 0) }]),
         C<TangentArc>(Any, [O, X1, Along, D], [O, X1, new Vector3D(0, 1, 0), D]),
         C<TangentArc>(Any, [new Point3D[] { O, X1 }, Along, D], [new Point3D[] { O, X1 }, new Vector3D(0, 1, 0), D]),
@@ -208,12 +209,12 @@ public class ConstructorFailureTests
         var covered = Cases.Select(ConstructorOf).ToHashSet();
         var missing = objects.SelectMany(t => t.GetConstructors()).Where(k => !covered.Contains(k)).Select(k => $"{k.DeclaringType!.Name}{k}").ToList();
         Assert.True(missing.Count == 0, "No case for: " + string.Join("; ", missing));
-        Assert.Equal(67, covered.Count);
+        Assert.Equal(68, covered.Count);
 
-        // Every Make an object declares is one of these constructors' twins, and there are 67 of them
+        // Every Make an object declares is one of these constructors' twins, and there are 68 of them
         var makes = objects.SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)).Where(m => m.Name == "Make").ToHashSet();
         Assert.Equal(makes.OrderBy(m => m.DeclaringType!.Name + m), covered.Select(MakeOf).OrderBy(m => m.DeclaringType!.Name + m));
-        Assert.Equal(67, makes.Count);
+        Assert.Equal(68, makes.Count);
     }
 
     [Fact]

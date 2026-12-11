@@ -14,14 +14,27 @@ internal sealed class TagTable
     internal static TagTable Empty { get; } = new(default, ImmutableSortedDictionary.Create<string, ImmutableArray<Shape>>(StringComparer.Ordinal),
                                                   ImmutableSortedDictionary.Create<string, string>(StringComparer.Ordinal));
 
+    private static readonly ImmutableSortedDictionary<string, ImmutableArray<Mark>> NoMarks =
+        ImmutableSortedDictionary.Create<string, ImmutableArray<Mark>>(StringComparer.Ordinal);
+
     private TagTable(Shape root, ImmutableSortedDictionary<string, ImmutableArray<Shape>> placed, ImmutableSortedDictionary<string, string> lost,
-                     string? untaggedWhy = null)
+                     string? untaggedWhy = null, ImmutableSortedDictionary<string, ImmutableArray<Mark>>? marks = null)
     {
         Root = root;
         Placed = placed;
         Lost = lost;
         UntaggedWhy = untaggedWhy;
+        Marks = marks ?? NoMarks;
     }
+
+    /// <summary>
+    /// A tagged point along an edge that is no vertex (decision 84006): the edge as the table keys it, the fraction of its
+    /// arc length from its start as it runs, and the point, where it is in the table's root.
+    /// </summary>
+    internal readonly record struct Mark(Shape Edge, double Fraction, Point3D Point);
+
+    /// <summary>Each tag on points along edges (marks), with them, in the order tagged (decision 84006).</summary>
+    internal ImmutableSortedDictionary<string, ImmutableArray<Mark>> Marks { get; }
 
     /// <summary>
     /// A table of no tags on <paramref name="root"/>, saying why the object has none where tags may be expected: an operation
@@ -33,7 +46,7 @@ internal sealed class TagTable
     internal string? UntaggedWhy { get; }
 
     /// <summary>Whether the table names no tag: it can't refuse or give one, only say <see cref="UntaggedWhy"/>.</summary>
-    internal bool IsBare => Placed.IsEmpty && Lost.IsEmpty;
+    internal bool IsBare => Placed.IsEmpty && Lost.IsEmpty && Marks.IsEmpty;
 
     /// <summary>The shape the table was made on: its keys are its sub-shapes, where they were in it.</summary>
     internal Shape Root { get; }
@@ -45,7 +58,7 @@ internal sealed class TagTable
     internal ImmutableSortedDictionary<string, string> Lost { get; }
 
     /// <summary>Every tag the table names, on something or lost.</summary>
-    internal IEnumerable<string> Names => Placed.Keys.Concat(Lost.Keys);
+    internal IEnumerable<string> Names => Placed.Keys.Concat(Marks.Keys.Where(k => !Placed.ContainsKey(k))).Concat(Lost.Keys);
 
     /// <summary>Whether the table answers for an object holding <paramref name="shape"/>: its root, or a placement of it.</summary>
     internal bool AnswersFor(Shape shape) => !shape.IsDefault && !Root.IsDefault && shape.SharesGeometryWith(Root);
@@ -57,6 +70,28 @@ internal sealed class TagTable
     /// <summary>A key, as the sub-shape it is of an object holding <paramref name="here"/>.</summary>
     internal Shape HereOf(Shape here, Shape key) =>
         TopoUtil.IsSamePlacement(Root.Placement, here.Placement) ? key : key.Moved(here.Placement.Multiplied(Root.Placement.Inverted()));
+
+    /// <summary>A mark as it is on an object holding <paramref name="here"/>: its edge and point placed there.</summary>
+    internal Mark HereOf(Shape here, Mark mark) =>
+        TopoUtil.IsSamePlacement(Root.Placement, here.Placement) ? mark
+            : new Mark(HereOf(here, mark.Edge), mark.Fraction, mark.Point.Transformed(here.Placement.Multiplied(Root.Placement.Inverted()).Transform));
+
+    /// <summary>
+    /// The table with <paramref name="tag"/> on the point at <paramref name="fraction"/> along <paramref name="edge"/>, an
+    /// edge of an object holding <paramref name="here"/>, where the point is <paramref name="point"/>: rooted there if this
+    /// table doesn't answer for it. A mark already there (the same edge and fraction) is kept once.
+    /// </summary>
+    internal TagTable WithMark(Shape here, string tag, Shape edge, double fraction, Point3D point)
+    {
+        var table = AnswersFor(here) ? this : new TagTable(here, Empty.Placed, Empty.Lost);
+        var key = table.KeyOf(here, edge);
+        var atRoot = TopoUtil.IsSamePlacement(table.Root.Placement, here.Placement) ? point
+            : point.Transformed(table.Root.Placement.Multiplied(here.Placement.Inverted()).Transform);
+        var marks = table.Marks.TryGetValue(tag, out var had) ? had : [];
+        if (marks.Any(m => m.Edge.IsSame(key) && m.Fraction == fraction))
+            return table;
+        return new TagTable(table.Root, table.Placed, table.Lost.Remove(tag), table.UntaggedWhy, table.Marks.SetItem(tag, marks.Add(new Mark(key, fraction, atRoot))));
+    }
 
     /// <summary>
     /// The table with <paramref name="tag"/> on <paramref name="subs"/> as well, sub-shapes of an object holding
@@ -73,15 +108,15 @@ internal sealed class TagTable
             if (!added.Any(k => k.IsSame(key)))
                 added.Add(key);
         }
-        return new TagTable(table.Root, table.Placed.SetItem(tag, added.ToImmutable()), table.Lost.Remove(tag));
+        return new TagTable(table.Root, table.Placed.SetItem(tag, added.ToImmutable()), table.Lost.Remove(tag), null, table.Marks);
     }
 
     /// <summary>The table without <paramref name="tag"/>, on anything or lost.</summary>
-    internal TagTable Without(string tag) => new(Root, Placed.Remove(tag), Lost.Remove(tag));
+    internal TagTable Without(string tag) => new(Root, Placed.Remove(tag), Lost.Remove(tag), null, Marks.Remove(tag));
 
     /// <summary>The table with <paramref name="tag"/> noted as lost, for <paramref name="why"/>, where it is on nothing.</summary>
     internal TagTable WithLost(string tag, string why) =>
-        Placed.ContainsKey(tag) || Lost.ContainsKey(tag) ? this : new TagTable(Root, Placed, Lost.SetItem(tag, why));
+        Placed.ContainsKey(tag) || Marks.ContainsKey(tag) || Lost.ContainsKey(tag) ? this : new TagTable(Root, Placed, Lost.SetItem(tag, why), null, Marks);
 
     /// <summary>
     /// The same tags, rooted at <paramref name="root"/>, a shape holding the very sub-shapes the table answers for in
@@ -93,7 +128,10 @@ internal sealed class TagTable
         var placed = Placed.ToBuilder();
         foreach (var (tag, keys) in Placed)
             placed[tag] = [.. keys.Select(k => HereOf(here, k))];
-        return new TagTable(root, placed.ToImmutable(), Lost, UntaggedWhy);
+        var marks = Marks.ToBuilder();
+        foreach (var (tag, list) in Marks)
+            marks[tag] = [.. list.Select(m => HereOf(here, m))];
+        return new TagTable(root, placed.ToImmutable(), Lost, UntaggedWhy, marks.ToImmutable());
     }
 
     /// <summary>
@@ -122,6 +160,28 @@ internal sealed class TagTable
                         list.Add(sub);
                     else
                         gone[tag] = [sub];
+                }
+            // A mark goes to the piece of its edge's images that holds its point, its fraction measured again there
+            foreach (var (tag, marks) in source.Marks)
+                foreach (var key in marks)
+                {
+                    var mark = source.HereOf(here, key);
+                    Shape? piece = null;
+                    double nearest = double.MaxValue;
+                    foreach (var made in images(mark.Edge))
+                    {
+                        if (made.Type != ShapeKind.Edge)
+                            continue;
+                        double d = made.DistanceTo(mark.Point);
+                        if (d <= Math.Max(Constants.Tolerance, ((Edge)made).Tolerance) && d < nearest)
+                            (piece, nearest) = (made, d);
+                    }
+                    if (piece is { } on)
+                        table = table.WithMark(result, tag, on, ReferencePoints.Walk.EdgeFraction((Edge)on, mark.Point), mark.Point);
+                    else if (gone.TryGetValue(tag, out var list))
+                        list.Add(mark.Edge);
+                    else
+                        gone[tag] = [mark.Edge];
                 }
             foreach (var (tag, why) in source.Lost)
                 lostBefore.TryAdd(tag, why);

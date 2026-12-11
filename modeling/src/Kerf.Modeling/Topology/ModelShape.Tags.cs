@@ -16,7 +16,7 @@ public abstract partial class ModelShape
     /// which doesn't carry them.
     /// </summary>
     public ImmutableSortedSet<string> Tags =>
-        ImmutableSortedSet.CreateRange(StringComparer.Ordinal, TagsHere?.Placed.Keys ?? []);
+        ImmutableSortedSet.CreateRange(StringComparer.Ordinal, TagsHere is { } tags ? tags.Placed.Keys.Concat(tags.Marks.Keys) : []);
 
     /// <summary>The tags <paramref name="subShape"/>, a vertex, edge or face of this object, carries, in ordinal order.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="subShape"/> is null.</exception>
@@ -85,6 +85,15 @@ public abstract partial class ModelShape
     {
         found = new ShapeList<Shape>([], this);
         error = null!;
+        // On points along edges only (decision 84006): no sub-shape carries it, and TaggedPoints finds them
+        if (TagsHere is { } marked && !marked.Placed.ContainsKey(tag) && marked.Marks.TryGetValue(tag, out var marks))
+        {
+            error = Diagnostic.Error(ModelingDiagnostics.TagNotFound,
+                $"The tag \"{tag}\" is on no {(kind is { } asked ? Kind(asked) : "vertex, edge or face")} of this {GetType().Name}: it is on "
+                + $"{marks.Length.ToString(CultureInfo.InvariantCulture)} {(marks.Length == 1 ? "point" : "points")} along {(marks.Length == 1 ? "an edge" : "edges")}, "
+                + "which aren't vertices; TaggedPoints finds them.").WithIds(tag);
+            return false;
+        }
         if (TagsHere is { } tags && tags.Placed.TryGetValue(tag, out var keys))
         {
             var set = new HashSet<Shape>(keys.Select(k => tags.HereOf(_shape, k)), ShapeComparer.Same);
@@ -126,6 +135,74 @@ public abstract partial class ModelShape
                 : $"No {(kind is { } k2 ? Kind(k2) : "vertex, edge or face")} of this {GetType().Name} carries the tag \"{tag}\": it has no tags."
                   + (TagsHere?.UntaggedWhy is { } untagged ? " " + untagged : "")).WithIds(tag);
         return false;
+    }
+
+    /// <summary>
+    /// The points carrying <paramref name="tag"/> (decision 84006): its tagged vertices first, in the order
+    /// <see cref="Vertices()"/> gives them, then the points along edges it is on that are no vertex (a sketch's points at a
+    /// fraction, <c>WithTag(tag, edge, fraction)</c>), in the order tagged. A loft reads a section's tagged points by this.
+    /// </summary>
+    /// <returns>The points, never none; or a failure as <see cref="Tagged(string)"/>'s: <see cref="ModelingDiagnostics.TagNotFound"/>
+    /// where the tag is on no vertex or point (saying what it is on), <see cref="ModelingDiagnostics.TagNotCarried"/>.</returns>
+    /// <exception cref="ArgumentException"><paramref name="tag"/> isn't a tag's text.</exception>
+    public Result<ImmutableArray<TaggedPoint>> TaggedPoints(string tag)
+    {
+        TagTable.Checked(tag, nameof(tag));
+        var points = ImmutableArray.CreateBuilder<TaggedPoint>();
+        if (TagsHere is { } tags)
+        {
+            if (tags.Placed.ContainsKey(tag) && TryTagged(tag, ShapeKind.Vertex, out var vertices, out _))
+                foreach (var vertex in vertices)
+                {
+                    var v = vertex.As<Vertex>();
+                    points.Add(new TaggedPoint(v.Point, v, null, null));
+                }
+            if (tags.Marks.TryGetValue(tag, out var marks))
+                foreach (var key in marks)
+                {
+                    var mark = tags.HereOf(_shape, key);
+                    points.Add(new TaggedPoint(mark.Point, null, mark.Edge.As<Edge>(), mark.Fraction));
+                }
+        }
+        if (points.Count > 0)
+            return Result<ImmutableArray<TaggedPoint>>.Success(points.ToImmutable());
+        TryTagged(tag, ShapeKind.Vertex, out _, out var error);
+        return Result<ImmutableArray<TaggedPoint>>.Failure(error);
+    }
+
+    /// <summary>The one point carrying <paramref name="tag"/>: a vertex, or a point along an edge (see <see cref="TaggedPoints"/>).</summary>
+    /// <returns>The point; or a failure: <see cref="ModelingDiagnostics.TagAmbiguous"/> where two or more do (value
+    /// <c>matches</c>), or as <see cref="TaggedPoints"/> fails.</returns>
+    /// <exception cref="ArgumentException"><paramref name="tag"/> isn't a tag's text.</exception>
+    public Result<TaggedPoint> TaggedPoint(string tag)
+    {
+        var all = TaggedPoints(tag);
+        if (!all.TryGetValue(out var points))
+            return Result<TaggedPoint>.Failure(all.Diagnostics);
+        if (points.Length == 1)
+            return Result<TaggedPoint>.Success(points[0]);
+        return Result<TaggedPoint>.Failure(Diagnostic.Error(ModelingDiagnostics.TagAmbiguous,
+                $"The tag \"{tag}\" must name one point of this {GetType().Name}, and names {points.Length.ToString(CultureInfo.InvariantCulture)}.")
+            .WithIds(tag).WithValue("matches", points.Length));
+    }
+
+    /// <summary>A copy with <paramref name="tag"/> on the point at <paramref name="fraction"/> along <paramref name="edge"/> (decision 84006).</summary>
+    internal ModelShape WithMarkCore(string tag, IShape edge, double fraction, string paramName)
+    {
+        TagTable.Checked(tag, nameof(tag));
+        ReferencePoints.CheckFraction(fraction, nameof(fraction));
+        var sub = OwnSubShape(edge, paramName);
+        if (sub.Type != ShapeKind.Edge)
+            throw new ArgumentException("A point at a fraction is put on an edge.", paramName);
+        var table = _tags is { } own && own.AnswersFor(_shape) ? own : TagTable.Empty;
+        var sources = _tagSources;
+        if (_tags is { } stale && !stale.AnswersFor(_shape))
+            sources = AddSource(sources, stale);
+        var on = sub.As<Edge>();
+        var copy = (ModelShape)MemberwiseClone();
+        copy._tags = table.WithMark(_shape, tag, sub, fraction, ReferencePoints.Walk.PointOf(on, fraction));
+        copy._tagSources = sources;
+        return copy;
     }
 
     private static string Kind(ShapeKind kind) => kind switch { ShapeKind.Vertex => "vertex", ShapeKind.Edge => "edge", _ => "face" };
@@ -252,3 +329,14 @@ public abstract partial class ModelShape
         return sources.Add(table);
     }
 }
+
+/// <summary>
+/// A point a tag is on (<see cref="ModelShape.TaggedPoints(string)"/>; decision 84006): a vertex of the object, or a point
+/// along one of its edges that is no vertex.
+/// </summary>
+/// <param name="Point">Where it is.</param>
+/// <param name="Vertex">The vertex, where it is one; else null.</param>
+/// <param name="Edge">The object's edge it lies along, where it is no vertex; else null.</param>
+/// <param name="Fraction">The fraction of <paramref name="Edge"/>'s arc length from its start, as it runs, where it is no
+/// vertex; else null.</param>
+public sealed record TaggedPoint(Point3D Point, Vertex? Vertex, Edge? Edge, double? Fraction);

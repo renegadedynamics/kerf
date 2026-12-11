@@ -504,6 +504,11 @@ public static class BooleanOperations
         Result<ShapeWithHistory<Shape>> made = InexactFits.Watched(() =>
         {
             Result<ShapeWithHistory<Shape>> solids = RunSolids(operation, arguments, tools, options, progress, cancellationToken);
+            // An input loose beside the solids, which the check can't see past, says so, checked or not (decision 81003)
+            if (BooleanVolumes.LooseInput(arguments, tools) is { } loose)
+            {
+                warnings.Add(loose);
+            }
             // A checked Boolean says where its result's tolerance grew far past its inputs' (decision 2955)
             if (options is not { CheckResult: false } && RuleOf(operation) is not null && solids.TryGetValue(out ShapeWithHistory<Shape>? built)
                 && BooleanVolumes.ToleranceGrowth(arguments, tools, built.Shape) is { } grown)

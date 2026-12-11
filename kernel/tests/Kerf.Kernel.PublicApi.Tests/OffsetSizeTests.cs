@@ -18,7 +18,7 @@ public class OffsetSizeTests
     // The tea cup's bowl of build123d's gallery: the spline from (30, 10) to (69, 105), its tangents (1, 0.5) by 1.75 and
     // (0.7, 1) by 1 (one cubic span on the chord's length, a third of the chord along each tangent), closed through (40, 0),
     // (0, 0) and (0, 105) in XZ, turned about Z
-    private static Solid Bowl()
+    internal static Solid Bowl()
     {
         double chord = Math.Sqrt(39 * 39 + 95 * 95), third = chord / 3, m0 = 1.75 / Math.Sqrt(1.25), m1 = 1 / Math.Sqrt(1.49);
         Point3D[] poles = [new(30, 0, 10), new(30 + third * m0, 0, 10 + third * 0.5 * m0), new(69 - third * 0.7 * m1, 0, 105 - third * m1), new(69, 0, 105)];
@@ -62,19 +62,23 @@ public class OffsetSizeTests
         Assert.Contains("reaches past its input's box", wrong.Message, StringComparison.Ordinal);
     }
 
-    // Calibrated: the shell is refused against the bowl moved up by the allowance and half a unit more, and passes moved by
-    // half a unit less, so the refined box comes within half a unit of the shell's foot (where planes and their rims, the
-    // Boolean's fitted circles, bound it; across, the inner wall's offset surface is bounded by its basis grown by 3)
+    // Calibrated: moved up, the shell passes while its loose box (-3 to 114.3 high, 160.2 across) lies within the bowl's grown
+    // by a quarter of its diagonal and the thickness, so nothing is refined, and is refused half a unit past that, where the
+    // refined box finds its foot far below the bowl's. Before decision 81001 its loose box reached twice the radius out (the
+    // wall carried on past the rim the exact conversion's, its circles three rational arcs), so it was refined at any move,
+    // and the case was calibrated at the allowance, refused half a unit past it; that move now passes, as the first case
     [Theory]
     [InlineData(-0.5, true)]
     [InlineData(0.5, false)]
-    public void The_shell_against_the_bowl_moved_by_about_the_allowance(double past, bool passes)
+    public void The_shell_against_the_bowl_moved_by_about_the_loose_boxs_reach(double past, bool passes)
     {
         Solid bowl = Bowl();
         Shape shell = bowl.ThickSolid(Planes(bowl), -3).Value.Shape;
-        BoundingBox tight = bowl.Bounds(optimal: true).Value;
-        double allowance = 0.01 * tight.Minimum.DistanceTo(tight.Maximum) + 3;
-        Shape moved = bowl.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(0, 0, allowance + past))));
+        BoundingBox loose = bowl.Bounds(optimal: false).Value, shellLoose = shell.Bounds(optimal: false).Value;
+        double reach = 0.25 * loose.Minimum.DistanceTo(loose.Maximum) + 3;
+        // The move at which the shell's loose box leaves the bowl's grown by that reach, at its foot
+        double edge = reach - (loose.Minimum.Z - shellLoose.Minimum.Z);
+        Shape moved = bowl.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(0, 0, edge + past))));
         Diagnostic? wrong = OffsetVolumes.Check(moved, -3, JoinKind.Arc, shell, "The thick solid", isWall: true);
         if (passes)
         {
@@ -85,6 +89,19 @@ public class OffsetSizeTests
             Assert.NotNull(wrong);
             Assert.Contains("reaches past its input's box", wrong.Message, StringComparison.Ordinal);
         }
+    }
+
+    // Moved up by the allowance and half a unit more, where it was refused before decision 81001, it passes: within the
+    // loose box's reach nothing is refined (the case above)
+    [Fact]
+    public void The_shell_against_the_bowl_moved_past_the_allowance_passes()
+    {
+        Solid bowl = Bowl();
+        Shape shell = bowl.ThickSolid(Planes(bowl), -3).Value.Shape;
+        BoundingBox tight = bowl.Bounds(optimal: true).Value;
+        double allowance = 0.01 * tight.Minimum.DistanceTo(tight.Maximum) + 3;
+        Shape moved = bowl.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(0, 0, allowance + 0.5))));
+        Assert.Null(OffsetVolumes.Check(moved, -3, JoinKind.Arc, shell, "The thick solid", isWall: true));
     }
 
     // The review's spike: an 8-high prism of a face bounded by a degree-1 B-spline through (5.00005, −100), a point the tight
