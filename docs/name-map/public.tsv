@@ -1552,6 +1552,17 @@ Kerf.Geometry.CurvePoint2D.GetHashCode			member	to fill
 Kerf.Geometry.CurvePoint2D.Parameter			member	
 Kerf.Geometry.CurvePoint2D.Point			member	
 Kerf.Geometry.CurvePoint2D.ToString			member	to fill
+Kerf.Geometry.CurveSurfaceExtremum			type	new in 0.12.0 (decision 84008)
+Kerf.Geometry.CurveSurfaceExtremum.CurveParameter			member	new in 0.12.0 (decision 84008)
+Kerf.Geometry.CurveSurfaceExtremum.Deconstruct			member	to fill
+Kerf.Geometry.CurveSurfaceExtremum.Distance			member	new in 0.12.0 (decision 84008)
+Kerf.Geometry.CurveSurfaceExtremum.Equals			member	to fill
+Kerf.Geometry.CurveSurfaceExtremum.GetHashCode			member	to fill
+Kerf.Geometry.CurveSurfaceExtremum.OnCurve			member	new in 0.12.0 (decision 84008)
+Kerf.Geometry.CurveSurfaceExtremum.OnSurface			member	new in 0.12.0 (decision 84008)
+Kerf.Geometry.CurveSurfaceExtremum.ToString			member	to fill
+Kerf.Geometry.CurveSurfaceExtremum.U			member	new in 0.12.0 (decision 84008)
+Kerf.Geometry.CurveSurfaceExtremum.V			member	new in 0.12.0 (decision 84008)
 Kerf.Geometry.CurveSurfaceHit			type	
 Kerf.Geometry.CurveSurfaceHit.CurveParameter			member	
 Kerf.Geometry.CurveSurfaceHit.Deconstruct			member	to fill
@@ -1910,6 +1921,7 @@ Kerf.Geometry.GeometryDiagnostics.ConversionFailed			diagnostic	code geometry.co
 Kerf.Geometry.GeometryDiagnostics.ConversionInexact			diagnostic	code geometry.conversion-inexact; was Kerf.Geometry.GeometryOperations.ConversionInexact
 Kerf.Geometry.GeometryDiagnostics.CurveInSurface			diagnostic	R1: new property for the inline code geometry.curve-in-surface
 Kerf.Geometry.GeometryDiagnostics.CurvesOverlap			diagnostic	R1: new property for the inline code geometry.curves-overlap
+Kerf.Geometry.GeometryDiagnostics.ExtremaFailed			diagnostic	code geometry.extrema-failed; new in 0.12.0 (decision 84008)
 Kerf.Geometry.GeometryDiagnostics.InterpolationFailed			diagnostic	code geometry.interpolation-failed; was Kerf.Geometry.GeometryOperations.InterpolationFailed
 Kerf.Geometry.GeometryDiagnostics.IntersectionFailed			diagnostic	code geometry.intersection-failed; was Kerf.Geometry.GeometryOperations.IntersectionFailed
 Kerf.Geometry.GeometryDiagnostics.NotConnected			diagnostic	code geometry.not-connected; was Kerf.Geometry.GeometryOperations.NotConnected
@@ -1920,6 +1932,7 @@ Kerf.Geometry.GeometryOperations.Approximate			member
 Kerf.Geometry.GeometryOperations.Arc			member	
 Kerf.Geometry.GeometryOperations.ArcFromTangent			member	was Kerf.Geometry.GeometryOperations.ArcTangent
 Kerf.Geometry.GeometryOperations.ArcThrough			member	
+Kerf.Geometry.GeometryOperations.Extrema			member	new in 0.12.0 (decision 84008)
 Kerf.Geometry.GeometryOperations.Frames			member	
 Kerf.Geometry.GeometryOperations.Interpolate			member	
 Kerf.Geometry.GeometryOperations.Intersect			member	

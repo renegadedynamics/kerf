@@ -125,6 +125,7 @@ curve.Project(Point3D point)            -> ImmutableArray<CurvePoint>      // ne
 curve.TryProjectNearest(Point3D point, out CurvePoint nearest)
 surface.Project(Point3D point)          -> ImmutableArray<SurfacePoint>
 curve.Intersect(Surface surface, double tolerance)  -> ImmutableArray<CurveSurfaceHit>
+curve.Extrema(Surface surface, Interval curveRange, Interval u, Interval v)  -> Result<ImmutableArray<CurveSurfaceExtremum>>  // GeomAPI_ExtremaCurveSurface
 surface.Intersect(Surface other, double tolerance)  -> Result<ImmutableArray<Curve3D>>
 curve2d.Intersect(Curve2D other, double tolerance)  -> ImmutableArray<CurveCurveHit2D>
 

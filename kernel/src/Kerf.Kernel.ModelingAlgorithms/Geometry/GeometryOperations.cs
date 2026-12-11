@@ -368,6 +368,44 @@ public static partial class GeometryOperations
                 return Result<ImmutableArray<CurveSurfaceHit>>.Success(hits.MoveToImmutable(), warnings);
             });
         }
+
+        /// <summary>
+        /// The local extrema of the distance between the curve on <paramref name="curveRange"/> and the surface on
+        /// <paramref name="u"/> by <paramref name="v"/> (OCCT's <c>GeomAPI_ExtremaCurveSurface</c>), the minima where
+        /// the curve touches or comes nearest the surface among them; empty where there are none. Fails where they can't
+        /// be computed, or where the curve keeps one distance from the surface (lies on a surface parallel to it), so
+        /// that they aren't points.
+        /// </summary>
+        public Result<ImmutableArray<CurveSurfaceExtremum>> Extrema(Surface surface, Interval curveRange, Interval u, Interval v)
+        {
+            KernelArgumentNullException.ThrowIfNull(curve);
+            KernelArgumentNullException.ThrowIfNull(surface);
+            Curve3D source = curve;
+            return Guarded(GeometryDiagnostics.ExtremaFailed, () =>
+            {
+                double tol = Precision.PConfusion();
+                var extrema = new Engine.Extrema.ExtCS();
+                extrema.Initialize(new Engine.Geometry.Adaptors.SurfaceAdaptor(surface, u.Minimum, u.Maximum, v.Minimum, v.Maximum),
+                    u.Minimum, u.Maximum, v.Minimum, v.Maximum, tol, tol);
+                extrema.Perform(new Engine.Geometry.Adaptors.CurveAdaptor(source, curveRange.Minimum, curveRange.Maximum), curveRange.Minimum, curveRange.Maximum);
+                if (!extrema.IsDone)
+                {
+                    return Result<ImmutableArray<CurveSurfaceExtremum>>.Failure(Diagnostic.Error(GeometryDiagnostics.ExtremaFailed, "The extrema of the distance between the curve and the surface couldn't be computed."));
+                }
+                if (extrema.IsParallel)
+                {
+                    return Result<ImmutableArray<CurveSurfaceExtremum>>.Failure(Diagnostic.Error(GeometryDiagnostics.ExtremaFailed, "The curve keeps one distance from the surface, so the extrema of the distance aren't points."));
+                }
+                var found = ImmutableArray.CreateBuilder<CurveSurfaceExtremum>(extrema.ExtCount);
+                for (int i = 1; i <= extrema.ExtCount; i++)
+                {
+                    extrema.Points(i, out var onCurve, out var onSurface);
+                    onSurface.Parameter(out double su, out double sv);
+                    found.Add(new CurveSurfaceExtremum(onCurve.Parameter(), onCurve.Value(), su, sv, onSurface.Value(), Math.Sqrt(extrema.SquareDistance(i))));
+                }
+                return Result<ImmutableArray<CurveSurfaceExtremum>>.Success(found.MoveToImmutable());
+            });
+        }
     }
 
     extension(Curve2D curve)

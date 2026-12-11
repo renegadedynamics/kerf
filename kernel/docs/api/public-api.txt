@@ -2442,6 +2442,14 @@ public readonly record struct Kerf.Geometry.CurveFrame : IEquatable<CurveFrame>
 public enum Kerf.Geometry.CurveFrameMode
   Frenet = 0
   CorrectedFrenet = 1
+public readonly record struct Kerf.Geometry.CurveSurfaceExtremum : IEquatable<CurveSurfaceExtremum>
+  public CurveSurfaceExtremum(double CurveParameter, Point3D OnCurve, double U, double V, Point3D OnSurface, double Distance)
+  public Point3D OnCurve { get; init; }
+  public Point3D OnSurface { get; init; }
+  public double CurveParameter { get; init; }
+  public double Distance { get; init; }
+  public double U { get; init; }
+  public double V { get; init; }
 public readonly record struct Kerf.Geometry.CurveSurfaceHit : IEquatable<CurveSurfaceHit>
   public CurveSurfaceHit(Point3D Point, double CurveParameter, double U, double V)
   public Point3D Point { get; init; }
@@ -2455,6 +2463,7 @@ public static class Kerf.Geometry.GeometryDiagnostics
   public static DiagnosticCode ConversionInexact { get; }
   public static DiagnosticCode CurveInSurface { get; }
   public static DiagnosticCode CurvesOverlap { get; }
+  public static DiagnosticCode ExtremaFailed { get; }
   public static DiagnosticCode InterpolationFailed { get; }
   public static DiagnosticCode IntersectionFailed { get; }
   public static DiagnosticCode NotConnected { get; }
@@ -2476,6 +2485,7 @@ public static class Kerf.Geometry.GeometryOperations
   public static Result<ImmutableArray<Curve3D>> Intersect(this Surface surface, Surface other, double tolerance = 1E-07)
   public static Result<ImmutableArray<CurveCurveHit2D>> Intersect(this Curve2D curve, Curve2D other, double tolerance = 1E-06)
   public static Result<ImmutableArray<CurveCurveHit2D>> SelfIntersections(this Curve2D curve, double tolerance = 1E-06)
+  public static Result<ImmutableArray<CurveSurfaceExtremum>> Extrema(this Curve3D curve, Surface surface, Interval curveRange, Interval u, Interval v)
   public static Result<ImmutableArray<CurveSurfaceHit>> Intersect(this Curve3D curve, Surface surface)
   public static Result<TrimmedCurve3D> Arc(in Circle3D circle, Angle startAngle, Angle endAngle, bool counterclockwise = true)
   public static Result<TrimmedCurve3D> Arc(in Ellipse3D ellipse, Angle startAngle, Angle endAngle, bool counterclockwise = true)
