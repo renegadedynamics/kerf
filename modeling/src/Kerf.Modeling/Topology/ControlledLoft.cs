@@ -7,7 +7,8 @@ namespace Kerf.Modeling;
 
 /// <summary>
 /// The controlled loft (decisions 2711 to 2717): a loft whose sections' points are joined as asked (connectors and seams),
-/// paired between them by arc length or parameter, and whose ends leave free, square to their sections, or tangent to
+/// paired between them by arc length or parameter, shaped between them by one rule (smooth, straight or without
+/// overshoot, decision 85001), and whose ends leave free, square to their sections, along a direction, or tangent to
 /// faces, each with a weight. Beside <see cref="Operations.Loft(IEnumerable{IShape}, bool, bool)"/>, which stays the default.
 /// </summary>
 /// <remarks>
@@ -17,13 +18,14 @@ namespace Kerf.Modeling;
 /// each section's part is its own curve, exact: a line as a line, a circular or elliptical arc as one rational span (the
 /// quasi-angular form, whose parameter is within 1e-5 of the angle up to half a turn), a B-spline as its own segment.
 /// These are made compatible (one degree, one set of knots) by exact steps only, so the loft passes through each section
-/// exactly. Along the loft, each pole row is interpolated through the sections in homogeneous form, with the derivative
-/// an end condition asks; the faces share their edges as built, with no sewing.
+/// exactly. Along the loft, each pole row is interpolated through the sections in homogeneous form by the loft's rule, with
+/// the derivative an end condition asks; the faces share their edges as built, with no sewing.
 /// </para>
 /// <para>
 /// Before it returns, the loft proves from its surfaces' poles that their normal never vanishes (no fold or pinch) and that
 /// parts of it that don't touch lie apart; where that fails and an end weight is the cause, it says the largest weights
-/// that build. Every curve it made is checked against its section.
+/// that build. Every curve it made is checked against its section, and how far it strays past its sections between them is
+/// proved or measured (decision 85006).
 /// </para>
 /// </remarks>
 internal static partial class ControlledLoft
@@ -60,6 +62,7 @@ internal static partial class ControlledLoft
 
     internal static LoftedPart Build(IReadOnlyList<Shape> given, ModelLoftOptions options)
     {
+        Conflicts(options);
         var evened = false;
         // By arc length or parameter, each face's sections' curves as made, paired by their parameters (decision 3050)
         if (options.Pairing != LoftPairing.ArcLengthThroughout)
@@ -114,9 +117,10 @@ internal static partial class ControlledLoft
                     [("section", i)], sections[i].Given);
             sections[i].Orient(way);
         }
+        var rule = options.Interpolation;
         var ends = closed ? [] : new[] { (Section: 0, End: options.Start), (Section: k - 1, End: options.End) };
         foreach (var (s, end) in ends)
-            if (end is LoftEnd.Normal && !sections[s].Planar)
+            if (end is SectionCondition.Perpendicular && !sections[s].Planar)
                 throw Refusal(ModelingDiagnostics.NotPlanar, string.Create(CultureInfo.InvariantCulture,
                     $"Section {s + 1} is {sections[s].Flatness:G3} mm out of its plane, so it has no normal for the loft to leave it along."),
                     [("section", s), ("distance", sections[s].Flatness)], sections[s].Given);
@@ -126,6 +130,8 @@ internal static partial class ControlledLoft
                     throw Refusal(ModelingDiagnostics.NotPlanar, string.Create(CultureInfo.InvariantCulture,
                         $"The loft's {(s == 0 ? "first" : "last")} section is {sections[s].Flatness:G3} mm out of its plane, so the solid's end there can't be capped."),
                         [("section", s), ("distance", sections[s].Flatness)], sections[s].Given);
+        foreach (var (s, end) in ends)
+            CheckAlong(sections[s], s, end);
 
         var c = Correspond(sections, options);
         var breaks = Breakpoints(sections, c, pairing);
@@ -184,7 +190,7 @@ internal static partial class ControlledLoft
                 evened |= Evened(sections, column, pairing, closed, approximated);
             // A tangent end's direction is blended to the corners' by cubics: at degree 3 or more a face whose sections
             // are lines takes that blend exactly, where a degree-1 face would be refined many times to follow it
-            Compatible(curves, ends.Any(e => e.End is LoftEnd.Tangent) ? 3 : 1);
+            Compatible(curves, ends.Any(e => e.End is SectionCondition.Tangent) ? 3 : 1);
             column.Curves = curves;
         }
         for (int j = 0; j < columnCount; j++)
@@ -227,14 +233,28 @@ internal static partial class ControlledLoft
         foreach (var (s, end) in ends)
             Conditions(sections[s], s, end, columns, points, length, faces);
 
-        // Along the loft, at the end weights asked (and smaller, to find the largest that builds where they fold)
-        var (rows, vBasis, vLu) = AlongLoft(k, v, closed, ends.Where(e => e.End is not LoftEnd.Free).Select(e => e.Section).ToHashSet());
+        // Along the loft, by its rule, at the end weights asked (and smaller, to find the largest that builds where they fold)
+        var conditioned = ends.Where(e => e.End is not SectionCondition.Free).Select(e => e.Section).ToHashSet();
+        List<(double V, int Order, int Section, int Closure)> rows = [];
+        LoftLu? vLu = null;
+        LoftBasis vBasis;
+        // Two free sections: NoOvershoot's secant is the segment between them, built as Straight (and Smooth) build it
+        var shape = rule == LoftInterpolation.NoOvershoot && k == 2 && conditioned.Count == 0 ? LoftInterpolation.Straight : rule;
+        if (shape == LoftInterpolation.Smooth)
+            (rows, vBasis, vLu) = AlongLoft(k, v, closed, conditioned);
+        else
+            vBasis = BandedBasis(v, k, closed, shape == LoftInterpolation.Straight ? 1 : 3);
         var caps = closed ? [] : new[]
         {
             (sections[0].Centroid, sections[0].Normal, Corners(sections[0]).Min, Corners(sections[0]).Max, 0.0),
             (sections[k - 1].Centroid, -sections[k - 1].Normal, Corners(sections[k - 1]).Min, Corners(sections[k - 1]).Max, 1.0),
         };
         var size = sections.Max(x => x.Size) + sections.Max(x => x.Centroid.DistanceTo(sections[0].Centroid));
+        var frame = LoftFrame(sections, points[0, 0], size);
+        // A Straight loft turns a corner along each section within it (and round a ring, at every section)
+        var creases = options.Interpolation != LoftInterpolation.Straight ? []
+            : Enumerable.Range(closed ? 0 : 1, closed ? k : k - 2).Select(s => (v[s], sections[s].Normal)).ToList();
+        var checkedStops = false;
         // The columns narrower than a thousandth of the loft at every section, which the fold check passes over
         var sliver = new bool[columnCount];
         for (int j = 0; j < columnCount; j++)
@@ -242,14 +262,33 @@ internal static partial class ControlledLoft
         FoldFinding? Built(double startScale, double endScale)
         {
             var patches = new List<Patch>();
+            var moving = new bool[k];
             for (int j = 0; j < columnCount; j++)
             {
-                columns[j].Grid = Interpolated(columns[j], rows, vLu!, vBasis.PoleCount, startScale, endScale, k - 1);
+                columns[j].Grid = shape switch
+                {
+                    LoftInterpolation.Straight => StraightGrid(columns[j], k, closed),
+                    LoftInterpolation.NoOvershoot => MonotoneGrid(columns[j], v, frame, startScale, endScale, conditioned.Contains(0),
+                                                                  conditioned.Contains(k - 1), moving, 1e-12 * Math.Max(1, length)),
+                    _ => Interpolated(columns[j], rows, vLu!, vBasis.PoleCount, startScale, endScale, k - 1),
+                };
                 if (!WeightsPositive(columns[j].Grid))
                     return new FoldFinding(points[0, j], false, true);
-                patches.AddRange(BezierPatches(columns[j].Grid, columns[j].Basis, vBasis, j));
             }
-            return Folds(patches, sliver, closed, caps, size);
+            // A NoOvershoot loft that would stop dead at a section (every pole's slope there nothing: it turns back the way
+            // it came) is refused as that, before its folds are sought
+            if (shape == LoftInterpolation.NoOvershoot && !checkedStops)
+            {
+                checkedStops = true;
+                for (int s = 0; s < k; s++)
+                    if (!moving[s] && !conditioned.Contains(s))
+                        throw Refusal(ModelingDiagnostics.LoftMonotoneStops,
+                            $"A NoOvershoot loft would stop dead at section {s + 1}: it lies beyond both its neighbors (or level with them) every way, so the loft can only turn back there. Make it Smooth, or move the section.",
+                            [("section", s)], sections[s].Given);
+            }
+            for (int j = 0; j < columnCount; j++)
+                patches.AddRange(BezierPatches(columns[j].Grid, columns[j].Basis, vBasis, j));
+            return Folds(patches, sliver, closed, caps, size, creases);
         }
         if (Built(1, 1) is { } finding)
             throw Folded(finding, options, Limits(options, Built), sections);
@@ -282,18 +321,25 @@ internal static partial class ControlledLoft
                     $"The loft meets section {s + 1} {offAsked:G3}° from the condition asked, beyond {AngularTolerance * 180 / Math.PI:G2}°."),
                     [("largest", offAsked * Math.PI / 180), ("tolerance", AngularTolerance)], sections[s].Given);
 
-        var (solid, record) = Assemble(sections, columns, points, vBasis, v, closed, given);
+        // How far the loft strays past its sections between them, proved or measured, and warned of past its rule's share
+        var twists = Twists(sections, c, pairing);
+        var overshoot = Overshoot(sections, columns, vBasis, v, closed, frame, points, size);
+        WarnOvershoot(overshoot, rule, twists, columns, v, frame, options, conditioned, k);
+
+        var (solid, record) = Assemble(sections, columns, points, vBasis, v, closed, shape != LoftInterpolation.Smooth, given);
         var part = (Part)new Part([solid]).MadeBy(record, CreditRule.ConsumeAll, "Loft");
         return new LoftedPart(part, new LoftReport
         {
             Pairing = options.Pairing,
+            Interpolation = rule,
             Seams = [.. sections.Select(x => x.AtFraction(0, pairing))],
             Connectors = [.. c.Connectors],
-            Twists = [.. Twists(sections, c, pairing)],
+            Twists = [.. twists],
             PairingDeviation = departure.Largest,
             Start = startReport,
             End = endReport,
             LateralFaceCount = columnCount,
+            Overshoot = overshoot,
         });
     }
 
@@ -554,10 +600,10 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// The derivative along the loft that an end asks of its section, in homogeneous form across each column: square to
-    /// the section, exactly (the derivative is the weights times a constant), or tangent to faces, fitted to the faces'
-    /// directions and refined until it follows them within the angular tolerance.
+    /// the section or along a direction, exactly (the derivative is the weights times a constant), or tangent to faces,
+    /// fitted to the faces' directions and refined until it follows them within the angular tolerance.
     /// </summary>
-    private static void Conditions(Section section, int s, LoftEnd end, Column[] columns, Point3D[,] points, double length, FaceCache cache)
+    private static void Conditions(Section section, int s, SectionCondition end, Column[] columns, Point3D[,] points, double length, FaceCache cache)
     {
         foreach (var column in columns)
         {
@@ -566,14 +612,15 @@ internal static partial class ControlledLoft
         }
         switch (end)
         {
-            case LoftEnd.Normal normal:
+            case SectionCondition.Perpendicular or SectionCondition.Along:
             {
-                var d = normal.Weight * length * section.Normal;
+                var d = end is SectionCondition.Along along ? along.Weight * length * along.Direction.Normalized()
+                    : ((SectionCondition.Perpendicular)end).Weight * length * section.Normal;
                 foreach (var column in columns)
                     column.Derivatives[s] = [.. column.Curves[s].Poles.Select(p => new H4(p.W * d.X, p.W * d.Y, p.W * d.Z, 0))];
                 break;
             }
-            case LoftEnd.Tangent tangent:
+            case SectionCondition.Tangent tangent:
             {
                 var count = columns.Length;
                 // At each breakpoint, made once: along the line both faces' tangent planes share where the section turns
@@ -731,7 +778,7 @@ internal static partial class ControlledLoft
     /// weight function (S_v = A_v / w where w_v = 0). Knots are inserted in every section's curve of the column (exact)
     /// until the derivative lies within the angular tolerance of the faces' tangent planes at four points of each span.
     /// </summary>
-    private static void TangentField(Section section, int s, LoftEnd.Tangent tangent, Column[] columns, int j, Vector3D start, Vector3D finish, double length, FaceCache cache)
+    private static void TangentField(Section section, int s, SectionCondition.Tangent tangent, Column[] columns, int j, Vector3D start, Vector3D finish, double length, FaceCache cache)
     {
         var column = columns[j];
         for (int round = 0; ; round++)
@@ -911,7 +958,7 @@ internal static partial class ControlledLoft
 
     private static WeightLimits? Limits(ModelLoftOptions options, Func<double, double, FoldFinding?> built)
     {
-        var (start, end) = (options.Start is not LoftEnd.Free, options.End is not LoftEnd.Free);
+        var (start, end) = (options.Start is not SectionCondition.Free, options.End is not SectionCondition.Free);
         if (!start && !end)
             return null;
         var alone = (Start: start ? LargestScale(x => built(x, 1)) : null, End: end ? LargestScale(x => built(1, x)) : null);
@@ -936,17 +983,7 @@ internal static partial class ControlledLoft
         if (limits is not null)
         {
             // Rounded down to three figures, so the weight said is one that builds
-            static double Down(double x)
-            {
-                var step = Math.Pow(10, Math.Floor(Math.Log10(x)) - 2);
-                return Math.Floor(x / step) * step;
-            }
-            static double? Weight(LoftEnd end, double? share) => share is not { } f ? null : end switch
-            {
-                LoftEnd.Normal n => Down(n.Weight * f),
-                LoftEnd.Tangent t => Down(t.Weight * f),
-                _ => null,
-            };
+            static double? Weight(SectionCondition end, double? share) => share is { } f && WeightOf(end) is { } w ? Down(w * f) : null;
             var (start, end) = (Weight(options.Start, limits.Start), Weight(options.End, limits.End));
             if (start is { } a)
                 values.Add(("largest-start-weight", a));
@@ -962,9 +999,9 @@ internal static partial class ControlledLoft
             {
                 var said = new List<string>();
                 if (start is { } x)
-                    said.Add(options.End is LoftEnd.Free ? FormattableString.Invariant($"the start's builds up to {x:G3}") : FormattableString.Invariant($"with the end's weight as asked, the start's builds up to {x:G3}"));
+                    said.Add(options.End is SectionCondition.Free ? FormattableString.Invariant($"the start's builds up to {x:G3}") : FormattableString.Invariant($"with the end's weight as asked, the start's builds up to {x:G3}"));
                 if (end is { } y)
-                    said.Add(options.Start is LoftEnd.Free ? FormattableString.Invariant($"the end's builds up to {y:G3}") : FormattableString.Invariant($"with the start's weight as asked, the end's builds up to {y:G3}"));
+                    said.Add(options.Start is SectionCondition.Free ? FormattableString.Invariant($"the end's builds up to {y:G3}") : FormattableString.Invariant($"with the start's weight as asked, the end's builds up to {y:G3}"));
                 advice = $" Its end weights carry it too far: {string.Join("; ", said)}.";
             }
         }
@@ -1002,9 +1039,10 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>How the loft meets an end section, measured on its surfaces at eight points across each column.</summary>
-    private static (LoftReport.EndReport? Report, double? Asked) EndReport(Section section, LoftEnd asked, Column[] columns, LoftBasis vBasis, double v, FaceCache cache)
+    private static (LoftReport.EndReport? Report, double? Asked) EndReport(Section section, SectionCondition asked, Column[] columns, LoftBasis vBasis, double v, FaceCache cache)
     {
         double offNormal = 0, offAsked = 0;
+        var direction = asked is SectionCondition.Along along ? along.Direction.Normalized() : default;
         foreach (var column in columns)
             for (int m = 0; m <= 8; m++)
             {
@@ -1013,7 +1051,10 @@ internal static partial class ControlledLoft
                 var normal = su.Cross(sv).Normalized();
                 var angle = Math.Asin(Math.Min(1, Math.Abs(normal.Dot(section.Normal))));
                 offNormal = Math.Max(offNormal, angle);
-                if (asked is LoftEnd.Tangent tangent)
+                // Along a direction: the surface's tangent plane holds it
+                if (asked is SectionCondition.Along)
+                    offAsked = Math.Max(offAsked, Math.Asin(Math.Min(1, Math.Abs(normal.Dot(direction)))));
+                if (asked is SectionCondition.Tangent tangent)
                 {
                     // Against the face it carries on: of those that hold the point (two at a corner), the nearest in angle
                     double best = double.PositiveInfinity, nearest = double.PositiveInfinity, nearestAngle = 0;
@@ -1033,8 +1074,8 @@ internal static partial class ControlledLoft
         var off = section.Planar ? offNormal * degrees : double.NaN;
         double? fromAsked = asked switch
         {
-            LoftEnd.Normal => off,
-            LoftEnd.Tangent => offAsked * degrees,
+            SectionCondition.Perpendicular => off,
+            SectionCondition.Along or SectionCondition.Tangent => offAsked * degrees,
             _ => null,
         };
         // An angle that isn't a number (a section that isn't planar, or a measure that failed) is null in the report; the

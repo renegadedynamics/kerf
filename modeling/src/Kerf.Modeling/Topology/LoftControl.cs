@@ -38,26 +38,64 @@ public abstract record SectionPoint
 /// </remarks>
 public sealed record LoftConnector(int Section, SectionPoint From, SectionPoint To);
 
-/// <summary>How a controlled loft leaves its first section, or arrives at its last.</summary>
-public abstract record LoftEnd
+/// <summary>
+/// The shape a controlled loft takes between its sections (<see cref="ModelLoftOptions.Interpolation"/>), one rule for the
+/// whole loft.
+/// </summary>
+public enum LoftInterpolation
 {
-    private LoftEnd()
+    /// <summary>
+    /// Curvature-continuous along the loft: each pole of the sections interpolated through them by one B-spline of degree
+    /// up to 3 (a quadratic for three sections, ruled for two unless an end condition asks otherwise). It may bulge past its
+    /// sections, and with sections unevenly spaced bulge far: <see cref="LoftReport.Overshoot"/> says how far, and past
+    /// 5e-2 of the largest section the loft warns with <see cref="ModelingDiagnostics.LoftOvershoot"/>.
+    /// </summary>
+    Smooth,
+
+    /// <summary>
+    /// Straight (ruled) between neighboring sections, with an edge along each interior section. Each point lies on the
+    /// segment between the two sections' points it joins, so it never strays past them. It takes no end conditions.
+    /// </summary>
+    Straight,
+
+    /// <summary>
+    /// Never past its sections where that can be proved, measured everywhere: slope-continuous (C1) between neighboring
+    /// sections, so curvature may jump at a section (a smooth edge there), with each pole's way along the loft made
+    /// monotone between sections (Fritsch and Carlson) in the loft's own frame. Proved, and said by
+    /// <see cref="LoftReport.OvershootReport.Proved"/>, where neighboring sections are scaled, stretched or moved along the
+    /// loft without turning about it and keep their kind of curve; elsewhere (sections that twist, sections moving sideways
+    /// while they grow, a circle beside a spline) measured, and warned past 1e-6 of the largest section with
+    /// <see cref="ModelingDiagnostics.LoftOvershoot"/>. Not for a ring.
+    /// </summary>
+    NoOvershoot,
+}
+
+/// <summary>
+/// How a controlled loft leaves its first section, or arrives at its last (<see cref="ModelLoftOptions.Start"/>,
+/// <see cref="ModelLoftOptions.End"/>). Each condition's weight says how far the loft carries on as asked before it turns:
+/// 1 leaves the section at the loft's mean speed, which, as the loft is parametrized by the distance between its sections'
+/// partners, is every span's, the end span's included (in a <see cref="LoftInterpolation.NoOvershoot"/> loft the end span's
+/// handle is then a third of the span); 0.5 half as fast, so it turns sooner, 2 twice. A weight that makes the loft fold is
+/// refused, with the largest that builds.
+/// </summary>
+public abstract record SectionCondition
+{
+    private SectionCondition()
     {
     }
 
     /// <summary>No condition: the loft takes its own way from the sections alone.</summary>
-    public sealed record Free : LoftEnd;
+    public sealed record Free : SectionCondition;
 
     /// <summary>
     /// Square to the section's plane, the section planar (one that isn't fails with
-    /// <see cref="ModelingDiagnostics.NotPlanar"/>). <see cref="Weight"/> scales how far the loft carries on square before
-    /// it turns: 1 is the loft's mean speed between its sections, 0.5 half as far, 2 twice.
+    /// <see cref="ModelingDiagnostics.NotPlanar"/>); met exactly.
     /// </summary>
-    public sealed record Normal : LoftEnd
+    public sealed record Perpendicular : SectionCondition
     {
         /// <summary>A condition square to the section, with <paramref name="weight"/>.</summary>
         /// <exception cref="ArgumentOutOfRangeException">The weight isn't positive and finite.</exception>
-        public Normal(double weight = 1) => Weight = weight;
+        public Perpendicular(double weight = 1) => Weight = weight;
 
         /// <summary>How far the loft carries on square: 1 is its mean speed.</summary>
         /// <exception cref="ArgumentOutOfRangeException">The weight isn't positive and finite.</exception>
@@ -70,12 +108,14 @@ public abstract record LoftEnd
 
     /// <summary>
     /// Tangent (G1) to <see cref="Faces"/>, which the section's edges bound: the loft carries each face's surface on across
-    /// the section, square to its edge, as a handle meets the boss it grows from. Each point of the section takes the
-    /// nearest of the faces, which must hold it (one further off than a millionth of the section's size fails with
-    /// <see cref="ModelingDiagnostics.LoftFaceOffSection"/>). At a corner of the section the loft runs along the line both
-    /// faces' tangent planes share there, so it is tangent to both. <see cref="Weight"/> is as <see cref="Normal.Weight"/>.
+    /// the section, square to its edge, as a handle meets the boss it grows from. Each point of the section takes the face
+    /// that holds it and carries on along the loft, so every face of the part the section lies on may be given (its caps,
+    /// which carry on within the section's plane, are passed over); a point no face holds (further off than a millionth of
+    /// the section's size) fails with <see cref="ModelingDiagnostics.LoftFaceOffSection"/>. At a corner of the section the
+    /// loft runs along the line both faces' tangent planes share there, so it is tangent to both. Met within 1e-7 rad,
+    /// measured (<see cref="LoftReport.EndReport.AngleFromRequested"/>).
     /// </summary>
-    public sealed record Tangent : LoftEnd
+    public sealed record Tangent : SectionCondition
     {
         /// <summary>A condition tangent to <paramref name="faces"/>, with <paramref name="weight"/>.</summary>
         /// <exception cref="ArgumentException">No faces are given, or one is null.</exception>
@@ -98,6 +138,41 @@ public abstract record LoftEnd
         }
 
         /// <summary>How far the loft carries on along the faces: 1 is its mean speed.</summary>
+        /// <exception cref="ArgumentOutOfRangeException">The weight isn't positive and finite.</exception>
+        public double Weight
+        {
+            get;
+            init => field = Weights.Checked(value);
+        }
+    }
+
+    /// <summary>
+    /// Along <see cref="Direction"/> everywhere on the section, the way the loft runs (from its first section towards its
+    /// last, at either end); met exactly. A direction within 1e-3 of the section's plane, or against the loft's way, fails
+    /// with <see cref="ModelingDiagnostics.LoftDirectionNotAlong"/>.
+    /// </summary>
+    public sealed record Along : SectionCondition
+    {
+        /// <summary>A condition along <paramref name="direction"/>, with <paramref name="weight"/>.</summary>
+        /// <exception cref="ArgumentException">The direction is zero or not finite.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">The weight isn't positive and finite.</exception>
+        public Along(Vector3D direction, double weight = 1)
+        {
+            Direction = direction;
+            Weight = weight;
+        }
+
+        /// <summary>The direction, of any length.</summary>
+        /// <exception cref="ArgumentException">The direction is zero or not finite.</exception>
+        public Vector3D Direction
+        {
+            get;
+            init => field = double.IsFinite(value.X) && double.IsFinite(value.Y) && double.IsFinite(value.Z) && value.Magnitude > 0
+                ? value
+                : throw new ArgumentException("A loft's direction must be finite and not zero.", nameof(value));
+        }
+
+        /// <summary>How far the loft carries on along the direction: 1 is its mean speed.</summary>
         /// <exception cref="ArgumentOutOfRangeException">The weight isn't positive and finite.</exception>
         public double Weight
         {
@@ -161,13 +236,35 @@ public sealed record LoftReport
     /// <param name="Requested">The condition asked.</param>
     /// <param name="AngleFromNormal">The largest angle between the loft's surface and the section's normal along the section:
     /// 0 where it meets the section square; null for a section that isn't planar (NaN before 0.11).</param>
-    /// <param name="AngleFromRequested">The largest angle from what was asked: for <see cref="LoftEnd.Normal"/> the same as
-    /// <paramref name="AngleFromNormal"/>, for <see cref="LoftEnd.Tangent"/> between the loft's surface and the faces'; null for
-    /// <see cref="LoftEnd.Free"/>.</param>
-    public sealed record EndReport(LoftEnd Requested, Angle? AngleFromNormal, Angle? AngleFromRequested);
+    /// <param name="AngleFromRequested">The largest angle from what was asked, measured on the surface at nine points across
+    /// each face: for <see cref="SectionCondition.Perpendicular"/> the same as <paramref name="AngleFromNormal"/>, for
+    /// <see cref="SectionCondition.Along"/> between the loft's surface and the direction, for
+    /// <see cref="SectionCondition.Tangent"/> between the loft's surface and the faces' (within 1e-7 rad, else the loft is
+    /// refused); null for <see cref="SectionCondition.Free"/>.</param>
+    public sealed record EndReport(SectionCondition Requested, Angle? AngleFromNormal, Angle? AngleFromRequested);
+
+    /// <summary>
+    /// How far a controlled loft strays past its sections between neighbors (<see cref="Overshoot"/>). At each point across
+    /// a span, the loft is compared with the two sections' points it runs between: in each coordinate of the loft's frame
+    /// (its axis from the first section's center to the last's, and across it towards the first section's seam; for a
+    /// ring, the span's own), how far past both; and how much further from the span's axis (the line through its two
+    /// sections' centers) than both.
+    /// </summary>
+    /// <param name="Largest">The furthest, as a share of the largest section's size (its furthest point from its center).</param>
+    /// <param name="Span">The span it is in, by its first section (from 0).</param>
+    /// <param name="At">Where it is.</param>
+    /// <param name="Proved">Whether the loft's surfaces prove there is none (within 1e-12 of the loft's size) on every span:
+    /// always for <see cref="LoftInterpolation.Straight"/>, and for any loft where each pole's way between neighboring
+    /// sections keeps between them, all at one pace or all the same way (the common case of
+    /// <see cref="LoftInterpolation.NoOvershoot"/>). Where it is false, <paramref name="Largest"/> is measured (by sampling,
+    /// refined about its peaks and where the two sections' coordinates cross), not proved.</param>
+    public sealed record OvershootReport(double Largest, int Span, Point3D At, bool Proved);
 
     /// <summary>The pairing used.</summary>
     public required LoftPairing Pairing { get; init; }
+
+    /// <summary>The rule the loft took between its sections.</summary>
+    public required LoftInterpolation Interpolation { get; init; }
 
     /// <summary>Each section's seam, where its first face starts.</summary>
     public required ImmutableArray<Point3D> Seams { get; init; }
@@ -200,6 +297,12 @@ public sealed record LoftReport
 
     /// <summary>The lateral faces round the loft, one between each pair of neighboring joined points.</summary>
     public required int LateralFaceCount { get; init; }
+
+    /// <summary>
+    /// How far the loft strays past its sections between neighbors, proved or measured; on every loft, whether it warns
+    /// or not (<see cref="ModelingDiagnostics.LoftOvershoot"/>). Where none is found, 0 at the first section's seam.
+    /// </summary>
+    public required OvershootReport Overshoot { get; init; }
 }
 
 /// <summary>A controlled loft's part and its report (<see cref="Operations.ControlledLoft"/>).</summary>

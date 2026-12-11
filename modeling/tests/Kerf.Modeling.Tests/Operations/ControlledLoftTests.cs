@@ -110,19 +110,19 @@ public class ControlledLoftTests
         {
             "duct, connectors" => Make(duct, ductOptions, connectors: ductJoins),
             "duct, automatic" => Make(duct, new ModelLoftOptions(), connectors: ductJoins),
-            "duct, connectors, normal both ends" => Make(duct, ductOptions with { Start = new LoftEnd.Normal(), End = new LoftEnd.Normal() }, NormalBoth(1), ductJoins),
+            "duct, connectors, normal both ends" => Make(duct, ductOptions with { Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular() }, NormalBoth(1), ductJoins),
             "duct, connectors, by parameter" => Make(duct, ductOptions with { Pairing = LoftPairing.Parameter }, connectors: ductJoins),
             "duct, quadrants to corners" => Make(duct, new ModelLoftOptions
             {
                 Seams = [Near(quadrants[0].Item2), Near(quadrants[0].Item3)],
                 Connectors = [.. quadrants.Skip(1).Select(c => Join(0, c.Item2, c.Item3))],
             }, connectors: quadrants),
-            "handle, tangent both ends" => Make(Handle(), new ModelLoftOptions { Start = new LoftEnd.Tangent([ConeFace(-ArchRadius)]), End = new LoftEnd.Tangent([ConeFace(ArchRadius)]) },
+            "handle, tangent both ends" => Make(Handle(), new ModelLoftOptions { Start = new SectionCondition.Tangent([ConeFace(-ArchRadius)]), End = new SectionCondition.Tangent([ConeFace(ArchRadius)]) },
                 new() { [0] = new EndCondition.TangentTo([ConeFace(-ArchRadius)]), [3] = new EndCondition.TangentTo([ConeFace(ArchRadius)]) }),
             "handle, free" => Make(Handle(), new ModelLoftOptions()),
             "twisted rectangles, connectors" => Make(rectangleSections, rectangleOptions, connectors: rectangleJoins),
             "twisted rectangles, automatic" => Make(rectangleSections, new ModelLoftOptions()),
-            "twisted rectangles, connectors, normal both ends" => Make(rectangleSections, rectangleOptions with { Start = new LoftEnd.Normal(), End = new LoftEnd.Normal() }, NormalBoth(1), rectangleJoins),
+            "twisted rectangles, connectors, normal both ends" => Make(rectangleSections, rectangleOptions with { Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular() }, NormalBoth(1), rectangleJoins),
             "square to triangle, automatic" => Make([Square(16, 0), Triangle(10, 20)], new ModelLoftOptions()),
             "square to triangle, connectors" => Make([Square(16, 0), Triangle(10, 20)], new ModelLoftOptions
             {
@@ -223,7 +223,7 @@ public class ControlledLoftTests
         Assert.InRange(duct.Start!.AngleFromNormal!.Value.Degrees, 0, 1e-9);
         Assert.InRange(duct.Start.AngleFromRequested!.Value.Degrees, 0, 1e-9);
         Assert.InRange(duct.End!.AngleFromRequested!.Value.Degrees, 0, 1e-9);
-        Assert.IsType<LoftEnd.Normal>(duct.Start.Requested);
+        Assert.IsType<SectionCondition.Perpendicular>(duct.Start.Requested);
 
         // The handle meets its cone bosses tangent within 1e-9°, and arrives 15° off square, as the cones do
         var handle = Built(Spike("handle, tangent both ends")).Report;
@@ -284,12 +284,12 @@ public class ControlledLoftTests
         }, ModelingDiagnostics.LoftConnectorsCross),
         "squares twisted 180°" => ([Square(16, 0), Square(16, 20)], new ModelLoftOptions { Seams = [Near(OnCircle(Corner16, 45, 0)), Near(OnCircle(Corner16, 225, 20))] },
             ConstructionDiagnostics.LoftFolds),
-        "duct normal, weight 3" => ([Circle(10, 0), Square(16, 20)], new ModelLoftOptions { Start = new LoftEnd.Normal(3), End = new LoftEnd.Normal(3) }, ConstructionDiagnostics.LoftFolds),
-        "duct normal, weight 4" => ([Circle(10, 0), Square(16, 20)], new ModelLoftOptions { Start = new LoftEnd.Normal(4), End = new LoftEnd.Normal(4) }, ConstructionDiagnostics.LoftFolds),
-        "duct normal, weight 8" => ([Circle(10, 0), Square(16, 20)], new ModelLoftOptions { Start = new LoftEnd.Normal(8), End = new LoftEnd.Normal(8) }, ConstructionDiagnostics.LoftFolds),
-        "tangent to a face the section isn't on" => (Handle(), new ModelLoftOptions { Start = new LoftEnd.Tangent([ConeFace(ArchRadius)]) }, ModelingDiagnostics.LoftFaceOffSection),
+        "duct normal, weight 3" => ([Circle(10, 0), Square(16, 20)], new ModelLoftOptions { Start = new SectionCondition.Perpendicular(3), End = new SectionCondition.Perpendicular(3) }, ConstructionDiagnostics.LoftFolds),
+        "duct normal, weight 4" => ([Circle(10, 0), Square(16, 20)], new ModelLoftOptions { Start = new SectionCondition.Perpendicular(4), End = new SectionCondition.Perpendicular(4) }, ConstructionDiagnostics.LoftFolds),
+        "duct normal, weight 8" => ([Circle(10, 0), Square(16, 20)], new ModelLoftOptions { Start = new SectionCondition.Perpendicular(8), End = new SectionCondition.Perpendicular(8) }, ConstructionDiagnostics.LoftFolds),
+        "tangent to a face the section isn't on" => (Handle(), new ModelLoftOptions { Start = new SectionCondition.Tangent([ConeFace(ArchRadius)]) }, ModelingDiagnostics.LoftFaceOffSection),
         "normal to a section that isn't planar" => ([ShapeFactory.Polygon([P(10, 10, 0), P(-10, 10, 1), P(-10, -10, 0), P(10, -10, 1)], closed: true).Value, Square(16, 20)],
-            new ModelLoftOptions { Start = new LoftEnd.Normal() }, ModelingDiagnostics.NotPlanar),
+            new ModelLoftOptions { Start = new SectionCondition.Perpendicular() }, ModelingDiagnostics.NotPlanar),
         "a vertex that isn't there" => ([Square(16, 0), Square(16, 20)], new ModelLoftOptions { Seams = [new SectionPoint.Vertex(7), new SectionPoint.Vertex(0)] },
             ModelingDiagnostics.LoftNoSuchVertex),
         "a ring whose connectors don't come round" => (RingOfThree(), new ModelLoftOptions
@@ -320,7 +320,7 @@ public class ControlledLoftTests
     private static bool Folding(DiagnosticCode code) => code == ConstructionDiagnostics.LoftFolds || code == ModelingDiagnostics.LoftNotProved;
 
     private static Result<LoftedPart> Duct(double start, double end) =>
-        ControlledLoft([Circle(10, 0), Square(16, 20)], new ModelLoftOptions { Start = new LoftEnd.Normal(start), End = new LoftEnd.Normal(end) });
+        ControlledLoft([Circle(10, 0), Square(16, 20)], new ModelLoftOptions { Start = new SectionCondition.Perpendicular(start), End = new SectionCondition.Perpendicular(end) });
 
     [Fact]
     public void A_weight_that_folds_the_loft_is_told_the_largest_that_builds()
@@ -359,7 +359,7 @@ public class ControlledLoftTests
         Assert.DoesNotContain(mirrored.Values, x => x.Name == "largest-start-weight");
 
         // One end's condition alone: only that end is said
-        var one = ControlledLoft([Circle(10, 0), Square(16, 20)], new ModelLoftOptions { Start = new LoftEnd.Normal(5) }).Error!;
+        var one = ControlledLoft([Circle(10, 0), Square(16, 20)], new ModelLoftOptions { Start = new SectionCondition.Perpendicular(5) }).Error!;
         Assert.True(Folding(one.Code));
         Assert.InRange(one.Values.Single(x => x.Name == "largest-start-weight").Value, 1.5, 2.5);
         Assert.DoesNotContain(one.Values, x => x.Name == "largest-end-weight");
@@ -504,7 +504,7 @@ public class ControlledLoftTests
     {
         // A vase of circles and turned ellipses, free and square to its ends; the handle's tangent ends (the spike's cases)
         List<Wire> vase = [Circle(10, 0), E(15, 45, 12, 7), Circle(6, 30), E(45, 0, 9, 6)];
-        foreach (var (options, volume) in new[] { (Throughout, 9203.841692887394), (Throughout with { Start = new LoftEnd.Normal(), End = new LoftEnd.Normal() }, 9276.736517400896) })
+        foreach (var (options, volume) in new[] { (Throughout, 9203.841692887394), (Throughout with { Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular() }, 9276.736517400896) })
         {
             var result = ControlledLoft(vase.Select(w => (Shape)w), options);
             Assert.True(result.IsSuccess, result.Error?.Message);
@@ -514,7 +514,7 @@ public class ControlledLoftTests
             Assert.Equal(volume, solid.Volume, volume * 1e-8);
             Assert.InRange(result.Value.Report.PairingDeviation, 0, 1e-5);
             Assert.InRange(FacesOffEnds(solid, vase), 0, 1e-11);
-            if (options.Start is LoftEnd.Normal)
+            if (options.Start is SectionCondition.Perpendicular)
                 Assert.InRange(result.Value.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-9);
         }
         // The handle's ellipses pair with its circles by arc length throughout: 4931.0084026063305 and 6434.393090935633 by
@@ -528,7 +528,7 @@ public class ControlledLoftTests
             Assert.Equal(volume, solid.Volume, volume * 1e-8);
             Assert.InRange(made.Report.PairingDeviation, 0, 1e-5);
             Assert.InRange(FacesOffEnds(solid, c.Sections), 0, 1e-11);
-            if (c.Options.Start is LoftEnd.Tangent)
+            if (c.Options.Start is SectionCondition.Tangent)
                 Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-9);
         }
     }
@@ -607,7 +607,7 @@ public class ControlledLoftTests
     {
         // The same five ellipses square to their ends build paired evenly, unwarned; a D among ellipses not refused
         // warns once, as its first try did, without fell-back
-        var square = ControlledLoft(FiveEllipses().Select(w => (Shape)w), Throughout with { Start = new LoftEnd.Normal(), End = new LoftEnd.Normal() });
+        var square = ControlledLoft(FiveEllipses().Select(w => (Shape)w), Throughout with { Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular() });
         Assert.True(square.IsSuccess, square.Error?.Message);
         Assert.InRange(square.Value.Report.PairingDeviation, 0, 1e-5);
         Assert.DoesNotContain(square.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
@@ -619,7 +619,7 @@ public class ControlledLoftTests
     }
 
     // A hash of every B-spline face's poles, weights and knots, in the solid's face order: the faces to the bit
-    private static string PolesHash(Solid solid)
+    internal static string PolesHash(Solid solid)
     {
         using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
         void Add(double d) => sha.AppendData(BitConverter.GetBytes(d));
@@ -651,7 +651,7 @@ public class ControlledLoftTests
     [InlineData(true, "EDAC00082BB9B162", 3485.2424800473473)]
     public void By_arc_length_the_turned_ellipses_are_as_they_were_to_the_bit(bool normalEnds, string hash, double volume)
     {
-        var options = normalEnds ? new ModelLoftOptions { Start = new LoftEnd.Normal(), End = new LoftEnd.Normal() } : new ModelLoftOptions();
+        var options = normalEnds ? new ModelLoftOptions { Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular() } : new ModelLoftOptions();
         var result = ControlledLoft([E(0, 0), E(20, 90)], options);
         Assert.True(result.IsSuccess, result.Error?.Message);
         var solid = result.Value.Part.Solids().Single();
@@ -694,7 +694,7 @@ public class ControlledLoftTests
     public void A_tiny_or_huge_duct_is_built_alike(double scale)
     {
         Wire Scaled(Wire w) => Scale([(Shape)w], scale, P(0, 0, 0)).Wires()[0];
-        var made = Built(Make([Scaled(Circle(10, 0)), Scaled(Square(16, 20))], new ModelLoftOptions { Start = new LoftEnd.Normal(), End = new LoftEnd.Normal() }));
+        var made = Built(Make([Scaled(Circle(10, 0)), Scaled(Square(16, 20))], new ModelLoftOptions { Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular() }));
         var solid = made.Part.Solids().Single();
         Assert.Equal(5715.922004705751 * scale * scale * scale, solid.Volume, 1e-8 * 5715.9 * scale * scale * scale);
         Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-9);
@@ -754,7 +754,7 @@ public class ControlledLoftTests
         var box = Primitives.Box(20, 20, 10, At(P(-10, -10, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))).Value.Shape;
         var sides = box.Faces().Where(f => Math.Abs(f.NormalAt().Z) < 1e-9).ToList();
         var top = ShapeFactory.Polygon([P(10, 10, 10), P(-10, 10, 10), P(-10, -10, 10), P(10, -10, 10)], closed: true).Value;
-        var c = Make([top, Square(10, 30)], new ModelLoftOptions { Start = new LoftEnd.Tangent(sides) }, new() { [0] = new EndCondition.TangentTo(sides) });
+        var c = Make([top, Square(10, 30)], new ModelLoftOptions { Start = new SectionCondition.Tangent(sides) }, new() { [0] = new EndCondition.TangentTo(sides) });
         var made = Built(c);
         Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-9);
         Assert.InRange(made.Report.Start.AngleFromNormal!.Value.Degrees, 0, 1e-9);
@@ -765,7 +765,7 @@ public class ControlledLoftTests
         var slants = frustum.Faces().Where(f => Math.Abs(f.NormalAt().Z) < 0.99).ToList();
         foreach (var faces in new[] { slants, [.. frustum.Faces()] })
         {
-            var d = Make([Square(20, 0), Square(10, 20)], new ModelLoftOptions { Start = new LoftEnd.Tangent(faces), End = new LoftEnd.Normal() },
+            var d = Make([Square(20, 0), Square(10, 20)], new ModelLoftOptions { Start = new SectionCondition.Tangent(faces), End = new SectionCondition.Perpendicular() },
                          new() { [0] = new EndCondition.TangentTo(slants), [1] = new EndCondition.Normal() });
             var tapered = Built(d);
             Assert.InRange(tapered.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-9);
@@ -780,7 +780,7 @@ public class ControlledLoftTests
         var box = Primitives.Box(20, 20, 10, At(P(-10, -10, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))).Value.Shape;
         var cap = box.Faces().Where(f => f.NormalAt().Z > 0.5).ToList();
         var top = ShapeFactory.Polygon([P(10, 10, 10), P(-10, 10, 10), P(-10, -10, 10), P(10, -10, 10)], closed: true).Value;
-        var result = ControlledLoft([top, Square(10, 30)], new ModelLoftOptions { Start = new LoftEnd.Tangent(cap) });
+        var result = ControlledLoft([top, Square(10, 30)], new ModelLoftOptions { Start = new SectionCondition.Tangent(cap) });
         Assert.Equal(ModelingDiagnostics.LoftFaceInSection, result.Error!.Code);
     }
 
@@ -809,7 +809,7 @@ public class ControlledLoftTests
     {
         var slot = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(P(-10, -5, 0), P(10, -5, 0)).Value, new ThreePointArc(P(10, -5, 0), P(15, 0, 0), P(10, 5, 0)).Edge,
                               ShapeFactory.Line(P(10, 5, 0), P(-10, 5, 0)).Value, new ThreePointArc(P(-10, 5, 0), P(-15, 0, 0), P(-10, -5, 0)).Edge]).Value;
-        var made = Built(Make([slot, Circle(8, 25)], new ModelLoftOptions { Start = new LoftEnd.Normal(), End = new LoftEnd.Normal() }));
+        var made = Built(Make([slot, Circle(8, 25)], new ModelLoftOptions { Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular() }));
         Assert.Equal(6052.805775535298, made.Part.Solids().Single().Volume, 1e-6);
         Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-9);
         Assert.InRange(FacesOffEnds(made.Part.Solids().Single(), [slot, Circle(8, 25)]), 0, 1e-11);
@@ -885,11 +885,10 @@ public class ControlledLoftTests
         Assert.Throws<ArgumentException>(() => ControlledLoft([Square(16, 0)]));
         Assert.Throws<ArgumentException>(() => ControlledLoft([Square(16, 0), Square(16, 20)], new ModelLoftOptions { Closed = true }));
         Assert.Throws<ArgumentException>(() => ControlledLoft([Square(16, 0), Square(16, 20)], new ModelLoftOptions { Seams = [new SectionPoint.Vertex(0)] }));
-        Assert.Throws<ArgumentException>(() => ControlledLoft(RingOfThree().Select(w => (Shape)w), new ModelLoftOptions { Closed = true, Start = new LoftEnd.Normal() }));
         Assert.Throws<ArgumentException>(() => ControlledLoft([Square(16, 0), ShapeFactory.Line(P(0, 0, 20), P(1, 0, 20)).Value]));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new LoftEnd.Normal(0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new LoftEnd.Normal(double.NaN));
-        Assert.Throws<ArgumentException>(() => new LoftEnd.Tangent([]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Perpendicular(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Perpendicular(double.NaN));
+        Assert.Throws<ArgumentException>(() => new SectionCondition.Tangent([]));
         Assert.Throws<ArgumentNullException>(() => new ModelLoftOptions { Start = null! });
     }
 
