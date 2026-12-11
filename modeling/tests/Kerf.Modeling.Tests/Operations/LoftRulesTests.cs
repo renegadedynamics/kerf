@@ -263,15 +263,17 @@ public class LoftRulesTests
     };
 
     [Theory]
-    // Bent lofts (the review's referee cases): the bend isn't counted as straying. Like sections measure nothing to
-    // rounding; the ring of 3 and 4, whose sizes change, measure their sizes' bulge alone, under 5e-2
+    // Bent lofts (the reviews' referee cases): the bend isn't counted as straying. Like sections that follow the bend
+    // measure 0; the ring of 3 and 4, whose sizes change, measure their sizes' bulge alone, under 5e-2. The elbows of 5
+    // and 9, whose surfaces swing out of the tube a little (Smooth 0.6% and 0.04% of r, NoOvershoot 3.5% and 1.0%),
+    // measure that departure and no more: Smooth stays quiet under 5e-2, NoOvershoot warns past its 1e-6
     [InlineData("ring of 3, r 5, 6, 5", 0.045)]
     [InlineData("ring of 4, r 5, 7, 5, 7", 1e-9)]
     [InlineData("ring of 8", 1e-9)]
     [InlineData("ring of 24", 1e-9)]
     [InlineData("elbow 0, 45, 90", 1e-9)]
-    [InlineData("elbow of 5 over 90", 1e-9)]
-    [InlineData("elbow of 9 over 90", 1e-9)]
+    [InlineData("elbow of 5 over 90", 0.04)]
+    [InlineData("elbow of 9 over 90", 0.01)]
     [InlineData("elbow 0, 15, 30", 1e-9)]
     public void A_bend_is_not_overshoot(string name, double most)
     {
@@ -285,7 +287,11 @@ public class LoftRulesTests
             Assert.True(result.IsSuccess, $"{rule}: {result.Error?.Message}");
             Assert.True(result.Value.Part.Solids().Single().IsValid);
             Assert.InRange(result.Value.Report.Overshoot.Largest, 0, most);
-            Assert.Null(Overshot(result));
+            // Quiet under Smooth's 5e-2; NoOvershoot, whose threshold is 1e-6, warns of the elbows' departure
+            Assert.Equal(rule == LoftInterpolation.NoOvershoot && result.Value.Report.Overshoot.Largest > 1e-6, Overshot(result) is not null);
+            // The elbows are r 5 round R 40: what is measured is how far the surface leaves the tube outward
+            if (!closed)
+                Assert.InRange(result.Value.Report.Overshoot.Largest - Outward(result.Value), -2e-4, 2e-4);
         }
     }
 
@@ -313,6 +319,101 @@ public class LoftRulesTests
         }
     }
 
+    // Circles r 5 square to an arc of radius 40 about the z axis, at the angles given (degrees), their seams up
+    private static List<Wire> Arc(params double[] degrees) => [.. degrees.Select(d =>
+    {
+        var t = d * Math.PI / 180;
+        return Circle(5, At(P(40 * Math.Cos(t), 40 * Math.Sin(t), 0), new Vector3D(0, 0, 1), new Vector3D(-Math.Sin(t), Math.Cos(t), 0)));
+    })];
+
+    // The furthest the loft's lateral faces reach from the bend's axis (z), past the sections' tube at 45, as a share of r
+    private static double Outward(LoftedPart made)
+    {
+        double most = 0;
+        foreach (var face in made.Part.Faces().Where(f => !f.TryGetPlane(out _)))
+            for (int i = 0; i <= 120; i++)
+                for (int j = 0; j <= 120; j++)
+                {
+                    var q = face.PositionAt(i / 120.0, j / 120.0);
+                    most = Math.Max(most, Math.Sqrt(q.X * q.X + q.Y * q.Y) - 45);
+                }
+        return most / 5;
+    }
+
+    [Theory]
+    // A loft round a bend that swings out past its sections' tube is measured, by the region its sections sweep along the
+    // bend (set by the sections alone), and warns: Smooth past 5e-2, NoOvershoot past 1e-6; Straight never strays
+    [InlineData("0, 60, 120, 180", LoftInterpolation.Smooth, 0.26)]
+    [InlineData("0, 60, 120, 180", LoftInterpolation.NoOvershoot, 0.286)]
+    [InlineData("0, 60, 120, 180", LoftInterpolation.Straight, 0)]
+    [InlineData("0, 20, 90", LoftInterpolation.Smooth, 0)]
+    [InlineData("0, 20, 90", LoftInterpolation.NoOvershoot, 0.16)]
+    [InlineData("0, 20, 90", LoftInterpolation.Straight, 0)]
+    [InlineData("0, 45, 90", LoftInterpolation.Smooth, 0)]
+    [InlineData("0, 45, 90", LoftInterpolation.NoOvershoot, 0)]
+    [InlineData("0, 45, 90", LoftInterpolation.Straight, 0)]
+    public void A_loft_that_swings_out_round_a_bend_is_measured_and_warns(string angles, LoftInterpolation rule, double outward)
+    {
+        var made = Built(Arc([.. angles.Split(", ").Select(double.Parse)]), Rule(rule));
+        var reach = Outward(made);
+        Assert.Equal(outward, reach, 0.01);
+        var measured = made.Part.Warnings.SingleOrDefault(w => w.Code == ModelingDiagnostics.LoftOvershoot);
+        if (outward == 0)
+        {
+            Assert.Null(measured);
+            Assert.InRange(made.Report.Overshoot.Largest, 0, 1e-9);
+            return;
+        }
+        Assert.NotNull(measured);
+        Assert.InRange(made.Report.Overshoot.Largest, 0.95 * reach, 1.05 * reach);
+        // The message doesn't send a Smooth loft to NoOvershoot, which round a bend strays as far or further
+        Assert.Contains("round a bend only Straight is sure to keep within them", measured!.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_NoOvershoot_bend_with_heavy_square_ends_warns_without_promising_a_weight()
+    {
+        // Square at both ends at weight 2, the elbow at 0°, 45° and 90° swings out by 23% of r (at weight 1 it doesn't):
+        // the warning gives no weight that would keep it within, as 85003's limit is no promise round a bend
+        var result = Loft(Arc(0, 45, 90), new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot, Start = new SectionCondition.Perpendicular(2), End = new SectionCondition.Perpendicular(2) });
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.InRange(Outward(result.Value), 0.22, 0.24);
+        var warning = Overshot(result)!;
+        Assert.InRange(Value(warning, "largest"), 0.22, 0.30);
+        Assert.DoesNotContain(warning.Values, x => x.Name.EndsWith("-weight-without-overshoot", StringComparison.Ordinal));
+        var light = Loft(Arc(0, 45, 90), new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot, Start = new SectionCondition.Perpendicular(1), End = new SectionCondition.Perpendicular(1) });
+        Assert.Null(Overshot(light));
+    }
+
+    [Fact]
+    public void A_quarter_bend_of_two_sections_square_at_both_ends_is_quiet()
+    {
+        // The plainest elbow: two circles a quarter turn apart, leaving and arriving square; it keeps within its tube
+        foreach (var rule in new[] { LoftInterpolation.Smooth, LoftInterpolation.NoOvershoot })
+        {
+            var result = Loft(Arc(0, 90), new ModelLoftOptions { Interpolation = rule, Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular() });
+            Assert.True(result.IsSuccess, result.Error?.Message);
+            Assert.InRange(Outward(result.Value), -1, 1e-9);
+            Assert.Null(Overshot(result));
+            Assert.InRange(result.Value.Report.Overshoot.Largest, 0, 1e-9);
+        }
+    }
+
+    [Fact]
+    public void A_Smooth_helix_that_swings_out_warns()
+    {
+        // Circles r 5 square to a helix of radius 40 and pitch 30, seven over a turn: Smooth leaves their tube by 24% of r
+        var pitch = 30 / (2 * Math.PI);
+        List<Wire> sections = [.. Enumerable.Range(0, 7).Select(i =>
+        {
+            var t = i * Math.PI / 3;
+            var tangent = new Vector3D(-40 * Math.Sin(t), 40 * Math.Cos(t), pitch).Normalized();
+            return Circle(5, At(P(40 * Math.Cos(t), 40 * Math.Sin(t), pitch * t), new Vector3D(-Math.Cos(t), -Math.Sin(t), 0), tangent));
+        })];
+        var result = Loft(sections, new ModelLoftOptions());
+        Assert.InRange(Value(Overshot(result)!, "largest"), 0.22, 0.26);
+    }
+
     [Fact]
     public void A_bulge_round_a_bend_still_warns()
     {
@@ -321,9 +422,11 @@ public class LoftRulesTests
         var result = Loft(ring, new ModelLoftOptions { Closed = true });
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.InRange(Value(Overshot(result)!, "largest"), 0.3, 0.5);
-        // The same spacing with one size measures nothing
+        // The same spacing with one size swings out of the tube by 2.1% of r, which is what it measures, quietly
         var even = Loft([Round(5, 0), Round(5, 0.3), Round(5, 2), Round(5, 3.5), Round(5, 5)], new ModelLoftOptions { Closed = true });
-        Assert.InRange(even.Value.Report.Overshoot.Largest, 0, 1e-9);
+        Assert.InRange(even.Value.Report.Overshoot.Largest, 0.015, 0.025);
+        Assert.InRange(even.Value.Report.Overshoot.Largest - Outward(even.Value), -2e-4, 2e-4);
+        Assert.Null(Overshot(even));
     }
 
     [Theory]

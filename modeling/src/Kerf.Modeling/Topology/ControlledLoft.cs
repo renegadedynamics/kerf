@@ -326,8 +326,8 @@ internal static partial class ControlledLoft
 
         // How far the loft strays past its sections between them, proved or measured, and warned of past its rule's share
         var twists = Twists(sections, c, pairing);
-        var overshoot = Overshoot(sections, columns, vBasis, v, closed, frame, points, size, column => GridOf(column, 1, 1, new bool[k]));
-        WarnOvershoot(overshoot, rule, twists, columns, v, frame, options, conditioned, k);
+        var overshoot = Overshoot(sections, columns, vBasis, v, closed, frame, points, size);
+        WarnOvershoot(overshoot, rule, twists, columns, v, frame, options, conditioned, sections);
 
         var (solid, record) = Assemble(sections, columns, points, vBasis, v, closed, shape != LoftInterpolation.Smooth, given);
         var part = (Part)new Part([solid]).MadeBy(record, CreditRule.ConsumeAll, "Loft");

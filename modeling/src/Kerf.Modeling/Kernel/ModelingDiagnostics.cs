@@ -143,9 +143,10 @@ public static class ModelingDiagnostics
     /// 5e-2 for <see cref="LoftInterpolation.Smooth"/>): <c>modeling.loft-overshoot</c>, its values <c>largest</c> (the
     /// share of the largest section's size), <c>span</c> (its first section, from 0), <c>x</c>, <c>y</c> and <c>z</c> (where),
     /// <c>threshold</c>, and for a NoOvershoot loft with a condition at an end, <c>largest-start-weight-without-overshoot</c> or
-    /// <c>largest-end-weight-without-overshoot</c>, the largest weight that keeps that end's span within its sections. The figure
-    /// is measured, not proved; <see cref="LoftReport.Overshoot"/> always holds it. Where neighboring sections turn to each
-    /// other the loft is measured in the bend's frame too, so a bend is not counted as straying.
+    /// <c>largest-end-weight-without-overshoot</c>, the largest weight that keeps that end's span within its sections (not
+    /// given where that span bends). The figure is measured, not proved; <see cref="LoftReport.Overshoot"/> always holds it.
+    /// Where neighboring sections turn to each other the loft is also compared with the region they sweep round the bend,
+    /// so a bend is not counted as straying, while a loft that swings out of it is.
     /// </summary>
     public static DiagnosticCode LoftOvershoot { get; } = new("modeling.loft-overshoot");
 

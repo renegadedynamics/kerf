@@ -66,9 +66,10 @@ public enum LoftInterpolation
     /// pace or moved along it, without turning about it, and keep their kind of curve and their rational weights.
     /// Elsewhere it is measured, not proved, and warned past 1e-6 of the largest section with
     /// <see cref="ModelingDiagnostics.LoftOvershoot"/>: sections stretched (an ellipse changing its aspect) measure nothing
-    /// to rounding; like sections round a bend measure nothing to rounding where each lies in a plane through the bend's
-    /// axis; sections that twist, sections moving sideways while they grow (5% in a case tested), and a circle beside a
-    /// spline stray, by what the warning says. Not for a ring.
+    /// to rounding; sections that twist, sections moving sideways while they grow (5% in a case tested), and a circle
+    /// beside a spline stray, by what the warning says. The guarantee covers straight lofts only: round a bend it can
+    /// swing out (circles square to an arc at 0°, 20° and 90°, 16% of their radius), measured and warned as Smooth is.
+    /// Not for a ring.
     /// </summary>
     NoOvershoot,
 }
@@ -252,9 +253,9 @@ public sealed record LoftReport
     /// (its axis from the first section's center to the last's, and across it towards the first section's seam; for a
     /// ring, the span's own), how far past both; and how much further from the span's axis (the line through its two
     /// sections' centers) than both. Where the span's sections turn to each other (a bend), the loft is also compared with
-    /// them in the bend's frame, the sections' frames blended along the loft by the loft's own rule, and the smaller figure
-    /// stands: a loft through like sections round a bend keeps its place in that frame, so it measures nothing for its
-    /// bending, while a bulge across the frame is measured as it is in a straight loft.
+    /// the region its two sections sweep round the bend (the first carried to the second by the screw motion between
+    /// them, or cut across the corner as a straight loft cuts it), set by the sections alone and not by the loft's rule,
+    /// and the smaller figure stands: like sections that follow the bend measure 0, and any departure from it is measured.
     /// </summary>
     public sealed record OvershootReport
     {

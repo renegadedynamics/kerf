@@ -21,19 +21,21 @@ internal static partial class ControlledLoft
     /// <summary>
     /// How far the loft strays past its sections between neighbors (decision 85006), as a share of the largest section's
     /// size. Each cell (a span, a column, an interval of the column's u) is first proved from its poles, where it can be:
-    /// with the poles' rational weights constant along the span, every point is a convex combination over the active poles of their ways
-    /// along the span, so in each coordinate it keeps between the span's two section points where every way keeps between
+    /// with the poles' rational weights constant along the span, every point is a convex combination over the active
+    /// poles of their ways along the span, so in each coordinate it keeps between the span's two section points where every way keeps between
     /// its own ends, all the same way (or stays put), or where the ways are one affine family a·G + b of a common G that
     /// keeps between 0 and 1. About the span's axis, it keeps within the larger of the two sections' radii where the ways
     /// across the axis are one such family in both coordinates together (the point then runs along a segment, and a
     /// segment's distance from a line is convex). Only the cells not proved are measured: at eight u in each interval and
     /// at every u where the two sections' coordinates (or distances from the axis) cross, where the overshoot gathers, each
     /// the span's largest excess along it from twelve samples refined by golden section about each peak; the loft's four
-    /// largest are then refined in u by golden section between their neighbors.
+    /// largest are then refined in u by golden section between their neighbors. In a span whose sections turn to each
+    /// other, a point is also compared with the region the sections sweep along the bend, by the rigid screw motion between
+    /// their frames (<see cref="BendExcess"/>), and the smaller excess stands: a point within either region, between its
+    /// sections straight or round the bend, hasn't strayed past them. Both regions are set by the sections alone.
     /// </summary>
     private static LoftReport.OvershootReport Overshoot(List<Section> sections, Column[] columns, LoftBasis vBasis, double[] v,
-                                                        bool closed, Frame loftFrame, Point3D[,] points, double size,
-                                                        Func<Column, H4[,]> gridOf)
+                                                        bool closed, Frame loftFrame, Point3D[,] points, double size)
     {
         var k = sections.Count;
         var spans = closed ? k : k - 1;
@@ -49,7 +51,7 @@ internal static partial class ControlledLoft
         }
         Frame BoxFrame(int s) => closed ? spanFrames[s] : loftFrame;
         // The spans that bend, measured also in their frames (the smaller figure stands)
-        var bends = Bends(sections, columns, v, closed, loftFrame, size, gridOf, vBasis);
+        var bends = Bends(sections, closed, loftFrame, size);
 
         var q = vBasis.Degree;
         // The sections' parameters along the loft that lie within it, each made a knot as many times as the degree
@@ -103,7 +105,7 @@ internal static partial class ControlledLoft
                 if (open.Count == 0)
                     continue;
                 proved = false;
-                var measure = new CellMeasure(rows, uBasis, vBasis, v, spanFrames, BoxFrame, bends, sections, size);
+                var measure = new CellMeasure(rows, uBasis, vBasis, v, spanFrames, BoxFrame, bends, size);
                 foreach (var s in open)
                     foreach (var (u, excess, at) in measure.Candidates(s, u0, u1))
                         candidates.Add((excess, u, at, s, u0, u1, measure));
@@ -250,7 +252,7 @@ internal static partial class ControlledLoft
 
     /// <summary>The measure of a column's interval of u: the loft's poles along v at a u, and the excess past the sections there.</summary>
     private sealed class CellMeasure(H4[][] rows, LoftBasis uBasis, LoftBasis vBasis, double[] v, Frame[] spanFrames, Func<int, Frame> boxFrame,
-                                     BendSpan?[]? bends, List<Section> sections, double size)
+                                     BendSpan?[]? bends, double size)
     {
         private readonly H4[] _along = new H4[rows.Length];
         public double Floor { get; } = 1e-12 * Math.Max(1, size);
@@ -292,7 +294,7 @@ internal static partial class ControlledLoft
             var excess = Math.Max(Past(x, a.X, b.X), Math.Max(Past(y, a.Y, b.Y), Past(z, a.Z, b.Z)));
             var (sx, sy, _) = spanFrames[s].Of(p);
             excess = Math.Max(excess, Math.Sqrt(sx * sx + sy * sy) - Math.Max(ra, rb));
-            if (excess > 0 && bent is { } ends && BendExcess(bends![s]!, v[s], v[s + 1], p, at, ends, vBasis, size) is { } inFrame)
+            if (excess > 0 && bent is { } ends && BendExcess(bends![s]!, v[s], v[s + 1], p, at, ends, size) is { } inFrame)
                 excess = Math.Min(excess, inFrame);
             return excess;
         }
@@ -303,7 +305,7 @@ internal static partial class ControlledLoft
             var (_, _, _, ra, rb, a, b) = Ends(s, u, out var pa, out var pb);
             var (v0, v1) = (v[s], v[s + 1]);
             BendEnds? bent = bends?[s] is { } bend
-                ? BendEnds.Of(bend, pa, pb, sections[s].Centroid, sections[(s + 1) % sections.Count].Centroid)
+                ? BendEnds.Of(bend, pa, pb)
                 : null;
             Span<double> f = stackalloc double[OvershootAlong + 1];
             for (int m = 1; m < OvershootAlong; m++)
@@ -311,7 +313,7 @@ internal static partial class ControlledLoft
             (double Excess, double At) best = (0, v0);
             for (int m = 1; m < OvershootAlong; m++)
             {
-                // Peaks at rounding's level (a bend's frame reads like sections there to 1e-14) aren't refined
+                // Peaks at rounding's level (the bend's region reads like sections that follow it to 1e-14) aren't refined
                 if (!(f[m] > Floor) || f[m] < f[m - 1] || f[m] < f[m + 1])
                     continue;
                 var found = GoldenMax(t => Excess(s, t, a, b, ra, rb, bent), v0 + (v1 - v0) * (m - 1) / OvershootAlong, v0 + (v1 - v0) * (m + 1) / OvershootAlong,
@@ -381,11 +383,14 @@ internal static partial class ControlledLoft
     /// <summary>
     /// The warning that the loft strays past its sections by more than its rule's share (decision 85006): where, by how
     /// much, the twist between the span's sections where it turns more than a tenth of a degree, and for a NoOvershoot
-    /// loft with an end condition, the largest weight of each that keeps its end span within its sections.
+    /// loft with an end condition, the largest weight of each that keeps its end span within its sections, where that
+    /// span doesn't bend (round a bend no weight is promised to).
     /// </summary>
     private static void WarnOvershoot(LoftReport.OvershootReport overshoot, LoftInterpolation rule, List<Kerf.Geometry.Angle> twists, Column[] columns,
-                                      double[] v, Frame frame, ModelLoftOptions options, HashSet<int> conditioned, int k)
+                                      double[] v, Frame frame, ModelLoftOptions options, HashSet<int> conditioned, List<Section> sections)
     {
+        var k = sections.Count;
+        bool Turns(int span) => sections[span].Normal.Cross(sections[(span + 1) % k].Normal).Magnitude > LeastBend;
         var threshold = rule == LoftInterpolation.Smooth ? SmoothOvershoot : RuleOvershoot;
         if (!(overshoot.Largest > threshold))
             return;
@@ -394,9 +399,11 @@ internal static partial class ControlledLoft
         var twist = twists[s].Degrees;
         var why = Math.Abs(twist) > 0.1
             ? string.Create(CultureInfo.InvariantCulture, $" The sections turn {twist:G3}° about the loft between them, and no rule follows a turn without straying.")
-            : rule == LoftInterpolation.Smooth
-                ? " A smooth loft bends through all its sections at once, so sections close together beside ones far apart, or an end condition's weight, carry it out: NoOvershoot keeps between them."
-                : "";
+            : Turns(s)
+                ? " The sections turn to each other here, and round a bend only Straight is sure to keep within them; more sections along the bend keep the loft closer to it."
+                : rule == LoftInterpolation.Smooth
+                    ? " A smooth loft bends through all its sections at once, so sections close together beside ones far apart, or an end condition's weight, carry it out: NoOvershoot keeps between them."
+                    : "";
         var warning = Diagnostic.Warning(ModelingDiagnostics.LoftOvershoot, string.Create(CultureInfo.InvariantCulture,
             $"The loft strays past its sections between sections {s + 1} and {(s + 1) % k + 1} by {overshoot.Largest:G3} of its largest section's size, at ({at.X:G6}, {at.Y:G6}, {at.Z:G6}), past {threshold:G1} for a {rule} loft.{why}"))
             .WithValue("largest", overshoot.Largest).WithValue("span", s).WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z)
@@ -404,7 +411,7 @@ internal static partial class ControlledLoft
         if (rule == LoftInterpolation.NoOvershoot)
             foreach (var (end, condition, name) in new[] { (0, options.Start, "start"), (k - 1, options.End, "end") })
             {
-                if (!conditioned.Contains(end) || WeightOf(condition) is not { } weight)
+                if (!conditioned.Contains(end) || WeightOf(condition) is not { } weight || Turns(end == 0 ? 0 : k - 2))
                     continue;
                 if (WeightWithoutOvershoot(columns, v, frame, end, weight) is { } most && most > 0)
                     warning = warning.WithValue($"largest-{name}-weight-without-overshoot", Down(most));
