@@ -477,4 +477,61 @@ public static class ModelingDiagnostics
     /// result. The tags are its ids and the sub-shapes given its shapes: <c>modeling.tag-lost</c>.
     /// </summary>
     public static DiagnosticCode TagLost { get; } = new("modeling.tag-lost");
+
+    // ---- Wireframe: reference points, splines through points, joined curves (decisions 84001 to 84006) ----
+
+    /// <summary>
+    /// A point that must be on a curve isn't (<see cref="ReferencePoints.Between(Edge, Point3D, Point3D, double)"/>'s ends):
+    /// its distance is the value <c>distance</c>, and which one the value <c>which</c> (0 the first, 1 the second):
+    /// <c>modeling.point-not-on-curve</c>.
+    /// </summary>
+    public static DiagnosticCode PointNotOnCurve { get; } = new("modeling.point-not-on-curve");
+
+    /// <summary>
+    /// A point that must be on a face isn't (a spline's <see cref="SplineTangent.TangentToFace"/> point): its distance is
+    /// the value <c>distance</c>, the face the diagnostic's shape: <c>modeling.point-not-on-face</c>.
+    /// </summary>
+    public static DiagnosticCode PointNotOnFace { get; } = new("modeling.point-not-on-face");
+
+    /// <summary>
+    /// <see cref="ReferencePoints.OnFace(Face, double, double)"/>'s point is on the face's surface but outside the face
+    /// (beyond its boundary, or in a hole): <c>modeling.point-outside-face</c>.
+    /// </summary>
+    public static DiagnosticCode PointOutsideFace { get; } = new("modeling.point-outside-face");
+
+    /// <summary>
+    /// An edge and a face meet in other than exactly one point (<see cref="ReferencePoints.Intersection(Edge, Face)"/>):
+    /// the points found are the value <c>count</c>, the stretches along which the edge lies in the face the value
+    /// <c>stretches</c>; the edge and face are the diagnostic's shapes: <c>modeling.intersection-count</c>.
+    /// </summary>
+    public static DiagnosticCode IntersectionCount { get; } = new("modeling.intersection-count");
+
+    /// <summary>
+    /// Two points of a spline in a row (or the last and first of a periodic one) are closer than
+    /// <see cref="Constants.Tolerance"/>: the second's index is the value <c>point</c>, their distance <c>distance</c>:
+    /// <c>modeling.spline-points-coincident</c>.
+    /// </summary>
+    public static DiagnosticCode SplinePointsCoincident { get; } = new("modeling.spline-points-coincident");
+
+    /// <summary>
+    /// The tangent conditions at a point of a spline can't hold together (two directions apart, a direction out of a plane
+    /// asked, a smooth join against a condition already there): the point's index is the value <c>point</c>, the angle
+    /// between them in radians <c>angle</c>: <c>modeling.spline-tangents-conflict</c>.
+    /// </summary>
+    public static DiagnosticCode SplineTangentsConflict { get; } = new("modeling.spline-tangents-conflict");
+
+    /// <summary>
+    /// A spline's plane condition leaves its tangent undefined: the curve would run square to the plane there, so no
+    /// direction in the plane is the curve's. The point's index is the value <c>point</c>:
+    /// <c>modeling.spline-tangent-undefined</c>.
+    /// </summary>
+    public static DiagnosticCode SplineTangentUndefined { get; } = new("modeling.spline-tangent-undefined");
+
+    /// <summary>
+    /// A join <see cref="Curve.Join(IEnumerable{BaseEdgeObject}, IEnumerable{int}?)"/> was asked to make smooth can't be:
+    /// both neighbours are fixed (not splines it can bend) and turn by more than <see cref="Constants.AngularTolerance"/>,
+    /// or the spline to bend has been changed by an operation since it was made. The join's index is the value
+    /// <c>join</c>, the measured turn in radians <c>angle</c>: <c>modeling.join-not-smooth</c>.
+    /// </summary>
+    public static DiagnosticCode JoinNotSmooth { get; } = new("modeling.join-not-smooth");
 }

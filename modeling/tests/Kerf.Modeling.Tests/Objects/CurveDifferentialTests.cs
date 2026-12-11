@@ -34,7 +34,7 @@ public class CurveDifferentialTests
         Same(new DoubleTangentArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), l5, keep: Keep.Top),
              18.9611890631, new Point3D(0, 0, 0), new Point3D(17.0710678711, 7.07106787109, 0), new Point3D(6.91731464118, 1.01220975637, 0));
         // Which of the arcs is Top depends on the orientation of the common plane, so on Python's set order
-        var spline = new Spline([new Point3D(15, 5, 0), new Point3D(5, 0, 0), new Point3D(15, -5, 0)], tangents: [new Vector3D(-1, 0, 0), new Vector3D(1, 0, 0)]);
+        var spline = new Spline([new SplinePoint(new Point3D(15, 5, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(-1, 0, 0))] }, new Point3D(5, 0, 0), new SplinePoint(new Point3D(15, -5, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(1, 0, 0))] }]);
         Same(new DoubleTangentArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), spline, keep: Keep.Top),
              6.70960537467, new Point3D(0, 0, 0), new Point3D(5.94660970005, 2.65828420822, 0), new Point3D(2.44270770447, 0.383031616692, 0));
         Same(new DoubleTangentArc(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), spline, keep: Keep.Bottom),
@@ -88,7 +88,7 @@ public class CurveDifferentialTests
         Check.AlmostEqual(new Point3D(-1.455, -5.794785, 0), Xy(40), 6);
 
         // The common plane that follows from it
-        var plane = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value.CommonPlane(new Spline([new Point3D(15, 5, 0), new Point3D(5, 0, 0), new Point3D(15, -5, 0)], tangents: [new Vector3D(-1, 0, 0), new Vector3D(1, 0, 0)]))!.Value;
+        var plane = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value.CommonPlane(new Spline([new SplinePoint(new Point3D(15, 5, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(-1, 0, 0))] }, new Point3D(5, 0, 0), new SplinePoint(new Point3D(15, -5, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(1, 0, 0))] }]))!.Value;
         Check.AlmostEqual(new Vector3D(0, 0, -1), plane.ZDirection);
         Check.AlmostEqual(new Vector3D(-1, 0, 0), plane.XDirection);
         Check.AlmostEqual(new Point3D(2.75, 0, 0), plane.Origin);
@@ -170,7 +170,7 @@ public class CurveDifferentialTests
     {
         Same(new PolarLine(new Point3D(1, 1, 0), 3, direction: new Vector3D(-1, -2, 0), lengthMode: LengthMode.Vertical), 3.35410196625, new Point3D(1, 1, 0), new Point3D(-0.5, -2, 0),
              new Point3D(0.445, -0.11, 0));
-        Same(new Spline([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0), new Point3D(3, 2, 0)], tangents: [new Vector3D(1, 0, 0), new Vector3D(0, 1, 0)]), 6.578894278540439, new Point3D(0, 0, 0), new Point3D(3, 2, 0),
+        Same(new Spline([new SplinePoint(new Point3D(0, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(1, 0, 0))] }, new Point3D(1, 1, 0), new Point3D(2, 0, 0), new SplinePoint(new Point3D(3, 2, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(0, 1, 0))] }]), 6.578894278540439, new Point3D(0, 0, 0), new Point3D(3, 2, 0),
              new Point3D(1.63014392221, 0.477365157051, 0));
         Same(new Spline([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)], periodic: true), 5.751051584321031, new Point3D(0, 0, 0), new Point3D(0, 0, 0), new Point3D(1.55860351964, 0.77599713828, 0));
         Same(new Helix(2, 5, 1, coneAngle: Angle.FromDegrees(10), leftHanded: true), 23.5527575399, new Point3D(1, 0, 0), new Point3D(-1.82666055869, 0.451509815563, 5),
