@@ -298,15 +298,15 @@ public class Shape1DTests
     [Fact]
     public void LocationsDeflectionReversed()
     {
-        // A reversed edge is framed as LocationAt frames it
+        // A reversed edge is framed as LocationAt frames it, from its start (since 0.12, decision 89301; its end before)
         var line = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(4, 0, 0)).Value.Reversed();
         var locs = line.Placements(deflection: 0.1);
         Assert.Equal(2, locs.Count);
         var (first, last) = (locs[0], locs[1]);
-        Check.AlmostEqual(line.PlacementAt(1).Origin, first.Origin, 5);
-        Check.AlmostEqual(Axis3D.Through(line.PlacementAt(1).Frame.Origin, line.PlacementAt(1).Frame.ZDirection).Direction, Axis3D.Through(first.Frame.Origin, first.Frame.ZDirection).Direction, 5);
-        Check.AlmostEqual(line.PlacementAt(0).Origin, last.Origin, 5);
-        Check.AlmostEqual(Axis3D.Through(line.PlacementAt(0).Frame.Origin, line.PlacementAt(0).Frame.ZDirection).Direction, Axis3D.Through(last.Frame.Origin, last.Frame.ZDirection).Direction, 5);
+        Check.AlmostEqual(line.PlacementAt(0).Origin, first.Origin, 5);
+        Check.AlmostEqual(Axis3D.Through(line.PlacementAt(0).Frame.Origin, line.PlacementAt(0).Frame.ZDirection).Direction, Axis3D.Through(first.Frame.Origin, first.Frame.ZDirection).Direction, 5);
+        Check.AlmostEqual(line.PlacementAt(1).Origin, last.Origin, 5);
+        Check.AlmostEqual(Axis3D.Through(line.PlacementAt(1).Frame.Origin, line.PlacementAt(1).Frame.ZDirection).Direction, Axis3D.Through(last.Frame.Origin, last.Frame.ZDirection).Direction, 5);
     }
 
     [Fact]
