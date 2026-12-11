@@ -168,6 +168,26 @@ public class ReferencePointsTests
         Assert.Throws<ArgumentException>(() => ReferencePoints.OnFace(top, -0.1, 0.5));
     }
 
+    // Inside a curved trimmed face is by the distance from the face, within 1e-6, not by the kernel's point classifier,
+    // which refuses a point a billionth off a cylinder (review 3; review 5b's N16). A cylinder's side with a slot through
+    // it (|x| < 1, |z| < 2): on its +y side, a point 2e-6 into the slot is outside, one 5e-7 into it is in
+    [Fact]
+    public void OnFace_on_a_curved_face_takes_a_point_within_the_tolerance_of_it_as_in()
+    {
+        var slotted = (new Cylinder(5, 10) - new Box(2, 20, 4)).Faces().First(f => f.GeometryKind == GeometryKind.Cylinder);
+        var (us, vs) = slotted.UVBounds().Value;
+        Result<Point3D> At(double z)
+        {
+            Assert.True(slotted.AsSurface().TryProjectNearest(P(0, 5, z), out var on));
+            return ReferencePoints.OnFace(slotted, (on.U - us.Minimum) / (us.Maximum - us.Minimum), (on.V - vs.Minimum) / (vs.Maximum - vs.Minimum));
+        }
+        Assert.Equal(ModelingDiagnostics.PointOutsideFace, At(2 - 2e-6).Error?.Code);
+        var near = At(2 - 5e-7);
+        Assert.True(near.IsSuccess, near.Error?.Message);
+        Assert.True(near.Value.DistanceTo(P(0, 5, 2 - 5e-7)) <= 1e-9, $"{near.Value}");
+        Assert.True(At(2 + 5e-7).IsSuccess);
+    }
+
     // ---- frames ----
 
     [Fact]

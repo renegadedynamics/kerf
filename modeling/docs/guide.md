@@ -408,7 +408,11 @@ Spline spline = new([
     new SplinePoint(new Point3D(20, 0, 10)) { Tangents = [new SplineTangent.Along(new Vector3D(1, 0, 0))], Weight = 2 },
 ]);
 
-Curve joined = Curve.Join([line, spline, arc], smoothAt: [0, 1]).Value;   // the spline bent to meet both smoothly
+Line line = new(new Point3D(-10, 0, 0), new Point3D(0, 0, 0));
+Curve joined = Curve.Join([line,
+                           new Spline(new Point3D(0, 0, 0), new Point3D(5, 4, 0), new Point3D(10, 0, 0)),
+                           new ThreePointArc(new Point3D(10, 0, 0), new Point3D(15, -5, 0), new Point3D(20, 0, 0))],
+                          smoothAt: [0, 1]).Value;   // the spline bent to meet both smoothly
 foreach (CurveJoin join in joined.Joins().Value)
     Console.WriteLine($"{join.Index} at {join.Point}: {join.Angle.Degrees}°, smooth {join.Smooth}");
 ```
