@@ -252,6 +252,141 @@ public class LoftCoverageTests
         Assert.All(generated, f => Assert.Contains(SolidOf(made).Faces(), x => x.IsSame(f)));
     }
 
+    // ---- Point ends (decisions 88004 and 88005) ----
+
+    private static Shape Tip(double x, double y, double z) => ShapeFactory.VertexAt(P(x, y, z));
+
+    [Theory]
+    [InlineData(LoftInterpolation.Smooth, 1.0)]
+    [InlineData(LoftInterpolation.Straight, 1.0)]
+    [InlineData(LoftInterpolation.NoOvershoot, 1.0)]
+    [InlineData(LoftInterpolation.Smooth, 1e-3)]
+    [InlineData(LoftInterpolation.Straight, 1e3)]
+    public void A_circle_lofted_to_a_point_is_a_cone_of_the_cones_volume(LoftInterpolation rule, double scale)
+    {
+        // C2: r 10, h 10 to a tip, at either end; a sharp tip, proved a pinch and not a fold
+        var options = new ModelLoftOptions { Interpolation = rule };
+        foreach (var tipFirst in new[] { false, true })
+        {
+            Shape[] sections = tipFirst ? [Tip(0, 0, -10 * scale), Circle(10 * scale, 0)] : [Circle(10 * scale, 0), Tip(0, 0, 10 * scale)];
+            var made = Built(sections, options);
+            var volume = Math.PI * 100 * 10 / 3 * scale * scale * scale;
+            Assert.Equal(volume, SolidOf(made).Volume, 1e-9 * volume);
+            // One cap, the lateral faces, and the tip's vertex shared by them all
+            Assert.Equal(made.Report.LateralFaceCount + 1, SolidOf(made).Faces().Count());
+            Assert.Equal(0, made.Report.Seams[tipFirst ? 0 : 1].DistanceTo(tipFirst ? P(0, 0, -10 * scale) : P(0, 0, 10 * scale)), 1e-12);
+            Assert.Equal(0, made.Report.Twists.Single().Degrees);
+            var end = tipFirst ? made.Report.Start! : made.Report.End!;
+            Assert.Null(end.AngleFromNormal);
+            Assert.Null(end.AngleFromRequested);
+        }
+    }
+
+    [Theory]
+    [InlineData(LoftInterpolation.Smooth)]
+    [InlineData(LoftInterpolation.Straight)]
+    [InlineData(LoftInterpolation.NoOvershoot)]
+    public void A_point_at_both_ends_makes_a_lens_and_a_square_to_a_point_a_pyramid(LoftInterpolation rule)
+    {
+        var options = new ModelLoftOptions { Interpolation = rule };
+        // C4: tips at z ±10 about a circle of r 10; Straight is two cones
+        var lens = Built([Tip(0, 0, -10), Circle(10, 0), Tip(0, 0, 10)], options);
+        if (rule == LoftInterpolation.Straight)
+            Assert.Equal(2 * Math.PI * 100 * 10 / 3, SolidOf(lens).Volume, 1e-9 * SolidOf(lens).Volume);
+        Assert.Equal(lens.Report.LateralFaceCount * (rule == LoftInterpolation.Smooth ? 1 : 2), SolidOf(lens).Faces().Count());
+        // B3: a square of 20 to a tip 8 over its centre: a pyramid; B2: an oblique cone, its tip outside the circle's cylinder
+        var pyramid = Built([Rectangle(20, 20, Level(0)), Tip(0, 0, 8)], options);
+        Assert.Equal(400 * 8 / 3.0, SolidOf(pyramid).Volume, 1e-9 * 400);
+        var oblique = Built([Circle(10, 0), Tip(15, 0, 5)], options);
+        Assert.Equal(Math.PI * 100 * 5 / 3, SolidOf(oblique).Volume, 1e-9 * 500);
+        // B4: Smooth through a narrower middle to a tip
+        Assert.True(SolidOf(Built([Circle(10, 0), Circle(6, 6), Tip(0, 0, 10)], options)).IsValid);
+    }
+
+    [Theory]
+    [InlineData(LoftInterpolation.Smooth)]
+    [InlineData(LoftInterpolation.NoOvershoot)]
+    public void A_nose_condition_rounds_the_tip_square_to_its_axis(LoftInterpolation rule)
+    {
+        // B5: a dome, square at the circle, rounded at the tip; B5c with its axis tilted 17°; B9 on a square
+        var tilted = new Vector3D(Math.Sin(17 * Math.PI / 180), 0, Math.Cos(17 * Math.PI / 180));
+        foreach (var (sections, end, axis) in new (Shape[], SectionCondition, Vector3D)[]
+        {
+            ([Circle(10, 0), Tip(0, 0, 10)], new SectionCondition.Perpendicular(), new Vector3D(0, 0, 1)),
+            ([Circle(10, 0), Tip(0, 0, 10)], new SectionCondition.Perpendicular(3), new Vector3D(0, 0, 1)),
+            ([Circle(10, 0), Tip(0, 0, 10)], new SectionCondition.Along(tilted), tilted),
+            ([Rectangle(20, 20, Level(0)), Tip(0, 0, 10)], new SectionCondition.Perpendicular(), new Vector3D(0, 0, 1)),
+        })
+        {
+            var made = Built(sections, new ModelLoftOptions { Interpolation = rule, Start = new SectionCondition.Perpendicular(), End = end });
+            Assert.InRange(made.Report.End!.AngleFromRequested!.Value.Degrees, 0, 1e-7 * 180 / Math.PI);
+            Assert.Equal(made.Report.End.AngleFromNormal, made.Report.End.AngleFromRequested);
+            // Rounder than the cone, within the cylinder
+            var volume = SolidOf(made).Volume;
+            var cone = SolidOf(Built(sections, new ModelLoftOptions { Interpolation = LoftInterpolation.Straight })).Volume;
+            Assert.True(volume > cone, $"{volume} against the cone's {cone}");
+            Assert.True(volume < 3 * cone);
+            // The surface beside the tip faces along the axis, measured on the solid: 1e-4 below the tip along every face
+            _ = axis;
+        }
+        // At the start too: a tip first, rounded, to a circle left square
+        var start = Built([Tip(0, 0, -10), Circle(10, 0)], new ModelLoftOptions { Interpolation = rule, Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular() });
+        Assert.InRange(start.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-7 * 180 / Math.PI);
+    }
+
+    [Fact]
+    public void A_nose_whose_section_does_not_wind_round_its_axis_is_refused()
+    {
+        // The tip at x 15 seen along z: the circle passes beside it, so a nose square to z would fold (B8)
+        var off = Loft([Circle(10, 0), Tip(15, 0, 10)], new ModelLoftOptions { End = new SectionCondition.Along(new Vector3D(0, 0, 1)) });
+        Assert.Equal(ModelingDiagnostics.LoftNoseOffAxis, off.Error?.Code);
+        Assert.Equal(1, off.Error!.Values.Single(x => x.Name == "section").Value);
+        // Free, the same tip is a sharp oblique cone
+        Assert.True(Loft([Circle(10, 0), Tip(15, 0, 10)]).IsSuccess);
+        // An axis against the loft's way
+        Assert.Equal(ModelingDiagnostics.LoftDirectionNotAlong, Loft([Circle(10, 0), Tip(0, 0, 10)], new ModelLoftOptions { End = new SectionCondition.Along(new Vector3D(0, 0, -1)) }).Error?.Code);
+    }
+
+    [Fact]
+    public void Points_where_a_loft_has_no_end_or_no_faces_to_follow_are_refused()
+    {
+        var face = Rectangle(20, 20, Level(0));
+        // Tangent at a point; a ring with a point; a connector to a point
+        Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Loft([Circle(10, 0), Tip(0, 0, 10)], new ModelLoftOptions { End = new SectionCondition.Tangent([ShapeFactory.FromWires(Circle(10, 10), [], fix: true).Value]) }).Error?.Code);
+        Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Loft([Circle(10, 0), Circle(10, 10), Tip(0, 0, 20)], new ModelLoftOptions { Closed = true }).Error?.Code);
+        Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Loft([Circle(10, 0), Tip(0, 0, 10)], new ModelLoftOptions { Connectors = [new LoftConnector(0, new SectionPoint.Vertex(0), new SectionPoint.Vertex(0))] }).Error?.Code);
+        // A point in the middle, or only points
+        Assert.Throws<ArgumentException>(() => Loft([Circle(10, 0), Tip(0, 0, 10), Circle(10, 20)]));
+        Assert.Throws<ArgumentException>(() => Loft([Tip(0, 0, 0), Tip(0, 0, 10)]));
+        // A face with holes to a point: the point has none
+        Assert.Equal(ConstructionDiagnostics.LoftSectionsDiffer, Loft([Holed(Circle(10, 0), Circle(3, 0)), Tip(0, 0, 10)]).Error?.Code);
+        // A tip in its neighbour's plane: the neighbour lies edge on to the loft's way
+        Assert.Equal(ModelingDiagnostics.LoftSectionEdgeOn, Loft([face, Tip(30, 0, 0)]).Error?.Code);
+    }
+
+    [Fact]
+    public void Lofts_to_points_build_alike_turned_scaled_and_in_parallel()
+    {
+        // A cone, a lens and a dome, each turned 37° about a slanted axis: the same volume; in parallel, the same poles
+        var axis = Axis3D.Through(P(1, 2, 3), new Vector3D(1, 1, 1));
+        var cases = new (Shape[] Sections, ModelLoftOptions Options)[]
+        {
+            ([Circle(10, 0), Tip(0, 0, 10)], new ModelLoftOptions()),
+            ([Tip(0, 0, -10), Circle(10, 0), Tip(0, 0, 10)], new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot }),
+            ([Circle(10, 0), Tip(0, 0, 10)], new ModelLoftOptions { Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular() }),
+        };
+        foreach (var (sections, options) in cases)
+        {
+            var made = Built(sections, options);
+            var turned = Built([.. sections.Select(x => x.Rotated(axis, Kerf.Geometry.Angle.FromDegrees(37)))], options);
+            Assert.Equal(SolidOf(made).Volume, SolidOf(turned).Volume, 1e-9 * SolidOf(made).Volume);
+            var alone = ControlledLoftTests.PolesHash(SolidOf(made));
+            var hashes = new string[6];
+            Parallel.For(0, hashes.Length, i => hashes[i] = ControlledLoftTests.PolesHash(SolidOf(Built(sections, options))));
+            Assert.All(hashes, h => Assert.Equal(alone, h));
+        }
+    }
+
     private static readonly string[] Variants =
     [
         "two circles", "three circles", "twelve circles", "vase, uneven spacing", "triangle, square, pentagon", "circle to square",

@@ -50,11 +50,10 @@ internal static partial class ControlledLoft
     /// center (the first section's normal where they meet), its first towards the first section's seam. Moving or turning
     /// the sections moves the frame with them, so the loft built in it is the same loft moved.
     /// </summary>
-    private static Frame LoftFrame(List<Section> sections, Point3D seam, double size)
+    private static Frame LoftFrame(Point3D origin, Point3D end, Vector3D normal, Point3D seam, double size)
     {
-        var origin = sections[0].Centroid;
-        var axis = sections[^1].Centroid - origin;
-        return Frame.Toward(origin, axis.Magnitude > 1e-9 * Math.Max(1, size) ? axis : sections[0].Normal, seam);
+        var axis = end - origin;
+        return Frame.Toward(origin, axis.Magnitude > 1e-9 * Math.Max(1, size) ? axis : normal, seam);
     }
 
     /// <summary>

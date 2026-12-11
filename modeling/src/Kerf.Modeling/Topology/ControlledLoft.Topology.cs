@@ -14,9 +14,13 @@ internal static partial class ControlledLoft
     /// made as the outer's are, turned to face into the hole, and an inner wire of each cap (decision 88002).
     /// </summary>
     private static (Solid Solid, ModelHistory? Record) Assemble(List<Loop> loops, LoftBasis vBasis, double[] v, bool closed, bool banded,
-                                                                 IReadOnlyList<Shape> given)
+                                                                 IReadOnlyList<Shape> given, Point3D? startTip = null, Point3D? endTip = null)
     {
-        var k = loops[0].Sections.Count;
+        // Every section along the loft, a tip among them; a tip's row is one vertex with a degenerate edge for each column
+        // (decision 88004)
+        var first = startTip is null ? 0 : 1;
+        var k = loops[0].Sections.Count + first + (endTip is null ? 0 : 1);
+        Point3D? TipAt(int s) => s == 0 && startTip is not null ? startTip : s == k - 1 && endTip is not null ? endTip : null;
         var (vKnots, vMultiplicities) = vBasis.Distinct();
         var middle = k / 2;
         // The rows of edges round the loft, each a section at a v; a ring's first row is its last too
@@ -58,8 +62,11 @@ internal static partial class ControlledLoft
 
             var vertices = new Vertex[rows.Length, count];
             for (int r = 0; r < rows.Length; r++)
+            {
+                var tip = TipAt(rows[r].Section) is { } t ? Vertex.VertexAt(t) : default;
                 for (int j = 0; j < count; j++)
-                    vertices[r, j] = Vertex.VertexAt(points[rows[r].Section, j]);
+                    vertices[r, j] = TipAt(rows[r].Section) is null ? Vertex.VertexAt(points[rows[r].Section - first, j]) : tip;
+            }
             // Each row's edges, one per column: the section's own curve there, on every band it bounds
             var rowEdges = new Edge[rows.Length, count];
             for (int r = 0; r < rows.Length; r++)
@@ -72,6 +79,12 @@ internal static partial class ControlledLoft
                             on.Add((Across(bands[b].V0), surfaces[j, b]));
                         if (bands[b].Top == r)
                             on.Add((Across(bands[b].V1), surfaces[j, b]));
+                    }
+                    if (TipAt(rows[r].Section) is not null)
+                    {
+                        // The tip: a point of space, a line in the one band's parameters it bounds
+                        rowEdges[r, j] = Failures.Get(Edge.Degenerate(vertices[r, 0], on[0].Item1, on[0].Item2, new Interval(0, 1), EdgeTolerance), () => "a loft's tip");
+                        continue;
                     }
                     var curve = columns[j].Curves[rows[r].Section].ToBSpline();
                     rowEdges[r, j] = Failures.Get(Edge.FromCurves(curve, new Interval(0, 1), vertices[r, j], vertices[r, (j + 1) % count], on, EdgeTolerance),
@@ -120,19 +133,19 @@ internal static partial class ControlledLoft
         }
         // The caps, on the end sections' planes, bounded by the lateral faces' own edges (the first row's and the last's):
         // the first faces back along the loft
-        var capRows = closed ? [] : new[] { 0, rows.Length - 1 };
+        var capRows = closed ? [] : new[] { 0, rows.Length - 1 }.Where(r => TipAt(rows[r].Section) is null).ToArray();
         var caps = new Face[capRows.Length];
         for (int c = 0; c < capRows.Length; c++)
         {
             var r = capRows[c];
-            var section = loops[0].Sections[rows[r].Section];
+            var section = loops[0].Sections[rows[r].Section - first];
             Wire RowWire(int l) => Failures.Get(Wire.FromEdges([.. Enumerable.Range(0, loops[l].Columns.Length).Select(j => made[l].RowEdges[r, j])]), () => "a loft's cap's wire");
             var wire = RowWire(0);
             // Its holes' wires run the other way round it
             var holes = Enumerable.Range(1, loops.Count - 1).Select(l => RowWire(l).Reversed()).ToList();
             var plane = new PlaneSurface(section.Centroid, section.Normal.ToDirection());
             var cap = Failures.Get(Face.FromSurface(plane, boundary: wire, holes: holes, checkResult: false), () => "a loft's cap");
-            caps[c] = c == 0 ? cap.Reversed() : cap;
+            caps[c] = r == 0 ? cap.Reversed() : cap;
             faces.Add(caps[c]);
         }
 
@@ -167,6 +180,7 @@ internal static partial class ControlledLoft
             // Section s's vertex at column j's start, if the breakpoint is one
             Shape? VertexAt(int s, int j)
             {
+                s -= first;
                 var piece = sections[s].Pieces[columns[j].Piece[s]];
                 var t = columns[j].TA[s];
                 if (t != piece.T0)
@@ -181,10 +195,10 @@ internal static partial class ControlledLoft
                 var inBand = Enumerable.Range(0, k).Where(s => v[s] >= v0 && v[s] <= v1);
                 if (closed && bands[b].Top == 0)
                     inBand = inBand.Append(0);
-                foreach (var s in inBand)
+                foreach (var s in inBand.Where(s => TipAt(s) is null))
                     for (int j = 0; j < count; j++)
                     {
-                        var piece = sections[s].Pieces[columns[j].Piece[s]];
+                        var piece = sections[s - first].Pieces[columns[j].Piece[s - first]];
                         Add(generated, piece.Edge, lateral[j, b]);
                         if (VertexAt(s, j) is { } vertex)
                             Add(generated, vertex, breakEdges[j, b]);
@@ -198,9 +212,15 @@ internal static partial class ControlledLoft
             for (int r = 0; r < rows.Length; r++)
             {
                 var s = rows[r].Section;
+                // A tip given as a vertex is the loft's tip vertex
+                if (TipAt(s) is not null)
+                {
+                    Add(modified, given[s], vertices[r, 0]);
+                    continue;
+                }
                 for (int j = 0; j < count; j++)
                 {
-                    var piece = sections[s].Pieces[columns[j].Piece[s]];
+                    var piece = sections[s - first].Pieces[columns[j].Piece[s - first]];
                     Add(modified, piece.Edge, rowEdges[r, j]);
                     if (VertexAt(s, j) is { } vertex)
                         Add(modified, vertex, vertices[r, j]);
@@ -211,11 +231,11 @@ internal static partial class ControlledLoft
         }
         for (int c = 0; c < caps.Length; c++)
         {
-            var section = loops[0].Sections[rows[capRows[c]].Section];
+            var section = loops[0].Sections[rows[capRows[c]].Section - first];
             if (section.Given.TryAs<Face>(out var face))
                 Add(modified, face, caps[c]);
             else
-                foreach (var piece in loops.SelectMany(x => x.Sections[rows[capRows[c]].Section].Pieces))
+                foreach (var piece in loops.SelectMany(x => x.Sections[rows[capRows[c]].Section - first].Pieces))
                     Add(generated, piece.Edge, caps[c]);
         }
         // Each piece of the result found again in the solid as it was made (the shell keeps them as built)

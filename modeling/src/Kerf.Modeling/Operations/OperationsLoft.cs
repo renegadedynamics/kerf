@@ -165,6 +165,7 @@ public static partial class Operations
             throw new ArgumentException("A section can't be a null shape.", nameof(sections));
         if (!options.Seams.IsEmpty && options.Seams.Length != list.Count)
             throw new ArgumentException($"Give one seam for each of the {list.Count} sections, or none.", nameof(options));
+        CheckPoints(list, options);
         return Failures.Try(() =>
         {
             // The objects given, so what each face and edge of the loft was derived from is known (decision 2759)
@@ -172,5 +173,16 @@ public static partial class Operations
             log.Bring(given);
             return Kerf.Modeling.ControlledLoft.Build(list, options);
         });
+    }
+
+    // A point (a vertex) may be a loft's first or last section only, and a loft needs a section with edges (decision 88004);
+    // a ring's points are refused by the loft, as options that conflict
+    private static void CheckPoints(List<Shape> list, ModelLoftOptions options)
+    {
+        var points = list.Select(s => s.Type == ShapeKind.Vertex).ToList();
+        if (points.All(x => x))
+            throw new ArgumentException("A loft needs a section with edges: its sections are all points.", "sections");
+        if (!options.Closed && points.Skip(1).SkipLast(1).Any(x => x))
+            throw new ArgumentException("A point can be only a loft's first or last section, where the loft closes to a tip.", "sections");
     }
 }

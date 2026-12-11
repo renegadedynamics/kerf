@@ -184,6 +184,14 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftHolesAmbiguous { get; } = new("modeling.loft-holes-ambiguous");
 
     /// <summary>
+    /// A controlled loft's rounded nose at a point end can't be made (decision 88005): seen along the nose's axis from the
+    /// tip, the section beside it doesn't wind once round the tip (it passes beside it, or through it), so a surface
+    /// arriving square to the axis would fold: <c>modeling.loft-nose-off-axis</c>, its values <c>section</c> (the point's,
+    /// counted from 0) and <c>winding</c>. Move the tip over the section, or free the end for a sharp tip.
+    /// </summary>
+    public static DiagnosticCode LoftNoseOffAxis { get; } = new("modeling.loft-nose-off-axis");
+
+    /// <summary>
     /// A draft couldn't be added to a face, a face isn't of a kind a draft takes (a plane, cylinder or cone), or the drafted
     /// solid failed; the faces are the diagnostic's shapes: <c>modeling.draft-failed</c>.
     /// </summary>

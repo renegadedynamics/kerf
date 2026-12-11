@@ -6,7 +6,7 @@ internal static partial class ControlledLoft
     /// A rational Bézier patch of a loft's surface, in homogeneous form, with where it lies round the loft: its loop (0 the
     /// outer, then each hole's), U its face's column in the loop (from 0) plus its own u, V its v along the loft.
     /// </summary>
-    private sealed class Patch
+    private sealed partial class Patch
     {
         public required int P { get; init; }
         public required int Q { get; init; }
@@ -86,10 +86,11 @@ internal static partial class ControlledLoft
             }
             var (um, vm) = ((U0 + U1) / 2, (V0 + V1) / 2);
             return inU
-                ? (new Patch { P = P, Q = Q, Poles = low, U0 = U0, U1 = um, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV, Loop = Loop },
-                   new Patch { P = P, Q = Q, Poles = high, U0 = um, U1 = U1, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV, Loop = Loop })
-                : (new Patch { P = P, Q = Q, Poles = low, U0 = U0, U1 = U1, V0 = V0, V1 = vm, DepthU = DepthU, DepthV = DepthV + 1, Loop = Loop },
-                   new Patch { P = P, Q = Q, Poles = high, U0 = U0, U1 = U1, V0 = vm, V1 = V1, DepthU = DepthU, DepthV = DepthV + 1, Loop = Loop });
+                ? (new Patch { P = P, Q = Q, Poles = low, U0 = U0, U1 = um, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV, Loop = Loop, StartTip = StartTip, EndTip = EndTip },
+                   new Patch { P = P, Q = Q, Poles = high, U0 = um, U1 = U1, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV, Loop = Loop, StartTip = StartTip, EndTip = EndTip })
+                // Halved along the loft, only the half that keeps a tip's row reaches the tip
+                : (new Patch { P = P, Q = Q, Poles = low, U0 = U0, U1 = U1, V0 = V0, V1 = vm, DepthU = DepthU, DepthV = DepthV + 1, Loop = Loop, StartTip = StartTip },
+                   new Patch { P = P, Q = Q, Poles = high, U0 = U0, U1 = U1, V0 = vm, V1 = V1, DepthU = DepthU, DepthV = DepthV + 1, Loop = Loop, EndTip = EndTip });
         }
 
         // The point and first derivatives at (s, t) of the patch's own [0, 1]²
@@ -125,6 +126,9 @@ internal static partial class ControlledLoft
             foreach (var h in Poles)
                 if (!(h.W > 0))
                     return false;
+            // A patch that reaches a point end: its S_u vanishes along the tip's row, so the tip's factor is taken out
+            if (StartTip is not null || EndTip is not null)
+                return ProvedAtTip();
             var rational = false;
             foreach (var h in Poles)
                 rational |= h.W != Poles[0, 0].W;
@@ -250,7 +254,7 @@ internal static partial class ControlledLoft
             double scale = 0;
             for (int i = 0; i < at.Length; i++)
             {
-                var (s, su, sv) = Derivatives(at[i].Item1, at[i].Item2);
+                var (s, su, sv) = Sampled(at[i].Item1, at[i].Item2);
                 (points[i], normals[i]) = (s, su.Cross(sv));
                 scale = Math.Max(scale, su.Magnitude + sv.Magnitude);
             }
@@ -711,6 +715,28 @@ internal static partial class ControlledLoft
             var (y0, y1) = y.Box();
             if (!Overlap(x0, x1, y0, y1, margin) || Parted(x, y, margin))
                 continue;
+            // Near a point end every patch meets the tip, so boxes can't part them: their directions from it do (decision 88004)
+            if ((x.EndTip ?? y.EndTip ?? x.StartTip ?? y.StartTip) is { } tip)
+            {
+                var (parted, halve, inU) = ApartFromTip(x, y, tip);
+                if (parted)
+                    continue;
+                if (depth < 2 * MostPartDepth)
+                {
+                    var (tl, th) = halve.Split(inU);
+                    if (ReferenceEquals(halve, x))
+                    {
+                        pairs.Push((tl, y, depth + 1));
+                        pairs.Push((th, y, depth + 1));
+                    }
+                    else
+                    {
+                        pairs.Push((x, tl, depth + 1));
+                        pairs.Push((x, th, depth + 1));
+                    }
+                    continue;
+                }
+            }
             // Halved as far as it goes, the two are tiny and nearly flat: a crossing of their sampled triangles is the
             // surfaces' own; without one they only come too near to tell apart, which isn't proved either way
             if (depth >= MostPartDepth)
@@ -864,7 +890,7 @@ internal static partial class ControlledLoft
         new Patch { P = poles.GetLength(0) - 1, Q = poles.GetLength(1) - 1, Poles = poles, U0 = 0, U1 = 1, V0 = 0, V1 = 1 }.NumeratorAt(inU, s, t);
 
     /// <summary>A column's surface cut into its Bézier patches (knots inserted until each inner one is as many as the degree).</summary>
-    private static IEnumerable<Patch> BezierPatches(H4[,] grid, LoftBasis u, LoftBasis v, int column, int loop = 0)
+    private static IEnumerable<Patch> BezierPatches(H4[,] grid, LoftBasis u, LoftBasis v, int column, int loop = 0, Point3D? startTip = null, Point3D? endTip = null)
     {
         var (nu, nv) = (grid.GetLength(0), grid.GetLength(1));
         // Along u: every column of poles is a curve in u, given the same knots
@@ -900,6 +926,7 @@ internal static partial class ControlledLoft
                 yield return new Patch
                 {
                     P = p, Q = q, Poles = poles, U0 = column + uValues[a], U1 = column + uValues[a + 1], V0 = vValues[b], V1 = vValues[b + 1], Loop = loop,
+                    StartTip = b == 0 ? startTip : null, EndTip = b + 2 == vValues.Length ? endTip : null,
                 };
             }
     }
