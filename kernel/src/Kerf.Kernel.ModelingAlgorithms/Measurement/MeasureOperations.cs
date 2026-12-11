@@ -449,8 +449,11 @@ public static class MeasureOperations
     {
         /// <summary>
         /// Whether <paramref name="point"/> lies on one of the shape's faces, its boundary included, within
-        /// <paramref name="tolerance"/> (OCCT's <c>BRepClass3d_SolidClassifier</c>, its <c>IsOnAFace</c>): for faces and shells
-        /// as well as solids.
+        /// <paramref name="tolerance"/>: for faces and shells as well as solids. The faces of a shell or solid are OCCT's
+        /// <c>BRepClass3d_SolidClassifier</c>'s (its <c>IsOnAFace</c>); a face no shell holds (a face alone, a compound's loose
+        /// faces) is Kerf's own test, the distance from the point to the face against the tolerance (decision 89201), as the
+        /// classifier walks only shells' faces. Before 0.12 a point more than 1e-12 off a loose face was off it, whatever the
+        /// tolerance; build123d's <c>Face.is_inside</c> still is.
         /// </summary>
         /// <returns>
         /// Whether it does, or where the classifier couldn't decide, a failure with <see cref="MeasurementDiagnostics.ClassificationUnknown"/> naming
@@ -471,7 +474,7 @@ public static class MeasureOperations
             try
             {
                 // Kerf (decision 3010): watched for approximations kept past their tolerance, as every public boundary is
-                return InexactFits.Watched(() => Result<bool>.Success(KeptClassifiers.Decided(s, point, tolerance) == Containment.On));
+                return InexactFits.Watched(() => Result<bool>.Success(StateWithLooseFaces(s, point, tolerance, decided: true) == Containment.On));
             }
             catch (UndecidedPointException undecided)
             {
@@ -629,7 +632,9 @@ public static class MeasureOperations
         /// <summary>
         /// Whether <paramref name="point"/> is inside the shape, outside it, or on its boundary within
         /// <paramref name="tolerance"/> (OCCT's <c>BRepClass3d_SolidClassifier</c>, which treats a compound's solids as one):
-        /// <c>Classify</c> for any shape.
+        /// <c>Classify</c> for any shape. A point on a face no shell holds (a face alone, a compound's loose faces) within the
+        /// tolerance is <see cref="Containment.On"/>, by its distance from the face (decision 89201); a shape of such faces
+        /// alone bounds nothing, so any other point is <see cref="Containment.Out"/> of it.
         /// </summary>
         /// <exception cref="ArgumentException">The shape is null.</exception>
         /// <remarks>
@@ -648,7 +653,7 @@ public static class MeasureOperations
             Shape s = NotNull(shape.AsShape());
             // A mesh is classified as the solid it bounds (decision 2809), or fails saying why it bounds none
             return ExpectedFailures.Run((s, point, tolerance), static a =>
-                KeptClassifiers.State(MeshSolids.OrThrow(a.s, "A point's classification"), a.point, a.tolerance));
+                StateWithLooseFaces(MeshSolids.OrThrow(a.s, "A point's classification"), a.point, a.tolerance, decided: false));
         }
     }
 
@@ -871,6 +876,36 @@ public static class MeasureOperations
 
     // The share of a distance its searches prove it to (PairNearest's; a point's from a face is proved closer)
     private const double AllowanceShare = 1e-3;
+
+    /// <summary>The distance between two shapes with the default options, as <c>Distance</c> gives it (for LooseFaces).</summary>
+    internal static Result<DistanceResult> DistanceBetween(in Shape a, in Shape b) => DistanceCore(a, b, DistanceOptions.Default, CancellationToken.None);
+
+    // Kerf (decision 89201): a point's state with the shape's loose faces (those no shell holds) tested by LooseFaces, which
+    // the classifier never walks: ON on one of them; with no shell, OUT off them, or undecided where their test couldn't
+    // be made (an UndecidedPointException where decided, Unknown otherwise); with shells too, the classifier's state
+    private static Containment StateWithLooseFaces(in Shape s, in Point3D point, double tolerance, bool decided)
+    {
+        if (LooseFaces.Of(s) is { } loose)
+        {
+            bool? on = LooseFaces.IsOnAny(loose, point, tolerance);
+            if (on == true)
+            {
+                return Containment.On;
+            }
+            if (!LooseFaces.HasShells(s))
+            {
+                if (on == false)
+                {
+                    return Containment.Out;
+                }
+                Diagnostic why = Diagnostic.Error(MeasurementDiagnostics.ClassificationUnknown, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"Whether the point ({point.X:G9}, {point.Y:G9}, {point.Z:G9}) is on the face couldn't be decided: its distance from the face couldn't be computed."));
+                return decided ? throw new UndecidedPointException(why) : Containment.Unknown;
+            }
+        }
+
+        return decided ? KeptClassifiers.Decided(s, point, tolerance) : KeptClassifiers.State(s, point, tolerance);
+    }
 
     private static Result<DistanceResult> DistanceCore(in Shape a, in Shape b, DistanceOptions options, CancellationToken cancellationToken)
     {
