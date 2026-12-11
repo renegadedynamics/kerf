@@ -32,7 +32,13 @@ public static class Surfaces
     /// <see cref="FillOptions.AngularTolerance"/> off fails, <see cref="ConstructionDiagnostics.FillNotTangent"/>, carrying
     /// the face; a bounding edge it strays from further than <see cref="FillOptions.Tolerance3D"/>, its tolerance raised to
     /// cover that, is the warning <see cref="ConstructionDiagnostics.FillInexact"/> with the figure. OCCT returned both as
-    /// done.
+    /// done. Any error the engine gave (an invalid face) is kept beside the tangency's.
+    /// <para>
+    /// With only bounding edges (C0), the plate can be far from the surface the eye expects and nothing says so: at the
+    /// default degree 3, where the boundary lies on or near a conic in the plate's parameters (a ring, an ellipse), the
+    /// inside is not determined and is set by rounding; across a lobed loop the plate dips or rises past the loop's heights
+    /// by its nature (decision 87005; Kerf.Modeling's <c>Patch</c> chooses the degree and checks the result).
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">No bounding edge, a null edge, or a continuity other than C0, G1 and G2.</exception>
     public static Result<ShapeWithHistory<Face>> Fill(IReadOnlyList<FillConstraint> boundaries, FillOptions? options = null,
@@ -136,13 +142,14 @@ public static class Surfaces
                     $"The filling isn't tangent to the face along edge {steepestAt + 1}: its surface is {degrees:G3}° off the face's, past the {options.AngularTolerance.Degrees:G3}° asked."))
                 .WithValue("angle", degrees).WithValue("tolerance", options.AngularTolerance.Degrees).WithValue("edge", steepestAt + 1)
                 .WithShapes(missed.Edge, missed.AdjacentFace!.Value);
-            return Result<ShapeWithHistory<Face>>.Invalid(built, error, [.. result.Diagnostics.Where(d => !d.IsError)]);
+            // Any error the engine reported (an invalid face) is kept beside it: both are said
+            return Result<ShapeWithHistory<Face>>.Invalid(built, [error, .. result.Diagnostics]);
         }
         if (farthestAt >= 0 && farthest > options.Tolerance3D)
         {
             result = result.WithWarning(Diagnostic.Warning(ConstructionDiagnostics.FillInexact, string.Create(CultureInfo.InvariantCulture,
                     $"The filling strays {farthest:G3} from edge {farthestAt + 1}, past its 3D tolerance of {options.Tolerance3D:G3}: that edge's tolerance was raised to cover it."))
-                .WithValue("largest", farthest).WithValue("tolerance", options.Tolerance3D).WithValue("edge", farthestAt + 1)
+                .WithValue("deviation", farthest).WithValue("tolerance", options.Tolerance3D).WithValue("edge", farthestAt + 1)
                 .WithShapes(constraints[farthestAt].Edge));
         }
         return result;

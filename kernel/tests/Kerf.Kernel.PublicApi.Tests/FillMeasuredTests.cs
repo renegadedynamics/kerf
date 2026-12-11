@@ -66,7 +66,7 @@ public class FillMeasuredTests
         var result = Surfaces.Fill([.. edges.Select(e => new FillConstraint(e))]);
         Assert.True(result.IsSuccess, result.Error?.Message);
         Diagnostic warning = Assert.Single(result.Diagnostics, d => d.Code == ConstructionDiagnostics.FillInexact);
-        Assert.True(warning.TryGetValue("largest", out double largest));
+        Assert.True(warning.TryGetValue("deviation", out double largest));
         Assert.InRange(largest, 1e-4, 1e-2);
         Assert.True(warning.TryGetValue("tolerance", out double tolerance));
         Assert.Equal(1e-4, tolerance);

@@ -22,7 +22,7 @@ public static class ConstructionDiagnostics
 
     /// <summary>
     /// A warning on a filling (<see cref="Surfaces.Fill"/>) whose face strays from a bounding edge further than its
-    /// <see cref="FillOptions.Tolerance3D"/>: <c>construction.fill-inexact</c>, its values <c>largest</c> (the largest
+    /// <see cref="FillOptions.Tolerance3D"/>: <c>construction.fill-inexact</c>, its values <c>deviation</c> (the largest
     /// distance, at one parameter, between the edge's curve and the face's surface along the edge's curve on it, which the
     /// edge's tolerance was raised to cover), <c>tolerance</c> and <c>edge</c> (the constraint's place, from 1), the edge
     /// among its shapes. A plate surface passes through its constraints only at the points it samples on them, and its
