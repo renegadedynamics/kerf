@@ -53,6 +53,11 @@ public class OffsetShellBooleanTests(ITestOutputHelper output)
         return box.Translated(new Vector3D(0, 0, bottom + 31));
     }
 
+    // Refused loudly: the result proved wrong by the check (kerf.invalid-result), or a section edge it lost found
+    // (boolean.section-edge-lost, kernel decision 89101), which comes first where both would
+    private static void Refused(Diagnostic error) =>
+        Assert.True(error.Code.Value is "kerf.invalid-result" or "boolean.section-edge-lost", error.ToString());
+
     // The largest tolerance of the shell's edges
     private static double LargestEdgeTolerance(Part part) =>
         ((Shape)part).AsShape().SubShapes<Kerf.Topology.Edge>().Max(e => Kerf.Engine.Topology.Brep.Tool.Tolerance(e));
@@ -215,7 +220,7 @@ public class OffsetShellBooleanTests(ITestOutputHelper output)
             if (made.IsSuccess)
                 Assert.Equal(expected, made.Value.Solids().Any() ? RevolvedShellTests.Measured(made.Value) : 0, 2e-3);
             else
-                Assert.Equal("kerf.invalid-result", made.Error!.Code.Value);
+                Refused(made.Error!);
         }
     }
 
@@ -233,7 +238,7 @@ public class OffsetShellBooleanTests(ITestOutputHelper output)
         if (made.IsSuccess)
             Assert.True(made.Value.Volume >= 0 && made.Value.Solids().All(s => s.Volume >= 0), $"a solid of the result is inside out: {made.Value.Volume:G6}");
         else
-            Assert.Equal("kerf.invalid-result", made.Error!.Code.Value);
+            Refused(made.Error!);
     }
 
     // The bowl at a thousandth of its size, shelled 2 thousandths: its tolerance (1e-4 of a part 0.08 across) is loose beside
@@ -255,7 +260,7 @@ public class OffsetShellBooleanTests(ITestOutputHelper output)
         if (made.IsSuccess)
             Assert.Equal(right, made.Value.Solids().Any() ? RevolvedShellTests.Measured(made.Value) : 0, right * 1e-3);
         else
-            Assert.Equal("kerf.invalid-result", made.Error!.Code.Value);
+            Refused(made.Error!);
     }
 
     // ---- The tolerance census's other offsets loose at the same site (MakeOffset.UpdateTolerance) ----
@@ -313,7 +318,7 @@ public class OffsetShellBooleanTests(ITestOutputHelper output)
         if (made.IsSuccess)
             Assert.Equal(right, made.Value.Solids().Any() ? made.Value.Volume : 0, right * 1e-6);
         else
-            Assert.Equal("kerf.invalid-result", made.Error!.Code.Value);
+            Refused(made.Error!);
     }
 
     // A rounded L offset 2 outwards: right (the L's offset prism, V = 10 A(2) + 2 ∫ A(√(4 − s²)) ds with A(ρ) its section's
@@ -352,7 +357,7 @@ public class OffsetShellBooleanTests(ITestOutputHelper output)
         var made = Offset(part, thickness, new ModelOffsetOptions { Join = kind });
         if (!made.IsSuccess)
         {
-            Assert.Equal("kerf.invalid-result", made.Error!.Code.Value);
+            Refused(made.Error!);
             return;
         }
         Assert.True(Largest(made.Value) <= 1e-2 || made.Diagnostics.Any(d => d.Code.Value == "offset.tolerance-grown"));

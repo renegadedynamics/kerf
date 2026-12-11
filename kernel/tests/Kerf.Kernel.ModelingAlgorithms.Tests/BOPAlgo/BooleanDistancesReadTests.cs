@@ -160,10 +160,13 @@ public class BooleanDistancesReadTests
     [Fact]
     public void The_hollow_spheres_refused_cut_meets_unsure_distances_and_is_refused_on_proved_ones()
     {
-        // The draft prism's cut through all at (-6, 6, 0) is refused, then Kerf's Boolean of the prism seven ways, then the
-        // prism run further is right (decision 3139). Its checks meet distances whose found value reaches the depth and whose
-        // proved bound doesn't (the candidates' edges' gaps, decision 2949), which the check read as exact: each refusal still
-        // rests on points proved deep, and the result is the same
+        // The draft prism's cut through all at (-6, 6, 0) is refused, then Kerf's Boolean of the prism, then the prism run
+        // further is right (decision 3139). Kerf's Boolean, and each way it is made again, now fails boolean.section-edge-lost
+        // (decision 89101, placeholder) before its volume check measures a distance, so the extrusion meets none. The checks of
+        // its results made with the crossings held apart (decision 2364), as the Boolean made them before, meet distances whose
+        // found value reaches the depth and whose proved bound doesn't (the candidates' edges' gaps, decision 2949), which the
+        // check read as exact. Each is refused, saying it can't be shown right, as only those figures read the way that counts
+        // most against it refuse it; the Boolean as made, unsimplified, is refused on points proved deep
         Shape body = BooleanOperations.Cut([BooleanOperations.Cut([Primitives.Sphere(10).Value.Shape], [Primitives.Sphere(7).Value.Shape]).Value.Shape],
             [Primitives.Box(new Point3D(0, -25, -3), new Point3D(25, 0, 3)).Value.Shape]).Value.Shape;
         Face disc = ShapeFactory.FromWire(ShapeFactory.FromEdges([ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(-6, 6, 0),
@@ -172,6 +175,28 @@ public class BooleanDistancesReadTests
         var made = body.ExtrudeUntil(disc, new Face(), Angle.FromRadians(0), new ExtrudeUntilOptions { Until = ExtrudeExtent.ThroughAll, AddMaterial = false });
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(2396.4455, made.Value.Shape.IntegrateVolume().Value, 1e-3);
+        Assert.Equal(unsure, BooleanVolumes.s_unsure);
+
+        var prism = new Kerf.Engine.Features.MakeDraftPrism(body, disc, new Face(), 0, 0, false) { ReachPastShape = true, ReachMargin = 0.1 };
+        prism.PerformThruAll();
+        Shape tool = prism.Prism;
+        Assert.Equal(BooleanDiagnostics.SectionEdgeLost, BooleanOperations.Cut([body], [tool]).Error?.Code);
+        Result<ShapeWithHistory<Shape>> plain = BooleanOperations.Cut([body], [tool], new BooleanOptions { CheckResult = false, Simplify = false });
+        Assert.True(plain.TryGetInvalid(out ShapeWithHistory<Shape>? first));
+        Assert.StartsWith("The cut's result is wrong", BooleanVolumes.Check(BooleanKind.Cut, [body], [tool], first.Shape)?.Message, StringComparison.Ordinal);
+        int refused = 0;
+        foreach ((double Apart, bool Touches, bool SmallPieces) way in BooleanOperations.WaysApart.AsSpan(0, 3))
+        {
+            Result<ShapeWithHistory<Shape>> apart = BooleanOperations.MadeApart(BooleanKind.Cut, [body], [tool], BooleanOptions.Default, way, false, default);
+            if ((apart.TryGetValue(out ShapeWithHistory<Shape>? asMade) || apart.TryGetInvalid(out asMade))
+                && BooleanVolumes.CheckAgain(BooleanKind.Cut, [body], [tool], asMade.Shape, 0) is { } wrong)
+            {
+                refused++;
+                Assert.True(wrong.Message.StartsWith("The cut's result is wrong", StringComparison.Ordinal)
+                            || wrong.Message.StartsWith("The cut's result can't be shown right", StringComparison.Ordinal), wrong.Message);
+            }
+        }
         Assert.True(BooleanVolumes.s_unsure - unsure > 0, "no unsure distance met: the test would be vacuous");
+        Assert.Equal(3, refused);
     }
 }
