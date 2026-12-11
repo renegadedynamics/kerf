@@ -211,6 +211,31 @@ var tube = ControlledLoft([plate.Faces().First(), flange.Faces().First()]);   //
 LoftReport.HoleChain bore = tube.Value.Report.Holes[0];
 ```
 
+A loft may start or end at a point: give it as a section, `ShapeFactory.VertexAt(p)`, first or last (no option names a
+point). The loft closes to a tip there, each column's ruling running straight to it. With no condition at the point
+(`Free`) the tip is sharp, a cone's; `Perpendicular(w)` or `Along(d, w)` there rounds it into a nose square to an axis
+(the loft's way at the tip, or `d`), tangent-continuous, its roundness from `w`. The section next to the point must wind
+once round it seen along that axis (else `modeling.loft-nose-off-axis`); a point in the middle, or only points, is an
+`ArgumentException`; a ring, a `Tangent` end or a connector at a point fails with `modeling.loft-options-conflict`.
+
+```csharp
+var cone = ControlledLoft([circle, ShapeFactory.VertexAt(new Point3D(0, 0, 10))]);
+var dome = ControlledLoft([circle, ShapeFactory.VertexAt(new Point3D(0, 0, 10))],
+    new ModelLoftOptions { End = new SectionCondition.Perpendicular(1) });
+```
+
+**A lofted surface: `ControlledSurfaceLoft`.** Takes the same options and wires that may be open (an arc, a polyline),
+or closed for a tube with no caps, and points at either end, and returns `Result<LoftedSurface>`: one shell, as a
+`Sketch`, and the report. Open and closed together fail with `construction.loft-sections-differ` (value `open`). An
+open section runs from start to end or end to start, whichever pairs nearer with the one before; where neither is
+nearer by twice, the loft fails with `modeling.loft-direction-ambiguous`, and a seam at the end it should start from
+says which. A straight open section has no plane, so `Perpendicular` on it fails with `modeling.not-planar`.
+
+```csharp
+var hood = ControlledSurfaceLoft([lowArc, highArc]);         // two open arcs, one face
+Sketch skin = hood.Value.Surface;
+```
+
 **Holes into a part: `CutHole`, `CutCounterBoreHole`, `CutCounterSinkHole`.** Each takes the part, where each hole
 starts (a placement on the part's surface, its Z out of the part, as `face.PlacementAt(point)` gives), the hole's sizes
 and, last, its depth. A placement gives the hole's **start plane**, through its origin and square to its Z, and its

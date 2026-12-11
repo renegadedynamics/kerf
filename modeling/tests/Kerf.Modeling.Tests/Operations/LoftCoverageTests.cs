@@ -387,6 +387,51 @@ public class LoftCoverageTests
         }
     }
 
+    // A circle of r 10 at z 0 (a rational quadratic of nine poles) lofted to the tip (0, 0, 10) by a column whose rows along the
+    // loft are given, each from the circle's pole, homogeneous
+    private static (H4[,] Grid, LoftBasis U, LoftBasis V) TipGrid(params Func<H4, H4>[] rows)
+    {
+        var h = Math.Sqrt(0.5);
+        Point3D[] corners = [P(10, 0, 0), P(10, 10, 0), P(0, 10, 0), P(-10, 10, 0), P(-10, 0, 0), P(-10, -10, 0), P(0, -10, 0), P(10, -10, 0), P(10, 0, 0)];
+        var circle = corners.Select((p, i) => H4.Of(p, i % 2 == 0 ? 1 : h)).ToArray();
+        var grid = new H4[circle.Length, rows.Length];
+        for (int i = 0; i < circle.Length; i++)
+            for (int m = 0; m < rows.Length; m++)
+                grid[i, m] = rows[m](circle[i]);
+        var v = rows.Length == 2 ? new LoftBasis(1, [0, 0, 1, 1]) : new LoftBasis(3, [0, 0, 0, 0, 1, 1, 1, 1]);
+        return (grid, new LoftBasis(2, [0, 0, 0, 0.25, 0.25, 0.5, 0.5, 0.75, 0.75, 1, 1, 1]), v);
+    }
+
+    [Fact]
+    public void The_tip_proof_proves_a_cone_and_a_nose_and_refuses_a_needle_and_a_nose_turned_out()
+    {
+        var tip = P(0, 0, 10);
+        H4 At(H4 a) => H4.Of(tip, a.W);
+        // The nose's row: c·Proj⊥z(w·T − A)
+        H4 Nose(H4 a, double c)
+        {
+            var d = a.W * (tip - P(0, 0, 0)) - a.Spatial;
+            return H4.OfVector(c * new Vector3D(d.X, d.Y, 0));
+        }
+        H4 Square(H4 a) => a + (10.0 / 3) * H4.OfVector(new Vector3D(0, 0, a.W));
+        // B1: the cone, Straight; the proof as it was can't take it, its S_u vanishing along the tip's row
+        var (cone, uc, vc) = TipGrid(a => a, At);
+        Assert.Null(ControlledLoft.FoldsOf(cone, uc, vc, tip));
+        // (its sampled check finds the normal vanishing at the tip and calls it a fold there)
+        var asWas = ControlledLoft.FoldsOf(cone, uc, vc);
+        Assert.NotNull(asWas);
+        Assert.False(asWas.Value.Unproved);
+        Assert.Equal(0, asWas.Value.At.DistanceTo(tip), 9);
+        // B5: a dome, square at the circle and its nose square to z; B8: the nose's row turned outwards
+        var (dome, ud, vd) = TipGrid(a => a, Square, a => At(a) - (1.0 / 3) * Nose(a, 1.4), At);
+        Assert.Null(ControlledLoft.FoldsOf(dome, ud, vd, tip));
+        var (outwards, uo, vo) = TipGrid(a => a, Square, a => At(a) - (1.0 / 3) * Nose(a, -1.4), At);
+        Assert.NotNull(ControlledLoft.FoldsOf(outwards, uo, vo, tip));
+        // B7: the needle, S_v at the tip along the axis (the Perpendicular row of a section read at a point): a cusp, refused
+        var (needle, un, vn) = TipGrid(a => a, Square, a => At(a) - (10.0 / 3) * H4.OfVector(new Vector3D(0, 0, a.W)), At);
+        Assert.NotNull(ControlledLoft.FoldsOf(needle, un, vn, tip));
+    }
+
     // ---- Open sections (decision 88003) ----
 
     private static Wire Arc(double r, double z, double from, double to, double x = 0) =>

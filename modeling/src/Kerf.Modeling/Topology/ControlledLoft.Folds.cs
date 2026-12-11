@@ -877,9 +877,16 @@ internal static partial class ControlledLoft
     /// (its u ends meet), with no caps. Null where the face is proved free of folds, pinches and crossings; else where the
     /// check stopped, whether at a crossing, and whether only not proved.
     /// </summary>
-    internal static (Point3D At, bool Crossing, bool Unproved)? FoldsOf(H4[,] grid, LoftBasis u, LoftBasis v)
+    internal static (Point3D At, bool Crossing, bool Unproved)? FoldsOf(H4[,] grid, LoftBasis u, LoftBasis v) => FoldsOf(grid, u, v, null);
+
+    /// <summary>
+    /// As <see cref="FoldsOf(H4[,], LoftBasis, LoftBasis)"/>, its row v = 1 a point end at <paramref name="endTip"/> where one
+    /// is given, so its patches there are proved with the tip's factor taken out (decision 88004); null proves them as
+    /// any patch, as the proof did before.
+    /// </summary>
+    internal static (Point3D At, bool Crossing, bool Unproved)? FoldsOf(H4[,] grid, LoftBasis u, LoftBasis v, Point3D? endTip)
     {
-        var patches = BezierPatches(grid, u, v, 0).ToList();
+        var patches = BezierPatches(grid, u, v, 0, 0, null, endTip).ToList();
         var (min, max) = (new Point3D(double.MaxValue, double.MaxValue, double.MaxValue), new Point3D(double.MinValue, double.MinValue, double.MinValue));
         foreach (var patch in patches)
         {
