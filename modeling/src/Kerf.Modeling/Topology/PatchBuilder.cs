@@ -34,6 +34,17 @@ internal static class PatchBuilder
     internal const double SettledFraction = 1e-3;
     // A loop nearer a conic than this (ConicResidual) has its plate made at degree 2 (decision 87010)
     internal const double ConicLimit = 1e-2;
+    // A loop turning by more than this where two edges meet has a corner, which a plate of degree 2 fits poorly
+    // (decision 87011)
+    private const double CornerDegrees = 10;
+    // A plate whose inside moves more than this many times as far as its boundary is moved along its nearest conic is
+    // refused (decision 87010; review 2, M1)
+    internal const double ResponseLimit = 2.5;
+    // The ladder stops once a rung past the first is this many times the tolerance off: no finer rung has been seen to
+    // close such a gap, and each costs more than the last (review 2, S1)
+    private const double HopelessFactor = 100;
+    // The longest time limit a CancellationTokenSource takes, about 49.7 days
+    private static readonly TimeSpan LongestTimeout = TimeSpan.FromMilliseconds(uint.MaxValue - 1.0);
 
     /// <summary>What was asked, checked on its own.</summary>
     internal sealed record Request(ImmutableArray<Edge> Edges, PatchOptions Options);
@@ -69,6 +80,8 @@ internal static class PatchBuilder
             throw new ArgumentException($"A patch's highest degree must be at least 3, not {options.MaxDegree}.", nameof(options));
         if (options.MaxSegments < 1)
             throw new ArgumentException($"A patch's most segments must be at least 1, not {options.MaxSegments}.", nameof(options));
+        if (options.Timeout != Timeout.InfiniteTimeSpan && (options.Timeout <= TimeSpan.Zero || options.Timeout > LongestTimeout))
+            throw new ArgumentOutOfRangeException(nameof(options), options.Timeout, "A patch's time limit must be positive and at most 49 days, or Timeout.InfiniteTimeSpan for none.");
         if (options.TangentTo.IsDefault || options.Points.IsDefault)
             throw new ArgumentException("A patch's TangentTo and Points must be arrays, empty for none.", nameof(options));
         if (options.TangentTo.Any(f => f.IsDefault))
@@ -712,6 +725,28 @@ internal static class PatchBuilder
     /// <summary>The patch: its face and its report. Failures are thrown as the layer's.</summary>
     internal static (Face Face, PatchReport Report) Build(Request request)
     {
+        var timeout = request.Options.Timeout;
+        if (timeout == Timeout.InfiniteTimeSpan)
+            return Built(request);
+        // The time limit as a token joined to the caller's, in force over every kernel call the patch makes (review 2, S1)
+        var outer = Cancellation.Current;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(outer);
+        limit.CancelAfter(timeout);
+        try
+        {
+            using (Cancellation.Use(limit.Token))
+                return Built(request);
+        }
+        catch (OperationCanceledException) when (!outer.IsCancellationRequested && limit.IsCancellationRequested)
+        {
+            throw Refusal(ModelingDiagnostics.PatchTimedOut, string.Create(CultureInfo.InvariantCulture,
+                $"The patch couldn't be made within its time limit of {timeout.TotalSeconds:G3} s (PatchOptions.Timeout; Timeout.InfiniteTimeSpan for none)."),
+                [("limit", timeout.TotalSeconds)], [.. request.Edges.Select(e => (Shape)e)]);
+        }
+    }
+
+    private static (Face Face, PatchReport Report) Built(Request request)
+    {
         var options = request.Options;
         var (tolerance, join, diagonal) = Tolerances(request.Edges, options);
         var runs = Ordered(request.Edges, join);
@@ -847,13 +882,16 @@ internal static class PatchBuilder
     private readonly record struct Rung(int Samples, int Degree, int Segments, int Iterations);
 
     // The plate: at degree 3, or 2 where the loop lies near a conic, each through the ladder (coarse first, each rung finer,
-    // stopping at the first within the tolerance); then built again at that rung from another sampling, and refused if the
-    // two differ, unless degree 2 is still to be tried (decision 87010)
+    // stopping at the first within the tolerance); then checked against a second plate, and refused if the two differ,
+    // unless degree 2 is still to be tried. A plate off its boundary is refused there and then: neither the check nor the
+    // other degree is tried for it (decision 87010; review 2, S1)
     private static (Face, PatchReport) Plate(Loop loop)
     {
         bool tangent = loop.Runs.Any(r => r.Support is not null);
         var conic = tangent ? double.NaN : ConicResidual(loop);
-        int[] degrees = tangent ? [3] : conic < ConicLimit ? [2] : [3, 2];
+        // Degree 2 first where it can fit the loop: a loop with no corner, or near a conic; degree 3 first where corners
+        // need it. The other is tried only where the first's plate isn't settled (review 2, M1 and S1)
+        int[] degrees = tangent ? [3] : conic < ConicLimit || !Cornered(loop) ? [2, 3] : [3, 2];
         ModelingException? unsettled = null;
         foreach (var degree in degrees)
         {
@@ -864,17 +902,35 @@ internal static class PatchBuilder
                 continue;
             }
             CheckPlateFolds(face, loop);
-            return Finished(measure, face, loop);
+            if (unsettled is null)
+                return Finished(measure, face, loop);
+            // The first degree's plate couldn't be trusted, and this one fails: both said, the first first
+            try
+            {
+                return Finished(measure, face, loop);
+            }
+            catch (ModelingException fallback)
+            {
+                throw Failures.Failed([.. unsettled.Diagnostics, .. fallback.Diagnostics]);
+            }
         }
         throw unsettled!;
+    }
+
+    // Whether the loop turns by more than CornerDegrees where two of its edges meet
+    private static bool Cornered(Loop loop)
+    {
+        var runs = loop.Runs;
+        for (int i = 0; i < runs.Count; i++)
+            if (runs[i].DirectionAt(1).AngleTo(runs[(i + 1) % runs.Count].DirectionAt(0)).Degrees > CornerDegrees)
+                return true;
+        return false;
     }
 
     private static (Face Face, Measure Measure, ModelingException? Unsettled) PlateAt(Loop loop, int degree, bool tangent)
     {
         var options = loop.Options;
-        var constraints = loop.Runs.Select(r => r.Support is { } face
-            ? new FillConstraint(r.Match == PatchTangentMatch.Coincident ? r.SupportEdge : r.Edge, Continuity.G1) { AdjacentFace = face }
-            : new FillConstraint(r.Edge)).ToList();
+        var constraints = Constraints(loop.Runs.Select(r => (r.Edge, r.Support, r.Match == PatchTangentMatch.Coincident ? r.SupportEdge : r.Edge)));
         Rung[] rungs = [new(15, 8, 9, 2), new(30, 10, 20, 2), new(60, options.MaxDegree, options.MaxSegments, 3)];
         var initial = InitialPlane(loop);
         var tried = new HashSet<Rung>();
@@ -886,7 +942,7 @@ internal static class PatchBuilder
             var rung = asked with { Degree = Math.Min(asked.Degree, options.MaxDegree), Segments = Math.Min(asked.Segments, options.MaxSegments) };
             if (!tried.Add(rung))
                 continue;
-            var fill = Fill(constraints, rung, rung.Samples, degree, initial, loop);
+            var fill = Fill(constraints, rung, rung.Samples, degree, initial, loop, options.Points);
             Face face;
             if (fill.TryGetValue(out var made))
                 face = made.Shape;
@@ -906,8 +962,10 @@ internal static class PatchBuilder
                 continue;
             if (best is null || measure.Report.Deviation < best.Value.Measure.Report.Deviation)
                 best = (measure, face, rung, [.. fill.Diagnostics.Where(d => !d.IsError)]);
-            if (measure.Report.Deviation <= loop.Tolerance && (measure.Report.TangentAngle is null || measure.Report.TangentAngle.Value.Degrees <= options.AngularTolerance.Degrees)
-                && measure.Report.PointDeviations.All(d => d <= loop.Tolerance))
+            if (Within(measure.Report, loop))
+                break;
+            // Far off after a finer rung: the finest won't close it
+            if (tried.Count >= 2 && best.Value.Measure.Report.Deviation > HopelessFactor * loop.Tolerance)
                 break;
         }
         if (best is not { } found)
@@ -920,9 +978,15 @@ internal static class PatchBuilder
                 var angle = error.TryGetValue("angle", out var a) ? a : double.NaN;
                 throw NotTangent(run, angle, options, notTangent);
             }
-            throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.PatchFailed,
-                "The patch's plate surface couldn't be made through its boundary at any of its settings.").WithShapes([.. loop.Runs.Select(r => (Shape)r.Given)]), .. lastFailure]);
+            var reason = lastFailure.FirstOrDefault(d => d.IsError)?.Message;
+            throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.PatchFailed, string.Create(CultureInfo.InvariantCulture,
+                $"The patch's plate surface couldn't be made through its boundary at any of its {tried.Count} settings, at degree {degree}, within {loop.Tolerance:G3} mm{(reason is null ? "." : $": the kernel's plate failed ({reason})")}"))
+                .WithValue("degree", degree).WithValue("settings", tried.Count).WithValue("tolerance", loop.Tolerance)
+                .WithShapes([.. loop.Runs.Select(r => (Shape)r.Given)]), .. lastFailure]);
         }
+        // Off its boundary: refused as that, without the second plate (review 2, S1)
+        if (!Within(found.Measure.Report, loop))
+            return (found.Face, found.Measure, null);
         var unsettled = Unsettled(found.Face, found.Rung, constraints, degree, initial, loop);
         if (unsettled is null)
             // The kernel's word that its plate is off its own tolerance is said here, as the patch's, with the patch's figure
@@ -932,8 +996,21 @@ internal static class PatchBuilder
         return (found.Face, found.Measure, unsettled);
     }
 
+    // Whether a plate is within the patch's tolerances: its boundary, its tangency and its points
+    private static bool Within(PatchReport report, Loop loop) =>
+        report.Deviation <= loop.Tolerance
+        && (report.TangentAngle is null || report.TangentAngle.Value.Degrees <= loop.Options.AngularTolerance.Degrees)
+        && report.PointDeviations.All(d => d <= loop.Tolerance);
+
+    // The plate's constraints: each edge, tangent (G1) to its face along that face's own edge where it has one
+    private static List<FillConstraint> Constraints(IEnumerable<(Edge Edge, Face? Support, Edge OnSupport)> edges) =>
+        [.. edges.Select(x => x.Support is { } face
+            ? new FillConstraint(x.OnSupport, Continuity.G1) { AdjacentFace = face }
+            : new FillConstraint(x.Edge))];
+
     // The kernel's plate at a rung, of the plate's degree (the kernel's own is 3)
-    private static Result<ShapeWithHistory<Face>> Fill(List<FillConstraint> constraints, Rung rung, int samples, int degree, Face? initial, Loop loop) =>
+    private static Result<ShapeWithHistory<Face>> Fill(List<FillConstraint> constraints, Rung rung, int samples, int degree, Face? initial, Loop loop,
+                                                       ImmutableArray<Point3D> points) =>
         Surfaces.Fill(constraints, FillOptions.Default with
         {
             Degree = degree,
@@ -943,19 +1020,30 @@ internal static class PatchBuilder
             Iterations = rung.Iterations,
             Tolerance3D = loop.Tolerance / 10,
             AngularTolerance = Angle.FromRadians(loop.Options.AngularTolerance.Radians / 10),
-            Points = loop.Options.Points,
+            Points = points,
             InitialSurface = initial,
         });
 
-    // How far the loop, seen square to its mean plane, is from a conic (decision 87010): the root mean square of the best
-    // conic's value over the loop's points, centered and scaled to a mean radius of 1, the conic's six coefficients of
-    // length 1. On a conic (a circle, an ellipse) the kernel's plate at degree 3 isn't determined: the conic's own
-    // polynomial, nought along the boundary, adds nothing to its bending, so any multiple of it may be added, and rounding
-    // picks one (lane PLATEBULGE). At degree 2 the free polynomial is linear, which no closed loop leaves undetermined
-    private static double ConicResidual(Loop loop)
+    // The conic nearest the loop seen square to its mean plane (decision 87010): its six coefficients, of length 1, over the
+    // loop's points centered and scaled to a mean radius of 1, and its residual, the root mean square of its value over the
+    // points. On a conic (a circle, an ellipse) the kernel's plate at degree 3 isn't determined: the conic's own polynomial,
+    // nought along the boundary, adds nothing to its bending, so any multiple of it may be added, and rounding picks one
+    // (lane PLATEBULGE). Near one, the multiple is determined, but by the boundary's least part: its inside swings by many
+    // times what the boundary moves. At degree 2 the free polynomial is linear, which no closed loop leaves undetermined
+    private sealed record Conic(double Residual, double[] Coefficients, Point3D Center, Vector3D X, Vector3D Y, Vector3D Normal, double Scale)
+    {
+        public double ValueAt(Point3D p)
+        {
+            double u = (p - Center).Dot(X) / Scale, v = (p - Center).Dot(Y) / Scale;
+            var c = Coefficients;
+            return c[0] * u * u + c[1] * u * v + c[2] * v * v + c[3] * u + c[4] * v + c[5];
+        }
+    }
+
+    private static Conic? NearestConic(Loop loop)
     {
         if (!(loop.Area.Magnitude > 0))
-            return double.NaN;
+            return null;
         var points = loop.Points;
         var normal = loop.Area.Normalized();
         var center = new Point3D(points.Average(p => p.X), points.Average(p => p.Y), points.Average(p => p.Z));
@@ -965,7 +1053,7 @@ internal static class PatchBuilder
         var uv = points.Select(p => (U: (p - center).Dot(x), V: (p - center).Dot(y))).ToList();
         double scale = Math.Sqrt(uv.Average(q => q.U * q.U + q.V * q.V));
         if (!(scale > 0))
-            return double.NaN;
+            return null;
         var m = new double[6, 6];
         foreach (var (u0, v0) in uv)
         {
@@ -975,13 +1063,19 @@ internal static class PatchBuilder
                 for (int j = 0; j < 6; j++)
                     m[i, j] += row[i] * row[j] / uv.Count;
         }
-        return Math.Sqrt(Math.Max(0, SmallestEigenvalue(m)));
+        var (value, vector) = SmallestEigen(m);
+        return new Conic(Math.Sqrt(Math.Max(0, value)), vector, center, x, y, normal, scale);
     }
 
-    // The smallest eigenvalue of a symmetric matrix, by Jacobi's rotations
-    private static double SmallestEigenvalue(double[,] a)
+    private static double ConicResidual(Loop loop) => NearestConic(loop)?.Residual ?? double.NaN;
+
+    // The smallest eigenvalue of a symmetric matrix and its eigenvector, of length 1, by Jacobi's rotations
+    private static (double Value, double[] Vector) SmallestEigen(double[,] a)
     {
         int n = a.GetLength(0);
+        var r = new double[n, n];
+        for (int i = 0; i < n; i++)
+            r[i, i] = 1;
         for (int sweep = 0; sweep < 100; sweep++)
         {
             double off = 0;
@@ -1005,6 +1099,9 @@ internal static class PatchBuilder
                         double akp = a[k, p], akq = a[k, q];
                         a[k, p] = c * akp - s * akq;
                         a[k, q] = s * akp + c * akq;
+                        double rkp = r[k, p], rkq = r[k, q];
+                        r[k, p] = c * rkp - s * rkq;
+                        r[k, q] = s * rkp + c * rkq;
                     }
                     for (int k = 0; k < n; k++)
                     {
@@ -1014,10 +1111,14 @@ internal static class PatchBuilder
                     }
                 }
         }
-        double smallest = double.MaxValue;
-        for (int i = 0; i < n; i++)
-            smallest = Math.Min(smallest, a[i, i]);
-        return smallest;
+        int smallest = 0;
+        for (int i = 1; i < n; i++)
+            if (a[i, i] < a[smallest, smallest])
+                smallest = i;
+        var vector = new double[n];
+        for (int k = 0; k < n; k++)
+            vector[k] = r[k, smallest];
+        return (a[smallest, smallest], vector);
     }
 
     // The plate starts from the loop's average plane: left to find its own start, the kernel fits a surface to the
@@ -1067,35 +1168,98 @@ internal static class PatchBuilder
         return inside;
     }
 
-    // The plate built again at the same rung from another sampling of its boundary: where its inside moves by more than a
-    // thousandth of the loop's diagonal, it was set by the rounding of a near-singular system, not by the loop (decision 87010)
+    // The plate checked against two more (decision 87010; review 2, M1):
+    // - built again at the same rung from another sampling of its boundary: where its inside moves by more than a
+    //   thousandth of the loop's diagonal, it was set by the rounding of a near-singular system, not by the loop;
+    // - where nothing is asked tangent, built from the boundary moved square to the loop's plane by that thousandth, along
+    //   the loop's nearest conic (the move the plate is least held against): where its inside moves by more than
+    //   ResponseLimit times as much, the boundary's least part decides it, and any error in the boundary is magnified as much
     private static ModelingException? Unsettled(Face face, Rung rung, List<FillConstraint> constraints, int degree, Face? initial, Loop loop)
     {
         double limit = SettledFraction * loop.Diagonal;
         Shape[] edges = [.. loop.Runs.Select(r => (Shape)r.Given)];
-        var again = Fill(constraints, rung, (int)Math.Round(rung.Samples * ResampleFactor), degree, initial, loop);
-        Face second;
-        if (again.TryGetValue(out var made))
-            second = made.Shape;
-        else if (again.TryGetInvalid(out var invalid) && !again.Diagnostics.Any(d => d.IsError && d.Code != ConstructionDiagnostics.FillNotTangent))
-            second = invalid.Shape;
-        else
-            return Failures.Failed([Diagnostic.Error(ModelingDiagnostics.PatchUnsettled,
-                "The patch's plate surface couldn't be built again from another sampling of its boundary, to show that the loop settles its shape: so it isn't known to.")
-                .WithValue("limit", limit).WithShapes(edges), .. again.Diagnostics]);
-        if (!face.ToSurface().TryGetValue(out var surface) || !second.ToSurface().TryGetValue(out var other))
+        if (!face.ToSurface().TryGetValue(out var surface))
             return null;
-        double worst = 0;
-        Point3D at = loop.Points[0];
-        foreach (var (u, v, p) in Inside(face, surface))
+        var inside = Inside(face, surface);
+
+        // How far the other plate is from this one inside, and where; or the failure if it can't be built
+        (double Worst, Point3D At)? Moved(List<FillConstraint> other, int samples, string how, out ModelingException? failed)
         {
-            var d = NearestOn(other, p, u, v).DistanceTo(p);
-            if (d > worst)
-                (worst, at) = (d, p);
+            failed = null;
+            var again = Fill(other, rung, samples, degree, initial, loop, loop.Options.Points);
+            Face second;
+            if (again.TryGetValue(out var made))
+                second = made.Shape;
+            else if (again.TryGetInvalid(out var invalid) && !again.Diagnostics.Any(d => d.IsError && d.Code != ConstructionDiagnostics.FillNotTangent))
+                second = invalid.Shape;
+            else
+            {
+                failed = Failures.Failed([Diagnostic.Error(ModelingDiagnostics.PatchUnsettled, string.Create(CultureInfo.InvariantCulture,
+                    $"The patch's plate surface couldn't be {how}, to show that the loop settles its shape: so it isn't known to."))
+                    .WithValue("limit", limit).WithValue("degree", degree).WithShapes(edges), .. again.Diagnostics]);
+                return null;
+            }
+            if (!second.ToSurface().TryGetValue(out var otherSurface))
+                return null;
+            double worst = 0;
+            Point3D at = loop.Points[0];
+            foreach (var (u, v, p) in inside)
+            {
+                var d = NearestOn(otherSurface, p, u, v).DistanceTo(p);
+                if (d > worst)
+                    (worst, at) = (d, p);
+            }
+            return (worst, at);
         }
-        return worst <= limit ? null : Refusal(ModelingDiagnostics.PatchUnsettled, string.Create(CultureInfo.InvariantCulture,
-            $"The patch's plate surface isn't settled by its loop: built again from another sampling of the same boundary, its inside moves {worst:G3} mm at {Formatting.Point(at)}, more than {limit:G3} (a thousandth of the loop's size). Its shape there was set by rounding, not by the loop. Give it points or faces to follow, or patch it in parts."),
-            [("distance", worst), ("limit", limit)], edges);
+
+        const string resampled = "built again from another sampling of the same boundary";
+        var settled = Moved(constraints, (int)Math.Round(rung.Samples * ResampleFactor), resampled, out var failure);
+        if (failure is not null)
+            return failure;
+        if (settled is { } s1)
+        {
+            if (s1.Worst > limit)
+                return Refusal(ModelingDiagnostics.PatchUnsettled, string.Create(CultureInfo.InvariantCulture,
+                    $"The patch's plate surface isn't settled by its loop: {resampled}, its inside moves {s1.Worst:G3} mm at {Formatting.Point(s1.At)}, more than {limit:G3} (a thousandth of the loop's size). Its shape there was set by the plate's rounding, not by the loop. Give it points or faces to follow, or patch it in parts."),
+                    [("distance", s1.Worst), ("limit", limit), ("degree", degree)], edges);
+        }
+
+        if (loop.Runs.Any(r => r.Support is not null) || NearestConic(loop) is not { } conic || Perturbed(loop, conic, limit) is not { } moved)
+            return null;
+        const string perturbed = "built from its boundary moved by a thousandth of the loop's size";
+        var response = Moved(moved, rung.Samples, perturbed, out failure);
+        if (failure is not null)
+            return failure;
+        if (response is not { } s2)
+            return null;
+        double ratio = s2.Worst / limit;
+        return ratio <= ResponseLimit ? null : Refusal(ModelingDiagnostics.PatchUnsettled, string.Create(CultureInfo.InvariantCulture,
+            $"The patch's plate surface isn't settled by its loop: {perturbed} ({limit:G3} mm, along the conic the loop lies nearest), its inside moves {s2.Worst:G3} mm at {Formatting.Point(s2.At)}, {ratio:G3} times as far, more than {ResponseLimit:G3}. The loop is close enough to a conic (a circle, an ellipse, a rounded square) that its plate's middle hangs on the boundary's least part, so any error in the boundary is magnified as much. Give it points or faces to follow, or patch it in parts."),
+            [("distance", s2.Worst), ("limit", ResponseLimit * limit), ("ratio", ratio), ("degree", degree)], edges);
+    }
+
+    // The loop's edges moved square to its plane by up to size, in proportion to its nearest conic's value: the plate's
+    // constraints for the second check. Null if a moved edge can't be made
+    private static List<FillConstraint>? Perturbed(Loop loop, Conic conic, double size)
+    {
+        double largest = loop.Points.Max(p => Math.Abs(conic.ValueAt(p)));
+        if (!(largest > 0))
+            return null;
+        const int count = 2 * Samples + 1;
+        var constraints = new List<FillConstraint>();
+        var points = new Point3D[count];
+        foreach (var run in loop.Runs)
+        {
+            for (int k = 0; k < count; k++)
+            {
+                var p = run.At((double)k / (count - 1));
+                points[k] = p + conic.Normal * (size * conic.ValueAt(p) / largest);
+            }
+            if (!GeometryOperations.Interpolate(points).TryGetValue(out var curve) || !ShapeFactory.FromCurve(curve).TryGetValue(out var edge))
+                return null;
+            constraints.Add(new FillConstraint(edge));
+        }
+        return constraints;
     }
 
     // The point of the surface nearest p, by Gauss-Newton steps from the parameters (u, v): the two plates share the initial

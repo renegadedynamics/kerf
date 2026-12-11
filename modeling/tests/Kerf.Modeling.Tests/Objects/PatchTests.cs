@@ -132,15 +132,28 @@ public class PatchTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_non_planar_pentagon_of_lines_is_a_plate_within_its_tolerance()
+    public void A_non_planar_pentagon_of_lines_is_refused_where_its_middle_hangs_on_its_boundary()
     {
-        var loop = Pentagon();
+        // Review 2: at degree 3 the plate's middle moves 3.1 times as far as a small bend of its boundary, more than a settled
+        // plate's 2.5 (decision 87011); at degree 2 its corners are off. Refused, both reasons said
+        var made = Patch.Make(Pentagon().Select(e => (IShape)e));
+        Assert.False(made.IsSuccess);
+        output.WriteLine(made.Error!.Message);
+        Assert.Equal(ModelingDiagnostics.PatchUnsettled, made.Error!.Code);
+        Assert.True(made.Error.TryGetValue("ratio", out var ratio) && ratio > PatchBuilder.ResponseLimit, $"{ratio}");
+        Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.PatchInexact);
+    }
+
+    [Fact]
+    public void A_curved_three_sided_cap_is_a_plate_within_its_tolerance()
+    {
+        var loop = SphericalCap(3, 35);
         var made = Patch.Make(loop.Select(e => (IShape)e));
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
         var patch = made.Value;
-        Say("pentagon", patch);
+        Say("cap 3 at 35", patch);
         Assert.Equal(PatchConstruction.Plate, patch.Report.Construction);
-        Assert.Equal(5, patch.Report.Sides);
+        Assert.Equal(3, patch.Report.Sides);
         Assert.Equal(1e-4, patch.Report.AppliedTolerance);
         Assert.True(patch.Report.Deviation <= 1e-4);
         Assert.True(Off(FaceOf(patch), loop) <= 1e-4);
@@ -154,29 +167,32 @@ public class PatchTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_lobed_loop_dips_below_its_own_heights_as_a_plate_does()
+    public void A_lobed_loop_given_a_point_is_a_plate_through_it()
     {
-        // Five splines bowed up and out round a star, the loop from 0 to 2.7 high: the plate, the smoothest surface the loop
-        // allows, dips below 0 inside it. Its nature, not noise: it is the same built again from another sampling (settled),
-        // and accepted; the guide says so and suggests points or faces where the inside matters (decision 87010)
+        // Five splines bowed up and out round a star, the loop from 0 to 2.7 high. Alone it is refused (below); given a point
+        // in its middle, the plate's middle is held there and settled, and the plate dips below the loop's own heights as
+        // asked (decision 87011)
         var loop = SplineLoop(5);
-        var made = Patch.Make(loop.Select(e => (IShape)e));
+        var made = Patch.Make(loop.Select(e => (IShape)e), new PatchOptions { Points = [P(0, 0, -1.96)] });
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
-        Say("star5", made.Value);
+        Say("star5 through (0, 0, -1.96)", made.Value);
         Assert.Equal(PatchConstruction.Plate, made.Value.Report.Construction);
-        Assert.True(Inside(FaceOf(made.Value)).Min(p => p.Z) < -0.5);
+        Assert.True(made.Value.Report.PointDeviations[0] <= made.Value.Report.AppliedTolerance);
+        Assert.True(Inside(FaceOf(made.Value)).Min(p => p.Z) < -1.5);
     }
 
     [Fact]
-    public void A_plate_its_loop_doesnt_settle_is_refused()
+    public void A_plate_whose_middle_hangs_on_its_boundary_is_refused()
     {
-        // Three such splines: the kernel's plate puts its inside some 44 mm up, from a loop 2 mm high, and built again from
-        // another sampling its inside moves (decision 87010): refused, never returned
-        var made = Patch.Make(SplineLoop(3).Select(e => (IShape)e));
+        // The same star alone: its plate at degree 3, built from the boundary moved a thousandth of the loop's size along the
+        // conic it lies nearest, moves its inside 4 times as far, so the boundary's least part decides its middle; at degree
+        // 2 it is off the boundary. Review 1 accepted it, dipping to -1.96; refused now, the first reason first (decision 87011)
+        var made = Patch.Make(SplineLoop(5).Select(e => (IShape)e));
         Assert.False(made.IsSuccess);
-        output.WriteLine($"spline3: {made.Error!.Message}");
+        output.WriteLine($"star5: {made.Error!.Message}");
         Assert.Equal(ModelingDiagnostics.PatchUnsettled, made.Error!.Code);
-        Assert.True(made.Error.TryGetValue("distance", out var d) && made.Error.TryGetValue("limit", out var limit) && d > limit);
+        Assert.True(made.Error.TryGetValue("ratio", out var ratio) && ratio > PatchBuilder.ResponseLimit, $"{ratio}");
+        Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.PatchInexact);
     }
 
     [Fact]
@@ -260,6 +276,151 @@ public class PatchTests(ITestOutputHelper output)
         Assert.Equal(PatchConstruction.Plate, made.Value.Report.Construction);
         var middle = Inside(FaceOf(made.Value)).MinBy(p => p.X * p.X + p.Y * p.Y);
         Assert.True(Math.Abs(middle.Z) <= 1e-3 * amplitude, $"{middle}");
+    }
+
+    // The surface's height over the z axis: Newton's steps on (x, y) = 0 from the grid point nearest the axis
+    private static double Middle(Face face)
+    {
+        var surface = face.ToSurface().Value;
+        var (us, vs) = surface.Bounds;
+        double bu = 0, bv = 0, best = double.MaxValue;
+        for (int i = 0; i <= 40; i++)
+            for (int j = 0; j <= 40; j++)
+            {
+                double u = us.Minimum + (us.Maximum - us.Minimum) * i / 40, v = vs.Minimum + (vs.Maximum - vs.Minimum) * j / 40;
+                var q = surface.Evaluate(u, v);
+                if (q.X * q.X + q.Y * q.Y < best)
+                    (best, bu, bv) = (q.X * q.X + q.Y * q.Y, u, v);
+            }
+        for (int it = 0; it < 20; it++)
+        {
+            var d = surface.Derivatives(bu, bv, 1);
+            double a = d.DerivativeU.X, b = d.DerivativeV.X, c = d.DerivativeU.Y, e = d.DerivativeV.Y, det = a * e - b * c;
+            if (Math.Abs(det) < 1e-300)
+                break;
+            bu -= (e * d.Point.X - b * d.Point.Y) / det;
+            bv -= (-c * d.Point.X + a * d.Point.Y) / det;
+        }
+        return surface.Evaluate(bu, bv).Z;
+    }
+
+    // A loop exactly symmetric, of 4k splines each the first mirrored or turned: turned by 180/k degrees it is itself with
+    // z made -z, so a sound surface has its middle at z = 0. outline(θ) is the outline's radius at polar angle θ, z = a cos kθ
+    private static List<Edge> Symmetric(Func<double, double> outline, int k, double a)
+    {
+        double sector = Math.PI / (2 * k);
+        const int dense = 2000, perPiece = 13;
+        var poly = Enumerable.Range(0, dense + 1).Select(i => { double t = sector * i / dense, r = outline(t); return (X: r * Math.Cos(t), Y: r * Math.Sin(t)); }).ToList();
+        var lengths = new double[dense + 1];
+        for (int i = 1; i <= dense; i++)
+            lengths[i] = lengths[i - 1] + Math.Sqrt(Math.Pow(poly[i].X - poly[i - 1].X, 2) + Math.Pow(poly[i].Y - poly[i - 1].Y, 2));
+        var piece = new List<Point3D>();
+        for (int j = 0; j < perPiece; j++)
+        {
+            double target = lengths[dense] * j / (perPiece - 1);
+            int i = Math.Clamp(Array.BinarySearch(lengths, target) is var b && b >= 0 ? b : ~b, 1, dense);
+            double f = (target - lengths[i - 1]) / Math.Max(1e-300, lengths[i] - lengths[i - 1]);
+            double x = poly[i - 1].X + (poly[i].X - poly[i - 1].X) * f, y = j == 0 ? 0 : poly[i - 1].Y + (poly[i].Y - poly[i - 1].Y) * f;
+            piece.Add(P(x, y, a * Math.Cos(k * Math.Atan2(y, x))));
+        }
+        var edges = new List<Edge>();
+        for (int j = 0; j < 2 * k; j++)
+        {
+            double turn = j * Math.PI / k, sign = j % 2 == 0 ? 1 : -1;
+            Point3D Map(Point3D p) => P(p.X * Math.Cos(turn) - p.Y * Math.Sin(turn), p.X * Math.Sin(turn) + p.Y * Math.Cos(turn), sign * p.Z);
+            edges.Add(Spline([.. piece.AsEnumerable().Reverse().Select(p => Map(P(p.X, -p.Y, p.Z)))]));
+            edges.Add(Spline([.. piece.Select(Map)]));
+        }
+        return edges;
+    }
+
+    // A superellipse of radius 10: |x|^n + |y|^n = 10^n
+    private static double SuperRadius(double n, double theta) =>
+        10 / Math.Pow(Math.Pow(Math.Abs(Math.Cos(theta)), n) + Math.Pow(Math.Abs(Math.Sin(theta)), n), 1 / n);
+
+    // A regular m-gon of circumradius 10, its corners rounded to the fraction given of its apothem
+    private static double RoundedRadius(int m, double rounding, double theta)
+    {
+        double apothem = 10 * Math.Cos(Math.PI / m), rc = rounding * apothem, inner = (apothem - rc) / Math.Cos(Math.PI / m);
+        var corners = Enumerable.Range(0, m).Select(i => (X: inner * Math.Cos(2 * Math.PI * i / m), Y: inner * Math.Sin(2 * Math.PI * i / m))).ToArray();
+        bool In(double x, double y)
+        {
+            bool inside = true;
+            double nearest = double.MaxValue;
+            for (int i = 0; i < m; i++)
+            {
+                var (ax, ay) = corners[i];
+                var (bx, by) = corners[(i + 1) % m];
+                double ex = bx - ax, ey = by - ay;
+                if (ex * (y - ay) - ey * (x - ax) < 0)
+                    inside = false;
+                double t = Math.Clamp(((x - ax) * ex + (y - ay) * ey) / (ex * ex + ey * ey), 0, 1);
+                nearest = Math.Min(nearest, Math.Sqrt(Math.Pow(x - ax - t * ex, 2) + Math.Pow(y - ay - t * ey, 2)));
+            }
+            return inside || nearest <= rc;
+        }
+        double lo = 0, hi = 20;
+        for (int it = 0; it < 60; it++)
+        {
+            double mid = (lo + hi) / 2;
+            (lo, hi) = In(mid * Math.Cos(theta), mid * Math.Sin(theta)) ? (mid, hi) : (lo, mid);
+        }
+        return lo;
+    }
+
+    public static TheoryData<string> SymmetricLoops()
+    {
+        var names = new TheoryData<string>();
+        foreach (var n in new[] { 2.0, 2.2, 2.5, 4.0, 8.0 })
+            foreach (var a in new[] { 1.0, 3.0 })
+                names.Add(FormattableString.Invariant($"superellipse n={n} A={a}"));
+        foreach (var (m, k) in new[] { (4, 2), (8, 2), (6, 3), (8, 4) })
+            foreach (var r in new[] { 0.05, 0.2, 0.8 })
+                names.Add(FormattableString.Invariant($"rounded {m}-gon r={r} k={k} A=1"));
+        return names;
+    }
+
+    [Theory]
+    [MemberData(nameof(SymmetricLoops))]
+    public void A_loop_whose_middle_symmetry_fixes_is_patched_there_or_refused(string name)
+    {
+        // Review 2 (M1): rounded squares just past the conic gate came out 0.1 to 1.5 mm off where symmetry puts their
+        // middle, the kernel's plate at degree 3 leaning on the boundary's least part. Each loop here is exactly symmetric:
+        // turned by 180/k degrees it is itself with z made -z, so a sound surface has its middle at 0 (decision 87011)
+        var words = name.Split(' ');
+        double Value(string key) => double.Parse(words.Single(w => w.StartsWith(key, StringComparison.Ordinal))[key.Length..], System.Globalization.CultureInfo.InvariantCulture);
+        var loop = words[0] == "superellipse"
+            ? Symmetric(t => SuperRadius(Value("n="), t), 2, Value("A="))
+            : Symmetric(t => RoundedRadius(int.Parse(words[1].Split('-')[0], System.Globalization.CultureInfo.InvariantCulture), Value("r="), t), (int)Value("k="), Value("A="));
+        var made = Patch.Make(loop.Select(e => (IShape)e));
+        if (!made.IsSuccess)
+        {
+            output.WriteLine($"{name}: {made.Error!.Message}");
+            Assert.Contains(made.Error!.Code, new[] { ModelingDiagnostics.PatchInexact, ModelingDiagnostics.PatchUnsettled });
+            return;
+        }
+        double middle = Middle(FaceOf(made.Value));
+        output.WriteLine(FormattableString.Invariant($"{name}: {made.Value.Report.Construction}, middle {middle:G3}"));
+        Assert.True(Math.Abs(middle) <= made.Value.Report.AppliedTolerance, $"{middle}");
+    }
+
+    [Fact]
+    public void The_reviews_rounded_square_ring_is_not_returned_off_its_middle()
+    {
+        // Review 2 (M1): one periodic spline through 96 points of a superellipse n = 2.2 with z = 3 cos 2t; returned with
+        // its middle at -0.695. The spline itself is off its own symmetry by up to 9.5e-4, so no surface through it has its
+        // middle at 0 exactly; within that, or refused
+        var ring = new Spline([.. Enumerable.Range(0, 96).Select(i =>
+        {
+            double t = 2 * Math.PI * i / 96, c = Math.Cos(t), s = Math.Sin(t);
+            return P(10 * Math.Sign(c) * Math.Pow(Math.Abs(c), 2 / 2.2), 10 * Math.Sign(s) * Math.Pow(Math.Abs(s), 2 / 2.2), 3 * Math.Cos(2 * t));
+        })], periodic: true).Edges()[0];
+        var made = Patch.Make([ring]);
+        output.WriteLine(made.IsSuccess ? FormattableString.Invariant($"middle {Middle(FaceOf(made.Value)):G3}") : made.Error!.Message);
+        if (made.IsSuccess)
+            Assert.True(Math.Abs(Middle(FaceOf(made.Value))) <= 1e-3);
+        else
+            Assert.Contains(made.Error!.Code, new[] { ModelingDiagnostics.PatchInexact, ModelingDiagnostics.PatchUnsettled });
     }
 
     // The face's surface on a grid of its parameters, the points inside the face
@@ -497,8 +658,11 @@ public class PatchTests(ITestOutputHelper output)
         else
         {
             output.WriteLine($"pentagon at {scale}: {made.Error!.Message}");
-            Assert.Equal(ModelingDiagnostics.PatchInexact, made.Error!.Code);
-            Assert.True(made.Error.TryGetValue("deviation", out var d) && made.Error.TryGetValue("tolerance", out var t) && d > t);
+            Assert.Contains(made.Error!.Code, new[] { ModelingDiagnostics.PatchInexact, ModelingDiagnostics.PatchUnsettled });
+            if (made.Error.Code == ModelingDiagnostics.PatchInexact)
+                Assert.True(made.Error.TryGetValue("deviation", out var d) && made.Error.TryGetValue("tolerance", out var t) && d > t);
+            else
+                Assert.True(made.Error.TryGetValue("distance", out var d) && made.Error.TryGetValue("limit", out var t) && d > t);
         }
     }
 
@@ -516,7 +680,7 @@ public class PatchTests(ITestOutputHelper output)
     [Fact]
     public void Patches_made_on_sixteen_threads_are_the_same_as_one()
     {
-        Patch One() => new([.. Pentagon().Select(e => (IShape)e)]);
+        Patch One() => new([.. SphericalCap(3, 35).Select(e => (IShape)e)]);
         var first = One();
         var results = new ConcurrentBag<(double Area, double Deviation)>();
         Parallel.For(0, 32, new ParallelOptions { MaxDegreeOfParallelism = 16 }, _ =>
@@ -586,11 +750,17 @@ public class PatchTests(ITestOutputHelper output)
     [Fact]
     public void Two_and_three_sided_loops_are_plates_not_collapsed_Coons_patches()
     {
+        // Either a plate, never a Coons patch with a collapsed corner, or refused loudly (review 2: one is unsettled)
         var (top, bottom) = PillowLoops();
         foreach (var loop in new[] { top, [top[0], bottom[0]] })
         {
             var made = Patch.Make(loop.Select(e => (IShape)e));
-            Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+            if (!made.IsSuccess)
+            {
+                output.WriteLine($"{loop.Count} sides: {made.Error!.Message}");
+                Assert.Contains(made.Error!.Code, new[] { ModelingDiagnostics.PatchUnsettled, ModelingDiagnostics.PatchInexact });
+                continue;
+            }
             output.WriteLine($"{loop.Count} sides: {made.Value.Report.Construction}");
             Assert.Equal(PatchConstruction.Plate, made.Value.Report.Construction);
             Assert.Equal(0, FaceOf(made.Value).SubShapes<Edge>().Count(e => e.IsDegenerate));
@@ -631,6 +801,47 @@ public class PatchTests(ITestOutputHelper output)
         output.WriteLine(made.Error!.Message);
         Assert.Equal(ModelingDiagnostics.EncloseNotManifold, made.Error!.Code);
         Assert.True(made.Error.TryGetValue("count", out var count) && count == 4);
+    }
+
+    [Fact]
+    public void A_slow_patch_stops_at_its_time_limit()
+    {
+        // Review 2 (S1): a twelve-sided cap at 65°, refused after both degrees, takes seconds; with a limit of a tenth of a
+        // second it stops there, refused as timed out
+        var loop = SphericalCap(12, 65);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var made = Patch.Make(loop.Select(e => (IShape)e), new PatchOptions { Timeout = TimeSpan.FromSeconds(0.1) });
+        watch.Stop();
+        Assert.False(made.IsSuccess);
+        output.WriteLine($"{made.Error!.Message} ({watch.ElapsedMilliseconds} ms)");
+        Assert.Equal(ModelingDiagnostics.PatchTimedOut, made.Error!.Code);
+        Assert.True(made.Error.TryGetValue("limit", out var limit) && limit == 0.1);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(2), $"{watch.ElapsedMilliseconds} ms");
+    }
+
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(-1.0)]
+    public void A_time_limit_not_positive_is_refused(double seconds)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => Patch.Make([.. Square().Select(e => (IShape)e)], new PatchOptions { Timeout = TimeSpan.FromSeconds(seconds) }));
+    }
+
+    [Theory]
+    [InlineData("sphere")]
+    [InlineData("torus")]
+    public void A_closed_surface_of_one_face_encloses_its_solid(string which)
+    {
+        // Review 2 (S3): a sphere's or a torus's one face, sewn, stays a face, and was refused "0 shells of 1 faces"
+        Part solid = which == "sphere" ? new Sphere(5) : new Torus(10, 3);
+        double volume = which == "sphere" ? 4.0 / 3 * Math.PI * 125 : 2 * Math.PI * Math.PI * 10 * 9;
+        foreach (var given in new IShape[][] { [solid], [.. solid.Faces().Select(f => (IShape)f)] })
+        {
+            var made = Enclose(given);
+            Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+            Assert.True(made.Value.IsValid);
+            Assert.Equal(volume, made.Value.Volume, volume * 1e-6);
+        }
     }
 
     [Fact]
@@ -789,14 +1000,8 @@ public class PatchTests(ITestOutputHelper output)
 
     [Theory]
     [InlineData(3, 20, 0.02)]
-    [InlineData(5, 20, 0.02)]
-    [InlineData(6, 20, 0.02)]
     [InlineData(3, 35, 0.2)]
-    [InlineData(5, 35, 0.3)]
-    [InlineData(6, 35, 0.3)]
     [InlineData(3, 50, 1.2)]
-    [InlineData(5, 50, 1.2)]
-    [InlineData(6, 50, 1.2)]
     public void Spherical_caps_are_domed_plates_near_the_sphere(int sides, double degrees, double near)
     {
         // Review 1 (S1): the old height bound refused every one, though the plate sat on the sphere. A plate is the smoothest
@@ -813,6 +1018,22 @@ public class PatchTests(ITestOutputHelper output)
         Assert.True(inside.Max(p => p.Z) > loop.Max(e => e.Center().Z));
     }
 
+    [Theory]
+    [InlineData(5, 20)]
+    [InlineData(6, 35)]
+    [InlineData(8, 50)]
+    [InlineData(12, 65)]
+    public void Spherical_caps_of_many_sides_are_refused_loudly(int sides, double degrees)
+    {
+        // Review 2: the more sides, the nearer a circle, and the more the plate's middle at degree 3 hangs on the boundary's
+        // least part (5 sides at 20°: 3.8 times; 12 at 65°: 118); at degree 2 the corners are off (decision 87011). Refused,
+        // the reasons said; a point in the middle settles them (A_lobed_loop_given_a_point_is_a_plate_through_it)
+        var made = Patch.Make(SphericalCap(sides, degrees).Select(e => (IShape)e));
+        Assert.False(made.IsSuccess);
+        output.WriteLine($"cap {sides} at {degrees}: {made.Error!.Message}");
+        Assert.Contains(made.Error!.Code, new[] { ModelingDiagnostics.PatchUnsettled, ModelingDiagnostics.PatchInexact });
+    }
+
     public static TheoryData<string> ThreeSided() => [.. ThreeSidedCases.Keys];
 
     // Review 1's seven curved three-sided loops, and what each gives today: a plate, or a refusal by code. Ruling 3
@@ -826,7 +1047,7 @@ public class PatchTests(ITestOutputHelper output)
         ["cap at 20"] = (() => SphericalCap(3, 20), null),
         ["cap at 35"] = (() => SphericalCap(3, 35), null),
         ["cap at 50"] = (() => SphericalCap(3, 50), null),
-        ["star of three"] = (() => SplineLoop(3), ModelingDiagnostics.PatchUnsettled),
+        ["star of three"] = (() => SplineLoop(3), ModelingDiagnostics.PatchInexact),
         ["tent"] = (() => [new ThreePointArc(P(0, -5, 0), P(0, 0, 5), P(0, 5, 0)).Edges()[0], Line(P(0, 5, 0), P(10, 0, 0)), Line(P(10, 0, 0), P(0, -5, 0))], ModelingDiagnostics.PatchInexact),
         ["nearly flat"] = (() => [Spline(P(0, 0, 0), P(5, -1, 0.5), P(10, 0, 0)), Spline(P(10, 0, 0), P(6, 5, 0.5), P(0, 10, 0)), Spline(P(0, 10, 0), P(-1, 5, 0.2), P(0, 0, 0))], null),
     };
@@ -874,7 +1095,7 @@ public class PatchTests(ITestOutputHelper output)
         output.WriteLine(raised.Message);
         Assert.Contains("none of the patch's edges carries it", raised.Message);
         // A plate's edges do carry it
-        var plate = Patch.Make(Pentagon().Select(e => (IShape)e));
+        var plate = Patch.Make(SphericalCap(3, 35).Select(e => (IShape)e));
         var said = Assert.Single(plate.Diagnostics, d => d.Code == ModelingDiagnostics.PatchToleranceRaised);
         output.WriteLine(said.Message);
         Assert.Contains("carry tolerances up to", said.Message);

@@ -21,8 +21,11 @@ namespace Kerf.Modeling;
 /// A plate is the smoothest surface its boundary allows, bent as little as it can be, and that isn't always the surface
 /// the eye expects: across a lobed loop (a star, a wavy rim) it dips or rises past the loop's own heights, as a plate
 /// does by its nature. Give it points (<see cref="PatchOptions.Points"/>) or faces to be tangent to where its inside
-/// matters. A plate is built twice, at two samplings of its boundary, and refused (<see cref="ModelingDiagnostics.PatchUnsettled"/>)
-/// where the two differ: its inside was then set by rounding, not by the loop.
+/// matters. A plate is checked against two more: one built from another sampling of its boundary, and, where nothing is
+/// asked tangent, one built from its boundary moved slightly along the conic the loop lies nearest. It is refused
+/// (<see cref="ModelingDiagnostics.PatchUnsettled"/>) where the first moves, its inside then set by rounding, or the second
+/// moves far more than its boundary did: near a circle, an ellipse or a rounded square, a plate's middle can hang on the
+/// boundary's least part (decision 87010).
 /// </para>
 /// </remarks>
 public sealed class Patch : BaseSketchObject
@@ -39,7 +42,7 @@ public sealed class Patch : BaseSketchObject
     /// <exception cref="ArgumentNullException"><paramref name="boundary"/> is null.</exception>
     /// <exception cref="ArgumentException">
     /// No edges were given, a shape given isn't an edge, wire or curve, or an option is out of its range (a tolerance not
-    /// positive and finite, a degree under 3, segments under 1).
+    /// positive and finite, a degree under 3, segments under 1, a time limit not positive or over 49 days).
     /// </exception>
     public Patch(IEnumerable<IShape> boundary, PatchOptions? options = null)
         : this(PatchBuilder.Given(boundary, options ?? PatchOptions.Default), new Holder())
@@ -102,6 +105,15 @@ public sealed record PatchOptions
 
     /// <summary>The most segments a plate surface may take, at its finest.</summary>
     public int MaxSegments { get; init; } = 30;
+
+    /// <summary>
+    /// How long the patch may take: no limit by default (<see cref="System.Threading.Timeout.InfiniteTimeSpan"/>), as
+    /// <c>ChamferOptions.Timeout</c> (decision 3116), so a result never depends on how busy the machine is and the caller's
+    /// cancellation (a <c>Kerf.Cancellation.Use</c> scope) is the bound; any positive time up to 49 days to set one. Past it
+    /// the patch fails with <see cref="ModelingDiagnostics.PatchTimedOut"/>. It's wall-clock time, so a patch close to it can
+    /// build on a quiet machine and fail on a busy one. The caller's own cancellation stops it first, as a cancellation.
+    /// </summary>
+    public TimeSpan Timeout { get; init; } = System.Threading.Timeout.InfiniteTimeSpan;
 }
 
 /// <summary>Which surface a <see cref="Patch"/> is.</summary>

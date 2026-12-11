@@ -447,26 +447,27 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   loop (`modeling.patch-not-one-loop`), crosses or turns back on itself (`modeling.patch-loop-crosses`), or encloses no
   area (`modeling.patch-degenerate`: on a line, two edges on one another, or a sliver). Gaps under a tenth of the
   applied tolerance are closed. Small fillets and chamfers in a rim (down to 0.001 mm) are not mistaken for crossings.
-- **What decides a plate's middle.** A plate held only by its boundary is shaped by its edges and nothing else, so where
-  the boundary doesn't say, the middle is the plate's own choice. Two things follow:
-  - A loop whose edges dip between their corners (a star, or a loop of waved curves) gives a plate that dips with
-    them: the middle follows the edges' lobes, not a flat lid across the corners. That is a correct plate, and it is
-    accepted. If you want the middle somewhere else, say so: give the patch `Points` to pass through, or faces to be
-    tangent to.
-  - A loop that comes close to a circle or an ellipse seen from above (a waved ring, say) leaves the kernel's usual
-    plate free to bulge far out of it, its boundary exact all the while. Patch spots such loops and builds them with a
-    stiffer plate that can't bulge, at some cost in how closely it follows sharp corners.
-  To be sure, every plate is built twice, the second time sampling its edges half as finely again, and the two are
-  compared across the middle. If they differ by more than a thousandth of the loop's size, the middle isn't settled by
-  the boundary, and the patch fails `modeling.patch-unsettled` with the figure, rather than hand back one arbitrary
-  answer. Add `Points` or `TangentTo`, or patch the loop in parts of four sides each. A plate that folds over on
-  itself fails `modeling.patch-folds`, with where. The second plate costs about 15% more time typically, at most
-  about twice.
+- **What decides a plate's middle.** A plate held only by its boundary is shaped by its edges and nothing else, and
+  for many loops the edges don't pin the middle down: a waved ring, a loop near a circle or a rounded square seen from
+  above, a star of bowed curves, a spherical cap of five sides or more. The kernel's plate can then put the middle
+  anywhere within a wide range, its boundary exact all the while. Patch checks every plate twice over before handing it
+  back. It builds the plate again from edges sampled half as finely again, and it bends the boundary very slightly and
+  sees how far the middle moves: a settled plate moves no more than about twice as far as the bend, and one that moves
+  more than 2.5 times as far is hanging on its boundary's smallest details. Either way the patch fails
+  `modeling.patch-unsettled`, with the figures, rather than hand back an arbitrary middle. The check errs towards
+  refusing: some loops whose plate would have been right are refused too. Give the patch `Points` in its middle (a star
+  given its middle point is then a plate through it), or faces to be `TangentTo`, or patch the loop in parts of four
+  sides each, which are Coons patches. A plate that folds over on itself fails `modeling.patch-folds`, with where. The
+  checks typically cost up to half as much again as the plate, up to three times on some curved loops; a refusal
+  takes well under a second at ordinary sizes, a few seconds at most at very large or very small ones.
+- **Time limit.** `PatchOptions.Timeout` bounds how long a patch may take (no limit by default). Past it the patch fails
+  `modeling.patch-timed-out`, with the limit.
 - **`Enclose`** sews faces of any surface within 1e-6 mm into one solid, turned outward, and checks what it made. Faces
   that leave edges free fail `modeling.enclose-open`, the free edges its shapes; an edge shared by more than two faces,
   `modeling.enclose-not-manifold`; faces that cross one another, `modeling.enclose-self-intersects`, the two faces its
   shapes; a solid with no volume, `modeling.enclose-no-volume`; and anything else that doesn't make one valid solid,
-  `modeling.enclose-invalid`, with the kernel's reason. (`Sew` makes sheets of planar and cylindrical faces.)
+  `modeling.enclose-invalid`, with the kernel's reason. A closed surface of one face, a sphere or a torus, encloses its
+  solid too. (`Sew` makes sheets of planar and cylindrical faces.)
 
 ## 4. Selecting faces and edges
 

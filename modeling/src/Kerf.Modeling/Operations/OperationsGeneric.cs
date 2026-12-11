@@ -616,6 +616,10 @@ public static partial class Operations
                 .WithValue("count", fins.Length).WithShapes(fins)]);
         var shells = sewn.SubShapes<Shell>().ToList();
         int sewnFaces = sewn.SubShapes<Face>().Count();
+        // A face closed on itself (a sphere's, a torus's) is sewn to itself, a face rather than a shell: its shell is made
+        // of it here (review 2, S3)
+        if (shells.Count == 0 && sewnFaces == faces.Count)
+            shells = [Shell.Create(sewn.SubShapes<Face>())];
         if (shells.Count != 1 || sewnFaces != faces.Count)
             throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.EncloseInvalid, string.Create(CultureInfo.InvariantCulture,
                 $"The faces don't make one solid: sewn, they are {shells.Count} shell{(shells.Count == 1 ? "" : "s")} of {sewnFaces} faces, from {faces.Count} given."))

@@ -928,6 +928,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode PatchNotTangent { get; }
   public static DiagnosticCode PatchPointOutside { get; }
   public static DiagnosticCode PatchTangentFace { get; }
+  public static DiagnosticCode PatchTimedOut { get; }
   public static DiagnosticCode PatchToleranceRaised { get; }
   public static DiagnosticCode PatchUnsettled { get; }
   public static DiagnosticCode PathNotJoined { get; }
@@ -1145,6 +1146,7 @@ public sealed record Kerf.Modeling.PatchOptions : IEquatable<PatchOptions>
   public Angle AngularTolerance { get; init; }
   public ImmutableArray<Face> TangentTo { get; init; }
   public ImmutableArray<Point3D> Points { get; init; }
+  public TimeSpan Timeout { get; init; }
   public double Tolerance { get; init; }
   public int MaxDegree { get; init; }
   public int MaxSegments { get; init; }

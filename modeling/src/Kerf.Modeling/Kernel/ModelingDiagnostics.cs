@@ -520,11 +520,19 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A <see cref="Patch"/>'s plate surface isn't settled by its loop: built again from a finer sampling of the same
-    /// boundary, its inside moves by more than a thousandth of the loop's size, so its shape was set by rounding, not by the
-    /// loop. Values <c>distance</c> (mm, the largest move) and <c>limit</c> (mm); the loop's edges are its shapes:
-    /// <c>modeling.patch-unsettled</c>.
+    /// boundary, its inside moves by more than a thousandth of the loop's size, so its shape was set by the plate's
+    /// rounding; or, where nothing is asked tangent, built from the boundary moved a thousandth of the loop's size along the
+    /// conic the loop lies nearest, its inside moves more than 2.5 times as far, so the boundary's least part decides it.
+    /// Values <c>distance</c> (mm, the largest move), <c>limit</c> (mm) and <c>degree</c>, and <c>ratio</c> for the second;
+    /// the loop's edges are its shapes: <c>modeling.patch-unsettled</c>.
     /// </summary>
     public static DiagnosticCode PatchUnsettled { get; } = new("modeling.patch-unsettled");
+
+    /// <summary>
+    /// A <see cref="Patch"/> took longer than its time limit (<see cref="PatchOptions.Timeout"/>). Value <c>limit</c> (s); the
+    /// loop's edges are its shapes: <c>modeling.patch-timed-out</c>.
+    /// </summary>
+    public static DiagnosticCode PatchTimedOut { get; } = new("modeling.patch-timed-out");
 
     /// <summary>
     /// A point asked of a <see cref="Patch"/> (<see cref="PatchOptions.Points"/>) lies outside its loop: the patch's surface
@@ -556,7 +564,8 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// The surface a <see cref="Patch"/> spans couldn't be made at all: the kernel's plate or Coons patch failed, its
-    /// diagnostics following: <c>modeling.patch-failed</c>.
+    /// diagnostics following. Values <c>degree</c>, <c>settings</c> (how many of the plate's settings were tried) and
+    /// <c>tolerance</c> (mm): <c>modeling.patch-failed</c>.
     /// </summary>
     public static DiagnosticCode PatchFailed { get; } = new("modeling.patch-failed");
 

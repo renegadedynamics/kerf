@@ -3941,6 +3941,7 @@ Kerf.Modeling.ModelingDiagnostics.PatchNotOneLoop			diagnostic	code modeling.pat
 Kerf.Modeling.ModelingDiagnostics.PatchNotTangent			diagnostic	code modeling.patch-not-tangent; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchPointOutside			diagnostic	code modeling.patch-point-outside; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchTangentFace			diagnostic	code modeling.patch-tangent-face; to fill
+Kerf.Modeling.ModelingDiagnostics.PatchTimedOut			diagnostic	code modeling.patch-timed-out; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchToleranceRaised			diagnostic	code modeling.patch-tolerance-raised; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchUnsettled			diagnostic	code modeling.patch-unsettled; to fill
 Kerf.Modeling.ModelingDiagnostics.PathNotJoined		path_not_joined	diagnostic	code modeling.path-not-joined; b123d derived (verify)
@@ -4039,6 +4040,7 @@ Kerf.Modeling.PatchOptions.MaxDegree			member	to fill
 Kerf.Modeling.PatchOptions.MaxSegments			member	to fill
 Kerf.Modeling.PatchOptions.Points			member	to fill
 Kerf.Modeling.PatchOptions.TangentTo			member	to fill
+Kerf.Modeling.PatchOptions.Timeout			member	to fill
 Kerf.Modeling.PatchOptions.ToString			member	to fill
 Kerf.Modeling.PatchOptions.Tolerance			member	to fill
 Kerf.Modeling.PatchReport			type	to fill

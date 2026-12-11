@@ -466,13 +466,14 @@ them following:
 | `modeling.patch-loop-crosses` | `Patch`: the loop crosses or touches itself, or turns back at a corner; value `distance` (decision 87009) |
 | `modeling.patch-degenerate` | `Patch`: the loop encloses no area (on a line, two edges on one another, a sliver); values `area`, `width` |
 | `modeling.patch-inexact` | `Patch`: the surface is further from an edge, or a point asked, than the applied tolerance at its finest; values `deviation`, `tolerance`, `edge` or `point` (decision 87008) |
-| `modeling.patch-unsettled` | `Patch`: the plate, built again from another sampling of its boundary, moves by more than a thousandth of the loop's size, so rounding set its inside, not the loop; values `distance`, `limit` (decision 87010) |
+| `modeling.patch-unsettled` | `Patch`: the plate, built again from another sampling of its boundary, moves by more than a thousandth of the loop's size, so rounding set its inside; or, with nothing asked tangent, built from its boundary moved a thousandth of the loop's size along the loop's nearest conic, its inside moves more than 2.5 times as far; values `distance`, `limit`, `degree`, and `ratio` for the second (decisions 87010, 87011) |
+| `modeling.patch-timed-out` | `Patch`: took longer than `PatchOptions.Timeout`; value `limit` (s) (decision 87011) |
 | `modeling.patch-folds` | `Patch`: the plate's normal points both ways across the loop's mean plane inside it; values `angle`, `x`, `y`, `z` (decision 87010) |
 | `modeling.patch-point-outside` | `Patch`: a point asked lies outside the loop, the surface reaching it only beyond the face's boundary; values `point`, `distance` (decision 87008) |
 | `modeling.patch-not-tangent` | `Patch`: the patch meets a face asked tangent further off than the angular tolerance, 0° to 180° (a fold back onto the face 180°); values `angle`, `tolerance`, `edge` (decision 87008) |
 | `modeling.patch-corner-overconstrained` | `Patch`: two edges asked tangent meet where their faces' tangent planes differ; values `angle`, `corner`, naming every such corner |
 | `modeling.patch-tangent-face` | `Patch`: a face asked tangent holds none of the loop's edges, or an edge lies on two such faces |
-| `modeling.patch-failed` | `Patch`: the plate or Coons patch couldn't be made at all, the kernel's diagnostics after it |
+| `modeling.patch-failed` | `Patch`: the plate or Coons patch couldn't be made at all, the kernel's diagnostics after it; values `degree`, `settings`, `tolerance` |
 | `modeling.patch-tolerance-raised` | `Patch`, a warning: the surface is further from an edge than the edge's own tolerance, within the patch's, the message naming the patch's edges that carry it or saying none does; values `deviation`, `tolerance`, `edge` (decision 87005) |
 | `modeling.enclose-open` | `Operations.Enclose`: the faces, sewn, leave free edges (its shapes); value `count` (decision 87007) |
 | `modeling.enclose-not-manifold` | `Operations.Enclose`: edges on more than two faces; value `count` (decision 87007) |

@@ -93,7 +93,8 @@ public static class Surfaces
             }
             return MakerOutcome.Of(filling, range, [.. inputs]);
         }, Failure, progress, cancellationToken, options.CheckResult ? "The filling's face" : null);
-        return Measured(result, constraints, options);
+        // The measuring projects curves, which can fit past their tolerance: an expected failure, the result's error
+        return InexactFits.Watched(() => Measured(result, constraints, options));
     }
 
     // Kerf (decision 87001): OCCT's filling is done whatever its face misses by. Each bounding edge's face edge is measured
@@ -218,8 +219,12 @@ public static class Surfaces
         var curves = new BSplineCurve3D[sides.Length];
         for (int i = 0; i < sides.Length; i++)
         {
-            Curve3D curve = Tool.Curve(sides[i], out double first, out double last)
-                ?? throw new FailureException("A Coons patch's side has no curve.");
+            Curve3D? curve = Tool.Curve(sides[i], out double first, out double last);
+            if (curve is null)
+            {
+                return new EngineOutcome(false, static () => default, Failure: Diagnostic.Error(ConstructionDiagnostics.FillFailed,
+                    string.Create(CultureInfo.InvariantCulture, $"The Coons patch's side {i + 1} has no curve.")));
+            }
             Result<BSplineCurve3D> converted = new TrimmedCurve3D(curve, first, last).ToBSpline();
             if (!converted.TryGetValue(out BSplineCurve3D? bspline))
             {
