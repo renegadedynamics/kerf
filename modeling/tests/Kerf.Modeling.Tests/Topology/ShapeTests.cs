@@ -205,29 +205,45 @@ public class ShapeTests
         var box = Primitives.Box(5, 5, 1).Value.Shape;
         var tool = ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / 2.0, 0))], closed: true).Value;
         var toolShell = (Shell)Sweeps.Extrude(tool, new Vector3D(0, 0, 1)).Value.Shape;
-        // The kernel's split warns of faces it left unclassified: a kernel shape's split can't carry it, so alone it throws
-        // and in a step it is the step's (decision 3031)
-        Assert.Throws<ModelingException>(() => box.Split(toolShell, Keep.Top));
-        using var step = WarningLog.Open();
+        // Split and sorted against the tube's half-space, it warns of nothing (kernel decision 82001; it warned that the
+        // solid builder left the half-space's faces unused)
         var split = box.Split(toolShell, Keep.Top);
-        Assert.NotEmpty(step.Raised);
         const double innerVol = 2 * 2;
         const double outerVol = 5 * 5;
         Check.AlmostEqual(outerVol - innerVol, split.Sum(s => s.Volume));
+
+        // A split whose Boolean warns (edges shorter than the tolerance, A_split_keeps_its_Booleans_warnings): a kernel
+        // shape's split can't carry it, so alone it throws and in a step it is the step's (decision 3031)
+        const double Radius = 50000;
+        var cylinder = new Kerf.Modeling.Cylinder(Radius, 2 * Radius).Shape;
+        Part tool2 = Placement.At(new Point3D(-2e-6, 0, Radius)) * (Placement.Rotation(Axis3D.XAxis, Angle.FromDegrees(90)) * new Kerf.Modeling.Cylinder(Radius, 4 * Radius));
+        var side = tool2.Faces().First(f => f.GeometryKind == GeometryKind.Cylinder);
+        Assert.Throws<ModelingException>(() => cylinder.Split(side, Keep.All));
+        using var step = WarningLog.Open();
+        var pieces = cylinder.Split(side, Keep.All);
+        Assert.NotEmpty(step.Raised);
+        Assert.True(pieces.Count > 1);
     }
 
     // K-15's gap G7: the split read its Boolean's result and dropped its warnings; they are the split's result's and its
-    // object's (decision 3033)
+    // object's (decision 3033). The split's own Boolean warns here: decision 2257's cylinder of radius 50000 split by the
+    // side of an equal cylinder whose axis stops 2e-6 short of its own leaves edges shorter than the tolerance. (This test
+    // used a box split by a square tube, whose warning, that the solid builder left faces unused, came from the sorting of
+    // the pieces against the tube's half-space, not from the split, and is no longer given: kernel decision 82001.)
     [Fact]
     public void A_split_keeps_its_Booleans_warnings()
     {
-        var box = Primitives.Box(5, 5, 1).Value.Shape;
-        var tool = ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / 2.0, 0))], closed: true).Value;
-        var toolShell = (Shell)Sweeps.Extrude(tool, new Vector3D(0, 0, 1)).Value.Shape;
-        var split = Operations.Split(new Shape[] { box }, toolShell, Keep.All);
+        const double Radius = 50000;
+        Part cylinder = new Kerf.Modeling.Cylinder(Radius, 2 * Radius);
+        Part tool = Placement.At(new Point3D(-2e-6, 0, Radius)) * (Placement.Rotation(Axis3D.XAxis, Angle.FromDegrees(90)) * new Kerf.Modeling.Cylinder(Radius, 4 * Radius));
+        var side = tool.Faces().First(f => f.GeometryKind == GeometryKind.Cylinder);
+        var tooSmallEdge = new DiagnosticCode("boolean.too-small-edge");
+        Assert.Contains(global::Kerf.Booleans.BooleanOperations.Split([cylinder.Shape.AsShape()], [side.AsShape()]).Diagnostics, d => d.Code == tooSmallEdge);
+        var split = Operations.Split(cylinder, side, Keep.All);
         Assert.True(split.IsSuccess, split.Error?.Message);
-        Assert.Contains(split.Diagnostics, d => d.Message.Contains("have not been classified", StringComparison.Ordinal));
+        Assert.Contains(split.Diagnostics, d => d.Code == tooSmallEdge);
         Assert.Equal<Diagnostic>(split.Diagnostics, split.Value.Warnings);
+        Assert.Equal(cylinder.Volume, split.Value.Volume, 1e-9 * cylinder.Volume);
     }
 
     [Fact]
@@ -528,10 +544,13 @@ public class ShapeTests
         // oriented
         var path = ShapeFactory.Polygon([new Point3D(0, 20, 0), new Point3D(20, 20, 0), new Point3D(20, 0, 0)], closed: false).Value;
         var start = Frame3D.At(new Point3D(0, 20, 0), zDirection: new Vector3D(1, 0, 0));
-        Assert.True(Operations.Sweep(start * ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-40 * 0.5, 40 * 0.5), new Interval(-40 * 0.5, 40 * 0.5)), checkResult: true).Value, path, new ModelSweepOptions { Transition = TransitionMode.RoundCorner, Clean = false }).TryGetInvalid(out var folded));
+        // A round corner the 40-wide section can't turn, built by the kernel, which keeps what it made to look at (the layer
+        // refuses it before building)
+        Assert.True(global::Kerf.Construction.Sweeps.Sweep((start * ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-40 * 0.5, 40 * 0.5), new Interval(-40 * 0.5, 40 * 0.5)), checkResult: true).Value).OuterWire().Value, path, new global::Kerf.Construction.SweepOptions { Transition = global::Kerf.Construction.TransitionMode.RoundCorner }).TryGetInvalid(out var made));
+        var folded = made.Shape;
         Assert.False(folded.IsValid);
         Assert.False(folded.IsManifold);
-        var unfolded = Operations.Sweep(start * ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-30 * 0.5, 30 * 0.5), new Interval(-30 * 0.5, 30 * 0.5)), checkResult: true).Value, path, new ModelSweepOptions { Transition = TransitionMode.RoundCorner, Clean = false }).Value.Solids()[0];
+        var unfolded = Operations.Sweep(start * ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-30 * 0.5, 30 * 0.5), new Interval(-30 * 0.5, 30 * 0.5)), checkResult: true).Value, path, new ModelSweepOptions { Corners = SweepCorners.Round, Clean = false }).Value.Shape.Solids()[0];
         Assert.True(unfolded.IsValid);
         Assert.True(unfolded.IsManifold);
     }

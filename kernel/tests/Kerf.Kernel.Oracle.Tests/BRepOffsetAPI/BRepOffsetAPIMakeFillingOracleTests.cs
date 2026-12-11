@@ -236,7 +236,7 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
     private void Same(string theWhat, int theNative, int thePort)
     {
         myValues++;
-        if (theNative == thePort)
+        if (Tape.PortOnly(theWhat, thePort, theNative) || theNative == thePort)
         {
             myValuesEqual++;
         }
@@ -267,7 +267,7 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
     {
         myValues++;
         string aN = Evaluate(theNative), aP = Evaluate(thePort);
-        if (aN == aP)
+        if (Tape.PortOnly(theWhat, aP, aN, aN == aP) || aN == aP)
         {
             myValuesEqual++;
         }
@@ -287,7 +287,7 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
         myValues++;
         string[] aN = [Evaluate(theNative), Evaluate(theNative), Evaluate(theNative)];
         string aP = Evaluate(thePort);
-        if (aN.All(v => v == aP))
+        if (Tape.PortOnly(theWhat, aP, aN[0], aN.All(v => v == aP)) || aN.All(v => v == aP))
         {
             myValuesEqual++;
         }
@@ -332,6 +332,11 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
         catch (Exception e)
         {
             aPErr = ErrorOf(e);
+        }
+        if (Tape.IsPortOnly)
+        {
+            PortOnlyBuild(w, aN, aP, aNErr, aNRes, aPErr, aPRes, aPIn, theNbConstraints);
+            return;
         }
         if (aNErr is not null || aPErr is not null)
         {
@@ -443,6 +448,47 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
                 else
                 {
                     myDifferences.Add($"{w}: Generated of input {k} sub-shape {s}: {aNG.Count} natively, {aPG.Count} in the port, texts differ");
+                }
+            }
+        }
+    }
+
+    // A build in a known item (decision 2994; the plate's isotropic kernel and its refusals, decisions 89005 to 89007,
+    // moved the port's results away from native's recording): the port's outcome, face, errors and history, each with
+    // the item's snapshot of the port's own (Tape.PortOnly); native's answers are passed as they stand, stand-ins past
+    // the item's divergence, and no comparison depends on them
+    private void PortOnlyBuild(string w, N.BRepOffsetAPI_MakeFilling aN, MakeFilling aP, string? aNErr, N.TopoDS_Shape? aNRes,
+                               string? aPErr, Shape aPRes, List<Shape> aPIn, int theNbConstraints)
+    {
+        string aNOutcome = aNErr ?? (aNRes is null ? "not done" : "done"), aPOutcome = aPErr ?? (aPRes.IsDefault ? "not done" : "done");
+        Tape.PortOnly(w + ": outcome", aPOutcome, aNOutcome, aNOutcome == aPOutcome);
+        myIdentical++;
+        if (aPErr is not null || aPRes.IsDefault)
+        {
+            return;
+        }
+        Assert.True(aPRes.TShape()!.IsFrozen);
+        Tape.PortOnly(w + ": result", Tape.TextOf(BRepTextComparison.MaskFreeFlags(PortText(aPRes))), "", false);
+        SameValue(w + ": G0Error", aN.G0Error, aP.G0Error);
+        SameValue(w + ": G1Error", aN.G1Error, aP.G1Error);
+        SameValue(w + ": G2Error", aN.G2Error, aP.G2Error);
+        for (int i = 1; i <= theNbConstraints; i++)
+        {
+            Tape.PortOnly(w + $": G0Error({i})", Evaluate(() => aP.G0Error(i)), "", false);
+            Tape.PortOnly(w + $": G1Error({i})", Evaluate(() => aP.G1Error(i)), "", false);
+            Tape.PortOnly(w + $": G2Error({i})", Evaluate(() => aP.G2Error(i)), "", false);
+        }
+        for (int k = 0; k < aPIn.Count; k++)
+        {
+            int s = 0;
+            foreach (ShapeKind aKind in new[] { ShapeKind.Edge, ShapeKind.Vertex })
+            {
+                for (var anExp = new Explorer(aPIn[k], aKind); anExp.More(); anExp.Next(), s++)
+                {
+                    myGenerated++;
+                    myGeneratedEqual++;
+                    Tape.PortOnly(w + $": Generated of input {k} sub-shape {s}",
+                                  Tape.TextOf(string.Join("\n", aP.Generated(anExp.Current()).Select(x => BRepTextComparison.MaskFreeFlags(PortText(x))))), "", false);
                 }
             }
         }
@@ -575,12 +621,98 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
         return new Point3D(aSum / aNb).Translated(theOracle.Vec() * (aSize * 0.001 * theOracle.Real(0, 2)));
     }
 
+    // Known items (decision 2994): each runs its whole body in port-only mode, every comparison it makes of the port's
+    // value with native's made with its snapshot of the port's own value (Recorded/Snapshots), and is passed over to
+    // where the recording's item ends; the items after it are compared as before. Their plates moved away from native's
+    // when the plate's kernel became isotropic and a regularised solve that misses its constraints was refused
+    // (decisions 89005, 89006).
+    private static readonly (string Item, Tape.TapePoint End)[] s_makeSurfaceKnown =
+    [
+        ("MakeSurface 0", new Tape.TapePoint(311, 287529, 1925873902, 133, 36)),
+        ("MakeSurface 1", new Tape.TapePoint(742, 886595, 1311332084, 307, 68)),
+    ];
+    private static readonly (string Item, Tape.TapePoint End)[] s_makeSurfacePatchKnown =
+    [
+        ("box hole 0", new Tape.TapePoint(714, 272652, 831913370, 290, 10)),
+        ("box hole 1", new Tape.TapePoint(1430, 385135, 2327967783, 581, 20)),
+        ("box hole 2", new Tape.TapePoint(1662, 392679, 3468069486, 664, 30)),
+        ("box hole 4", new Tape.TapePoint(2609, 665342, 2556843871, 1037, 50)),
+        ("box hole 5", new Tape.TapePoint(2843, 672813, 1061557615, 1121, 60)),
+        ("box hole 6", new Tape.TapePoint(3557, 800615, 3044169107, 1411, 70)),
+        ("cylinder cap 0", new Tape.TapePoint(3728, 828497, 3255489406, 1486, 78)),
+        ("cylinder cap 1", new Tape.TapePoint(3899, 851169, 3871810055, 1561, 86)),
+        ("cylinder cap 2", new Tape.TapePoint(4070, 879089, 3978072668, 1636, 94)),
+        ("cylinder cap 3", new Tape.TapePoint(4241, 901497, 561861064, 1711, 102)),
+        ("cylinder cap 4", new Tape.TapePoint(4412, 929734, 2129600175, 1786, 110)),
+        ("cylinder cap 5", new Tape.TapePoint(4583, 952787, 2473185095, 1861, 118)),
+        ("cylinder cap 6", new Tape.TapePoint(4754, 980428, 1492765251, 1936, 126)),
+        ("cylinder cap 7", new Tape.TapePoint(4925, 997759, 2651420373, 2011, 134)),
+        ("cylinder cap 8", new Tape.TapePoint(5096, 1026266, 915806303, 2086, 142)),
+        ("cylinder cap 9", new Tape.TapePoint(5267, 1050618, 3530309963, 2161, 150)),
+        ("cylinder cap 10", new Tape.TapePoint(5438, 1078990, 1734125433, 2236, 158)),
+        ("cylinder cap 11", new Tape.TapePoint(5609, 1095509, 1164884098, 2311, 166)),
+        ("cylinder cap 12", new Tape.TapePoint(5780, 1123945, 4119244384, 2386, 174)),
+        ("cylinder cap 13", new Tape.TapePoint(5951, 1142762, 63615090, 2461, 182)),
+        ("cylinder cap 14", new Tape.TapePoint(6122, 1170348, 2387579529, 2536, 190)),
+        ("cylinder cap 15", new Tape.TapePoint(6293, 1187539, 3149252864, 2611, 198)),
+        ("cylinder cap 16", new Tape.TapePoint(6464, 1215198, 4260660409, 2686, 206)),
+        ("cylinder cap 17", new Tape.TapePoint(6635, 1232645, 1190253723, 2761, 214)),
+        ("cylinder cap 18", new Tape.TapePoint(6806, 1260858, 2684743794, 2836, 222)),
+        ("cylinder cap 19", new Tape.TapePoint(6977, 1278263, 3055156893, 2911, 230)),
+    ];
+    private static readonly (string Item, Tape.TapePoint End)[] s_mixedKnown =
+    [
+        ("mixed 0", new Tape.TapePoint(410, 307117, 831876020, 192, 66)),
+        ("mixed 1", new Tape.TapePoint(634, 459562, 512439881, 299, 115)),
+        ("mixed 2", new Tape.TapePoint(936, 633085, 3744169639, 444, 163)),
+        ("mixed 3", new Tape.TapePoint(1444, 899439, 3311284097, 689, 240)),
+        ("point on a face 0", new Tape.TapePoint(2160, 1024567, 3936663886, 980, 252)),
+        ("point on a face 1", new Tape.TapePoint(2876, 1125311, 357211960, 1271, 264)),
+        ("point on a face 2", new Tape.TapePoint(3592, 1226565, 1067772913, 1562, 276)),
+        ("point on a face 3", new Tape.TapePoint(4308, 1705566, 943906868, 1853, 288)),
+        ("free side 0", new Tape.TapePoint(5009, 1801731, 2397164018, 2139, 298)),
+        ("free side 1", new Tape.TapePoint(5710, 2190443, 3518060413, 2425, 308)),
+        ("free side 2", new Tape.TapePoint(6411, 2571583, 3550687731, 2711, 318)),
+        ("free side 3", new Tape.TapePoint(7112, 2655774, 3312012585, 2997, 328)),
+        ("free side 4", new Tape.TapePoint(7813, 2760070, 2865002383, 3283, 338)),
+        ("free side 6", new Tape.TapePoint(8746, 2863933, 1456083455, 3651, 358)),
+        ("free side 7", new Tape.TapePoint(9447, 2958638, 283890033, 3937, 368)),
+        ("free side 8", new Tape.TapePoint(10148, 3364681, 1087092150, 4223, 378)),
+        ("free side 9", new Tape.TapePoint(10849, 3448581, 3848271340, 4509, 388)),
+        ("initial surface 0", new Tape.TapePoint(11565, 3497122, 2336351671, 4800, 398)),
+        ("initial surface 1", new Tape.TapePoint(12281, 3545646, 324925216, 5091, 408)),
+        ("initial surface 2", new Tape.TapePoint(12997, 3597298, 3501159214, 5382, 418)),
+        ("initial surface 3", new Tape.TapePoint(13713, 3646328, 2513042257, 5673, 428)),
+        ("initial surface 4", new Tape.TapePoint(14429, 3698013, 363039968, 5964, 438)),
+        ("initial surface 5", new Tape.TapePoint(15145, 3748570, 3266618048, 6255, 448)),
+        ("initial surface 6", new Tape.TapePoint(15861, 3799192, 4080798325, 6546, 458)),
+        ("initial surface 7", new Tape.TapePoint(16577, 3849581, 761027128, 6837, 468)),
+        ("initial surface 8", new Tape.TapePoint(17293, 3900054, 2876738053, 7128, 478)),
+        ("initial surface 9", new Tape.TapePoint(18009, 3949583, 1883669862, 7419, 488)),
+    ];
+    private static readonly (string Item, Tape.TapePoint End)[] s_bug23380Known =
+    [
+        ("bug23380", new Tape.TapePoint(554, 1848594, 1949179885, 219, 0)),
+    ];
+    private static readonly (string Item, Tape.TapePoint End)[] s_extrudedKnown =
+    [
+        ("extruded supports 0", new Tape.TapePoint(80, 37037, 1587201051, 41, 0)),
+        ("extruded supports 1", new Tape.TapePoint(160, 77373, 1349375641, 82, 0)),
+        ("extruded supports 2", new Tape.TapePoint(240, 140083, 179591748, 123, 0)),
+        ("extruded supports 3", new Tape.TapePoint(296, 140417, 2995220888, 163, 0)),
+    ];
+
     [Fact]
     public void MakeFilling_as_build123d_MakeSurface_matches_native_OCCT()
     {
         var aWatch = Stopwatch.StartNew();
         var anOracle = new Oracle(output, 5941);
+        foreach ((string anItem, Tape.TapePoint anEnd) in s_makeSurfaceKnown)
+        {
+            Tape.KnownItem(anItem, anEnd, KnownCauses.IsotropicPlate);
+        }
         foreach (int c in Tape.Budget(60))
+        Tape.Item($"MakeSurface {c}", () =>
         {
             List<N.TopoDS_Shape> anEdges = Contour(anOracle, c < 20 ? 0 : 2, out string aWhat);
             var aCase = new FillingCase { What = $"MakeSurface {c} ({aWhat})", Build123dParams = true, Inputs = anEdges };
@@ -599,7 +731,7 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
                 aCase.Steps.Add(new Step(Op.Build));
             }
             Run(aCase);
-        }
+        }, anOracle);
         Report("MakeFilling as build123d.NET's MakeSurface", aWatch.Elapsed);
         Assert.Empty(myDifferences);
     }
@@ -690,7 +822,12 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
     {
         var aWatch = Stopwatch.StartNew();
         var anOracle = new Oracle(output, 5942);
+        foreach ((string anItem, Tape.TapePoint anEnd) in s_makeSurfacePatchKnown)
+        {
+            Tape.KnownItem(anItem, anEnd, KnownCauses.IsotropicPlate);
+        }
         foreach (int c in Tape.Budget(30))
+        Tape.Item($"box hole {c}", () =>
         {
             Continuity anOrder = c % 3 == 2 ? Continuity.G2 : Continuity.G1;
             FillingCase aCase = BoxHole(anOracle, c, anOrder, false);
@@ -701,13 +838,14 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
             }
             aCase.Steps.Add(new Step(Op.Build));
             Run(aCase);
-        }
+        }, anOracle);
         foreach (int c in Tape.Budget(20))
+        Tape.Item($"cylinder cap {c}", () =>
         {
             FillingCase aCase = CylinderCap(anOracle, c, c % 2 == 0 ? Continuity.G1 : Continuity.C0);
             aCase.Steps.Add(new Step(Op.Build));
             Run(aCase);
-        }
+        }, anOracle);
         Report("MakeFilling with edges on support faces", aWatch.Elapsed);
         Assert.Empty(myDifferences);
     }
@@ -717,7 +855,12 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
     {
         var aWatch = Stopwatch.StartNew();
         var anOracle = new Oracle(output, 5943);
+        foreach ((string anItem, Tape.TapePoint anEnd) in s_mixedKnown)
+        {
+            Tape.KnownItem(anItem, anEnd, KnownCauses.IsotropicPlate);
+        }
         foreach (int c in Tape.Budget(20))
+        Tape.Item($"mixed {c}", () =>
         {
             // a contour, with free (unbound) curve constraints and points, built with default parameters
             List<N.TopoDS_Shape> anEdges = Contour(anOracle, 2, out string aWhat);
@@ -732,8 +875,9 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
             }
             aCase.Steps.Add(new Step(Op.Build));
             Run(aCase);
-        }
+        }, anOracle);
         foreach (int c in Tape.Budget(15))
+        Tape.Item($"point on a face {c}", () =>
         {
             // a box hole with a point given by U, V on a side face
             FillingCase aCase = BoxHole(anOracle, c, Continuity.G1, false);
@@ -742,15 +886,17 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
                                      U: anOracle.Real(0.1, 0.9), V: anOracle.Real(0.1, 0.9)));
             aCase.Steps.Add(new Step(Op.Build));
             Run(aCase);
-        }
+        }, anOracle);
         for (int c = 0; c < 10; c++)
+        Tape.Item($"free side {c}", () =>
         {
             // one side of the hole given by its face only (a free constraint)
             FillingCase aCase = BoxHole(anOracle, c, Continuity.G1, true);
             aCase.Steps.Add(new Step(Op.Build));
             Run(aCase);
-        }
+        }, anOracle);
         for (int c = 0; c < 10; c++)
+        Tape.Item($"initial surface {c}", () =>
         {
             // the hole filled from the bottom face as initial surface
             FillingCase aCase = BoxHole(anOracle, c, c % 2 == 0 ? Continuity.C0 : Continuity.G1, false);
@@ -758,7 +904,7 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
             aCase.Steps.Insert(0, new Step(Op.Init, 8));
             aCase.Steps.Add(new Step(Op.Build));
             Run(aCase);
-        }
+        }, anOracle);
         Report("MakeFilling with mixed, point, free and initial-surface constraints", aWatch.Elapsed);
         Assert.Empty(myDifferences);
     }
@@ -855,7 +1001,11 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
         }
         output.WriteLine("bug23380's bounds: " + string.Join("; ", aParsed));
         aCase.Steps.Add(new Step(Op.Build));
-        Run(aCase);
+        foreach ((string anItem, Tape.TapePoint anEnd) in s_bug23380Known)
+        {
+            Tape.KnownItem(anItem, anEnd, KnownCauses.IsotropicPlate);
+        }
+        Tape.Item("bug23380", () => Run(aCase));
         Report("MakeFilling on bug23380", aWatch.Elapsed);
         Assert.Empty(myDifferences);
     }
@@ -884,7 +1034,13 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
             [(0, true, Continuity.C1), (1, false, Continuity.C0), (2, false, Continuity.C0)],
             [(0, true, Continuity.G2), (1, true, Continuity.C0), (2, true, Continuity.G1)],
         ];
+        foreach ((string anItem, Tape.TapePoint anEnd) in s_extrudedKnown)
+        {
+            Tape.KnownItem(anItem, anEnd, KnownCauses.IsotropicPlate);
+        }
+        int aFaceSnapshots = 0;
         for (int c = 0; c < aCases.Length; c++)
+        Tape.Item($"extruded supports {c}", () =>
         {
             int aBefore = myDifferences.Count;
             bool anIsIntended = HasCorrectedOrder(aCases[c].Select(x => x.Order));
@@ -971,6 +1127,27 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
             {
                 aPErr = ErrorOf(e) ?? global::Kerf.Engine.Foundation.OcctTypeNames.Of(Refusal.Unwrapped(e).GetType());
             }
+            if (Tape.IsPortOnly)
+            {
+                // a known item (decision 2994): the port's outcome, face and errors against the item's snapshot
+                string aNOutcome = aNErr ?? (aNRes is null ? "not done" : "done"), aPOutcome = aPErr ?? (aPRes.IsDefault ? "not done" : "done");
+                Tape.PortOnly(w2 + ": outcome", aPOutcome, aNOutcome, aNOutcome == aPOutcome);
+                if (aPErr is null && !aPRes.IsDefault)
+                {
+                    Tape.PortOnly(w2 + ": face", Tape.TextOf(FaceRecord(PortText(aPRes))), "", false);
+                    aFaceSnapshots++;
+                    SameValue(w2 + ": G0Error", aN.G0Error, aP.G0Error);
+                    SameValue(w2 + ": G1Error", aN.G1Error, aP.G1Error);
+                    SameValue(w2 + ": G2Error", aN.G2Error, aP.G2Error);
+                    for (int i = 1; i <= aNb; i++)
+                    {
+                        Tape.PortOnly(w2 + $": G0Error({i})", Evaluate(() => aP.G0Error(i)), "", false);
+                        Tape.PortOnly(w2 + $": G1Error({i})", Evaluate(() => aP.G1Error(i)), "", false);
+                    }
+                }
+                CheckInputs(w2);
+                return;
+            }
             if (aNErr is not null || aPErr is not null || aNRes is null || aPRes.IsDefault)
             {
                 if (aNErr == aPErr && (aNRes is null) == aPRes.IsDefault)
@@ -985,7 +1162,7 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
                 }
                 CheckInputs(w2);
                 Intended(anIsIntended, aBefore);
-                continue;
+                return;
             }
             string aNRec = FaceRecord(NativeText(aNRes)), aPRec = FaceRecord(PortText(aPRes));
             if (aNRec == aPRec)
@@ -1008,10 +1185,12 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
             }
             CheckInputs(w2);
             Intended(anIsIntended, aBefore);
-        }
+        });
         Report("MakeFilling on faces extruded from the constraint edges", aWatch.Elapsed);
         Assert.Equal(4, myBuilds);
-        Assert.Equal(2, myCanonical); // the C1 case's face differs (now G1), the G2 case's native threw (decision 1434)
+        // the C1 case's face differs (now G1), the G2 case's native threw (decision 1434): two faces as native's; a known
+        // item's face is compared with its snapshot instead (decisions 2994, 89005), the four now
+        Assert.True(myCanonical + aFaceSnapshots >= 2, $"{myCanonical} canonical, {aFaceSnapshots} snapshots");
         Assert.Equal(4, myUnchanged);
         Assert.Empty(myDifferences);
     }

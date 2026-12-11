@@ -41,6 +41,37 @@ public static class ConstructionDiagnostics
     /// </summary>
     public static DiagnosticCode FillNotTangent { get; } = new("construction.fill-not-tangent");
 
+    /// <summary>
+    /// A filling whose plate leans on a shape its constraints leave free (decisions 89001, 89002): a polynomial that moves
+    /// the plate more than <c>allowed</c> while every constraint stays within its tolerance, along which the face lies
+    /// more than <c>allowed</c> across itself. Values <c>realized</c> (how far the face lies along such shapes),
+    /// <c>spread</c> (how far another plate as good lies from it, at least), <c>tolerance</c> (the 3D tolerance) and
+    /// <c>allowed</c>; the failure carries the face: <c>construction.fill-undetermined</c>.
+    /// </summary>
+    public static DiagnosticCode FillUndetermined { get; } = new("construction.fill-undetermined");
+
+    /// <summary>
+    /// A filling whose plate couldn't be solved to tolerance (decision 89006): its equations are singular to working
+    /// precision, and the regularised solution misses a constraint past the 3D tolerance. Values <c>residual</c> and
+    /// <c>tolerance</c>: <c>construction.fill-ill-conditioned</c>.
+    /// </summary>
+    public static DiagnosticCode FillIllConditioned { get; } = new("construction.fill-ill-conditioned");
+
+    /// <summary>
+    /// A filling refused at a boundary joint whose curves go on straight in the plate's parameters while they bend in
+    /// space (decision 89007): a plate of degree 3 or more is smooth in its parameters, and none of finite bending energy
+    /// meets both sides within the 3D tolerance. Values <c>bend</c> (the angle between the edges' tangents, radians),
+    /// <c>turn</c> (in the parameters, radians), <c>spacing</c> (the sample spacing judged over) and <c>tolerance</c>:
+    /// <c>construction.fill-slope-kink</c>.
+    /// </summary>
+    public static DiagnosticCode FillSlopeKink { get; } = new("construction.fill-slope-kink");
+
+    /// <summary>
+    /// A warning: the filling's plate couldn't be measured for how well its boundary determines it (decision 89002), so
+    /// <see cref="FillUndetermined"/> wasn't checked: <c>construction.fill-unmeasured</c>.
+    /// </summary>
+    public static DiagnosticCode FillUnmeasured { get; } = new("construction.fill-unmeasured");
+
     /// <summary>A helix couldn't be built: <c>construction.helix-failed</c>.</summary>
     public static DiagnosticCode HelixFailed { get; } = new("construction.helix-failed");
 
@@ -109,6 +140,27 @@ public static class ConstructionDiagnostics
     /// (decision 2914).
     /// </summary>
     public static DiagnosticCode SweepMissesSection { get; } = new("construction.sweep-misses-section");
+
+    /// <summary>
+    /// A warning on a sweep made with <see cref="TransitionMode.Transformed"/> whose spine has a corner (a join turning by
+    /// more than the corner angle): the section is turned round the corner rather than cut by it, so the solid's volume near
+    /// it is wrong, by more the sharper the corner (a disc round a 90° corner came out 50% short there):
+    /// <c>construction.sweep-transformed-corner</c>, its values <c>corners</c> (how many) and <c>degrees</c> (the sharpest
+    /// turn). <see cref="TransitionMode.RightCorner"/> (the default) or <see cref="TransitionMode.RoundCorner"/> treats a
+    /// corner (Kerf, decision 86005). The corner angle is <see cref="SweepOptions.CornerAngle"/>, or OCCT's 1e-2 rad
+    /// (0.57°) where it is null: a join turning by less is no corner to the sweep, which runs on through it tilting the
+    /// section, and says nothing (a 0.5° turn's volume came out 1.9e-5 short); give a smaller corner angle to have it
+    /// treated, and said.
+    /// </summary>
+    public static DiagnosticCode SweepTransformedCorner { get; } = new("construction.sweep-transformed-corner");
+
+    /// <summary>
+    /// A sweep in the minimal-twist frame round a closed path with corners, whose frame comes back turned (the path's
+    /// holonomy), failed: <c>construction.sweep-closed-corners-turned</c>, with the values <c>closing-turn</c> (degrees)
+    /// and <c>corners</c>. The turn is spread along the path, turning the section about each straight edge, and the
+    /// corners can't be cut where it turns. Fillet the path's corners, or sweep it open (Kerf, decision 86010).
+    /// </summary>
+    public static DiagnosticCode SweepClosedCornersTurned { get; } = new("construction.sweep-closed-corners-turned");
 
     /// <summary>A warning: the corrected Frenet and Frenet frames failed, and the sweep used the discrete frame: <c>construction.swept-with-discrete</c>.</summary>
     public static DiagnosticCode SweptWithDiscrete { get; } = new("construction.swept-with-discrete");

@@ -283,6 +283,57 @@ public static class OffsetOperations
                                                IProgress<double>? progress, CancellationToken cancellationToken)
         where T : struct, IShape<T>
     {
+        Result<ShapeWithHistory<T>> made = CheckedMade(input, distance, options, what, openings, isWall, reversed, build, progress, cancellationToken);
+        // A result made only to a tolerance far past the one asked says so, checked or not (decision 81002)
+        return made.TryGetValue(out ShapeWithHistory<T>? built) && ToleranceGrown(input, built.Shape.AsShape(), options.Tolerance, what) is { } grown
+            ? Result<ShapeWithHistory<T>>.Success(built, [.. made.Diagnostics, grown])
+            : made;
+    }
+
+    // How many times the tolerance asked (or the input's, if larger) a result's tolerance may grow before it is said
+    private const double GrownFactor = 100;
+
+    /// <summary>
+    /// The warning <c>offset.tolerance-grown</c> where the result's largest tolerance, of its edges (not degenerate) and vertices,
+    /// is more than 100 times the larger of the tolerance asked and the input's (decision 81002), or null. One pass over the
+    /// result's edges and vertices and the input's.
+    /// </summary>
+    internal static Diagnostic? ToleranceGrown(Shape input, Shape result, double asked, string what)
+    {
+        double inputs = Math.Max(Math.Max(asked, Largest(input)), Precision.Confusion());
+        double largest = Largest(result);
+        if (!(largest > GrownFactor * inputs))
+        {
+            return null;
+        }
+        return Diagnostic.Warning(OffsetDiagnostics.ToleranceGrown, FormattableString.Invariant(
+                $"{what} is made only to a tolerance of {largest:G3}, more than {GrownFactor:G} times the {inputs:G3} asked: its faces meet only to within that, and a Boolean or a measure of it is sure only to that."))
+            .WithValue("largest", largest).WithValue("asked", inputs);
+
+        static double Largest(Shape shape)
+        {
+            double most = 0;
+            for (var edges = new Explorer(shape, ShapeKind.Edge); edges.More(); edges.Next())
+            {
+                Edge edge = (Edge)edges.Current();
+                if (!Engine.Topology.Brep.Tool.Degenerated(edge))
+                {
+                    most = Math.Max(most, Engine.Topology.Brep.Tool.Tolerance(edge));
+                }
+            }
+            for (var vertices = new Explorer(shape, ShapeKind.Vertex); vertices.More(); vertices.Next())
+            {
+                most = Math.Max(most, Engine.Topology.Brep.Tool.Tolerance((Vertex)vertices.Current()));
+            }
+            return most;
+        }
+    }
+
+    private static Result<ShapeWithHistory<T>> CheckedMade<T>(Shape input, double distance, OffsetOptions options, string what, Face[] openings, bool isWall, bool reversed,
+                                               Func<OffsetOptions, IProgress<double>?, Result<ShapeWithHistory<T>>> build,
+                                               IProgress<double>? progress, CancellationToken cancellationToken)
+        where T : struct, IShape<T>
+    {
         Result<ShapeWithHistory<T>> made = build(options, progress);
         if (!options.CheckResult)
         {

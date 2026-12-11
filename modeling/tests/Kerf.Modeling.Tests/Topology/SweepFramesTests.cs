@@ -3,7 +3,11 @@ namespace Kerf.Modeling.Tests.Topology;
 using Kerf.Modeling;
 using static Kerf.Modeling.Operations;
 
-/// <summary>OCCT #1630 through the modelling layer: the default frame fails, another is used, and the user can see which.</summary>
+/// <summary>
+/// OCCT #1630 through the modelling layer, where the corrected Frenet frame failed and the layer fell back on Frenet: the
+/// minimal-twist frame sweeps it in the frame asked, and a frame is never changed behind the caller's back (kernel decision
+/// 86003).
+/// </summary>
 public class SweepFramesTests
 {
     private static Face Disc() => global::Kerf.Construction.ShapeFactory.FromWire(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value).Value;
@@ -12,15 +16,17 @@ public class SweepFramesTests
         new Bezier([new Point3D(0, 0, 0), new Point3D(0, 0, 15), new Point3D(15, 15, 15), new Point3D(15, 15, 0)]).Edge;
 
     [Fact]
-    public void A_result_carries_the_warning()
+    public void The_minimal_twist_frame_sweeps_it_without_a_word()
     {
-        Result<ModelShape> swept = Sweep((Shape)Disc(), (Shape)Path());
+        var swept = Sweep(Disc(), Path());
         Assert.True(swept.IsSuccess, swept.ToString());
-        var warning = Assert.Single(swept.Diagnostics);
-        Assert.Equal(ModelingDiagnostics.SweepFrameChanged, warning.Code);
-        Assert.Contains("the Frenet frame", warning.Message);
-        Assert.True(swept.Value.IsValid);
-        Assert.True(swept.Value.Volume > 100);
+        Assert.Empty(swept.Diagnostics);
+        var part = (Part)swept.Value.Shape;
+        Assert.True(part.IsValid);
+        // The disc's area times the path's length (Pappus): no corner, and the disc square to the path all along
+        Assert.Equal(Math.PI * Path().Length, part.Volume, 1e-4 * Math.PI * Path().Length);
+        Assert.Equal(ModelSweepFrame.MinimalTwist, swept.Value.Report.Frame);
+        Assert.True(swept.Value.Report.LargestTwist.Degrees < 0.01, swept.Value.Report.ToString());
     }
 
     [Fact]
@@ -29,36 +35,18 @@ public class SweepFramesTests
         // A tube: the wall is the difference of two pipes in one frame, so it is the same thickness all along
         using var warnings = WarningLog.Open();
         var section = global::Kerf.Construction.ShapeFactory.FromWires(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value, [global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 0.5)).Value]).Value], planarOnly: true, fix: true).Value;
-        var tube = Sweep(section, Path(), new ModelSweepOptions { Clean = false }).Value.Solids()[0];
-        var solid = Sweep(Disc(), Path(), new ModelSweepOptions { Clean = false }).Value.Solids()[0];
+        var tube = Sweep(section, Path(), new ModelSweepOptions { Clean = false }).Value.Shape.Solids()[0];
+        var solid = Sweep(Disc(), Path(), new ModelSweepOptions { Clean = false }).Value.Shape.Solids()[0];
         Assert.True(tube.IsValid);
         Assert.Equal(solid.Volume * 0.75, tube.Volume, 2);
     }
 
     [Fact]
-    public void A_frame_asked_for_is_not_warned_about()
+    public void An_up_direction_along_the_path_is_refused()
     {
-        var swept = Sweep(Disc(), Path(), new ModelSweepOptions { IsFrenet = true, Clean = false });
-        Assert.Empty(swept.Diagnostics);
-        Assert.True(swept.Value.Solids()[0].IsValid);
-    }
-
-    [Theory]
-    [InlineData(1, 0, 0)]
-    [InlineData(0, 1, 0)]
-    public void A_direction_square_to_the_path_fails_and_says_why(double x, double y, double z)
-    {
-        var straight = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 10)).Value;
-        var direction = new Vector3D(x, y, z);
-        var e = Sweep(Disc(), straight, new ModelSweepOptions { Normal = direction, Clean = false });
-        Assert.True(e.IsFailure);
-        Assert.Contains("encloses no volume", e.Error!.Message);
-        Assert.Contains("square to the path", e.Error.Message);
-        Assert.True(Sweep([Disc(), Placement.Translation(0, 0, 10) * Disc()], straight, new ModelSweepOptions { Multisection = true, Normal = direction, Clean = false }).IsFailure);
-        // And as the generic operation's result, with the same words
-        var result = Sweep((Shape)Disc(), (Shape)straight, new ModelSweepOptions { Normal = direction });
-        Assert.True(result.IsFailure);
-        Assert.Contains("encloses no volume", result.Error!.Message);
+        // The path sets off along z, so z can't say how the section turns there
+        var swept = Sweep(Disc(), Path(), new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(0, 0, 1)), Clean = false });
+        Assert.Equal(ModelingDiagnostics.SweepUpAlongPath, swept.Error!.Code);
     }
 
     [Fact]
@@ -70,32 +58,27 @@ public class SweepFramesTests
         Assert.Contains("in the section's plane", e.Error!.Message);
     }
 
-    [Theory]
-    [InlineData(1e-6, 3.1415926e-5)]   // nearly square: a sliver, but a real one
-    [InlineData(1, 22.2144147)]        // the section stays square to the direction, so cos 45
-    public void A_slanting_direction_is_what_it_was(double z, double volume)
-    {
-        var straight = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 10)).Value;
-        Assert.Equal(volume, Sweep(Disc(), straight, new ModelSweepOptions { Normal = new Vector3D(1, 0, z), Clean = false }).Value.Solids()[0].Volume, volume * 1e-6);
-    }
-
     [Fact]
-    public void A_mode_is_a_direction_or_a_spine()
+    public void A_frame_is_a_direction_or_a_rail()
     {
         var straight = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(0, 0, 10)).Value;
         var beside = global::Kerf.Construction.ShapeFactory.Line(new Point3D(5, 0, 0), new Point3D(5, 0, 10)).Value;
         ModelSweepOptions[] modes =
         [
-            new() { Normal = new Vector3D(0, 0, 1), Clean = false },
-            new() { Normal = (Vector3D)new Direction3D(0, 0, 1), Clean = false },
-            new() { Binormal = beside, Clean = false },
-            new() { Binormal = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([beside]).Value, Clean = false },
+            new() { Frame = ModelSweepFrame.Up(new Vector3D(1, 0, 0)), Clean = false },
+            new() { Frame = ModelSweepFrame.Up((Vector3D)new Direction3D(0, 1, 0)), Clean = false },
+            new() { Frame = ModelSweepFrame.Rail(beside), Clean = false },
+            new() { Frame = ModelSweepFrame.Rail(global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([beside]).Value), Clean = false },
         ];
         foreach (var mode in modes)
-            Assert.Equal(Math.PI * 10, Sweep(Disc(), straight, mode).Value.Solids()[0].Volume, 5);
+            Assert.Equal(Math.PI * 10, Sweep(Disc(), straight, mode).Value.Shape.Solids()[0].Volume, 5);
         foreach (var mode in modes)
-            Assert.Equal(Math.PI * 10, Sweep([Disc(), Placement.Translation(0, 0, 10) * Disc()], straight, mode with { Multisection = true }).Value.Solids()[0].Volume, 5);
+            Assert.Equal(Math.PI * 10, Sweep([Disc(), Placement.Translation(0, 0, 10) * Disc()], straight, mode with { Multisection = true }).Value.Shape.Solids()[0].Volume, 5);
     }
+
+    [Fact]
+    public void An_up_direction_needs_a_length() =>
+        Assert.Throws<ArgumentException>(() => ModelSweepFrame.Up(new Vector3D(0, 0, 0)));
 
     [Fact]
     public void A_solid_of_no_volume_fails()

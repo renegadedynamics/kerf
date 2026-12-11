@@ -75,7 +75,7 @@ internal class Frenet : TrihedronLaw
 
     public override TrihedronLaw Copy()
     {
-        Frenet copy = new Frenet();
+        Frenet copy = new Frenet { SnapsTangent = SnapsTangent };
         if (_curve is not null)
         {
             copy.SetCurve(_curve);
@@ -548,7 +548,7 @@ internal class Frenet : TrihedronLaw
             norm = biNormal.Magnitude;
             if (norm <= Constants.Resolution())
             {
-                Frame3D axe = new Frame3D(new Point3D(0, 0, 0), new Direction3D(tangent));
+                Frame3D axe = new Frame3D(new Point3D(0, 0, 0), SnapsTangent ? Snapped(tangent) : new Direction3D(tangent));
                 biNormal = biNormal.WithXYZ(axe.YDirection.XYZ());
             }
             else
@@ -582,7 +582,7 @@ internal class Frenet : TrihedronLaw
 
         if (tangent.Cross(dc2).Magnitude <= Constants.Resolution())
         {
-            Frame3D axe = new Frame3D(new Point3D(0, 0, 0), new Direction3D(tangent));
+            Frame3D axe = new Frame3D(new Point3D(0, 0, 0), SnapsTangent ? Snapped(tangent) : new Direction3D(tangent));
             normal = normal.WithXYZ(axe.XDirection.XYZ());
             biNormal = biNormal.WithXYZ(axe.YDirection.XYZ());
             dTangent = dTangent.WithCoord(0, 0, 0);
@@ -631,7 +631,7 @@ internal class Frenet : TrihedronLaw
 
         if (tangent.Cross(dc2).Magnitude <= Constants.Resolution())
         {
-            Frame3D axe = new Frame3D(new Point3D(0, 0, 0), new Direction3D(tangent));
+            Frame3D axe = new Frame3D(new Point3D(0, 0, 0), SnapsTangent ? Snapped(tangent) : new Direction3D(tangent));
             normal = normal.WithXYZ(axe.XDirection.XYZ());
             biNormal = biNormal.WithXYZ(axe.YDirection.XYZ());
             dTangent = dTangent.WithCoord(0, 0, 0);
@@ -762,6 +762,26 @@ internal class Frenet : TrihedronLaw
 
     /// <summary>Returns true.</summary>
     public override bool IsOnlyBy3dCurve => true;
+
+    /// <summary>
+    /// Kerf (decision 86014): whether the axis an arbitrary normal is taken from is <see cref="Snapped"/>; set only by Kerf's
+    /// own laws (the minimal-twist law, decision 86001), so this law is OCCT's, bit for bit, everywhere else (OCCT's pipes,
+    /// evolved solids and drafts, and an explicit Frenet frame).
+    /// </summary>
+    internal bool SnapsTangent { get; init; }
+
+    /// <summary>
+    /// Kerf (review 1, S6): the tangent with components within 1e-12 of 0 made 0, for the axis an arbitrary normal is taken
+    /// from where the curve has no curvature: gp_Ax2 picks it by comparing components, so a tangent along an axis but for
+    /// rounding (a straight edge of a filleted polyline at one size and not at another) picked a normal turned 90° from it,
+    /// and a section placed there turned with it.
+    /// </summary>
+    private static Direction3D Snapped(Vector3D tangent)
+    {
+        double x = Math.Abs(tangent.X) < 1e-12 ? 0 : tangent.X, y = Math.Abs(tangent.Y) < 1e-12 ? 0 : tangent.Y;
+        double z = Math.Abs(tangent.Z) < 1e-12 ? 0 : tangent.Z;
+        return new Direction3D(new Vector3D(x, y, z));
+    }
 
     private bool IsSingular(double u, out int index)
     {

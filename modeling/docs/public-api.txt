@@ -80,8 +80,8 @@ public class Kerf.Modeling.Bezier : BaseEdgeObject, IEquatable<ModelShape>, ISha
   public static Result<Bezier> Make(IEnumerable<Point3D> controlPoints, IReadOnlyList<double>? weights = default)
   public static Result<Bezier> Make(params Point3D[] controlPoints)
 public class Kerf.Modeling.BlendCurve : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
-  public BlendCurve(Edge curve0, Edge curve1, Continuity continuity = Continuity.C2, (Point3D, Point3D)? endPoints = default, (double Start, double End)? tangentScalars = default)
-  public static Result<BlendCurve> Make(Edge curve0, Edge curve1, Continuity continuity = Continuity.C2, (Point3D, Point3D)? endPoints = default, (double Start, double End)? tangentScalars = default)
+  public BlendCurve(Edge curve0, Edge curve1, Continuity continuity = Continuity.C2, (Point3D, Point3D)? endPoints = default, (double Start, double End)? weights = default)
+  public static Result<BlendCurve> Make(Edge curve0, Edge curve1, Continuity continuity = Continuity.C2, (Point3D, Point3D)? endPoints = default, (double Start, double End)? weights = default)
 public static class Kerf.Modeling.BoundingBoxExtensions
   public static Vector3D AlignmentOffset(this BoundingBox box, Alignment align)
   public static bool Contains(this BoundingBox box, BoundingBox other, double tolerance = 1E-06)
@@ -217,6 +217,7 @@ public class Kerf.Modeling.Curve : ModelShape, IEquatable<ModelShape>, IShape, I
   public Result<Curve> Intersect<T>(IEnumerable<T> others) where T : IShape
   public Result<Curve> Subtract(params IEnumerable<IShape> others)
   public Result<Curve> Subtract<T>(IEnumerable<T> others) where T : IShape
+  public Result<ImmutableArray<CurveJoin>> Joins()
   public Vector3D TangentAt(double position)
   public override Result<ShapeList<Wire>> Wires(Select select)
   public override ShapeList<Wire> Wires()
@@ -232,6 +233,7 @@ public class Kerf.Modeling.Curve : ModelShape, IEquatable<ModelShape>, IShape, I
   public static Curve op_Subtraction(Curve a, IEnumerable<ModelShape> b)
   public static Curve op_Subtraction(Curve a, IEnumerable<Shape> b)
   public static Curve op_Subtraction(Curve a, Shape b)
+  public static Result<Curve> Join(IEnumerable<BaseEdgeObject> elements, IEnumerable<int>? smoothAt = default)
 public readonly struct Kerf.Modeling.CurveExtent
   public CurveExtentKind Kind { get; }
   public bool TryGet(out Axis3D axis)
@@ -259,6 +261,12 @@ public enum Kerf.Modeling.CurveExtentKind
   Placement = 2
   Frame = 3
   Axis = 4
+public sealed record Kerf.Modeling.CurveJoin : IEquatable<CurveJoin>
+  public CurveJoin(int Index, Point3D Point, Angle Angle, bool Smooth)
+  public Angle Angle { get; init; }
+  public Point3D Point { get; init; }
+  public bool Smooth { get; init; }
+  public int Index { get; init; }
 public readonly record struct Kerf.Modeling.CurvePosition : IEquatable<CurvePosition>
   public Point3D? Point { get; }
   public double? Value { get; }
@@ -615,28 +623,25 @@ public sealed record Kerf.Modeling.LoftConnector : IEquatable<LoftConnector>
   public SectionPoint From { get; init; }
   public SectionPoint To { get; init; }
   public int Section { get; init; }
-public abstract record Kerf.Modeling.LoftEnd : IEquatable<LoftEnd>
-public sealed record Kerf.Modeling.LoftEnd.Free : LoftEnd, IEquatable<LoftEnd.Free>, IEquatable<LoftEnd>
-  public Free()
-public sealed record Kerf.Modeling.LoftEnd.Normal : LoftEnd, IEquatable<LoftEnd.Normal>, IEquatable<LoftEnd>
-  public Normal(double weight = 1)
-  public double Weight { get; init; }
-public sealed record Kerf.Modeling.LoftEnd.Tangent : LoftEnd, IEquatable<LoftEnd.Tangent>, IEquatable<LoftEnd>
-  public Tangent(IEnumerable<Face> faces, double weight = 1)
-  public ImmutableArray<Face> Faces { get; init; }
-  public double Weight { get; init; }
+public enum Kerf.Modeling.LoftInterpolation
+  Smooth = 0
+  Straight = 1
+  NoOvershoot = 2
 public enum Kerf.Modeling.LoftPairing
   ArcLength = 0
   Parameter = 1
   ArcLengthThroughout = 2
 public sealed record Kerf.Modeling.LoftReport : IEquatable<LoftReport>
   public LoftReport()
+  public ImmutableArray<LoftReport.HoleChain> Holes { get; init; }
   public required ImmutableArray<Angle> Twists { get; init; }
   public required ImmutableArray<LoftReport.Connector> Connectors { get; init; }
   public required ImmutableArray<Point3D> Seams { get; init; }
+  public required LoftInterpolation Interpolation { get; init; }
   public required LoftPairing Pairing { get; init; }
   public required LoftReport.EndReport? End { get; init; }
   public required LoftReport.EndReport? Start { get; init; }
+  public required LoftReport.OvershootReport Overshoot { get; init; }
   public required double PairingDeviation { get; init; }
   public required int LateralFaceCount { get; init; }
 public sealed record Kerf.Modeling.LoftReport.Connector : IEquatable<LoftReport.Connector>
@@ -647,14 +652,30 @@ public sealed record Kerf.Modeling.LoftReport.Connector : IEquatable<LoftReport.
   public bool IsSeam { get; init; }
   public int Section { get; init; }
 public sealed record Kerf.Modeling.LoftReport.EndReport : IEquatable<LoftReport.EndReport>
-  public EndReport(LoftEnd Requested, Angle? AngleFromNormal, Angle? AngleFromRequested)
+  public EndReport(SectionCondition Requested, Angle? AngleFromNormal, Angle? AngleFromRequested)
   public Angle? AngleFromNormal { get; init; }
   public Angle? AngleFromRequested { get; init; }
-  public LoftEnd Requested { get; init; }
+  public SectionCondition Requested { get; init; }
+public sealed record Kerf.Modeling.LoftReport.HoleChain : IEquatable<LoftReport.HoleChain>
+  public HoleChain(ImmutableArray<int> InnerWires, ImmutableArray<Point3D> Seams, ImmutableArray<LoftReport.Connector> Connectors, int LateralFaceCount)
+  public ImmutableArray<LoftReport.Connector> Connectors { get; init; }
+  public ImmutableArray<Point3D> Seams { get; init; }
+  public ImmutableArray<int> InnerWires { get; init; }
+  public int LateralFaceCount { get; init; }
+public sealed record Kerf.Modeling.LoftReport.OvershootReport : IEquatable<LoftReport.OvershootReport>
+  public OvershootReport()
+  public required Point3D At { get; init; }
+  public required bool Proved { get; init; }
+  public required double Largest { get; init; }
+  public required int Span { get; init; }
 public sealed record Kerf.Modeling.LoftedPart : IEquatable<LoftedPart>
   public LoftedPart(Part Part, LoftReport Report)
   public LoftReport Report { get; init; }
   public Part Part { get; init; }
+public sealed record Kerf.Modeling.LoftedSurface : IEquatable<LoftedSurface>
+  public LoftedSurface(Sketch Surface, LoftReport Report)
+  public LoftReport Report { get; init; }
+  public Sketch Surface { get; init; }
 [Flags] public enum Kerf.Modeling.MadeByIncluding
   Own = 0
   Shared = 1
@@ -707,9 +728,10 @@ public sealed record Kerf.Modeling.ModelLoftOptions : IEquatable<ModelLoftOption
   public ModelLoftOptions()
   public ImmutableArray<LoftConnector> Connectors { get; init; }
   public ImmutableArray<SectionPoint> Seams { get; init; }
-  public LoftEnd End { get; init; }
-  public LoftEnd Start { get; init; }
+  public LoftInterpolation Interpolation { get; init; }
   public LoftPairing Pairing { get; init; }
+  public SectionCondition End { get; init; }
+  public SectionCondition Start { get; init; }
   public bool Closed { get; init; }
   public static ModelLoftOptions Default { get; }
 public sealed record Kerf.Modeling.ModelOffsetOptions : IEquatable<ModelOffsetOptions>
@@ -738,6 +760,7 @@ public abstract class Kerf.Modeling.ModelShape : IEquatable<ModelShape>, IShape,
   public ImmutableArray<string> TagsOf(IShape subShape)
   public Result<Edge> TaggedEdge(string tag)
   public Result<Face> TaggedFace(string tag)
+  public Result<ImmutableArray<TaggedPoint>> TaggedPoints(string tag)
   public Result<MassProperties> Measure(Dimension? dimension = default)
   public Result<ShapeList<Edge>> Edges(Select select)
   public Result<ShapeList<Edge>> EdgesDerivedFrom<T>(IEnumerable<T> parents, ModelShape source, bool directly = false) where T : IShape
@@ -756,6 +779,7 @@ public abstract class Kerf.Modeling.ModelShape : IEquatable<ModelShape>, IShape,
   public Result<ShapeList<Vertex>> VerticesDerivedFrom<T>(IEnumerable<T> parents, ModelShape source, bool directly = false) where T : IShape
   public Result<ShapeList<Vertex>> VerticesMadeBy(IEnumerable<ModelShape> steps, MadeByIncluding including = MadeByIncluding.Own)
   public Result<ShapeList<Vertex>> VerticesMadeBy(ModelShape step, MadeByIncluding including = MadeByIncluding.Own)
+  public Result<TaggedPoint> TaggedPoint(string tag)
   public Result<Vertex> TaggedVertex(string tag)
   public ShapeList<Edge> Edges()
   public ShapeList<Face> Faces()
@@ -829,18 +853,21 @@ public static class Kerf.Modeling.ModelShapeOperations
   public static T WithLabel<T>(this T shape, string label) where T : ModelShape
   public static T WithPosition<T>(this T shape, Point3D position) where T : ModelShape
   public static T WithTag<T, TSub>(this T shape, string tag, params IEnumerable<TSub> subShapes) where T : ModelShape where TSub : IShape
+  public static T WithTag<T>(this T shape, string tag, Edge edge, double fraction) where T : ModelShape
   public static T WithTag<T>(this T shape, string tag, params IEnumerable<IShape> subShapes) where T : ModelShape
   public static T WithTags<T>(this T shape, IEnumerable<(string Tag, IShape SubShape)> tags) where T : ModelShape
   public static T WithoutTag<T>(this T shape, string tag) where T : ModelShape
   public static T op_Multiply<T>(Frame3D frame, T s) where T : ModelShape
   public static T op_Multiply<T>(Placement placement, T s) where T : ModelShape
+public abstract record Kerf.Modeling.ModelSweepFrame : IEquatable<ModelSweepFrame>
+  public static ModelSweepFrame MinimalTwist { get; }
+  public static ModelSweepFrame Rail(IShape1D rail)
+  public static ModelSweepFrame Up(Vector3D direction)
 public sealed record Kerf.Modeling.ModelSweepOptions : IEquatable<ModelSweepOptions>
   public ModelSweepOptions()
-  public IShape1D? Binormal { get; init; }
-  public TransitionMode Transition { get; init; }
-  public Vector3D? Normal { get; init; }
+  public ModelSweepFrame Frame { get; init; }
+  public SweepCorners Corners { get; init; }
   public bool Clean { get; init; }
-  public bool IsFrenet { get; init; }
   public bool Multisection { get; init; }
   public static ModelSweepOptions Default { get; }
 public sealed record Kerf.Modeling.ModelTextOptions : IEquatable<ModelTextOptions>
@@ -888,17 +915,26 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode HoleChangedSolids { get; }
   public static DiagnosticCode HoleFailed { get; }
   public static DiagnosticCode HullFailed { get; }
+  public static DiagnosticCode JoinNotSmooth { get; }
   public static DiagnosticCode LoftConnectorsCross { get; }
+  public static DiagnosticCode LoftDirectionAmbiguous { get; }
+  public static DiagnosticCode LoftDirectionNotAlong { get; }
   public static DiagnosticCode LoftFaceInSection { get; }
   public static DiagnosticCode LoftFaceOffSection { get; }
   public static DiagnosticCode LoftFailed { get; }
+  public static DiagnosticCode LoftHolesAmbiguous { get; }
   public static DiagnosticCode LoftInexact { get; }
+  public static DiagnosticCode LoftMonotoneStops { get; }
   public static DiagnosticCode LoftNoSuchSection { get; }
   public static DiagnosticCode LoftNoSuchVertex { get; }
+  public static DiagnosticCode LoftNoseOffAxis { get; }
   public static DiagnosticCode LoftNotProved { get; }
+  public static DiagnosticCode LoftOptionsConflict { get; }
+  public static DiagnosticCode LoftOvershoot { get; }
   public static DiagnosticCode LoftPairingApproximate { get; }
   public static DiagnosticCode LoftPointOffSection { get; }
   public static DiagnosticCode LoftRingTwisted { get; }
+  public static DiagnosticCode LoftSeamIgnored { get; }
   public static DiagnosticCode LoftSectionEdgeOn { get; }
   public static DiagnosticCode LoopNotClosed { get; }
   public static DiagnosticCode LoopTouchesItself { get; }
@@ -932,11 +968,23 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode PatchToleranceRaised { get; }
   public static DiagnosticCode PatchUnsettled { get; }
   public static DiagnosticCode PathNotJoined { get; }
+  public static DiagnosticCode PointNotOnCurve { get; }
+  public static DiagnosticCode PointNotOnFace { get; }
+  public static DiagnosticCode PointOutsideFace { get; }
   public static DiagnosticCode RegionsNotPlanar { get; }
   public static DiagnosticCode SelectorNotApplicable { get; }
   public static DiagnosticCode SheetFailed { get; }
   public static DiagnosticCode SplineFailed { get; }
-  public static DiagnosticCode SweepFrameChanged { get; }
+  public static DiagnosticCode SplinePointsCoincident { get; }
+  public static DiagnosticCode SplineTangentUndefined { get; }
+  public static DiagnosticCode SplineTangentsConflict { get; }
+  public static DiagnosticCode SplitNoSide { get; }
+  public static DiagnosticCode SplitSideUnknown { get; }
+  public static DiagnosticCode SweepCorner { get; }
+  public static DiagnosticCode SweepCornerTooTight { get; }
+  public static DiagnosticCode SweepTilted { get; }
+  public static DiagnosticCode SweepTooTight { get; }
+  public static DiagnosticCode SweepUpAlongPath { get; }
   public static DiagnosticCode TagAmbiguous { get; }
   public static DiagnosticCode TagLost { get; }
   public static DiagnosticCode TagNotCarried { get; }
@@ -995,6 +1043,8 @@ public static class Kerf.Modeling.Operations
   public static Result<Line> Interpolate(Edge first, Edge second, double fraction = 0.5)
   public static Result<LoftedPart> ControlledLoft(IEnumerable<Shape> sections, ModelLoftOptions? options = default)
   public static Result<LoftedPart> ControlledLoft<T>(IEnumerable<T> sections, ModelLoftOptions? options = default) where T : IShape
+  public static Result<LoftedSurface> ControlledSurfaceLoft(IEnumerable<Shape> sections, ModelLoftOptions? options = default)
+  public static Result<LoftedSurface> ControlledSurfaceLoft<T>(IEnumerable<T> sections, ModelLoftOptions? options = default) where T : IShape
   public static Result<ModelShape> BoundingBox(IEnumerable<IShape> shapes)
   public static Result<ModelShape> BoundingBox(IShape shape)
   public static Result<ModelShape> BoundingBox(Sketch shape)
@@ -1015,12 +1065,6 @@ public static class Kerf.Modeling.Operations
   public static Result<ModelShape> Split(IShape shape, IShape2D tool, Keep keep = Keep.Top)
   public static Result<ModelShape> Split<T>(IEnumerable<T> shapes, Frame3D plane, Keep keep = Keep.Top) where T : struct, IShape
   public static Result<ModelShape> Split<T>(IEnumerable<T> shapes, IShape2D tool, Keep keep = Keep.Top) where T : struct, IShape
-  public static Result<ModelShape> Sweep(IEnumerable<IShape> sections, IEnumerable<Edge> path, ModelSweepOptions? options = default)
-  public static Result<ModelShape> Sweep(IEnumerable<IShape> sections, Shape path, ModelSweepOptions? options = default)
-  public static Result<ModelShape> Sweep(IShape section, IEnumerable<Edge> path, ModelSweepOptions? options = default)
-  public static Result<ModelShape> Sweep(IShape section, Shape path, ModelSweepOptions? options = default)
-  public static Result<ModelShape> Sweep<T>(IEnumerable<T> sections, IEnumerable<Edge> path, ModelSweepOptions? options = default) where T : struct, IShape
-  public static Result<ModelShape> Sweep<T>(IEnumerable<T> sections, Shape path, ModelSweepOptions? options = default) where T : struct, IShape
   public static Result<Part> BoundingBox(IEnumerable<Part> shapes)
   public static Result<Part> BoundingBox(Part shape)
   public static Result<Part> Chamfer(IShape target, IEnumerable<Edge> edges, double distance, Angle angle, Face? reference = default, ChamferOptions? options = default)
@@ -1052,7 +1096,6 @@ public static class Kerf.Modeling.Operations
   public static Result<Part> Split(IEnumerable<Part> shapes, IShape2D tool, Keep keep = Keep.Top)
   public static Result<Part> Split(Part shape, Frame3D plane, Keep keep = Keep.Top)
   public static Result<Part> Split(Part shape, IShape2D tool, Keep keep = Keep.Top)
-  public static Result<Part> Sweep(Sketch section, Shape path, ModelSweepOptions? options = default)
   public static Result<Part> Thicken(IEnumerable<IShape> faces, double amount, ModelThickenOptions? options = default)
   public static Result<Part> Thicken(IShape sheet, double amount, ModelThickenOptions? options = default)
   public static Result<Part> Thicken<T>(IEnumerable<T> faces, double amount, ModelThickenOptions? options = default) where T : struct, IShape
@@ -1080,10 +1123,17 @@ public static class Kerf.Modeling.Operations
   public static Result<Sketch> Split(IEnumerable<Sketch> shapes, IShape2D tool, Keep keep = Keep.Top)
   public static Result<Sketch> Split(Sketch shape, Frame3D plane, Keep keep = Keep.Top)
   public static Result<Sketch> Split(Sketch shape, IShape2D tool, Keep keep = Keep.Top)
-  public static Result<Sketch> Sweep(Curve section, Shape path, ModelSweepOptions? options = default)
   public static Result<Sketch> Trace(IEnumerable<IShape> lines, double lineWidth = 1)
   public static Result<Sketch> Trace(IShape lines, double lineWidth = 1)
   public static Result<Sketch> Trace<T>(IEnumerable<T> lines, double lineWidth = 1) where T : struct, IShape
+  public static Result<Swept<ModelShape>> Sweep(IEnumerable<IShape> sections, IEnumerable<Edge> path, ModelSweepOptions? options = default)
+  public static Result<Swept<ModelShape>> Sweep(IEnumerable<IShape> sections, IShape1D path, ModelSweepOptions? options = default)
+  public static Result<Swept<ModelShape>> Sweep(IShape section, IEnumerable<Edge> path, ModelSweepOptions? options = default)
+  public static Result<Swept<ModelShape>> Sweep(IShape section, IShape1D path, ModelSweepOptions? options = default)
+  public static Result<Swept<ModelShape>> Sweep<T>(IEnumerable<T> sections, IEnumerable<Edge> path, ModelSweepOptions? options = default) where T : struct, IShape
+  public static Result<Swept<ModelShape>> Sweep<T>(IEnumerable<T> sections, IShape1D path, ModelSweepOptions? options = default) where T : struct, IShape
+  public static Result<Swept<Part>> Sweep(Sketch section, IShape1D path, ModelSweepOptions? options = default)
+  public static Result<Swept<Sketch>> Sweep(Curve section, IShape1D path, ModelSweepOptions? options = default)
   public static Sketch Mirror(IEnumerable<Sketch> shapes, Frame3D about)
   public static Sketch Mirror(Sketch shape, Frame3D about)
   public static Sketch Scale(IEnumerable<Sketch> shapes, Vector3D by, Point3D? center = default)
@@ -1261,6 +1311,14 @@ public class Kerf.Modeling.RectangleRounded : BaseSketchObject, IEquatable<Model
   public double Radius { get; }
   public double Width { get; }
   public static Result<RectangleRounded> Make(double width, double height, double radius, Angle rotation = default, Alignment? align = default)
+public static class Kerf.Modeling.ReferencePoints
+  public static Point3D Cylindrical(Axis3D axis, Vector3D reference, double radius, Angle angle, double along)
+  public static Point3D Spherical(Axis3D axis, Vector3D reference, double radius, Angle azimuth, Angle elevation)
+  public static Result<Point3D> Along(Edge edge, double fraction)
+  public static Result<Point3D> Along(Wire wire, double fraction)
+  public static Result<Point3D> Between(Edge edge, Point3D from, Point3D to, double fraction)
+  public static Result<Point3D> Between(Wire wire, Point3D from, Point3D to, double fraction)
+  public static Result<Point3D> OnFace(Face face, double u, double v)
 public class Kerf.Modeling.RegularPolygon : BaseSketchObject, IEquatable<ModelShape>, IShape, IShape3D
   public RegularPolygon(double radius, int sideCount, bool radiusToCorners = true, Angle rotation = default, Alignment? align = default)
   public Alignment Align { get; }
@@ -1280,6 +1338,20 @@ public enum Kerf.Modeling.Sagitta
 public class Kerf.Modeling.SagittaArc : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public SagittaArc(Point3D startPoint, Point3D endPoint, double sagitta)
   public static Result<SagittaArc> Make(Point3D startPoint, Point3D endPoint, double sagitta)
+public abstract record Kerf.Modeling.SectionCondition : IEquatable<SectionCondition>
+public sealed record Kerf.Modeling.SectionCondition.Along : SectionCondition, IEquatable<SectionCondition.Along>, IEquatable<SectionCondition>
+  public Along(Vector3D direction, double weight = 1)
+  public Vector3D Direction { get; init; }
+  public double Weight { get; init; }
+public sealed record Kerf.Modeling.SectionCondition.Free : SectionCondition, IEquatable<SectionCondition.Free>, IEquatable<SectionCondition>
+  public Free()
+public sealed record Kerf.Modeling.SectionCondition.Perpendicular : SectionCondition, IEquatable<SectionCondition.Perpendicular>, IEquatable<SectionCondition>
+  public Perpendicular(double weight = 1)
+  public double Weight { get; init; }
+public sealed record Kerf.Modeling.SectionCondition.Tangent : SectionCondition, IEquatable<SectionCondition.Tangent>, IEquatable<SectionCondition>
+  public Tangent(IEnumerable<Face> faces, double weight = 1)
+  public ImmutableArray<Face> Faces { get; init; }
+  public double Weight { get; init; }
 public abstract record Kerf.Modeling.SectionPoint : IEquatable<SectionPoint>
 public sealed record Kerf.Modeling.SectionPoint.Near : SectionPoint, IEquatable<SectionPoint.Near>, IEquatable<SectionPoint>
   public Near(Point3D Point)
@@ -1406,12 +1478,12 @@ public static class Kerf.Modeling.Shape1DExtensions
   public static Frame3D? CommonPlane<TSelf>(this TSelf self, IEnumerable<IShape1D?> lines, double tolerance = 1E-06) where TSelf : IShape1D
   public static Frame3D? CommonPlane<TSelf>(this TSelf self, params IShape1D?[] lines) where TSelf : IShape1D
   public static IReadOnlyList<Placement> DistributePlacements<TSelf>(this TSelf self, int count, double start = 0, double stop = 1, bool positionsOnly = false) where TSelf : IShape1D
-  public static IReadOnlyList<Placement> Placements<TSelf>(this TSelf self, IEnumerable<double> distances, PositionMode mode = PositionMode.Parameter, CurveFrameMode frameMode = CurveFrameMode.Frenet, Vector3D? xDirection = default) where TSelf : IShape1D
-  public static IReadOnlyList<Placement> Placements<TSelf>(this TSelf self, double deflection, CurveFrameMode frameMode = CurveFrameMode.Frenet, Vector3D? xDirection = default) where TSelf : IShape1D
+  public static IReadOnlyList<Placement> Placements<TSelf>(this TSelf self, IEnumerable<double> distances, PositionMode mode = PositionMode.Parameter, CurveFrameMode frameMode = CurveFrameMode.MinimalTwist, Vector3D? xDirection = default) where TSelf : IShape1D
+  public static IReadOnlyList<Placement> Placements<TSelf>(this TSelf self, double deflection, CurveFrameMode frameMode = CurveFrameMode.MinimalTwist, Vector3D? xDirection = default) where TSelf : IShape1D
   public static IReadOnlyList<Point3D> Positions<TSelf>(this TSelf self, IEnumerable<double> distances, PositionMode mode = PositionMode.Parameter) where TSelf : IShape1D
   public static IReadOnlyList<Point3D> Positions<TSelf>(this TSelf self, double deflection) where TSelf : IShape1D
   public static IShape1D Offset2D<TSelf>(this TSelf self, double distance, JoinKind kind = JoinKind.Arc, Side side = Side.Both, bool closed = true, Frame3D? frame = default, bool asBSpline = true) where TSelf : IShape1D
-  public static Placement PlacementAt<TSelf>(this TSelf self, double distance, PositionMode mode = PositionMode.Parameter, CurveFrameMode frameMode = CurveFrameMode.Frenet, Vector3D? xDirection = default) where TSelf : IShape1D
+  public static Placement PlacementAt<TSelf>(this TSelf self, double distance, PositionMode mode = PositionMode.Parameter, CurveFrameMode frameMode = CurveFrameMode.MinimalTwist, Vector3D? xDirection = default) where TSelf : IShape1D
   public static Point3D EndPoint<TSelf>(this TSelf self) where TSelf : IShape1D
   public static Point3D PositionAt<TSelf>(this TSelf self, double position, PositionMode mode = PositionMode.Parameter) where TSelf : IShape1D
   public static Point3D StartPoint<TSelf>(this TSelf self) where TSelf : IShape1D
@@ -1685,10 +1757,36 @@ public class Kerf.Modeling.Sphere : BasePartObject, IEquatable<ModelShape>, ISha
   public double Radius { get; }
   public static Result<Sphere> Make(double radius, Angle? minLatitude = default, Angle? maxLatitude = default, Angle? sweepAngle = default, Placement? placement = default, Alignment? align = default)
 public class Kerf.Modeling.Spline : BaseEdgeObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
-  public Spline(IEnumerable<Point3D> points, IEnumerable<Vector3D>? tangents = default, IEnumerable<double>? tangentScalars = default, bool periodic = false)
+  public Spline(IEnumerable<Point3D> points, bool periodic = false)
+  public Spline(IEnumerable<SplinePoint> points, bool periodic = false)
   public Spline(params Point3D[] points)
-  public static Result<Spline> Make(IEnumerable<Point3D> points, IEnumerable<Vector3D>? tangents = default, IEnumerable<double>? tangentScalars = default, bool periodic = false)
+  public ImmutableArray<SplinePoint> Points { get; }
+  public bool IsPeriodic { get; }
+  public static Result<Spline> Make(IEnumerable<Point3D> points, bool periodic = false)
+  public static Result<Spline> Make(IEnumerable<SplinePoint> points, bool periodic = false)
   public static Result<Spline> Make(params Point3D[] points)
+public sealed record Kerf.Modeling.SplinePoint : IEquatable<SplinePoint>
+  public SplinePoint(Point3D Point)
+  public ImmutableArray<SplineTangent> Tangents { get; init; }
+  public Point3D Point { get; init; }
+  public double? Weight { get; init; }
+  public SplinePoint With(SplineTangent tangent)
+  public bool Equals(SplinePoint? other)
+  public override int GetHashCode()
+  public static SplinePoint op_Implicit(Point3D point)
+public abstract record Kerf.Modeling.SplineTangent : IEquatable<SplineTangent>
+public sealed record Kerf.Modeling.SplineTangent.Along : SplineTangent, IEquatable<SplineTangent.Along>, IEquatable<SplineTangent>
+  public Along(Vector3D Direction)
+  public Vector3D Direction { get; init; }
+public sealed record Kerf.Modeling.SplineTangent.PerpendicularTo : SplineTangent, IEquatable<SplineTangent.PerpendicularTo>, IEquatable<SplineTangent>
+  public PerpendicularTo(Frame3D Plane)
+  public Frame3D Plane { get; init; }
+public sealed record Kerf.Modeling.SplineTangent.TangentTo : SplineTangent, IEquatable<SplineTangent.TangentTo>, IEquatable<SplineTangent>
+  public TangentTo(Frame3D Plane)
+  public Frame3D Plane { get; init; }
+public sealed record Kerf.Modeling.SplineTangent.TangentToFace : SplineTangent, IEquatable<SplineTangent.TangentToFace>, IEquatable<SplineTangent>
+  public TangentToFace(Face Face)
+  public Face Face { get; init; }
 public class Kerf.Modeling.Superellipse : BaseSketchObject, IEquatable<ModelShape>, IShape, IShape3D
   public Superellipse(double width, double height, double exponent = 4, int pointCount = 16, Angle rotation = default, Alignment? align = default)
   public Alignment Align { get; }
@@ -1697,11 +1795,39 @@ public class Kerf.Modeling.Superellipse : BaseSketchObject, IEquatable<ModelShap
   public double Width { get; }
   public int PointCount { get; }
   public static Result<Superellipse> Make(double width, double height, double exponent = 4, int pointCount = 16, Angle rotation = default, Alignment? align = default)
-public sealed class Kerf.Modeling.SweepGuide
-  public static SweepGuide op_Implicit(Direction3D direction)
-  public static SweepGuide op_Implicit(Edge spine)
-  public static SweepGuide op_Implicit(Vector3D direction)
-  public static SweepGuide op_Implicit(Wire spine)
+public sealed record Kerf.Modeling.SweepCornerReport : IEquatable<SweepCornerReport>
+  public SweepCornerReport(int Join, Point3D Point, Angle Angle, SweepCorners Treatment)
+  public Angle Angle { get; init; }
+  public Point3D Point { get; init; }
+  public SweepCorners Treatment { get; init; }
+  public int Join { get; init; }
+public enum Kerf.Modeling.SweepCorners
+  Refuse = 0
+  Round = 1
+  Mitered = 2
+public sealed record Kerf.Modeling.SweepReport : IEquatable<SweepReport>
+  public SweepReport(ModelSweepFrame Frame, Angle LargestTwist, Angle? ClosingTwist, double TightestRatio, double TightestRadius, double TightestExtent, double TightestAt, Point3D TightestPoint, ImmutableArray<SweepCornerReport> Corners, Angle LargestTilt, Point3D TiltPoint)
+  public Angle LargestTilt { get; init; }
+  public Angle LargestTwist { get; init; }
+  public Angle? ClosingTwist { get; init; }
+  public ImmutableArray<SweepCornerReport> Corners { get; init; }
+  public ModelSweepFrame Frame { get; init; }
+  public Point3D TightestPoint { get; init; }
+  public Point3D TiltPoint { get; init; }
+  public double TightestAt { get; init; }
+  public double TightestExtent { get; init; }
+  public double TightestRadius { get; init; }
+  public double TightestRatio { get; init; }
+public sealed record Kerf.Modeling.Swept<T> : IEquatable<Swept<T>> where T : ModelShape
+  public Swept(T Shape, SweepReport Report)
+  public SweepReport Report { get; init; }
+  public T Shape { get; init; }
+public sealed record Kerf.Modeling.TaggedPoint : IEquatable<TaggedPoint>
+  public TaggedPoint(Point3D Point, Vertex? Vertex, Edge? Edge, double? Fraction)
+  public Edge? Edge { get; init; }
+  public Point3D Point { get; init; }
+  public Vertex? Vertex { get; init; }
+  public double? Fraction { get; init; }
 public readonly record struct Kerf.Modeling.Tangent : IEquatable<Tangent>
   public Tangent(Axis3D axis, Tangency tangency)
   public Tangent(Edge edge, Tangency tangency)

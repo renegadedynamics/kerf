@@ -1705,6 +1705,7 @@ public readonly struct Kerf.Booleans.BooleanChecks.Scope : IDisposable
 public static class Kerf.Booleans.BooleanDiagnostics
   public static DiagnosticCode EmptyResult { get; }
   public static DiagnosticCode Failed { get; }
+  public static DiagnosticCode LooseInput { get; }
   public static DiagnosticCode MadeAgainClosed { get; }
   public static DiagnosticCode NotSimplified { get; }
   public static DiagnosticCode Passed { get; }
@@ -1762,8 +1763,12 @@ public static class Kerf.Construction.ConstructionDiagnostics
   public static DiagnosticCode EmptyWire { get; }
   public static DiagnosticCode Failed { get; }
   public static DiagnosticCode FillFailed { get; }
+  public static DiagnosticCode FillIllConditioned { get; }
   public static DiagnosticCode FillInexact { get; }
   public static DiagnosticCode FillNotTangent { get; }
+  public static DiagnosticCode FillSlopeKink { get; }
+  public static DiagnosticCode FillUndetermined { get; }
+  public static DiagnosticCode FillUnmeasured { get; }
   public static DiagnosticCode HelixFailed { get; }
   public static DiagnosticCode HelixToleranceExceeded { get; }
   public static DiagnosticCode ImpossibleContact { get; }
@@ -1791,9 +1796,11 @@ public static class Kerf.Construction.ConstructionDiagnostics
   public static DiagnosticCode PointWithInfiniteParameter { get; }
   public static DiagnosticCode ProjectionEmpty { get; }
   public static DiagnosticCode ShellParametersOutOfRange { get; }
+  public static DiagnosticCode SweepClosedCornersTurned { get; }
   public static DiagnosticCode SweepFailed { get; }
   public static DiagnosticCode SweepFolds { get; }
   public static DiagnosticCode SweepMissesSection { get; }
+  public static DiagnosticCode SweepTransformedCorner { get; }
   public static DiagnosticCode SweptWithDiscrete { get; }
   public static DiagnosticCode SweptWithFrenet { get; }
   public static DiagnosticCode TransformFailed { get; }
@@ -1905,6 +1912,15 @@ public sealed record Kerf.Construction.SphereOptions : IEquatable<SphereOptions>
 public static class Kerf.Construction.Surfaces
   public static Result<ShapeWithHistory<Face>> Coons(IReadOnlyList<Edge> sides, bool checkResult = true, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
   public static Result<ShapeWithHistory<Face>> Fill(IReadOnlyList<FillConstraint> boundaries, FillOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
+public sealed record Kerf.Construction.SweepBend : IEquatable<SweepBend>
+  public SweepBend(double Ratio, double Radius, double Extent, int Edge, double Abscissa, Point3D Point, bool Proven)
+  public Point3D Point { get; init; }
+  public bool Proven { get; init; }
+  public double Abscissa { get; init; }
+  public double Extent { get; init; }
+  public double Radius { get; init; }
+  public double Ratio { get; init; }
+  public int Edge { get; init; }
 public enum Kerf.Construction.SweepFrame
   CorrectedFrenet = 0
   Frenet = 1
@@ -1912,8 +1928,28 @@ public enum Kerf.Construction.SweepFrame
   Fixed = 3
   Binormal = 4
   Auxiliary = 5
+  MinimalTwist = 6
+public sealed record Kerf.Construction.SweepJoin : IEquatable<SweepJoin>
+  public SweepJoin(int Index, Point3D Point, Angle Turn, double ReachBefore, double ReachAfter)
+  public Angle Turn { get; init; }
+  public Point3D Point { get; init; }
+  public double ReachAfter { get; init; }
+  public double ReachBefore { get; init; }
+  public int Index { get; init; }
+public sealed record Kerf.Construction.SweepMeasure : IEquatable<SweepMeasure>
+  public SweepMeasure(double Reach, SweepBend Tightest, ImmutableArray<SweepJoin> Joins, ImmutableArray<double> EdgeLengths, Angle LargestTwist, Angle? ClosingTwist)
+  public Angle LargestTilt { get; init; }
+  public Angle LargestTwist { get; init; }
+  public Angle? ClosingTwist { get; init; }
+  public Angle? UpClearance { get; init; }
+  public ImmutableArray<SweepJoin> Joins { get; init; }
+  public ImmutableArray<double> EdgeLengths { get; init; }
+  public Point3D TiltPoint { get; init; }
+  public SweepBend Tightest { get; init; }
+  public double Reach { get; init; }
 public sealed record Kerf.Construction.SweepOptions : IEquatable<SweepOptions>
   public SweepOptions()
+  public Angle? CornerAngle { get; init; }
   public Direction3D? Binormal { get; init; }
   public Frame3D? FixedFrame { get; init; }
   public SweepFrame Frame { get; init; }
@@ -1927,6 +1963,11 @@ public sealed record Kerf.Construction.SweepOptions : IEquatable<SweepOptions>
   public bool TurnProfileNormalToPath { get; init; }
   public double Tolerance { get; init; }
   public static SweepOptions Default { get; }
+public sealed record Kerf.Construction.SweepPathFrames : IEquatable<SweepPathFrames>
+  public SweepPathFrames(ImmutableArray<ImmutableArray<CurveFrame>> Edges, Angle? ClosingTwist, double Length)
+  public Angle? ClosingTwist { get; init; }
+  public ImmutableArray<ImmutableArray<CurveFrame>> Edges { get; init; }
+  public double Length { get; init; }
 public static class Kerf.Construction.Sweeps
   public static Result<ShapeWithHistory<Face>> Ruled(Edge first, Edge second)
   public static Result<ShapeWithHistory<Shape>> Extrude<TShape>(this TShape profile, Vector3D direction, ExtrudeOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape>
@@ -1936,6 +1977,8 @@ public static class Kerf.Construction.Sweeps
   public static Result<ShapeWithHistory<Shape>> Sweep(IReadOnlyList<Shape> profiles, Wire path, SweepOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
   public static Result<ShapeWithHistory<Shape>> Sweep(Shape profile, Wire path, SweepOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
   public static Result<ShapeWithHistory<Shell>> Ruled(Wire first, Wire second)
+  public static Result<SweepMeasure> Measure(IReadOnlyList<Shape> profiles, Wire spine, SweepOptions? options = default)
+  public static Result<SweepPathFrames> PathFrames(Wire spine, SweepOptions? options = default, int perEdge = 64)
   public static Result<Wire> Helix(double radius, double pitch, double height, HelixOptions? options = default)
   public static Result<Wire> Helix(in Frame3D frame, double radius, double pitch, double height, HelixOptions? options = default)
 public sealed record Kerf.Construction.TorusOptions : IEquatable<TorusOptions>
@@ -2444,7 +2487,7 @@ public readonly record struct Kerf.Geometry.CurveFrame : IEquatable<CurveFrame>
   public Vector3D Tangent { get; init; }
 public enum Kerf.Geometry.CurveFrameMode
   Frenet = 0
-  CorrectedFrenet = 1
+  MinimalTwist = 1
 public readonly record struct Kerf.Geometry.CurveSurfaceHit : IEquatable<CurveSurfaceHit>
   public CurveSurfaceHit(Point3D Point, double CurveParameter, double U, double V)
   public Point3D Point { get; init; }
@@ -2869,6 +2912,7 @@ public static class Kerf.Offsets.OffsetDiagnostics
   public static DiagnosticCode NullInput { get; }
   public static DiagnosticCode NullOffset { get; }
   public static DiagnosticCode ShellOpen { get; }
+  public static DiagnosticCode ToleranceGrown { get; }
   public static DiagnosticCode TooLarge { get; }
   public static DiagnosticCode Unverified { get; }
   public static DiagnosticCode UserBreak { get; }

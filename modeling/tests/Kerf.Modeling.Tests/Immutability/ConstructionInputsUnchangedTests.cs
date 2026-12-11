@@ -63,7 +63,7 @@ public class ConstructionInputsUnchangedTests
         Box part = Part();
         Face top = Top(part);
         Edge path = new ThreePointArc(new Point3D(5, 3, 4), new Point3D(5, 8, 9), new Point3D(5, 13, 4)).Edge;
-        Untouched(part, () => Ops.Sweep(top, path, new ModelSweepOptions { Clean = false }).Value);
+        Untouched(part, () => Ops.Sweep(top, path, new ModelSweepOptions { Clean = false }).Value.Shape);
     }
 
     [Fact]

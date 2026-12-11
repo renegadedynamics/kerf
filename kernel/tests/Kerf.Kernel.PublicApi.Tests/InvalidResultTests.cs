@@ -195,8 +195,10 @@ public class InvalidResultTests
     {
         Wire path = Wire.Polygon([new Point3D(0, 20, 0), new Point3D(20, 20, 0), new Point3D(20, 0, 0)]).Value;
         Wire section = Wire.Polygon([new Point3D(0, 15, -5), new Point3D(0, 25, -5), new Point3D(0, 25, 5), new Point3D(0, 15, 5)], closed: true).Value;
-        Carries(Sweeps.Sweep(section, path, new SweepOptions { MakeSolid = true }), "The sweep's result isn't valid: ");
-        Assert.True(Sweeps.Sweep(section, path, new SweepOptions { MakeSolid = true, CheckResult = false }).IsSuccess);
+        // Transformed, OCCT's corner (the default, a right corner, builds the L: decision 86005)
+        var transformed = new SweepOptions { MakeSolid = true, Transition = TransitionMode.Transformed };
+        Carries(Sweeps.Sweep(section, path, transformed), "The sweep's result isn't valid: ");
+        Assert.True(Sweeps.Sweep(section, path, transformed with { CheckResult = false }).IsSuccess);
     }
 
     [Fact]

@@ -51,6 +51,16 @@ public static class BooleanDiagnostics
     /// coincident, as spheres 1e-3 apart (OCCT #1766), make such results.</summary>
     public static DiagnosticCode ToleranceGrown { get; } = new("boolean.tolerance-grown");
 
+    /// <summary>
+    /// A warning: an input's tolerance is loose beside the smallest input solid, so the result may be wrong anywhere within ten
+    /// times that tolerance of the inputs' surfaces, and the check of it can't see an error that close (decision 81003):
+    /// <c>boolean.loose-input</c>. A fuse, cut, common or section says it (a split or partition doesn't), checked or not, where ten times the inputs' largest tolerance, the depth the
+    /// check's points must lie inside a solid, passes a thousandth of the cube root of the smallest input solid's box, the
+    /// depth it asks of a sound input. Its values: <c>tolerance</c>, the inputs' largest, and <c>size</c>, that cube root. A
+    /// shell whose edges were 0.83 loose, with walls 0.5 thick, took a common 71 short of nothing as right (decision 81001).
+    /// </summary>
+    public static DiagnosticCode LooseInput { get; } = new("boolean.loose-input");
+
     /// <summary>An error: a check of a Boolean's volumes that passed, carrying nothing (internal to the check, never returned): <c>boolean.passed</c>.</summary>
     public static DiagnosticCode Passed { get; } = new("boolean.passed");
 }

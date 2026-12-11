@@ -42,6 +42,17 @@ public static partial class ModelShapeOperations
         /// or face of this object as it is now.</exception>
         public T WithTags(IEnumerable<(string Tag, IShape SubShape)> tags) => (T)shape.WithTagsCore(tags, nameof(tags));
 
+        /// <summary>
+        /// A copy carrying <paramref name="tag"/> on the point at <paramref name="fraction"/> of <paramref name="edge"/>'s arc
+        /// length from its start, as it runs (decision 84006): a point the edge passes through that is no vertex, and doesn't
+        /// split it. <see cref="ModelShape.TaggedPoints(string)"/> finds it, with its edge and fraction; <c>Tagged</c>, which
+        /// gives vertices, edges and faces, doesn't. Kept by placed copies and carried by <c>FindRegions</c> and
+        /// <c>FillOutline</c> to the piece of the edge that holds the point, as other tags are.
+        /// </summary>
+        /// <exception cref="ArgumentException"><paramref name="tag"/> isn't a tag's text, <paramref name="edge"/> isn't an edge
+        /// of this object as it is now, or <paramref name="fraction"/> isn't from 0 to 1.</exception>
+        public T WithTag(string tag, Edge edge, double fraction) => (T)shape.WithMarkCore(tag, edge, fraction, nameof(edge));
+
         /// <summary>A copy without <paramref name="tag"/> on anything; this object if it hasn't the tag.</summary>
         /// <exception cref="ArgumentException"><paramref name="tag"/> isn't a tag's text.</exception>
         public T WithoutTag(string tag) => (T)shape.WithoutTagCore(tag);

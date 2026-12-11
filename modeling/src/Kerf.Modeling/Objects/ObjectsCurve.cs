@@ -441,21 +441,23 @@ public class BlendCurve : BaseEdgeObject
     /// </summary>
     /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
     public static Result<BlendCurve> Make(Edge curve0, Edge curve1, Continuity continuity = Continuity.C2, (Point3D, Point3D)? endPoints = null,
-                                          (double Start, double End)? tangentScalars = null) =>
-        Failures.Try(() => new BlendCurve(curve0, curve1, continuity, endPoints, tangentScalars));
+                                          (double Start, double End)? weights = null) =>
+        Failures.Try(() => new BlendCurve(curve0, curve1, continuity, endPoints, weights));
 
     /// <summary>
     /// A blend from <paramref name="curve0"/> to <paramref name="curve1"/>, joining <paramref name="endPoints"/> (each the
     /// start or end of its curve; by default the closest pair of ends) with the first derivatives scaled by
-    /// <paramref name="tangentScalars"/> (by default 1) to adjust the blend's tension.
+    /// <paramref name="weights"/> (by default 1) to adjust the blend's tension. A weight here is a tangent's length scale,
+    /// as <see cref="SplinePoint.Weight"/> is: it multiplies the edge's derivative at that end. It is not a NURBS
+    /// (rational) weight, as <see cref="Bezier"/>'s and <see cref="BSpline"/>'s weights are.
     /// </summary>
     /// <exception cref="ModelingException">
     /// <see cref="ModelingDiagnostics.NoSolution"/>: an end point isn't at the start or end of its curve; or the blend
     /// couldn't be made (<see cref="Make"/> gives the same as a result).
     /// </exception>
     public BlendCurve(Edge curve0, Edge curve1, Continuity continuity = Continuity.C2, (Point3D, Point3D)? endPoints = null,
-                      (double Start, double End)? tangentScalars = null)
-        : base(() => Failures.Building(() => "blend curve", Blend(curve0, curve1, ContinuityLevels.Checked(continuity, nameof(continuity)), endPoints, tangentScalars ?? (1.0, 1.0))))
+                      (double Start, double End)? weights = null)
+        : base(() => Failures.Building(() => "blend curve", Blend(curve0, curve1, ContinuityLevels.Checked(continuity, nameof(continuity)), endPoints, weights ?? (1.0, 1.0))))
     {
     }
 
@@ -1810,63 +1812,6 @@ public class SagittaArc : BaseEdgeObject
         var midPoint = ((end.ToVector() + start.ToVector()) * 0.5).ToPoint();
         var sagittaVector = ((end - start).Normalized() * Math.Abs(sagitta)).Rotated(Axis3D.ZAxis, Angle.FromDegrees(sagitta > 0 ? 90 : -90));
         return new ThreePointArc(start, midPoint + sagittaVector, end);
-    }
-}
-
-/// <summary>
-/// A spline through points, optionally constrained by tangents (at the ends only, or at every point) with optional
-/// scalars for their magnitude.
-/// </summary>
-public class Spline : BaseEdgeObject
-{
-    /// <summary>
-    /// <see cref="Spline"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
-    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
-    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Spline&gt;</c> holds only a Spline, so
-    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
-    /// </summary>
-    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
-    public static Result<Spline> Make(IEnumerable<Point3D> points, IEnumerable<Vector3D>? tangents = null,
-                                      IEnumerable<double>? tangentScalars = null, bool periodic = false) =>
-        Failures.Try(() => new Spline(points, tangents, tangentScalars, periodic));
-
-    /// <summary>A spline through the points, periodic (closed) if <paramref name="periodic"/>.</summary>
-    public Spline(IEnumerable<Point3D> points, IEnumerable<Vector3D>? tangents = null, IEnumerable<double>? tangentScalars = null,
-                  bool periodic = false)
-        : base(() => BuildShape([.. points], tangents?.ToList(), tangentScalars?.ToList(), periodic))
-    {
-    }
-
-    /// <summary>
-    /// <see cref="Spline"/> as a result rather than an exception (decision 3037): the curve, or the failure its constructor
-    /// would throw as a <see cref="ModelingException"/>, with the same error. A shape the failure carries (one made but
-    /// not valid) is on that error, among its <c>Shapes</c>: a <c>Result&lt;Spline&gt;</c> holds only a Spline, so
-    /// <c>TryGetInvalid</c> is false (decision 3037); the constructor's <see cref="ModelingException"/> keeps it.
-    /// </summary>
-    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
-    public static Result<Spline> Make(params Point3D[] points) =>
-        Failures.Try(() => new Spline(points));
-
-    /// <summary>A spline through the points.</summary>
-    public Spline(params Point3D[] points) : this((IEnumerable<Point3D>)points) { }
-
-    private static Edge BuildShape(List<Point3D> points, List<Vector3D>? tangents, List<double>? scalars, bool periodic)
-    {
-        // The kernel's checks of the counts, made before building, so they stay argument errors (decision 2008)
-        if (points.Count < 2)
-            throw new ArgumentException("Interpolation needs at least two points.", nameof(points));
-        if (tangents is { Count: > 0 } && !(tangents.Count == 2 && points.Count != 2) && tangents.Count != points.Count)
-            throw new ArgumentException("There must be one tangent for each interpolation point, or just two end point tangents. "
-                                        + $"Tangent count: {tangents.Count}, point count: {points.Count}");
-        return Failures.Building(() => "spline", () => Build(points, tangents, scalars, periodic));
-    }
-
-    private static Edge Build(List<Point3D> points, List<Vector3D>? tangents, List<double>? scalars, bool periodic)
-    {
-        var unitTangents = tangents is { Count: > 0 } ? tangents.Select(t => t.Normalized()).ToList() : null;
-        var tangentScalars = tangents is not null && scalars is null ? [.. Enumerable.Repeat(1.0, tangents.Count)] : scalars ?? [];
-        List<Vector3D?>? scaled = unitTangents is null ? null : [.. unitTangents.Zip(tangentScalars, (t, s) => (Vector3D?)(t * s))];
-        return ShapeBuilders.SplineEdge(points, scaled, periodic, scale: scalars is null);
     }
 }
 

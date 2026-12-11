@@ -8,7 +8,8 @@ using Kerf.Topology;
 
 namespace Kerf.Kernel.PublicApi.Tests;
 
-/// <summary>OCCT #1630: a circle along the issue's cubic makes no pipe with the corrected Frenet frame, the default.</summary>
+/// <summary>OCCT #1630: a circle along the issue's cubic makes no pipe with the corrected Frenet frame, OCCT's default (the
+/// kernel's default, the minimal-twist frame, makes it: decision 86001).</summary>
 public class SweepFramesTests
 {
     private static (Wire Section, Wire Spine) Issue1630()
@@ -21,10 +22,10 @@ public class SweepFramesTests
     }
 
     [Fact]
-    public void The_default_falls_back_on_another_frame_says_so_and_gives_a_valid_result()
+    public void Corrected_frenet_falls_back_on_another_frame_says_so_and_gives_a_valid_result()
     {
         var (section, spine) = Issue1630();
-        Result<ShapeWithHistory<Shape>> swept = Sweeps.Sweep(section, spine);
+        Result<ShapeWithHistory<Shape>> swept = Sweeps.Sweep(section, spine, new SweepOptions { Frame = SweepFrame.CorrectedFrenet });
         Assert.True(swept.IsSuccess, swept.ToString());
         Diagnostic warning = Assert.Single(swept.Diagnostics, d => d.Code == ConstructionDiagnostics.SweptWithFrenet);
         Assert.False(warning.IsError);
@@ -51,7 +52,7 @@ public class SweepFramesTests
     public void Without_the_fallback_it_fails()
     {
         var (section, spine) = Issue1630();
-        Assert.True(Sweeps.Sweep(section, spine, new SweepOptions { TryOtherFrames = false }).IsFailure);
+        Assert.True(Sweeps.Sweep(section, spine, new SweepOptions { Frame = SweepFrame.CorrectedFrenet, TryOtherFrames = false }).IsFailure);
     }
 
     [Fact]

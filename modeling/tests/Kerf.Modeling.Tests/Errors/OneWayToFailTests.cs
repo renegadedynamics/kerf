@@ -234,7 +234,7 @@ public class OneWayToFailTests
     [Fact]
     public void Edges_that_dont_join_fail_the_same_in_every_form()
     {
-        Shape gapped = Gapped;
+        Curve gapped = Gapped;
         Assert.Equal(ModelingDiagnostics.PathNotJoined, Sweep([new Circle(1)], gapped).Error!.Code);
         Assert.Equal(ModelingDiagnostics.PathNotJoined, Sweep(new Circle(1), gapped).Error!.Code);
         Assert.Equal(ModelingDiagnostics.PathNotJoined, Sweep([new Circle(1)], Gapped.Edges()).Error!.Code);
@@ -383,18 +383,17 @@ public class OneWayToFailTests
     // ---- round 6: closed splitters, loose shapes in a hollow ----
 
     [Fact]
-    public void A_closed_splitter_has_no_top_or_bottom_to_keep()
+    public void A_closed_splitter_keeps_its_inside_beneath_and_its_outside_on_top()
     {
-        // A sphere's face wholly inside a box divides it, but every piece is on one side: Bottom gave nothing, quietly. Which
-        // side each lies on can't be told; Keep.All, which needs no sides, returns them (decision 3087, placeholder)
+        // A sphere's face wholly inside a box divides it. Its half-space put every piece on one side: Bottom gave nothing,
+        // quietly, and then Top, Bottom and Both failed modeling.not-split (decision 3087, placeholder). The pieces' own faces on
+        // it tell their sides (decision 82004, placeholder): the ball is beneath its outward normal, the rest on top
         var box = new Box(10, 10, 10);
         var sphere = new Sphere(4).Faces()[0];
-        foreach (var keep in new[] { Keep.Top, Keep.Bottom, Keep.Both })
-        {
-            var split = Split(box, sphere, keep);
-            Assert.Equal(ModelingDiagnostics.NotSplit, split.Error!.Code);
-            Assert.Contains("which side of it each lies on can't be told", split.Error.Message, StringComparison.Ordinal);
-        }
+        double ball = 4.0 / 3.0 * Math.PI * 64;
+        Assert.Equal(ball, Split(box, sphere, Keep.Bottom).Value.Volume, 6);
+        Assert.Equal(1000 - ball, Split(box, sphere, Keep.Top).Value.Volume, 6);
+        Assert.Equal(2, Split(box, sphere, Keep.Both).Value.Solids().Count);
         Assert.Equal(1000, Split(box, sphere, Keep.All).Value.Volume, 6);
         Assert.Equal(2, Split(box, sphere, Keep.All).Value.Solids().Count);
         // A sphere cutting the box's corners, and a cylinder right through, still split

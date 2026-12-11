@@ -192,7 +192,7 @@ public class ModelingLayerApiTests
         Assert.NotEmpty(eight.SelfIntersections().Value);
 
         EdgeCurve helixLike = Edge.Arc(new Circle3D(Frame3D.XY, 1), Angle.FromRadians(0), Angle.FromRadians(Math.PI)).Value.ToCurve();
-        ImmutableArray<CurveFrame> frames = helixLike.Frames([0.1, 1.0, 2.0], CurveFrameMode.CorrectedFrenet);
+        ImmutableArray<CurveFrame> frames = helixLike.Frames([0.1, 1.0, 2.0], CurveFrameMode.MinimalTwist);
         Assert.Equal(3, frames.Length);
         foreach (CurveFrame frame in frames)
         {

@@ -81,6 +81,10 @@ public static class BooleanVolumes
     // How far inside both inputs a point must be, for their size, to prove they overlap
     private const double OverlapDepth = 1e-3;
 
+    // How far below zero, as a part of the larger input's volume, a solid's measured volume may be from the measure's noise
+    // alone; past it the solid is turned inside out (decision 81004)
+    private const double NegativeNoise = 1e-9;
+
     // Above this tolerance in a result, surfaces nearly touched: a hundred times the usual (decision 1924)
     private const double NearlyTouching = 1e-5;
 
@@ -286,10 +290,35 @@ public static class BooleanVolumes
     private static Diagnostic? Judging(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double fuzzyValue,
                                        Measure outcome, Shared shared)
     {
-        // A common that made nothing breaks no rule of volume, so nothing need be measured: only a point in both can prove it wrong
+        // A common that made nothing breaks no rule of volume: only a point in both can prove it wrong, a point of the grid or
+        // of an input's face as an empty cut's are (decision 81004: the cylinder shelled with its top and side open, its seam
+        // 10.5 loose, had an empty common with a box over half of it, 314 being right, passed so)
         if (rule == BooleanKind.Intersect && outcome.Count == 0)
         {
-            return ProvedToOverlap(rule, shared, fuzzyValue, 0, -1);
+            if (ProvedToOverlap(rule, shared, fuzzyValue, 0, -1) is { } overlapping)
+            {
+                return overlapping;
+            }
+            var inA = new Measure();
+            foreach (Shape shape in arguments)
+            {
+                inA.Add(shape);
+            }
+            var inB = new Measure();
+            foreach (Shape shape in tools)
+            {
+                inB.Add(shape);
+            }
+            if (inA.Smallest <= 0 || inB.Smallest <= 0 || !double.IsFinite(inA.Sum) || !double.IsFinite(inB.Sum))
+            {
+                return null;
+            }
+            double smaller = Math.Min(inA.Sum, inB.Sum);
+            shared.Claim(rule, inA.Sum, inB.Sum, 0, Math.Max(inA.Sum, inB.Sum) * MarginOfSize, true);
+            return ProvedByInputFaces(rule, shared, fuzzyValue, smaller)
+                   ?? (shared.Trustworthy && IsLoose(shared.InputTolerance, SmallestSize(arguments, tools))
+                       ? ProvedToOverlap(rule, shared, fuzzyValue, 0, smaller, plainDepth: true)
+                       : null);
         }
         var a = new Measure();
         foreach (Shape shape in arguments)
@@ -307,6 +336,14 @@ public static class BooleanVolumes
         }
 
         double size = Math.Max(a.Sum, b.Sum);
+        // A solid of the result turned inside out, its volume negative past the measure's own noise, is never right, however
+        // small (decision 81004: a shell 2 thick less a box whose top was 1e-5 below its rim, the ring between thinner than
+        // the shell's tolerance, made a solid of -0.0316)
+        if (outcome.Count > 0 && outcome.Smallest < -NegativeNoise * size)
+        {
+            return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
+                $"The {Name(rule)}'s result is wrong: a solid of it is turned inside out, its volume {Figure(outcome.Smallest)}."));
+        }
         (double least, double most) = Bounds(rule, a, b);
         double r = outcome.Sum;
         double margin = size * MarginOfSize;
@@ -325,17 +362,104 @@ public static class BooleanVolumes
                 BooleanKind.Fuse when r >= most - margin => ProvedToOverlap(rule, shared, fuzzyValue, Math.Max(0, most - r), Math.Min(a.Sum, b.Sum)),
                 _ => null,
             }) ?? ProvedByPoints(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum)) ?? ProvedByInputFaces(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum))
-              ?? ProvedInsideTools(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum));
+              ?? ProvedInsideTools(rule, shared, fuzzyValue, Math.Min(a.Sum, b.Sum))
+              // Kerf (decision 81004): a common of loose inputs, which those proofs ask only as deep as the loose tolerance, is asked
+              // at a sound input's depth for a point in both inputs and out of it: what only that tolerance could excuse isn't
+              // shown right (the bowl shelled 2 at a thousandth of its size, its common with a box 1e-3 above its floor 1% short
+              // after a retry with a fuzzy value, said only by boolean.loose-input)
+              ?? (rule == BooleanKind.Intersect && shared.Trustworthy && IsLoose(shared.InputTolerance, SmallestSize(arguments, tools))
+                  ? ProvedToOverlap(rule, shared, fuzzyValue, 0, Math.Min(a.Sum, b.Sum), plainDepth: true)
+                  : null);
         }
 
         // Past a rule, which is rare, so this is when the dearer questions are worth asking: is it proved?
+        double plain = margin;
         margin = Math.Min(margin + size * MarginOfTolerance * (shared.LargestTolerance + fuzzyValue) / Math.Cbrt(size), size * MostOfSize);
         negative = outcome.Count > 0 && outcome.Smallest < -margin;
         if ((r >= least - margin && r <= most + margin && !negative) || !shared.Trustworthy)
         {
+            // Kerf (decision 81004): excused only by an input's tolerance loose beside the inputs (as boolean.loose-input says),
+            // past what the fuzzy value excuses, the result isn't shown right: the points can still prove it wrong, and where they
+            // don't, it fails, as nothing vouches for it. A shell whose edges were 0.83 loose, walls 0.5 thick, had a common of
+            // -71 and a cut 71 larger than its object excused so (the margin 62 grown to 60,394)
+            if (shared.Trustworthy && ExcusedByLooseInput(arguments, tools, outcome, least, most, plain, size, fuzzyValue, shared.InputTolerance) is { } excused)
+            {
+                shared.Claim(rule, a.Sum, b.Sum, r, margin, outcome.Count == 0);
+                double smaller = Math.Min(a.Sum, b.Sum);
+                // Within what the tolerance reaches, it could be right, but nothing vouches for it either: the points are asked
+                // at a sound input's depth, the loose tolerance left out, and a point found proves it wrong (review 2: a block
+                // whose one far vertex was 0.05 loose excused a common grown 0.2 on every face and a fuse missing a cube of 14)
+                Diagnostic? plainly = ProvedByPoints(rule, shared, fuzzyValue, smaller, plainDepth: true)
+                                      ?? (rule == BooleanKind.Intersect ? ProvedToOverlap(rule, shared, fuzzyValue, 0, smaller, plainDepth: true) : null);
+                if (!excused.Past)
+                {
+                    return plainly;
+                }
+                return plainly
+                       ?? ProvedByPoints(rule, shared, fuzzyValue, smaller)
+                       ?? ProvedByInputFaces(rule, shared, fuzzyValue, smaller)
+                       ?? ProvedInsideTools(rule, shared, fuzzyValue, smaller)
+                       ?? Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
+                           $"{Message(rule, a, b, outcome, outcome.Count > 0 && outcome.Smallest < -plain, least, most)} Only an input's loose tolerance, {shared.InputTolerance:G3}, could excuse it, and the result is past even what that tolerance reaches, {Figure(excused.Reach)}, so it can't be shown right."));
+            }
             return null;
         }
         return Diagnostic.Error(DiagnosticCode.InvalidResult, Message(rule, a, b, outcome, negative, least, most));
+    }
+
+    // Whether a result past a rule is excused only by an input's loose tolerance (decision 81004), or null where it isn't so: the
+    // inputs loose as boolean.loose-input says (IsLoose, its gate), and the result past the margin the fuzzy value grows. Past
+    // it by more than the tolerance's reach (ToleranceReach, returned) it can't be right; within it, it could be
+    private static (double Reach, bool Past)? ExcusedByLooseInput(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, in Measure outcome,
+                                                                 double least, double most, double plain, double size, double fuzzyValue,
+                                                                 double inputTolerance)
+    {
+        if (!IsLoose(inputTolerance, SmallestSize(arguments, tools)))
+        {
+            return null;
+        }
+        double fuzzy = Math.Min(plain + size * MarginOfTolerance * fuzzyValue / Math.Cbrt(size), size * MostOfSize);
+        double sum = outcome.Sum, smallest = outcome.Count > 0 ? outcome.Smallest : 0;
+        bool Breaks(double by) => sum < least - by || sum > most + by || smallest < -by;
+        if (!Breaks(fuzzy))
+        {
+            return null;
+        }
+        double reach = ToleranceReach(arguments, tools);
+        return (reach, Breaks(fuzzy + reach));
+    }
+
+    // How much volume the inputs' tolerances could move: the volume of the zone each sub-shape's own tolerance spans, a face's
+    // area times its tolerance, an edge's tube (pi t^2 times its length), a vertex's ball (review 2: each input's area times
+    // its largest tolerance anywhere let one far vertex 0.05 loose on a block of 100 excuse 3000, where its ball is 5e-4; a
+    // box of 10 whose eight vertices are 0.05 loose reaches 0.004). Asked only of a result past a rule
+    private static double ToleranceReach(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools)
+    {
+        double reach = 0;
+        foreach (Shape shape in arguments.Concat(tools))
+        {
+            foreach (Face face in shape.AllFaces())
+            {
+                double area = face.IntegrateArea().TryGetValue(out double measured) ? measured : double.PositiveInfinity;
+                reach += global::Kerf.Engine.Topology.Brep.Tool.Tolerance(face) * area;
+            }
+            foreach (Edge edge in shape.AllEdges())
+            {
+                if (global::Kerf.Engine.Topology.Brep.Tool.Degenerated(edge))
+                {
+                    continue;
+                }
+                double t = global::Kerf.Engine.Topology.Brep.Tool.Tolerance(edge);
+                double length = edge.IntegrateLength().TryGetValue(out double measured) ? measured : double.PositiveInfinity;
+                reach += Math.PI * t * t * length;
+            }
+            foreach (Vertex vertex in shape.AllVertices())
+            {
+                double t = global::Kerf.Engine.Topology.Brep.Tool.Tolerance(vertex);
+                reach += 4.0 / 3.0 * Math.PI * t * t * t;
+            }
+        }
+        return reach;
     }
 
     // A common that made nothing, or a cut that removed nothing, is wrong if there are points well inside both inputs, and for a
@@ -344,7 +468,7 @@ public static class BooleanVolumes
     // a small overlap, and then nothing is said. Two points are asked for, as a classifier can be wrong about one.
     // A fuse is as large as its inputs together only if they barely overlap: the points found stand for a volume each, and to prove
     // it wrong must stand for over twice what it lost, as a pin in a large block can be within the margin and right (decision 1881).
-    private static Diagnostic? ProvedToOverlap(BooleanKind rule, Shared shared, double fuzzyValue, double lost, double smallerVolume)
+    private static Diagnostic? ProvedToOverlap(BooleanKind rule, Shared shared, double fuzzyValue, double lost, double smallerVolume, bool plainDepth = false)
     {
         if (!shared.OneEach)
         {
@@ -381,8 +505,11 @@ public static class BooleanVolumes
         // A cut's result is asked whether it still holds a point in both; a common of nearly nothing, whether it holds one at all
         // (decision 2822: spheres of radius 100, 1e-6 to 5e-6 apart, the second's axis along y and its seam at -z, had a
         // common of 9e-10 that passed, its faces' points all within the offset of the other's boundary)
-        bool sliver = rule == BooleanKind.Intersect && !shared.Result.Box.IsEmpty;
-        Classified? classifyResult = rule == BooleanKind.Cut || sliver ? shared.Result : null;
+        // (asked of loose inputs at a sound input's depth, decision 81004, a common is asked for a point in both inputs and
+        // deep out of it, whatever its size)
+        bool missing = plainDepth && rule == BooleanKind.Intersect && !shared.Result.Box.IsEmpty;
+        bool sliver = rule == BooleanKind.Intersect && !shared.Result.Box.IsEmpty && !missing;
+        Classified? classifyResult = rule == BooleanKind.Cut || sliver || missing ? shared.Result : null;
         double depth = -1;
         int found = 0, hidden = 0;
         Point3D first = default, hiddenAt = default;
@@ -398,7 +525,11 @@ public static class BooleanVolumes
             }
             // Inside both and gone from the result: the cut did remove something, however small (a small hole in a large block);
             // inside both and in a common: it holds the overlap, however small
-            if (classifyResult is not null && classifyResult.Inside(point) == sliver)
+            if (missing && classifyResult!.Inside(point))
+            {
+                return null;
+            }
+            if (!missing && classifyResult is not null && classifyResult.Inside(point) == sliver)
             {
                 return Passed;
             }
@@ -412,14 +543,21 @@ public static class BooleanVolumes
                 // tolerances (decision 2433): a result's tolerance says where its own boundary is unsure, not where the inputs
                 // overlap, and #1496's tubes, bent at 24 and 24.5, had a cut that removed nothing with a vertex of 0.25, whose ten
                 // times took a depth of 2.5 in walls 3 thick, so no point could be asked and the success passed
-                depth = OverlapDepth * size + MarginOfTolerance * ((classifyResult is null ? shared.LargestTolerance : shared.InputTolerance) + fuzzyValue);
+                // Kerf (decision 81004): asked of an empty common of loose inputs, the depth a sound input's, the tolerance left out:
+                // an emptiness only the loose tolerance could excuse isn't shown right
+                depth = plainDepth ? OverlapDepth * size + MarginOfTolerance * fuzzyValue
+                    : OverlapDepth * size + MarginOfTolerance * ((classifyResult is null ? shared.LargestTolerance : shared.InputTolerance) + fuzzyValue);
             }
             // Deep inside both, so it can't be tolerance or a touch; and for a cut deep in the result past its tolerances
             if (!Deep(point, a, depth, shared.Reading) || !Deep(point, b, depth, shared.Reading))
             {
                 return null;
             }
-            if (classifyResult is not null && !sliver && !Deep(point, classifyResult.Shape, depth + 2 * shared.ResultTolerance, shared.Reading))
+            if (missing && !Deep(point, classifyResult!.Shape, depth, shared.Reading))
+            {
+                return null;
+            }
+            if (!missing && classifyResult is not null && !sliver && !Deep(point, classifyResult.Shape, depth + 2 * shared.ResultTolerance, shared.Reading))
             {
                 // Kerf (decision 2944): deep in the result by the inputs' tolerances, and not by the result's own, the point is
                 // hidden only by a tolerance the result grew for itself, which can't make a cut that removed nothing right: a
@@ -441,6 +579,7 @@ public static class BooleanVolumes
             string at = $"({Figure(first.X)}, {Figure(first.Y)}, {Figure(first.Z)})";
             return Diagnostic.Error(DiagnosticCode.InvalidResult, rule switch
             {
+                BooleanKind.Intersect when plainDepth => $"The common's result can't be shown right: {(missing ? "the point " + at + " and others are inside both inputs and not in it" : "it's empty, but the point " + at + " and others are inside both inputs")}, and only an input's loose tolerance, {Figure(shared.InputTolerance)}, could excuse it.",
                 BooleanKind.Intersect => $"The common's result is wrong: it's {(sliver ? "nearly " : "")}empty, but the point {at} and others are inside both inputs{(sliver ? " and not in it" : "")}.",
                 BooleanKind.Cut => $"The cut's result is wrong: it removed nothing, but the point {at} and others are inside the tool and still in the result.",
                 _ => $"The fuse's result is wrong: it's as large as its inputs together, but the point {at} and others are inside both of them.",
@@ -1157,6 +1296,59 @@ public static class BooleanVolumes
             $"The result's edges' tolerance, {Figure(tolerance)}, grown from its inputs' {Figure(inputs)}, is {Figure(tolerance / size)} of its size, {Figure(size)}: nothing of it can be shown right."));
     }
 
+    // The warning that an input's tolerance is loose beside the smallest input solid (decision 81003): the depth the check's
+    // points must lie inside, ten times the tolerance, passes the depth asked of a sound input, a thousandth of the solid's size
+    // (IsLoose); null where it isn't, or there is no solid. One gate for every layer, checked or not: the size is the cube
+    // root of the smallest solid's box, which needs no volume measured (a box holds more than its solid, so a thin solid's
+    // looseness is said a little less). The tolerances are one pass over the inputs
+    internal static Diagnostic? LooseInput(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools)
+    {
+        double tolerance = LargestTolerance(arguments, tools, null);
+        if (!(MarginOfTolerance * tolerance > Tolerances.Linear))
+        {
+            return null;
+        }
+        double size = SmallestSize(arguments, tools);
+        if (!IsLoose(tolerance, size))
+        {
+            return null;
+        }
+        return Diagnostic.Warning(BooleanDiagnostics.LooseInput, string.Create(CultureInfo.InvariantCulture,
+                $"An input's tolerance, {tolerance:G3}, is loose beside the smallest input solid, whose box is {size:G4} cubed: the result may be wrong anywhere within ten times that tolerance, {MarginOfTolerance * tolerance:G3}, of the inputs' surfaces, and the check of it can't see an error that close."))
+            .WithValue("tolerance", tolerance).WithValue("size", size);
+    }
+
+    // Whether a tolerance is loose beside a solid of the given size (the cube root of its box): ten times it, the depth the
+    // check's points must lie inside, passes a thousandth of the size, the depth asked of a sound input (decision 81003)
+    private static bool IsLoose(double tolerance, double size) =>
+        double.IsFinite(size) && MarginOfTolerance * tolerance > OverlapDepth * size;
+
+    // The cube root of the smallest box of the inputs' solids; infinite where there is none, or one can't be bounded
+    private static double SmallestSize(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools)
+    {
+        double smallest = double.PositiveInfinity;
+        try
+        {
+            foreach (Shape shape in arguments.Concat(tools))
+            {
+                foreach (Solid solid in shape.SubShapes<Solid>())
+                {
+                    if (solid.BoundsOrThrow(optimal: false) is { IsEmpty: false } box)
+                    {
+                        Vector3D extent = box.Maximum - box.Minimum;
+                        smallest = Math.Min(smallest, Math.Abs(extent.X * extent.Y * extent.Z));
+                    }
+                }
+            }
+        }
+        catch (Exception caught) when (Refusal.IsFailure(caught))
+        {
+            // (a solid that can't be bounded: the check says what it can of it)
+            return double.PositiveInfinity;
+        }
+        return Math.Cbrt(smallest);
+    }
+
     // Whether an edge's curve is exact: a line, a circle or a conic
     internal static bool IsExact(Edge edge) =>
         new EdgeCurveAdaptor(edge).GetType() is CurveKind.Line or CurveKind.Circle or CurveKind.Ellipse or CurveKind.Hyperbola or CurveKind.Parabola;
@@ -1593,9 +1785,11 @@ public static class BooleanVolumes
     // inputs' box are asked what the operation says of them, and two that disagree, deep in or out of all three, prove it wrong
     // (decision 1924). A point outside a shape's box is outside it, and further from it than its distance to the box, so neither
     // needs a classifier; and of the inputs only what decides the operation's answer is asked (unit 13K)
-    private static Diagnostic? ProvedByPoints(BooleanKind rule, Shared shared, double fuzzyValue, double smallerVolume)
+    // Kerf (decision 81004): asked of a result of loose inputs past a rule (plainDepth), whatever the result's tolerance, at a
+    // sound input's depth, the tolerance left out, and only the grid
+    private static Diagnostic? ProvedByPoints(BooleanKind rule, Shared shared, double fuzzyValue, double smallerVolume, bool plainDepth = false)
     {
-        if (!shared.OneEach || shared.ResultTolerance <= NearlyTouching || shared.Result.Shape.AllFaces().Length > MostFacesAsked
+        if (!shared.OneEach || (!plainDepth && shared.ResultTolerance <= NearlyTouching) || shared.Result.Shape.AllFaces().Length > MostFacesAsked
             || shared.Argument.Shape.AllFaces().Length > MostFacesAsked || shared.Tool.Shape.AllFaces().Length > MostFacesAsked)
         {
             return null;
@@ -1654,7 +1848,7 @@ public static class BooleanVolumes
                         {
                             return null;
                         }
-                        depth = OverlapDepth * Math.Cbrt(smallerVolume) + MarginOfTolerance * (shared.LargestTolerance + fuzzyValue);
+                        depth = OverlapDepth * Math.Cbrt(smallerVolume) + MarginOfTolerance * ((plainDepth ? 0 : shared.LargestTolerance) + fuzzyValue);
                     }
                     if (shared.Argument.Deep(point, depth) && shared.Tool.Deep(point, depth) && shared.Result.Deep(point, depth) && found++ == 0)
                     {
@@ -1676,7 +1870,7 @@ public static class BooleanVolumes
                 }
             }
         }
-        return (rule == BooleanKind.Fuse ? null : ProvedOffBoundary(rule, shared, fuzzyValue, smallerVolume)) ?? ProvedOpen(rule, shared);
+        return plainDepth ? null : (rule == BooleanKind.Fuse ? null : ProvedOffBoundary(rule, shared, fuzzyValue, smallerVolume)) ?? ProvedOpen(rule, shared);
     }
 
     // A result's faces must close: the volume they bound is then the same about any point. Where an edge's curve on a face is off

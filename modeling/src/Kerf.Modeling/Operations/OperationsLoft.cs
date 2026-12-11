@@ -6,11 +6,27 @@ namespace Kerf.Modeling;
 /// <summary>How <see cref="ControlledLoft"/> joins its sections and leaves its ends.</summary>
 public sealed record ModelLoftOptions
 {
-    /// <summary>The defaults: an open loft, seams and connectors chosen, paired by arc length, free at both ends.</summary>
+    /// <summary>The defaults: an open, smooth loft, seams and connectors chosen, paired by arc length, free at both ends.</summary>
     public static ModelLoftOptions Default { get; } = new();
 
-    /// <summary>A ring: the last section joined back to the first (three sections or more, and no end conditions).</summary>
+    /// <summary>
+    /// A ring: the last section joined back to the first (three sections or more). A ring has no ends, so it takes no end
+    /// conditions, and no <see cref="LoftInterpolation.NoOvershoot"/> (whose frame runs from the first section to the
+    /// last): either fails with <see cref="ModelingDiagnostics.LoftOptionsConflict"/>.
+    /// </summary>
     public bool Closed { get; init; }
+
+    /// <summary>
+    /// The shape the loft takes between its sections, one rule for the whole loft: <see cref="LoftInterpolation.Smooth"/>
+    /// (the default), <see cref="LoftInterpolation.Straight"/> or <see cref="LoftInterpolation.NoOvershoot"/>.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value isn't one of <see cref="LoftInterpolation"/>'s.</exception>
+    public LoftInterpolation Interpolation
+    {
+        get;
+        init => field = Enum.IsDefined(value) ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "The interpolation must be Smooth, Straight or NoOvershoot.");
+    } = LoftInterpolation.Smooth;
 
     /// <summary>
     /// Each section's seam, where its first face starts, one for every section; empty (the default) to have them chosen:
@@ -46,31 +62,39 @@ public sealed record ModelLoftOptions
     /// </summary>
     public LoftPairing Pairing { get; init; } = LoftPairing.ArcLength;
 
-    /// <summary>How the loft leaves its first section: free (the default), square to it, or tangent to faces.</summary>
+    /// <summary>
+    /// How the loft leaves its first section: free (the default), square to it, along a direction, or tangent to faces.
+    /// A <see cref="LoftInterpolation.Straight"/> loft takes none (<see cref="ModelingDiagnostics.LoftOptionsConflict"/>).
+    /// </summary>
     /// <exception cref="ArgumentNullException">The condition is null.</exception>
-    public LoftEnd Start
+    public SectionCondition Start
     {
         get;
         init => field = value ?? throw new ArgumentNullException(nameof(value));
-    } = new LoftEnd.Free();
+    } = new SectionCondition.Free();
 
-    /// <summary>How the loft arrives at its last section: free (the default), square to it, or tangent to faces.</summary>
+    /// <summary>
+    /// How the loft arrives at its last section: free (the default), square to it, along a direction, or tangent to faces.
+    /// A <see cref="LoftInterpolation.Straight"/> loft takes none (<see cref="ModelingDiagnostics.LoftOptionsConflict"/>).
+    /// </summary>
     /// <exception cref="ArgumentNullException">The condition is null.</exception>
-    public LoftEnd End
+    public SectionCondition End
     {
         get;
         init => field = value ?? throw new ArgumentNullException(nameof(value));
-    } = new LoftEnd.Free();
+    } = new SectionCondition.Free();
 }
 
 public static partial class Operations
 {
     /// <summary>
-    /// A solid lofted through closed sections (wires, or faces without holes) whose points are joined as asked: seams and
-    /// connectors between consecutive sections, paired by arc length or parameter between them, and its ends free,
-    /// square to their sections or tangent (G1) to faces, each with a weight (decisions 2711 to 2717). Beside
+    /// A solid lofted through closed sections (wires, or faces, each hole carried through every section) whose points are joined as asked: seams and
+    /// connectors between consecutive sections, paired by arc length or parameter between them, shaped between them by one
+    /// rule (<see cref="ModelLoftOptions.Interpolation"/>: smooth, straight, or without overshoot), and its ends free,
+    /// square to their sections, along a direction or tangent (G1) to faces, each with a weight (decisions 2711 to 2717,
+    /// 85001 to 85008, 88001 and 88002). Beside
     /// <see cref="Loft(IEnumerable{IShape}, bool, bool)"/>, which stays the default. The result's report says what was
-    /// joined, chosen or given, how far each pair twists and how the ends were met.
+    /// joined, chosen or given, how far each pair twists, how the ends were met, and how far it strays past its sections.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -79,7 +103,11 @@ public static partial class Operations
     /// B-splines; any other curve within 1e-7 mm), and the faces share their edges as built.
     /// </para>
     /// <para>
-    /// It fails, with a code, where it can't be right: connectors that cross (<see cref="ModelingDiagnostics.LoftConnectorsCross"/>),
+    /// It fails, with a code, where it can't be right: options that conflict
+    /// (<see cref="ModelingDiagnostics.LoftOptionsConflict"/>: a ring with an end condition or NoOvershoot, a Straight loft
+    /// with an end condition), a direction that doesn't run along the loft
+    /// (<see cref="ModelingDiagnostics.LoftDirectionNotAlong"/>), a NoOvershoot loft that would stop dead at a section
+    /// (<see cref="ModelingDiagnostics.LoftMonotoneStops"/>), connectors that cross (<see cref="ModelingDiagnostics.LoftConnectorsCross"/>),
     /// a vertex or section that isn't there (<see cref="ModelingDiagnostics.LoftNoSuchVertex"/>,
     /// <see cref="ModelingDiagnostics.LoftNoSuchSection"/>), a point off its section
     /// (<see cref="ModelingDiagnostics.LoftPointOffSection"/>), a ring whose connectors don't come round
@@ -87,8 +115,9 @@ public static partial class Operations
     /// (<see cref="ModelingDiagnostics.LoftSectionEdgeOn"/>), an end section that isn't planar
     /// (<see cref="ModelingDiagnostics.NotPlanar"/>) or isn't on its faces (<see cref="ModelingDiagnostics.LoftFaceOffSection"/>,
     /// <see cref="ModelingDiagnostics.LoftFaceInSection"/>), a section that isn't closed
-    /// (<see cref="ModelingDiagnostics.LoopNotClosed"/>), and a loft that folds, pinches or runs into itself
-    /// (<see cref="ConstructionDiagnostics.LoftFolds"/>) or that can't be shown not to
+    /// (<see cref="ModelingDiagnostics.LoopNotClosed"/>), and a loft that folds, pinches or runs into itself, a Straight
+    /// loft's faces either side of a section included (<see cref="ConstructionDiagnostics.LoftFolds"/>) or that can't be
+    /// shown not to
     /// (<see cref="ModelingDiagnostics.LoftNotProved"/>); where end weights carry it too far, either gives the largest
     /// that build as its values <c>largest-start-weight</c> and <c>largest-end-weight</c>, each end's with the other as
     /// asked (both scaled alike, and the value <c>scaled-alike</c>, only where neither alone can be eased enough).
@@ -96,14 +125,44 @@ public static partial class Operations
     /// <para>
     /// A success may warn with <see cref="ModelingDiagnostics.LoftPairingApproximate"/>, where the sections' exact curves
     /// pair more than a thousandth of a face away from the rule (by <see cref="LoftPairing.ArcLengthThroughout"/>, more than
-    /// 1e-5, where they couldn't be reparametrized to meet it).
+    /// 1e-5, where they couldn't be reparametrized to meet it), and with <see cref="ModelingDiagnostics.LoftOvershoot"/>,
+    /// where it strays past its sections between them by more than its rule allows (5e-2 of the largest section's size
+    /// for Smooth, 1e-6 for Straight and NoOvershoot); <see cref="LoftReport.Overshoot"/> always says how far, and whether
+    /// that is proved or measured.
     /// </para>
-    /// <para>Not yet: vertices as sections, faces with holes, open sections, conditions on middle sections, and G2 ends.</para>
+    /// <para>
+    /// Faces with holes: each hole is lofted as a loop of its own, by the outer's rule, spacing and end conditions, and is
+    /// a hole through the solid (the caps are faces with the holes). Every section must have as many holes as the first
+    /// (else <see cref="ConstructionDiagnostics.LoftSectionsDiffer"/>, its value <c>holes</c> saying so). Each hole's
+    /// partner in the next section is the hole its center is carried nearest by the outer wires' own pairing, by at least
+    /// twice the next nearest both ways; where none is, the loft fails with
+    /// <see cref="ModelingDiagnostics.LoftHolesAmbiguous"/>, and a connector between points of the two holes says which is
+    /// which (it is then the hole's seam). <see cref="LoftReport.Holes"/> gives each hole's chain.
+    /// </para>
+    /// <para>
+    /// Point ends (decisions 88004 and 88005): the first or last section may be a point, given as
+    /// <c>ShapeFactory.VertexAt(p)</c>, closing the loft to a tip (a cone, a lens with both). Free, the tip is sharp;
+    /// <see cref="SectionCondition.Perpendicular"/> (the axis from the neighboring section's center to the tip) or
+    /// <see cref="SectionCondition.Along"/> (the axis given) round it into a nose, tangent-continuous and square to that
+    /// axis. A nose's weight is not the loft's speed, as at a section, but the section's own size: by weight 1 the surface
+    /// arrives at the tip moving in towards the axis as fast, over the tip's span, as the section lies from it, so the nose
+    /// is as round at any height with two sections to a tip (by Smooth and weight 1, a paraboloid, half its cylinder); larger
+    /// is fuller, smaller nearer the cone (decision 88006). Through more sections Smooth may swell the body whatever the nose;
+    /// <see cref="LoftInterpolation.NoOvershoot"/> keeps a body and its nose within their sections. The section beside a nose must wind once round the tip seen along the axis
+    /// (an open section closed by its chord, the tip off the chord too; else <see cref="ModelingDiagnostics.LoftNoseOffAxis"/>).
+    /// A seam given for a point that isn't the point warns with <see cref="ModelingDiagnostics.LoftSeamIgnored"/>.
+    /// <see cref="SectionCondition.Tangent"/> at a point, a ring
+    /// with a point, and a connector to a point fail with <see cref="ModelingDiagnostics.LoftOptionsConflict"/>; a face with
+    /// holes against a point with <see cref="ConstructionDiagnostics.LoftSectionsDiffer"/>. Open sections loft into a
+    /// surface by <see cref="ControlledSurfaceLoft(IEnumerable{Shape}, ModelLoftOptions?)"/>: here an open wire fails with
+    /// <see cref="ModelingDiagnostics.LoopNotClosed"/>.
+    /// </para>
+    /// <para>Not yet: conditions on middle sections, a rule for each span, and G2 ends.</para>
     /// </remarks>
-    /// <param name="sections">The sections, in order: closed wires, or faces without holes.</param>
+    /// <param name="sections">The sections, in order: closed wires, or faces (with holes or without), and a point first or last.</param>
     /// <param name="options">How to join them; null for <see cref="ModelLoftOptions.Default"/>.</param>
-    /// <exception cref="ArgumentException">Fewer than two sections (three for a ring), one that isn't a wire or face, a face
-    /// with holes, seams not one per section, or end conditions on a ring.</exception>
+    /// <exception cref="ArgumentException">Fewer than two sections (three for a ring), one that isn't a wire, face or
+    /// point, a point not first or last, only points, or seams not one per section.</exception>
     public static Result<LoftedPart> ControlledLoft(IEnumerable<Shape> sections, ModelLoftOptions? options = null) => ControlledLoft<Shape>(sections, options);
 
     /// <summary>
@@ -123,8 +182,7 @@ public static partial class Operations
             throw new ArgumentException("A section can't be a null shape.", nameof(sections));
         if (!options.Seams.IsEmpty && options.Seams.Length != list.Count)
             throw new ArgumentException($"Give one seam for each of the {list.Count} sections, or none.", nameof(options));
-        if (options.Closed && (options.Start is not LoftEnd.Free || options.End is not LoftEnd.Free))
-            throw new ArgumentException("A closed loft has no ends, so it takes no end conditions.", nameof(options));
+        CheckPoints(list, options);
         return Failures.Try(() =>
         {
             // The objects given, so what each face and edge of the loft was derived from is known (decision 2759)
@@ -132,5 +190,73 @@ public static partial class Operations
             log.Bring(given);
             return Kerf.Modeling.ControlledLoft.Build(list, options);
         });
+    }
+
+    /// <summary>
+    /// A surface lofted through sections (decision 88003): open wires, which make a sheet, or closed wires, which make an
+    /// uncapped tube; a point (<c>ShapeFactory.VertexAt(p)</c>) may be the first or last section, closing it to a tip (a
+    /// fan, from an open section). It is one shell, as a <see cref="Sketch"/>, joined, paired and shaped by the same options
+    /// and rules as <see cref="ControlledLoft(IEnumerable{Shape}, ModelLoftOptions?)"/>, which proves it free of folds and
+    /// crossings alike. No caps, so no section need be planar.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// An open section's fractions run from its start to its end, and nothing wraps round it. An open section has no
+    /// "anticlockwise", so each runs whichever way pairs better with the section before it (start to start, or start to
+    /// end), the first as given; where neither is nearer by twice the other, it fails with
+    /// <see cref="ModelingDiagnostics.LoftDirectionAmbiguous"/>, and <see cref="ModelLoftOptions.Seams"/> say which: on an
+    /// open section a seam names the end it starts from (any other point fails with
+    /// <see cref="ModelingDiagnostics.LoftOptionsConflict"/>). A ring of open sections is a band; one that comes back
+    /// reversed (a Möbius band) fails with <see cref="ModelingDiagnostics.LoftRingTwisted"/>. Open and closed sections
+    /// together fail with <see cref="ConstructionDiagnostics.LoftSectionsDiffer"/>, its value <c>open</c> saying so.
+    /// </para>
+    /// <para>
+    /// End conditions on open sections: Free as anywhere; <see cref="SectionCondition.Perpendicular"/> only on a section
+    /// with a plane (planar and not straight; else <see cref="ModelingDiagnostics.NotPlanar"/>);
+    /// <see cref="SectionCondition.Along"/> not within 1e-3 rad of the section's tangent anywhere, of its plane, or against
+    /// the loft's way (<see cref="ModelingDiagnostics.LoftDirectionNotAlong"/>); <see cref="SectionCondition.Tangent"/> as
+    /// on a closed section, carrying a face's surface on across the section's edge.
+    /// </para>
+    /// </remarks>
+    /// <param name="sections">The sections, in order: wires, open or closed alike, and points at the ends.</param>
+    /// <param name="options">How to join them; null for <see cref="ModelLoftOptions.Default"/>.</param>
+    /// <exception cref="ArgumentException">Fewer than two sections (three for a ring), one that isn't a wire or a point, a
+    /// point not first or last, only points, or seams not one per section.</exception>
+    public static Result<LoftedSurface> ControlledSurfaceLoft(IEnumerable<Shape> sections, ModelLoftOptions? options = null) => ControlledSurfaceLoft<Shape>(sections, options);
+
+    /// <summary>The surface loft through objects or shapes of one kind (<see cref="ControlledSurfaceLoft(IEnumerable{Shape}, ModelLoftOptions?)"/>).</summary>
+    /// <inheritdoc cref="ControlledSurfaceLoft(IEnumerable{Shape}, ModelLoftOptions?)"/>
+    public static Result<LoftedSurface> ControlledSurfaceLoft<T>(IEnumerable<T> sections, ModelLoftOptions? options = null) where T : IShape
+    {
+        ArgumentNullException.ThrowIfNull(sections);
+        options ??= ModelLoftOptions.Default;
+        var given = sections.ToList();
+        var list = given.Select(s => s is null ? default : s.AsShape()).ToList();
+        if (list.Count < (options.Closed ? 3 : 2))
+            throw new ArgumentException(options.Closed ? "A closed loft needs three sections or more." : "A loft needs two sections or more.", nameof(sections));
+        if (list.Any(s => s.IsDefault))
+            throw new ArgumentException("A section can't be a null shape.", nameof(sections));
+        if (list.FindIndex(s => s.Type != ShapeKind.Wire && s.Type != ShapeKind.Vertex) is var other and >= 0)
+            throw new ArgumentException($"Section {other} is a {list[other].Type}, where a surface loft takes wires and points.", nameof(sections));
+        if (!options.Seams.IsEmpty && options.Seams.Length != list.Count)
+            throw new ArgumentException($"Give one seam for each of the {list.Count} sections, or none.", nameof(options));
+        CheckPoints(list, options);
+        return Failures.Try(() =>
+        {
+            using var log = HistoryLog.Open();
+            log.Bring(given);
+            return Kerf.Modeling.ControlledLoft.BuildSurface(list, options);
+        });
+    }
+
+    // A point (a vertex) may be a loft's first or last section only, and a loft needs a section with edges (decision 88004);
+    // a ring's points are refused by the loft, as options that conflict
+    private static void CheckPoints(List<Shape> list, ModelLoftOptions options)
+    {
+        var points = list.Select(s => s.Type == ShapeKind.Vertex).ToList();
+        if (points.All(x => x))
+            throw new ArgumentException("A loft needs a section with edges: its sections are all points.", "sections");
+        if (!options.Closed && points.Skip(1).SkipLast(1).Any(x => x))
+            throw new ArgumentException("A point can be only a loft's first or last section, where the loft closes to a tip.", "sections");
     }
 }

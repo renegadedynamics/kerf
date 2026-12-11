@@ -1,0 +1,441 @@
+// Sweeps along wires and curves, held to what they must be (kernel decisions 86001 to 86007): the section's area times the
+// path's length (Pappus) where the section is constant, its centroid on the path and the path without corners or with
+// mitered ones; a valid solid; the frame's twist as the report measures it; corners refused unless a rule is chosen, and
+// refused where no rule can turn them.
+using static Kerf.Modeling.Operations;
+
+namespace Kerf.Modeling.Tests;
+
+using Kerf.Modeling;
+
+public class SweepWireTests
+{
+    private static Point3D P(double x, double y, double z = 0) => new(x, y, z);
+
+    public static TheoryData<string, string> Variants()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var path in new[] { "line", "spline", "helix", "loop", "runs" })
+            foreach (var profile in new[] { "circle", "rectangle", "L", "tube" })
+                data.Add(path, profile);
+        return data;
+    }
+
+    internal static IShape1D Path(string name) => name switch
+    {
+        "line" => new Line(P(0, 0, 0), P(0, 0, 50)),
+        // A 3D spline with an inflection; at half this size its tightest bend (radius 1.34) is too tight for the L, which
+        // reaches 1.42 towards it, and is refused (modeling.sweep-too-tight)
+        "spline" => new Spline(P(0, 0, 0), P(20, 20, 10), P(40, -20, 20), P(60, 20, 0), P(80, 0, 40)),
+        "helix" => new Helix(5, 20, 8),
+        // A closed spline loop, out of a plane: its rotation-minimizing frame comes back turned by 44.9°
+        "loop" => new Spline([P(20, 0, 0), P(0, 10, 8), P(-20, 0, 3), P(0, -10, -6), P(5, -3, 10)], periodic: true),
+        // Straight runs between arcs
+        "runs" => new FilletPolyline([P(0, 0), P(30, 0), P(30, 30, 10), P(0, 30, 20), P(0, 0, 30)], 5),
+        _ => throw new ArgumentException(name),
+    };
+
+    // Each profile's centroid at its origin, so Pappus holds on any path
+    internal static (Sketch Profile, double Area) Profile(string name) => name switch
+    {
+        "circle" => (new Circle(1), Math.PI),
+        "rectangle" => (new Rectangle(2, 1), 2),
+        "L" => (Placement.Translation(1.0 / 6, 1.0 / 6) * (new Rectangle(2, 2) - Placement.Translation(0.5, 0.5) * new Rectangle(1, 1)), 3),
+        "tube" => (new Circle(1) - new Circle(0.6), Math.PI * (1 - 0.36)),
+        _ => throw new ArgumentException(name),
+    };
+
+    private static double LengthOf(IShape1D path) => path.AsShape().Edges().Sum(e => e.Length);
+
+    [Theory]
+    [MemberData(nameof(Variants))]
+    public void A_constant_section_holds_its_area_times_the_path_s_length(string pathName, string profileName)
+    {
+        var path = Path(pathName);
+        var (profile, area) = Profile(profileName);
+        var swept = Sweep(path.PlacementAt(0) * profile, path);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        var part = swept.Value.Shape;
+        Assert.True(part.IsValid);
+        double expected = area * LengthOf(path);
+        Assert.True(Math.Abs(part.Volume - expected) <= 1e-4 * expected, $"{pathName} {profileName}: {part.Volume} against {expected}");
+        var report = swept.Value.Report;
+        Assert.True(report.TightestRatio < 1);
+        Assert.Empty(report.Corners);
+        if (pathName == "loop")
+        {
+            // The closing twist spread along the loop: the frame drifts from the rotation-minimizing one by its share
+            Assert.Equal(44.888, report.ClosingTwist!.Value.Degrees, 0.01);
+            Assert.True(report.LargestTwist.Degrees <= 44.9);
+        }
+        else
+        {
+            Assert.Null(report.ClosingTwist);
+            Assert.True(report.LargestTwist.Degrees < 1e-3, report.ToString());
+        }
+    }
+
+    [Fact]
+    public void An_up_direction_on_a_helix_is_its_frenet_frame()
+    {
+        var helix = new Helix(5, 20, 8);
+        var profile = helix.PlacementAt(0) * new Rectangle(2, 1);
+        var up = Sweep(profile, helix, new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(0, 0, 1)) }).Value;
+        var twisting = Sweep(profile, helix).Value;
+        Assert.Equal(2 * helix.Length, up.Shape.Volume, 1e-4 * 2 * helix.Length);
+        Assert.Equal(2 * helix.Length, twisting.Shape.Volume, 1e-4 * 2 * helix.Length);
+        // Two turns of a helix of pitch 5 and radius 8: the Frenet frame turns by the torsion's integral, 142.5°, against
+        // the rotation-minimizing one
+        Assert.Equal(142.536, up.Report.LargestTwist.Degrees, 0.05);
+    }
+
+    private static Polyline Corner(double degrees)
+    {
+        double a = degrees * Math.PI / 180;
+        return new Polyline(P(0, 0), P(20, 0), P(20 + 20 * Math.Cos(a), 20 * Math.Sin(a)));
+    }
+
+    [Theory]
+    [InlineData(30.0)]
+    [InlineData(90.0)]
+    [InlineData(150.0)]
+    [InlineData(0.5)]
+    [InlineData(0.1)]
+    [InlineData(0.001)]
+    public void A_corner_is_refused_by_default_and_mitered_exactly(double degrees)
+    {
+        var path = Corner(degrees);
+        var profile = path.PlacementAt(0) * new Rectangle(2, 1);
+        var refused = Sweep(profile, path);
+        Assert.Equal(ModelingDiagnostics.SweepCorner, refused.Error!.Code);
+        Assert.True(refused.Error.TryGetValue("angle", out double angle));
+        Assert.True(refused.Error.TryGetValue("join", out double join));
+        Assert.Equal(degrees, angle, degrees * 1e-6);
+        Assert.Equal(0, join);
+
+        var mitered = Sweep(profile, path, new ModelSweepOptions { Corners = SweepCorners.Mitered }).Value;
+        Assert.True(mitered.Shape.IsValid);
+        Assert.Equal(2 * 40, mitered.Shape.Volume, 2 * 40 * 1e-6);
+        var corner = Assert.Single(mitered.Report.Corners);
+        Assert.Equal(degrees, corner.Angle.Degrees, degrees * 1e-6);
+        Assert.Equal(SweepCorners.Mitered, corner.Treatment);
+    }
+
+    [Theory]
+    [InlineData(30.0)]
+    [InlineData(90.0)]
+    [InlineData(150.0)]
+    public void A_round_corner_is_valid_and_loses_only_the_inside_overlap(double degrees)
+    {
+        var path = Corner(degrees);
+        var round = Sweep(path.PlacementAt(0) * new Rectangle(2, 1), path, new ModelSweepOptions { Corners = SweepCorners.Round }).Value;
+        Assert.True(round.Shape.IsValid);
+        Assert.InRange(round.Shape.Volume, 2 * 40 * 0.9, 2 * 40);
+    }
+
+    [Fact]
+    public void A_near_reversal_is_too_tight_and_a_reversal_is_refused()
+    {
+        var near = Corner(179);
+        var tight = Sweep(near.PlacementAt(0) * new Rectangle(2, 1), near, new ModelSweepOptions { Corners = SweepCorners.Mitered });
+        Assert.Equal(ModelingDiagnostics.SweepCornerTooTight, tight.Error!.Code);
+        var back = new Polyline(P(0, 0), P(20, 0), P(10, 0));
+        var reversed = Sweep(back.PlacementAt(0) * new Rectangle(2, 1), back, new ModelSweepOptions { Corners = SweepCorners.Round });
+        Assert.Equal(ModelingDiagnostics.SweepCorner, reversed.Error!.Code);
+    }
+
+    [Fact]
+    public void A_closed_square_with_mitered_corners_holds_its_area_times_its_length()
+    {
+        var square = new Polyline([P(0, 0), P(20, 0), P(20, 20), P(0, 20)], close: true);
+        var swept = Sweep(square.PlacementAt(0) * new Circle(1), square, new ModelSweepOptions { Corners = SweepCorners.Mitered }).Value;
+        Assert.True(swept.Shape.IsValid);
+        Assert.Equal(Math.PI * 80, swept.Shape.Volume, Math.PI * 80 * 1e-6);
+        Assert.Equal(4, swept.Report.Corners.Length);
+    }
+
+    [Fact]
+    public void A_reversed_path_sweeps_from_its_own_start()
+    {
+        // The path's start and direction are its edges' order as the wire runs (lane W1's note): a reversed edge sweeps
+        // from what was its end
+        Edge forward = new Spline(P(0, 0, 0), P(10, 10, 5), P(20, -10, 10), P(30, 10, 0)).Edge;
+        var backward = (Edge)forward.AsShape().Reversed();
+        var profile = Frame3D.At(backward.PositionAt(0), zDirection: backward.TangentAt(0)) * new Circle(1);
+        var swept = Sweep(profile, backward).Value.Shape;
+        Assert.True(swept.IsValid);
+        Assert.Equal(Math.PI * forward.Length, swept.Volume, Math.PI * forward.Length * 1e-4);
+    }
+
+    [Theory]
+    [InlineData(2.2, true)]
+    [InlineData(1.8, false)]
+    public void A_spring_whose_coils_cross_is_refused(double pitch, bool clear)
+    {
+        var helix = new Helix(pitch, 4 * pitch, 5);
+        var swept = Sweep(helix.PlacementAt(0) * new Circle(1), helix, new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(0, 0, 1)) });
+        if (clear)
+            Assert.Equal(Math.PI * helix.Length, swept.Value.Shape.Volume, Math.PI * helix.Length * 1e-4);
+        else
+            Assert.Equal("construction.sweep-folds", swept.Error!.Code.Value);
+    }
+
+    // The sweep's surfaces are fitted to 1e-4 of the sections' reach (up to a reach of 1; review 1, M1), so the volume of a
+    // section centred on the path, its area times the path's length, holds to 1e-4 of itself at every scale. Below a reach
+    // of 1e-2 the fit is held at 1e-6, ten times the least tolerance a shape keeps, and that is said
+    [Theory]
+    [InlineData("spline", 1e-3)]
+    [InlineData("spline", 1e-2)]
+    [InlineData("spline", 1.0)]
+    [InlineData("spline", 1e3)]
+    [InlineData("helix", 1e-3)]
+    [InlineData("helix", 1.0)]
+    [InlineData("helix", 1e3)]
+    public void Tiny_and_huge_sweeps_scale(string kind, double scale)
+    {
+        Curve path = kind == "spline"
+            ? new Spline(P(0, 0, 0), P(10 * scale, 10 * scale, 5 * scale), P(20 * scale, -10 * scale, 10 * scale), P(30 * scale, 10 * scale, 0))
+            : new Helix(40 * scale, 80 * scale, 8 * scale);
+        Sketch section = kind == "spline" ? path.PlacementAt(0) * new Circle(scale) : path.PlacementAt(0) * new Rectangle(2 * scale, scale);
+        double area = kind == "spline" ? Math.PI * scale * scale : 2 * scale * scale;
+        var swept = Sweep(section, path);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        if (scale >= 1e-2)
+            Assert.Empty(swept.Value.Shape.Warnings);
+        else
+            Assert.Equal("geometry.conversion-inexact", Assert.Single(swept.Value.Shape.Warnings).Code.Value);
+        double expected = area * LengthOf(path);
+        Assert.Equal(expected, swept.Value.Shape.Volume, expected * 1e-4);
+    }
+
+    // Below a reach of 1e-2 the fit can't be 1e-4 of it (it is never below 1e-6, ten times the least tolerance a shape keeps):
+    // that is said, with the fit and the tolerance wanted
+    [Fact]
+    public void A_sweep_too_small_to_fit_closely_says_so()
+    {
+        double scale = 1e-4;
+        var path = new Spline(P(0, 0, 0), P(10 * scale, 10 * scale, 5 * scale), P(20 * scale, -10 * scale, 10 * scale), P(30 * scale, 10 * scale, 0));
+        var swept = Sweep(path.PlacementAt(0) * new Circle(scale), path);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        var warning = Assert.Single(swept.Value.Shape.Warnings, w => w.Code.Value == "geometry.conversion-inexact");
+        Assert.Equal(1e-6, warning.Values.Single(v => v.Name == "largest").Value, 12);
+        Assert.Equal(1e-8, warning.Values.Single(v => v.Name == "tolerance").Value, 1e-10);
+    }
+
+    // Review 1, S1: a rib along a semicircle of radius 2 reaching within 0.002 to 0.01 of its centre; its planar and
+    // cylindrical faces, made exactly, met at their shared boundary and were found crossing (kernel decision 86011)
+    [Theory]
+    [InlineData(1.99, 23.855998)]
+    [InlineData(1.995, 23.856351)]
+    [InlineData(1.998, 23.85645)]
+    public void A_rib_reaching_nearly_to_its_arc_s_centre_builds(double reach, double volume)
+    {
+        var semicircle = new ThreePointArc(P(0, 0, 0), P(2, 2, 0), P(4, 0, 0));
+        var rib = Placement.Translation((reach - 0.25) / 2, 0) * new Rectangle(reach + 0.25, 3);
+        var swept = Sweep(semicircle.PlacementAt(0) * rib, semicircle);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.True(swept.Value.Shape.IsValid);
+        Assert.Equal(volume, swept.Value.Shape.Volume, 2e-5);
+    }
+
+    // ...and a real crossing, between planar faces (a rectangle) and between cylindrical ones (a disc, and one climbing
+    // over its own run 1.25 above it), is still found
+    [Theory]
+    [InlineData("rectangle")]
+    [InlineData("disc")]
+    [InlineData("pass-over")]
+    public void A_path_crossing_itself_is_still_refused(string kind)
+    {
+        IShape1D path = kind == "pass-over"
+            ? new FilletPolyline([P(0, 0, 0), P(20, 0, 0), P(20, 10, 0), P(10, 10, 0.75), P(10, -5, 1.5)], 2)
+            : new FilletPolyline([P(0, 0, 0), P(20, 0, 0), P(20, 10, 0), P(5, 10, 0), P(5, -5, 0)], 2);
+        Sketch section = kind switch { "rectangle" => new Rectangle(2, 1), "disc" => new Circle(0.8), _ => new Circle(0.95) };
+        var swept = Sweep(path.PlacementAt(0) * section, path);
+        Assert.Equal("construction.sweep-folds", swept.Error?.Code.Value);
+    }
+
+    // Review 1, S2: a square of 0.2 offset from the closed loop spline, which twists along it; the cells of neighbouring
+    // faces crossed where the surfaces don't meet (kernel decision 86012)
+    [Theory]
+    [InlineData(0.3, 4.7159)]
+    [InlineData(0.6, 4.6370)]
+    [InlineData(0.9, 4.5579)]
+    public void An_offset_square_along_the_loop_spline_builds(double offset, double volume)
+    {
+        var loop = Path("loop");
+        var swept = Sweep(loop.PlacementAt(0) * (Placement.Translation(offset, 0) * new Rectangle(0.2, 0.2)), loop);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.True(swept.Value.Shape.IsValid);
+        Assert.Equal(volume, swept.Value.Shape.Volume, 1e-3);
+    }
+
+    // Review 1, S3: round the closed 3D pentagon the frame comes back turned by 5.3864°, and its corners can't be cut where
+    // the section turns: refused as that, under either rule (kernel decision 86010)
+    [Theory]
+    [InlineData(SweepCorners.Mitered)]
+    [InlineData(SweepCorners.Round)]
+    public void A_closed_3d_polygon_whose_frame_comes_back_turned_says_so(SweepCorners corners)
+    {
+        var pentagon = new Polyline([P(0, 0, 0), P(20, 0, 3), P(26, 15, -2), P(10, 25, 5), P(-6, 14, 0)], close: true);
+        var swept = Sweep(pentagon.PlacementAt(0) * new Rectangle(2, 1), pentagon, new ModelSweepOptions { Corners = corners });
+        Assert.Equal("construction.sweep-closed-corners-turned", swept.Error?.Code.Value);
+        Assert.Equal(5.3864, swept.Error!.Values.Single(v => v.Name == "closing-turn").Value, 4);
+    }
+
+    // Review 1, S4: an up direction keeps the section's attitude where the path's slope changes, so on a climbing spline it
+    // tilts 47.2° off square, which is reported and said; on a helix about the direction it doesn't tilt
+    [Fact]
+    public void An_up_direction_on_a_climbing_path_tilts_the_section_and_says_so()
+    {
+        var climb = new Spline(P(0, 0, 0), P(10, 5, 2), P(20, -5, 8), P(30, 5, 20), P(40, 0, 22));
+        var up = new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(0, 0, 1)) };
+        var swept = Sweep(climb.PlacementAt(0) * new Rectangle(2, 1), climb, up);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.Equal(47.187, swept.Value.Report.LargestTilt.Degrees, 0.01);
+        var tilted = Assert.Single(swept.Value.Shape.Warnings, w => w.Code.Value == "modeling.sweep-tilted");
+        Assert.Equal(swept.Value.Report.LargestTilt.Degrees, tilted.Values.Single(v => v.Name == "degrees").Value, 9);
+
+        var helix = new Helix(5, 20, 8);
+        var square = Sweep(helix.PlacementAt(0) * new Rectangle(2, 1), helix, up);
+        Assert.True(square.IsSuccess, square.Error?.Message);
+        Assert.InRange(square.Value.Report.LargestTilt.Degrees, 0, 1e-6);
+        Assert.DoesNotContain(square.Value.Shape.Warnings, w => w.Code.Value == "modeling.sweep-tilted");
+    }
+
+    // ...and one the path's tangent reaches, between samples, is refused: an arc in a vertical plane is vertical where it
+    // crosses its centre's height
+    [Fact]
+    public void An_up_direction_the_path_runs_along_between_samples_is_refused()
+    {
+        var arc = new ThreePointArc(P(0, 0, -3), P(5.3, 0, 0.7), P(1, 0, 4.9));
+        var swept = Sweep(arc.PlacementAt(0) * new Circle(0.2), arc, new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(0, 0, 1)) });
+        Assert.Equal("modeling.sweep-up-along-path", swept.Error?.Code.Value);
+        Assert.DoesNotContain("within 0°", swept.Error!.Message, StringComparison.Ordinal);
+    }
+
+    // Review 1, S5: the twist is unwrapped as it accumulates, so an up direction on a steep helix reports all 448° of it
+    [Fact]
+    public void The_largest_twist_is_unwrapped()
+    {
+        var steep = new Helix(40, 80, 8);
+        var swept = Sweep(steep.PlacementAt(0) * new Rectangle(2, 1), steep, new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(0, 0, 1)) });
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.Equal(448.328, swept.Value.Report.LargestTwist.Degrees, 0.01);
+    }
+
+    // Review 1, S6: the tightest ratio doesn't depend on the size; the L along the straight runs turned 90° at one size and
+    // not another, with the arbitrary normal of the first straight edge (kernel decision 86014)
+    [Theory]
+    [InlineData(1e-3)]
+    [InlineData(1.0)]
+    [InlineData(1e3)]
+    public void The_tightest_ratio_is_the_same_at_every_size(double scale)
+    {
+        var runs = new FilletPolyline([P(0, 0), P(30 * scale, 0), P(30 * scale, 30 * scale, 10 * scale), P(0, 30 * scale, 20 * scale), P(0, 0, 30 * scale)], 5 * scale);
+        var section = Placement.Translation(scale / 6, scale / 6) * (new Rectangle(2 * scale, 2 * scale) - Placement.Translation(0.5 * scale, 0.5 * scale) * new Rectangle(scale, scale));
+        var swept = Sweep(runs.PlacementAt(0) * section, runs);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.Equal(0.274768, swept.Value.Report.TightestRatio, 6);
+    }
+
+    // A mitered corner where a line meets an arc: OCCT's miter of the curve's tube crosses itself, and the failure says to
+    // use round corners or end the curve straight
+    [Fact]
+    public void A_mitered_corner_meeting_an_arc_says_what_to_do()
+    {
+        var line = new Line(P(0, 0, 0), P(10, 0, 0));
+        var arc = new CenterArc(P(6, 0, 0), 4, Angle.FromDegrees(0), Angle.FromDegrees(90));
+        var swept = Sweep(line.PlacementAt(0) * new Circle(1), line.Edges().Concat(arc.Edges()), new ModelSweepOptions { Corners = SweepCorners.Mitered });
+        Assert.False(swept.IsSuccess);
+        Assert.Contains("use SweepCorners.Round there", swept.Error!.Message, StringComparison.Ordinal);
+        Assert.True(Sweep(line.PlacementAt(0) * new Circle(1), line.Edges().Concat(arc.Edges()), new ModelSweepOptions { Corners = SweepCorners.Round }).IsSuccess);
+    }
+
+    // Review 2, S1: an up direction on ordinary 3D splines, whose tangents keep 22° to 34° off it, builds: the bounds between
+    // the points checked are refined where they are loose, where they had refused even a disc of radius 0.01
+    [Theory]
+    [InlineData("spline", 0.5)]
+    [InlineData("spline", 0.01)]
+    [InlineData("loop", 0.1)]
+    public void An_up_direction_well_off_a_3d_path_builds(string pathName, double radius)
+    {
+        var path = Path(pathName);
+        var swept = Sweep(path.PlacementAt(0) * new Circle(radius), path, new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(0, 0, 1)) });
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.True(swept.Value.Shape.IsValid);
+        Assert.Contains(swept.Value.Shape.Warnings, w => w.Code.Value == "modeling.sweep-tilted");
+    }
+
+    // ...and one that turns the section past square to the path (109° on this loop) is still refused, its bend unproved
+    [Fact]
+    public void An_up_direction_that_turns_the_section_past_square_is_refused()
+    {
+        var loop = new Spline([P(15, 0, 0), P(5, 12, 6), P(-10, 8, -4), P(-14, -6, 5), P(2, -13, -3)], periodic: true);
+        var swept = Sweep(loop.PlacementAt(0) * new Circle(0.5), loop, new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(0.3, 0.2, 1)) });
+        Assert.Equal("modeling.sweep-too-tight", swept.Error?.Code.Value);
+        Assert.Contains("couldn't be proved", swept.Error!.Message, StringComparison.Ordinal);
+    }
+
+    // Review 2: a thin tube round a closed loop has no cap to orient it by; its shell's volume does, where OCCT's ray from
+    // infinity turned it inside out
+    [Fact]
+    public void A_thin_tube_round_a_closed_loop_faces_out()
+    {
+        var loop = new Spline([P(15, 0, 0), P(5, 12, 6), P(-10, 8, -4), P(-14, -6, 5), P(2, -13, -3)], periodic: true);
+        var up = new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(0, 0, 1)) };
+        var thin = Sweep(loop.PlacementAt(0) * new Circle(0.01), loop, up);
+        var thick = Sweep(loop.PlacementAt(0) * new Circle(0.1), loop, up);
+        Assert.True(thin.IsSuccess, thin.Error?.Message);
+        Assert.True(thick.IsSuccess, thick.Error?.Message);
+        Assert.Equal(thick.Value.Shape.Volume / 100, thin.Value.Shape.Volume, 1e-6 * thin.Value.Shape.Volume);
+        Assert.True(thin.Value.Shape.Volume > 0);
+    }
+
+    // Review 2: a tube along the loop at a thousandth of the size is built as the outer sweep with the hole's as a cavity,
+    // without the Boolean that took 12 s there, and holds its area times its length
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1e-3)]
+    public void A_tube_along_a_loop_is_its_area_times_its_length_at_any_size(double scale)
+    {
+        var loop = new Spline([P(20 * scale, 0, 0), P(0, 10 * scale, 8 * scale), P(-20 * scale, 0, 3 * scale), P(0, -10 * scale, -6 * scale), P(5 * scale, -3 * scale, 10 * scale)], periodic: true);
+        var swept = Sweep(loop.PlacementAt(0) * (new Circle(scale) - new Circle(0.6 * scale)), loop);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.True(swept.Value.Shape.IsValid);
+        double expected = Math.PI * 0.64 * scale * scale * LengthOf(loop);
+        Assert.Equal(expected, swept.Value.Shape.Volume, 1e-4 * expected);
+        // Its walls only: the hole's sweep is a cavity that touches nothing
+        Assert.Equal(2, swept.Value.Shape.Faces().Count);
+    }
+
+    // Review 2: along an open path the holes' caps lie on the outer's, so the ends are rings, one face each
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1e-3)]
+    public void A_tube_along_an_open_spline_has_ring_ends_at_any_size(double scale)
+    {
+        var spline = new Spline([P(0, 0, 0), P(20 * scale, 20 * scale, 10 * scale), P(40 * scale, -20 * scale, 20 * scale), P(60 * scale, 20 * scale, 0), P(80 * scale, 0, 40 * scale)]);
+        var swept = Sweep(spline.PlacementAt(0) * (new Circle(scale) - new Circle(0.6 * scale)), spline);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        var shape = swept.Value.Shape;
+        Assert.True(shape.IsValid);
+        Assert.Equal(4, shape.Faces().Count);
+        Assert.Single(shape.Shells());
+        Assert.Equal(2, shape.Faces().Count(f => f.GeometryKind == GeometryKind.Plane && f.InnerWires().Count == 1));
+        double expected = Math.PI * 0.64 * scale * scale * LengthOf(spline);
+        Assert.Equal(expected, shape.Volume, 1e-4 * expected);
+    }
+
+    // Review 2: lines and arcs sweep out exact surfaces, so a small sweep of them isn't said to be fitted coarsely
+    [Fact]
+    public void A_small_sweep_of_exact_surfaces_says_nothing_of_its_fit()
+    {
+        double scale = 1e-3;
+        var runs = new FilletPolyline([P(0, 0), P(30 * scale, 0), P(30 * scale, 30 * scale, 10 * scale), P(0, 30 * scale, 20 * scale), P(0, 0, 30 * scale)], 5 * scale);
+        var swept = Sweep(runs.PlacementAt(0) * new Rectangle(2 * scale, scale), runs);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.DoesNotContain(swept.Value.Shape.Warnings, w => w.Code.Value == "geometry.conversion-inexact");
+        double expected = 2 * scale * scale * runs.Length;
+        Assert.Equal(expected, swept.Value.Shape.Volume, 1e-9 * expected);
+    }
+}

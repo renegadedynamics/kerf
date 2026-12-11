@@ -649,7 +649,7 @@ public class DerivationTests
         foreach (var edge in profile.Edges())
             Assert.Single(revolved.FacesDerivedFrom([edge], profile, directly: true).Value);
         var square = new Rectangle(4, 4);
-        var swept = Ops.Sweep(square, new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 12))).Value;
+        var swept = Ops.Sweep(square, new Line(new Point3D(0, 0, 0), new Point3D(0, 0, 12))).Value.Shape;
         foreach (var edge in square.Edges())
             Assert.Single(swept.FacesDerivedFrom([edge], square, directly: true).Value);
     }

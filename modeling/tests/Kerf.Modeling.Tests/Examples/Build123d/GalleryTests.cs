@@ -91,7 +91,7 @@ public class GalleryTests(ITestOutputHelper output)
     internal static Part TeaCup()
     {
         const double wall = 3, round = wall * 0.49;
-        var s = new Spline([P(30, 10), P(69, 105)], tangents: [new Vector3D(1, 0.5, 0), new Vector3D(0.7, 1, 0)], tangentScalars: [1.75, 1]);
+        var s = new Spline([new SplinePoint(P(30, 10)) { Tangents = [new SplineTangent.Along(new Vector3D(1, 0.5, 0))], Weight = 1.75 }, new SplinePoint(P(69, 105)) { Tangents = [new SplineTangent.Along(new Vector3D(0.7, 1, 0))], Weight = 1 }]);
         Point3D s0 = s.PositionAt(0), s1 = s.PositionAt(1);
         Curve outline = new Curve().Add([s, new Polyline(s0, s0 + new Vector3D(10, -10, 0), P(0, 0), P(0, s1.Y), s1)]).Value;
         Part cup = Revolve(Frame3D.XZ * FillOutline(outline).Value, Axis3D.ZAxis).Value;
@@ -102,11 +102,9 @@ public class GalleryTests(ITestOutputHelper output)
         // Where the handle meets the bowl: the outermost crossings of lines out along X at 35 and 80
         Point3D low = cup.FindIntersectionPoints(Axis3D.Through(P(0, 0, 35), new Vector3D(1, 0, 0)))[^1].Point;
         Point3D high = cup.FindIntersectionPoints(Axis3D.Through(P(0, 0, 80), new Vector3D(1, 0, 0)))[^1].Point;
-        var path = new Spline([low - new Vector3D(wall / 2, 0, 0), low + new Vector3D(35, 0, 30), low + new Vector3D(40, 0, 60),
-                               high - new Vector3D(wall / 2, 0, 0)],
-                              tangents: [new Vector3D(1, 0, 1.25), new Vector3D(-0.2, 0, -1)]);
+        var path = new Spline([new SplinePoint(low - new Vector3D(wall / 2, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(1, 0, 1.25))] }, low + new Vector3D(35, 0, 30), low + new Vector3D(40, 0, 60), new SplinePoint(high - new Vector3D(wall / 2, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(-0.2, 0, -1))] }]);
         Sketch section = path.PlacementAt(0) * new RectangleRounded(wall, 8, round);
-        return cup + Sweep(section, path).Value;
+        return cup + Sweep(section, path).Value.Shape;
     }
 
     /// <summary>The vase (vase_algebra.py): a revolved profile of arcs and splines, shelled open at the top, its rims rounded.</summary>
@@ -114,10 +112,9 @@ public class GalleryTests(ITestOutputHelper output)
     {
         var l1 = new Line(P(0, 0), P(12, 0));
         var l2 = new RadiusArc(l1.PositionAt(1), P(15, 20), 50);
-        var l3 = new Spline([l2.PositionAt(1), P(22, 40), P(20, 50)], tangents: [l2.TangentAt(1), new Vector3D(-0.75, 1, 0)]);
+        var l3 = new Spline([new SplinePoint(l2.PositionAt(1)) { Tangents = [new SplineTangent.Along(l2.TangentAt(1))] }, P(22, 40), new SplinePoint(P(20, 50)) { Tangents = [new SplineTangent.Along(new Vector3D(-0.75, 1, 0))] }]);
         var l4 = new RadiusArc(l3.PositionAt(1), l3.PositionAt(1) + new Vector3D(0, 5, 0), 5);
-        var l5 = new Spline([l4.PositionAt(1), l4.PositionAt(1) + new Vector3D(2.5, 2.5, 0), l4.PositionAt(1) + new Vector3D(0, 5, 0)],
-                            tangents: [l4.TangentAt(1), new Vector3D(-1, 0, 0)]);
+        var l5 = new Spline([new SplinePoint(l4.PositionAt(1)) { Tangents = [new SplineTangent.Along(l4.TangentAt(1))] }, l4.PositionAt(1) + new Vector3D(2.5, 2.5, 0), new SplinePoint(l4.PositionAt(1) + new Vector3D(0, 5, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(-1, 0, 0))] }]);
         Point3D top = l5.PositionAt(1);
         var closing = new Polyline(top, top + new Vector3D(0, 1, 0), P(0, top.Y + 1), l1.PositionAt(0));
         Curve outline = new Curve().Add([l1, l2, l3, l4, l5, closing]).Value;
@@ -244,8 +241,7 @@ public class GalleryTests(ITestOutputHelper output)
     /// <summary>The handle (handle_algebra.py): a multi-section sweep from a circle through rounded rectangles back to a circle.</summary>
     internal static Part Handle()
     {
-        var centerLine = new Spline([P(-10, 0, 0), P(0, 0, 5), P(10, 0, 0)], tangents: [new Vector3D(0, 0, 1), new Vector3D(0, 0, -1)],
-                                    tangentScalars: [1.5, 1.5]);
+        var centerLine = new Spline([new SplinePoint(P(-10, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(0, 0, 1))], Weight = 1.5 }, P(0, 0, 5), new SplinePoint(P(10, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(0, 0, -1))], Weight = 1.5 }]);
         var sections = new List<Shape>();
         for (int i = 0; i <= 6; i++)
         {
@@ -260,7 +256,7 @@ public class GalleryTests(ITestOutputHelper output)
             }
             sections.Add(section.Faces()[0]);
         }
-        return (Part)Sweep(sections, centerLine, new ModelSweepOptions { Multisection = true }).Value;
+        return (Part)Sweep(sections, centerLine, new ModelSweepOptions { Multisection = true }).Value.Shape;
     }
 
     /// <summary>Boxes on faces (boxes_on_faces_algebra.py): a thin box turned 45 degrees on each face of a cube.</summary>
@@ -310,7 +306,7 @@ public class GalleryTests(ITestOutputHelper output)
     internal static Part Spring()
     {
         var path = new Helix(pitch: 1, height: 10, radius: 2);
-        return Sweep(path.PlacementAt(0) * new Circle(0.3), path).Value;
+        return Sweep(path.PlacementAt(0) * new Circle(0.3), path).Value.Shape;
     }
 
     /// <summary>The pegboard J hook (pegboard_j_hook_algebra.py): a round bar swept along lines and arcs, a peg, both cut flat top and bottom.</summary>
@@ -327,8 +323,8 @@ public class GalleryTests(ITestOutputHelper output)
         var l7 = new PolarLine(l6.PositionAt(1), hookx, direction: l6.TangentAt(1));
         Curve profile = new Curve().Add([l1, l2, l3, l4, l5, l6, l7]).Value;
         Wire path = Operations.ConnectEdges(profile.Edges()).Value[0];
-        Part main = Sweep(Frame3D.YZ * new Circle(maind / 2), path).Value;
-        main += Sweep(Frame3D.XZ * new Circle(midd / 2), new Line(P(0, 0), P(0, midx + maind / 2))).Value;
+        Part main = Sweep(Frame3D.YZ * new Circle(maind / 2), path).Value.Shape;
+        main += Sweep(Frame3D.XZ * new Circle(midd / 2), new Line(P(0, 0), P(0, midx + maind / 2))).Value.Shape;
         main = Split(main, Frame3D.At(P(0, 0, -splitz))).Value;
         return Split(main, Frame3D.At(P(0, 0, splitz)), Keep.Bottom).Value;
     }
@@ -565,7 +561,7 @@ public class GalleryTests(ITestOutputHelper output)
     [Fact]
     public void TeaCup_bowl_shell_is_exact()
     {
-        var s = new Spline([P(30, 10), P(69, 105)], tangents: [new Vector3D(1, 0.5, 0), new Vector3D(0.7, 1, 0)], tangentScalars: [1.75, 1]);
+        var s = new Spline([new SplinePoint(P(30, 10)) { Tangents = [new SplineTangent.Along(new Vector3D(1, 0.5, 0))], Weight = 1.75 }, new SplinePoint(P(69, 105)) { Tangents = [new SplineTangent.Along(new Vector3D(0.7, 1, 0))], Weight = 1 }]);
         // The spline is the reference's: one cubic span through the two points, a third of the chord along each tangent
         var reference = Independent.TeaCupSpline();
         Assert.True(s.Edge.TryGetCurve(out var curve, out _));

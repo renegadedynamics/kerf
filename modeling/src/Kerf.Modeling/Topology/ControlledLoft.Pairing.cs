@@ -82,7 +82,7 @@ internal static partial class ControlledLoft
         var total = section.Length(pairing);
         foreach (var at in section.VertexCoordinates(pairing).Append(total))
             if (Math.Abs(at - coordinate) < 1e-9 * total)
-                return at % total;
+                return section.Open ? at : at % total;
         return coordinate;
     }
 
@@ -113,7 +113,10 @@ internal static partial class ControlledLoft
         var seams = new double[k];
         var known = new bool[k];
         var seamsGiven = !options.Seams.IsDefaultOrEmpty;
-        if (seamsGiven)
+        // An open section's seam is its start, its direction chosen or given before (decision 88003)
+        if (sections[0].Open)
+            Array.Fill(known, true);
+        else if (seamsGiven)
         {
             for (int i = 0; i < k; i++)
                 (seams[i], known[i]) = (Resolve(sections[i], options.Seams[i], pairing), true);
@@ -407,7 +410,7 @@ internal static partial class ControlledLoft
             for (int j = 0; j < breaks.Count && !added; j++)
             {
                 var (b0, b1) = (breaks[j], j + 1 < breaks.Count ? breaks[j + 1] : 1.0);
-                var wide = breaks.Count < 2;
+                var wide = breaks.Count < 2 && !sections[0].Open;
                 for (int s = 0; s < k && !wide; s++)
                 {
                     var (piece, ta, tb) = ColumnPiece(sections[s], c, s, b0, b1, pairing);

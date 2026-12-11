@@ -166,6 +166,78 @@ internal sealed class PipeShell : Transient
 
     //=================================================================================================
 
+    /// <summary>Kerf (decisions 86009, 86018): whether <see cref="MakeSolid"/> orients the solid by its first cap, or the sign
+    /// of its volume, before OCCT's ray from infinity; set by Kerf's sweeps only.</summary>
+    internal bool OrientsByCaps { get; set; }
+
+    // Kerf (decision 86018): the volume the solid's shell bounds, signed; null where it isn't finite and non-zero
+    private static double? SignedVolume(Solid solid)
+    {
+        try
+        {
+            double volume = global::Kerf.Measurement.MeasureOperations.IntegrateVolumeOrThrow(solid);
+            return double.IsFinite(volume) && volume != 0 ? volume : null;
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Kerf (decision 86009): whether the first cap of <paramref name="solid"/>, as the solid holds it, faces back along the
+    /// spine where it starts, as a solid swept forward from it must; null where that can't be told (no first cap, a normal
+    /// not defined, or a cap within 1e-3 of containing the spine's tangent).
+    /// </summary>
+    private bool? CapFacesBack(Solid solid)
+    {
+        if (_first.IsDefault)
+        {
+            return null;
+        }
+
+        for (Explorer explorer = new(solid, ShapeKind.Face); explorer.More(); explorer.Next())
+        {
+            if (!explorer.Current().IsSame(_first))
+            {
+                continue;
+            }
+
+            Face face = ShapeCasts.Face(explorer.Current());
+            var surface = new FaceSurfaceAdaptor(face);
+            double u = 0.5 * (surface.FirstUParameter() + surface.LastUParameter());
+            double v = 0.5 * (surface.FirstVParameter() + surface.LastVParameter());
+            if (!double.IsFinite(u) || !double.IsFinite(v))
+            {
+                u = v = 0;
+            }
+
+            var props = new Kerf.Engine.Topology.Properties.SLProps(surface, u, v, 1, global::Kerf.Engine.Foundation.Precision.Confusion());
+            if (!props.IsNormalDefined)
+            {
+                return null;
+            }
+
+            Vector3D normal = new(props.Normal().XYZ());
+            if (face.Orientation == Reversed)
+            {
+                normal = -normal;
+            }
+
+            var spine = new WireCurveAdaptor(_spine);
+            Vector3D tangent = spine.EvalD1(spine.FirstParameter()).D1;
+            if (!(tangent.Magnitude > 0))
+            {
+                return null;
+            }
+
+            double along = normal.Dot(tangent.Normalized());
+            return Math.Abs(along) < 1e-3 ? null : along < 0;
+        }
+
+        return null;
+    }
+
     private static bool IsSameOriented(in Shape face, in Shape shell)
     {
         IndexedMap<Shape, NCollection_List<Shape>> edgeFaceMap = new(ShapeHasher.Instance);
@@ -310,6 +382,65 @@ internal sealed class PipeShell : Transient
         CurveAndTrihedron loc = new(tLaw);
         _location = new Edge3DLaw(_spine, loc);
         _section = null; // Il faut relocaliser les sections.
+    }
+
+    /// <summary>
+    /// Kerf (decision 86001): a trihedron law of the caller's own, copied onto each edge of the spine as
+    /// <see cref="Set(bool)"/> copies the corrected Frenet law (and marked as that sets it, so that the sweep treats it the same).
+    /// </summary>
+    internal void Set(TrihedronLaw law)
+    {
+        _trihedron = Trihedron.IsFrenet; // as Set(false) marks the corrected Frenet law
+        CurveAndTrihedron loc = new(law);
+        _location = new Edge3DLaw(_spine, loc);
+        _section = null;
+    }
+
+    /// <summary>Kerf (decision 86002): the spine's length, as its location law measures it.</summary>
+    internal double SpineLength()
+    {
+        if (_location is null)
+        {
+            return 0;
+        }
+
+        _location.CurvilinearBounds(_location.LawCount, out _, out double length);
+        return length;
+    }
+
+    /// <summary>Kerf: prepares the laws (the sections placed, the corners treated) without building.</summary>
+    internal void PrepareOnly() => Prepare();
+
+    /// <summary>
+    /// Kerf (decision 86001): the frames of the location law as the sweep placed its sections, after its corners were
+    /// treated: for each of the spine's laws in order, <paramref name="per"/> + 1 frames evenly over its domain.
+    /// </summary>
+    internal List<List<Transform3D>> LawFrames(int per) => LawSamples(per, (i, t) => _location!.Frame(i, t));
+
+    // Kerf (decision 86001): the path's own derivative at the same samples as LawFrames, null where a law has no curve
+    internal List<List<Vector3D?>> LawTangents(int per) => LawSamples(per, (i, t) => _location!.Tangent(i, t));
+
+    private List<List<T>> LawSamples<T>(int per, Func<int, double, T> at)
+    {
+        var frames = new List<List<T>>();
+        if (_location is null)
+        {
+            return frames;
+        }
+
+        for (int i = 1; i <= _location.LawCount; i++)
+        {
+            _location.Law(i).GetDomain(out double first, out double last);
+            var law = new List<T>(per + 1);
+            for (int j = 0; j <= per; j++)
+            {
+                law.Add(at(i, j == per ? last : first + (last - first) * j / per));
+            }
+
+            frames.Add(law);
+        }
+
+        return frames;
     }
 
     //=======================================================================
@@ -861,6 +992,7 @@ internal sealed class PipeShell : Transient
         {
             _shape = mkSw.Shape();
             _errorOnSurf = mkSw.ErrorOnSurface();
+            _swept = mkSw;
             if ((_trihedron == Trihedron.IsGuidePlanWithContact) || (_trihedron == Trihedron.IsGuideACWithContact))
             {
                 try
@@ -1057,7 +1189,18 @@ internal sealed class PipeShell : Transient
             Solid solid = new();
             bs.MakeSolid(ref solid);
             bs.Add(solid, ShapeCasts.Shell(_shape));
-            if (SolidClassifier.InfinitePointState(solid, global::Kerf.Engine.Foundation.Precision.Confusion()) == In)
+            // Kerf (decision 86009): which way the solid faces is read where the sweep starts, its first cap facing back
+            // along the spine, the solid's inside lying ahead of it; OCCT's ray from a point at infinity, kept for where that
+            // can't say, turned a thin tube inside out (a disc of radius 0.01 along a steep helix, fitted to 1e-5)
+            // A closed spine's sweep has no cap: there the sign of the volume the shell bounds says (review 2: a disc of
+            // radius 0.01 round a closed spline, tilted under a constant binormal, came back inside out by the ray)
+            // Only for Kerf's sweeps (OrientsByCaps): OCCT's own MakePipeShell keeps the ray, bit for bit
+            bool reversed = OrientsByCaps && CapFacesBack(solid) is { } back
+                ? !back
+                : OrientsByCaps && SignedVolume(solid) is { } volume
+                    ? volume < 0
+                    : SolidClassifier.InfinitePointState(solid, global::Kerf.Engine.Foundation.Precision.Confusion()) == In;
+            if (reversed)
             {
                 bs.MakeSolid(ref solid);
                 _shape.Reverse();
@@ -1448,6 +1591,53 @@ internal sealed class PipeShell : Transient
     /// places it, then taken back by the law's frame there (Kerf, decision 2917). That is where it was given, unless it
     /// was moved into contact with the path or turned square to it.
     /// </summary>
+    /// <summary>Kerf (decision 86004): the location law, once prepared (null before).</summary>
+    internal LocationLaw? Location => _location;
+
+    /// <summary>
+    /// Kerf (decision 86004): each section in the coordinates of the location law's frame it is carried in (x along the
+    /// frame's normal, y its binormal, z the tangent), as the sweep carries it.
+    /// </summary>
+    // Kerf (decision 86006): the sweep that built the shape, for its faces by section and path edge
+    private Sweep? _swept;
+
+    /// <summary>Kerf (decision 86006): the swept faces, each with the path's edge it follows (from 1) and whether the
+    /// path runs along its surface's u (else its v); faces whose surfaces weren't swept are left out.</summary>
+    internal List<(Face Face, int Path, bool PathAlongU)> SweptFaces()
+    {
+        var faces = new List<(Face, int, bool)>();
+        if (_swept?.SubShape() is not { } all)
+        {
+            return faces;
+        }
+
+        for (int i = all.LowerRow(); i <= all.UpperRow(); i++)
+        {
+            for (int j = all.LowerCol(); j <= all.UpperCol(); j++)
+            {
+                Shape face = all.Value(i, j);
+                if (!face.IsDefault && face.Type == ShapeKind.Face && _swept.Exchanged(i, j) is { } exchanged)
+                {
+                    faces.Add((ShapeCasts.Face(face), j, exchanged));
+                }
+            }
+        }
+
+        return faces;
+    }
+
+    internal List<Shape> LocalSections()
+    {
+        var local = new List<Shape>();
+        for (int i = 1; i <= _seq.Length(); i++)
+        {
+            FillingSection sec = _seq[i];
+            SectionPlacement place = new(_location!, sec.InternalWire(), sec.Vertex(), sec.WithContact(), sec.WithCorrection());
+            local.Add(new Transform(sec.InternalWire(), place.Transformation(), true).InternalShape());
+        }
+        return local;
+    }
+
     internal List<Shape> PlacedSections()
     {
         var placed = new List<Shape>();
