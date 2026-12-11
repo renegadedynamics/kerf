@@ -1,5 +1,6 @@
 using System.Globalization;
 using Kerf.Booleans;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling;
 
@@ -84,7 +85,7 @@ public static class ReferencePoints
         return Failures.Try(() =>
         {
             var point = face.PositionAt(u, v);
-            if (!TopoUtil.PointOnFace(face, point))
+            if (!InFace(face, point))
                 throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.PointOutsideFace, string.Create(CultureInfo.InvariantCulture,
                         $"The point at ({u:G6}, {v:G6}) of the face's parameter box, {point.Describe()}, is outside the face: beyond its boundary, or in a hole."))
                     .WithShapes([face])]);
@@ -189,7 +190,7 @@ public static class ReferencePoints
                 if (t * length < -Constants.Tolerance || (t - 1) * length > Constants.Tolerance)
                     return ([], 0);
                 var crossing = p0 + d * Math.Clamp(t, 0, 1);
-                return TopoUtil.PointOnFace(face, crossing) ? ([crossing], 0) : ([], 0);
+                return InFace(face, crossing) ? ([crossing], 0) : ([], 0);
             }
             if (Math.Abs(height) > Constants.Tolerance || Math.Abs(height + along * length) > Constants.Tolerance)
                 return ([], 0);   // parallel to the plane, off it
@@ -214,7 +215,7 @@ public static class ReferencePoints
                 at[^1] = 1;
             var inside = new bool[at.Count - 1];
             for (int i = 0; i + 1 < at.Count; i++)
-                inside[i] = TopoUtil.PointOnFace(face, p0 + d * ((at[i] + at[i + 1]) / 2));
+                inside[i] = InFace(face, p0 + d * ((at[i] + at[i + 1]) / 2));
             int stretches = 0;
             for (int i = 0; i < inside.Length; i++)
                 if (inside[i] && (i == 0 || !inside[i - 1]))
@@ -225,7 +226,7 @@ public static class ReferencePoints
                 bool before = i > 0 && inside[i - 1];
                 bool after = i < inside.Length && inside[i];
                 var q = p0 + d * at[i];
-                if (!before && !after && TopoUtil.PointOnFace(face, q))
+                if (!before && !after && InFace(face, q))
                     points.Add(q);
             }
             return (points, stretches);
@@ -258,6 +259,8 @@ public static class ReferencePoints
             }
             double? ParameterOf(Point3D q) =>
                 curve.TryProjectNearest(q, out var c) && c.Distance <= Constants.Tolerance ? InRange(c.Parameter) : null;
+            // A closed edge's runs go on round its seam
+            double period = curve.IsPeriodic && Math.Abs(span - curve.Period) <= slack ? curve.Period : 0;
 
             // The kernel's hits, each brought onto the surface first: one it gives off the surface, which can't be
             // brought within the tolerance of it, is a crossing whose place isn't known, so the meeting isn't either
@@ -269,7 +272,7 @@ public static class ReferencePoints
                             throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.IntersectionFailed, string.Create(CultureInfo.InvariantCulture,
                                     $"The kernel found the edge meeting the face's surface at {curve.Evaluate(w0).Describe()}, but the edge is off the surface there and can't be brought onto it within the tolerance, so where they meet isn't known."))
                                 .WithShapes([edge, face])]);
-                        if (TopoUtil.PointOnFace(face, curve.Evaluate(w)))
+                        if (InFace(face, curve.Evaluate(w)))
                             candidates.Add(w);
                     }
             if (sectioned)
@@ -284,23 +287,33 @@ public static class ReferencePoints
                     if (ParameterOf(vertex.As<Vertex>().Point) is { } w)
                         candidates.Add(w);
             }
+            // The distance's minima are settled whatever the curve's direction there: near a touch the curve can be
+            // within the tolerance of the surface yet further from parallel to it than the angular tolerance
+            var minima = Nearest(curve, range, surface, edge, face).Select(w => InRange(w)).OfType<double>()
+                .Where(w => InFace(face, curve.Evaluate(w))).ToHashSet();
+            // A minimum at a crossing the kernel already gave, the curve not running along the surface there, is that
+            // crossing: settling it would only find it again
+            minima.RemoveWhere(m => !Grazes(curve, surface, m)
+                && candidates.Any(c => curve.Evaluate(c).DistanceTo(curve.Evaluate(m)) <= Constants.Tolerance));
+            candidates.AddRange(minima);
 
-            // Each candidate where the curve runs along the surface: a touch, or a stretch
             // Each candidate where the curve runs along the surface: a touch, or a stretch. Candidates in a run near the
             // surface already settled are that run's, so the kernel's several hits along one flat touch are one point
-            var points = new List<(double W, Point3D Point)>();
+            var points = new List<(double W, Point3D Point, bool Settled)>();
             var settled = new List<(double A, double B)>();
             foreach (double candidate in candidates.Order())
             {
                 double w = candidate;
                 var point = curve.Evaluate(w);
-                if (points.Any(p => p.Point.DistanceTo(point) <= Constants.Tolerance) || stretches.Any(s => Covers(curve, s, w))
-                    || settled.Any(s => w >= s.A && w <= s.B))
+                if (points.Any(p => p.Point.DistanceTo(point) <= Constants.Tolerance) || stretches.Any(s => Covers(curve, period, s, w))
+                    || settled.Any(s => Within(period, s, w)))
                     continue;
-                if (Grazes(curve, surface, w))
+                if (minima.Contains(candidate) || Grazes(curve, surface, w))
                 {
-                    var (kind, a, b, run) = Settle(curve, range, surface, face, w);
+                    var (kind, a, b, run) = Settle(curve, range, period, surface, face, w);
                     settled.Add(run);
+                    // Points taken before in the run (crossings the kernel gave in the band round a touch) are its
+                    points.RemoveAll(p => !p.Settled && Within(period, run, p.W));
                     switch (kind)
                     {
                         case Kind.Stretch:
@@ -312,12 +325,13 @@ public static class ReferencePoints
                                 .WithShapes([edge, face])]);
                     }
                     // A touch is where the curve comes nearest the surface, if that is in the face
-                    if (TopoUtil.PointOnFace(face, curve.Evaluate(a)))
-                        (w, point) = (a, curve.Evaluate(a));
-                    if (points.Any(p => p.Point.DistanceTo(point) <= Constants.Tolerance))
-                        continue;
+                    if (InRange(a) is { } touch && InFace(face, curve.Evaluate(touch)))
+                        (w, point) = (touch, curve.Evaluate(touch));
+                    if (!points.Any(p => p.Point.DistanceTo(point) <= Constants.Tolerance))
+                        points.Add((w, point, true));
+                    continue;
                 }
-                points.Add((w, point));
+                points.Add((w, point, false));
             }
             // Stretches that overlap are one; points on a stretch are part of it
             stretches.Sort();
@@ -327,7 +341,7 @@ public static class ReferencePoints
                     merged[^1] = (merged[^1].A, Math.Max(merged[^1].B, s.B));
                 else
                     merged.Add(s);
-            return ([.. points.Where(p => !merged.Any(s => Covers(curve, s, p.W))).Select(p => p.Point)], merged.Count);
+            return ([.. points.Where(p => !merged.Any(s => Covers(curve, period, s, p.W))).Select(p => p.Point)], merged.Count);
         }
 
         // A parameter near w where the curve is within the tolerance of the surface: w itself if it is, else Newton's steps
@@ -350,8 +364,107 @@ public static class ReferencePoints
             return null;
         }
 
-        private static bool Covers(Curve3D curve, (double A, double B) stretch, double w) =>
-            w >= stretch.A && w <= stretch.B
+        // Newton's steps from t on g(t) = C'(t) . n, n the surface's normal at the curve's nearest point, the slope of the
+        // distance along the curve; g' by central differences a millionth of the run apart. NaN where a step can't be made
+        private static double Refine(Curve3D curve, Surface surface, double t, double run)
+        {
+            double Slope(double x)
+            {
+                if (!surface.TryProjectNearest(curve.Evaluate(x), out var on))
+                    return double.NaN;
+                var normal = surface.Derivative(on.U, on.V, 1, 0).Cross(surface.Derivative(on.U, on.V, 0, 1));
+                return normal.Magnitude <= 1e-300 ? double.NaN : curve.Derivative(x, 1).Dot(normal.Normalized());
+            }
+            double h = Math.Max(1e-6 * run, 1e-15 * Math.Max(1, Math.Abs(t)));
+            for (int i = 0; i < 6; i++)
+            {
+                double g = Slope(t), slope = (Slope(t + h) - Slope(t - h)) / (2 * h);
+                if (double.IsNaN(g) || double.IsNaN(slope) || slope == 0)
+                    return double.NaN;
+                double step = g / slope;
+                t -= step;
+                if (Math.Abs(step) <= 1e-16 * Math.Max(1, Math.Abs(t)))
+                    break;
+            }
+            return t;
+        }
+
+        // Places to start where the curve may touch the surface without crossing it, which roots needn't find: the
+        // kernel's local minima of the distance within the tolerance, each brought to its least by golden sections if it
+        // is within ten times it; where the extrema can't be found, the local minima of the distance sampled at 1024
+        // places along the part of the curve within the face's box, only as places to start. A distance that can't be
+        // measured where a start is needed fails loudly
+        private static List<double> Nearest(Curve3D curve, Interval range, Surface surface, Edge edge, Face face)
+        {
+            double Distance(double t) => surface.TryProjectNearest(curve.Evaluate(t), out var on) ? on.Distance : double.NaN;
+            var starts = new List<double>();
+            void Start(double t, double lo, double hi)
+            {
+                double best = t, least = Distance(t);
+                const double golden = 0.6180339887498949;
+                for (int i = 0; i < 100 && least > Constants.Tolerance && hi - lo > 1e-15 * Math.Max(1, Math.Abs(t)); i++)
+                {
+                    double x1 = hi - golden * (hi - lo), x2 = lo + golden * (hi - lo);
+                    double d1 = Distance(x1), d2 = Distance(x2);
+                    if (double.IsNaN(d1) || double.IsNaN(d2))
+                        break;
+                    if (d1 <= d2) hi = x2; else lo = x1;
+                    foreach (var (x, d) in new[] { (x1, d1), (x2, d2) })
+                        if (d < least)
+                            (best, least) = (x, d);
+                }
+                if (double.IsNaN(least))
+                    throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.IntersectionFailed, string.Create(CultureInfo.InvariantCulture,
+                            $"The edge's distance from the face's surface can't be measured near {curve.Evaluate(t).Describe()}, where it may touch it, so where they meet isn't known."))
+                        .WithShapes([edge, face])]);
+                if (least <= Constants.Tolerance)
+                    starts.Add(best);
+            }
+            var (us, vs) = face.UVBounds().ValueOrFailure();
+            var extrema = curve.Extrema(surface, range, us, vs);
+            if (extrema.TryGetValue(out var found))
+            {
+                double reach = 1e-3 * (range.Maximum - range.Minimum);
+                foreach (var e in found)
+                {
+                    // On a periodic curve the kernel may give the parameter a period away from the edge's range
+                    double t = e.CurveParameter;
+                    if (curve.IsPeriodic && (t < range.Minimum || t > range.Maximum))
+                        t = range.Minimum + Numerics.FloorMod(t - range.Minimum, curve.Period);
+                    if (e.Distance <= 10 * Constants.Tolerance && t >= range.Minimum && t <= range.Maximum)
+                        Start(t, Math.Max(range.Minimum, t - reach), Math.Min(range.Maximum, t + reach));
+                }
+                return starts;
+            }
+            // The extrema failed: sampled minima over the part of the curve within the face's box, grown by ten times
+            // the tolerance (the whole curve where the box isn't known)
+            bool known = face.AsShape().Bounds(false).TryGetValue(out var box);
+            box = known ? box.Enlarged(10 * Constants.Tolerance) : box;
+            bool InBox(Point3D q) => !known || box.Contains(q);
+            const int n = 1024;
+            var ts = new double[n + 1];
+            var ds = new double[n + 1];
+            for (int i = 0; i <= n; i++)
+            {
+                ts[i] = i == n ? range.Maximum : range.Minimum + (range.Maximum - range.Minimum) * i / n;
+                ds[i] = InBox(curve.Evaluate(ts[i])) ? Distance(ts[i]) : double.PositiveInfinity;
+                if (double.IsNaN(ds[i]))
+                    throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.IntersectionFailed, string.Create(CultureInfo.InvariantCulture,
+                            $"The edge's distance from the face's surface can't be measured at {curve.Evaluate(ts[i]).Describe()}, and the kernel couldn't find its extrema either, so where they meet isn't known."))
+                        .WithShapes([edge, face])]);
+            }
+            for (int i = 0; i <= n; i++)
+                if (ds[i] <= 10 * Constants.Tolerance && (i == 0 || ds[i] <= ds[i - 1]) && (i == n || ds[i] <= ds[i + 1]))
+                    Start(ts[i], ts[Math.Max(i - 1, 0)], ts[Math.Min(i + 1, n)]);
+            return starts;
+        }
+
+        // Whether w is in [A, B], on a closed edge (period not 0) round its seam
+        private static bool Within(double period, (double A, double B) run, double w) =>
+            period > 0 ? run.A + Numerics.FloorMod(w - run.A, period) <= run.B : w >= run.A && w <= run.B;
+
+        private static bool Covers(Curve3D curve, double period, (double A, double B) stretch, double w) =>
+            Within(period, stretch, w)
             || curve.Evaluate(w).DistanceTo(curve.Evaluate(stretch.A)) <= Constants.Tolerance
             || curve.Evaluate(w).DistanceTo(curve.Evaluate(stretch.B)) <= Constants.Tolerance;
 
@@ -380,11 +493,13 @@ public static class ReferencePoints
         // middle, it is a touch, at the middle of a run; kept to four fifths or more at the last step, a stretch, whose
         // part in the face round w is found the same way (none longer than a point, and it is a touch at the face's edge);
         // anything else, unsettled. The first run is returned too: other candidates in it are this one's.
-        private static (Kind Kind, double A, double B, (double A, double B) Run) Settle(Curve3D curve, Interval range, Surface surface, Face face, double w)
+        private static (Kind Kind, double A, double B, (double A, double B) Run) Settle(Curve3D curve, Interval range, double period, Surface surface, Face face, double w)
         {
+            // An open edge's runs stop at its ends; a closed one's go round its seam
+            var (first, last) = period > 0 ? (w - period / 2, w + period / 2) : (range.Minimum, range.Maximum);
             double Distance(double t) => surface.TryProjectNearest(curve.Evaluate(t), out var on) ? on.Distance : double.NaN;
             var unsettled = (Kind.Unsettled, 0.0, 0.0, (w, w));
-            if (RunAround(curve, Distance, Constants.Tolerance, w, range.Minimum, range.Maximum) is not var (ws0, ds0, l0, r0))
+            if (RunAround(curve, Distance, Constants.Tolerance, w, first, last) is not var (ws0, ds0, l0, r0))
                 return unsettled;
             var run = (ws0[l0], ws0[r0]);
             unsettled = (Kind.Unsettled, 0.0, 0.0, run);
@@ -419,7 +534,7 @@ public static class ReferencePoints
             for (double margin = Constants.Tolerance; margin >= 100 * rounding && runs.Count < 5; margin /= 100)
             {
                 double limit = least + margin;
-                if (RunAround(curve, Distance, limit, centre, a, b) is not var (ws, ds, l, r))
+                if (RunAround(curve, Distance, limit, centre, a, b, Math.Max(1e-3 * margin, 1e3 * rounding)) is not var (ws, ds, l, r))
                     return unsettled;
                 runs.Add((margin, limit, ws, ds, l, r));
                 (a, b) = (ws[Math.Max(l - 1, 0)], ws[Math.Min(r + 1, ws.Length - 1)]);
@@ -431,9 +546,11 @@ public static class ReferencePoints
             var (coreA, coreB) = (runs[^1].Ws[runs[^1].L], runs[^1].Ws[runs[^1].R]);
             // A touch shrinks at every step, and its runs are nested round one middle: where the curve wanders within the
             // tolerance (a long, flat touch whose evaluation rounds at that size), a deeper run is round some other place
+            // At an open edge's end the runs are cut there, one-sided, and judged by how they shrink alone
             double Middle(int i) => (runs[i].Ws[runs[i].R] + runs[i].Ws[runs[i].L]) / 2;
+            bool cut = runs.Any(x => x.Ws[x.L] <= first || x.Ws[x.R] >= last);
             if (Enumerable.Range(1, runs.Count - 1).All(i => Kept(i) <= 0.5)
-                && Enumerable.Range(1, runs.Count - 1).All(i => Math.Abs(Middle(i) - Middle(i - 1)) <= 0.25 * Length(i - 1)))
+                && (cut || Enumerable.Range(1, runs.Count - 1).All(i => Math.Abs(Middle(i) - Middle(i - 1)) <= 0.25 * Length(i - 1))))
             {
                 // The touch: the middle of a run, each end found by halving where the distance passes its limit; the
                 // deepest run whose margin is ten thousand times the rounding, so that rounding moves its ends little
@@ -450,22 +567,31 @@ public static class ReferencePoints
                     }
                     return (i + o) / 2;
                 }
-                double touch = (End(l, l - 1) + End(r, r + 1)) / 2;
+                double touch = cut ? centre : (End(l, l - 1) + End(r, r + 1)) / 2;
+                // Then Newton's steps where the distance's slope along the curve, C'(t) . n, is nought: well-conditioned
+                // on a simple touch, where the middle is fixed by where a quadratic passes a limit and is off by about the
+                // root of the rounding times the radius; kept only inside the deepest run, the distance no larger than the
+                // rounding allows (sixteen times it: both distances are rounding there)
+                var deepest = runs[^1];
+                double refined = Refine(curve, surface, touch, deepest.Ws[deepest.R] - deepest.Ws[deepest.L]);
+                if (refined >= deepest.Ws[deepest.L] && refined <= deepest.Ws[deepest.R] && refined >= first && refined <= last
+                    && Distance(refined) <= Distance(touch) + 16 * rounding)
+                    touch = refined;
                 return (Kind.Point, touch, touch, run);
             }
             double kept = Kept(runs.Count - 1);
             if (kept < 0.8)
                 return unsettled;
-            double Outside(double t) => TopoUtil.PointOnFace(face, curve.Evaluate(t)) ? 0 : 1;
+            double Outside(double t) => InFace(face, curve.Evaluate(t)) ? 0 : 1;
             if (RunAround(curve, Outside, 0.5, w, coreA, coreB) is not var (fs, _, fl, fr))
                 return unsettled;
             return fr - fl < 16 ? (Kind.Point, w, w, run) : (Kind.Stretch, fs[fl], fs[fr], run);
         }
 
         // The samples of [a, b] and the run of them round w where measure is at most limit (w's own counting as in), zoomed
-        // in on the run until it has at least 16 samples or they are a thousandth of the tolerance apart; null where a
-        // measure can't be made
-        private static (double[] W, double[] M, int L, int R)? RunAround(Curve3D curve, Func<double, double> measure, double limit, double w, double a, double b)
+        // in on the run until it has at least 16 samples or they are floor apart (a thousandth of the tolerance by
+        // default); null where a measure can't be made
+        private static (double[] W, double[] M, int L, int R)? RunAround(Curve3D curve, Func<double, double> measure, double limit, double w, double a, double b, double floor = 1e-3 * Constants.Tolerance)
         {
             const int n = 256;
             for (int round = 0; round < 40; round++)
@@ -489,13 +615,18 @@ public static class ReferencePoints
                 while (r < n && ms[r + 1] <= limit)
                     r++;
                 double step = curve.Evaluate(ws[Math.Min(k + 1, n)]).DistanceTo(curve.Evaluate(ws[Math.Max(k - 1, 0)])) / 2;
-                if (r - l >= 16 || step <= 1e-3 * Constants.Tolerance)
+                if (r - l >= 16 || step <= floor)
                     return (ws, ms, l, r);
                 (a, b) = (ws[Math.Max(l - 1, 0)], ws[Math.Min(r + 1, n)]);
             }
             return null;
         }
     }
+
+    // Whether a point is on the face, its boundary included, within the tolerance: by its distance from the face. The kernel's
+    // point classifier (TopoUtil.PointOnFace) takes a point a billionth off a cylindrical face as off it whatever the
+    // tolerance asked, which lost touches that the extrema found (review 3)
+    private static bool InFace(Face face, Point3D point) => face.DistanceTo(point) <= Constants.Tolerance;
 
     internal static void CheckFraction(double fraction, string name)
     {

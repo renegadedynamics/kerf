@@ -428,10 +428,11 @@ foreach (CurveJoin join in joined.Joins().Value)
   along the axis.
 - **Intersection** of an edge and a face is the one point they meet in, inside the face and within the edge; none,
   several, or the edge lying in the face along a stretch fails with `modeling.intersection-count`, its values `count`
-  (points apart from stretches) and `stretches`. A stretch is found however short it is or narrow the face (a line on
-  a planar face exactly); a place the edge runs along the face that can't be settled as a touch or a stretch fails
-  with `modeling.intersection-unsettled`, never giving points. A touch is given where the edge comes nearest the
-  surface; one so flat (of the seventh order or more) that it can't be told from a stretch fails the same way.
+  (points apart from stretches) and `stretches`. A stretch is found however short it is or narrow the face (a line on a
+  planar face exactly), and a touch where the edge meets the surface without crossing it however small the parts; a
+  place the edge runs along the face that can't be settled as a touch or a stretch fails with
+  `modeling.intersection-unsettled`, never giving points. A touch is given where the edge comes nearest the surface; one
+  so flat (of the seventh order or more) that it can't be told from a stretch fails the same way.
 - **A spline's points** are each free, or hold every condition given at once: `Along` a direction (its sign counts),
   `PerpendicularTo` a plane (along the plane's +normal; flip the frame for the other side), `TangentTo` a plane, or
   `TangentToFace` (the point must be on the face). Two planes fix their common line. Each condition is measured on the

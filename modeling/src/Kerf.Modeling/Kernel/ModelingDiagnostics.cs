@@ -515,9 +515,10 @@ public static class ModelingDiagnostics
     public static DiagnosticCode IntersectionUnsettled { get; } = new("modeling.intersection-unsettled");
 
     /// <summary>
-    /// The kernel couldn't intersect an edge with a face, or gave a point where they meet that is off the surface and
-    /// can't be brought onto it within the tolerance (<see cref="ReferencePoints.Intersection(Edge, Face)"/>), so where
-    /// they meet isn't known; the kernel's diagnostics, if any, follow it: <c>modeling.intersection-failed</c>.
+    /// The kernel couldn't intersect an edge with a face, gave a point where they meet that is off the surface and can't
+    /// be brought onto it within the tolerance, or couldn't measure the edge's distance from the surface where it may
+    /// touch it (<see cref="ReferencePoints.Intersection(Edge, Face)"/>), so where they meet isn't known; the kernel's
+    /// diagnostics, if any, follow it: <c>modeling.intersection-failed</c>.
     /// </summary>
     public static DiagnosticCode IntersectionFailed { get; } = new("modeling.intersection-failed");
 

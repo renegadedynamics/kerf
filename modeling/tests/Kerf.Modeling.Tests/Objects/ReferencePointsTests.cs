@@ -2,6 +2,7 @@
 // fraction at the ends, the middle and 1e-12 from an end, on every kind of curve, reversed, across a seam, tiny and huge
 using Kerf.Geometry;
 using Kerf.Construction;
+using System.Globalization;
 
 namespace Kerf.Modeling.Tests.Objects;
 
@@ -329,6 +330,111 @@ public class ReferencePointsTests
         var result = ReferencePoints.Intersection(touch, new Rectangle(10 * s, 10 * s).Faces()[0]);
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.True(result.Value.DistanceTo(Point3D.Origin) <= 1e-6 * s, $"{result.Value}");
+    }
+
+    // Review 3's M3: an ellipse inside a cylinder touches it at (5s, 0, 0) and crosses it at (-4.75s, ±1.561s, 0); the face,
+    // 190 degrees of the cylinder from -20, holds the touch and one crossing, so there are two points. At small sizes
+    // neither the kernel's roots nor the section gives the touch: the distance's minima do
+    private static Face PartCylinder(double s) =>
+        new Cylinder(5 * s, 10 * s, Angle.FromDegrees(190), Placement.At(Q(s, 0, 0, -5), Angle.Zero, Angle.Zero, Angle.FromDegrees(-20)), Align.None)
+            .Faces().First(f => f.GeometryKind == GeometryKind.Cylinder);
+
+    [Theory]
+    [InlineData(1e-3)]
+    [InlineData(1e-2)]
+    [InlineData(1.0)]
+    public void A_touch_no_root_finds_is_found_by_the_distance_s_minima(double s)
+    {
+        var arc = new EllipticalCenterArc(Q(s, -1, 0), 6 * s, 2 * s, Angle.FromDegrees(-10), Angle.FromDegrees(180)).Edge;
+        var result = ReferencePoints.Intersection(arc, PartCylinder(s));
+        Assert.Equal(ModelingDiagnostics.IntersectionCount, result.Error?.Code);
+        Assert.True(result.Error!.TryGetValue("count", out double count) && count == 2, result.Error.Message);
+    }
+
+    // The review's sixteen variants: the full ellipse with its seam at thirteen angles (at 0 the seam is at the touch), and
+    // open arcs from -30, -10 and -60 degrees
+    public static TheoryData<string, double> TouchVariants()
+    {
+        var data = new TheoryData<string, double>();
+        foreach (double s in new[] { 1e-3, 1e-2, 1.0, 1e4 })
+        {
+            foreach (int seam in new[] { 0, 30, 60, 90, 120, 150, 180, 200, 220, 250, 280, 310, 340 })
+                data.Add($"seam {seam}", s);
+            foreach (int start in new[] { -30, -10, -60 })
+                data.Add($"arc {start}", s);
+        }
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(TouchVariants))]
+    public void Every_variant_of_the_touch_and_crossing_is_two_points(string variant, double s)
+    {
+        double angle = double.Parse(variant.Split(' ')[1], CultureInfo.InvariantCulture);
+        var edge = variant.StartsWith("seam", StringComparison.Ordinal)
+            ? new EllipticalCenterArc(Q(s, -1, 0), 6 * s, 2 * s, Angle.FromDegrees(angle), Angle.FromDegrees(360)).Edge
+            : new EllipticalCenterArc(Q(s, -1, 0), 6 * s, 2 * s, Angle.FromDegrees(angle), Angle.FromDegrees(170 - angle)).Edge;
+        var result = ReferencePoints.Intersection(edge, PartCylinder(s));
+        Assert.Equal(ModelingDiagnostics.IntersectionCount, result.Error?.Code);
+        Assert.True(result.Error!.TryGetValue("count", out double count) && count == 2, result.Error.Message);
+    }
+
+    // Review 3's S9: touches at a closed edge's seam, its runs going on round it
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1e4)]
+    public void A_circle_touching_a_plane_at_its_seam_touches_it_in_one_point(double s)
+    {
+        var circle = new CenterArc(Q(s, 0, 0), 5 * s, Angle.Zero, Angle.FullTurn).Edge;
+        var side = new Rectangle(40 * s, 40 * s).Faces()[0].AsShape().Moved(Placement.At(Q(s, 5, 0, 0), Angle.Zero, Angle.FromDegrees(90))).As<Face>();
+        var result = ReferencePoints.Intersection(circle, side);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.True(result.Value.DistanceTo(Q(s, 5, 0, 0)) <= 1e-9 * s + 1e-12, $"{result.Value}");
+    }
+
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1e4)]
+    public void An_ellipse_touching_at_its_seam_is_settled(double s)
+    {
+        // Against the plane z = 0, the ellipse standing up with its seam (270 degrees) at the touch
+        var standing = new EllipticalCenterArc(Q(s, 0, 0), 5 * s, 2 * s, Angle.FromDegrees(270), Angle.FromDegrees(360)).Edge
+            .AsShape().Moved(Placement.At(Q(s, 0, 0, 2), Angle.FromDegrees(90))).As<Edge>();
+        var onPlane = ReferencePoints.Intersection(standing, new Rectangle(40 * s, 40 * s).Faces()[0]);
+        Assert.True(onPlane.IsSuccess, onPlane.Error?.Message);
+        Assert.True(onPlane.Value.Z is var z && Math.Abs(z) <= 1e-9 * s + 1e-12, $"{onPlane.Value}");
+        // Against the cylinder, the seam (0 degrees) at the touch: the touch and one crossing
+        var full = new EllipticalCenterArc(Q(s, -1, 0), 6 * s, 2 * s, Angle.Zero, Angle.FromDegrees(360)).Edge;
+        var inCylinder = ReferencePoints.Intersection(full, PartCylinder(s));
+        Assert.True(inCylinder.Error!.TryGetValue("count", out double count) && count == 2, inCylinder.Error.Message);
+    }
+
+    // Review 3's S10: a simple touch refined by Newton's steps on the distance's slope, to 1e-12 of the size (asked: 1e-9),
+    // against review 2's 4.6e-7 (an arc of radius 1e5) and 3.2e-4 (the parabola at 1e4)
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1e3)]
+    [InlineData(1e5)]
+    public void An_arc_touching_a_plane_is_found_to_the_arithmetic(double r)
+    {
+        var arc = new ThreePointArc(P(-r * Math.Sin(0.5), 0, r - r * Math.Cos(0.5)), P(0, 0, 0), P(r * Math.Sin(0.5), 0, r - r * Math.Cos(0.5))).Edge;
+        var result = ReferencePoints.Intersection(arc, new Rectangle(4 * r, 4 * r).Faces()[0]);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.True(result.Value.DistanceTo(Point3D.Origin) <= 1e-12 * r, $"{result.Value}");
+    }
+
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1e3)]
+    [InlineData(1e4)]
+    public void A_parabola_touching_a_plane_is_found_to_the_arithmetic(double s)
+    {
+        double x0 = 0.37 * s, x1 = -2 * s, x2 = 3 * s, c = 0.8;
+        Point3D On(double x) => P(x, 0, c * (x - x0) * (x - x0) / s);
+        var parabola = new Bezier(On(x1), P((x1 + x2) / 2, 0, c / s * ((x1 - x0) * (x2 - x0))), On(x2)).Edge;
+        var result = ReferencePoints.Intersection(parabola, new Rectangle(40 * s, 40 * s).Faces()[0]);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.True(Math.Abs(result.Value.X - x0) <= 1e-12 * s, $"{result.Value}");
     }
 
     [Fact]
