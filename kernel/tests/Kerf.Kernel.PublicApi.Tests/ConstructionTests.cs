@@ -204,6 +204,50 @@ public class ConstructionTests
         KernelAssert.Throws<ArgumentException>(() => Surfaces.Fill([new FillConstraint(square.AllEdges()[0], Continuity.C2)]));
     }
 
+    [Fact]
+    public void A_filling_whose_boundary_leaves_its_plate_undetermined_fails_carrying_the_face()
+    {
+        // a saddle ring z = 2 cos 2t over a circle: the degree-3 plate's quadratic x^2 + y^2 - r^2 vanishes on the
+        // boundary, so its middle is left to rounding (OCCT's face: 12.7 below the ring, where symmetry puts it at 0)
+        Point3D[] ring = [.. Enumerable.Range(0, 24).Select(k =>
+        {
+            double t = 2 * Math.PI * k / 24;
+            return new Point3D(10 * Math.Cos(t), 10 * Math.Sin(t), 2 * Math.Cos(2 * t));
+        })];
+        Edge edge = ShapeFactory.FromCurve(GeometryOperations.Interpolate(ring, new InterpolationOptions { Periodic = true }).Value).Value;
+        Result<ShapeWithHistory<Face>> undetermined = Surfaces.Fill([new FillConstraint(edge)]);
+        Assert.False(undetermined.IsSuccess);
+        Diagnostic error = Assert.Single(undetermined.Diagnostics, d => d.IsError);
+        Assert.Equal(ConstructionDiagnostics.FillUndetermined, error.Code);
+        Assert.True(error.TryGetValue("spread", out double spread) && spread > 100 * 1e-4, $"spread {spread}");
+        Assert.True(error.TryGetValue("allowed", out double allowed) && allowed > 0);
+        Assert.True(error.TryGetValue("realized", out double realized) && realized > allowed, $"realized {realized}");
+        Assert.True(undetermined.TryGetInvalid(out ShapeWithHistory<Face>? face) && face is not null);
+
+        // degree 2's free polynomial is linear, which a ring determines: the same boundary fills, its middle near 0
+        ShapeWithHistory<Face> flat = Surfaces.Fill([new FillConstraint(edge)], new FillOptions { Degree = 2 }).Value;
+        Assert.True(flat.Shape.TryFindSurface(-1, out Surface? surface));
+        Assert.True(surface!.TryProjectNearest(new Point3D(0, 0, 0), out SurfacePoint nearest));
+        Assert.Equal(0, nearest.Point.Z, 2);
+    }
+
+    [Fact]
+    public void A_flat_circle_fills_though_its_plate_leaves_the_quadratic_free()
+    {
+        // the same ring flat, tilted: the degree-3 plate's quadratic is as free, but nothing pulls the plate along it, so
+        // the face is the circle's plane and fills
+        Point3D[] ring = [.. Enumerable.Range(0, 24).Select(k =>
+        {
+            double t = 2 * Math.PI * k / 24;
+            return new Point3D(10 * Math.Cos(t), 10 * Math.Sin(t) * Math.Cos(0.3), 5 + 10 * Math.Sin(t) * Math.Sin(0.3));
+        })];
+        Edge edge = ShapeFactory.FromCurve(GeometryOperations.Interpolate(ring, new InterpolationOptions { Periodic = true }).Value).Value;
+        ShapeWithHistory<Face> cap = Surfaces.Fill([new FillConstraint(edge)]).Value;
+        Assert.True(cap.Shape.TryFindSurface(-1, out Surface? surface));
+        Assert.True(surface!.TryProjectNearest(new Point3D(0, 0, 5), out SurfacePoint nearest));
+        Assert.Equal(0, nearest.Point.DistanceTo(new Point3D(0, 0, 5)), 6);
+    }
+
     private static double MaxZOfSurface(Surface surface)
     {
         double max = double.MinValue;

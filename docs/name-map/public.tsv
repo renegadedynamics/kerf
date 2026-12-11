@@ -78,6 +78,7 @@ Kerf.Construction.ConstructionDiagnostics.EmptyShell			diagnostic	R1: new proper
 Kerf.Construction.ConstructionDiagnostics.EmptyWire			diagnostic	R1: new property for the inline code construction.empty-wire
 Kerf.Construction.ConstructionDiagnostics.Failed			diagnostic	code construction.failed; was Kerf.Construction.Primitives.Failed
 Kerf.Construction.ConstructionDiagnostics.FillFailed			diagnostic	code construction.fill-failed; was Kerf.Construction.Surfaces.FillFailed
+Kerf.Construction.ConstructionDiagnostics.FillUndetermined			diagnostic	code construction.fill-undetermined; lane PLATEBULGE: a filling that leans on a plate polynomial its boundary leaves free
 Kerf.Construction.ConstructionDiagnostics.HelixFailed			diagnostic	code construction.helix-failed; was Kerf.Construction.Sweeps.HelixFailed
 Kerf.Construction.ConstructionDiagnostics.HelixToleranceExceeded			diagnostic	code construction.helix-tolerance-exceeded; was Kerf.Construction.Sweeps.HelixTolerance
 Kerf.Construction.ConstructionDiagnostics.ImpossibleContact			diagnostic	R1: new property for the inline code construction.impossible-contact

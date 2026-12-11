@@ -20,6 +20,15 @@ public static class ConstructionDiagnostics
     /// <summary>A filling the engine couldn't build: <c>construction.fill-failed</c>.</summary>
     public static DiagnosticCode FillFailed { get; } = new("construction.fill-failed");
 
+    /// <summary>
+    /// A filling whose plate leans on a shape its constraints leave free (decisions 89001, 89002): a polynomial that moves
+    /// the plate more than <c>allowed</c> while every constraint stays within its tolerance, along which the face lies
+    /// more than <c>allowed</c> across itself. Values <c>realized</c> (how far the face lies along such shapes),
+    /// <c>spread</c> (how far another plate as good lies from it, at least), <c>tolerance</c> (the 3D tolerance) and
+    /// <c>allowed</c>; the failure carries the face: <c>construction.fill-undetermined</c>.
+    /// </summary>
+    public static DiagnosticCode FillUndetermined { get; } = new("construction.fill-undetermined");
+
     /// <summary>A helix couldn't be built: <c>construction.helix-failed</c>.</summary>
     public static DiagnosticCode HelixFailed { get; } = new("construction.helix-failed");
 
