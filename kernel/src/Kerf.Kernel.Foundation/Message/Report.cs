@@ -235,6 +235,23 @@ internal class Report : Transient
         }
     }
 
+    /// <summary>
+    /// Removes the one alert from the gravity's list; true if it was there. Kerf's (decision 82001): OCCT's report removes
+    /// alerts only by gravity or type.
+    /// </summary>
+    public bool RemoveAlert(Gravity gravity, Alert alert)
+    {
+        if (CompositeAlerts() is null)
+        {
+            return false;
+        }
+
+        lock (_mutex)
+        {
+            return CompositeAlerts()!.RemoveAlert(gravity, alert);
+        }
+    }
+
     /// <summary>Removes the alerts of the gravity (and the levels).</summary>
     public void Clear(Gravity gravity)
     {

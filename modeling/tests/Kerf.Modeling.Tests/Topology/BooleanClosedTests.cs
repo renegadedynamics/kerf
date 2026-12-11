@@ -198,4 +198,24 @@ public class BooleanClosedTests
         Assert.Equal(common, AsOcct(shared), 1e-8 * common);
         Assert.Equal(common, shared.Volume, 1e-8 * common);
     }
+
+    // The solid builder's warning that faces went unused, from the splits of two closed solids, still reaches the caller:
+    // only the same warning about an open solid's splits, which a result built from the split faces doesn't use, is dropped
+    // (kernel decision 82001). Radius 50000, 1e-7 short, as made: the cut removes nothing (decision 2277); 2e-6 short,
+    // checked: the common is right, and says so
+    [Fact]
+    public void The_solid_builders_unused_faces_from_closed_solids_still_reach_the_caller()
+    {
+        var unusedFaces = new DiagnosticCode("boolean.solid-builder-unused-faces");
+        (Part cylinder, Part tool) = Inputs(50000, -1e-7);
+        var cut = BooleanOperations.Cut([cylinder], [tool], AsMade);
+        Assert.True(cut.IsSuccess, cut.Error?.Message);
+        Assert.Contains(cut.Diagnostics, d => d.Code == unusedFaces);
+
+        (cylinder, tool) = Inputs(50000, -2e-6);
+        var common = BooleanOperations.Intersect([cylinder], [tool], new BooleanOptions { Simplify = false });
+        Assert.True(common.IsSuccess, common.Error?.Message);
+        Assert.Contains(common.Diagnostics, d => d.Code == unusedFaces);
+        Assert.Equal(Volumes(50000).Common, common.Value.Shape.Volume, 1e-8 * Volumes(50000).Common);
+    }
 }

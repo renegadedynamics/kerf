@@ -39,7 +39,7 @@ public class SplitByCurvedFaceTests
     [Fact]
     public void All_returns_the_pieces_of_a_sphere_inside_a_box()
     {
-        // k15 2c: the sphere's face divides the box, but its half-space puts both pieces on one side
+        // k15 2c: the sphere's face divides the box; its half-space put both pieces on one side (before decision 82004)
         var box = new Box(20, 20, 20);
         var sphere = new Sphere(4).Faces()[0];
         var all = Split(box, sphere, Keep.All).Value;
@@ -49,14 +49,13 @@ public class SplitByCurvedFaceTests
         Assert.Equal(8000 - Ball(4), volumes[1], 6);
         Assert.True(all.IsValid);
 
-        // The sides can't be told, and that's what Top, Bottom and Both say
-        foreach (var keep in new[] { Keep.Top, Keep.Bottom, Keep.Both })
-        {
-            var split = Split(box, sphere, keep);
-            Assert.Equal(ModelingDiagnostics.NotSplit, split.Error!.Code);
-            Assert.Contains("into 2 pieces, but which side of it each lies on can't be told", split.Error.Message, StringComparison.Ordinal);
-            Assert.Contains("Keep.All returns the pieces", split.Error.Message, StringComparison.Ordinal);
-        }
+        // Its sides are told by the pieces' faces on it (decision 82004, placeholder): the ball is beneath the sphere's outward
+        // normal and the rest of the box on top. Top, Bottom and Both failed modeling.not-split, its half-space having put both
+        // pieces on top
+        Assert.Equal(8000 - Ball(4), Split(box, sphere, Keep.Top).Value.Volume, 6);
+        Assert.Equal(Ball(4), Split(box, sphere, Keep.Bottom).Value.Volume, 6);
+        Assert.Equal(2, Split(box, sphere, Keep.Both).Value.Solids().Count);
+        Assert.Equal(Ball(4), Split(box, sphere.WithComplementedOrientation(), Keep.Top).Value.Volume, 6);
     }
 
     [Fact]
@@ -72,9 +71,12 @@ public class SplitByCurvedFaceTests
         Assert.Equal(cap, volumes[1], 6);
         Assert.Equal(Ball(10), volumes[2], 6);
         Assert.Equal(2000 * Math.PI, volumes.Sum(), 6);
-        var both = Split(cylinder, new Sphere(10).Faces()[0], Keep.Both);
-        Assert.Equal(ModelingDiagnostics.NotSplit, both.Error!.Code);
-        Assert.Contains("into 3 pieces, but which side of it each lies on can't be told", both.Error.Message, StringComparison.Ordinal);
+        // The ball beneath the sphere's outward normal, the two caps on top (decision 82004, placeholder; Both failed
+        // modeling.not-split)
+        var top = Split(cylinder, new Sphere(10).Faces()[0], Keep.Top).Value.Solids().Select(s => s.Volume).ToArray();
+        Assert.Equal(2, top.Length);
+        Assert.All(top, v => Assert.Equal(cap, v, 6));
+        Assert.Equal(Ball(10), Split(cylinder, new Sphere(10).Faces()[0], Keep.Bottom).Value.Volume, 6);
     }
 
     [Fact]
