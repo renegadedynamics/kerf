@@ -98,12 +98,13 @@ internal static class SectionEdgesLost
         private HashSet<Shape>? _resultEdges;
         private Boxed? _resultEdgeBoxes;
         private Boxed? _vertices;
-        private readonly Dictionary<Shape, (Boxed Edges, double Widest)> _faceEdges = new(ShapeHasher.Instance);
+        private readonly Dictionary<Shape, (Boxed Edges, double Widest, HashSet<Shape> TwoSided)> _faceEdges = new(ShapeHasher.Instance);
         private readonly Dictionary<Shape, (Point3D Origin, Vector3D Natural)?> _planes = new(ShapeHasher.Instance);
         private Dictionary<Shape, Shape?>? _solidOfFace;
         private readonly Dictionary<Shape, bool> _closed = new(ShapeHasher.Instance);
         private List<Shape>? _solids;
         private readonly Dictionary<Shape, SolidClassifier> _classifiers = new(ShapeHasher.Instance);
+        private readonly Dictionary<Shape, Boxed> _solidFaces = new(ShapeHasher.Instance);
 
         // An object's face and a tool's, each of one closed solid, neither internal
         internal bool Crossable(int nF1, int nF2)
@@ -154,7 +155,7 @@ internal static class SectionEdgesLost
             double tolerance = Math.Max(Tool.Tolerance(edge), curve.Tolerance()) + fuzzyValue;
             if (!Inside(f1, pm) || !Inside(f2, pm) || Along(f1, f2, pm, curve.Tolerance())
                 || Normal(f1, pm) is not { } n1 || Normal(f2, pm) is not { } n2 || n1.Cross(n2).Magnitude < LeastSine
-                || !ClearOfOthers(f1, f2, pm, tolerance))
+                || !ClearOfOthers(f1, f2, pm, tolerance) || Crowded(f1, pm, tolerance) || Crowded(f2, pm, tolerance))
             {
                 return null;
             }
@@ -281,7 +282,18 @@ internal static class SectionEdgesLost
         // their middles, and the piece runs between vertices on the curve, so it crosses no boundary of either face
         private Point3D? Bare(int nF1, int nF2, IntersectionCurve crossing, double t1, double t2, double section)
         {
-            if (Length(crossing, t1, t2) <= Tolerances * section + fuzzyValue)
+            double length = Length(crossing, t1, t2);
+            if (length <= Tolerances * section + fuzzyValue)
+            {
+                return null;
+            }
+            // No longer than two of what a vertex at either end grew to: the filler drops such a piece itself, its ends'
+            // tolerance spheres covering it (FindValidRange), as it does a piece with an edge (OCCT #344's fuse, right, had a
+            // piece by a vertex grown to 0.052 by near coincident faces, a hundredth from the crossing)
+            Point3D start = new(), end = new();
+            crossing.D0(t1, ref start);
+            crossing.D0(t2, ref end);
+            if (length <= (Grown * Math.Max(GrownAt(start, section), GrownAt(end, section))) + fuzzyValue)
             {
                 return null;
             }
@@ -313,13 +325,30 @@ internal static class SectionEdgesLost
                     }
                     continue;
                 }
-                if (!ClearOfOthers(f1, f2, p, tolerance) || OnResultEdge(p, tolerance))
+                if (!ClearOfOthers(f1, f2, p, tolerance) || OnResultEdge(p, tolerance) || Crowded(f1, p, tolerance) || Crowded(f2, p, tolerance))
                 {
                     continue;
                 }
                 return p;
             }
             return null;
+        }
+
+        // The largest tolerance of the filler's vertices that hold p, within the reach of a vertex put on the section
+        private double GrownAt(in Point3D p, double section)
+        {
+            _vertices ??= Vertices();
+            double reach = Reach(section), grown = 0;
+            foreach (int i in _vertices.Around(p, _vertices.Widest + reach))
+            {
+                Vertex v = ShapeCasts.Vertex(_vertices.Shape(i));
+                double tolerance = Tool.Tolerance(v);
+                if (tolerance > grown && Tool.Pnt(v).DistanceTo(p) <= tolerance + reach)
+                {
+                    grown = tolerance;
+                }
+            }
+            return grown;
         }
 
         // The length of the crossing between t1 and t2, by the chords to its middle
@@ -373,21 +402,32 @@ internal static class SectionEdgesLost
                 return false;
             }
             Point3D at = p - natural * height;
-            var (edges, _) = EdgesOf(face);
+            var (edges, _, twoSided) = EdgesOf(face);
             Edge? nearest = null;
             Vertex? nearestCorner = null;
             double best = double.MaxValue, parameter = 0;
             bool atVertex = false;
             // From a thousandth of the face's size, four times wider each time, until the nearest found is within reach
             Box size = ds.Index(face) is var index && index >= 0 ? ds.ShapeInfo(index).Box() : new Box();
-            double start = size.IsVoid ? 0 : 1e-3 * Math.Sqrt(size.SquareExtent());
-            // (the nearest within the radius searched is the nearest of all: any nearer edge's box meets that radius)
-            for (double r = Math.Max(start, Math.Max(Tolerances * tolerance, Kerf.Geometry.Tolerances.Linear)); ; r *= 4)
+            double diagonal = size.IsVoid ? 0 : Math.Sqrt(size.SquareExtent());
+            // Two edges as near as each other to within this are a tie, which rounding can turn either way: ten tolerances, or a
+            // billionth of how far the point and the face reach from the origin, as a distance there is that much less sure (a
+            // hole tangent to a side at 1e6 had its points in the hole by the touch taken nearer the side, review 2, M2)
+            double margin = Math.Max(Tolerances * tolerance, 1e-9 * (1 + Math.Abs(at.X) + Math.Abs(at.Y) + Math.Abs(at.Z) + diagonal));
+            var distances = new List<(Edge Edge, double Distance)>();
+            // (the nearest within the radius searched is the nearest of all, and so is every edge within the margin of it: any
+            // nearer edge's box meets that radius)
+            for (double r = Math.Max(1e-3 * diagonal, Math.Max(Tolerances * tolerance, Kerf.Geometry.Tolerances.Linear)); ; r *= 4)
             {
                 if (r > 1e12)
                 {
                     return context.IsValidPointForFace(p, face, tolerance);
                 }
+                nearest = null;
+                nearestCorner = null;
+                best = double.MaxValue;
+                atVertex = false;
+                distances.Clear();
                 foreach (int i in edges.Around(at, r))
                 {
                     Edge e = ShapeCasts.Edge(edges.Shape(i));
@@ -395,19 +435,25 @@ internal static class SectionEdgesLost
                     {
                         continue;
                     }
+                    double own = double.MaxValue;
                     ProjectPointOnCurve projector = context.ProjPC(e);
                     projector.Perform(at);
-                    if (projector.NbPoints() > 0 && projector.LowerDistance() < best)
+                    if (projector.NbPoints() > 0)
                     {
-                        best = projector.LowerDistance();
-                        parameter = projector.LowerDistanceParameter();
-                        nearest = e;
-                        atVertex = false;
+                        own = projector.LowerDistance();
+                        if (own < best)
+                        {
+                            best = own;
+                            parameter = projector.LowerDistanceParameter();
+                            nearest = e;
+                            atVertex = false;
+                        }
                     }
                     for (var each = new Explorer(e, ShapeKind.Vertex); each.More(); each.Next())
                     {
                         Vertex corner = ShapeCasts.Vertex(each.Current());
                         double distance = Tool.Pnt(corner).DistanceTo(at);
+                        own = Math.Min(own, distance);
                         // Nearest at a vertex, or so near one that the nearest point may be it, the side is not the edge's
                         if (distance <= best + Tool.Tolerance(corner))
                         {
@@ -417,18 +463,23 @@ internal static class SectionEdgesLost
                             atVertex = true;
                         }
                     }
+                    distances.Add((e, own));
                 }
-                if (nearest is not null && best <= r)
+                if (nearest is not null && best + margin <= r)
                 {
                     break;
                 }
             }
+            if (nearest is not { } edge || twoSided.Contains(edge) || Tied(distances, edge, atVertex ? nearestCorner : null, best + margin))
+            {
+                return context.IsValidPointForFace(p, face, tolerance);
+            }
             if (atVertex && nearestCorner is { } nearestVertex && best > tolerance + Tool.Tolerance(nearestVertex)
-                && Cornered(edges, nearestVertex, at, normal) is { } inCorner)
+                && Cornered(edges, twoSided, nearestVertex, at, normal) is { } inCorner)
             {
                 return inCorner;
             }
-            if (nearest is not { } edge || atVertex || best <= tolerance + Tool.Tolerance(edge))
+            if (atVertex || best <= tolerance + Tool.Tolerance(edge))
             {
                 return context.IsValidPointForFace(p, face, tolerance);
             }
@@ -457,6 +508,84 @@ internal static class SectionEdgesLost
             }
             box.Enlarge(tolerance);
             return box.IsOut(p);
+        }
+
+        // Whether another face or edge of the face's solid lies within ten tolerances of p, and the fuzzy value: there the
+        // solid's boundary near p isn't that one face, so the four parts needn't meet at the crossing. A hole tangent to a box's
+        // side leaves a sliver y^2/6 thick between them, far below a tolerance a hair off the touch, and a plane across it
+        // crossed the side with the hole's wall under it and no material between (review 2, M3). Asked only of a crossing about
+        // to be called lost, so it costs nothing on the rest
+        private bool Crowded(Face face, in Point3D p, double tolerance)
+        {
+            if (SolidOf(face) is not { } solid)
+            {
+                return true;
+            }
+            if (!_solidFaces.TryGetValue(solid, out Boxed? faces))
+            {
+                faces = new Boxed();
+                var seen = new HashSet<Shape>(ShapeHasher.Instance);
+                for (var each = new Explorer(solid, ShapeKind.Face); each.More(); each.Next())
+                {
+                    Shape f = each.Current();
+                    if (!seen.Add(f))
+                    {
+                        continue;
+                    }
+                    int index = ds.Index(f);
+                    Box box = index >= 0 ? ds.ShapeInfo(index).Box() : new Box();
+                    if (box.IsVoid)
+                    {
+                        Bounds.Add(f, ref box);
+                    }
+                    box.Enlarge(Tool.Tolerance(ShapeCasts.Face(f)));
+                    faces.Add(f, box, 0);
+                }
+                _solidFaces[solid] = faces;
+            }
+            double reach = (Tolerances * Math.Max(tolerance - fuzzyValue, Kerf.Geometry.Tolerances.Linear)) + fuzzyValue;
+            HashSet<Shape>? ownEdges = null;
+            foreach (int i in faces.Around(p, reach))
+            {
+                Face other = ShapeCasts.Face(faces.Shape(i));
+                if (other.IsSame(face))
+                {
+                    continue;
+                }
+                var projector = context.ProjPS(other);
+                projector.Perform(p);
+                if (projector.IsDone && projector.NbPoints() > 0 && projector.LowerDistance() <= reach)
+                {
+                    projector.LowerDistanceParameters(out double u, out double v);
+                    Point3D foot = new FaceSurfaceAdaptor(other, false).EvalD0(u, v);
+                    if (context.IsValidPointForFace(foot, other, Math.Max(tolerance, Tool.Tolerance(other))))
+                    {
+                        return true;
+                    }
+                }
+                if (ownEdges is null)
+                {
+                    ownEdges = new HashSet<Shape>(ShapeHasher.Instance);
+                    for (var each = new Explorer(face, ShapeKind.Edge); each.More(); each.Next())
+                    {
+                        ownEdges.Add(each.Current());
+                    }
+                }
+                for (var each = new Explorer(other, ShapeKind.Edge); each.More(); each.Next())
+                {
+                    Edge e = ShapeCasts.Edge(each.Current());
+                    if (ownEdges.Contains(e) || Tool.Degenerated(e))
+                    {
+                        continue;
+                    }
+                    double t = 0, distance = double.MaxValue;
+                    if (context.ComputePE(p, reach, e, ref t, ref distance) == 0 && distance <= reach)
+                    {
+                        return true;
+                    }
+                }
+            }
+            return false;
         }
 
         // Whether an edge of the result passes within the section's tolerance of p: one it was taken for, which lies on it. A
@@ -524,7 +653,7 @@ internal static class SectionEdgesLost
         // boundary, smooth, and not one side of a crease
         private bool Inside(Face face, in Point3D p, double section = -1)
         {
-            var (edges, widest) = EdgesOf(face);
+            var (edges, widest, _) = EdgesOf(face);
             double query = section >= 0 ? AlongTolerances * section + fuzzyValue + edges.Widest : widest;
             foreach (int i in edges.Around(p, query))
             {
@@ -557,10 +686,34 @@ internal static class SectionEdgesLost
             return true;
         }
 
+        // Whether an edge other than the nearest lies within reach of the point, but one that meets the nearest at the vertex the
+        // point is nearest to, which the corner settles: the two are a tie, and whichever is taken, its side may not be the face's
+        private static bool Tied(List<(Edge Edge, double Distance)> distances, Edge nearest, Vertex? corner, double reach)
+        {
+            foreach ((Edge e, double distance) in distances)
+            {
+                if (distance > reach || e.IsSame(nearest))
+                {
+                    continue;
+                }
+                if (corner is { } vertex)
+                {
+                    Exploration.Vertices(e, out Vertex first, out Vertex last);
+                    if (first.IsSame(vertex) || last.IsSame(vertex))
+                    {
+                        continue;
+                    }
+                }
+                return true;
+            }
+            return false;
+        }
+
         // Whether a point whose nearest boundary point is the face's vertex lies in the face, by the corner there: the face lies
         // to the left of the edge coming in and of the one going out, both where the boundary turns left (a convex corner), and
-        // either where it turns right; null where the corner isn't one edge in and one out, or the point lies along an edge
-        private static bool? Cornered(Boxed edges, Vertex corner, in Point3D at, in Vector3D normal)
+        // either where it turns right; null where the corner isn't one edge in and one out, one of them has the face on both
+        // sides, or the point lies along an edge
+        private static bool? Cornered(Boxed edges, HashSet<Shape> twoSided, Vertex corner, in Point3D at, in Vector3D normal)
         {
             Point3D apex = Tool.Pnt(corner);
             Vector3D? incoming = null, outgoing = null;
@@ -570,6 +723,10 @@ internal static class SectionEdgesLost
                 if (Tool.Degenerated(e) || e.Orientation is Orientation.Internal or Orientation.External)
                 {
                     continue;
+                }
+                if (twoSided.Contains(e))
+                {
+                    return null;
                 }
                 Exploration.Vertices(e, out Vertex first, out Vertex last, cumOri: true);
                 bool starts = first.IsSame(corner), ends = last.IsSame(corner);
@@ -644,8 +801,9 @@ internal static class SectionEdgesLost
             return plane;
         }
 
-        // The face's edges, each with its box, and the widest reach among them
-        private (Boxed Edges, double Widest) EdgesOf(Face face)
+        // The face's edges, each with its box, once each; the widest reach among them; and those the face uses twice, which have
+        // the face on both sides (a slit, a seam), so the side of either use isn't the face's side there
+        private (Boxed Edges, double Widest, HashSet<Shape> TwoSided) EdgesOf(Face face)
         {
             if (_faceEdges.TryGetValue(face, out var known))
             {
@@ -653,12 +811,14 @@ internal static class SectionEdgesLost
             }
             var edges = new Boxed();
             var seen = new HashSet<Shape>(ShapeHasher.Instance);
+            var twoSided = new HashSet<Shape>(ShapeHasher.Instance);
             double widest = 0;
             for (var each = new Explorer(face, ShapeKind.Edge); each.More(); each.Next())
             {
                 Edge e = ShapeCasts.Edge(each.Current());
                 if (!seen.Add(e))
                 {
+                    twoSided.Add(e);
                     continue;
                 }
                 double tolerance = Math.Max(Tool.Tolerance(e), VertexTolerance(e));
@@ -686,7 +846,7 @@ internal static class SectionEdgesLost
                 edges.Add(e, box, tolerance);
                 widest = Math.Max(widest, Reach(e));
             }
-            known = (edges, widest);
+            known = (edges, widest, twoSided);
             _faceEdges[face] = known;
             return known;
         }
