@@ -59,11 +59,12 @@ internal static partial class ControlledLoft
             var breaks = open ? count + 1 : count;
             int Next(int j) => open ? j + 1 : (j + 1) % count;
             int Before(int j) => (j + count - 1) % count;
-            // Each column's cuts within each band, besides the band's own ends
+            // Each column's cuts within each band, besides the band's own ends (none, but beside rails and closed columns)
             var cuts = new double[count, bands.Length][];
+            var cut = columns.Any(c => c.Cuts.Count > 0);
             for (int j = 0; j < count; j++)
                 for (int b = 0; b < bands.Length; b++)
-                    cuts[j, b] = [.. columns[j].Cuts.Where(x => x > bands[b].V0 && x < bands[b].V1).Order()];
+                    cuts[j, b] = !cut || columns[j].Cuts.Count == 0 ? [] : [.. columns[j].Cuts.Where(x => x > bands[b].V0 && x < bands[b].V1).Order()];
             // Each column's band's pieces along the loft, and each piece's surface
             var whole = new BSplineSurface[count];
             var pieces = new (double V0, double V1, Surface Surface)[count, bands.Length][];
@@ -119,7 +120,7 @@ internal static partial class ControlledLoft
                 }
 
             // The cuts' vertices on each breakpoint, made once: on the column after it (or, at an open loop's end, before)
-            var cutVertices = new Dictionary<(int J, double V), Vertex>();
+            var cutVertices = cut ? new Dictionary<(int J, double V), Vertex>() : null!;
             Vertex CutVertex(int j, double at)
             {
                 if (!cutVertices.TryGetValue((j, at), out var vertex))
@@ -131,7 +132,7 @@ internal static partial class ControlledLoft
                 return vertex;
             }
             // A cut's own edges across its column (the surface's iso-curve there), shared by the two faces it parts
-            var cutEdges = new Dictionary<(int J, double V), Edge>();
+            var cutEdges = cut ? new Dictionary<(int J, double V), Edge>() : null!;
             for (int j = 0; j < count; j++)
                 for (int b = 0; b < bands.Length; b++)
                     for (int i = 0; i + 1 < pieces[j, b].Length; i++)
@@ -168,8 +169,8 @@ internal static partial class ControlledLoft
                 var hasBefore = !open || j > 0;
                 for (int b = 0; b < bands.Length; b++)
                 {
-                    var at = (hasAfter ? cuts[j, b] : []).Concat(hasBefore ? cuts[before, b] : []).Distinct().Order().ToList();
-                    var ends = new[] { bands[b].V0 }.Concat(at).Append(bands[b].V1).ToArray();
+                    double[] ends = !cut ? [bands[b].V0, bands[b].V1]
+                        : [bands[b].V0, .. (hasAfter ? cuts[j, b] : []).Concat(hasBefore ? cuts[before, b] : []).Distinct().Order(), bands[b].V1];
                     breakEdges[j, b] = [];
                     for (int i = 0; i + 1 < ends.Length; i++)
                     {
@@ -202,12 +203,15 @@ internal static partial class ControlledLoft
                         var (a0, a1, surface) = pieces[j, b][i];
                         var bottom = i == 0 ? rowEdges[bands[b].Bottom, j] : cutEdges[(j, a0)];
                         var top = i + 1 == pieces[j, b].Length ? rowEdges[bands[b].Top, j] : cutEdges[(j, a1)];
-                        var right = breakEdges[Next(j), b].Where((_, n) => Between(Next(j), b, n, a0, a1)).ToList();
-                        var left = breakEdges[j, b].Where((_, n) => Between(j, b, n, a0, a1)).Reverse().Select(e => e.Reversed()).ToList();
-                        var loop = new List<Edge> { bottom };
-                        loop.AddRange(right);
-                        loop.Add(top.Reversed());
-                        loop.AddRange(left);
+                        Edge[] loop;
+                        if (!cut)
+                            loop = [bottom, breakEdges[Next(j), b][0], top.Reversed(), breakEdges[j, b][0].Reversed()];
+                        else
+                        {
+                            var right = breakEdges[Next(j), b].Where((_, n) => Between(Next(j), b, n, a0, a1)).ToList();
+                            var left = breakEdges[j, b].Where((_, n) => Between(j, b, n, a0, a1)).Reverse().Select(e => e.Reversed()).ToList();
+                            loop = [bottom, .. right, top.Reversed(), .. left];
+                        }
                         var wire = Failures.Get(Wire.FromEdges(loop), () => "a loft's face's wire");
                         var face = Failures.Get(Face.FromSurface(surface, boundary: wire, checkResult: false), () => "a loft's face");
                         // A hole's faces face into it

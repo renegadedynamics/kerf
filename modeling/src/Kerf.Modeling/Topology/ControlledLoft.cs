@@ -68,10 +68,10 @@ internal static partial class ControlledLoft
         // Its surface's basis along the loft: the loft's, or, beside a rail, its own (decision 89503)
         public LoftBasis VBasis { get; set; } = null!;
         // Where its faces are cut along the loft besides the loft's own rows (decisions 89504 and 89507)
-        public List<double> Cuts { get; set; } = [];
+        public IReadOnlyList<double> Cuts { get; set; } = [];
         // Beside rails: the loft without rails there, and the rails that shape it, for the report's measures
         public PlainLoft? Plain { get; set; }
-        public List<int> Rails { get; set; } = [];
+        public IReadOnlyList<int> Rails { get; set; } = [];
         // Beside rails: each rail's share of the column at u (decision 89504), by which the overshoot measure allows what
         // the rail itself strays
         public Func<double, List<(RailPath Rail, double Share)>>? RailShares { get; set; }
@@ -582,7 +582,7 @@ internal static partial class ControlledLoft
             foreach (var loop in loops)
                 for (int j = 0; j < loop.Columns.Length; j++)
                 {
-                    (loop.Columns[j].Grid, loop.Columns[j].VBasis, loop.Columns[j].UBasis, loop.Columns[j].Cuts, loop.Columns[j].Plain, loop.Columns[j].Rails, loop.Columns[j].RailShares) = (GridOf(loop.Columns[j], startScale, endScale, moving), vBasis, null, [], null, [], null);
+                    (loop.Columns[j].Grid, loop.Columns[j].VBasis, loop.Columns[j].UBasis, loop.Columns[j].Cuts, loop.Columns[j].Plain, loop.Columns[j].Rails, loop.Columns[j].RailShares) = (GridOf(loop.Columns[j], startScale, endScale, moving), vBasis, null, Array.Empty<double>(), null, Array.Empty<int>(), null);
                     if (!WeightsPositive(loop.Columns[j].Grid))
                         return new FoldFinding(loop.Points[0, j], false, true);
                 }
@@ -689,14 +689,8 @@ internal static partial class ControlledLoft
 
         var railReports = rails.Select(rail => RailReportOf(rail, rails, loops, first, count, v, frame, size, rule)).ToList();
         var (shape1, record) = Assemble(loops, v, closed, shape != LoftInterpolation.Smooth, given, startTip, endTip, surface);
-        // What later operations carry: the lateral faces' poles and degrees
-        var (poleCount, largestDegree) = (0, (U: 0, V: 0));
-        foreach (var face in shape1.Faces())
-            if (face.TryGetSurface(out var faceSurface) && faceSurface is BSplineSurface b)
-            {
-                poleCount += b.ControlPoints.RowCount * b.ControlPoints.ColumnCount;
-                largestDegree = (Math.Max(largestDegree.U, b.UDegree), Math.Max(largestDegree.V, b.VDegree));
-            }
+        // What later operations carry: the lateral faces' poles and degrees, from the columns' surfaces as the faces cut them
+        var (poleCount, largestDegree) = LateralPoles(loops, v, count, closed, shape != LoftInterpolation.Smooth);
         ModelShape result = surface ? new Sketch(shape1).MadeBy(record, CreditRule.ConsumeAll, "Loft")
             : new Part([shape1.As<Solid>()]).MadeBy(record, CreditRule.ConsumeAll, "Loft");
         return (result, new LoftReport
@@ -716,6 +710,32 @@ internal static partial class ControlledLoft
             PoleCount = poleCount,
             LargestDegree = largestDegree,
         });
+    }
+
+    /// <summary>
+    /// The poles of the lateral faces, summed, and their largest degrees: each column's surface cut into the faces Assemble
+    /// makes (along the loft at its rows, and at the column's own cuts), each piece's poles across times those of its span
+    /// along (the knots strictly within it, and its degree plus one).
+    /// </summary>
+    private static (int Poles, (int U, int V) Degree) LateralPoles(List<Loop> loops, double[] v, int count, bool closed, bool banded)
+    {
+        var rows = banded ? Enumerable.Range(0, closed ? count + 1 : count).Select(s => s == count ? 1.0 : v[s]).ToList()
+            : closed ? [0.0, v[count / 2], 1.0] : [0.0, 1.0];
+        var (poles, du, dv) = (0, 0, 0);
+        foreach (var loop in loops)
+            foreach (var column in loop.Columns)
+            {
+                var basis = column.VBasis;
+                var ends = rows.Concat(column.Cuts).Distinct().Order().ToList();
+                var across = column.Grid.GetLength(0);
+                for (int i = 0; i + 1 < ends.Count; i++)
+                {
+                    var inside = basis.Knots.Count(x => x > ends[i] + 1e-15 && x < ends[i + 1] - 1e-15);
+                    poles += across * (inside + basis.Degree + 1);
+                }
+                (du, dv) = (Math.Max(du, column.Basis.Degree), Math.Max(dv, basis.Degree));
+            }
+        return (poles, (du, dv));
     }
 
     private static (Point3D Min, Point3D Max) Corners(Section section)
