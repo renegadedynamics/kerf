@@ -73,7 +73,7 @@ public class TopologyReferenceTests
             ["ellipse"] = () => global::Kerf.Construction.ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.XY, 3, 1))).Value,
             ["ellipse_arc"] = () => global::Kerf.Construction.ShapeFactory.Arc(Ellipse3D.FromRadii(Frame3D.XY, 1, 3), Angle.FromDegrees(10 - 90), Angle.FromDegrees(250 - 90)).Value,   // from the major axis, y
             ["spline"] = () => new Spline(splinePoints).Edge,
-            ["spline_tangents"] = () => new Spline([new Point3D(0, 0, 0), new Point3D(2, 1, 0), new Point3D(4, 0, 0)], [new Vector3D(0, 1, 0), new Vector3D(0, -1, 0)]).Edge,
+            ["spline_tangents"] = () => new Spline([new SplinePoint(new Point3D(0, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(0, 1, 0))] }, new Point3D(2, 1, 0), new SplinePoint(new Point3D(4, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(0, -1, 0))] }]).Edge,
             ["bezier"] = () => new Bezier(new Point3D(0, 0, 0), new Point3D(1, 2, 0), new Point3D(3, 2, 0), new Point3D(4, 0, 0)).Edge,
             ["helix"] = () => new Helix(1, 4, 2).Edge,
             ["conical_helix"] = () => new Helix(1, 4, 2, coneAngle: Angle.FromDegrees(15)).Edge,

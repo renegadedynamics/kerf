@@ -203,7 +203,7 @@ public static partial class Operations
 
     // The tagged objects given, each with its shape as given and its tags
     private static List<(Shape Here, TagTable Table)> TaggedSources(IEnumerable<IShape> given) =>
-        [.. given.OfType<ModelShape>().Select(m => (m.TagsHere, m)).Where(t => t.TagsHere is { Placed.Count: > 0 } || t.TagsHere is { Lost.Count: > 0 })
+        [.. given.OfType<ModelShape>().Select(m => (m.TagsHere, m)).Where(t => t.TagsHere is { Placed.Count: > 0 } || t.TagsHere is { Lost.Count: > 0 } || t.TagsHere is { Marks.Count: > 0 })
                  .Select(t => (t.m.Shape, t.TagsHere!))];
 
     // An edge cut into pieces, and its end vertices to the pieces' vertices at them

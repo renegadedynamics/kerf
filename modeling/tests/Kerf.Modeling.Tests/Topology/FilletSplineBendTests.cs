@@ -22,7 +22,10 @@ public class FilletSplineBendTests
     {
         var points = Enumerable.Range(0, 5).Select(i => { double t = (a0 + 90.0 * i / 4) * Math.PI / 180; return new Point3D(cx + rho * Math.Cos(t), cy + rho * Math.Sin(t), 0); }).ToList();
         double t0 = a0 * Math.PI / 180, t1 = (a0 + 90) * Math.PI / 180;
-        return new Spline(points, [new Vector3D(-Math.Sin(t0), Math.Cos(t0), 0), new Vector3D(-Math.Sin(t1), Math.Cos(t1), 0)]);
+        var spline = points.Select(p => new SplinePoint(p)).ToList();
+        spline[0] = spline[0].With(new SplineTangent.Along(new Vector3D(-Math.Sin(t0), Math.Cos(t0), 0)));
+        spline[^1] = spline[^1].With(new SplineTangent.Along(new Vector3D(-Math.Sin(t1), Math.Cos(t1), 0)));
+        return new Spline(spline);
     }
 
     private static Sketch Outline(double rho = 5, double x = 20, double y = 15)

@@ -157,7 +157,7 @@ public class Shape1DTests
         Check.AlmostEqual(new Vector3D(Math.Sqrt(2) / 2, Math.Sqrt(2) / 2, 0),
                           global::Kerf.Construction.ShapeFactory.Arc(new Ellipse3D(Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(1, 1, 0)), 1, 0.5), Angle.FromDegrees(0), Angle.FromDegrees(90)).Value.Normal()!.Value, 5);
         Check.AlmostEqual(new Vector3D(0, 0, 1),
-                          new Spline([new Point3D(1, 0, 0), new Point3D(Math.Sqrt(2) / 2, Math.Sqrt(2) / 2, 0), new Point3D(0, 1, 0)], [new Vector3D(0, 1, 0), new Vector3D(-1, 0, 0)]).Edge.Normal()!.Value, 5);
+                          new Spline([new SplinePoint(new Point3D(1, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(0, 1, 0))] }, new Point3D(Math.Sqrt(2) / 2, Math.Sqrt(2) / 2, 0), new SplinePoint(new Point3D(0, 1, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(-1, 0, 0))] }]).Edge.Normal()!.Value, 5);
         var line = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 1, 1)).Value;
         // A line lies in no single plane: no normal, null rather than a throw; an empty edge is still misuse
         Assert.Null(line.Normal());

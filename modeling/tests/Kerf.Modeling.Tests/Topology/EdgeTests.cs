@@ -69,7 +69,6 @@ public class EdgeTests
         Check.AlmostEqual(new Point3D(2, 0, 0), spline.EndPoint(), 5);
         Assert.ThrowsAny<ArgumentException>(() => BSplineCurve3D.Interpolate([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)],
                                                                           new InterpolationOptions { Parameters = [0.0, 1.0], Tolerance = 1e-6 }));
-        Assert.Throws<ArgumentException>(() => new Spline([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0, 0)], [new Vector3D(1, 1, 0)]).Edge);
     }
 
     [Fact]
@@ -212,7 +211,7 @@ public class EdgeTests
         Check.AlmostEqual(1, e2Trim.Length, 5);
         Check.AlmostEqual(new Vector3D(10, 0, 0).Rotated(Axis3D.ZAxis, Angle.FromDegrees(45)), e2Trim.PositionAt(0).ToVector(), 5);
 
-        var e3 = new Spline([new Point3D(0, 10, 0), new Point3D(-4, 5, 2), new Point3D(0, 0, 0)], [new Vector3D(-1, 0, 0), new Vector3D(1, 0, 0)]).Edge;
+        var e3 = new Spline([new SplinePoint(new Point3D(0, 10, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(-1, 0, 0))] }, new Point3D(-4, 5, 2), new SplinePoint(new Point3D(0, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(1, 0, 0))] }]).Edge;
         var e3Trim = e3.TrimToLength(0, 7);
         Check.AlmostEqual(7, e3Trim.Length, 5);
 
@@ -237,7 +236,7 @@ public class EdgeTests
     [Fact]
     public void TrimToLengthPastTheEndIsRefused()
     {
-        var spline = new Spline([new Point3D(0, 10, 0), new Point3D(-4, 5, 2), new Point3D(0, 0, 0)], [new Vector3D(-1, 0, 0), new Vector3D(1, 0, 0)]).Edge;
+        var spline = new Spline([new SplinePoint(new Point3D(0, 10, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(-1, 0, 0))] }, new Point3D(-4, 5, 2), new SplinePoint(new Point3D(0, 0, 0)) { Tangents = [new SplineTangent.Along(new Vector3D(1, 0, 0))] }]).Edge;
         var line = ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0)).Value;
         var arc = ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 10), Angle.FromDegrees(0), Angle.FromDegrees(90)).Value).Value;
         foreach (var edge in new[] { spline, line, arc, line.Reversed(), arc.Reversed() })
