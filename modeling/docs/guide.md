@@ -127,21 +127,48 @@ joins the points you name and leaves its ends as you ask. `ModelLoftOptions.Conn
 point of the next (`SectionPoint.Vertex(i)`, counted in the wire's own order, or `SectionPoint.Near(point)`), and
 `Seams` say where each section's first face starts; what you don't give is chosen, and the report says which. Between the
 joined points the sections are paired by arc length (`LoftPairing.ArcLength`) or by each edge's parameter. `Start` and
-`End` are `LoftEnd.Free`, `LoftEnd.Normal(weight)` (square to the section) or `LoftEnd.Tangent(faces, weight)` (G1 to the
-faces the section bounds, as a handle meets its boss); a weight of 1 carries the loft on at its mean speed.
+`End` are `SectionCondition.Free`, `SectionCondition.Perpendicular(weight)` (square to the section),
+`SectionCondition.Along(direction, weight)` (along a direction that runs the loft's way) or
+`SectionCondition.Tangent(faces, weight)` (G1 to the faces the section bounds, as a handle meets its boss; the part's
+every face may be given, its caps are passed over); a weight of 1 carries the loft on at its mean speed, 0.5 half as fast
+(it turns sooner), 2 twice.
+
+`Interpolation` is the loft's one rule between its sections:
+
+- `LoftInterpolation.Smooth` (the default) bends through all its sections at once, curvature-continuous. It may bulge
+  past them, most where sections lie close together beside others far apart, or an end's weight carries it out.
+- `LoftInterpolation.Straight` runs straight from each section to the next, with an edge along each section within it.
+  It never strays past its sections, and takes no end conditions.
+- `LoftInterpolation.NoOvershoot` is smooth to the first derivative, with an edge along each section within it where
+  its curvature may change, and keeps each point's way between its two sections in the loft's own frame (its first
+  section's centre to its last's, turned towards the first seam). Where neighbouring sections are scaled, stretched or
+  moved along the loft, unturned and of the same kind of curve, that is proved; where they twist, move sideways while
+  they grow, or change kind (a circle beside a square), it is measured, and small. Not for a ring.
+
+Every loft's `LoftReport.Overshoot` says how far it strays past its sections between them (`Largest`, as a share of its
+largest section's size), in which span and where, and whether that is proved from its surfaces (`Proved`) or measured.
+Past 5e-2 for Smooth, or 1e-6 for the other rules, the result warns with `modeling.loft-overshoot`, its values `largest`,
+`span`, `x`, `y`, `z` and `threshold`, and for a NoOvershoot loft with an end condition the largest weight that keeps its
+end span within its sections (`start-weight-without-overshoot`, `end-weight-without-overshoot`). Options that can't be
+built together (a ring with an end condition or NoOvershoot, a Straight loft with an end condition) fail with
+`modeling.loft-options-conflict`; a direction within 1e-3 of its section's plane or against the loft's way with
+`modeling.loft-direction-not-along`; a NoOvershoot loft that would stop dead at a section (it lies beyond both its
+neighbours every way) with `modeling.loft-monotone-stops`.
 
 ```csharp
 var duct = ControlledLoft([circle, square], new ModelLoftOptions
 {
     Connectors = [new LoftConnector(0, new SectionPoint.Near(circlePoint), new SectionPoint.Vertex(0))],
-    Start = new LoftEnd.Normal(), End = new LoftEnd.Normal(1.5),
+    Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular(1.5),
 });
 LoftReport report = duct.Value.Report;   // seams, connectors (chosen or given), twist per pair, how each end was met
+var vase = ControlledLoft([small, wide, wide, small], new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot });
 ```
 
 The sections are kept exactly (lines, arcs, ellipses and B-splines as themselves), every vertex and connector is an
 edge along the loft, and the faces share their edges as built. Before it returns, the loft proves from its surfaces'
-poles that it doesn't fold or pinch and that its parts that don't meet lie apart; one that does fails with
+poles that it doesn't fold or pinch and that its parts that don't meet lie apart (a Straight loft's faces either side of
+a section meeting only along it); one that does fails with
 `construction.loft-folds`, and where the end weights are the cause, its values `largest-start-weight` and
 `largest-end-weight` are the largest that build, each end's with the other as asked; one it can't show free of them
 (a twist within a degree of half a turn) fails with `modeling.loft-not-proved`. Where an ellipse's or a B-spline's
