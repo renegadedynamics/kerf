@@ -836,7 +836,9 @@ public static partial class SolidExtensions
     private static Shape SweepShapes(Wire outerWire, IReadOnlyList<Wire> innerWires, Wire pathWire, SweepOptions options, Vector3D? up, Face? profile)
     {
         var shapes = new List<Shape>();
-        foreach (var wire in innerWires.Prepend(outerWire))
+        var raws = new List<ShapeWithHistory<Shape>>();
+        var wires = innerWires.Prepend(outerWire).ToList();
+        foreach (var wire in wires)
         {
             // Checked, a shell too: a sweep that folds over itself or crosses itself fails with the kernel's own code
             // (construction.sweep-folds), valid or not, where a shell was returned unchecked (decision 2866)
@@ -847,15 +849,146 @@ public static partial class SolidExtensions
                 Failures.Get(swept, () => "sweep");
             // An invalid result is said as one, the kernel's check after it: its corners and bends were measured before it
             // was built (kernel decisions 86004, 86005), so a sharp corner isn't what's wrong (it said so before 0.12)
-            shapes.Add(swept.TryGetInvalid(out _)
-                ? throw Failures.Expected(ConstructionDiagnostics.SweepFailed, "The sweep came out invalid, so it isn't kept: the kernel's "
-                                          + "check follows. The section may cross itself, or cross the path's other sections.", swept)
-                : SweptFrom(Failures.GetSwept(swept, () => "sweep"), wire, profile, outer: shapes.Count == 0));
+            if (swept.TryGetInvalid(out _))
+                throw Failures.Expected(ConstructionDiagnostics.SweepFailed, "The sweep came out invalid, so it isn't kept: the kernel's "
+                                        + "check follows. The section may cross itself, or cross the path's other sections.", swept);
+            var kept = Failures.GetSwept(swept, () => "sweep");
+            raws.Add(kept);
+            shapes.Add(SweptFrom(kept, wire, profile, outer: shapes.Count == 0));
         }
         var outer = shapes[0];
         if (shapes.Count > 1)
-            outer = outer.Cut(shapes.Skip(1)).AfterSteps(shapes);
+            outer = (options.MakeSolid && options.CheckResult ? pathWire.IsClosed ? Nested(shapes) : Capped(raws, wires, shapes) : null)
+                ?? outer.Cut(shapes.Skip(1)).AfterSteps(shapes);
         return options.MakeSolid ? SolidExtensions.EnclosingSomething(outer, up) : outer;
+    }
+
+    // A face with holes swept (review 2): each hole lies strictly inside the section, and the outer wire's sweep was checked
+    // not to fold (its bends proved within the sections' whole reach) nor cross itself, so it is an embedding of the section
+    // along the path and, round a closed path (no caps), each hole's sweep lies strictly inside it; along an open path the
+    // holes' caps lie on the outer's, which a cavity mustn't, so it is cut. The solid is the outer sweep's shell with the holes'
+    // shells as cavities, without the Boolean, which took 0.9 s at size 1 and 12 s at a thousandth of it for a tube along a
+    // closed spline (its intersections' tolerances absolute). Kept only valid and holding the outer's volume less the holes';
+    // the Boolean otherwise. Its faces are the sweeps' own, so the sweeps' records are its record
+    private static Shape? Nested(List<Shape> shapes)
+    {
+        var shells = new List<Shell>();
+        foreach (var shape in shapes)
+        {
+            var own = shape.Shells();
+            if (shape.Solids().Count != 1 || own.Count != 1)
+                return null;
+            shells.Add(shells.Count == 0 ? own[0] : (Shell)own[0].Reversed());
+        }
+        var made = Solid.FromShells(shells, checkResult: true);
+        if (!made.TryGetValue(out var solid))
+            return null;
+        double expected = shapes[0].Volume - shapes.Skip(1).Sum(s => s.Volume);
+        if (!(expected > 0) || Math.Abs(solid.Volume - expected) > 1e-9 * Math.Abs(shapes[0].Volume))
+            return null;
+        Shape nested = solid;
+        return HistoryLog.Current is not null && ModelHistory.Of(shapes) is { } record ? nested.MadeBy(record) : nested;
+    }
+
+    // A face with holes swept along an open path (review 2): as in Nested, each hole's sweep lies strictly inside the outer's
+    // but for its caps, which lie on the outer's. The solid is the outer sweep's walls, the holes' walls reversed, and at each
+    // end the outer's cap with the holes' caps' wires as its holes, on the outer cap's surface and sharing the walls' edges;
+    // the walls and caps are told apart by the sweeps' own records (the walls are what the wires' edges generated, the cap
+    // at the start is bounded by the edges' copies there). Kept only one valid shell of as many faces, holding the outer's
+    // volume less the holes'; the Boolean otherwise, whose absolute tolerances took 4.3 s for a tube along a spline at a
+    // thousandth of the size, against 0.9 s at size 1
+    private static Shape? Capped(List<ShapeWithHistory<Shape>> raws, List<Wire> wires, List<Shape> shapes)
+    {
+        if (raws.Count != wires.Count)
+            return null;
+        try
+        {
+            var faces = new List<Face>();
+            Face? outerStart = null, outerEnd = null;
+            var holeStarts = new List<Wire>();
+            var holeEnds = new List<Wire>();
+            var startCaps = new List<Face>();
+            var endCaps = new List<Face>();
+            for (int i = 0; i < raws.Count; i++)
+            {
+                var shape = raws[i].Shape;
+                if (shape.Solids().Count != 1 || shape.Shells().Count != 1)
+                    return null;
+                var record = ModelHistory.FromHistory(raws[i].History, [wires[i]]);
+                var edges = wires[i].Edges().Select(e => (Shape)e).ToList();
+                var generated = edges.SelectMany(e => record.Generated(e)).Where(g => g.IsFace()).ToList();
+                var starts = edges.SelectMany(e => record.Modified(e)).Where(g => g.IsEdge()).ToList();
+                var all = shape.Faces();
+                var walls = all.Where(f => generated.Any(g => g.IsSame(f))).ToList();
+                var caps = all.Where(f => !generated.Any(g => g.IsSame(f))).ToList();
+                if (caps.Count != 2 || walls.Count + 2 != all.Count || starts.Count == 0)
+                    return null;
+                bool firstIsStart = starts.All(b => caps[0].Edges().Any(e => e.IsSame(b)));
+                if (firstIsStart == starts.All(b => caps[1].Edges().Any(e => e.IsSame(b))))
+                    return null;
+                Face start = caps[firstIsStart ? 0 : 1], end = caps[firstIsStart ? 1 : 0];
+                startCaps.Add(start);
+                endCaps.Add(end);
+                if (i == 0)
+                {
+                    faces.AddRange(walls);
+                    (outerStart, outerEnd) = (start, end);
+                }
+                else
+                {
+                    faces.AddRange(walls.Select(f => (Face)f.Reversed()));
+                    if (start.InnerWires().Count != 0 || end.InnerWires().Count != 0)
+                        return null;
+                    holeStarts.Add(start.OuterWire().Value);
+                    holeEnds.Add(end.OuterWire().Value);
+                }
+            }
+
+            var rings = new List<Face>();
+            foreach (var (cap, holes) in new[] { (outerStart!.Value, holeStarts), (outerEnd!.Value, holeEnds) })
+            {
+                if (cap.InnerWires().Count != 0 || !cap.TryGetSurface(out var surface))
+                    return null;
+                // The holes' wires run as their own caps face; one way round they bound holes of this cap, which faces
+                // either way to its surface, so the face is kept the way round that is valid
+                Face? annulus = null;
+                foreach (bool reversed in new[] { false, true })
+                {
+                    var made = Face.FromSurface(surface!, boundary: cap.OuterWire().Value,
+                                                holes: reversed ? holes.Select(w => (Wire)w.Reversed()) : holes, checkResult: false);
+                    if (made.TryKeep(out var face) && face.IsValid)
+                    {
+                        annulus = face;
+                        break;
+                    }
+                }
+                if (annulus is not { } ring)
+                    return null;
+                // Facing as the outer's cap faces
+                rings.Add(ring.NormalAt().Dot(cap.NormalAt()) < 0 ? (Face)ring.Reversed() : ring);
+                faces.Add(rings[^1]);
+            }
+
+            var made2 = Solid.FromShells([Shell.Create(faces)], checkResult: true);
+            if (!made2.TryGetValue(out var solid) || solid.Faces().Count != faces.Count || solid.Shells().Count != 1)
+                return null;
+            double expected = shapes[0].Volume - shapes.Skip(1).Sum(s => s.Volume);
+            if (!(expected > 0) || Math.Abs(solid.Volume - expected) > 1e-9 * Math.Abs(shapes[0].Volume))
+                return null;
+            Shape capped = solid;
+            if (HistoryLog.Current is null)
+                return capped;
+            // The sweeps' records, then this step's: each sweep's cap at an end became that end's ring, and the walls are kept
+            var step = new ModelHistory(shapes, []);
+            foreach (var (ends, ring) in new[] { (startCaps, rings[0]), (endCaps, rings[1]) })
+                foreach (var cap in ends)
+                    step = step.WithModified(cap, ring);
+            return capped.MadeBy(ModelHistory.AfterSteps(shapes, step));
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or ModelingException)
+        {
+            return null;
+        }
     }
 
     /// <summary>

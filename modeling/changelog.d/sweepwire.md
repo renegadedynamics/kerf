@@ -66,3 +66,12 @@
 - Fixed false refusals: a rib reaching nearly to its arc's centre, a square offset from a twisting loop (kernel decisions
   86011, 86012). The tightest ratio no longer depends on the size of the sweep (0.2319 at size 1 and 0.2748 at 1000 for an
   L along straight runs, now 0.274768 at both; kernel decision 86014).
+- A face with holes is swept as the outer sweep with the holes' sweeps inside it, without a Boolean: as cavities round
+  a closed path, and along an open path as one shell with a ring at each end (kernel decision 86017). A tube along a
+  closed spline at a thousandth of the size took 11.7 to 22 s, now 0.24 to 0.32 s; at size 1, 0.83 s, now 0.25 to
+  0.7 s. Along an open spline: 4.3 s and 0.9 s, now 0.13 s and 0.2 s.
+- A small sweep whose surfaces are exact (lines and arcs swept along lines and arcs) no longer says its fit is coarse
+  (kernel decision 86019).
+- `PlacementAt(0)` in the minimal-twist frame no longer carries the frame along the curve: 0.19 ms on filleted straight
+  runs, where Frenet takes 0.04 ms; a placement further along costs up to about 2.4 times Frenet's (kernel decision 86016).
+- An up direction on ordinary 3D splines builds again where its tangents keep well off it (kernel decision 86015).

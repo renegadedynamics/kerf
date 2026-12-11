@@ -310,6 +310,7 @@ public class SweepWireTests
         var arc = new ThreePointArc(P(0, 0, -3), P(5.3, 0, 0.7), P(1, 0, 4.9));
         var swept = Sweep(arc.PlacementAt(0) * new Circle(0.2), arc, new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(0, 0, 1)) });
         Assert.Equal("modeling.sweep-up-along-path", swept.Error?.Code.Value);
+        Assert.DoesNotContain("within 0°", swept.Error!.Message, StringComparison.Ordinal);
     }
 
     // Review 1, S5: the twist is unwrapped as it accumulates, so an up direction on a steep helix reports all 448° of it
@@ -348,5 +349,93 @@ public class SweepWireTests
         Assert.False(swept.IsSuccess);
         Assert.Contains("use SweepCorners.Round there", swept.Error!.Message, StringComparison.Ordinal);
         Assert.True(Sweep(line.PlacementAt(0) * new Circle(1), line.Edges().Concat(arc.Edges()), new ModelSweepOptions { Corners = SweepCorners.Round }).IsSuccess);
+    }
+
+    // Review 2, S1: an up direction on ordinary 3D splines, whose tangents keep 22° to 34° off it, builds: the bounds between
+    // the points checked are refined where they are loose, where they had refused even a disc of radius 0.01
+    [Theory]
+    [InlineData("spline", 0.5)]
+    [InlineData("spline", 0.01)]
+    [InlineData("loop", 0.1)]
+    public void An_up_direction_well_off_a_3d_path_builds(string pathName, double radius)
+    {
+        var path = Path(pathName);
+        var swept = Sweep(path.PlacementAt(0) * new Circle(radius), path, new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(0, 0, 1)) });
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.True(swept.Value.Shape.IsValid);
+        Assert.Contains(swept.Value.Shape.Warnings, w => w.Code.Value == "modeling.sweep-tilted");
+    }
+
+    // ...and one that turns the section past square to the path (109° on this loop) is still refused, its bend unproved
+    [Fact]
+    public void An_up_direction_that_turns_the_section_past_square_is_refused()
+    {
+        var loop = new Spline([P(15, 0, 0), P(5, 12, 6), P(-10, 8, -4), P(-14, -6, 5), P(2, -13, -3)], periodic: true);
+        var swept = Sweep(loop.PlacementAt(0) * new Circle(0.5), loop, new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(0.3, 0.2, 1)) });
+        Assert.Equal("modeling.sweep-too-tight", swept.Error?.Code.Value);
+        Assert.Contains("couldn't be proved", swept.Error!.Message, StringComparison.Ordinal);
+    }
+
+    // Review 2: a thin tube round a closed loop has no cap to orient it by; its shell's volume does, where OCCT's ray from
+    // infinity turned it inside out
+    [Fact]
+    public void A_thin_tube_round_a_closed_loop_faces_out()
+    {
+        var loop = new Spline([P(15, 0, 0), P(5, 12, 6), P(-10, 8, -4), P(-14, -6, 5), P(2, -13, -3)], periodic: true);
+        var up = new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(0, 0, 1)) };
+        var thin = Sweep(loop.PlacementAt(0) * new Circle(0.01), loop, up);
+        var thick = Sweep(loop.PlacementAt(0) * new Circle(0.1), loop, up);
+        Assert.True(thin.IsSuccess, thin.Error?.Message);
+        Assert.True(thick.IsSuccess, thick.Error?.Message);
+        Assert.Equal(thick.Value.Shape.Volume / 100, thin.Value.Shape.Volume, 1e-6 * thin.Value.Shape.Volume);
+        Assert.True(thin.Value.Shape.Volume > 0);
+    }
+
+    // Review 2: a tube along the loop at a thousandth of the size is built as the outer sweep with the hole's as a cavity,
+    // without the Boolean that took 12 s there, and holds its area times its length
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1e-3)]
+    public void A_tube_along_a_loop_is_its_area_times_its_length_at_any_size(double scale)
+    {
+        var loop = new Spline([P(20 * scale, 0, 0), P(0, 10 * scale, 8 * scale), P(-20 * scale, 0, 3 * scale), P(0, -10 * scale, -6 * scale), P(5 * scale, -3 * scale, 10 * scale)], periodic: true);
+        var swept = Sweep(loop.PlacementAt(0) * (new Circle(scale) - new Circle(0.6 * scale)), loop);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.True(swept.Value.Shape.IsValid);
+        double expected = Math.PI * 0.64 * scale * scale * LengthOf(loop);
+        Assert.Equal(expected, swept.Value.Shape.Volume, 1e-4 * expected);
+        // Its walls only: the hole's sweep is a cavity that touches nothing
+        Assert.Equal(2, swept.Value.Shape.Faces().Count);
+    }
+
+    // Review 2: along an open path the holes' caps lie on the outer's, so the ends are rings, one face each
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1e-3)]
+    public void A_tube_along_an_open_spline_has_ring_ends_at_any_size(double scale)
+    {
+        var spline = new Spline([P(0, 0, 0), P(20 * scale, 20 * scale, 10 * scale), P(40 * scale, -20 * scale, 20 * scale), P(60 * scale, 20 * scale, 0), P(80 * scale, 0, 40 * scale)]);
+        var swept = Sweep(spline.PlacementAt(0) * (new Circle(scale) - new Circle(0.6 * scale)), spline);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        var shape = swept.Value.Shape;
+        Assert.True(shape.IsValid);
+        Assert.Equal(4, shape.Faces().Count);
+        Assert.Single(shape.Shells());
+        Assert.Equal(2, shape.Faces().Count(f => f.GeometryKind == GeometryKind.Plane && f.InnerWires().Count == 1));
+        double expected = Math.PI * 0.64 * scale * scale * LengthOf(spline);
+        Assert.Equal(expected, shape.Volume, 1e-4 * expected);
+    }
+
+    // Review 2: lines and arcs sweep out exact surfaces, so a small sweep of them isn't said to be fitted coarsely
+    [Fact]
+    public void A_small_sweep_of_exact_surfaces_says_nothing_of_its_fit()
+    {
+        double scale = 1e-3;
+        var runs = new FilletPolyline([P(0, 0), P(30 * scale, 0), P(30 * scale, 30 * scale, 10 * scale), P(0, 30 * scale, 20 * scale), P(0, 0, 30 * scale)], 5 * scale);
+        var swept = Sweep(runs.PlacementAt(0) * new Rectangle(2 * scale, scale), runs);
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        Assert.DoesNotContain(swept.Value.Shape.Warnings, w => w.Code.Value == "geometry.conversion-inexact");
+        double expected = 2 * scale * scale * runs.Length;
+        Assert.Equal(expected, swept.Value.Shape.Volume, 1e-9 * expected);
     }
 }

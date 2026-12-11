@@ -1557,7 +1557,8 @@ public static partial class Operations
         double reach = 0;
         var report = Failures.Doing(() => "sweep", () => SweepChecks.Measured(measured, pathWire, options, SweepChecks.KernelOptions(options, true), out reach));
         // Fitted as closely for their size as sections of size 1 are (review 1, M1), or saying not
-        var kernel = SweepChecks.Fitted(SweepChecks.KernelOptions(options, true), reach);
+        var kernel = SweepChecks.Fitted(SweepChecks.KernelOptions(options, true), reach,
+            SweepChecks.Exact(pathWire, [.. faceList.SelectMany(f => f.Edges()), .. edgeList], options));
 
         // Sweep to create solids
         var newSolids = new List<Shape>();

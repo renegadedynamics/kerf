@@ -38,6 +38,16 @@ internal static class SweepChecks
         };
     }
 
+    /// <summary>
+    /// Whether a sweep of <paramref name="sections"/>' edges along <paramref name="path"/> makes only exact surfaces: a path of
+    /// lines and circular arcs in the minimal-twist frame, which carries a section without turning it about a line or an
+    /// arc, and sections of lines and circles, which sweep out planes, cylinders, cones and tori; anything else is fitted.
+    /// </summary>
+    public static bool Exact(Wire path, IEnumerable<Edge> sections, ModelSweepOptions options) =>
+        options.Frame is ModelSweepFrame.MinimalTwistFrame && !path.IsClosed
+        && path.Edges().All(e => e.GeometryKind is GeometryKind.Line or GeometryKind.Circle)
+        && sections.All(e => e.GeometryKind is GeometryKind.Line or GeometryKind.Circle);
+
     // The kernel's fit tolerance, absolute, and the least a sweep is fitted to: ten times the least tolerance a shape keeps
     private const double Fit = 1e-4;
     private const double LeastFit = 10 * Tolerances.Linear;
@@ -46,15 +56,16 @@ internal static class SweepChecks
     /// The kernel's options with the swept surfaces' fit tolerance scaled to the sections (review 1, M1): 1e-4 of their reach
     /// <paramref name="reach"/> up to a reach of 1, and 1e-4 beyond, so a small sweep is fitted as closely, for its size, as
     /// one of size 1; but never below ten times <see cref="Tolerances.Linear"/>, and where that floor binds (a reach below
-    /// 1e-2) the fit is coarser than 1e-4 of the reach, which is said as an inexact fit.
+    /// 1e-2) the fit is coarser than 1e-4 of the reach, which is said as an inexact fit, unless the sweep's surfaces are
+    /// <paramref name="exact"/> (review 2: planes, cylinders and tori from lines and arcs, whose fit has no error).
     /// </summary>
-    public static SweepOptions Fitted(SweepOptions kernel, double reach)
+    public static SweepOptions Fitted(SweepOptions kernel, double reach, bool exact = false)
     {
         double wanted = Fit * Math.Min(1, reach);
         if (!(reach > 0) || !double.IsFinite(reach))
             return kernel;
         double tolerance = Math.Clamp(wanted, LeastFit, Fit);
-        if (tolerance > wanted)
+        if (tolerance > wanted && !exact)
             WarningLog.Raise(Diagnostic.Warning(GeometryDiagnostics.ConversionInexact, Text($"The sections reach only {reach:G6} from the path, so the sweep's surfaces are fitted to {tolerance:G3}, the least a sweep is fitted to, which is {tolerance / reach:G3} of the reach, coarser than the 1e-4 of it a larger sweep is fitted to: its volume may be off by about {2 * tolerance / reach:G3} of itself."))
                 .WithValue("largest", tolerance).WithValue("tolerance", wanted));
         return kernel with { Tolerance = tolerance };
@@ -86,7 +97,9 @@ internal static class SweepChecks
         // An up direction the path runs along is said first: there the tilted section's bend can't be proved either, and
         // the direction is the cause
         if (options.Frame is ModelSweepFrame.UpFrame && measure.UpClearance is { } clearance && clearance.Radians < UpAlongPath)
-            throw Refusal(ModelingDiagnostics.SweepUpAlongPath, Text($"The up direction comes within {clearance.Degrees:G3}° of the path's tangent somewhere (proved from the path's curvature between samples), so it can't say how the section turns there. Give a direction across the path, or ModelSweepFrame.MinimalTwist."), []);
+            throw Refusal(ModelingDiagnostics.SweepUpAlongPath, Text(clearance.Radians > 0
+                ? (FormattableString)$"The up direction may come within {clearance.Degrees:G3}° of the path's tangent (a bound from the path's curvature between the points checked), where it can't say how the section turns. Give a direction across the path, or ModelSweepFrame.MinimalTwist."
+                : $"The up direction couldn't be shown to stay clear of the path's tangent: the path bends too much between the points checked to tell, and where the direction runs along the path it can't say how the section turns. Give a direction across the path, or ModelSweepFrame.MinimalTwist."), []);
         if (bend.Ratio >= 1 || !bend.Proven)
             throw Refusal(ModelingDiagnostics.SweepTooTight, Text(bend.Proven
                 ? (FormattableString)$"The section reaches {bend.Extent:G6} towards the centre of a bend of the path of radius {bend.Radius:G6}, {bend.Abscissa:G6} along it, at ({bend.Point.X:G6}, {bend.Point.Y:G6}, {bend.Point.Z:G6}): past the centre, so the sweep would fold back through itself. Make the section smaller there, or the bend gentler."
