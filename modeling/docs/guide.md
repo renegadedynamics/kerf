@@ -216,9 +216,10 @@ point). The loft closes to a tip there, every point of the section beside it run
 `Straight` or between two sections; through more sections by `Smooth`, curving as the sections ask). With no condition
 at the point (`Free`) the tip is sharp, a cone's; `Perpendicular(w)` or `Along(d, w)` there rounds it into a nose square
 to an axis (the loft's way at the tip, or `d`), tangent-continuous. A nose's weight is the section's own size, not the
-loft's speed: by weight 1 the surface comes in to the tip as fast as the section lies from the axis, so a tall nose and a
-low one are alike round (two sections to a tip, by `Smooth`: a paraboloid, half its cylinder); a larger weight is fuller, a smaller
-nearer the cone. The section next to the point must wind once round it seen along that axis (an open section closed by
+loft's speed: by weight 1 the surface comes in to the tip as fast as the section lies from the axis, so with two sections
+to a tip a tall nose and a low one are alike round (by `Smooth`, a paraboloid, half its cylinder); a larger weight is
+fuller, a smaller nearer the cone. Through more sections `Smooth` may swell the body whatever the nose (unevenly spaced
+sections overshoot, and warn); `NoOvershoot` keeps a body and its nose within their sections. The section next to the point must wind once round it seen along that axis (an open section closed by
 its chord, which the tip mustn't lie on either; else `modeling.loft-nose-off-axis`); a point in the middle, or only
 points, is an `ArgumentException`; a ring, a `Tangent` end or a connector at a point fails with
 `modeling.loft-options-conflict`; a seam given for a point that isn't the point warns, `modeling.loft-seam-ignored`.

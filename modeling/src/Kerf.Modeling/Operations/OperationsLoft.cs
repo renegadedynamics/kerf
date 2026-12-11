@@ -146,8 +146,9 @@ public static partial class Operations
     /// <see cref="SectionCondition.Along"/> (the axis given) round it into a nose, tangent-continuous and square to that
     /// axis. A nose's weight is not the loft's speed, as at a section, but the section's own size: by weight 1 the surface
     /// arrives at the tip moving in towards the axis as fast, over the tip's span, as the section lies from it, so the nose
-    /// is as round at any height (two sections to a tip, Smooth, by weight 1: a paraboloid, half its cylinder); larger is fuller,
-    /// smaller nearer the cone (decision 88006). The section beside a nose must wind once round the tip seen along the axis
+    /// is as round at any height with two sections to a tip (by Smooth and weight 1, a paraboloid, half its cylinder); larger
+    /// is fuller, smaller nearer the cone (decision 88006). Through more sections Smooth may swell the body whatever the nose;
+    /// <see cref="LoftInterpolation.NoOvershoot"/> keeps a body and its nose within their sections. The section beside a nose must wind once round the tip seen along the axis
     /// (an open section closed by its chord, the tip off the chord too; else <see cref="ModelingDiagnostics.LoftNoseOffAxis"/>).
     /// A seam given for a point that isn't the point warns with <see cref="ModelingDiagnostics.LoftSeamIgnored"/>.
     /// <see cref="SectionCondition.Tangent"/> at a point, a ring

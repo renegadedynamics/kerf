@@ -394,6 +394,19 @@ public class LoftCoverageTests
     }
 
     [Fact]
+    public void An_ordinary_three_section_loft_that_dips_under_its_cap_is_refused()
+    {
+        // L1's three circles by Smooth, r 10 at z 0, r 4 at z 0.3, r 4 at z 10: its side dipped 0.41 under the first cap and
+        // crossed it all round (review 2); the same narrowing more gently builds, never under its cap
+        var dips = Loft([Circle(10, 0), Circle(4, 0.3), Circle(4, 10)]);
+        LeavesItsCap(dips, 1);
+        Assert.False(dips.IsSuccess);
+        var gentle = Loft([Circle(10, 0), Circle(8, 5), Circle(8, 10)]);
+        Assert.True(gentle.IsSuccess);
+        LeavesItsCap(gentle, 1);
+    }
+
+    [Fact]
     public void A_tall_nose_by_weight_1_stays_near_its_section()
     {
         // Weight 1 is the section's own size round the axis, whatever the height (review 1, S2): the nose r 10, h 100 lies

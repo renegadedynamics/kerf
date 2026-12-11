@@ -16,8 +16,8 @@
   an `ArgumentException`; a ring, a `Tangent` end or a connector at a point fails with `modeling.loft-options-conflict`.
   `LoftReport.Seams` gives a point's own position, and a pair with a point twists 0; at a sharp tip
   `AngleFromNormal` and `AngleFromRequested` are null, at a nose both are the angle to its axis.
-  A nose's weight is the section's own size, not the loft's speed: weight 1 is as round at any height (by `Smooth`
-  from one section, a paraboloid, half its cylinder; decision 88006). A seam given for a point that isn't the point
+  A nose's weight is the section's own size, not the loft's speed: with two sections to a tip, weight 1 is as
+  round at any height (by `Smooth`, a paraboloid, half its cylinder; decision 88006). A seam given for a point that isn't the point
   warns with the new `modeling.loft-seam-ignored`.
 - **New `ControlledSurfaceLoft`, open sections and `LoftedSurface`** (decision 88003; the guide's `ControlledLoft`).
   Lofts open or closed wires, and points at either end, into one shell, returned as `Result<LoftedSurface>` (a
@@ -29,7 +29,8 @@
   sections; the code and value are as before.
 - **Fix: a controlled loft whose side left a cap the wrong way and came back up through it is refused** (decision 88006).
   The fold proof passed over the side's patches on each cap's own row, so a side that set off from the rim under the cap
-  (a circle to a small tilted circle near its edge, square at its end) was built, reported valid and proved, with its side
-  through its cap. Those patches are now proved to leave the cap on the solid's side, or to pass through its plane only
+  was built, reported valid and proved, with its side through its cap: three circles by `Smooth`, r 10 at z 0, r 4 at
+  z 0.3 and r 4 at z 10, dipped 0.41 below the first cap and crossed it all round, as did a circle to a small tilted
+  circle near its edge, square at its end. Those patches are now proved to leave the cap on the solid's side, or to pass through its plane only
   off the cap; where that can't be shown the loft fails with `modeling.loft-not-proved` (or `construction.loft-folds`
   where the crossing is found). Lofts that leave their caps cleanly build to the bit as before.

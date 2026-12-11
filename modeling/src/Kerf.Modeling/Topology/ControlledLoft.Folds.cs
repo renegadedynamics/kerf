@@ -409,11 +409,14 @@ internal static partial class ControlledLoft
         // patches on the cap's own row leave it on the solid's side, or else pass through the plane only off the cap
         // (decision 88006)
         foreach (var cap in caps)
+        {
+            // The cap's outline, from the rows of the surface's own patches on it, made only where a piece needs it
+            var outline = new Lazy<CapOutline>(() => CapOutline.Of(patches, cap, size));
             foreach (var (patch, pmin, pmax) in leaves)
             {
                 if ((cap.V == 0 && patch.V0 <= 1e-12) || (cap.V == 1 && patch.V1 >= 1 - 1e-12))
                 {
-                    if (LeavesCap(patch, cap, margin) is { } left)
+                    if (LeavesCap(patch, cap, outline, margin) is { } left)
                     {
                         if (!left.Unproved)
                             return left;
@@ -426,53 +429,115 @@ internal static partial class ControlledLoft
                 if (Crosses(patch, cap.Origin, cap.Normal, cap.Min, cap.Max, margin) is { } meet)
                     return meet;
             }
+        }
         return unsettled;
     }
 
     /// <summary>
     /// An end cap for the fold proof: its plane, through <paramref name="Origin"/> with <paramref name="Normal"/> facing the
-    /// solid's side, its section's box, its row's v (0 or 1), and its outline in its plane, made only where needed.
+    /// solid's side, its section's box, and its row's v (0 or 1).
     /// </summary>
-    private sealed record Cap(Point3D Origin, Vector3D Normal, Point3D Min, Point3D Max, double V, Lazy<CapOutline> Outline);
+    private sealed record Cap(Point3D Origin, Vector3D Normal, Point3D Min, Point3D Max, double V);
 
     /// <summary>
-    /// A cap's outline in its plane (decision 88006): every loop of the end section (the outer and its holes) as a polygon
-    /// of points sampled along each edge, and how far the edges stray from the polygon's sides, so that a point further
-    /// than that from every side is inside the cap (by the even-odd rule) or outside it for sure.
+    /// A cap's outline in its plane (decision 88006), from the rows on the cap of the surface's own Bézier patches, which
+    /// bound the cap face exactly: each row cut by de Casteljau until its poles, seen in the plane, lie within a hundred
+    /// thousandth of the loft's size of the chord between its ends (a line, its poles on the chord, is never cut). A
+    /// rational Bézier with positive weights lies within the convex hull of its poles, so each piece of the outline lies
+    /// within its own stray of its chord: a true bound, not an estimate. Its chords make a polygon (the outer and its holes
+    /// alike, by the even-odd rule); a point further from every chord than that chord's stray is inside the cap or outside
+    /// it for sure. The chords are kept in a grid of cells, so a point is placed by the few chords near it, and the
+    /// crossings of a ray from it along x by one row of cells.
     /// </summary>
     private sealed class CapOutline
     {
-        private const int Samples = 512;
-        private readonly List<(double X, double Y)[]> _loops;
+        private const int MostCuts = 24;
+        private readonly (double AX, double AY, double BX, double BY, double Stray)[] _chords;
+        private readonly List<int>[] _cells;
+        private readonly int _n;
+        private readonly double _x0, _y0, _cell;
         private readonly Vector3D _e1, _e2;
         private readonly Point3D _origin;
-        public double Stray { get; }
+        private readonly int[] _seen;
+        private int _stamp;
 
-        private CapOutline(List<(double X, double Y)[]> loops, Point3D origin, Vector3D e1, Vector3D e2, double stray) =>
-            (_loops, _origin, _e1, _e2, Stray) = (loops, origin, e1, e2, stray);
-
-        public static CapOutline Of(IReadOnlyList<Section> loops, Point3D origin, Vector3D normal)
+        private CapOutline(List<(double, double, double, double, double)> chords, Point3D origin, Vector3D e1, Vector3D e2)
         {
-            var e1 = (Math.Abs(normal.X) < 0.9 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0)).Cross(normal).Normalized();
-            var e2 = normal.Normalized().Cross(e1);
-            var made = new List<(double X, double Y)[]>();
-            double stray = 0;
-            foreach (var loop in loops)
+            (_chords, _origin, _e1, _e2) = ([.. chords], origin, e1, e2);
+            double x0 = double.MaxValue, y0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue;
+            // Each chord's box widened by its stray, which holds its piece of the outline
+            foreach (var c in _chords)
+                (x0, y0, x1, y1) = (Math.Min(x0, Math.Min(c.AX, c.BX) - c.Stray), Math.Min(y0, Math.Min(c.AY, c.BY) - c.Stray),
+                                    Math.Max(x1, Math.Max(c.AX, c.BX) + c.Stray), Math.Max(y1, Math.Max(c.AY, c.BY) + c.Stray));
+            _n = Math.Clamp((int)Math.Ceiling(Math.Sqrt(_chords.Length)), 1, 256);
+            _cell = Math.Max(Math.Max(x1 - x0, y1 - y0) / _n, double.Epsilon) * (1 + 1e-9);
+            (_x0, _y0) = (x0, y0);
+            _cells = new List<int>[_n * _n];
+            for (int k = 0; k < _chords.Length; k++)
             {
-                var points = new List<(double X, double Y)>();
-                foreach (var piece in loop.Pieces)
-                    for (int i = 0; i < Samples; i++)
-                    {
-                        Point3D At(double f) => piece.At(piece.T0 + (piece.T1 - piece.T0) * f);
-                        var (a, m, b) = (At((double)i / Samples), At((i + 0.5) / Samples), At((i + 1.0) / Samples));
-                        // The edge's middle off its chord, twice over: a bound on the sag for curves this finely cut
-                        stray = Math.Max(stray, 2 * m.DistanceTo(new Point3D((a.X + b.X) / 2, (a.Y + b.Y) / 2, (a.Z + b.Z) / 2)));
-                        var d = a - origin;
-                        points.Add((d.Dot(e1), d.Dot(e2)));
-                    }
-                made.Add([.. points]);
+                var c = _chords[k];
+                var (i0, j0) = (Cell(Math.Min(c.AX, c.BX) - c.Stray - _x0), Cell(Math.Min(c.AY, c.BY) - c.Stray - _y0));
+                var (i1, j1) = (Cell(Math.Max(c.AX, c.BX) + c.Stray - _x0), Cell(Math.Max(c.AY, c.BY) + c.Stray - _y0));
+                for (int i = i0; i <= i1; i++)
+                    for (int j = j0; j <= j1; j++)
+                        (_cells[j * _n + i] ??= []).Add(k);
             }
-            return new CapOutline(made, origin, e1, e2, stray);
+            _seen = new int[_chords.Length];
+        }
+
+        private int Cell(double offset) => Math.Clamp((int)Math.Floor(offset / _cell), 0, _n - 1);
+
+        public static CapOutline Of(IEnumerable<Patch> patches, Cap cap, double size)
+        {
+            var normal = cap.Normal.Normalized();
+            var e1 = (Math.Abs(normal.X) < 0.9 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0)).Cross(normal).Normalized();
+            var e2 = normal.Cross(e1);
+            var target = 1e-5 * Math.Max(size, double.Epsilon);
+            var chords = new List<(double, double, double, double, double)>();
+            (double X, double Y) Seen(Point3D p) { var d = p - cap.Origin; return (d.Dot(e1), d.Dot(e2)); }
+            foreach (var patch in patches)
+            {
+                if (!(cap.V == 0 ? patch.V0 <= 1e-12 : patch.V1 >= 1 - 1e-12))
+                    continue;
+                int row = cap.V == 0 ? 0 : patch.Q;
+                var stack = new Stack<(H4[] Poles, int Cuts)>();
+                stack.Push(([.. Enumerable.Range(0, patch.P + 1).Select(i => patch.Poles[i, row])], 0));
+                while (stack.Count > 0)
+                {
+                    var (poles, cuts) = stack.Pop();
+                    var (a, b) = (Seen(poles[0].Point), Seen(poles[^1].Point));
+                    double stray = 0;
+                    for (int i = 1; i < poles.Length - 1; i++)
+                        stray = Math.Max(stray, ToChord(Seen(poles[i].Point), a.X, a.Y, b.X, b.Y));
+                    if (stray <= target || cuts >= MostCuts)
+                    {
+                        chords.Add((a.X, a.Y, b.X, b.Y, stray));
+                        continue;
+                    }
+                    // de Casteljau at a half
+                    var (low, high) = (new H4[poles.Length], new H4[poles.Length]);
+                    var line = (H4[])poles.Clone();
+                    int degree = poles.Length - 1;
+                    (low[0], high[degree]) = (line[0], line[degree]);
+                    for (int level = 1; level <= degree; level++)
+                    {
+                        for (int i = 0; i <= degree - level; i++)
+                            line[i] = 0.5 * (line[i] + line[i + 1]);
+                        (low[level], high[degree - level]) = (line[0], line[degree - level]);
+                    }
+                    stack.Push((high, cuts + 1));
+                    stack.Push((low, cuts + 1));
+                }
+            }
+            return new CapOutline(chords, cap.Origin, e1, e2);
+        }
+
+        private static double ToChord((double X, double Y) p, double ax, double ay, double bx, double by)
+        {
+            var (gx, gy) = (bx - ax, by - ay);
+            var t = Math.Clamp(((p.X - ax) * gx + (p.Y - ay) * gy) / Math.Max(gx * gx + gy * gy, double.Epsilon), 0, 1);
+            var (cx, cy) = (ax + t * gx - p.X, ay + t * gy - p.Y);
+            return Math.Sqrt(cx * cx + cy * cy);
         }
 
         public (double X, double Y) Seen(Point3D p)
@@ -481,23 +546,49 @@ internal static partial class ControlledLoft
             return (d.Dot(_e1), d.Dot(_e2));
         }
 
-        /// <summary>Whether a point of the plane is within the cap, and how far it is from the nearest side.</summary>
-        public (bool Inside, double Distance) Where((double X, double Y) p)
+        /// <summary>
+        /// Whether a point of the plane is clear of the outline by more than <paramref name="clearance"/> (beyond each
+        /// chord's own stray), and if so whether it is within the cap. Not thread-safe: one proof's own.
+        /// </summary>
+        public (bool Clear, bool Inside) Where((double X, double Y) p, double clearance)
         {
+            // Clear of the chords near it: a chord within the clearance and its stray has its widened box within the
+            // clearance, so in the cells the clearance reaches
+            _stamp++;
+            double reach = clearance;
+            int i0 = Cell(p.X - reach - _x0), i1 = Cell(p.X + reach - _x0), j0 = Cell(p.Y - reach - _y0), j1 = Cell(p.Y + reach - _y0);
+            bool beyond = p.X + reach < _x0 || p.Y + reach < _y0 || p.X - reach > _x0 + _n * _cell || p.Y - reach > _y0 + _n * _cell;
+            if (!beyond)
+                for (int i = i0; i <= i1; i++)
+                    for (int j = j0; j <= j1; j++)
+                        if (_cells[j * _n + i] is { } cell)
+                            foreach (var k in cell)
+                            {
+                                if (_seen[k] == _stamp)
+                                    continue;
+                                _seen[k] = _stamp;
+                                var c = _chords[k];
+                                if (ToChord(p, c.AX, c.AY, c.BX, c.BY) <= clearance + c.Stray)
+                                    return (false, false);
+                            }
+            // Within the cap: the crossings of the ray along +x, by the row of cells it runs through
+            if (p.Y < _y0 || p.Y > _y0 + _n * _cell || p.X > _x0 + _n * _cell)
+                return (true, false);
+            _stamp++;
             bool inside = false;
-            double nearest = double.MaxValue;
-            foreach (var loop in _loops)
-                for (int i = 0, j = loop.Length - 1; i < loop.Length; j = i++)
-                {
-                    var (a, b) = (loop[j], loop[i]);
-                    if ((a.Y > p.Y) != (b.Y > p.Y) && p.X < a.X + (p.Y - a.Y) * (b.X - a.X) / (b.Y - a.Y))
-                        inside = !inside;
-                    var (gx, gy) = (b.X - a.X, b.Y - a.Y);
-                    var t = Math.Clamp(((p.X - a.X) * gx + (p.Y - a.Y) * gy) / Math.Max(gx * gx + gy * gy, double.Epsilon), 0, 1);
-                    var (cx, cy) = (a.X + t * gx - p.X, a.Y + t * gy - p.Y);
-                    nearest = Math.Min(nearest, cx * cx + cy * cy);
-                }
-            return (inside, Math.Sqrt(nearest));
+            int row = Cell(p.Y - _y0);
+            for (int i = Cell(p.X - _x0); i < _n; i++)
+                if (_cells[row * _n + i] is { } cell)
+                    foreach (var k in cell)
+                    {
+                        if (_seen[k] == _stamp)
+                            continue;
+                        _seen[k] = _stamp;
+                        var c = _chords[k];
+                        if ((c.AY > p.Y) != (c.BY > p.Y) && p.X < c.AX + (p.Y - c.AY) * (c.BX - c.AX) / (c.BY - c.AY))
+                            inside = !inside;
+                    }
+            return (true, inside);
         }
     }
 
@@ -510,13 +601,18 @@ internal static partial class ControlledLoft
     /// (decision 88006). Its row lies in the plane, so the plane test that keeps the other patches off the cap can't be put
     /// to it; and its normal doesn't vanish there, so a surface that sets off from the cap's rim to the cap's far side (a
     /// low nose over an off-centre tip) is no fold either, and could come back up through the cap unseen. Halved along the
-    /// loft: the piece on the row is done once its poles off the row lie on the solid's side, within the margin and the
-    /// row's own distance from the plane (its points are positive means of its poles); each piece off the row is done
-    /// where its poles lie on one side of the plane, or where, seen in the plane, they lie off the cap by more than the
-    /// outline strays (a surface that dips outward past the rim and comes back up outside it is sound). A piece seen
-    /// within the cap that passes through the plane is a crossing; one that can't be told within the depth, not proved.
+    /// loft. The piece on the row is accepted once its poles off the row lie no further than the margin (and the row's own
+    /// distance from the plane) on the plane's far side: its points are positive means of its poles, so the piece is then
+    /// within the margin of the plane or on the solid's side. That is by margin, not by sign: a side that leaves the rim
+    /// to the far side keeps its first poles there at every halving, and is accepted only once the strip left on the row,
+    /// about thirty halvings on, lies within the margin of the plane; whatever lies above that strip is a piece off the
+    /// row, judged as such. So the margin and the depth (<see cref="MostCapDepth"/>) are tied: a smaller margin needs more
+    /// halvings. Each piece off the row is done where its poles lie on one side of the plane, or within the margin of it,
+    /// or where, seen in the plane, they lie off the cap by more than the outline strays (a surface that dips outward past
+    /// the rim and comes back up outside it is sound). A piece seen within the cap that passes through the plane is a
+    /// crossing; one that can't be told within the depth, not proved.
     /// </summary>
-    private static FoldFinding? LeavesCap(Patch patch, Cap cap, double margin)
+    private static FoldFinding? LeavesCap(Patch patch, Cap cap, Lazy<CapOutline> outlined, double margin)
     {
         bool atEnd = cap.V == 1;
         FoldFinding? unsettled = null;
@@ -558,7 +654,7 @@ internal static partial class ControlledLoft
             if (low > 0 || high < 0 || (low >= -margin && high <= margin))
                 continue;
             // Seen in the plane: the poles' circle, off the cap or within it, by more than the outline strays
-            var outline = cap.Outline.Value;
+            var outline = outlined.Value;
             double x0 = double.MaxValue, y0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue;
             foreach (var h in p.Poles)
             {
@@ -567,8 +663,8 @@ internal static partial class ControlledLoft
             }
             var middle = ((x0 + x1) / 2, (y0 + y1) / 2);
             var radius = 0.5 * Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
-            var (inside, distance) = outline.Where(middle);
-            if (distance > radius + outline.Stray + margin)
+            var (clear, inside) = outline.Where(middle, radius + margin);
+            if (clear)
             {
                 if (!inside)
                     continue;
