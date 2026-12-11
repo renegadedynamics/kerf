@@ -37,4 +37,5 @@
 - Figures that move with the minimal-twist frame on 3D paths: a rounded rectangle along a 3D spline holds 35.556833
   where it held 35.556907; four mixed sections along a 3D spline now cross themselves and are refused
   (`construction.sweep-folds`); a two-section sweep that asked for the fixed normal (5, 0, 1) held 19.83, and in the
-  default frame holds 6.981, as the corrected Frenet frame did. Planar paths are unchanged.
+  default frame holds 6.981, as the corrected Frenet frame did; the introductory example 14's 45° corner, transformed
+  by default to 91398.22 (6.8% short), is mitred, 98018.448. Planar paths are unchanged.
