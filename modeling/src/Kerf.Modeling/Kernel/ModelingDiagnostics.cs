@@ -784,9 +784,11 @@ public static class ModelingDiagnostics
     public static DiagnosticCode PatchNotTangent { get; } = new("modeling.patch-not-tangent");
 
     /// <summary>
-    /// A corner of a <see cref="Patch"/>'s loop where two edges asked tangent to two faces meet, and the faces' tangent planes
-    /// there differ: no surface can be tangent to both at one point (the top of a box asked tangent to its sides). Values
-    /// <c>angle</c> (degrees, between the faces' normals) and <c>corner</c> (from 1); the two edges are its shapes:
+    /// A corner of a <see cref="Patch"/>'s loop where no surface can be tangent as asked: <c>reason</c> 1, two edges asked
+    /// tangent to two faces meet and the faces' tangent planes there differ (the top of a box asked tangent to its sides);
+    /// <c>reason</c> 2, an edge asked tangent meets one that isn't, and that edge leaves the face's tangent plane there
+    /// (decision 90002). Values <c>angle</c> (degrees, between the faces' normals, or the edge's way out of the plane),
+    /// <c>corner</c> (from 1) and <c>reason</c>; the two edges are its shapes:
     /// <c>modeling.patch-corner-overconstrained</c>.
     /// </summary>
     public static DiagnosticCode PatchCornerOverconstrained { get; } = new("modeling.patch-corner-overconstrained");

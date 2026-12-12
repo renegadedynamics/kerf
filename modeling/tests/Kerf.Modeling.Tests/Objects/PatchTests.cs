@@ -1020,7 +1020,27 @@ public class PatchTests(ITestOutputHelper output)
         output.WriteLine(made.Error!.Message);
         Assert.Equal(ModelingDiagnostics.PatchCornerOverconstrained, made.Error!.Code);
         Assert.True(made.Error.TryGetValue("angle", out var angle) && Math.Abs(angle - 90) < 1e-6);
+        Assert.True(made.Error.TryGetValue("reason", out var reason) && reason == 1, $"{reason}");
         Assert.Contains("4 corners", made.Error.Message);
+    }
+
+    [Fact]
+    public void An_edge_leaving_the_plane_of_the_face_its_neighbor_is_asked_tangent_to_fails_naming_the_corner()
+    {
+        // Decision 90001, reason 2: the box top's front edge asked tangent to the top, then a line down from its end: a
+        // surface along both has the line's way in its tangent plane at that corner, which the top's plane hasn't
+        Part box = new Box(20, 20, 10);
+        var top = box.Faces().MaxBy(f => f.Center().Z);
+        var front = top.Edges().MinBy(e => e.Center().Y);
+        front.TryGetCurve(out var curve, out var range);
+        Point3D a = curve!.Evaluate(range.Minimum), b = curve.Evaluate(range.Maximum), low = P(0, 0, -5);
+        var made = Patch.Make([front, Line(b, low), Line(low, a)], new PatchOptions { TangentTo = [top] });
+        Assert.False(made.IsSuccess);
+        output.WriteLine(made.Error!.Message);
+        Assert.Equal(ModelingDiagnostics.PatchCornerOverconstrained, made.Error!.Code);
+        Assert.True(made.Error.TryGetValue("reason", out var reason) && reason == 2, $"{reason}");
+        Assert.True(made.Error.TryGetValue("angle", out var angle) && angle > 10, $"{angle}");
+        Assert.Contains("2 corners", made.Error.Message);
     }
 
     public static TheoryData<string> Refusals() => [.. RefusalCases.Keys];
@@ -1602,5 +1622,187 @@ public class PatchTests(ITestOutputHelper output)
         var open = Patch.Make(Gapped(1e-3).Select(e => (IShape)e));
         Assert.Equal(ModelingDiagnostics.PatchNotClosed, open.Error!.Code);
         Assert.True(open.Error.TryGetValue("tolerance", out var join) && join == 1e-5);
+    }
+
+    // ---- The variational fill (decision 90001) ----
+
+    private static readonly PatchOptions Fill = new() { VariationalFirst = true };
+
+    private static Point3D Perm(Point3D p) => new(p.Y, p.Z, p.X);
+
+    // Review 3's three-fold loop: a quarter great circle of radius 10 bulged by `bulge` and tilted by `tilt`, its turns
+    // under (x, y, z) -> (y, z, x), as splines through 25 points
+    private static List<Edge> ThreeFold(double bulge, double tilt, Func<Point3D, Point3D>? place = null)
+    {
+        place ??= p => p;
+        var points = Enumerable.Range(0, 25).Select(k =>
+        {
+            double s = k / 24.0, t = Math.PI / 2 * s, f = 1 + bulge * Math.Sin(Math.PI * s);
+            return k == 0 ? P(10, 0, 0) : k == 24 ? P(0, 10, 0) : P(10 * f * Math.Cos(t), 10 * f * Math.Sin(t), 10 * tilt * Math.Sin(2 * Math.PI * s));
+        }).ToArray();
+        return [Spline([.. points.Select(place)]), Spline([.. points.Select(q => place(Perm(q)))]), Spline([.. points.Select(q => place(Perm(Perm(q))))])];
+    }
+
+    // Points inside the face, by a grid over its parameters, those further than `margin` from the loop
+    private static List<Point3D> Inside(Face face, IEnumerable<Edge> loop, double margin)
+    {
+        var surface = face.ToSurface().Value;
+        var outline = new List<Point2D>();
+        foreach (var e in face.Edges().Where(e => !e.IsDegenerate))
+        {
+            var pc = e.CurveOnFace(face).Value!.Value;
+            for (int k = 0; k < 100; k++)
+                outline.Add(pc.Curve.Evaluate(pc.Range.Minimum + (pc.Range.Maximum - pc.Range.Minimum) * k / 100));
+        }
+        double u0 = outline.Min(q => q.X), u1 = outline.Max(q => q.X), v0 = outline.Min(q => q.Y), v1 = outline.Max(q => q.Y);
+        var edges = loop.ToList();
+        var points = new List<Point3D>();
+        for (int i = 1; i < 24; i++)
+            for (int j = 1; j < 24; j++)
+            {
+                double u = u0 + (u1 - u0) * i / 24, v = v0 + (v1 - v0) * j / 24;
+                if (face.Classify(new Point2D(u, v)).Value == Containment.In)
+                {
+                    var p = surface.Evaluate(u, v);
+                    if (edges.Min(e => e.DistanceTo(p)) > margin)
+                        points.Add(p);
+                }
+            }
+        return points;
+    }
+
+    // The largest distance from the face to its points carried by the loop's own symmetry: zero for the exact fill
+    private static double Asymmetry(Face face, List<Point3D> inside, Func<Point3D, Point3D> symmetry) => inside.Max(q => face.DistanceTo(symmetry(q)));
+
+    // Each loop edge's points against the face, measured here at 200 points an edge
+    private static double Along(Face face, IEnumerable<Edge> loop) => loop.Max(e =>
+    {
+        var c = e.ToCurve();
+        return Enumerable.Range(0, 201).Max(k => face.DistanceTo(c.Evaluate(c.Range.Minimum + (c.Range.Maximum - c.Range.Minimum) * (k + 0.3) / 201.6)));
+    });
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(6)]
+    public void The_variational_fill_closes_a_filleted_cube_corner_tangent_to_its_cylinders(double radius)
+    {
+        // Review 3's cube of 20, every edge filleted: the corner's rim asked tangent to its three cylinders, which today's
+        // plate meets only as a plate. The fill: within the tolerance along the rim, tangent within the angle at 50 points of
+        // each edge measured here against each cylinder, and turned onto itself by the corner's symmetry
+        Part box = new Box(20, 20, 20);
+        var faces = Fillet(box, box.Edges(), radius).Value.Faces().ToList();
+        var corner = faces.Where(f => f.ToSurface().Value.TryGetSphere(out _)).MaxBy(f => { var q = f.Center(); return q.X + q.Y + q.Z; });
+        var rim = corner.Edges().Where(e => !e.IsDegenerate).ToList();
+        var cylinders = faces.Where(f => !f.IsSame(corner) && f.Edges().Any(e => rim.Any(x => x.IsSame(e)))).ToList();
+        var made = Patch.Make(rim.Select(e => (IShape)e), Fill with { TangentTo = [.. cylinders] });
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        var report = made.Value.Report;
+        Say("cube corner", made.Value);
+        Assert.Equal(PatchConstruction.Variational, report.Construction);
+        Assert.Equal(3, report.Sides);
+        double T = report.AppliedTolerance;
+        var face = FaceOf(made.Value);
+        Assert.True(face.Validate().IsValid);
+        Assert.True(report.Deviation <= T && report.TangentAngle!.Value.Degrees <= 0.01, $"{report.Deviation} {report.TangentAngle}");
+        Assert.True(Along(face, rim) <= T, $"{Along(face, rim)}");
+        double worst = 0;
+        foreach (var edge in rim)
+        {
+            var cylinder = cylinders.Single(f => f.Edges().Any(e => e.IsSame(edge)));
+            var c = edge.ToCurve();
+            for (int k = 1; k < 50; k++)
+            {
+                var p = c.Evaluate(c.Range.Minimum + (c.Range.Maximum - c.Range.Minimum) * k / 50);
+                var a = face.NormalAt(p).AngleTo(cylinder.NormalAt(p)).Degrees;
+                worst = Math.Max(worst, Math.Min(a, 180 - a));
+            }
+        }
+        output.WriteLine(FormattableString.Invariant($"tangency measured here {worst:G3}°"));
+        Assert.True(worst <= 0.01, $"{worst}");
+        var inside = Inside(face, rim, 0.1 * radius);
+        Assert.True(inside.Count > 100);
+        double asymmetry = Asymmetry(face, inside, Perm);
+        output.WriteLine(FormattableString.Invariant($"asymmetry {asymmetry / T:G3} T"));
+        Assert.True(asymmetry <= T, $"{asymmetry}");
+    }
+
+    [Theory]
+    [InlineData(-0.3, 0.0)]
+    [InlineData(-0.15, 0.0)]
+    [InlineData(0.1, 0.0)]
+    [InlineData(0.2, 0.0)]
+    public void The_variational_fill_settles_three_fold_loops_inside(double bulge, double tilt)
+    {
+        // Review 3's ground truth: the loop is carried onto itself by (x, y, z) -> (y, z, x), so the exact fill is too; the
+        // face's distance from its turned inside is its error there
+        var loop = ThreeFold(bulge, tilt);
+        var made = Patch.Make(loop.Select(e => (IShape)e), Fill);
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Say($"three-fold {bulge} {tilt}", made.Value);
+        Assert.Equal(PatchConstruction.Variational, made.Value.Report.Construction);
+        double T = made.Value.Report.AppliedTolerance;
+        var face = FaceOf(made.Value);
+        Assert.True(face.Validate().IsValid);
+        Assert.True(Along(face, loop) <= T, $"{Along(face, loop)}");
+        double asymmetry = Asymmetry(face, Inside(face, loop, 1), Perm);
+        output.WriteLine(FormattableString.Invariant($"asymmetry {asymmetry / T:G3} T"));
+        Assert.True(asymmetry <= T, $"{asymmetry}");
+    }
+
+    [Theory]
+    [InlineData(1e-3)]
+    [InlineData(1.0)]
+    [InlineData(1e3)]
+    public void The_variational_fill_is_within_its_tolerance_at_any_scale_turned_and_moved(double scale)
+    {
+        // Turned 0.7 rad about (0.3, -0.5, 0.8) (Rodrigues), scaled, and moved off the origin
+        var axis = new Vector3D(0.3, -0.5, 0.8).Normalized();
+        var move = new Vector3D(123, -45, 67) * scale;
+        Vector3D Turn(Vector3D v, double a) => v * Math.Cos(a) + axis.Cross(v) * Math.Sin(a) + axis * (axis.Dot(v) * (1 - Math.Cos(a)));
+        Point3D Place(Point3D q) => Point3D.Origin + Turn(new Vector3D(q.X, q.Y, q.Z) * scale, 0.7) + move;
+        Point3D Unplace(Point3D q) { var v = Turn(q - Point3D.Origin - move, -0.7) * (1 / scale); return P(v.X, v.Y, v.Z); }
+        var loop = ThreeFold(-0.15, 0.0, Place);
+        var made = Patch.Make(loop.Select(e => (IShape)e), Fill);
+        if (scale >= 1e3)
+        {
+            // At 1000 times the size the tolerance is still 1e-4, a part in 1e8 of the loop: the fill is 1.9 T off its boundary
+            // at its finest grid (the penalties' precision floor, decision 90001), and the plate further. Refused loudly, both
+            // reasons said
+            Assert.False(made.IsSuccess);
+            output.WriteLine(made.Error!.Message);
+            Assert.Equal(ModelingDiagnostics.PatchInexact, made.Error!.Code);
+            Assert.Contains(made.Diagnostics, d => d.IsError && d.Message.Contains("variational surface", StringComparison.Ordinal));
+            return;
+        }
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Say($"placed x{scale}", made.Value);
+        Assert.Equal(PatchConstruction.Variational, made.Value.Report.Construction);
+        double T = made.Value.Report.AppliedTolerance;
+        var face = FaceOf(made.Value);
+        Assert.True(Along(face, loop) <= T, $"{Along(face, loop)}");
+        double asymmetry = Asymmetry(face, Inside(face, loop, scale), q => Place(Perm(Unplace(q))));
+        output.WriteLine(FormattableString.Invariant($"asymmetry {asymmetry / T:G3} T"));
+        Assert.True(asymmetry <= T, $"{asymmetry}");
+    }
+
+    [Fact]
+    public void The_variational_fill_is_the_same_on_every_run_and_thread()
+    {
+        var loop = ThreeFold(-0.15, 0.0);
+        var results = new ConcurrentBag<string>();
+        Parallel.For(0, 4, new ParallelOptions { MaxDegreeOfParallelism = 4 }, _ =>
+        {
+            var surface = FaceOf(Patch.Make(loop.Select(e => (IShape)e), Fill).Value).ToSurface().Value;
+            results.Add(string.Join(",", Enumerable.Range(0, 49).Select(k => surface.Evaluate(0.1 + 0.8 * (k % 7) / 6, 0.1 + 0.8 * (k / 7) / 6)).Select(p => FormattableString.Invariant($"{p.X:R} {p.Y:R} {p.Z:R}"))));
+        });
+        Assert.Single(results.Distinct());
+    }
+
+    [Fact]
+    public void The_variational_fill_keeps_its_time_limit()
+    {
+        var made = Patch.Make(ThreeFold(0.0, 0.3).Select(e => (IShape)e), Fill with { Timeout = TimeSpan.FromMilliseconds(20) });
+        Assert.False(made.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.PatchTimedOut, made.Error!.Code);
     }
 }
