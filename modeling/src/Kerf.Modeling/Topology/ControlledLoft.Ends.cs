@@ -118,11 +118,55 @@ internal static partial class ControlledLoft
     private const int Stalls = 2;
 
     /// <summary>
-    /// How many rounds in a row have stalled, with this round's largest difference against the last's: halving with a
-    /// tenth to spare counts as shrinking (a difference that only halves, as at a kink in the faces' curvature, would
-    /// take a doubling of the spans for every halving).
+    /// How many rounds in a row have stalled, with this round's largest difference against the last's (decision 89709): a
+    /// round that doesn't bring it below 0.6 of the last's stalls. Where the faces' curvature jumps it doesn't shrink at
+    /// all (it grows, on the C1-knot face); where its slope jumps, as at a joint between faces meeting with equal
+    /// curvature, it halves each round and does converge, as a straight-sided B-spline side's does through 0.52 and 0.40.
     /// </summary>
-    private static int Stalled(double worst, double before, int stalled) => worst <= 0.45 * before ? 0 : stalled + 1;
+    private static int Stalled(double worst, double before, int stalled) => worst <= 0.6 * before ? 0 : stalled + 1;
+
+    /// <summary>
+    /// Where along a section's curve across a column the faces it carries on change from one to another (decision 89709):
+    /// found at 64 even points, each change then placed by bisection to where the face before it stops holding the curve
+    /// (to a thousandth of the tolerance a face holds a point to, so a span doesn't run past the joint by that much).
+    /// </summary>
+    private static List<double> Joints(Section section, ImmutableArray<Face> faces, HCurve curve, FaceCache cache)
+    {
+        const int points = 64;
+        var joints = new List<double>();
+        if (faces.Length < 2)
+            return joints;
+        var holds = 1e-6 * Math.Max(1, section.Size);
+        var exact = 1e-9 * Math.Max(1, section.Size);
+        var face = Across(section, faces, curve.PointAt(0.5 / points), curve.TangentAt(0.5 / points), null, cache).Face;
+        for (int i = 1; i < points; i++)
+        {
+            var u = (i + 0.5) / points;
+            var next = Across(section, faces, curve.PointAt(u), curve.TangentAt(u), face, cache).Face;
+            if (SameFace(next, face))
+                continue;
+            // Not a joint where the face after holds the point before too: the face before only carried on tangent to
+            // it there, within the hold distance (an arc leaving a line, on a small part)
+            if (FaceNormal(next, curve.PointAt((i - 0.5) / points), cache, holds).Gap <= holds)
+            {
+                face = next;
+                continue;
+            }
+            var (lo, hi) = ((i - 0.5) / points, u);
+            for (int k = 0; k < 52 && hi - lo > 1e-12; k++)
+            {
+                var mid = (lo + hi) / 2;
+                if (FaceNormal(face, curve.PointAt(mid), cache, exact).Gap <= exact)
+                    lo = mid;
+                else
+                    hi = mid;
+            }
+            if (lo > 1e-6 && lo < 1 - 1e-6 && (joints.Count == 0 || lo - joints[^1] > 1e-6))
+                joints.Add(lo);
+            face = next;
+        }
+        return joints;
+    }
 
     private static bool SameFace(Face a, Face b) => ShapeComparer.Same.Equals((Shape)a, (Shape)b);
 
@@ -173,20 +217,32 @@ internal static partial class ControlledLoft
             // The ends are the breakpoints' exactly, shared with the neighboring columns
             poles[0] = H4.OfVector(curve.Evaluate(0).W * start);
             poles[^1] = H4.OfVector(curve.Evaluate(1).W * finish);
-            // Checked between the Greville points: the second derivative's part along the face's normal against its bending
+            // Checked between the Greville points: the second derivative's part along the face's normal against its bending,
+            // at sixteen more points across a span that would pass but whose samples come within half the tolerance (decision
+            // 89709; one already past it is refined anyway)
             var (values, _) = LoftBasis.DistinctKnots(basis.Knots);
-            double worst = 0;
-            var where = curve.PointAt(0);
+            double worst = 0, span = 0;
+            var (where, spanWhere) = (curve.PointAt(0), curve.PointAt(0));
+            void Visit(double u)
+            {
+                var second = basis.Evaluate(poles, u).Spatial / curve.Evaluate(u).W;
+                var asked = Asked(u);
+                var off = Math.Abs(second.Dot(asked.Normal) - asked.Want) / asked.Scale;
+                if (!(off <= span))
+                    (span, spanWhere) = (double.IsFinite(off) ? off : double.PositiveInfinity, asked.At);
+            }
             for (int a = 0; a + 1 < values.Length; a++)
+            {
+                span = 0;
+                var (lo, hi) = (values[a], values[a + 1]);
                 for (int m = 1; m <= 4; m++)
-                {
-                    var u = values[a] + (values[a + 1] - values[a]) * m / 5;
-                    var second = basis.Evaluate(poles, u).Spatial / curve.Evaluate(u).W;
-                    var asked = Asked(u);
-                    var off = Math.Abs(second.Dot(asked.Normal) - asked.Want) / asked.Scale;
-                    if (!(off <= worst))
-                        (worst, where) = (double.IsFinite(off) ? off : double.PositiveInfinity, asked.At);
-                }
+                    Visit(lo + (hi - lo) * m / 5);
+                if (span <= CurvatureTolerance && span > NearLimit * CurvatureTolerance)
+                    for (int m = 1; m <= DensePoints; m++)
+                        Visit(lo + (hi - lo) * m / (DensePoints + 1));
+                if (!(span <= worst))
+                    (worst, where) = (span, spanWhere);
+            }
             if (worst <= CurvatureTolerance)
             {
                 column.SecondDerivatives[s] = poles;
@@ -195,7 +251,7 @@ internal static partial class ControlledLoft
             stalled = Stalled(worst, before, stalled);
             if (round >= MostRefinements || stalled >= Stalls)
                 throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
-                    $"Section {s + 1}'s curvature end couldn't follow its faces' bending within {CurvatureTolerance:G1} near ({where.X:G6}, {where.Y:G6}, {where.Z:G6}): it strays {worst:G3} of their curvature there{(round < MostRefinements ? ", and refining it doesn't bring that down fast enough (the faces' curvature may jump or turn sharply inside them)" : "")}."),
+                    $"Section {s + 1}'s curvature end couldn't follow its faces' bending within {CurvatureTolerance:G1} near ({where.X:G6}, {where.Y:G6}, {where.Z:G6}): it strays {worst:G3} of their curvature there{(round < MostRefinements ? ", and refining doesn't bring that down fast enough to reach it, so the loft can't be shown to follow them" : "")}."),
                     [("section", s), ("largest", worst), ("tolerance", CurvatureTolerance), ("x", where.X), ("y", where.Y), ("z", where.Z)], section.Given);
             before = worst;
             Halved(column, values, s, keepFirst: true);
@@ -345,54 +401,68 @@ internal static partial class ControlledLoft
     /// <see cref="CurvatureFromRequested(Section, ImmutableArray{Face}, Column[], double, FaceCache)"/> over every loop, each
     /// loop's columns against its own section (<paramref name="loopSection"/>; null for one loop).
     /// </summary>
-    private static (double Largest, Point3D At, double Along) CurvatureFromRequested(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache, Func<Column, Section>? loopSection)
+    private static (double Largest, Point3D At, double Along, Point3D AlongAt) CurvatureFromRequested(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache, Func<Column, Section>? loopSection)
     {
         if (loopSection is null)
             return CurvatureFromRequested(section, faces, columns, v, cache);
-        var (largest, at, along) = (0.0, section.Centroid, 0.0);
+        var (largest, at, along, alongAt) = (0.0, section.Centroid, 0.0, section.Centroid);
         foreach (var group in columns.GroupBy(loopSection))
         {
-            var (here, where, edge) = CurvatureFromRequested(group.Key, faces, [.. group], v, cache);
-            if (!(here <= largest))
-                (largest, at) = (here, where);
-            if (!(edge <= along))
-                along = edge;
+            var here = CurvatureFromRequested(group.Key, faces, [.. group], v, cache);
+            if (!(here.Largest <= largest))
+                (largest, at) = (here.Largest, here.At);
+            if (!(here.Along <= along))
+                (along, alongAt) = (here.Along, here.AlongAt);
         }
-        return (largest, at, along);
+        return (largest, at, along, alongAt);
     }
 
     /// <summary>
     /// How closely a Curvature end's surfaces bend as its faces do, at every knot across each column and the four points
-    /// between each two that its fields were checked at: at each, the loft's second fundamental form from its own
-    /// derivatives against the face's (the face the column carries on), in every direction it sets (<see cref="Compared"/>).
-    /// The largest, and where; and the largest difference along the section's edge, which the loft doesn't set.
+    /// between each two that its fields were checked at, and at sixteen more across a span whose samples come within half
+    /// the tolerance (decision 89709): at each, the loft's second fundamental form from its own derivatives against the
+    /// face's (the face the column carries on), in every direction it sets (<see cref="Compared"/>). The largest, and
+    /// where; and the largest difference along the section's edge, which the loft doesn't set, and where.
     /// </summary>
-    private static (double Largest, Point3D At, double Along) CurvatureFromRequested(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache)
+    private static (double Largest, Point3D At, double Along, Point3D AlongAt) CurvatureFromRequested(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache)
     {
-        double largest = 0, along = 0;
-        var at = section.Centroid;
+        double largest = 0, along = 0, span = 0;
+        var (at, alongAt, spanAt) = (section.Centroid, section.Centroid, section.Centroid);
         foreach (var column in columns)
         {
             if (column.Collapsed.Length > 0 && column.Collapsed[v == 0 ? 0 : ^1])
                 continue;
             var middle = Evaluate2(column.Grid, column.Basis, column.VBasis, 0.5, v);
             var hint = Across(section, faces, middle.S, middle.Su, null, cache).Face;
-            var (knots, _) = LoftBasis.DistinctKnots(column.Basis.Knots);
-            for (int m = 0, measured = 5 * (knots.Length - 1) + 1; m < measured; m++)
+            void Visit(double u)
             {
-                var (p, su, sv, suu, suv, svv) = Evaluate2(column.Grid, column.Basis, column.VBasis, FieldPoint(knots, m), v);
+                var (p, su, sv, suu, suv, svv) = Evaluate2(column.Grid, column.Basis, column.VBasis, u, v);
                 var normal = su.Cross(sv).Normalized();
                 var loft = new Form(normal, su, sv, suu.Dot(normal), suv.Dot(normal), svv.Dot(normal));
                 var face = Across(section, faces, p, su, hint, cache).Face;
                 var compared = Compared(loft, FormOf(face, p, section, cache), su, section.Size);
-                var off = compared.Worst;
-                if (!(off <= largest))
-                    (largest, at) = (double.IsFinite(off) ? off : double.PositiveInfinity, p);
+                if (!(compared.Worst <= span))
+                    (span, spanAt) = (double.IsFinite(compared.Worst) ? compared.Worst : double.PositiveInfinity, p);
                 var edge = Math.Abs(compared.Along);
                 if (!(edge <= along))
-                    along = double.IsFinite(edge) ? edge : double.PositiveInfinity;
+                    (along, alongAt) = (double.IsFinite(edge) ? edge : double.PositiveInfinity, p);
+            }
+            var (knots, _) = LoftBasis.DistinctKnots(column.Basis.Knots);
+            for (int a = 0; a + 1 < knots.Length; a++)
+            {
+                span = 0;
+                var (lo, hi) = (knots[a], knots[a + 1]);
+                for (int m = 0; m <= 4; m++)
+                    Visit(lo + (hi - lo) * m / 5);
+                if (!(span <= NearLimit * CurvatureTolerance))
+                    for (int m = 1; m <= DensePoints; m++)
+                        Visit(lo + (hi - lo) * m / (DensePoints + 1));
+                if (a + 2 == knots.Length)
+                    Visit(hi);
+                if (!(span <= largest))
+                    (largest, at) = (span, spanAt);
             }
         }
-        return (largest, at, along);
+        return (largest, at, along, alongAt);
     }
 }

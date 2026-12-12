@@ -664,6 +664,7 @@ public sealed record Kerf.Modeling.LoftReport.EndReport : IEquatable<LoftReport.
   public EndReport(SectionCondition Requested, Angle? AngleFromNormal, Angle? AngleFromRequested)
   public Angle? AngleFromNormal { get; init; }
   public Angle? AngleFromRequested { get; init; }
+  public Point3D? CurvatureAlongSectionAt { get; init; }
   public Point3D? CurvatureFromRequestedAt { get; init; }
   public SectionCondition Requested { get; init; }
   public double? CurvatureAlongSection { get; init; }

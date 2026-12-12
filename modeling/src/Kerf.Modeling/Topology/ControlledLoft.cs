@@ -42,6 +42,10 @@ internal static partial class ControlledLoft
     private const double PairingTolerance = 1e-5;
     // How many times a tangent end's direction may be refined before the loft is refused
     private const int MostRefinements = 6;
+    // A sampled measure past this share of its tolerance is measured again across its span at DensePoints more points
+    // (decision 89709): between samples it may be up to a quarter larger
+    private const double NearLimit = 0.5;
+    private const int DensePoints = 16;
 
     /// <summary>A column's surface as the loft without rails made it: its poles and bases.</summary>
     private sealed record PlainLoft(H4[,] Grid, LoftBasis U, LoftBasis V);
@@ -1118,6 +1122,12 @@ internal static partial class ControlledLoft
                 // A curvature end's field is refined further, until the loft's normal turns along the section as the
                 // faces' do (its twist, review 1 of L5)
                 var twist = end is SectionCondition.Curvature ? Twisted(section, cache) : null;
+                // A curvature end's columns split where the faces they carry on meet within them, so each span follows
+                // one face (decision 89709)
+                if (end is SectionCondition.Curvature)
+                    foreach (var column in columns)
+                        if (Joints(section, faces, column.Curves[s], cache) is { Count: > 0 } joints)
+                            Inserted(column, joints, s, keepFirst: false);
                 for (int j = 0; j < count; j++)
                     TangentField(section, s, weight, leaving, faces.IsDefault ? "tapered" : "tangent", columns, j, atBreak[j], atBreak[open ? j + 1 : (j + 1) % count], length, twist);
                 if (end is SectionCondition.Curvature curvature)
@@ -1311,27 +1321,41 @@ internal static partial class ControlledLoft
             // The ends are the breakpoints' derivatives exactly, shared with the neighboring columns
             poles[0] = H4.OfVector(start);
             poles[^1] = H4.OfVector(finish);
-            // Checked between the Greville points: the derivative within the face's tangent plane
+            // Checked between the Greville points: the derivative within the face's tangent plane; and, for a curvature
+            // end, the loft's twist against the face's. A span that would pass but whose sampled value comes within half its
+            // tolerance is checked at sixteen more points (decision 89709); one already past it is refined anyway
             var (values, _) = LoftBasis.DistinctKnots(basis.Knots);
-            double worst = 0, worstTwist = 0;
-            var where = curve.PointAt(0);
-            for (int a = 0; a + 1 < values.Length; a++)
-                for (int m = 1; m <= 4; m++)
+            double worst = 0, worstTwist = 0, spanAngle = 0, spanTwist = 0;
+            var (where, spanWhere) = (curve.PointAt(0), curve.PointAt(0));
+            void Visit(double u)
+            {
+                var g = basis.Evaluate(poles, u);
+                var derivative = new Vector3D(g.X, g.Y, g.Z);
+                var (_, normal, face) = Asked(u);
+                var off = Math.Asin(Math.Min(1, Math.Abs(derivative.Dot(normal)) / (derivative.Magnitude * normal.Magnitude)));
+                spanAngle = Math.Max(spanAngle, double.IsFinite(off) ? off : double.PositiveInfinity);
+                if (twist is not null && face is { } held)
                 {
-                    var u = values[a] + (values[a + 1] - values[a]) * m / 5;
-                    var g = basis.Evaluate(poles, u);
-                    var derivative = new Vector3D(g.X, g.Y, g.Z);
-                    var (_, normal, face) = Asked(u);
-                    var off = Math.Asin(Math.Min(1, Math.Abs(derivative.Dot(normal)) / (derivative.Magnitude * normal.Magnitude)));
-                    worst = Math.Max(worst, double.IsFinite(off) ? off : double.PositiveInfinity);
-                    if (twist is not null && face is { } held)
-                    {
-                        var (p, su, sv, suu, suv) = AtRow(curve, poles, basis, u);
-                        var bent = twist(p, su, sv, suu, suv, held);
-                        if (!(bent <= worstTwist))
-                            (worstTwist, where) = (double.IsFinite(bent) ? bent : double.PositiveInfinity, p);
-                    }
+                    var (p, su, sv, suu, suv) = AtRow(curve, poles, basis, u);
+                    var bent = twist(p, su, sv, suu, suv, held);
+                    if (!(bent <= spanTwist))
+                        (spanTwist, spanWhere) = (double.IsFinite(bent) ? bent : double.PositiveInfinity, p);
                 }
+            }
+            for (int a = 0; a + 1 < values.Length; a++)
+            {
+                (spanAngle, spanTwist) = (0, 0);
+                var (lo, hi) = (values[a], values[a + 1]);
+                for (int m = 1; m <= 4; m++)
+                    Visit(lo + (hi - lo) * m / 5);
+                if (spanAngle <= AngularTolerance && spanTwist <= CurvatureTolerance
+                    && (spanAngle > NearLimit * AngularTolerance || spanTwist > NearLimit * CurvatureTolerance))
+                    for (int m = 1; m <= DensePoints; m++)
+                        Visit(lo + (hi - lo) * m / (DensePoints + 1));
+                worst = Math.Max(worst, spanAngle);
+                if (!(spanTwist <= worstTwist))
+                    (worstTwist, where) = (spanTwist, spanWhere);
+            }
             if (worst <= AngularTolerance && worstTwist <= CurvatureTolerance)
             {
                 column.Derivatives[s] = poles;
@@ -1343,8 +1367,8 @@ internal static partial class ControlledLoft
                         $"Section {s + 1}'s {what} end couldn't follow its {(what == "tapered" ? "taper" : "faces")} within {AngularTolerance:G1} rad: it strays {worst:G3} rad."),
                         [("largest", worst), ("tolerance", AngularTolerance)], section.Given)
                     : Untwisted(section, s, worstTwist, where);
-            // A twist that refining doesn't bring down won't converge (a face whose curvature jumps inside it): refused
-            // then, judged once the angle holds
+            // A twist that refining doesn't bring down (a face whose curvature jumps inside it): refused then, judged once
+            // the angle holds
             stalled = worst <= AngularTolerance ? Stalled(worstTwist, twisted, stalled) : 0;
             if (stalled >= Stalls)
                 throw Untwisted(section, s, worstTwist, where);
@@ -1361,9 +1385,15 @@ internal static partial class ControlledLoft
     /// <paramref name="s"/>'s first derivative where it is being made afresh (<paramref name="keepFirst"/> false) and its
     /// second derivative, which always is.
     /// </summary>
-    private static void Halved(Column column, double[] values, int s, bool keepFirst)
+    private static void Halved(Column column, double[] values, int s, bool keepFirst) =>
+        Inserted(column, values.Zip(values.Skip(1), (x, y) => (x + y) / 2).ToList(), s, keepFirst);
+
+    /// <summary>
+    /// Knots inserted in every section's curve of a column alike, and in every derivative already made with them, as
+    /// <see cref="Halved"/> does.
+    /// </summary>
+    private static void Inserted(Column column, List<double> halves, int s, bool keepFirst)
     {
-        var halves = values.Zip(values.Skip(1), (x, y) => (x + y) / 2).ToList();
         for (int t = 0; t < column.Curves.Length; t++)
         {
             var before = column.Curves[t].Knots;
@@ -1588,16 +1618,6 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// The m-th point a field end is measured at across a column with the distinct knots given: each knot, then the four
-    /// points between it and the next that the field was checked at (fifths of the span), and the last knot.
-    /// </summary>
-    private static double FieldPoint(double[] knots, int m)
-    {
-        var (a, k) = (m / 5, m % 5);
-        return a + 1 >= knots.Length ? knots[^1] : knots[a] + (knots[a + 1] - knots[a]) * k / 5;
-    }
-
-    /// <summary>
     /// How the loft meets an end section, measured on its surfaces across each column: where the end is a field fitted
     /// and refined (Tangent, Curvature, a taper), at every knot across and the four points between each two that the field
     /// was checked at, as finely as it was made (review 1 of L5); else at nine even points.
@@ -1626,39 +1646,61 @@ internal static partial class ControlledLoft
             Leaving? leaning = null;
             if (leanings is not null && !leanings.TryGetValue(Own(column), out leaning))
                 leanings[Own(column)] = leaning = Leaning(Own(column), v == 0, ((SectionCondition.Perpendicular)asked).Taper);
-            var (knots, _) = field ? LoftBasis.DistinctKnots(column.Basis.Knots) : (null, null);
-            var measured = field ? 5 * (knots!.Length - 1) + 1 : 9;
-            for (int m = 0; m < measured; m++)
+            if (!field)
             {
-                var u = field ? FieldPoint(knots!, m) : m / 8.0;
-                var (p, su, sv) = Evaluate(column.Grid, column.Basis, column.VBasis, u, v);
-                var normal = su.Cross(sv).Normalized();
-                var angle = Math.Asin(Math.Min(1, Math.Abs(normal.Dot(section.Normal))));
-                offNormal = Math.Max(offNormal, angle);
-                // Along a direction: the surface's tangent plane holds it
-                if (asked is SectionCondition.Along)
-                    offAsked = Math.Max(offAsked, Math.Asin(Math.Min(1, Math.Abs(normal.Dot(direction)))));
-                if (leaning is not null)
-                {
-                    var plane = leaning(p, su, null).Pick.Normal;
-                    offAsked = Math.Max(offAsked, Math.Atan2(normal.Cross(plane).Magnitude, Math.Abs(normal.Dot(plane))));
-                }
-                if (!faces.IsDefault)
-                {
-                    // Against the face it carries on: of those that hold the point (two at a corner), the nearest in angle
-                    double best = double.PositiveInfinity, nearest = double.PositiveInfinity, nearestAngle = 0;
-                    foreach (var face in faces)
-                    {
-                        var (faceNormal, gap, _) = FaceNormal(face, p, cache, holds);
-                        var turned = Math.Atan2(normal.Cross(faceNormal).Magnitude, Math.Abs(normal.Dot(faceNormal)));
-                        if (gap <= holds)
-                            best = Math.Min(best, turned);
-                        if (gap < nearest)
-                            (nearest, nearestAngle) = (gap, turned);
-                    }
-                    offAsked = Math.Max(offAsked, double.IsFinite(best) ? best : nearestAngle);
-                }
+                for (int m = 0; m <= 8; m++)
+                    offAsked = Math.Max(offAsked, Visit(column, leaning, m / 8.0));
+                continue;
             }
+            // A field end at each knot and the four points between each two the field was checked at, and at sixteen
+            // more across a span whose samples come within half the tolerance (decision 89709)
+            var (knots, _) = LoftBasis.DistinctKnots(column.Basis.Knots);
+            for (int a = 0; a + 1 < knots.Length; a++)
+            {
+                var (lo, hi) = (knots[a], knots[a + 1]);
+                double span = 0;
+                for (int m = 0; m <= 4; m++)
+                    span = Math.Max(span, Visit(column, leaning, lo + (hi - lo) * m / 5));
+                if (!(span <= NearLimit * AngularTolerance))
+                    for (int m = 1; m <= DensePoints; m++)
+                        span = Math.Max(span, Visit(column, leaning, lo + (hi - lo) * m / (DensePoints + 1)));
+                offAsked = Math.Max(offAsked, span);
+            }
+            offAsked = Math.Max(offAsked, Visit(column, leaning, knots[^1]));
+        }
+        // The angle from what was asked at u across a column (none for an end with nothing to measure against beyond
+        // square), its angle from the section's normal taken into the largest
+        double Visit(Column column, Leaving? leaning, double u)
+        {
+            double here = 0;
+            var (p, su, sv) = Evaluate(column.Grid, column.Basis, column.VBasis, u, v);
+            var normal = su.Cross(sv).Normalized();
+            var angle = Math.Asin(Math.Min(1, Math.Abs(normal.Dot(section.Normal))));
+            offNormal = Math.Max(offNormal, angle);
+            // Along a direction: the surface's tangent plane holds it
+            if (asked is SectionCondition.Along)
+                here = Math.Max(here, Math.Asin(Math.Min(1, Math.Abs(normal.Dot(direction)))));
+            if (leaning is not null)
+            {
+                var plane = leaning(p, su, null).Pick.Normal;
+                here = Math.Max(here, Math.Atan2(normal.Cross(plane).Magnitude, Math.Abs(normal.Dot(plane))));
+            }
+            if (!faces.IsDefault)
+            {
+                // Against the face it carries on: of those that hold the point (two at a corner), the nearest in angle
+                double best = double.PositiveInfinity, nearest = double.PositiveInfinity, nearestAngle = 0;
+                foreach (var face in faces)
+                {
+                    var (faceNormal, gap, _) = FaceNormal(face, p, cache, holds);
+                    var turned = Math.Atan2(normal.Cross(faceNormal).Magnitude, Math.Abs(normal.Dot(faceNormal)));
+                    if (gap <= holds)
+                        best = Math.Min(best, turned);
+                    if (gap < nearest)
+                        (nearest, nearestAngle) = (gap, turned);
+                }
+                here = Math.Max(here, double.IsFinite(best) ? best : nearestAngle);
+            }
+            return here;
         }
         var degrees = 180 / Math.PI;
         var off = section.Planar ? offNormal * degrees : double.NaN;
@@ -1675,8 +1717,8 @@ internal static partial class ControlledLoft
         // A curvature end's bending, measured (decision 89706)
         if (asked is SectionCondition.Curvature)
         {
-            var (largest, at, alongEdge) = CurvatureFromRequested(section, faces, columns, v, cache, loopSection);
-            report = report with { CurvatureFromRequested = largest, CurvatureFromRequestedAt = at, CurvatureAlongSection = alongEdge };
+            var (largest, at, alongEdge, alongAt) = CurvatureFromRequested(section, faces, columns, v, cache, loopSection);
+            report = report with { CurvatureFromRequested = largest, CurvatureFromRequestedAt = at, CurvatureAlongSection = alongEdge, CurvatureAlongSectionAt = alongAt };
         }
         return (report, fromAsked);
     }

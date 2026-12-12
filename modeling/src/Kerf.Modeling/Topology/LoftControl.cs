@@ -186,7 +186,7 @@ public abstract record SectionCondition
     /// smoothly across the edge). Only the curvature square to the faces is matched; how the loft's speed changes along
     /// itself is left free (none). The faces' tangent planes are met within 1e-7 rad, and their normal curvature in every
     /// direction (across the edge and oblique to it) within 1e-6 of the larger of the face's largest principal curvature
-    /// and one over the section's size, both measured
+    /// and one over the section's size (its furthest point from its center: a circle's radius), both measured
     /// (<see cref="LoftReport.EndReport.AngleFromRequested"/>, <see cref="LoftReport.EndReport.CurvatureFromRequested"/>); where
     /// the curvature can't be, the loft is refused with <see cref="ModelingDiagnostics.LoftInexact"/>, naming the section
     /// and the place. Two faces that meet smoothly at a point of the section but bend differently across it there fail with
@@ -376,7 +376,8 @@ public sealed record LoftReport
     /// 0 where it meets the section square; null for a section that isn't planar (NaN before 0.11).</param>
     /// <param name="AngleFromRequested">The largest angle from what was asked, measured on the surface at nine points across
     /// each face (for <see cref="SectionCondition.Tangent"/>, <see cref="SectionCondition.Curvature"/> and a taper, at every
-    /// knot across it and four points between each two, as finely as the end was made): for <see cref="SectionCondition.Perpendicular"/> square, the same as <paramref name="AngleFromNormal"/>, for
+    /// knot across it and four points between each two, and sixteen more across a span where those come within half the
+    /// tolerance, as finely as the end was made): for <see cref="SectionCondition.Perpendicular"/> square, the same as <paramref name="AngleFromNormal"/>, for
     /// <see cref="SectionCondition.Along"/> between the loft's surface and the direction, for
     /// <see cref="SectionCondition.Tangent"/> and <see cref="SectionCondition.Curvature"/> between the loft's surface and the
     /// faces' (within 1e-7 rad, else the loft is refused); for a tapered <see cref="SectionCondition.Perpendicular"/>, between
@@ -387,8 +388,10 @@ public sealed record LoftReport
         /// For <see cref="SectionCondition.Curvature"/>, how far the loft's curvature at the section strays from the
         /// faces': the largest difference in normal curvature in any direction the loft sets (across the section's edge and
         /// every direction oblique to it; along the edge it is the section's own curve's), over the larger of the face's
-        /// largest principal curvature there and one over the section's size, measured at every knot across each face and
-        /// four points between each two (within 1e-6, else the loft is refused); null for the other conditions.
+        /// largest principal curvature there and one over the section's size (its furthest point from its center: a
+        /// circle's radius), measured at every knot across each face and four points between each two, and at sixteen more
+        /// across a span where those come within half the tolerance (within 1e-6, else the loft is refused); null for the
+        /// other conditions.
         /// </summary>
         public double? CurvatureFromRequested { get; init; }
 
@@ -404,6 +407,9 @@ public sealed record LoftReport
         /// exactly on the faces, by rounding). It shows how closely the section given follows the faces it should meet.
         /// </summary>
         public double? CurvatureAlongSection { get; init; }
+
+        /// <summary>Where <see cref="CurvatureAlongSection"/> is largest; null where that is null.</summary>
+        public Point3D? CurvatureAlongSectionAt { get; init; }
     }
 
     /// <summary>
