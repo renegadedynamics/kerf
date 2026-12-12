@@ -25,6 +25,10 @@ internal readonly record struct Vec(double X, double Y, double Z)
 
     public Point3D Point => new(X, Y, Z);
 
+    public static Vec Min(Vec a, Vec b) => new(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y), Math.Min(a.Z, b.Z));
+
+    public static Vec Max(Vec a, Vec b) => new(Math.Max(a.X, b.X), Math.Max(a.Y, b.Y), Math.Max(a.Z, b.Z));
+
     public static Vec Of(Point3D p) => new(p.X, p.Y, p.Z);
 
     public static Vec Of(Direction3D d) => new(d.X, d.Y, d.Z);
@@ -46,28 +50,47 @@ internal enum PieceMap
 }
 
 /// <summary>
-/// One rational Bézier piece of a curve, exactly: Cartesian poles and positive weights, covering the curve's parameters
-/// [T0, T1].
+/// One rational Bézier piece of a curve, exactly: poles taken from an <see cref="Anchor"/> near them, and positive weights,
+/// covering the curve's parameters [T0, T1]. Its halves keep the anchor, so halving rounds in the small local coordinates,
+/// never in coordinates far from the origin (review 1's S2).
 /// </summary>
 internal sealed class Piece
 {
-    internal Piece(Vec[] poles, double[] weights, double t0, double t1, PieceMap map, Vec origin = default, Vec x = default, Vec y = default, double a = 1, double b = 1)
+    internal Piece(Vec anchor, Vec[] poles, double[] weights, double t0, double t1, PieceMap map, double blur, Conic conic = default)
+        : this(anchor, poles, weights, t0, t1, map, blur, conic, poles.Max(p => p.Size))
     {
+    }
+
+    private Piece(Vec anchor, Vec[] poles, double[] weights, double t0, double t1, PieceMap map, double blur, Conic conic, double scale, Piece? root = null, double lo = 0, double hi = 1)
+    {
+        _root = root;
+        _lo = lo;
+        _hi = hi;
+        Anchor = anchor;
         Poles = poles;
         Weights = weights;
         T0 = t0;
         T1 = t1;
         Map = map;
-        _origin = origin;
-        _x = x;
-        _y = y;
-        _a = a;
-        _b = b;
+        Blur = blur;
+        _conic = conic;
+        Scale = scale;
     }
 
-    private readonly Vec _origin, _x, _y;
-    private readonly double _a, _b;
+    /// <summary>A conic's frame and radii, for the angle of a point.</summary>
+    internal readonly record struct Conic(Vec Origin, Vec X, Vec Y, double A, double B);
 
+    private readonly Conic _conic;
+
+    // The whole piece this one was cut from, and its range there: every cut is made from the whole piece's poles, so the
+    // rounding of a piece's poles is that of one cut, however deep (review 1's N1 and S2)
+    private readonly Piece? _root;
+    private readonly double _lo, _hi;
+
+    /// <summary>The point the poles are taken from.</summary>
+    internal Vec Anchor { get; }
+
+    /// <summary>The poles, from <see cref="Anchor"/>.</summary>
     internal Vec[] Poles { get; }
 
     internal double[] Weights { get; }
@@ -78,11 +101,35 @@ internal sealed class Piece
 
     internal PieceMap Map { get; }
 
+    /// <summary>How far, at most, the piece lies from the curve it stands for, by the rounding of its making (a conic's
+    /// poles worked out in global coordinates): the bands widen their margins by it.</summary>
+    internal double Blur { get; }
+
+    /// <summary>The largest pole's size, from the anchor, of the whole piece this was halved from: the halvings' rounding is
+    /// in proportion to it.</summary>
+    internal double Scale { get; }
+
     internal int Degree => Poles.Length - 1;
 
-    /// <summary>The homogeneous coordinate polynomials w·x, w·y, w·z and w of the poles taken from <paramref name="origin"/>
-    /// in the frame (<paramref name="ex"/>, <paramref name="ey"/>, <paramref name="ez"/>), with their rounding magnitudes.</summary>
-    internal (Bernstein X, Bernstein Y, Bernstein Z, Bernstein W) Local(Vec origin, Vec ex, Vec ey, Vec ez)
+    /// <summary>The box of the poles (which holds the piece), in global coordinates.</summary>
+    internal (Vec Min, Vec Max) Box()
+    {
+        Vec min = Poles[0], max = Poles[0];
+        for (int k = 1; k < Poles.Length; k++)
+        {
+            min = Vec.Min(min, Poles[k]);
+            max = Vec.Max(max, Poles[k]);
+        }
+
+        return (Anchor + min, Anchor + max);
+    }
+
+    /// <summary>
+    /// The homogeneous coordinate polynomials w·x, w·y, w·z and w of the poles taken from the frame's origin in its axes,
+    /// with their rounding magnitudes: the size of each pole's local coordinates and of the whole piece's (decision 89602;
+    /// a coordinate's distance from the global origin plays no part, review 1's S2).
+    /// </summary>
+    internal (Bernstein X, Bernstein Y, Bernstein Z, Bernstein W) Local(in LocalFrame frame)
     {
         int n = Poles.Length;
         var x = new double[n];
@@ -90,22 +137,27 @@ internal sealed class Piece
         var z = new double[n];
         var mx = new double[n];
         var w = (double[])Weights.Clone();
+        // The anchor's offset from the origin rounds once; it is no larger than a pole's coordinates plus the piece's size,
+        // so the magnitudes below hold its rounding too
+        Vec ao = Anchor - frame.Origin;
         for (int k = 0; k < n; k++)
         {
-            Vec d = Poles[k] - origin;
+            Vec d = ao + Poles[k];
             double wk = Weights[k];
-            x[k] = wk * d.Dot(ex);
-            y[k] = wk * d.Dot(ey);
-            z[k] = wk * d.Dot(ez);
-            // The difference and its rotation lose a few units of the larger of the two points' coordinates
-            mx[k] = wk * (d.Size + Poles[k].Size + origin.Size);
+            x[k] = wk * d.Dot(frame.X);
+            y[k] = wk * d.Dot(frame.Y);
+            z[k] = wk * d.Dot(frame.Z);
+            mx[k] = wk * (d.Size + Scale);
         }
 
         return (new Bernstein(x, mx), new Bernstein(y, (double[])mx.Clone()), new Bernstein(z, (double[])mx.Clone()), new Bernstein(w, (double[])w.Clone()));
     }
 
     /// <summary>The point at s in [0, 1].</summary>
-    internal Vec At(double s)
+    internal Vec At(double s) => Anchor + LocalAt(s);
+
+    /// <summary>The point at s in [0, 1], from the anchor.</summary>
+    internal Vec LocalAt(double s)
     {
         int n = Poles.Length;
         Span<double> hx = stackalloc double[n], hy = stackalloc double[n], hz = stackalloc double[n], hw = stackalloc double[n];
@@ -131,6 +183,64 @@ internal sealed class Piece
         return new Vec(hx[0] / hw[0], hy[0] / hw[0], hz[0] / hw[0]);
     }
 
+    /// <summary>The derivative in the piece's own parameter at s: (H′w − Hw′)/w², H and w the homogeneous polynomials.</summary>
+    internal Vec DerivativeAt(double s)
+    {
+        int n = Poles.Length;
+        if (n < 2)
+        {
+            return new Vec(0, 0, 0);
+        }
+
+        Span<double> hx = stackalloc double[n], hy = stackalloc double[n], hz = stackalloc double[n], hw = stackalloc double[n];
+        for (int k = 0; k < n; k++)
+        {
+            hx[k] = Poles[k].X * Weights[k];
+            hy[k] = Poles[k].Y * Weights[k];
+            hz[k] = Poles[k].Z * Weights[k];
+            hw[k] = Weights[k];
+        }
+
+        // Down to two points: their difference times the degree is the derivative, their blend the value
+        for (int r = 1; r < n - 1; r++)
+        {
+            for (int k = 0; k < n - r; k++)
+            {
+                hx[k] = ((1 - s) * hx[k]) + (s * hx[k + 1]);
+                hy[k] = ((1 - s) * hy[k]) + (s * hy[k + 1]);
+                hz[k] = ((1 - s) * hz[k]) + (s * hz[k + 1]);
+                hw[k] = ((1 - s) * hw[k]) + (s * hw[k + 1]);
+            }
+        }
+
+        int d = n - 1;
+        double w = ((1 - s) * hw[0]) + (s * hw[1]), dw = d * (hw[1] - hw[0]);
+        double x = ((1 - s) * hx[0]) + (s * hx[1]), y = ((1 - s) * hy[0]) + (s * hy[1]), z = ((1 - s) * hz[0]) + (s * hz[1]);
+        double dx = d * (hx[1] - hx[0]), dy = d * (hy[1] - hy[0]), dz = d * (hz[1] - hz[0]);
+        double w2 = w * w;
+        return new Vec(((dx * w) - (x * dw)) / w2, ((dy * w) - (y * dw)) / w2, ((dz * w) - (z * dw)) / w2);
+    }
+
+    private static readonly double[] GaussNodes = [-0.9602898564975363, -0.7966664774136267, -0.5255324099163290, -0.1834346424956498, 0.1834346424956498, 0.5255324099163290, 0.7966664774136267, 0.9602898564975363];
+    private static readonly double[] GaussWeights = [0.1012285362903763, 0.2223810344533745, 0.3137066458778873, 0.3626837833783620, 0.3626837833783620, 0.3137066458778873, 0.2223810344533745, 0.1012285362903763];
+
+    /// <summary>The arc length over [a, b] of the piece's own parameter: Gauss–Legendre, eight points on each of four
+    /// quarters (the pieces are smooth and at most a quarter turn, so far more exact than a stretch's threshold needs).</summary>
+    internal double Length(double a, double b)
+    {
+        double total = 0, step = (b - a) / 4;
+        for (int q = 0; q < 4; q++)
+        {
+            double mid = a + (step * (q + 0.5)), half = step / 2;
+            for (int k = 0; k < 8; k++)
+            {
+                total += GaussWeights[k] * half * DerivativeAt(mid + (half * GaussNodes[k])).Length;
+            }
+        }
+
+        return total;
+    }
+
     /// <summary>The curve's parameter at s.</summary>
     internal double ParameterAt(double s)
     {
@@ -150,37 +260,42 @@ internal sealed class Piece
                 return T0 + (s * (T1 - T0));
             case PieceMap.Angle:
             {
-                Vec d = At(s) - _origin;
-                double angle = Math.Atan2(d.Dot(_y) / _b, d.Dot(_x) / _a);
+                Vec d = At(s) - _conic.Origin;
+                double angle = Math.Atan2(d.Dot(_conic.Y) / _conic.B, d.Dot(_conic.X) / _conic.A);
                 double middle = (T0 + T1) / 2;
                 angle += 2 * Math.PI * Math.Round((middle - angle) / (2 * Math.PI));
                 return Math.Clamp(angle, Math.Min(T0, T1), Math.Max(T0, T1));
             }
             default:
             {
-                Vec d = At(s) - _origin;
-                return Math.Clamp(Math.Asinh(d.Dot(_y) / _b), Math.Min(T0, T1), Math.Max(T0, T1));
+                Vec d = At(s) - _conic.Origin;
+                return Math.Clamp(Math.Asinh(d.Dot(_conic.Y) / _conic.B), Math.Min(T0, T1), Math.Max(T0, T1));
             }
         }
     }
 
-    /// <summary>The piece on [a, b] of its own parameter, again a piece (de Casteljau on the homogeneous poles).</summary>
+    /// <summary>The piece on [a, b] of its own parameter, again a piece: cut by de Casteljau from the whole piece's
+    /// homogeneous poles (never from this piece's, so the rounding doesn't grow with the cuts), from the same anchor. A
+    /// piece's two halves meet at the same parameter of the whole, so pieces cut side by side cover it exactly.</summary>
     internal Piece Restricted(double a, double b)
     {
-        int n = Poles.Length;
+        Piece root = _root ?? this;
+        double span = _hi - _lo;
+        double lo = a <= 0 ? _lo : _lo + (a * span), hi = b >= 1 ? _hi : _lo + (b * span);
+        int n = root.Poles.Length;
         var hx = new double[n];
         var hy = new double[n];
         var hz = new double[n];
         for (int k = 0; k < n; k++)
         {
-            hx[k] = Poles[k].X * Weights[k];
-            hy[k] = Poles[k].Y * Weights[k];
-            hz[k] = Poles[k].Z * Weights[k];
+            hx[k] = root.Poles[k].X * root.Weights[k];
+            hy[k] = root.Poles[k].Y * root.Weights[k];
+            hz[k] = root.Poles[k].Z * root.Weights[k];
         }
 
         var mag = new double[n];
-        Bernstein rx = new Bernstein(hx, mag).Restricted(a, b), ry = new Bernstein(hy, mag).Restricted(a, b);
-        Bernstein rz = new Bernstein(hz, mag).Restricted(a, b), rw = new Bernstein((double[])Weights.Clone(), mag).Restricted(a, b);
+        Bernstein rx = new Bernstein(hx, mag).Restricted(lo, hi), ry = new Bernstein(hy, mag).Restricted(lo, hi);
+        Bernstein rz = new Bernstein(hz, mag).Restricted(lo, hi), rw = new Bernstein((double[])root.Weights.Clone(), mag).Restricted(lo, hi);
         var poles = new Vec[n];
         for (int k = 0; k < n; k++)
         {
@@ -188,13 +303,63 @@ internal sealed class Piece
             poles[k] = new Vec(rx.Coefficients[k] / w, ry.Coefficients[k] / w, rz.Coefficients[k] / w);
         }
 
-        return new Piece(poles, rw.Coefficients, ParameterAt(a), ParameterAt(b), Map, _origin, _x, _y, _a, _b);
+        return new Piece(Anchor, poles, rw.Coefficients, root.ParameterAt(lo), root.ParameterAt(hi), Map, Blur, _conic, Scale, root, lo, hi);
+    }
+
+    /// <summary>The same piece over curve parameters moved by <paramref name="shift"/> (a periodic curve's later turn).</summary>
+    internal Piece Shifted(double shift) => new(Anchor, Poles, Weights, T0 + shift, T1 + shift, Map, Blur, _conic, Scale);
+
+    /// <summary>
+    /// A bound on the second derivative's length over the piece (in its own parameter), for the witness track of
+    /// <see cref="CurveTubeBand"/>: with H = w·(P − P0) and w the homogeneous polynomials, C″ = (H″ − 2w′C′ − w″(C − P0)) / w
+    /// and C′ = (H′ − w′(C − P0)) / w, each bounded from the differences of the poles (the hull holds a Bézier's derivatives).
+    /// </summary>
+    internal double SecondDerivativeBound()
+    {
+        int n = Poles.Length - 1;
+        if (n < 1)
+        {
+            return 0;
+        }
+
+        Vec p0 = Poles[0];
+        double reach = 0, wMin = double.MaxValue;
+        var h = new Vec[n + 1];
+        for (int k = 0; k <= n; k++)
+        {
+            Vec d = Poles[k] - p0;
+            reach = Math.Max(reach, d.Length);
+            wMin = Math.Min(wMin, Weights[k]);
+            h[k] = d * Weights[k];
+        }
+
+        double h1 = 0, w1 = 0, h2 = 0, w2 = 0;
+        for (int k = 0; k < n; k++)
+        {
+            h1 = Math.Max(h1, (h[k + 1] - h[k]).Length);
+            w1 = Math.Max(w1, Math.Abs(Weights[k + 1] - Weights[k]));
+        }
+
+        for (int k = 0; k + 1 < n; k++)
+        {
+            h2 = Math.Max(h2, (h[k + 2] - (h[k + 1] * 2) + h[k]).Length);
+            w2 = Math.Max(w2, Math.Abs(Weights[k + 2] - (2 * Weights[k + 1]) + Weights[k]));
+        }
+
+        h1 *= n;
+        w1 *= n;
+        h2 *= n * (n - 1);
+        w2 *= n * (n - 1);
+        double d1 = (h1 + (w1 * reach)) / wMin;
+        return (h2 + (2 * w1 * d1) + (w2 * reach)) / wMin;
     }
 }
 
 /// <summary>Cuts a curve's range into exact rational Bézier pieces.</summary>
 internal static class CurvePieces
 {
+    private const double U = Bernstein.Unit;
+
     /// <summary>The pieces of <paramref name="curve"/> over [first, last] in order, or null for a curve with no exact
     /// rational form (an offset curve, a curve of another kind).</summary>
     internal static List<Piece>? Of(Curve3D curve, double first, double last)
@@ -209,7 +374,9 @@ internal static class CurvePieces
             case LineCurve3D line:
             {
                 Vec o = Vec.Of(line.Line.Origin), d = Vec.Of(line.Line.Direction);
-                return [new Piece([o + (d * first), o + (d * last)], [1, 1], first, last, PieceMap.Affine)];
+                Vec start = o + (d * first);
+                double blur = 3 * U * (o.Size + (2 * (d * first).Size));
+                return [new Piece(start, [new Vec(0, 0, 0), d * (last - first)], [1, 1], first, last, PieceMap.Affine, blur)];
             }
             case CircleCurve3D circle:
                 return Elliptic(circle.Frame, circle.Radius, circle.Radius, first, last);
@@ -221,10 +388,18 @@ internal static class CurvePieces
                 return Hyperbolic(hyperbola.Frame, hyperbola.MajorRadius, hyperbola.MinorRadius, first, last);
             case BezierCurve3D bezier:
             {
-                var poles = bezier.ControlPoints.Select(Vec.Of).ToArray();
+                var global = bezier.ControlPoints.Select(Vec.Of).ToArray();
+                Vec anchor = global[0];
+                var poles = global.Select(p => p - anchor).ToArray();
                 double[] weights = bezier.IsRational ? [.. bezier.Weights] : Ones(poles.Length);
-                var whole = new Piece(poles, weights, 0, 1, PieceMap.Affine);
-                return [first <= 0 && last >= 1 ? whole : whole.Restricted(Math.Max(first, 0), Math.Min(last, 1))];
+                var whole = new Piece(anchor, poles, weights, 0, 1, PieceMap.Affine, 0);
+                if (first <= 0 && last >= 1)
+                {
+                    return [whole];
+                }
+
+                Piece part = whole.Restricted(Math.Max(first, 0), Math.Min(last, 1));
+                return [new Piece(part.Anchor, part.Poles, part.Weights, Math.Max(first, 0), Math.Min(last, 1), PieceMap.Affine, 0)];
             }
             case BSplineCurve3D spline:
                 return Spans(spline, first, last);
@@ -241,19 +416,24 @@ internal static class CurvePieces
     }
 
     // Circles and ellipses: rational quadratics of at most a quarter turn each, the middle pole where the end tangents meet,
-    // weighted by the cosine of half the turn (exact)
+    // weighted by the cosine of half the turn (exact). The poles are worked out from the piece's start, so only that point
+    // carries the frame's distance from the origin (its rounding is the piece's blur)
     private static List<Piece> Elliptic(Frame3D frame, double a, double b, double first, double last)
     {
         Vec o = Vec.Of(frame.Origin), x = Vec.Of(frame.XDirection), y = Vec.Of(frame.YDirection);
-        Vec At(double t) => o + (x * (a * Math.Cos(t))) + (y * (b * Math.Sin(t)));
-        int count = Math.Max(1, (int)Math.Ceiling((last - first) / (Math.PI / 2) - 1e-9));
+        int count = Math.Max(1, (int)Math.Ceiling(((last - first) / (Math.PI / 2)) - 1e-9));
         var pieces = new List<Piece>(count);
         for (int i = 0; i < count; i++)
         {
             double t0 = first + ((last - first) * i / count), t1 = i == count - 1 ? last : first + ((last - first) * (i + 1) / count);
             double half = (t1 - t0) / 2, middle = (t0 + t1) / 2, c = Math.Cos(half);
-            Vec m = o + (x * (a * Math.Cos(middle) / c)) + (y * (b * Math.Sin(middle) / c));
-            pieces.Add(new Piece([At(t0), m, At(t1)], [1, c, 1], t0, t1, PieceMap.Angle, o, x, y, a, b));
+            double c0 = Math.Cos(t0), s0 = Math.Sin(t0);
+            Vec From(double cos, double sin) => (x * (a * (cos - c0))) + (y * (b * (sin - s0)));
+            Vec anchor = o + (x * (a * c0)) + (y * (b * s0));
+            Vec[] poles = [new Vec(0, 0, 0), From(Math.Cos(middle) / c, Math.Sin(middle) / c), From(Math.Cos(t1), Math.Sin(t1))];
+            // Each coordinate of the start is three products and two sums of numbers no larger than these
+            double blur = 3 * U * (o.Size + (2 * (a + b)));
+            pieces.Add(new Piece(anchor, poles, [1, c, 1], t0, t1, PieceMap.Angle, blur, new Piece.Conic(o, x, y, a, b)));
         }
 
         return pieces;
@@ -263,48 +443,72 @@ internal static class CurvePieces
     private static List<Piece> Parabolic(Frame3D frame, double focal, double first, double last)
     {
         Vec o = Vec.Of(frame.Origin), x = Vec.Of(frame.XDirection), y = Vec.Of(frame.YDirection);
-        Vec At(double u) => o + (x * (u * u / (4 * focal))) + (y * u);
+        Vec From(double u) => (x * (((u * u) - (first * first)) / (4 * focal))) + (y * (u - first));
+        Vec anchor = o + (x * (first * first / (4 * focal))) + (y * first);
         // The middle pole: where the end tangents meet, P(u0) + (u1 − u0)/2 · P′(u0)
-        Vec m = At(first) + ((x * (first / (2 * focal))) + y) * ((last - first) / 2);
-        return [new Piece([At(first), m, At(last)], [1, 1, 1], first, last, PieceMap.Affine)];
+        Vec m = ((x * (first / (2 * focal))) + y) * ((last - first) / 2);
+        double blur = 3 * U * (o.Size + (2 * (anchor - o).Size));
+        return [new Piece(anchor, [new Vec(0, 0, 0), m, From(last)], [1, 1, 1], first, last, PieceMap.Affine, blur)];
     }
 
     // Hyperbolas: rational quadratics, the middle weight cosh of half the span; spans of at most 1 keep them well conditioned
     private static List<Piece> Hyperbolic(Frame3D frame, double a, double b, double first, double last)
     {
         Vec o = Vec.Of(frame.Origin), x = Vec.Of(frame.XDirection), y = Vec.Of(frame.YDirection);
-        Vec At(double u) => o + (x * (a * Math.Cosh(u))) + (y * (b * Math.Sinh(u)));
         int count = Math.Max(1, (int)Math.Ceiling(last - first - 1e-9));
         var pieces = new List<Piece>(count);
         for (int i = 0; i < count; i++)
         {
             double u0 = first + ((last - first) * i / count), u1 = i == count - 1 ? last : first + ((last - first) * (i + 1) / count);
             double half = (u1 - u0) / 2, middle = (u0 + u1) / 2, c = Math.Cosh(half);
-            Vec m = o + (x * (a * Math.Cosh(middle) / c)) + (y * (b * Math.Sinh(middle) / c));
-            pieces.Add(new Piece([At(u0), m, At(u1)], [1, c, 1], u0, u1, PieceMap.Hyperbolic, o, x, y, a, b));
+            double ch0 = Math.Cosh(u0), sh0 = Math.Sinh(u0);
+            Vec From(double ch, double sh) => (x * (a * (ch - ch0))) + (y * (b * (sh - sh0)));
+            Vec anchor = o + (x * (a * ch0)) + (y * (b * sh0));
+            Vec[] poles = [new Vec(0, 0, 0), From(Math.Cosh(middle) / c, Math.Sinh(middle) / c), From(Math.Cosh(u1), Math.Sinh(u1))];
+            double blur = 3 * U * (o.Size + (2 * (anchor - o).Size));
+            pieces.Add(new Piece(anchor, poles, [1, c, 1], u0, u1, PieceMap.Hyperbolic, blur, new Piece.Conic(o, x, y, a, b)));
         }
 
         return pieces;
     }
 
-    // B-splines: every knot of the range raised to the degree's multiplicity (The NURBS Book, A5.6), on homogeneous poles
+    // B-splines: each span by its blossoms, over the range asked. A periodic curve's range may run past its period's end
+    // (review 1's M1): it is cut at whole periods and each part taken from the curve's own period, moved back
     private static List<Piece> Spans(BSplineCurve3D spline, double first, double last)
     {
-        BSplineCurve3D s = spline.IsPeriodic ? spline.WithNonPeriodic() : spline;
+        if (!spline.IsPeriodic)
+        {
+            return SpansWithin(spline, first, last);
+        }
+
+        BSplineCurve3D open = spline.WithNonPeriodic();
+        double f = spline.FirstParameter, period = spline.LastParameter - spline.FirstParameter;
+        var pieces = new List<Piece>();
+        long turn = (long)Math.Floor((first - f) / period);
+        for (; f + (turn * period) < last; turn++)
+        {
+            double shift = turn * period;
+            double a = Math.Max(first, f + shift) - shift, b = Math.Min(last, f + shift + period) - shift;
+            a = Math.Clamp(a, f, f + period);
+            b = Math.Clamp(b, f, f + period);
+            if (b > a)
+            {
+                pieces.AddRange(SpansWithin(open, a, b).Select(p => shift == 0 ? p : p.Shifted(shift)));
+            }
+        }
+
+        return pieces;
+    }
+
+    // Every knot of the range raised to the degree's multiplicity (The NURBS Book, A5.6), on homogeneous poles taken from
+    // the span's first pole, so the blossoms round in local coordinates
+    private static List<Piece> SpansWithin(BSplineCurve3D s, double first, double last)
+    {
         int p = s.Degree;
         double[] knots = [.. s.KnotSequence];
         var poles = s.ControlPoints;
         double[] weights = s.IsRational ? [.. s.Weights] : Ones(poles.Count);
         int count = poles.Count;
-        var pw = new double[count, 4];
-        for (int i = 0; i < count; i++)
-        {
-            pw[i, 0] = poles[i].X * weights[i];
-            pw[i, 1] = poles[i].Y * weights[i];
-            pw[i, 2] = poles[i].Z * weights[i];
-            pw[i, 3] = weights[i];
-        }
-
         var pieces = new List<Piece>();
         // Each span [knots[i], knots[i + 1]] with i from p to count − 1; its Bézier poles by repeated knot insertion on a
         // local copy of the p + 1 poles it depends on (de Boor's blossoms)
@@ -316,13 +520,16 @@ internal static class CurvePieces
                 continue;
             }
 
+            Vec anchor = Vec.Of(poles[span - p]);
             var local = new double[p + 1, 4];
             for (int j = 0; j <= p; j++)
             {
-                for (int c = 0; c < 4; c++)
-                {
-                    local[j, c] = pw[span - p + j, c];
-                }
+                Vec d = Vec.Of(poles[span - p + j]) - anchor;
+                double w = weights[span - p + j];
+                local[j, 0] = d.X * w;
+                local[j, 1] = d.Y * w;
+                local[j, 2] = d.Z * w;
+                local[j, 3] = w;
             }
 
             var bezier = Blossom(local, knots, span, p);
@@ -334,15 +541,19 @@ internal static class CurvePieces
                 vp[j] = new Vec(bezier[j, 0] / vw[j], bezier[j, 1] / vw[j], bezier[j, 2] / vw[j]);
             }
 
-            var piece = new Piece(vp, vw, u0, u1, PieceMap.Affine);
+            var piece = new Piece(anchor, vp, vw, u0, u1, PieceMap.Affine, 0);
             double a = Math.Max(0, (first - u0) / (u1 - u0)), b = Math.Min(1, (last - u0) / (u1 - u0));
-            pieces.Add(a > 0 || b < 1 ? Exact(piece.Restricted(a, b), Math.Max(first, u0), Math.Min(last, u1)) : piece);
+            if (a > 0 || b < 1)
+            {
+                Piece part = piece.Restricted(a, b);
+                piece = new Piece(anchor, part.Poles, part.Weights, Math.Max(first, u0), Math.Min(last, u1), PieceMap.Affine, 0);
+            }
+
+            pieces.Add(piece);
         }
 
         return pieces;
     }
-
-    private static Piece Exact(Piece p, double t0, double t1) => new(p.Poles, p.Weights, t0, t1, PieceMap.Affine);
 
     // The Bézier poles of span [U[span], U[span+1]] from its p + 1 de Boor poles: the blossom at (u0..u0, u1..u1) by the
     // de Boor recurrence, pole j = b(u0 ×(p − j), u1 ×j)

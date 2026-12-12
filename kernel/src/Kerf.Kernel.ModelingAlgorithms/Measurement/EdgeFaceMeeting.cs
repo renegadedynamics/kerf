@@ -5,24 +5,27 @@ using Kerf.Geometry;
 namespace Kerf.Measurement;
 
 /// <summary>
-/// How an edge is intersected with a face (<c>MeasureOperations.Intersect(Edge, Face, IntersectionOptions)</c>, decision
-/// 89601).
+/// How an edge's meetings with a face are found (<c>MeasureOperations.FindMeetings(Edge, Face, IntersectionOptions)</c>,
+/// decision 89601).
 /// </summary>
 public sealed record IntersectionOptions
 {
     /// <summary>
     /// The distance T within which the edge meets the face: every place of the edge within T of the face is reported, and
-    /// nothing further than 1.1 T from it (but see <see cref="EdgeTolerances"/>). Default 1e-7, the kernel's linear tolerance.
+    /// nothing further than 1.1 T from it (but see <see cref="CountEdgeTolerances"/>). Null (the default) is the caller's
+    /// own: the kernel's linear tolerance, 1e-7, for <c>edge.FindMeetings</c>; Kerf.Modeling's 1e-6 for its
+    /// <c>ReferencePoints.Intersections</c>.
     /// </summary>
-    public double Tolerance { get; init; } = 1e-7;
+    public double? Tolerance { get; init; }
 
     /// <summary>The arc length along the edge past which a meeting is a <see cref="MeetingKind.Stretch"/>; null (the
     /// default) is 1000 × <see cref="Tolerance"/>.</summary>
     public double? StretchLength { get; init; }
 
     /// <summary>
-    /// The most work the intersection may do (subdivision steps, counted over everything); null (the default) is 20,000 plus
-    /// 200 for every piece of the edge's curve and every edge and vertex of the face. Reaching it fails with
+    /// The most work the intersection may do (subdivision steps, classifier calls and the meetings' own searches, counted
+    /// over everything); null (the default) is 20,000 plus 200 for every piece of the edge's curve and every edge and vertex
+    /// of the face, at most 2,000,000 (a few seconds). Reaching it fails with
     /// <see cref="MeasurementDiagnostics.IntersectionUnsettled"/>, never a partial answer.
     /// </summary>
     public int? WorkLimit { get; init; }
@@ -32,9 +35,10 @@ public sealed record IntersectionOptions
     /// <see cref="Tolerance"/>, as the point classifier and the solid classifier take it (true, the default): a meeting there
     /// is flagged <see cref="MeetingFlags.OnBoundary"/> and may lie further than 1.1 T from the face's surface; its
     /// <see cref="MeetingEnd.Distance"/> says how far. False keeps strictly to <see cref="Tolerance"/>; a place of the edge
-    /// that lies wholly within such a tolerance then fails as undecided, as the point classifier can't answer strictly there.
+    /// near the face's surface within such a tolerance of its edge then fails as undecided, as the point classifier can't
+    /// answer strictly there.
     /// </summary>
-    public bool EdgeTolerances { get; init; } = true;
+    public bool CountEdgeTolerances { get; init; } = true;
 }
 
 /// <summary>What kind of meeting an edge has with a face.</summary>
@@ -74,16 +78,18 @@ public enum MeetingFlags
     /// <summary>Nothing further.</summary>
     None = 0,
 
-    /// <summary>No point of it was found within the tolerance: it lies between T and 1.1 T of the face.</summary>
+    /// <summary>No point of it was found within the tolerance: it lies between T and 1.1 T of the face (or, flagged
+    /// <see cref="OnBoundary"/>, within an edge's or vertex's own larger tolerance of it).</summary>
     NearTolerance = 1,
 
-    /// <summary>Part of it lies within reach of one of the face's edges or vertices.</summary>
+    /// <summary>Part of it lies within reach of one of the face's edges or vertices that bound it (a seam, with the face on
+    /// both sides, doesn't).</summary>
     OnBoundary = 2,
 
     /// <summary>It runs to an end of the edge.</summary>
     AtEdgeEnd = 4,
 
-    /// <summary>It may be two crossings too close together to separate within the work limit (the result's warning
+    /// <summary>It may be two crossings too close together to separate within the depth limit (the result's warning
     /// <see cref="MeasurementDiagnostics.IntersectionMayBeTwo"/> says so too).</summary>
     MayBeTwoCrossings = 8,
 }
@@ -91,8 +97,10 @@ public enum MeetingFlags
 /// <summary>A place on the edge: its curve's parameter, the point, and its distance from the face.</summary>
 /// <param name="Parameter">The parameter of the edge's 3D curve.</param>
 /// <param name="Point">The point of the curve there.</param>
-/// <param name="Distance">The distance from the face: from its surface where the face's nearest point is inside it, else from
-/// the nearest of its edges and vertices (which bounds the distance above).</param>
+/// <param name="Distance">The distance from the face: from its surface where the point's nearest place on it is in the face
+/// (inside a run the face's classifier put in it, or, near the face's edges, where the classifier puts the point on the face
+/// within 1% of T of that distance), else from the nearest of its edges and vertices (which bounds the distance
+/// above).</param>
 public readonly record struct MeetingEnd(double Parameter, Point3D Point, double Distance);
 
 /// <summary>

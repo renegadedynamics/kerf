@@ -36,7 +36,7 @@ public static class MeasureOperations   // extension members on Shape (and Edge,
     public static FaceParameterClassifier ParameterClassifier(Face face, double tolerance = Tolerances.Linear);
     // Kerf (decisions 89601 to 89606): every place an edge meets a face within T, each a crossing, touch or stretch with
     // its extent, certified by subdivision on the tolerance band, not sampled; never a partial answer (see below)
-    public static Result<ImmutableArray<EdgeFaceMeeting>> Intersect(Edge edge, Face face, IntersectionOptions? options = null);
+    public static Result<ImmutableArray<EdgeFaceMeeting>> FindMeetings(Edge edge, Face face, IntersectionOptions? options = null);
     // BRepIntCurveSurface_Inter: where a line meets the faces, sorted along the line
     public static ImmutableArray<LineHit> Intersect(Shape shape, in Line3D line, double tolerance = Tolerances.Linear);
     // How far along an edge, from one of its vertices, the point of its curve nearest a point lies, along the curve
@@ -150,30 +150,42 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
 
 ## Where an edge meets a face (decisions 89601 to 89606)
 
-`edge.Intersect(face, options)` gives every place where the edge's curve comes within `IntersectionOptions.Tolerance` T
-(1e-7 by default; Kerf.Modeling's `ReferencePoints.Intersections` uses 1e-6) of the face as trimmed, its edges included.
+`edge.FindMeetings(face, options)` gives every place where the edge's curve comes within `IntersectionOptions.Tolerance`
+T of the face as trimmed, its edges included. Left unset, T is the caller's default: 1e-7 here, 1e-6 for Kerf.Modeling's
+`ReferencePoints.Intersections`. The name keeps it apart from the Boolean `Intersect`, which makes a shape.
 
 - **Complete and bounded.** Every place within T is in a meeting; no meeting reaches further than 1.1T from the face,
-  except where `EdgeTolerances` (the default) lets the face reach an edge's or vertex's own larger tolerance, as the
-  point classifier and the solid classifier take it: such a meeting is flagged `OnBoundary` and its `Distance` says how
-  far it really is. `EdgeTolerances = false` keeps strictly to T.
+  except where `CountEdgeTolerances` (the default) lets the face reach an edge's or vertex's own larger tolerance, as the
+  point classifier and the solid classifier take it: such a meeting is flagged `OnBoundary`. `CountEdgeTolerances = false`
+  keeps strictly to T; then a run near the surface within such a tolerance of its edge fails `-undecided`, as the point
+  classifier can't answer strictly there.
+- **Distance.** A `MeetingEnd.Distance` is the surface's where the point's nearest place on it is in the face (inside a
+  run the classifier put in the face, or, near the face's edges, where the classifier puts the point on the face within
+  1% of T of that distance), else the nearest edge's or vertex's, which bounds it above. `NearTolerance` says no place
+  of the meeting was found within T.
 - **Kinds.** A run longer than `StretchLength` (1000 × T, measured along the curve) is a `Stretch`, with its nearest
   place and its side at its two ends: within T throughout, crossings inside it mean nothing. A shorter run is cut at
   each sign change of the signed distance that can be proved, one `Crossing` each; with none it is a `Touch`. An exact
   tangency, the signed distance within rounding of nought, is a `Touch` with its measured extent: two crossings less
-  than about 1e-13 deep at unit scale (the coordinates' rounding) can't be told from it. Where the work limit stops the
-  separation, the touch carries `MayBeTwoCrossings` and the warning `measurement.intersection-may-be-two`.
-- **How.** The curve is cut into exact rational Bézier pieces (lines, conics, Bézier and B-spline curves). Each "within
-  x of the surface" is a sign condition on polynomials of the piece's homogeneous coordinates (plane, cylinder, sphere,
-  cone, ring torus), decided over the whole piece from its Bernstein coefficients, with their rounding bounded, and the
-  piece halved until each part is certainly beyond T or certainly within 1.03T. The face's edges and vertices give
-  tubes the same way; between them, a run near the surface is wholly in the face or wholly out, and one call of the
-  point classifier says which. Nothing is sampled, and OCCT's curve–surface intersection isn't used.
+  than about 1e-16 deep at unit scale (the coordinates' rounding) can't be told from it. Where the depth limit stops
+  the separation first, the touch carries `MayBeTwoCrossings` and the warning `measurement.intersection-may-be-two`.
+  `OnBoundary` is for the edges and vertices that bound the face: a seam, with the face on both sides, cuts a run but
+  doesn't bound it.
+- **How.** The curve is cut into exact rational Bézier pieces (lines, conics, Bézier and B-spline curves, a periodic
+  one's range past its period included), each taken from a point of its own, so the rounding is that of its size, not
+  of its distance from the origin. Each "within x of the surface" is a sign condition on polynomials of the piece's
+  homogeneous coordinates (plane, cylinder, sphere, cone, ring torus), decided over the whole piece from its Bernstein
+  coefficients, with their rounding bounded; a piece not yet decided is clipped to where its polynomials' hulls may still
+  change sign, or halved. The face's edges and vertices give tubes the same way (an edge with only a curve on a plane
+  by that curve's exact 3D form); between them, a run near the surface is wholly in the face or wholly out, and one call
+  of the point classifier says which. A run along one of the face's own edges (or an edge shared with it) is in at
+  once. Nothing is sampled, and OCCT's curve–surface intersection isn't used.
 - **Failures, never partial answers.** `measurement.intersection-unsettled` where the work limit (20,000 + 200 per
-  piece, edge and vertex; `WorkLimit`) is reached, `-undecided` where the point classifier can't decide,
-  `-unsupported` for a curve or surface not yet certified (offset curves; B-spline, Bézier, swept and offset faces;
-  a cone face across its apex; spindle tori). A thin torus far from its centre (a small fillet on a large part) may
-  need more work than the limit at T = 1e-7: unsettled, loud.
+  piece, edge and vertex, at most 2,000,000, a few seconds; `WorkLimit`) or the depth limit (a tolerance finer than
+  double precision can tell at the coordinates' size) is reached, each named as such; `-undecided` where the point
+  classifier can't decide; `-unsupported` for a curve or surface not yet certified (offset curves; B-spline, Bézier,
+  swept and offset faces; a cone face across its apex; spindle tori; a face edge with no 3D curve on a face that isn't
+  a plane).
 
 ## Examples
 

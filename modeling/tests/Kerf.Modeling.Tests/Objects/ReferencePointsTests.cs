@@ -256,4 +256,17 @@ public class ReferencePointsTests
         var m7 = ReferencePoints.Intersections(Kerf.Construction.ShapeFactory.FromCurve(hovering).Value, side);
         Assert.Contains(m7.Value, m => m.Kind == Kerf.Measurement.MeetingKind.Stretch);
     }
+
+    // Review 1's S4: options that leave the tolerance unset take Kerf.Modeling's 1e-6, not the kernel's 1e-7
+    [Fact]
+    public void Intersections_take_the_modeling_tolerance_where_the_options_leave_it_unset()
+    {
+        var plate = new Box(20, 20, 2).Faces().First(f => f.GeometryKind == GeometryKind.Plane && f.Center().Z > 0.5);
+        // A line 5e-7 above the plate: within 1e-6, not within 1e-7
+        var above = new Line(P(-5, 0, 1 + 5e-7), P(5, 0, 1 + 5e-7)).Edge;
+        var stretchOnly = new Kerf.Measurement.IntersectionOptions { StretchLength = 1 };
+        Assert.Single(ReferencePoints.Intersections(above, plate, stretchOnly).Value);
+        Assert.Single(ReferencePoints.Intersections(above, plate).Value);
+        Assert.Empty(ReferencePoints.Intersections(above, plate, stretchOnly with { Tolerance = 1e-7 }).Value);
+    }
 }

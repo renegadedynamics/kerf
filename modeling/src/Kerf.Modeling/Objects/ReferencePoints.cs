@@ -131,19 +131,16 @@ public static class ReferencePoints
         return axis.Origin + ((x * cosA + y * sinA) * cosE + a * sinE) * radius;
     }
 
-    // Whether a point is on the face, its boundary included, within the tolerance: by its distance from the face. The kernel's
-    // point classifier (TopoUtil.PointOnFace) takes a point a billionth off a cylindrical face as off it whatever the
-    // tolerance asked
     /// <summary>
     /// Every place where the edge meets the face (as trimmed, its edges included) within the tolerance T,
-    /// <see cref="Constants.Tolerance"/> unless <paramref name="options"/> says otherwise: each crossing, touch and stretch
-    /// with its extent, certified (the kernel's <c>edge.Intersect(face, options)</c>, decision 89601). No place within T is
+    /// <see cref="Constants.Tolerance"/> unless <paramref name="options"/> sets its <c>Tolerance</c>: each crossing, touch and stretch
+    /// with its extent, certified (the kernel's <c>edge.FindMeetings(face, options)</c>, decision 89601). No place within T is
     /// left out, and none further than 1.1T is given, but a meeting within an edge's or vertex's own larger tolerance of the
     /// face's boundary counts (flagged <c>OnBoundary</c>, its true distance given), as the face's classifier takes it. A run
     /// longer than <c>StretchLength</c> (1000 × T) is a stretch; its side is taken at its ends. Two crossings closer than
     /// rounding can tell (about 1e-13 apart at unit scale) read as one touch, its extent measured.
     /// </summary>
-    /// <returns>The meetings in order along the edge's curve; or a failure where the work limit was reached
+    /// <returns>The meetings in order along the edge's curve; or a failure where the work or depth limit was reached
     /// (<c>measurement.intersection-unsettled</c>), the face's classifier couldn't decide (<c>-undecided</c>), or a curve or
     /// surface is of a kind not yet certified (<c>-unsupported</c>). Never a partial answer.</returns>
     /// <exception cref="ArgumentException">The edge or face is empty, the edge is degenerate, or an option is out of range.</exception>
@@ -153,7 +150,9 @@ public static class ReferencePoints
             throw new ArgumentException("The edge is empty.", nameof(edge));
         if (face.IsDefault || face.IsEmpty)
             throw new ArgumentException("The face is empty.", nameof(face));
-        return edge.Intersect(face, options ?? new IntersectionOptions { Tolerance = Constants.Tolerance });
+        // The options' other settings kept, their tolerance Kerf.Modeling's where they leave it unset (review 1's S4)
+        options ??= new IntersectionOptions();
+        return edge.FindMeetings(face, options with { Tolerance = options.Tolerance ?? Constants.Tolerance });
     }
 
     /// <summary>
@@ -178,6 +177,9 @@ public static class ReferencePoints
             .WithValue("crossings", crossings).WithValue("touches", touches).WithValue("stretches", stretches).WithShapes([edge, face]));
     }
 
+    // Whether a point is on the face, its boundary included, within the tolerance: by its distance from the face. The kernel's
+    // point classifier (TopoUtil.PointOnFace) takes a point a billionth off a cylindrical face as off it whatever the
+    // tolerance asked
     private static bool InFace(Face face, Point3D point) => face.DistanceTo(point) <= Constants.Tolerance;
 
     internal static void CheckFraction(double fraction, string name)

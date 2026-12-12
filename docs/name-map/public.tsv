@@ -3049,7 +3049,7 @@ Kerf.Measurement.FaceSide.Front			enum-member	new in 0.12.0 (decision 89601): wh
 Kerf.Measurement.FaceSide.Mixed			enum-member	new in 0.12.0 (decision 89601): where an edge meets a face
 Kerf.Measurement.FaceSide.Unknown			enum-member	new in 0.12.0 (decision 89601): where an edge meets a face
 Kerf.Measurement.IntersectionOptions			type	new in 0.12.0 (decision 89601): where an edge meets a face
-Kerf.Measurement.IntersectionOptions.EdgeTolerances			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.IntersectionOptions.CountEdgeTolerances			member	new in 0.12.0 (decision 89601): where an edge meets a face
 Kerf.Measurement.IntersectionOptions.Equals			member	new in 0.12.0 (decision 89601): where an edge meets a face
 Kerf.Measurement.IntersectionOptions.GetHashCode			member	new in 0.12.0 (decision 89601): where an edge meets a face
 Kerf.Measurement.IntersectionOptions.StretchLength			member	new in 0.12.0 (decision 89601): where an edge meets a face
@@ -3098,6 +3098,7 @@ Kerf.Measurement.MeasureOperations.CheckedBounds			member	was Kerf.Measurement.M
 Kerf.Measurement.MeasureOperations.Classify			member	
 Kerf.Measurement.MeasureOperations.ClassifyPoint			member	
 Kerf.Measurement.MeasureOperations.Distance			member	
+Kerf.Measurement.MeasureOperations.FindMeetings			member	new in 0.12.0 (decision 89601): where an edge meets a face
 Kerf.Measurement.MeasureOperations.IntegrateArea			member	
 Kerf.Measurement.MeasureOperations.IntegrateLength			member	
 Kerf.Measurement.MeasureOperations.IntegrateVolume			member	

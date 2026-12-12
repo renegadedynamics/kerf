@@ -30,16 +30,17 @@ internal sealed class Bernstein
 
     /// <summary>
     /// The factor on a coefficient's magnitude that bounds its rounding: each product's sums gather up to degree + 1 terms,
-    /// each de Casteljau halving of the poles adds two operations, and the coordinates' own differences a few more; counted
-    /// at twice that, as decision 89602 records.
+    /// the piece's poles are one cut (two de Casteljau passes) from the whole piece's, whatever the depth (review 1's N1:
+    /// the passes once grew with each halving), and the coordinates' own differences a few more; counted at twice that,
+    /// as decision 89602 records.
     /// </summary>
-    internal static double Gamma(int degree, int depth) => ((4.0 * degree) + (2.0 * depth) + 32) * Unit;
+    internal static double Gamma(int degree) => ((6.0 * degree) + 40) * Unit;
 
     /// <summary>The least and greatest coefficient ratio p_k / q_k, q positive: bounds of the rational function p/q over
     /// the piece, widened by the rounding.</summary>
-    internal static (double Min, double Max) RatioBounds(Bernstein p, Bernstein q, int depth)
+    internal static (double Min, double Max) RatioBounds(Bernstein p, Bernstein q)
     {
-        double gamma = Gamma(Math.Max(p.Degree, q.Degree), depth), min = double.MaxValue, max = double.MinValue;
+        double gamma = Gamma(Math.Max(p.Degree, q.Degree)), min = double.MaxValue, max = double.MinValue;
         for (int k = 0; k < p.Coefficients.Length; k++)
         {
             double e = gamma * (p.Magnitudes[k] + (Math.Abs(p.Coefficients[k] / q.Coefficients[k]) * q.Magnitudes[k]));
@@ -189,9 +190,9 @@ internal sealed class Bernstein
     /// +1 where every coefficient is certainly positive (so the polynomial is, everywhere on its interval), −1 where every one
     /// is certainly negative, 0 otherwise.
     /// </summary>
-    internal int Sign(int depth)
+    internal int Sign()
     {
-        double gamma = Gamma(Degree, depth);
+        double gamma = Gamma(Degree);
         bool positive = true, negative = true;
         for (int k = 0; k < Coefficients.Length; k++)
         {
@@ -216,11 +217,88 @@ internal sealed class Bernstein
     }
 
     /// <summary>The certain sign of coefficient <paramref name="k"/> (0 where rounding could change it).</summary>
-    internal int SignOf(int k, int depth)
+    internal int SignOf(int k)
     {
-        double e = Gamma(Degree, depth) * Magnitudes[k];
+        double e = Gamma(Degree) * Magnitudes[k];
         double v = Coefficients[k];
         return v > e ? 1 : v < -e ? -1 : 0;
+    }
+
+    /// <summary>
+    /// The sub-range of [0, 1] outside which the polynomial is certainly below nought (<paramref name="sign"/> +1) or
+    /// certainly above it (−1); empty (Lo &gt; Hi) where it is so everywhere. The graph lies in the convex hull of the
+    /// control points (k/n, c_k), each moved by its rounding towards nought's side, so the range is where the hull's upper
+    /// chain reaches nought: Bézier clipping (review 1's cost item 2), certified as the coefficients' signs are.
+    /// </summary>
+    internal (double Lo, double Hi) MayReach(int sign)
+    {
+        double gamma = Gamma(Degree);
+        int n = Coefficients.Length;
+        Span<double> y = n <= 128 ? stackalloc double[n] : new double[n];
+        bool any = false;
+        for (int k = 0; k < n; k++)
+        {
+            y[k] = (sign * Coefficients[k]) + (gamma * Magnitudes[k]);
+            any |= y[k] >= 0;
+        }
+
+        if (!any)
+        {
+            return (1, 0);
+        }
+
+        if (n == 1)
+        {
+            return (0, 1);
+        }
+
+        // The upper hull by the monotone chain (the abscissae k/(n − 1) are in order)
+        Span<int> hull = n <= 128 ? stackalloc int[n] : new int[n];
+        int h = 0;
+        double step = 1.0 / (n - 1);
+        for (int k = 0; k < n; k++)
+        {
+            while (h >= 2)
+            {
+                int i = hull[h - 2], j = hull[h - 1];
+                // Drop j where it lies on or below the chord from i to k
+                if (((y[j] - y[i]) * (k - i)) <= ((y[k] - y[i]) * (j - i)))
+                {
+                    h--;
+                }
+                else
+                {
+                    break;
+                }
+            }
+
+            hull[h++] = k;
+        }
+
+        double lo = 0, hi = 1;
+        for (int v = 0; v < h; v++)
+        {
+            int k = hull[v];
+            if (y[k] >= 0)
+            {
+                // The vertex before (if any) is below nought: the chain crosses between them
+                lo = v == 0 ? 0 : (hull[v - 1] + ((k - hull[v - 1]) * (-y[hull[v - 1]] / (y[k] - y[hull[v - 1]])))) * step;
+                break;
+            }
+        }
+
+        for (int v = h - 1; v >= 0; v--)
+        {
+            int k = hull[v];
+            if (y[k] >= 0)
+            {
+                hi = v == h - 1 ? 1 : (k + ((hull[v + 1] - k) * (y[k] / (y[k] - y[hull[v + 1]])))) * step;
+                break;
+            }
+        }
+
+        // Widened a little for the rounding of the crossings themselves
+        return (Math.Max(0, lo - 1e-12), Math.Min(1, hi + 1e-12));
     }
 
     private static double[,] MakeBinomials(int size)
