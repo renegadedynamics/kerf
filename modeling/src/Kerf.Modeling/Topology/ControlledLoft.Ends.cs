@@ -258,11 +258,12 @@ internal static partial class ControlledLoft
     /// <summary>
     /// The loft's form against a face's at a point of the section's edge, in the frame of the edge's unit tangent t and
     /// x = n × t in the loft's tangent plane, each over the larger of the face's largest principal curvature there and one
-    /// over the section's size: the twist II(t, x) and across II(x, x) differences, and the worst normal curvature
+    /// over the section's size: the twist II(t, x) and across II(x, x) differences, the worst normal curvature
     /// difference over every direction from those two (the largest eigenvalue of the difference form with its along
-    /// entry none: along the edge, both are the section's own curve's, which the loft doesn't set).
+    /// entry none: along the edge, both are the section's own curve's, which the loft doesn't set), and that along entry
+    /// II(t, t)'s difference, reported but never refused.
     /// </summary>
-    private static (double Twist, double Across, double Worst) Compared(Form loft, Form face, Vector3D tangent, double size)
+    private static (double Twist, double Across, double Worst, double Along) Compared(Form loft, Form face, Vector3D tangent, double size)
     {
         var sign = face.Normal.Dot(loft.Normal) < 0 ? -1.0 : 1.0;
         var t = tangent.Normalized();
@@ -271,7 +272,7 @@ internal static partial class ControlledLoft
         var principal = Math.Abs(ftt + fxx) / 2 + Math.Sqrt((ftt - fxx) * (ftt - fxx) / 4 + ftx * ftx);
         var scale = Math.Max(principal, 1 / size);
         var (twist, across) = ((loft.Of(t, x) - ftx) / scale, (loft.Of(x, x) - fxx) / scale);
-        return (twist, across, Math.Abs(across) / 2 + Math.Sqrt(across * across / 4 + twist * twist));
+        return (twist, across, Math.Abs(across) / 2 + Math.Sqrt(across * across / 4 + twist * twist), (loft.Of(t, t) - ftt) / scale);
     }
 
     /// <summary>How far the loft's twist strays from a face's at a point of a curvature end's section (see <see cref="Compared"/>).</summary>
@@ -344,29 +345,31 @@ internal static partial class ControlledLoft
     /// <see cref="CurvatureFromRequested(Section, ImmutableArray{Face}, Column[], double, FaceCache)"/> over every loop, each
     /// loop's columns against its own section (<paramref name="loopSection"/>; null for one loop).
     /// </summary>
-    private static (double Largest, Point3D At) CurvatureFromRequested(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache, Func<Column, Section>? loopSection)
+    private static (double Largest, Point3D At, double Along) CurvatureFromRequested(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache, Func<Column, Section>? loopSection)
     {
         if (loopSection is null)
             return CurvatureFromRequested(section, faces, columns, v, cache);
-        var (largest, at) = (0.0, section.Centroid);
+        var (largest, at, along) = (0.0, section.Centroid, 0.0);
         foreach (var group in columns.GroupBy(loopSection))
         {
-            var (here, where) = CurvatureFromRequested(group.Key, faces, [.. group], v, cache);
+            var (here, where, edge) = CurvatureFromRequested(group.Key, faces, [.. group], v, cache);
             if (!(here <= largest))
                 (largest, at) = (here, where);
+            if (!(edge <= along))
+                along = edge;
         }
-        return (largest, at);
+        return (largest, at, along);
     }
 
     /// <summary>
     /// How closely a Curvature end's surfaces bend as its faces do, at every knot across each column and the four points
     /// between each two that its fields were checked at: at each, the loft's second fundamental form from its own
     /// derivatives against the face's (the face the column carries on), in every direction it sets (<see cref="Compared"/>).
-    /// The largest, and where.
+    /// The largest, and where; and the largest difference along the section's edge, which the loft doesn't set.
     /// </summary>
-    private static (double Largest, Point3D At) CurvatureFromRequested(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache)
+    private static (double Largest, Point3D At, double Along) CurvatureFromRequested(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache)
     {
-        double largest = 0;
+        double largest = 0, along = 0;
         var at = section.Centroid;
         foreach (var column in columns)
         {
@@ -381,11 +384,15 @@ internal static partial class ControlledLoft
                 var normal = su.Cross(sv).Normalized();
                 var loft = new Form(normal, su, sv, suu.Dot(normal), suv.Dot(normal), svv.Dot(normal));
                 var face = Across(section, faces, p, su, hint, cache).Face;
-                var off = Compared(loft, FormOf(face, p, section, cache), su, section.Size).Worst;
+                var compared = Compared(loft, FormOf(face, p, section, cache), su, section.Size);
+                var off = compared.Worst;
                 if (!(off <= largest))
                     (largest, at) = (double.IsFinite(off) ? off : double.PositiveInfinity, p);
+                var edge = Math.Abs(compared.Along);
+                if (!(edge <= along))
+                    along = double.IsFinite(edge) ? edge : double.PositiveInfinity;
             }
         }
-        return (largest, at);
+        return (largest, at, along);
     }
 }

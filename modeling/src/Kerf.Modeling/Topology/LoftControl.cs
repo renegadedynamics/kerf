@@ -394,6 +394,16 @@ public sealed record LoftReport
 
         /// <summary>Where <see cref="CurvatureFromRequested"/> is largest; null where that is null.</summary>
         public Point3D? CurvatureFromRequestedAt { get; init; }
+
+        /// <summary>
+        /// For <see cref="SectionCondition.Curvature"/>, how far the loft's normal curvature along the section's edge
+        /// differs from the faces', on the same scale as <see cref="CurvatureFromRequested"/>; null for the other
+        /// conditions. Reported, never refused: along the edge the loft's curvature is the section's own curve's, which
+        /// no loft can change, so it differs from the faces' only as far as the section isn't on them to second order (a
+        /// section approximated where a face was cut, as a torus cut by a plane, differs by about 1e-5; one lying
+        /// exactly on the faces, by rounding). It shows how closely the section given follows the faces it should meet.
+        /// </summary>
+        public double? CurvatureAlongSection { get; init; }
     }
 
     /// <summary>

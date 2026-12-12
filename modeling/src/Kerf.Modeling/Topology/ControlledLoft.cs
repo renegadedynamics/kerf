@@ -1675,8 +1675,8 @@ internal static partial class ControlledLoft
         // A curvature end's bending, measured (decision 89706)
         if (asked is SectionCondition.Curvature)
         {
-            var (largest, at) = CurvatureFromRequested(section, faces, columns, v, cache, loopSection);
-            report = report with { CurvatureFromRequested = largest, CurvatureFromRequestedAt = at };
+            var (largest, at, alongEdge) = CurvatureFromRequested(section, faces, columns, v, cache, loopSection);
+            report = report with { CurvatureFromRequested = largest, CurvatureFromRequestedAt = at, CurvatureAlongSection = alongEdge };
         }
         return (report, fromAsked);
     }

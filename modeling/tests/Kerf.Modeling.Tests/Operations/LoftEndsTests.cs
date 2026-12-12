@@ -162,6 +162,8 @@ public class LoftEndsTests
         var made = Built(sections, new ModelLoftOptions { Start = new SectionCondition.Curvature(dome) });
         Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Radians, 0, 1e-7);
         Assert.InRange(made.Report.Start.CurvatureFromRequested!.Value, 0, 1e-6);
+        // Along the edge, the sphere's own circle: the same to rounding, reported
+        Assert.InRange(made.Report.Start.CurvatureAlongSection!.Value, 0, 1e-9);
         Assert.NotNull(made.Report.Start.CurvatureFromRequestedAt);
         var (curvature, angle) = Across(made.Part, dome, rim, Up, 8 * s);
         Assert.InRange(curvature, 0, 1e-6);
@@ -171,6 +173,7 @@ public class LoftEndsTests
         // against the loft's)
         var tangent = Built(sections, new ModelLoftOptions { Start = new SectionCondition.Tangent(dome) });
         Assert.Null(tangent.Report.Start!.CurvatureFromRequested);
+        Assert.Null(tangent.Report.Start!.CurvatureAlongSection);
         Assert.True(Across(tangent.Part, dome, rim, Up, 8 * s).Curvature > 0.1);
     }
 
@@ -252,6 +255,7 @@ public class LoftEndsTests
         var first = Built([ellipse, Scaled(10, 10, s), Scaled(8, 20, s)], new ModelLoftOptions()).Part;
         var chained = Built([Scaled(8, 20, s), Scaled(6, 30, s), Scaled(5, 40, s)], new ModelLoftOptions { Start = new SectionCondition.Curvature(first.Faces()) });
         Assert.InRange(chained.Report.Start!.CurvatureFromRequested!.Value, 0, 1e-6);
+        Assert.NotNull(chained.Report.Start!.CurvatureAlongSection);
         Assert.InRange(Across(chained.Part, first.Faces(), Scaled(8, 20, s), Up, 8 * s).Curvature, 0, 1e-6);
         // A straight-sided B-spline side, whose first round of refinement doesn't halve the difference (1.5e-3, then
         // 7.8e-4) though the next ones do: it isn't refused for that one stall
