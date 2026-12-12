@@ -428,7 +428,9 @@ internal static partial class ControlledLoft
         if (rule == LoftInterpolation.NoOvershoot)
             foreach (var (end, condition, name) in new[] { (0, options.Start, "start"), (k - 1, options.End, "end") })
             {
-                if (!conditioned.Contains(end) || WeightOf(condition) is not { } weight || Turns(end == 0 ? 0 : k - 2))
+                // Not for a curvature end (decision 89711): its span is a quintic, which Fritsch and Carlson's box doesn't
+                // keep within its sections at any weight
+                if (!conditioned.Contains(end) || condition is SectionCondition.Curvature || WeightOf(condition) is not { } weight || Turns(end == 0 ? 0 : k - 2))
                     continue;
                 if (WeightWithoutOvershoot(columns, v, frame, end, weight) is { } most && most > 0)
                     warning = warning.WithValue($"largest-{name}-weight-without-overshoot", Down(most));

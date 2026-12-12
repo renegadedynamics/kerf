@@ -18,9 +18,12 @@
     section, the point and both curvatures: no surface can follow both.
   - It adds a row along the loft, so lofts with it have more poles: two sections with it at both ends are cubics with
     two knots between them.
-  - `Smooth` lofts only, without rails, at ends with edges: with `NoOvershoot` (whose spans leave no second derivative
-    free), `Straight`, rails (which set the loft's second derivative at its ends) or at a point, it fails with
-    `modeling.loft-options-conflict`.
+  - `Smooth` and `NoOvershoot` lofts, without rails, at ends with edges: with `Straight`, rails (which set the loft's
+    second derivative at its ends) or at a point, it fails with `modeling.loft-options-conflict`.
+  - In a `NoOvershoot` loft every span is raised to degree 5 and the end span takes the faces' curvature exactly
+    (decision 89711). Fritsch and Carlson's proof covers cubics only, so `OvershootReport.Proved` there is true only
+    where the poles keep between their sections; elsewhere the overshoot is measured and warned, and the warning names
+    no weight for a curvature end.
 - **`SectionCondition.Perpendicular` takes a taper: the take-off (draft) angle** (decision 89701).
   - `Perpendicular(weight, taper)` leaves the section leaning off square by `taper` all round, with
     `ModelExtrudeOptions.Taper`'s sign: positive narrows the loft away from the section (a hole widens), negative widens

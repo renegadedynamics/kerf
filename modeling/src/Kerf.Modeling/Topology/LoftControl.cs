@@ -69,8 +69,10 @@ public enum LoftInterpolation
     /// to rounding; sections that twist, sections moving sideways while they grow (5% in a case tested), and a circle
     /// beside a spline stray, by what the warning says. The guarantee covers straight lofts only: round a bend it can
     /// swing out (circles square to an arc at 0°, 20° and 90°, 16% of their radius), measured as Smooth is and warned past
-    /// its own 1e-6, so any swing out warns (elbows of 5 and 9 circles over 90°: 3.5% and 0.96%).
-    /// Not for a ring.
+    /// its own 1e-6, so any swing out warns (elbows of 5 and 9 circles over 90°: 3.5% and 0.96%). With a
+    /// <see cref="SectionCondition.Curvature"/> end its spans are quintics, the end span bending as the faces ask as well as
+    /// leaving along them, which Fritsch and Carlson's box doesn't cover: there it is proved only where the span's poles
+    /// keep between its sections, and measured elsewhere. Not for a ring.
     /// </summary>
     NoOvershoot,
 }
@@ -190,10 +192,13 @@ public abstract record SectionCondition
     /// (<see cref="LoftReport.EndReport.AngleFromRequested"/>, <see cref="LoftReport.EndReport.CurvatureFromRequested"/>); where
     /// the curvature can't be, the loft is refused with <see cref="ModelingDiagnostics.LoftInexact"/>, naming the section
     /// and the place. Two faces that meet smoothly at a point of the section but bend differently across it there fail with
-    /// <see cref="ModelingDiagnostics.LoftFacesCurvatureDiffer"/>, as no surface can follow both. A
-    /// <see cref="LoftInterpolation.Smooth"/> loft only, without rails, at an end with edges (otherwise
-    /// <see cref="ModelingDiagnostics.LoftOptionsConflict"/>). It adds a row along the loft: two sections, both ends
-    /// curvature-continuous, give cubics with two knots between them.
+    /// <see cref="ModelingDiagnostics.LoftFacesCurvatureDiffer"/>, as no surface can follow both. Not with rails or
+    /// <see cref="LoftInterpolation.Straight"/>, nor at a point end (<see cref="ModelingDiagnostics.LoftOptionsConflict"/>).
+    /// In a <see cref="LoftInterpolation.Smooth"/> loft it adds a row along the loft: two sections, both ends
+    /// curvature-continuous, give cubics with two knots between them. In a <see cref="LoftInterpolation.NoOvershoot"/>
+    /// loft every span is raised to degree 5 and the end span takes the curvature too, exactly; that span is proved to keep
+    /// between its sections only where its poles show it (<see cref="LoftReport.OvershootReport.Proved"/>), and measured
+    /// and warned elsewhere.
     /// </summary>
     public sealed record Curvature : SectionCondition
     {

@@ -514,7 +514,8 @@ internal static partial class ControlledLoft
         if (shape == LoftInterpolation.Smooth)
             (rows, vBasis, vLu) = AlongLoft(count, v, closed, conditioned, curved);
         else
-            vBasis = BandedBasis(v, count, closed, shape == LoftInterpolation.Straight ? 1 : 3);
+            // NoOvershoot's spans cubics, quintics where an end asks curvature (decision 89711)
+            vBasis = BandedBasis(v, count, closed, shape == LoftInterpolation.Straight ? 1 : curved.Count > 0 ? 5 : 3);
         // The caps, at the ends that aren't tips
         var caps = new List<Cap>();
         if (!closed && !surface && startTip is null)
@@ -553,7 +554,8 @@ internal static partial class ControlledLoft
             {
                 LoftInterpolation.Straight => StraightGrid(column, count, closed),
                 LoftInterpolation.NoOvershoot => MonotoneGrid(column, v, frame, startScale, endScale, conditioned.Contains(0),
-                                                              conditioned.Contains(count - 1), moving, 1e-12 * Math.Max(1, length)),
+                                                              conditioned.Contains(count - 1), moving, 1e-12 * Math.Max(1, length),
+                                                              curved.Contains(0), curved.Contains(count - 1)),
                 LoftInterpolation.Smooth => Interpolated(column, rows, vLu!, vBasis.PoleCount, startScale, endScale, count - 1),
                 _ => throw new ArgumentOutOfRangeException(nameof(options), options.Interpolation, "The loft's interpolation isn't one of LoftInterpolation's values."),
             };

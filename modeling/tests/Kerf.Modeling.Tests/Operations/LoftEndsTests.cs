@@ -289,6 +289,54 @@ public class LoftEndsTests
         Assert.InRange(angle, 0, 1e-7);
     }
 
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1e-3)]
+    [InlineData(1e4)]
+    public void Curvature_with_NoOvershoot_takes_a_quintic_end_span(double s)
+    {
+        // Decision 89711: every span the monotone cubic raised to degree 5 exactly, the end span's first three poles set by
+        // the section, its derivative and its second derivative, so G2 is exact; 2, 3 and 5 sections, one end and both
+        var (dome, rim) = Dome(s);
+        var (cap, top) = Cap(s);
+        var start = new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot, Start = new SectionCondition.Curvature(dome) };
+        foreach (var sections in new List<Shape>[] { [rim, Scaled(4, 20, s)], [rim, Scaled(6, 12, s), Scaled(4, 20, s)], [rim, Scaled(7, 10, s), Scaled(6, 14, s), Scaled(5, 17, s), Scaled(4, 20, s)] })
+        {
+            var made = Built(sections, start);
+            Assert.Equal(5, made.Report.LargestDegree.V);
+            Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Radians, 0, 1e-12);
+            Assert.InRange(made.Report.Start.CurvatureFromRequested!.Value, 0, 1e-12);
+            var (curvature, angle) = Across(made.Part, dome, rim, Up, 8 * s);
+            Assert.InRange(curvature, 0, 1e-12);
+            Assert.InRange(angle, 0, 1e-12);
+            // Its sections shrink as the loft rises and the dome bends in: the overshoot is none, proved from the poles
+            // where they keep between their sections, else measured; never claimed proved where it isn't
+            Assert.InRange(made.Report.Overshoot.Largest, 0, 1e-9);
+        }
+        // The middle section as it is gives poles that keep between it and its neighbors: proved
+        Assert.True(Built([rim, Scaled(6, 12, s), Scaled(4, 20, s)], start).Report.Overshoot.Proved);
+        // Both ends, two sections (a full quintic Hermite) and three; the cap's bending carries the loft out, measured and
+        // warned, and not proved
+        foreach (var sections in new List<Shape>[] { [rim, top], [rim, Scaled(5, 12, s), top] })
+        {
+            var made = ControlledLoft(sections, start with { End = new SectionCondition.Curvature(cap) });
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.True(made.Value.Part.IsValid);
+            Assert.Equal(5, made.Value.Report.LargestDegree.V);
+            Assert.InRange(Across(made.Value.Part, dome, rim, Up, 8 * s).Curvature, 0, 1e-12);
+            Assert.InRange(Across(made.Value.Part, cap, top, Up, 4 * s).Curvature, 0, 1e-12);
+            Assert.InRange(made.Value.Report.End!.CurvatureFromRequested!.Value, 0, 1e-12);
+            Assert.False(made.Value.Report.Overshoot.Proved);
+            Assert.True(made.Value.Report.Overshoot.Largest > 0.1);
+            var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
+            // No weight is promised to keep a quintic end span within its sections
+            Assert.DoesNotContain(warning.Values, v => v.Name.StartsWith("largest-", StringComparison.Ordinal) && v.Name.EndsWith("weight-without-overshoot", StringComparison.Ordinal));
+        }
+        // At the end only, at half weight
+        var last = Built([Scaled(6, 8, s), top], new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot, End = new SectionCondition.Curvature(cap, 0.5) });
+        Assert.InRange(Across(last.Part, cap, top, Up, 4 * s).Curvature, 0, 1e-12);
+    }
+
     [Fact]
     public void Curvature_that_refining_cannot_reach_is_refused_at_once()
     {
@@ -420,10 +468,7 @@ public class LoftEndsTests
     {
         var (dome, rim) = Dome(1);
         var curvature = new SectionCondition.Curvature(dome);
-        // NoOvershoot: its spans' slopes leave no second derivative free; Straight: no end conditions at all
-        var monotone = Refused([rim, Circle(4, 20)], new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot, Start = curvature });
-        Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, monotone.Code);
-        Assert.Contains("NoOvershoot", monotone.Message);
+        // Straight: no end conditions at all (NoOvershoot takes it in a quintic end span: decision 89711)
         Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Refused([rim, Circle(4, 20)], new ModelLoftOptions { Interpolation = LoftInterpolation.Straight, Start = curvature }).Code);
         // Rails: they set the loft's second derivative at its ends
         var rail = new Spline([P(8, 0, 6), P(6, 0, 13), P(4, 0, 20)]);
