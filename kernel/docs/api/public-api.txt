@@ -1765,6 +1765,8 @@ public static class Kerf.Construction.ConstructionDiagnostics
   public static DiagnosticCode Failed { get; }
   public static DiagnosticCode FillFailed { get; }
   public static DiagnosticCode FillIllConditioned { get; }
+  public static DiagnosticCode FillInexact { get; }
+  public static DiagnosticCode FillNotTangent { get; }
   public static DiagnosticCode FillSlopeKink { get; }
   public static DiagnosticCode FillUndetermined { get; }
   public static DiagnosticCode FillUnmeasured { get; }
@@ -1909,6 +1911,7 @@ public sealed record Kerf.Construction.SphereOptions : IEquatable<SphereOptions>
   public Angle SweepAngle { get; init; }
   public static SphereOptions Default { get; }
 public static class Kerf.Construction.Surfaces
+  public static Result<ShapeWithHistory<Face>> Coons(IReadOnlyList<Edge> sides, bool checkResult = true, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
   public static Result<ShapeWithHistory<Face>> Fill(IReadOnlyList<FillConstraint> boundaries, FillOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
 public sealed record Kerf.Construction.SweepBend : IEquatable<SweepBend>
   public SweepBend(double Ratio, double Radius, double Extent, int Edge, double Abscissa, Point3D Point, bool Proven)

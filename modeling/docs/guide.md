@@ -487,6 +487,106 @@ Sketch arc = new Text("ROUND THE ARC", 6, new ModelTextOptions { Font = "Liberat
 - A single-stroke engraving font (one whose family starts with "olf " or says "SingleLine") draws its strokes at
   `SingleLineWidth`, 4% of the size by default.
 
+### Patches: a surface across a closed loop
+
+`Patch` spans one closed loop of edges, wires or curves with a face: a lid for an open box, a cap for a swept tube, a
+surface between curves. The edges may come in any order and either way round. `Enclose` sews patches and other faces
+into a solid:
+
+```csharp
+Part box = new Box(20, 20, 10);
+Face top = box.Faces().MaxBy(f => f.Center().Z);
+var walls = box.Faces().Where(f => !f.IsSame(top)).Select(f => (IShape)f).ToList();
+var rim = top.Edges().Select(e => (IShape)e);
+
+Patch lid = new Patch(rim);                              // a plane: lid.Report.Construction is Plane
+Part closed = Enclose([.. walls, lid]).Value;             // 20 · 20 · 10 = 4000
+
+// Four curved sides: a Coons patch, on its boundary exactly
+Edge[] sides = [new Spline(new Point3D(0, 0, 0), new Point3D(5, -1, 2), new Point3D(10, 0, 0)).Edges()[0],
+                new Spline(new Point3D(10, 0, 0), new Point3D(11, 5, 2), new Point3D(10, 10, 0)).Edges()[0],
+                new Spline(new Point3D(10, 10, 0), new Point3D(5, 11, 2), new Point3D(0, 10, 0)).Edges()[0],
+                new Spline(new Point3D(0, 10, 0), new Point3D(-1, 5, 2), new Point3D(0, 0, 0)).Edges()[0]];
+Patch roof = new Patch([.. sides]);                      // roof.Report.Construction is Coons, Deviation 0
+
+// Tangent to a cone's side along its rim: the cone itself, up to its apex (Quadric)
+Part cone = new Cone(10, 5, 10);
+Face side = cone.Faces().Single(f => f.ToSurface().Value.TryGetCone(out _));
+Edge rim2 = side.Edges().Where(e => !e.IsSeam(side)).MaxBy(e => e.Center().Z);
+Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] });
+```
+
+- **Which surface.** A loop in one plane gives a plane, exact. A loop on a sphere, or asked tangent all round to faces
+  on one sphere, cylinder, cone or torus, gives that surface trimmed by the loop, exact (`Quadric`, below). A loop of
+  exactly four sides (a side is a run of edges meeting smoothly) gives a Coons patch: its edges are the loop's curves
+  exactly. Anything else (two, three, five or more sides), or a patch asked tangent to faces (`TangentTo`) or through
+  points (`Points`), gives a plate: an approximated surface, within the tolerance of its boundary. `patch.Report`
+  says which (`Construction`), how many sides, the tolerance applied (`AppliedTolerance`), the largest distance from
+  the loop (`Deviation`, found by sampling each edge densely and refining around every peak), and for each edge given
+  the patch's edge along it, its distance, the angle it meets a `TangentTo` face at (`TangentAngle`), and the face it
+  was made tangent to with how that edge was found on it (`Match`: the face's own edge, or one lying along it).
+- **Tolerance.** `Tolerance` (1e-4 mm) is applied as at most 1e-5 times the loop's size, so a small loop is held as
+  closely as a large one. A patch further from its boundary than that fails, `modeling.patch-inexact`, with the
+  figure. One off by more than the boundary edges' own tolerance, within the patch's, succeeds with the warning
+  `modeling.patch-tolerance-raised` and the figure, naming the patch's edges that carry the larger tolerance:
+  everything made from them inherits it. A tolerance grown without a word is how a later Boolean goes quietly wrong,
+  so every raise is said. Inside, a plate is only as true as its boundary: with no face asked tangent, it lies about
+  2.5 times that distance from the plate of the exact loop at most (the most the check below lets the boundary's bend
+  grow; an estimate, as the check tries one bend), which may be more than the tolerance, and the warning gives it as
+  `inside`. On a quadric (below), the loop is
+  held to at least its edges' own tolerance, as an exact surface can't meet an edge better than the edge lies on its
+  face; `AppliedTolerance` says what was used.
+- **Points.** `Points` are measured to the finished face, inside its boundary. A point further off than the tolerance
+  fails `modeling.patch-inexact`; one that lies outside the loop altogether fails `modeling.patch-point-outside`,
+  naming the point and its distance.
+- **Tangency.** `TangentTo` makes the patch tangent (G1) to each face along the loop's edges lying on it. The angle is
+  measured with a side, from 0° (the patch carries on smoothly from the face) to 180° (it folds back over it), so a
+  patch turned the wrong way is caught too. A patch that meets a face at more than `AngularTolerance` (0.01°) fails,
+  `modeling.patch-not-tangent`, with the angle: a cylinder's top asked tangent to its side would have to turn straight
+  down, which a plate can't, and a box's top asked tangent to itself along its rim would have to fold back. A corner
+  where two such edges' faces meet at an angle (a box's top asked tangent to its walls) can't be tangent to both, and
+  fails `modeling.patch-corner-overconstrained`, naming the corners.
+- **Refused before anything is built:** a loop that doesn't close (`modeling.patch-not-closed`, with the gap), isn't one
+  loop (`modeling.patch-not-one-loop`), crosses or turns back on itself (`modeling.patch-loop-crosses`), or encloses no
+  area (`modeling.patch-degenerate`: on a line, two edges on one another, or a sliver). Gaps under a tenth of the
+  applied tolerance are closed. Small fillets and chamfers in a rim (down to 0.001 mm) are not mistaken for crossings.
+- **What decides a plate's middle.** A plate held only by its boundary is shaped by its edges and nothing else. Where
+  no face is asked tangent, the plate is of degree 2, which its boundary always determines, but which follows sharp
+  corners less closely: a loop with corners, or of three curved sides, is often refused as off its boundary
+  (`modeling.patch-inexact`, with the figure). Patch such a loop in parts of four sides each, which are Coons patches,
+  exact on their boundaries. Where a face is asked tangent, the plate is of degree 3, its tangency holding its shape.
+  Patch checks each plate before handing it back:
+  - inside its boundary, the face is compared with a far finer approximation of the same plate, and refused as inexact
+    if it lies further than the tolerance from it;
+  - with no tangency, the boundary is bent very slightly and the plate built again: a settled plate moves no more than
+    about as far as the bend, and one that moves more than 2.5 times as far hangs on its boundary's smallest details;
+  - asked tangent, the plate is built again from its boundary sampled half as finely again, and refused if its inside
+    moves by more than half the tolerance. A point inside that the tangent surface doesn't pass through, such as a
+    sphere's top asked of a cap tangent to the sphere, pulls the plate by an amount that depends on the sampling, and is
+    caught here.
+
+  Either of the last two fails `modeling.patch-unsettled`, with the figures. A plate that folds over on itself fails
+  `modeling.patch-folds`, with where.
+- **Loops on a sphere or another quadric.** Where every edge is asked tangent to faces lying on one sphere, cylinder,
+  cone or torus, the patch is that surface itself over the region the loop bounds on the side away from the faces: a
+  sphere's cap, a cone's tip, a window in a tube's wall, exact and as smooth across the rim as the surface. Where nothing
+  is asked tangent and the loop lies on a sphere (an octant of quarter circles, a filleted box's corner), the patch is
+  the smaller of the two parts of the sphere it divides. `Report.Construction` is `Quadric`. The surface's seam and poles
+  may lie inside the region (a tilted cap, a window round a sphere's pole, one across a torus's outer equator): the
+  patch is still one face of the surface, measured along every piece of the loop. Where the region is truly ambiguous,
+  the patch fails `modeling.patch-region-ambiguous`, naming the edge: faces asked tangent on both sides of the loop, or
+  a loop that halves its sphere with nothing to say which half. Anything else that keeps the surface from being used (a
+  rim that bounds no region of it, such as a cylinder's end, where the cylinder goes on; a cap that can't be made, or
+  measures off the loop) leaves the loop to the Coons patch or the plate.
+- **Time limit.** `PatchOptions.Timeout` bounds how long a patch may take (no limit by default). Past it the patch fails
+  `modeling.patch-timed-out`, with the limit.
+- **`Enclose`** sews faces of any surface within 1e-6 mm into one solid, turned outward, and checks what it made. Faces
+  that leave edges free fail `modeling.enclose-open`, the free edges its shapes; an edge shared by more than two faces,
+  `modeling.enclose-not-manifold`; faces that cross one another, `modeling.enclose-self-intersects`, the two faces its
+  shapes; a solid with no volume, `modeling.enclose-no-volume`; and anything else that doesn't make one valid solid,
+  `modeling.enclose-invalid`, with the kernel's reason. A closed surface of one face, a sphere or a torus, encloses its
+  solid too. (`Sew` makes sheets of planar and cylindrical faces.)
+
 ### Wireframe: points, splines through them, curves joined
 
 Curves in space are built from points: points found from geometry and numbers, splines through them with conditions on

@@ -599,6 +599,156 @@ public static class ModelingDiagnostics
     /// </summary>
     public static DiagnosticCode TagLost { get; } = new("modeling.tag-lost");
 
+    /// <summary>
+    /// The edges given to <see cref="Patch"/> don't close into a loop: an end meets no other within the join tolerance (a tenth of the applied tolerance). Values
+    /// <c>gap</c> (mm, to the nearest other end); the edges given are its shapes: <c>modeling.patch-not-closed</c>.
+    /// </summary>
+    public static DiagnosticCode PatchNotClosed { get; } = new("modeling.patch-not-closed");
+
+    /// <summary>
+    /// The edges given to <see cref="Patch"/> aren't one loop: three ends meet at a point (a branch), or edges are left over
+    /// once a loop has closed (a second loop). The edges at the branch, or those left over, are its shapes:
+    /// <c>modeling.patch-not-one-loop</c>.
+    /// </summary>
+    public static DiagnosticCode PatchNotOneLoop { get; } = new("modeling.patch-not-one-loop");
+
+    /// <summary>
+    /// The loop given to <see cref="Patch"/> crosses or touches itself, or turns back on itself at a corner, so it bounds
+    /// no one surface. Value <c>distance</c> (mm); the two edges are its shapes: <c>modeling.patch-loop-crosses</c>.
+    /// </summary>
+    public static DiagnosticCode PatchLoopCrosses { get; } = new("modeling.patch-loop-crosses");
+
+    /// <summary>
+    /// The loop given to <see cref="Patch"/> encloses no area: its points lie on a line, two of its edges lie on one another,
+    /// or it is a sliver (its area under its tolerance times its length). The message says which; values <c>area</c> or
+    /// <c>width</c>; the edges are its shapes: <c>modeling.patch-degenerate</c>.
+    /// </summary>
+    public static DiagnosticCode PatchDegenerate { get; } = new("modeling.patch-degenerate");
+
+    /// <summary>
+    /// A <see cref="Patch"/>'s plate surface folds over itself: inside the loop its normal points both ways across the
+    /// loop's mean plane. Values <c>angle</c> (degrees, the normal's largest turn from the mean plane's) and the point's
+    /// <c>x</c>, <c>y</c>, <c>z</c>; the loop's edges are its shapes: <c>modeling.patch-folds</c>.
+    /// </summary>
+    public static DiagnosticCode PatchFolds { get; } = new("modeling.patch-folds");
+
+    /// <summary>
+    /// A <see cref="Patch"/>'s surface strays from its boundary, or from a point asked, or inside from a far finer
+    /// approximation of its plate, by more than its tolerance, at the finest the plate allows. Values <c>deviation</c> and
+    /// <c>tolerance</c> (mm) and <c>edge</c> (from 1, in the order given) or <c>point</c>, or neither inside (the loop's
+    /// edges its shapes, and with no <c>deviation</c> where the finer approximation couldn't be made); the edge is its
+    /// shape: <c>modeling.patch-inexact</c>.
+    /// </summary>
+    public static DiagnosticCode PatchInexact { get; } = new("modeling.patch-inexact");
+
+    /// <summary>
+    /// A <see cref="Patch"/>'s plate surface isn't settled by its loop: asked tangent, built again from a finer sampling of
+    /// the same boundary, its inside moves by more than half its tolerance, so its shape was set by the sampling; or, where
+    /// nothing is asked tangent, built from the boundary bent a thousandth of the loop's size in a saddle, its inside moves
+    /// more than 2.5 times as far, so the boundary's least part decides it; or the second plate couldn't be built, or is off
+    /// its own boundary by more than that thousandth. Values <c>distance</c> (mm, the largest move), <c>limit</c> (mm) and
+    /// <c>degree</c>, and <c>ratio</c> for the bend; the loop's edges are its shapes: <c>modeling.patch-unsettled</c>
+    /// (decision 87012).
+    /// </summary>
+    public static DiagnosticCode PatchUnsettled { get; } = new("modeling.patch-unsettled");
+
+    /// <summary>
+    /// A <see cref="Patch"/> took longer than its time limit (<see cref="PatchOptions.Timeout"/>). Value <c>limit</c> (s); the
+    /// loop's edges are its shapes: <c>modeling.patch-timed-out</c>.
+    /// </summary>
+    public static DiagnosticCode PatchTimedOut { get; } = new("modeling.patch-timed-out");
+
+    /// <summary>
+    /// A <see cref="Patch"/>'s loop lies on a quadric, but which region of it is the patch is ambiguous: the faces asked
+    /// tangent all round lie on one side of the loop along one edge and on the other along another; or, with nothing asked
+    /// tangent, the loop divides the sphere it lies on into two regions of nearly one size (the smaller over nine tenths of
+    /// the larger: a great circle, a tennis ball's seam). Anything else that keeps the quadric from being used leaves the
+    /// loop to the Coons patch or the plate. Value <c>edge</c> (from 1, in the order given); the loop's edges are its
+    /// shapes: <c>modeling.patch-region-ambiguous</c> (decisions 87013, 87014).
+    /// </summary>
+    public static DiagnosticCode PatchRegionAmbiguous { get; } = new("modeling.patch-region-ambiguous");
+
+    /// <summary>
+    /// A point asked of a <see cref="Patch"/> (<see cref="PatchOptions.Points"/>) lies outside its loop: the patch's surface
+    /// passes through it only beyond the face's boundary. Values <c>point</c> (from 1) and <c>distance</c> (mm, from the
+    /// face): <c>modeling.patch-point-outside</c>.
+    /// </summary>
+    public static DiagnosticCode PatchPointOutside { get; } = new("modeling.patch-point-outside");
+
+    /// <summary>
+    /// A <see cref="Patch"/> asked tangent to a face along an edge meets it at a larger angle than its angular tolerance;
+    /// the message names the surface made (a plate surface, as a rule). Values <c>angle</c> and <c>tolerance</c> (degrees)
+    /// and <c>edge</c> (from 1); the edge and the face are its shapes: <c>modeling.patch-not-tangent</c>.
+    /// </summary>
+    public static DiagnosticCode PatchNotTangent { get; } = new("modeling.patch-not-tangent");
+
+    /// <summary>
+    /// A corner of a <see cref="Patch"/>'s loop where two edges asked tangent to two faces meet, and the faces' tangent planes
+    /// there differ: no surface can be tangent to both at one point (the top of a box asked tangent to its sides). Values
+    /// <c>angle</c> (degrees, between the faces' normals) and <c>corner</c> (from 1); the two edges are its shapes:
+    /// <c>modeling.patch-corner-overconstrained</c>.
+    /// </summary>
+    public static DiagnosticCode PatchCornerOverconstrained { get; } = new("modeling.patch-corner-overconstrained");
+
+    /// <summary>
+    /// A face given to <see cref="PatchOptions.TangentTo"/> holds none of the loop's edges, or an edge of the loop lies on
+    /// two of the faces: the face (and edge) are its shapes: <c>modeling.patch-tangent-face</c>.
+    /// </summary>
+    public static DiagnosticCode PatchTangentFace { get; } = new("modeling.patch-tangent-face");
+
+    /// <summary>
+    /// The surface a <see cref="Patch"/> spans couldn't be made at all: the kernel's plate or Coons patch failed, its
+    /// diagnostics following. Values <c>degree</c>, <c>settings</c> (how many of the plate's settings were tried) and
+    /// <c>tolerance</c> (mm): <c>modeling.patch-failed</c>.
+    /// </summary>
+    public static DiagnosticCode PatchFailed { get; } = new("modeling.patch-failed");
+
+    /// <summary>
+    /// A warning: a <see cref="Patch"/>'s surface is off its boundary by more than the boundary edges' own tolerance, within
+    /// the patch's. The message says which of the patch's edges carry a tolerance raised to cover it (every later
+    /// operation on them inherits it), or that none does, where the patch's own edges meet exactly and the distance is to
+    /// the edges given. Values
+    /// <c>deviation</c> and <c>tolerance</c> (mm) and <c>edge</c> (from 1); the edge is its shape:
+    /// <c>modeling.patch-tolerance-raised</c>. On a plate with nothing asked tangent, whose response to its boundary is
+    /// checked, also <c>inside</c> (mm): an estimate of how far inside the plate may be from the plate of the exact loop,
+    /// 2.5 times (<c>ResponseLimit</c>) the deviation, as far as its response check shows, which may be more than the
+    /// tolerance (decision 87015).
+    /// </summary>
+    public static DiagnosticCode PatchToleranceRaised { get; } = new("modeling.patch-tolerance-raised");
+
+    /// <summary>
+    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape})"/> don't close: sewn, they leave free edges,
+    /// which are its shapes, their number its <c>count</c> value: <c>modeling.enclose-open</c>.
+    /// </summary>
+    public static DiagnosticCode EncloseOpen { get; } = new("modeling.enclose-open");
+
+    /// <summary>
+    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape})"/> close, but don't make one valid solid: a face
+    /// was left out by the sewing, they sew into more than one shell, or the solid isn't valid. Its shapes are what was
+    /// made: <c>modeling.enclose-invalid</c>.
+    /// </summary>
+    public static DiagnosticCode EncloseInvalid { get; } = new("modeling.enclose-invalid");
+
+    /// <summary>
+    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape})"/>, sewn, have edges on more than two faces (a
+    /// fin, or a face doubled), so they bound no one solid. Value <c>count</c>; the edges are its shapes:
+    /// <c>modeling.enclose-not-manifold</c>.
+    /// </summary>
+    public static DiagnosticCode EncloseNotManifold { get; } = new("modeling.enclose-not-manifold");
+
+    /// <summary>
+    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape})"/> cross one another away from the edges they
+    /// share (a roof pushed through the floor), so the solid would pass through itself, though the validity check passes it.
+    /// The two faces are its shapes: <c>modeling.enclose-self-intersects</c>.
+    /// </summary>
+    public static DiagnosticCode EncloseSelfIntersects { get; } = new("modeling.enclose-self-intersects");
+
+    /// <summary>
+    /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape})"/> close, but enclose no volume to speak of
+    /// (under a millionth of their box's). Value <c>volume</c>: <c>modeling.enclose-no-volume</c>.
+    /// </summary>
+    public static DiagnosticCode EncloseNoVolume { get; } = new("modeling.enclose-no-volume");
+
     // ---- Wireframe: reference points, splines through points, joined curves (decisions 84001 to 84006) ----
 
     /// <summary>

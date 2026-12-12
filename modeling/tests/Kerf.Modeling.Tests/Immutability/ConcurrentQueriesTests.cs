@@ -115,7 +115,10 @@ public class ConcurrentQueriesTests
         ("A side or corner of one taper's outline as it is worked out, on the thread making the taper.",
             [.. new[] { "Edge", "Start", "Along", "Circle", "Centre", "X", "Y", "Near", "Far", "Face", "RoundOf", "RoundFrame" }
                     .Select(f => "Kerf.Modeling.TaperOutline+Side." + f),
-             .. new[] { "Edge", "NearVertex", "FarVertex" }.Select(f => "Kerf.Modeling.TaperOutline+Corner." + f)]));
+             .. new[] { "Edge", "NearVertex", "FarVertex" }.Select(f => "Kerf.Modeling.TaperOutline+Corner." + f)]),
+        ("An edge of one patch's loop as it is worked out, on the thread making the patch.",
+            [.. new[] { "<Edge>k__BackingField", "<Support>k__BackingField", "<SupportEdge>k__BackingField", "<Match>k__BackingField", "_range" }
+                    .Select(f => "Kerf.Modeling.PatchBuilder+Run." + f)]));
 
     private static Dictionary<string, string> Accept(params (string Why, string[] Fields)[] groups) =>
         groups.SelectMany(g => g.Fields.Select(f => (Field: f, g.Why))).ToDictionary(p => p.Field, p => p.Why);

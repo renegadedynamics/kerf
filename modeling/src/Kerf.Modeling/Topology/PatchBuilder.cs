@@ -1,0 +1,1616 @@
+using System.Collections.Immutable;
+using System.Globalization;
+using Kerf.Construction;
+using Kerf.Healing;
+using Kerf.Measurement;
+
+namespace Kerf.Modeling;
+
+/// <summary>
+/// <see cref="Patch"/>'s work (decisions 87003 to 87006 and 87008 to 87013): the loop ordered and checked, the surface
+/// chosen and built, and measured against the loop through the kernel's public geometry alone.
+/// </summary>
+internal static partial class PatchBuilder
+{
+    // Ends closer than a tenth of the applied tolerance meet (decision 87009); gaps over SnapAbove are closed by moving the
+    // ends to meet
+    private const double JoinFraction = 0.1;
+    private const double SnapAbove = 1e-9;
+    // An edge asked tangent is matched to a face's edge lying along it within this, or the join tolerance if less
+    private const double MatchTolerance = 1e-6;
+    // Samples along each edge for the loop's checks
+    private const int Samples = 64;
+    // Samples along each edge for the measures, each local largest then refined (decision 87008)
+    private const int MeasureSamples = 128;
+    // A Coons patch's surface is checked for folds on this grid
+    private const int FoldGrid = 33;
+    // The plate's inside is compared and checked for folds on this grid of its parameters, the points inside the face kept
+    private const int InsideGrid = 24;
+    // A corner turning back by this much or more is a cusp: the loop runs back along itself
+    private const double CuspDegrees = 179.9;
+    // The second plate's samples per curve, against the first's (decision 87010)
+    private const double ResampleFactor = 1.5;
+    // The response check bends the boundary by this fraction of the loop's diagonal (decision 87011)
+    internal const double SettledFraction = 1e-3;
+    // A tangent plate built again from another sampling may move inside by this fraction of the patch's tolerance
+    // (decision 87012)
+    internal const double SettledTolerance = 0.5;
+    // A plate whose inside moves more than this many times as far as its boundary is bent is refused (decisions 87011,
+    // 87012)
+    internal const double ResponseLimit = 2.5;
+    // The degree of the finer approximation a plate's face is checked against inside (decision 87012)
+    private const int ReferenceDegree = 14;
+    // The ladder stops once a rung past the first is this many times the tolerance off: no finer rung has been seen to
+    // close such a gap, and each costs more than the last (review 2, S1)
+    private const double HopelessFactor = 100;
+    // The longest time limit a CancellationTokenSource takes, about 49.7 days
+    private static readonly TimeSpan LongestTimeout = TimeSpan.FromMilliseconds(uint.MaxValue - 1.0);
+
+    /// <summary>What was asked, checked on its own.</summary>
+    internal sealed record Request(ImmutableArray<Edge> Edges, PatchOptions Options);
+
+    /// <summary>The edges given and the options, checked as a caller could check them, without geometry.</summary>
+    internal static Request Given(IEnumerable<IShape> boundary, PatchOptions options)
+    {
+        ArgumentNullException.ThrowIfNull(boundary);
+        ArgumentNullException.ThrowIfNull(options);
+        var edges = ImmutableArray.CreateBuilder<Edge>();
+        foreach (var item in boundary)
+        {
+            if (item is null)
+                throw new ArgumentException("A shape given to a patch's boundary is null.", nameof(boundary));
+            var shape = item.AsShape();
+            if (shape.IsDefault)
+                continue;
+            if (shape.Type is not (ShapeKind.Edge or ShapeKind.Wire or ShapeKind.Compound))
+                throw new ArgumentException($"A patch's boundary is edges, wires or curves, not a {TopoUtil.KindName(shape)}.", nameof(boundary));
+            if (shape.Type == ShapeKind.Compound && shape.SubShapes<Face>().Any())
+                throw new ArgumentException("A patch's boundary is edges, wires or curves, not faces: give a face's edges or outer wire.", nameof(boundary));
+            foreach (var edge in shape.SubShapes<Edge>())
+                if (!edge.IsDegenerate)
+                    edges.Add(edge);
+        }
+        if (edges.Count == 0)
+            throw new ArgumentException("A patch needs the edges of a closed loop, and none were given.", nameof(boundary));
+        if (!(options.Tolerance > 0) || !double.IsFinite(options.Tolerance))
+            throw new ArgumentException($"A patch's tolerance must be positive and finite, not {options.Tolerance}.", nameof(options));
+        if (!(options.AngularTolerance.Radians > 0) || !double.IsFinite(options.AngularTolerance.Radians))
+            throw new ArgumentException("A patch's angular tolerance must be positive and finite.", nameof(options));
+        if (options.MaxDegree < 3)
+            throw new ArgumentException($"A patch's highest degree must be at least 3, not {options.MaxDegree}.", nameof(options));
+        if (options.MaxSegments < 1)
+            throw new ArgumentException($"A patch's most segments must be at least 1, not {options.MaxSegments}.", nameof(options));
+        if (options.Timeout != Timeout.InfiniteTimeSpan && (options.Timeout <= TimeSpan.Zero || options.Timeout > LongestTimeout))
+            throw new ArgumentOutOfRangeException(nameof(options), options.Timeout, string.Create(CultureInfo.InvariantCulture, $"A patch's time limit must be positive and at most {LongestTimeout} ({LongestTimeout.TotalMilliseconds:F0} ms, about 49.7 days), or Timeout.InfiniteTimeSpan for none, not {options.Timeout}."));
+        if (options.TangentTo.IsDefault || options.Points.IsDefault)
+            throw new ArgumentException("A patch's TangentTo and Points must be arrays, empty for none.", nameof(options));
+        if (options.TangentTo.Any(f => f.IsDefault))
+            throw new ArgumentException("A face given to a patch's TangentTo is null.", nameof(options));
+        if (options.Points.Any(p => !double.IsFinite(p.X) || !double.IsFinite(p.Y) || !double.IsFinite(p.Z)))
+            throw new ArgumentException("A point given to a patch's Points isn't finite.", nameof(options));
+        return new Request(edges.ToImmutable(), options);
+    }
+
+    // ---- The loop ----
+
+    /// <summary>One edge of the loop, run in the loop's direction.</summary>
+    private sealed class Run
+    {
+        public required int Index { get; init; }         // in the order given, from 0
+        public required Edge Given { get; init; }
+        public required Edge Edge { get; set; }          // the given edge, or rebuilt to close a gap
+        public double Moved { get; set; }                // how far its ends were moved to close a gap
+        public required bool Forward { get; set; }       // the loop runs from its curve's first parameter to its last
+        public Face? Support { get; set; }               // the face it is asked tangent to
+        public Edge SupportEdge { get; set; }            // that face's edge along it
+        public PatchTangentMatch? Match { get; set; }
+        private Curve3D? _curve;
+        private Interval _range;
+        private Point3D[]? _points;
+
+        public Curve3D Curve => Read()._curve!;
+        public Interval Range => Read()._range;
+
+        private Run Read()
+        {
+            if (_curve is null)
+            {
+                if (!Edge.TryGetCurve(out var curve, out var range) || curve is null)
+                    throw Failures.Expected(ModelingDiagnostics.PatchFailed, $"Edge {Index + 1} of the patch's boundary has no curve.", shapes: [Given]);
+                (_curve, _range) = (curve, range);
+            }
+            return this;
+        }
+
+        public void Rebuilt(Edge edge)
+        {
+            Edge = edge;
+            (_curve, _points) = (null, null);
+        }
+
+        // The parameter s of the way along it, from 0 where the loop enters it to 1 where it leaves
+        public double ParameterAt(double s) => Forward ? Range.Minimum + s * (Range.Maximum - Range.Minimum) : Range.Maximum - s * (Range.Maximum - Range.Minimum);
+
+        // The curve's parameters from s0 to s1 of the way along it, as an interval
+        public Interval RangeOf(double s0, double s1)
+        {
+            double a = ParameterAt(s0), b = ParameterAt(s1);
+            return new Interval(Math.Min(a, b), Math.Max(a, b));
+        }
+
+        public Point3D At(double s) => Curve.Evaluate(ParameterAt(s));
+
+        public Point3D Start => At(0);
+
+        public Point3D End => At(1);
+
+        // The direction the loop runs at s, or the chord's where the curve's derivative vanishes
+        public Vector3D DirectionAt(double s)
+        {
+            var d = Curve.Derivative(ParameterAt(s), 1);
+            if (!Forward)
+                d = d.Reversed();
+            if (d.Magnitude > 1e-12)
+                return d.Normalized();
+            var near = At(s < 0.5 ? s + 1e-3 : s - 1e-3) - At(s);
+            return (s < 0.5 ? near : near.Reversed()).Normalized();
+        }
+
+        public Point3D[] Points
+        {
+            get
+            {
+                if (_points is null)
+                {
+                    var points = new Point3D[Samples + 1];
+                    for (int k = 0; k <= Samples; k++)
+                        points[k] = At((double)k / Samples);
+                    _points = points;
+                }
+                return _points;
+            }
+        }
+
+        public double Length
+        {
+            get
+            {
+                double length = 0;
+                for (int k = 0; k < Samples; k++)
+                    length += Points[k].DistanceTo(Points[k + 1]);
+                return length;
+            }
+        }
+    }
+
+    // The tolerance applied, T = min(asked, 1e-5 x the loop's diagonal), and the join tolerance, a tenth of it; the diagonal
+    // from the edges' points
+    private static (double Tolerance, double Join, double Diagonal) Tolerances(ImmutableArray<Edge> edges, PatchOptions options)
+    {
+        double minX = double.MaxValue, minY = double.MaxValue, minZ = double.MaxValue;
+        double maxX = double.MinValue, maxY = double.MinValue, maxZ = double.MinValue;
+        foreach (var edge in edges)
+        {
+            if (!edge.TryGetCurve(out var curve, out var range) || curve is null)
+                continue;
+            for (int k = 0; k <= 16; k++)
+            {
+                var p = curve.Evaluate(range.Minimum + (range.Maximum - range.Minimum) * k / 16);
+                (minX, minY, minZ) = (Math.Min(minX, p.X), Math.Min(minY, p.Y), Math.Min(minZ, p.Z));
+                (maxX, maxY, maxZ) = (Math.Max(maxX, p.X), Math.Max(maxY, p.Y), Math.Max(maxZ, p.Z));
+            }
+        }
+        double diagonal = minX > maxX ? 0 : new Point3D(minX, minY, minZ).DistanceTo(new Point3D(maxX, maxY, maxZ));
+        double tolerance = diagonal > 0 ? Math.Min(options.Tolerance, 1e-5 * diagonal) : options.Tolerance;
+        return (tolerance, JoinFraction * tolerance, diagonal);
+    }
+
+    // The edges chained into one closed loop, in order, each run the loop's way
+    private static List<Run> Ordered(ImmutableArray<Edge> edges, double join)
+    {
+        var all = edges.Select((e, i) => new Run { Index = i, Given = e, Edge = e, Forward = true }).ToList();
+        Shape[] given = [.. edges.Select(e => (Shape)e)];
+        var loop = new List<Run> { all[0] };
+        var used = new bool[all.Count];
+        used[0] = true;
+        var start = all[0].Start;
+        while (true)
+        {
+            var end = loop[^1].End;
+            var meeting = new List<(Run Run, bool Forward)>();
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (used[i])
+                    continue;
+                var run = all[i];
+                Point3D first = run.Curve.Evaluate(run.Range.Minimum), last = run.Curve.Evaluate(run.Range.Maximum);
+                if (first.DistanceTo(end) <= join)
+                    meeting.Add((run, true));
+                else if (last.DistanceTo(end) <= join)
+                    meeting.Add((run, false));
+            }
+            bool closes = end.DistanceTo(start) <= join;
+            if (meeting.Count > 1 || (meeting.Count == 1 && closes && loop.Count > 1))
+            {
+                Shape[] at = [loop[^1].Given, .. meeting.Select(m => (Shape)m.Run.Given)];
+                throw Refusal(ModelingDiagnostics.PatchNotOneLoop, string.Create(CultureInfo.InvariantCulture,
+                    $"The patch's boundary isn't one loop: {at.Length + (closes ? 1 : 0)} edge ends meet at {Formatting.Point(end)}, where a loop has two."),
+                    [], at);
+            }
+            if (meeting.Count == 0)
+            {
+                if (!closes)
+                {
+                    // The nearest end to this one that isn't its own edge's
+                    var others = all.Where(r => r != loop[^1]).SelectMany(r => new[] { r.Curve.Evaluate(r.Range.Minimum), r.Curve.Evaluate(r.Range.Maximum) }).ToList();
+                    var gap = others.Count == 0 ? end.DistanceTo(start) : others.Min(p => p.DistanceTo(end));
+                    throw Refusal(ModelingDiagnostics.PatchNotClosed, string.Create(CultureInfo.InvariantCulture,
+                        $"The patch's boundary doesn't close: an edge ends at {Formatting.Point(end)}, {gap:G3} mm from the nearest other end, more than the {join:G3} mm at which ends meet (a tenth of the patch's tolerance). A patch spans one closed loop."),
+                        [("gap", gap), ("tolerance", join)], given);
+                }
+                break;
+            }
+            var (next, forward) = meeting[0];
+            next.Forward = forward;
+            used[next.Index] = true;
+            loop.Add(next);
+        }
+        var left = all.Where(r => !used[r.Index]).ToList();
+        if (left.Count > 0)
+            throw Refusal(ModelingDiagnostics.PatchNotOneLoop, string.Create(CultureInfo.InvariantCulture,
+                $"The patch's boundary isn't one loop: {left.Count} of the {all.Count} edges are left over once a loop has closed. A patch spans one closed loop."),
+                [], [.. left.Select(r => (Shape)r.Given)]);
+        return loop;
+    }
+
+    // Each corner's gap closed, where it is over SnapAbove: a line rebuilt to the corner, another curve's end pole moved.
+    // An edge asked tangent to a face isn't moved: the other edge meets it
+    private static void Snapped(List<Run> loop)
+    {
+        int n = loop.Count;
+        var starts = loop.Select(r => r.Start).ToArray();
+        var ends = loop.Select(r => r.End).ToArray();
+        bool any = false;
+        for (int i = 0; i < n; i++)
+        {
+            int j = (i + 1) % n;
+            var gap = ends[i].DistanceTo(starts[j]);
+            if (gap <= SnapAbove)
+                continue;
+            bool fixedI = loop[i].Support is not null, fixedJ = loop[j].Support is not null;
+            if (fixedI && fixedJ)
+                continue;
+            var corner = fixedI ? ends[i] : fixedJ ? starts[j] : new Point3D((ends[i].X + starts[j].X) / 2, (ends[i].Y + starts[j].Y) / 2, (ends[i].Z + starts[j].Z) / 2);
+            (ends[i], starts[j]) = (corner, corner);
+            any = true;
+        }
+        if (!any)
+            return;
+        for (int i = 0; i < n; i++)
+        {
+            var run = loop[i];
+            var (from, to) = (starts[i], ends[i]);
+            double moved = Math.Max(from.DistanceTo(run.Start), to.DistanceTo(run.End));
+            if (moved <= SnapAbove)
+                continue;
+            Edge rebuilt;
+            if (run.Edge.ToCurve().TryGetLine(out _))
+            {
+                rebuilt = Failures.Get(ShapeFactory.Line(from, to), () => "patch");
+                run.Forward = true;
+            }
+            else
+            {
+                // The curve in its own direction, its end poles moved: the loop runs along it as before
+                var spline = Failures.Get(new TrimmedCurve3D(run.Curve, run.Range.Minimum, run.Range.Maximum).ToBSpline(), () => "patch");
+                var (first, last) = run.Forward ? (from, to) : (to, from);
+                spline = spline.WithControlPoint(0, first).WithControlPoint(spline.ControlPointCount - 1, last);
+                rebuilt = Failures.Get(ShapeFactory.FromCurve(spline), () => "patch");
+            }
+            run.Moved = moved;
+            run.Rebuilt(rebuilt);
+        }
+    }
+
+    // ---- The checks ----
+
+    // Newell's vector area of the loop's polygon, and the polygon's points
+    private static (Vector3D Area, List<Point3D> Points) Polygon(List<Run> loop)
+    {
+        var points = loop.SelectMany(r => r.Points.Take(Samples)).ToList();
+        double x = 0, y = 0, z = 0;
+        for (int i = 0; i < points.Count; i++)
+        {
+            Point3D a = points[i], b = points[(i + 1) % points.Count];
+            x += (a.Y - b.Y) * (a.Z + b.Z);
+            y += (a.Z - b.Z) * (a.X + b.X);
+            z += (a.X - b.X) * (a.Y + b.Y);
+        }
+        return (new Vector3D(x / 2, y / 2, z / 2), points);
+    }
+
+    // The loop refused if it encloses no area: on a line, two edges on one another, or a sliver
+    private static void CheckArea(List<Run> loop, List<Point3D> points, Vector3D area, double tolerance, double join)
+    {
+        Shape[] all = [.. loop.Select(r => (Shape)r.Given)];
+        // On a line: every point within the tolerance of the line through the two farthest apart
+        var a = points.MaxBy(p => p.DistanceTo(points[0]));
+        var b = points.MaxBy(p => p.DistanceTo(a));
+        var along = b - a;
+        if (along.Magnitude <= tolerance || points.Max(p => (p - a).Cross(along).Magnitude / along.Magnitude) <= tolerance)
+            throw Refusal(ModelingDiagnostics.PatchDegenerate, "The patch's boundary encloses no area: its edges lie on one line.", [], all);
+        // Two edges on one another
+        for (int i = 0; i < loop.Count; i++)
+            for (int j = i + 1; j < loop.Count; j++)
+                if (OneWay(loop[i], loop[j]) <= tolerance && OneWay(loop[j], loop[i]) <= tolerance)
+                    throw Refusal(ModelingDiagnostics.PatchDegenerate, string.Create(CultureInfo.InvariantCulture,
+                        $"The patch's boundary encloses no area: its edges {loop[i].Index + 1} and {loop[j].Index + 1} lie on one another, within {tolerance:G3} mm."),
+                        [], loop[i].Given, loop[j].Given);
+        // A sliver: on average narrower than the tolerance, twice its area over its length; unless it crosses itself, as a
+        // bowtie's two lobes cancel in its area
+        double perimeter = loop.Sum(r => r.Length);
+        double width = 2 * area.Magnitude / perimeter;
+        if (width > tolerance)
+            return;
+        CheckCrossing(loop, join, join);
+        throw Refusal(ModelingDiagnostics.PatchDegenerate, string.Create(CultureInfo.InvariantCulture,
+                $"The patch's boundary encloses no area to speak of: it is {width:G3} mm wide on average (twice its area, {area.Magnitude:G3} mm², over its length), under the tolerance of {tolerance:G3}."),
+                [("area", area.Magnitude), ("width", width)], all);
+    }
+
+    // The largest distance from run a's points to run b's curve
+    private static double OneWay(Run a, Run b)
+    {
+        double largest = 0;
+        foreach (var p in a.Points)
+        {
+            largest = Math.Max(largest, Distance(b.Curve, b.Range, p));
+            if (largest > 1e-3 * (1 + a.Length))
+                return largest;   // far apart: no need to look further
+        }
+        return largest;
+    }
+
+    // How far from the vertex at one end of the run (its start, or its end) the run stays inside the cone of half-angle
+    // `half` about `direction`, the way it leaves the vertex: the fraction of the run, checked at four times the loop's samples
+    private static double ConeSpan(Run run, Point3D vertex, Vector3D direction, double half, bool atEnd)
+    {
+        const int steps = 4 * Samples;
+        double span = 0;
+        for (int k = 1; k <= steps; k++)
+        {
+            double f = (double)k / steps;
+            var chord = run.At(atEnd ? 1 - f : f) - vertex;
+            if (chord.Magnitude > 1e-300 && chord.AngleTo(direction).Radians >= half)
+                break;
+            span = f;
+        }
+        return span;
+    }
+
+    // The loop refused if it crosses or touches itself, or turns back at a corner (decision 87009). The loop is compared
+    // with itself segment by segment, its samples' chords, and each pair near enough refined on the curves within the two
+    // segments' own parameters. Two kinds of pair are left out, as they can't cross:
+    // - at each vertex, the two edges as far as each stays within a cone about the way it leaves the vertex, the cones'
+    //   half-angle 0.45 of the angle between the two ways: two such cones share only their apex, so the edges meet there
+    //   alone (a point in both would be within half the angle of both ways, so they would be less than the angle apart);
+    // - two pieces of one edge less than four tolerances apart along it: a curve whose points that close along it come
+    //   within the tolerance has turned through more than 280° inside four tolerances, a loop no larger than its tolerance.
+    private static void CheckCrossing(List<Run> loop, double tolerance, double join)
+    {
+        int n = loop.Count;
+        if (n == 1 && loop[0].Start.DistanceTo(loop[0].End) > join)
+            return;
+        var startSpan = new double[n];
+        var endSpan = new double[n];
+        for (int i = 0; i < n; i++)
+        {
+            int j = (i + 1) % n;
+            var turn = loop[i].DirectionAt(1).AngleTo(loop[j].DirectionAt(0)).Degrees;
+            if (turn >= CuspDegrees)
+                throw Refusal(ModelingDiagnostics.PatchLoopCrosses, string.Create(CultureInfo.InvariantCulture,
+                    $"The patch's boundary turns back on itself at {Formatting.Point(loop[i].End)}, where edge {loop[i].Index + 1} meets edge {loop[j].Index + 1} ({turn:F2}°): it runs back along itself there."),
+                    [("distance", 0)], loop[i].Given, loop[j].Given);
+            var vertex = loop[i].End;
+            Vector3D back = loop[i].DirectionAt(1).Reversed(), on = loop[j].DirectionAt(0);
+            double half = 0.45 * back.AngleTo(on).Radians;
+            endSpan[i] = ConeSpan(loop[i], vertex, back, half, atEnd: true);
+            startSpan[j] = ConeSpan(loop[j], vertex, on, half, atEnd: false);
+        }
+        // Each run's segments, their chords' sag (the curve's middle from the chord's), and the length along the loop
+        int count = n * Samples;
+        var sag = new double[count];
+        var along = new double[count + 1];
+        for (int g = 0; g < count; g++)
+        {
+            var run = loop[g / Samples];
+            int k = g % Samples;
+            Point3D a = run.Points[k], b = run.Points[k + 1];
+            var middle = run.At((k + 0.5) / Samples);
+            sag[g] = middle.DistanceTo(new Point3D((a.X + b.X) / 2, (a.Y + b.Y) / 2, (a.Z + b.Z) / 2));
+            along[g + 1] = along[g] + a.DistanceTo(b);
+        }
+        for (int g1 = 0; g1 < count; g1++)
+        {
+            int r1 = g1 / Samples, k1 = g1 % Samples;
+            Run run1 = loop[r1];
+            Point3D a1 = run1.Points[k1], b1 = run1.Points[k1 + 1];
+            for (int g2 = g1 + 1; g2 < count; g2++)
+            {
+                if (g2 == g1 + 1 || (g1 == 0 && g2 == count - 1))
+                    continue;   // segments next to one another
+                int r2 = g2 / Samples, k2 = g2 % Samples;
+                Run run2 = loop[r2];
+                if (InCones(r1, k1, r2, k2) || InCones(r2, k2, r1, k1))
+                    continue;
+                if (r1 == r2)
+                {
+                    double apart = along[g2] - along[g1 + 1];
+                    if (n == 1)
+                        apart = Math.Min(apart, along[count] - along[g2 + 1] + along[g1]);
+                    if (apart < 4 * tolerance)
+                        continue;
+                }
+                Point3D a2 = run2.Points[k2], b2 = run2.Points[k2 + 1];
+                var d = SegmentDistance(a1, b1, a2, b2);
+                if (d > tolerance + sag[g1] + sag[g2] + 1e-12)
+                    continue;
+                // Refined on the curves within the two segments: alternate projections, from the first's middle
+                var range1 = run1.RangeOf((double)k1 / Samples, (double)(k1 + 1) / Samples);
+                var range2 = run2.RangeOf((double)k2 / Samples, (double)(k2 + 1) / Samples);
+                var x = run1.At((k1 + 0.5) / Samples);
+                double distance = double.MaxValue;
+                for (int iteration = 0; iteration < 50; iteration++)
+                {
+                    var onQ = Nearest(run2.Curve, range2, x);
+                    var onP = Nearest(run1.Curve, range1, onQ);
+                    distance = onP.DistanceTo(onQ);
+                    if (onP.DistanceTo(x) < 1e-12)
+                        break;
+                    x = onP;
+                }
+                if (distance > tolerance)
+                    continue;
+                var message = r1 == r2
+                    ? string.Create(CultureInfo.InvariantCulture, $"The patch's boundary crosses itself: edge {run1.Index + 1} comes within {distance:G3} mm of itself near {Formatting.Point(x)}.")
+                    : string.Create(CultureInfo.InvariantCulture, $"The patch's boundary crosses itself: edges {run1.Index + 1} and {run2.Index + 1} come within {distance:G3} mm of each other near {Formatting.Point(x)}.");
+                throw Refusal(ModelingDiagnostics.PatchLoopCrosses, message, [("distance", distance)], r1 == r2 ? [run1.Given] : [run1.Given, run2.Given]);
+            }
+        }
+
+        // Whether segment k of run r lies within its start's cone and segment l of run p (the run before it) within its end's
+        bool InCones(int r, int k, int p, int l) =>
+            p == (r + n - 1) % n && k + 1 <= startSpan[r] * Samples + 1e-9 && l >= (1 - endSpan[p]) * Samples - 1e-9;
+    }
+
+    private static double SegmentDistance(Point3D p1, Point3D p2, Point3D q1, Point3D q2)
+    {
+        Vector3D d1 = p2 - p1, d2 = q2 - q1, r = p1 - q1;
+        double a = d1.Dot(d1), e = d2.Dot(d2), f = d2.Dot(r);
+        double s, t;
+        if (a <= 1e-30 && e <= 1e-30)
+            return p1.DistanceTo(q1);
+        if (a <= 1e-30)
+            (s, t) = (0, Math.Clamp(f / e, 0, 1));
+        else
+        {
+            double c = d1.Dot(r);
+            if (e <= 1e-30)
+                (s, t) = (Math.Clamp(-c / a, 0, 1), 0);
+            else
+            {
+                double b = d1.Dot(d2), denominator = a * e - b * b;
+                s = denominator > 1e-30 ? Math.Clamp((b * f - c * e) / denominator, 0, 1) : 0;
+                t = (b * s + f) / e;
+                if (t < 0)
+                    (t, s) = (0, Math.Clamp(-c / a, 0, 1));
+                else if (t > 1)
+                    (t, s) = (1, Math.Clamp((b - c) / a, 0, 1));
+            }
+        }
+        return (p1 + d1 * s).DistanceTo(q1 + d2 * t);
+    }
+
+    // ---- Distances to curves ----
+
+    // The point of the curve within its range nearest to p
+    private static Point3D Nearest(Curve3D curve, Interval range, Point3D p)
+    {
+        Point3D first = curve.Evaluate(range.Minimum), last = curve.Evaluate(range.Maximum);
+        var best = first.DistanceTo(p) <= last.DistanceTo(p) ? first : last;
+        double bestDistance = best.DistanceTo(p);
+        foreach (var foot in curve.Project(p))
+        {
+            var t = foot.Parameter;
+            if (curve.IsPeriodic && curve.Period > 0)
+            {
+                while (t < range.Minimum - 1e-12)
+                    t += curve.Period;
+                while (t > range.Maximum + 1e-12)
+                    t -= curve.Period;
+            }
+            if (t < range.Minimum - 1e-12 || t > range.Maximum + 1e-12)
+                continue;
+            var polished = Polished(curve, range, p, Math.Clamp(t, range.Minimum, range.Maximum));
+            var distance = Math.Min(foot.Distance, polished.DistanceTo(p));
+            if (distance < bestDistance)
+                (best, bestDistance) = (polished.DistanceTo(p) <= foot.Distance ? polished : foot.Point, distance);
+        }
+        return best;
+    }
+
+    // The foot of p on the curve polished by Newton's steps from t, within the range: the kernel's projection stops within
+    // its own tolerance, near 1e-7, which the measures look past (decision 87008)
+    private static Point3D Polished(Curve3D curve, Interval range, Point3D p, double t)
+    {
+        var q = curve.Evaluate(t);
+        for (int iteration = 0; iteration < 6; iteration++)
+        {
+            var d1 = curve.Derivative(t, 1);
+            var d2 = curve.Derivative(t, 2);
+            var r = q - p;
+            double f = r.Dot(d1), df = d1.Dot(d1) + r.Dot(d2);
+            if (!(Math.Abs(df) > 1e-300))
+                break;
+            double next = Math.Clamp(t - f / df, range.Minimum, range.Maximum);
+            var moved = curve.Evaluate(next);
+            if (moved.DistanceTo(p) > q.DistanceTo(p))
+                break;
+            (t, q) = (next, moved);
+            if (Math.Abs(f / df) < 1e-15 * (1 + Math.Abs(t)))
+                break;
+        }
+        return q;
+    }
+
+    private static double Distance(Curve3D curve, Interval range, Point3D p) => Nearest(curve, range, p).DistanceTo(p);
+
+    // ---- Tangency asked ----
+
+    // Each face asked tangent to, matched to the loop's edges lying on it
+    private static void MatchTangents(List<Run> loop, PatchOptions options, double match)
+    {
+        foreach (var face in options.TangentTo)
+        {
+            var faceEdges = face.SubShapes<Edge>().Where(e => !e.IsDegenerate).ToList();
+            bool touched = false;
+            foreach (var run in loop)
+            {
+                PatchTangentMatch? how = null;
+                Edge on = default;
+                var same = faceEdges.FirstOrDefault(e => e.IsSame(run.Given));
+                if (!same.IsDefault)
+                    (how, on) = (PatchTangentMatch.Same, same);
+                else
+                    foreach (var e in faceEdges)
+                        if (Coincident(run, e, match))
+                        {
+                            (how, on) = (PatchTangentMatch.Coincident, e);
+                            break;
+                        }
+                if (how is null)
+                    continue;
+                if (run.Support is { } already && !already.IsSame(face))
+                    throw Refusal(ModelingDiagnostics.PatchTangentFace, string.Create(CultureInfo.InvariantCulture,
+                        $"Edge {run.Index + 1} of the patch's boundary lies on two of the faces it is asked tangent to, so it can't be tangent to both."),
+                        [("edge", run.Index + 1)], run.Given, already, face);
+                (run.Support, run.SupportEdge, run.Match) = (face, on, how);
+                touched = true;
+            }
+            if (!touched)
+                throw Refusal(ModelingDiagnostics.PatchTangentFace, string.Create(CultureInfo.InvariantCulture,
+                    $"A face the patch is asked tangent to holds none of its boundary's edges, nor an edge along one within {match:G3} mm."), [], face);
+        }
+    }
+
+    // Whether the face's edge e lies along the run within `match`, both ways
+    private static bool Coincident(Run run, Edge e, double match)
+    {
+        if (!e.TryGetCurve(out var curve, out var range) || curve is null)
+            return false;
+        Point3D a = curve.Evaluate(range.Minimum), b = curve.Evaluate(range.Maximum);
+        if (!((a.DistanceTo(run.Start) <= match && b.DistanceTo(run.End) <= match)
+              || (a.DistanceTo(run.End) <= match && b.DistanceTo(run.Start) <= match)))
+            return false;
+        for (int k = 0; k <= 16; k++)
+        {
+            if (Distance(curve, range, run.At(k / 16.0)) > match)
+                return false;
+            if (Distance(run.Curve, run.Range, curve.Evaluate(range.Minimum + (range.Maximum - range.Minimum) * k / 16)) > match)
+                return false;
+        }
+        return true;
+    }
+
+    // A corner where two edges asked tangent meet, their faces' tangent planes differing: no surface is tangent to both there
+    private static void CheckCorners(List<Run> loop, Angle tolerance)
+    {
+        int n = loop.Count;
+        if (n < 2)
+            return;
+        var over = new List<(int Corner, Run A, Run B, double Angle)>();
+        for (int i = 0; i < n; i++)
+        {
+            Run a = loop[i], b = loop[(i + 1) % n];
+            if (a.Support is not { } fa || b.Support is not { } fb)
+                continue;
+            var corner = a.End;
+            if (NormalNear(fa, a.SupportEdge, corner) is not { } na || NormalNear(fb, b.SupportEdge, corner) is not { } nb)
+                continue;
+            var angle = LineAngle(na, nb);
+            if (angle > tolerance.Degrees)
+                over.Add((i + 1, a, b, angle));
+        }
+        if (over.Count == 0)
+            return;
+        var first = over[0];
+        string corners = string.Join(", ", over.Select(o => string.Create(CultureInfo.InvariantCulture, $"{Formatting.Point(o.A.End)} (edges {o.A.Index + 1} and {o.B.Index + 1}, {o.Angle:F2}°)")));
+        throw Refusal(ModelingDiagnostics.PatchCornerOverconstrained, string.Create(CultureInfo.InvariantCulture,
+            $"The patch can't be tangent to both faces at {(over.Count == 1 ? "the corner" : $"{over.Count} corners")} {corners}: the faces' tangent planes differ there, and a surface has one. Ask tangency along fewer edges, or round the corners."),
+            [("angle", first.Angle), ("corner", first.Corner)], [.. over.SelectMany(o => new Shape[] { o.A.Given, o.B.Given }).Distinct(ShapeComparer.Same)]);
+    }
+
+    // The face's normal where its edge passes nearest to p (through the edge's curve on the face)
+    private static Vector3D? NormalNear(Face face, Edge edge, Point3D p)
+    {
+        if (!edge.TryGetCurve(out var curve, out var range) || curve is null)
+            return null;
+        if (!edge.CurveOnFace(face).TryGetValue(out var onFace) || onFace is not { } pcurve)
+            return null;
+        if (!face.ToSurface().TryGetValue(out var surface))
+            return null;
+        var t = ParameterNear(curve, range, p);
+        var t2 = pcurve.Range.Minimum + (t - range.Minimum) / (range.Maximum - range.Minimum) * (pcurve.Range.Maximum - pcurve.Range.Minimum);
+        var uv = pcurve.Curve.Evaluate(t2);
+        var d = surface.Derivatives(uv.X, uv.Y, 1);
+        var normal = d.DerivativeU.Cross(d.DerivativeV);
+        return normal.Magnitude > 1e-14 * Math.Max(1, d.DerivativeU.Magnitude * d.DerivativeV.Magnitude) ? normal.Normalized() : null;
+    }
+
+    private static double ParameterNear(Curve3D curve, Interval range, Point3D p)
+    {
+        double best = range.Minimum, bestDistance = curve.Evaluate(range.Minimum).DistanceTo(p);
+        if (curve.Evaluate(range.Maximum).DistanceTo(p) < bestDistance)
+            (best, bestDistance) = (range.Maximum, curve.Evaluate(range.Maximum).DistanceTo(p));
+        foreach (var foot in curve.Project(p))
+        {
+            var t = foot.Parameter;
+            if (curve.IsPeriodic && curve.Period > 0)
+            {
+                while (t < range.Minimum - 1e-12)
+                    t += curve.Period;
+                while (t > range.Maximum + 1e-12)
+                    t -= curve.Period;
+            }
+            if (t >= range.Minimum - 1e-12 && t <= range.Maximum + 1e-12 && foot.Distance < bestDistance)
+                (best, bestDistance) = (Math.Clamp(t, range.Minimum, range.Maximum), foot.Distance);
+        }
+        return best;
+    }
+
+    // The angle between two lines, 0 to 90°
+    private static double LineAngle(Vector3D a, Vector3D b)
+    {
+        var degrees = a.AngleTo(b).Degrees;
+        return Math.Min(degrees, 180 - degrees);
+    }
+
+    // Which way across the edge at p, the edge running along t, the face lies: +1 the way of n x t, -1 the other, null if
+    // neither step lands inside it. Stepped a thousandth of the loop's size, then smaller
+    private static int? Inward(Face face, Point3D p, Vector3D n, Vector3D t, double size)
+    {
+        var across = n.Cross(t);
+        if (across.Magnitude <= 1e-12)
+            return null;
+        across = across.Normalized();
+        for (double h = 1e-3 * size; h >= 1e-7 * size; h /= 10)
+        {
+            foreach (var sign in (ReadOnlySpan<int>)[1, -1])
+            {
+                var q = p + across * (sign * h);
+                var (uv, gap) = face.ParametersOf(q);
+                if (gap <= 2 * h && face.Classify(uv).TryGetValue(out var where) && where == Containment.In)
+                    return sign;
+            }
+        }
+        return null;
+    }
+
+    // ---- Building ----
+
+    /// <summary>The loop and what was worked out about it, for the constructions.</summary>
+    private sealed record Loop(List<Run> Runs, PatchOptions Options, double Tolerance, double Join, double Diagonal, int Sides,
+                               Vector3D Area, List<Point3D> Points);
+
+    /// <summary>The patch: its face and its report. Failures are thrown as the layer's.</summary>
+    internal static (Face Face, PatchReport Report) Build(Request request)
+    {
+        var timeout = request.Options.Timeout;
+        if (timeout == Timeout.InfiniteTimeSpan)
+            return Built(request);
+        // The time limit as a token joined to the caller's, in force over every kernel call the patch makes (review 2, S1)
+        var outer = Cancellation.Current;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(outer);
+        limit.CancelAfter(timeout);
+        try
+        {
+            using (Cancellation.Use(limit.Token))
+                return Built(request);
+        }
+        catch (OperationCanceledException) when (!outer.IsCancellationRequested && limit.IsCancellationRequested)
+        {
+            throw Refusal(ModelingDiagnostics.PatchTimedOut, string.Create(CultureInfo.InvariantCulture,
+                $"The patch couldn't be made within its time limit of {timeout.TotalSeconds:G3} s (PatchOptions.Timeout; Timeout.InfiniteTimeSpan for none)."),
+                [("limit", timeout.TotalSeconds)], [.. request.Edges.Select(e => (Shape)e)]);
+        }
+    }
+
+    private static (Face Face, PatchReport Report) Built(Request request)
+    {
+        var options = request.Options;
+        var (tolerance, join, diagonal) = Tolerances(request.Edges, options);
+        var runs = Ordered(request.Edges, join);
+        MatchTangents(runs, options, Math.Min(MatchTolerance, join));
+        Snapped(runs);
+        var (area, points) = Polygon(runs);
+        CheckArea(runs, points, area, tolerance, join);
+        CheckCrossing(runs, tolerance, join);
+        CheckCorners(runs, options.AngularTolerance);
+
+        bool tangent = runs.Any(r => r.Support is not null);
+        var sides = Sides(runs, options.AngularTolerance);
+        var loop = new Loop(runs, options, tolerance, join, diagonal, sides.Count, area, points);
+
+        // A plane, if the loop lies in one
+        if (options.Points.IsEmpty && area.Magnitude > 0)
+        {
+            var normal = area.Normalized();
+            var center = new Point3D(points.Average(p => p.X), points.Average(p => p.Y), points.Average(p => p.Z));
+            if (points.Max(p => Math.Abs((p - center).Dot(normal))) <= Math.Min(tolerance, 1e-6)
+                && ShapeFactory.FromEdgesInAnyOrder(runs.Select(r => r.Edge)).TryKeep(out var wire)
+                && ShapeFactory.FromWire(wire, planarOnly: true).TryKeep(out var plane)
+                && Measured(PatchConstruction.Plane, plane, loop) is { } planar
+                && (!tangent || planar.Report.TangentAngle is { } a && a.Degrees <= options.AngularTolerance.Degrees))
+                return Finished(planar, plane, loop);
+        }
+
+        // The quadric the loop lies on: the faces' own, if every edge is asked tangent to faces on one and the loop bounds a
+        // region of it away from them, or the sphere a loop asked nothing tangent lies on (decision 87013)
+        if (OnQuadric(loop) is { } onQuadric)
+            return onQuadric;
+
+        // A Coons patch, if the loop has the sides for one and nothing else is asked
+        if (!tangent && options.Points.IsEmpty && CoonsFor(sides.Count))
+        {
+            var coons = Coons(sides);
+            if (coons is { } face && !Folds(face) && Measured(PatchConstruction.Coons, face, loop) is { } measure
+                && measure.Report.Deviation <= tolerance)
+                return Finished(measure, face, loop);
+        }
+
+        return Plate(loop);
+    }
+
+    // Whether a loop of this many sides is made a Coons patch. Ruling 3 (decision 87004): four sides only; two- and
+    // three-sided loops go to the plate. Collapsed-corner Coons patches of two and three sides are `sides is >= 2 and <= 4`
+    // here, Surfaces.Coons making them as they are; PatchTests' three-sided cases say what each loop gives today
+    private static bool CoonsFor(int sides) => sides == 4;
+
+    // The loop's sides: runs of edges meeting within the angular tolerance, as the loop's indices of their first edges
+    private static List<List<Run>> Sides(List<Run> loop, Angle tolerance)
+    {
+        int n = loop.Count;
+        var corners = new List<int>();
+        for (int i = 0; i < n; i++)
+        {
+            var turn = loop[i].DirectionAt(1).AngleTo(loop[(i + 1) % n].DirectionAt(0));
+            if (turn.Degrees > tolerance.Degrees)
+                corners.Add((i + 1) % n);
+        }
+        if (corners.Count == 0)
+            return [loop];
+        var sides = new List<List<Run>>();
+        for (int c = 0; c < corners.Count; c++)
+        {
+            int from = corners[c], to = corners[(c + 1) % corners.Count];
+            var side = new List<Run>();
+            for (int i = from; ; i = (i + 1) % n)
+            {
+                if (side.Count > 0 && i == to)
+                    break;
+                side.Add(loop[i]);
+                if (side.Count == n)
+                    break;
+            }
+            sides.Add(side);
+        }
+        return sides;
+    }
+
+    // The kernel's Coons patch of the sides. Null if it fails
+    private static Face? Coons(List<List<Run>> sides)
+    {
+        var edges = new List<Edge>();
+        foreach (var side in sides)
+        {
+            if (side.Count == 1)
+            {
+                edges.Add(side[0].Edge);
+                continue;
+            }
+            var pieces = side.Select(r => (BoundedCurve3D)(r.Forward
+                ? new TrimmedCurve3D(r.Curve, r.Range.Minimum, r.Range.Maximum)
+                : (TrimmedCurve3D)new TrimmedCurve3D(r.Curve, r.Range.Minimum, r.Range.Maximum).Reversed()));
+            if (!GeometryOperations.Join(pieces).TryGetValue(out var joined) || !ShapeFactory.FromCurve(joined).TryGetValue(out var edge))
+                return null;
+            edges.Add(edge);
+        }
+        return Surfaces.Coons(edges).TryKeep(out var made) ? made.Shape : null;
+    }
+
+    // Whether a Coons patch's surface folds: its normal turning more than 90° between neighbors, or vanishing, inside
+    private static bool Folds(Face face)
+    {
+        if (!face.ToSurface().TryGetValue(out var surface))
+            return true;
+        var (u, v) = surface.Bounds;
+        var normals = new Vector3D?[FoldGrid, FoldGrid];
+        for (int i = 0; i < FoldGrid; i++)
+            for (int j = 0; j < FoldGrid; j++)
+            {
+                double s = u.Minimum + (u.Maximum - u.Minimum) * i / (FoldGrid - 1), t = v.Minimum + (v.Maximum - v.Minimum) * j / (FoldGrid - 1);
+                var d = surface.Derivatives(s, t, 1);
+                var n = d.DerivativeU.Cross(d.DerivativeV);
+                bool inside = i > 0 && j > 0 && i < FoldGrid - 1 && j < FoldGrid - 1;
+                if (n.Magnitude <= 1e-12 * Math.Max(1e-300, d.DerivativeU.Magnitude * d.DerivativeV.Magnitude))
+                {
+                    if (inside)
+                        return true;
+                    continue;
+                }
+                normals[i, j] = n.Normalized();
+            }
+        for (int i = 0; i < FoldGrid; i++)
+            for (int j = 0; j < FoldGrid; j++)
+            {
+                if (normals[i, j] is not { } n)
+                    continue;
+                if (i + 1 < FoldGrid && normals[i + 1, j] is { } nu && n.Dot(nu) < 0)
+                    return true;
+                if (j + 1 < FoldGrid && normals[i, j + 1] is { } nv && n.Dot(nv) < 0)
+                    return true;
+            }
+        return false;
+    }
+
+    // The plate's settings at one rung of the ladder
+    private readonly record struct Rung(int Samples, int Degree, int Segments, int Iterations);
+
+    // The plate: at degree 3 where a face is asked tangent, 2 otherwise, through the ladder (coarse first, each rung finer,
+    // stopping at the first within the tolerance); then checked against a second plate, and refused if the two differ. A
+    // plate off its boundary is refused there and then, without the check (decision 87012; review 2, S1)
+    private static (Face, PatchReport) Plate(Loop loop)
+    {
+        // The owner's degree (decision 87012): 3 where a face is asked tangent, whose G1 condition pins the plate; 2
+        // otherwise, which the boundary determines (the kernel's degree 3 on a C0 loop is left to rounding, and refused
+        // there as construction.fill-undetermined, decision 89002, only where it leans far on it)
+        bool tangent = loop.Runs.Any(r => r.Support is not null);
+        int degree = tangent ? 3 : 2;
+        var (face, measure, unsettled) = PlateAt(loop, degree, tangent);
+        if (unsettled is not null)
+            throw unsettled;
+        CheckPlateFolds(face, loop);
+        return Finished(measure, face, loop);
+    }
+
+    private static (Face Face, Measure Measure, ModelingException? Unsettled) PlateAt(Loop loop, int degree, bool tangent)
+    {
+        var options = loop.Options;
+        var constraints = Constraints(loop.Runs.Select(r => (r.Edge, r.Support, r.Match == PatchTangentMatch.Coincident ? r.SupportEdge : r.Edge)));
+        Rung[] rungs = [new(15, 8, 9, 2), new(30, 10, 20, 2), new(60, options.MaxDegree, options.MaxSegments, 3)];
+        var initial = InitialPlane(loop);
+        var tried = new HashSet<Rung>();
+        (Measure Measure, Face Face, Rung Rung, ImmutableArray<Diagnostic> Warnings)? best = null;
+        ImmutableArray<Diagnostic> lastFailure = [];
+        ImmutableArray<Diagnostic> notTangent = [];
+        foreach (var asked in rungs)
+        {
+            var rung = asked with { Degree = Math.Min(asked.Degree, options.MaxDegree), Segments = Math.Min(asked.Segments, options.MaxSegments) };
+            // Far off after the second rung, made or not: the finest won't close it (review 2, S1; a second rung that failed is
+            // no better, as at 1000 times the size, where the finest then takes 7 s to fail as well: decision 87012)
+            if (tried.Count >= 2 && best is { } sofar && sofar.Measure.Off > HopelessFactor * loop.Tolerance)
+                break;
+            if (!tried.Add(rung))
+                continue;
+            var fill = Fill(constraints, rung, rung.Samples, degree, initial, loop, options.Points);
+            Face face;
+            if (fill.TryGetValue(out var made))
+                face = made.Shape;
+            else
+            {
+                lastFailure = fill.Diagnostics;
+                // The kernel's tangency check is at the plate's own angular tolerance, a tenth of the patch's: its face is
+                // measured here against the patch's, unless the kernel found it invalid as well
+                if (!fill.Diagnostics.Any(d => d.IsError && d.Code == ConstructionDiagnostics.FillNotTangent) || !fill.TryGetInvalid(out var invalid))
+                    continue;
+                notTangent = fill.Diagnostics;
+                if (fill.Diagnostics.Any(d => d.IsError && d.Code != ConstructionDiagnostics.FillNotTangent))
+                    continue;
+                face = invalid.Shape;
+            }
+            if (Measured(PatchConstruction.Plate, face, loop) is not { } measure)
+                continue;
+            // Inside, the face only approximates its plate, within its degree and segments: where it meets its boundary, it is
+            // compared with a far finer approximation of the same plate (decision 87012)
+            if (Within(measure.Report, loop))
+                measure = measure with { Approximation = Approximation(face, constraints, rung, degree, initial, loop) };
+            if (best is null || measure.Off < best.Value.Measure.Off)
+                best = (measure, face, rung, [.. fill.Diagnostics.Where(d => !d.IsError)]);
+            if (Within(measure, loop))
+                break;
+        }
+        if (best is not { } found)
+        {
+            if (notTangent.FirstOrDefault(d => d.IsError && d.Code == ConstructionDiagnostics.FillNotTangent) is { } error)
+            {
+                // The kernel's figure: its edge is the constraint's, so the loop's. Every error the kernel gave follows it
+                var edge = error.TryGetValue("edge", out var e) ? (int)e : 1;
+                var run = loop.Runs[Math.Clamp(edge - 1, 0, loop.Runs.Count - 1)];
+                var angle = error.TryGetValue("angle", out var a) ? a : double.NaN;
+                throw NotTangent(run, angle, options, PatchConstruction.Plate, notTangent);
+            }
+            var reason = lastFailure.FirstOrDefault(d => d.IsError)?.Message;
+            throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.PatchFailed, string.Create(CultureInfo.InvariantCulture,
+                $"The patch's plate surface couldn't be made through its boundary at any of its {tried.Count} settings, at degree {degree}, within {loop.Tolerance:G3} mm{(reason is null ? "." : $": the kernel's plate failed ({reason})")}"))
+                .WithValue("degree", degree).WithValue("settings", tried.Count).WithValue("tolerance", loop.Tolerance)
+                .WithShapes([.. loop.Runs.Select(r => (Shape)r.Given)]), .. lastFailure]);
+        }
+        // Off its boundary: refused as that, without the second plate (review 2, S1)
+        if (!Within(found.Measure, loop))
+            return (found.Face, found.Measure, null);
+        var unsettled = Unsettled(found.Face, found.Rung, constraints, degree, initial, loop, out bool responded);
+        if (unsettled is null)
+            // The kernel's word that its plate is off its own tolerance is said here, as the patch's, with the patch's figure
+            foreach (var warning in found.Warnings)
+                if (!warning.IsError && warning.Code != ConstructionDiagnostics.FillInexact)
+                    WarningLog.Raise(warning);
+        return (found.Face, found.Measure with { Responded = responded }, unsettled);
+    }
+
+    // Whether a plate is within the patch's tolerances: its boundary, its tangency and its points
+    private static bool Within(Measure measure, Loop loop) => Within(measure.Report, loop) && measure.Approximation <= loop.Tolerance;
+
+    // How far the face lies inside from a far finer approximation of the same plate (degree 14, twice the segments and at
+    // least 30), at the points of the inside grid: the face's own approximation error, near enough, as the finer one's is
+    // far smaller. NaN where the finer one can't be made: not known, so not within
+    private static double Approximation(Face face, List<FillConstraint> constraints, Rung rung, int degree, Face? initial, Loop loop)
+    {
+        var finer = Fill(constraints, rung with { Degree = Math.Max(rung.Degree, ReferenceDegree), Segments = Math.Max(2 * rung.Segments, 30) },
+                         rung.Samples, degree, initial, loop, loop.Options.Points);
+        Face reference;
+        if (finer.TryGetValue(out var made))
+            reference = made.Shape;
+        else if (finer.TryGetInvalid(out var invalid) && !finer.Diagnostics.Any(d => d.IsError && d.Code != ConstructionDiagnostics.FillNotTangent))
+            reference = invalid.Shape;
+        else
+            return double.NaN;
+        if (!face.ToSurface().TryGetValue(out var surface) || !reference.ToSurface().TryGetValue(out var other))
+            return double.NaN;
+        double worst = 0;
+        foreach (var (u, v, p) in Inside(face, surface))
+            worst = Math.Max(worst, NearestOn(other, p, u, v).DistanceTo(p));
+        return worst;
+    }
+
+    private static bool Within(PatchReport report, Loop loop) =>
+        report.Deviation <= loop.Tolerance
+        && (report.TangentAngle is null || report.TangentAngle.Value.Degrees <= loop.Options.AngularTolerance.Degrees)
+        && report.PointDeviations.All(d => d <= loop.Tolerance);
+
+    // The plate's constraints: each edge, tangent (G1) to its face along that face's own edge where it has one
+    private static List<FillConstraint> Constraints(IEnumerable<(Edge Edge, Face? Support, Edge OnSupport)> edges) =>
+        [.. edges.Select(x => x.Support is { } face
+            ? new FillConstraint(x.OnSupport, Continuity.G1) { AdjacentFace = face }
+            : new FillConstraint(x.Edge))];
+
+    // The kernel's plate at a rung, of the plate's degree (the kernel's own is 3)
+    private static Result<ShapeWithHistory<Face>> Fill(List<FillConstraint> constraints, Rung rung, int samples, int degree, Face? initial, Loop loop,
+                                                       ImmutableArray<Point3D> points) =>
+        Surfaces.Fill(constraints, FillOptions.Default with
+        {
+            Degree = degree,
+            SamplesPerCurve = samples,
+            MaxDegree = rung.Degree,
+            MaxSegments = rung.Segments,
+            Iterations = rung.Iterations,
+            Tolerance3D = loop.Tolerance / 10,
+            AngularTolerance = Angle.FromRadians(loop.Options.AngularTolerance.Radians / 10),
+            Points = points,
+            InitialSurface = initial,
+        });
+
+    // The loop's mean plane: its center, axes and normal, and the mean distance of its points from the center
+    private sealed record Frame(Point3D Center, Vector3D X, Vector3D Y, Vector3D Normal, double Scale);
+
+    private static Frame? MeanPlane(Loop loop)
+    {
+        if (!(loop.Area.Magnitude > 0))
+            return null;
+        var points = loop.Points;
+        var normal = loop.Area.Normalized();
+        var center = new Point3D(points.Average(p => p.X), points.Average(p => p.Y), points.Average(p => p.Z));
+        var x = Math.Abs(normal.X) < 0.9 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0);
+        x = (x - normal * x.Dot(normal)).Normalized();
+        var y = normal.Cross(x);
+        double scale = Math.Sqrt(points.Average(p => { var d = p - center; double u = d.Dot(x), v = d.Dot(y); return u * u + v * v; }));
+        return scale > 0 ? new Frame(center, x, y, normal, scale) : null;
+    }
+
+    // The plate starts from the loop's average plane: left to find its own start, the kernel fits a surface to the
+    // boundary's points alone, whose inside nothing holds (decision 87005)
+    private static Face? InitialPlane(Loop loop)
+    {
+        if (!(loop.Area.Magnitude > 0))
+            return null;
+        var points = loop.Points;
+        var normal = loop.Area.Normalized();
+        var center = new Point3D(points.Average(p => p.X), points.Average(p => p.Y), points.Average(p => p.Z));
+        var x = Math.Abs(normal.X) < 0.9 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0);
+        x = (x - normal * x.Dot(normal)).Normalized();
+        var y = normal.Cross(x);
+        double half = points.Max(p => p.DistanceTo(center)) * 1.5;
+        Point3D Corner(double a, double b) => center + x * (a * half) + y * (b * half);
+        return ShapeFactory.Polygon([Corner(-1, -1), Corner(1, -1), Corner(1, 1), Corner(-1, 1)], closed: true).TryGetValue(out var square)
+               && ShapeFactory.FromWire(square, planarOnly: true).TryGetValue(out var plane) ? plane : null;
+    }
+
+    // The face's surface at points of a grid over its parameters, those inside the face kept
+    private static List<(double U, double V, Point3D Point)> Inside(Face face, FaceSurface surface)
+    {
+        double uMin = double.MaxValue, uMax = double.MinValue, vMin = double.MaxValue, vMax = double.MinValue;
+        foreach (var edge in face.SubShapes<Edge>())
+        {
+            if (!edge.CurveOnFace(face).TryGetValue(out var onFace) || onFace is not { } pcurve)
+                continue;
+            var r = pcurve.Range;
+            for (int k = 0; k <= Samples; k++)
+            {
+                var uv = pcurve.Curve.Evaluate(r.Minimum + (r.Maximum - r.Minimum) * k / Samples);
+                (uMin, uMax, vMin, vMax) = (Math.Min(uMin, uv.X), Math.Max(uMax, uv.X), Math.Min(vMin, uv.Y), Math.Max(vMax, uv.Y));
+            }
+        }
+        var inside = new List<(double, double, Point3D)>();
+        if (uMin > uMax)
+            return inside;
+        var classifier = face.ParameterClassifier();
+        for (int i = 1; i < InsideGrid; i++)
+            for (int j = 1; j < InsideGrid; j++)
+            {
+                double u = uMin + (uMax - uMin) * i / InsideGrid, v = vMin + (vMax - vMin) * j / InsideGrid;
+                if (classifier.Classify(new Point2D(u, v)).TryGetValue(out var where) && where == Containment.In)
+                    inside.Add((u, v, surface.Evaluate(u, v)));
+            }
+        return inside;
+    }
+
+    // The plate checked against one more (decisions 87010 to 87012):
+    // - asked tangent (degree 3): built again at the same rung from another sampling of its boundary: where its inside
+    //   moves by more than half the patch's tolerance, its sampling set it, not the loop and what was asked;
+    // - otherwise (degree 2, which converges, so resampling it only costs): built from the boundary bent square to the
+    //   loop's plane by a thousandth of its diagonal, in a saddle: where its inside moves by more than ResponseLimit times as much, the
+    //   boundary's least part decides it, and any error in the boundary is magnified as much
+    private static ModelingException? Unsettled(Face face, Rung rung, List<FillConstraint> constraints, int degree, Face? initial, Loop loop, out bool responded)
+    {
+        responded = false;
+        double limit = SettledFraction * loop.Diagonal;
+        Shape[] edges = [.. loop.Runs.Select(r => (Shape)r.Given)];
+        if (!face.ToSurface().TryGetValue(out var surface))
+            return null;
+        var inside = Inside(face, surface);
+
+        // How far the other plate is from this one inside, and where; or the failure if it can't be built
+        (double Worst, Point3D At)? Moved(List<FillConstraint> other, int samples, string how, out ModelingException? failed)
+        {
+            failed = null;
+            var again = Fill(other, rung, samples, degree, initial, loop, loop.Options.Points);
+            Face second;
+            if (again.TryGetValue(out var made))
+                second = made.Shape;
+            else if (again.TryGetInvalid(out var invalid) && !again.Diagnostics.Any(d => d.IsError && d.Code != ConstructionDiagnostics.FillNotTangent))
+                second = invalid.Shape;
+            else
+            {
+                failed = Failures.Failed([Diagnostic.Error(ModelingDiagnostics.PatchUnsettled, string.Create(CultureInfo.InvariantCulture,
+                    $"The patch's plate surface couldn't be {how}, to show that the loop settles its shape: the kernel couldn't make that second plate, so it isn't known to."))
+                    .WithValue("limit", limit).WithValue("degree", degree).WithShapes(edges), .. again.Diagnostics]);
+                return null;
+            }
+            // A second plate off its own boundary by more than the move isn't the plate of that boundary: nothing to compare
+            if (again.Diagnostics.FirstOrDefault(d => d.Code == ConstructionDiagnostics.FillInexact) is { } stray
+                && stray.TryGetValue("deviation", out var strays) && strays > limit)
+            {
+                failed = Failures.Failed([Diagnostic.Error(ModelingDiagnostics.PatchUnsettled, string.Create(CultureInfo.InvariantCulture,
+                    $"The patch's plate surface couldn't be {how}, to show that the loop settles its shape: that plate is {strays:G3} mm off its own boundary, more than {limit:G3}, so it isn't known to."))
+                    .WithValue("distance", strays).WithValue("limit", limit).WithValue("degree", degree).WithShapes(edges)]);
+                return null;
+            }
+            if (!second.ToSurface().TryGetValue(out var otherSurface))
+                return null;
+            double worst = 0;
+            Point3D at = loop.Points[0];
+            foreach (var (u, v, p) in inside)
+            {
+                var d = NearestOn(otherSurface, p, u, v).DistanceTo(p);
+                if (d > worst)
+                    (worst, at) = (d, p);
+            }
+            return (worst, at);
+        }
+
+        // A face asked tangent (degree 3): built again from another sampling, which must agree; a C0 loop (degree 2, which
+        // its boundary determines): the boundary bent, to which the plate must respond in proportion (decision 87012)
+        bool tangent = loop.Runs.Any(r => r.Support is not null);
+        const string resampled = "built again from another sampling of the same boundary";
+        ModelingException? failure = null;
+        var settled = tangent ? Moved(constraints, (int)Math.Round(rung.Samples * ResampleFactor), resampled, out failure) : null;
+        // Held to the patch's own tolerance, halved as the move found is a little less than the error it shows: a point
+        // inside a tangent cap that its tangency's surface doesn't pass through leaves the plate to its sampling, by up to
+        // ten times the tolerance, moving 0.85 to 0.94 times as much (decision 87012)
+        double settledLimit = loop.Tolerance * SettledTolerance;
+        if (failure is not null)
+            return failure;
+        if (settled is { } s1)
+        {
+            if (s1.Worst > settledLimit)
+                return Refusal(ModelingDiagnostics.PatchUnsettled, string.Create(CultureInfo.InvariantCulture,
+                    $"The patch's plate surface isn't settled by its loop: {resampled}, its inside moves {s1.Worst:G3} mm at {Formatting.Point(s1.At)}, more than {settledLimit:G3} (half its tolerance). Its shape there was set by how its boundary was sampled, not by the loop and what was asked: a point the surface tangent to its faces doesn't pass through pulls it so. Leave out the point, or give no tangency."),
+                    [("distance", s1.Worst), ("limit", settledLimit), ("degree", degree)], edges);
+        }
+
+        if (tangent || MeanPlane(loop) is not { } plane || Perturbed(loop, plane, limit) is not { } moved)
+            return null;
+        const string perturbed = "built again from its boundary bent by a thousandth of the loop's size";
+        var response = Moved(moved, rung.Samples, perturbed, out failure);
+        if (failure is not null)
+            return failure;
+        if (response is not { } s2)
+            return null;
+        double ratio = s2.Worst / limit;
+        responded = ratio <= ResponseLimit;
+        return responded ? null : Refusal(ModelingDiagnostics.PatchUnsettled, string.Create(CultureInfo.InvariantCulture,
+            $"The patch's plate surface isn't settled by its loop: {perturbed} ({limit:G3} mm, in a saddle across its plane), its inside moves {s2.Worst:G3} mm at {Formatting.Point(s2.At)}, {ratio:G3} times as far, more than {ResponseLimit:G3}. Its middle hangs on the boundary's least part, so any error in the boundary is magnified as much. Give it points or faces to follow, or patch it in parts."),
+            [("distance", s2.Worst), ("limit", ResponseLimit * limit), ("ratio", ratio), ("degree", degree)], edges);
+    }
+
+    // The loop's edges moved square to its plane by up to size, in a saddle: the plate's constraints for the response
+    // check. Null if a moved edge can't be made
+    private static List<FillConstraint>? Perturbed(Loop loop, Frame plane, double size)
+    {
+        // A saddle in the plane's axes, smooth along any loop; the nearest conic's value, used before, is noise along a loop
+        // that lies on it (a ring), and the edges through it ring (decision 87012)
+        double Bend(Point3D p)
+        {
+            double u = (p - plane.Center).Dot(plane.X) / plane.Scale, v = (p - plane.Center).Dot(plane.Y) / plane.Scale;
+            return u * u - v * v;
+        }
+        double largest = loop.Points.Max(p => Math.Abs(Bend(p)));
+        if (!(largest > 0))
+            return null;
+        const int count = 2 * Samples + 1;
+        var constraints = new List<FillConstraint>();
+        var points = new Point3D[count];
+        foreach (var run in loop.Runs)
+        {
+            for (int k = 0; k < count; k++)
+            {
+                var p = run.At((double)k / (count - 1));
+                points[k] = p + plane.Normal * (size * Bend(p) / largest);
+            }
+            if (!GeometryOperations.Interpolate(points).TryGetValue(out var curve) || !ShapeFactory.FromCurve(curve).TryGetValue(out var edge))
+                return null;
+            constraints.Add(new FillConstraint(edge));
+        }
+        return constraints;
+    }
+
+    // The point of the surface nearest p, by Gauss-Newton steps from the parameters (u, v): the two plates share the initial
+    // plane's parameters, so p's own are a close start
+    private static Point3D NearestOn(FaceSurface surface, Point3D p, double u, double v)
+    {
+        var (us, vs) = surface.Bounds;
+        var q = surface.Evaluate(u, v);
+        for (int iteration = 0; iteration < 8; iteration++)
+        {
+            var d = surface.Derivatives(u, v, 1);
+            Vector3D su = d.DerivativeU, sv = d.DerivativeV, r = p - q;
+            double a = su.Dot(su), b = su.Dot(sv), c = sv.Dot(sv), det = a * c - b * b;
+            if (!(Math.Abs(det) > 1e-300))
+                break;
+            double ru = su.Dot(r), rv = sv.Dot(r);
+            double du = (c * ru - b * rv) / det, dv = (a * rv - b * ru) / det;
+            u = Math.Clamp(u + du, us.Minimum, us.Maximum);
+            v = Math.Clamp(v + dv, vs.Minimum, vs.Maximum);
+            var next = surface.Evaluate(u, v);
+            bool done = next.DistanceTo(q) < 1e-12 * (1 + p.DistanceTo(Point3D.Origin));
+            q = next;
+            if (done)
+                break;
+        }
+        return q;
+    }
+
+    // A plate folds where, inside the loop, its normal points both ways across the loop's mean plane (decision 87010)
+    private static void CheckPlateFolds(Face face, Loop loop)
+    {
+        if (!(loop.Area.Magnitude > 0) || !face.ToSurface().TryGetValue(out var surface))
+            return;
+        var mean = loop.Area.Normalized();
+        double up = 0, down = 0;
+        Point3D upAt = default, downAt = default;
+        foreach (var (u, v, p) in Inside(face, surface))
+        {
+            var d = surface.Derivatives(u, v, 1);
+            var n = d.DerivativeU.Cross(d.DerivativeV);
+            if (n.Magnitude <= 1e-14 * Math.Max(1e-300, d.DerivativeU.Magnitude * d.DerivativeV.Magnitude))
+                continue;
+            var c = n.Normalized().Dot(mean);
+            if (c > up)
+                (up, upAt) = (c, p);
+            if (-c > down)
+                (down, downAt) = (-c, p);
+        }
+        const double sine = 1e-3;   // normals within 0.06° of the plane count as neither way
+        if (up <= sine || down <= sine)
+            return;
+        // The lesser way is the fold
+        var (turn, where) = up >= down ? (90 + Math.Asin(Math.Min(1, down)) * 180 / Math.PI, downAt) : (90 + Math.Asin(Math.Min(1, up)) * 180 / Math.PI, upAt);
+        throw Refusal(ModelingDiagnostics.PatchFolds, string.Create(CultureInfo.InvariantCulture,
+            $"The patch's plate surface folds over itself: at {Formatting.Point(where)} its normal turns {turn:F1}° from the loop's mean plane's, so it faces back across the plane. Patch it in parts, or give it points or faces to follow."),
+            [("angle", turn), ("x", where.X), ("y", where.Y), ("z", where.Z)], [.. loop.Runs.Select(r => (Shape)r.Given)]);
+    }
+
+    private static ModelingException NotTangent(Run run, double angle, PatchOptions options, PatchConstruction construction, ImmutableArray<Diagnostic> kernel = default)
+    {
+        // Why, for a plate, the one construction that is asked tangent and can miss it by its nature
+        string why = construction == PatchConstruction.Plate
+            ? " A plate surface lies over its average plane, so it can't turn square to it (a cylinder's side, a box's walls), nor fold back onto the face (180°)."
+            : "";
+        var error = Diagnostic.Error(ModelingDiagnostics.PatchNotTangent, string.Create(CultureInfo.InvariantCulture,
+                $"The patch's {Name(construction)} meets the face it is asked tangent to along edge {run.Index + 1} at up to {angle:G3}°, more than its angular tolerance of {options.AngularTolerance.Degrees:G3}°.{why}"))
+            .WithShapes(run.Support is { } face ? (Shape[])[run.Given, face] : (Shape[])[run.Given]);
+        if (double.IsFinite(angle))
+            error = error.WithValue("angle", angle);
+        error = error.WithValue("tolerance", options.AngularTolerance.Degrees).WithValue("edge", run.Index + 1);
+        return Failures.Failed(kernel.IsDefaultOrEmpty ? [error] : [error, .. kernel]);
+    }
+
+    // The patch accepted: valid, within the tolerance and tangent as asked, or refused with the figure; a raise said
+    private static (Face, PatchReport) Finished(Measure measure, Face face, Loop loop)
+    {
+        var (report, outside, surfaceGaps) = measure;
+        var options = loop.Options;
+        double tolerance = loop.Tolerance;
+        if (report.TangentAngle is { } angle && angle.Degrees > options.AngularTolerance.Degrees)
+        {
+            var worst = report.Edges.Select((e, i) => (e, i)).Where(x => x.e.TangentAngle is not null).MaxBy(x => x.e.TangentAngle!.Value.Degrees);
+            throw NotTangent(loop.Runs.First(r => r.Index == worst.i), angle.Degrees, options, report.Construction);
+        }
+        var largest = report.Edges.Select((e, i) => (e, i)).MaxBy(x => x.e.Deviation);
+        if (largest.e.Deviation > tolerance)
+            throw Refusal(ModelingDiagnostics.PatchInexact, string.Create(CultureInfo.InvariantCulture,
+                $"The patch's {Name(report.Construction)} is {largest.e.Deviation:G3} mm off edge {largest.i + 1} of its boundary at its finest, more than its tolerance of {tolerance:G3} mm."),
+                [("deviation", largest.e.Deviation), ("tolerance", tolerance), ("edge", largest.i + 1)], largest.e.Boundary);
+        // Inside, a plate's face approximates the plate: off it past the tolerance there, or not known not to be, though it
+        // meets its boundary (decision 87012)
+        if (!(measure.Approximation <= tolerance))
+            throw double.IsNaN(measure.Approximation)
+                ? Refusal(ModelingDiagnostics.PatchInexact, string.Create(CultureInfo.InvariantCulture,
+                    $"The patch's {Name(report.Construction)} couldn't be checked inside against a finer approximation of its plate, so it isn't known to be within its tolerance of {tolerance:G3} mm there. Patch the loop in parts, or give it points or faces to follow."),
+                    [("tolerance", tolerance)], [.. loop.Runs.Select(r => (Shape)r.Given)])
+                : Refusal(ModelingDiagnostics.PatchInexact, string.Create(CultureInfo.InvariantCulture,
+                    $"The patch's {Name(report.Construction)} lies {measure.Approximation:G3} mm inside its boundary from a far finer approximation of the same plate, more than its tolerance of {tolerance:G3} mm, though it meets its boundary: its degree and segments ran out first. Raise MaxDegree or MaxSegments, or patch the loop in parts."),
+                    [("deviation", measure.Approximation), ("tolerance", tolerance)], [.. loop.Runs.Select(r => (Shape)r.Given)]);
+        for (int k = 0; k < report.PointDeviations.Length; k++)
+        {
+            if (report.PointDeviations[k] <= tolerance)
+                continue;
+            var point = options.Points[k];
+            if (outside[k])
+                throw Refusal(ModelingDiagnostics.PatchPointOutside, string.Create(CultureInfo.InvariantCulture,
+                    $"Point {k + 1} asked, {Formatting.Point(point)}, lies outside the patch's loop: the surface passes {surfaceGaps[k]:G3} mm from it, but only beyond the face's boundary; the face itself is {report.PointDeviations[k]:G3} mm away. Points asked are inside the loop."),
+                    [("point", k + 1), ("distance", report.PointDeviations[k])]);
+            throw Refusal(ModelingDiagnostics.PatchInexact, string.Create(CultureInfo.InvariantCulture,
+                $"The patch passes {report.PointDeviations[k]:G3} mm from point {k + 1} asked, {Formatting.Point(point)}, more than its tolerance of {tolerance:G3} mm."),
+                [("deviation", report.PointDeviations[k]), ("tolerance", tolerance), ("point", k + 1)]);
+        }
+        var validation = face.Validate();
+        if (!validation.IsValid)
+            throw Failures.Invalid(face, validation, $"The patch's {Name(report.Construction)}");
+        double own = Math.Max(1e-7, loop.Runs.Max(r => r.Given.Tolerance));
+        if (largest.e.Deviation > own)
+            WarningLog.Raise(Raised(report, face, largest.e, largest.i, own, tolerance, measure.Responded));
+        return (face, report);
+    }
+
+    // The raise said as it is: which of the patch's edges carry a tolerance raised to cover the distance, or that none does;
+    // and for a plate whose response to its boundary was checked, how far inside it may be from the plate of the exact loop:
+    // the response check holds that, for the bend it tries, to ResponseLimit times the boundary's deviation, an estimate
+    // (decision 87015)
+    private static Diagnostic Raised(PatchReport report, Face face, PatchEdgeReport edge, int index, double own, double tolerance, bool responded)
+    {
+        var carrying = report.Edges.Select((e, i) => (e, i)).Where(x => x.e.PatchEdge.Tolerance > own).ToList();
+        string said;
+        if (carrying.Count > 0)
+        {
+            var numbers = string.Join(", ", carrying.Select(x => (x.i + 1).ToString(CultureInfo.InvariantCulture)));
+            said = string.Create(CultureInfo.InvariantCulture,
+                $"the patch's edges along edge{(carrying.Count == 1 ? "" : "s")} {numbers} given carry tolerances up to {carrying.Max(x => x.e.PatchEdge.Tolerance):G3} mm to cover it, and so does everything made from them");
+        }
+        else
+        {
+            double kept = face.SubShapes<Edge>().Select(e => e.Tolerance).DefaultIfEmpty(0).Max();
+            said = string.Create(CultureInfo.InvariantCulture,
+                $"none of the patch's edges carries it (they keep tolerances of at most {kept:G3} mm): the distance is between the patch and the edges given, whose gaps it closed, so joining it to the faces those edges bound takes a tolerance of {edge.Deviation:G3}");
+        }
+        double inside = ResponseLimit * edge.Deviation;
+        string within = responded
+            ? string.Create(CultureInfo.InvariantCulture, $" Inside, the plate may be about {inside:G3} mm from the plate of the exact loop ({ResponseLimit:G2} times that distance, the most its checked response to its boundary allows, as far as that check shows), which may be more than its tolerance.")
+            : "";
+        var warning = Diagnostic.Warning(ModelingDiagnostics.PatchToleranceRaised, string.Create(CultureInfo.InvariantCulture,
+                $"The patch's {Name(report.Construction)} is {edge.Deviation:G3} mm off edge {index + 1} of its boundary, within its tolerance of {tolerance:G3} mm but more than the edge's own {own:G3}: {said}.{within}"))
+            .WithValue("deviation", edge.Deviation).WithValue("tolerance", tolerance).WithValue("edge", index + 1);
+        if (responded)
+            warning = warning.WithValue("inside", inside);
+        return warning.WithShapes([edge.Boundary]);
+    }
+
+    private static string Name(PatchConstruction construction) => construction switch
+    {
+        PatchConstruction.Plane => "plane",
+        PatchConstruction.Coons => "Coons patch",
+        PatchConstruction.Quadric => "quadric surface",
+        _ => "plate surface",
+    };
+
+    // ---- Measuring ----
+
+    /// <summary>The report; for each point asked, whether it lies outside the face, and its distance from the untrimmed surface.</summary>
+    private sealed record Measure(PatchReport Report, ImmutableArray<bool> Outside, ImmutableArray<double> SurfaceGaps)
+    {
+        /// <summary>How far a plate's face lies inside from a far finer approximation of its plate (NaN if that couldn't be
+        /// made); 0 until measured, which is only where the face meets its boundary.</summary>
+        public double Approximation { get; init; }
+
+        /// <summary>Whether a plate's response to its boundary bent was checked and found within ResponseLimit: then its inside
+        /// is estimated within ResponseLimit times its boundary's deviation of the plate of the exact loop (decision 87015).</summary>
+        public bool Responded { get; init; }
+
+        /// <summary>The larger of the boundary's deviation and the inside's, by which rungs are compared.</summary>
+        public double Off => double.IsNaN(Approximation) ? double.PositiveInfinity : Math.Max(Report.Deviation, Approximation);
+    }
+
+    // The largest value of f over [0, 1]: sampled at `samples` intervals, each local largest then refined by Brent's method
+    // between its neighbors (decision 87008)
+    internal static double Largest(Func<double, double> f, int samples)
+    {
+        var values = new double[samples + 1];
+        for (int k = 0; k <= samples; k++)
+            values[k] = f((double)k / samples);
+        double best = values.Max();
+        for (int k = 0; k <= samples; k++)
+        {
+            double left = k > 0 ? values[k - 1] : double.NegativeInfinity, right = k < samples ? values[k + 1] : double.NegativeInfinity;
+            if (values[k] < left || values[k] < right || (values[k] == left && values[k] == right))
+                continue;
+            best = Math.Max(best, BrentLargest(f, Math.Max(0, (k - 1.0) / samples), Math.Min(1, (k + 1.0) / samples), (double)k / samples, values[k]));
+        }
+        return best;
+    }
+
+    // Brent's minimization of -f on [a, b] from x (golden sections and parabolic steps), returning the largest f seen
+    private static double BrentLargest(Func<double, double> f, double a, double b, double x, double fx)
+    {
+        const double golden = 0.3819660112501051, relative = 1e-10;
+        double w = x, v = x, fw = -fx, fv = -fx, fxm = -fx, d = 0, e = 0, largest = fx;
+        for (int iteration = 0; iteration < 60; iteration++)
+        {
+            double m = 0.5 * (a + b), tol1 = relative * Math.Abs(x) + 1e-12, tol2 = 2 * tol1;
+            if (Math.Abs(x - m) <= tol2 - 0.5 * (b - a))
+                break;
+            bool goldenStep = true;
+            if (Math.Abs(e) > tol1)
+            {
+                double r = (x - w) * (fxm - fv), q = (x - v) * (fxm - fw), p = (x - v) * q - (x - w) * r;
+                q = 2 * (q - r);
+                if (q > 0)
+                    p = -p;
+                q = Math.Abs(q);
+                double previous = e;
+                e = d;
+                if (Math.Abs(p) < Math.Abs(0.5 * q * previous) && p > q * (a - x) && p < q * (b - x))
+                {
+                    d = p / q;
+                    double u0 = x + d;
+                    if (u0 - a < tol2 || b - u0 < tol2)
+                        d = x < m ? tol1 : -tol1;
+                    goldenStep = false;
+                }
+            }
+            if (goldenStep)
+            {
+                e = (x < m ? b : a) - x;
+                d = golden * e;
+            }
+            double u = Math.Abs(d) >= tol1 ? x + d : x + (d > 0 ? tol1 : -tol1);
+            double fu = -f(u);
+            largest = Math.Max(largest, -fu);
+            if (fu <= fxm)
+            {
+                if (u < x)
+                    b = x;
+                else
+                    a = x;
+                (v, fv, w, fw, x, fxm) = (w, fw, x, fxm, u, fu);
+            }
+            else
+            {
+                if (u < x)
+                    a = u;
+                else
+                    b = u;
+                if (fu <= fw || w == x)
+                    (v, fv, w, fw) = (w, fw, u, fu);
+                else if (fu <= fv || v == x || v == w)
+                    (v, fv) = (u, fu);
+            }
+        }
+        return largest;
+    }
+
+    // The patch measured against the loop: each edge's deviation both ways, the angle to each face asked tangent, and each
+    // point's distance from the face
+    private static Measure? Measured(PatchConstruction construction, Face face, Loop loop)
+    {
+        var runs = loop.Runs;
+        if (!face.ToSurface().TryGetValue(out var surface))
+            return null;
+        // The patch's edges, each with its 3D curve and the surface's points along its curve on the face
+        var patchEdges = new List<PatchEdge>();
+        foreach (var edge in face.SubShapes<Edge>())
+        {
+            // A seam of the surface inside the face isn't its boundary
+            if (edge.IsDegenerate || edge.IsSeam(face) || !edge.TryGetCurve(out var curve, out var range) || curve is null)
+                continue;
+            if (!edge.CurveOnFace(face).TryGetValue(out var onFace) || onFace is not { } pcurve)
+                return null;
+            patchEdges.Add(new PatchEdge(edge, curve, range, pcurve.Curve, pcurve.Range));
+        }
+        if (patchEdges.Count == 0)
+            return null;
+        // Which patch edges run along which runs: each run has the patch edge nearest its middle, and each patch edge the run
+        // nearest its own middle. So a run that the surface's seam or pole divides has every piece of it, and a patch edge
+        // joined from several runs (a Coons patch's side) has all of them (decision 87014)
+        var owner = new int[runs.Count];
+        var edgesOf = new List<int>[runs.Count];
+        var runsOf = new List<int>[patchEdges.Count];
+        for (int k = 0; k < patchEdges.Count; k++)
+            runsOf[k] = [];
+        for (int i = 0; i < runs.Count; i++)
+        {
+            var middle = runs[i].At(0.5);
+            owner[i] = Enumerable.Range(0, patchEdges.Count).MinBy(k => Distance(patchEdges[k].Curve, patchEdges[k].Range, middle));
+            edgesOf[i] = [owner[i]];
+            runsOf[owner[i]].Add(i);
+        }
+        for (int k = 0; k < patchEdges.Count; k++)
+        {
+            var (_, curve, range, _, _) = patchEdges[k];
+            var middle = curve.Evaluate(0.5 * (range.Minimum + range.Maximum));
+            int i = Enumerable.Range(0, runs.Count).MinBy(j => Distance(runs[j].Curve, runs[j].Range, middle));
+            if (!runsOf[k].Contains(i))
+            {
+                runsOf[k].Add(i);
+                edgesOf[i].Add(k);
+            }
+        }
+        // The surface's points along each patch edge, to the nearest of the runs it runs along
+        var faceSide = new double[patchEdges.Count];
+        for (int k = 0; k < patchEdges.Count; k++)
+        {
+            var along = runsOf[k].Select(i => runs[i]).ToList();
+            var (_, _, _, onFace, onRange) = patchEdges[k];
+            faceSide[k] = Largest(s =>
+            {
+                var uv = onFace.Evaluate(onRange.Minimum + (onRange.Maximum - onRange.Minimum) * s);
+                var p = surface.Evaluate(uv.X, uv.Y);
+                return along.Min(r => Distance(r.Curve, r.Range, p));
+            }, MeasureSamples);
+        }
+        var reports = new PatchEdgeReport[runs.Count];
+        double? largestAngle = null;
+        for (int i = 0; i < runs.Count; i++)
+        {
+            var run = runs[i];
+            var mine = edgesOf[i].Select(k => patchEdges[k]).ToList();
+            double deviation = Math.Max(run.Moved, edgesOf[i].Max(k => faceSide[k]));
+            deviation = Math.Max(deviation, Largest(s => { var p = run.At(s); return mine.Min(e => Distance(e.Curve, e.Range, p)); }, MeasureSamples));
+            Angle? angle = null;
+            if (run.Support is { } support)
+            {
+                var worst = TangentAngle(run, support, face, surface, mine, loop.Diagonal);
+                angle = Angle.FromDegrees(worst);
+                largestAngle = Math.Max(largestAngle ?? 0, worst);
+            }
+            reports[run.Index] = new PatchEdgeReport(run.Given, patchEdges[owner[i]].Edge, deviation, run.Support, run.Match, angle);
+        }
+        // Each point's distance from the face, within its boundary: a point the surface passes through only beyond the
+        // boundary is outside the loop
+        var points = loop.Options.Points;
+        var deviations = new double[points.Length];
+        var outside = new bool[points.Length];
+        var gaps = new double[points.Length];
+        for (int k = 0; k < points.Length; k++)
+        {
+            var (uv, gap) = face.ParametersOf(points[k]);
+            gaps[k] = gap;
+            if (face.Classify(uv).TryGetValue(out var where) && where is Containment.In or Containment.On)
+            {
+                deviations[k] = gap;
+                continue;
+            }
+            deviations[k] = MeasureOperations.Distance(face, ShapeFactory.VertexAt(points[k])).TryGetValue(out var d) ? d.Value : double.PositiveInfinity;
+            outside[k] = gap <= loop.Tolerance;
+        }
+        var report = new PatchReport(construction, loop.Sides, loop.Tolerance, reports.Max(r => r.Deviation),
+                                     largestAngle is { } a ? Angle.FromDegrees(a) : null, [.. reports], [.. deviations]);
+        return new Measure(report, [.. outside], [.. gaps]);
+    }
+
+    // One of the patch's edges, with its 3D curve and its curve on the patch's surface
+    private readonly record struct PatchEdge(Edge Edge, Curve3D Curve, Interval Range, Curve2D OnFace, Interval OnRange);
+
+    // The largest angle between the patch and the face it is asked tangent to along the run, 0 to 180°: between the patch's
+    // way away from the edge across its surface and the face's continued across the edge (decision 87008). A patch folded
+    // back onto the face reads 180°. Where the side either face lies on can't be told, the angle between the normals as
+    // lines, 0 to 90°. The patch's normal at a point of the run is taken on the nearest of its edges along the run
+    private static double TangentAngle(Run run, Face support, Face face, FaceSurface surface, List<PatchEdge> along, double size)
+    {
+        Vector3D? PatchNormal(Point3D p)
+        {
+            var (_, curve, range, onFace, onRange) = along.Count == 1 ? along[0] : along.MinBy(e => Distance(e.Curve, e.Range, p));
+            var t = ParameterNear(curve, range, p);
+            var uv = onFace.Evaluate(onRange.Minimum + (t - range.Minimum) / (range.Maximum - range.Minimum) * (onRange.Maximum - onRange.Minimum));
+            var d = surface.Derivatives(uv.X, uv.Y, 1);
+            var normal = d.DerivativeU.Cross(d.DerivativeV);
+            return normal.Magnitude <= 1e-14 * Math.Max(1, d.DerivativeU.Magnitude * d.DerivativeV.Magnitude) ? null : normal.Normalized();
+        }
+        // Each face's side of the edge, from the run's middle
+        var middle = run.At(0.5);
+        var tangent = run.DirectionAt(0.5);
+        int? patchSide = PatchNormal(middle) is { } np ? Inward(face, middle, np, tangent, size) : null;
+        int? faceSide = NormalNear(support, run.SupportEdge, middle) is { } nf ? Inward(support, middle, nf, tangent, size) : null;
+        return Largest(s =>
+        {
+            var p = run.At(s);
+            if (PatchNormal(p) is not { } n1 || NormalNear(support, run.SupportEdge, p) is not { } n2)
+                return 0;
+            if (patchSide is not { } sp || faceSide is not { } sf)
+                return LineAngle(n1, n2);
+            var t = run.DirectionAt(s);
+            var away = n1.Cross(t) * sp;                    // into the patch
+            var onward = (n2.Cross(t) * sf).Reversed();     // the face continued across the edge
+            return away.Magnitude <= 1e-12 || onward.Magnitude <= 1e-12 ? LineAngle(n1, n2) : away.AngleTo(onward).Degrees;
+        }, MeasureSamples);
+    }
+
+    private static ModelingException Refusal(DiagnosticCode code, string message, (string Name, double Value)[] values, params ReadOnlySpan<Shape> shapes)
+    {
+        var error = Diagnostic.Error(code, message);
+        foreach (var (name, value) in values)
+            if (double.IsFinite(value))
+                error = error.WithValue(name, value);
+        if (!shapes.IsEmpty)
+            error = error.WithShapes(shapes);
+        return Failures.Failed([error]);
+    }
+}

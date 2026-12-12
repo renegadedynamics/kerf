@@ -1,0 +1,215 @@
+using System.Collections.Immutable;
+
+namespace Kerf.Modeling;
+
+/// <summary>
+/// A surface spanning a closed loop of edges: a face whose boundary is the loop, measured against it (decisions 87003 to
+/// 87006). The loop's edges, wires or curves may be given in any order and either way round. A planar loop gives a plane;
+/// a loop of four sides (runs of edges meeting smoothly) the Coons patch of them, its boundary exact; any other (two,
+/// three, five or more sides), or one asked tangent to faces (<see cref="PatchOptions.TangentTo"/>) or through points, a
+/// plate surface, within <see cref="PatchOptions.Tolerance"/> of its boundary. <see cref="Report"/> says which, and how
+/// far off it is.
+/// </summary>
+/// <remarks>
+/// A loop that doesn't close, isn't one loop, crosses itself, or encloses no area is refused before anything is built.
+/// A surface further from its boundary than the tolerance, or less tangent to a face than the angular tolerance, fails;
+/// one further off than the boundary edges' own tolerance, within the patch's, is the warning
+/// <see cref="ModelingDiagnostics.PatchToleranceRaised"/>: a tolerance grown without a word is carried into every later
+/// Boolean, so every raise is said. <see cref="Operations.Enclose(IEnumerable{IShape})"/> sews patches and other faces into
+/// a solid.
+/// <para>
+/// A plate is the smoothest surface its boundary allows, bent as little as it can be, and that isn't always the surface
+/// the eye expects: across a lobed loop it dips or rises past the loop's own heights. A loop on a sphere, or asked
+/// tangent all round to faces on one sphere, cylinder, cone or torus, isn't a plate but that surface itself
+/// (<see cref="PatchConstruction.Quadric"/>, decision 87013). A plate is of degree 3 where a face is asked tangent, and of
+/// degree 2 otherwise, which its boundary determines but which fits sharp corners less closely: a cornered or
+/// three-sided curved loop is often refused as off its boundary (<see cref="ModelingDiagnostics.PatchInexact"/>); patch
+/// it in parts of four sides, Coons patches, instead. Inside, the face is checked against a far finer approximation of the
+/// same plate, and refused as inexact past the tolerance there too. A plate asked tangent is built again from another
+/// sampling of its boundary, and one that isn't from its boundary bent slightly; it is refused
+/// (<see cref="ModelingDiagnostics.PatchUnsettled"/>) where the first moves by more than half its tolerance (a point the
+/// tangency's surface doesn't pass through leaves it to the sampling) or the second moves far more than its boundary did
+/// (decision 87012).
+/// </para>
+/// </remarks>
+public sealed class Patch : BaseSketchObject
+{
+    /// <summary>
+    /// <see cref="Patch"/> as a result rather than an exception: the patch, or the failure its constructor would throw as a
+    /// <see cref="ModelingException"/>, with the same error.
+    /// </summary>
+    /// <exception cref="ArgumentException">An argument is wrong on its own, as for the constructor.</exception>
+    public static Result<Patch> Make(IEnumerable<IShape> boundary, PatchOptions? options = null) =>
+        Failures.Try(() => new Patch(boundary, options));
+
+    /// <summary>A surface spanning the closed loop <paramref name="boundary"/> (edges, wires or curves).</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="boundary"/> is null.</exception>
+    /// <exception cref="ArgumentException">
+    /// No edges were given, a shape given isn't an edge, wire or curve, or an option is out of its range (a tolerance not
+    /// positive and finite, a degree under 3, segments under 1, a time limit not positive or over 4294967294 ms, about 49.7 days).
+    /// </exception>
+    public Patch(IEnumerable<IShape> boundary, PatchOptions? options = null)
+        : this(PatchBuilder.Given(boundary, options ?? PatchOptions.Default), new Holder())
+    {
+    }
+
+    private Patch(PatchBuilder.Request request, Holder holder)
+        : base(() => Failures.Building(() => "patch", () => holder.Build(request)))
+    {
+        _report = holder.Report!;
+        Options = request.Options;
+        var edges = Edges().ToList();
+        _patchEdgeAt = [.. _report.Edges.Select(e => edges.FindIndex(own => own.IsSame(e.PatchEdge)))];
+    }
+
+    // Carries the report out of the base constructor's step, which builds the face
+    private sealed class Holder
+    {
+        public PatchReport? Report;
+
+        public Shape Build(PatchBuilder.Request request)
+        {
+            var (face, report) = PatchBuilder.Build(request);
+            Report = report;
+            return face;
+        }
+    }
+
+    private readonly PatchReport _report;
+
+    // Each report edge's patch edge, by its index among the patch's own edges (Edges()), so that after a move or a mirror
+    // the report gives the moved patch's own edge, not a copy coincident with it (decision 87016); -1 if it isn't one of them.
+    // A move keeps the shape's structure, and a mirror's copy rebuilds it in the same order, so the index holds
+    private readonly ImmutableArray<int> _patchEdgeAt;
+
+    /// <summary>
+    /// How the patch was made, and how far it is from what was asked. Its edges and faces are where the patch is now: they
+    /// follow its rigid moves and mirrors, as its other positions do (decisions 3120, 87016). Each
+    /// <see cref="PatchEdgeReport.PatchEdge"/> is the patch's own edge (<see cref="ModelShape.Edges()"/>), the same shape
+    /// after any move or mirror; each <see cref="PatchEdgeReport.Boundary"/> and <see cref="PatchEdgeReport.TangentTo"/> is
+    /// the shape given, moved with the patch: a copy where the patch has been moved, and <see cref="Options"/> holds the
+    /// shapes as given.
+    /// </summary>
+    public PatchReport Report
+    {
+        get
+        {
+            if (SinceBuilt is not { } moved)
+                return _report;
+            var edges = Edges();
+            return _report with
+            {
+                Edges = [.. _report.Edges.Select((e, i) => e with
+                {
+                    Boundary = (Edge)Placed(e.Boundary, moved),
+                    PatchEdge = _patchEdgeAt[i] >= 0 && _patchEdgeAt[i] < edges.Count ? edges[_patchEdgeAt[i]] : (Edge)Placed(e.PatchEdge, moved),
+                    TangentTo = e.TangentTo is { } face ? (Face)Placed(face, moved) : null,
+                })],
+            };
+        }
+    }
+
+    // A shape of the report where the patch is now: moved where the transformation keeps handedness, else transformed with
+    // its geometry copied, as a mirror is (as ModelShape.SinceBuiltCurve)
+    private static Shape Placed(Shape shape, Transform3D moved) =>
+        moved.IsNegative ? ShapeTransforms.Apply(shape, moved).Shape : shape.Moved(Placement.FromTransform(moved));
+
+    /// <summary>The options it was made with, as given: its faces and points where they were when it was made.</summary>
+    public PatchOptions Options { get; }
+}
+
+/// <summary>How a <see cref="Patch"/> is made.</summary>
+public sealed record PatchOptions
+{
+    /// <summary>The default options.</summary>
+    public static PatchOptions Default { get; } = new();
+
+    /// <summary>
+    /// Faces the patch is to be tangent to (G1), each along the loop's edges that lie on it: the face's own edges, or edges
+    /// lying along them within 1e-6 mm, or a tenth of the applied tolerance if less (the report says which, and how each was matched). Empty for none.
+    /// </summary>
+    public ImmutableArray<Face> TangentTo { get; init; } = [];
+
+    /// <summary>Points inside the loop the patch is to pass through (a plate surface then). Empty for none.</summary>
+    public ImmutableArray<Point3D> Points { get; init; } = [];
+
+    /// <summary>
+    /// The largest distance accepted between the patch and its boundary or a point asked, in mm; applied as at most 1e-5
+    /// times the loop's size (its box's diagonal), so a small loop is held as closely as a large one.
+    /// </summary>
+    public double Tolerance { get; init; } = 1e-4;
+
+    /// <summary>The largest angle accepted between the patch and a face it is asked tangent to.</summary>
+    public Angle AngularTolerance { get; init; } = Angle.FromDegrees(0.01);
+
+    /// <summary>The highest degree a plate surface may take, at its finest.</summary>
+    public int MaxDegree { get; init; } = 12;
+
+    /// <summary>The most segments a plate surface may take, at its finest.</summary>
+    public int MaxSegments { get; init; } = 30;
+
+    /// <summary>
+    /// How long the patch may take: no limit by default (<see cref="System.Threading.Timeout.InfiniteTimeSpan"/>), as
+    /// <c>ChamferOptions.Timeout</c> (decision 3116), so a result never depends on how busy the machine is and the caller's
+    /// cancellation (a <c>Kerf.Cancellation.Use</c> scope) is the bound; any positive time up to 4294967294 ms (about 49.7 days) to set one. Past it
+    /// the patch fails with <see cref="ModelingDiagnostics.PatchTimedOut"/>. It's wall-clock time, so a patch close to it can
+    /// build on a quiet machine and fail on a busy one. The caller's own cancellation stops it first, as a cancellation.
+    /// </summary>
+    public TimeSpan Timeout { get; init; } = System.Threading.Timeout.InfiniteTimeSpan;
+}
+
+/// <summary>Which surface a <see cref="Patch"/> is.</summary>
+public enum PatchConstruction
+{
+    /// <summary>A plane: the loop lies in one. Exact.</summary>
+    Plane,
+
+    /// <summary>The Coons patch of four sides: its boundary is the loop's curves exactly.</summary>
+    Coons,
+
+    /// <summary>A plate surface, approximated through the boundary, tangent to faces or through points as asked.</summary>
+    Plate,
+
+    /// <summary>The quadric the loop lies on, trimmed by it: the sphere, cylinder, cone or torus of the faces asked tangent
+    /// all round, on the side away from them, or, with nothing asked tangent, the sphere the loop lies on, its smaller part.
+    /// Exact, and as smooth across the loop as that surface (decision 87013).</summary>
+    Quadric,
+}
+
+/// <summary>How a loop edge asked tangent to a face (<see cref="PatchOptions.TangentTo"/>) was found on it.</summary>
+public enum PatchTangentMatch
+{
+    /// <summary>The edge is the face's own.</summary>
+    Same,
+
+    /// <summary>The edge lies along one of the face's edges, within 1e-6 mm (or a tenth of the applied tolerance if less), and that edge was the one used.</summary>
+    Coincident,
+}
+
+/// <summary>How a <see cref="Patch"/> was made, and how far it is from what was asked.</summary>
+/// <param name="Construction">The surface made.</param>
+/// <param name="Sides">The loop's sides: runs of edges meeting within the angular tolerance.</param>
+/// <param name="AppliedTolerance">The tolerance applied, mm: the one asked, or 1e-5 times the loop's size if smaller; on a
+/// quadric (<see cref="PatchConstruction.Quadric"/>) at least the loop's edges' own tolerance (decision 87014).</param>
+/// <param name="Deviation">The largest distance between the patch's boundary and the loop, mm. Inside, a plate with no face
+/// asked tangent is only as true as this: it lies about 2.5 times it at most from the plate of the exact loop, as far as its
+/// response check shows (an estimate), which may be more than the tolerance (decision 87015).</param>
+/// <param name="TangentAngle">
+/// The largest angle to a face asked tangent, 0° to 180°, or null if none was: the angle between the patch's surface and
+/// the face's continued across the edge, so a patch folded back onto the face reads 180°.
+/// </param>
+/// <param name="Edges">Each edge of the loop, in the order given.</param>
+/// <param name="PointDeviations">Each point asked, its distance from the patch's face (within its boundary), mm.</param>
+public sealed record PatchReport(PatchConstruction Construction, int Sides, double AppliedTolerance, double Deviation, Angle? TangentAngle,
+                                 ImmutableArray<PatchEdgeReport> Edges, ImmutableArray<double> PointDeviations);
+
+/// <summary>One edge of a <see cref="Patch"/>'s loop, and the patch's edge along it.</summary>
+/// <param name="Boundary">The edge given; once the patch is moved or mirrored, a copy of it moved with the patch.</param>
+/// <param name="PatchEdge">The patch's own edge along it (one edge may run along several given, as a Coons patch's side),
+/// the same shape as the patch's after any move or mirror.</param>
+/// <param name="Deviation">The largest distance between the two, both ways, mm.</param>
+/// <param name="TangentTo">The face it was asked tangent to, or null; once the patch is moved or mirrored, a copy of it
+/// moved with the patch (<see cref="Patch.Options"/> holds the face as given).</param>
+/// <param name="Match">How it was found on that face, or null.</param>
+/// <param name="TangentAngle">The largest angle between the patch and that face along it, 0° to 180°, or null.</param>
+public sealed record PatchEdgeReport(Edge Boundary, Edge PatchEdge, double Deviation, Face? TangentTo, PatchTangentMatch? Match, Angle? TangentAngle);

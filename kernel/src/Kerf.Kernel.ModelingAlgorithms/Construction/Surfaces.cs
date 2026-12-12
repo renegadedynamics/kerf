@@ -5,14 +5,19 @@ using System.Globalization;
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Construction.Plate;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Brep;
 using Kerf.Geometry;
 using Kerf.Topology;
+using CoonsFilling = Kerf.Engine.Construction.Surfaces.BSplineCurves;
+using FillingStyle = Kerf.Engine.Construction.Surfaces.FillingStyle;
 
 namespace Kerf.Construction;
 
 /// <summary>
 /// Surfaces through curves (docs/api/construction.md): an n-sided filling, a plate surface bounded by edges and passing
-/// through further curves and points, over OCCT's <c>BRepOffsetAPI_MakeFilling</c>.
+/// through further curves and points, over OCCT's <c>BRepOffsetAPI_MakeFilling</c>; and the Coons patch of two, three or
+/// four sides, over OCCT's <c>GeomFill_BSplineCurves</c>.
 /// </summary>
 public static class Surfaces
 {
@@ -23,18 +28,26 @@ public static class Surfaces
     /// with its continuity (and, for G1 or G2, along its support face), and edges inside it that it passes through.
     /// </summary>
     /// <remarks>
-    /// The history says which edge and vertex of the face each boundary edge and vertex generated. A plate its boundary
-    /// doesn't determine fails, <see cref="ConstructionDiagnostics.FillUndetermined"/>, carrying the face (decision
-    /// 89002): where the boundary lies on or near a conic (at the default degree 3) or a line (degree 2), the plate's
-    /// free polynomial is left to rounding, and the face fails where it leans on it by more than ten times
+    /// The history says which edge and vertex of the face each boundary edge and vertex generated. The face is measured
+    /// against what was asked (decision 87001): a G1 or G2 edge whose face it meets more than
+    /// <see cref="FillOptions.AngularTolerance"/> off fails, <see cref="ConstructionDiagnostics.FillNotTangent"/>, carrying
+    /// the face; a bounding edge it strays from further than <see cref="FillOptions.Tolerance3D"/>, its tolerance raised to
+    /// cover that, is the warning <see cref="ConstructionDiagnostics.FillInexact"/> with the figure. OCCT returned both as
+    /// done. Any error the engine gave (an invalid face) is kept beside the tangency's.
+    /// <para>
+    /// A plate its boundary doesn't determine fails, <see cref="ConstructionDiagnostics.FillUndetermined"/>, carrying the
+    /// face (decision 89002): where the boundary lies on or near a conic (at the default degree 3) or a line (degree 2), the
+    /// plate's free polynomial is left to rounding, and the face fails where it leans on it by more than ten times
     /// <see cref="FillOptions.Tolerance3D"/>. OCCT returned it as done. A flat or symmetric loop, which doesn't pull the
     /// plate that way, fills. <see cref="FillOptions.Degree"/> 2, a tangency along an edge, or a point inside determines
-    /// it.
+    /// it. Across a lobed loop the plate dips or rises past the loop's heights by its nature (decision 87005; Kerf.Modeling's
+    /// <c>Patch</c> chooses the degree and checks the result).
     /// The plate's energy doesn't depend on how its parameter plane is turned, where OCCT's did (decision 89005). A plate
     /// singular to working precision whose regularised solution misses the boundary past the tolerance fails
     /// <see cref="ConstructionDiagnostics.FillIllConditioned"/> (decision 89006); at degree 3, a joint of C0 edges going on
     /// straight in the plate's parameters while the edges bend apart fails
     /// <see cref="ConstructionDiagnostics.FillSlopeKink"/> (decision 89007).
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">No bounding edge, a null edge, or a continuity other than C0, G1 and G2.</exception>
     public static Result<ShapeWithHistory<Face>> Fill(IReadOnlyList<FillConstraint> boundaries, FillOptions? options = null,
@@ -114,7 +127,9 @@ public static class Surfaces
                     $"The filling's plate couldn't be solved to tolerance: its equations are singular to working precision, and the regularised solution misses a constraint by {refusedResidual:G3}, past the 3D tolerance {options.Tolerance3D:G3}. The boundary's points are nearly collinear in the plate's parameters, or repeat."))
                 .WithValue("residual", refusedResidual).WithValue("tolerance", options.Tolerance3D));
         }
-        return Determined(result, indeterminacy, options);
+        result = Determined(result, indeterminacy, options);
+        // The measuring projects curves, which can fit past their tolerance: an expected failure, the result's error
+        return InexactFits.Watched(() => Measured(result, constraints, options));
     }
 
     /// <summary>
@@ -154,6 +169,289 @@ public static class Surfaces
             error = error.WithValue("spread", indeterminacy.Spread); // never a non-finite value in a diagnostic
         }
         return Result<ShapeWithHistory<Face>>.Invalid(built, error, [.. result.Diagnostics.Where(d => !d.IsError)]);
+    }
+
+    // Kerf (decision 87001): OCCT's filling is done whatever its face misses by. Each bounding edge's face edge is measured
+    // against the face (the largest distance at one parameter between its curve and the surface along its curve on the
+    // face), and each tangency asked against its face (the largest angle between the normals along the edge). A tangency
+    // missed past the angular tolerance fails, carrying the face: what was asked isn't what was made. A boundary further off
+    // than the 3D tolerance is a warning with the figure, as the edges' tolerances were raised to cover it.
+    private static Result<ShapeWithHistory<Face>> Measured(Result<ShapeWithHistory<Face>> result, FillConstraint[] constraints,
+                                                           FillOptions options)
+    {
+        ShapeWithHistory<Face> built;
+        if (!result.TryGetValue(out built!) && !result.TryGetInvalid(out built!))
+        {
+            return result;
+        }
+        Face face = built.Shape;
+        double farthest = 0, steepest = 0;
+        int farthestAt = -1, steepestAt = -1;
+        for (int i = 0; i < constraints.Length; i++)
+        {
+            FillConstraint constraint = constraints[i];
+            if (!constraint.IsBoundary || FaceEdgeOf(built, constraint.Edge) is not { } made)
+            {
+                continue;
+            }
+            double distance = BoundaryFit.Deviation(made, face);
+            if (distance > farthest)
+            {
+                (farthest, farthestAt) = (distance, i);
+            }
+            if (constraint.Continuity != Continuity.C0 && constraint.AdjacentFace is { IsDefault: false } support)
+            {
+                Edge onSupport = Kerf.Engine.Construction.Filling.SurfaceFilling.EdgeOnSupport(constraint.Edge, support);
+                double angle = BoundaryFit.NormalAngle(made, face, onSupport, support);
+                if (angle > steepest)
+                {
+                    (steepest, steepestAt) = (angle, i);
+                }
+            }
+        }
+        if (steepestAt >= 0 && steepest > options.AngularTolerance.Radians)
+        {
+            FillConstraint missed = constraints[steepestAt];
+            double degrees = steepest * 180 / Math.PI;
+            Diagnostic error = Diagnostic.Error(ConstructionDiagnostics.FillNotTangent, string.Create(CultureInfo.InvariantCulture,
+                    $"The filling isn't tangent to the face along edge {steepestAt + 1}: its surface is {degrees:G3}° off the face's, past the {options.AngularTolerance.Degrees:G3}° asked."))
+                .WithValue("angle", degrees).WithValue("tolerance", options.AngularTolerance.Degrees).WithValue("edge", steepestAt + 1)
+                .WithShapes(missed.Edge, missed.AdjacentFace!.Value);
+            // Any error the engine reported (an invalid face) is kept beside it: both are said
+            return Result<ShapeWithHistory<Face>>.Invalid(built, [error, .. result.Diagnostics]);
+        }
+        if (farthestAt >= 0 && farthest > options.Tolerance3D)
+        {
+            result = result.WithWarning(Diagnostic.Warning(ConstructionDiagnostics.FillInexact, string.Create(CultureInfo.InvariantCulture,
+                    $"The filling strays {farthest:G3} from edge {farthestAt + 1}, past its 3D tolerance of {options.Tolerance3D:G3}: that edge's tolerance was raised to cover it."))
+                .WithValue("deviation", farthest).WithValue("tolerance", options.Tolerance3D).WithValue("edge", farthestAt + 1)
+                .WithShapes(constraints[farthestAt].Edge));
+        }
+        return result;
+    }
+
+    // The face's edge a bounding edge generated, by the history
+    private static Edge? FaceEdgeOf(ShapeWithHistory<Face> built, Edge edge)
+    {
+        foreach (Shape made in built.History.Generated(edge))
+        {
+            if (made.TryAs(out Edge madeEdge) && !Tool.Degenerated(madeEdge))
+            {
+                return madeEdge;
+            }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The Coons patch bounded by two, three or four sides: a B-spline face whose bounding edges are the sides' curves
+    /// exactly, the bilinearly blended Coons patch of their control points (OCCT's <c>GeomFill_BSplineCurves</c> in the
+    /// Stretch style), so it lies in the sides' plane where they are planar.
+    /// </summary>
+    /// <param name="sides">The sides in order round the loop, each running either way; consecutive sides (and the last and
+    /// the first) meet end to end within 1e-7. Three sides: the patch's fourth side collapses to the corner where the last
+    /// and the first meet, a degenerate edge; two sides: the ruled surface between them, both its other sides collapsed.</param>
+    /// <param name="checkResult">Check the face, and fail with <c>kerf.invalid-result</c>, carrying it, if it isn't valid.</param>
+    /// <param name="progress">The progress to report.</param>
+    /// <param name="cancellationToken">Stops the operation.</param>
+    /// <returns>
+    /// The face, its history saying which of its edges and vertices each side and corner generated; or
+    /// <c>construction.fill-failed</c> for sides that don't meet (values <c>gap</c> and <c>corner</c>, from 1) or a patch
+    /// that can't be made. The face's edges are B-splines: a circular side is its exact rational form. Nothing checks
+    /// whether the patch folds over itself (a bowtie's does): that is the caller's to check (Kerf.Modeling's <c>Patch</c>
+    /// does). Decision 87002.
+    /// </returns>
+    /// <exception cref="ArgumentException">Fewer than two or more than four sides, a null side, or a degenerate one.</exception>
+    public static Result<ShapeWithHistory<Face>> Coons(IReadOnlyList<Edge> sides, bool checkResult = true, IProgress<double>? progress = null,
+                                                       CancellationToken cancellationToken = default)
+    {
+        KernelArgumentNullException.ThrowIfNull(sides);
+        Edge[] given = [.. sides];
+        if (given.Length is < 2 or > 4)
+        {
+            throw new KernelArgumentException($"A Coons patch has two, three or four sides, not {given.Length}.", nameof(sides));
+        }
+        foreach (Edge side in given)
+        {
+            MakerOutcome.NotNull(side, nameof(sides));
+            if (Tool.Degenerated(side))
+            {
+                throw new KernelArgumentException("A Coons patch's side can't be a degenerate edge.", nameof(sides));
+            }
+        }
+        return EngineOperation.Run<Face>(range => CoonsOutcome(given), CoonsFailure, progress, cancellationToken,
+                                         checkResult ? "The Coons patch's face" : null);
+    }
+
+    private static readonly Diagnostic CoonsFailure = Diagnostic.Error(ConstructionDiagnostics.FillFailed, "The Coons patch couldn't be built.");
+
+    // The meeting of sides within which GeomFill_BSplineCurves arranges them (Precision::Confusion)
+    private const double CornerGap = 1e-7;
+
+    private static EngineOutcome CoonsOutcome(Edge[] sides)
+    {
+        var curves = new BSplineCurve3D[sides.Length];
+        for (int i = 0; i < sides.Length; i++)
+        {
+            Curve3D? curve = Tool.Curve(sides[i], out double first, out double last);
+            if (curve is null)
+            {
+                return new EngineOutcome(false, static () => default, Failure: Diagnostic.Error(ConstructionDiagnostics.FillFailed,
+                    string.Create(CultureInfo.InvariantCulture, $"The Coons patch's side {i + 1} has no curve.")));
+            }
+            Result<BSplineCurve3D> converted = new TrimmedCurve3D(curve, first, last).ToBSpline();
+            if (!converted.TryGetValue(out BSplineCurve3D? bspline))
+            {
+                return new EngineOutcome(false, static () => default, Failure: converted.Error);
+            }
+            curves[i] = bspline;
+        }
+        // Each corner: an end of a side within the gap of an end of the next
+        for (int i = 0; i < curves.Length; i++)
+        {
+            BSplineCurve3D a = curves[i], b = curves[(i + 1) % curves.Length];
+            double gap = new[] { a.StartPoint.DistanceTo(b.StartPoint), a.StartPoint.DistanceTo(b.EndPoint),
+                                 a.EndPoint.DistanceTo(b.StartPoint), a.EndPoint.DistanceTo(b.EndPoint) }.Min();
+            if (!(gap <= CornerGap))
+            {
+                return new EngineOutcome(false, static () => default, Failure: Diagnostic.Error(ConstructionDiagnostics.FillFailed,
+                        string.Create(CultureInfo.InvariantCulture, $"The Coons patch's sides {i + 1} and {(i + 1) % curves.Length + 1} don't meet: they are {gap:G3} apart, more than {CornerGap:G1}."))
+                    .WithValue("gap", gap).WithValue("corner", i + 1));
+            }
+        }
+        var filling = new CoonsFilling();
+        if (curves.Length == 4)
+        {
+            filling.Init(curves[0], curves[1], curves[2], curves[3], FillingStyle.StretchStyle);
+        }
+        else if (curves.Length == 3)
+        {
+            // The corner where the last side meets the first collapses: a side of two poles there
+            Point3D corner = Near(curves[0].StartPoint, curves[2]) ? curves[0].StartPoint : curves[0].EndPoint;
+            var point = new BSplineCurve3D([corner, corner], [0.0, 1.0], [2, 2], 1);
+            filling.Init(curves[0], curves[1], curves[2], point, FillingStyle.StretchStyle);
+        }
+        else
+        {
+            // The ruled surface between the two, the second turned to start where the first does
+            BSplineCurve3D second = curves[1].StartPoint.DistanceTo(curves[0].StartPoint) <= CornerGap
+                ? curves[1] : (BSplineCurve3D)curves[1].Reversed();
+            filling.Init(curves[0], second, FillingStyle.StretchStyle);
+        }
+        BSplineSurface surface = filling.Surface()!;
+        Result<Face> made = ShapeFactory.FromSurface(surface, checkResult: false);
+        if (!made.TryGetValue(out Face face))
+        {
+            return new EngineOutcome(false, static () => default, Failure: made.Error);
+        }
+        // The history: each side generated the face's edge along it, each corner the face's vertex there
+        var history = new History();
+        List<Edge> faceEdges = [.. face.SubShapes<Edge>().Where(e => !Tool.Degenerated(e))];
+        foreach (Edge side in sides)
+        {
+            Edge along = faceEdges.MinBy(e => FarthestOf(side, e));
+            history.AddGenerated(side, along);
+            foreach (Vertex vertex in side.SubShapes<Vertex>())
+            {
+                Point3D p = Tool.Pnt(vertex);
+                Vertex at = face.SubShapes<Vertex>().MinBy(v => Tool.Pnt(v).DistanceTo(p));
+                history.AddGenerated(vertex, at);
+            }
+        }
+        return new EngineOutcome(true, () => face, history);
+
+        static bool Near(Point3D p, BSplineCurve3D curve) =>
+            Math.Min(p.DistanceTo(curve.StartPoint), p.DistanceTo(curve.EndPoint)) <= CornerGap;
+    }
+
+    // The farthest of a side's midpoint and ends from an edge's curve (which of the face's edges runs along the side)
+    private static double FarthestOf(Edge side, Edge edge)
+    {
+        Curve3D curve = Tool.Curve(side, out double first, out double last)!;
+        Curve3D other = Tool.Curve(edge, out double f, out double l)!;
+        double farthest = 0;
+        foreach (double t in (ReadOnlySpan<double>)[first, (first + last) / 2, last])
+        {
+            Point3D p = curve.Evaluate(t);
+            double nearest = Math.Min(p.DistanceTo(other.Evaluate(f)), p.DistanceTo(other.Evaluate(l)));
+            foreach (CurvePoint foot in other.Project(p))
+            {
+                if (foot.Parameter >= f - Tolerances.Parametric && foot.Parameter <= l + Tolerances.Parametric)
+                {
+                    nearest = Math.Min(nearest, foot.Distance);
+                }
+            }
+            farthest = Math.Max(farthest, nearest);
+        }
+        return farthest;
+    }
+}
+
+/// <summary>
+/// How far an edge's curve on a face strays from its 3D curve, and the angle between two faces along an edge: the
+/// measures <see cref="Surfaces.Fill"/> checks its face by (decision 87001).
+/// </summary>
+internal static class BoundaryFit
+{
+    // Samples along an edge: enough that the plate's error between the points it samples (15 a curve by default) is seen
+    private const int Samples = 64;
+
+    /// <summary>The largest distance, at one parameter, between <paramref name="edge"/>'s curve and <paramref name="face"/>'s
+    /// surface along the edge's curve on it.</summary>
+    public static double Deviation(Edge edge, Face face)
+    {
+        Curve3D? curve = Tool.Curve(edge, out double first, out double last);
+        Curve2D? onFace = Tool.CurveOnSurface(edge, face, out double f2, out double l2);
+        Surface? surface = Tool.Surface(face);
+        if (curve is null || onFace is null || surface is null)
+        {
+            return 0;
+        }
+        double largest = 0;
+        for (int i = 0; i <= Samples; i++)
+        {
+            double t = first + (last - first) * i / Samples;
+            Point2D uv = onFace.Evaluate(Math.Clamp(t, Math.Min(f2, l2), Math.Max(f2, l2)));
+            largest = Math.Max(largest, curve.Evaluate(t).DistanceTo(surface.Evaluate(uv.X, uv.Y)));
+        }
+        return largest;
+    }
+
+    /// <summary>
+    /// The largest angle, in radians from 0 to π/2, between the normals of <paramref name="face"/> and <paramref name="support"/>
+    /// along an edge, read at the same parameters on <paramref name="edge"/> (on the face) and <paramref name="onSupport"/>
+    /// (on the support), which share a curve; points where either normal vanishes are passed over.
+    /// </summary>
+    public static double NormalAngle(Edge edge, Face face, Edge onSupport, Face support)
+    {
+        Curve2D? onFace = Tool.CurveOnSurface(edge, face, out double first, out double last);
+        Curve2D? onOther = Tool.CurveOnSurface(onSupport, support, out double f2, out double l2);
+        Surface? surface = Tool.Surface(face);
+        Surface? other = Tool.Surface(support);
+        if (onFace is null || onOther is null || surface is null || other is null)
+        {
+            return 0;
+        }
+        double largest = 0;
+        for (int i = 0; i <= Samples; i++)
+        {
+            double t = first + (last - first) * i / Samples;
+            if (Normal(surface, onFace.Evaluate(t)) is not { } a
+                || Normal(other, onOther.Evaluate(Math.Clamp(t, Math.Min(f2, l2), Math.Max(f2, l2)))) is not { } b)
+            {
+                continue;
+            }
+            largest = Math.Max(largest, Math.Acos(Math.Min(1, Math.Abs(a.Dot(b)))));
+        }
+        return largest;
+    }
+
+    private static Vector3D? Normal(Surface surface, Point2D uv)
+    {
+        SurfaceDerivatives d = surface.Derivatives(uv.X, uv.Y, 1);
+        Vector3D n = d.DerivativeU.Cross(d.DerivativeV);
+        double length = n.Magnitude;
+        return length > 1e-12 * Math.Max(1, d.DerivativeU.Magnitude * d.DerivativeV.Magnitude) ? n / length : null;
     }
 }
 

@@ -70,6 +70,8 @@ public class ConstructorFailureTests
         C<SlotCenterToCenter>(Any, [1e-9, 1.0, D], [2.0, 1.0, D]),
         C<SlotOverall>(NoSolution, [1.0, 2.0, D, D], [3.0, 1.0, D, D]),
         C<Superellipse>(Any, [10.0, 5.0, 0.5, D, D, D], [10.0, 5.0, D, D, D, D]),
+        C<Patch>("modeling.patch-not-closed", [new IShape[] { LineEdge(0, 0, 1, 0), LineEdge(1, 0, 1, 1) }, D],
+                 [new IShape[] { LineEdge(0, 0, 1, 0), LineEdge(1, 0, 1, 1), LineEdge(1, 1, 0, 0) }, D]),
         C<Trapezoid>(NoSolution, [10.0, 5.0, A(45), D, D, D], [10.0, 2.0, A(45), D, D, D]),
         C<Triangle>(NoSolution, [(double?)1, (double?)1, (double?)3, D, D, D, D, D], [(double?)3, (double?)4, (double?)5, D, D, D, D, D]),
 
@@ -209,12 +211,12 @@ public class ConstructorFailureTests
         var covered = Cases.Select(ConstructorOf).ToHashSet();
         var missing = objects.SelectMany(t => t.GetConstructors()).Where(k => !covered.Contains(k)).Select(k => $"{k.DeclaringType!.Name}{k}").ToList();
         Assert.True(missing.Count == 0, "No case for: " + string.Join("; ", missing));
-        Assert.Equal(68, covered.Count);
+        Assert.Equal(69, covered.Count);
 
-        // Every Make an object declares is one of these constructors' twins, and there are 68 of them
+        // Every Make an object declares is one of these constructors' twins, and there are 69 of them
         var makes = objects.SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)).Where(m => m.Name == "Make").ToHashSet();
         Assert.Equal(makes.OrderBy(m => m.DeclaringType!.Name + m), covered.Select(MakeOf).OrderBy(m => m.DeclaringType!.Name + m));
-        Assert.Equal(68, makes.Count);
+        Assert.Equal(69, makes.Count);
     }
 
     [Fact]
