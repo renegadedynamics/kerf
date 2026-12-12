@@ -579,8 +579,12 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
 - **Which surface.** A loop in one plane gives a plane, exact. A loop on a sphere, or asked tangent all round to faces
   on one sphere, cylinder, cone or torus, gives that surface trimmed by the loop, exact (`Quadric`, below). A loop of
   exactly four sides (a side is a run of edges meeting smoothly) gives a Coons patch: its edges are the loop's curves
-  exactly. Anything else (two, three, five or more sides), or a patch asked tangent to faces (`TangentTo`) or through
-  points (`Points`), gives a plate: an approximated surface, within the tolerance of its boundary. `patch.Report`
+  exactly. A loop of three or of five to eight sides, with or without faces asked tangent (`TangentTo`) and no points
+  asked, gives a variational fill (`Variational`): one trimmed B-spline surface of least bending over the loop, within
+  the tolerance of its boundary and settled inside to half of it (it's refused, `modeling.patch-unsettled`, if it
+  doesn't settle). Where the fill doesn't apply (a reflex corner, a corner nearly straight or turned right back, two
+  sides or more than eight) or a patch is asked through points (`Points`), the patch is a plate: an approximated
+  surface, within the tolerance of its boundary. `patch.Report`
   says which (`Construction`), how many sides, the tolerance applied (`AppliedTolerance`), the largest distance from
   the loop (`Deviation`, found by sampling each edge densely and refining around every peak), and for each edge given
   the patch's edge along it, its distance, the angle it meets a `TangentTo` face at (`TangentAngle`), and the face it
@@ -612,9 +616,9 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   applied tolerance are closed. Small fillets and chamfers in a rim (down to 0.001 mm) are not mistaken for crossings.
 - **What decides a plate's middle.** A plate held only by its boundary is shaped by its edges and nothing else. Where
   no face is asked tangent, the plate is of degree 2, which its boundary always determines, but which follows sharp
-  corners less closely: a loop with corners, or of three curved sides, is often refused as off its boundary
-  (`modeling.patch-inexact`, with the figure). Patch such a loop in parts of four sides each, which are Coons patches,
-  exact on their boundaries. Where a face is asked tangent, the plate is of degree 3, its tangency holding its shape.
+  corners less closely: a loop with corners is often refused as off its boundary (`modeling.patch-inexact`, with the
+  figure). Most such loops of three or five to eight sides now go to the variational fill instead; for the rest, patch
+  the loop in parts of four sides each, which are Coons patches, exact on their boundaries. Where a face is asked tangent, the plate is of degree 3, its tangency holding its shape.
   Patch checks each plate before handing it back:
   - inside its boundary, the face is compared with a far finer approximation of the same plate, and refused as inexact
     if it lies further than the tolerance from it;

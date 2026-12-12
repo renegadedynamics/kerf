@@ -157,9 +157,10 @@ public sealed record PatchOptions
     /// </summary>
     public TimeSpan Timeout { get; init; } = System.Threading.Timeout.InfiniteTimeSpan;
 
-    /// <summary>Whether a three-sided loop tries the variational fill (<see cref="PatchConstruction.Variational"/>) before
-    /// the plate. Internal until its comparison with the plate is ruled on (decision 90001).</summary>
-    internal bool VariationalFirst { get; init; }
+    /// <summary>Whether a loop of three or of five to eight sides tries the variational fill
+    /// (<see cref="PatchConstruction.Variational"/>) before the plate: yes by default (decision 90001). Internal, a test
+    /// hook: false pins the plate, which still fills every loop the fill declines, so tests can hold it apart.</summary>
+    internal bool VariationalFirst { get; init; } = true;
 }
 
 /// <summary>Which surface a <see cref="Patch"/> is.</summary>

@@ -53,8 +53,7 @@ internal static partial class PatchBuilder
     private const double FillCurveTolerance = 1e-9;
 
     /// <summary>Whether the variational fill is tried first for a loop of this many sides, before the plate: three and five to
-    /// eight sides,
-    /// behind <see cref="PatchOptions.VariationalFirst"/> until its comparison with the plate is ruled on.</summary>
+    /// eight sides, unless <see cref="PatchOptions.VariationalFirst"/> (a test hook) pins the plate.</summary>
     // Each grid's figures, for probes (set by reflection); null in use
     internal static Action<string>? s_fillTrace;
 

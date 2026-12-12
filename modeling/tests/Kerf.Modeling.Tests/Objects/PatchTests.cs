@@ -132,14 +132,22 @@ public class PatchTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_non_planar_pentagon_of_lines_is_refused_off_its_boundary()
+    public void A_non_planar_pentagon_of_lines_is_filled_where_the_plate_is_off_its_boundary()
     {
         // Its plate at degree 3 left its middle to the curves' starts (reviews 2 and 3); at degree 2, the plate of a loop
-        // with nothing asked tangent (decision 87012), its corners are 3.2e-3 off at its finest. Refused, with the figure
+        // with nothing asked tangent (decision 87012), its corners are 3.2e-3 off at its finest: the plate alone refuses
+        // it, with the figure. The variational fill, first for five sides (decision 90001), is within the tolerance
+        var plate = Patch.Make(Pentagon().Select(e => (IShape)e), new PatchOptions { VariationalFirst = false });
+        Assert.False(plate.IsSuccess);
+        output.WriteLine(plate.Error!.Message);
+        Assert.Equal(ModelingDiagnostics.PatchInexact, plate.Error!.Code);
         var made = Patch.Make(Pentagon().Select(e => (IShape)e));
-        Assert.False(made.IsSuccess);
-        output.WriteLine(made.Error!.Message);
-        Assert.Equal(ModelingDiagnostics.PatchInexact, made.Error!.Code);
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Say("pentagon", made.Value);
+        Assert.Equal(PatchConstruction.Variational, made.Value.Report.Construction);
+        Assert.Equal(5, made.Value.Report.Sides);
+        Assert.True(Along(FaceOf(made.Value), Pentagon()) <= made.Value.Report.AppliedTolerance);
+        Assert.True(FaceOf(made.Value).Validate().IsValid);
     }
 
     [Fact]
@@ -1214,9 +1222,10 @@ public class PatchTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Two_and_three_sided_loops_are_plates_not_collapsed_Coons_patches()
+    public void Two_and_three_sided_loops_are_never_collapsed_Coons_patches()
     {
-        // Either a plate, never a Coons patch with a collapsed corner, or refused loudly (review 2: one is unsettled)
+        // A plate (two sides) or the variational fill (three, decision 90001), never a Coons patch with a collapsed corner,
+        // or refused loudly (review 2: one is unsettled)
         var (top, bottom) = PillowLoops();
         foreach (var loop in new[] { top, [top[0], bottom[0]] })
         {
@@ -1228,7 +1237,7 @@ public class PatchTests(ITestOutputHelper output)
                 continue;
             }
             output.WriteLine($"{loop.Count} sides: {made.Value.Report.Construction}");
-            Assert.Equal(PatchConstruction.Plate, made.Value.Report.Construction);
+            Assert.Equal(loop.Count == 3 ? PatchConstruction.Variational : PatchConstruction.Plate, made.Value.Report.Construction);
             Assert.Equal(0, FaceOf(made.Value).SubShapes<Edge>().Count(e => e.IsDegenerate));
         }
     }
@@ -1517,8 +1526,17 @@ public class PatchTests(ITestOutputHelper output)
     {
         // Splines through points of great circles: where they lie on the sphere within the tolerance, the patch is the sphere
         // (decision 87013); where they don't, the plate, of degree 2 with nothing tangent, is off its corners (decision
-        // 87012: 3 sides at 35°, 1.6e-3 at its finest), and refused with the figure
+        // 87012: 3 sides at 35°, 1.6e-3 at its finest), and refused with the figure; a loop the variational fill applies
+        // to is that fill (decision 90001: three sides at 50°)
         var made = Patch.Make(SphericalCap(sides, degrees).Select(e => (IShape)e));
+        if (made.IsSuccess && made.Value.Report.Construction == PatchConstruction.Variational)
+        {
+            Say($"cap {sides} at {degrees}", made.Value);
+            Assert.True(made.Value.Report.Deviation <= made.Value.Report.AppliedTolerance);
+            Assert.True(Along(FaceOf(made.Value), SphericalCap(sides, degrees)) <= made.Value.Report.AppliedTolerance);
+            Assert.True(FaceOf(made.Value).Validate().IsValid);
+            return;
+        }
         if (made.IsSuccess)
         {
             Say($"cap {sides} at {degrees}", made.Value);
@@ -1533,7 +1551,9 @@ public class PatchTests(ITestOutputHelper output)
 
     public static TheoryData<string> ThreeSided() => [.. ThreeSidedCases.Keys];
 
-    // Review 1's seven curved three-sided loops, and what each gives today: a plate, or a refusal by code. Ruling 3
+    // Review 1's seven curved three-sided loops, and what each gives today: the sphere, the variational fill (decision
+    // 90001: the nearly flat loop, the cap at 50° and the star, which the plate refused as off their boundaries), or a
+    // refusal by code. Ruling 3
     // (decision 87004) keeps them from collapsed-corner Coons patches; were that to change (PatchBuilder.CoonsFor), these
     // would be its cases
     private static readonly Dictionary<string, (Func<List<Edge>> Loop, DiagnosticCode? Refused)> ThreeSidedCases = new()
@@ -1543,15 +1563,15 @@ public class PatchTests(ITestOutputHelper output)
                              new ThreePointArc(P(0, 0, 10), P(7.0710678118654755, 0, 7.0710678118654755), P(10, 0, 0)).Edges()[0]], null),
         ["cap at 20"] = (() => SphericalCap(3, 20), null),
         ["cap at 35"] = (() => SphericalCap(3, 35), null),
-        ["cap at 50"] = (() => SphericalCap(3, 50), ModelingDiagnostics.PatchInexact),
-        ["star of three"] = (() => SplineLoop(3), ModelingDiagnostics.PatchInexact),
+        ["cap at 50"] = (() => SphericalCap(3, 50), null),
+        ["star of three"] = (() => SplineLoop(3), null),
         ["tent"] = (() => [new ThreePointArc(P(0, -5, 0), P(0, 0, 5), P(0, 5, 0)).Edges()[0], Line(P(0, 5, 0), P(10, 0, 0)), Line(P(10, 0, 0), P(0, -5, 0))], ModelingDiagnostics.PatchInexact),
-        ["nearly flat"] = (() => [Spline(P(0, 0, 0), P(5, -1, 0.5), P(10, 0, 0)), Spline(P(10, 0, 0), P(6, 5, 0.5), P(0, 10, 0)), Spline(P(0, 10, 0), P(-1, 5, 0.2), P(0, 0, 0))], ModelingDiagnostics.PatchInexact),
+        ["nearly flat"] = (() => [Spline(P(0, 0, 0), P(5, -1, 0.5), P(10, 0, 0)), Spline(P(10, 0, 0), P(6, 5, 0.5), P(0, 10, 0)), Spline(P(0, 10, 0), P(-1, 5, 0.2), P(0, 0, 0))], null),
     };
 
     [Theory]
     [MemberData(nameof(ThreeSided))]
-    public void Curved_three_sided_loops_are_plates_or_refused(string name)
+    public void Curved_three_sided_loops_are_the_sphere_the_fill_or_refused(string name)
     {
         var (loop, refused) = ThreeSidedCases[name];
         var made = Patch.Make(loop().Select(e => (IShape)e));
@@ -1563,9 +1583,11 @@ public class PatchTests(ITestOutputHelper output)
             return;
         }
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
-        // The octant's arcs lie on one sphere: that sphere's eighth (decision 87013)
-        Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
+        // The octant's arcs and the caps at 20° and 35° lie on one sphere: that sphere (decision 87013); the rest the fill
+        bool sphere = name is "octant" or "cap at 20" or "cap at 35";
+        Assert.Equal(sphere ? PatchConstruction.Quadric : PatchConstruction.Variational, made.Value.Report.Construction);
         Assert.Equal(3, made.Value.Report.Sides);
+        Assert.True((sphere ? Off(FaceOf(made.Value), loop()) : Along(FaceOf(made.Value), loop())) <= made.Value.Report.AppliedTolerance);
         Assert.True(FaceOf(made.Value).Validate().IsValid);
     }
 
