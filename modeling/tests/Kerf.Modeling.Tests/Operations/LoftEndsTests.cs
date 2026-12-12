@@ -325,6 +325,39 @@ public class LoftEndsTests
         Assert.Equal(ModelingDiagnostics.LoftNotProved, down.Code);
     }
 
+    [Theory]
+    [InlineData(1.0, 1.0)]
+    [InlineData(1.0, 0.5)]
+    [InlineData(1e4, 1.0)]
+    [InlineData(1e4, 0.5)]
+    [InlineData(1e-3, 1.0)]
+    public void Curvature_onto_faces_meeting_inside_a_section_edge_at_its_own_knots_builds(double s, double weight)
+    {
+        // Review 3 of L5: a slot given as one rational B-spline edge, its knots at the line/arc joints, on a slot prism's
+        // four faces. The faces' joints lie at the curve's own knots, where a knot beside them added a sliver span and
+        // the loft couldn't be proved; and along the edge, the curve's curvature jumps there (it is only C1), which the
+        // report compared against the face on the other side
+        var c = Math.Sqrt(0.5);
+        var poles = new[] { P(-10, -5, 10), P(0, -5, 10), P(10, -5, 10), P(15, -5, 10), P(15, 0, 10), P(15, 5, 10), P(10, 5, 10), P(0, 5, 10), P(-10, 5, 10), P(-15, 5, 10), P(-15, 0, 10), P(-15, -5, 10), P(-10, -5, 10) };
+        var slot = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new BSplineCurve3D([.. poles.Select(p => P(p.X * s, p.Y * s, p.Z * s))],
+            [0, 1, 2, 3, 4, 5, 6], [3, 2, 2, 2, 2, 2, 3], 2, false, [1, 1, 1, c, 1, c, 1, 1, 1, c, 1, c, 1])).Value]).Value;
+        var (top, _) = Cut(Extrude(new SlotOverall(30 * s, 10 * s), 30 * s).Value, P(0, 0, 10 * s), Up);
+        var made = ControlledLoft([slot, Scaled(4, 30, s)], new ModelLoftOptions { Start = new SectionCondition.Curvature(top.Faces(), weight) });
+        if (s < 1)
+        {
+            // At 1e-3 L1's tangent field strays past 1e-7 rad on these faces (its hold distances are absolute below a
+            // millimeter), as Tangent's does: refused on that, as before the joints were looked for
+            Assert.Equal(ModelingDiagnostics.LoftInexact, made.Error?.Code);
+            return;
+        }
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.Part.IsValid);
+        var end = made.Value.Report.Start!;
+        Assert.InRange(end.CurvatureFromRequested!.Value, 0, 1e-6);
+        Assert.InRange(end.CurvatureAlongSection!.Value, 0, 1e-4);
+        Assert.InRange(Across(made.Value.Part, top.Faces(), slot, Up, 15 * s).Curvature, 0, 1e-6);
+    }
+
     [Fact]
     public void A_tangent_end_is_measured_as_finely_as_its_field_is_made()
     {

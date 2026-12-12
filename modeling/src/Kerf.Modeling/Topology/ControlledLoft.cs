@@ -1348,7 +1348,7 @@ internal static partial class ControlledLoft
                 var (lo, hi) = (values[a], values[a + 1]);
                 for (int m = 1; m <= 4; m++)
                     Visit(lo + (hi - lo) * m / 5);
-                if (spanAngle <= AngularTolerance && spanTwist <= CurvatureTolerance
+                if (spanAngle <= AngularTolerance && spanTwist <= CurvatureRefined
                     && (spanAngle > NearLimit * AngularTolerance || spanTwist > NearLimit * CurvatureTolerance))
                     for (int m = 1; m <= DensePoints; m++)
                         Visit(lo + (hi - lo) * m / (DensePoints + 1));
@@ -1356,7 +1356,7 @@ internal static partial class ControlledLoft
                 if (!(spanTwist <= worstTwist))
                     (worstTwist, where) = (spanTwist, spanWhere);
             }
-            if (worst <= AngularTolerance && worstTwist <= CurvatureTolerance)
+            if (worst <= AngularTolerance && worstTwist <= CurvatureRefined)
             {
                 column.Derivatives[s] = poles;
                 return;

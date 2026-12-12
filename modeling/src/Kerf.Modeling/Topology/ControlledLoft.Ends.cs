@@ -11,6 +11,10 @@ internal static partial class ControlledLoft
     // loft sets, over the larger of the face's largest principal curvature and one over the section's size (decision 89706)
     private const double CurvatureTolerance = 1e-6;
 
+    // A curvature end's fields are refined to this share of the tolerance, so an independent measure, which agrees with
+    // the loft's own to about 1%, finds it within the tolerance too (decision 89709, review 3 of L5)
+    private const double CurvatureRefined = 0.98 * CurvatureTolerance;
+
     /// <summary>
     /// What an end with a field of directions leaves along at a point p of its section, whose tangent there is given: the
     /// unit direction square to the section in the surface it carries on (a face, or a taper's leaning plane), pointing the
@@ -133,11 +137,15 @@ internal static partial class ControlledLoft
     private static List<double> Joints(Section section, ImmutableArray<Face> faces, HCurve curve, FaceCache cache)
     {
         const int points = 64;
+        // How near a knot the curve has a joint is taken to be that knot: a thousandth of the column, well inside the
+        // 64 points' spacing, and well past the 3e-5 a tangent face carries on by in review 3's one-edge slot
+        const double beside = 1e-3;
         var joints = new List<double>();
         if (faces.Length < 2)
             return joints;
         var holds = 1e-6 * Math.Max(1, section.Size);
         var exact = 1e-9 * Math.Max(1, section.Size);
+        var (knots, _) = LoftBasis.DistinctKnots(curve.Knots);
         var face = Across(section, faces, curve.PointAt(0.5 / points), curve.TangentAt(0.5 / points), null, cache).Face;
         for (int i = 1; i < points; i++)
         {
@@ -161,7 +169,11 @@ internal static partial class ControlledLoft
                 else
                     hi = mid;
             }
-            if (lo > 1e-6 && lo < 1 - 1e-6 && (joints.Count == 0 || lo - joints[^1] > 1e-6))
+            // Where the curve already has a knot (a section edge of its own breaking at the faces' joint), that knot is
+            // the joint: a face that carries on tangent past it holds the curve a little way on, so the bisection lands
+            // beside it, and a knot there would only add a sliver span (review 3 of L5)
+            if (lo > 1e-6 && lo < 1 - 1e-6 && (joints.Count == 0 || lo - joints[^1] > 1e-6)
+                && !Array.Exists(knots, k => Math.Abs(k - lo) <= beside))
                 joints.Add(lo);
             face = next;
         }
@@ -237,13 +249,13 @@ internal static partial class ControlledLoft
                 var (lo, hi) = (values[a], values[a + 1]);
                 for (int m = 1; m <= 4; m++)
                     Visit(lo + (hi - lo) * m / 5);
-                if (span <= CurvatureTolerance && span > NearLimit * CurvatureTolerance)
+                if (span <= CurvatureRefined && span > NearLimit * CurvatureTolerance)
                     for (int m = 1; m <= DensePoints; m++)
                         Visit(lo + (hi - lo) * m / (DensePoints + 1));
                 if (!(span <= worst))
                     (worst, where) = (span, spanWhere);
             }
-            if (worst <= CurvatureTolerance)
+            if (worst <= CurvatureRefined)
             {
                 column.SecondDerivatives[s] = poles;
                 return;
@@ -434,7 +446,12 @@ internal static partial class ControlledLoft
                 continue;
             var middle = Evaluate2(column.Grid, column.Basis, column.VBasis, 0.5, v);
             var hint = Across(section, faces, middle.S, middle.Su, null, cache).Face;
-            void Visit(double u)
+            var holds = 1e-6 * Math.Max(1, section.Size);
+            // At a knot the loft is taken from one side and the section's curve may break there (a C1 joint of its own,
+            // where its curvature along itself jumps), so the along term is taken against whichever face holding the
+            // point agrees best: the one on the loft's side (review 3 of L5). The difference across and oblique to the
+            // section, which is refused, is taken as everywhere else
+            void Visit(double u, bool knot = false)
             {
                 var (p, su, sv, suu, suv, svv) = Evaluate2(column.Grid, column.Basis, column.VBasis, u, v);
                 var normal = su.Cross(sv).Normalized();
@@ -444,6 +461,10 @@ internal static partial class ControlledLoft
                 if (!(compared.Worst <= span))
                     (span, spanAt) = (double.IsFinite(compared.Worst) ? compared.Worst : double.PositiveInfinity, p);
                 var edge = Math.Abs(compared.Along);
+                if (knot)
+                    foreach (var other in faces)
+                        if (!SameFace(other, face) && FaceNormal(other, p, cache, holds).Gap <= holds)
+                            edge = Math.Min(edge, Math.Abs(Compared(loft, FormOf(other, p, section, cache), su, section.Size).Along));
                 if (!(edge <= along))
                     (along, alongAt) = (double.IsFinite(edge) ? edge : double.PositiveInfinity, p);
             }
@@ -453,12 +474,12 @@ internal static partial class ControlledLoft
                 span = 0;
                 var (lo, hi) = (knots[a], knots[a + 1]);
                 for (int m = 0; m <= 4; m++)
-                    Visit(lo + (hi - lo) * m / 5);
+                    Visit(lo + (hi - lo) * m / 5, knot: m == 0);
                 if (!(span <= NearLimit * CurvatureTolerance))
                     for (int m = 1; m <= DensePoints; m++)
                         Visit(lo + (hi - lo) * m / (DensePoints + 1));
                 if (a + 2 == knots.Length)
-                    Visit(hi);
+                    Visit(hi, knot: true);
                 if (!(span <= largest))
                     (largest, at) = (span, spanAt);
             }
