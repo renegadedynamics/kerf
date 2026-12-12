@@ -132,8 +132,11 @@ off square all round by a take-off or draft angle, `taper`, with an extrusion's 
 from the section), `SectionCondition.Along(direction, weight)` (along one direction that runs the loft's way),
 `SectionCondition.Tangent(faces, weight)` (G1 to the faces the section bounds, as a handle meets its boss; the part's
 every face may be given, its caps are passed over) or `SectionCondition.Curvature(faces, weight)` (G2: tangent to them
-and bending across the section as they do, so reflections run on smoothly; Smooth lofts without rails only, measured,
-and refused where two of the faces meet smoothly but bend differently across the section); a weight of 1 carries the
+and bending across the section as they do, so reflections run on smoothly; Smooth or NoOvershoot lofts (NoOvershoot's
+end span then a quintic, proved to keep between its sections only where its poles show it); with rails, each rail must
+bend across the faces as they do at the section and not be fitted there, and rails carrying circles about their centre
+must carry them as the faces bend (a surface of revolution's meridians, translates of one curve); measured, and refused
+where two of the faces meet smoothly but bend differently across the section); a weight of 1 carries the
 loft on at its mean speed, 0.5 half as fast (it turns sooner), 2 twice. The report's `EndReport` says how far the loft
 meets each end from what was asked, and for a Curvature end how far its curvature at the section differs from the
 faces' in any direction (`CurvatureFromRequested`, within 1e-6).
@@ -166,7 +169,11 @@ Smooth loft that swings out round a bend (a U-bend of four circles: 26% of their
 Past 5e-2 for Smooth, or 1e-6 for the other rules, the result warns with `modeling.loft-overshoot`, its values `largest`,
 `span`, `x`, `y`, `z` and `threshold`, and for a NoOvershoot loft with an end condition, where the end span doesn't bend,
 the largest weight that keeps that span within its sections (`largest-start-weight-without-overshoot`,
-`largest-end-weight-without-overshoot`). A
+`largest-end-weight-without-overshoot`). A NoOvershoot loft with a Curvature end (with rails or without) can stray as far
+as a Smooth loft or further, since its end span bends as the faces do: its warning names the curvature end, and gives
+the largest of a half, a quarter and a tenth of the curvature ends' weights at which the loft is proved within its
+sections, where one is (`start-weight-proved-without-overshoot`, `end-weight-proved-without-overshoot`; a dome lofted
+NoOvershoot at weight 2 strays 21% and is proved at 0.5). A
 Smooth loft with an end condition on a vase-like body bulges past 5% at any weight (7.0% square at both ends at weight
 1 or 0.01, 5.8% at the start alone at 0.01): lowering the weight doesn't quiet it; NoOvershoot does. Options that can't be
 built together (a ring with an end condition or NoOvershoot, a Straight loft with an end condition) fail with

@@ -543,7 +543,8 @@ internal static partial class ControlledLoft
         if (shape == LoftInterpolation.Smooth)
             (rows, vBasis, vLu) = AlongLoft(count, v, closed, conditioned, curved);
         else
-            vBasis = BandedBasis(v, count, closed, shape == LoftInterpolation.Straight ? 1 : 3);
+            // NoOvershoot's spans cubics, quintics where an end asks curvature (decision 89711)
+            vBasis = BandedBasis(v, count, closed, shape == LoftInterpolation.Straight ? 1 : curved.Count > 0 ? 5 : 3);
         // The caps, at the ends that aren't tips
         var caps = new List<Cap>();
         if (!closed && !surface && startTip is null)
@@ -582,7 +583,8 @@ internal static partial class ControlledLoft
             {
                 LoftInterpolation.Straight => StraightGrid(column, count, closed),
                 LoftInterpolation.NoOvershoot => MonotoneGrid(column, v, centerline is null ? frame : Unit, startScale, endScale, conditioned.Contains(0),
-                                                              conditioned.Contains(count - 1), moving, 1e-12 * Math.Max(1, length)),
+                                                              conditioned.Contains(count - 1), moving, 1e-12 * Math.Max(1, length),
+                                                              curved.Contains(0), curved.Contains(count - 1)),
                 LoftInterpolation.Smooth => Interpolated(column, rows, vLu!, vBasis.PoleCount, startScale, endScale, count - 1),
                 _ => throw new ArgumentOutOfRangeException(nameof(options), options.Interpolation, "The loft's interpolation isn't one of LoftInterpolation's values."),
             };
@@ -601,6 +603,9 @@ internal static partial class ControlledLoft
         if (rails.Count > 0)
         {
             Func<double, double>? height = null;
+            // At a Curvature end the rails' own bending is the loft's (decision 89720), which a rail fitted by height hasn't
+            if (options.RailsByHeight && ends.FirstOrDefault(e => e.End is SectionCondition.Curvature && !IsTip(e.Section)) is { End: not null } byHeight)
+                throw CurvedFit(rails[0], byHeight.Section, true);
             if (options.RailsByHeight)
             {
                 var centerGrid = GridOf(CenterColumn(loops[0], count, first, IsTip, centers, frame, ends, length, noses, v), 1, 1, new bool[count]);
@@ -620,6 +625,17 @@ internal static partial class ControlledLoft
             }
             foreach (var rail in rails)
                 RailKnots(rail, v, count);
+            // At a Curvature end the rails' own bending is the loft's (decision 89720): a rail fitted to the loft's spacing,
+            // or cut within the end's span, has no bending of its own there to take, only its fit's
+            foreach (var (s, end) in ends)
+            {
+                if (end is not SectionCondition.Curvature || IsTip(s))
+                    continue;
+                var (lo, hi) = s == 0 ? (v[0], v[1]) : (v[count - 2], v[count - 1]);
+                foreach (var rail in rails)
+                    if (rail.Fitted || rail.Cuts.Any(x => x > lo + 1e-12 && x < hi - 1e-12))
+                        throw CurvedFit(rail, s, false);
+            }
         }
         // A column closed to a point at a middle section (decision 89507) is cut there: a face either side, each closing to it
         IReadOnlyList<double> MiddleCuts(Column column)
@@ -662,7 +678,7 @@ internal static partial class ControlledLoft
             if (rails.Count > 0)
             {
                 ApplyRails(loops, rails, halfway, column => GridOf(column, startScale, endScale, new bool[count]), vBasis, count, first, IsTip,
-                           centers, frame, ends, length, noses, v, size);
+                           centers, frame, ends, length, noses, v, size, faces, startScale, endScale);
                 foreach (var loop in loops)
                     for (int j = 0; j < loop.Columns.Length; j++)
                         if (!WeightsPositive(loop.Columns[j].Grid))
@@ -787,11 +803,33 @@ internal static partial class ControlledLoft
         if (centerline is null)
         {
             overshoot = Overshoot(stations, allColumns, v, closed, frame, along, size);
-            WarnOvershoot(overshoot, rule, twists, allColumns, v, frame, options, conditioned, stations);
+            // The weights a curvature end's warning offers (decision 89721): the loft built again with its curvature ends'
+            // weights scaled, whose own warnings aren't this step's (a trial whose result only picks the hint)
+            bool ProvedAt(double factor)
+            {
+                SectionCondition Scaled(SectionCondition end) => end is SectionCondition.Curvature c ? new SectionCondition.Curvature(c.Faces, c.Weight * factor) : end;
+                using (WarningLog.Trying())
+                    try
+                    {
+                        Hinting.Value = true;
+                        return Run(given, options with { Start = Scaled(options.Start), End = Scaled(options.End) }, surface, objects).Report.Overshoot.Proved;
+                    }
+                    catch (ModelingException)
+                    {
+                        return false;
+                    }
+                    finally
+                    {
+                        Hinting.Value = false;
+                    }
+            }
+            // A trial offers no hint of its own: it would build again in turn
+            WarnOvershoot(overshoot, rule, twists, allColumns, v, frame, options, conditioned, stations, Hinting.Value ? null : ProvedAt);
         }
         else
         {
-            // Along a centerline, measured on the local loft lifted onto a straight one (decision 89804)
+            // Along a centerline, measured on the local loft lifted onto a straight one (decision 89804); a curvature
+            // end, whose weight hint this would offer, is refused there (decision 89807)
             overshoot = CenterlineOvershoot(centerline, allColumns, localGrids!, vBasis, stations, along, v, size, rule, twists, options);
             centerline.SurfaceTilt = SurfaceTilt(centerline, [.. allColumns.Select(x => (x.Grid, x.Basis))], allColumns[0].VBasis);
         }
@@ -869,6 +907,15 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>A failure with a code, values and shapes: the loft's own refusals.</summary>
+    // Set while a loft is built again only to pick the weight its overshoot warning offers (decision 89721)
+    private static readonly AsyncLocal<bool> Hinting = new();
+
+    /// <summary>A rail fitted, or cut near a Curvature end, refused there (decision 89720): its fit has no bending of its own.</summary>
+    private static ModelingException CurvedFit(RailPath rail, int s, bool byHeight) =>
+        Refusal(ModelingDiagnostics.LoftRailAgainstEnd, string.Create(CultureInfo.InvariantCulture,
+            $"Rail {rail.Index + 1} is {(byHeight ? "followed by height (RailsByHeight), so fitted to the loft's spacing" : rail.Fitted ? "fitted to the loft's spacing" : "cut within the span")} next to section {s + 1}, whose end asks curvature: there the loft bends as its rails do, and a fit has no bending of its own to take. {(byHeight ? "Leave RailsByHeight unset" : "Space the rail's crossings as the sections are spaced")}, or make the end Tangent."),
+            [("rail", rail.Index), ("section", s)]);
+
     private static ModelingException Refusal(DiagnosticCode code, string message, (string Name, double Value)[] values, params ReadOnlySpan<Shape> shapes)
     {
         var error = Diagnostic.Error(code, message);
@@ -1190,8 +1237,11 @@ internal static partial class ControlledLoft
                             Inserted(column, joints, s, keepFirst: false);
                 for (int j = 0; j < count; j++)
                     TangentField(section, s, weight, leaving, faces.IsDefault ? "tapered" : "tangent", columns, j, atBreak[j], atBreak[open ? j + 1 : (j + 1) % count], length, twist, speed);
+                // Its second derivative after, each column's first made afresh where the two together don't hold (decision
+                // 89710)
                 if (end is SectionCondition.Curvature curvature)
-                    CurvatureFields(section, s, row, curvature, columns, points, cache);
+                    CurvatureFields(section, s, row, curvature, columns, points, cache,
+                        j => TangentField(section, s, weight, leaving, "tangent", columns, j, atBreak[j], atBreak[open ? j + 1 : (j + 1) % count], length, twist, speed));
                 break;
             }
         }
@@ -1385,11 +1435,14 @@ internal static partial class ControlledLoft
             poles[0] = H4.OfVector(start);
             poles[^1] = H4.OfVector(finish);
             // Checked between the Greville points: the derivative within the face's tangent plane; and, for a curvature
-            // end, the loft's twist against the face's. A span that would pass but whose sampled value comes within half its
-            // tolerance is checked at sixteen more points (decision 89709); one already past it is refined anyway
+            // end, the loft's twist against the face's. Where every span passes, one whose sampled value comes within half
+            // its tolerance is checked at sixteen more points (decision 89709); where one fails, every span within half
+            // the tolerance is refined with it, so the spans left need no such check (decision 89710)
             var (values, _) = LoftBasis.DistinctKnots(basis.Knots);
-            double worst = 0, worstTwist = 0, spanAngle = 0, spanTwist = 0;
-            var (where, spanWhere) = (curve.PointAt(0), curve.PointAt(0));
+            var spans = values.Length - 1;
+            var (angles, twists, wheres) = (new double[spans], new double[spans], new Point3D[spans]);
+            double spanAngle = 0, spanTwist = 0;
+            var spanWhere = curve.PointAt(0);
             void Visit(double u)
             {
                 var g = basis.Evaluate(poles, u);
@@ -1405,20 +1458,39 @@ internal static partial class ControlledLoft
                         (spanTwist, spanWhere) = (double.IsFinite(bent) ? bent : double.PositiveInfinity, p);
                 }
             }
-            for (int a = 0; a + 1 < values.Length; a++)
+            bool Fails(int a) => !(angles[a] <= AngularTolerance) || !(twists[a] <= CurvatureRefined);
+            bool Near(int a) => angles[a] > NearLimit * AngularTolerance || twists[a] > NearLimit * CurvatureTolerance;
+            for (int a = 0; a < spans; a++)
             {
-                (spanAngle, spanTwist) = (0, 0);
+                (spanAngle, spanTwist, spanWhere) = (0, 0, curve.PointAt(values[a]));
                 var (lo, hi) = (values[a], values[a + 1]);
-                for (int m = 1; m <= 4; m++)
+                // A curvature end's twist at the knots too, where the loft's own measure looks (decision 89710)
+                for (int m = twist is null ? 1 : 0; m <= 4; m++)
                     Visit(lo + (hi - lo) * m / 5);
-                if (spanAngle <= AngularTolerance && spanTwist <= CurvatureRefined
-                    && (spanAngle > NearLimit * AngularTolerance || spanTwist > NearLimit * CurvatureTolerance))
-                    for (int m = 1; m <= DensePoints; m++)
-                        Visit(lo + (hi - lo) * m / (DensePoints + 1));
-                worst = Math.Max(worst, spanAngle);
-                if (!(spanTwist <= worstTwist))
-                    (worstTwist, where) = (spanTwist, spanWhere);
+                if (twist is not null && a + 1 == spans)
+                    Visit(hi);
+                (angles[a], twists[a], wheres[a]) = (spanAngle, spanTwist, spanWhere);
             }
+            var refining = Enumerable.Range(0, spans).Any(Fails);
+            if (!refining)
+                for (int a = 0; a < spans; a++)
+                    if (Near(a))
+                    {
+                        (spanAngle, spanTwist, spanWhere) = (angles[a], twists[a], wheres[a]);
+                        var (lo, hi) = (values[a], values[a + 1]);
+                        for (int m = 1; m <= DensePoints; m++)
+                            Visit(lo + (hi - lo) * m / (DensePoints + 1));
+                        (angles[a], twists[a], wheres[a]) = (spanAngle, spanTwist, spanWhere);
+                    }
+            double worst = 0, worstTwist = 0;
+            var where = curve.PointAt(0);
+            for (int a = 0; a < spans; a++)
+            {
+                worst = Math.Max(worst, angles[a]);
+                if (!(twists[a] <= worstTwist))
+                    (worstTwist, where) = (twists[a], wheres[a]);
+            }
+            var failing = Enumerable.Range(0, spans).Select(a => Fails(a) || Near(a)).ToList();
             if (worst <= AngularTolerance && worstTwist <= CurvatureRefined)
             {
                 column.Derivatives[s] = poles;
@@ -1436,24 +1508,32 @@ internal static partial class ControlledLoft
             if (stalled >= Stalls)
                 throw Untwisted(section, s, worstTwist, where);
             twisted = worst <= AngularTolerance ? worstTwist : double.PositiveInfinity;
-            // Every span halved, in every section's curve of the column alike, and any derivative already made with it
-            // (each curve given all the halves in turn, as one insertion after another, alike to the bit)
-            Halved(column, values, s, keepFirst: false);
+            // Every span that fails or comes within half the tolerance halved, and its neighbors, in every section's curve
+            // of the column alike, and any derivative already made with it (each curve given all the halves in turn, as
+            // one insertion after another, alike to the bit); the spans well within it are left as they are (decision 89710)
+            Inserted(column, Failing(values, failing), s, keepFirst: false);
         }
     }
 
     /// <summary>
-    /// Every span of a column halved, in every section's curve alike, and every derivative already made with it (each
-    /// curve given all the halves in turn, as one insertion after another, alike to the bit), but section
-    /// <paramref name="s"/>'s first derivative where it is being made afresh (<paramref name="keepFirst"/> false) and its
-    /// second derivative, which always is.
+    /// The halves of the spans to refine (decision 89710): those marked (past the tolerance, or within half of it) and the
+    /// spans either side of each, so neighboring spans stay within twice each other's length and the interpolation through
+    /// them stays as good as halving every span made it.
     /// </summary>
-    private static void Halved(Column column, double[] values, int s, bool keepFirst) =>
-        Inserted(column, values.Zip(values.Skip(1), (x, y) => (x + y) / 2).ToList(), s, keepFirst);
+    private static List<double> Failing(double[] values, List<bool> failing)
+    {
+        var halves = new List<double>();
+        for (int a = 0; a < failing.Count; a++)
+            if (failing[a] || (a > 0 && failing[a - 1]) || (a + 1 < failing.Count && failing[a + 1]))
+                halves.Add((values[a] + values[a + 1]) / 2);
+        return halves;
+    }
 
     /// <summary>
-    /// Knots inserted in every section's curve of a column alike, and in every derivative already made with them, as
-    /// <see cref="Halved"/> does.
+    /// Knots inserted in every section's curve of a column alike, and in every derivative already made with them (each
+    /// curve given all the knots in turn, as one insertion after another, alike to the bit), but section
+    /// <paramref name="s"/>'s first derivative where it is being made afresh (<paramref name="keepFirst"/> false) and its
+    /// second derivative, which always is.
     /// </summary>
     private static void Inserted(Column column, List<double> halves, int s, bool keepFirst)
     {
@@ -1811,8 +1891,8 @@ internal static partial class ControlledLoft
                 $"The loft's rails leave section {s + 1}, which has a condition, at different speeds (rail {fast.Rail + 1} {fast.Speed / slow.Speed - 1:P2} faster than rail {slow.Rail + 1}), so between them the loft turns away from the condition, by {offAsked:G3}°: with rails, the loft leaves a section with a condition at the rails' velocities, and in this release they must leave it alike. Set RailsByHeight, so the loft follows each rail by its height rather than by its parameter; or draw the rails to leave at the same speed (translates of one another, or Béziers whose first legs are the same); or leave the end free."),
                 [("section", s), ("angle", offAsked * Math.PI / 180), ("rail", fast.Rail), ("speeds", fast.Speed / slow.Speed)], given);
         return Refusal(ModelingDiagnostics.LoftRailAgainstEnd, string.Create(CultureInfo.InvariantCulture,
-            $"The loft's rails lead it away from section {s + 1} {offAsked:G3}° from the condition asked there: with rails, the loft leaves a section with a condition at the rails' velocity, so the rails must leave it along the condition's direction (a spline's tangent condition at that point), and for Tangent the faces' directions must be one direction all round (a cylinder's) in this release; or the end left free."),
-            [("section", s), ("angle", offAsked * Math.PI / 180)], given);
+            $"Measured on its surface as made, the loft leaves section {s + 1} {offAsked:G3}° from the condition asked there, beyond {AngularTolerance * 180 / Math.PI:G2}°. With rails the loft leaves a section with a condition at the rails' velocity, so each rail must leave along the condition's direction (a spline's tangent condition at that point; each was checked to within 1e-5 rad before the loft was built), and for Tangent the faces' directions must be one direction all round (a cylinder's) in this release. Where the rails do, it is the surface made between them that strays by this much: leave the end free, or make it Tangent."),
+            [("section", s), ("angle", offAsked * Math.PI / 180), ("tolerance", AngularTolerance)], given);
     }
 
     /// <summary>A column's surface and its first derivatives at (u, v), from its homogeneous poles.</summary>

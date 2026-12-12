@@ -404,7 +404,8 @@ internal static partial class ControlledLoft
     /// span doesn't bend (round a bend no weight is promised to).
     /// </summary>
     private static void WarnOvershoot(LoftReport.OvershootReport overshoot, LoftInterpolation rule, List<Kerf.Geometry.Angle> twists, Column[] columns,
-                                      double[] v, Frame frame, ModelLoftOptions options, HashSet<int> conditioned, IReadOnlyList<Station> sections)
+                                      double[] v, Frame frame, ModelLoftOptions options, HashSet<int> conditioned, IReadOnlyList<Station> sections,
+                                      Func<double, bool>? provedAt = null)
     {
         var k = sections.Count;
         bool Turns(int span) => sections[span].Normal.Cross(sections[(span + 1) % k].Normal).Magnitude > LeastBend;
@@ -421,14 +422,33 @@ internal static partial class ControlledLoft
                 : rule == LoftInterpolation.Smooth
                     ? " A smooth loft bends through all its sections at once, so sections close together beside ones far apart, or an end condition's weight, carry it out: NoOvershoot keeps between them."
                     : "";
+        // A curvature end's quintic end span (decision 89711) is the cause where it is one (decision 89721): named, and the
+        // loft built again with its curvature ends' weights at a half, a quarter and a tenth, the largest the pole proof
+        // keeps within its sections given (at most three more builds, only where it warns)
+        var curving = new[] { (0, options.Start, "start"), (k - 1, options.End, "end") }.Where(e => e.Item2 is SectionCondition.Curvature).ToList();
+        double? proved = null;
+        if (rule == LoftInterpolation.NoOvershoot && curving.Count > 0)
+        {
+            var named = string.Join(" and ", curving.Select(e => $"section {e.Item1 + 1}"));
+            proved = provedAt is null ? null : new[] { 0.5, 0.25, 0.1 }.Cast<double?>().FirstOrDefault(f => provedAt(f!.Value));
+            var hint = proved is { } f
+                ? string.Create(CultureInfo.InvariantCulture, $" At {f:G2} of {(curving.Count > 1 ? "their weights" : "its weight")} ({string.Join(", ", curving.Select(e => (WeightOf(e.Item2)!.Value * f).ToString("G3", CultureInfo.InvariantCulture)))}) the loft is proved to keep within its sections.")
+                : " Neither a half, a quarter nor a tenth of its weight is proved to keep within its sections.";
+            why += $" The curvature end at {named} bends its end span as the faces do, which can carry a NoOvershoot loft past its sections as far as a Smooth loft, or further.{hint}";
+        }
         var warning = Diagnostic.Warning(ModelingDiagnostics.LoftOvershoot, string.Create(CultureInfo.InvariantCulture,
             $"The loft strays past its sections between sections {s + 1} and {(s + 1) % k + 1} by {overshoot.Largest:G3} of its largest section's size, at ({at.X:G6}, {at.Y:G6}, {at.Z:G6}), past {threshold:G1} for a {rule} loft.{why}"))
             .WithValue("largest", overshoot.Largest).WithValue("span", s).WithValue("x", at.X).WithValue("y", at.Y).WithValue("z", at.Z)
             .WithValue("threshold", threshold);
+        if (proved is { } factor)
+            foreach (var (_, condition, name) in curving)
+                warning = warning.WithValue($"{name}-weight-proved-without-overshoot", WeightOf(condition)!.Value * factor);
         if (rule == LoftInterpolation.NoOvershoot)
             foreach (var (end, condition, name) in new[] { (0, options.Start, "start"), (k - 1, options.End, "end") })
             {
-                if (!conditioned.Contains(end) || WeightOf(condition) is not { } weight || Turns(end == 0 ? 0 : k - 2))
+                // Not for a curvature end (decision 89711): its span is a quintic, which Fritsch and Carlson's box doesn't
+                // keep within its sections at any weight
+                if (!conditioned.Contains(end) || condition is SectionCondition.Curvature || WeightOf(condition) is not { } weight || Turns(end == 0 ? 0 : k - 2))
                     continue;
                 if (WeightWithoutOvershoot(columns, v, frame, end, weight) is { } most && most > 0)
                     warning = warning.WithValue($"largest-{name}-weight-without-overshoot", Down(most));
