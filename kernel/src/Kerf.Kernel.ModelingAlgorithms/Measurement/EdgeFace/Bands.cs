@@ -24,6 +24,9 @@ internal sealed class Work(long limit, int maxDepth)
     /// <summary>Whether the face is freeform (decision 89608), for the depth limit's message.</summary>
     internal bool Freeform { get; set; }
 
+    /// <summary>The largest own tolerance of the face's edges and vertices near the curve (0 before they are read).</summary>
+    internal double EdgeOwn { get; set; }
+
     /// <summary>The piece parameter of the node at work, for steps counted inside a test.</summary>
     internal double At { get; set; }
 

@@ -22,7 +22,10 @@
   edges, are now certified the same way (no longer `measurement.intersection-unsupported`). The surface is taken as exact
   rational Bézier patches with second-order bounds; an offset curve as approximations whose certified distance bound
   shrinks with each halving. A curve lying along a freeform surface (an iso curve, say) is a `Stretch` where longer than
-  the stretch length, else a `Touch` with `MayBeTwoCrossings` and the warning, rather than running to the work limit. On a trimmed freeform face, a run near a place where
-  the surface folds back, creases or comes to a point within about the tolerance fails `measurement.intersection-undecided`
-  with its own message. A freeform face's default work limit starts from 200,000 rather than 20,000 (its steps counted
-  at what they cost, about a quarter of a second). Elementary faces' answers are unchanged.
+  the stretch length, else a `Touch` with `MayBeTwoCrossings` and the warning, rather than running to the work limit. On a
+  trimmed freeform face, a run near a place where the surface folds back, creases or comes to a point within about the
+  tolerance fails `measurement.intersection-undecided` with its own message, as does any face where a side would be read
+  from a part of the surface not shown to be one sheet (the tip of a fold). A freeform face's default work limit starts
+  from 200,000 rather than 20,000 (its steps counted at what they cost, about a quarter of a second); every call ends
+  within a few seconds at the most, 2,000,000 (a curve along a face of 120 × 120 or 200 × 200 patches is refused there in
+  2 to 3 s, rather than answered after minutes). Elementary faces' answers are unchanged.

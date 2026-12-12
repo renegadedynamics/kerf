@@ -195,9 +195,12 @@ T of the face as trimmed, its edges included. Left unset, T is the caller's defa
   Distances and sides here are from the nearest point found on the surface (Newton from the nearest patches): its
   distance is an upper bound. Freeform steps are counted at what they cost, and a freeform face's default work limit
   starts from 200,000 (about a quarter of a second on a small face) in place of 20,000, plus 200 per patch, still at
-  most 2,000,000 (a face of 60 × 60 patches can take two or three seconds). A depth limit on a freeform face within the
-  precision envelope says so: the surface there turns back on itself, comes to a point or lies along the curve within
-  about T. A curve lying along the surface is a `Stretch` where its run is longer than `StretchLength`; a shorter one,
+  most 2,000,000, which a call reaches in 2 to 3 s (a curve lying along a face of 30 × 30 to 60 × 60 bumpy patches may
+  be refused at the default limit in about a second and answer at the most; one along 120 × 120 or more is refused there).
+  A depth limit on a freeform face within the precision envelope says so: the surface there turns back on itself, comes
+  to a point or lies along the curve within about T, or the curve runs beside one of the face's edges within that edge's
+  own larger tolerance (named). A side is never read from a part of the surface not shown to be one sheet (the tip of a
+  fold): the call fails `-undecided` there. A curve lying along the surface is a `Stretch` where its run is longer than `StretchLength`; a shorter one,
   or one whose walk runs out of its budget, is a `Touch` with `MayBeTwoCrossings` and the warning.
 - **Failures, never partial answers.** `measurement.intersection-unsettled` where the work limit (20,000 + 200 per
   piece, edge and vertex, at most 2,000,000, a few seconds; `WorkLimit`) or the depth limit (a tolerance finer than

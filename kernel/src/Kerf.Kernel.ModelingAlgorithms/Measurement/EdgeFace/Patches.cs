@@ -465,8 +465,14 @@ internal sealed class Patch
         }
 
         Vec axis = sum * (1 / length);
-        double cosMin = 1, dMin = double.MaxValue;
+        double cosMin = 1, dMin = double.MaxValue, largest = 0;
         bool zero = false;
+        int counted = 0;
+        foreach (Vec v in d)
+        {
+            largest = Math.Max(largest, v.Length);
+        }
+
         for (int k = 0; k < d.Length; k++)
         {
             Vec v = d[k];
@@ -477,6 +483,17 @@ internal sealed class Patch
             }
 
             double along = axis.Dot(v), size = v.Length, e = gamma * mag[k];
+            if (size <= e || size <= 1e-10 * largest)
+            {
+                // Nought within its rounding: a pole's, whose equal poles come out a few units of their coordinates apart
+                // (in a part cut from the patch, or as given: a revolved semicircle's first pole), so its terms' own
+                // magnitudes don't bound it, and beside the largest coefficient it is rounding. As an exact nought, it says
+                // nothing of the normals' directions (review 5's M3, where a pole's parts were otherwise never one sheet)
+                zero = true;
+                continue;
+            }
+
+            counted++;
             if (!(along > e))
             {
                 return NormalInfo.None;
@@ -485,6 +502,11 @@ internal sealed class Patch
             // The cone holds every direction within the coefficient's rounding of it
             cosMin = Math.Min(cosMin, (along - e) / (size + e));
             dMin = Math.Min(dMin, along - e);
+        }
+
+        if (counted == 0)
+        {
+            return NormalInfo.None;
         }
 
         if (zero)

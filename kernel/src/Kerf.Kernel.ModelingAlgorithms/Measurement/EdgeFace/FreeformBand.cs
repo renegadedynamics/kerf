@@ -47,6 +47,9 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
     private readonly double _surfaceSlack;
     private (double U, double V)? _last;
 
+    // Whether the last foot found came from a part shown to be one sheet (its side can be read)
+    private bool _footSure = true;
+
     // The cells whose parts this call has asked for (each counted as made the first time)
     private readonly HashSet<Cell> _asked = new(ReferenceEqualityComparer.Instance);
 
@@ -348,6 +351,10 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
             return gap;
         }
 
+        // Past the boxes, the supports below cost a few µs: a unit (review 5's M2: at a glance a comparison, a face of many
+        // small patches ran for minutes within its limit)
+        _work.Spend(_work.At);
+
         Vec d = c.Center - h.Center;
         double length = d.Length;
         if (length > 0)
@@ -368,14 +375,6 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
             var (cl, ch) = Along(c, n.Axis);
             var (hl, hh) = Along(h, n.Axis);
             gap = Math.Max(gap, Math.Max(cl - hh, hl - ch));
-            if (gap > enough)
-            {
-                return gap;
-            }
-
-            // Out past one of its borders, within its tangent plane and beside it (review 4's S1: a curve lying in a
-            // tilted flat face, out through its border, was told apart by none of the other directions)
-            gap = Math.Max(gap, Border(h, c, n.Axis, (cl, ch), (hl, hh)));
         }
 
         if (gap > enough)
@@ -427,7 +426,32 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
             gap = Math.Max(gap, Along(c, e).Min - Along(h, e).Max);
         }
 
+        if (gap > enough)
+        {
+            return gap;
+        }
+
+        // Out past one of its borders, within its tangent plane and beside it (review 4's S1: a curve lying in a tilted flat
+        // face, out through its border, was told apart by none of the other directions); last, as it is the dearest (review
+        // 5's S4). Any axis is sound for it: without a normal cone (a flat rational cell whose normal's coefficients don't
+        // show it, review 5's S1) the corners' diagonals' cross
+        Vec axis = n.Valid ? n.Axis : Diagonals(c);
+        if (axis.Length > 0)
+        {
+            gap = Math.Max(gap, Border(h, c, axis, Along(c, axis), Along(h, axis)));
+        }
+
         return gap;
+    }
+
+    // The unit cross of a cell's corner diagonals (nought where they are parallel)
+    private static Vec Diagonals(Cell c)
+    {
+        int m = c.Part.M + 1, rows = c.Part.N + 1;
+        Vec[] p = c.Points;
+        Vec x = (p[(rows * m) - 1] - p[0]).Cross(p[(rows - 1) * m] - p[m - 1]);
+        double length = x.Length;
+        return length > 0 && double.IsFinite(length) ? x * (1 / length) : default;
     }
 
     /// <summary>
@@ -451,9 +475,8 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
                 return null;
             }
 
-            // Every cell compared is counted as it goes, so no search can outrun the work limit: as a glance (review 4's S2,
-            // option B: most are a box compared and cheap, and at two units each a face of many patches spent its units
-            // about ten times faster than its time)
+            // Every cell compared is counted as it goes, so no search can outrun the work limit: its boxes compared as a glance
+            // (review 4's S2, option B), and its supports, past the boxes, as a unit (in Gap, review 5's M2, option A)
             _work.Glance(_work.At);
 
             if (Gap(h, c, level + h.Slack + c.Slack) - h.Slack - c.Slack > level)
@@ -604,19 +627,29 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
     private (double U, double V, double Distance) Foot(Vec p)
     {
         (double U, double V, double Distance) best = (0, 0, double.MaxValue);
+        bool sure = true;
         if (_last is var (lu, lv))
         {
             best = Project(p, lu, lv, null);
         }
 
-        var order = new List<(double Bound, int Index)>(_roots.Count);
+        var lastBest = best;
+
+        // Every patch's box compared, a glance each (review 5's M2: on a face of many patches this was most of a foot's time,
+        // uncounted); only those within the best distance yet are kept and ordered (the farther would be passed by anyway)
+        var order = new List<(double Bound, int Index)>();
         for (int k = 0; k < _roots.Count; k++)
         {
-            Cell c = _roots[k];
-            double dx = Math.Max(0, Math.Max(c.Min.X - p.X, p.X - c.Max.X));
-            double dy = Math.Max(0, Math.Max(c.Min.Y - p.Y, p.Y - c.Max.Y));
-            double dz = Math.Max(0, Math.Max(c.Min.Z - p.Z, p.Z - c.Max.Z));
-            order.Add((Math.Sqrt((dx * dx) + (dy * dy) + (dz * dz)), k));
+            if ((k & 3) == 0)
+            {
+                _work.Glance(_work.At);
+            }
+
+            double bound = BoxBound(_roots[k], p);
+            if (bound <= best.Distance)
+            {
+                order.Add((bound, k));
+            }
         }
 
         order.Sort();
@@ -629,64 +662,111 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
 
             Patch patch = _roots[k].Part;
             if (_last is not null && best.U >= patch.U0 && best.U <= patch.U1 && best.V >= patch.V0 && best.V <= patch.V1 &&
-                _roots[k].Normal is { Valid: true, CosHalf: > 0 })
+                _roots[k].Normal is { Valid: true, CosHalf: > 0 } && Trusted(best.Distance))
             {
-                // Newton's search from the last foot ended in this patch, whose normals keep within a right angle of one
-                // axis (one sheet over it): its nearest point here is that one. A patch that turns back on itself is
-                // searched again (review 4's S3: a foot kept on the far sheet of a fold kept every witness out)
+                // Newton's search from the last foot ended within the band's reach in this patch, whose normals keep within
+                // a right angle of one axis (one sheet over it): its nearest point here is that one. A patch that turns back
+                // on itself is searched again (review 4's S3: a foot kept on the far sheet of a fold kept every witness out),
+                // and so is one whose foot is further off (review 5's tip2: one sheet by its cone, a patch can still bend back
+                // far enough to hold a nearer point)
                 continue;
             }
 
             if (_roots[k].Normal is { Valid: true, CosHalf: > 0 })
             {
                 var found = Search(p, _roots[k], null);
-                if (found.Distance < best.Distance)
+                if (Better(found.Distance, true, best.Distance, sure))
                 {
                     best = found;
+                    sure = true;
                 }
 
                 continue;
             }
 
             // A patch that turns back on itself (review 4's S3): searched part by part, each part one sheet (its normals
-            // within a right angle of one axis) or small, Newton kept within it, nearest part first
-            var sheets = new List<Cell>();
-            Sheets(_roots[k], 0, sheets);
-            foreach (var (b, sheet) in sheets.Select(c => (BoxBound(c, p), c)).OrderBy(x => x.Item1))
+            // within a right angle of one axis), Newton kept within it, nearest part first; a part still two sheets at the
+            // halving bound or smaller than the tolerance is searched whole, and a foot from it reads no side (review 5's M3)
+            bool warm = _last is not null && best.U >= patch.U0 && best.U <= patch.U1 && best.V >= patch.V0 && best.V <= patch.V1;
+            bool? warmSure = null;
+            SearchSheets(p, _roots[k], 0, ref best, ref sure, warm ? best : null, ref warmSure);
+            if (warmSure is { } w && best.U == lastBest.U && best.V == lastBest.V)
             {
-                if (b > best.Distance)
-                {
-                    break;
-                }
-
-                Patch root = _s.Patches[sheet.Index];
-                var (a0, a1, b0, b1) = sheet.Range;
-                var within = (root.U0 + (a0 * (root.U1 - root.U0)), root.U0 + (a1 * (root.U1 - root.U0)), root.V0 + (b0 * (root.V1 - root.V0)), root.V0 + (b1 * (root.V1 - root.V0)));
-                var found = Search(p, sheet, within);
-                if (found.Distance < best.Distance)
-                {
-                    best = found;
-                }
+                sure = w;
             }
         }
 
         _last = (best.U, best.V);
+        _footSure = sure;
         return best;
     }
 
-    // A patch's parts down to single sheets (or four halvings)
-    private void Sheets(Cell c, int depth, List<Cell> into)
+    // Whether the warm foot, on a part one sheet by its cone, is taken as the part's nearest point without searching it
+    // again: only within the band's reach (review 5's S4: searching it every time doubled a foot's cost on spheres and
+    // folds). Further off it is searched, as a part one sheet by its cone can still bend back until two of its sides face
+    // each other, and a foot kept on the far one reads the wrong side (review 5's tip2: a crossing read as a touch)
+    private bool Trusted(double distance) => distance <= _upper;
+
+    // Whether a foot found is better than the best yet: nearer, but within the surface's rounding of it a foot whose side
+    // can be read is preferred (a pole is shared by the patches round it, and their feet there differ by rounding)
+    private bool Better(double found, bool foundSure, double best, bool bestSure) =>
+        foundSure == bestSure ? found < best : foundSure ? found <= best + _surfaceSlack : found < best - _surfaceSlack;
+
+    // The most halvings of a patch that turns back on itself, looking for one-sheet parts
+    private const int SheetDepth = 16;
+
+    // The parts of a cell down to single sheets, nearest first and only those whose boxes are within the best distance yet
+    private void SearchSheets(Vec p, Cell c, int depth, ref (double U, double V, double Distance) best, ref bool sure,
+        (double U, double V, double Distance)? warm, ref bool? warmSure)
     {
-        if (depth >= 4 || c.Normal is { Valid: true, CosHalf: > 0 })
+        bool one = c.Normal is { Valid: true, CosHalf: > 0 };
+        if (one || depth >= SheetDepth || c.Radius <= _lower)
         {
-            into.Add(c);
+            var within = Rectangle(c);
+            if (warm is var (wu, wv, wd) && wu >= within.U0 && wu <= within.U1 && wv >= within.V0 && wv <= within.V1)
+            {
+                // The warm foot lies in this part: its side is as sure as the part is one sheet, and it may be taken as the
+                // part's nearest point (Trusted)
+                warmSure = (warmSure ?? false) || one;
+                if (one && Trusted(wd))
+                {
+                    return;
+                }
+            }
+
+            var found = Search(p, c, within);
+            if (Better(found.Distance, one, best.Distance, sure))
+            {
+                best = found;
+                sure = one;
+            }
+
             return;
         }
 
-        foreach (Cell child in Children(c))
+        foreach (var (b, part) in Children(c).Select(x => (BoxBound(x, p), x)).OrderBy(x => x.Item1).ToList())
         {
-            Sheets(child, depth + 1, into);
+            if (b > best.Distance && !(warm is var (wu, wv, _) && Holds(part, wu, wv)))
+            {
+                continue;
+            }
+
+            SearchSheets(p, part, depth + 1, ref best, ref sure, warm, ref warmSure);
         }
+    }
+
+    // A part's rectangle in track parameters
+    private (double U0, double U1, double V0, double V1) Rectangle(Cell c)
+    {
+        Patch root = _s.Patches[c.Index];
+        var (a0, a1, b0, b1) = c.Range;
+        return (root.U0 + (a0 * (root.U1 - root.U0)), root.U0 + (a1 * (root.U1 - root.U0)), root.V0 + (b0 * (root.V1 - root.V0)), root.V0 + (b1 * (root.V1 - root.V0)));
+    }
+
+    private bool Holds(Cell c, double u, double v)
+    {
+        var (u0, u1, v0, v1) = Rectangle(c);
+        return u >= u0 && u <= u1 && v >= v0 && v <= v1;
     }
 
     private static double BoxBound(Cell c, Vec p)
@@ -802,11 +882,17 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
     public double Distance(Vec p) => Foot(p - _ref).Distance;
 
     /// <summary>(p − q)·N(q), q the foot found and N the surface's normal there (at a foot on S′'s border, the side of the
-    /// tangent plane).</summary>
+    /// tangent plane); NaN where the foot lies on a part not shown to be one sheet, whose side can't be read.</summary>
     public double Signed(Vec p)
     {
         Vec x = p - _ref;
         var (u, v, _) = Foot(x);
+        if (!_footSure)
+        {
+            // A foot on a part not shown to be one sheet (a fold's tip): its side can't be read (review 5's M3)
+            return double.NaN;
+        }
+
         _s.Evaluate(u, v, out Vec q, out Vec qu, out Vec qv, out _, out _, out _, out Vec n);
         double speed = qu.Length + qv.Length;
         if (n.Length == 0 || !(qu.Cross(qv).Length > 1e-12 * speed * speed))
@@ -814,6 +900,12 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
             // At a pole (or within rounding of one, where the normal's direction is noise): the normal a little way in
             // towards the box's middle
             double mu = (_s.UMin + _s.UMax) / 2, mv = (_s.VMin + _s.VMax) / 2;
+            if (mu == u && mv == v)
+            {
+                // A pole at the box's middle (an apex within it): in towards a corner instead (review 5's N3)
+                mu = _s.UMax;
+            }
+
             _s.Evaluate(u + (1e-6 * (mu - u)), v + (1e-6 * (mv - v)), out _, out _, out _, out _, out _, out _, out n);
         }
 

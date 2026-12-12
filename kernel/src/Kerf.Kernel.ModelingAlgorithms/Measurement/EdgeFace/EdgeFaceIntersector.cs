@@ -266,7 +266,7 @@ internal static class EdgeFaceIntersector
             // On a freeform face within the envelope, the depth limit is the surface's shape, not the doubles (review 4's S1
             // and S3: a fold or a pole was blamed on double precision)
             string why = stop.Depth && work.Freeform && Needed(work, tol) is null
-                ? string.Create(CultureInfo.InvariantCulture, $"The intersection reached its depth limit ({work.MaxDepth} steps of halving or clipping) near the edge curve's parameter {where:R} on a freeform face: the places within the tolerance there couldn't be separated, where the surface may turn back on itself, come to a point or lie along the curve within about the tolerance (coordinates up to {work.Coordinates / tol:G2} T, within what doubles decide)")
+                ? string.Create(CultureInfo.InvariantCulture, $"The intersection reached its depth limit ({work.MaxDepth} steps of halving or clipping) near the edge curve's parameter {where:R} on a freeform face: the places within the tolerance there couldn't be separated, where the surface may turn back on itself, come to a point or lie along the curve within about the tolerance{BesideEdges(work, tol)} (coordinates up to {work.Coordinates / tol:G2} T, within what doubles decide)")
                 : stop.Depth
                 ? string.Create(CultureInfo.InvariantCulture, $"The intersection reached its depth limit ({work.MaxDepth} steps of halving or clipping) near the edge curve's parameter {where:R}: the places within the tolerance there can't be told apart in double precision{Cause(work, tol)}")
                 : stop.Where < 0
@@ -344,6 +344,7 @@ internal static class EdgeFaceIntersector
 
             coordinates = Math.Max(coordinates, Largest(b.Box));
             size = Math.Max(size, b.Pieces.Max(p => p.Scale));
+            work.EdgeOwn = Math.Max(work.EdgeOwn, b.Own);
             tubes.Add(TubeOf(b, radius + (TubeLower * tol), radius + (TubeUpper * tol), work, !b.Seam, b.Own, near));
             if (!countEdgeTolerances && b.Own > tol)
             {
@@ -360,6 +361,8 @@ internal static class EdgeFaceIntersector
             {
                 continue;
             }
+
+            work.EdgeOwn = Math.Max(work.EdgeOwn, corner.Own);
 
             var ball = new BallBand(radius + (TubeLower * tol), radius + (TubeUpper * tol), corner.At);
             tubes.Add(new Tube(BallRun(ball, corner.At, near), new PolynomialTube(ball), corner.Bounds, corner.Own));
@@ -414,7 +417,9 @@ internal static class EdgeFaceIntersector
         }
 
         Intervals reported = Intervals.Union([tubeSet, inside]);
-        return context.Meetings(reported, inside, boundarySet, stretch);
+        var meetings = context.Meetings(reported, inside, boundarySet, stretch);
+        // A side read from a part of the surface not shown to be one sheet would be a guess (review 5's M3): undecided
+        return context.UnreadSide is double unread ? Undecided(context.PointAt(unread), edge, face, sheet: true) : meetings;
     }
 
     private static double Largest((Vec Min, Vec Max) box) =>
@@ -436,6 +441,12 @@ internal static class EdgeFaceIntersector
             ? string.Create(CultureInfo.InvariantCulture, $": the tolerance {tol:G3} is too fine for coordinates of size {work.Coordinates:G3} ({ratios}; T ≥ {needed:G2} is within, or the shapes moved nearer the origin)")
             : string.Create(CultureInfo.InvariantCulture, $": the tolerance {tol:G3} is too fine for an edge or curve {work.Size:G3} long ({ratios}; T ≥ {needed:G2} is within, or the long edge split)");
     }
+
+    // Where the face's edges near the curve carry their own tolerance larger than T, the curve may lie along one within its
+    // tube (review 5's N2: a run in a flat face beside its border was blamed on the surface's shape)
+    private static string BesideEdges(Work work, double tol) => work.EdgeOwn > tol
+        ? string.Create(CultureInfo.InvariantCulture, $", or run beside one of the face's edges within its own tolerance ({work.EdgeOwn:G3}, larger than the tolerance {tol:G3})")
+        : "";
 
     // The least tolerance within the measured envelope, where the call is past it; null within
     private static double? Needed(Work work, double tol)
@@ -838,7 +849,13 @@ internal static class EdgeFaceIntersector
                 Vec p = Vec.Of(d1.Point);
                 double h = Math.Max(1e-4 * Math.Min(Vec.Of(d1.D1U).Length, Vec.Of(d1.D1V).Length), 1024 * Bernstein.Unit * p.Size);
                 n *= h / n.Length;
-                result = band.Signed(p + n) >= band.Signed(p - n) ? 1 : -1;
+                double above = band.Signed(p + n), below = band.Signed(p - n);
+                if (double.IsNaN(above) || double.IsNaN(below))
+                {
+                    continue;
+                }
+
+                result = above >= below ? 1 : -1;
                 break;
             }
 
@@ -852,8 +869,19 @@ internal static class EdgeFaceIntersector
         {
             Vec p = PointAt(g);
             double v = band.Signed(p), e = 8 * Bernstein.Unit * p.Size;
+            if (double.IsNaN(v))
+            {
+                // A side that can't be read (a foot at a fold's tip, review 5's M3): the call is undecided there
+                UnreadSide ??= g;
+                return 0;
+            }
+
             return v > e ? 1 : v < -e ? -1 : 0;
         }
+
+        /// <summary>Where a side was asked for and couldn't be read (the surface not shown to be one sheet there); the
+        /// meetings are then undecided.</summary>
+        internal double? UnreadSide { get; private set; }
 
         /// <summary>The meetings, from the reported set R, in order; every step counted by the work limit (review 1's M5).</summary>
         internal Result<ImmutableArray<EdgeFaceMeeting>> Meetings(Intervals reported, Intervals inside, Intervals boundarySet, double stretchLength)
@@ -1261,6 +1289,9 @@ internal static class EdgeFaceIntersector
             }
             else
             {
+                // Alike ends hold an even count between: their sign is recorded, so the run's parity stays known (review 5's
+                // M1: unrecorded, a pole's run of such pieces left the walk's last sign stale and a crossing read as a touch)
+                walk.Sign(sa, g0);
                 walk.Unresolved = true;
             }
         }
@@ -1290,7 +1321,14 @@ internal static class EdgeFaceIntersector
                 {
                     work.Glance(lo);
                     double m = (lo + hi) / 2;
-                    if (Math.Sign(band.Signed(PointAt(m))) == sa)
+                    double v = band.Signed(PointAt(m));
+                    if (double.IsNaN(v))
+                    {
+                        UnreadSide ??= m;
+                        break;
+                    }
+
+                    if (Math.Sign(v) == sa)
                     {
                         lo = m;
                     }
