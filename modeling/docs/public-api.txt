@@ -993,6 +993,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode PatchCornerOverconstrained { get; }
   public static DiagnosticCode PatchDegenerate { get; }
   public static DiagnosticCode PatchFailed { get; }
+  public static DiagnosticCode PatchFillDeclined { get; }
   public static DiagnosticCode PatchFolds { get; }
   public static DiagnosticCode PatchInexact { get; }
   public static DiagnosticCode PatchLoopCrosses { get; }

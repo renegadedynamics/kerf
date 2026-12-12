@@ -582,9 +582,15 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   exactly. A loop of three or of five to eight sides, with or without faces asked tangent (`TangentTo`) and no points
   asked, gives a variational fill (`Variational`): one trimmed B-spline surface of least bending over the loop, within
   the tolerance of its boundary and settled inside to half of it (it's refused, `modeling.patch-unsettled`, if it
-  doesn't settle). Where the fill doesn't apply (a reflex corner, a corner nearly straight or turned right back, two
-  sides or more than eight) or a patch is asked through points (`Points`), the patch is a plate: an approximated
-  surface, within the tolerance of its boundary. `patch.Report`
+  doesn't settle). Where the fill doesn't apply, or a patch is asked through points (`Points`), the patch is a plate:
+  an approximated surface, within the tolerance of its boundary. The fill doesn't apply to two sides or more than
+  eight, nor to a loop with a reflex corner, a corner turning less than 30° (nearly straight: the fill pinches there)
+  or within 10° of turning right back, corners whose turns can't be compared along their sides, sides whose lengths
+  make no polygon, a side whose curve over the fill's domain can't be fitted, or a fill that pinches at a corner anyway
+  (curving more than 6 times as tightly close to the corner as elsewhere). Where the plate is
+  refused too, the refusal carries the fill's reason as the warning `modeling.patch-fill-declined`. Irregular loops of
+  five to eight sides (uneven sides, mixed corners) are mostly beyond the fill: they decline or are refused, loudly,
+  rather than built. `patch.Report`
   says which (`Construction`), how many sides, the tolerance applied (`AppliedTolerance`), the largest distance from
   the loop (`Deviation`, found by sampling each edge densely and refining around every peak), and for each edge given
   the patch's edge along it, its distance, the angle it meets a `TangentTo` face at (`TangentAngle`), and the face it

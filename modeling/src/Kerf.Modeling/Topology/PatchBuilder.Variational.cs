@@ -30,8 +30,16 @@ internal static partial class PatchBuilder
     // A domain corner wider than this is narrowed by bowing its sides inward: the thin plate's limit is smooth at a corner
     // up to 90°, and singular past it (decision 90001)
     private const double FillCornerDegrees = 75;
-    // Corners turning less than this, or more than 180° less this, are left to the plate (stage 3 merges or refuses them)
+    // Corners turning more than 180° less this (a cusp) are left to the plate
     private const double FillStraightDegrees = 10;
+    // Corners turning less than this are left to the plate (review 1, S1): the domain's corner is narrowed to 75° while
+    // the loop's is nearly straight, and the fill crimps into the corner, converged and within its tolerance but curving
+    // there many times as tightly as elsewhere (the dome pentagon: 46 times at a turn of 11°, 15 at 25°, 7.5 at 30°, 1 at
+    // 72°). Leaving such a corner unnarrowed was tried and doesn't settle (decision 90001)
+    private const double FillNearlyStraightDegrees = 30;
+    // A face curving more than this many times as tightly close to a corner as elsewhere pinches there and is declined:
+    // the fills of the reviews' and the PR's families reach 3.3 at most, a corner turning 30° on a dome 7.5 (decision 90001)
+    private const double FillPinchRatio = 6;
     // The thin plate's weight against the boundary's at 8 cells; it falls as the cube of the cell size (decision 90001). Not
     // smaller: a boundary of cubic splines has third derivatives that jump at its knots, which a degree-5 surface's trace
     // can't follow on any grid not aligned with them; held with too little energy, the rows of poles next to the boundary
@@ -51,12 +59,14 @@ internal static partial class PatchBuilder
     private const int FillInsideGrid = 40;
     // A pcurve fitted to its side within this, in the domain's units
     private const double FillCurveTolerance = 1e-9;
+    // The most a pcurve may be off when its fit stops at 4096 steps short of FillCurveTolerance
+    private const double FillCurveLoose = 1e-6;
 
-    /// <summary>Whether the variational fill is tried first for a loop of this many sides, before the plate: three and five to
-    /// eight sides, unless <see cref="PatchOptions.VariationalFirst"/> (a test hook) pins the plate.</summary>
     // Each grid's figures, for probes (set by reflection); null in use
     internal static Action<string>? s_fillTrace;
 
+    /// <summary>Whether the variational fill is tried first for a loop of this many sides, before the plate: three and five to
+    /// eight sides, unless <see cref="PatchOptions.VariationalFirst"/> (a test hook) pins the plate.</summary>
     private static bool VariationalFor(int sides, PatchOptions options) => options.VariationalFirst && sides >= 3 && sides != 4 && sides <= FillMostSides && options.Points.IsEmpty;
 
     // One run's arc length from its curve's first parameter, by Gauss-Legendre over equal pieces
@@ -123,7 +133,10 @@ internal static partial class PatchBuilder
 
     // The domain: its outline (anticlockwise, for clipping and inside tests), its parameter box, and the points held
     private sealed record FillDomain(List<Point2D> Outline, double U0, double V0, double Width, double Height, List<FillSample> Samples,
-                                     List<FillPiece> Pieces, Point3D Center);
+                                     List<FillPiece> Pieces, Point3D Center, List<FillCorner> Corners);
+
+    // A domain corner, and the directions of its two sides leaving it (into the domain's wedge between them)
+    private readonly record struct FillCorner(Point2D At, Vector2D Out, Vector2D Back);
 
     // A solved grid: the surface's poles (row a along u, column b along v), knots and measures
     private sealed class FillGrid
@@ -163,6 +176,36 @@ internal static partial class PatchBuilder
             return new Point3D(x, y, z);
         }
 
+        // The larger principal curvature's size at (u, v), 1/mm; NaN where the surface is singular
+        public double Curvature(double u, double v)
+        {
+            const int p = FillDegree;
+            Span<double> bu = stackalloc double[3 * (p + 1)];
+            Span<double> bv = stackalloc double[3 * (p + 1)];
+            int su = Span(u, UKnots, Nu), sv = Span(v, VKnots, Nv);
+            Basis(su, u, UKnots, bu);
+            Basis(sv, v, VKnots, bv);
+            Vector3D du = default, dv = default, duu = default, duv = default, dvv = default;
+            for (int a = 0; a <= p; a++)
+                for (int b = 0; b <= p; b++)
+                {
+                    var q = Poles[(su - p + a) * Nv + (sv - p + b)] - Point3D.Origin;
+                    du += q * (bu[p + 1 + a] * bv[b]);
+                    dv += q * (bu[a] * bv[p + 1 + b]);
+                    duu += q * (bu[2 * (p + 1) + a] * bv[b]);
+                    duv += q * (bu[p + 1 + a] * bv[p + 1 + b]);
+                    dvv += q * (bu[a] * bv[2 * (p + 1) + b]);
+                }
+            var normal = du.Cross(dv);
+            double length = normal.Magnitude;
+            if (!(length > 0))
+                return double.NaN;
+            normal *= 1 / length;
+            double e = du.Dot(du), f = du.Dot(dv), g = dv.Dot(dv), l = duu.Dot(normal), m = duv.Dot(normal), nn = dvv.Dot(normal);
+            double det = e * g - f * f, mean = (e * nn - 2 * f * m + g * l) / (2 * det), gauss = (l * nn - m * m) / det;
+            return Math.Abs(mean) + Math.Sqrt(Math.Max(0, mean * mean - gauss));
+        }
+
         // The point nearest p, by Gauss-Newton steps from (u, v)
         public Point3D NearestTo(Point3D p, double u, double v)
         {
@@ -198,8 +241,12 @@ internal static partial class PatchBuilder
         refused = null;
         var cancel = Cancellation.Current;
         long begun = System.Diagnostics.Stopwatch.GetTimestamp();
-        if (Domain(loop, sides) is not { } domain)
+        if (Domain(loop, sides, out var declined) is not { } domain)
+        {
+            if (declined is not null)
+                refused = FillDeclined(declined);
             return null;
+        }
         s_fillTrace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"domain in {System.Diagnostics.Stopwatch.GetElapsedTime(begun).TotalMilliseconds:F0} ms"));
         bool tangent = loop.Runs.Any(r => r.Support is not null);
         double tolerance = loop.Tolerance, angular = loop.Options.AngularTolerance.Degrees;
@@ -281,6 +328,12 @@ internal static partial class PatchBuilder
                         faceFailed = true;
                     else if (measure is null || !Within(measure.Report, loop))
                         measuredOff = true;
+                    else if (Pinch(grid, domain, inside) is var (ratio, corner) && ratio > FillPinchRatio)
+                    {
+                        refused = FillDeclined(string.Create(CultureInfo.InvariantCulture,
+                            $"its surface pinches at corner {corner + 1}, curving {ratio:G3} times as tightly there as elsewhere"));
+                        return null;
+                    }
                     else
                     {
                         s_fillTrace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"measured in {System.Diagnostics.Stopwatch.GetElapsedTime(finishing).TotalMilliseconds:F0} ms"));
@@ -321,12 +374,44 @@ internal static partial class PatchBuilder
         return null;
     }
 
+    // The pinch at a corner: the surface's largest curvature close to a corner (a fan of points 0.001 to 0.064 of the domain
+    // from it) against its largest on the inside points away from every corner (further than 0.1), the worst corner's
+    private static (double Ratio, int Corner) Pinch(FillGrid grid, FillDomain domain, List<(int I, int J, double U, double V)> inside)
+    {
+        double elsewhere = 0;
+        foreach (var (_, _, u, v) in inside)
+            if (domain.Corners.All(c => Math.Sqrt((u - c.At.X) * (u - c.At.X) + (v - c.At.Y) * (v - c.At.Y)) > 0.1) && grid.Curvature(u, v) is var k && k > elsewhere)
+                elsewhere = k;
+        double worst = 0;
+        int at = -1;
+        for (int i = 0; i < domain.Corners.Count; i++)
+        {
+            var c = domain.Corners[i];
+            for (double r = 0.001; r <= 0.064; r *= 2)
+                foreach (double t in (ReadOnlySpan<double>)[0.2, 0.5, 0.8])
+                {
+                    var direction = c.Out * (1 - t) + c.Back * t;
+                    if (!(direction.Magnitude > 0))
+                        continue;
+                    var q = c.At + direction * (r / direction.Magnitude);
+                    if (!InsideOutline(domain.Outline, q.X, q.Y) || grid.Curvature(q.X, q.Y) is not (var k and > 0) || k <= worst)
+                        continue;
+                    (worst, at) = (k, i);
+                }
+        }
+        double ratio = elsewhere > 0 ? worst / elsewhere : worst > 0 ? double.PositiveInfinity : 1;
+        s_fillTrace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"pinch: corner {at + 1} curving {worst:G3} /mm against {elsewhere:G3} elsewhere, ratio {ratio:G3}"));
+        return (ratio, at);
+    }
+
     // ---- The domain ----
 
     // The molded domain: the cyclic polygon whose sides are in proportion to the sides' arc lengths, each corner wider than
     // FillCornerDegrees narrowed by its sides turning inward there, scaled so its longer extent is 1. Each side is parametrized by its runs' arc length. Null where the fill doesn't apply
-    private static FillDomain? Domain(Loop loop, List<List<Run>> sides)
+    private static FillDomain? Domain(Loop loop, List<List<Run>> sides, out string? declined)
     {
+        declined = null;
+        var cancel = Cancellation.Current;
         int n = sides.Count;
         if (n < 3 || n > FillMostSides || !(loop.Area.Magnitude > 0))
             return null;
@@ -335,13 +420,15 @@ internal static partial class PatchBuilder
             var incoming = sides[(i + n - 1) % n][^1].DirectionAt(1);
             var outgoing = sides[i][0].DirectionAt(0);
             double turn = incoming.AngleTo(outgoing).Degrees;
-            if (turn < FillStraightDegrees || turn > 180 - FillStraightDegrees)
-                return Declined($"corner {i + 1} turns {turn:G3}°");
+            if (turn < FillNearlyStraightDegrees)
+                return Declined(out declined, $"corner {i + 1} turns only {turn:G3}°, nearly straight");
+            if (turn > 180 - FillStraightDegrees)
+                return Declined(out declined, $"corner {i + 1} turns {turn:G3}°, nearly back on itself");
         }
         if (Convexity(loop, sides) is not { } convex)
-            return Declined($"the corners' turns can't be compared along the sides");
+            return Declined(out declined, $"the corners' turns can't be compared along the sides");
         if (Array.IndexOf(convex, false) is int reflex and >= 0)
-            return Declined($"corner {reflex + 1} is reflex");
+            return Declined(out declined, $"corner {reflex + 1} is reflex");
         long domainClock = System.Diagnostics.Stopwatch.GetTimestamp();
         void Stage(string what) { s_fillTrace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"  domain: {what} at {System.Diagnostics.Stopwatch.GetElapsedTime(domainClock).TotalMilliseconds:F0} ms")); }
         Stage("convexity");
@@ -351,10 +438,10 @@ internal static partial class PatchBuilder
         double[] lengths = [.. sides.Select(s => s.Sum(r => arcs[r].Length))];
         double longest = lengths.Max();
         if (lengths.Any(l => !(l > 0)) || longest >= lengths.Sum() - longest)
-            return Declined($"the sides' lengths make no polygon");
+            return Declined(out declined, $"the sides' lengths make no polygon");
         // The cyclic polygon, anticlockwise: side i from corner i to corner i + 1
         if (Cyclic(lengths) is not { } corners)
-            return Declined($"the sides' lengths make no cyclic polygon");
+            return Declined(out declined, $"the sides' lengths make no cyclic polygon");
         var angles = new double[n];
         for (int i = 0; i < n; i++)
         {
@@ -408,7 +495,7 @@ internal static partial class PatchBuilder
                 outlineRaw.Add(raw[i]((double)j / pieces).P);
         }
         if (!Simple(outlineRaw))
-            return Declined($"the domain's sides cross");
+            return Declined(out declined, $"the domain's sides cross");
         double uMin = outlineRaw.Min(p => p.X), uMax = outlineRaw.Max(p => p.X), vMin = outlineRaw.Min(p => p.Y), vMax = outlineRaw.Max(p => p.Y);
         double scale = 1 / Math.Max(uMax - uMin, vMax - vMin);
         Point2D Scaled(Point2D p) => new((p.X - uMin) * scale, (p.Y - vMin) * scale);
@@ -436,7 +523,14 @@ internal static partial class PatchBuilder
                     var (p, d) = at(from + (to - from) * s);
                     return (p, d * ((to - from) * ds));
                 }
-                var piece = new FillPiece(run, arc, from, to, Hermite(Along, run.Range.Minimum, run.Range.Maximum, FillCurveTolerance));
+                cancel.ThrowIfCancellationRequested();
+                var (onDomain, off) = Hermite(Along, run.Range.Minimum, run.Range.Maximum, FillCurveTolerance);
+                // Short of 1e-9 at 4096 steps (a run whose speed jumps: C0 in its parameter, G1 in space): harmless within
+                // FillCurveLoose, as the points held and the face's trim are both on this curve, Patch measures the face
+                // against the loop, and only the energy's region, the outline, is the exact side, as far off as this
+                if (off > FillCurveLoose)
+                    return Declined(out declined, $"edge {run.Index + 1}'s curve on the domain can't be fitted within {FillCurveLoose:G3} of its side ({off:G3})");
+                var piece = new FillPiece(run, arc, from, to, onDomain);
                 pieces2.Add(piece);
             }
         }
@@ -465,11 +559,18 @@ internal static partial class PatchBuilder
         Stage("samples");
         // Every tangent sample must have its face's normal
         if (samples.Any(s => loop.Runs.First(r => r.Index == s.Run).Support is not null && s.Normal is null))
-            return Declined($"a face's normal couldn't be found along its edge");
+            return Declined(out declined, $"a face's normal couldn't be found along its edge");
         double width = 1 + 2 * FillMargin, height = (vMax - vMin) * scale + 2 * FillMargin;
         if ((uMax - uMin) < (vMax - vMin))
             (width, height) = ((uMax - uMin) * scale + 2 * FillMargin, 1 + 2 * FillMargin);
-        return new FillDomain(outline, -FillMargin, -FillMargin, width, height, samples, pieces2, center);
+        var fillCorners = new List<FillCorner>();
+        for (int i = 0; i < n; i++)
+        {
+            var (at, leaving) = side[i](0);
+            var (_, arriving) = side[(i + n - 1) % n](1);
+            fillCorners.Add(new FillCorner(at, leaving.Normalized(), -arriving.Normalized()));
+        }
+        return new FillDomain(outline, -FillMargin, -FillMargin, width, height, samples, pieces2, center, fillCorners);
     }
 
     // Which corners are convex. A corner's turn, incoming × outgoing, is the normal of the surface there if the corner is
@@ -531,7 +632,8 @@ internal static partial class PatchBuilder
                 }
             double agree = r.Normalized().Dot(turns[(i + 1) % n]);
             s_fillTrace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"corner {i + 1}'s normal carried to corner {(i + 1) % n + 1}: {Math.Acos(Math.Clamp(Math.Abs(agree), 0, 1)) * 180 / Math.PI:F1}° from its turn's line, {(agree > 0 ? "alike" : "unlike")}"));
-            if (Math.Abs(agree) < 0.25)
+            // Not trusted within 15° of square; nor a side with no step (a degenerate run is refused earlier, Snapped)
+            if (Math.Abs(agree) < 0.25 || carried.Count == 0)
                 return null;
             // The normal along the side for the vote: the one carried, turned about the side by its share of the twist that
             // brings it to the next corner's turn (the frame doesn't twist with the surface; this does, evenly)
@@ -590,15 +692,22 @@ internal static partial class PatchBuilder
         return corners;
     }
 
-    private static FillDomain? Declined(FormattableString why)
+    // The fill doesn't apply: why, for the trace and for the plate's refusal to carry (modeling.patch-fill-declined)
+    private static FillDomain? Declined(out string declined, FormattableString why)
     {
-        s_fillTrace?.Invoke("declined: " + why.ToString(CultureInfo.InvariantCulture));
+        declined = why.ToString(CultureInfo.InvariantCulture);
+        s_fillTrace?.Invoke("declined: " + declined);
         return null;
     }
 
+    // The diagnostic a plate's refusal carries where the fill declined: the fill's reason
+    private static Diagnostic FillDeclined(string why) =>
+        Diagnostic.Warning(ModelingDiagnostics.PatchFillDeclined, string.Create(CultureInfo.InvariantCulture,
+            $"The patch's variational fill doesn't apply to this loop: {why}; the plate was tried instead."));
+
     // A C1 cubic B-spline through f's points and derivatives at equal steps over [t0, t1] (Hermite), the steps halved until
-    // it is within `tolerance` of f between them
-    private static BSplineCurve2D Hermite(Func<double, (Point2D P, Vector2D D)> f, double t0, double t1, double tolerance)
+    // it is within `tolerance` of f between them, or 4096 steps; and how far from f it is at the last
+    private static (BSplineCurve2D Curve, double Off) Hermite(Func<double, (Point2D P, Vector2D D)> f, double t0, double t1, double tolerance)
     {
         for (int n = 1; ; n *= 2)
         {
@@ -632,12 +741,11 @@ internal static partial class PatchBuilder
                     knots[i] = i == n ? t1 : t0 + (t1 - t0) * i / n;
                     multiplicities[i] = i == 0 || i == n ? 4 : 2;
                 }
-                return new BSplineCurve2D([.. poles], knots, multiplicities, 3);
+                return (new BSplineCurve2D([.. poles], knots, multiplicities, 3), worst);
             }
         }
     }
 
-    // The points of a grid over the domain's box that lie inside it
     // Points in the band along the outline, where a grid too coarse for its boundary ripples: from every fourth point held,
     // inward by a quarter, a half, one, one and a half and two cells of the grid, those inside
     private static List<(double U, double V)> BandPoints(FillDomain domain, double cell)
@@ -659,6 +767,7 @@ internal static partial class PatchBuilder
         return list;
     }
 
+    // The points of a grid over the domain's box that lie inside it
     private static List<(int I, int J, double U, double V)> InsidePoints(FillDomain domain)
     {
         var list = new List<(int, int, double, double)>();
@@ -755,8 +864,13 @@ internal static partial class PatchBuilder
         var su = Gram(uKnots, ku, gx, gw);
         var sv = Gram(vKnots, kv, gx, gw);
         var cut = CutCells(domain.Outline, uKnots, vKnots, ku, kv);
+        // The outline clipped to each column of cells once, then to each cut cell of it, in buffers kept from cell to cell
+        // (the same half-plane clips in the same order as clipping each cell whole, so the same bits; most of a grid's
+        // allocation was the outline copied four times a cut cell)
+        var clip = new CellClip();
         for (int ci = 0; ci < ku; ci++)
         {
+            bool columnClipped = false;
             if ((ci & 7) == 0)
                 cancel.ThrowIfCancellationRequested();
             for (int cj = 0; cj < kv; cj++)
@@ -775,7 +889,14 @@ internal static partial class PatchBuilder
                             }
                     }
                 if (isCut)
-                    CutCell(domain.Outline, uKnots, vKnots, ci, cj, nv, energy * (1 - FillExterior), Add);
+                {
+                    if (!columnClipped)
+                    {
+                        clip.Column(domain.Outline, uKnots[p + ci], uKnots[p + ci + 1]);
+                        columnClipped = true;
+                    }
+                    CutCell(clip, uKnots, vKnots, ci, cj, nv, energy * (1 - FillExterior), Add);
+                }
             }
         }
 
@@ -1046,11 +1167,11 @@ internal static partial class PatchBuilder
     // The thin plate over the part of a cut cell inside the domain: the outline clipped to the cell (Sutherland-Hodgman),
     // fan-triangulated with signed areas, each triangle by collapsed (Duffy) Gauss-Legendre: the integrand is of total
     // degree 4p - 4 = 16 in the cell, 17 with the collapse's factor, so 9 points a direction are exact (2 x 9 - 1 = 17)
-    private static void CutCell(List<Point2D> outline, double[] uKnots, double[] vKnots, int ci, int cj, int nv, double weight, Action<int, int, double> add)
+    private static void CutCell(CellClip clip, double[] uKnots, double[] vKnots, int ci, int cj, int nv, double weight, Action<int, int, double> add)
     {
         const int p = FillDegree, local = (p + 1) * (p + 1);
         double s0 = uKnots[p + ci], s1 = uKnots[p + ci + 1], t0 = vKnots[p + cj], t1 = vKnots[p + cj + 1];
-        var piece = Clipped(outline, s0, s1, t0, t1);
+        var piece = clip.Cell(t0, t1);
         if (piece.Count < 3)
             return;
         var (qx, qw) = CutGauss;
@@ -1059,7 +1180,8 @@ internal static partial class PatchBuilder
         Span<double> uu = stackalloc double[local];
         Span<double> uv = stackalloc double[local];
         Span<double> vv = stackalloc double[local];
-        var sum = new double[local * local];
+        var sum = clip.Sum;
+        Array.Clear(sum);
         for (int f = 1; f + 1 < piece.Count; f++)
         {
             Point2D a = piece[0], b = piece[f], c = piece[f + 1];
@@ -1098,21 +1220,38 @@ internal static partial class PatchBuilder
         }
     }
 
-    // A polygon clipped to an axis-aligned rectangle (Sutherland-Hodgman); for a polygon that isn't convex the result may
-    // carry zero-area bridges along the rectangle's sides, which signed integration cancels
-    private static List<Point2D> Clipped(List<Point2D> polygon, double s0, double s1, double t0, double t1)
+    // A polygon clipped to an axis-aligned rectangle (Sutherland-Hodgman), one side at a time: s0, s1 (a column, once for
+    // all its cells), then t0, t1 (the cell); for a polygon that isn't convex the result may carry zero-area bridges along
+    // the rectangle's sides, which signed integration cancels. Its buffers, and the cell's sums, are kept from cell to cell
+    private sealed class CellClip
     {
-        var current = polygon;
-        for (int side = 0; side < 4 && current.Count > 0; side++)
+        private List<Point2D> _column = [], _below = [], _cell = [];
+        public double[] Sum { get; } = new double[(FillDegree + 1) * (FillDegree + 1) * (FillDegree + 1) * (FillDegree + 1)];
+
+        public void Column(List<Point2D> outline, double s0, double s1)
         {
-            bool In(Point2D q) => side switch { 0 => q.X >= s0, 1 => q.X <= s1, 2 => q.Y >= t0, _ => q.Y <= t1 };
+            var left = _below;
+            Clip(outline, left, 0, s0);
+            Clip(left, _column, 1, s1);
+        }
+
+        public List<Point2D> Cell(double t0, double t1)
+        {
+            Clip(_column, _below, 2, t0);
+            Clip(_below, _cell, 3, t1);
+            return _cell;
+        }
+
+        private static void Clip(List<Point2D> current, List<Point2D> next, int side, double at)
+        {
+            next.Clear();
+            bool In(Point2D q) => side switch { 0 => q.X >= at, 1 => q.X <= at, 2 => q.Y >= at, _ => q.Y <= at };
             Point2D Crossing(Point2D a, Point2D b)
             {
-                double f = side switch { 0 => (s0 - a.X) / (b.X - a.X), 1 => (s1 - a.X) / (b.X - a.X), 2 => (t0 - a.Y) / (b.Y - a.Y), _ => (t1 - a.Y) / (b.Y - a.Y) };
+                double f = side < 2 ? (at - a.X) / (b.X - a.X) : (at - a.Y) / (b.Y - a.Y);
                 double x = a.X + f * (b.X - a.X), y = a.Y + f * (b.Y - a.Y);
-                return side switch { 0 => new(s0, y), 1 => new(s1, y), 2 => new(x, t0), _ => new(x, t1) };
+                return side < 2 ? new(at, y) : new(x, at);
             }
-            var next = new List<Point2D>(current.Count + 4);
             for (int i = 0; i < current.Count; i++)
             {
                 Point2D a = current[i], b = current[(i + 1) % current.Count];
@@ -1126,9 +1265,7 @@ internal static partial class PatchBuilder
                 else if (ib)
                     next.Add(Crossing(a, b));
             }
-            current = next;
         }
-        return current;
     }
 
     // Each pole's place in the order: nested dissection of the nu x nv grid, separators `width` poles wide (poles further

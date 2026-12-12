@@ -1902,6 +1902,50 @@ public class PatchTests(ITestOutputHelper output)
         var made = Patch.Make(Cap(8, 0.1, 1).Select(e => (IShape)e), Fill);
         Assert.False(made.IsSuccess);
         Assert.Equal(ModelingDiagnostics.PatchInexact, made.Error!.Code);
+        // The refusal says why the fill wasn't tried (review 1, S2)
+        var declined = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.PatchFillDeclined);
+        Assert.False(declined.IsError);
+        Assert.Contains("is reflex", declined.Message, StringComparison.Ordinal);
+    }
+
+    // A pentagon with corners on a circle of 10, domed by h(1 - r²/100), its first corner moved out along the x axis until it
+    // turns by `turn` degrees between its neighbours (review 1, S1)
+    private static List<Edge> DomePentagon(double turn, double dome)
+    {
+        var c = Enumerable.Range(0, 5).Select(i => (X: 10 * Math.Cos(2 * Math.PI * i / 5), Y: 10 * Math.Sin(2 * Math.PI * i / 5))).ToList();
+        double halfChord = Math.Abs(c[1].Y - c[4].Y) / 2;
+        c[0] = ((c[4].X + c[1].X) / 2 + halfChord * Math.Tan(turn / 2 * Math.PI / 180), 0);
+        Point3D Lift(double x, double y) => P(x, y, dome * (1 - (x * x + y * y) / 100));
+        return [.. Enumerable.Range(0, 5).Select(i =>
+        {
+            var (a, b) = (c[i], c[(i + 1) % 5]);
+            return Spline([.. Enumerable.Range(0, 9).Select(k => Lift(a.X + (b.X - a.X) * k / 8, a.Y + (b.Y - a.Y) * k / 8))]);
+        })];
+    }
+
+    [Theory]
+    [InlineData(11.0, "nearly straight")]
+    [InlineData(30.0, "its surface pinches at corner")]
+    public void The_variational_fill_declines_a_corner_it_would_pinch(double turn, string why)
+    {
+        // At a nearly straight corner the fill pinched, settled and within its tolerance: at 11° it curved 46 times as tightly
+        // within 0.05 mm of the corner as elsewhere. Under 30° it declines the corner; at 30° on this dome the surface it
+        // finds pinches 7.5 times as tightly and is declined. The plate, tried next, refuses the loop, saying why
+        var made = Patch.Make(DomePentagon(turn, 3).Select(e => (IShape)e), Fill);
+        Assert.False(made.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.PatchInexact, made.Error!.Code);
+        var declined = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.PatchFillDeclined);
+        output.WriteLine(declined.Message);
+        Assert.Contains(why, declined.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_variational_fill_keeps_a_corner_that_turns_well()
+    {
+        // The regular domed pentagon (72° at every corner): as tight near its corners as elsewhere
+        var made = Patch.Make(DomePentagon(72, 3).Select(e => (IShape)e), Fill);
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Assert.Equal(PatchConstruction.Variational, made.Value.Report.Construction);
     }
 
     [Theory]

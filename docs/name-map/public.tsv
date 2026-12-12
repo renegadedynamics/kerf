@@ -4117,6 +4117,7 @@ Kerf.Modeling.ModelingDiagnostics.OffsetFailed		offset_failed	diagnostic	code mo
 Kerf.Modeling.ModelingDiagnostics.PatchCornerOverconstrained			diagnostic	code modeling.patch-corner-overconstrained; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchDegenerate			diagnostic	code modeling.patch-degenerate; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchFailed			diagnostic	code modeling.patch-failed; to fill
+Kerf.Modeling.ModelingDiagnostics.PatchFillDeclined			diagnostic	code modeling.patch-fill-declined; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchFolds			diagnostic	code modeling.patch-folds; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchInexact			diagnostic	code modeling.patch-inexact; to fill
 Kerf.Modeling.ModelingDiagnostics.PatchLoopCrosses			diagnostic	code modeling.patch-loop-crosses; to fill

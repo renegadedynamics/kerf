@@ -820,6 +820,16 @@ public static class ModelingDiagnostics
     public static DiagnosticCode PatchToleranceRaised { get; } = new("modeling.patch-tolerance-raised");
 
     /// <summary>
+    /// A warning carried with a <see cref="Patch"/>'s refusal: the variational fill (<see cref="PatchConstruction.Variational"/>),
+    /// first for loops of three and of five to eight sides, doesn't apply to this loop, and the plate was tried instead.
+    /// The message says why: a corner nearly straight or turned right back, a reflex corner, corners whose kinds can't be
+    /// compared, sides whose lengths make no polygon, a side whose curve over the domain can't be fitted, or a surface
+    /// that pinches at a corner (decision 90001):
+    /// <c>modeling.patch-fill-declined</c>.
+    /// </summary>
+    public static DiagnosticCode PatchFillDeclined { get; } = new("modeling.patch-fill-declined");
+
+    /// <summary>
     /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape})"/> don't close: sewn, they leave free edges,
     /// which are its shapes, their number its <c>count</c> value: <c>modeling.enclose-open</c>.
     /// </summary>
