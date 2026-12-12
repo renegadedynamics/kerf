@@ -156,6 +156,11 @@ public sealed record PatchOptions
     /// build on a quiet machine and fail on a busy one. The caller's own cancellation stops it first, as a cancellation.
     /// </summary>
     public TimeSpan Timeout { get; init; } = System.Threading.Timeout.InfiniteTimeSpan;
+
+    /// <summary>Whether a loop of three or of five to eight sides tries the variational fill
+    /// (<see cref="PatchConstruction.Variational"/>) before the plate: yes by default (decision 90001). Internal, a test
+    /// hook: false pins the plate, which still fills every loop the fill declines, so tests can hold it apart.</summary>
+    internal bool VariationalFirst { get; init; } = true;
 }
 
 /// <summary>Which surface a <see cref="Patch"/> is.</summary>
@@ -174,6 +179,11 @@ public enum PatchConstruction
     /// all round, on the side away from them, or, with nothing asked tangent, the sphere the loop lies on, its smaller part.
     /// Exact, and as smooth across the loop as that surface (decision 87013).</summary>
     Quadric,
+
+    /// <summary>A variational surface: one B-spline surface of degree 5 trimmed by the loop, of least bending over a domain
+    /// molded to the loop's corners, through the boundary and tangent to faces as asked, settled against a finer grid to
+    /// half the tolerance (decision 90001).</summary>
+    Variational,
 }
 
 /// <summary>How a loop edge asked tangent to a face (<see cref="PatchOptions.TangentTo"/>) was found on it.</summary>
