@@ -62,18 +62,38 @@ internal static partial class ControlledLoft
             return scale * Hom(t);
         }
 
+        /// <summary>Phi's parameter and its first and second derivatives in v, one-sided inward at an end: exact, as Phi is
+        /// affine, a Möbius map, or the identity of a fit.</summary>
+        public Func<double, (double T, double D1, double D2)> PhiJet { get; set; } = null!;
+
         /// <summary>
-        /// Its point and first and second derivatives along the loft's v at an end (x 0 or 1), for a rail drawn and mapped
-        /// exactly (decision 89720): the rail is smooth (a rational polynomial) from the end to its first knot inside the
-        /// loft, so its derivatives there are those of the degree-6 polynomial through seven points one side of the end,
-        /// a hundredth of that run apart (truncation and rounding both near 1e-11 of the bending; the surface as made is
-        /// measured after).
+        /// Its point and first and second derivatives along the loft's v at an end (x 0 or 1), taken analytically (review 5,
+        /// S3; decision 89720): the piece's homogeneous derivatives at Phi's parameter, one-sided inward, made Cartesian
+        /// (C' = (A' − w′C)/w, C'' = (A'' − 2w′C' − w″C)/w) and carried through Phi (D1 = C'·t', D2 = C''·t'² + C'·t'').
+        /// Nothing is differenced, so far from the origin it is as exact as near it.
         /// </summary>
-        public (Point3D P, Vector3D D1, Vector3D D2) Jet(double x, double run)
+        public (Point3D P, Vector3D D1, Vector3D D2) Jet(double x)
         {
-            var inside = Knots.Select(k => Math.Abs(k.V - x)).Concat(Cuts.Select(c => Math.Abs(c - x))).Where(d => d > 1e-12).DefaultIfEmpty(run).Min();
-            var (d1, d2) = EndDerivatives(t => AtV(t).Point, x, 0.01 * Math.Min(run, inside));
-            return (AtV(x).Point, d1, d2);
+            var (t, t1, t2) = PhiJet(x);
+            var n = Pieces.Count;
+            var inward = x < 0.5;
+            // The piece the loft runs into: at a join the one inside the loft
+            var k = inward ? Math.Clamp((int)Math.Floor(t), 0, n - 1) : Math.Clamp((int)Math.Ceiling(t) - 1, 0, n - 1);
+            var u = Math.Clamp(t - k, 0, 1);
+            var piece = Pieces[k];
+            H4 h, d1, d2;
+            if (!inward && u > 0 && u < 1 && piece.Knots.Any(knot => knot == u))
+            {
+                // At an inner knot, from the side before it: the piece run backwards, whose span there is the one before
+                var reversed = new HCurve(piece.Degree, [.. Enumerable.Reverse(piece.Knots).Select(knot => 1 - knot)], [.. Enumerable.Reverse(piece.Poles)]);
+                (h, d1, d2) = (reversed.Evaluate(1 - u), -1 * reversed.Evaluate(1 - u, 1), reversed.Evaluate(1 - u, 2));
+            }
+            else
+                (h, d1, d2) = (piece.Evaluate(u), piece.Evaluate(u, 1), piece.Evaluate(u, 2));
+            var c = h.Spatial / h.W;
+            var c1 = (d1.Spatial - d1.W * c) / h.W;
+            var c2 = (d2.Spatial - 2 * d1.W * c1 - d2.W * c) / h.W;
+            return (h.Point, t1 * c1, t1 * t1 * c2 + t2 * c1);
         }
     }
 
@@ -306,11 +326,9 @@ internal static partial class ControlledLoft
                 foreach (var pc in section.Pieces)
                     for (int i = 0; i <= 64; i++)
                         miss = Math.Min(miss, Nearest(rail, pc.At(pc.T0 + (pc.T1 - pc.T0) * i / 64)).Distance);
-                // Said as what failed: where the rail comes within RailMeets of the section only by touching it, without
-                // crossing its plane there, that (review 1, S5: "misses by 1.46e-11 mm ... within 5e-8" said nothing)
                 throw Refusal(ModelingDiagnostics.LoftRailOffSection, miss <= RailMeets
-                        ? string.Create(CultureInfo.InvariantCulture, $"Rail {r + 1} touches section {s + 1} ({miss:G3} mm from it) without crossing its plane there: it must cross each section's plane, at the section, as the loft passes through both.")
-                        : string.Create(CultureInfo.InvariantCulture, $"Rail {r + 1} misses section {s + 1} by {miss:G3} mm: it must cross each section within {RailMeets:G1} mm, as the loft passes through both."),
+                    ? string.Create(CultureInfo.InvariantCulture, $"Rail {r + 1} comes within {miss:G3} mm of section {s + 1} but doesn't cross its plane there, as far as can be told: it must cross each section's plane, within {RailMeets:G1} mm of the section, as the loft passes through both.")
+                    : string.Create(CultureInfo.InvariantCulture, $"Rail {r + 1} misses section {s + 1} by {miss:G3} mm: it must cross each section within {RailMeets:G1} mm, as the loft passes through both."),
                     [("rail", r), ("section", s), ("distance", miss)], section.Given);
             }
             if (on.Count > 1)
@@ -407,13 +425,18 @@ internal static partial class ControlledLoft
         var values = copy.Knots.Distinct().ToArray();
         var found = new List<(double, bool)>();
         var work = 0;
+        // Each height is a difference of terms as large as the coordinates: their rounding is its floor (review 6 of L5,
+        // N4: at an offset of 1e5 a rail ending on a section's plane was 1.5e-11 off it, past 1e-12 of its size, and missed)
+        var rounding = 0.0;
         for (int b = 0; b + 1 < values.Length; b++)
         {
             var coefficients = new double[p + 1];
             for (int i = 0; i <= p; i++)
             {
                 var h = copy.Poles[b * p + i];
-                coefficients[i] = h.Spatial.Dot(normal) - h.W * (origin - new Point3D(0, 0, 0)).Dot(normal);
+                var (spatial, planar) = (h.Spatial.Dot(normal), h.W * (origin - new Point3D(0, 0, 0)).Dot(normal));
+                coefficients[i] = spatial - planar;
+                rounding = Math.Max(rounding, 4e-16 * Math.Max(Math.Abs(spatial), Math.Abs(planar)));
             }
             Isolate(coefficients, values[b], values[b + 1], 0);
         }
@@ -436,7 +459,7 @@ internal static partial class ControlledLoft
                 return;
             }
             var scale = c.Max(Math.Abs);
-            var tiny = Math.Max(flat, 1e-15 * scale);
+            var tiny = Math.Max(Math.Max(flat, rounding), 1e-15 * scale);
             if (c.All(x => x > tiny) || c.All(x => x < -tiny))
                 return;
             bool rising = true, falling = true;
@@ -579,6 +602,7 @@ internal static partial class ControlledLoft
             if (affine)
             {
                 rail.Phi = x => (a + (b - a) * x, 1);
+                rail.PhiJet = x => (a + (b - a) * x, b - a, 0);
                 continue;
             }
             // A Möbius map on each span: x the span's fraction, y = x / (λ + (1 − λ) x), slopes 1/λ and λ at its ends (as
@@ -618,6 +642,18 @@ internal static partial class ControlledLoft
                 var d = l + (1 - l) * f;
                 var y = f / d;
                 return (at[s] + y * (at[s + 1] - at[s]), kappa[s] * Math.Pow(d, degree));
+            };
+            // Its derivatives in v: y' = λ/d², y'' = −2λ(1 − λ)/d³ in the span's fraction, by the span's lengths
+            rail.PhiJet = x =>
+            {
+                int s = 0;
+                while (s < spans - 1 && x > vs[s + 1])
+                    s++;
+                var (dv, dt) = (vs[s + 1] - vs[s], at[s + 1] - at[s]);
+                var f = (x - vs[s]) / dv;
+                var l = lambda[s];
+                var d = l + (1 - l) * f;
+                return (at[s] + f / d * dt, dt * l / (d * d) / dv, dt * -2 * l * (1 - l) / (d * d * d) / (dv * dv));
             };
             rail.Rational = true;
             for (int s = 1; s + 1 < count; s++)
@@ -742,6 +778,7 @@ internal static partial class ControlledLoft
         var normalized = basis.Knots.Select(x => x).ToArray();
         rail.Pieces = [new HCurve(3, normalized, poles)];
         rail.Phi = x => (x, 1);
+        rail.PhiJet = x => (x, 1, 0);
         rail.At = [.. v.Take(count)];
         rail.Fitted = true;
         rail.Rational = false;
@@ -833,8 +870,10 @@ internal static partial class ControlledLoft
         column.Derivatives = new H4[]?[count];
         foreach (var (s, end) in ends)
         {
-            if (end is not SectionCondition.Free && !isTip(s) && RailsLeave(s) is { } leave)
+            if (end is not SectionCondition.Free && !isTip(s) && RailsLeave(s) is { } differenced)
             {
+                // At a Curvature end the rails' exact velocity (review 5, S3), the one their bending is checked with
+                var leave = end is SectionCondition.Curvature ? rails!.Aggregate(new Vector3D(0, 0, 0), (sum, rail) => sum + rail.Jet(s == 0 ? v[0] : v[count - 1]).D1) / rails!.Count : differenced;
                 column.Derivatives[s] = [H4.OfVector(leave)];
                 // A Curvature end's bending likewise the mean of the rails' (decision 89720), as each rail's own map then
                 // carries its own bending round the section
@@ -843,8 +882,7 @@ internal static partial class ControlledLoft
                     if (column.SecondDerivatives.Length == 0)
                         column.SecondDerivatives = new H4[]?[count];
                     var x = s == 0 ? v[0] : v[count - 1];
-                    var run = s == 0 ? v[1] - v[0] : v[count - 1] - v[count - 2];
-                    var bend = rails!.Aggregate(new Vector3D(0, 0, 0), (sum, rail) => sum + rail.Jet(x, run).D2) / rails!.Count;
+                    var bend = rails!.Aggregate(new Vector3D(0, 0, 0), (sum, rail) => sum + rail.Jet(x).D2) / rails!.Count;
                     column.SecondDerivatives[s] = [H4.OfVector(bend)];
                 }
                 continue;

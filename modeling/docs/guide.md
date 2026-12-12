@@ -173,7 +173,9 @@ the largest weight that keeps that span within its sections (`largest-start-weig
 as a Smooth loft or further, since its end span bends as the faces do: its warning names the curvature end, and gives
 the largest of a half, a quarter and a tenth of the curvature ends' weights at which the loft is proved within its
 sections, where one is (`start-weight-proved-without-overshoot`, `end-weight-proved-without-overshoot`; a dome lofted
-NoOvershoot at weight 2 strays 21% and is proved at 0.5). A
+NoOvershoot at weight 2 strays 21% and is proved at 0.5). It builds the loft again only while that helps: not where
+the loft strays furthest in a span the curvature end doesn't reach, and no further than a trial that isn't built or
+strays no less than the one before (decision 89723). A
 Smooth loft with an end condition on a vase-like body bulges past 5% at any weight (7.0% square at both ends at weight
 1 or 0.01, 5.8% at the start alone at 0.01): lowering the weight doesn't quiet it; NoOvershoot does. Options that can't be
 built together (a ring with an end condition or NoOvershoot, a Straight loft with an end condition) fail with
@@ -293,7 +295,13 @@ differ where the rails' shapes do) and
 `CurvatureJump`. Where the rails' crossings aren't spaced as the sections are (three sections or more), each rail is
 still followed exactly, by a map that is slope-continuous at the middle sections, and its faces are cut there: a Smooth
 loft then warns of the curvature it loses, `modeling.loft-rail-curvature-break`; where they are spaced far too unevenly,
-the rail is fitted to the loft's spacing within 5e-8 mm, and warned, `modeling.loft-rail-fitted`.
+the rail is fitted to the loft's spacing within 5e-8 mm, and warned, `modeling.loft-rail-fitted` (a fitted rail is
+refused at a Curvature end, which takes the rail's own bending; a rail of several curves joined smoothly isn't fitted, though a join close to the section is refused: each curve
+takes an equal share of the rail's parameter, so the speed jumps there).
+A loft that folds is refused, and where its builds are large (a rail fitted to the loft's spacing) the search for end
+weights that would build stops at its work limit and offers none (decision 89724). A Curvature end is held to 1e-6, searched across each span (at
+Chebyshev points, then about every local largest: a search, not a bound); more than ten sizes from the origin, where the coordinates' rounding moves the curvature, to 5e-7,
+and a loft past it is refused saying to build it nearer the origin and move the part after (decision 89725).
 `RailsByHeight` fits every rail so its height along the loft follows the loft's, so rails of one shape drawn with
 different spacing shape it alike; it costs poles along the loft (in a case measured, about four times the rails' own),
 which `LoftReport.PoleCount` shows, so it doesn't lighten a loft whose rails differ (ellipse to circle: 3892 poles
@@ -661,8 +669,18 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
 - **Which surface.** A loop in one plane gives a plane, exact. A loop on a sphere, or asked tangent all round to faces
   on one sphere, cylinder, cone or torus, gives that surface trimmed by the loop, exact (`Quadric`, below). A loop of
   exactly four sides (a side is a run of edges meeting smoothly) gives a Coons patch: its edges are the loop's curves
-  exactly. Anything else (two, three, five or more sides), or a patch asked tangent to faces (`TangentTo`) or through
-  points (`Points`), gives a plate: an approximated surface, within the tolerance of its boundary. `patch.Report`
+  exactly. A loop of three or of five to eight sides, with or without faces asked tangent (`TangentTo`) and no points
+  asked, gives a variational fill (`Variational`): one trimmed B-spline surface of least bending over the loop, within
+  the tolerance of its boundary and settled inside to half of it (it's refused, `modeling.patch-unsettled`, if it
+  doesn't settle). Where the fill doesn't apply, or a patch is asked through points (`Points`), the patch is a plate:
+  an approximated surface, within the tolerance of its boundary. The fill doesn't apply to two sides or more than
+  eight, nor to a loop with a reflex corner, a corner turning less than 30° (nearly straight: the fill pinches there)
+  or within 10° of turning right back, corners whose turns can't be compared along their sides, sides whose lengths
+  make no polygon, a side whose curve over the fill's domain can't be fitted, or a fill that pinches at a corner anyway
+  (curving more than 6 times as tightly close to the corner as elsewhere). Where the plate is
+  refused too, the refusal carries the fill's reason as the warning `modeling.patch-fill-declined`. Irregular loops of
+  five to eight sides (uneven sides, mixed corners) are mostly beyond the fill: they decline or are refused, loudly,
+  rather than built. `patch.Report`
   says which (`Construction`), how many sides, the tolerance applied (`AppliedTolerance`), the largest distance from
   the loop (`Deviation`, found by sampling each edge densely and refining around every peak), and for each edge given
   the patch's edge along it, its distance, the angle it meets a `TangentTo` face at (`TangentAngle`), and the face it
@@ -694,9 +712,9 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   applied tolerance are closed. Small fillets and chamfers in a rim (down to 0.001 mm) are not mistaken for crossings.
 - **What decides a plate's middle.** A plate held only by its boundary is shaped by its edges and nothing else. Where
   no face is asked tangent, the plate is of degree 2, which its boundary always determines, but which follows sharp
-  corners less closely: a loop with corners, or of three curved sides, is often refused as off its boundary
-  (`modeling.patch-inexact`, with the figure). Patch such a loop in parts of four sides each, which are Coons patches,
-  exact on their boundaries. Where a face is asked tangent, the plate is of degree 3, its tangency holding its shape.
+  corners less closely: a loop with corners is often refused as off its boundary (`modeling.patch-inexact`, with the
+  figure). Most such loops of three or five to eight sides now go to the variational fill instead; for the rest, patch
+  the loop in parts of four sides each, which are Coons patches, exact on their boundaries. Where a face is asked tangent, the plate is of degree 3, its tangency holding its shape.
   Patch checks each plate before handing it back:
   - inside its boundary, the face is compared with a far finer approximation of the same plate, and refused as inexact
     if it lies further than the tolerance from it;

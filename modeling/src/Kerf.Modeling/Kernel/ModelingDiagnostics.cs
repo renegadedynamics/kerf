@@ -834,9 +834,11 @@ public static class ModelingDiagnostics
     public static DiagnosticCode PatchNotTangent { get; } = new("modeling.patch-not-tangent");
 
     /// <summary>
-    /// A corner of a <see cref="Patch"/>'s loop where two edges asked tangent to two faces meet, and the faces' tangent planes
-    /// there differ: no surface can be tangent to both at one point (the top of a box asked tangent to its sides). Values
-    /// <c>angle</c> (degrees, between the faces' normals) and <c>corner</c> (from 1); the two edges are its shapes:
+    /// A corner of a <see cref="Patch"/>'s loop where no surface can be tangent as asked: <c>reason</c> 1, two edges asked
+    /// tangent to two faces meet and the faces' tangent planes there differ (the top of a box asked tangent to its sides);
+    /// <c>reason</c> 2, an edge asked tangent meets one that isn't, and that edge leaves the face's tangent plane there
+    /// (decision 90002). Values <c>angle</c> (degrees, between the faces' normals, or the edge's way out of the plane),
+    /// <c>corner</c> (from 1) and <c>reason</c>; the two edges are its shapes:
     /// <c>modeling.patch-corner-overconstrained</c>.
     /// </summary>
     public static DiagnosticCode PatchCornerOverconstrained { get; } = new("modeling.patch-corner-overconstrained");
@@ -866,6 +868,16 @@ public static class ModelingDiagnostics
     /// tolerance (decision 87015).
     /// </summary>
     public static DiagnosticCode PatchToleranceRaised { get; } = new("modeling.patch-tolerance-raised");
+
+    /// <summary>
+    /// A warning carried with a <see cref="Patch"/>'s refusal: the variational fill (<see cref="PatchConstruction.Variational"/>),
+    /// first for loops of three and of five to eight sides, doesn't apply to this loop, and the plate was tried instead.
+    /// The message says why: a corner nearly straight or turned right back, a reflex corner, corners whose kinds can't be
+    /// compared, sides whose lengths make no polygon, a side whose curve over the domain can't be fitted, or a surface
+    /// that pinches at a corner (decision 90001):
+    /// <c>modeling.patch-fill-declined</c>.
+    /// </summary>
+    public static DiagnosticCode PatchFillDeclined { get; } = new("modeling.patch-fill-declined");
 
     /// <summary>
     /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape})"/> don't close: sewn, they leave free edges,

@@ -6,8 +6,7 @@
   - Measured on the made surfaces: `LoftReport.EndReport.CurvatureFromRequested` (and `CurvatureFromRequestedAt`) is the
     largest difference in normal curvature in any direction the loft sets (across the section and oblique to it), over
     the larger of the faces' largest principal curvature and one over the section's size (its furthest point from its
-    center), at every knot across each face and four points between each two, and sixteen more across a span where
-    those come within half the tolerance. The fields are refined against this same measure, to 0.98 of the tolerance
+    center), searched across each span of each face (decision 89725). The fields are refined against this same measure, to 0.98 of the tolerance
     (decision 89710). Past 1e-6 the loft is refused with `modeling.loft-inexact`, naming the
     section and the place; so is a face whose curvature jumps or turns sharply inside it, as soon as refining stops
     bringing the difference down. `CurvatureAlongSection` (and `CurvatureAlongSectionAt`) reports
@@ -53,3 +52,27 @@
   square-to-circle loft's side at its square: 684). A field is refined only where it fails or comes within half the
   tolerance, and beside those, not across the whole face (decision 89710). Lofts whose field stays clear of it build the
   same poles.
+- **`ControlledLoft`, a Curvature end with rails, after review 5** (decisions 89722–89725).
+  - A rail drawn as several curves joined smoothly well within the end's span builds as the single curve does; it was
+    refused as "cut". Each curve takes an equal share of the rail's parameter, so a join close to the section (a Bézier
+    split at 1e-3 of it) still jumps the speed there and is refused, loudly. Only a rail fitted to the loft's spacing is refused there, and the message now says why it was fitted.
+  - Each rail's derivatives at the end are exact (analytic, through its map), and far from the origin the swung surface
+    is held about the loft's own origin: of 52 attack lofts that build at the origin, 27 build at an offset of 1e5 (5 to
+    7 before), and the others are refused. Lofts within ten sizes of the origin build the same poles.
+  - A loft whose faces' shared edge parts by more than 1e-7 mm because it is very large (1e-11 of its coordinates is
+    more than that) says so, and to build it smaller and scale it after, instead of only "unorientable shape".
+  - NoOvershoot's weight hint builds again only while it helps: not where the loft strays furthest away from a curvature
+    end, and stopping at a trial that isn't built or strays no less than the one before.
+  - After a fold, the search for end weights that build stops past 200,000 Bézier poles of work, refusing with the same
+    code and saying no weights were searched for: lofts on fitted rails refused in 7–25 s, now in 0.9–4.9 s.
+  - Lofts with rails and a Tangent or Along end allocate less (the degree search factors each basis once).
+  - A Curvature end's G2 is searched across every span wherever it is judged (its refinements and
+    `CurvatureFromRequested`): at Chebyshev points, then by golden section about every local largest. Evenly spaced
+    points read as little as a sixth of a narrow bump between them, and lofts built at 1.13e-6 (and on the previous
+    release at 1.22e-6) reporting under 1e-6; it is a search, not a proof. More than ten of the section's sizes from the
+    origin, where the coordinates' rounding moves the curvature, a loft is held to 5e-7 and refused past it with
+    `modeling.loft-inexact`, saying how far from the origin it lies (decision 89725). Curvature ends allocate up to a
+    quarter more; nothing else changes.
+  - A rail ending on a section's plane far from the origin is found to cross it (the plane test allows the coordinates'
+    rounding); a rail that comes within the section's tolerance without crossing its plane no longer says it "misses" it
+    by that distance.

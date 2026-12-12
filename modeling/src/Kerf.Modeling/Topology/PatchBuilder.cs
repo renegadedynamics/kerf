@@ -622,32 +622,49 @@ internal static partial class PatchBuilder
         return true;
     }
 
-    // A corner where two edges asked tangent meet, their faces' tangent planes differing: no surface is tangent to both there
+    // A corner no surface can be tangent at as asked (decision 90001, the reason value): reason 1, two edges asked tangent
+    // meet there and their faces' tangent planes differ; reason 2, an edge asked tangent meets one that isn't, and that
+    // edge leaves the face's tangent plane there, so a surface along both edges can't be tangent to the face
     private static void CheckCorners(List<Run> loop, Angle tolerance)
     {
         int n = loop.Count;
         if (n < 2)
             return;
-        var over = new List<(int Corner, Run A, Run B, double Angle)>();
+        var over = new List<(int Corner, Run A, Run B, double Angle, int Reason)>();
         for (int i = 0; i < n; i++)
         {
             Run a = loop[i], b = loop[(i + 1) % n];
-            if (a.Support is not { } fa || b.Support is not { } fb)
-                continue;
             var corner = a.End;
-            if (NormalNear(fa, a.SupportEdge, corner) is not { } na || NormalNear(fb, b.SupportEdge, corner) is not { } nb)
+            if (a.Support is { } fa && b.Support is { } fb)
+            {
+                if (NormalNear(fa, a.SupportEdge, corner) is not { } na || NormalNear(fb, b.SupportEdge, corner) is not { } nb)
+                    continue;
+                var angle = LineAngle(na, nb);
+                if (angle > tolerance.Degrees)
+                    over.Add((i + 1, a, b, angle, 1));
                 continue;
-            var angle = LineAngle(na, nb);
-            if (angle > tolerance.Degrees)
-                over.Add((i + 1, a, b, angle));
+            }
+            // One asked tangent, the other not: the other's way at the corner against the face's plane
+            var (asked, other, otherDirection) = a.Support is not null ? (a, b, b.DirectionAt(0)) : (b, a, a.DirectionAt(1));
+            if (asked.Support is not { } face || NormalNear(face, asked.SupportEdge, corner) is not { } normal)
+                continue;
+            double leaves = Math.Asin(Math.Min(1, Math.Abs(otherDirection.Dot(normal)))) * 180 / Math.PI;
+            if (leaves > tolerance.Degrees)
+                over.Add((i + 1, a, b, leaves, 2));
         }
         if (over.Count == 0)
             return;
         var first = over[0];
-        string corners = string.Join(", ", over.Select(o => string.Create(CultureInfo.InvariantCulture, $"{Formatting.Point(o.A.End)} (edges {o.A.Index + 1} and {o.B.Index + 1}, {o.Angle:F2}°)")));
+        string Said((int Corner, Run A, Run B, double Angle, int Reason) o) => o.Reason == 1
+            ? string.Create(CultureInfo.InvariantCulture, $"{Formatting.Point(o.A.End)} (edges {o.A.Index + 1} and {o.B.Index + 1}: the faces' tangent planes differ by {o.Angle:F2}°)")
+            : string.Create(CultureInfo.InvariantCulture, $"{Formatting.Point(o.A.End)} (edge {(o.A.Support is null ? o.A.Index + 1 : o.B.Index + 1)}, not asked tangent, leaves the tangent plane of the face edge {(o.A.Support is null ? o.B.Index + 1 : o.A.Index + 1)} is asked tangent to by {o.Angle:F2}°)");
+        string corners = string.Join(", ", over.Select(Said));
+        string advice = over.All(o => o.Reason == 1)
+            ? "a surface has one tangent plane at a point. Ask tangency along fewer edges, or round the corners."
+            : "a surface has one tangent plane at a point, and it holds both edges' directions. Ask tangency along fewer edges, or give edges that meet in the faces' tangent planes.";
         throw Refusal(ModelingDiagnostics.PatchCornerOverconstrained, string.Create(CultureInfo.InvariantCulture,
-            $"The patch can't be tangent to both faces at {(over.Count == 1 ? "the corner" : $"{over.Count} corners")} {corners}: the faces' tangent planes differ there, and a surface has one. Ask tangency along fewer edges, or round the corners."),
-            [("angle", first.Angle), ("corner", first.Corner)], [.. over.SelectMany(o => new Shape[] { o.A.Given, o.B.Given }).Distinct(ShapeComparer.Same)]);
+            $"The patch can't be tangent as asked at {(over.Count == 1 ? "the corner" : $"{over.Count} corners")} {corners}: {advice}"),
+            [("angle", first.Angle), ("corner", first.Corner), ("reason", first.Reason)], [.. over.SelectMany(o => new Shape[] { o.A.Given, o.B.Given }).Distinct(ShapeComparer.Same)]);
     }
 
     // The face's normal where its edge passes nearest to p (through the edge's curve on the face)
@@ -786,6 +803,25 @@ internal static partial class PatchBuilder
             if (coons is { } face && !Folds(face) && Measured(PatchConstruction.Coons, face, loop) is { } measure
                 && measure.Report.Deviation <= tolerance)
                 return Finished(measure, face, loop);
+        }
+
+        // The variational fill, where it is tried first; the plate where it doesn't apply or refuses, carrying its reason if
+        // the plate refuses too (decision 90001)
+        if (VariationalFor(sides.Count, options))
+        {
+            if (Variational(loop, sides, out var refused) is { } filled)
+                return filled;
+            if (refused is not null)
+            {
+                try
+                {
+                    return Plate(loop);
+                }
+                catch (ModelingException plate)
+                {
+                    throw Failures.Failed([.. plate.Diagnostics, refused.WithShapes([.. runs.Select(r => (Shape)r.Given)])], plate);
+                }
+            }
         }
 
         return Plate(loop);
@@ -1369,6 +1405,7 @@ internal static partial class PatchBuilder
         PatchConstruction.Plane => "plane",
         PatchConstruction.Coons => "Coons patch",
         PatchConstruction.Quadric => "quadric surface",
+        PatchConstruction.Variational => "variational surface",
         _ => "plate surface",
     };
 

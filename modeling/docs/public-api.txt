@@ -1016,6 +1016,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode PatchCornerOverconstrained { get; }
   public static DiagnosticCode PatchDegenerate { get; }
   public static DiagnosticCode PatchFailed { get; }
+  public static DiagnosticCode PatchFillDeclined { get; }
   public static DiagnosticCode PatchFolds { get; }
   public static DiagnosticCode PatchInexact { get; }
   public static DiagnosticCode PatchLoopCrosses { get; }
@@ -1245,6 +1246,7 @@ public enum Kerf.Modeling.PatchConstruction
   Coons = 1
   Plate = 2
   Quadric = 3
+  Variational = 4
 public sealed record Kerf.Modeling.PatchEdgeReport : IEquatable<PatchEdgeReport>
   public PatchEdgeReport(Edge Boundary, Edge PatchEdge, double Deviation, Face? TangentTo, PatchTangentMatch? Match, Angle? TangentAngle)
   public Angle? TangentAngle { get; init; }
