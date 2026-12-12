@@ -173,7 +173,9 @@ the largest weight that keeps that span within its sections (`largest-start-weig
 as a Smooth loft or further, since its end span bends as the faces do: its warning names the curvature end, and gives
 the largest of a half, a quarter and a tenth of the curvature ends' weights at which the loft is proved within its
 sections, where one is (`start-weight-proved-without-overshoot`, `end-weight-proved-without-overshoot`; a dome lofted
-NoOvershoot at weight 2 strays 21% and is proved at 0.5). A
+NoOvershoot at weight 2 strays 21% and is proved at 0.5). It builds the loft again only while that helps: not where
+the loft strays furthest in a span the curvature end doesn't reach, and no further than a trial that isn't built or
+strays no less than the one before (decision 89723). A
 Smooth loft with an end condition on a vase-like body bulges past 5% at any weight (7.0% square at both ends at weight
 1 or 0.01, 5.8% at the start alone at 0.01): lowering the weight doesn't quiet it; NoOvershoot does. Options that can't be
 built together (a ring with an end condition or NoOvershoot, a Straight loft with an end condition) fail with
@@ -293,7 +295,10 @@ differ where the rails' shapes do) and
 `CurvatureJump`. Where the rails' crossings aren't spaced as the sections are (three sections or more), each rail is
 still followed exactly, by a map that is slope-continuous at the middle sections, and its faces are cut there: a Smooth
 loft then warns of the curvature it loses, `modeling.loft-rail-curvature-break`; where they are spaced far too unevenly,
-the rail is fitted to the loft's spacing within 5e-8 mm, and warned, `modeling.loft-rail-fitted`.
+the rail is fitted to the loft's spacing within 5e-8 mm, and warned, `modeling.loft-rail-fitted` (a fitted rail is
+refused at a Curvature end, which takes the rail's own bending; a rail of several curves joined smoothly isn't fitted).
+A loft that folds is refused, and where its builds are large (a rail fitted to the loft's spacing) the search for end
+weights that would build stops at its work limit and offers none (decision 89724).
 `RailsByHeight` fits every rail so its height along the loft follows the loft's, so rails of one shape drawn with
 different spacing shape it alike; it costs poles along the loft (in a case measured, about four times the rails' own),
 which `LoftReport.PoleCount` shows, so it doesn't lighten a loft whose rails differ (ellipse to circle: 3892 poles

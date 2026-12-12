@@ -53,3 +53,16 @@
   square-to-circle loft's side at its square: 684). A field is refined only where it fails or comes within half the
   tolerance, and beside those, not across the whole face (decision 89710). Lofts whose field stays clear of it build the
   same poles.
+- **`ControlledLoft`, a Curvature end with rails, after review 5** (decisions 89722–89724).
+  - A rail drawn as several curves joined smoothly within the end's span builds as the single curve does; it was refused
+    as "cut". Only a rail fitted to the loft's spacing is refused there, and the message now says why it was fitted.
+  - Each rail's derivatives at the end are exact (analytic, through its map), and far from the origin the swung surface
+    is held about the loft's own origin: of 52 attack lofts that build at the origin, 41 build at an offset of 1e5 (5 to
+    7 before). Lofts within ten sizes of the origin build the same poles.
+  - A loft whose faces' shared edge parts by more than 1e-7 mm because it is very large (1e-11 of its coordinates is
+    more than that) says so, and to build it smaller and scale it after, instead of only "unorientable shape".
+  - NoOvershoot's weight hint builds again only while it helps: not where the loft strays furthest away from a curvature
+    end, and stopping at a trial that isn't built or strays no less than the one before.
+  - After a fold, the search for end weights that build stops past 200,000 Bézier poles of work, refusing with the same
+    code and saying no weights were searched for: lofts on fitted rails refused in 7–25 s, now in 0.9–4.9 s.
+  - Lofts with rails and a Tangent or Along end allocate less (the degree search factors each basis once).

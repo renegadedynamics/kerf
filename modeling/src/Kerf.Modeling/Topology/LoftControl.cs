@@ -200,13 +200,16 @@ public abstract record SectionCondition
     /// <see cref="ModelingDiagnostics.LoftFacesCurvatureDiffer"/>, as no surface can follow both. With rails the loft is
     /// the rail at each rail, so each rail must bend across the faces as they do there, or the loft is refused with
     /// <see cref="ModelingDiagnostics.LoftRailAgainstEnd"/> before anything is built, naming the rail and how far it is off
-    /// (as it is for a rail fitted to the loft's spacing there, as <see cref="ModelLoftOptions.RailsByHeight"/> fits every
-    /// rail); between the rails the loft without rails is corrected through the rails' maps until the surface as made
+    /// (as it is for a rail fitted to the loft's spacing, as <see cref="ModelLoftOptions.RailsByHeight"/> fits every rail and
+    /// crossings too uneven against the sections' spacing fit one; a rail drawn as several curves joined smoothly is taken
+    /// as one); between the rails the loft without rails is corrected through the rails' maps until the surface as made
     /// bends as the faces do, measured. Rails that carry similar sections (circles about their centre) carry them
     /// whatever the loft between them does, so there the rails and the sections' centre must bend alike, as on a surface
     /// of revolution about the centre or as translates of one curve, or the loft is refused with
     /// <see cref="ModelingDiagnostics.LoftRailAgainstEnd"/>. Not with <see cref="LoftInterpolation.Straight"/>, nor at a
-    /// point end (<see cref="ModelingDiagnostics.LoftOptionsConflict"/>).
+    /// point end (<see cref="ModelingDiagnostics.LoftOptionsConflict"/>). No open section (a half cylinder or half dome
+    /// with straight rails) is known to build with rails and a Curvature or a Tangent end in this release: each tried is
+    /// refused, by the angle it leaves the faces at (about half a degree) or because its rails don't move it as one.
     /// In a <see cref="LoftInterpolation.Smooth"/> loft it adds a row along the loft: two sections, both ends
     /// curvature-continuous, give cubics with two knots between them. In a <see cref="LoftInterpolation.NoOvershoot"/>
     /// loft every span is raised to degree 5 and the end span takes the curvature too, exactly; that span is proved to keep
