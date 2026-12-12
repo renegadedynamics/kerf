@@ -56,7 +56,7 @@ public sealed class Patch : BaseSketchObject
     private Patch(PatchBuilder.Request request, Holder holder)
         : base(() => Failures.Building(() => "patch", () => holder.Build(request)))
     {
-        Report = holder.Report!;
+        _report = holder.Report!;
         Options = request.Options;
     }
 
@@ -73,10 +73,28 @@ public sealed class Patch : BaseSketchObject
         }
     }
 
-    /// <summary>How the patch was made, and how far it is from what was asked.</summary>
-    public PatchReport Report { get; }
+    private readonly PatchReport _report;
 
-    /// <summary>The options it was made with.</summary>
+    /// <summary>
+    /// How the patch was made, and how far it is from what was asked. Its edges and faces are where the patch is now: they
+    /// follow its rigid moves and mirrors, as its other positions do (decisions 3120, 87016).
+    /// </summary>
+    public PatchReport Report => SinceBuilt is not { } moved ? _report : _report with
+    {
+        Edges = [.. _report.Edges.Select(e => e with
+        {
+            Boundary = (Edge)Placed(e.Boundary, moved),
+            PatchEdge = (Edge)Placed(e.PatchEdge, moved),
+            TangentTo = e.TangentTo is { } face ? (Face)Placed(face, moved) : null,
+        })],
+    };
+
+    // A shape of the report where the patch is now: moved where the transformation keeps handedness, else transformed with
+    // its geometry copied, as a mirror is (as ModelShape.SinceBuiltCurve)
+    private static Shape Placed(Shape shape, Transform3D moved) =>
+        moved.IsNegative ? ShapeTransforms.Apply(shape, moved).Shape : shape.Moved(Placement.FromTransform(moved));
+
+    /// <summary>The options it was made with, as given: its faces and points where they were when it was made.</summary>
     public PatchOptions Options { get; }
 }
 
@@ -151,8 +169,11 @@ public enum PatchTangentMatch
 /// <summary>How a <see cref="Patch"/> was made, and how far it is from what was asked.</summary>
 /// <param name="Construction">The surface made.</param>
 /// <param name="Sides">The loop's sides: runs of edges meeting within the angular tolerance.</param>
-/// <param name="AppliedTolerance">The tolerance applied, mm: the one asked, or 1e-5 times the loop's size if smaller.</param>
-/// <param name="Deviation">The largest distance between the patch's boundary and the loop, mm.</param>
+/// <param name="AppliedTolerance">The tolerance applied, mm: the one asked, or 1e-5 times the loop's size if smaller; on a
+/// quadric (<see cref="PatchConstruction.Quadric"/>) at least the loop's edges' own tolerance (decision 87014).</param>
+/// <param name="Deviation">The largest distance between the patch's boundary and the loop, mm. Inside, a plate with no face
+/// asked tangent is only as true as this: it lies within 2.5 times it of the plate of the exact loop, which its response
+/// check enforces, and which may be more than the tolerance (decision 87015).</param>
 /// <param name="TangentAngle">
 /// The largest angle to a face asked tangent, 0° to 180°, or null if none was: the angle between the patch's surface and
 /// the face's continued across the edge, so a patch folded back onto the face reads 180°.

@@ -1,8 +1,11 @@
-- **`Patch`: a surface across a closed loop** (decisions 87003 to 87006 and 87008 to 87013; the guide's section 3,
+- **`Patch`: a surface across a closed loop** (decisions 87003 to 87006 and 87008 to 87016; the guide's section 3,
   "Patches: a surface across a closed loop"). `new Patch(boundary, options)` and `Patch.Make` span one closed loop of
   edges, wires or curves, in any order and either way round, with a face: a plane where the loop is planar, the sphere,
   cylinder, cone or torus itself where the loop lies on one (asked tangent all round to its faces, or on a sphere with
-  nothing tangent; `PatchConstruction.Quadric`, `modeling.patch-region-ambiguous` where the region isn't clear), a Coons
+  nothing tangent; `PatchConstruction.Quadric`, its seam and poles allowed inside the region,
+  `modeling.patch-region-ambiguous` only where faces lie on both sides of the loop or it halves its sphere, the Coons
+  patch or the plate wherever else the surface can't be used; on it the loop is held to at least its edges' own
+  tolerance), a Coons
   patch (its edges the loop's curves exactly) where it has four sides, a plate otherwise or where
   `PatchOptions.TangentTo` (G1 to faces) or `Points` are asked. `patch.Report` (`PatchReport`) names the construction,
   the sides, the tolerance applied (`AppliedTolerance`: `PatchOptions.Tolerance`, 1e-4 mm, at most 1e-5 times the
@@ -11,7 +14,9 @@
   given the patch's edge, its deviation, its `TangentAngle` and how it was matched to a face asked tangent
   (`PatchTangentMatch.Same` or `Coincident`). A patch off its boundary past the tolerance fails
   (`modeling.patch-inexact`); within it but past the edges' own tolerance it warns, `modeling.patch-tolerance-raised`,
-  with the figure and the patch's edges that carry it, because a grown tolerance carries into every later Boolean.
+  with the figure and the patch's edges that carry it, because a grown tolerance carries into every later Boolean; on a
+  plate with nothing asked tangent it also gives `inside`, 2.5 times the figure, the bound on how far inside the plate
+  may be from the plate of the exact loop. `patch.Report`'s edges and faces follow the patch as it moves and mirrors.
   Edge ends meet within a tenth of the applied tolerance. A plate is of degree 3 where a face is asked tangent and of
   degree 2 otherwise, which its boundary determines (the kernel's degree 3 left a C0 plate's middle to rounding), so a
   loop with sharp corners or of three curved sides is often refused as off its boundary: patch it in four-sided parts.

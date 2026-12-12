@@ -614,6 +614,263 @@ public class PatchTests(ITestOutputHelper output)
         Assert.Equal(volume, closed.Value.Volume, volume * 1e-6);
     }
 
+    // A sphere of radius 10 times the scale cut by a plane tilted (tx, ty) from the horizontal, at z0 (times the scale) along
+    // its normal: the face below and its rim, and the plane's normal
+    private static (List<Edge> Rim, Face Below, Vector3D Normal) TiltedSphereRim(double tx, double ty, double z0, double scale = 1)
+    {
+        double r = 10 * scale;
+        var place = Placement.Rotation(Angle.FromDegrees(tx), Angle.FromDegrees(ty), Angle.FromDegrees(0));
+        var normal = (Vector3D)(place * new Frame3D(P(0, 0, 0), new Direction3D(0, 0, 1))).ZDirection;
+        Part cut = new Sphere(r) - (place * new Box(4 * r, 4 * r, 4 * r).Moved(Placement.Translation(new Vector3D(0, 0, z0 * scale + 2 * r))));
+        var below = cut.Faces().Single(f => f.ToSurface().Value.TryGetSphere(out _));
+        var rim = below.Edges().Where(e => !e.IsDegenerate && !e.IsSeam(below)).ToList();
+        return (rim, below, normal);
+    }
+
+    [Theory]
+    [InlineData(30, 0, 2)]
+    [InlineData(30, 0, 6)]
+    [InlineData(45, 60, 2)]
+    [InlineData(137, 23, 2)]
+    [InlineData(137, 23, 6)]
+    [InlineData(30, 0, 1e-4)]
+    [InlineData(30, 0, -1e-4)]
+    [InlineData(45, 60, -2)]
+    [InlineData(137, 23, 0.01)]
+    public void A_tilted_cap_tangent_to_a_sphere_is_the_sphere_though_its_seam_crosses_it(double tx, double ty, double z0)
+    {
+        // Review 4 (M1): a tilted rim's cap holds the sphere's seam, which splits the rim on the cap, and the cap was
+        // measured against half the rim (17 to 22Â° and 0.3 to 13.6 mm, all false) and refused. Each part of the rim is now
+        // measured against the patch's edges along it: the sphere, exact (decision 87013)
+        var (rim, below, normal) = TiltedSphereRim(tx, ty, z0);
+        var made = Patch.Make([.. rim.Select(e => (IShape)e)], new PatchOptions { TangentTo = [below] });
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Say($"tilted cap ({tx}, {ty}) at {z0}", made.Value);
+        Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
+        Assert.True(FaceOf(made.Value).ToSurface().Value.TryGetSphere(out _));
+        Assert.True(made.Value.Report.Deviation <= 1e-6, $"{made.Value.Report.Deviation}");
+        Assert.True(made.Value.Report.TangentAngle!.Value.Degrees <= 1e-4);
+        Assert.True(Inside(FaceOf(made.Value)).All(p => (p - P(0, 0, 0)).Dot(normal) >= z0 - 1e-6));
+        var closed = Enclose([below, made.Value]);
+        Assert.True(closed.IsSuccess, string.Join("; ", closed.Diagnostics));
+        Assert.Equal(4.0 / 3 * Math.PI * 1000, closed.Value.Volume, 4.0 / 3 * Math.PI * 1000 * 1e-6);
+    }
+
+    [Theory]
+    [InlineData(6)]
+    [InlineData(14)]
+    public void Windows_round_a_spheres_poles_are_closed_by_the_sphere(double width)
+    {
+        // Review 4 (M1): a square bar through a sphere along its axis leaves a window round each pole, its rim of several
+        // edges split by the seam on the cap; refused not-tangent (17.5Â° and 53.8Â°, false). The sphere, and the two windows
+        // with the holed face enclose the whole sphere
+        Part holed = new Sphere(10) - new Box(width, width, 40);
+        var face = holed.Faces().Single(f => f.ToSurface().Value.TryGetSphere(out _));
+        var edges = face.Edges().Where(e => !e.IsDegenerate && !e.IsSeam(face)).ToList();
+        var caps = new List<IShape> { face };
+        foreach (var sign in (int[])[1, -1])
+        {
+            var rim = edges.Where(e => Math.Sign(e.Center().Z) == sign).ToList();
+            var made = Patch.Make([.. rim.Select(e => (IShape)e)], new PatchOptions { TangentTo = [face] });
+            Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+            Say($"pole window {width} {sign}", made.Value);
+            Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
+            Assert.True(made.Value.Report.Deviation <= 1e-6, $"{made.Value.Report.Deviation}");
+            Assert.True(Inside(FaceOf(made.Value)).All(p => sign * p.Z > 0 && Math.Abs(p.X) <= width / 2 + 1e-6 && Math.Abs(p.Y) <= width / 2 + 1e-6));
+            caps.Add(made.Value);
+        }
+        var closed = Enclose(caps);
+        Assert.True(closed.IsSuccess, string.Join("; ", closed.Diagnostics));
+        Assert.Equal(4.0 / 3 * Math.PI * 1000, closed.Value.Volume, 4.0 / 3 * Math.PI * 1000 * 1e-6);
+    }
+
+    [Theory]
+    [InlineData("window +x")]
+    [InlineData("window +y")]
+    [InlineData("x > 11")]
+    [InlineData("x > 8")]
+    public void A_loop_across_a_toruss_outer_equator_is_closed_by_the_torus(string cut)
+    {
+        // Review 4 (M1): the torus's v-seam is its outer equator, which no frame turns away, so a loop across it divides the
+        // torus into pieces the seam joins; refused as ambiguous. Pieces meeting along a seam are one region now, made one
+        // face on the torus inside the loop. With the holed face it encloses the torus
+        Part cutter = cut switch
+        {
+            "window +x" => new Box(10, 3, 2).Moved(Placement.Translation(new Vector3D(15, 0, 0))),
+            "window +y" => new Box(3, 10, 2).Moved(Placement.Translation(new Vector3D(0, 15, 0))),
+            "x > 11" => new Box(20, 40, 40).Moved(Placement.Translation(new Vector3D(21, 0, 0))),
+            _ => new Box(20, 40, 40).Moved(Placement.Translation(new Vector3D(18, 0, 0))),
+        };
+        Part holed = new Torus(10, 3) - cutter;
+        var face = holed.Faces().Single(f => f.ToSurface().Value.TryGetTorus(out _));
+        var rim = face.Edges().Where(e => !e.IsDegenerate && !e.IsSeam(face)).ToList();
+        var made = Patch.Make([.. rim.Select(e => (IShape)e)], new PatchOptions { TangentTo = [face] });
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Say($"torus {cut}", made.Value);
+        Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
+        Assert.True(FaceOf(made.Value).ToSurface().Value.TryGetTorus(out _));
+        Assert.True(made.Value.Report.TangentAngle!.Value.Degrees <= 1e-3);
+        var cutterSolid = cutter.Solids().First();
+        Assert.True(Inside(FaceOf(made.Value)).All(p => cutterSolid.Classify(p).TryGetValue(out var where) && where != Containment.Out));
+        var closed = Enclose([face, made.Value]);
+        Assert.True(closed.IsSuccess, string.Join("; ", closed.Diagnostics));
+        double volume = 2 * Math.PI * Math.PI * 10 * 9;
+        Assert.Equal(volume, closed.Value.Volume, volume * 1e-6);
+    }
+
+    [Theory]
+    [InlineData(20)]
+    [InlineData(40)]
+    public void A_cone_cut_slanting_below_its_apex_is_closed_by_its_tip(double tilt)
+    {
+        // Review 4 (M1): the slanted rim's tip holds the cone's seam and apex, and was refused not-tangent (17.7Â° and 21.9Â°,
+        // false). The tip, exact, enclosing the cone
+        Part cone = new Cone(10, 0, 20);
+        var cutter = Placement.Translation(new Vector3D(0, 0, 2)) * Placement.Rotation(Angle.FromDegrees(tilt), Angle.FromDegrees(0), Angle.FromDegrees(0))
+                     * new Box(60, 60, 60).Moved(Placement.Translation(new Vector3D(0, 0, 30)));
+        Part cut = cone - cutter;
+        var side = cut.Faces().Single(f => f.ToSurface().Value.TryGetCone(out _));
+        var rim = side.Edges().Where(e => !e.IsDegenerate && !e.IsSeam(side) && e.Center().Z > -9.9).ToList();
+        var made = Patch.Make([.. rim.Select(e => (IShape)e)], new PatchOptions { TangentTo = [side] });
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Say($"slanted cone tip {tilt}", made.Value);
+        Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
+        Assert.True(FaceOf(made.Value).ToSurface().Value.TryGetCone(out _));
+        var bottom = cut.Faces().Where(f => f.ToSurface().Value.TryGetPlane(out _)).MinBy(f => f.Center().Z);
+        var closed = Enclose([bottom, side, made.Value]);
+        Assert.True(closed.IsSuccess, string.Join("; ", closed.Diagnostics));
+        double volume = Math.PI * 100 * 20 / 3;
+        Assert.Equal(volume, closed.Value.Volume, volume * 1e-6);
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(30)]
+    [InlineData(44)]
+    public void A_square_of_great_circle_arcs_is_its_part_of_the_sphere(double half)
+    {
+        // Review 4 (M1): four great-circle arcs through (Â±tan a, Â±tan a, 1) R, a Coons patch (exact) at 33a609e17, were
+        // refused inexact (1.7 to 6 mm, false) once the sphere came first, its seam crossing the square. The sphere, exact:
+        // the square pyramid's solid angle 4 asin(sinÂ² a) times RÂ²
+        double r = 10, t = Math.Tan(half * Math.PI / 180);
+        Point3D On(double x, double y, double z) { var v = new Vector3D(x, y, z).Normalized(); return P(r * v.X, r * v.Y, r * v.Z); }
+        Point3D[] corners = [On(t, t, 1), On(-t, t, 1), On(-t, -t, 1), On(t, -t, 1)];
+        Point3D Middle(Point3D p, Point3D q) => On(p.X + q.X, p.Y + q.Y, p.Z + q.Z);
+        var loop = Enumerable.Range(0, 4).Select(i => new ThreePointArc(corners[i], Middle(corners[i], corners[(i + 1) % 4]), corners[(i + 1) % 4]).Edges()[0]).ToList();
+        var made = Patch.Make([.. loop.Select(e => (IShape)e)]);
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Say($"spherical square {half}", made.Value);
+        Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
+        Assert.True(made.Value.Report.Deviation <= 1e-6, $"{made.Value.Report.Deviation}");
+        double s = Math.Sin(half * Math.PI / 180), area = 4 * Math.Asin(s * s) * r * r;
+        Assert.Equal(area, FaceOf(made.Value).Area, area * 1e-6);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(0.3)]
+    [InlineData(0.8)]
+    public void A_wavy_spline_cap_round_a_spheres_pole_is_the_sphere(double noise)
+    {
+        // Review 4 (M1): a periodic spline through 96 points on a sphere of radius 10 round its pole, with radial noise of
+        // noise Ã— 1e-4 (within T), refused inexact (0.07 and 4.4 mm, false) as the seam crosses its cap. The sphere fitted
+        // to it, the smaller region
+        var points = Enumerable.Range(0, 96).Select(i =>
+        {
+            double a = 2 * Math.PI * i / 96;
+            var v = new Vector3D(Math.Cos(a), Math.Sin(a), 1.5 + 0.3 * Math.Cos(3 * a)).Normalized();
+            double radius = 10 + noise * 1e-4 * Math.Sin(5 * a);
+            return P(radius * v.X, radius * v.Y, radius * v.Z);
+        }).ToList();
+        var made = Patch.Make([new Spline(points, periodic: true).Edges()[0]]);
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Say($"spline cap, noise {noise}", made.Value);
+        Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
+        Assert.True(FaceOf(made.Value).ToSurface().Value.TryGetSphere(out _));
+        Assert.True(FaceOf(made.Value).Area < 0.1 * 4 * Math.PI * 100);
+        Assert.True(Inside(FaceOf(made.Value)).All(p => p.Z > 0));
+    }
+
+    [Fact]
+    public void A_quadric_cap_that_measures_past_its_tolerance_is_left_to_the_plate()
+    {
+        // Review 4 (M1, the safety net): the torus minus the half-space x > 11, at 10000 times the size: the cap made on the
+        // torus inside the loop has curves on its surface 5.7e-3 mm from the loop's own, past T, so it isn't kept, and the
+        // plate is tried, as at 33a609e17: it can't turn round the torus, and is refused for that, as the plate
+        double s = 1e4;
+        Part holed = new Torus(10 * s, 3 * s) - new Box(20 * s, 40 * s, 40 * s).Moved(Placement.Translation(new Vector3D(21 * s, 0, 0)));
+        var face = holed.Faces().Single(f => f.ToSurface().Value.TryGetTorus(out _));
+        var rim = face.Edges().Where(e => !e.IsDegenerate && !e.IsSeam(face)).ToList();
+        var made = Patch.Make([.. rim.Select(e => (IShape)e)], new PatchOptions { TangentTo = [face] });
+        output.WriteLine(made.IsSuccess ? $"{made.Value.Report.Construction}" : made.Error!.Message);
+        if (made.IsSuccess)
+            Assert.True(made.Value.Report.Deviation <= made.Value.Report.AppliedTolerance);
+        else
+        {
+            Assert.NotEqual(ModelingDiagnostics.PatchRegionAmbiguous, made.Error!.Code);
+            Assert.Contains("plate surface", made.Error.Message);
+        }
+    }
+
+    [Fact]
+    public void A_tiny_tilted_cap_is_held_to_its_edges_own_tolerance()
+    {
+        // Review 4 (S2): a sphere of radius 0.01 cut by a tilted plane: the Boolean's rim is a spline 5.9e-8 off the sphere,
+        // more than T (1e-5 times the diagonal, 4e-8) but within the edge's own 1e-7. The exact cap can't meet it better
+        // than the edge lies on its face, so on the quadric the loop is held to the edges' own tolerance, and the report says
+        // the tolerance used
+        var (rim, below, _) = TiltedSphereRim(30, 0, 9.9, 1e-3);
+        var made = Patch.Make([.. rim.Select(e => (IShape)e)], new PatchOptions { TangentTo = [below] });
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Say("tiny tilted cap", made.Value);
+        Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
+        double own = rim.Max(e => e.Tolerance);
+        Assert.True(made.Value.Report.AppliedTolerance >= own, $"{made.Value.Report.AppliedTolerance} {own}");
+        Assert.True(made.Value.Report.Deviation <= made.Value.Report.AppliedTolerance);
+    }
+
+    [Fact]
+    public void A_plate_off_its_boundary_within_its_tolerance_says_how_far_inside_it_may_be()
+    {
+        // Review 4 (S1): a C0 plate meets its boundary only to within its tolerance, and inside it is within ResponseLimit
+        // (2.5) times that of the plate of the exact loop, which the response check enforces: the warning carries that bound
+        var points = Enumerable.Range(0, 96).Select(i =>
+        {
+            double a = 2 * Math.PI * i / 96;
+            var v = new Vector3D(Math.Cos(a), Math.Sin(a), 1.5 + 0.3 * Math.Cos(3 * a)).Normalized();
+            double radius = 10 + 1.2e-4 * Math.Sin(5 * a);
+            return P(radius * v.X, radius * v.Y, radius * v.Z);
+        }).ToList();
+        var made = Patch.Make([new Spline(points, periodic: true).Edges()[0]]);
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Assert.Equal(PatchConstruction.Plate, made.Value.Report.Construction);
+        var raised = made.Diagnostics.Single(d => d.Code == ModelingDiagnostics.PatchToleranceRaised);
+        output.WriteLine(raised.Message);
+        Assert.True(raised.TryGetValue("deviation", out var deviation));
+        Assert.True(raised.TryGetValue("inside", out var inside));
+        Assert.Equal(2.5 * deviation, inside, 1e-15);
+    }
+
+    [Fact]
+    public void A_moved_or_mirrored_patchs_report_is_where_the_patch_is()
+    {
+        // Review 4 (M2): the report's edges and faces follow the patch's rigid moves and mirrors, as an object's other
+        // positions do (decision 3120)
+        var (rim, below) = SphereRim(2);
+        var patch = new Patch([rim], new PatchOptions { TangentTo = [below] });
+        var place = Placement.Translation(new Vector3D(5, -3, 7)) * Placement.Rotation(Angle.FromDegrees(20), Angle.FromDegrees(30), Angle.FromDegrees(40));
+        foreach (var moved in new[] { (Patch)patch.Moved(place), (Patch)patch.Mirrored(new Frame3D(P(1, 2, 3), new Direction3D(1, 1, 0))) })
+        {
+            var face = FaceOf(moved);
+            Assert.All(moved.Report.Edges, e =>
+            {
+                Assert.True(face.DistanceTo(e.PatchEdge.PositionAt(0.5)) <= 1e-7);
+                Assert.True(face.DistanceTo(e.Boundary.PositionAt(0.3)) <= 1e-7);
+                Assert.True(e.TangentTo!.Value.DistanceTo(e.Boundary.PositionAt(0.3)) <= 1e-7);
+            });
+        }
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(100)]

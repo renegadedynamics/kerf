@@ -957,7 +957,7 @@ internal static partial class PatchBuilder
                 var edge = error.TryGetValue("edge", out var e) ? (int)e : 1;
                 var run = loop.Runs[Math.Clamp(edge - 1, 0, loop.Runs.Count - 1)];
                 var angle = error.TryGetValue("angle", out var a) ? a : double.NaN;
-                throw NotTangent(run, angle, options, notTangent);
+                throw NotTangent(run, angle, options, PatchConstruction.Plate, notTangent);
             }
             var reason = lastFailure.FirstOrDefault(d => d.IsError)?.Message;
             throw Failures.Failed([Diagnostic.Error(ModelingDiagnostics.PatchFailed, string.Create(CultureInfo.InvariantCulture,
@@ -968,13 +968,13 @@ internal static partial class PatchBuilder
         // Off its boundary: refused as that, without the second plate (review 2, S1)
         if (!Within(found.Measure, loop))
             return (found.Face, found.Measure, null);
-        var unsettled = Unsettled(found.Face, found.Rung, constraints, degree, initial, loop);
+        var unsettled = Unsettled(found.Face, found.Rung, constraints, degree, initial, loop, out bool responded);
         if (unsettled is null)
             // The kernel's word that its plate is off its own tolerance is said here, as the patch's, with the patch's figure
             foreach (var warning in found.Warnings)
                 if (!warning.IsError && warning.Code != ConstructionDiagnostics.FillInexact)
                     WarningLog.Raise(warning);
-        return (found.Face, found.Measure, unsettled);
+        return (found.Face, found.Measure with { Responded = responded }, unsettled);
     }
 
     // Whether a plate is within the patch's tolerances: its boundary, its tangency and its points
@@ -1099,8 +1099,9 @@ internal static partial class PatchBuilder
     // - otherwise (degree 2, which converges, so resampling it only costs): built from the boundary bent square to the
     //   loop's plane by a thousandth of its diagonal, in a saddle: where its inside moves by more than ResponseLimit times as much, the
     //   boundary's least part decides it, and any error in the boundary is magnified as much
-    private static ModelingException? Unsettled(Face face, Rung rung, List<FillConstraint> constraints, int degree, Face? initial, Loop loop)
+    private static ModelingException? Unsettled(Face face, Rung rung, List<FillConstraint> constraints, int degree, Face? initial, Loop loop, out bool responded)
     {
+        responded = false;
         double limit = SettledFraction * loop.Diagonal;
         Shape[] edges = [.. loop.Runs.Select(r => (Shape)r.Given)];
         if (!face.ToSurface().TryGetValue(out var surface))
@@ -1120,7 +1121,7 @@ internal static partial class PatchBuilder
             else
             {
                 failed = Failures.Failed([Diagnostic.Error(ModelingDiagnostics.PatchUnsettled, string.Create(CultureInfo.InvariantCulture,
-                    $"The patch's plate surface couldn't be {how}, to show that the loop settles its shape: so it isn't known to."))
+                    $"The patch's plate surface couldn't be {how}, to show that the loop settles its shape: the kernel couldn't make that second plate, so it isn't known to."))
                     .WithValue("limit", limit).WithValue("degree", degree).WithShapes(edges), .. again.Diagnostics]);
                 return null;
             }
@@ -1168,14 +1169,15 @@ internal static partial class PatchBuilder
 
         if (tangent || MeanPlane(loop) is not { } plane || Perturbed(loop, plane, limit) is not { } moved)
             return null;
-        const string perturbed = "built from its boundary moved by a thousandth of the loop's size";
+        const string perturbed = "built again from its boundary bent by a thousandth of the loop's size";
         var response = Moved(moved, rung.Samples, perturbed, out failure);
         if (failure is not null)
             return failure;
         if (response is not { } s2)
             return null;
         double ratio = s2.Worst / limit;
-        return ratio <= ResponseLimit ? null : Refusal(ModelingDiagnostics.PatchUnsettled, string.Create(CultureInfo.InvariantCulture,
+        responded = ratio <= ResponseLimit;
+        return responded ? null : Refusal(ModelingDiagnostics.PatchUnsettled, string.Create(CultureInfo.InvariantCulture,
             $"The patch's plate surface isn't settled by its loop: {perturbed} ({limit:G3} mm, in a saddle across its plane), its inside moves {s2.Worst:G3} mm at {Formatting.Point(s2.At)}, {ratio:G3} times as far, more than {ResponseLimit:G3}. Its middle hangs on the boundary's least part, so any error in the boundary is magnified as much. Give it points or faces to follow, or patch it in parts."),
             [("distance", s2.Worst), ("limit", ResponseLimit * limit), ("ratio", ratio), ("degree", degree)], edges);
     }
@@ -1267,10 +1269,14 @@ internal static partial class PatchBuilder
             [("angle", turn), ("x", where.X), ("y", where.Y), ("z", where.Z)], [.. loop.Runs.Select(r => (Shape)r.Given)]);
     }
 
-    private static ModelingException NotTangent(Run run, double angle, PatchOptions options, ImmutableArray<Diagnostic> kernel = default)
+    private static ModelingException NotTangent(Run run, double angle, PatchOptions options, PatchConstruction construction, ImmutableArray<Diagnostic> kernel = default)
     {
+        // Why, for a plate, the one construction that is asked tangent and can miss it by its nature
+        string why = construction == PatchConstruction.Plate
+            ? " A plate surface lies over its average plane, so it can't turn square to it (a cylinder's side, a box's walls), nor fold back onto the face (180°)."
+            : "";
         var error = Diagnostic.Error(ModelingDiagnostics.PatchNotTangent, string.Create(CultureInfo.InvariantCulture,
-                $"The patch meets the face it is asked tangent to along edge {run.Index + 1} at up to {angle:G3}°, more than its angular tolerance of {options.AngularTolerance.Degrees:G3}°. A plate surface lies over its average plane, so it can't turn square to it (a cylinder's side, a box's walls), nor fold back onto the face (180°)."))
+                $"The patch's {Name(construction)} meets the face it is asked tangent to along edge {run.Index + 1} at up to {angle:G3}°, more than its angular tolerance of {options.AngularTolerance.Degrees:G3}°.{why}"))
             .WithShapes(run.Support is { } face ? (Shape[])[run.Given, face] : (Shape[])[run.Given]);
         if (double.IsFinite(angle))
             error = error.WithValue("angle", angle);
@@ -1287,7 +1293,7 @@ internal static partial class PatchBuilder
         if (report.TangentAngle is { } angle && angle.Degrees > options.AngularTolerance.Degrees)
         {
             var worst = report.Edges.Select((e, i) => (e, i)).Where(x => x.e.TangentAngle is not null).MaxBy(x => x.e.TangentAngle!.Value.Degrees);
-            throw NotTangent(loop.Runs.First(r => r.Index == worst.i), angle.Degrees, options);
+            throw NotTangent(loop.Runs.First(r => r.Index == worst.i), angle.Degrees, options, report.Construction);
         }
         var largest = report.Edges.Select((e, i) => (e, i)).MaxBy(x => x.e.Deviation);
         if (largest.e.Deviation > tolerance)
@@ -1322,12 +1328,14 @@ internal static partial class PatchBuilder
             throw Failures.Invalid(face, validation, $"The patch's {Name(report.Construction)}");
         double own = Math.Max(1e-7, loop.Runs.Max(r => r.Given.Tolerance));
         if (largest.e.Deviation > own)
-            WarningLog.Raise(Raised(report, face, largest.e, largest.i, own, tolerance));
+            WarningLog.Raise(Raised(report, face, largest.e, largest.i, own, tolerance, measure.Responded));
         return (face, report);
     }
 
-    // The raise said as it is: which of the patch's edges carry a tolerance raised to cover the distance, or that none does
-    private static Diagnostic Raised(PatchReport report, Face face, PatchEdgeReport edge, int index, double own, double tolerance)
+    // The raise said as it is: which of the patch's edges carry a tolerance raised to cover the distance, or that none does;
+    // and for a plate whose response to its boundary was checked, how far inside it may be from the plate of the exact loop:
+    // the response check bounds that at ResponseLimit times the boundary's deviation (decision 87015)
+    private static Diagnostic Raised(PatchReport report, Face face, PatchEdgeReport edge, int index, double own, double tolerance, bool responded)
     {
         var carrying = report.Edges.Select((e, i) => (e, i)).Where(x => x.e.PatchEdge.Tolerance > own).ToList();
         string said;
@@ -1343,17 +1351,23 @@ internal static partial class PatchBuilder
             said = string.Create(CultureInfo.InvariantCulture,
                 $"none of the patch's edges carries it (they keep tolerances of at most {kept:G3} mm): the distance is between the patch and the edges given, whose gaps it closed, so joining it to the faces those edges bound takes a tolerance of {edge.Deviation:G3}");
         }
-        return Diagnostic.Warning(ModelingDiagnostics.PatchToleranceRaised, string.Create(CultureInfo.InvariantCulture,
-                $"The patch's {Name(report.Construction)} is {edge.Deviation:G3} mm off edge {index + 1} of its boundary, within its tolerance of {tolerance:G3} mm but more than the edge's own {own:G3}: {said}."))
-            .WithValue("deviation", edge.Deviation).WithValue("tolerance", tolerance).WithValue("edge", index + 1)
-            .WithShapes([edge.Boundary]);
+        double inside = ResponseLimit * edge.Deviation;
+        string within = responded
+            ? string.Create(CultureInfo.InvariantCulture, $" Inside, the plate is within {inside:G3} mm of the plate of the exact loop ({ResponseLimit:G2} times that distance, the most its checked response to its boundary allows), which may be more than its tolerance.")
+            : "";
+        var warning = Diagnostic.Warning(ModelingDiagnostics.PatchToleranceRaised, string.Create(CultureInfo.InvariantCulture,
+                $"The patch's {Name(report.Construction)} is {edge.Deviation:G3} mm off edge {index + 1} of its boundary, within its tolerance of {tolerance:G3} mm but more than the edge's own {own:G3}: {said}.{within}"))
+            .WithValue("deviation", edge.Deviation).WithValue("tolerance", tolerance).WithValue("edge", index + 1);
+        if (responded)
+            warning = warning.WithValue("inside", inside);
+        return warning.WithShapes([edge.Boundary]);
     }
 
     private static string Name(PatchConstruction construction) => construction switch
     {
         PatchConstruction.Plane => "plane",
         PatchConstruction.Coons => "Coons patch",
-        PatchConstruction.Quadric => "surface",
+        PatchConstruction.Quadric => "quadric surface",
         _ => "plate surface",
     };
 
@@ -1365,6 +1379,10 @@ internal static partial class PatchBuilder
         /// <summary>How far a plate's face lies inside from a far finer approximation of its plate (NaN if that couldn't be
         /// made); 0 until measured, which is only where the face meets its boundary.</summary>
         public double Approximation { get; init; }
+
+        /// <summary>Whether a plate's response to its boundary bent was checked and found within ResponseLimit: then its inside
+        /// is within ResponseLimit times its boundary's deviation of the plate of the exact loop (decision 87015).</summary>
+        public bool Responded { get; init; }
 
         /// <summary>The larger of the boundary's deviation and the inside's, by which rungs are compared.</summary>
         public double Off => double.IsNaN(Approximation) ? double.PositiveInfinity : Math.Max(Report.Deviation, Approximation);
@@ -1456,34 +1474,49 @@ internal static partial class PatchBuilder
         if (!face.ToSurface().TryGetValue(out var surface))
             return null;
         // The patch's edges, each with its 3D curve and the surface's points along its curve on the face
-        var patchEdges = new List<(Edge Edge, Curve3D Curve, Interval Range, Curve2D OnFace, Interval OnRange)>();
+        var patchEdges = new List<PatchEdge>();
         foreach (var edge in face.SubShapes<Edge>())
         {
-            if (edge.IsDegenerate || !edge.TryGetCurve(out var curve, out var range) || curve is null)
+            // A seam of the surface inside the face isn't its boundary
+            if (edge.IsDegenerate || edge.IsSeam(face) || !edge.TryGetCurve(out var curve, out var range) || curve is null)
                 continue;
             if (!edge.CurveOnFace(face).TryGetValue(out var onFace) || onFace is not { } pcurve)
                 return null;
-            patchEdges.Add((edge, curve, range, pcurve.Curve, pcurve.Range));
+            patchEdges.Add(new PatchEdge(edge, curve, range, pcurve.Curve, pcurve.Range));
         }
         if (patchEdges.Count == 0)
             return null;
-        // Each run's patch edge: the one nearest its middle
+        // Which patch edges run along which runs: each run has the patch edge nearest its middle, and each patch edge the run
+        // nearest its own middle. So a run that the surface's seam or pole divides has every piece of it, and a patch edge
+        // joined from several runs (a Coons patch's side) has all of them (decision 87014)
         var owner = new int[runs.Count];
+        var edgesOf = new List<int>[runs.Count];
+        var runsOf = new List<int>[patchEdges.Count];
+        for (int k = 0; k < patchEdges.Count; k++)
+            runsOf[k] = [];
         for (int i = 0; i < runs.Count; i++)
         {
             var middle = runs[i].At(0.5);
             owner[i] = Enumerable.Range(0, patchEdges.Count).MinBy(k => Distance(patchEdges[k].Curve, patchEdges[k].Range, middle));
+            edgesOf[i] = [owner[i]];
+            runsOf[owner[i]].Add(i);
+        }
+        for (int k = 0; k < patchEdges.Count; k++)
+        {
+            var (_, curve, range, _, _) = patchEdges[k];
+            var middle = curve.Evaluate(0.5 * (range.Minimum + range.Maximum));
+            int i = Enumerable.Range(0, runs.Count).MinBy(j => Distance(runs[j].Curve, runs[j].Range, middle));
+            if (!runsOf[k].Contains(i))
+            {
+                runsOf[k].Add(i);
+                edgesOf[i].Add(k);
+            }
         }
         // The surface's points along each patch edge, to the nearest of the runs it runs along
         var faceSide = new double[patchEdges.Count];
         for (int k = 0; k < patchEdges.Count; k++)
         {
-            var along = Enumerable.Range(0, runs.Count).Where(i => owner[i] == k).Select(i => runs[i]).ToList();
-            if (along.Count == 0)
-            {
-                faceSide[k] = double.PositiveInfinity;   // an edge of the patch along nothing given
-                continue;
-            }
+            var along = runsOf[k].Select(i => runs[i]).ToList();
             var (_, _, _, onFace, onRange) = patchEdges[k];
             faceSide[k] = Largest(s =>
             {
@@ -1497,17 +1530,17 @@ internal static partial class PatchBuilder
         for (int i = 0; i < runs.Count; i++)
         {
             var run = runs[i];
-            var (edge, curve, range, onFace, onRange) = patchEdges[owner[i]];
-            double deviation = Math.Max(run.Moved, faceSide[owner[i]]);
-            deviation = Math.Max(deviation, Largest(s => Distance(curve, range, run.At(s)), MeasureSamples));
+            var mine = edgesOf[i].Select(k => patchEdges[k]).ToList();
+            double deviation = Math.Max(run.Moved, edgesOf[i].Max(k => faceSide[k]));
+            deviation = Math.Max(deviation, Largest(s => { var p = run.At(s); return mine.Min(e => Distance(e.Curve, e.Range, p)); }, MeasureSamples));
             Angle? angle = null;
             if (run.Support is { } support)
             {
-                var worst = TangentAngle(run, support, face, surface, curve, range, onFace, onRange, loop.Diagonal);
+                var worst = TangentAngle(run, support, face, surface, mine, loop.Diagonal);
                 angle = Angle.FromDegrees(worst);
                 largestAngle = Math.Max(largestAngle ?? 0, worst);
             }
-            reports[run.Index] = new PatchEdgeReport(run.Given, edge, deviation, run.Support, run.Match, angle);
+            reports[run.Index] = new PatchEdgeReport(run.Given, patchEdges[owner[i]].Edge, deviation, run.Support, run.Match, angle);
         }
         // Each point's distance from the face, within its boundary: a point the surface passes through only beyond the
         // boundary is outside the loop
@@ -1532,14 +1565,18 @@ internal static partial class PatchBuilder
         return new Measure(report, [.. outside], [.. gaps]);
     }
 
+    // One of the patch's edges, with its 3D curve and its curve on the patch's surface
+    private readonly record struct PatchEdge(Edge Edge, Curve3D Curve, Interval Range, Curve2D OnFace, Interval OnRange);
+
     // The largest angle between the patch and the face it is asked tangent to along the run, 0 to 180°: between the patch's
     // way away from the edge across its surface and the face's continued across the edge (decision 87008). A patch folded
     // back onto the face reads 180°. Where the side either face lies on can't be told, the angle between the normals as
-    // lines, 0 to 90°
-    private static double TangentAngle(Run run, Face support, Face face, FaceSurface surface, Curve3D curve, Interval range, Curve2D onFace, Interval onRange, double size)
+    // lines, 0 to 90°. The patch's normal at a point of the run is taken on the nearest of its edges along the run
+    private static double TangentAngle(Run run, Face support, Face face, FaceSurface surface, List<PatchEdge> along, double size)
     {
         Vector3D? PatchNormal(Point3D p)
         {
+            var (_, curve, range, onFace, onRange) = along.Count == 1 ? along[0] : along.MinBy(e => Distance(e.Curve, e.Range, p));
             var t = ParameterNear(curve, range, p);
             var uv = onFace.Evaluate(onRange.Minimum + (t - range.Minimum) / (range.Maximum - range.Minimum) * (onRange.Maximum - onRange.Minimum));
             var d = surface.Derivatives(uv.X, uv.Y, 1);

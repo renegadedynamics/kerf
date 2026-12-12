@@ -530,7 +530,11 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   figure. One off by more than the boundary edges' own tolerance, within the patch's, succeeds with the warning
   `modeling.patch-tolerance-raised` and the figure, naming the patch's edges that carry the larger tolerance:
   everything made from them inherits it. A tolerance grown without a word is how a later Boolean goes quietly wrong,
-  so every raise is said.
+  so every raise is said. Inside, a plate is only as true as its boundary: with no face asked tangent, it lies within
+  2.5 times that distance of the plate of the exact loop (the most the check below lets the boundary's errors grow),
+  which may be more than the tolerance, and the warning gives that bound as `inside`. On a quadric (below), the loop is
+  held to at least its edges' own tolerance, as an exact surface can't meet an edge better than the edge lies on its
+  face; `AppliedTolerance` says what was used.
 - **Points.** `Points` are measured to the finished face, inside its boundary. A point further off than the tolerance
   fails `modeling.patch-inexact`; one that lies outside the loop altogether fails `modeling.patch-point-outside`,
   naming the point and its distance.
@@ -566,10 +570,13 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   cone or torus, the patch is that surface itself over the region the loop bounds on the side away from the faces: a
   sphere's cap, a cone's tip, a window in a tube's wall, exact and as smooth across the rim as the surface. Where nothing
   is asked tangent and the loop lies on a sphere (an octant of quarter circles, a filleted box's corner), the patch is
-  the smaller of the two parts of the sphere it divides. `Report.Construction` is `Quadric`. Where the region is not
-  clear, the patch fails `modeling.patch-region-ambiguous`, naming the edge: faces asked tangent on both sides of the
-  loop, or a loop that halves its sphere with nothing to say which half. A rim that bounds no region of the surface (a
-  cylinder's end: the cylinder goes on) is left to the plate.
+  the smaller of the two parts of the sphere it divides. `Report.Construction` is `Quadric`. The surface's seam and poles
+  may lie inside the region (a tilted cap, a window round a sphere's pole, one across a torus's outer equator): the
+  patch is still one face of the surface, measured along every piece of the loop. Where the region is truly ambiguous,
+  the patch fails `modeling.patch-region-ambiguous`, naming the edge: faces asked tangent on both sides of the loop, or
+  a loop that halves its sphere with nothing to say which half. Anything else that keeps the surface from being used (a
+  rim that bounds no region of it, such as a cylinder's end, where the cylinder goes on; a cap that can't be made, or
+  measures off the loop) leaves the loop to the Coons patch or the plate.
 - **Time limit.** `PatchOptions.Timeout` bounds how long a patch may take (no limit by default). Past it the patch fails
   `modeling.patch-timed-out`, with the limit.
 - **`Enclose`** sews faces of any surface within 1e-6 mm into one solid, turned outward, and checks what it made. Faces

@@ -660,11 +660,11 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A <see cref="Patch"/>'s loop lies on a quadric, but which region of it is the patch is ambiguous: the faces asked
-    /// tangent all round lie on one side of the loop along one edge and on the other along another, the side of an edge
-    /// can't be told, or they cover part of the region; or, with nothing asked tangent, the loop divides the sphere it lies
-    /// on into two regions of nearly one size (the smaller over nine tenths of the larger: a great circle). Value
-    /// <c>edge</c> (from 1, in the order given); the loop's edges are its shapes: <c>modeling.patch-region-ambiguous</c>
-    /// (decision 87013).
+    /// tangent all round lie on one side of the loop along one edge and on the other along another; or, with nothing asked
+    /// tangent, the loop divides the sphere it lies on into two regions of nearly one size (the smaller over nine tenths of
+    /// the larger: a great circle, a tennis ball's seam). Anything else that keeps the quadric from being used leaves the
+    /// loop to the Coons patch or the plate. Value <c>edge</c> (from 1, in the order given); the loop's edges are its
+    /// shapes: <c>modeling.patch-region-ambiguous</c> (decisions 87013, 87014).
     /// </summary>
     public static DiagnosticCode PatchRegionAmbiguous { get; } = new("modeling.patch-region-ambiguous");
 
@@ -676,9 +676,9 @@ public static class ModelingDiagnostics
     public static DiagnosticCode PatchPointOutside { get; } = new("modeling.patch-point-outside");
 
     /// <summary>
-    /// A <see cref="Patch"/> asked tangent to a face along an edge meets it at a larger angle than its angular tolerance.
-    /// Values <c>angle</c> and <c>tolerance</c> (degrees) and <c>edge</c> (from 1); the edge and the face are its shapes:
-    /// <c>modeling.patch-not-tangent</c>.
+    /// A <see cref="Patch"/> asked tangent to a face along an edge meets it at a larger angle than its angular tolerance;
+    /// the message names the surface made (a plate surface, as a rule). Values <c>angle</c> and <c>tolerance</c> (degrees)
+    /// and <c>edge</c> (from 1); the edge and the face are its shapes: <c>modeling.patch-not-tangent</c>.
     /// </summary>
     public static DiagnosticCode PatchNotTangent { get; } = new("modeling.patch-not-tangent");
 
@@ -709,7 +709,9 @@ public static class ModelingDiagnostics
     /// operation on them inherits it), or that none does, where the patch's own edges meet exactly and the distance is to
     /// the edges given. Values
     /// <c>deviation</c> and <c>tolerance</c> (mm) and <c>edge</c> (from 1); the edge is its shape:
-    /// <c>modeling.patch-tolerance-raised</c>.
+    /// <c>modeling.patch-tolerance-raised</c>. On a plate with nothing asked tangent, whose response to its boundary is
+    /// checked, also <c>inside</c> (mm): inside, the plate lies within that of the plate of the exact loop, 2.5 times
+    /// (<c>ResponseLimit</c>) the deviation, which may be more than the tolerance (decision 87015).
     /// </summary>
     public static DiagnosticCode PatchToleranceRaised { get; } = new("modeling.patch-tolerance-raised");
 

@@ -784,39 +784,36 @@ public class FaceTests
         var f2 = (Face)Sweeps.Extrude(m2, new Vector3D(-1, 0, 0)).Value.Shape;
         var f3 = (Face)Sweeps.Extrude(m3, new Vector3D(0, 0, -1)).Value.Shape;
 
-        var patch2 = Patch(edgeFaceConstraints:
-        [
-            (m1, f1, Continuity.C1),
-            (m2, f2, Continuity.C1),
-            (m3, f3, Continuity.C1),
-        ]);
-        Check.AlmostEqual(152.669, patch2.Area, 3); // 152.670 before the plate's kernel was isotropic (decision 89005)
-
-        // Mix both perimeter constraint styles: two edges with support faces, the third as a plain edge
-        var patch3 = Patch(
-            edgeFaceConstraints: [(m1, f1, Continuity.C1), (m2, f2, Continuity.C1)],
-            edgeConstraints: [m3]);
-        // 151.485 since the plate's kernel is isotropic (decision 89005; 151.672 before): the same, turned, fills alike
-        Check.AlmostEqual(151.485, patch3.Area, 3);
+        // Asked tangent to the extruded faces (C1 as G1, C2 as G2), the fill misses them, and is refused with the angle
+        // (decision 87001). Until then Fill returned each of these faces as a success, silently that far off tangent: the
+        // three asked C1 152.670 in area (152.669 with the plate's isotropic kernel, decision 89005), 11.5° off; two asked
+        // C1 and the third plain 151.485 (151.672 before the isotropic kernel), 5.6° off
+        double Missed(IEnumerable<(Edge Edge, Face Face, Continuity Continuity)> faces, IEnumerable<Edge>? edges = null)
+        {
+            var fill = Surfaces.Fill([.. faces.Select(c => new FillConstraint(c.Edge, c.Continuity == Continuity.C1 ? Continuity.G1 : Continuity.G2) { AdjacentFace = c.Face }),
+                                      .. (edges ?? []).Select(e => new FillConstraint(e, Continuity.C0))], FillOptions.Default with { CheckResult = false });
+            Assert.False(fill.IsSuccess);
+            var missed = fill.Diagnostics.First(d => d.IsError && d.Code == ConstructionDiagnostics.FillNotTangent);
+            Assert.True(missed.TryGetValue("angle", out var angle));
+            Assert.True(missed.TryGetValue("tolerance", out var tolerance));
+            Assert.True(angle > tolerance, $"{angle} {tolerance}");
+            return angle;
+        }
+        Assert.InRange(Missed([(m1, f1, Continuity.C1), (m2, f2, Continuity.C1), (m3, f3, Continuity.C1)]), 11, 12);
+        double mixed = Missed([(m1, f1, Continuity.C1), (m2, f2, Continuity.C1)], [m3]);
+        Assert.InRange(mixed, 5, 6.5);
+        // The same, turned, misses alike: the plate's kernel is isotropic (decision 89005)
         var turnAxis = new Axis3D(new Point3D(1, 2, 3), new Direction3D(1, 2, 3));
         var turnAngle = Angle.FromRadians(0.7);
         Edge m1Turned = m1.Rotated(turnAxis, turnAngle), m2Turned = m2.Rotated(turnAxis, turnAngle);
         Vector3D Turned(Vector3D v) => v.Rotated(turnAxis, turnAngle);
-        Check.AlmostEqual(patch3.Area, Patch(
-            edgeFaceConstraints: [(m1Turned, (Face)Sweeps.Extrude(m1Turned, Turned(new Vector3D(0, -1, 0))).Value.Shape, Continuity.C1),
-                                  (m2Turned, (Face)Sweeps.Extrude(m2Turned, Turned(new Vector3D(-1, 0, 0))).Value.Shape, Continuity.C1)],
-            edgeConstraints: [m3.Rotated(turnAxis, turnAngle)]).Area, 3);
+        Assert.Equal(mixed, Missed([(m1Turned, (Face)Sweeps.Extrude(m1Turned, Turned(new Vector3D(0, -1, 0))).Value.Shape, Continuity.C1),
+                                    (m2Turned, (Face)Sweeps.Extrude(m2Turned, Turned(new Vector3D(-1, 0, 0))).Value.Shape, Continuity.C1)],
+                                   [m3.Rotated(turnAxis, turnAngle)]), 0.01);
 
-        // curvature continuity, which failed in OCCT's MakeFilling ("The continuity is not G0 G1 or G2"; Kerf.Kernel's
-        // decision 1434)
-        var patchC2 = Patch(edgeFaceConstraints:
-        [
-            (m1, f1, Continuity.C2),
-            (m2, f2, Continuity.C2),
-            (m3, f3, Continuity.C2),
-        ]);
-        Assert.True(patchC2.IsValid);
-        Check.AlmostEqual(patch2.OuterWire().Value.Length, patchC2.OuterWire().Value.Length, 3); // bounded by the same edges
+        // Curvature continuity, which failed in OCCT's MakeFilling ("The continuity is not G0 G1 or G2"; Kerf.Kernel's
+        // decision 1434), is built, and misses the faces further: by 89.5°
+        Assert.InRange(Missed([(m1, f1, Continuity.C2), (m2, f2, Continuity.C2), (m3, f3, Continuity.C2)]), 89, 90);
 
         var point = patch.PositionAt(0.5, 0.5) + new Vector3D(0.5, 0.5, 0);
         var patch4 = -Patch(edgeConstraints: [m1, m2, m3], pointConstraints: [point]);

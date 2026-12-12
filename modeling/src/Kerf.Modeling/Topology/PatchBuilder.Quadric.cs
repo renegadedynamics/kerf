@@ -1,6 +1,7 @@
 using System.Globalization;
 using Kerf.Booleans;
 using Kerf.Construction;
+using Kerf.Healing;
 using Kerf.Measurement;
 
 namespace Kerf.Modeling;
@@ -21,20 +22,26 @@ internal static partial class PatchBuilder
         public Point3D Project(Point3D p) => p - Normal(p) * Distance(p);
     }
 
-    // The patch on the quadric the loop lies on, or null where there isn't one, the plate then made. Two cases (decision
-    // 87013): every edge asked tangent to faces on one sphere, cylinder, cone or torus, the region the loop bounds away
-    // from them; or nothing asked tangent and the loop on one sphere (fitted to its points), the smaller of the two regions
-    // it divides the sphere into. Points asked, or tangency along some edges only, leave it to the plate. Refused where the
-    // region is ambiguous: away from the faces along one edge and towards them along another, onto them, or two halves of
-    // nearly one size with no face to choose between them
-    private static (Face, PatchReport)? OnQuadric(Loop loop)
+    // The patch on the quadric the loop lies on, or null where there isn't one, Coons or the plate then made. Two cases
+    // (decision 87013): every edge asked tangent to faces on one sphere, cylinder, cone or torus, the region the loop bounds
+    // away from them; or nothing asked tangent and the loop on one sphere (fitted to its points), the smaller of the two
+    // regions it divides the sphere into. Points asked, or tangency along some edges only, leave it to the others. Refused
+    // only where the region is truly ambiguous: away from the faces along one edge and towards them along another, or two
+    // regions of nearly one size with no face to choose between them. Anything else that stops the quadric (no region, a
+    // cap that can't be made or measures past its tolerance) leaves the loop to Coons or the plate (decision 87014)
+    private static (Face, PatchReport)? OnQuadric(Loop given)
     {
-        var runs = loop.Runs;
-        if (!loop.Options.Points.IsEmpty)
+        var runs = given.Runs;
+        if (!given.Options.Points.IsEmpty)
             return null;
         bool tangent = runs.All(r => r.Support is not null);
         if (!tangent && runs.Any(r => r.Support is not null))
             return null;
+        // On the quadric, the loop is held to its edges' own tolerance where that is coarser than the patch's: an exact cap
+        // can't meet edges better than they lie on their faces (a Boolean's rim 6e-8 off a sphere of radius 0.01, whose T is
+        // 4e-8). The report says the tolerance used (decision 87014)
+        double own = runs.Max(r => r.Given.Tolerance);
+        var loop = own > given.Tolerance ? given with { Tolerance = own } : given;
         double tolerance = loop.Tolerance;
         Quadric? found = tangent ? QuadricOf(runs[0].Support!.Value, loop) : SphereThrough(loop);
         if (found is not { } quadric)
@@ -57,6 +64,10 @@ internal static partial class PatchBuilder
         double off = runs.Max(r => r.Points.Max(p => Math.Abs(quadric.Distance(p))));
         if (off > tolerance)
             return null;
+        // Which side of each edge its face lies on, once: where that can't be told, no region is away from it
+        List<List<(Point3D At, Vector3D Across)>>? sides = null;
+        if (tangent && (sides = Sides(loop, quadric)) is null)
+            return null;
 
         Shape[] edges = [.. runs.Select(r => (Shape)r.Given)];
         var options = off > 1e-7 ? BooleanOptions.Default with { FuzzyTolerance = 2 * off } : null;
@@ -65,43 +76,51 @@ internal static partial class PatchBuilder
         foreach (var surface in quadric.Surfaces)
         {
             // The whole quadric (a band of a cylinder or a cone, as far as the loop and its size again, to the apex at most),
-            // split along the loop: its pieces are the regions the loop divides it into, if the seam crosses none of them
+            // split along the loop, and its pieces joined across the edges that aren't the loop's (the surface's seams):
+            // the regions the loop divides it into
             if (quadric.Bounds(loop, surface) is not { } bounds || !ShapeFactory.FromSurface(surface, bounds).TryGetValue(out var whole))
                 continue;
             if (!BooleanOperations.Split([whole], [.. runs.Select(r => (Shape)r.Edge)], options).TryGetValue(out var split))
                 continue;
             var pieces = split.Shape.SubShapes<Face>().ToList();
-            var bounded = pieces.Select(piece => BoundedByLoop(piece, loop)).ToList();
+            var (region, bounded) = Regions(pieces, loop);
+            int chosen;
             if (tangent)
             {
-                int? chosen;
+                int? away;
                 try
                 {
-                    chosen = Away(loop, quadric, pieces, edges);
+                    away = Away(loop, quadric, sides!, pieces, region, edges);
                 }
                 catch (ModelingException e)
                 {
-                    // Sides that disagree can be the seam's doing: said only if no frame agrees
+                    // Sides that disagree are said only if no frame agrees
                     ambiguous ??= e;
                     continue;
                 }
-                if (chosen is int c && bounded[c])
-                {
-                    cap = pieces[c];
-                    break;
-                }
+                if (away is not int c || !bounded[c])
+                    continue;
+                chosen = c;
             }
-            else if (pieces.Count == 2 && bounded[0] && bounded[1])
+            else
             {
                 // A sphere divided by the loop: two regions, each bounded by it (Jordan's theorem on the sphere), the patch
                 // the smaller; of nearly one size, nothing says which
-                var (small, large) = pieces[0].Area <= pieces[1].Area ? (pieces[0], pieces[1]) : (pieces[1], pieces[0]);
-                if (small.Area > AmbiguousAreas * large.Area)
+                if (bounded.Length != 2 || !bounded[0] || !bounded[1])
+                    continue;
+                var areas = new double[2];
+                for (int k = 0; k < pieces.Count; k++)
+                    areas[region[k]] += AreaOf(pieces[k]);
+                if (!(areas[0] > 0) || !(areas[1] > 0))
+                    continue;
+                int small = areas[0] <= areas[1] ? 0 : 1;
+                if (areas[small] > AmbiguousAreas * areas[1 - small])
                     throw Ambiguous(runs[0], string.Create(CultureInfo.InvariantCulture,
-                        $"it divides the sphere it lies on into two regions of nearly one size ({small.Area:G4} and {large.Area:G4} mm²), and no face asked tangent says which"), edges);
-                cap = small;
-                break;
+                        $"it divides the sphere it lies on into two regions of nearly one size ({areas[small]:G4} and {areas[1 - small]:G4} mm²), and no face asked tangent says which"), edges);
+                chosen = small;
             }
+            if ((cap = Joined(surface, pieces, region, chosen, loop)) is not null)
+                break;
         }
         if (cap is not { } patch)
             return ambiguous is null ? null : throw ambiguous;
@@ -113,83 +132,190 @@ internal static partial class PatchBuilder
                 {
                     var (uv, gap) = support.ParametersOf(q);
                     if (gap <= tolerance && support.Classify(uv).TryGetValue(out var where) && where == Containment.In)
-                        throw Ambiguous(runs[0], string.Create(CultureInfo.InvariantCulture, $"the faces asked tangent cover part of the region it bounds away from them, at {Formatting.Point(q)}"), edges);
+                        return null;
                 }
         }
-        return Measured(PatchConstruction.Quadric, patch, loop) is { } measure ? Finished(measure, patch, loop) : null;
+        // Exact by construction, so measured past its tolerance or its angle it is the cap made, not the loop, that is
+        // wrong: left to Coons or the plate, as is a cap that isn't valid (decision 87014)
+        if (Measured(PatchConstruction.Quadric, patch, loop) is not { } measure || !Within(measure.Report, loop))
+            return null;
+        try
+        {
+            return Finished(measure, patch, loop);
+        }
+        catch (ModelingException)
+        {
+            return null;
+        }
     }
 
     // Two regions a loop divides a sphere into are of nearly one size, and neither is chosen, past this ratio of their areas
     // (decision 87013)
     private const double AmbiguousAreas = 0.9;
 
-    // Whether every edge of the piece, but its seams and poles, runs along the loop: a piece bounded by the band's own ends
-    // isn't a region the loop bounds (a cylinder's rim)
-    private static bool BoundedByLoop(Face piece, Loop loop)
+    // A face's area, or NaN where it can't be measured
+    private static double AreaOf(Face face)
     {
-        foreach (var edge in piece.Edges())
+        try
         {
-            if (edge.IsDegenerate || edge.IsSeam(piece) || !edge.TryGetCurve(out var curve, out var range) || curve is null)
-                continue;
-            for (int k = 0; k <= 4; k++)
-            {
-                var q = curve.Evaluate(range.Minimum + (range.Maximum - range.Minimum) * k / 4);
-                if (loop.Runs.Min(r => Distance(r.Curve, r.Range, q)) > Math.Max(loop.Tolerance, 10 * edge.Tolerance))
-                    return false;
-            }
+            return face.Area;
+        }
+        catch (ModelingException)
+        {
+            return double.NaN;
+        }
+    }
+
+    // Whether an edge runs along the loop
+    private static bool OnLoop(Edge edge, Loop loop)
+    {
+        if (!edge.TryGetCurve(out var curve, out var range) || curve is null)
+            return false;
+        for (int k = 0; k <= 4; k++)
+        {
+            var q = curve.Evaluate(range.Minimum + (range.Maximum - range.Minimum) * k / 4);
+            if (loop.Runs.Min(r => Distance(r.Curve, r.Range, q)) > Math.Max(loop.Tolerance, 10 * edge.Tolerance))
+                return false;
         }
         return true;
     }
 
-    // The piece across the loop from the faces asked tangent, the same along every edge; null where the loop doesn't divide
-    // the quadric (a cylinder's rim, a torus's meridian)
-    private static int? Away(Loop loop, Quadric quadric, List<Face> pieces, Shape[] edges)
+    // The regions the pieces of a split make: pieces meeting along an edge that isn't the loop's (a piece of the surface's
+    // seam, which the split keeps as an edge and which no frame turns away from a torus's outer equator) are one region
+    // (decision 87014). And whether each region is bounded by the loop alone: an edge of the band's own ends, which only one
+    // piece has and not as its seam, isn't (a cylinder's rim)
+    private static (int[] Region, bool[] Bounded) Regions(List<Face> pieces, Loop loop)
     {
-        double tolerance = loop.Tolerance;
-        int? PieceOf(Point3D q)
+        var parent = Enumerable.Range(0, pieces.Count).ToArray();
+        int Root(int k)
         {
-            for (int k = 0; k < pieces.Count; k++)
-            {
-                var (uv, gap) = pieces[k].ParametersOf(q);
-                if (gap <= tolerance && pieces[k].Classify(uv).TryGetValue(out var where) && where == Containment.In)
-                    return k;
-            }
-            return null;
+            while (parent[k] != k)
+                k = parent[k] = parent[parent[k]];
+            return k;
         }
-        int? away = null;
-        bool separates = false;
+        // A seam piece reads as a seam of each piece it bounds, as they share the surface: so pieces are joined by the edges
+        // they share, and an edge one piece has alone bounds the region unless it is that piece's own seam
+        var users = new Dictionary<Edge, List<int>>(ShapeComparer<Edge>.Same);
+        var inner = new HashSet<Edge>(ShapeComparer<Edge>.Same);
+        for (int k = 0; k < pieces.Count; k++)
+            foreach (var edge in pieces[k].Edges())
+            {
+                if (edge.IsDegenerate || OnLoop(edge, loop))
+                    continue;
+                if (!users.TryGetValue(edge, out var list))
+                    users[edge] = list = [];
+                if (!list.Contains(k))
+                    list.Add(k);
+                if (edge.IsSeam(pieces[k]))
+                    inner.Add(edge);
+            }
+        foreach (var list in users.Values)
+            for (int j = 1; j < list.Count; j++)
+                parent[Root(list[j])] = Root(list[0]);
+        var ids = new Dictionary<int, int>();
+        var region = new int[pieces.Count];
+        for (int k = 0; k < pieces.Count; k++)
+        {
+            int root = Root(k);
+            if (!ids.TryGetValue(root, out int id))
+                ids[root] = id = ids.Count;
+            region[k] = id;
+        }
+        var bounded = Enumerable.Repeat(true, ids.Count).ToArray();
+        foreach (var (edge, list) in users)
+            if (list.Count < 2 && !inner.Contains(edge))
+                bounded[region[list[0]]] = false;
+        return (region, bounded);
+    }
+
+    // The region as one face: its piece, or where a seam divides it into several, the quadric inside the loop's wire, made
+    // either way round and kept where it is valid, of the pieces' area, and holding a point of theirs. Null if neither is
+    private static Face? Joined(Surface surface, List<Face> pieces, int[] region, int chosen, Loop loop)
+    {
+        var mine = Enumerable.Range(0, pieces.Count).Where(k => region[k] == chosen).Select(k => pieces[k]).ToList();
+        if (mine.Count == 1)
+            return mine[0];
+        double area = mine.Sum(AreaOf);
+        if (!(area > 0) || !mine[0].ToSurface().TryGetValue(out var first) || Inside(mine[0], first) is not [var (_, _, point), ..])
+            return null;
+        if (!ShapeFactory.FromEdgesInAnyOrder(loop.Runs.Select(r => r.Edge)).TryGetValue(out var wire))
+            return null;
+        foreach (var boundary in (ReadOnlySpan<Wire>)[wire, wire.Reversed()])
+        {
+            if (!ShapeFactory.FromSurface(surface, boundary: boundary, checkResult: false).TryGetValue(out var raw)
+                || !raw.FixFace().TryGetValue(out var fixedFace) || fixedFace.Shape.Type != ShapeKind.Face)
+                continue;
+            var face = (Face)fixedFace.Shape;
+            if (!(Math.Abs(AreaOf(face) - area) <= 1e-5 * area))
+                continue;
+            var (uv, gap) = face.ParametersOf(point);
+            if (gap <= loop.Tolerance && face.Classify(uv).TryGetValue(out var where) && where == Containment.In)
+                return face;
+        }
+        return null;
+    }
+
+    // At each edge, the points to probe from and the step across it away from its face: its middle, or near it where that is
+    // on the quadric's seam or pole. Null where the face's side can't be told along some edge
+    private static List<List<(Point3D At, Vector3D Across)>>? Sides(Loop loop, Quadric quadric)
+    {
+        var sides = new List<List<(Point3D, Vector3D)>>();
         foreach (var run in loop.Runs)
         {
-            // Probed at its middle, or near it where that is on the quadric's seam or pole and no piece claims the probes
-            int? far = null, near = null;
-            int? side = null;
+            var found = new List<(Point3D, Vector3D)>();
             foreach (var at in (ReadOnlySpan<double>)[0.5, 0.31, 0.69, 0.17, 0.83])
             {
                 var p = run.At(at);
                 var n = quadric.Normal(p);
                 var t = run.DirectionAt(at);
-                if (Inward(run.Support!.Value, p, n, t, loop.Diagonal) is not int inward)
-                    continue;
-                side = inward;
-                var across = n.Cross(t).Normalized() * -inward;
+                if (Inward(run.Support!.Value, p, n, t, loop.Diagonal) is int inward)
+                    found.Add((p, n.Cross(t).Normalized() * -inward));
+            }
+            if (found.Count == 0)
+                return null;
+            sides.Add(found);
+        }
+        return sides;
+    }
+
+    // The region across the loop from the faces asked tangent, the same along every edge; null where the loop doesn't divide
+    // the quadric (a cylinder's rim, a torus's meridian)
+    private static int? Away(Loop loop, Quadric quadric, List<List<(Point3D At, Vector3D Across)>> sides, List<Face> pieces, int[] region, Shape[] edges)
+    {
+        double tolerance = loop.Tolerance;
+        int? RegionOf(Point3D q)
+        {
+            for (int k = 0; k < pieces.Count; k++)
+            {
+                var (uv, gap) = pieces[k].ParametersOf(q);
+                if (gap <= tolerance && pieces[k].Classify(uv).TryGetValue(out var where) && where == Containment.In)
+                    return region[k];
+            }
+            return null;
+        }
+        int? away = null;
+        bool separates = false;
+        for (int i = 0; i < loop.Runs.Count; i++)
+        {
+            int? far = null, near = null;
+            foreach (var (p, across) in sides[i])
+            {
                 for (double h = 1e-3 * loop.Diagonal; h >= 1e-7 * loop.Diagonal && (far is null || near is null); h /= 10)
                 {
-                    far ??= PieceOf(quadric.Project(p + across * h));
-                    near ??= PieceOf(quadric.Project(p - across * h));
+                    far ??= RegionOf(quadric.Project(p + across * h));
+                    near ??= RegionOf(quadric.Project(p - across * h));
                 }
                 if (far is not null && near is not null)
                     break;
                 (far, near) = (null, null);
             }
-            if (side is null)
-                throw Ambiguous(run, "it can't be told which side of it the face lies on", edges);
             if (far is not int f || near is not int s)
                 return null;
             if (f == s)
                 continue; // the loop doesn't divide the quadric here
             separates = true;
             if (away is int a && a != f)
-                throw Ambiguous(run, "its face lies on the side the other edges' faces leave free", edges);
+                throw Ambiguous(loop.Runs[i], "its face lies on the side the other edges' faces leave free", edges);
             away = f;
         }
         return separates ? away : null;
