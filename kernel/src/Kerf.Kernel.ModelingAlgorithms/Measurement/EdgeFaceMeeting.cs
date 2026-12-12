@@ -27,7 +27,8 @@ public sealed record MeetingOptions
     /// classifier's making, once a call, and its calls, each counting what it looked at, a wire's polygon by its points;
     /// the exact distance's, counting in proportion to the face's edges; and the meetings' own searches, counted over
     /// everything); null (the default) is 20,000 plus 200 for every piece of the edge's curve and every edge and vertex of
-    /// the face, at most 2,000,000 (a few seconds). Reaching it fails with
+    /// the face (on a freeform face 200,000 plus 200 more for every patch of its surface), at most 2,000,000 (a few
+    /// seconds). Reaching it fails with
     /// <see cref="MeasurementDiagnostics.IntersectionUnsettled"/>, never a partial answer, and raising it may let the call
     /// answer. A run of the edge inside a face of many holes costs a few dozen units however many holes: with the default,
     /// a 4,000-span wobble (2,001 runs) over a plate of 40,000 holes answers in about a second. Inside a face bounded by one

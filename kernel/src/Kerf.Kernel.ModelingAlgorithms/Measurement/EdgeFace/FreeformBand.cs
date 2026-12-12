@@ -35,9 +35,9 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
     // The most cells kept with one surface
     private const long MaxKept = 20_000;
 
-    // The work units of a step here, at about what it costs beside a halving of decision 89605 (1 to 2 µs a unit): a cell
-    // compared, a search on a patch for a foot, a cell's parts made
-    private const int GapUnits = 2, FootUnits = 3, MakeUnits = 16, MakeOffsetUnits = 64;
+    // The work units of a step here, at about what it costs beside a halving of decision 89605 (1 to 2 µs a unit): a search
+    // on a patch for a foot, a cell's parts made (a cell compared is a glance)
+    private const int FootUnits = 3, MakeUnits = 16, MakeOffsetUnits = 64;
 
     private readonly FreeformSurface _s;
     private readonly double _lower, _upper;
@@ -296,6 +296,46 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
         return (lo, hi);
     }
 
+    // The gap along the direction out through each border of the cell (its corners' chord, turned in the plane square to
+    // the normal's axis), tilted along the axis by how far the hull lies beyond the cell that way: near the distance
+    // between them where the cell is flat, and sound for any direction, as every gap here is
+    private double Border(Hull h, Cell c, Vec axis, (double Lo, double Hi) cellAlong, (double Lo, double Hi) hullAlong)
+    {
+        int m = c.Part.M + 1, rows = c.Part.N + 1;
+        Vec[] p = c.Points;
+        Vec c00 = p[0], c0m = p[m - 1], cn0 = p[(rows - 1) * m], cnm = p[(rows * m) - 1];
+        double above = hullAlong.Lo - cellAlong.Hi, below = cellAlong.Lo - hullAlong.Hi;
+        double off = Math.Max(above, below), tilt = above >= below ? off : -off;
+        double best = 0;
+        foreach (var (a, b) in new[] { (c00, c0m), (c0m, cnm), (cnm, cn0), (cn0, c00) })
+        {
+            Vec u = (b - a).Cross(axis);
+            double length = u.Length;
+            if (!(length > 0))
+            {
+                continue;
+            }
+
+            u *= 1 / length;
+            if ((c.Center - a).Dot(u) > 0)
+            {
+                u *= -1;
+            }
+
+            double beyond = Along(h, u).Min - Along(c, u).Max;
+            if (!(beyond > 0))
+            {
+                continue;
+            }
+
+            Vec e = off > 0 ? (u * beyond) + (axis * tilt) : u;
+            e *= 1 / e.Length;
+            best = Math.Max(best, Along(h, e).Min - Along(c, e).Max);
+        }
+
+        return best;
+    }
+
     /// <summary>A lower bound on the distance between the piece's hull and the cell (their slacks not yet taken off).</summary>
     private double Gap(Hull h, Cell c, double enough)
     {
@@ -328,6 +368,14 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
             var (cl, ch) = Along(c, n.Axis);
             var (hl, hh) = Along(h, n.Axis);
             gap = Math.Max(gap, Math.Max(cl - hh, hl - ch));
+            if (gap > enough)
+            {
+                return gap;
+            }
+
+            // Out past one of its borders, within its tangent plane and beside it (review 4's S1: a curve lying in a
+            // tilted flat face, out through its border, was told apart by none of the other directions)
+            gap = Math.Max(gap, Border(h, c, n.Axis, (cl, ch), (hl, hh)));
         }
 
         if (gap > enough)
@@ -403,9 +451,10 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
                 return null;
             }
 
-            // Every cell compared is counted as it goes (a few support functions and a Gilbert step, about 3 µs), so no
-            // search can outrun the work limit
-            _work.Spend(_work.At, GapUnits);
+            // Every cell compared is counted as it goes, so no search can outrun the work limit: as a glance (review 4's S2,
+            // option B: most are a box compared and cheap, and at two units each a face of many patches spent its units
+            // about ten times faster than its time)
+            _work.Glance(_work.At);
 
             if (Gap(h, c, level + h.Slack + c.Slack) - h.Slack - c.Slack > level)
             {
@@ -579,39 +628,98 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
             }
 
             Patch patch = _roots[k].Part;
-            if (_last is not null && best.U >= patch.U0 && best.U <= patch.U1 && best.V >= patch.V0 && best.V <= patch.V1)
+            if (_last is not null && best.U >= patch.U0 && best.U <= patch.U1 && best.V >= patch.V0 && best.V <= patch.V1 &&
+                _roots[k].Normal is { Valid: true, CosHalf: > 0 })
             {
-                // Newton's search from the last foot ended in this patch: its nearest point here is that one
+                // Newton's search from the last foot ended in this patch, whose normals keep within a right angle of one
+                // axis (one sheet over it): its nearest point here is that one. A patch that turns back on itself is
+                // searched again (review 4's S3: a foot kept on the far sheet of a fold kept every witness out)
                 continue;
             }
 
-            // A search on a patch (nine samples, then Newton) costs about a halving's work, an offset's more: counted so
-            _work.Spend(_work.At, _s.IsOffset ? 2 * FootUnits : FootUnits);
-            // The best of a few samples, then Newton from there
-            double su = 0.5, sv = 0.5, sd = double.MaxValue;
-            for (int i = 0; i < 3; i++)
+            if (_roots[k].Normal is { Valid: true, CosHalf: > 0 })
             {
-                for (int j = 0; j < 3; j++)
+                var found = Search(p, _roots[k], null);
+                if (found.Distance < best.Distance)
                 {
-                    double s = (i + 0.5) / 3, t = (j + 0.5) / 3;
-                    double u = patch.U0 + (s * (patch.U1 - patch.U0)), v = patch.V0 + (t * (patch.V1 - patch.V0));
-                    double d = (Point(u, v) - p).Length;
-                    if (d < sd)
-                    {
-                        (su, sv, sd) = (u, v, d);
-                    }
+                    best = found;
                 }
+
+                continue;
             }
 
-            var found = Project(p, su, sv, null);
-            if (found.Distance < best.Distance)
+            // A patch that turns back on itself (review 4's S3): searched part by part, each part one sheet (its normals
+            // within a right angle of one axis) or small, Newton kept within it, nearest part first
+            var sheets = new List<Cell>();
+            Sheets(_roots[k], 0, sheets);
+            foreach (var (b, sheet) in sheets.Select(c => (BoxBound(c, p), c)).OrderBy(x => x.Item1))
             {
-                best = found;
+                if (b > best.Distance)
+                {
+                    break;
+                }
+
+                Patch root = _s.Patches[sheet.Index];
+                var (a0, a1, b0, b1) = sheet.Range;
+                var within = (root.U0 + (a0 * (root.U1 - root.U0)), root.U0 + (a1 * (root.U1 - root.U0)), root.V0 + (b0 * (root.V1 - root.V0)), root.V0 + (b1 * (root.V1 - root.V0)));
+                var found = Search(p, sheet, within);
+                if (found.Distance < best.Distance)
+                {
+                    best = found;
+                }
             }
         }
 
         _last = (best.U, best.V);
         return best;
+    }
+
+    // A patch's parts down to single sheets (or four halvings)
+    private void Sheets(Cell c, int depth, List<Cell> into)
+    {
+        if (depth >= 4 || c.Normal is { Valid: true, CosHalf: > 0 })
+        {
+            into.Add(c);
+            return;
+        }
+
+        foreach (Cell child in Children(c))
+        {
+            Sheets(child, depth + 1, into);
+        }
+    }
+
+    private static double BoxBound(Cell c, Vec p)
+    {
+        double dx = Math.Max(0, Math.Max(c.Min.X - p.X, p.X - c.Max.X));
+        double dy = Math.Max(0, Math.Max(c.Min.Y - p.Y, p.Y - c.Max.Y));
+        double dz = Math.Max(0, Math.Max(c.Min.Z - p.Z, p.Z - c.Max.Z));
+        return Math.Sqrt((dx * dx) + (dy * dy) + (dz * dz));
+    }
+
+    // The best of nine samples of the cell's track rectangle, then Newton from there (within the rectangle where given):
+    // about a halving's work, an offset's more, counted so
+    private (double U, double V, double Distance) Search(Vec p, Cell cell, (double U0, double U1, double V0, double V1)? within)
+    {
+        _work.Spend(_work.At, _s.IsOffset ? 2 * FootUnits : FootUnits);
+        Patch patch = cell.Part;
+        double u0 = within?.U0 ?? patch.U0, u1 = within?.U1 ?? patch.U1, v0 = within?.V0 ?? patch.V0, v1 = within?.V1 ?? patch.V1;
+        double su = (u0 + u1) / 2, sv = (v0 + v1) / 2, sd = double.MaxValue;
+        for (int i = 0; i < 3; i++)
+        {
+            for (int j = 0; j < 3; j++)
+            {
+                double s = (i + 0.5) / 3, t = (j + 0.5) / 3;
+                double u = u0 + (s * (u1 - u0)), v = v0 + (t * (v1 - v0));
+                double d = (Point(u, v) - p).Length;
+                if (d < sd)
+                {
+                    (su, sv, sd) = (u, v, d);
+                }
+            }
+        }
+
+        return Project(p, su, sv, within);
     }
 
     private Vec Point(double u, double v)
@@ -699,10 +807,12 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
     {
         Vec x = p - _ref;
         var (u, v, _) = Foot(x);
-        _s.Evaluate(u, v, out Vec q, out _, out _, out _, out _, out _, out Vec n);
-        if (n.Length == 0)
+        _s.Evaluate(u, v, out Vec q, out Vec qu, out Vec qv, out _, out _, out _, out Vec n);
+        double speed = qu.Length + qv.Length;
+        if (n.Length == 0 || !(qu.Cross(qv).Length > 1e-12 * speed * speed))
         {
-            // At a pole: the normal a little way in towards the box's middle
+            // At a pole (or within rounding of one, where the normal's direction is noise): the normal a little way in
+            // towards the box's middle
             double mu = (_s.UMin + _s.UMax) / 2, mv = (_s.VMin + _s.VMax) / 2;
             _s.Evaluate(u + (1e-6 * (mu - u)), v + (1e-6 * (mv - v)), out _, out _, out _, out _, out _, out _, out n);
         }

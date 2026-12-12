@@ -191,10 +191,14 @@ T of the face as trimmed, its edges included. Left unset, T is the caller's defa
   about T inside a trimmed face). An offset curve is taken as rational approximations with a certified distance bound,
   made again closer for each halved part. Kinds are read by judging each piece apart from the surface (one sign) or
   transversal to it (one crossing at most); each run judges at most 256 pieces, so a curve lying along the surface (an
-  iso curve) ends as a `Touch` with `MayBeTwoCrossings` and the warning, in milliseconds, rather than at the work limit.
+  iso curve) ends in milliseconds rather than at the work limit.
   Distances and sides here are from the nearest point found on the surface (Newton from the nearest patches): its
   distance is an upper bound. Freeform steps are counted at what they cost, and a freeform face's default work limit
-  starts from 200,000 (about a quarter of a second) in place of 20,000, plus 200 per patch, still at most 2,000,000.
+  starts from 200,000 (about a quarter of a second on a small face) in place of 20,000, plus 200 per patch, still at
+  most 2,000,000 (a face of 60 × 60 patches can take two or three seconds). A depth limit on a freeform face within the
+  precision envelope says so: the surface there turns back on itself, comes to a point or lies along the curve within
+  about T. A curve lying along the surface is a `Stretch` where its run is longer than `StretchLength`; a shorter one,
+  or one whose walk runs out of its budget, is a `Touch` with `MayBeTwoCrossings` and the warning.
 - **Failures, never partial answers.** `measurement.intersection-unsettled` where the work limit (20,000 + 200 per
   piece, edge and vertex, at most 2,000,000, a few seconds; `WorkLimit`) or the depth limit (a tolerance finer than
   double precision can tell at the coordinates' size, past the precision envelope below) is reached, each named as

@@ -882,6 +882,39 @@ public class EdgeFaceIntersectTests
         Assert.True(crossing.Point.Point.DistanceTo(p) < 1e-5);
     }
 
+    // Review 4's S1: a curve lying within T of a tilted flat freeform face, out through its border, was refused at the
+    // depth limit (no direction parted the border's cell from the curve just past it, in its own plane)
+    [Fact]
+    public void A_line_lying_in_a_tilted_flat_spline_face_and_leaving_it_is_one_stretch()
+    {
+        var e1 = new Vector3D(1, 0, 0.2);
+        e1 *= 1 / e1.Magnitude;
+        Vector3D normal = e1.Cross(new Vector3D(0, 1, -0.3));
+        normal *= 1 / normal.Magnitude;
+        Vector3D e2 = normal.Cross(e1);
+        Point3D At(double x, double y, double z) => Point3D.Origin + (e1 * x) + (e2 * y) + (normal * z);
+        var poles = new Point3D[16];
+        for (int i = 0; i < 4; i++)
+        {
+            for (int j = 0; j < 4; j++)
+            {
+                poles[(i * 4) + j] = At(-1 + (2.0 * i / 3), -1 + (2.0 * j / 3), 0);
+            }
+        }
+
+        Face face = Natural(new BezierSurface(new Grid<Point3D>(poles, 4, 4)));
+        foreach (double z in new[] { 0, 0.5 * T, -0.99 * T })
+        {
+            Point3D start = At(-2, 0.1, z), end = At(2, 0.1, z);
+            var result = EdgeOf(new LineCurve3D(start, new Direction3D(end.X - start.X, end.Y - start.Y, end.Z - start.Z)), new Interval(0, 4)).FindMeetings(face, Options);
+            Assert.True(result.IsSuccess, string.Join("; ", result.Diagnostics.Select(d => d.Message)));
+            var stretch = Assert.Single(result.Value);
+            Assert.Equal(MeetingKind.Stretch, stretch.Kind);
+            Assert.Equal(1, stretch.Start.Parameter, 1e-3);
+            Assert.Equal(3, stretch.End.Parameter, 1e-3);
+        }
+    }
+
     [Fact]
     public void A_rational_Bezier_face_is_crossed_once_and_a_graze_beyond_the_tolerance_misses_it()
     {

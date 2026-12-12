@@ -21,6 +21,9 @@ internal sealed class Work(long limit, int maxDepth)
     /// <inheritdoc cref="Coordinates"/>
     internal double Size { get; set; }
 
+    /// <summary>Whether the face is freeform (decision 89608), for the depth limit's message.</summary>
+    internal bool Freeform { get; set; }
+
     /// <summary>The piece parameter of the node at work, for steps counted inside a test.</summary>
     internal double At { get; set; }
 

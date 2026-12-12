@@ -263,7 +263,11 @@ internal static class EdgeFaceIntersector
         catch (WorkExhausted stop)
         {
             double where = ParameterAt(pieces, Math.Max(0, stop.Where));
-            string why = stop.Depth
+            // On a freeform face within the envelope, the depth limit is the surface's shape, not the doubles (review 4's S1
+            // and S3: a fold or a pole was blamed on double precision)
+            string why = stop.Depth && work.Freeform && Needed(work, tol) is null
+                ? string.Create(CultureInfo.InvariantCulture, $"The intersection reached its depth limit ({work.MaxDepth} steps of halving or clipping) near the edge curve's parameter {where:R} on a freeform face: the places within the tolerance there couldn't be separated, where the surface may turn back on itself, come to a point or lie along the curve within about the tolerance (coordinates up to {work.Coordinates / tol:G2} T, within what doubles decide)")
+                : stop.Depth
                 ? string.Create(CultureInfo.InvariantCulture, $"The intersection reached its depth limit ({work.MaxDepth} steps of halving or clipping) near the edge curve's parameter {where:R}: the places within the tolerance there can't be told apart in double precision{Cause(work, tol)}")
                 : stop.Where < 0
                     ? string.Create(CultureInfo.InvariantCulture, $"The intersection reached its work limit ({work.Limit}) while reading the face's edges and vertices; raising MeetingOptions.WorkLimit may let it answer")
@@ -308,6 +312,7 @@ internal static class EdgeFaceIntersector
         long limit = options.WorkLimit ?? Math.Min(WorkCap, (free is null ? 20_000 : FreeformBase) + (200L * (pieces.Count + boundaries.Count + data.Corners.Count + patches)));
         work.Bound(limit, BandDriver.MaxDepthFor(free is null ? scale : Math.Max(scale, free.Size), tol), -1);
         work.Spend(-1, patches);
+        work.Freeform = free is not null;
         FreeformBand? freeBand = free is null ? null : new FreeformBand(free, tol, SurfaceUpper * tol, work);
         ISurfaceSide side = band is not null ? band : freeBand!;
 
@@ -442,7 +447,7 @@ internal static class EdgeFaceIntersector
     private static Result<ImmutableArray<EdgeFaceMeeting>> Undecided(Vec p, Edge edge, Face face, bool sheet = false) =>
         Result<ImmutableArray<EdgeFaceMeeting>>.Failure(Diagnostic.Error(MeasurementDiagnostics.IntersectionUndecided, sheet
                 ? string.Create(CultureInfo.InvariantCulture,
-                    $"The edge runs within the tolerance of the face's surface near ({p.X:R}, {p.Y:R}, {p.Z:R}), where the surface folds back, bends sharply, creases or comes to a point within about the tolerance, so whether the face itself is there couldn't be decided.")
+                    $"The edge runs within the tolerance of the face's surface near ({p.X:R}, {p.Y:R}, {p.Z:R}), where the surface within about the tolerance of it couldn't be shown to be one sheet (it may fold back, crease or come to a point there, or curve too tightly beside its trimmed boundary for the check), so whether the face itself is there couldn't be decided.")
                 : string.Create(CultureInfo.InvariantCulture,
                     $"The edge runs within the tolerance of the face's surface near ({p.X:R}, {p.Y:R}, {p.Z:R}), and whether the face itself is there couldn't be decided."))
             .WithShapes(edge, face));
