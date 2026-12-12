@@ -347,6 +347,84 @@ public class LoftCenterlineTests
         Assert.Equal(0.922, made.Value.Report.Centerline!.TightestRatio, 0.02);
     }
 
+    // Review 3, S8: a planar curve has no torsion, so reach away from its center of curvature can't fold: on an ellipse
+    // 30 by 15 (its least radius of curvature 7.5) and on a rational quarter circle of radius 10 (as STEP carries arcs),
+    // sections offset outward past that radius build; inward past it is found. Sections are placed by hand, square to the
+    // curve at its ends, the offset outward (to the right of its way, each curve running anticlockwise)
+    [Theory]
+    [InlineData("ellipse", 9.0, true)]
+    [InlineData("ellipse", 15.0, true)]
+    [InlineData("ellipse", -8.1, false)]
+    [InlineData("nurbs", 9.5, true)]
+    [InlineData("nurbs", 15.0, true)]
+    [InlineData("nurbs", -8.1, false)]
+    public void Outward_reach_on_planar_curves_builds(string name, double offset, bool builds)
+    {
+        foreach (var scale in new[] { 1e-3, 1, 1e4 })
+        {
+            Curve path;
+            (Point3D At, Vector3D Tangent)[] ends;
+            double radius;
+            if (name == "ellipse")
+            {
+                path = new Curve([ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.At(P(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)), 30 * scale, 15 * scale))).Value]);
+                ends = [.. new[] { 0.02, 1.2 }.Select(t => (P(30 * scale * Math.Cos(t), 15 * scale * Math.Sin(t)), new Vector3D(-30 * Math.Sin(t), 15 * Math.Cos(t), 0)))];
+                radius = 1;
+            }
+            else
+            {
+                var w = Math.Sqrt(0.5);
+                var nurbs = new BSplineCurve3D([P(10 * scale, 0), P(10 * scale, 10 * scale), P(0, 10 * scale)], [0.0, 1.0], [3, 3], 2, false, [1, w, 1]);
+                path = new Curve([ShapeFactory.FromCurve(nurbs).Value]);
+                ends = [(P(10 * scale, 0), new Vector3D(0, 1, 0)), (P(0, 10 * scale), new Vector3D(-1, 0, 0))];
+                radius = 2;
+            }
+            var sections = ends.Select(e =>
+            {
+                var t = e.Tangent.Normalized();
+                var place = Placement.FromFrame(Frame3D.At(e.At, new Vector3D(t.Y, -t.X, 0), t));
+                return (Shape)(place * (Placement.Translation(offset * scale, 0, 0) * new Circle(radius * scale))).Faces()[0];
+            }).ToList();
+            var made = ControlledLoft(sections, new ModelLoftOptions { Centerline = path });
+            if (!builds)
+            {
+                Assert.Equal(ModelingDiagnostics.LoftCenterlineTooTight, made.Error!.Code);
+                Assert.Contains("would fold", made.Error.Message);
+                continue;
+            }
+            Assert.True(made.IsSuccess, $"{scale}: {made.Error?.Message}");
+            Assert.True(made.Value.Part.IsValid);
+        }
+    }
+
+    // Review 3: a degree-25 Bézier quarter arc with a bump, whose fit along it won't settle within the tolerance, is
+    // refused as inexact by the fit's work limit within seconds (it took a minute)
+    [Fact]
+    public void A_fit_that_will_not_settle_is_refused_by_its_work_limit()
+    {
+        const int Degree = 25;
+        var poles = new Point3D[Degree + 1];
+        for (int i = 0; i <= Degree; i++)
+        {
+            var (a, r) = (Math.PI / 2 * i / Degree, 50 + (i == 14 ? 0.5 : 0));
+            poles[i] = P(r * Math.Cos(a), r * Math.Sin(a));
+        }
+        var path = new Curve([ShapeFactory.FromCurve(new BezierCurve3D(poles)).Value]);
+        var sections = new[] { 0.0, 1.0 }.Select(f =>
+        {
+            var (place, at) = (path.PlacementAt(f), path.PositionAt(f));
+            var outward = (at - P(0, 0)).Normalized();
+            var (x, y) = ((place.Frame.FromLocalCoordinates(P(1, 0)) - at).Dot(outward), (place.Frame.FromLocalCoordinates(P(0, 1)) - at).Dot(outward));
+            return (Shape)Section(path, f, Placement.Translation(2 * x, 2 * y, 0) * new Circle(1));
+        }).ToList();
+        var watch = Stopwatch.StartNew();
+        var made = ControlledLoft(sections, new ModelLoftOptions { Centerline = path });
+        Console.WriteLine($"degree-25 Bézier: {watch.Elapsed.TotalSeconds:F2} s, {made.Error?.Message}");
+        Assert.Equal(ModelingDiagnostics.LoftInexact, made.Error!.Code);
+        Assert.Contains("work", made.Error.Message);
+        Assert.True(watch.Elapsed.TotalSeconds < 30, $"{watch.Elapsed.TotalSeconds} s");
+    }
+
     // Review 2, N11: at 1e4, a section a micrometer either side of a line-arc join (1e-10 of the centerline, so within the
     // snap to the band's end of review 1's S4, or just past it) builds the same loft as one on the join. The sections are
     // placed on the path at scale 1 and moved out: a wire's PlacementAt at 1e4 throws (its projection's tolerance is 1e-7
@@ -479,8 +557,9 @@ public class LoftCenterlineTests
     }
 
     // Every catalogue loft's outcome at fc76d0a88, before the centerline; at the merge of integration dbd42db66, the hexagon
-    // to a square under each rule as L2 changed it (decision 89509, the other way of a tie), and the rows L5 added, both
-    // as LoftGuidesTests' own table at dbd42db66 has them
+    // to a square under each rule as L2 changed it (decision 89509, the other way of a tie: integration's own output,
+    // LoftGuidesTests keeping the old value as one it must differ from), and the rows L5 added, as LoftGuidesTests' table
+    // at dbd42db66 has them
     private static readonly Dictionary<string, string> Base = new()
     {
         ["two circles Smooth"] = "2BC24D7ACF50222C",

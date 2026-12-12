@@ -311,7 +311,8 @@ sweep's would, with the loft's own rules, ends, holes, tags and proofs. Place th
 `modeling.loft-section-not-square`, saying by how much. Along lines, circular arcs and smooth chains of them (a duct)
 the loft is exact; along any other curve it is fitted within 1e-9 of its size (at least 5e-8 mm, so a loft a few
 thousandths of a mm across is square only to that distance), at degree 5 along the loft, the fit's error measured at
-eight points a span. Between sections the loft's rule runs by the centerline's length, except within an arc, where it
+eight points a span; a fit that won't come within that in a bounded amount of work (a curve of very high degree with a
+bump, say) fails with `modeling.loft-inexact` within seconds. Between sections the loft's rule runs by the centerline's length, except within an arc, where it
 runs by the arc's exact rational form: within 7% of the arc's length (4% on a quarter turn). Its faces are cut where the
 centerline's curvature jumps and on arcs past a third of a turn; where a line meets an arc (its curvature jumps),
 sections that change size meet at a slight crease (0.4° for a circle growing from radius 1 to 2 over a 90° bend of
@@ -320,10 +321,15 @@ centerline sets their pace (weight 1 only). On a closed centerline the loft runs
 section, through its start if the sections lie past it; three or more sections that lie the other way round it are
 followed against its way, and sections in no order either way fail with `modeling.loft-centerline-ambiguous`, as does a
 loft whose last section lies where its first does (a ring). A loft that reaches past a bend's center of curvature would
-fold through itself, and fails with `modeling.loft-centerline-too-tight`; reaching away from it is no fold. Coils that
+fold through itself, and fails with `modeling.loft-centerline-too-tight`; reaching away from it is no fold. On a planar
+centerline (conics and rational arcs, as files carry them, included) that holds however far the loft reaches away; on
+one out of a plane, the reach is proved against how far the curvature's direction can turn, and a rational curve out of
+a plane is held to its full reach every way. Coils that
 meet fail as any loft that runs into itself; a spring within about 0.1% of touching may fail as not proved
 (`modeling.loft-not-proved`). A tapered Perpendicular end leaves at its angle and the
-centerline's pace. Rails, a ring along a closed centerline, a Curvature end and a rounded point end aren't taken with a
+centerline's pace. With a centerline or without, a taper narrows the loft near its end by about a quarter of the loft's
+length times the taper's tangent: past the section's own size, the loft pinches through itself and fails as not proved
+(`modeling.loft-not-proved`). A circle of radius 2 lofted over 50 mm builds at 5° and is refused at 10°. Rails, a ring along a closed centerline, a Curvature end and a rounded point end aren't taken with a
 centerline in this release.
 
 ```csharp

@@ -17,6 +17,11 @@ internal static partial class ControlledLoft
     private const int CenterlineSamples = 64;
     // The most spans a fitted band is cut into before the loft is refused as inexact
     private const int MostFitSpans = 1 << 12;
+    // The most work the fit along a centerline may take, all told, before the loft is refused as inexact (review 3, so a
+    // fit that won't settle can't hang Swarf): counted for each round as its sites and samples, each weighted by (p + 1)³
+    // for a centerline of degree p (its evaluation, by arc length and in the frame, costs about that: 45 µs at degree 3, 2.5
+    // ms at 25), and its interpolation's LU as n³/3000 (n poles a row). The tests' largest fit takes 9.2e6 (2.3 s)
+    private const double MostFitWork = 2e7;
     // Halvings of a span where the bend is neither proved nor found before the loft is refused as unproved
     private const int BendDepth = 24;
     // Halvings across of a patch of the local loft whose bend bound doesn't settle, before its stretch is halved
@@ -756,9 +761,10 @@ internal static partial class ControlledLoft
     /// found, and refused; else the stretch is halved. The bound is directional (review 1, S1): the largest curvature there
     /// (exact on arcs, the kernel's on other curves) times the most, over the local loft's Bézier poles there, of their
     /// reach towards the center of curvature, ĉ·q, widened by the spread of the curvature's direction over the stretch,
-    /// s·|q| with s = 2·sin(φ/2) (none on an arc, whose curvature is fixed in its frame; elsewhere φ is twice the spread
-    /// found at nine points, the curvature's own direction not being bounded by the kernel, and a curvature under a
-    /// hundredth of the largest counts its full reach); never more than κ·|q|. A patch whose bound doesn't settle is halved
+    /// s·|q| with s = 2·sin(φ/2): none on an arc, whose curvature is fixed in its frame; elsewhere φ is
+    /// <see cref="TorsionTurn"/>'s bound on how far the direction turns from the stretch's middle (∫|τ| ds; none on a
+    /// planar curve whose curvature keeps one sign), and where that isn't bounded, or is past a half turn, s = 2, the full
+    /// reach; never more than κ·|q|. A patch whose bound doesn't settle is halved
     /// across, up to <see cref="MostBendCuts"/> times, since the hull of a section's rational poles reaches past it (a
     /// circle's by up to √2 of its radius). A stretch still unsettled after <see cref="BendDepth"/> halvings is refused as
     /// unproved. The largest κ·p met at the middles is the report's tightest.
@@ -961,33 +967,48 @@ internal static partial class ControlledLoft
     /// |τ| = |(r′×r″)·r‴| / |r′×r″|² ≤ |r‴| / |r′×r″|. On each span of a polynomial curve (a B-spline's or a Bézier's,
     /// not rational), the curve's Bézier poles there (from its points, by the Bernstein matrix's inverse) bound |r′| and
     /// |r‴| by their differences' largest, and |r′×r″| from below by its own Bézier coefficients' least along its
-    /// direction at the middle (the cross product of two Béziers is one, its coefficients exact). Infinite where it can't
-    /// be bounded: a rational or other curve, or a span where r′×r″ may vanish (no curvature, so no direction).
+    /// direction at the middle (the cross product of two Béziers is one, its coefficients exact). A planar piece has no
+    /// torsion (review 3, S8), so its curvature's direction turns only by flipping where the curvature passes through
+    /// none: a conic never does, so none; a B-spline or Bézier, rational or not, whose poles lie in a plane, none where
+    /// <see cref="PlanarTurn"/> finds its curvature one sign through the stretch. Infinite where it can't be bounded: a
+    /// rational curve out of a plane or another curve, or a span where r′×r″ may vanish (no curvature, so no direction).
     /// </summary>
     private static double TorsionTurn(Piece piece, double ta, double tb)
     {
         var basis = piece.Basis is TrimmedCurve3D trimmed ? trimmed.BasisCurve : piece.Basis;
+        if (basis is ConicCurve3D)
+            return 0;
         int p;
         IReadOnlyList<double> knots;
+        IReadOnlyList<Point3D> controls;
+        IReadOnlyList<double> weights;
+        double[] sequence;
+        bool rational;
         switch (basis)
         {
-            case BSplineCurve3D spline when !spline.IsRational:
-                (p, knots) = (spline.Degree, spline.Knots);
+            case BSplineCurve3D spline:
+                (p, knots, controls, weights, rational) = (spline.Degree, spline.Knots, spline.ControlPoints, spline.Weights, spline.IsRational);
+                sequence = spline.IsPeriodic ? [] : [.. spline.KnotSequence];
                 break;
-            case BezierCurve3D bezier when !bezier.IsRational:
-                (p, knots) = (bezier.Degree, []);
+            case BezierCurve3D bezier:
+                (p, knots, controls, weights, rational) = (bezier.Degree, [], bezier.ControlPoints, bezier.Weights, bezier.IsRational);
+                sequence = [.. Enumerable.Repeat(0.0, bezier.Degree + 1), .. Enumerable.Repeat(1.0, bezier.Degree + 1)];
                 break;
             default:
                 return double.PositiveInfinity;
         }
         if (p < 2)
             return double.PositiveInfinity;
-        if (p == 2)
-            return 0;
         var (lo, hi) = (Math.Min(ta, tb), Math.Max(ta, tb));
         var cuts = new List<double> { lo };
         cuts.AddRange(knots.Where(x => x > lo && x < hi).Order());
         cuts.Add(hi);
+        if (sequence.Length > 0 && PlaneOf(controls) is { } plane && weights.All(w => w > 0))
+            return PlanarTurn(controls, weights, sequence, p, cuts, plane);
+        if (rational)
+            return double.PositiveInfinity;
+        if (p == 2)
+            return 0;
         var bernstein = new double[p + 1][];
         for (int j = 0; j <= p; j++)
         {
@@ -1036,6 +1057,87 @@ internal static partial class ControlledLoft
             turn += most3 * most1 / least;
         }
         return turn;
+    }
+
+    /// <summary>
+    /// The plane a B-spline's or Bézier's poles lie in, within rounding (1e-12 of their extent), as a point and two axes;
+    /// none where they don't, or lie on a line. With positive weights the curve lies in the poles' hull, so in that plane.
+    /// </summary>
+    private static (Point3D Origin, Vector3D E1, Vector3D E2)? PlaneOf(IReadOnlyList<Point3D> poles)
+    {
+        var origin = poles[0];
+        var far = poles.MaxBy(x => x.DistanceTo(origin));
+        var size = far.DistanceTo(origin);
+        if (!(size > 0))
+            return null;
+        var e1 = (far - origin).Normalized();
+        var normal = poles.Select(x => e1.Cross(x - origin)).MaxBy(c => c.Magnitude);
+        if (!(normal.Magnitude > 1e-9 * size))
+            return null;
+        normal = normal.Normalized();
+        return poles.All(x => Math.Abs((x - origin).Dot(normal)) <= 1e-12 * size) ? (origin, e1, normal.Cross(e1)) : null;
+    }
+
+    /// <summary>
+    /// The turn of a planar B-spline's or Bézier's curvature direction over a stretch (review 3, S8): none where its
+    /// curvature keeps one sign through the stretch, else infinite. In the plane, with the homogeneous point P = (w·x, w·y,
+    /// w), det[P, P′, P″] = w³ (r′×r″)·n, so with positive weights its sign is the curvature's. On each span it is a
+    /// polynomial, its Bernstein coefficients (of degree 3p − 3) exact from the span's homogeneous Bézier poles (from its
+    /// values at p + 1 points, by the Bernstein matrix's inverse); every coefficient over all the stretch's spans must have
+    /// one sign, past a billionth of the largest (so rounding in the poles can't hide a dip through none).
+    /// </summary>
+    private static double PlanarTurn(IReadOnlyList<Point3D> controls, IReadOnlyList<double> weights, double[] sequence, int p, List<double> cuts,
+                                     (Point3D Origin, Vector3D E1, Vector3D E2) plane)
+    {
+        var whole = new LoftBasis(p, sequence);
+        var homogeneous = controls.Select((x, i) => H4.Of(x, weights[i])).ToArray();
+        var bernstein = new double[p + 1][];
+        for (int j = 0; j <= p; j++)
+        {
+            bernstein[j] = new double[p + 1];
+            for (int r = 0; r <= p; r++)
+                bernstein[j][r] = Binomial(p, r) * Math.Pow((double)j / p, r) * Math.Pow(1 - (double)j / p, p - r);
+        }
+        var lu = LoftLu.Of(bernstein)!;
+        var n = 3 * p - 3;
+        var values = new H4[p + 1];
+        var sign = 0;
+        for (int c = 0; c + 1 < cuts.Count; c++)
+        {
+            var (t0, t1) = (cuts[c], cuts[c + 1]);
+            if (!(t1 > t0))
+                continue;
+            for (int j = 0; j <= p; j++)
+                values[j] = whole.Evaluate(homogeneous, t0 + (t1 - t0) * j / p);
+            // In the plane's coordinates, homogeneous: (w·x, w·y, w)
+            var a = lu.Solve(values).Select(h =>
+            {
+                var d = new Vector3D(h.X - h.W * plane.Origin.X, h.Y - h.W * plane.Origin.Y, h.Z - h.W * plane.Origin.Z);
+                return new Vector3D(d.Dot(plane.E1), d.Dot(plane.E2), h.W);
+            }).ToArray();
+            var b = new Vector3D[p];
+            for (int i = 0; i < p; i++)
+                b[i] = (a[i + 1] - a[i]) * p;
+            var e = new Vector3D[p - 1];
+            for (int i = 0; i + 1 < p; i++)
+                e[i] = (b[i + 1] - b[i]) * (p - 1);
+            var coefficients = new double[n + 1];
+            for (int i = 0; i <= p; i++)
+                for (int j = 0; j < p; j++)
+                    for (int k = 0; k < p - 1; k++)
+                        coefficients[i + j + k] += a[i].Dot(b[j].Cross(e[k])) * (Binomial(p, i) * Binomial(p - 1, j) * Binomial(p - 2, k) / Binomial(n, i + j + k));
+            var largest = coefficients.Max(Math.Abs);
+            if (!(largest > 0))
+                return double.PositiveInfinity;
+            foreach (var x in coefficients)
+            {
+                var s = x > 1e-9 * largest ? 1 : x < -1e-9 * largest ? -1 : 0;
+                if (s == 0 || (sign != 0 && s != sign))
+                    return double.PositiveInfinity;
+                sign = s;
+            }
+        }
+        return 0;
     }
 
     // The kernel's largest curvature between two parameters; on a stretch too short for it to split (under 1e-9 of the
@@ -1093,6 +1195,7 @@ internal static partial class ControlledLoft
         var (values, multiplicities) = local.Distinct();
         var deviation = 0.0;
         var fitted = false;
+        var work = 0.0;
         var bandPoles = new List<H4[][]>();
         var bandKnots = new List<List<double>>();
         foreach (var band in path.Bands)
@@ -1118,6 +1221,14 @@ internal static partial class ControlledLoft
                     knotted.Add(band.V0 + (band.V1 - band.V0) * c / spans);
                 inner = [.. knotted.Order()];
             }
+            // A round's work (MostFitWork): its sites and samples (degree + 3 to each span) by the centerline's cost, its LU
+            var cost = Math.Pow(1 + ((band.Piece.Basis is TrimmedCurve3D cut ? cut.BasisCurve : band.Piece.Basis) switch
+            {
+                BSplineCurve3D s => s.Degree,
+                BezierCurve3D z => z.Degree,
+                _ => 3,
+            }), 3);
+            double Work(int sites, int knots) => cost * (sites + (double)(knots + 1) * (degree + 3)) + Math.Pow(sites, 3) / 3000;
             for (int round = 0; ; round++)
             {
                 var basis = new LoftBasis(degree, [.. Enumerable.Repeat(band.V0, degree + 1), .. inner, .. Enumerable.Repeat(band.V1, degree + 1)]);
@@ -1146,6 +1257,7 @@ internal static partial class ControlledLoft
                         (sites[nearest], taken[nearest]) = (x, true);
                     }
                 }
+                work += Work(sites.Length, inner.Count);
                 var lu = clash ? null : LoftLu.Of([.. sites.Select((x, i) => basis.Row(x, orders[i]))]);
                 if (lu is null)
                 {
@@ -1202,14 +1314,17 @@ internal static partial class ControlledLoft
                     bandKnots.Add(inner);
                     break;
                 }
-                if (exact || inner.Count > MostFitSpans)
+                var next = exact ? inner : HalvedSpans(inner, band, degree, worst.Select(x => x > path.Tolerance).ToArray());
+                // The next round's work past the limit is refused now, as a span count past the most is
+                var over = !exact && work + Work(next.Count + degree + 1, next.Count) > MostFitWork;
+                if (exact || inner.Count > MostFitSpans || over)
                 {
                     var q = band.Piece.At(band.TOf(0.5));
                     throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
-                        $"The loft couldn't be carried along its centerline within {path.Tolerance:G3} mm near ({q.X:G6}, {q.Y:G6}, {q.Z:G6}): it strays {largest:G3} mm from it{(exact ? "" : $" with {inner.Count + degree + 1} poles along that stretch")}."),
+                        $"The loft couldn't be carried along its centerline within {path.Tolerance:G3} mm near ({q.X:G6}, {q.Y:G6}, {q.Z:G6}): it strays {largest:G3} mm from it{(exact ? "" : $" with {inner.Count + degree + 1} poles along that stretch")}{(over ? ", and fitting it closer would take more work than the fit is allowed" : "")}."),
                         [("largest", largest), ("tolerance", path.Tolerance)], path.Given);
                 }
-                inner = HalvedSpans(inner, band, degree, worst.Select(x => x > path.Tolerance).ToArray());
+                inner = next;
             }
         }
         path.Deviation = deviation;
