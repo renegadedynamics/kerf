@@ -51,6 +51,17 @@ internal sealed class FaceClassifier2D
     // OCCT's mutable std::unique_ptr<BRepClass_FaceExplorer>, made by the first query the polygons can't decide.
     private FaceExplorer? _fExplorer;
 
+    // Kerf (decision 89901): each polygon's own sag in U and V, before the tolerance widens it (its tolerances are the
+    // larger of the two), so the polygons serve any tolerance; and the index of the holes' boxes, made by the first query
+    // of a classifier of many wires
+    private readonly List<(double U, double V)> _sags = [];
+    private WireIndex? _wireIndex;
+    private bool _wireIndexMade;
+
+    /// <summary>Kerf (decision 89901): the fewest wires for which the polygons a point is tested against are found by
+    /// their boxes rather than all visited (a test hook may lower it).</summary>
+    internal static int IndexFrom = 16;
+
     /// <summary>An empty classifier (every point is IN). OCCT leaves its numbers uninitialised; the port's are 0.</summary>
     public FaceClassifier2D()
     {
@@ -97,6 +108,8 @@ internal sealed class FaceClassifier2D
         prCf = global::Kerf.Engine.Foundation.Precision.Confusion();
         prCf2 = prCf * prCf;
         _isHole = true;
+        Volatile.Write(ref _wireIndex, null);
+        _wireIndexMade = false;
         //
         _toluv = tolUV;
         _face = aFace;
@@ -425,6 +438,7 @@ internal sealed class FaceClassifier2D
                 //
                 pClass.Init(initPnt);
                 _tabClass.Append(new Class2d(pClass, flecheU, flecheV, _umin, _vmin, _umax, _vmax));
+                _sags.Add((flecheU, flecheV));
                 badWire = 1;
                 _tabOrien.Append(-1);
             }
@@ -515,6 +529,7 @@ internal sealed class FaceClassifier2D
                         global::Kerf.Engine.Meshing.Poly.PolygonProperties(seqPnt2d, out s, out per);
                     }
                     //
+                    _sags.Add((flecheU, flecheV));
                     if (flecheU < _toluv)
                     {
                         flecheU = _toluv;
@@ -552,6 +567,7 @@ internal sealed class FaceClassifier2D
                     _tabOrien.Append(-1);
                     seqPnt2d.Clear();
                     _tabClass.Append(new Class2d(seqPnt2d, flecheU, flecheV, _umin, _vmin, _umax, _vmax));
+                    _sags.Add((flecheU, flecheV));
                 }
             } // else if(WireIsNotEmpty)
         } // for(; aExpF.More();  aExpF.Next()) {
@@ -587,8 +603,22 @@ internal sealed class FaceClassifier2D
     /// The state of the point <paramref name="_Puv"/> in the face. On a periodic surface the point is also tried at
     /// its periods within the face's UV box, if <paramref name="recadreOnPeriodic"/>.
     /// </summary>
-    public Containment Perform(in Point2D _Puv, bool recadreOnPeriodic = true)
+    public Containment Perform(in Point2D _Puv, bool recadreOnPeriodic = true) => Decide(_Puv, recadreOnPeriodic, _toluv, false, out _, out _);
+
+    /// <summary>
+    /// Kerf (decision 89901): the state of the point in the face as a classifier made with the tolerance
+    /// <paramref name="tolUV"/> gives it, bit for bit: its polygons are the same whatever the tolerance, which only
+    /// widens each polygon's band (to the larger of its sag and the tolerance) and the band of the classifier the
+    /// polygons fall back on. Also gives how many polygons were tested and whether the face's edges were classified
+    /// against (the fallback, as many steps as the face has edges).
+    /// </summary>
+    public Containment PerformWith(in Point2D puv, double tolUV, out int polygons, out bool explored) =>
+        Decide(puv, true, tolUV, true, out polygons, out explored);
+
+    private Containment Decide(in Point2D _Puv, bool recadreOnPeriodic, double toluv, bool given, out int polygons, out bool explored)
     {
+        polygons = 0;
+        explored = false;
         int nbtabclass = _tabClass.Length();
         if (nbtabclass == 0)
         {
@@ -651,9 +681,15 @@ internal sealed class FaceClassifier2D
             if (!bUseClassifier)
             {
                 int n, cur, TabOrien_n;
-                for (n = 1; n <= nbtabclass; n++)
+                // Kerf (decision 89901): of many wires, only the polygons whose box the point is near, and those that
+                // aren't holes, in order; every other is a hole the point is outside, which agrees and decides nothing
+                List<int>? visit = WireIndex.Of(this)?.Visit(puv, toluv);
+                int count = visit?.Count ?? nbtabclass;
+                for (int k = 0; k < count; k++)
                 {
-                    cur = (int)_tabClass[n].SiDans(puv);
+                    n = visit is null ? k + 1 : visit[k];
+                    polygons++;
+                    cur = given ? (int)_tabClass[n].SiDansWith(puv, Widened(_sags[n - 1].U, toluv), Widened(_sags[n - 1].V, toluv)) : (int)_tabClass[n].SiDans(puv);
                     TabOrien_n = _tabOrien[n];
 
                     if (cur == 1)
@@ -695,8 +731,9 @@ internal sealed class FaceClassifier2D
                 double uRes, vRes, fcTol;
                 bool bUIn, bVIn;
                 //
-                uRes = surf.UResolution(_toluv);
-                vRes = surf.VResolution(_toluv);
+                uRes = surf.UResolution(toluv);
+                vRes = surf.VResolution(toluv);
+                explored = true;
                 //
                 bUIn = (u >= _umin) && (u <= _umax);
                 bVIn = (v >= _vmin) && (v <= _vmax);
@@ -904,5 +941,116 @@ internal sealed class FaceClassifier2D
                 }
             }
         } // for (;;)
+    }
+
+    // A polygon's tolerance: its sag, widened to the tolerance (as Init widens it)
+    private static double Widened(double sag, double tolerance) => sag < tolerance ? tolerance : sag;
+
+    /// <summary>
+    /// Kerf (decision 89901): the boxes of a classifier's holes, so that a point is tested only against the polygons it
+    /// could be within reach of. A hole's polygon whose points' box, widened by twice its tolerance, the point is
+    /// outside, says Outside, exactly: the point and the four it is moved to by the tolerance are then all past every
+    /// point of the polygon on one side, so the ray from each crosses it an even number of times (or none) and none is
+    /// within the tolerance of a vertex or a side. The box is in the original coordinates and the polygon in its own
+    /// normalized ones, so the widening has a margin over both roundings (1e-12 of the coordinates' size). Outside a hole
+    /// agrees with the face, so such a polygon decides nothing and is passed over; every other polygon (the outer wire,
+    /// an empty one) is visited, all in their order, so the first that disagrees, which decides, is the same.
+    /// </summary>
+    private sealed class WireIndex
+    {
+        // The holes in the tree, by their index in the classifier (1-based); every other polygon, in order
+        private readonly int[] _holes;
+        private readonly int[] _always;
+        private readonly BoxIndex _tree;
+        private readonly double _size;
+
+        [ThreadStatic]
+        private static List<int>? s_tVisit;
+
+        private WireIndex(int[] holes, int[] always, BoxIndex tree, double size)
+        {
+            (_holes, _always, _tree, _size) = (holes, always, tree, size);
+        }
+
+        // The classifier's index, made by its first query where it has many wires and nothing failed in its making; null
+        // where there is none (every polygon is then visited)
+        public static WireIndex? Of(FaceClassifier2D classifier)
+        {
+            if (Volatile.Read(ref classifier._wireIndexMade))
+            {
+                return Volatile.Read(ref classifier._wireIndex);
+            }
+
+            WireIndex? made = Make(classifier);
+            Volatile.Write(ref classifier._wireIndex, made);
+            Volatile.Write(ref classifier._wireIndexMade, true);
+            return made;
+        }
+
+        private static WireIndex? Make(FaceClassifier2D classifier)
+        {
+            int count = classifier._tabClass.Length();
+            if (count < IndexFrom || count != classifier._sags.Count || count != classifier._tabOrien.Length())
+            {
+                return null;
+            }
+
+            double size = Math.Max(Math.Max(Math.Abs(classifier._umin), Math.Abs(classifier._umax)), Math.Max(Math.Abs(classifier._vmin), Math.Abs(classifier._vmax)));
+            var holes = new List<int>();
+            var always = new List<int>();
+            var lo = new List<double>();
+            var hi = new List<double>();
+            for (int n = 1; n <= count; n++)
+            {
+                Class2d polygon = classifier._tabClass[n];
+                var (uMin, vMin, uMax, vMax) = polygon.PointsBox;
+                var (sagU, sagV) = classifier._sags[n - 1];
+                double padU = 2 * sagU, padV = 2 * sagV;
+                if (classifier._tabOrien[n] != 0 || polygon.IsEmpty || !double.IsFinite(uMin - padU) || !double.IsFinite(uMax + padU)
+                    || !double.IsFinite(vMin - padV) || !double.IsFinite(vMax + padV))
+                {
+                    always.Add(n);
+                    continue;
+                }
+
+                holes.Add(n);
+                lo.Add(uMin - padU);
+                lo.Add(vMin - padV);
+                hi.Add(uMax + padU);
+                hi.Add(vMax + padV);
+                size = Math.Max(size, Math.Max(Math.Max(Math.Abs(uMin), Math.Abs(uMax)), Math.Max(Math.Abs(vMin), Math.Abs(vMax))));
+            }
+
+            if (!double.IsFinite(size))
+            {
+                return null;
+            }
+
+            return new WireIndex([.. holes], [.. always], new BoxIndex(2, holes.Count, [.. lo], [.. hi]), size);
+        }
+
+        // The polygons to test the point against with the tolerance, in order (a list kept by the thread, valid until its
+        // next query); null where every one is (a point not finite)
+        public List<int>? Visit(in Point2D p, double tolerance)
+        {
+            if (!double.IsFinite(p.X) || !double.IsFinite(p.Y) || !(tolerance >= 0) || !double.IsFinite(tolerance))
+            {
+                return null;
+            }
+
+            List<int> visit = s_tVisit ??= [];
+            visit.Clear();
+            double reach = (2 * tolerance) + (1e-12 * (1 + Math.Abs(p.X) + Math.Abs(p.Y) + _size));
+            Span<double> lo = [p.X - reach, p.Y - reach];
+            Span<double> hi = [p.X + reach, p.Y + reach];
+            _tree.Overlapping(lo, hi, visit);
+            for (int i = 0; i < visit.Count; i++)
+            {
+                visit[i] = _holes[visit[i]];
+            }
+            visit.AddRange(_always);
+            visit.Sort();
+            return visit;
+        }
     }
 }

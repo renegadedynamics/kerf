@@ -66,6 +66,10 @@ internal sealed class Class2d
     private double                              _vMin;            // Original minimum V bound
     private double                              _uMax;            // Original maximum U bound
     private double                              _vMax;            // Original maximum V bound
+    // Kerf (decision 89901): the box of the polygon's own points, in the original coordinates (empty, +inf..-inf, where
+    // it has none), so a classifier of many polygons can set aside those a point is far outside
+    private double _boxUMin = double.PositiveInfinity, _boxVMin = double.PositiveInfinity;
+    private double _boxUMax = double.NegativeInfinity, _boxVMax = double.NegativeInfinity;
 
     /// <summary>Creates an empty classifier.</summary>
     public Class2d() { }
@@ -137,6 +141,10 @@ internal sealed class Class2d
         for (int i = 0; i < _pointsCount; ++i)
         {
             Point2D p2D = pnts2d(i + aLower);
+            _boxUMin = Math.Min(_boxUMin, p2D.X);
+            _boxUMax = Math.Max(_boxUMax, p2D.X);
+            _boxVMin = Math.Min(_boxVMin, p2D.Y);
+            _boxVMax = Math.Max(_boxVMax, p2D.Y);
             _pnts2dX[i]  = TransformToNormalized(p2D.X, uMin, du);
             _pnts2dY[i]  = TransformToNormalized(p2D.Y, vMin, dv);
         }
@@ -157,20 +165,55 @@ internal sealed class Class2d
         }
     }
 
+    /// <summary>Kerf: whether the polygon has no points (fewer than three, or an empty domain): every point is then
+    /// <see cref="Result.Result_Uncertain"/>.</summary>
+    public bool IsEmpty => _pointsCount == 0;
+
+    /// <summary>Kerf (decision 89901): the box of the polygon's own points in the original coordinates; empty
+    /// (+inf..-inf) where it has none.</summary>
+    public (double UMin, double VMin, double UMax, double VMax) PointsBox => (_boxUMin, _boxVMin, _boxUMax, _boxVMax);
+
     /// <summary>Classifies a point relative to the polygon, using the tolerances given at construction.</summary>
-    public Result SiDans(in Point2D point)
+    public Result SiDans(in Point2D point) => _pointsCount == 0 ? Result.Result_Uncertain : SiDans(point, _tolU, _tolV);
+
+    /// <summary>
+    /// Kerf (decision 89901): as <see cref="SiDans(in Point2D)"/>, with the tolerances in U and V given now, in the
+    /// original coordinates as the constructor takes them, in place of the ones given at construction: the polygon is the
+    /// same whatever the tolerance, so one classifier serves every tolerance. Normalized as the constructor normalizes
+    /// them, so the tolerances given at construction give its answers, bit for bit.
+    /// </summary>
+    public Result SiDansWith(in Point2D point, double tolU, double tolV)
     {
         if (_pointsCount == 0)
         {
             return Result.Result_Uncertain;
         }
 
+        // As Init normalizes them
+        const double minRange = 1e-10;
+        double du = _uMax - _uMin;
+        double dv = _vMax - _vMin;
+        if (du > minRange)
+        {
+            tolU /= du;
+        }
+        if (dv > minRange)
+        {
+            tolV /= dv;
+        }
+
+        return SiDans(point, tolU, tolV);
+    }
+
+    // SiDans with the normalized tolerances given
+    private Result SiDans(in Point2D point, double normalTolU, double normalTolV)
+    {
         double x = point.X;
         double y = point.Y;
 
         // Compute tolerance in original coordinate space.
-        double tolU = _tolU * (_uMax - _uMin);
-        double tolV = _tolV * (_vMax - _vMin);
+        double tolU = normalTolU * (_uMax - _uMin);
+        double tolV = normalTolV * (_vMax - _vMin);
 
         // Quick rejection test for points clearly outside the bounding box.
         if (x < (_uMin - tolU) || x > (_uMax + tolU) || y < (_vMin - tolV)
@@ -184,20 +227,20 @@ internal sealed class Class2d
         y = TransformToNormalized(y, _vMin, _vMax - _vMin);
 
         // Perform classification with ON detection.
-        Result result = InternalSiDansOuOn(x, y);
+        Result result = InternalSiDansOuOn(x, y, normalTolU, normalTolV);
         if (result == Result.Result_Uncertain)
         {
             return Result.Result_Uncertain; // ON boundary
         }
 
         // Check corner points with tolerance for boundary detection.
-        if (_tolU > 0.0 || _tolV > 0.0)
+        if (normalTolU > 0.0 || normalTolV > 0.0)
         {
             bool isInside = (result == Result.Result_Inside);
-            if (isInside != InternalSiDans(x - _tolU, y - _tolV)
-                || isInside != InternalSiDans(x + _tolU, y - _tolV)
-                || isInside != InternalSiDans(x - _tolU, y + _tolV)
-                || isInside != InternalSiDans(x + _tolU, y + _tolV))
+            if (isInside != InternalSiDans(x - normalTolU, y - normalTolV)
+                || isInside != InternalSiDans(x + normalTolU, y - normalTolV)
+                || isInside != InternalSiDans(x - normalTolU, y + normalTolV)
+                || isInside != InternalSiDans(x + normalTolU, y + normalTolV))
             {
                 return Result.Result_Uncertain; // Near boundary
             }
@@ -229,7 +272,7 @@ internal sealed class Class2d
         y = TransformToNormalized(y, _vMin, _vMax - _vMin);
 
         // Perform classification with ON detection.
-        Result result = InternalSiDansOuOn(x, y);
+        Result result = InternalSiDansOuOn(x, y, _tolU, _tolV);
 
         // Check corner points with tolerance.
         if (tol > 0.0)
@@ -291,8 +334,8 @@ internal sealed class Class2d
         return (nbCrossings & 1) != 0;
     }
 
-    // Ray-casting classification with ON detection, in normalized coordinates.
-    private Result InternalSiDansOuOn(double px, double py)
+    // Ray-casting classification with ON detection, in normalized coordinates (Kerf: the tolerances given, decision 89901).
+    private Result InternalSiDansOuOn(double px, double py, double tolU, double tolV)
     {
         int nbCrossings = 0;
 
@@ -307,7 +350,7 @@ internal sealed class Class2d
             double currDy  = _pnts2dY.Value(nextIdx) - py;
 
             // Check if point is very close to current vertex.
-            if (currDx < _tolU && currDx > -_tolU && currDy < _tolV && currDy > -_tolV)
+            if (currDx < tolU && currDx > -tolU && currDy < tolV && currDy > -tolV)
             {
                 return Result.Result_Uncertain; // ON boundary (at vertex)
             }
@@ -323,7 +366,7 @@ internal sealed class Class2d
                   _pnts2dY.Value(nextIdx)
                   - (_pnts2dY.Value(nextIdx) - _pnts2dY.Value(prevIdx)) / edgeDx * currDx;
                 double deltaY = interpY - py;
-                if (deltaY >= -_tolV && deltaY <= _tolV)
+                if (deltaY >= -tolV && deltaY <= tolV)
                 {
                     return Result.Result_Uncertain; // ON boundary (on edge)
                 }

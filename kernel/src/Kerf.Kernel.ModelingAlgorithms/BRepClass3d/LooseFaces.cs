@@ -64,6 +64,12 @@ internal static class LooseFaces
 
     private const int PerShape = 4;
 
+    /// <summary>The fewest edges (or vertices) for which those near a point are found in a tree of their boxes rather
+    /// than all visited (decision 89901; a test hook may lower it).</summary>
+    internal static int IndexFrom = 16;
+
+    private static bool Finite(in Point3D p) => double.IsFinite(p.X) && double.IsFinite(p.Y) && double.IsFinite(p.Z);
+
     /// <summary>The faces of <paramref name="shape"/> that no shell holds; null where none (at once for a solid or a shell).</summary>
     internal static List<Face>? Of(in Shape shape)
     {
@@ -109,8 +115,17 @@ internal static class LooseFaces
     /// a negative one is taken as none.
     /// </summary>
     /// <exception cref="ArgumentException">The tolerance is NaN.</exception>
-    internal static bool? IsOn(in Face face, in Point3D point, double tolerance)
+    internal static bool? IsOn(in Face face, in Point3D point, double tolerance) => IsOn(face, point, tolerance, out _);
+
+    /// <summary>
+    /// <see cref="IsOn(in Face, in Point3D, double)"/>, giving the work it took (decision 89901): the edges, vertices and
+    /// polygons it tested and the nodes of their trees it passed through, one each; a step that reads the whole face (the
+    /// 2D classifier's fallback over its edges, the search, the distance) counts every edge and vertex. The same whether
+    /// or not what the face needs was kept from an earlier call.
+    /// </summary>
+    internal static bool? IsOn(in Face face, in Point3D point, double tolerance, out long work)
     {
+        work = 0;
         if (double.IsNaN(tolerance))
         {
             throw new KernelArgumentException("The tolerance must be a number, not NaN.", nameof(tolerance));
@@ -126,7 +141,7 @@ internal static class LooseFaces
         bool? on;
         try
         {
-            on = probe.IsOn(point, tol);
+            on = probe.IsOn(point, tol, out work);
         }
         catch
         {
@@ -179,13 +194,11 @@ internal static class LooseFaces
         // An INTERNAL edge: the face on both sides of it, as a seam's (no boundary in 3D but its own tolerance)
         public bool Internal { get; init; }
 
-        public double BoxDistance(in Point3D p)
-        {
-            double dx = Math.Max(0, Math.Max(X0 - p.X, p.X - X1));
-            double dy = Math.Max(0, Math.Max(Y0 - p.Y, p.Y - Y1));
-            double dz = Math.Max(0, Math.Max(Z0 - p.Z, p.Z - Z1));
-            return Math.Sqrt((dx * dx) + (dy * dy) + (dz * dz));
-        }
+        // Its place in the probe's bounds
+        public int Index { get; init; }
+
+        // By the arithmetic of the tree of the bounds' boxes, so the tree finds exactly the bounds this sets aside
+        public double BoxDistance(in Point3D p) => BoxIndex.Distance(X0, Y0, Z0, X1, Y1, Z1, p);
 
         // The nearest point of the curve over the edge's range: an end, or a projection inside the range (clamped to it, a
         // projection a little past an end being no point of the edge). A closed curve is projected over a second range half
@@ -302,6 +315,17 @@ internal static class LooseFaces
         private readonly int[] _partner;
         private readonly double[] _nearT, _nearD;
         private readonly bool[] _nearEnd;
+        // The bounds NearestBound projected for the last foot (every other's distance is NaN)
+        private readonly List<int> _projected = [];
+        // Of a face of many edges or vertices (decision 89901): trees of the bounds' boxes and of the vertices' points (null
+        // where few: each is visited); the largest tolerance of an edge and of a vertex, and the most an edge's own reach
+        // in NearBoundary (its tolerance and its size's share) adds; and lists for the trees' finds. A tree finds exactly
+        // the items within a distance, a superset of those a visit of all keeps, which are then visited in their order
+        private readonly BoxIndex? _boundTree, _vertexTree;
+        private readonly double _largestEdgeTolerance, _largestVertexTolerance, _boundPad;
+        private readonly List<int> _found = [], _nearVertices = [], _nearBounds = [];
+        // The work of the call at hand: the edges, vertices and polygons tested and the tree nodes passed
+        private long _work;
         // The face's degenerate edges (a pole's, an apex's): their vertex, its tolerance, and their curve on the face as the
         // forward face holds it
         private readonly (Point3D Point, double Tolerance, Curve2D Curve, double First, double Last, bool Reversed)[] _degenerate;
@@ -310,11 +334,11 @@ internal static class LooseFaces
         // parameters for the point (the least of the two resolutions where the point is in both ranges or neither, the one of
         // the parameter out of its range otherwise), so carrying it first would carry it twice, too loose where a parameter
         // moves faster than the length (a cylinder of radius 1e-2: 100 times)
+        // Made once (decision 89901): its polygons are the same whatever the tolerance, which it is given with each point
         private FaceClassifier2D? _classifier;
         private double _uTol = -1, _vTol = -1, _tolFor = -1;
-        // The same with the face's own tolerance
-        private FaceClassifier2D? _own;
-        private double _ownUTol, _ownVTol;
+        // The face's own tolerance carried into each parameter (NaN until asked)
+        private double _ownUTol = double.NaN, _ownVTol;
         // How far in each parameter the classifier's answer can be wrong about the boundary (decision 89203): its polygons'
         // sag between the points it samples each curve on the face at, and its intersections' band; negative until known
         private double _bandU = -1, _bandV = -1;
@@ -372,25 +396,69 @@ internal static class LooseFaces
                     pcurve = c2d;
                 }
                 bounds.Add(new Bound(edge, curve, first, last, Tool.Tolerance(edge), x0, y0, z0, x1, y1, z1, size, period, pcurve,
-                    edge.Orientation == Orientation.Reversed) { Internal = edge.Orientation == Orientation.Internal });
+                    edge.Orientation == Orientation.Reversed) { Internal = edge.Orientation == Orientation.Internal, Index = bounds.Count });
             }
             _bounds = [.. bounds];
             _degenerate = [.. degenerate];
+            // Each bound's other way: the last other bound of the same edge, found by a set (a search of all for each is
+            // quadratic in the edges: seconds at 40,000)
             _partner = new int[_bounds.Length];
+            var ways = new Dictionary<Shape, List<int>>(ShapeHasher.Instance);
             for (int i = 0; i < _bounds.Length; i++)
             {
                 _partner[i] = -1;
-                for (int j = 0; j < _bounds.Length; j++)
+                if (!ways.TryGetValue(_bounds[i].Edge, out List<int>? same))
                 {
-                    if (j != i && _bounds[j].Edge.IsSame(_bounds[i].Edge))
-                    {
-                        _partner[i] = j;
-                    }
+                    ways[_bounds[i].Edge] = same = [];
+                }
+                same.Add(i);
+            }
+            foreach (List<int> same in ways.Values)
+            {
+                foreach (int i in same)
+                {
+                    int last = same[^1] != i ? same[^1] : same.Count > 1 ? same[^2] : -1;
+                    _partner[i] = last;
                 }
             }
             _nearT = new double[_bounds.Length];
             _nearD = new double[_bounds.Length];
+            Array.Fill(_nearD, double.NaN);
             _nearEnd = new bool[_bounds.Length];
+            foreach (Bound bound in _bounds)
+            {
+                _largestEdgeTolerance = Math.Max(_largestEdgeTolerance, bound.Tolerance);
+                _boundPad = Math.Max(_boundPad, bound.Tolerance + (1e-9 * bound.Size));
+            }
+            foreach (var (_, tolerance) in _vertices)
+            {
+                _largestVertexTolerance = Math.Max(_largestVertexTolerance, tolerance);
+            }
+            if (_bounds.Length >= IndexFrom && double.IsFinite(_boundPad))
+            {
+                double[] lo = new double[3 * _bounds.Length], hi = new double[3 * _bounds.Length];
+                bool numbers = true;
+                for (int i = 0; i < _bounds.Length; i++)
+                {
+                    Bound b = _bounds[i];
+                    (lo[3 * i], lo[(3 * i) + 1], lo[(3 * i) + 2]) = (b.X0, b.Y0, b.Z0);
+                    (hi[3 * i], hi[(3 * i) + 1], hi[(3 * i) + 2]) = (b.X1, b.Y1, b.Z1);
+                    numbers &= !double.IsNaN(b.X0 + b.Y0 + b.Z0 + b.X1 + b.Y1 + b.Z1);
+                }
+                _boundTree = numbers ? new BoxIndex(3, _bounds.Length, lo, hi) : null;
+            }
+            if (_vertices.Length >= IndexFrom && double.IsFinite(_largestVertexTolerance))
+            {
+                double[] at = new double[3 * _vertices.Length];
+                bool numbers = true;
+                for (int i = 0; i < _vertices.Length; i++)
+                {
+                    Point3D v = _vertices[i].Point;
+                    (at[3 * i], at[(3 * i) + 1], at[(3 * i) + 2]) = (v.X, v.Y, v.Z);
+                    numbers &= Finite(v);
+                }
+                _vertexTree = numbers ? new BoxIndex(3, _vertices.Length, at, at) : null;
+            }
 
             if (!onSurface)
             {
@@ -473,7 +541,15 @@ internal static class LooseFaces
             _exact = _extrema.IsExact;
         }
 
-        public bool? IsOn(in Point3D p, double tol)
+        public bool? IsOn(in Point3D p, double tol, out long work)
+        {
+            _work = 0;
+            bool? on = Decide(p, tol);
+            work = _work;
+            return on;
+        }
+
+        private bool? Decide(in Point3D p, double tol)
         {
             double boxDistance = 0;
             if (_boxHolds)
@@ -491,7 +567,13 @@ internal static class LooseFaces
             if (_extrema is null)
             {
                 // Triangles, or a surface of no kind known: the distance alone, as nothing else can measure it
-                return NearBoundary(p, tol) ? true : ByDistance(_face, p, tol);
+                if (NearBoundary(p, tol))
+                {
+                    return true;
+                }
+
+                _work += _bounds.Length + _vertices.Length;
+                return ByDistance(_face, p, tol);
             }
 
             // A tolerance below a few units in the last place of the point's coordinates (1e-7 at 3e9, whose last place is
@@ -608,6 +690,8 @@ internal static class LooseFaces
         private bool? Searched(in Point3D p, double tol, double boxDistance, double unresolved)
         {
             double slack = Math.Max(Math.Max(0.02 * tol, 1e-12), unresolved);
+            // The search reads every edge of the face (whether the face is the whole of its parameters' box)
+            _work += _bounds.Length + _vertices.Length;
             FaceNearest.Outcome search = FaceNearest.Search(_face, p, tol + slack, slack, boxDistance, (u, v) => InFace(u, v, _surface!.Value(u, v), tol));
             if (search.Nearest is { } foot && foot.Distance <= tol - unresolved)
             {
@@ -682,7 +766,8 @@ internal static class LooseFaces
             // Each edge's nearest point as NearestBound left it (an edge whose box was further than the nearest by more than
             // the window wasn't projected, and is no nearer)
             double window = (1e-9 * distance) + (1e-14 * (1 + Math.Abs(foot.X) + Math.Abs(foot.Y) + Math.Abs(foot.Z)));
-            for (int i = 0; i < _bounds.Length; i++)
+            // Only those projected have a distance (every other's is NaN, which the test below passes over)
+            foreach (int i in _projected)
             {
                 Bound other = _bounds[i];
                 double d = _nearD[i];
@@ -779,40 +864,85 @@ internal static class LooseFaces
             bool atEnd = false;
             int first = -1;
             double firstBox = double.PositiveInfinity;
-            for (int i = 0; i < _bounds.Length; i++)
+            Point3D at = foot;
+            // Of many edges, the first by the tree (decision 89901): the lowest of those whose box is nearest, as below
+            bool indexed = _boundTree is not null && Finite(foot);
+            if (indexed)
             {
-                double box = _bounds[i].BoxDistance(foot);
-                if (box < firstBox)
+                first = _boundTree!.Nearest(foot, out firstBox, out int looked);
+                _work += looked;
+            }
+            else
+            {
+                for (int i = 0; i < _bounds.Length; i++)
                 {
-                    (first, firstBox) = (i, box);
+                    double box = _bounds[i].BoxDistance(foot);
+                    if (box < firstBox)
+                    {
+                        (first, firstBox) = (i, box);
+                    }
+                }
+                _work += _bounds.Length;
+            }
+
+            foreach (int i in _projected)
+            {
+                _nearD[i] = double.NaN;
+            }
+            _projected.Clear();
+            double rounding = 1e-14 * (1 + Math.Abs(foot.X) + Math.Abs(foot.Y) + Math.Abs(foot.Z));
+            if (first >= 0)
+            {
+                Visit(first);
+            }
+
+            if (indexed)
+            {
+                // The others in order, of those whose box is within the reach the first left (it only shrinks after, so
+                // no other passes the test in Visit)
+                _found.Clear();
+                _work += _boundTree!.Within(foot, Math.Min((best * (1 + 1e-9)) + rounding, reach), _found);
+                _found.Sort();
+                foreach (int index in _found)
+                {
+                    if (index != first)
+                    {
+                        Visit(index);
+                    }
+                }
+            }
+            else
+            {
+                for (int index = 0; index < _bounds.Length; index++)
+                {
+                    if (index != first)
+                    {
+                        Visit(index);
+                    }
                 }
             }
 
-            Array.Fill(_nearD, double.NaN);
-            double rounding = 1e-14 * (1 + Math.Abs(foot.X) + Math.Abs(foot.Y) + Math.Abs(foot.Z));
-            for (int k = -1; k < _bounds.Length; k++)
-            {
-                if (k == first || (k < 0 && first < 0))
-                {
-                    continue;
-                }
+            return (nearest, bestT, best, atEnd, blind);
 
-                int index = k < 0 ? first : k;
+            void Visit(int index)
+            {
                 Bound bound = _bounds[index];
-                if (bound.BoxDistance(foot) > Math.Min((best * (1 + 1e-9)) + rounding, reach))
+                if (bound.BoxDistance(at) > Math.Min((best * (1 + 1e-9)) + rounding, reach))
                 {
-                    continue;
+                    return;
                 }
 
                 // A seam's two ways share the edge's curve: projected once
                 int partner = _partner[index];
                 var (t, d, end) = partner >= 0 && !double.IsNaN(_nearD[partner])
-                    ? (_nearT[partner], _nearD[partner], _nearEnd[partner]) : bound.Nearest(foot);
+                    ? (_nearT[partner], _nearD[partner], _nearEnd[partner]) : bound.Nearest(at);
+                _work++;
                 (_nearT[index], _nearD[index], _nearEnd[index]) = (t, d, end);
+                _projected.Add(index);
                 if (bound.OnFace is not { } pcurve)
                 {
                     blind = Math.Min(blind, d);
-                    continue;
+                    return;
                 }
 
                 double gap = pcurve.Value(t).DistanceTo(new Point2D(u, v));
@@ -821,8 +951,6 @@ internal static class LooseFaces
                     (best, bestGap, bestT, nearest, atEnd) = (d, gap, t, bound, end);
                 }
             }
-
-            return (nearest, bestT, best, atEnd, blind);
         }
 
         // Which side of the boundary the foot is on, from the nearest edge: the side of its curve on the face, the face to the
@@ -842,12 +970,10 @@ internal static class LooseFaces
                     return Containment.In;
                 }
 
-                foreach (Bound other in _bounds)
+                // Another bound of the same edge (a set's find, not a search of all)
+                if (_partner[nearest.Index] >= 0)
                 {
-                    if (!ReferenceEquals(other, nearest) && other.Edge.IsSame(nearest.Edge))
-                    {
-                        return Containment.In;
-                    }
+                    return Containment.In;
                 }
 
                 return SideOf(nearest, t, u, v, out _);
@@ -864,8 +990,10 @@ internal static class LooseFaces
 
             // The ends at the vertex (within its tolerance or theirs), each with its point on the face's parameters
             double vertexReach = 0;
-            foreach (var (vertex, tolerance) in _vertices)
+            List<int>? nearVertices = VerticesNear(corner, _largestVertexTolerance);
+            for (int k = 0; k < (nearVertices?.Count ?? _vertices.Length); k++)
             {
+                var (vertex, tolerance) = _vertices[nearVertices?[k] ?? k];
                 if (vertex.DistanceTo(corner) <= tolerance)
                 {
                     vertexReach = Math.Max(vertexReach, tolerance);
@@ -876,8 +1004,10 @@ internal static class LooseFaces
             double least = double.PositiveInfinity;
             Point2D nearestEnd = default;
             bool inner = false;
-            foreach (Bound bound in _bounds)
+            List<int>? nearBounds = BoundsNear(corner, Math.Max(Math.Max(_largestEdgeTolerance, vertexReach), Precision.Confusion()));
+            for (int k = 0; k < (nearBounds?.Count ?? _bounds.Length); k++)
             {
+                Bound bound = _bounds[nearBounds?[k] ?? k];
                 double reach = Math.Max(Math.Max(bound.Tolerance, vertexReach), Precision.Confusion());
                 if (bound.OnFace is not { } pcurve || bound.BoxDistance(corner) > reach)
                 {
@@ -1050,8 +1180,10 @@ internal static class LooseFaces
             {
                 Point3D point = bound.Curve.Value(end);
                 double reach = Precision.Confusion();
-                foreach (var (vertex, tolerance) in _vertices)
+                List<int>? near = VerticesNear(point, _largestVertexTolerance);
+                for (int k = 0; k < (near?.Count ?? _vertices.Length); k++)
                 {
+                    var (vertex, tolerance) = _vertices[near?[k] ?? k];
                     if (vertex.DistanceTo(point) <= tolerance)
                     {
                         reach = Math.Max(reach, tolerance);
@@ -1158,29 +1290,37 @@ internal static class LooseFaces
         // Where the parameters are in the face (IntTools_FClass2d, its wires sampled once for every point of a tolerance)
         private Containment Classify(double u, double v, double tol)
         {
-            if (_classifier is null || _tolFor != tol)
+            if (_tolFor != tol)
             {
                 _uTol = _surface!.UResolution(tol);
                 _vTol = _surface.VResolution(tol);
                 _tolFor = tol;
-                _classifier = new FaceClassifier2D(_face, tol);
             }
 
-            return _classifier.Perform(OffSeams(u, v, _uTol, _vTol));
+            return Classified(OffSeams(u, v, _uTol, _vTol), tol);
+        }
+
+        // The 2D classifier's answer with the tolerance, as one made with it gives it (decision 89901), and its work: each
+        // polygon tested, and every edge and vertex where it classified by the face's edges
+        private Containment Classified(Point2D at, double tol)
+        {
+            _classifier ??= new FaceClassifier2D(_face, tol);
+            Containment where = _classifier.PerformWith(at, tol, out int polygons, out bool explored);
+            _work += polygons + (explored ? _bounds.Length + _vertices.Length : 0);
+            return where;
         }
 
         // As Classify, with the face's own tolerance (as BRepExtrema_ExtPF classifies)
         private Containment ClassifyOwn(double u, double v)
         {
-            if (_own is null)
+            double own = Tool.Tolerance(_face);
+            if (double.IsNaN(_ownUTol))
             {
-                double own = Tool.Tolerance(_face);
                 _ownUTol = _surface!.UResolution(own);
                 _ownVTol = _surface.VResolution(own);
-                _own = new FaceClassifier2D(_face, own);
             }
 
-            return _own.Perform(OffSeams(u, v, _ownUTol, _ownVTol));
+            return Classified(OffSeams(u, v, _ownUTol, _ownVTol), own);
         }
 
         // The parameters moved off a seam and off a degenerate edge's iso line into the face, past the tolerance in that
@@ -1267,20 +1407,57 @@ internal static class LooseFaces
             return true;
         }
 
+        // The vertices that can be within the distance of the point, in order: of many, those the tree finds within it, with
+        // a margin for the rounding of the two ways of measuring (a list valid until the next such call); null for all
+        private List<int>? VerticesNear(in Point3D p, double distance)
+        {
+            if (_vertexTree is null || !Finite(p) || !(distance >= 0) || !double.IsFinite(distance))
+            {
+                _work += _vertices.Length;
+                return null;
+            }
+
+            _nearVertices.Clear();
+            _work += _vertexTree.Within(p, (distance * (1 + 1e-12)) + (1e-15 * (1 + Math.Abs(p.X) + Math.Abs(p.Y) + Math.Abs(p.Z))), _nearVertices);
+            _nearVertices.Sort();
+            return _nearVertices;
+        }
+
+        // The bounds whose box can be within the distance of the point, in order: of many, those the tree finds within it
+        // (by BoxDistance's arithmetic, with a margin for the rounding of its callers' sums; a list valid until the next
+        // such call); null for all
+        private List<int>? BoundsNear(in Point3D p, double distance)
+        {
+            if (_boundTree is null || !Finite(p) || !(distance >= 0) || !double.IsFinite(distance))
+            {
+                _work += _bounds.Length;
+                return null;
+            }
+
+            _nearBounds.Clear();
+            _work += _boundTree.Within(p, distance * (1 + 1e-12), _nearBounds);
+            _nearBounds.Sort();
+            return _nearBounds;
+        }
+
         // Whether the point is within reach of a vertex or an edge of the face: the larger of each one's own tolerance and
         // the one asked
         private bool NearBoundary(in Point3D p, double tol)
         {
-            foreach (var (point, own) in _vertices)
+            List<int>? nearVertices = VerticesNear(p, Math.Max(tol, _largestVertexTolerance));
+            for (int k = 0; k < (nearVertices?.Count ?? _vertices.Length); k++)
             {
+                var (point, own) = _vertices[nearVertices?[k] ?? k];
                 if (point.DistanceTo(p) <= Math.Max(tol, own))
                 {
                     return true;
                 }
             }
 
-            foreach (Bound bound in _bounds)
+            List<int>? nearBounds = BoundsNear(p, tol + Precision.Confusion() + _boundPad);
+            for (int k = 0; k < (nearBounds?.Count ?? _bounds.Length); k++)
             {
+                Bound bound = _bounds[nearBounds?[k] ?? k];
                 double reach = Math.Max(tol, bound.Tolerance);
                 if (bound.BoxDistance(p) > reach + Precision.Confusion() + (1e-9 * bound.Size))
                 {
