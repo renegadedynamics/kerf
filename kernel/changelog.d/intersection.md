@@ -11,7 +11,7 @@
   `measurement.intersection-unsupported`. Failures are never partial answers: `measurement.intersection-unsettled` (the
   work limit, at most 2,000,000 steps by default, or the depth limit, each named), `measurement.intersection-undecided`
   (the face's point classifier couldn't decide); a touch that may be two crossings warns
-  `measurement.intersection-may-be-two`. A tolerance too fine for the coordinates' size (beyond about 3e13 T) or for
-  an edge's or the curve's length (beyond about 2.5e12 T) is refused at once, `-unsettled` with values `tolerance` and
-  `needed`, the message naming the cause. Every step is counted, the face's reading and its classifier calls (in
+  `measurement.intersection-may-be-two`. Where the tolerance is too fine for the coordinates' size or an edge's length
+  in double precision and the depth limit is reached, the message names the cause, with values `tolerance` and
+  `needed`. Every step is counted, the face's reading and its classifier calls (in
   proportion to its edges) included, so the work limit bounds the time on faces with many holes too.

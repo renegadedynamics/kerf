@@ -644,7 +644,7 @@ public class EdgeFaceIntersectTests
     [Fact]
     public void The_depth_limit_is_named_as_such()
     {
-        // Coordinates 2.3e7 at T = 1e-6, within the up-front envelope but where some cases can't be told apart
+        // Coordinates 2.3e7 at T = 1e-6, past the envelope where every case decides, and this one can't be told apart
         double off = 3e13 * 1e-6 / Math.Sqrt(1.65);
         var o = new Point3D(off, off * 0.7, -off * 0.4);
         Face square = ShapeFactory.FromSurface(new PlaneSurface(o, Direction3D.UnitZ), (new Interval(-1, 1), new Interval(-1, 1)), checkResult: true).Value;
@@ -657,25 +657,29 @@ public class EdgeFaceIntersectTests
     }
 
     [Theory]
-    [InlineData(1e-17, "coordinates of size")]
-    [InlineData(1e-15, "coordinates of size")]
-    public void Review_2_S2_past_what_doubles_decide_the_call_is_refused_naming_the_cause(double tolerance, string cause)
+    [InlineData(1e-17, "an edge or curve 4 long")]
+    [InlineData(1e-15, "an edge or curve 4 long")]
+    public void Review_2_S2_past_what_doubles_decide_the_depth_limit_names_the_cause(double tolerance, string cause)
     {
         var line = new LineCurve3D(new Point3D(-2, 0.2, 0.3), Direction3D.UnitX);
+        var clock = Stopwatch.StartNew();
         var result = EdgeOf(line, new Interval(0, 4)).FindMeetings(Side(Primitives.Sphere(1).Value.Shape, SurfaceKind.Sphere), new MeetingOptions { Tolerance = tolerance });
+        Assert.True(clock.Elapsed.TotalSeconds < 5, $"{clock.Elapsed.TotalSeconds} s");
         Assert.False(result.IsSuccess);
         Assert.Equal(MeasurementDiagnostics.IntersectionUnsettled, result.Diagnostics[0].Code);
+        Assert.Contains("depth limit", result.Diagnostics[0].Message);
         Assert.Contains(cause, result.Diagnostics[0].Message);
         Assert.True(result.Diagnostics[0].TryGetValue("needed", out double needed) && needed > tolerance);
     }
 
     [Fact]
-    public void Review_2_S2_an_object_too_long_for_the_tolerance_is_refused_and_one_within_decides()
+    public void Review_2_S2_an_object_too_long_for_the_tolerance_names_its_length_and_ones_doubles_decide_decide()
     {
-        // A square 3e6 across at 1e-6 is past what doubles decide; one 2e5 across decides
+        // A square 3e6 across at 1e-6 is past what doubles decide: the depth limit names the length; one 2e5 across decides
         Face big = Square(1.5e6);
         var past = EdgeOf(new LineCurve3D(new Point3D(0.3e6, 0.45e6, -1.5e6), new Direction3D(0.3, 0.1, 1)), new Interval(0, 3e6)).FindMeetings(big, Options);
         Assert.False(past.IsSuccess);
+        Assert.Contains("depth limit", past.Diagnostics[0].Message);
         Assert.Contains("an edge or curve", past.Diagnostics[0].Message);
         Assert.True(past.Diagnostics[0].TryGetValue("needed", out double needed) && needed > T && needed < 10 * T);
         Face within = Square(1e5);
@@ -684,6 +688,13 @@ public class EdgeFaceIntersectTests
         double off = 1.5e13 * T;
         Face far = ShapeFactory.FromSurface(new PlaneSurface(new Point3D(off, 0, 0), Direction3D.UnitZ), (new Interval(-1, 1), new Interval(-1, 1)), checkResult: true).Value;
         Assert.Single(Meet(EdgeOf(new LineCurve3D(new Point3D(off + 0.2, 0.3, -1), new Direction3D(0.3, 0.1, 1)), new Interval(0, 2)), far));
+        // Past the envelope, an easy case still decides (no up-front refusal): a circle hovering 0.5T over a square at 1e14 T
+        double off2 = 1e14 * T;
+        Face farther = ShapeFactory.FromSurface(new PlaneSurface(new Point3D(off2, 0, 0), Direction3D.UnitZ), (new Interval(-1, 1), new Interval(-1, 1)), checkResult: true).Value;
+        Edge hover = EdgeOf(new CircleCurve3D(new Frame3D(new Point3D(off2, 0, 0.5 * T), Direction3D.UnitZ, Direction3D.UnitX), 0.5), new Interval(0, 2 * Math.PI));
+        var hovering = hover.FindMeetings(farther, Options);
+        Assert.True(hovering.IsSuccess, hovering.Diagnostics.FirstOrDefault()?.Message);
+        Assert.Single(hovering.Value);
     }
 
     [Fact]

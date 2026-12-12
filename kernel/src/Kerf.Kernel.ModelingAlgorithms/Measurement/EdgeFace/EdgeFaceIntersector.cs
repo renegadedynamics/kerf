@@ -36,9 +36,10 @@ internal static class EdgeFaceIntersector
     /// coordinates up to 1.5e13 T every case decided and past 3.9e13 T four in five reached the depth limit (the
     /// coordinates' rounding, about 0.005 T there, against the 0.03 T slack with the bounds' own factors); with an edge or
     /// the curve up to 5e11 T long every case decided, and past 3e12 T none did (the rounding of a piece's polynomials,
-    /// in proportion to its whole length). A call past either is refused up front, its message naming the cause.
+    /// in proportion to its whole length). Guidance, not a refusal: a call past either still runs, as many there decide;
+    /// where one reaches the depth limit its message names the cause and the tolerance within the envelope.
     /// </summary>
-    internal const double CoordinatesPerTolerance = 3e13, SizePerTolerance = 2.5e12;
+    internal const double EnvelopeCoordinates = 1.5e13, EnvelopeSize = 5e11;
 
     private interface IDistance
     {
@@ -254,11 +255,16 @@ internal static class EdgeFaceIntersector
         {
             double where = ParameterAt(pieces, Math.Max(0, stop.Where));
             string why = stop.Depth
-                ? string.Create(CultureInfo.InvariantCulture, $"The intersection reached its depth limit ({work.MaxDepth} steps of halving or clipping) near the edge curve's parameter {where:R}: the places within the tolerance there can't be told apart in double precision (coordinates up to {work.Coordinates / tol:G2} T and pieces up to {work.Size / tol:G2} T long, where doubles decide every case below about 1.5e13 T and 5e11 T)")
+                ? string.Create(CultureInfo.InvariantCulture, $"The intersection reached its depth limit ({work.MaxDepth} steps of halving or clipping) near the edge curve's parameter {where:R}: the places within the tolerance there can't be told apart in double precision{Cause(work, tol)}")
                 : stop.Where < 0
                     ? string.Create(CultureInfo.InvariantCulture, $"The intersection reached its work limit ({work.Limit}) while reading the face's edges and vertices")
                     : string.Create(CultureInfo.InvariantCulture, $"The intersection reached its work limit ({work.Limit}) near the edge curve's parameter {where:R} before every place within the tolerance was settled");
             Diagnostic failure = Diagnostic.Error(MeasurementDiagnostics.IntersectionUnsettled, why + ".").WithShapes(edge, face);
+            if (stop.Depth && Needed(work, tol) is double needed)
+            {
+                failure = failure.WithValue("tolerance", tol).WithValue("needed", needed);
+            }
+
             return Result<ImmutableArray<EdgeFaceMeeting>>.Failure(stop.Where < 0 ? failure : failure.WithValue("parameter", where));
         }
     }
@@ -336,10 +342,6 @@ internal static class EdgeFaceIntersector
         }
 
         (work.Coordinates, work.Size) = (coordinates, size);
-        if (Beyond(coordinates, size, tol) is { } refusal)
-        {
-            return Result<ImmutableArray<EdgeFaceMeeting>>.Failure(refusal.WithShapes(edge, face));
-        }
 
         Intervals surfaceSet = BandDriver.Run(band, pieces, work, FaceReach(data.Box, Math.Max(reachOfFace, SurfaceUpper * tol)));
         foreach (Tube t in tubes)
@@ -384,25 +386,27 @@ internal static class EdgeFaceIntersector
         Math.Max(Math.Max(Math.Max(Math.Abs(box.Min.X), Math.Abs(box.Max.X)), Math.Max(Math.Abs(box.Min.Y), Math.Abs(box.Max.Y))),
             Math.Max(Math.Abs(box.Min.Z), Math.Abs(box.Max.Z)));
 
-    // The refusal of a call past what doubles decide (review 2's S2: it ran to the depth limit, and the message said only
-    // that the places couldn't be told apart), naming the cause and the least tolerance that would do; null within
-    private static Diagnostic? Beyond(double coordinates, double size, double tol)
+    // The cause of a depth limit (review 2's S2: the message said only that the places couldn't be told apart): the
+    // coordinates' size and the longest piece against the tolerance, and which of them is past the measured envelope
+    private static string Cause(Work work, double tol)
     {
-        if (coordinates > CoordinatesPerTolerance * tol)
+        double c = work.Coordinates / tol, n = work.Size / tol;
+        string ratios = string.Create(CultureInfo.InvariantCulture, $"coordinates up to {c:G2} T and pieces up to {n:G2} T long, where doubles decide every case measured below {EnvelopeCoordinates:G2} T and {EnvelopeSize:G2} T");
+        if (Needed(work, tol) is not double needed)
         {
-            return Diagnostic.Error(MeasurementDiagnostics.IntersectionUnsettled, string.Create(CultureInfo.InvariantCulture,
-                    $"The tolerance {tol:G3} is too fine for coordinates of size {coordinates:G3}: their rounding can't be told from it in double precision (needs T ≥ {coordinates / CoordinatesPerTolerance:G2}, or the shapes moved nearer the origin)."))
-                .WithValue("tolerance", tol).WithValue("needed", coordinates / CoordinatesPerTolerance);
+            return " (" + ratios + ")";
         }
 
-        if (size > SizePerTolerance * tol)
-        {
-            return Diagnostic.Error(MeasurementDiagnostics.IntersectionUnsettled, string.Create(CultureInfo.InvariantCulture,
-                    $"The tolerance {tol:G3} is too fine for an edge or curve {size:G3} long: its rounding can't be told from it in double precision (needs T ≥ {size / SizePerTolerance:G2}, or the long edge split)."))
-                .WithValue("tolerance", tol).WithValue("needed", size / SizePerTolerance);
-        }
+        return c / EnvelopeCoordinates >= n / EnvelopeSize
+            ? string.Create(CultureInfo.InvariantCulture, $": the tolerance {tol:G3} is too fine for coordinates of size {work.Coordinates:G3} ({ratios}; T ≥ {needed:G2} is within, or the shapes moved nearer the origin)")
+            : string.Create(CultureInfo.InvariantCulture, $": the tolerance {tol:G3} is too fine for an edge or curve {work.Size:G3} long ({ratios}; T ≥ {needed:G2} is within, or the long edge split)");
+    }
 
-        return null;
+    // The least tolerance within the measured envelope, where the call is past it; null within
+    private static double? Needed(Work work, double tol)
+    {
+        double needed = Math.Max(work.Coordinates / EnvelopeCoordinates, work.Size / EnvelopeSize);
+        return needed > tol ? needed : null;
     }
 
     private static Result<ImmutableArray<EdgeFaceMeeting>> Undecided(Vec p, Edge edge, Face face) =>
