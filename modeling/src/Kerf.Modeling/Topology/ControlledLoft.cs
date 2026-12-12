@@ -1322,11 +1322,14 @@ internal static partial class ControlledLoft
             poles[0] = H4.OfVector(start);
             poles[^1] = H4.OfVector(finish);
             // Checked between the Greville points: the derivative within the face's tangent plane; and, for a curvature
-            // end, the loft's twist against the face's. A span that would pass but whose sampled value comes within half its
-            // tolerance is checked at sixteen more points (decision 89709); one already past it is refined anyway
+            // end, the loft's twist against the face's. Where every span passes, one whose sampled value comes within half
+            // its tolerance is checked at sixteen more points (decision 89709); where one fails, every span within half
+            // the tolerance is refined with it, so the spans left need no such check (decision 89710)
             var (values, _) = LoftBasis.DistinctKnots(basis.Knots);
-            double worst = 0, worstTwist = 0, spanAngle = 0, spanTwist = 0;
-            var (where, spanWhere) = (curve.PointAt(0), curve.PointAt(0));
+            var spans = values.Length - 1;
+            var (angles, twists, wheres) = (new double[spans], new double[spans], new Point3D[spans]);
+            double spanAngle = 0, spanTwist = 0;
+            var spanWhere = curve.PointAt(0);
             void Visit(double u)
             {
                 var g = basis.Evaluate(poles, u);
@@ -1342,20 +1345,39 @@ internal static partial class ControlledLoft
                         (spanTwist, spanWhere) = (double.IsFinite(bent) ? bent : double.PositiveInfinity, p);
                 }
             }
-            for (int a = 0; a + 1 < values.Length; a++)
+            bool Fails(int a) => !(angles[a] <= AngularTolerance) || !(twists[a] <= CurvatureRefined);
+            bool Near(int a) => angles[a] > NearLimit * AngularTolerance || twists[a] > NearLimit * CurvatureTolerance;
+            for (int a = 0; a < spans; a++)
             {
-                (spanAngle, spanTwist) = (0, 0);
+                (spanAngle, spanTwist, spanWhere) = (0, 0, curve.PointAt(values[a]));
                 var (lo, hi) = (values[a], values[a + 1]);
-                for (int m = 1; m <= 4; m++)
+                // A curvature end's twist at the knots too, where the loft's own measure looks (decision 89710)
+                for (int m = twist is null ? 1 : 0; m <= 4; m++)
                     Visit(lo + (hi - lo) * m / 5);
-                if (spanAngle <= AngularTolerance && spanTwist <= CurvatureRefined
-                    && (spanAngle > NearLimit * AngularTolerance || spanTwist > NearLimit * CurvatureTolerance))
-                    for (int m = 1; m <= DensePoints; m++)
-                        Visit(lo + (hi - lo) * m / (DensePoints + 1));
-                worst = Math.Max(worst, spanAngle);
-                if (!(spanTwist <= worstTwist))
-                    (worstTwist, where) = (spanTwist, spanWhere);
+                if (twist is not null && a + 1 == spans)
+                    Visit(hi);
+                (angles[a], twists[a], wheres[a]) = (spanAngle, spanTwist, spanWhere);
             }
+            var refining = Enumerable.Range(0, spans).Any(Fails);
+            if (!refining)
+                for (int a = 0; a < spans; a++)
+                    if (Near(a))
+                    {
+                        (spanAngle, spanTwist, spanWhere) = (angles[a], twists[a], wheres[a]);
+                        var (lo, hi) = (values[a], values[a + 1]);
+                        for (int m = 1; m <= DensePoints; m++)
+                            Visit(lo + (hi - lo) * m / (DensePoints + 1));
+                        (angles[a], twists[a], wheres[a]) = (spanAngle, spanTwist, spanWhere);
+                    }
+            double worst = 0, worstTwist = 0;
+            var where = curve.PointAt(0);
+            for (int a = 0; a < spans; a++)
+            {
+                worst = Math.Max(worst, angles[a]);
+                if (!(twists[a] <= worstTwist))
+                    (worstTwist, where) = (twists[a], wheres[a]);
+            }
+            var failing = Enumerable.Range(0, spans).Select(a => Fails(a) || Near(a)).ToList();
             if (worst <= AngularTolerance && worstTwist <= CurvatureRefined)
             {
                 column.Derivatives[s] = poles;
@@ -1373,24 +1395,32 @@ internal static partial class ControlledLoft
             if (stalled >= Stalls)
                 throw Untwisted(section, s, worstTwist, where);
             twisted = worst <= AngularTolerance ? worstTwist : double.PositiveInfinity;
-            // Every span halved, in every section's curve of the column alike, and any derivative already made with it
-            // (each curve given all the halves in turn, as one insertion after another, alike to the bit)
-            Halved(column, values, s, keepFirst: false);
+            // Every span that fails or comes within half the tolerance halved, and its neighbors, in every section's curve
+            // of the column alike, and any derivative already made with it (each curve given all the halves in turn, as
+            // one insertion after another, alike to the bit); the spans well within it are left as they are (decision 89710)
+            Inserted(column, Failing(values, failing), s, keepFirst: false);
         }
     }
 
     /// <summary>
-    /// Every span of a column halved, in every section's curve alike, and every derivative already made with it (each
-    /// curve given all the halves in turn, as one insertion after another, alike to the bit), but section
-    /// <paramref name="s"/>'s first derivative where it is being made afresh (<paramref name="keepFirst"/> false) and its
-    /// second derivative, which always is.
+    /// The halves of the spans to refine (decision 89710): those marked (past the tolerance, or within half of it) and the
+    /// spans either side of each, so neighboring spans stay within twice each other's length and the interpolation through
+    /// them stays as good as halving every span made it.
     /// </summary>
-    private static void Halved(Column column, double[] values, int s, bool keepFirst) =>
-        Inserted(column, values.Zip(values.Skip(1), (x, y) => (x + y) / 2).ToList(), s, keepFirst);
+    private static List<double> Failing(double[] values, List<bool> failing)
+    {
+        var halves = new List<double>();
+        for (int a = 0; a < failing.Count; a++)
+            if (failing[a] || (a > 0 && failing[a - 1]) || (a + 1 < failing.Count && failing[a + 1]))
+                halves.Add((values[a] + values[a + 1]) / 2);
+        return halves;
+    }
 
     /// <summary>
-    /// Knots inserted in every section's curve of a column alike, and in every derivative already made with them, as
-    /// <see cref="Halved"/> does.
+    /// Knots inserted in every section's curve of a column alike, and in every derivative already made with them (each
+    /// curve given all the knots in turn, as one insertion after another, alike to the bit), but section
+    /// <paramref name="s"/>'s first derivative where it is being made afresh (<paramref name="keepFirst"/> false) and its
+    /// second derivative, which always is.
     /// </summary>
     private static void Inserted(Column column, List<double> halves, int s, bool keepFirst)
     {

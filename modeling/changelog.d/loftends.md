@@ -34,4 +34,6 @@
   and a loft whose field strays past 1e-7 rad between the nine points is now refused with `modeling.loft-inexact` (a
   torus cut at a slant, lofted Tangent, which built at 1.73e-7 rad). A Tangent field coming within half the tolerance
   between its points is checked at sixteen more and refined where it strays, so such a loft can have more poles (a
-  square-to-circle loft's side at its square: 804). Lofts whose field stays clear of it build the same poles.
+  square-to-circle loft's side at its square: 684). A field is refined only where it fails or comes within half the
+  tolerance, and beside those, not across the whole face (decision 89710). Lofts whose field stays clear of it build the
+  same poles.

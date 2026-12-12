@@ -229,12 +229,15 @@ internal static partial class ControlledLoft
             // The ends are the breakpoints' exactly, shared with the neighboring columns
             poles[0] = H4.OfVector(curve.Evaluate(0).W * start);
             poles[^1] = H4.OfVector(curve.Evaluate(1).W * finish);
-            // Checked between the Greville points: the second derivative's part along the face's normal against its bending,
-            // at sixteen more points across a span that would pass but whose samples come within half the tolerance (decision
-            // 89709; one already past it is refined anyway)
+            // Checked between the Greville points: the second derivative's part along the face's normal against its bending.
+            // Where every span passes, one whose sampled value comes within half the tolerance is checked at sixteen more
+            // points (decision 89709); where one fails, every span within half the tolerance is refined with it (decision
+            // 89710)
             var (values, _) = LoftBasis.DistinctKnots(basis.Knots);
-            double worst = 0, span = 0;
-            var (where, spanWhere) = (curve.PointAt(0), curve.PointAt(0));
+            var spans = values.Length - 1;
+            var (offs, wheres) = (new double[spans], new Point3D[spans]);
+            double span = 0;
+            var spanWhere = curve.PointAt(0);
             void Visit(double u)
             {
                 var second = basis.Evaluate(poles, u).Spatial / curve.Evaluate(u).W;
@@ -243,18 +246,33 @@ internal static partial class ControlledLoft
                 if (!(off <= span))
                     (span, spanWhere) = (double.IsFinite(off) ? off : double.PositiveInfinity, asked.At);
             }
-            for (int a = 0; a + 1 < values.Length; a++)
+            for (int a = 0; a < spans; a++)
             {
-                span = 0;
+                (span, spanWhere) = (0, curve.PointAt(values[a]));
                 var (lo, hi) = (values[a], values[a + 1]);
-                for (int m = 1; m <= 4; m++)
+                // At the knots too, where the loft's own measure looks (decision 89710)
+                for (int m = 0; m <= 4; m++)
                     Visit(lo + (hi - lo) * m / 5);
-                if (span <= CurvatureRefined && span > NearLimit * CurvatureTolerance)
-                    for (int m = 1; m <= DensePoints; m++)
-                        Visit(lo + (hi - lo) * m / (DensePoints + 1));
-                if (!(span <= worst))
-                    (worst, where) = (span, spanWhere);
+                if (a + 1 == spans)
+                    Visit(hi);
+                (offs[a], wheres[a]) = (span, spanWhere);
             }
+            if (!offs.Any(x => !(x <= CurvatureRefined)))
+                for (int a = 0; a < spans; a++)
+                    if (offs[a] > NearLimit * CurvatureTolerance)
+                    {
+                        (span, spanWhere) = (offs[a], wheres[a]);
+                        var (lo, hi) = (values[a], values[a + 1]);
+                        for (int m = 1; m <= DensePoints; m++)
+                            Visit(lo + (hi - lo) * m / (DensePoints + 1));
+                        (offs[a], wheres[a]) = (span, spanWhere);
+                    }
+            double worst = 0;
+            var where = curve.PointAt(0);
+            for (int a = 0; a < spans; a++)
+                if (!(offs[a] <= worst))
+                    (worst, where) = (offs[a], wheres[a]);
+            var failing = offs.Select(x => !(x <= NearLimit * CurvatureTolerance)).ToList();
             if (worst <= CurvatureRefined)
             {
                 column.SecondDerivatives[s] = poles;
@@ -266,7 +284,8 @@ internal static partial class ControlledLoft
                     $"Section {s + 1}'s curvature end couldn't follow its faces' bending within {CurvatureTolerance:G1} near ({where.X:G6}, {where.Y:G6}, {where.Z:G6}): it strays {worst:G3} of their curvature there{(round < MostRefinements ? ", and refining doesn't bring that down fast enough to reach it, so the loft can't be shown to follow them" : "")}."),
                     [("section", s), ("largest", worst), ("tolerance", CurvatureTolerance), ("x", where.X), ("y", where.Y), ("z", where.Z)], section.Given);
             before = worst;
-            Halved(column, values, s, keepFirst: true);
+            // Only the spans that fail or come near, and their neighbors, halved (decision 89710)
+            Inserted(column, Failing(values, failing), s, keepFirst: true);
         }
     }
 
