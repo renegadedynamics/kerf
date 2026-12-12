@@ -184,7 +184,7 @@ public class ControlledLoftTests
     [InlineData("twisted rectangles, connectors", 4000.0, 4, 90.0, false)]
     [InlineData("twisted rectangles, automatic", 6500.0, 4, 0.0, true)]
     [InlineData("twisted rectangles, connectors, normal both ends", 4493.496437401836, 4, 90.0, false)]
-    [InlineData("square to triangle, automatic", 3750.0423396407314, 4, -15.0, true)]
+    [InlineData("square to triangle, automatic", 3750.0423396407314, 4, 15.0, true)] // the mirror tie, its other way (review 4: ties by the least twist and spread, then order), as the connectors case
     [InlineData("square to triangle, connectors", 3750.0423396407314, 4, 15.0, false)]
     [InlineData("ring, closed", 15406.98645937549, 5, 0.0, true)]
     [InlineData("ring of three squares, closed", 13257.98290653596, 4, 0.0, true)]

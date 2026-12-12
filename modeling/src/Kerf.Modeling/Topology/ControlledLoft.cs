@@ -567,7 +567,7 @@ internal static partial class ControlledLoft
                 if (!rail.Fitted && !options.RailsByHeight)
                     continue;
                 var unfitted = !options.RailsByHeight;
-                FitRail(rail, v, count, height, frame);
+                FitRail(rail, v, count, height, frame, height is null ? 2 : shape switch { LoftInterpolation.Straight => 0, LoftInterpolation.NoOvershoot => 1, _ => 2 });
                 if (unfitted)
                     WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.LoftRailFitted, string.Create(CultureInfo.InvariantCulture,
                         $"Rail {rail.Index + 1}'s crossings are spaced too unevenly against the sections' for the loft to follow it exactly, so it is fitted to the loft's spacing within 5e-8 mm, with {rail.Pieces[0].Poles.Length} poles along the loft."))
@@ -1536,7 +1536,7 @@ internal static partial class ControlledLoft
         var (slow, fast) = (speeds.MinBy(r => r.Speed), speeds.MaxBy(r => r.Speed));
         if (rails.Count > 1 && fast.Speed - slow.Speed > 1e-6 * fast.Speed)
             return Refusal(ModelingDiagnostics.LoftRailAgainstEnd, string.Create(CultureInfo.InvariantCulture,
-                $"The loft's rails leave section {s + 1}, which has a condition, at different speeds (rail {fast.Rail + 1} {fast.Speed / slow.Speed - 1:P2} faster than rail {slow.Rail + 1}), so between them the loft turns away from the condition, by {offAsked:G3}°: with rails, the loft leaves a section with a condition at the rails' velocities, and in this release they must leave it alike. Draw the rails to leave at the same speed (translates of one another, or Béziers whose first legs are the same), or leave the end free."),
+                $"The loft's rails leave section {s + 1}, which has a condition, at different speeds (rail {fast.Rail + 1} {fast.Speed / slow.Speed - 1:P2} faster than rail {slow.Rail + 1}), so between them the loft turns away from the condition, by {offAsked:G3}°: with rails, the loft leaves a section with a condition at the rails' velocities, and in this release they must leave it alike. Set RailsByHeight, so the loft follows each rail by its height rather than by its parameter; or draw the rails to leave at the same speed (translates of one another, or Béziers whose first legs are the same); or leave the end free."),
                 [("section", s), ("angle", offAsked * Math.PI / 180), ("rail", fast.Rail), ("speeds", fast.Speed / slow.Speed)], given);
         return Refusal(ModelingDiagnostics.LoftRailAgainstEnd, string.Create(CultureInfo.InvariantCulture,
             $"The loft's rails lead it away from section {s + 1} {offAsked:G3}° from the condition asked there: with rails, the loft leaves a section with a condition at the rails' velocity, so the rails must leave it along the condition's direction (a spline's tangent condition at that point), and for Tangent the faces' directions must be one direction all round (a cylinder's) in this release; or the end left free."),
