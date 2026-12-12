@@ -505,37 +505,50 @@ internal static partial class ControlledLoft
                     vSpace = candidate;
             }
             var leastU = uBasis.Degree + (blend ? 3 : 0);
-            for (int d = uBasis.Degree; d <= leastU + 2 * uBasis.Degree + 2 && uSpace is null; d++)
+            // The degree across tried at five places along; where the surface as made then strays from its definition, once
+            // more at three places of every span along (decision 89815: a rail's feature between the five, a bump near one
+            // end, can ask a higher degree across than they do; what built before is unchanged, as the first try held it)
+            IEnumerable<double> across = [0.0, 0.3, 0.5, 0.7, 1.0];
+            H4[,] made;
+            double off;
+            for (var wide = false; ; wide = true)
             {
-                var candidate = USpace(d);
-                if (new[] { 0.0, 0.3, 0.5, 0.7, 1.0 }.All(x => Holds(candidate, u => Field(u, x))))
-                    uSpace = candidate;
+                uSpace = null;
+                for (int d = uBasis.Degree; d <= leastU + 2 * uBasis.Degree + 2 && uSpace is null; d++)
+                {
+                    var candidate = USpace(d);
+                    if (across.All(x => Holds(candidate, u => Field(u, x))))
+                        uSpace = candidate;
+                }
+                if (vSpace is null || uSpace is null)
+                    throw Refusal(ModelingDiagnostics.LoftInexact, "The loft's surface beside a rail couldn't be represented exactly: no B-spline of moderate degree holds it.", []);
+                // The tensor-product interpolation at both Greville sets
+                var (un, vn) = (uSpace.Greville(), vSpace.Greville());
+                var luU = LoftLu.Of([.. un.Select(x => uSpace.Row(x, 0))])!;
+                var luV = LoftLu.Of([.. vn.Select(x => vSpace.Row(x, 0))])!;
+                var alongV = un.Select(u => luV.Solve([.. vn.Select(x => Field(u, x))])).ToArray();
+                made = new H4[un.Length, vn.Length];
+                for (int m = 0; m < vn.Length; m++)
+                {
+                    var solved = luU.Solve([.. Enumerable.Range(0, un.Length).Select(i => alongV[i][m])]);
+                    for (int i = 0; i < un.Length; i++)
+                        made[i, m] = solved[i];
+                }
+                // Checked against the definition everywhere it is sampled
+                var (uv, _) = uSpace.Distinct();
+                var (vv, _) = vSpace.Distinct();
+                off = 0;
+                for (int a = 0; a + 1 < uv.Length; a++)
+                    for (int b = 0; b + 1 < vv.Length; b++)
+                        foreach (var (fu, fv) in new[] { (0.3, 0.6), (0.7, 0.2), (0.5, 0.5) })
+                        {
+                            var (u, x) = (uv[a] + (uv[a + 1] - uv[a]) * fu, vv[b] + (vv[b + 1] - vv[b]) * fv);
+                            off = Math.Max(off, EvalH(made, uSpace, vSpace, u, x).Point.DistanceTo(At(u, x).P));
+                        }
+                if (off <= 1e-9 * Math.Max(1, size) || wide)
+                    break;
+                across = [.. across, .. Enumerable.Range(0, vv.Length - 1).SelectMany(b => new[] { 0.2, 0.5, 0.6 }.Select(f => vv[b] + (vv[b + 1] - vv[b]) * f))];
             }
-            if (vSpace is null || uSpace is null)
-                throw Refusal(ModelingDiagnostics.LoftInexact, "The loft's surface beside a rail couldn't be represented exactly: no B-spline of moderate degree holds it.", []);
-            // The tensor-product interpolation at both Greville sets
-            var (un, vn) = (uSpace.Greville(), vSpace.Greville());
-            var luU = LoftLu.Of([.. un.Select(x => uSpace.Row(x, 0))])!;
-            var luV = LoftLu.Of([.. vn.Select(x => vSpace.Row(x, 0))])!;
-            var alongV = un.Select(u => luV.Solve([.. vn.Select(x => Field(u, x))])).ToArray();
-            var made = new H4[un.Length, vn.Length];
-            for (int m = 0; m < vn.Length; m++)
-            {
-                var solved = luU.Solve([.. Enumerable.Range(0, un.Length).Select(i => alongV[i][m])]);
-                for (int i = 0; i < un.Length; i++)
-                    made[i, m] = solved[i];
-            }
-            // Checked against the definition everywhere it is sampled
-            var (uv, _) = uSpace.Distinct();
-            var (vv, _) = vSpace.Distinct();
-            double off = 0;
-            for (int a = 0; a + 1 < uv.Length; a++)
-                for (int b = 0; b + 1 < vv.Length; b++)
-                    foreach (var (fu, fv) in new[] { (0.3, 0.6), (0.7, 0.2), (0.5, 0.5) })
-                    {
-                        var (u, x) = (uv[a] + (uv[a + 1] - uv[a]) * fu, vv[b] + (vv[b + 1] - vv[b]) * fv);
-                        off = Math.Max(off, EvalH(made, uSpace, vSpace, u, x).Point.DistanceTo(At(u, x).P));
-                    }
             if (!(off <= 1e-9 * Math.Max(1, size)))
                 throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
                     $"The loft's surface beside a rail strays {off:G3} mm from what its rails ask, as made."), [("largest", off)]);

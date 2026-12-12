@@ -133,10 +133,12 @@ internal static partial class ControlledLoft
         public double TightestRadius { get; set; } = double.PositiveInfinity;
         public Point3D TightestPoint { get; set; }
         public double[] Cuts { get; set; } = [];
-        // The rails' fits' work on each band (decision 89810: each band's rail fits are held to MostFitWork, as the bend's
-        // fit is; counted by band so the bend's count can start from it once its limit is per band), and the share of the
-        // tolerance the rails' fits take (half, where any is fitted; the bend has the rest)
+        // The rails' fits' work on each band (decision 89810: each band's rail fits are held to MostFitWork together, apart
+        // from the bend's own, which counts its own from nothing; review 1, N1), and the share of the tolerance the rails'
+        // fits take (half, where any is fitted; the bend has the rest)
         public Dictionary<int, double> RailWork { get; } = [];
+        // Where its tangent has turned a sixteenth of a turn since the last (the rails' feet's samples), made when first asked
+        public List<double>? TurnStops { get; set; }
         public double RailShare { get; set; }
 
         public CenterBand BandAt(double v)
@@ -331,12 +333,14 @@ internal static partial class ControlledLoft
                 var tangent = path.Pieces[x.Piece].Tangent(x.T);
                 return Math.Atan2(tangent.Cross(section.Normal).Magnitude, Math.Abs(tangent.Dot(section.Normal)));
             }
-            // The crossing nearest the section's center (decision 89812): where it is tilted, the next must be more than twice
-            // as far, or which is meant can't be told
-            var nearest = crossings.OrderBy(x => x.Point.DistanceTo(section.Centroid)).ToList();
-            var angle = TiltAt(nearest[0]);
-            if (angle > SquareTilt)
+            // A square crossing, where there is one, as round 1 took it (decision 89815: an eccentric square section stays at
+            // its square place, not at a tilted crossing nearer its center); else the crossing nearest the section's center
+            // (decision 89812), the next more than twice as far, or which is meant can't be told
+            var square = crossings.Where(x => TiltAt(x) <= SquareTilt).OrderBy(x => x.Point.DistanceTo(section.Centroid)).ToList();
+            if (square.Count == 0)
             {
+                var nearest = crossings.OrderBy(x => x.Point.DistanceTo(section.Centroid)).ToList();
+                var angle = TiltAt(nearest[0]);
                 if (nearest.Count > 1)
                 {
                     var (d0, d1) = (nearest[0].Point.DistanceTo(section.Centroid), nearest[1].Point.DistanceTo(section.Centroid));
@@ -358,7 +362,6 @@ internal static partial class ControlledLoft
                 tilts[s] = angle;
                 continue;
             }
-            var square = crossings.Where(x => TiltAt(x) <= SquareTilt).OrderBy(x => x.Point.DistanceTo(section.Centroid)).ToList();
             if (square.Count > 1)
             {
                 var (d0, d1) = (square[0].Point.DistanceTo(section.Centroid), square[1].Point.DistanceTo(section.Centroid));
@@ -809,7 +812,7 @@ internal static partial class ControlledLoft
         // can't part (and the loft's surface moves by far less than rounding)
         for (int s = 1; s + 1 < count; s++)
         {
-            var key = continuity.Keys.FirstOrDefault(x => Math.Abs(x - v[s]) <= 1e-9, double.NaN);
+            var key = continuity.Keys.FirstOrDefault(x => Math.Abs(x - v[s]) <= KnotMerge, double.NaN);
             var c = 1;
             if (!double.IsNaN(key))
             {
@@ -1454,7 +1457,7 @@ internal static partial class ControlledLoft
                 for (int c = 1; c < spans; c++)
                 {
                     var x = band.V0 + (band.V1 - band.V0) * c / spans;
-                    if (!inner.Any(k => Math.Abs(k - x) <= 1e-9 * (band.V1 - band.V0)))
+                    if (!inner.Any(k => Math.Abs(k - x) <= KnotMerge))
                         knotted.Add(x);
                 }
                 inner = [.. knotted.Order()];

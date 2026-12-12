@@ -12,6 +12,16 @@ internal static partial class ControlledLoft
     private const int MostRailProofSpans = 1 << 14;
     // The local rail's degree where it isn't a line in local coordinates (as the bend's fitted bands, decision 89802)
     private const int RailFitDegree = 5;
+    // Two knots along the loft within this of each other (in v, the loft's length 1) are one: a rail's knot, a section's
+    // and a band's end are each rounded their own way, and a span of no width leaves the fold proof patches it can't part
+    // (review 1, N3: one threshold wherever they are merged)
+    private const double KnotMerge = 1e-9;
+    // The most poles along the loft its rails' fits may take, all told, and the most poles of the local loft with its rails
+    // applied, before the loft is refused as too complex to build in time (decision 89815; review 1, M3: a rail of 2000
+    // nodes took 113 s and 40 GB). Measured (Release): a line's rail of 2000 nodes, 2003 poles along, 54,000 local poles,
+    // builds in 6.8 s; a helix's of 800 nodes, 2409 along, 65,000, in 4 s; past them the build grows with the poles
+    private const int MostRailPoles = 2500;
+    private const int MostCenterlinePoles = 80_000;
 
     /// <summary>
     /// A rail's place along a centerline (decision 89811): breakpoints of its parameter, each with the v of the plane square
@@ -21,6 +31,11 @@ internal static partial class ControlledLoft
     {
         public required RailPath Rail { get; init; }
         public List<(double T, double V)> Breaks { get; } = [];
+        // The v of each of the rail's own knots within the loft (where the plane square to the centerline there crosses
+        // it), with the rail's continuity there
+        public List<(double V, int Continuity)> Knots { get; } = [];
+        // The rail's Bézier spans, each with its piece and its parameters there, made when first asked
+        public List<(int Piece, double U0, double U1, H4[] Poles)>? Spans { get; set; }
         // The rail's points evaluated in seeking its crossings: the rail's fit counts them for its work limit (MostFitWork)
         public long Evaluations { get; set; }
     }
@@ -72,8 +87,10 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// Where the planes square to the centerline between lo and hi first cross a point: the first v past lo at which the
-    /// point is no longer ahead of the plane there, sixteen samples then the false position. Behind, where the point lies
-    /// behind the plane at lo already (past rounding); none where it is ahead of every plane to hi.
+    /// point is no longer ahead of the plane there, from samples (sixteen, and every place the tangent has turned a
+    /// sixteenth of a turn since the last, <see cref="TurnStops"/>: review 1, S2, a point's height above the planes swings
+    /// once a turn, so sixteen alone lost the first crossing on a helix of ten turns), then the false position. Behind,
+    /// where the point lies behind the plane at lo already (past rounding); none where it is ahead of every plane to hi.
     /// </summary>
     private static (bool Behind, double? V) PlaneFoot(CenterlinePath path, Point3D p, double lo, double hi, double size)
     {
@@ -89,15 +106,70 @@ internal static partial class ControlledLoft
         if (fa <= zero)
             return (false, lo);
         const int n = 16;
-        for (int i = 1; i <= n; i++)
+        var stops = TurnStops(path);
+        var at = stops.BinarySearch(lo);
+        at = at < 0 ? ~at : at + 1;
+        for (int i = 1; i <= n;)
         {
-            var b = i == n ? hi : lo + (hi - lo) * i / n;
+            // The next even sample, or a place the tangent turns a sixteenth of a turn before it
+            var even = i == n ? hi : lo + (hi - lo) * i / n;
+            double b;
+            if (at < stops.Count && stops[at] < even)
+                b = stops[at++];
+            else
+                (b, i) = (even, i + 1);
+            if (!(b > a))
+                continue;
             var fb = H(b);
             if (fb <= 0)
                 return (false, fb == 0 ? b : RootBetween(H, a, b, fa, fb));
             (a, fa) = (b, fb);
         }
         return (false, null);
+    }
+
+    /// <summary>
+    /// The places along the loft (in v) between which the centerline's tangent turns at most a sixteenth of a turn, made
+    /// once: none on a line; evenly on an arc by its angle; elsewhere its bands halved until their turn (by the kernel's
+    /// largest curvature over them) is that or less, or for twenty halvings.
+    /// </summary>
+    private static List<double> TurnStops(CenterlinePath path)
+    {
+        if (path.TurnStops is { } made)
+            return made;
+        const double step = Math.PI / 8;
+        var stops = new List<double>();
+        foreach (var band in path.Bands)
+        {
+            switch (band.Kind)
+            {
+                case BandKind.Arc:
+                    var n = (int)Math.Ceiling(Math.Abs(band.Theta) / step);
+                    for (int i = 1; i < n; i++)
+                        stops.Add(band.VOf(band.LambdaOf(band.T0 + (band.T1 - band.T0) * i / n)));
+                    break;
+                case BandKind.Other:
+                    var stack = new Stack<(double L0, double L1, int Depth)>();
+                    stack.Push((0, 1, 0));
+                    while (stack.Count > 0)
+                    {
+                        var (l0, l1, depth) = stack.Pop();
+                        var turn = LargestCurvature(band.Piece, band.TOf(l0), band.TOf(l1)) * band.Length * (l1 - l0);
+                        if (!(turn > step) || depth >= 20)
+                        {
+                            if (l1 < 1)
+                                stops.Add(band.VOf(l1));
+                            continue;
+                        }
+                        stack.Push(((l0 + l1) / 2, l1, depth + 1));
+                        stack.Push((l0, (l0 + l1) / 2, depth + 1));
+                    }
+                    break;
+            }
+            stops.Add(band.V1);
+        }
+        stops.Sort();
+        return path.TurnStops = stops;
     }
 
     /// <summary>How far the centerline's tangent turns between v = a and b, at most: ∫κ ds, by band.</summary>
@@ -167,6 +239,102 @@ internal static partial class ControlledLoft
         return true;
     }
 
+    /// <summary>The rail's Bézier spans (its pieces' knots each inserted to the degree), each with its piece and parameters.</summary>
+    private static List<(int Piece, double U0, double U1, H4[] Poles)> BezierSpans(RailAlong along)
+    {
+        if (along.Spans is { } made)
+            return made;
+        var spans = new List<(int, double, double, H4[])>();
+        var pieces = along.Rail.Pieces;
+        for (int k = 0; k < pieces.Count; k++)
+        {
+            var copy = new HCurve(pieces[k].Degree, [.. pieces[k].Knots], [.. pieces[k].Poles]);
+            var inner = new List<double>();
+            foreach (var (u, times) in copy.InnerKnots())
+                for (int n = times; n < copy.Degree; n++)
+                    inner.Add(u);
+            copy.InsertKnots(inner);
+            var p = copy.Degree;
+            var values = copy.Knots.Distinct().ToArray();
+            for (int b = 0; b + 1 < values.Length; b++)
+                spans.Add((k, values[b], values[b + 1], copy.Poles[(b * p)..(b * p + p + 1)]));
+        }
+        return along.Spans = spans;
+    }
+
+    /// <summary>
+    /// How far, at most, the rail over [ta, tb] lies from where it would make a line in the centerline's frames over a
+    /// line or arc band (decision 89815; review 1, M1), from its Bézier poles over that stretch, so a bound and not a
+    /// sample: on a line band, from the line through its ends, over the cosine of that line's angle to the tangent (as
+    /// far, along the plane at v, as its crossing there can be off the line's); on an arc band, from the circle about the
+    /// arc's axis through its point at ta, in the plane square to the axis there: the poles' distances from that plane,
+    /// and |ρ² − r²| (ρ the distance from the axis) bounded by the Bernstein coefficients of its numerator |A⊥ − W·c⊥|² −
+    /// r²W² over the least weight's square, over r. Infinite where a weight isn't positive or the rail runs back.
+    /// </summary>
+    private static double OffLineOrCircle(RailAlong along, CenterBand band, double ta, double tb, Vector3D tangent)
+    {
+        var rail = along.Rail;
+        var (pa, pb) = (rail.Point(ta), rail.Point(tb));
+        var largest = 0.0;
+        if (band.Kind == BandKind.Line)
+        {
+            var chord = pb - pa;
+            var length = chord.Magnitude;
+            if (!(length > 0))
+                return double.PositiveInfinity;
+            var direction = chord / length;
+            var cos = direction.Dot(tangent);
+            if (!(cos > 0))
+                return double.PositiveInfinity;
+            foreach (var (piece, u0, u1, poles) in BezierSpans(along))
+            {
+                if (!(piece + u1 > ta && piece + u0 < tb))
+                    continue;
+                foreach (var h in poles)
+                {
+                    if (!(h.W > 0))
+                        return double.PositiveInfinity;
+                    largest = Math.Max(largest, (h.Point - pa).Cross(direction).Magnitude);
+                }
+            }
+            return largest / cos;
+        }
+        var axis = band.Axis.Normalized();
+        var height = (pa - band.Center).Dot(axis);
+        var r = (pa - band.Center - height * axis).Magnitude;
+        if (!(r > 0))
+            return double.PositiveInfinity;
+        var center = band.Center - new Point3D(0, 0, 0);
+        foreach (var (piece, u0, u1, poles) in BezierSpans(along))
+        {
+            if (!(piece + u1 > ta && piece + u0 < tb))
+                continue;
+            var p = poles.Length - 1;
+            var across = new Vector3D[p + 1];
+            var least = double.MaxValue;
+            for (int i = 0; i <= p; i++)
+            {
+                var h = poles[i];
+                if (!(h.W > 0))
+                    return double.PositiveInfinity;
+                least = Math.Min(least, h.W);
+                largest = Math.Max(largest, Math.Abs((h.Point - band.Center).Dot(axis) - height));
+                var q = h.Spatial - h.W * center;
+                across[i] = q - q.Dot(axis) * axis;
+            }
+            var worst = 0.0;
+            for (int k = 0; k <= 2 * p; k++)
+            {
+                var c = 0.0;
+                for (int i = Math.Max(0, k - p); i <= Math.Min(p, k); i++)
+                    c += Binomial(p, i) * Binomial(p, k - i) / Binomial(2 * p, k) * (across[i].Dot(across[k - i]) - r * r * poles[i].W * poles[k - i].W);
+                worst = Math.Max(worst, Math.Abs(c));
+            }
+            largest = Math.Max(largest, worst / (least * least) / r);
+        }
+        return largest;
+    }
+
     /// <summary>
     /// The rail proved to cross each plane square to the centerline once between its first and last crossings (decision
     /// 89811), or refused: <see cref="ModelingDiagnostics.LoftRailCrossesTwice"/>, found where the rail runs back across such
@@ -181,6 +349,11 @@ internal static partial class ControlledLoft
         var along = new RailAlong { Rail = rail };
         along.Breaks.Add((rail.At[0], v[0]));
         var work = 0;
+        // Each inner knot of the rail's pieces, by its parameter (as the cuts below take it), with the rail's continuity there
+        var continuity = new Dictionary<double, int>();
+        for (int k = 0; k < rail.Pieces.Count; k++)
+            foreach (var (u, times) in rail.Pieces[k].InnerKnots())
+                continuity.TryAdd(k + u, rail.Pieces[k].Degree - times);
         ModelingException Twice(double t, bool found)
         {
             var q = rail.Point(t);
@@ -224,6 +397,8 @@ internal static partial class ControlledLoft
                 if (b is { } end && end > a && ConeHolds(path, rail, ta, tb, a, end))
                 {
                     along.Breaks.Add((tb, end));
+                    if (tb < t1 && continuity.TryGetValue(tb, out var c))
+                        along.Knots.Add((end, c));
                     a = end;
                     continue;
                 }
@@ -252,10 +427,17 @@ internal static partial class ControlledLoft
     /// <summary>The rail's parameter where the plane square to the centerline at v (its frame given) crosses it, once.</summary>
     private static double RailParameterAt(CenterlinePath path, RailAlong along, double v, Frame frame)
     {
+        // The first break pair whose second is at or past v (the last pair past them all), by halving
         var breaks = along.Breaks;
-        var i = 0;
-        while (i < breaks.Count - 2 && v > breaks[i + 1].V)
-            i++;
+        int i = 0, top = breaks.Count - 2;
+        while (i < top)
+        {
+            var middle = (i + top) / 2;
+            if (v > breaks[middle + 1].V)
+                i = middle + 1;
+            else
+                top = middle;
+        }
         var (ta, tb) = (breaks[i].T, breaks[i + 1].T);
         double G(double t)
         {
@@ -263,10 +445,19 @@ internal static partial class ControlledLoft
             return (along.Rail.Point(t) - frame.Origin).Dot(frame.E3);
         }
         var (ga, gb) = (G(ta), G(tb));
-        if (ga >= 0)
-            return ta;
-        if (gb <= 0)
-            return tb;
+        // The breaks' planes pass through the rail at their ends (ProveRail), so v between two breaks' v brackets the
+        // crossing, but at a break's own v: there by rounding, or at a section, by its tilt from square (within SquareTilt,
+        // which the section's shift in LocalRail makes up), when the crossing is taken at the break. Past that, a caller's
+        // misuse (review 1, N2), refused rather than clamped
+        var reach = (along.Rail.Point(ta) - frame.Origin).Magnitude + (along.Rail.Point(tb) - frame.Origin).Magnitude;
+        var rounding = 2 * SquareTilt * reach + 1e-12 * Math.Max(1, reach + (frame.Origin - new Point3D(0, 0, 0)).Magnitude);
+        if (ga >= 0 || gb <= 0)
+        {
+            if (!(ga <= rounding && gb >= -rounding))
+                throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
+                    $"A rail's crossing with the plane square to the centerline at v = {v:G17} isn't between its breaks ({ga:G3}, {gb:G3})."));
+            return ga >= 0 ? ta : tb;
+        }
         return RootBetween(G, ta, tb, ga, gb);
     }
 
@@ -295,12 +486,15 @@ internal static partial class ControlledLoft
     /// length) so the local loft runs up a straight axis as a plain loft does; through its crossing with each section
     /// exactly (where a section is square only within 1e-7 rad, the difference blended out by the section's
     /// <see cref="Hat"/>). One piece on [0, 1] in v: degree 1 where it is a line in local coordinates (a straight rail on a
-    /// line, a coaxial circle on an arc), else degree 5, fitted as the bend's bands are, each stretch between band ends and
-    /// the rail's joins on its own, its spans halved until the bound at samples is within <paramref name="tolerance"/>, its
-    /// work counted per band against <see cref="MostFitWork"/> (the rails of one band together). Exact (not fitted) where it is within 1e-12 of the size.
+    /// line, a coaxial circle on an arc), proved from its poles (<see cref="OffLineOrCircle"/>, within 1e-12 of the size);
+    /// else fitted as the bend's bands are (decision 89815): each stretch between band ends and the rail's joins and
+    /// corners on its own, knotted at the rail's own knots (as smooth as the rail there) so it is smooth across them and
+    /// measured on each of the rail's spans, at the rail's degree (3 to 5) on a centerline of lines, else 5, its spans halved
+    /// until the bound at samples is within <paramref name="tolerance"/>, its work counted per band against
+    /// <see cref="MostFitWork"/> (the rails of one band together) and its poles against <paramref name="mostPoles"/>.
     /// </summary>
     private static RailPath LocalRail(CenterlinePath path, RailAlong along, double[] v, int count, Func<int, bool> isTip, bool startConditioned,
-                                      bool endConditioned, double size, double tolerance)
+                                      bool endConditioned, double size, double tolerance, int mostPoles)
     {
         var rail = along.Rail;
         var length = path.Length;
@@ -354,37 +548,22 @@ internal static partial class ControlledLoft
                 && Angle(rail.Pieces[(int)k - 1].TangentAt(1), rail.Pieces[(int)k].TangentAt(0)) > AngularTolerance)
                 cuts.Add(v[s]);
         }
-        // and at the rail's own knots short of C3, where the fit's smooth pieces couldn't follow it closely (as the bend's
-        // bands are cut at the centerline's)
-        var knotted = new List<double>();
-        for (int k = 0; k < rail.Pieces.Count; k++)
-        {
-            var piece = rail.Pieces[k];
-            var sequence = piece.Knots;
-            for (int i = piece.Degree + 1; i < sequence.Length - piece.Degree - 1;)
-            {
-                var j = i;
-                while (j + 1 < sequence.Length - piece.Degree - 1 && sequence[j + 1] == sequence[i])
-                    j++;
-                var t = k + sequence[i];
-                if (piece.Degree - (j - i + 1) < 3 && sequence[i] > 0 && sequence[i] < 1 && t > rail.At[0] && t < rail.At[^1])
-                {
-                    var b = along.Breaks.FindLastIndex(x => x.T <= t);
-                    var (lo, hi) = (along.Breaks[Math.Max(0, b)].V, along.Breaks[Math.Min(along.Breaks.Count - 1, b + 1)].V);
-                    if (PlaneFoot(path, rail.Point(t), lo, hi, size).V is { } at)
-                        knotted.Add(at);
-                }
-                i = j + 1;
-            }
-        }
         var ends = new SortedSet<double> { 0, 1 };
         foreach (var band in path.Bands)
-            if (band.V1 > 1e-9 && band.V1 < 1 - 1e-9)
+            if (band.V1 > KnotMerge && band.V1 < 1 - KnotMerge)
                 ends.Add(band.V1);
-        foreach (var x in cuts.Concat(knotted))
-            if (!ends.Any(e => Math.Abs(e - x) <= 1e-9))
+        foreach (var x in cuts)
+            if (!ends.Any(e => Math.Abs(e - x) <= KnotMerge))
                 ends.Add(x);
         var stretches = ends.ToList();
+        // The fit's degree (decision 89815): on a centerline of lines only, the bend carries the local loft exactly at its
+        // own degree, so the rail's own degree (3 to 5) keeps a pole for each of its spans; on any other, the bend refits
+        // the local loft at degree 5, so the rail's fit is that degree from the start
+        var degree = path.Bands.All(b => b.Kind == BandKind.Line) ? Math.Clamp(rail.Degree, 3, RailFitDegree) : RailFitDegree;
+        // The rail's own knots, where the plane square to the centerline crosses them (the crossing proof's breaks), each
+        // a knot of the fit as smooth as the rail is there, so the fit isn't cut at each (review 1, M3) and is measured on
+        // every span of the rail's (review 1, M1)
+        var railKnots = along.Knots.Select(k => (k.V, Times: Math.Clamp(degree - k.Continuity, 1, degree))).ToList();
         // The work (MostFitWork), each band's own, counted as the bend's is: the centerline's derivatives evaluated (its
         // frames), each weighted (p + 1)² + 36 for a centerline of degree p, the rail's points (its crossings) likewise by
         // the rail's degree, and each interpolation's LU and solve as n²·2
@@ -407,8 +586,13 @@ internal static partial class ControlledLoft
                 [("rail", rail.Index), ("largest", largest), ("tolerance", tolerance)], path.Given, ((IShape)rail.Given.Path).AsShape());
         }
 
-        // A line in local coordinates on every stretch: degree 1, its poles the stretches' ends
-        var affine = true;
+        // A line in local coordinates on every stretch: degree 1, its poles the stretches' ends. Proved from the rail's own
+        // poles, not sampled (review 1, M1: a bump between samples was taken for a line, and the part didn't follow it): on
+        // a line band, the rail's Bézier poles over the stretch all on one line (then by the convex hull so is the rail, and
+        // its crossing with the plane at v runs affinely along it); on an arc band, all on one circle about the arc's axis
+        // in a plane square to it (then the crossing's place in the frame is constant). A section off its plane's crossing
+        // (a shift) is blended in by a cubic, so isn't a line.
+        var affine = shift.All(x => x == default);
         var endPoints = new Vector3D[stretches.Count];
         for (int i = 0; i < stretches.Count && affine; i++)
             endPoints[i] = Target(stretches[i], FrameAtV(path, stretches[i]));
@@ -416,24 +600,15 @@ internal static partial class ControlledLoft
         {
             var (a, b) = (stretches[i], stretches[i + 1]);
             var band = path.BandAt((a + b) / 2);
-            var xs = Enumerable.Range(1, 15).Select(n => a + (b - a) * n / 16.0).Concat(v.Take(count).Where(x => x > a && x < b)).ToArray();
-            var from = Counted(band);
-            var frames = FramesAt(band, [.. xs.Select(band.LambdaAt)]);
-            for (int n = 0; n < xs.Length && affine; n++)
-            {
-                var f = (xs[n] - a) / (b - a);
-                affine = (Target(xs[n], frames[n]) - (endPoints[i] * (1 - f) + endPoints[i + 1] * f)).Magnitude <= zero;
-            }
-            path.RailWork[band.Index] = path.RailWork.GetValueOrDefault(band.Index) + Spent(band, from);
+            var (ta, tb) = (RailParameterAt(path, along, a, FrameAtV(path, a)), RailParameterAt(path, along, b, FrameAtV(path, b)));
+            affine = band.Kind != BandKind.Other && OffLineOrCircle(along, band, ta, tb, FrameAtV(path, (a + b) / 2).E3) <= zero;
             if (startConditioned && a == 0 && affine)
                 affine = (Leaving(0, FrameAtV(path, 0)) - (endPoints[1] - endPoints[0]) / (b - a)).Magnitude <= zero;
             if (endConditioned && b == 1 && affine)
                 affine = (Leaving(1, FrameAtV(path, 1)) - (endPoints[i + 1] - endPoints[i]) / (b - a)).Magnitude <= zero;
         }
-        int degree;
         List<double> knots;
         List<H4> poles;
-        var exact = true;
         if (affine)
         {
             degree = 1;
@@ -442,19 +617,31 @@ internal static partial class ControlledLoft
         }
         else
         {
-            degree = RailFitDegree;
             knots = [.. Enumerable.Repeat(0.0, degree + 1)];
             poles = [];
             for (int i = 0; i + 1 < stretches.Count; i++)
             {
                 var (a, b) = (stretches[i], stretches[i + 1]);
                 var band = path.BandAt((a + b) / 2);
-                var through = v.Take(count).Where(x => x > a + 1e-9 && x < b - 1e-9).ToList();
+                var through = v.Take(count).Where(x => x > a + KnotMerge && x < b - KnotMerge).ToList();
                 var (derivativeStart, derivativeEnd) = (startConditioned && a == 0, endConditioned && b == 1);
+                // Its knots: the rail's own within the stretch, and enough even ones that every section has a site of its
+                // own (one within rounding of a rail's knot is that knot)
+                var own = railKnots.Where(k => k.V > a + KnotMerge && k.V < b - KnotMerge).ToList();
                 var spans = Math.Max(2, through.Count + 2);
-                var inner = Enumerable.Range(1, spans - 1).Select(c => a + (b - a) * c / spans).ToList();
+                var inner = own.SelectMany(k => Enumerable.Repeat(k.V, k.Times)).ToList();
+                for (int c = 1; c < spans; c++)
+                {
+                    var x = a + (b - a) * c / spans;
+                    if (!own.Any(k => Math.Abs(k.V - x) <= KnotMerge))
+                        inner.Add(x);
+                }
+                inner.Sort();
                 for (int round = 0; ; round++)
                 {
+                    // Past the poles the rails may take, refused before the work (MostRailPoles)
+                    if (poles.Count + inner.Count + degree + 1 > mostPoles)
+                        throw TooComplex(path, rail, poles.Count + inner.Count + degree + 1, mostPoles, tolerance);
                     var basis = new LoftBasis(degree, [.. Enumerable.Repeat(a, degree + 1), .. inner, .. Enumerable.Repeat(b, degree + 1)]);
                     var sites = basis.Greville();
                     var orders = new int[sites.Length];
@@ -514,7 +701,6 @@ internal static partial class ControlledLoft
                         }
                         if (largest <= tolerance)
                         {
-                            exact &= round == 0 && largest <= zero;
                             knots.AddRange(inner);
                             knots.AddRange(Enumerable.Repeat(b, i + 2 == stretches.Count ? degree + 1 : degree));
                             poles.AddRange(i == 0 ? solved : solved.Skip(1));
@@ -556,11 +742,37 @@ internal static partial class ControlledLoft
             TrimmedEnd = rail.TrimmedEnd,
             Phi = x => (x, 1),
             Rational = false,
-            Fitted = !exact,
+            Fitted = !affine,
         };
-        local.Joins.AddRange(cuts.Where(x => x > 1e-9 && x < 1 - 1e-9));
+        local.Joins.AddRange(cuts.Where(x => x > KnotMerge && x < 1 - KnotMerge));
         RailKnots(local, v, count);
         return local;
+    }
+
+    /// <summary>
+    /// A loft along a centerline whose rail would take more poles along it than <see cref="MostRailPoles"/> (all its rails
+    /// together) to follow, refused as too complex to build in time (decision 89815), saying what to simplify.
+    /// </summary>
+    private static ModelingException TooComplex(CenterlinePath path, RailPath rail, int poles, int most, double tolerance) =>
+        Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
+            $"Rail {rail.Index + 1} would take {poles} poles or more along the loft's centerline to follow within {tolerance:G3} mm, with the loft's other rails past the {most} a loft along a centerline takes, so it would take too long to build: draw the rail with fewer points or knots (a smoother curve), or loft without the centerline."),
+            [("rail", rail.Index), ("poles", poles), ("most", most)], path.Given, ((IShape)rail.Given.Path).AsShape());
+
+    /// <summary>
+    /// How many Bézier spans a rail has between its first and last crossings: each takes a pole along the loft at least,
+    /// so a rail of more than <see cref="MostRailPoles"/> is refused before its crossings are proved (decision 89815).
+    /// </summary>
+    private static int RailSpans(RailPath rail)
+    {
+        var spans = 0;
+        for (int k = 0; k < rail.Pieces.Count; k++)
+        {
+            var (values, _) = LoftBasis.DistinctKnots(rail.Pieces[k].Knots);
+            for (int b = 0; b + 1 < values.Length; b++)
+                if (k + values[b + 1] > rail.At[0] && k + values[b] < rail.At[^1])
+                    spans++;
+        }
+        return spans;
     }
 
     /// <summary>
@@ -685,7 +897,7 @@ internal static partial class ControlledLoft
             var (values, multiplicities) = column.VBasis.Distinct();
             for (int a = 1; a + 1 < values.Length; a++)
             {
-                var key = continuity.Keys.FirstOrDefault(x => Math.Abs(x - values[a]) <= 1e-12, double.NaN);
+                var key = continuity.Keys.FirstOrDefault(x => Math.Abs(x - values[a]) <= KnotMerge, double.NaN);
                 var c = column.VBasis.Degree - multiplicities[a];
                 if (double.IsNaN(key))
                     continuity[values[a]] = c;
@@ -698,6 +910,12 @@ internal static partial class ControlledLoft
             knots.AddRange(Enumerable.Repeat(x, Math.Clamp(degree - c, 1, degree)));
         knots.AddRange(Enumerable.Repeat(1.0, degree + 1));
         var common = new LoftBasis(degree, [.. knots]);
+        // Past the poles a loft along a centerline takes, refused before it is proved and carried (MostCenterlinePoles)
+        var total = (long)common.PoleCount * pairs.Sum(x => x.Local.Grid.GetLength(0));
+        if (total > MostCenterlinePoles)
+            throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
+                $"The loft along its centerline with its rails would take {total} poles in its sections' frames, before it is carried along the centerline, past the {MostCenterlinePoles} a loft along a centerline takes, so it would take too long to build: draw its rails with fewer points or knots (smoother curves), use fewer rails, or loft without the centerline."),
+                [("poles", total), ("most", MostCenterlinePoles)], path.Given);
         var sites = common.Greville();
         var lu = LoftLu.Of([.. sites.Select(x => common.Row(x, 0))])
             ?? throw Refusal(ModelingDiagnostics.LoftFailed, "The loft's faces beside its rails couldn't be put on one basis along the centerline.", []);
@@ -722,8 +940,9 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// How far the loft as made strays from each rail as drawn (decision 89810): the rail's edge (the face boundary at its
-    /// crossing) at eight places of each span along the loft and at every section, each to its nearest point on the rail
-    /// near the rail's crossing with the plane square to the centerline there (Newton's method from it).
+    /// crossing) at eight places of each span along the loft, cut at the faces' knots and at the rail's own (review 1, M1:
+    /// the loft's spans alone could miss a feature of the rail between them), and at every section, each to its nearest
+    /// point on the rail near the rail's crossing with the plane square to the centerline there (Newton's method from it).
     /// </summary>
     private static double RailDeviation(CenterlinePath path, RailAlong along, List<Loop> loops, int first, int count, double[] v, double size)
     {
@@ -739,11 +958,13 @@ internal static partial class ControlledLoft
                     continue;
                 var column = loop.Columns[Math.Min(j, n - 1)];
                 var side = j == n ? 1.0 : 0.0;
-                var (values, _) = column.VBasis.Distinct();
+                var (knots, _) = column.VBasis.Distinct();
+                var values = knots.Concat(along.Knots.Select(k => k.V)).Order().ToList();
                 var places = new List<double>(v.Take(count));
-                for (int a = 0; a + 1 < values.Length; a++)
-                    for (int m = 0; m < 8; m++)
-                        places.Add(values[a] + (values[a + 1] - values[a]) * (m + 0.5) / 8);
+                for (int a = 0; a + 1 < values.Count; a++)
+                    if (values[a + 1] > values[a])
+                        for (int m = 0; m < 8; m++)
+                            places.Add(values[a] + (values[a + 1] - values[a]) * (m + 0.5) / 8);
                 var deviation = 0.0;
                 foreach (var x in places)
                 {

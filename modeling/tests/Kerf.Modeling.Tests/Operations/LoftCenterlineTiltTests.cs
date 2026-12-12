@@ -142,7 +142,8 @@ public class LoftCenterlineTiltTests
         return largest;
     }
 
-    private static void Measured(Result<LoftedPart> made, IShape1D path, double[] at, double[] degrees, double r, double size, string what, bool pappus = true)
+    private static void Measured(Result<LoftedPart> made, IShape1D path, double[] at, double[] degrees, double r, double size, string what, bool pappus = true,
+                                 double pappusTolerance = 1e-3)
     {
         Assert.True(made.IsSuccess, $"{what}: {made.Error?.Message}");
         var part = made.Value.Part;
@@ -173,11 +174,11 @@ public class LoftCenterlineTiltTests
         if (pappus)
         {
             var expected = Math.PI * r * r * Length(path);
-            // Within 1e-3 only: the sections are paired by arc length, and an ellipse's and a circle's points at one fraction
-            // of their lengths aren't at one angle, so where a tilted section meets a square one the iso-curves' shadows
-            // bow inside the circle (measured: 2.000 to 1.998 on the line's 45° mitre of radius 2; 1e-5 to 3e-4 of the volume); the iso-curves' planes
-            // are the exact measure
-            Assert.True(Math.Abs(part.Volume - expected) <= 1e-3 * expected, $"{what}: volume {part.Volume} against {expected}");
+            // Within 1e-3 only, by arc length: an ellipse's and a circle's points at one fraction of their lengths aren't at
+            // one angle, so where a tilted section meets a square one the iso-curves' shadows bow inside the circle
+            // (measured: 2.000 to 1.998 on the line's 45° mitre of radius 2; 1e-5 to 3e-4 of the volume), the pairing's and
+            // not the tilt's; paired by parameter they are at one angle, and Pappus holds to rounding (review 1, S4)
+            Assert.True(Math.Abs(part.Volume - expected) <= pappusTolerance * expected, $"{what}: volume {part.Volume} against {expected}");
         }
         Console.WriteLine($"{what}: flat {flat:G3}, tilted at most {most * 180 / Math.PI:G4}° (reported {report.LargestBlendTilt.Degrees:G4}°), square off {off:G3}, {made.Value.Report.PoleCount} poles, degree {made.Value.Report.LargestDegree}");
     }
@@ -194,6 +195,19 @@ public class LoftCenterlineTiltTests
         var path = PathOf(name, scale);
         var made = Loft(path, [Tilted(path, 0, 0, 2 * scale), Tilted(path, 1, 45, 2 * scale)]);
         Measured(made, path, [0, 1], [0, 45], 2 * scale, 60 * scale, $"{name} mitre at {scale}");
+    }
+
+    // Paired by parameter, the ellipse's and the circle's points at one parameter are at one angle about the centerline, so
+    // the shadows are the circle exactly and the volume is Pappus's to rounding (review 1, S4)
+    [Theory]
+    [InlineData("line", 0.0)]
+    [InlineData("line", 45.0)]
+    [InlineData("arc", 30.0)]
+    public void Paired_by_parameter_a_mitre_holds_Pappus_closely(string name, double degrees)
+    {
+        var path = PathOf(name);
+        var made = Loft(path, [Tilted(path, 0, 0, 2), Tilted(path, 1, degrees, 2)], new ModelLoftOptions { Pairing = LoftPairing.Parameter });
+        Measured(made, path, [0, 1], [0, degrees], 2, 60, $"{name} {degrees}° by parameter", pappusTolerance: 1e-9);
     }
 
     [Fact]
@@ -288,6 +302,38 @@ public class LoftCenterlineTiltTests
             Assert.Equal(1, made.Error.Values.Single(x => x.Name == "section").Value);
             Assert.Contains("runs back", made.Error.Message);
         }
+    }
+
+    // Review 1, M2: a square section whose center is set off in its plane towards the centerline's next turn, so a tilted
+    // crossing of its plane lies nearer its center than its own square one, stays at its square crossing, as in round 1
+    // (the same part: volume 1419.8225 there)
+    [Theory]
+    [InlineData(0.7, 1419.8225)]
+    [InlineData(0.8, 1410.7346)]
+    public void An_eccentric_square_section_stays_at_its_square_crossing(double share, double volume)
+    {
+        var helix = new Helix(12, 30, 30);
+        const double at = 0.3;
+        var (own, tangent) = (helix.PositionAt(at), helix.TangentAt(at).Normalized());
+        // The plane's other crossings, from samples; the nearest past the section's own
+        var others = new List<Point3D>();
+        for (int i = 0; i < 40000; i++)
+        {
+            var (a, b) = (helix.PositionAt(i / 40000.0), helix.PositionAt((i + 1) / 40000.0));
+            var (ga, gb) = ((a - own).Dot(tangent), (b - own).Dot(tangent));
+            if (ga * gb < 0)
+                others.Add(a + (b - a) * (ga / (ga - gb)));
+        }
+        var other = others.Where(x => x.DistanceTo(own) > 1).MinBy(x => x.DistanceTo(own));
+        var w = (other - own) * share;
+        Face Circle(double f) => (helix.PlacementAt(f) * new Circle(1)).Faces()[0];
+        var made = Loft(helix, [Circle(0), Placement.Translation(w.X, w.Y, w.Z) * Circle(at), Circle(1)]);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.Part.IsValid);
+        var report = made.Value.Report.Centerline!;
+        Assert.True(report.Crossings[1].DistanceTo(own) <= 1e-6, $"placed at {report.Crossings[1]}, not {own}");
+        Assert.All(report.Tilts, x => Assert.True(x.Radians <= 1e-7, $"tilt {x.Radians}"));
+        Assert.True(Math.Abs(made.Value.Part.Volume - volume) <= 1e-3, $"volume {made.Value.Part.Volume} against {volume}");
     }
 
     [Fact]

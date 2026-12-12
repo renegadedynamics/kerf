@@ -20,10 +20,15 @@
 - **`ControlledLoft` takes rails and tilted sections along a centerline** (decisions 89810 to 89814).
   - Rails: each is followed where it crosses the plane square to the centerline, so the loft stays square to it; exact
     for a straight rail along a line and a circle about an arc's axis, fitted elsewhere within the centerline's
-    tolerance. A rail that runs back along the centerline is `modeling.loft-rail-crosses-twice`.
+    tolerance (a straight rail or a circle proved so from its poles; a fit smooth across the rail's own knots, its
+    `Deviation` measured over every span of the rail and held to the centerline's tolerance). A rail that runs back along
+    the centerline is `modeling.loft-rail-crosses-twice`. Bounded: at most 2,500 poles along the centerline for the rails'
+    fits and 80,000 in all, else `modeling.loft-inexact` within seconds, saying to draw the rail with fewer points or
+    knots (decision 89815).
   - Tilted sections: a section's tilt is blended out over the spans beside it, the rest stays square; no fixed limit
     (a 45° mitre builds), refused only where the loft would run back along the centerline
     (`modeling.loft-section-not-square`), the crossing is ambiguous (`modeling.loft-centerline-ambiguous`) or the bend is
-    too tight. Perpendicular there is square to the section. `CenterlineReport.Tilts` and `LargestBlendTilt` are new;
+    too tight. Perpendicular there is square to the section. A square section, set off its centerline anywhere in its
+    plane, stays at its square crossing as before (decision 89816). `CenterlineReport.Tilts` and `LargestBlendTilt` are new;
     `LargestTilt` now measures the spans held square only.
   - Rails with a tilted section are `modeling.loft-options-conflict` in this release.

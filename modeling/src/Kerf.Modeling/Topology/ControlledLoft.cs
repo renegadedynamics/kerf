@@ -560,8 +560,15 @@ internal static partial class ControlledLoft
         List<LoftReport.RailReport>? localReports = null;
         if (centerline is not null && rails.Count > 0)
         {
+            // A rail of more spans than the loft takes poles along it, refused before the work (decision 89815)
+            var spans = 0;
+            foreach (var rail in rails)
+                if ((spans += RailSpans(rail)) > MostRailPoles)
+                    throw TooComplex(centerline, rail, spans, MostRailPoles, centerline.Tolerance / 2);
             railsAlong = [.. rails.Select(rail => ProveRail(centerline, rail, v, count, size))];
-            localRails = [.. railsAlong.Select(along => LocalRail(centerline, along, v, count, IsTip, conditioned.Contains(0), conditioned.Contains(count - 1), size, centerline.Tolerance / 2))];
+            foreach (var railAlong in railsAlong)
+                localRails.Add(LocalRail(centerline, railAlong, v, count, IsTip, conditioned.Contains(0), conditioned.Contains(count - 1), size, centerline.Tolerance / 2,
+                                         MostRailPoles - localRails.Sum(x => x.Pieces[0].Poles.Length)));
             if (localRails.Any(x => x.Fitted))
                 centerline.RailShare = centerline.Tolerance / 2;
         }
@@ -868,11 +875,14 @@ internal static partial class ControlledLoft
         var railReports = centerline is null || rails.Count == 0 ? rails.Select(rail => RailReportOf(rail, rails, loops, first, count, v, frame, size, rule)).ToList()
             : [.. localReports!.Select((report, i) =>
             {
+                // Within the loft's own tolerance along the centerline, max(5e-8 mm, 1e-9 of its size), as the rail's fit
+                // (half) and the bend's (the rest) are held (review 1, S1: an absolute 1e-7 refused fitted rails past
+                // 100 mm that met their fits' own tolerances)
                 var deviation = RailDeviation(centerline, railsAlong[i], loops, first, count, v, size);
-                if (!(deviation <= EdgeTolerance))
+                if (!(deviation <= centerline.Tolerance))
                     throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
-                        $"The loft strays {deviation:G3} mm from rail {i + 1} along its centerline, beyond {EdgeTolerance:G1} mm."),
-                        [("rail", i), ("largest", deviation), ("tolerance", EdgeTolerance)]);
+                        $"The loft strays {deviation:G3} mm from rail {i + 1} along its centerline, beyond {centerline.Tolerance:G3} mm."),
+                        [("rail", i), ("largest", deviation), ("tolerance", centerline.Tolerance)]);
                 return report with { Crossings = [.. rails[i].Crossings], Deviation = deviation };
             })];
         var (shape1, record) = Assemble(loops, v, closed, shape != LoftInterpolation.Smooth, given, startTip, endTip, surface);

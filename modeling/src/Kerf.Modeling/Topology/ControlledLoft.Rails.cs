@@ -277,6 +277,17 @@ internal static partial class ControlledLoft
                     found.Add((t, p, off));
                 }
             var on = found.Where(x => x.Off <= RailMeets).ToList();
+            // A rail that ends on the section, within RailMeets, but that its plane's roots miss: its end a rounding short
+            // of the plane, as far from the origin (decision 89815; review 1, S5: 1e5 away, the plane's height at the end
+            // rounds to 1e-11, past the 1e-12 of the section's size the roots are counted to), crosses it at that end
+            if (on.Count == 0)
+                foreach (var end in new[] { 0.0, rail.Pieces.Count })
+                {
+                    var p = rail.Point(end);
+                    var off = section.Project(p, pairing).Distance;
+                    if (off <= RailMeets && !on.Any(x => Math.Abs(x.T - end) < 1e-12))
+                        on.Add((end, p, off));
+                }
             // A rail through a hole: rails run on outer wires only, in 0.12 (review 1, S4)
             if (on.Count == 0)
                 for (int h = 0; h < holes[s - first].Count; h++)
@@ -295,8 +306,11 @@ internal static partial class ControlledLoft
                 foreach (var pc in section.Pieces)
                     for (int i = 0; i <= 64; i++)
                         miss = Math.Min(miss, Nearest(rail, pc.At(pc.T0 + (pc.T1 - pc.T0) * i / 64)).Distance);
-                throw Refusal(ModelingDiagnostics.LoftRailOffSection, string.Create(CultureInfo.InvariantCulture,
-                    $"Rail {r + 1} misses section {s + 1} by {miss:G3} mm: it must cross each section within {RailMeets:G1} mm, as the loft passes through both."),
+                // Said as what failed: where the rail comes within RailMeets of the section only by touching it, without
+                // crossing its plane there, that (review 1, S5: "misses by 1.46e-11 mm ... within 5e-8" said nothing)
+                throw Refusal(ModelingDiagnostics.LoftRailOffSection, miss <= RailMeets
+                        ? string.Create(CultureInfo.InvariantCulture, $"Rail {r + 1} touches section {s + 1} ({miss:G3} mm from it) without crossing its plane there: it must cross each section's plane, at the section, as the loft passes through both.")
+                        : string.Create(CultureInfo.InvariantCulture, $"Rail {r + 1} misses section {s + 1} by {miss:G3} mm: it must cross each section within {RailMeets:G1} mm, as the loft passes through both."),
                     [("rail", r), ("section", s), ("distance", miss)], section.Given);
             }
             if (on.Count > 1)

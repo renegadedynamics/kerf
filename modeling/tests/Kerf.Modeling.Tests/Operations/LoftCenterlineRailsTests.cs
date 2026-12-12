@@ -126,7 +126,7 @@ public class LoftCenterlineRailsTests
         var tilt = LargestOffPlane(part, path);
         Assert.True(tilt <= Math.Max(1e-6, 1e-9 * size), $"{what}: off plane {tilt}");
         Assert.Equal(rails.Count, made.Value.Report.Rails.Length);
-        Assert.All(made.Value.Report.Rails, r => Assert.InRange(r.Deviation, 0, 1e-7));
+        Assert.All(made.Value.Report.Rails, r => Assert.InRange(r.Deviation, 0, tol));
         Console.WriteLine($"{what}: rails off {off:G3}, off plane {tilt:G3}, {made.Value.Report.PoleCount} poles, degree {made.Value.Report.LargestDegree}, fitted {made.Value.Report.Centerline!.Fitted}/{string.Join(",", made.Value.Report.Rails.Select(r => r.Fitted))}");
     }
 
@@ -193,6 +193,59 @@ public class LoftCenterlineRailsTests
         var rails = new[] { 0.3, 2.5 }.Select(a => move * RailOf(unit, 0, 1, fs, a, scale)).ToList();
         var made = Loft(path, sections, new ModelLoftOptions { Rails = [.. rails.Select(x => new LoftRail(x))] });
         Measured(made, path, rails, 60 * scale + offset, $"arc at {scale}, {offset} away");
+    }
+
+    // Review 1, M1: a rail that is a line but for one pole moved off it, a bump narrower than the even samples that once
+    // took it for a line: its poles aren't on one, so it is fitted, on its own spans, and followed (its edge on the part
+    // lies on it, and is as long)
+    [Theory]
+    [InlineData(0.03, 0.5, 301)]
+    [InlineData(0.03, 0.05, 301)]
+    [InlineData(0.47, 0.5, 601)]
+    public void A_bump_on_a_straight_rail_is_followed(double at, double amount, int count)
+    {
+        var path = PathOf("line");
+        const int degree = 5;
+        var distinct = count - degree + 1;
+        var knots = Enumerable.Range(0, distinct).Select(i => (double)i / (distinct - 1)).ToArray();
+        var times = Enumerable.Range(0, distinct).Select(i => i == 0 || i == distinct - 1 ? degree + 1 : 1).ToArray();
+        var full = knots.SelectMany((k, i) => Enumerable.Repeat(k, times[i])).ToArray();
+        var greville = Enumerable.Range(0, count).Select(i => Enumerable.Range(i + 1, degree).Average(j => full[j])).ToArray();
+        var moved = Enumerable.Range(1, count - 2).MinBy(i => Math.Abs(greville[i] - at));
+        var poles = Enumerable.Range(0, count).Select(i => P(2 + (i == moved ? amount : 0), 0, 50 * greville[i])).ToArray();
+        var rail = new Curve([ShapeFactory.FromCurve(new BSplineCurve3D(poles, knots, times, degree)).Value]);
+        var made = Loft(path, [Section(path, 0, new Circle(2)), Section(path, 1, new Circle(2))], new ModelLoftOptions { Rails = [new LoftRail(rail)] });
+        Measured(made, path, [rail], 60, $"bump of {amount} at {at}, {count} poles");
+        Assert.True(made.Value.Report.Rails[0].Fitted);
+    }
+
+    // Review 1, M3: a rail through many points is fitted smoothly across its own knots (a pole a span along a line, not
+    // six), so builds in seconds; past the poles a loft along a centerline takes it is refused at once, saying what to
+    // simplify, before (a rail of more spans) or after (a helix's rail, three poles a span) its crossings are proved
+    [Fact]
+    public void Rails_through_many_points_build_or_are_refused_quickly()
+    {
+        Curve Through(IShape1D path, int n) => new Spline(Enumerable.Range(0, n + 1).Select(i =>
+        {
+            var t = (double)i / n;
+            var a = 0.3 + 0.2 * Math.Sin(6 * Math.PI * t);
+            return At(path, t, 2 * Math.Cos(a), 2 * Math.Sin(a));
+        }));
+        Result<LoftedPart> LoftAlong(IShape1D path, Curve rail) =>
+            Loft(path, [Section(path, 0, new Circle(2)), Section(path, 1, new Circle(2))], new ModelLoftOptions { Rails = [new LoftRail(rail)] });
+        var line = PathOf("line");
+        var rail = Through(line, 400);
+        var made = LoftAlong(line, rail);
+        Measured(made, line, [rail], 60, "400 points");
+        Assert.InRange(made.Value.Report.PoleCount, 1, 30_000);
+        foreach (var (path, n) in new[] { (line, 3000), (PathOf("helix"), 2000) })
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var refused = LoftAlong(path, Through(path, n));
+            Assert.Equal(ModelingDiagnostics.LoftInexact, refused.Error!.Code);
+            Assert.Contains("fewer points or knots", refused.Error.Message);
+            Assert.True(watch.Elapsed.TotalSeconds < 30, $"{n} points: refused after {watch.Elapsed.TotalSeconds} s");
+        }
     }
 
     [Fact]

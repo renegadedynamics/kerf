@@ -342,18 +342,30 @@ closed centerline, a Curvature end and a rounded point end aren't taken with a c
 *Rails along a centerline.* A rail is followed where it crosses the plane square to the centerline: at each place along
 the loft, the loft's section there passes through that crossing, so the loft stays square to the centerline everywhere,
 and the rail shapes it as on a straight loft (the rails are applied in the centerline's frames, then carried). A straight
-rail along a line and a circle about an arc's axis are followed exactly; any other rail is fitted within half the
-centerline's tolerance, and the carrying has the other half. A rail must run ahead along the centerline: one that
+rail along a line and a circle about an arc's axis are followed exactly (told from the rail's own poles, so a bump on
+an otherwise straight rail is never taken for a line); any other rail is fitted within half the centerline's tolerance,
+smoothly across its own knots (about a pole along the loft for each span of the rail along a line, three along a curve),
+and the carrying has the other half. A rail whose fit would take more than 2,500 poles along the loft, or a loft whose
+rails make it more than 80,000 poles before it is carried, fails at once with `modeling.loft-inexact`, saying to draw
+the rail with fewer points or knots: a line's rail through 2,000 points builds in about 7 s. A rail must run ahead along the centerline: one that
 crosses a plane square to it twice (it runs back along it somewhere), or can't be shown not to, fails with
 `modeling.loft-rail-crosses-twice`. `RailsByHeight` changes nothing along a centerline: it is how a rail is followed
-there already. Each rail's `Deviation` is measured on the loft as made against the rail as drawn.
+there already. Each rail's `Deviation` is measured on the loft as made against the rail as drawn, at every span of the
+loft's and of the rail's, and held to the centerline's tolerance (5e-8 mm, or 1e-9 of the loft's size past 50 mm).
 
 *Tilted sections.* A section needn't be square to the centerline. It sits where the centerline crosses its plane,
 nearest its center (a second crossing within twice that distance fails with `modeling.loft-centerline-ambiguous`), and
 its tilt is blended out over the spans beside it by a cubic fall-off: every section of the loft between lies in a plane
 through the centerline, and the spans between two square sections are square, as before. `CenterlineReport.Tilts`
 gives each section's tilt; `LargestTilt` measures only the spans held square, `LargestBlendTilt` the spans beside a tilted
-section. There is no fixed limit on the tilt (a 45° mitre builds): a section is refused only where the loft would run
+section. A tilted section keeps its own shape: a circle tilted by θ casts an ellipse r by r·cos θ on the plane square
+to the centerline, so a mitre of circles narrows the duct to r·cos θ across the tilt (1.414 for a radius 2 at 45°,
+14.6% less volume). For a round duct, mitre with an ellipse r by r / cos θ, its long axis the one tilted: its shadow
+is the circle. Paired by arc length (the default), that ellipse's and a circle's points at one fraction of their
+lengths aren't at one angle, so between them the duct bows a little inside the circle (2.000 to 1.998 at 45°);
+`Pairing = LoftPairing.Parameter` pairs them at one angle, and the duct stays round. A square section with a square
+crossing of its plane stays there, as before, even where a tilted crossing lies nearer its center. There is no fixed
+limit on the tilt (a 45° mitre builds): a section is refused only where the loft would run
 back along the centerline beside it (`modeling.loft-section-not-square`; a section reaching r from the centerline on a
 span of length L runs back where 1.5·r·tan θ passes L, about, on a line), or reaches past a bend's center. Perpendicular
 at a tilted section is square to the section, at the centerline's pace, and a taper leans off that. A loft with rails
