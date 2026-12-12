@@ -654,6 +654,8 @@ public sealed record Kerf.Modeling.LoftReport : IEquatable<LoftReport>
   public required int LateralFaceCount { get; init; }
 public sealed record Kerf.Modeling.LoftReport.CenterlineReport : IEquatable<LoftReport.CenterlineReport>
   public CenterlineReport()
+  public Angle LargestBlendTilt { get; init; }
+  public ImmutableArray<Angle> Tilts { get; init; }
   public required Angle LargestTilt { get; init; }
   public required ImmutableArray<Point3D> Crossings { get; init; }
   public required Point3D TightestPoint { get; init; }

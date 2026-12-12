@@ -804,10 +804,19 @@ internal static partial class ControlledLoft
         var continuity = new SortedDictionary<double, int>();
         for (int a = 1; a + 1 < values.Length; a++)
             continuity[values[a]] = basis.Degree - multiplicities[a];
+        // Each section's knot at its own v: a knot of the loft's within 1e-9 of it (an average of the sections' v that
+        // falls on one, rounded its own way) is taken there, as a span of no width would leave the fold proof patches it
+        // can't part (and the loft's surface moves by far less than rounding)
         for (int s = 1; s + 1 < count; s++)
         {
-            var key = continuity.Keys.FirstOrDefault(x => Math.Abs(x - v[s]) <= 1e-12, v[s]);
-            continuity[key] = Math.Min(continuity.GetValueOrDefault(key, int.MaxValue), 1);
+            var key = continuity.Keys.FirstOrDefault(x => Math.Abs(x - v[s]) <= 1e-9, double.NaN);
+            var c = 1;
+            if (!double.IsNaN(key))
+            {
+                c = Math.Min(c, continuity[key]);
+                continuity.Remove(key);
+            }
+            continuity[v[s]] = c;
         }
         var knots = new List<double>(Enumerable.Repeat(values[0], degree + 1));
         foreach (var (x, c) in continuity)
@@ -1441,8 +1450,13 @@ internal static partial class ControlledLoft
                 // Enough spans that every section has a site of its own, and an end's derivative a pole of its own
                 var spans = Math.Max(2, through.Count + 2);
                 var knotted = new List<double>(inner);
+                // (one within rounding of a local knot is that knot: a rail's stretch ends there, each rounded its own way)
                 for (int c = 1; c < spans; c++)
-                    knotted.Add(band.V0 + (band.V1 - band.V0) * c / spans);
+                {
+                    var x = band.V0 + (band.V1 - band.V0) * c / spans;
+                    if (!inner.Any(k => Math.Abs(k - x) <= 1e-9 * (band.V1 - band.V0)))
+                        knotted.Add(x);
+                }
                 inner = [.. knotted.Order()];
             }
             // The band's fit's work (MostFitWork), its own: the centerline's derivatives it evaluates, each by its degree's

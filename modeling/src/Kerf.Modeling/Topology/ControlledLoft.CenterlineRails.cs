@@ -21,6 +21,8 @@ internal static partial class ControlledLoft
     {
         public required RailPath Rail { get; init; }
         public List<(double T, double V)> Breaks { get; } = [];
+        // The rail's points evaluated in seeking its crossings: the rail's fit counts them for its work limit (MostFitWork)
+        public long Evaluations { get; set; }
     }
 
     /// <summary>The loft's frame on its centerline at v.</summary>
@@ -255,7 +257,11 @@ internal static partial class ControlledLoft
         while (i < breaks.Count - 2 && v > breaks[i + 1].V)
             i++;
         var (ta, tb) = (breaks[i].T, breaks[i + 1].T);
-        double G(double t) => (along.Rail.Point(t) - frame.Origin).Dot(frame.E3);
+        double G(double t)
+        {
+            along.Evaluations++;
+            return (along.Rail.Point(t) - frame.Origin).Dot(frame.E3);
+        }
         var (ga, gb) = (G(ta), G(tb));
         if (ga >= 0)
             return ta;
@@ -348,22 +354,51 @@ internal static partial class ControlledLoft
                 && Angle(rail.Pieces[(int)k - 1].TangentAt(1), rail.Pieces[(int)k].TangentAt(0)) > AngularTolerance)
                 cuts.Add(v[s]);
         }
+        // and at the rail's own knots short of C3, where the fit's smooth pieces couldn't follow it closely (as the bend's
+        // bands are cut at the centerline's)
+        var knotted = new List<double>();
+        for (int k = 0; k < rail.Pieces.Count; k++)
+        {
+            var piece = rail.Pieces[k];
+            var sequence = piece.Knots;
+            for (int i = piece.Degree + 1; i < sequence.Length - piece.Degree - 1;)
+            {
+                var j = i;
+                while (j + 1 < sequence.Length - piece.Degree - 1 && sequence[j + 1] == sequence[i])
+                    j++;
+                var t = k + sequence[i];
+                if (piece.Degree - (j - i + 1) < 3 && sequence[i] > 0 && sequence[i] < 1 && t > rail.At[0] && t < rail.At[^1])
+                {
+                    var b = along.Breaks.FindLastIndex(x => x.T <= t);
+                    var (lo, hi) = (along.Breaks[Math.Max(0, b)].V, along.Breaks[Math.Min(along.Breaks.Count - 1, b + 1)].V);
+                    if (PlaneFoot(path, rail.Point(t), lo, hi, size).V is { } at)
+                        knotted.Add(at);
+                }
+                i = j + 1;
+            }
+        }
         var ends = new SortedSet<double> { 0, 1 };
         foreach (var band in path.Bands)
             if (band.V1 > 1e-9 && band.V1 < 1 - 1e-9)
                 ends.Add(band.V1);
-        foreach (var x in cuts)
+        foreach (var x in cuts.Concat(knotted))
             if (!ends.Any(e => Math.Abs(e - x) <= 1e-9))
                 ends.Add(x);
         var stretches = ends.ToList();
-        var cost = path.Bands.Max(b => Math.Pow(1 + ((b.Piece.Basis is TrimmedCurve3D cut ? cut.BasisCurve : b.Piece.Basis) switch
+        // The work (MostFitWork), each band's own, counted as the bend's is: the centerline's derivatives evaluated (its
+        // frames), each weighted (p + 1)² + 36 for a centerline of degree p, the rail's points (its crossings) likewise by
+        // the rail's degree, and each interpolation's LU and solve as n²·2
+        static double Weight(int degree) => 36 + Math.Pow(1 + degree, 2);
+        var railWeight = Weight(rail.Pieces.Max(x => x.Degree));
+        double BandWeight(CenterBand band) => Weight((band.Piece.Basis is TrimmedCurve3D cut ? cut.BasisCurve : band.Piece.Basis) switch
         {
             BSplineCurve3D sp => sp.Degree,
             BezierCurve3D z => z.Degree,
             _ => 3,
-        }), 3));
-        // Each target a frame and a root: counted as two of the bend's evaluations
-        double Work(int sites, int knots, int degree) => 2 * cost * (sites + (double)(knots + 1) * (degree + 3)) + Math.Pow(sites, 3) / 3000;
+        });
+        (long Centerline, long Rail) Counted(CenterBand band) => (band.Piece.Evaluations, along.Evaluations);
+        double Spent(CenterBand band, (long Centerline, long Rail) from) =>
+            BandWeight(band) * (band.Piece.Evaluations - from.Centerline) + railWeight * (along.Evaluations - from.Rail);
         ModelingException Inexact(double largest, double x, int poles, bool over)
         {
             var q = rail.Point(RailParameterAt(path, along, x, FrameAtV(path, x)));
@@ -382,13 +417,14 @@ internal static partial class ControlledLoft
             var (a, b) = (stretches[i], stretches[i + 1]);
             var band = path.BandAt((a + b) / 2);
             var xs = Enumerable.Range(1, 15).Select(n => a + (b - a) * n / 16.0).Concat(v.Take(count).Where(x => x > a && x < b)).ToArray();
+            var from = Counted(band);
             var frames = FramesAt(band, [.. xs.Select(band.LambdaAt)]);
             for (int n = 0; n < xs.Length && affine; n++)
             {
                 var f = (xs[n] - a) / (b - a);
                 affine = (Target(xs[n], frames[n]) - (endPoints[i] * (1 - f) + endPoints[i + 1] * f)).Magnitude <= zero;
             }
-            path.RailWork[band.Index] = path.RailWork.GetValueOrDefault(band.Index) + Work(xs.Length, 0, 1);
+            path.RailWork[band.Index] = path.RailWork.GetValueOrDefault(band.Index) + Spent(band, from);
             if (startConditioned && a == 0 && affine)
                 affine = (Leaving(0, FrameAtV(path, 0)) - (endPoints[1] - endPoints[0]) / (b - a)).Magnitude <= zero;
             if (endConditioned && b == 1 && affine)
@@ -442,7 +478,8 @@ internal static partial class ControlledLoft
                         }
                         (sites[nearest], taken[nearest]) = (x, true);
                     }
-                    path.RailWork[band.Index] = path.RailWork.GetValueOrDefault(band.Index) + Work(sites.Length, inner.Count, degree);
+                    var from = Counted(band);
+                    path.RailWork[band.Index] = path.RailWork.GetValueOrDefault(band.Index) + 2.0 * sites.Length * sites.Length;
                     var lu = clash ? null : LoftLu.Of([.. sites.Select((x, j) => basis.Row(x, orders[j]))]);
                     var (distinct, _) = basis.Distinct();
                     if (lu is not null)
@@ -464,6 +501,8 @@ internal static partial class ControlledLoft
                             for (int n = 0; n < degree + 3; n++)
                                 samples.Add(distinct[c] + (distinct[c + 1] - distinct[c]) * (n + 0.5) / (degree + 3));
                         var sampleFrames = FramesAt(band, [.. samples.Select(band.LambdaAt)]);
+                        var spent = Spent(band, from);
+                        path.RailWork[band.Index] += spent;
                         var worst = new double[distinct.Length - 1];
                         var largest = 0.0;
                         for (int n = 0; n < samples.Count; n++)
@@ -482,7 +521,11 @@ internal static partial class ControlledLoft
                             break;
                         }
                         var next = HalvedSpans(inner, new CenterBand { Kind = BandKind.Other, Index = 0, Piece = band.Piece, PieceIndex = 0, T0 = 0, T1 = 1, V0 = a, V1 = b }, degree, [.. worst.Select(x => x > tolerance)]);
-                        var over = path.RailWork[band.Index] + Work(next.Count + degree + 1, next.Count, degree) > MostFitWork;
+                        // The next round's work past the limit is refused now: its evaluations reckoned as this round's,
+                        // by its sites and samples
+                        var (nextSites, nextSamples) = (next.Count + degree + 1, (next.Count + 1.0) * (degree + 3));
+                        var over = path.RailWork[band.Index] + spent * (nextSites + nextSamples) / (sites.Length + (double)samples.Count)
+                            + 2.0 * nextSites * nextSites > MostFitWork;
                         if (inner.Count > MostFitSpans || over)
                             throw Inexact(largest, samples[Array.IndexOf(worst, worst.Max()) * (degree + 3)], inner.Count + degree + 1, over);
                         inner = next;

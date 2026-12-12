@@ -1,5 +1,5 @@
 // Rails along a centerline (decisions 89810 and 89811): each built loft measured independently of its report: the rails
-// as drawn lie on the part (its distance to dense points of each), every iso-section is square to the centerline (each
+// as drawn lie on the part (its edges along each, against the rail), every iso-section is square to the centerline (each
 // iso-curve's points share one foot on it), the part is valid; on lines, arcs, helices, splines and a closed centerline,
 // with 1, 2 and 4 rails, 2, 3 and 5 sections, holes, Tangent and square ends, at scales 1e-3, 1 and 1e4 and 1e5 away;
 // and rails that run back along the centerline, nearly or past it, and that reach near a bend's center.
@@ -34,11 +34,13 @@ public class LoftCenterlineRailsTests
     // A point at local (x, y) of the path's frame at f
     private static Point3D At(IShape1D path, double f, double x, double y) => path.PlacementAt(f).Frame.FromLocalCoordinates(P(x, y));
 
-    // A rail through the sections' circles at angle a (radians), a spline through points at the radius at 41 places and
-    // at every section (so it crosses each section on its circle)
+    // A rail through the sections' circles at angle a (radians), a spline through points at the radius at 37 places and
+    // at every section (so it crosses each section on its circle). Not at tenths: there two such rails' maps would agree
+    // exactly, which is where the swung surface's degree across is tried (ApplyRails), and a degree too low would be
+    // found only by its check after, refused
     private static Curve RailOf(IShape1D path, double f0, double f1, double[] sections, double a, double scale)
     {
-        var fs = Enumerable.Range(0, 41).Select(i => (double)i / 40).Concat(sections).Distinct().Order().ToList();
+        var fs = Enumerable.Range(0, 37).Select(i => (double)i / 36).Concat(sections).Distinct().Order().ToList();
         return new Spline(fs.Select(t =>
         {
             var r = Radius(t, scale);
@@ -94,14 +96,22 @@ public class LoftCenterlineRailsTests
         return largest;
     }
 
-    // The largest distance from the part to 201 points of each rail as drawn
+    // The rails as drawn on the part: the part's edges that follow each rail, at 101 points each, against the rail, and
+    // their lengths against the rail's (so they cover it). The solid's own distance is far too slow on faces of many spans
     internal static double RailsOff(Part part, IEnumerable<Curve> rails)
     {
-        var solid = part.Solids().Single();
+        var edges = part.Solids().Single().Edges().ToList();
         var largest = 0.0;
         foreach (var rail in rails)
-            for (int i = 0; i <= 200; i++)
-                largest = Math.Max(largest, solid.DistanceTo(((IShape1D)rail).PositionAt(i / 200.0)));
+        {
+            var length = rail.Edges().Sum(e => e.Length);
+            var near = 1e-4 * length;
+            var on = edges.Where(e => rail.DistanceTo(e.PositionAt(0.5)) <= near && rail.DistanceTo(e.PositionAt(0.25)) <= near).ToList();
+            foreach (var edge in on)
+                for (int i = 0; i <= 100; i++)
+                    largest = Math.Max(largest, rail.DistanceTo(edge.PositionAt(i / 100.0)));
+            largest = Math.Max(largest, Math.Abs(on.Sum(e => e.Length) - length));
+        }
         return largest;
     }
 

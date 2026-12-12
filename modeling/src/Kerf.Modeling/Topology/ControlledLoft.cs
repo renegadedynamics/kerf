@@ -865,7 +865,7 @@ internal static partial class ControlledLoft
         }
 
         // Along a centerline, measured in its frames, and against the rails as drawn on the loft as made (decision 89810)
-        var railReports = centerline is null ? rails.Select(rail => RailReportOf(rail, rails, loops, first, count, v, frame, size, rule)).ToList()
+        var railReports = centerline is null || rails.Count == 0 ? rails.Select(rail => RailReportOf(rail, rails, loops, first, count, v, frame, size, rule)).ToList()
             : [.. localReports!.Select((report, i) =>
             {
                 var deviation = RailDeviation(centerline, railsAlong[i], loops, first, count, v, size);
