@@ -44,7 +44,15 @@ internal static partial class ControlledLoft
 
         private double T(double fraction) => T0 + (T1 - T0) * fraction;
 
-        private double Speed(double t) => Curve.Derivative(t, 1).Magnitude;
+        // The curve's derivatives evaluated so far: its speed, for its arc length, and two for each MinimalTwist frame. The
+        // centerline's fit counts them for its work limit (MostFitWork), as their number at a site isn't known beforehand
+        public long Evaluations { get; private set; }
+
+        private double Speed(double t)
+        {
+            Evaluations++;
+            return Curve.Derivative(t, 1).Magnitude;
+        }
 
         private double Integrate(double a, double b)
         {
@@ -60,7 +68,11 @@ internal static partial class ControlledLoft
         // asks for its frames many times)
         private CurveFrameLaw? _frames;
 
-        public System.Collections.Immutable.ImmutableArray<CurveFrame> MinimalTwistFrames(ReadOnlySpan<double> ts) => (_frames ??= Curve.FrameLaw(CurveFrameMode.MinimalTwist)).Frames(ts);
+        public System.Collections.Immutable.ImmutableArray<CurveFrame> MinimalTwistFrames(ReadOnlySpan<double> ts)
+        {
+            Evaluations += 2L * ts.Length;
+            return (_frames ??= Curve.FrameLaw(CurveFrameMode.MinimalTwist)).Frames(ts);
+        }
 
         /// <summary>The unit tangent the way the loft runs round the section.</summary>
         public Vector3D Tangent(double t) => Curve.Derivative(t, 1).Normalized() * Math.Sign(T1 - T0);

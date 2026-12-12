@@ -3,7 +3,7 @@
     sweep uses (`CurveFrameMode.MinimalTwist`), and blended to the next by the loft's rule, so every section of the
     loft between them lies in the plane square to the centerline. Exact on lines, circular arcs and smooth chains of
     them; elsewhere fitted at degree 5 within 1e-9 of the loft's size (at least 5e-8 mm), or refused as `modeling.loft-inexact`
-    within seconds where that would take too much work. Holes, tags, connectors,
+    within seconds where one stretch's fit would take too much work. Holes, tags, connectors,
     point ends (sharp) and the end conditions (at the centerline's pace, weight 1) work as before.
   - `LoftReport.Centerline` says where each section sits on it, how far the loft as made is from square to it and from
     the loft as defined, whether it was fitted, and its tightest bend.

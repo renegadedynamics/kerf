@@ -425,6 +425,30 @@ public class LoftCenterlineTests
         Assert.True(watch.Elapsed.TotalSeconds < 30, $"{watch.Elapsed.TotalSeconds} s");
     }
 
+    // Review 3b, S9: the work limit is each band's own, and weighs the centerline's derivatives as they cost, so long or
+    // high-degree centerlines whose fits settle build as they did before it: a helix of 20 turns (its 32 bands' fits once
+    // ran out of one budget for the whole), and a wavy degree-14 B-spline of 50 poles, one band (once refused at a fifth of
+    // its fit, the cost of its evaluations taken as (p + 1)³)
+    [Fact]
+    public void Long_and_high_degree_centerlines_whose_fits_settle_are_within_the_work_limit()
+    {
+        var helix = new Helix(12, 240, 8);
+        var coiled = Loft(helix, new[] { 0.0, 0.5, 1.0 }.Select(f => (Shape)Section(helix, f, new Circle(2))));
+        Assert.True(coiled.IsSuccess, coiled.Error?.Message);
+        Assert.True(coiled.Value.Report.Centerline!.Fitted);
+
+        const int Degree = 14, Count = 50;
+        var poles = Enumerable.Range(0, Count).Select(i => P(2.0 * i, 6 * Math.Sin(i * 0.4), 6 * Math.Cos(i * 0.3))).ToArray();
+        var spans = Count - Degree;
+        var knots = Enumerable.Range(0, spans + 1).Select(i => (double)i / spans).ToArray();
+        var multiplicities = Enumerable.Range(0, spans + 1).Select(i => i == 0 || i == spans ? Degree + 1 : 1).ToArray();
+        IShape1D wave = new Curve([ShapeFactory.FromCurve(new BSplineCurve3D(poles, knots, multiplicities, Degree)).Value]);
+        var waved = Loft(wave, new[] { 0.0, 1.0 }.Select(f => (Shape)Section(wave, f, new Circle(1))));
+        Assert.True(waved.IsSuccess, waved.Error?.Message);
+        Assert.True(waved.Value.Report.Centerline!.Fitted);
+        Assert.True(waved.Value.Part.IsValid);
+    }
+
     // Review 2, N11: at 1e4, a section a micrometer either side of a line-arc join (1e-10 of the centerline, so within the
     // snap to the band's end of review 1's S4, or just past it) builds the same loft as one on the join. The sections are
     // placed on the path at scale 1 and moved out: a wire's PlacementAt at 1e4 throws (its projection's tolerance is 1e-7
