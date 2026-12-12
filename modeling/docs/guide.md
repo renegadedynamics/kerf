@@ -296,10 +296,11 @@ differ where the rails' shapes do) and
 still followed exactly, by a map that is slope-continuous at the middle sections, and its faces are cut there: a Smooth
 loft then warns of the curvature it loses, `modeling.loft-rail-curvature-break`; where they are spaced far too unevenly,
 the rail is fitted to the loft's spacing within 5e-8 mm, and warned, `modeling.loft-rail-fitted` (a fitted rail is
-refused at a Curvature end, which takes the rail's own bending; a rail of several curves joined smoothly isn't fitted).
+refused at a Curvature end, which takes the rail's own bending; a rail of several curves joined smoothly isn't fitted, though a join close to the section is refused: each curve
+takes an equal share of the rail's parameter, so the speed jumps there).
 A loft that folds is refused, and where its builds are large (a rail fitted to the loft's spacing) the search for end
-weights that would build stops at its work limit and offers none (decision 89724). A Curvature end is held to 1e-6 measured at twenty points
-across each span; more than ten sizes from the origin, where the coordinates' rounding moves the curvature, to 5e-7,
+weights that would build stops at its work limit and offers none (decision 89724). A Curvature end is held to 1e-6, searched across each span (at
+Chebyshev points, then about every local largest: a search, not a bound); more than ten sizes from the origin, where the coordinates' rounding moves the curvature, to 5e-7,
 and a loft past it is refused saying to build it nearer the origin and move the part after (decision 89725).
 `RailsByHeight` fits every rail so its height along the loft follows the loft's, so rails of one shape drawn with
 different spacing shape it alike; it costs poles along the loft (in a case measured, about four times the rails' own),

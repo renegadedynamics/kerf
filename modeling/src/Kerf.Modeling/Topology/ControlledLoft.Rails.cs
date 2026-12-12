@@ -315,8 +315,9 @@ internal static partial class ControlledLoft
                 foreach (var pc in section.Pieces)
                     for (int i = 0; i <= 64; i++)
                         miss = Math.Min(miss, Nearest(rail, pc.At(pc.T0 + (pc.T1 - pc.T0) * i / 64)).Distance);
-                throw Refusal(ModelingDiagnostics.LoftRailOffSection, string.Create(CultureInfo.InvariantCulture,
-                    $"Rail {r + 1} misses section {s + 1} by {miss:G3} mm: it must cross each section within {RailMeets:G1} mm, as the loft passes through both."),
+                throw Refusal(ModelingDiagnostics.LoftRailOffSection, miss <= RailMeets
+                    ? string.Create(CultureInfo.InvariantCulture, $"Rail {r + 1} comes within {miss:G3} mm of section {s + 1} but doesn't cross its plane there, as far as can be told: it must cross each section's plane, within {RailMeets:G1} mm of the section, as the loft passes through both.")
+                    : string.Create(CultureInfo.InvariantCulture, $"Rail {r + 1} misses section {s + 1} by {miss:G3} mm: it must cross each section within {RailMeets:G1} mm, as the loft passes through both."),
                     [("rail", r), ("section", s), ("distance", miss)], section.Given);
             }
             if (on.Count > 1)
@@ -413,13 +414,18 @@ internal static partial class ControlledLoft
         var values = copy.Knots.Distinct().ToArray();
         var found = new List<(double, bool)>();
         var work = 0;
+        // Each height is a difference of terms as large as the coordinates: their rounding is its floor (review 6 of L5,
+        // N4: at an offset of 1e5 a rail ending on a section's plane was 1.5e-11 off it, past 1e-12 of its size, and missed)
+        var rounding = 0.0;
         for (int b = 0; b + 1 < values.Length; b++)
         {
             var coefficients = new double[p + 1];
             for (int i = 0; i <= p; i++)
             {
                 var h = copy.Poles[b * p + i];
-                coefficients[i] = h.Spatial.Dot(normal) - h.W * (origin - new Point3D(0, 0, 0)).Dot(normal);
+                var (spatial, planar) = (h.Spatial.Dot(normal), h.W * (origin - new Point3D(0, 0, 0)).Dot(normal));
+                coefficients[i] = spatial - planar;
+                rounding = Math.Max(rounding, 4e-16 * Math.Max(Math.Abs(spatial), Math.Abs(planar)));
             }
             Isolate(coefficients, values[b], values[b + 1], 0);
         }
@@ -442,7 +448,7 @@ internal static partial class ControlledLoft
                 return;
             }
             var scale = c.Max(Math.Abs);
-            var tiny = Math.Max(flat, 1e-15 * scale);
+            var tiny = Math.Max(Math.Max(flat, rounding), 1e-15 * scale);
             if (c.All(x => x > tiny) || c.All(x => x < -tiny))
                 return;
             bool rising = true, falling = true;

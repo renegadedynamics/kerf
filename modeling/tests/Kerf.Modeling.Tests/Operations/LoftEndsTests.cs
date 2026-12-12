@@ -643,6 +643,51 @@ public class LoftEndsTests
         HoldsWithRails(joined, side, Circle(10 * s, 0), 10 * s);
     }
 
+    // A cubic Bézier rail leaving p0 on the faces along dir (made tangent to them) at speed a, its second derivative the
+    // faces' bending along it, ending at end (review 5's attack rails)
+    private static Curve RailOn(IList<Face> faces, Point3D p0, Vector3D dir, double a, Point3D end)
+    {
+        var face = faces.MinBy(f => f.ParametersOf(p0).Gap)!;
+        var (uv, _) = face.ParametersOf(p0);
+        var d = face.ToSurface().Value.Derivatives(uv.X, uv.Y, 2);
+        var n = d.DerivativeU.Cross(d.DerivativeV).Normalized();
+        var g = dir.Normalized() * a;
+        var t = g - n * g.Dot(n);
+        var (e, f, h) = (d.DerivativeU.Dot(d.DerivativeU), d.DerivativeU.Dot(d.DerivativeV), d.DerivativeV.Dot(d.DerivativeV));
+        var det = e * h - f * f;
+        var (t1, t2) = ((h * d.DerivativeU.Dot(t) - f * d.DerivativeV.Dot(t)) / det, (e * d.DerivativeV.Dot(t) - f * d.DerivativeU.Dot(t)) / det);
+        var bend = t1 * t1 * d.DerivativeUU.Dot(n) + 2 * t1 * t2 * d.DerivativeUV.Dot(n) + t2 * t2 * d.DerivativeVV.Dot(n);
+        var p1 = p0 + t / 3;
+        return new Bezier(p0, p1, p1 + (p1 - p0) + n * bend / 6, end);
+    }
+
+    [Theory]
+    // Review 6's M1: on the branch it read 9.24e-7 and was 1.13e-6 (a narrow bump across the edge between its samples)
+    [InlineData(3.2, 5.140000000000001)]
+    // Review 6's Q6: on integration a660daf89 it read 2.53e-7 and was 1.22e-6
+    [InlineData(2.5, 5.0200000000000005)]
+    public void Curvature_with_rails_measures_its_end_where_it_strays_most(double b, double a)
+    {
+        // A sphere of radius 10 kept below z = 6, lofted from its rim to an ellipse 6 by b at z = 20 on three rails 120°
+        // apart, each leaving along the sphere at speed a, NoOvershoot: built, its own measure must find what an
+        // independent one finds at 2000 points along the rim (decision 89725's search), within 1e-6
+        var sphere = new Sphere(10);
+        var below = Split(sphere, Frame3D.At(P(0, 0, 6), new Vector3D(1, 0, 0), Up), Keep.Bottom).Value;
+        var dome = below.Faces().Where(x => !x.ToSurface().Value.TryGetPlane(out _)).ToList();
+        var rim = below.Faces().Single(x => x.ToSurface().Value.TryGetPlane(out _)).OuterWire().Value;
+        var top = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Level(20), 6, b))).Value]).Value;
+        var rails = new[] { 0.0, 120, 240 }.Select(deg => deg * Math.PI / 180).Select(phi =>
+            RailOn(dome, P(8 * Math.Cos(phi), 8 * Math.Sin(phi), 6), new Vector3D(-0.6 * Math.Cos(phi), -0.6 * Math.Sin(phi), 0.8), a, P(6 * Math.Cos(phi), b * Math.Sin(phi), 20)));
+        var made = ControlledLoft([rim, top], WithRails(new SectionCondition.Curvature(dome), rails, LoftInterpolation.NoOvershoot));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.Part.IsValid);
+        var own = made.Value.Report.Start!.CurvatureFromRequested!.Value;
+        var independent = Across(made.Value.Part, dome, rim, Up, 8, points: 2000).Curvature;
+        Assert.InRange(independent, 0, 1e-6);
+        Assert.InRange(own, 0, 1e-6);
+        Assert.True(own >= 0.98 * independent, $"own {own:G3} reads under the independent {independent:G3}");
+    }
+
     [Fact]
     public void Curvature_with_rails_far_from_the_origin_holds_or_is_refused_saying_so()
     {
@@ -709,13 +754,12 @@ public class LoftEndsTests
         Assert.Equal(0, Value(refused, "section"));
         Assert.Contains("Rail 2 crosses the sections too unevenly", refused.Message);
         // At a Tangent end the fitted rails' loft folds, and each build is large (97,100 poles): the search for end weights
-        // that build stops at its work limit, refused with the same code (decision 89724; it searched 9 builds, 7-14 s)
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        // that build stops at its work limit, refused with the same code (decision 89724; it searched 9 builds, 7-14 s).
+        // The limit counts poles, not time, so the outcome itself says it was reached: no clock here (review 6, N5)
         var folded = Refused([.. heights.Select(z => (Shape)Circle(10, z))], WithRails(new SectionCondition.Tangent(side), [Alternating(10, 0), Alternating(-10, 1)]));
         Assert.Equal(ConstructionDiagnostics.LoftFolds, folded.Code);
         Assert.Contains("more work than that search is allowed", folded.Message);
         Assert.DoesNotContain(folded.Values, x => x.Name == "largest-start-weight");
-        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 30);
     }
 
     [Fact]

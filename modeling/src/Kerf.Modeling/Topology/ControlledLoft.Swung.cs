@@ -396,7 +396,9 @@ internal static partial class ControlledLoft
             // search and the interpolation then see the surface's own extent, not its distance from the origin (at an offset
             // of 1e5 a fit held to 1e-11 of the coordinates strayed 1.6e-7 mm). Nearer, nothing is moved, to the bit
             var shift = frame.Origin - new Point3D(0, 0, 0);
-            if (shift.Magnitude <= 10 * Math.Max(1, size))
+            // Ten sizes, not ten millimetres: the rounding grows with the distance over the size (review 6 of L5, S1)
+            var reach = shift.Magnitude;
+            if (reach <= 10 * size)
                 shift = new Vector3D(0, 0, 0);
             H4 Field(double u, double x)
             {
@@ -525,7 +527,9 @@ internal static partial class ControlledLoft
                     uSpace = candidate;
             }
             if (vSpace is null || uSpace is null)
-                throw Refusal(ModelingDiagnostics.LoftInexact, "The loft's surface beside a rail couldn't be represented exactly: no B-spline of moderate degree holds it.", []);
+                throw Refusal(ModelingDiagnostics.LoftInexact, shift == default
+                    ? "The loft's surface beside a rail couldn't be represented exactly: no B-spline of moderate degree holds it."
+                    : string.Create(CultureInfo.InvariantCulture, $"The loft's surface beside a rail couldn't be represented exactly: no B-spline of moderate degree holds it. The loft lies {reach:G3} mm from the origin, {reach / size:G3} times its size, where the rounding of its coordinates passes into the surface's slope at its ends: build it nearer the origin and move the part after."), []);
             // The tensor-product interpolation at both Greville sets
             var (un, vn) = (uSpace.Greville(), vSpace.Greville());
             var luU = LoftLu.Of([.. un.Select(x => uSpace.Row(x, 0))])!;
@@ -587,8 +591,8 @@ internal static partial class ControlledLoft
             return;
 
             // The surface as made against each Curvature end's faces (decision 89720), measured as the end is (at each knot
-            // across the column and four points of each span, sixteen more where every span passes and one comes within half
-            // the tolerance); where it isn't within 0.98 of the tolerance, the loft without rails is corrected through the maps
+            // across the column and four points of each span, then every span searched across where all pass, decision
+            // 89725); where it isn't within 0.98 of the tolerance, the loft without rails is corrected through the maps
             // (once), or its failing spans refined: true to make it again
             bool Bend()
             {
@@ -625,11 +629,12 @@ internal static partial class ControlledLoft
                     }
                     var offs = new double[spans];
                     var ats = new double[spans];
-                    void Visit(int a, double u)
+                    double Visit(int a, double u)
                     {
                         var off = Measure(u);
                         if (!(off <= offs[a]))
                             (offs[a], ats[a]) = (off, u);
+                        return off;
                     }
                     for (int a = 0; a < spans; a++)
                     {
@@ -639,12 +644,15 @@ internal static partial class ControlledLoft
                         if (a + 1 == spans)
                             Visit(a, hi);
                     }
-                    // Every span at sixteen more points once all pass: a field corrected at the Greville points through a map
-                    // meets the faces exactly there, and the five points can lie beside them, where it is least off
+                    // Every span searched across once all pass (decision 89725): a field corrected at the Greville points
+                    // through a map meets the faces exactly there, and is most off between them, in bumps evenly spaced
+                    // points can step over (review 6 of L5)
                     if (!offs.Any(x => !(x <= CurvatureRefined)))
                         for (int a = 0; a < spans; a++)
-                            for (int m = 1; m <= DensePoints; m++)
-                                Visit(a, values[a] + (values[a + 1] - values[a]) * m / (DensePoints + 1));
+                        {
+                            var span = a;
+                            SpanSearched(values[a], values[a + 1], column.Basis.Degree, u => Visit(span, u));
+                        }
                     for (int a = 0; a < spans; a++)
                     {
                         failing[a] |= !(offs[a] <= NearLimit * CurvatureTolerance);

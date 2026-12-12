@@ -46,6 +46,56 @@ internal static partial class ControlledLoft
     // (decision 89709): between samples it may be up to a quarter larger
     private const double NearLimit = 0.5;
     private const int DensePoints = 16;
+    // A Curvature end's G2 across a span (decision 89725): at least this many Chebyshev–Lobatto points, and searched about
+    // every local maximum of them that comes within SearchFloor of the tolerance, by SearchSteps golden-section steps
+    private const int SpanPoints = 21;
+    private const double SearchFloor = 0.25;
+    private const int SearchSteps = 12;
+
+    /// <summary>
+    /// A Curvature end's G2 measured across a span [lo, hi] of a column of u degree <paramref name="degree"/> (decision
+    /// 89725): <paramref name="measure"/> at max(21, 2(degree + 1) + 1) Chebyshev–Lobatto points, which gather toward the
+    /// span's ends as an interpolant's error does, the span's ends among them; then, about every sample larger than both
+    /// its neighbours and past a quarter of the tolerance, a golden-section search for the largest between those
+    /// neighbours. The measure keeps its own largest and where; this only chooses where it looks. It is a search, not a
+    /// bound: a bump narrower than the points' spacing that raises no sample can still pass unseen.
+    /// </summary>
+    private static void SpanSearched(double lo, double hi, int degree, Func<double, double> measure)
+    {
+        var n = Math.Max(SpanPoints, 2 * (degree + 1) + 1);
+        var at = new double[n];
+        var values = new double[n];
+        for (int j = 0; j < n; j++)
+        {
+            at[j] = j == 0 ? lo : j == n - 1 ? hi : (lo + hi) / 2 - (hi - lo) / 2 * Math.Cos(Math.PI * j / (n - 1));
+            values[j] = measure(at[j]);
+        }
+        var floor = SearchFloor * CurvatureTolerance;
+        for (int j = 0; j < n; j++)
+        {
+            var v = values[j];
+            if (!(v >= floor) || !double.IsFinite(v) || j > 0 && !(v >= values[j - 1]) || j + 1 < n && !(v >= values[j + 1]))
+                continue;
+            // Golden-section search for the largest between the neighbours (one side alone at the span's ends)
+            var (a, b) = (at[Math.Max(0, j - 1)], at[Math.Min(n - 1, j + 1)]);
+            const double g = 0.6180339887498949;
+            var (c, d) = (b - g * (b - a), a + g * (b - a));
+            var (fc, fd) = (measure(c), measure(d));
+            for (int k = 2; k < SearchSteps && double.IsFinite(fc) && double.IsFinite(fd); k++)
+                if (fc >= fd)
+                {
+                    (b, d, fd) = (d, c, fc);
+                    c = b - g * (b - a);
+                    fc = measure(c);
+                }
+                else
+                {
+                    (a, c, fc) = (c, d, fd);
+                    d = a + g * (b - a);
+                    fd = measure(d);
+                }
+        }
+    }
 
     /// <summary>A column's surface as the loft without rails made it: its poles and bases.</summary>
     private sealed record PlainLoft(H4[,] Grid, LoftBasis U, LoftBasis V);
@@ -786,14 +836,14 @@ internal static partial class ControlledLoft
         foreach (var (report, s) in new[] { (startReport, 0), (endReport, count - 1) })
             if (report?.CurvatureFromRequested is { } bent)
             {
-                // Far from the origin (more than ten sizes) the surfaces' rounding, about 1e-16 of their coordinates, is
+                // Far from the origin (more than ten sizes, review 6's S1) the surfaces' rounding, about 1e-16 of their coordinates, is
                 // moved into their curvature by the high degrees an end asking curvature takes, and differs from point to
                 // point and between ways of evaluating it: an independent measure there read up to 1.4 times this one, so
                 // the loft is held to half the tolerance, and the refusal says why, with the remedy (decision 89725)
                 var at = report.CurvatureFromRequestedAt!.Value;
                 var reach = at - new Point3D(0, 0, 0);
                 var endSize = sections[s == 0 ? 0 : k - 1].Size;
-                var far = reach.Magnitude > 10 * Math.Max(1, endSize);
+                var far = reach.Magnitude > 10 * endSize;
                 var holds = far ? NearLimit * CurvatureTolerance : CurvatureTolerance;
                 if (bent <= holds)
                     continue;
@@ -826,7 +876,8 @@ internal static partial class ControlledLoft
             // The weights a curvature end's warning offers (decision 89721): the loft built again with its curvature ends'
             // weights scaled, whose own warnings aren't this step's (a trial whose result only picks the hint): whether the
             // pole proof holds, and how far it strays (null where it isn't built). Any failure of a trial only leaves the
-            // hint out (review 5, N1): the loft itself is built, and what a trial meets the caller meets asking that weight
+            // hint out (review 5, N1), but running out of memory or a cancel (decision 1943): the loft itself is built, and
+            // what a trial meets the caller meets asking that weight
             (bool Proved, double? Largest) ProvedAt(double factor)
             {
                 SectionCondition Scaled(SectionCondition end) => end is SectionCondition.Curvature c ? new SectionCondition.Curvature(c.Faces, c.Weight * factor) : end;
@@ -837,7 +888,7 @@ internal static partial class ControlledLoft
                         var trial = Run(given, options with { Start = Scaled(options.Start), End = Scaled(options.End) }, surface, objects).Report.Overshoot;
                         return (trial.Proved, trial.Largest);
                     }
-                    catch (Exception e) when (e is not OutOfMemoryException)
+                    catch (Exception e) when (e is not OutOfMemoryException and not OperationCanceledException)
                     {
                         return (false, null);
                     }

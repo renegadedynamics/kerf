@@ -238,15 +238,14 @@ internal static partial class ControlledLoft
             poles[^1] = H4.OfVector(curve.Evaluate(1).W * finish);
             // Checked between the Greville points: the second derivative's part along the face's normal against its bending,
             // and the loft's own measure, the bending across and the twist together, as the end will be measured (decision
-            // 89710), at the same points. Where every span passes, one whose sampled value comes within half the tolerance
-            // is checked at sixteen more points (decision 89709); where one fails, every span within half the tolerance is
-            // refined with it (decision 89710)
+            // 89710), at the same points. Where every span passes, each is searched across (decision 89725); where one
+            // fails, every span within half the tolerance is refined with it (decision 89710)
             var (values, _) = LoftBasis.DistinctKnots(basis.Knots);
             var spans = values.Length - 1;
             var (offs, twists, wheres) = (new double[spans], new double[spans], new Point3D[spans]);
             double span = 0, spanTwist = 0;
             var spanWhere = curve.PointAt(0);
-            void Visit(double u)
+            double Visit(double u)
             {
                 var second = basis.Evaluate(poles, u).Spatial / curve.Evaluate(u).W;
                 var asked = Asked(u);
@@ -259,6 +258,7 @@ internal static partial class ControlledLoft
                 spanTwist = Math.Max(spanTwist, double.IsFinite(compared.Twist) ? Math.Abs(compared.Twist) : double.PositiveInfinity);
                 if (!(off <= span))
                     (span, spanWhere) = (double.IsFinite(off) ? off : double.PositiveInfinity, asked.At);
+                return double.IsFinite(off) ? off : double.PositiveInfinity;
             }
             for (int a = 0; a < spans; a++)
             {
@@ -271,16 +271,15 @@ internal static partial class ControlledLoft
                     Visit(hi);
                 (offs[a], twists[a], wheres[a]) = (span, spanTwist, spanWhere);
             }
+            // Where every span passes at those points, each is searched across (decision 89725): five evenly spaced points
+            // were found to read a sixth of the largest between them, so none is taken as far from the tolerance on them
             if (!offs.Any(x => !(x <= CurvatureRefined)))
                 for (int a = 0; a < spans; a++)
-                    if (offs[a] > NearLimit * CurvatureTolerance)
-                    {
-                        (span, spanTwist, spanWhere) = (offs[a], twists[a], wheres[a]);
-                        var (lo, hi) = (values[a], values[a + 1]);
-                        for (int m = 1; m <= DensePoints; m++)
-                            Visit(lo + (hi - lo) * m / (DensePoints + 1));
-                        (offs[a], twists[a], wheres[a]) = (span, spanTwist, spanWhere);
-                    }
+                {
+                    (span, spanTwist, spanWhere) = (offs[a], twists[a], wheres[a]);
+                    SpanSearched(values[a], values[a + 1], basis.Degree, Visit);
+                    (offs[a], twists[a], wheres[a]) = (span, spanTwist, spanWhere);
+                }
             double worst = 0;
             var where = curve.PointAt(0);
             for (int a = 0; a < spans; a++)
@@ -468,9 +467,10 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// How closely a Curvature end's surfaces bend as its faces do, at every knot across each column and the four points
-    /// between each two that its fields were checked at, and at sixteen more across every span (decisions 89709, 89725): at each, the loft's second fundamental form from its own derivatives against the
-    /// face's (the face the column carries on), in every direction it sets (<see cref="Compared"/>). The largest, and
+    /// How closely a Curvature end's surfaces bend as its faces do, searched across every span of each column
+    /// (<see cref="SpanSearched"/>, decision 89725): at each point, the loft's second fundamental form from its own
+    /// derivatives against the face's (the face the column carries on), in every direction it sets
+    /// (<see cref="Compared"/>). The largest, and
     /// where; and the largest difference along the section's edge, which the loft doesn't set, and where.
     /// </summary>
     private static (double Largest, Point3D At, double Along, Point3D AlongAt) CurvatureFromRequested(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache)
@@ -488,7 +488,7 @@ internal static partial class ControlledLoft
             // where its curvature along itself jumps), so the along term is taken against whichever face holding the
             // point agrees best: the one on the loft's side (review 3 of L5). The difference across and oblique to the
             // section, which is refused, is taken as everywhere else
-            void Visit(double u, bool knot = false)
+            double Visit(double u, bool knot = false)
             {
                 var (p, su, sv, suu, suv, svv) = Evaluate2(column.Grid, column.Basis, column.VBasis, u, v);
                 var normal = su.Cross(sv).Normalized();
@@ -498,27 +498,24 @@ internal static partial class ControlledLoft
                 if (!(compared.Worst <= span))
                     (span, spanAt) = (double.IsFinite(compared.Worst) ? compared.Worst : double.PositiveInfinity, p);
                 var edge = Math.Abs(compared.Along);
-                if (knot)
+                // At a knot, and anywhere the along term is off (the search can come within the faces' hold of a joint
+                // inside a span, where either face holds the point: review 6 of L5)
+                if (knot || !(edge <= 1e-6))
                     foreach (var other in faces)
                         if (!SameFace(other, face) && FaceNormal(other, p, cache, holds).Gap <= holds)
                             edge = Math.Min(edge, Math.Abs(Compared(loft, FormOf(other, p, section, cache), su, section.Size).Along));
                 if (!(edge <= along))
                     (along, alongAt) = (double.IsFinite(edge) ? edge : double.PositiveInfinity, p);
+                return double.IsFinite(compared.Worst) ? compared.Worst : double.PositiveInfinity;
             }
             var (knots, _) = LoftBasis.DistinctKnots(column.Basis.Knots);
             for (int a = 0; a + 1 < knots.Length; a++)
             {
                 span = 0;
                 var (lo, hi) = (knots[a], knots[a + 1]);
-                // At the five points and at sixteen more across every span, whatever the five read: the measure is the
-                // loft's last word on the end, and between the five it was found up to three times larger (review 5 of L5,
-                // decision 89725), most where the loft lies far from the origin and its rounding moves between points
-                for (int m = 0; m <= 4; m++)
-                    Visit(lo + (hi - lo) * m / 5, knot: m == 0);
-                for (int m = 1; m <= DensePoints; m++)
-                    Visit(lo + (hi - lo) * m / (DensePoints + 1));
-                if (a + 2 == knots.Length)
-                    Visit(hi, knot: true);
+                // Searched across every span, whatever a few points read: the measure is the loft's last word on the end,
+                // and between evenly spaced points it was found up to six times larger (reviews 5 and 6 of L5, decision 89725)
+                SpanSearched(lo, hi, column.Basis.Degree, u => Visit(u, knot: u == lo || u == hi));
                 if (!(span <= largest))
                     (largest, at) = (span, spanAt);
             }
