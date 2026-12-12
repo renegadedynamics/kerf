@@ -42,9 +42,13 @@ internal readonly record struct SignForm(Bernstein? Polynomial, int Known, bool 
 /// A surface's band: the curve's points within the distance of an elementary surface (plane, cylinder, sphere, cone, ring
 /// torus), with the signed polynomial whose sign tells the side, and the exact signed distance.
 /// </summary>
-internal abstract class SurfaceBand(double lower, double upper, LocalFrame frame) : PolynomialBand(lower, upper)
+internal abstract class SurfaceBand(double lower, double upper, LocalFrame frame) : PolynomialBand(lower, upper), ISurfaceSide
 {
     protected LocalFrame Frame { get; } = frame;
+
+    double ISurfaceSide.Signed(Vec p) => Signed(p);
+
+    double ISurfaceSide.Distance(Vec p) => Distance(p);
 
     /// <summary>The exact signed distance (positive on the side the surface's local form calls outside).</summary>
     internal abstract double Signed(Vec p);

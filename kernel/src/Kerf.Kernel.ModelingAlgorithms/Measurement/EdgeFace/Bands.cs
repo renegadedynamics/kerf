@@ -761,7 +761,19 @@ internal abstract class PolynomialBand : BandTest<Node>
 
     internal override Piece PieceOf(Node state) => state.Piece;
 
-    internal override Node Restrict(Node state, double a, double b) => new(this, state.Piece.Restricted(a, b), state.Lower, state.Upper);
+    // The levels again from the part's blur: an exact piece's parts keep its blur (so the same levels), an approximation's
+    // parts are made closer (decision 89609)
+    internal override Node Restrict(Node state, double a, double b)
+    {
+        Piece part = state.Piece.Restricted(a, b);
+        return part.Approx > 0 || state.Piece.Approx > 0
+            ? new(this, part, Lower + part.Blur, Upper - part.Blur)
+            : new(this, part, state.Lower, state.Upper);
+    }
+
+    /// <summary>Whether every point of the piece certainly lies further than <paramref name="level"/> from the band's
+    /// object (its lower formula false at that level).</summary>
+    internal bool Beyond(Piece piece, double level) => LowerFormula.Value(new Node(this, piece, level, level)) < 0;
 
     internal override Decision Decide(Node node, int depth)
     {

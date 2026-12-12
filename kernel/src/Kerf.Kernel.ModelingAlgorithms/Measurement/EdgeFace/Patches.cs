@@ -1,0 +1,620 @@
+// Kerf: freeform surfaces as exact rational Bézier patches, with bounds on their derivatives and normals, for the
+// edge–face intersection (decision 89608).
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+namespace Kerf.Engine.Intersection.EdgeFace;
+
+/// <summary>
+/// One rational Bézier patch of a surface, exactly: (N + 1) × (M + 1) poles taken from an <see cref="Anchor"/> near them
+/// (row i along u, column j along v), positive weights, and the rectangle it covers in the surface's track space (the
+/// surface's parameters where they are affine on the patch, else a parameter affine on each patch and C1 across them). Its
+/// parts are cut from the whole patch's poles, so the rounding of a part is one cut's, however deep (as <see cref="Piece"/>).
+/// </summary>
+internal sealed class Patch
+{
+    private static readonly double[,] Binomials = MakeBinomials(64);
+
+    private readonly Patch? _root;
+    private readonly double _s0, _s1, _t0, _t1;
+    private NormalInfo? _normal;
+
+    internal Patch(Vec anchor, Vec[] poles, double[] weights, int n, int m, (double U0, double U1, double V0, double V1) track, double blur)
+    {
+        Anchor = anchor;
+        Poles = poles;
+        Weights = weights;
+        N = n;
+        M = m;
+        (U0, U1, V0, V1) = track;
+        Blur = blur;
+        _s1 = 1;
+        _t1 = 1;
+        double scale = 0;
+        foreach (Vec p in poles)
+        {
+            scale = Math.Max(scale, p.Size);
+        }
+
+        Scale = scale;
+        Rational = weights.Any(w => w != weights[0]);
+    }
+
+    private Patch(Patch root, (double S0, double S1, double T0, double T1) range, Vec[] poles, double[] weights)
+    {
+        _root = root;
+        (_s0, _s1, _t0, _t1) = range;
+        Anchor = root.Anchor;
+        Poles = poles;
+        Weights = weights;
+        N = root.N;
+        M = root.M;
+        U0 = root.U0 + (_s0 * (root.U1 - root.U0));
+        U1 = _s1 >= 1 ? root.U1 : root.U0 + (_s1 * (root.U1 - root.U0));
+        V0 = root.V0 + (_t0 * (root.V1 - root.V0));
+        V1 = _t1 >= 1 ? root.V1 : root.V0 + (_t1 * (root.V1 - root.V0));
+        Blur = root.Blur;
+        Scale = root.Scale;
+        Rational = root.Rational;
+        RegionU = root.RegionU;
+        RegionV = root.RegionV;
+    }
+
+    internal Vec Anchor { get; }
+
+    /// <summary>The poles from <see cref="Anchor"/>, index i·(M + 1) + j.</summary>
+    internal Vec[] Poles { get; }
+
+    internal double[] Weights { get; }
+
+    internal int N { get; }
+
+    internal int M { get; }
+
+    /// <summary>The track-space rectangle the patch covers.</summary>
+    internal double U0 { get; }
+
+    /// <inheritdoc cref="U0"/>
+    internal double U1 { get; }
+
+    /// <inheritdoc cref="U0"/>
+    internal double V0 { get; }
+
+    /// <inheritdoc cref="U0"/>
+    internal double V1 { get; }
+
+    /// <summary>How far, at most, the patch lies from the surface it stands for, by the rounding of its making.</summary>
+    internal double Blur { get; }
+
+    /// <summary>The largest pole's size, from the anchor, of the whole patch: the cuts' rounding is in proportion to it.</summary>
+    internal double Scale { get; }
+
+    internal bool Rational { get; }
+
+    /// <summary>The surface's C1 region the patch lies in, along u and along v (C0 knot lines part regions).</summary>
+    internal int RegionU { get; set; }
+
+    /// <inheritdoc cref="RegionU"/>
+    internal int RegionV { get; set; }
+
+    internal Patch Root => _root ?? this;
+
+    /// <summary>The box of the poles, in global coordinates (it holds the patch, the weights being positive).</summary>
+    internal (Vec Min, Vec Max) Box()
+    {
+        Vec min = Poles[0], max = Poles[0];
+        foreach (Vec p in Poles)
+        {
+            min = Vec.Min(min, p);
+            max = Vec.Max(max, p);
+        }
+
+        return (Anchor + min, Anchor + max);
+    }
+
+    /// <summary>The part on [a0, a1] × [b0, b1] of its own parameters, cut from the whole patch's homogeneous poles.</summary>
+    internal Patch Restricted(double a0, double a1, double b0, double b1)
+    {
+        Patch root = Root;
+        double ds = _s1 - _s0, dt = _t1 - _t0;
+        double s0 = a0 <= 0 ? _s0 : _s0 + (a0 * ds), s1 = a1 >= 1 ? _s1 : _s0 + (a1 * ds);
+        double t0 = b0 <= 0 ? _t0 : _t0 + (b0 * dt), t1 = b1 >= 1 ? _t1 : _t0 + (b1 * dt);
+        return root.Cut(s0, s1, t0, t1);
+    }
+
+    private Patch Cut(double s0, double s1, double t0, double t1)
+    {
+        int n = N, m = M, count = (n + 1) * (m + 1);
+        var h = new double[4][];
+        for (int c = 0; c < 4; c++)
+        {
+            h[c] = new double[count];
+        }
+
+        for (int k = 0; k < count; k++)
+        {
+            double w = Weights[k];
+            h[0][k] = Poles[k].X * w;
+            h[1][k] = Poles[k].Y * w;
+            h[2][k] = Poles[k].Z * w;
+            h[3][k] = w;
+        }
+
+        var line = new double[Math.Max(n, m) + 1];
+        var scratch = new double[line.Length];
+        for (int c = 0; c < 4; c++)
+        {
+            if (s0 > 0 || s1 < 1)
+            {
+                for (int j = 0; j <= m; j++)
+                {
+                    for (int i = 0; i <= n; i++)
+                    {
+                        line[i] = h[c][(i * (m + 1)) + j];
+                    }
+
+                    Restrict(line.AsSpan(0, n + 1), scratch, s0, s1);
+                    for (int i = 0; i <= n; i++)
+                    {
+                        h[c][(i * (m + 1)) + j] = line[i];
+                    }
+                }
+            }
+
+            if (t0 > 0 || t1 < 1)
+            {
+                for (int i = 0; i <= n; i++)
+                {
+                    Restrict(h[c].AsSpan(i * (m + 1), m + 1), scratch, t0, t1);
+                }
+            }
+        }
+
+        var poles = new Vec[count];
+        for (int k = 0; k < count; k++)
+        {
+            double w = h[3][k];
+            poles[k] = new Vec(h[0][k] / w, h[1][k] / w, h[2][k] / w);
+        }
+
+        return new Patch(this, (s0, s1, t0, t1), poles, h[3]);
+    }
+
+    /// <summary>The coefficients of a polynomial on [0, 1] made those of its part on [a, b] (de Casteljau, in place).</summary>
+    internal static void Restrict(Span<double> c, double[] scratch, double a, double b)
+    {
+        int n = c.Length - 1;
+        Span<double> t = scratch.AsSpan(0, n + 1);
+        if (b < 1)
+        {
+            c.CopyTo(t);
+            for (int r = 1; r <= n; r++)
+            {
+                for (int k = 0; k <= n - r; k++)
+                {
+                    t[k] = ((1 - b) * t[k]) + (b * t[k + 1]);
+                }
+
+                c[r] = t[0];
+            }
+        }
+
+        if (a > 0)
+        {
+            double x = b < 1 ? a / b : a;
+            c.CopyTo(t);
+            for (int r = 1; r <= n; r++)
+            {
+                for (int k = 0; k <= n - r; k++)
+                {
+                    t[k] = ((1 - x) * t[k]) + (x * t[k + 1]);
+                }
+
+                c[n - r] = t[n - r];
+            }
+        }
+    }
+
+    /// <summary>The point and its derivatives to the second at (s, t) of the patch's own parameters, from the anchor.</summary>
+    internal void Evaluate(double s, double t, out Vec p, out Vec ps, out Vec pt, out Vec pss, out Vec pst, out Vec ptt)
+    {
+        Span<double> bs = stackalloc double[N + 1], s1 = stackalloc double[N + 1], s2 = stackalloc double[N + 1];
+        Span<double> bt = stackalloc double[M + 1], t1 = stackalloc double[M + 1], t2 = stackalloc double[M + 1];
+        Basis(N, s, bs, s1, s2);
+        Basis(M, t, bt, t1, t2);
+        Vec h = default, hs = default, ht = default, hss = default, hst = default, htt = default;
+        double w = 0, ws = 0, wt = 0, wss = 0, wst = 0, wtt = 0;
+        for (int i = 0; i <= N; i++)
+        {
+            for (int j = 0; j <= M; j++)
+            {
+                int k = (i * (M + 1)) + j;
+                double wk = Weights[k];
+                Vec hk = Poles[k] * wk;
+                double a = bs[i] * bt[j], a_s = s1[i] * bt[j], a_t = bs[i] * t1[j];
+                double a_ss = s2[i] * bt[j], a_st = s1[i] * t1[j], a_tt = bs[i] * t2[j];
+                h += hk * a;
+                hs += hk * a_s;
+                ht += hk * a_t;
+                hss += hk * a_ss;
+                hst += hk * a_st;
+                htt += hk * a_tt;
+                w += wk * a;
+                ws += wk * a_s;
+                wt += wk * a_t;
+                wss += wk * a_ss;
+                wst += wk * a_st;
+                wtt += wk * a_tt;
+            }
+        }
+
+        double iw = 1 / w;
+        p = h * iw;
+        ps = (hs - (p * ws)) * iw;
+        pt = (ht - (p * wt)) * iw;
+        pss = (hss - (ps * (2 * ws)) - (p * wss)) * iw;
+        pst = (hst - (pt * ws) - (ps * wt) - (p * wst)) * iw;
+        ptt = (htt - (pt * (2 * wt)) - (p * wtt)) * iw;
+    }
+
+    // The Bernstein basis of degree n at s, and its first and second derivatives
+    private static void Basis(int n, double s, Span<double> b, Span<double> d1, Span<double> d2)
+    {
+        Span<double> sp = stackalloc double[n + 1], cp = stackalloc double[n + 1];
+        sp[0] = 1;
+        cp[0] = 1;
+        for (int k = 1; k <= n; k++)
+        {
+            sp[k] = sp[k - 1] * s;
+            cp[k] = cp[k - 1] * (1 - s);
+        }
+
+        static double At(ReadOnlySpan<double> sp, ReadOnlySpan<double> cp, int d, int i) => i < 0 || i > d ? 0 : Binomials[d, i] * sp[i] * cp[d - i];
+        for (int i = 0; i <= n; i++)
+        {
+            b[i] = At(sp, cp, n, i);
+            d1[i] = n >= 1 ? n * (At(sp, cp, n - 1, i - 1) - At(sp, cp, n - 1, i)) : 0;
+            d2[i] = n >= 2 ? n * (n - 1) * (At(sp, cp, n - 2, i - 2) - (2 * At(sp, cp, n - 2, i - 1)) + At(sp, cp, n - 2, i)) : 0;
+        }
+    }
+
+    /// <summary>
+    /// Bounds on the patch's derivatives over its own parameters, from the differences of its homogeneous poles (the hull
+    /// holds a Bézier's derivatives): with H = w·(S − P₀₀), S_s = (H_s − w_s(S − P₀₀)) / w, S_ss = (H_ss − 2w_s S_s −
+    /// w_ss(S − P₀₀)) / w, S_st = (H_st − w_s S_t − w_t S_s − w_st(S − P₀₀)) / w, and |S − P₀₀| at most the poles' reach.
+    /// </summary>
+    internal PatchBounds Bounds()
+    {
+        int n = N, m = M, cols = m + 1;
+        Vec p0 = Poles[0];
+        double reach = 0, wMin = double.MaxValue, wMax = 0;
+        var h = new Vec[Poles.Length];
+        for (int k = 0; k < Poles.Length; k++)
+        {
+            Vec d = Poles[k] - p0;
+            reach = Math.Max(reach, d.Length);
+            wMin = Math.Min(wMin, Weights[k]);
+            wMax = Math.Max(wMax, Weights[k]);
+            h[k] = d * Weights[k];
+        }
+
+        double hs = 0, ws = 0, ht = 0, wt = 0, hss = 0, wss = 0, htt = 0, wtt = 0, hst = 0, wst = 0;
+        for (int i = 0; i <= n; i++)
+        {
+            for (int j = 0; j <= m; j++)
+            {
+                int k = (i * cols) + j;
+                if (i < n)
+                {
+                    hs = Math.Max(hs, (h[k + cols] - h[k]).Length);
+                    ws = Math.Max(ws, Math.Abs(Weights[k + cols] - Weights[k]));
+                }
+
+                if (j < m)
+                {
+                    ht = Math.Max(ht, (h[k + 1] - h[k]).Length);
+                    wt = Math.Max(wt, Math.Abs(Weights[k + 1] - Weights[k]));
+                }
+
+                if (i + 1 < n)
+                {
+                    hss = Math.Max(hss, (h[k + (2 * cols)] - (h[k + cols] * 2) + h[k]).Length);
+                    wss = Math.Max(wss, Math.Abs(Weights[k + (2 * cols)] - (2 * Weights[k + cols]) + Weights[k]));
+                }
+
+                if (j + 1 < m)
+                {
+                    htt = Math.Max(htt, (h[k + 2] - (h[k + 1] * 2) + h[k]).Length);
+                    wtt = Math.Max(wtt, Math.Abs(Weights[k + 2] - (2 * Weights[k + 1]) + Weights[k]));
+                }
+
+                if (i < n && j < m)
+                {
+                    hst = Math.Max(hst, (h[k + cols + 1] - h[k + cols] - h[k + 1] + h[k]).Length);
+                    wst = Math.Max(wst, Math.Abs(Weights[k + cols + 1] - Weights[k + cols] - Weights[k + 1] + Weights[k]));
+                }
+            }
+        }
+
+        hs *= n;
+        ws *= n;
+        ht *= m;
+        wt *= m;
+        hss *= n * (n - 1);
+        wss *= n * (n - 1);
+        htt *= m * (m - 1);
+        wtt *= m * (m - 1);
+        hst *= n * m;
+        wst *= n * m;
+        // Each figure a little up for the rounding of the differences themselves
+        const double up = 1 + 1e-12;
+        double su = up * (hs + (ws * reach)) / wMin, sv = up * (ht + (wt * reach)) / wMin;
+        double suu = up * (hss + (2 * ws * su) + (wss * reach)) / wMin;
+        double suv = up * (hst + (ws * sv) + (wt * su) + (wst * reach)) / wMin;
+        double svv = up * (htt + (2 * wt * sv) + (wtt * reach)) / wMin;
+        return new PatchBounds(reach, su, sv, suu, suv, svv, wMin, wMax);
+    }
+
+    /// <summary>
+    /// The patch's normals: the polynomial D whose direction is S_s × S_t's (H the homogeneous poles from a pole,
+    /// D = w·(H_s × H_t) + w_t·(H × H_s) + w_s·(H_t × H) = w³·(S_s × S_t); for a polynomial patch S_s × S_t itself), the cone
+    /// holding its coefficients' directions (so every normal of the patch where D isn't nought), a lower bound on |S_s × S_t|,
+    /// and bounds on D's derivatives (for an offset's normal). Coefficients exactly nought (a pole's degenerate row) hold no
+    /// direction and are skipped; they leave the lower bound nought.
+    /// </summary>
+    internal NormalInfo Normal() => _normal ??= MakeNormal();
+
+    private NormalInfo MakeNormal()
+    {
+        int n = N, m = M, cols = m + 1;
+        if (n < 1 || m < 1)
+        {
+            return NormalInfo.None;
+        }
+
+        Vec[] d;
+        double[] mag;
+        int dn, dm;
+        double divisor;
+        Vec p0 = Poles[0];
+        if (!Rational)
+        {
+            var ps = new Vec[n * cols];
+            var pt = new Vec[(n + 1) * m];
+            for (int i = 0; i <= n; i++)
+            {
+                for (int j = 0; j <= m; j++)
+                {
+                    int k = (i * cols) + j;
+                    if (i < n)
+                    {
+                        ps[(i * cols) + j] = (Poles[k + cols] - Poles[k]) * n;
+                    }
+
+                    if (j < m)
+                    {
+                        pt[(i * m) + j] = (Poles[k + 1] - Poles[k]) * m;
+                    }
+                }
+            }
+
+            (d, mag) = Cross(ps, Sizes(ps), n - 1, m, pt, Sizes(pt), n, m - 1);
+            (dn, dm) = ((2 * n) - 1, (2 * m) - 1);
+            divisor = 1;
+        }
+        else
+        {
+            var hh = new Vec[Poles.Length];
+            for (int k = 0; k < Poles.Length; k++)
+            {
+                hh[k] = (Poles[k] - p0) * Weights[k];
+            }
+
+            var hs = new Vec[n * cols];
+            var ws = new double[n * cols];
+            var ht = new Vec[(n + 1) * m];
+            var wt = new double[(n + 1) * m];
+            double wMax = 0;
+            for (int i = 0; i <= n; i++)
+            {
+                for (int j = 0; j <= m; j++)
+                {
+                    int k = (i * cols) + j;
+                    wMax = Math.Max(wMax, Weights[k]);
+                    if (i < n)
+                    {
+                        hs[(i * cols) + j] = (hh[k + cols] - hh[k]) * n;
+                        ws[(i * cols) + j] = (Weights[k + cols] - Weights[k]) * n;
+                    }
+
+                    if (j < m)
+                    {
+                        ht[(i * m) + j] = (hh[k + 1] - hh[k]) * m;
+                        wt[(i * m) + j] = (Weights[k + 1] - Weights[k]) * m;
+                    }
+                }
+            }
+
+            var (a, am) = Times(Weights, n, m, Cross(hs, Sizes(hs), n - 1, m, ht, Sizes(ht), n, m - 1), (2 * n) - 1, (2 * m) - 1);
+            var (b, bm) = Times(wt, n, m - 1, Cross(hh, Sizes(hh), n, m, hs, Sizes(hs), n - 1, m), (2 * n) - 1, 2 * m);
+            var (c, cm) = Times(ws, n - 1, m, Cross(ht, Sizes(ht), n, m - 1, hh, Sizes(hh), n, m), 2 * n, (2 * m) - 1);
+            d = new Vec[a.Length];
+            mag = new double[a.Length];
+            for (int k = 0; k < a.Length; k++)
+            {
+                d[k] = a[k] + b[k] + c[k];
+                mag[k] = am[k] + bm[k] + cm[k];
+            }
+
+            (dn, dm) = ((3 * n) - 1, (3 * m) - 1);
+            divisor = wMax * wMax * wMax;
+        }
+
+        // Each coefficient's rounding: a few units for each of its terms, of their magnitudes (and of the differences of
+        // the poles they were made from, counted in the same magnitudes)
+        double gamma = 16 * (dn + dm + 8) * Bernstein.Unit;
+        Vec sum = default;
+        foreach (Vec v in d)
+        {
+            sum += v;
+        }
+
+        double length = sum.Length;
+        if (!(length > 0))
+        {
+            return NormalInfo.None;
+        }
+
+        Vec axis = sum * (1 / length);
+        double cosMin = 1, dMin = double.MaxValue;
+        bool zero = false;
+        for (int k = 0; k < d.Length; k++)
+        {
+            Vec v = d[k];
+            if (v.X == 0 && v.Y == 0 && v.Z == 0 && mag[k] == 0)
+            {
+                zero = true;
+                continue;
+            }
+
+            double along = axis.Dot(v), size = v.Length, e = gamma * mag[k];
+            if (!(along > e))
+            {
+                return NormalInfo.None;
+            }
+
+            // The cone holds every direction within the coefficient's rounding of it
+            cosMin = Math.Min(cosMin, (along - e) / (size + e));
+            dMin = Math.Min(dMin, along - e);
+        }
+
+        if (zero)
+        {
+            dMin = 0;
+        }
+
+        int dc = dm + 1;
+        double dS = 0, dT = 0, dSS = 0, dST = 0, dTT = 0;
+        for (int i = 0; i <= dn; i++)
+        {
+            for (int j = 0; j <= dm; j++)
+            {
+                int k = (i * dc) + j;
+                if (i < dn)
+                {
+                    dS = Math.Max(dS, (d[k + dc] - d[k]).Length);
+                }
+
+                if (j < dm)
+                {
+                    dT = Math.Max(dT, (d[k + 1] - d[k]).Length);
+                }
+
+                if (i + 1 < dn)
+                {
+                    dSS = Math.Max(dSS, (d[k + (2 * dc)] - (d[k + dc] * 2) + d[k]).Length);
+                }
+
+                if (j + 1 < dm)
+                {
+                    dTT = Math.Max(dTT, (d[k + 2] - (d[k + 1] * 2) + d[k]).Length);
+                }
+
+                if (i < dn && j < dm)
+                {
+                    dST = Math.Max(dST, (d[k + dc + 1] - d[k + dc] - d[k + 1] + d[k]).Length);
+                }
+            }
+        }
+
+        const double up = 1 + 1e-12;
+        // The cone a little wider for the rounding (the coefficients' own, against the smallest's size)
+        double cosHalf = Math.Max(-1, cosMin - 1e-12);
+        return new NormalInfo(true, axis, cosHalf, dMin, dMin / divisor, up * dS * dn, up * dT * dm, up * dSS * dn * (dn - 1), up * dST * dn * dm, up * dTT * dm * (dm - 1));
+    }
+
+    private static double[] Sizes(Vec[] v) => [.. v.Select(x => x.Length)];
+
+    // The product net of two vector nets by the cross product, and the net of the products of their magnitudes
+    private static (Vec[] Net, double[] Magnitude) Cross(Vec[] a, double[] ma, int an, int am, Vec[] b, double[] mb, int bn, int bm)
+    {
+        int rn = an + bn, rm = am + bm;
+        var r = new Vec[(rn + 1) * (rm + 1)];
+        var mr = new double[r.Length];
+        for (int i1 = 0; i1 <= an; i1++)
+        {
+            for (int i2 = 0; i2 <= bn; i2++)
+            {
+                double fu = Binomials[an, i1] * Binomials[bn, i2] / Binomials[rn, i1 + i2];
+                for (int j1 = 0; j1 <= am; j1++)
+                {
+                    int ka = (i1 * (am + 1)) + j1;
+                    Vec x = a[ka];
+                    for (int j2 = 0; j2 <= bm; j2++)
+                    {
+                        double f = fu * Binomials[am, j1] * Binomials[bm, j2] / Binomials[rm, j1 + j2];
+                        int k = ((i1 + i2) * (rm + 1)) + j1 + j2, kb = (i2 * (bm + 1)) + j2;
+                        r[k] += x.Cross(b[kb]) * f;
+                        mr[k] += ma[ka] * mb[kb] * f;
+                    }
+                }
+            }
+        }
+
+        return (r, mr);
+    }
+
+    private static (Vec[] Net, double[] Magnitude) Times(double[] a, int an, int am, (Vec[] Net, double[] Magnitude) b, int bn, int bm)
+    {
+        int rn = an + bn, rm = am + bm;
+        var r = new Vec[(rn + 1) * (rm + 1)];
+        var mr = new double[r.Length];
+        for (int i1 = 0; i1 <= an; i1++)
+        {
+            for (int i2 = 0; i2 <= bn; i2++)
+            {
+                double fu = Binomials[an, i1] * Binomials[bn, i2] / Binomials[rn, i1 + i2];
+                for (int j1 = 0; j1 <= am; j1++)
+                {
+                    double x = a[(i1 * (am + 1)) + j1];
+                    for (int j2 = 0; j2 <= bm; j2++)
+                    {
+                        double f = fu * Binomials[am, j1] * Binomials[bm, j2] / Binomials[rm, j1 + j2];
+                        int k = ((i1 + i2) * (rm + 1)) + j1 + j2, kb = (i2 * (bm + 1)) + j2;
+                        r[k] += b.Net[kb] * (x * f);
+                        mr[k] += Math.Abs(x) * b.Magnitude[kb] * f;
+                    }
+                }
+            }
+        }
+
+        return (r, mr);
+    }
+
+    private static double[,] MakeBinomials(int size)
+    {
+        var c = new double[size, size];
+        for (int n = 0; n < size; n++)
+        {
+            c[n, 0] = 1;
+            for (int k = 1; k <= n; k++)
+            {
+                c[n, k] = c[n - 1, k - 1] + (k < n ? c[n - 1, k] : 0);
+            }
+        }
+
+        return c;
+    }
+}
+
+/// <summary>Bounds over a patch's own parameters: the poles' reach from the first, the first and second derivatives'
+/// lengths, and the weights' range.</summary>
+internal readonly record struct PatchBounds(double Reach, double Su, double Sv, double Suu, double Suv, double Svv, double WMin, double WMax);
+
+/// <summary>
+/// A patch's normal cone and the bounds an offset needs (see <see cref="Patch.Normal"/>): <see cref="Valid"/> false where
+/// the coefficients' directions lie in no open half-space (then nothing is said of the normals).
+/// </summary>
+internal sealed record NormalInfo(bool Valid, Vec Axis, double CosHalf, double DMin, double CrossMin, double Ds, double Dt, double Dss, double Dst, double Dtt)
+{
+    internal static NormalInfo None { get; } = new(false, default, -1, 0, 0, 0, 0, 0, 0, 0);
+}

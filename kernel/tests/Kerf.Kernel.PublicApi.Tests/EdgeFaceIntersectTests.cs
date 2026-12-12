@@ -787,4 +787,193 @@ public class EdgeFaceIntersectTests
             KindReferee(curve, meetings, p => p.Z, p => PlaneDistance(p, 1));
         }
     }
+
+    // ---- Freeform faces and offset curves (decisions 89608 and 89609)
+
+    private static BSplineSurface Wave()
+    {
+        const int n = 9;
+        var points = new Point3D[n * n];
+        for (int i = 0; i < n; i++)
+        {
+            for (int j = 0; j < n; j++)
+            {
+                double x = -1 + (2.0 * i / (n - 1)), y = -1 + (2.0 * j / (n - 1));
+                points[(i * n) + j] = new Point3D(x, y, 0.3 * Math.Sin(1.3 * x) * Math.Cos(0.9 * y));
+            }
+        }
+
+        return GeometryOperations.Approximate(new Grid<Point3D>(points, n, n)).Value;
+    }
+
+    private static Face Natural(Surface surface, double? v0 = null, double? v1 = null)
+    {
+        var (u, v) = surface.Bounds;
+        return ShapeFactory.FromSurface(surface, (u, new Interval(v0 ?? v.Minimum, v1 ?? v.Maximum)), checkResult: true).Value;
+    }
+
+    // The surface's point, unit normal and unit u tangent at (u, v)
+    private static (Point3D P, Vector3D N, Vector3D U) Frame(Surface s, double u, double v)
+    {
+        var d = s.Derivatives(u, v, 1);
+        Vector3D n = d.DerivativeU.Cross(d.DerivativeV);
+        return (d.Point, n * (1 / n.Magnitude), d.DerivativeU * (1 / d.DerivativeU.Magnitude));
+    }
+
+    private static Edge Segment(Point3D a, Vector3D along, double from, double to) =>
+        EdgeOf(new LineCurve3D(a, new Direction3D(along.X, along.Y, along.Z)), new Interval(from * along.Magnitude, to * along.Magnitude));
+
+    [Fact]
+    public void A_line_crossing_a_spline_face_once_is_one_crossing_within_the_tolerance()
+    {
+        BSplineSurface wave = Wave();
+        Face face = Natural(wave);
+        var (u, v) = wave.Bounds;
+        var (p, n, t) = Frame(wave, u.Minimum + (0.37 * (u.Maximum - u.Minimum)), v.Minimum + (0.41 * (v.Maximum - v.Minimum)));
+        var meetings = Meet(Segment(p, (n * 0.6) + (t * 0.8), -0.5, 0.5), face);
+        var crossing = Assert.Single(meetings);
+        Assert.Equal(MeetingKind.Crossing, crossing.Kind);
+        Assert.True(crossing.Point.Distance <= T);
+        Assert.True(crossing.Point.Point.DistanceTo(p) < 1e-5);
+    }
+
+    [Fact]
+    public void A_rational_Bezier_face_is_crossed_once_and_a_graze_beyond_the_tolerance_misses_it()
+    {
+        var poles = new Point3D[16];
+        var weights = new double[16];
+        for (int i = 0; i < 4; i++)
+        {
+            for (int j = 0; j < 4; j++)
+            {
+                double x = -1 + (2.0 * i / 3), y = -1 + (2.0 * j / 3);
+                poles[(i * 4) + j] = new Point3D(x, y, 0.4 * Math.Sin((1.7 * x) + 0.5) * Math.Cos(1.1 * y));
+                weights[(i * 4) + j] = 1 + (0.5 * Math.Sin(i + (2 * j)));
+            }
+        }
+
+        var patch = new BezierSurface(new Grid<Point3D>(poles, 4, 4), new Grid<double>(weights, 4, 4));
+        Face face = Natural(patch);
+        var (p, n, t) = Frame(patch, 0.37, 0.41);
+        var crossing = Assert.Single(Meet(Segment(p, (n * 0.6) + (t * 0.8), -0.5, 0.5), face));
+        Assert.Equal(MeetingKind.Crossing, crossing.Kind);
+        Assert.True(crossing.Point.Point.DistanceTo(p) < 1e-5);
+        // Along the tangent, 2T off on the side the surface bends away from: nothing
+        var d2 = patch.Derivatives(0.37, 0.41, 2);
+        Vector3D away = d2.DerivativeUU.Dot(n) > 0 ? n * -1 : n;
+        Assert.Empty(Meet(Segment(p + (away * (2 * T)), t, -0.3, 0.3), face));
+    }
+
+    [Theory]
+    [InlineData(0.5, true)]
+    [InlineData(0.99, true)]
+    [InlineData(1.2, false)]
+    [InlineData(2, false)]
+    public void A_line_along_an_extrusion_at_a_fraction_of_the_tolerance_is_a_stretch_or_nothing(double gap, bool met)
+    {
+        var profile = new Point3D[7];
+        for (int k = 0; k < 7; k++)
+        {
+            double x = -1 + (k / 3.0);
+            profile[k] = new Point3D(x, 0.3 * Math.Sin(2 * x), 0);
+        }
+
+        var surface = new ExtrusionSurface(GeometryOperations.Interpolate(profile).Value, Direction3D.UnitZ);
+        Face face = Natural(surface, 0, 2);
+        var (p, n, _) = Frame(surface, surface.Bounds.U.Minimum + (0.4 * surface.Bounds.U.Length), 1);
+        var meetings = Meet(Segment(p + (n * (gap * T)), Vector3D.UnitZ, -0.5, 0.5), face);
+        if (met)
+        {
+            var stretch = Assert.Single(meetings);
+            Assert.Equal(MeetingKind.Stretch, stretch.Kind);
+            Assert.Equal(gap * T, stretch.Point.Distance, 0.01 * T);
+        }
+        else
+        {
+            Assert.Empty(meetings);
+        }
+    }
+
+    [Fact]
+    public void A_chord_of_a_surface_of_revolution_across_its_seam_crosses_twice_and_its_pole_once()
+    {
+        var points = new Point3D[6];
+        for (int k = 0; k < 6; k++)
+        {
+            double z = -1 + (k / 2.5);
+            points[k] = new Point3D(1 + (0.3 * Math.Sin(2 * z)), 0, z);
+        }
+
+        var vase = new RevolutionSurface(GeometryOperations.Interpolate(points).Value, new Axis3D(Point3D.Origin, Direction3D.UnitZ));
+        var meetings = Meet(EdgeOf(new LineCurve3D(new Point3D(0.5, -3, 0.1), Direction3D.UnitY), new Interval(0, 6)), Natural(vase));
+        Assert.Equal(2, meetings.Length);
+        Assert.All(meetings, m => Assert.Equal(MeetingKind.Crossing, m.Kind));
+
+        var dome = new Point3D[6];
+        for (int k = 0; k < 6; k++)
+        {
+            double a = Math.PI / 2 * k / 5;
+            dome[k] = new Point3D(Math.Sin(a) * (1 + (0.1 * Math.Sin(3 * a))), 0, Math.Cos(a));
+        }
+
+        var cap = new RevolutionSurface(GeometryOperations.Interpolate(dome).Value, new Axis3D(Point3D.Origin, Direction3D.UnitZ));
+        var result = EdgeOf(new LineCurve3D(new Point3D(0, 0, 0.5), Direction3D.UnitZ), new Interval(0, 1)).FindMeetings(Natural(cap), Options);
+        Assert.True(result.IsSuccess, string.Join("; ", result.Diagnostics.Select(d => d.Message)));
+        var pole = Assert.Single(result.Value);
+        Assert.Equal(MeetingKind.Crossing, pole.Kind);
+        Assert.Empty(result.Diagnostics);
+    }
+
+    [Fact]
+    public void An_offset_face_is_crossed_where_its_basis_is_left_at_the_offset()
+    {
+        BSplineSurface wave = Wave();
+        var offset = new OffsetSurface(wave, 0.2);
+        var meetings = Meet(EdgeOf(new LineCurve3D(new Point3D(0.1, 0.2, -1), Direction3D.UnitZ), new Interval(0, 2)), Natural(offset));
+        var crossing = Assert.Single(meetings);
+        Assert.Equal(MeetingKind.Crossing, crossing.Kind);
+        // On the basis's normal 0.2 away: its distance from the basis is 0.2
+        var basis = EdgeOf(new LineCurve3D(new Point3D(0.1, 0.2, -1), Direction3D.UnitZ), new Interval(0, 2)).FindMeetings(Natural(wave), Options).Value;
+        Assert.True(crossing.Point.Point.Z > Assert.Single(basis).Point.Point.Z + 0.15);
+    }
+
+    [Fact]
+    public void A_trimmed_spline_face_is_met_inside_its_boundary_and_not_outside()
+    {
+        BSplineSurface wave = Wave();
+        var (u, v) = wave.Bounds;
+        double cu = (u.Minimum + u.Maximum) / 2, cv = (v.Minimum + v.Maximum) / 2, r = 0.3 * Math.Min(u.Length, v.Length);
+        Edge rim = ShapeFactory.FromCurve(new CircleCurve2D(new Axis2D(new Point2D(cu, cv), Direction2D.UnitX), r), wave).Value;
+        Face disk = ShapeFactory.FromSurface(wave, null, ShapeFactory.FromEdges([rim]).Value, null, checkResult: false).Value;
+        var (inside, ni, _) = Frame(wave, cu, cv);
+        Assert.Single(Meet(Segment(inside, ni, -0.3, 0.3), disk));
+        var (outside, no, _) = Frame(wave, cu + (1.4 * r), cv);
+        Assert.Empty(Meet(Segment(outside, no, -0.3, 0.3), disk));
+    }
+
+    // At 1e4 a short part's own poles would turn its offset's normal by their rounding times the offset (a crossing read
+    // as a touch, others missed): the normals come from the whole basis piece
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1e4)]
+    public void An_offset_curve_crosses_a_plane_where_the_exact_offset_does(double scale)
+    {
+        // The offset of a wave in the xy plane, by 0.05 in the plane, against the plane x = 0.3 (all times the scale)
+        var points = new Point3D[7];
+        for (int k = 0; k < 7; k++)
+        {
+            double x = -1 + (k / 3.0);
+            points[k] = new Point3D(x * scale, 0.3 * Math.Sin(3 * x) * scale, 0);
+        }
+
+        BSplineCurve3D basis = GeometryOperations.Interpolate(points).Value;
+        var curve = new OffsetCurve3D(basis, 0.05 * scale, Direction3D.UnitZ);
+        double x0 = 0.3 * scale;
+        Face plane = ShapeFactory.FromSurface(new PlaneSurface(new Point3D(x0, 0, 0), Direction3D.UnitX), (new Interval(-2 * scale, 2 * scale), new Interval(-2 * scale, 2 * scale)), checkResult: true).Value;
+        var meetings = Meet(EdgeOf(curve, new Interval(basis.FirstParameter, basis.LastParameter)), plane);
+        var crossing = Assert.Single(meetings);
+        Assert.Equal(MeetingKind.Crossing, crossing.Kind);
+        Assert.True(Math.Abs(crossing.Point.Point.X - x0) <= T);
+        Assert.True(Math.Abs(curve.Evaluate(crossing.Point.Parameter).X - x0) <= T);
+    }
 }

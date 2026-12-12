@@ -77,6 +77,42 @@ internal sealed class Piece
         Scale = scale;
     }
 
+    /// <summary>
+    /// An approximation of a curve with no exact rational form (an offset curve, decision 89609): made on [lo, hi] of a
+    /// basis piece, with the bound <see cref="Approx"/> on its distance from the curve, and made again, closer, for each
+    /// part (so the bound shrinks with the parts, where an exact piece's cuts keep its rounding).
+    /// </summary>
+    internal interface ISource
+    {
+        Piece Make(double lo, double hi);
+
+        /// <summary>The curve's own point at t of the whole basis piece the parts are made from (evaluated there, not from
+        /// a part's poles: a short part's derivative loses the digits its poles share).</summary>
+        Vec ExactAt(double t);
+    }
+
+    private readonly ISource? _source;
+    private readonly Piece? _basis;
+
+    /// <summary>An approximation's piece (see <see cref="ISource"/>): <paramref name="basis"/> the exact basis piece on
+    /// [lo, hi], its map giving the curve's parameter.</summary>
+    internal Piece(Vec anchor, Vec[] poles, double[] weights, Piece basis, ISource source, double lo, double hi, double approx, double blur)
+        : this(anchor, poles, weights, basis.T0, basis.T1, PieceMap.Affine, blur + approx, default, poles.Max(p => p.Size), null, lo, hi)
+    {
+        _source = source;
+        _basis = basis;
+        Approx = approx;
+    }
+
+    /// <summary>
+    /// How far, at most, the piece may lie from the curve it stands for by approximation (nought for an exact piece; an
+    /// offset curve's, decision 89609): counted in <see cref="Blur"/> too, and in the box.
+    /// </summary>
+    internal double Approx { get; }
+
+    /// <summary>The curve's own point at s: the piece's, where it is exact.</summary>
+    internal Vec ExactAt(double s) => _source is { } source ? source.ExactAt(_lo + (s * (_hi - _lo))) : At(s);
+
     /// <summary>A conic's frame and radii, for the angle of a point.</summary>
     internal readonly record struct Conic(Vec Origin, Vec X, Vec Y, double A, double B);
 
@@ -123,6 +159,12 @@ internal sealed class Piece
         {
             min = Vec.Min(min, Poles[k]);
             max = Vec.Max(max, Poles[k]);
+        }
+
+        if (Approx > 0)
+        {
+            var pad = new Vec(Approx, Approx, Approx);
+            return (Anchor + min - pad, Anchor + max + pad);
         }
 
         return (Anchor + min, Anchor + max);
@@ -258,6 +300,11 @@ internal sealed class Piece
             return T1;
         }
 
+        if (_basis is { } basis)
+        {
+            return basis.ParameterAt(s);
+        }
+
         switch (Map)
         {
             case PieceMap.Affine:
@@ -286,6 +333,11 @@ internal sealed class Piece
         Piece root = _root ?? this;
         double span = _hi - _lo;
         double lo = a <= 0 ? _lo : _lo + (a * span), hi = b >= 1 ? _hi : _lo + (b * span);
+        if (_source is { } source)
+        {
+            return source.Make(lo, hi);
+        }
+
         int n = root.Poles.Length;
         var hx = new double[n];
         var hy = new double[n];
@@ -364,8 +416,8 @@ internal static class CurvePieces
 {
     private const double U = Bernstein.Unit;
 
-    /// <summary>The pieces of <paramref name="curve"/> over [first, last] in order, or null for a curve with no exact
-    /// rational form (an offset curve, a curve of another kind).</summary>
+    /// <summary>The pieces of <paramref name="curve"/> over [first, last] in order (an offset curve's approximated, each
+    /// with its bound, decision 89609), or null for a curve of another kind.</summary>
     internal static List<Piece>? Of(Curve3D curve, double first, double last)
     {
         while (curve is TrimmedCurve3D trimmed)
@@ -407,6 +459,8 @@ internal static class CurvePieces
             }
             case BSplineCurve3D spline:
                 return Spans(spline, first, last);
+            case OffsetCurve3D offset when !offset.HasEvalRepresentation:
+                return OffsetPieces.Of(offset, first, last);
             default:
                 return null;
         }
@@ -561,7 +615,7 @@ internal static class CurvePieces
 
     // The Bézier poles of span [U[span], U[span+1]] from its p + 1 de Boor poles: the blossom at (u0..u0, u1..u1) by the
     // de Boor recurrence, pole j = b(u0 ×(p − j), u1 ×j)
-    private static double[,] Blossom(double[,] d, double[] u, int span, int p)
+    internal static double[,] Blossom(double[,] d, double[] u, int span, int p)
     {
         double u0 = u[span], u1 = u[span + 1];
         var result = new double[p + 1, 4];

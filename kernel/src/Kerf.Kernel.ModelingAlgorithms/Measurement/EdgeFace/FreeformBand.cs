@@ -1,0 +1,956 @@
+// Kerf: the distance band of a freeform surface (B-spline, Bézier, extrusion, revolution, offset), certified by
+// subdivision with second-order bounds (decision 89608).
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+namespace Kerf.Engine.Intersection.EdgeFace;
+
+/// <summary>The side of a surface a point lies on and its distance from it: what the meetings need of a face's surface.</summary>
+internal interface ISurfaceSide
+{
+    /// <summary>The signed distance (positive on the side the surface's own normal points to, for a freeform surface).</summary>
+    double Signed(Vec p);
+
+    /// <summary>The distance from the surface.</summary>
+    double Distance(Vec p);
+}
+
+/// <summary>
+/// The band of a freeform face's surface S′ (decision 89608): the curve's points within T of S′ are in, none further than
+/// 1.03T. A piece is out where every cell of S′ (a patch, or a part of one) lies further than T from its hull (support
+/// functions along the boxes' axes, the line between the centroids and the cell's normal; an offset cell is its basis's
+/// hull moved along its normal cone); in where its ends' feet on S′, joined by a straight track in the surface's
+/// parameters, keep the curve within 1.03T: |C(s) − S(p(s))| ≤ max(|f(0)|, |f(1)|) + (|C″| + |S″ along the track|) / 8,
+/// the track within one C1 region (or across a periodic seam); else it is halved.
+/// </summary>
+internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
+{
+    private const double U = Bernstein.Unit;
+
+    // The angle kept clear of a right angle when a piece's tangents and the surface's normals are judged transversal
+    private const double Margin = 1e-3;
+
+    // The most cells one judgement of a piece's sign compares before it gives up (near a pole, say)
+    private const int JudgeCells = 512;
+
+    // The most cells kept with one surface
+    private const long MaxKept = 20_000;
+
+    private readonly FreeformSurface _s;
+    private readonly double _lower, _upper;
+    private readonly Work _work;
+    private readonly Vec _ref;
+    private readonly List<Cell> _roots;
+    private readonly double _surfaceSlack;
+    private (double U, double V)? _last;
+
+    internal FreeformBand(FreeformSurface surface, double lower, double upper, Work work)
+    {
+        _s = surface;
+        _lower = lower;
+        _upper = upper;
+        _work = work;
+        _ref = surface.Reference;
+        // The cells and their quarters are kept with the surface (kept with the face's data), so later calls share them
+        _roots = surface.Cells as List<Cell> ?? [.. surface.Patches.Select((p, k) => MakeCell(p, k, (0, 1, 0, 1)))];
+        surface.Cells ??= _roots;
+        double d = Math.Abs(surface.Offset);
+        // Evaluating S′ rounds a few units of its coordinates' size (an offset's normal a few more of its distance)
+        _surfaceSlack = surface.Blur + (64 * U * (surface.Size + (16 * d)));
+    }
+
+    internal bool Natural => _s.Natural;
+
+    internal FreeformSurface Surface => _s;
+
+    // ---- Cells
+
+    /// <summary>A part of a patch with its hull taken from the band's reference point, and its normal cone where needed.</summary>
+    internal sealed class Cell(Patch part, int index, Vec[] points, Vec min, Vec max, Vec center, double radius, double slack)
+    {
+        private NormalInfo? _normal;
+
+        internal Patch Part { get; } = part;
+
+        internal int Index { get; } = index;
+
+        internal Vec[] Points { get; } = points;
+
+        internal Vec Min { get; } = min;
+
+        internal Vec Max { get; } = max;
+
+        internal Vec Center { get; } = center;
+
+        internal double Radius { get; } = radius;
+
+        internal double Slack { get; } = slack;
+
+        internal NormalInfo Normal => _normal ??= Part.Normal();
+
+        internal void SetNormal(NormalInfo n) => _normal = n;
+
+        /// <summary>The part's range in its patch's own parameters.</summary>
+        internal (double A0, double A1, double B0, double B1) Range { get; init; }
+
+        /// <summary>The four quarters, once made (every search of the call shares them).</summary>
+        internal Cell[]? Quarters { get; set; }
+
+        /// <summary>The cell's extent along its normal's axis (+∞ where its normals have no cone), once worked out.</summary>
+        internal double Thick { get; set; } = -1;
+    }
+
+    private Cell MakeCell(Patch part, int index, (double A0, double A1, double B0, double B1) range)
+    {
+        Vec shift = _s.Shifts[index] + (part.Anchor - _s.Patches[index].Anchor);
+        var points = new Vec[part.Poles.Length];
+        var min = new Vec(double.MaxValue, double.MaxValue, double.MaxValue);
+        var max = new Vec(double.MinValue, double.MinValue, double.MinValue);
+        Vec sum = default;
+        for (int k = 0; k < points.Length; k++)
+        {
+            Vec q = shift + part.Poles[k];
+            points[k] = q;
+            min = Vec.Min(min, q);
+            max = Vec.Max(max, q);
+            sum += q;
+        }
+
+        Vec center = sum * (1.0 / points.Length);
+        double radius = points.Max(q => (q - center).Length);
+        double slack = part.Blur + (64 * U * (min.Size + max.Size + part.Scale));
+        if (_s.IsOffset)
+        {
+            // The offset's points: the basis's moved |d| along a unit normal within the cell's cone, so the box grows by
+            // the cone's reach along each axis, and the centre moves along its axis
+            double d = Math.Abs(_s.Offset);
+            NormalInfo n = part.Normal();
+            double sign = _s.Offset >= 0 ? 1 : -1;
+            Vec x = new(1, 0, 0), y = new(0, 1, 0), z = new(0, 0, 1);
+            min -= new Vec(d * ConeSupport(n, x * -sign), d * ConeSupport(n, y * -sign), d * ConeSupport(n, z * -sign));
+            max += new Vec(d * ConeSupport(n, x * sign), d * ConeSupport(n, y * sign), d * ConeSupport(n, z * sign));
+            if (n.Valid)
+            {
+                center += n.Axis * _s.Offset;
+            }
+
+            slack += 64 * U * d;
+            var cell = new Cell(part, index, points, min, max, center, radius, slack) { Range = range };
+            cell.SetNormal(n);
+            return cell;
+        }
+
+        return new Cell(part, index, points, min, max, center, radius, slack) { Range = range };
+    }
+
+    private Cell[] Children(Cell c)
+    {
+        if (c.Quarters is { } kept)
+        {
+            return kept;
+        }
+
+        Cell[] made = [.. MakeChildren(c)];
+        // Kept up to a bound, so a face met by many curves doesn't grow without end
+        if (_s.Kept(made.Length) <= MaxKept)
+        {
+            c.Quarters = made;
+        }
+
+        return made;
+    }
+
+    private IEnumerable<Cell> MakeChildren(Cell c)
+    {
+        Patch root = _s.Patches[c.Index];
+        var (a0, a1, b0, b1) = c.Range;
+        // Halved along each direction the part is long in (a part at a pole is long only across it: halving it round the
+        // pole would make ever more parts all at the pole)
+        PatchBounds b = c.Part.Bounds();
+        bool alongS = b.Su >= b.Sv / 4, alongT = b.Sv >= b.Su / 4;
+        double[] s = alongS ? [a0, (a0 + a1) / 2, a1] : [a0, a1];
+        double[] t = alongT ? [b0, (b0 + b1) / 2, b1] : [b0, b1];
+        for (int i = 0; i + 1 < s.Length; i++)
+        {
+            for (int j = 0; j + 1 < t.Length; j++)
+            {
+                yield return MakeCell(root.Restricted(s[i], s[i + 1], t[j], t[j + 1]), c.Index, (s[i], s[i + 1], t[j], t[j + 1]));
+            }
+        }
+    }
+
+    private double Thickness(Cell c)
+    {
+        if (c.Thick < 0)
+        {
+            NormalInfo n = c.Normal;
+            if (!n.Valid)
+            {
+                c.Thick = double.PositiveInfinity;
+            }
+            else
+            {
+                var (lo, hi) = Along(c, n.Axis);
+                c.Thick = hi - lo + c.Slack;
+            }
+        }
+
+        return c.Thick;
+    }
+
+    /// <summary>A piece's hull: its poles from the band's reference point, their box, centroid and radius.</summary>
+    internal readonly record struct Hull(Vec[] Points, Vec Min, Vec Max, Vec Center, double Radius, double Slack)
+    {
+        internal static Hull Of(Piece p, Vec origin)
+        {
+            Vec shift = p.Anchor - origin;
+            var points = new Vec[p.Poles.Length];
+            var min = new Vec(double.MaxValue, double.MaxValue, double.MaxValue);
+            var max = new Vec(double.MinValue, double.MinValue, double.MinValue);
+            Vec sum = default;
+            for (int k = 0; k < points.Length; k++)
+            {
+                Vec q = shift + p.Poles[k];
+                points[k] = q;
+                min = Vec.Min(min, q);
+                max = Vec.Max(max, q);
+                sum += q;
+            }
+
+            Vec center = sum * (1.0 / points.Length);
+            double radius = points.Max(q => (q - center).Length);
+            // The piece's own blur (its making, and an approximation's bound) and the rounding of its cut and shift
+            return new Hull(points, min, max, center, radius, p.Blur + (64 * U * (min.Size + max.Size + p.Scale)));
+        }
+    }
+
+    // The largest of the cone's directions' components along e (unit): 1 within the cone, else the cosine of the angle
+    // from e to the cone's nearest direction; 1 where the cone says nothing
+    private static double ConeSupport(NormalInfo n, Vec e)
+    {
+        if (!n.Valid)
+        {
+            return 1;
+        }
+
+        double c = Math.Clamp(n.Axis.Dot(e), -1, 1);
+        if (c >= n.CosHalf)
+        {
+            return 1;
+        }
+
+        double sinHalf = Math.Sqrt(Math.Max(0, 1 - (n.CosHalf * n.CosHalf))), sin = Math.Sqrt(Math.Max(0, 1 - (c * c)));
+        return Math.Min(1, (c * n.CosHalf) + (sin * sinHalf) + 1e-12);
+    }
+
+    // The cell's least and greatest component along the unit direction e
+    private (double Min, double Max) Along(Cell c, Vec e)
+    {
+        double lo = double.MaxValue, hi = double.MinValue;
+        foreach (Vec q in c.Points)
+        {
+            double x = q.Dot(e);
+            lo = Math.Min(lo, x);
+            hi = Math.Max(hi, x);
+        }
+
+        if (_s.IsOffset)
+        {
+            double d = Math.Abs(_s.Offset);
+            Vec toward = _s.Offset >= 0 ? e : e * -1;
+            lo -= d * ConeSupport(c.Normal, toward * -1);
+            hi += d * ConeSupport(c.Normal, toward);
+        }
+
+        return (lo, hi);
+    }
+
+    private static (double Min, double Max) Along(Hull h, Vec e)
+    {
+        double lo = double.MaxValue, hi = double.MinValue;
+        foreach (Vec q in h.Points)
+        {
+            double x = q.Dot(e);
+            lo = Math.Min(lo, x);
+            hi = Math.Max(hi, x);
+        }
+
+        return (lo, hi);
+    }
+
+    /// <summary>A lower bound on the distance between the piece's hull and the cell (their slacks not yet taken off).</summary>
+    private double Gap(Hull h, Cell c, double enough)
+    {
+        double dx = Math.Max(0, Math.Max(c.Min.X - h.Max.X, h.Min.X - c.Max.X));
+        double dy = Math.Max(0, Math.Max(c.Min.Y - h.Max.Y, h.Min.Y - c.Max.Y));
+        double dz = Math.Max(0, Math.Max(c.Min.Z - h.Max.Z, h.Min.Z - c.Max.Z));
+        double gap = Math.Sqrt((dx * dx) + (dy * dy) + (dz * dz));
+        if (gap > enough)
+        {
+            return gap;
+        }
+
+        Vec d = c.Center - h.Center;
+        double length = d.Length;
+        if (length > 0)
+        {
+            d *= 1 / length;
+            gap = Math.Max(gap, Along(c, d).Min - Along(h, d).Max);
+        }
+
+        if (gap > enough)
+        {
+            return gap;
+        }
+
+        // Along the cell's normal: a flat cell is thin that way
+        NormalInfo n = c.Normal;
+        if (n.Valid)
+        {
+            var (cl, ch) = Along(c, n.Axis);
+            var (hl, hh) = Along(h, n.Axis);
+            gap = Math.Max(gap, Math.Max(cl - hh, hl - ch));
+        }
+
+        if (gap > enough)
+        {
+            return gap;
+        }
+
+        // Along the direction between the hulls' nearest points, found by Gilbert's iteration on their difference (the
+        // offset's points taken at the cell's axis for the search; the gap itself by the supports, so sound however
+        // near the direction is): a cell round a pole, say, that the axes and the centroids can't tell apart
+        Vec shift = _s.IsOffset && n.Valid ? n.Axis * _s.Offset : default;
+        Vec v = c.Center - h.Center;
+        for (int it = 0; it < 24 && v.Length > 0; it++)
+        {
+            Vec lowC = c.Points[0], highH = h.Points[0];
+            double best = double.MaxValue, worst = double.MinValue;
+            foreach (Vec q in c.Points)
+            {
+                double x = q.Dot(v);
+                if (x < best)
+                {
+                    (best, lowC) = (x, q);
+                }
+            }
+
+            foreach (Vec q in h.Points)
+            {
+                double x = q.Dot(v);
+                if (x > worst)
+                {
+                    (worst, highH) = (x, q);
+                }
+            }
+
+            Vec w = lowC + shift - highH, step = v - w;
+            double vv = v.Dot(v), gain = v.Dot(step), ss = step.Dot(step);
+            if (gain <= 1e-9 * vv || !(ss > 0))
+            {
+                break;
+            }
+
+            v -= step * Math.Min(1, gain / ss);
+        }
+
+        double size = v.Length;
+        if (size > 0)
+        {
+            Vec e = v * (1 / size);
+            gap = Math.Max(gap, Along(c, e).Min - Along(h, e).Max);
+        }
+
+        return gap;
+    }
+
+    /// <summary>
+    /// The cells within <paramref name="level"/> of the hull (by the gaps less both slacks), each larger than twice the
+    /// hull (and than <paramref name="finest"/>) halved both ways first, so the cells kept are about the piece's size.
+    /// </summary>
+    private List<Cell> Near(Hull h, IEnumerable<Cell> from, double level, double finest) => Near(h, from, level, finest, int.MaxValue)!;
+
+    // Null where more than the most cells were compared (a search given up)
+    private List<Cell>? Near(Hull h, IEnumerable<Cell> from, double level, double finest, int most)
+    {
+        var near = new List<Cell>();
+        var stack = new Stack<Cell>(from);
+        int tested = 0;
+        while (stack.Count > 0)
+        {
+            Cell c = stack.Pop();
+            tested++;
+            if (tested > most)
+            {
+                return null;
+            }
+
+            if ((tested & 15) == 0)
+            {
+                // Every cell compared is counted as it goes, so no search can outrun the work limit
+                _work.Spend(_work.At);
+            }
+
+            if (Gap(h, c, level + h.Slack + c.Slack) - h.Slack - c.Slack > level)
+            {
+                continue;
+            }
+
+            // A cell much larger than the piece is quartered, unless it is flat beside the band's slack (its extent along its
+            // normal a small part of it), where its normal's support bounds the gap as well as its parts' would
+            if (c.Radius > 2 * h.Radius && c.Radius > finest && c.Radius > 64 * c.Slack && Thickness(c) > Math.Max(level, h.Radius) / 128)
+            {
+                foreach (Cell child in Children(c))
+                {
+                    stack.Push(child);
+                }
+            }
+            else
+            {
+                near.Add(c);
+            }
+        }
+
+        return near;
+    }
+
+    // ---- The band
+
+    internal sealed record State(Piece Piece, Hull Hull, List<Cell> Near);
+
+    internal override State Root(Piece piece) => new(piece, Hull.Of(piece, _ref), [.. _roots]);
+
+    internal override Piece PieceOf(State state) => state.Piece;
+
+    internal override State Restrict(State state, double a, double b)
+    {
+        Piece part = state.Piece.Restricted(a, b);
+        return new State(part, Hull.Of(part, _ref), [.. state.Near]);
+    }
+
+    internal override Decision Decide(State state, int depth)
+    {
+        List<Cell> near = Near(state.Hull, state.Near, _lower, _lower / 16);
+
+        if (near.Count == 0)
+        {
+            return Decision.Out;
+        }
+
+        // The parts' searches start from the cells found here
+        state.Near.Clear();
+        state.Near.AddRange(near);
+        return Witness(state.Piece, state.Hull.Slack) ? Decision.Inside : Decision.Halve;
+    }
+
+    // The witness of decision 89608: the ends' feet, a straight track between them within one C1 region, and the bound
+    private bool Witness(Piece piece, double slack)
+    {
+        Vec c0 = (piece.Anchor - _ref) + piece.LocalAt(0), c1 = (piece.Anchor - _ref) + piece.LocalAt(1);
+        var (u0, v0, fa) = Foot(c0);
+        var (u1, v1, fb) = Foot(c1);
+        double margin = slack + _surfaceSlack;
+
+        if (Math.Max(fa, fb) + margin >= _upper)
+        {
+            return false;
+        }
+
+        // Across a periodic seam the shorter way round
+        if (_s.Periods is { } p)
+        {
+            if (p.U > 0 && Math.Abs(u1 - u0) > p.U / 2)
+            {
+                u1 += u1 < u0 ? p.U : -p.U;
+            }
+
+            if (p.V > 0 && Math.Abs(v1 - v0) > p.V / 2)
+            {
+                v1 += v1 < v0 ? p.V : -p.V;
+            }
+        }
+
+        double lu = Math.Min(u0, u1), hu = Math.Max(u0, u1), lv = Math.Min(v0, v1), hv = Math.Max(v0, v1);
+        if (!OneRegion(lu, hu, lv, hv))
+        {
+            // The second foot again, within the first's region
+            var (ru0, ru1, rv0, rv1) = RegionAt(u0, v0);
+            (u1, v1, fb) = Project(c1, Math.Clamp(u1, ru0, ru1), Math.Clamp(v1, rv0, rv1), (ru0, ru1, rv0, rv1));
+            if (fb + margin >= _upper)
+            {
+                return false;
+            }
+
+            (lu, hu, lv, hv) = (Math.Min(u0, u1), Math.Max(u0, u1), Math.Min(v0, v1), Math.Max(v0, v1));
+        }
+
+        _work.Spend(_work.At, 2);
+        Bend bend = _s.BendOver(lu, hu, lv, hv);
+        double along = bend.Along(u1 - u0, v1 - v0);
+        double bound = Math.Max(fa, fb) + ((piece.SecondDerivativeBound() + along) / 8) + margin;
+
+        return bound <= _upper;
+    }
+
+    // Whether the track rectangle lies within one C1 region (a periodic seam joins the first and last)
+    private bool OneRegion(double u0, double u1, double v0, double v1)
+    {
+        int ru = -1, rv = -1;
+        bool wrapsU = _s.Periods is { U: > 0 } && (u0 < _s.UMin || u1 > _s.UMax);
+        bool wrapsV = _s.Periods is { V: > 0 } && (v0 < _s.VMin || v1 > _s.VMax);
+        foreach (var (patch, _, _, _, _) in _s.Parts(u0, u1, v0, v1))
+        {
+            if (!Same(ref ru, patch.RegionU, _s.URegions, wrapsU) || !Same(ref rv, patch.RegionV, _s.VRegions, wrapsV))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool Same(ref int seen, int region, int[] regions, bool wraps)
+    {
+        if (seen < 0 || seen == region)
+        {
+            seen = region;
+            return true;
+        }
+
+        // Across the seam, the first region and the last are one where the surface is C1 there
+        return wraps && ((seen == regions[0] && region == regions[^1]) || (seen == regions[^1] && region == regions[0]));
+    }
+
+    private (double U0, double U1, double V0, double V1) RegionAt(double u, double v)
+    {
+        (u, v) = _s.Into(u, v);
+        foreach (var (patch, _, _, _, _) in _s.Parts(u, u, v, v))
+        {
+            return _s.Region(patch.RegionU, patch.RegionV);
+        }
+
+        return (_s.UMin, _s.UMax, _s.VMin, _s.VMax);
+    }
+
+    // ---- Feet
+
+    /// <summary>The nearest point found on S′ to p (from the reference point): its track parameters and distance (a point of
+    /// S′, so an upper bound on the distance; the nearest where the search finds it).</summary>
+    private (double U, double V, double Distance) Foot(Vec p)
+    {
+        (double U, double V, double Distance) best = (0, 0, double.MaxValue);
+        if (_last is var (lu, lv))
+        {
+            best = Project(p, lu, lv, null);
+        }
+
+        var order = new List<(double Bound, int Index)>(_roots.Count);
+        for (int k = 0; k < _roots.Count; k++)
+        {
+            Cell c = _roots[k];
+            double dx = Math.Max(0, Math.Max(c.Min.X - p.X, p.X - c.Max.X));
+            double dy = Math.Max(0, Math.Max(c.Min.Y - p.Y, p.Y - c.Max.Y));
+            double dz = Math.Max(0, Math.Max(c.Min.Z - p.Z, p.Z - c.Max.Z));
+            order.Add((Math.Sqrt((dx * dx) + (dy * dy) + (dz * dz)), k));
+        }
+
+        order.Sort();
+        foreach (var (bound, k) in order)
+        {
+            if (bound > best.Distance)
+            {
+                break;
+            }
+
+            Patch patch = _roots[k].Part;
+            if (_last is not null && best.U >= patch.U0 && best.U <= patch.U1 && best.V >= patch.V0 && best.V <= patch.V1)
+            {
+                // Newton's search from the last foot ended in this patch: its nearest point here is that one
+                continue;
+            }
+
+            _work.Glance(_work.At);
+            // The best of a few samples, then Newton from there
+            double su = 0.5, sv = 0.5, sd = double.MaxValue;
+            for (int i = 0; i < 3; i++)
+            {
+                for (int j = 0; j < 3; j++)
+                {
+                    double s = (i + 0.5) / 3, t = (j + 0.5) / 3;
+                    double u = patch.U0 + (s * (patch.U1 - patch.U0)), v = patch.V0 + (t * (patch.V1 - patch.V0));
+                    double d = (Point(u, v) - p).Length;
+                    if (d < sd)
+                    {
+                        (su, sv, sd) = (u, v, d);
+                    }
+                }
+            }
+
+            var found = Project(p, su, sv, null);
+            if (found.Distance < best.Distance)
+            {
+                best = found;
+            }
+        }
+
+        _last = (best.U, best.V);
+        return best;
+    }
+
+    private Vec Point(double u, double v)
+    {
+        _s.Evaluate(u, v, out Vec q, out _, out _, out _, out _, out _, out _);
+        return q;
+    }
+
+    /// <summary>Newton's search for the nearest point of S′ to p from (u, v), kept within the rectangle where given (else
+    /// within S′'s box, periodic directions wrapped); damped, falling back to Gauss–Newton where the full step isn't a
+    /// descent.</summary>
+    private (double U, double V, double Distance) Project(Vec p, double u, double v, (double U0, double U1, double V0, double V1)? within)
+    {
+        (u, v) = Keep(u, v, within);
+        _s.Evaluate(u, v, out Vec q, out Vec qu, out Vec qv, out Vec quu, out Vec quv, out Vec qvv, out _);
+        double best = (q - p).Length;
+        for (int it = 0; it < 32; it++)
+        {
+            Vec r = q - p;
+            double gu = r.Dot(qu), gv = r.Dot(qv);
+            double a = qu.Dot(qu), b = qu.Dot(qv), c = qv.Dot(qv);
+            if (!_s.IsOffset)
+            {
+                double a2 = a + r.Dot(quu), b2 = b + r.Dot(quv), c2 = c + r.Dot(qvv);
+                if (a2 > 0 && (a2 * c2) - (b2 * b2) > 1e-12 * a2 * c2)
+                {
+                    (a, b, c) = (a2, b2, c2);
+                }
+            }
+
+            double det = (a * c) - (b * b);
+            if (!(det > 0) || !double.IsFinite(det))
+            {
+                // Degenerate (a pole): a gradient step on each parameter alone
+                double su = a > 0 ? -gu / a : 0, sv = c > 0 ? -gv / c : 0;
+                (a, b, c, det) = (1, 0, 1, 1);
+                gu = -su;
+                gv = -sv;
+            }
+
+            double du = -((c * gu) - (b * gv)) / det, dv = -((a * gv) - (b * gu)) / det;
+            if (Math.Abs(du) <= 1e-15 * (1 + Math.Abs(u)) && Math.Abs(dv) <= 1e-15 * (1 + Math.Abs(v)))
+            {
+                // Converged: no step left to take
+                break;
+            }
+
+            bool moved = false;
+            for (int k = 0; k < 12; k++)
+            {
+                var (nu, nv) = Keep(u + du, v + dv, within);
+                _s.Evaluate(nu, nv, out Vec nq, out Vec nqu, out Vec nqv, out Vec nquu, out Vec nquv, out Vec nqvv, out _);
+                double d = (nq - p).Length;
+                if (d < best)
+                {
+                    moved = Math.Abs(nu - u) > 1e-15 * (1 + Math.Abs(u)) || Math.Abs(nv - v) > 1e-15 * (1 + Math.Abs(v));
+                    (u, v, q, qu, qv, quu, quv, qvv, best) = (nu, nv, nq, nqu, nqv, nquu, nquv, nqvv, d);
+                    break;
+                }
+
+                du /= 2;
+                dv /= 2;
+            }
+
+            if (!moved)
+            {
+                break;
+            }
+        }
+
+        return (u, v, best);
+    }
+
+    private (double U, double V) Keep(double u, double v, (double U0, double U1, double V0, double V1)? within) =>
+        within is var (u0, u1, v0, v1) ? (Math.Clamp(u, u0, u1), Math.Clamp(v, v0, v1)) : _s.Into(u, v);
+
+    // ---- The side and the distance
+
+    /// <summary>The distance from S′ (to a point found on it: the nearest where the search finds it).</summary>
+    public double Distance(Vec p) => Foot(p - _ref).Distance;
+
+    /// <summary>(p − q)·N(q), q the foot found and N the surface's normal there (at a foot on S′'s border, the side of the
+    /// tangent plane).</summary>
+    public double Signed(Vec p)
+    {
+        Vec x = p - _ref;
+        var (u, v, _) = Foot(x);
+        _s.Evaluate(u, v, out Vec q, out _, out _, out _, out _, out _, out Vec n);
+        if (n.Length == 0)
+        {
+            // At a pole: the normal a little way in towards the box's middle
+            double mu = (_s.UMin + _s.UMax) / 2, mv = (_s.VMin + _s.VMax) / 2;
+            _s.Evaluate(u + (1e-6 * (mu - u)), v + (1e-6 * (mv - v)), out _, out _, out _, out _, out _, out _, out n);
+        }
+
+        return (x - q).Dot(n);
+    }
+
+    // ---- The sign walk
+
+    /// <summary>What is known of the signed distance's sign over a piece.</summary>
+    internal enum Judged
+    {
+        /// <summary>Nothing yet: halve.</summary>
+        Unknown,
+
+        /// <summary>The piece doesn't meet S′: one sign throughout.</summary>
+        Apart,
+
+        /// <summary>Every tangent of the piece and every normal at the feet it may have are transversal, one way: the signed
+        /// distance is monotone along it.</summary>
+        Monotone,
+    }
+
+    /// <summary>What is known of the sign of the signed distance over the piece (the exact curve within its blur).</summary>
+    internal Judged Judge(Piece piece, double middleDistance)
+    {
+        Hull h = Hull.Of(piece, _ref);
+        if (Near(h, _roots, 0, 0, JudgeCells) is not { } touching)
+        {
+            return Judged.Unknown;
+        }
+
+        if (touching.Count == 0)
+        {
+            return Judged.Apart;
+        }
+
+        var (axis, cosHalf, ok) = Hodograph(piece);
+        if (!ok)
+        {
+            return Judged.Unknown;
+        }
+
+        // Every foot of the piece's points lies on a cell within the furthest point's distance
+        double reach = middleDistance + (2 * h.Radius) + h.Slack;
+        if (Near(h, _roots, reach, reach / 4, JudgeCells) is not { } near)
+        {
+            return Judged.Unknown;
+        }
+
+        double tHalf = Math.Acos(Math.Clamp(cosHalf, -1, 1));
+        int sign = 0;
+        foreach (Cell c in near)
+        {
+            NormalInfo n = c.Normal;
+            if (!n.Valid)
+            {
+                return Judged.Unknown;
+            }
+
+            double between = Math.Acos(Math.Clamp(axis.Dot(n.Axis), -1, 1)), nHalf = Math.Acos(Math.Clamp(n.CosHalf, -1, 1));
+            int s = between + tHalf + nHalf < (Math.PI / 2) - Margin ? 1 : between - tHalf - nHalf > (Math.PI / 2) + Margin ? -1 : 0;
+            if (s == 0 || (sign != 0 && s != sign))
+            {
+                return Judged.Unknown;
+            }
+
+            sign = s;
+        }
+
+        return Judged.Monotone;
+    }
+
+    // The cone holding the piece's tangent directions: of the coefficients of H′w − Hw′ (an approximation's widened by its
+    // derivative's bound, 4·Approx in the piece's parameter)
+    private static (Vec Axis, double CosHalf, bool Ok) Hodograph(Piece piece)
+    {
+        int n = piece.Degree;
+        if (n < 1)
+        {
+            return (default, -1, false);
+        }
+
+        Vec p0 = piece.Poles[0];
+        var h = new Vec[n + 1];
+        for (int k = 0; k <= n; k++)
+        {
+            h[k] = (piece.Poles[k] - p0) * piece.Weights[k];
+        }
+
+        int r = (2 * n) - 1;
+        var g = new Vec[r + 1];
+        var mag = new double[r + 1];
+        for (int i = 0; i < n; i++)
+        {
+            Vec dh = (h[i + 1] - h[i]) * n;
+            double dw = n * (piece.Weights[i + 1] - piece.Weights[i]);
+            for (int j = 0; j <= n; j++)
+            {
+                double f = Binomial(n - 1, i) * Binomial(n, j) / Binomial(r, i + j);
+                g[i + j] += ((dh * piece.Weights[j]) - (h[j] * dw)) * f;
+                mag[i + j] += ((dh.Length * piece.Weights[j]) + (h[j].Length * Math.Abs(dw))) * f;
+            }
+        }
+
+        Vec sum = default;
+        foreach (Vec x in g)
+        {
+            sum += x;
+        }
+
+        double length = sum.Length;
+        if (!(length > 0))
+        {
+            return (default, -1, false);
+        }
+
+        Vec axis = sum * (1 / length);
+        double gamma = 16 * (r + 8) * U, cosMin = 1, low = double.MaxValue;
+        double wMax = piece.Weights.Max(), scale = piece.Scale * wMax;
+        for (int k = 0; k <= r; k++)
+        {
+            double along = axis.Dot(g[k]), e = gamma * (mag[k] + scale);
+            if (!(along > e))
+            {
+                return (default, -1, false);
+            }
+
+            cosMin = Math.Min(cosMin, (along - e) / (g[k].Length + e));
+            low = Math.Min(low, along - e);
+        }
+
+        double half = Math.Acos(Math.Clamp(cosMin, -1, 1));
+        if (piece.Approx > 0)
+        {
+            // C′ = g / w²: its length at least low / wMax²; the exact curve's within 4·Approx of it
+            double speed = low / (wMax * wMax), error = 4 * piece.Approx;
+            if (!(error < speed))
+            {
+                return (default, -1, false);
+            }
+
+            half += Math.Asin(error / speed);
+        }
+
+        return (axis, Math.Cos(Math.Min(Math.PI, half + 1e-12)), half < Math.PI / 2);
+    }
+
+    private static double Binomial(int n, int k)
+    {
+        double c = 1;
+        for (int i = 1; i <= k; i++)
+        {
+            c = c * (n - k + i) / i;
+        }
+
+        return c;
+    }
+
+    // ---- The cut lemma on a trimmed face
+
+    /// <summary>
+    /// Whether, for every point x of the piece (the exact curve within its blur), S′ ∩ B(x, 1.06T) is connected (decision
+    /// 89608): the cells within 1.06T of the piece span a parameter rectangle D within one C1 region, over which
+    /// φ = |S − x|² is convex, its Hessian 2(JᵀJ + (S − x)·S″) positive: in parameters scaled by the largest speeds αU, αV,
+    /// σ²min(J) ≥ (|S_u × S_v|min / αUαV)² / 2 and |(S − x)·S″[h, h]| ≤ 1.06T·λmax of S″'s bound. The sublevel set
+    /// {φ ≤ (1.06T)²} is then convex in D, so connected; halved while it can't be told, up to a limit.
+    /// </summary>
+    internal bool Connected(Piece piece, double radius, int depth)
+    {
+        _work.Spend(_work.At);
+        Hull h = Hull.Of(piece, _ref);
+        List<Cell> near = Near(h, _roots, radius, radius / 2);
+        if (near.Count == 0)
+        {
+            return true;
+        }
+
+        if (Convex(near, radius + h.Slack + _surfaceSlack))
+        {
+            return true;
+        }
+
+        if (depth >= 24 || h.Radius < radius / 64)
+        {
+            return false;
+        }
+
+        return Connected(piece.Restricted(0, 0.5), radius, depth + 1) && Connected(piece.Restricted(0.5, 1), radius, depth + 1);
+    }
+
+    private bool Convex(List<Cell> cells, double reach)
+    {
+        // D: the cells' rectangles' box (the shorter way round a periodic direction)
+        var (u0, u1) = Span(cells.Select(c => (c.Part.U0, c.Part.U1)), _s.Periods?.U ?? 0, _s.UMin);
+        var (v0, v1) = Span(cells.Select(c => (c.Part.V0, c.Part.V1)), _s.Periods?.V ?? 0, _s.VMin);
+        if (!OneRegion(u0, u1, v0, v1))
+        {
+            return false;
+        }
+
+        double su = 0, sv = 0, cross = double.MaxValue, nu = 0, nv = 0, dMin = double.MaxValue;
+        foreach (var (patch, a0, a1, b0, b1) in _s.Parts(u0, u1, v0, v1))
+        {
+            Patch part = patch.Restricted(a0, a1, b0, b1);
+            double wu = (patch.U1 - patch.U0) * (a1 - a0), wv = (patch.V1 - patch.V0) * (b1 - b0);
+            if (!(wu > 0) || !(wv > 0))
+            {
+                continue;
+            }
+
+            PatchBounds b = part.Bounds();
+            NormalInfo n = part.Normal();
+            if (!n.Valid || !(n.CrossMin > 0))
+            {
+                return false;
+            }
+
+            su = Math.Max(su, b.Su / wu);
+            sv = Math.Max(sv, b.Sv / wv);
+            cross = Math.Min(cross, n.CrossMin / (wu * wv));
+            nu = Math.Max(nu, n.Ds / wu);
+            nv = Math.Max(nv, n.Dt / wv);
+            dMin = Math.Min(dMin, n.DMin);
+        }
+
+        if (!(su > 0) || !(sv > 0) || !(cross > 0) || cross == double.MaxValue)
+        {
+            return false;
+        }
+
+        if (_s.IsOffset)
+        {
+            // O_e = S_e + d·N_e, |N_e| ≤ |D_e| / |D|: the speeds grow and the cross product shrinks by at most these
+            double d = Math.Abs(_s.Offset), ne = nu / dMin, nf = nv / dMin;
+            cross -= (d * ((ne * sv) + (su * nf))) + (d * d * ne * nf);
+            su += d * ne;
+            sv += d * nf;
+            if (!(cross > 0))
+            {
+                return false;
+            }
+        }
+
+        Bend bend = _s.BendOver(u0, u1, v0, v1);
+        double a = bend.Along(1 / su, 0), c = bend.Along(0, 1 / sv), both = bend.Along(1 / su, 1 / sv);
+        double b2 = Math.Max(0, (both - a - c) / 2);
+        double lambda = ((a + c) / 2) + Math.Sqrt((((a - c) / 2) * ((a - c) / 2)) + (b2 * b2));
+        double sigma2 = cross / (su * sv);
+        sigma2 = sigma2 * sigma2 / 2;
+        return double.IsFinite(lambda) && reach * lambda * (1 + 1e-9) < sigma2;
+    }
+
+    // The smallest range holding the given ranges: on a circle of the period, where there is one
+    private static (double Lo, double Hi) Span(IEnumerable<(double Lo, double Hi)> ranges, double period, double min)
+    {
+        var list = ranges.ToList();
+        double lo = list.Min(r => r.Lo), hi = list.Max(r => r.Hi);
+        if (period <= 0 || hi - lo < period / 2)
+        {
+            return (lo, hi);
+        }
+
+        // Taken round the seam: the ranges in the lower half moved up a period, if that is shorter
+        double middle = min + (period / 2);
+        double lo2 = list.Min(r => r.Lo < middle ? r.Lo + period : r.Lo), hi2 = list.Max(r => r.Lo < middle ? r.Hi + period : r.Hi);
+        return hi2 - lo2 < hi - lo ? (lo2, hi2) : (lo, hi);
+    }
+}

@@ -96,6 +96,9 @@ internal static class EdgeFaceIntersector
         /// still finish.</summary>
         internal int ClassifierUnits => 4 + (Boundaries.Count / 3);
 
+        /// <summary>The freeform surface of the face (or why there is none), once made (decision 89608).</summary>
+        internal (FreeformSurface? Surface, string? Why)? Freeform { get; set; }
+
         /// <summary>+1 or −1 once known (the face taken forward), 0 before.</summary>
         internal int Orientation
         {
@@ -274,7 +277,15 @@ internal static class EdgeFaceIntersector
     {
         List<Boundary> boundaries = data.Boundaries;
         var (band, why2) = SurfaceBandOf(surface, face, tol, boundaries);
-        if (band is null)
+        FreeformSurface? free = null;
+        if (band is null && why2 is null)
+        {
+            // A freeform face (decision 89608): its surface over the face's parameter box, kept with the face's data
+            data.Freeform ??= FreeformSurface.Of(surface, face);
+            (free, why2) = data.Freeform.Value;
+        }
+
+        if (band is null && free is null)
         {
             return Unsupported(why2!, edge, face);
         }
@@ -285,8 +296,12 @@ internal static class EdgeFaceIntersector
             scale = Math.Max(scale, b.Pieces.Max(p => p.Scale));
         }
 
-        long limit = options.WorkLimit ?? Math.Min(WorkCap, 20_000 + (200L * (pieces.Count + boundaries.Count + data.Corners.Count)));
-        work.Bound(limit, BandDriver.MaxDepthFor(scale, tol), -1);
+        int patches = free?.Patches.Count ?? 0;
+        long limit = options.WorkLimit ?? Math.Min(WorkCap, 20_000 + (200L * (pieces.Count + boundaries.Count + data.Corners.Count + patches)));
+        work.Bound(limit, BandDriver.MaxDepthFor(free is null ? scale : Math.Max(scale, free.Size), tol), -1);
+        work.Spend(-1, patches);
+        FreeformBand? freeBand = free is null ? null : new FreeformBand(free, tol, SurfaceUpper * tol, work);
+        ISurfaceSide side = band is not null ? band : freeBand!;
 
         // The tubes of the face's edges and vertices: the cut set R_K (and, with strict tolerances, the classifier's own
         // reach about an edge whose tolerance is larger, which is cut out too and can't be decided, review 1's S5); each runs
@@ -343,7 +358,8 @@ internal static class EdgeFaceIntersector
 
         (work.Coordinates, work.Size) = (coordinates, size);
 
-        Intervals surfaceSet = BandDriver.Run(band, pieces, work, FaceReach(data.Box, Math.Max(reachOfFace, SurfaceUpper * tol)));
+        (Vec Min, Vec Max)? faceReach = FaceReach(data.Box, Math.Max(reachOfFace, SurfaceUpper * tol));
+        Intervals surfaceSet = band is not null ? BandDriver.Run(band, pieces, work, faceReach) : BandDriver.Run(freeBand!, pieces, work, faceReach);
         foreach (Tube t in tubes)
         {
             t.Set = t.Run(pieces, work);
@@ -354,7 +370,7 @@ internal static class EdgeFaceIntersector
         Intervals reachSet = Intervals.Union(reach.Select(r => r(pieces, work)));
         // Only the tubes that hold something, indexed by the parts they hold (review 2's S1)
         List<Tube> holding = [.. tubes.Where(t => t.Set.Count > 0)];
-        var context = new Context(curve, pieces, band, holding, new TubeIndex([.. holding.Select(t => t.Set)], work), face, data, tol, work);
+        var context = new Context(curve, pieces, side, holding, new TubeIndex([.. holding.Select(t => t.Set)], work), face, data, tol, work);
 
         // Strictly: near the surface within an edge's own larger tolerance, the classifier answers by that tolerance
         if (surfaceSet.Intersect(reachSet).Minus(tubeSet).List is [var (ra, rb), ..])
@@ -362,10 +378,16 @@ internal static class EdgeFaceIntersector
             return Undecided(context.PointAt((ra + rb) / 2), edge, face);
         }
 
-        // Each piece J of R_S outside the tubes is wholly in the face or wholly out (the cut lemma, decision 89604)
+        // Each piece J of R_S outside the tubes is wholly in the face or wholly out (the cut lemma, decision 89604); on a
+        // trimmed freeform face, where the surface near it is certainly one sheet (decision 89608)
         var inside = new Intervals();
         foreach (var (a, b) in surfaceSet.Minus(tubeSet).Minus(reachSet).List)
         {
+            if (freeBand is { Natural: false } && Sheet(freeBand, pieces, a, b, tol, work) is double at)
+            {
+                return Undecided(context.PointAt(at), edge, face, sheet: true);
+            }
+
             bool? isIn = context.Classify(a, b);
             if (isIn is null)
             {
@@ -409,10 +431,35 @@ internal static class EdgeFaceIntersector
         return needed > tol ? needed : null;
     }
 
-    private static Result<ImmutableArray<EdgeFaceMeeting>> Undecided(Vec p, Edge edge, Face face) =>
-        Result<ImmutableArray<EdgeFaceMeeting>>.Failure(Diagnostic.Error(MeasurementDiagnostics.IntersectionUndecided, string.Create(CultureInfo.InvariantCulture,
-                $"The edge runs within the tolerance of the face's surface near ({p.X:R}, {p.Y:R}, {p.Z:R}), and whether the face itself is there couldn't be decided."))
+    private static Result<ImmutableArray<EdgeFaceMeeting>> Undecided(Vec p, Edge edge, Face face, bool sheet = false) =>
+        Result<ImmutableArray<EdgeFaceMeeting>>.Failure(Diagnostic.Error(MeasurementDiagnostics.IntersectionUndecided, sheet
+                ? string.Create(CultureInfo.InvariantCulture,
+                    $"The edge runs within the tolerance of the face's surface near ({p.X:R}, {p.Y:R}, {p.Z:R}), where the surface folds back, bends sharply, creases or comes to a point within about the tolerance, so whether the face itself is there couldn't be decided.")
+                : string.Create(CultureInfo.InvariantCulture,
+                    $"The edge runs within the tolerance of the face's surface near ({p.X:R}, {p.Y:R}, {p.Z:R}), and whether the face itself is there couldn't be decided."))
             .WithShapes(edge, face));
+
+    // Where, in the run [a, b] of R_S outside the tubes, the freeform surface within 1.06T of the curve can't be told one
+    // sheet (decision 89608); null where it is throughout
+    private static double? Sheet(FreeformBand band, List<Piece> pieces, double a, double b, double tol, Work work)
+    {
+        for (int i = Math.Clamp((int)Math.Floor(a), 0, pieces.Count - 1); i < pieces.Count && i < b; i++)
+        {
+            double lo = Math.Max(a - i, 0), hi = Math.Min(b - i, 1);
+            if (hi <= lo)
+            {
+                continue;
+            }
+
+            work.At = i + lo;
+            if (!band.Connected(pieces[i].Restricted(lo, hi), (1 + TubeLower) * tol, 0))
+            {
+                return i + ((lo + hi) / 2);
+            }
+        }
+
+        return null;
+    }
 
     private static string Kind(Curve3D curve) => curve.GetType().Name;
 
@@ -603,20 +650,23 @@ internal static class EdgeFaceIntersector
                 LocalFrame frame = after ? axes : axes.Shifted(0, flip: true);
                 return (new ConeBand(lower, upper, frame, Math.Abs(s), c), null);
             }
+            case BSplineSurface or BezierSurface or ExtrusionSurface or RevolutionSurface or OffsetSurface:
+                // Freeform (decision 89608): neither band nor reason
+                return (null, null);
             default:
                 return (null, $"The face's surface is of a kind ({surface.GetType().Name}) the intersection can't yet certify.");
         }
     }
 
     /// <summary>What the meetings are made from, once the sets are known.</summary>
-    private sealed class Context(Curve3D curve, List<Piece> pieces, SurfaceBand band, List<Tube> tubes, TubeIndex index, Face face, FaceData data, double tol, Work work)
+    private sealed class Context(Curve3D curve, List<Piece> pieces, ISurfaceSide band, List<Tube> tubes, TubeIndex index, Face face, FaceData data, double tol, Work work)
     {
 
         // The point at g, from its piece (exact, and cheap however many spans the curve has)
         internal Vec PointAt(double g)
         {
             int i = Math.Clamp((int)Math.Floor(g), 0, pieces.Count - 1);
-            return pieces[i].At(Math.Clamp(g - i, 0, 1));
+            return pieces[i].ExactAt(Math.Clamp(g - i, 0, 1));
         }
 
         /// <summary>Whether the piece J of the surface band is in the face: the point classifier at tolerance 1.035T at its
@@ -972,6 +1022,9 @@ internal static class EdgeFaceIntersector
 
             internal bool Unresolved { get; set; }
 
+            /// <summary>The pieces a freeform walk has judged (decision 89608: bounded, past it unresolved).</summary>
+            internal int Judged { get; set; }
+
             /// <summary>A sub-interval of one certain sign.</summary>
             internal void Sign(int sign, double at)
             {
@@ -1017,8 +1070,20 @@ internal static class EdgeFaceIntersector
         // The signed polynomial is made again from each halved piece's own poles, as the bands are (decision 89602)
         private void Isolate(Piece piece, double g0, double g1, int depth, SignWalk walk)
         {
+            if (band is FreeformBand free)
+            {
+                IsolateFree(free, piece, g0, g1, depth, walk);
+                return;
+            }
+
+            if (piece.Approx > 0)
+            {
+                IsolateApproximation((SurfaceBand)band, piece, g0, g1, depth, walk);
+                return;
+            }
+
             work.Spend(g0);
-            SignForm form = band.SignOf(piece);
+            SignForm form = ((SurfaceBand)band).SignOf(piece);
             bool signOrNought = false;
             if (form.Known != 0)
             {
@@ -1124,6 +1189,150 @@ internal static class EdgeFaceIntersector
             double gm = (g0 + g1) / 2;
             Isolate(left, g0, gm, depth + 1, walk);
             Isolate(right, gm, g1, depth + 1, walk);
+        }
+
+        // The most pieces one run's freeform walk judges
+        private const int FreeWalkLimit = 256;
+
+        // Whether the piece is too short to halve further: its ends within the coordinates' rounding, or the depth limit
+        private bool Resolved(double g0, double g1, int depth)
+        {
+            if (depth >= work.MaxDepth)
+            {
+                return true;
+            }
+
+            Vec p0 = PointAt(g0), p1 = PointAt(g1);
+            return (p1 - p0).Length <= 64 * Bernstein.Unit * (p0.Size + p1.Size);
+        }
+
+        // At the resolution: certain end signs that differ are a crossing between, ends within rounding of nought a
+        // tangency at the resolution, and certain ends alike can't tell a touch from two crossings
+        private void Ends(double g0, double g1, SignWalk walk)
+        {
+            int sa = SignAt(g0), sb = SignAt(g1);
+            if (sa != 0 && sb != 0 && sa != sb)
+            {
+                walk.Root(g0, (g0 + g1) / 2, sa);
+            }
+            else if (sa == 0 && sb == 0)
+            {
+                walk.Zero(g0, g1);
+            }
+            else if (sa == 0 || sb == 0)
+            {
+                walk.Zero(g0, g1);
+                walk.Sign(sa != 0 ? sa : sb, g1);
+            }
+            else
+            {
+                walk.Unresolved = true;
+            }
+        }
+
+        // One sign throughout: the exact signed distance's at the middle (decision 89609)
+        private void Apart(double g0, double g1, SignWalk walk)
+        {
+            int s = SignAt((g0 + g1) / 2);
+            if (s == 0)
+            {
+                walk.Zero(g0, g1);
+            }
+            else
+            {
+                walk.Sign(s, g0);
+            }
+        }
+
+        // A monotone signed distance: its ends' signs, and a crossing between found by halving on the exact values
+        private void Monotone(double g0, double g1, SignWalk walk)
+        {
+            int sa = SignAt(g0), sb = SignAt(g1);
+            if (sa != 0 && sb != 0 && sa != sb)
+            {
+                double lo = g0, hi = g1;
+                for (int it = 0; it < 60 && hi - lo > 1e-15 * (1 + Math.Abs(lo)); it++)
+                {
+                    work.Glance(lo);
+                    double m = (lo + hi) / 2;
+                    if (Math.Sign(band.Signed(PointAt(m))) == sa)
+                    {
+                        lo = m;
+                    }
+                    else
+                    {
+                        hi = m;
+                    }
+                }
+
+                walk.Root(g0, (lo + hi) / 2, sa);
+            }
+            else if (sa == 0 && sb == 0)
+            {
+                walk.Zero(g0, g1);
+            }
+            else
+            {
+                walk.Sign(sa != 0 ? sa : sb, g0);
+            }
+        }
+
+        // An offset curve's approximation against an elementary surface (decision 89609): one sign where the approximation
+        // lies further from the surface than its bound, else halved (each half made closer) down to the resolution
+        private void IsolateApproximation(SurfaceBand surface, Piece piece, double g0, double g1, int depth, SignWalk walk)
+        {
+            work.Spend(g0);
+            if (surface.Beyond(piece, piece.Blur))
+            {
+                Apart(g0, g1, walk);
+                return;
+            }
+
+            if (Resolved(g0, g1, depth))
+            {
+                Ends(g0, g1, walk);
+                return;
+            }
+
+            double gm = (g0 + g1) / 2;
+            IsolateApproximation(surface, piece.Restricted(0, 0.5), g0, gm, depth + 1, walk);
+            IsolateApproximation(surface, piece.Restricted(0.5, 1), gm, g1, depth + 1, walk);
+        }
+
+        // A freeform surface (decision 89608): one sign where the piece is apart from the surface, monotone where its
+        // tangents and the normals at its feet are transversal, else halved down to the resolution
+        private void IsolateFree(FreeformBand free, Piece piece, double g0, double g1, int depth, SignWalk walk)
+        {
+            if (++walk.Judged > FreeWalkLimit)
+            {
+                // A curve lying along the surface, or a pole: past the limit each piece is read by its ends' signs alone,
+                // as at the resolution (alike, it may cross twice: unresolved, warned)
+                work.Spend(g0);
+                Ends(g0, g1, walk);
+                return;
+            }
+
+            work.Spend(g0);
+            work.At = g0;
+            switch (free.Judge(piece, band.Distance(PointAt((g0 + g1) / 2))))
+            {
+                case FreeformBand.Judged.Apart:
+                    Apart(g0, g1, walk);
+                    return;
+                case FreeformBand.Judged.Monotone:
+                    Monotone(g0, g1, walk);
+                    return;
+            }
+
+            if (Resolved(g0, g1, depth))
+            {
+                Ends(g0, g1, walk);
+                return;
+            }
+
+            double gm = (g0 + g1) / 2;
+            IsolateFree(free, piece.Restricted(0, 0.5), g0, gm, depth + 1, walk);
+            IsolateFree(free, piece.Restricted(0.5, 1), gm, g1, depth + 1, walk);
         }
     }
 }

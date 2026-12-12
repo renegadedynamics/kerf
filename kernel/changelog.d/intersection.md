@@ -17,3 +17,11 @@
   proportion to its edges) included, so the work limit bounds the time on faces with many holes too: with the default
   a call fails once its runs inside the face × the face's edges pass about 6 million, and raising `WorkLimit` may let it
   answer.
+- **Freeform faces and offset curves in `FindMeetings`** (decisions 89608 and 89609): B-spline, Bézier, extrusion and
+  revolution faces (seams and poles included) and offset faces over any of them, trimmed or not, and offset curves as
+  edges, are now certified the same way (no longer `measurement.intersection-unsupported`). The surface is taken as exact
+  rational Bézier patches with second-order bounds; an offset curve as approximations whose certified distance bound
+  shrinks with each halving. A curve lying along a freeform surface (an iso curve, say) ends as a `Touch` with
+  `MayBeTwoCrossings` and the warning rather than at the work limit. On a trimmed freeform face, a run near a place where
+  the surface folds back, creases or comes to a point within about the tolerance fails `measurement.intersection-undecided`
+  with its own message. Elementary faces' answers are unchanged.

@@ -148,7 +148,7 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   where it gave the edge's whole rest, shorter than asked. From outside the range, or along a periodic curve, it walks as
   OCCT does.
 
-## Where an edge meets a face (decisions 89601 to 89606)
+## Where an edge meets a face (decisions 89601 to 89606, 89608 and 89609)
 
 `edge.FindMeetings(face, options)` gives every place where the edge's curve comes within `MeetingOptions.Tolerance`
 T of the face as trimmed, its edges included. Left unset, T is the caller's default: 1e-7 here, 1e-6 for Kerf.Modeling's
@@ -182,12 +182,25 @@ T of the face as trimmed, its edges included. Left unset, T is the caller's defa
   by that curve's exact 3D form); between them, a run near the surface is wholly in the face or wholly out, and one call
   of the point classifier says which. A run along one of the face's own edges (or an edge shared with it) is in at
   once. Nothing is sampled, and OCCT's curve–surface intersection isn't used.
+- **Freeform faces and offset curves** (decisions 89608 and 89609). B-spline, Bézier, extrusion and revolution faces
+  and offset faces over them are taken as exact rational Bézier patches over the face's parameter box; a piece is out
+  where every patch part is further than T from its hull, in where a straight track between its ends' feet on the
+  surface keeps it within 1.03T by a second-order bound. Seams and poles are handled (a part at a pole is halved only
+  across it). On a trimmed face, the classifier's one call per run needs the surface within 1.06T of the run to be one
+  sheet: shown by convexity of the distance over the near parameters, else `-undecided` (a pole, crease or fold within
+  about T inside a trimmed face). An offset curve is taken as rational approximations with a certified distance bound,
+  made again closer for each halved part. Kinds are read by judging each piece apart from the surface (one sign) or
+  transversal to it (one crossing at most); each run judges at most 256 pieces, so a curve lying along the surface (an
+  iso curve) ends as a `Touch` with `MayBeTwoCrossings` and the warning, in milliseconds, rather than at the work limit.
+  Distances and sides here are from the nearest point found on the surface (Newton from the nearest patches): its
+  distance is an upper bound. The default work limit adds 200 per patch.
 - **Failures, never partial answers.** `measurement.intersection-unsettled` where the work limit (20,000 + 200 per
   piece, edge and vertex, at most 2,000,000, a few seconds; `WorkLimit`) or the depth limit (a tolerance finer than
   double precision can tell at the coordinates' size, past the precision envelope below) is reached, each named as
-  such; `-undecided` where the point classifier can't decide; `-unsupported` for a curve or surface
-  not yet certified (offset curves; B-spline, Bézier, swept and offset faces; a cone face across its apex; spindle tori;
-  a face edge with no 3D curve on a face that isn't a plane).
+  such; `-undecided` where the point classifier can't decide (or, on a trimmed freeform face, where the surface near the
+  curve can't be shown to be one sheet); `-unsupported` for a curve or surface not yet certified (a cone face across
+  its apex; spindle tori; offsets of offsets; a face edge with no 3D curve on a face that isn't a plane; a freeform face
+  whose edges' curves on it have no exact form).
 - **Work.** Everything is counted: reading the face's edges and vertices (each once, even on a face of 40,000 holes),
   every halving or clipping, every lookup of the tubes a place is in, and each call of the point classifier, which
   counts in proportion to the face's edges, as its time is (0.4 to 0.9 µs an edge for a point inside a face with many
