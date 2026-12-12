@@ -301,6 +301,173 @@ internal sealed class Bernstein
         return (Math.Max(0, lo - 1e-12), Math.Min(1, hi + 1e-12));
     }
 
+    /// <summary>
+    /// The sub-ranges of [0, 1] outside which the polynomial is certainly below nought (<paramref name="sign"/> +1) or
+    /// certainly above it (−1), as <see cref="MayReach"/>; for degree one or two, cut further to its roots' neighbourhoods
+    /// (<see cref="NearRoots"/>), where the hull alone closes only by halving on two roots a tolerance apart (review 2's
+    /// cost item 1: a line through an edge's tube took 43 nodes).
+    /// </summary>
+    internal List<(double A, double B)> MayReachRanges(int sign)
+    {
+        var (lo, hi) = MayReach(sign);
+        if (lo > hi)
+        {
+            return [];
+        }
+
+        List<(double A, double B)> hull = [(lo, hi)];
+        return Degree is 1 or 2 && NearRoots(sign) is { } near ? Ranges.Intersect(hull, near) : hull;
+    }
+
+    /// <summary>
+    /// The certain sign of the value at <paramref name="s"/>, 0 where rounding could change it: the coefficients' own
+    /// rounding (γ·M, carried by the convex weights of de Casteljau) and the evaluation's, at most 2n units of the absolute
+    /// coefficients' combination, counted at twice that.
+    /// </summary>
+    internal int SignAt(double s)
+    {
+        double v = ValueAt(s);
+        double e = (Gamma(Degree) * MagnitudeAt(s)) + ((4.0 * (Degree + 1)) * Unit * AbsoluteAt(s));
+        return v > e ? 1 : v < -e ? -1 : 0;
+    }
+
+    private double AbsoluteAt(double s)
+    {
+        Span<double> b = Coefficients.Length <= 64 ? stackalloc double[Coefficients.Length] : new double[Coefficients.Length];
+        for (int k = 0; k < b.Length; k++)
+        {
+            b[k] = Math.Abs(Coefficients[k]);
+        }
+
+        for (int r = 1; r < b.Length; r++)
+        {
+            for (int k = 0; k < b.Length - r; k++)
+            {
+                b[k] = ((1 - s) * b[k]) + (s * b[k + 1]);
+            }
+        }
+
+        return b[0];
+    }
+
+    /// <summary>
+    /// For degree one or two, the ranges of [0, 1] where sign·p ≥ 0 may hold, each root's within a small neighbourhood;
+    /// null where it can't be certified (then the hull alone is used). Certified by signs alone: the roots are guessed in
+    /// floating point, and the certain signs at 0, 1 and a little either side of each guess are taken; a polynomial of
+    /// degree n has at most n roots, so where the signs change exactly once (or, for degree two, twice) between the points,
+    /// each change is one root in its gap and the sign is constant over every other gap. No change, for degree two, could
+    /// hide two roots in one gap, so it certifies nothing.
+    /// </summary>
+    internal List<(double A, double B)>? NearRoots(int sign)
+    {
+        double c0 = Coefficients[0], c1 = Coefficients[1], c2 = Degree == 2 ? Coefficients[2] : 0;
+        // The power form, a s² + b s + c
+        double a = Degree == 2 ? c0 - (2 * c1) + c2 : 0, b = Degree == 2 ? 2 * (c1 - c0) : c1 - c0, c = c0;
+        Span<double> roots = stackalloc double[2];
+        int count = 0;
+        if (a == 0 || Math.Abs(a) <= 1e-12 * Math.Abs(b))
+        {
+            if (b != 0)
+            {
+                roots[count++] = -c / b;
+            }
+        }
+        else
+        {
+            double disc = (b * b) - (4 * a * c);
+            if (disc >= 0)
+            {
+                double q = -0.5 * (b + (Math.Sign(b == 0 ? 1 : b) * Math.Sqrt(disc)));
+                roots[count++] = q / a;
+                if (q != 0)
+                {
+                    roots[count++] = c / q;
+                }
+            }
+        }
+
+        // Only guesses in or near the range matter; sorted
+        int inside = 0;
+        for (int k = 0; k < count; k++)
+        {
+            if (double.IsFinite(roots[k]) && roots[k] > -0.01 && roots[k] < 1.01)
+            {
+                roots[inside++] = Math.Clamp(roots[k], 0, 1);
+            }
+        }
+
+        if (inside == 0)
+        {
+            return null;
+        }
+
+        if (inside == 2 && roots[1] < roots[0])
+        {
+            (roots[0], roots[1]) = (roots[1], roots[0]);
+        }
+
+        double apart = inside == 2 ? roots[1] - roots[0] : 1;
+        Span<double> at = stackalloc double[6];
+        Span<int> signs = stackalloc int[6];
+        // The neighbourhoods as small as the signs either side can still be told, from 2⁻¹² of the roots' distance
+        for (double width = Math.Max(apart * 2.44140625e-4, 1.4210854715202004e-14); width <= Math.Max(apart / 4, 9.094947017729282e-13); width *= 8)
+        {
+            int n = 0;
+            at[n++] = 0;
+            for (int k = 0; k < inside; k++)
+            {
+                at[n++] = Math.Max(0, roots[k] - width);
+                at[n++] = Math.Min(1, roots[k] + width);
+            }
+
+            at[n++] = 1;
+            at[..n].Sort();
+            bool certain = true;
+            int changes = 0;
+            for (int k = 0; k < n && certain; k++)
+            {
+                signs[k] = sign * SignAt(at[k]);
+                certain = signs[k] != 0;
+                if (certain && k > 0 && signs[k] != signs[k - 1])
+                {
+                    changes++;
+                }
+            }
+
+            if (!certain)
+            {
+                continue;
+            }
+
+            if (changes == 0 || changes > Degree)
+            {
+                return null;
+            }
+
+            // Each gap whose ends are both true is true throughout, both false false throughout, and one of each holds the
+            // one root there
+            var result = new List<(double A, double B)>();
+            for (int k = 0; k + 1 < n; k++)
+            {
+                if ((signs[k] > 0 || signs[k + 1] > 0) && at[k + 1] >= at[k])
+                {
+                    if (result.Count > 0 && result[^1].B >= at[k])
+                    {
+                        result[^1] = (result[^1].A, at[k + 1]);
+                    }
+                    else
+                    {
+                        result.Add((at[k], at[k + 1]));
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        return null;
+    }
+
     private static double[,] MakeBinomials(int size)
     {
         var c = new double[size, size];

@@ -11,13 +11,29 @@ internal sealed class Work(long limit, int maxDepth)
 
     internal long Used { get; private set; }
 
-    internal long Limit { get; } = limit;
+    /// <summary>The most work allowed: first the caller's (or the cap) while the face is read, then the call's own, which
+    /// depends on how many pieces, edges and vertices were read (review 2's S1: the reading is counted too).</summary>
+    internal long Limit { get; private set; } = limit;
+
+    /// <summary>The largest coordinate and the longest piece the call judges, for the depth limit's message (review 2's S2).</summary>
+    internal double Coordinates { get; set; }
+
+    /// <inheritdoc cref="Coordinates"/>
+    internal double Size { get; set; }
 
     /// <summary>The piece parameter of the node at work, for steps counted inside a test.</summary>
     internal double At { get; set; }
 
     /// <summary>The deepest halving allowed: reaching it fails as unsettled, naming the depth (review 1's S2).</summary>
-    internal int MaxDepth { get; } = maxDepth;
+    internal int MaxDepth { get; private set; } = maxDepth;
+
+    /// <summary>Sets the limits once the call's size is known; what was spent so far counts against them.</summary>
+    internal void Bound(long newLimit, int newMaxDepth, double where)
+    {
+        Limit = newLimit;
+        MaxDepth = newMaxDepth;
+        Spend(where, 0);
+    }
 
     /// <summary>Counts <paramref name="units"/> steps; past the limit, throws <see cref="WorkExhausted"/> naming where.</summary>
     internal void Spend(double where, int units = 1)
@@ -237,12 +253,19 @@ internal static class BandDriver
     /// The set where the test holds, over every piece; nodes whose box lies outside <paramref name="reach"/> (a box outside
     /// which the test can hold nowhere, when given) are out at the cost of a glance (review 1's cost item 1).
     /// </summary>
-    internal static Intervals Run<TState>(BandTest<TState> test, IReadOnlyList<Piece> pieces, Work work, (Vec Min, Vec Max)? reach = null)
+    internal static Intervals Run<TState>(BandTest<TState> test, IReadOnlyList<Piece> pieces, Work work, (Vec Min, Vec Max)? reach = null) =>
+        Run(test, pieces, work, reach, null);
+
+    /// <summary>The same over the pieces numbered <paramref name="only"/> (in order) where given: the others are known to lie
+    /// outside <paramref name="reach"/> (review 2's S1: on a face of many edges each tube looked at every piece).</summary>
+    internal static Intervals Run<TState>(BandTest<TState> test, IReadOnlyList<Piece> pieces, Work work, (Vec Min, Vec Max)? reach, List<int>? only)
     {
         var found = new List<(double A, double B)>();
         var stack = new Stack<(double S0, double S1, int Depth, TState State)>();
-        for (int i = 0; i < pieces.Count; i++)
+        int count = only?.Count ?? pieces.Count;
+        for (int n = 0; n < count; n++)
         {
+            int i = only is null ? n : only[n];
             if (reach is { } box && Apart(pieces[i], box))
             {
                 work.Glance(i);
@@ -314,6 +337,148 @@ internal static class BandDriver
     {
         double levels = Math.Log2(Math.Max(1, scale / (1e-3 * tolerance)));
         return (int)Math.Clamp(Math.Ceiling(levels) + 24, 80, 300);
+    }
+}
+
+/// <summary>
+/// The boxes of a curve's pieces in a balanced tree over their order (neighbouring pieces lie near each other), so that the
+/// pieces whose boxes meet a given box are found in about log n + k steps, not n (review 2's S1: each of a face's tubes
+/// compared its box with every piece, 80 million boxes for 40,000 holes against 2,000 spans).
+/// </summary>
+internal sealed class PieceTree
+{
+    private readonly Vec[] _min, _max;
+    private readonly int _count;
+
+    internal PieceTree(IReadOnlyList<Piece> pieces)
+    {
+        _count = pieces.Count;
+        _min = new Vec[Math.Max(1, 4 * _count)];
+        _max = new Vec[_min.Length];
+        if (_count > 0)
+        {
+            Build(pieces, 1, 0, _count);
+        }
+    }
+
+    private void Build(IReadOnlyList<Piece> pieces, int node, int lo, int hi)
+    {
+        if (hi - lo == 1)
+        {
+            (_min[node], _max[node]) = pieces[lo].Box();
+            return;
+        }
+
+        int middle = (lo + hi) / 2;
+        Build(pieces, 2 * node, lo, middle);
+        Build(pieces, (2 * node) + 1, middle, hi);
+        _min[node] = Vec.Min(_min[2 * node], _min[(2 * node) + 1]);
+        _max[node] = Vec.Max(_max[2 * node], _max[(2 * node) + 1]);
+    }
+
+    /// <summary>The pieces, in order, whose boxes meet <paramref name="box"/>; each step a glance of the work.</summary>
+    internal List<int> Meeting((Vec Min, Vec Max) box, Work work)
+    {
+        var found = new List<int>();
+        if (_count > 0)
+        {
+            Collect(box, work, 1, 0, _count, found);
+        }
+
+        return found;
+    }
+
+    private void Collect((Vec Min, Vec Max) box, Work work, int node, int lo, int hi, List<int> found)
+    {
+        work.Glance(lo);
+        Vec min = _min[node], max = _max[node];
+        if (max.X < box.Min.X || min.X > box.Max.X || max.Y < box.Min.Y || min.Y > box.Max.Y || max.Z < box.Min.Z || min.Z > box.Max.Z)
+        {
+            return;
+        }
+
+        if (hi - lo == 1)
+        {
+            found.Add(lo);
+            return;
+        }
+
+        int middle = (lo + hi) / 2;
+        Collect(box, work, 2 * node, lo, middle, found);
+        Collect(box, work, (2 * node) + 1, middle, hi, found);
+    }
+}
+
+/// <summary>
+/// Which tubes hold a curve parameter: the tubes' sets cut at all their ends into elementary parts, each listing the tubes
+/// that hold it, so a lookup is a binary search and a visit of only those tubes (review 2's S1: every lookup visited every
+/// tube, 20,000 of them on a perforated plate, about 300 lookups a meeting).
+/// </summary>
+internal sealed class TubeIndex
+{
+    // The ends, sorted and distinct; the tubes holding each open part between neighbouring ends, and each end itself
+    private readonly double[] _ends;
+    private readonly int[][] _between, _at;
+
+    internal TubeIndex(IReadOnlyList<Intervals> sets, Work work)
+    {
+        var ends = new List<double>();
+        foreach (Intervals set in sets)
+        {
+            foreach (var (a, b) in set.List)
+            {
+                work.Glance(a);
+                ends.Add(a);
+                ends.Add(b);
+            }
+        }
+
+        ends.Sort();
+        int distinct = 0;
+        for (int k = 0; k < ends.Count; k++)
+        {
+            if (distinct == 0 || ends[k] != ends[distinct - 1])
+            {
+                ends[distinct++] = ends[k];
+            }
+        }
+
+        _ends = [.. ends.Take(distinct)];
+        var between = new List<int>?[Math.Max(0, distinct - 1)];
+        var at = new List<int>?[distinct];
+        for (int t = 0; t < sets.Count; t++)
+        {
+            foreach (var (a, b) in sets[t].List)
+            {
+                int i = Array.BinarySearch(_ends, a), j = Array.BinarySearch(_ends, b);
+                for (int k = i; k <= j; k++)
+                {
+                    // Counted: tubes that overlap deeply (many coincident edges) cost their overlap here
+                    work.Glance(a);
+                    (at[k] ??= []).Add(t);
+                    if (k < j)
+                    {
+                        (between[k] ??= []).Add(t);
+                    }
+                }
+            }
+        }
+
+        _between = [.. between.Select(x => x?.ToArray() ?? [])];
+        _at = [.. at.Select(x => x?.ToArray() ?? [])];
+    }
+
+    /// <summary>The tubes whose sets hold <paramref name="g"/>.</summary>
+    internal int[] Holding(double g)
+    {
+        int k = Array.BinarySearch(_ends, g);
+        if (k >= 0)
+        {
+            return _at[k];
+        }
+
+        k = ~k;
+        return k == 0 || k == _ends.Length ? [] : _between[k - 1];
     }
 }
 
@@ -422,9 +587,9 @@ internal abstract record Formula
     {
         internal override int Value(Node node) => node.Atom(Index).Sign();
 
-        internal override List<(double A, double B)> MayBeTrue(Node node) => Ranges.Of(node.Atom(Index).MayReach(1));
+        internal override List<(double A, double B)> MayBeTrue(Node node) => node.Atom(Index).MayReachRanges(1);
 
-        internal override List<(double A, double B)> MayBeFalse(Node node) => Ranges.Of(node.Atom(Index).MayReach(-1));
+        internal override List<(double A, double B)> MayBeFalse(Node node) => node.Atom(Index).MayReachRanges(-1);
     }
 
     internal sealed record All(Formula[] Terms) : Formula

@@ -644,12 +644,78 @@ public class EdgeFaceIntersectTests
     [Fact]
     public void The_depth_limit_is_named_as_such()
     {
-        // A tolerance below what double precision can tell at this size
-        var line = new LineCurve3D(new Point3D(-2, 0.2, 0.3), Direction3D.UnitX);
-        var result = EdgeOf(line, new Interval(0, 4)).FindMeetings(Side(Primitives.Sphere(1).Value.Shape, SurfaceKind.Sphere), new MeetingOptions { Tolerance = 1e-17 });
+        // Coordinates 2.3e7 at T = 1e-6, within the up-front envelope but where some cases can't be told apart
+        double off = 3e13 * 1e-6 / Math.Sqrt(1.65);
+        var o = new Point3D(off, off * 0.7, -off * 0.4);
+        Face square = ShapeFactory.FromSurface(new PlaneSurface(o, Direction3D.UnitZ), (new Interval(-1, 1), new Interval(-1, 1)), checkResult: true).Value;
+        var line = new LineCurve3D(new Point3D(o.X + 0.2, o.Y + 0.3, o.Z - 1), new Direction3D(0.3, 0.1, 1));
+        var result = EdgeOf(line, new Interval(0, 2)).FindMeetings(square, Options);
         Assert.False(result.IsSuccess);
         Assert.Equal(MeasurementDiagnostics.IntersectionUnsettled, result.Diagnostics[0].Code);
         Assert.Contains("depth limit", result.Diagnostics[0].Message);
+        Assert.Contains("coordinates up to", result.Diagnostics[0].Message);
+    }
+
+    [Theory]
+    [InlineData(1e-17, "coordinates of size")]
+    [InlineData(1e-15, "coordinates of size")]
+    public void Review_2_S2_past_what_doubles_decide_the_call_is_refused_naming_the_cause(double tolerance, string cause)
+    {
+        var line = new LineCurve3D(new Point3D(-2, 0.2, 0.3), Direction3D.UnitX);
+        var result = EdgeOf(line, new Interval(0, 4)).FindMeetings(Side(Primitives.Sphere(1).Value.Shape, SurfaceKind.Sphere), new MeetingOptions { Tolerance = tolerance });
+        Assert.False(result.IsSuccess);
+        Assert.Equal(MeasurementDiagnostics.IntersectionUnsettled, result.Diagnostics[0].Code);
+        Assert.Contains(cause, result.Diagnostics[0].Message);
+        Assert.True(result.Diagnostics[0].TryGetValue("needed", out double needed) && needed > tolerance);
+    }
+
+    [Fact]
+    public void Review_2_S2_an_object_too_long_for_the_tolerance_is_refused_and_one_within_decides()
+    {
+        // A square 3e6 across at 1e-6 is past what doubles decide; one 2e5 across decides
+        Face big = Square(1.5e6);
+        var past = EdgeOf(new LineCurve3D(new Point3D(0.3e6, 0.45e6, -1.5e6), new Direction3D(0.3, 0.1, 1)), new Interval(0, 3e6)).FindMeetings(big, Options);
+        Assert.False(past.IsSuccess);
+        Assert.Contains("an edge or curve", past.Diagnostics[0].Message);
+        Assert.True(past.Diagnostics[0].TryGetValue("needed", out double needed) && needed > T && needed < 10 * T);
+        Face within = Square(1e5);
+        Assert.Single(Meet(EdgeOf(new LineCurve3D(new Point3D(0.2e5, 0.3e5, -1e5), new Direction3D(0.3, 0.1, 1)), new Interval(0, 2e5)), within));
+        // At coordinates 1.5e13 T the far square decides
+        double off = 1.5e13 * T;
+        Face far = ShapeFactory.FromSurface(new PlaneSurface(new Point3D(off, 0, 0), Direction3D.UnitZ), (new Interval(-1, 1), new Interval(-1, 1)), checkResult: true).Value;
+        Assert.Single(Meet(EdgeOf(new LineCurve3D(new Point3D(off + 0.2, 0.3, -1), new Direction3D(0.3, 0.1, 1)), new Interval(0, 2)), far));
+    }
+
+    [Fact]
+    public void Review_2_S1_a_face_of_many_holes_is_read_once_and_a_crossing_is_quick()
+    {
+        // 2,500 holes: each edge and vertex read once by sets, the reading counted, and the tubes indexed
+        int k = 50;
+        var outer = ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(k, 0, 0), new Point3D(k, k, 0), new Point3D(0, k, 0)], closed: true).Value;
+        var holes = new List<Wire>();
+        for (int i = 0; i < k; i++)
+        {
+            for (int j = 0; j < k; j++)
+            {
+                holes.Add(ShapeFactory.FromEdges([ShapeFactory.FromCurve(new CircleCurve3D(new Frame3D(new Point3D(i + 0.5, j + 0.5, 0), new Direction3D(0, 0, -1), Direction3D.UnitX), 0.3)).Value]).Value);
+            }
+        }
+
+        Face plate = ShapeFactory.FromWires(outer, holes, checkResult: false).Value;
+        Edge through = EdgeOf(new LineCurve3D(new Point3D(0.05, 0.05, -1), Direction3D.UnitZ), new Interval(0, 2));
+        Assert.Single(Meet(through, plate));
+        var clock = Stopwatch.StartNew();
+        Assert.Single(Meet(through, plate));
+        Assert.True(clock.Elapsed.TotalSeconds < 2, $"{clock.Elapsed.TotalSeconds} s");
+        // A line across a row of holes, just past one hole's rim: its meetings beside the rim, and each tube visit counted
+        Edge row = EdgeOf(new LineCurve3D(new Point3D(-0.5, 0.5, 0.3 * T), Direction3D.UnitX), new Interval(0, k + 1));
+        var meetings = Meet(row, plate);
+        Assert.Equal(k + 1, meetings.Length);
+        Assert.All(meetings, m => Assert.Equal(MeetingKind.Stretch, m.Kind));
+        // The reading alone is past a work limit of a few units: unsettled, loud, and saying so
+        var starved = through.FindMeetings(plate, Options with { WorkLimit = 100 });
+        Assert.False(starved.IsSuccess);
+        Assert.Contains("reading the face", starved.Diagnostics[0].Message);
     }
 
     [Fact]

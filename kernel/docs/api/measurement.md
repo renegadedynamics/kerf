@@ -182,10 +182,21 @@ T of the face as trimmed, its edges included. Left unset, T is the caller's defa
   once. Nothing is sampled, and OCCT's curve–surface intersection isn't used.
 - **Failures, never partial answers.** `measurement.intersection-unsettled` where the work limit (20,000 + 200 per
   piece, edge and vertex, at most 2,000,000, a few seconds; `WorkLimit`) or the depth limit (a tolerance finer than
-  double precision can tell at the coordinates' size) is reached, each named as such; `-undecided` where the point
-  classifier can't decide; `-unsupported` for a curve or surface not yet certified (offset curves; B-spline, Bézier,
-  swept and offset faces; a cone face across its apex; spindle tori; a face edge with no 3D curve on a face that isn't
-  a plane).
+  double precision can tell at the coordinates' size) is reached, each named as such, or where the call is past the
+  precision envelope below; `-undecided` where the point classifier can't decide; `-unsupported` for a curve or surface
+  not yet certified (offset curves; B-spline, Bézier, swept and offset faces; a cone face across its apex; spindle tori;
+  a face edge with no 3D curve on a face that isn't a plane).
+- **Work.** Everything is counted: reading the face's edges and vertices (each once, even on a face of 40,000 holes),
+  every halving or clipping, every lookup of the tubes a place is in, and each call of the point classifier, which
+  counts in proportion to the face's edges, as its time is (0.4 to 0.9 µs an edge for a point inside a face with many
+  holes). So a curve with a thousand runs inside a plate of 20,000 holes stops at the work limit in a second or two,
+  `-unsettled`, rather than running for up to 20 s; raise `WorkLimit` to let it finish.
+- **Precision envelope.** Doubles decide where the coordinates of the curve and of the face's edges near it stay below
+  about 1.5e13 T (T = 1e-7: coordinates to 1.5e6) and the curve and those edges are shorter than about 5e11 T (T = 1e-7: a
+  length of 5e4). Past 3e13 T or 2.5e12 T the call is refused at once, `-unsettled` with values `tolerance` and `needed` (the
+  least tolerance that would do), and its message names the cause: "the tolerance 1E-07 is too fine for coordinates of
+  size 3.89E+06 … (needs T ≥ 1.3E-07, or the shapes moved nearer the origin)". Between the two, some cases decide and
+  some reach the depth limit, whose message gives both ratios.
 
 ## Examples
 

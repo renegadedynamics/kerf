@@ -61,9 +61,11 @@ public static class MeasurementDiagnostics
     public static DiagnosticCode LengthPastEnd { get; } = new("measurement.length-past-end");
 
     /// <summary>
-    /// The code of an edge–face intersection that reached its work limit before every place was settled:
-    /// <c>measurement.intersection-unsettled</c> (decision 89605). The value <c>parameter</c> is the edge curve's parameter
-    /// where it stopped. Never a partial answer.
+    /// The code of an edge–face intersection that reached its work limit or its depth limit before every place was settled,
+    /// or that was refused at once because its tolerance is too fine for the coordinates' size or the edges' length in
+    /// double precision: <c>measurement.intersection-unsettled</c> (decision 89605). The value <c>parameter</c> is the edge
+    /// curve's parameter where it stopped (none where it stopped reading the face); a refusal has the values
+    /// <c>tolerance</c> and <c>needed</c>, the least tolerance that would do. Never a partial answer.
     /// </summary>
     public static DiagnosticCode IntersectionUnsettled { get; } = new("measurement.intersection-unsettled");
 

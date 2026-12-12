@@ -4,6 +4,7 @@
 
 using System.Collections.Immutable;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using Kerf.Engine.Classification;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology;
@@ -30,6 +31,15 @@ internal static class EdgeFaceIntersector
     /// <summary>The most work a call does by default, however many pieces (review 1's M5): a few seconds at most.</summary>
     internal const long WorkCap = 2_000_000;
 
+    /// <summary>
+    /// How far beyond T doubles decide (review 2's S2, measured on squares, lines and circles at T = 1e-6 and 1e-7): with
+    /// coordinates up to 1.5e13 T every case decided and past 3.9e13 T four in five reached the depth limit (the
+    /// coordinates' rounding, about 0.005 T there, against the 0.03 T slack with the bounds' own factors); with an edge or
+    /// the curve up to 5e11 T long every case decided, and past 3e12 T none did (the rounding of a piece's polynomials,
+    /// in proportion to its whole length). A call past either is refused up front, its message naming the cause.
+    /// </summary>
+    internal const double CoordinatesPerTolerance = 3e13, SizePerTolerance = 2.5e12;
+
     private interface IDistance
     {
         double Distance(Vec p);
@@ -53,8 +63,167 @@ internal static class EdgeFaceIntersector
     }
 
     /// <summary>A face's edge as the intersection takes it: its 3D curve (made from its curve on a plane where it has none,
-    /// review 1's M2), its own tolerance, and whether it is a seam.</summary>
-    private sealed record Boundary(Curve3D Curve, double First, double Last, double Own, bool Seam, List<Piece> Pieces);
+    /// review 1's M2), its own tolerance, whether it is a seam, its pieces and their box.</summary>
+    private sealed record Boundary(Curve3D Curve, double First, double Last, double Own, bool Seam, List<Piece> Pieces, (Vec Min, Vec Max) Box);
+
+    /// <summary>A face's vertex: where it is, its own tolerance, and whether it is on an edge that bounds the face.</summary>
+    private readonly record struct Corner(Vec At, double Own, bool Bounds);
+
+    /// <summary>
+    /// What the intersection reads of a face whatever the curve and the tolerance: its edges and their pieces, its vertices,
+    /// its box and its orientation against its surface's signed distance; kept with a frozen face (review 2's cost item 3),
+    /// and the work its reading took counted again on every call, so a call's work doesn't depend on what was kept.
+    /// </summary>
+    private sealed class FaceData
+    {
+        private int _orientation;
+
+        internal required List<Boundary> Boundaries { get; init; }
+
+        internal required List<Corner> Corners { get; init; }
+
+        /// <summary>The face's box where known to hold it (not measured from a mesh), else null.</summary>
+        internal required (Vec Min, Vec Max)? Box { get; init; }
+
+        /// <summary>The work units the reading took.</summary>
+        internal required long Units { get; init; }
+
+        /// <summary>The work units of one call of the point classifier or the exact distance: in proportion to the face's
+        /// edges, as their time is (review 2's S1: 0.4 to 0.9 µs an edge for a point inside a plate of 100 to 40,000 holes,
+        /// 36 ms at 40,000, so a run in the face for each of a thousand meetings took 25 s within the work limit); a third
+        /// of a unit an edge, so the cap is about 5 s of them at 40,000 holes and a 4,900-hole plate's thousand runs (2 s)
+        /// still finish.</summary>
+        internal int ClassifierUnits => 4 + (Boundaries.Count / 3);
+
+        /// <summary>+1 or −1 once known (the face taken forward), 0 before.</summary>
+        internal int Orientation
+        {
+            get => Volatile.Read(ref _orientation);
+            set => Volatile.Write(ref _orientation, value);
+        }
+    }
+
+    // The faces' data, kept with their frozen TShapes, up to four placements each (as the point classifier keeps its own)
+    private static readonly ConditionalWeakTable<TShape, List<(Face Face, FaceData Data)>> KeptFaces = new();
+
+    private const int PlacementsKept = 4;
+
+    // The face's data: kept, or read now (and kept where the face is frozen, outside a working overlay, and no fit past its
+    // tolerance was made in the reading); null with why where the face has an edge the intersection can't take
+    private static (FaceData? Data, string? Why) DataOf(Face face, Work work)
+    {
+        TShape? frozen = face.TShape() is { IsFrozen: true } t && WorkingOverlay.Current is null ? t : null;
+        if (frozen is not null && KeptFaces.TryGetValue(frozen, out var kept))
+        {
+            lock (kept)
+            {
+                foreach (var (f, data) in kept)
+                {
+                    if (f.IsSame(face))
+                    {
+                        work.Spend(-1, (int)Math.Min(int.MaxValue, data.Units));
+                        return (data, null);
+                    }
+                }
+            }
+        }
+
+        (FaceData? Data, string? Why) made;
+        bool keep;
+        using (InexactFits.Scope fits = InexactFits.Watch())
+        {
+            made = Read(face, work);
+            keep = fits.Recorded.Count == 0;
+        }
+
+        if (frozen is not null && keep && made.Data is { } fresh)
+        {
+            var list = KeptFaces.GetValue(frozen, static _ => []);
+            lock (list)
+            {
+                if (!list.Any(x => x.Face.IsSame(face)))
+                {
+                    if (list.Count >= PlacementsKept)
+                    {
+                        list.RemoveAt(0);
+                    }
+
+                    list.Add((face, fresh));
+                }
+            }
+        }
+
+        return made;
+    }
+
+    // Reads the face: every edge, none skipped (a skipped edge breaks the cut lemma, review 1's M2), each once, and every
+    // vertex once, by sets (review 2's S1: the lists were searched for each, quadratic in the edges), each step counted
+    private static (FaceData? Data, string? Why) Read(Face face, Work work)
+    {
+        long before = work.Used;
+        var boundaries = new List<Boundary>();
+        var boundaryVertices = new HashSet<Shape>(ShapeHasher.Instance);
+        var seenEdges = new HashSet<Shape>(ShapeHasher.Instance);
+        for (var exp = new Explorer(face, ShapeKind.Edge); exp.More(); exp.Next())
+        {
+            work.Spend(-1);
+            Edge e = ShapeCasts.Edge(exp.Current());
+            if (Tool.Degenerated(e) || e.Orientation == Orientation.External || !seenEdges.Add(e))
+            {
+                continue;
+            }
+
+            var (c3, e0, e1, why) = CurveOf(e, face);
+            if (c3 is null)
+            {
+                return (null, why!);
+            }
+
+            if (CurvePieces.Of(c3, e0, e1) is not { Count: > 0 } edgePieces)
+            {
+                return (null, $"The face has an edge whose curve is of a kind ({Kind(c3)}) the intersection can't yet certify.");
+            }
+
+            work.Spend(-1, edgePieces.Count);
+            bool seam = Tool.IsClosed(e, face);
+            boundaries.Add(new Boundary(c3, e0, e1, Tool.Tolerance(e), seam, edgePieces, BoxOf(edgePieces)));
+            if (!seam)
+            {
+                for (var v = new Explorer(e, ShapeKind.Vertex); v.More(); v.Next())
+                {
+                    work.Spend(-1);
+                    boundaryVertices.Add(v.Current());
+                }
+            }
+        }
+
+        var corners = new List<Corner>();
+        var seenVertices = new HashSet<Shape>(ShapeHasher.Instance);
+        for (var exp = new Explorer(face, ShapeKind.Vertex); exp.More(); exp.Next())
+        {
+            work.Spend(-1);
+            if (seenVertices.Add(exp.Current()))
+            {
+                Vertex vertex = ShapeCasts.Vertex(exp.Current());
+                corners.Add(new Corner(Vec.Of(Tool.Pnt(vertex)), Tool.Tolerance(vertex), boundaryVertices.Contains(vertex)));
+            }
+        }
+
+        return (new FaceData { Boundaries = boundaries, Corners = corners, Box = BoxOf(face), Units = work.Used - before }, null);
+    }
+
+    private static (Vec Min, Vec Max) BoxOf(List<Piece> pieces)
+    {
+        Vec min = pieces[0].Box().Min, max = pieces[0].Box().Max;
+        foreach (Piece p in pieces)
+        {
+            var (a, b) = p.Box();
+            min = Vec.Min(min, a);
+            max = Vec.Max(max, b);
+        }
+
+        return (min, max);
+    }
 
     internal static Result<ImmutableArray<EdgeFaceMeeting>> Run(Edge edge, Face face, MeetingOptions options, double tol)
     {
@@ -69,41 +238,35 @@ internal static class EdgeFaceIntersector
 
         Surface surface = Tool.Surface(face) ?? throw new KernelArgumentException("The face has no surface.", nameof(face));
 
-        // The face's edges: every one, none skipped (a skipped edge breaks the cut lemma, review 1's M2)
-        var boundaries = new List<Boundary>();
-        var boundaryVertices = new List<Vertex>();
-        var seenEdges = new List<Edge>();
-        for (var exp = new Explorer(face, ShapeKind.Edge); exp.More(); exp.Next())
+        // Reading the face is counted too, under the caller's limit (or the cap) until the call's own is known
+        var work = new Work(options.WorkLimit ?? WorkCap, BandDriver.MaxDepthFor(1, tol));
+        try
         {
-            Edge e = ShapeCasts.Edge(exp.Current());
-            if (Tool.Degenerated(e) || e.Orientation == Orientation.External || seenEdges.Any(x => x.IsSame(e)))
-            {
-                continue;
-            }
-
-            seenEdges.Add(e);
-            var (c3, e0, e1, why) = CurveOf(e, face);
-            if (c3 is null)
+            var (data, why) = DataOf(face, work);
+            if (data is null)
             {
                 return Unsupported(why!, edge, face);
             }
 
-            if (CurvePieces.Of(c3, e0, e1) is not { Count: > 0 } edgePieces)
-            {
-                return Unsupported($"The face has an edge whose curve is of a kind ({Kind(c3)}) the intersection can't yet certify.", edge, face);
-            }
-
-            bool seam = Tool.IsClosed(e, face);
-            boundaries.Add(new Boundary(c3, e0, e1, Tool.Tolerance(e), seam, edgePieces));
-            if (!seam)
-            {
-                for (var v = new Explorer(e, ShapeKind.Vertex); v.More(); v.Next())
-                {
-                    boundaryVertices.Add(ShapeCasts.Vertex(v.Current()));
-                }
-            }
+            return Settle(edge, face, options, tol, countEdgeTolerances, stretch, curve, pieces, surface, data, work);
         }
+        catch (WorkExhausted stop)
+        {
+            double where = ParameterAt(pieces, Math.Max(0, stop.Where));
+            string why = stop.Depth
+                ? string.Create(CultureInfo.InvariantCulture, $"The intersection reached its depth limit ({work.MaxDepth} steps of halving or clipping) near the edge curve's parameter {where:R}: the places within the tolerance there can't be told apart in double precision (coordinates up to {work.Coordinates / tol:G2} T and pieces up to {work.Size / tol:G2} T long, where doubles decide every case below about 1.5e13 T and 5e11 T)")
+                : stop.Where < 0
+                    ? string.Create(CultureInfo.InvariantCulture, $"The intersection reached its work limit ({work.Limit}) while reading the face's edges and vertices")
+                    : string.Create(CultureInfo.InvariantCulture, $"The intersection reached its work limit ({work.Limit}) near the edge curve's parameter {where:R} before every place within the tolerance was settled");
+            Diagnostic failure = Diagnostic.Error(MeasurementDiagnostics.IntersectionUnsettled, why + ".").WithShapes(edge, face);
+            return Result<ImmutableArray<EdgeFaceMeeting>>.Failure(stop.Where < 0 ? failure : failure.WithValue("parameter", where));
+        }
+    }
 
+    private static Result<ImmutableArray<EdgeFaceMeeting>> Settle(Edge edge, Face face, MeetingOptions options, double tol, bool countEdgeTolerances, double stretch,
+        Curve3D curve, List<Piece> pieces, Surface surface, FaceData data, Work work)
+    {
+        List<Boundary> boundaries = data.Boundaries;
         var (band, why2) = SurfaceBandOf(surface, face, tol, boundaries);
         if (band is null)
         {
@@ -116,96 +279,130 @@ internal static class EdgeFaceIntersector
             scale = Math.Max(scale, b.Pieces.Max(p => p.Scale));
         }
 
-        var vertices = new List<(Vertex Vertex, bool Bounds)>();
-        for (var exp = new Explorer(face, ShapeKind.Vertex); exp.More(); exp.Next())
-        {
-            Vertex vertex = ShapeCasts.Vertex(exp.Current());
-            if (!vertices.Any(v => v.Vertex.IsSame(vertex)))
-            {
-                vertices.Add((vertex, boundaryVertices.Any(v => v.IsSame(vertex))));
-            }
-        }
-
-        long limit = options.WorkLimit ?? Math.Min(WorkCap, 20_000 + (200L * (pieces.Count + boundaries.Count + vertices.Count)));
-        var work = new Work(limit, BandDriver.MaxDepthFor(scale, tol));
+        long limit = options.WorkLimit ?? Math.Min(WorkCap, 20_000 + (200L * (pieces.Count + boundaries.Count + data.Corners.Count)));
+        work.Bound(limit, BandDriver.MaxDepthFor(scale, tol), -1);
 
         // The tubes of the face's edges and vertices: the cut set R_K (and, with strict tolerances, the classifier's own
-        // reach about an edge whose tolerance is larger, which is cut out too and can't be decided, review 1's S5)
+        // reach about an edge whose tolerance is larger, which is cut out too and can't be decided, review 1's S5); each runs
+        // only over the pieces whose boxes meet its own (review 2's S1)
+        var tree = new PieceTree(pieces);
         var tubes = new List<Tube>();
         var reach = new List<Func<IReadOnlyList<Piece>, Work, Intervals>>();
         double reachOfFace = 0;
+        // A tube whose box meets no piece of the curve holds nothing, and isn't made (review 2's S1: on a face of 40,000
+        // holes, making them all took 90 ms a call); the pieces that meet are what the rounding is judged by (S2)
+        double coordinates = 0, size = 0;
+        foreach (Piece p in pieces)
+        {
+            coordinates = Math.Max(coordinates, Largest(p.Box()));
+            size = Math.Max(size, p.Scale);
+        }
+
         foreach (Boundary b in boundaries)
         {
             double radius = countEdgeTolerances ? Math.Max(tol, b.Own) : tol;
-            tubes.Add(TubeOf(b.Curve, b.First, b.Last, b.Pieces, radius + (TubeLower * tol), radius + (TubeUpper * tol), work, !b.Seam, b.Own));
             reachOfFace = Math.Max(reachOfFace, radius + (TubeUpper * tol));
+            double upper = Math.Max(radius, b.Own) + (TubeUpper * tol);
+            if (tree.Meeting(Padded(b.Box, upper), work) is not { Count: > 0 } near)
+            {
+                continue;
+            }
+
+            coordinates = Math.Max(coordinates, Largest(b.Box));
+            size = Math.Max(size, b.Pieces.Max(p => p.Scale));
+            tubes.Add(TubeOf(b, radius + (TubeLower * tol), radius + (TubeUpper * tol), work, !b.Seam, b.Own, near));
             if (!countEdgeTolerances && b.Own > tol)
             {
-                reach.Add(TubeOf(b.Curve, b.First, b.Last, b.Pieces, b.Own, b.Own + (TubeUpper * tol), work, false, b.Own).Run);
+                reach.Add(TubeOf(b, b.Own, b.Own + (TubeUpper * tol), work, false, b.Own, near).Run);
             }
         }
 
-        foreach (var (vertex, bounds) in vertices)
+        foreach (Corner corner in data.Corners)
         {
-            double own = Tool.Tolerance(vertex);
-            double radius = countEdgeTolerances ? Math.Max(tol, own) : tol;
-            Vec at = Vec.Of(Tool.Pnt(vertex));
-            var ball = new BallBand(radius + (TubeLower * tol), radius + (TubeUpper * tol), at);
-            tubes.Add(new Tube(BallRun(ball, at), new PolynomialTube(ball), bounds, own));
+            double radius = countEdgeTolerances ? Math.Max(tol, corner.Own) : tol;
             reachOfFace = Math.Max(reachOfFace, radius + (TubeUpper * tol));
-            if (!countEdgeTolerances && own > tol)
+            double upper = Math.Max(radius, corner.Own) + (TubeUpper * tol);
+            if (tree.Meeting(Padded((corner.At, corner.At), upper), work) is not { Count: > 0 } near)
             {
-                reach.Add(BallRun(new BallBand(own, own + (TubeUpper * tol), at), at));
+                continue;
+            }
+
+            var ball = new BallBand(radius + (TubeLower * tol), radius + (TubeUpper * tol), corner.At);
+            tubes.Add(new Tube(BallRun(ball, corner.At, near), new PolynomialTube(ball), corner.Bounds, corner.Own));
+            if (!countEdgeTolerances && corner.Own > tol)
+            {
+                reach.Add(BallRun(new BallBand(corner.Own, corner.Own + (TubeUpper * tol), corner.At), corner.At, near));
             }
         }
 
-        try
+        (work.Coordinates, work.Size) = (coordinates, size);
+        if (Beyond(coordinates, size, tol) is { } refusal)
         {
-            Intervals surfaceSet = BandDriver.Run(band, pieces, work, FaceReach(face, Math.Max(reachOfFace, SurfaceUpper * tol)));
-            foreach (Tube t in tubes)
-            {
-                t.Set = t.Run(pieces, work);
-            }
-
-            Intervals tubeSet = Intervals.Union(tubes.Select(t => t.Set));
-            Intervals boundarySet = Intervals.Union(tubes.Where(t => t.Bounds).Select(t => t.Set));
-            Intervals reachSet = Intervals.Union(reach.Select(r => r(pieces, work)));
-            var context = new Context(curve, pieces, band, tubes, face, tol, work);
-
-            // Strictly: near the surface within an edge's own larger tolerance, the classifier answers by that tolerance
-            if (surfaceSet.Intersect(reachSet).Minus(tubeSet).List is [var (ra, rb), ..])
-            {
-                return Undecided(context.PointAt((ra + rb) / 2), edge, face);
-            }
-
-            // Each piece J of R_S outside the tubes is wholly in the face or wholly out (the cut lemma, decision 89604)
-            var inside = new Intervals();
-            foreach (var (a, b) in surfaceSet.Minus(tubeSet).Minus(reachSet).List)
-            {
-                bool? isIn = context.Classify(a, b);
-                if (isIn is null)
-                {
-                    return Undecided(context.PointAt((a + b) / 2), edge, face);
-                }
-
-                if (isIn.Value)
-                {
-                    inside.Append(a, b);
-                }
-            }
-
-            Intervals reported = Intervals.Union([tubeSet, inside]);
-            return context.Meetings(reported, inside, boundarySet, stretch);
+            return Result<ImmutableArray<EdgeFaceMeeting>>.Failure(refusal.WithShapes(edge, face));
         }
-        catch (WorkExhausted stop)
+
+        Intervals surfaceSet = BandDriver.Run(band, pieces, work, FaceReach(data.Box, Math.Max(reachOfFace, SurfaceUpper * tol)));
+        foreach (Tube t in tubes)
         {
-            double where = ParameterAt(pieces, stop.Where);
-            string why = stop.Depth
-                ? string.Create(CultureInfo.InvariantCulture, $"The intersection reached its depth limit ({work.MaxDepth} steps of halving or clipping) near the edge curve's parameter {where:R}: the places within the tolerance there can't be told apart in double precision")
-                : string.Create(CultureInfo.InvariantCulture, $"The intersection reached its work limit ({work.Limit}) near the edge curve's parameter {where:R} before every place within the tolerance was settled");
-            return Result<ImmutableArray<EdgeFaceMeeting>>.Failure(Diagnostic.Error(MeasurementDiagnostics.IntersectionUnsettled, why + ".")
-                .WithValue("parameter", where).WithShapes(edge, face));
+            t.Set = t.Run(pieces, work);
         }
+
+        Intervals tubeSet = Intervals.Union(tubes.Select(t => t.Set));
+        Intervals boundarySet = Intervals.Union(tubes.Where(t => t.Bounds).Select(t => t.Set));
+        Intervals reachSet = Intervals.Union(reach.Select(r => r(pieces, work)));
+        // Only the tubes that hold something, indexed by the parts they hold (review 2's S1)
+        List<Tube> holding = [.. tubes.Where(t => t.Set.Count > 0)];
+        var context = new Context(curve, pieces, band, holding, new TubeIndex([.. holding.Select(t => t.Set)], work), face, data, tol, work);
+
+        // Strictly: near the surface within an edge's own larger tolerance, the classifier answers by that tolerance
+        if (surfaceSet.Intersect(reachSet).Minus(tubeSet).List is [var (ra, rb), ..])
+        {
+            return Undecided(context.PointAt((ra + rb) / 2), edge, face);
+        }
+
+        // Each piece J of R_S outside the tubes is wholly in the face or wholly out (the cut lemma, decision 89604)
+        var inside = new Intervals();
+        foreach (var (a, b) in surfaceSet.Minus(tubeSet).Minus(reachSet).List)
+        {
+            bool? isIn = context.Classify(a, b);
+            if (isIn is null)
+            {
+                return Undecided(context.PointAt((a + b) / 2), edge, face);
+            }
+
+            if (isIn.Value)
+            {
+                inside.Append(a, b);
+            }
+        }
+
+        Intervals reported = Intervals.Union([tubeSet, inside]);
+        return context.Meetings(reported, inside, boundarySet, stretch);
+    }
+
+    private static double Largest((Vec Min, Vec Max) box) =>
+        Math.Max(Math.Max(Math.Max(Math.Abs(box.Min.X), Math.Abs(box.Max.X)), Math.Max(Math.Abs(box.Min.Y), Math.Abs(box.Max.Y))),
+            Math.Max(Math.Abs(box.Min.Z), Math.Abs(box.Max.Z)));
+
+    // The refusal of a call past what doubles decide (review 2's S2: it ran to the depth limit, and the message said only
+    // that the places couldn't be told apart), naming the cause and the least tolerance that would do; null within
+    private static Diagnostic? Beyond(double coordinates, double size, double tol)
+    {
+        if (coordinates > CoordinatesPerTolerance * tol)
+        {
+            return Diagnostic.Error(MeasurementDiagnostics.IntersectionUnsettled, string.Create(CultureInfo.InvariantCulture,
+                    $"The tolerance {tol:G3} is too fine for coordinates of size {coordinates:G3}: their rounding can't be told from it in double precision (needs T ≥ {coordinates / CoordinatesPerTolerance:G2}, or the shapes moved nearer the origin)."))
+                .WithValue("tolerance", tol).WithValue("needed", coordinates / CoordinatesPerTolerance);
+        }
+
+        if (size > SizePerTolerance * tol)
+        {
+            return Diagnostic.Error(MeasurementDiagnostics.IntersectionUnsettled, string.Create(CultureInfo.InvariantCulture,
+                    $"The tolerance {tol:G3} is too fine for an edge or curve {size:G3} long: its rounding can't be told from it in double precision (needs T ≥ {size / SizePerTolerance:G2}, or the long edge split)."))
+                .WithValue("tolerance", tol).WithValue("needed", size / SizePerTolerance);
+        }
+
+        return null;
     }
 
     private static Result<ImmutableArray<EdgeFaceMeeting>> Undecided(Vec p, Edge edge, Face face) =>
@@ -258,16 +455,21 @@ internal static class EdgeFaceIntersector
     }
 
     // The ball's own run, with its box: nothing beyond the upper level of the point is in
-    private static Func<IReadOnlyList<Piece>, Work, Intervals> BallRun(BallBand ball, Vec at)
+    private static Func<IReadOnlyList<Piece>, Work, Intervals> BallRun(BallBand ball, Vec at, List<int> near)
     {
-        var pad = new Vec(ball.Upper, ball.Upper, ball.Upper);
-        return (p, w) => BandDriver.Run(ball, p, w, (at - pad, at + pad));
+        (Vec, Vec) box = Padded((at, at), ball.Upper);
+        return (p, w) => BandDriver.Run(ball, p, w, box, near);
     }
 
-    // The face's box widened by the furthest reach of anything reported (no point beyond it is within that of the face);
-    // none where the face's box isn't known to hold it (unknown, or measured from a mesh, which holds it only to within its
-    // tolerance), read through the one Bounds (decision 3036)
-    private static (Vec Min, Vec Max)? FaceReach(Face face, double widen)
+    private static (Vec Min, Vec Max) Padded((Vec Min, Vec Max) box, double by)
+    {
+        var pad = new Vec(by, by, by);
+        return (box.Min - pad, box.Max + pad);
+    }
+
+    // The face's box, where it is known to hold the face (not unknown, nor measured from a mesh, which holds it only to
+    // within its tolerance), read through the one Bounds (decision 3036)
+    private static (Vec Min, Vec Max)? BoxOf(Face face)
     {
         Result<BoundingBox> box = face.Bounds(optimal: false);
         if (!box.IsSuccess || box.Value.IsEmpty || box.Diagnostics.Any(d => d.Code == MeasurementDiagnostics.BoxMeasured))
@@ -275,50 +477,53 @@ internal static class EdgeFaceIntersector
             return null;
         }
 
-        BoundingBox b = box.Value;
-        double pad = (widen * 1.01) + (16 * Bernstein.Unit * (Vec.Of(b.Minimum).Size + Vec.Of(b.Maximum).Size));
+        return (Vec.Of(box.Value.Minimum), Vec.Of(box.Value.Maximum));
+    }
+
+    // The face's box widened by the furthest reach of anything reported (no point beyond it is within that of the face)
+    private static (Vec Min, Vec Max)? FaceReach((Vec Min, Vec Max)? box, double widen)
+    {
+        if (box is not var (min, max))
+        {
+            return null;
+        }
+
+        double pad = (widen * 1.01) + (16 * Bernstein.Unit * (min.Size + max.Size));
         if (!double.IsFinite(pad))
         {
             return null;
         }
 
         var d = new Vec(pad, pad, pad);
-        return (Vec.Of(b.Minimum) - d, Vec.Of(b.Maximum) + d);
+        return (min - d, max + d);
     }
 
-    // A tube about an edge's curve: exact polynomials for segments and arcs, hull pairs for the rest; each with its box
-    private static Tube TubeOf(Curve3D curve, double first, double last, List<Piece> edgePieces, double lower, double upper, Work work, bool bounds, double own)
+    // A tube about an edge's curve: exact polynomials for segments and arcs, hull pairs for the rest; each with its box, and
+    // run only over the curve's pieces that meet it (<paramref name="near"/>: those within reach of the largest)
+    private static Tube TubeOf(Boundary edge, double lower, double upper, Work work, bool bounds, double own, List<int> near)
     {
+        var (curve, first, last) = (edge.Curve, edge.First, edge.Last);
         Curve3D basis = curve;
         while (basis is TrimmedCurve3D t)
         {
             basis = t.BasisCurve;
         }
 
-        Vec min = edgePieces[0].Box().Min, max = edgePieces[0].Box().Max;
-        foreach (Piece p in edgePieces)
-        {
-            var (a, b) = p.Box();
-            min = Vec.Min(min, a);
-            max = Vec.Max(max, b);
-        }
-
-        var pad = new Vec(upper, upper, upper);
-        (Vec, Vec) box = (min - pad, max + pad);
+        (Vec, Vec) box = Padded(edge.Box, upper);
         if (basis is LineCurve3D)
         {
             var segment = new SegmentBand(lower, upper, Vec.Of(curve.Evaluate(first)), Vec.Of(curve.Evaluate(last)));
-            return new Tube((p, w) => BandDriver.Run(segment, p, w, box), new PolynomialTube(segment), bounds, own);
+            return new Tube((p, w) => BandDriver.Run(segment, p, w, box, near), new PolynomialTube(segment), bounds, own);
         }
 
         if (basis is CircleCurve3D circle && upper < circle.Radius && last > first)
         {
             var arc = new ArcBand(lower, upper, LocalFrame.Of(circle.Frame), circle.Radius, first, Math.Min(last, first + (2 * Math.PI)));
-            return new Tube((p, w) => BandDriver.Run(arc, p, w, box), new PolynomialTube(arc), bounds, own);
+            return new Tube((p, w) => BandDriver.Run(arc, p, w, box, near), new PolynomialTube(arc), bounds, own);
         }
 
-        var band = new CurveTubeBand(lower, upper, edgePieces, work);
-        return new Tube((p, w) => BandDriver.Run(band, p, w, band.Reach), new CurveTube(band), bounds, own);
+        var band = new CurveTubeBand(lower, upper, edge.Pieces, work);
+        return new Tube((p, w) => BandDriver.Run(band, p, w, band.Reach, near), new CurveTube(band), bounds, own);
     }
 
     // The band of the face's surface, or why there is none yet
@@ -400,9 +605,8 @@ internal static class EdgeFaceIntersector
     }
 
     /// <summary>What the meetings are made from, once the sets are known.</summary>
-    private sealed class Context(Curve3D curve, List<Piece> pieces, SurfaceBand band, List<Tube> tubes, Face face, double tol, Work work)
+    private sealed class Context(Curve3D curve, List<Piece> pieces, SurfaceBand band, List<Tube> tubes, TubeIndex index, Face face, FaceData data, double tol, Work work)
     {
-        private int? _orientation;
 
         // The point at g, from its piece (exact, and cheap however many spans the curve has)
         internal Vec PointAt(double g)
@@ -419,7 +623,7 @@ internal static class EdgeFaceIntersector
                 .Select(g => (G: g, D: band.Distance(PointAt(g)))).OrderBy(x => x.D).Take(3).ToList();
             foreach (var (g, _) in samples)
             {
-                work.Spend(g, 4);
+                work.Spend(g, data.ClassifierUnits);
                 bool? on = LooseFaces.IsOn(face, PointAt(g).Point, ClassifierLevel * tol);
                 if (on is not null)
                 {
@@ -430,19 +634,18 @@ internal static class EdgeFaceIntersector
             return null;
         }
 
-        // The nearest edge's or vertex's distance, of those whose tube holds g
+        // The nearest edge's or vertex's distance, of those whose tube holds g: only those, by the index, each counted
+        // (review 2's S1)
         private double TubeDistance(double g, Vec p, out bool withinOwn)
         {
             double d = double.PositiveInfinity;
             withinOwn = false;
-            foreach (Tube t in tubes)
+            foreach (int k in index.Holding(g))
             {
-                if (t.Set.Contains(g))
-                {
-                    double dt = t.Distance.Distance(p);
-                    d = Math.Min(d, dt);
-                    withinOwn |= dt <= t.Own;
-                }
+                work.Spend(g);
+                double dt = tubes[k].Distance.Distance(p);
+                d = Math.Min(d, dt);
+                withinOwn |= dt <= tubes[k].Own;
             }
 
             return d;
@@ -483,13 +686,13 @@ internal static class EdgeFaceIntersector
                 // Within an edge's or vertex's own larger tolerance the classifier says On by that tolerance, not because
                 // the foot is in the face (review 2's M3); and a point no set holds has no distance from the sets (M2):
                 // the exact point-face distance, a few microseconds for these few ends
-                work.Spend(g, 16);
+                work.Spend(g, data.ClassifierUnits + 12);
                 return ExactDistance(p) ?? (double.IsPositiveInfinity(de) ? double.PositiveInfinity : de);
             }
 
             if (ds < de)
             {
-                work.Spend(g, 4);
+                work.Spend(g, data.ClassifierUnits);
                 if (LooseFaces.IsOn(face, p.Point, ds + (0.01 * tol)) == true)
                 {
                     return ds;
@@ -517,11 +720,19 @@ internal static class EdgeFaceIntersector
         // +1 where the face's outward normal points the way the band's signed distance grows, −1 the other way
         private int Orientation()
         {
-            if (_orientation is { } known)
+            int result = data.Orientation;
+            if (result == 0)
             {
-                return known;
+                result = Forward();
+                data.Orientation = result;
             }
 
+            return face.Orientation == Kerf.Topology.Orientation.Reversed ? -result : result;
+        }
+
+        // The orientation of the face taken forward (kept with the face's data)
+        private int Forward()
+        {
             Surface surface = Tool.Surface(face)!;
             BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
             int result = 1;
@@ -542,12 +753,6 @@ internal static class EdgeFaceIntersector
                 break;
             }
 
-            if (face.Orientation == Kerf.Topology.Orientation.Reversed)
-            {
-                result = -result;
-            }
-
-            _orientation = result;
             return result;
         }
 

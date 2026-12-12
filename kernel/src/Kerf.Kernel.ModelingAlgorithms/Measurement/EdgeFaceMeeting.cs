@@ -23,8 +23,8 @@ public sealed record MeetingOptions
     public double? StretchLength { get; init; }
 
     /// <summary>
-    /// The most work the intersection may do (subdivision steps, classifier calls and the meetings' own searches, counted
-    /// over everything); null (the default) is 20,000 plus 200 for every piece of the edge's curve and every edge and vertex
+    /// The most work the intersection may do (reading the face's edges and vertices, subdivision steps, classifier calls,
+    /// which count in proportion to the face's edges, and the meetings' own searches, counted over everything); null (the default) is 20,000 plus 200 for every piece of the edge's curve and every edge and vertex
     /// of the face, at most 2,000,000 (a few seconds). Reaching it fails with
     /// <see cref="MeasurementDiagnostics.IntersectionUnsettled"/>, never a partial answer.
     /// </summary>
