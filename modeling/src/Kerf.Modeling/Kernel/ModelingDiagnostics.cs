@@ -710,8 +710,9 @@ public static class ModelingDiagnostics
     /// the edges given. Values
     /// <c>deviation</c> and <c>tolerance</c> (mm) and <c>edge</c> (from 1); the edge is its shape:
     /// <c>modeling.patch-tolerance-raised</c>. On a plate with nothing asked tangent, whose response to its boundary is
-    /// checked, also <c>inside</c> (mm): inside, the plate lies within that of the plate of the exact loop, 2.5 times
-    /// (<c>ResponseLimit</c>) the deviation, which may be more than the tolerance (decision 87015).
+    /// checked, also <c>inside</c> (mm): an estimate of how far inside the plate may be from the plate of the exact loop,
+    /// 2.5 times (<c>ResponseLimit</c>) the deviation, as far as its response check shows, which may be more than the
+    /// tolerance (decision 87015).
     /// </summary>
     public static DiagnosticCode PatchToleranceRaised { get; } = new("modeling.patch-tolerance-raised");
 

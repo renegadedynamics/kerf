@@ -530,9 +530,10 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   figure. One off by more than the boundary edges' own tolerance, within the patch's, succeeds with the warning
   `modeling.patch-tolerance-raised` and the figure, naming the patch's edges that carry the larger tolerance:
   everything made from them inherits it. A tolerance grown without a word is how a later Boolean goes quietly wrong,
-  so every raise is said. Inside, a plate is only as true as its boundary: with no face asked tangent, it lies within
-  2.5 times that distance of the plate of the exact loop (the most the check below lets the boundary's errors grow),
-  which may be more than the tolerance, and the warning gives that bound as `inside`. On a quadric (below), the loop is
+  so every raise is said. Inside, a plate is only as true as its boundary: with no face asked tangent, it lies about
+  2.5 times that distance from the plate of the exact loop at most (the most the check below lets the boundary's bend
+  grow; an estimate, as the check tries one bend), which may be more than the tolerance, and the warning gives it as
+  `inside`. On a quadric (below), the loop is
   held to at least its edges' own tolerance, as an exact surface can't meet an edge better than the edge lies on its
   face; `AppliedTolerance` says what was used.
 - **Points.** `Points` are measured to the finished face, inside its boundary. A point further off than the tolerance

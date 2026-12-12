@@ -685,36 +685,40 @@ public class PatchTests(ITestOutputHelper output)
     }
 
     [Theory]
-    [InlineData("window +x")]
-    [InlineData("window +y")]
-    [InlineData("x > 11")]
-    [InlineData("x > 8")]
-    public void A_loop_across_a_toruss_outer_equator_is_closed_by_the_torus(string cut)
+    [InlineData("window +x", 1)]
+    [InlineData("window +y", 1)]
+    [InlineData("x > 11", 1)]
+    [InlineData("x > 8", 1)]
+    [InlineData("x > 11", 1e4)]
+    public void A_loop_across_a_toruss_outer_equator_is_closed_by_the_torus(string cut, double s)
     {
         // Review 4 (M1): the torus's v-seam is its outer equator, which no frame turns away, so a loop across it divides the
         // torus into pieces the seam joins; refused as ambiguous. Pieces meeting along a seam are one region now, made one
-        // face on the torus inside the loop. With the holed face it encloses the torus
+        // face on the torus inside the loop. With the holed face it encloses the torus. Review 5 (S2): the pieces are merged,
+        // keeping the split's curves on the surface, so at 10000 times the size the cap is still the torus (made inside the
+        // loop's wire, its fitted curves were 5.7e-3 mm off the loop, and the plate was tried and refused)
         Part cutter = cut switch
         {
             "window +x" => new Box(10, 3, 2).Moved(Placement.Translation(new Vector3D(15, 0, 0))),
             "window +y" => new Box(3, 10, 2).Moved(Placement.Translation(new Vector3D(0, 15, 0))),
-            "x > 11" => new Box(20, 40, 40).Moved(Placement.Translation(new Vector3D(21, 0, 0))),
+            "x > 11" => new Box(20 * s, 40 * s, 40 * s).Moved(Placement.Translation(new Vector3D(21 * s, 0, 0))),
             _ => new Box(20, 40, 40).Moved(Placement.Translation(new Vector3D(18, 0, 0))),
         };
-        Part holed = new Torus(10, 3) - cutter;
+        Part holed = new Torus(10 * s, 3 * s) - cutter;
         var face = holed.Faces().Single(f => f.ToSurface().Value.TryGetTorus(out _));
         var rim = face.Edges().Where(e => !e.IsDegenerate && !e.IsSeam(face)).ToList();
         var made = Patch.Make([.. rim.Select(e => (IShape)e)], new PatchOptions { TangentTo = [face] });
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
-        Say($"torus {cut}", made.Value);
+        Say($"torus {cut} times {s}", made.Value);
         Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
+        Assert.True(made.Value.Report.Deviation <= made.Value.Report.AppliedTolerance);
         Assert.True(FaceOf(made.Value).ToSurface().Value.TryGetTorus(out _));
         Assert.True(made.Value.Report.TangentAngle!.Value.Degrees <= 1e-3);
         var cutterSolid = cutter.Solids().First();
         Assert.True(Inside(FaceOf(made.Value)).All(p => cutterSolid.Classify(p).TryGetValue(out var where) && where != Containment.Out));
         var closed = Enclose([face, made.Value]);
         Assert.True(closed.IsSuccess, string.Join("; ", closed.Diagnostics));
-        double volume = 2 * Math.PI * Math.PI * 10 * 9;
+        double volume = 2 * Math.PI * Math.PI * 10 * 9 * s * s * s;
         Assert.Equal(volume, closed.Value.Volume, volume * 1e-6);
     }
 
@@ -792,27 +796,6 @@ public class PatchTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_quadric_cap_that_measures_past_its_tolerance_is_left_to_the_plate()
-    {
-        // Review 4 (M1, the safety net): the torus minus the half-space x > 11, at 10000 times the size: the cap made on the
-        // torus inside the loop has curves on its surface 5.7e-3 mm from the loop's own, past T, so it isn't kept, and the
-        // plate is tried, as at 33a609e17: it can't turn round the torus, and is refused for that, as the plate
-        double s = 1e4;
-        Part holed = new Torus(10 * s, 3 * s) - new Box(20 * s, 40 * s, 40 * s).Moved(Placement.Translation(new Vector3D(21 * s, 0, 0)));
-        var face = holed.Faces().Single(f => f.ToSurface().Value.TryGetTorus(out _));
-        var rim = face.Edges().Where(e => !e.IsDegenerate && !e.IsSeam(face)).ToList();
-        var made = Patch.Make([.. rim.Select(e => (IShape)e)], new PatchOptions { TangentTo = [face] });
-        output.WriteLine(made.IsSuccess ? $"{made.Value.Report.Construction}" : made.Error!.Message);
-        if (made.IsSuccess)
-            Assert.True(made.Value.Report.Deviation <= made.Value.Report.AppliedTolerance);
-        else
-        {
-            Assert.NotEqual(ModelingDiagnostics.PatchRegionAmbiguous, made.Error!.Code);
-            Assert.Contains("plate surface", made.Error.Message);
-        }
-    }
-
-    [Fact]
     public void A_tiny_tilted_cap_is_held_to_its_edges_own_tolerance()
     {
         // Review 4 (S2): a sphere of radius 0.01 cut by a tilted plane: the Boolean's rim is a spline 5.9e-8 off the sphere,
@@ -855,16 +838,26 @@ public class PatchTests(ITestOutputHelper output)
     public void A_moved_or_mirrored_patchs_report_is_where_the_patch_is()
     {
         // Review 4 (M2): the report's edges and faces follow the patch's rigid moves and mirrors, as an object's other
-        // positions do (decision 3120)
+        // positions do (decision 3120); review 5 (S1): its patch edges are the moved patch's own edges, not copies
+        // coincident with them (decision 87016)
         var (rim, below) = SphereRim(2);
         var patch = new Patch([rim], new PatchOptions { TangentTo = [below] });
         var place = Placement.Translation(new Vector3D(5, -3, 7)) * Placement.Rotation(Angle.FromDegrees(20), Angle.FromDegrees(30), Angle.FromDegrees(40));
-        foreach (var moved in new[] { (Patch)patch.Moved(place), (Patch)patch.Mirrored(new Frame3D(P(1, 2, 3), new Direction3D(1, 1, 0))) })
+        var mirror = new Frame3D(P(1, 2, 3), new Direction3D(1, 1, 0));
+        var all = new[]
+        {
+            patch, patch.Moved(place), patch.Moved(place).Moved(place), patch.Mirrored(mirror), patch.Mirrored(mirror).Moved(place),
+            patch.Located(place), patch.Moved(place).Located(Placement.Translation(new Vector3D(-1, 4, 2))),
+        };
+        foreach (var moved in all)
         {
             var face = FaceOf(moved);
+            var own = face.Edges();
             Assert.All(moved.Report.Edges, e =>
             {
+                Assert.Contains(own, x => x.IsSame(e.PatchEdge));
                 Assert.True(face.DistanceTo(e.PatchEdge.PositionAt(0.5)) <= 1e-7);
+                Assert.True(e.PatchEdge.DistanceTo(e.Boundary.PositionAt(0.3)) <= 1e-7);
                 Assert.True(face.DistanceTo(e.Boundary.PositionAt(0.3)) <= 1e-7);
                 Assert.True(e.TangentTo!.Value.DistanceTo(e.Boundary.PositionAt(0.3)) <= 1e-7);
             });

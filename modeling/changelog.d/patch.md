@@ -15,8 +15,8 @@
   (`PatchTangentMatch.Same` or `Coincident`). A patch off its boundary past the tolerance fails
   (`modeling.patch-inexact`); within it but past the edges' own tolerance it warns, `modeling.patch-tolerance-raised`,
   with the figure and the patch's edges that carry it, because a grown tolerance carries into every later Boolean; on a
-  plate with nothing asked tangent it also gives `inside`, 2.5 times the figure, the bound on how far inside the plate
-  may be from the plate of the exact loop. `patch.Report`'s edges and faces follow the patch as it moves and mirrors.
+  plate with nothing asked tangent it also gives `inside`, 2.5 times the figure, an estimate of how far inside the plate
+  may be from the plate of the exact loop. `patch.Report`'s edges and faces follow the patch as it moves and mirrors, its patch edges the moved patch's own.
   Edge ends meet within a tenth of the applied tolerance. A plate is of degree 3 where a face is asked tangent and of
   degree 2 otherwise, which its boundary determines (the kernel's degree 3 left a C0 plate's middle to rounding), so a
   loop with sharp corners or of three curved sides is often refused as off its boundary: patch it in four-sided parts.

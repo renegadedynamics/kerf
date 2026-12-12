@@ -1334,7 +1334,8 @@ internal static partial class PatchBuilder
 
     // The raise said as it is: which of the patch's edges carry a tolerance raised to cover the distance, or that none does;
     // and for a plate whose response to its boundary was checked, how far inside it may be from the plate of the exact loop:
-    // the response check bounds that at ResponseLimit times the boundary's deviation (decision 87015)
+    // the response check holds that, for the bend it tries, to ResponseLimit times the boundary's deviation, an estimate
+    // (decision 87015)
     private static Diagnostic Raised(PatchReport report, Face face, PatchEdgeReport edge, int index, double own, double tolerance, bool responded)
     {
         var carrying = report.Edges.Select((e, i) => (e, i)).Where(x => x.e.PatchEdge.Tolerance > own).ToList();
@@ -1353,7 +1354,7 @@ internal static partial class PatchBuilder
         }
         double inside = ResponseLimit * edge.Deviation;
         string within = responded
-            ? string.Create(CultureInfo.InvariantCulture, $" Inside, the plate is within {inside:G3} mm of the plate of the exact loop ({ResponseLimit:G2} times that distance, the most its checked response to its boundary allows), which may be more than its tolerance.")
+            ? string.Create(CultureInfo.InvariantCulture, $" Inside, the plate may be about {inside:G3} mm from the plate of the exact loop ({ResponseLimit:G2} times that distance, the most its checked response to its boundary allows, as far as that check shows), which may be more than its tolerance.")
             : "";
         var warning = Diagnostic.Warning(ModelingDiagnostics.PatchToleranceRaised, string.Create(CultureInfo.InvariantCulture,
                 $"The patch's {Name(report.Construction)} is {edge.Deviation:G3} mm off edge {index + 1} of its boundary, within its tolerance of {tolerance:G3} mm but more than the edge's own {own:G3}: {said}.{within}"))
@@ -1381,7 +1382,7 @@ internal static partial class PatchBuilder
         public double Approximation { get; init; }
 
         /// <summary>Whether a plate's response to its boundary bent was checked and found within ResponseLimit: then its inside
-        /// is within ResponseLimit times its boundary's deviation of the plate of the exact loop (decision 87015).</summary>
+        /// is estimated within ResponseLimit times its boundary's deviation of the plate of the exact loop (decision 87015).</summary>
         public bool Responded { get; init; }
 
         /// <summary>The larger of the boundary's deviation and the inside's, by which rungs are compared.</summary>

@@ -116,7 +116,7 @@ internal static partial class PatchBuilder
                 int small = areas[0] <= areas[1] ? 0 : 1;
                 if (areas[small] > AmbiguousAreas * areas[1 - small])
                     throw Ambiguous(runs[0], string.Create(CultureInfo.InvariantCulture,
-                        $"it divides the sphere it lies on into two regions of nearly one size ({areas[small]:G4} and {areas[1 - small]:G4} mm²), and no face asked tangent says which"), edges);
+                        $"it divides the sphere into two regions of nearly one size ({areas[small]:G4} and {areas[1 - small]:G4} mm²), and no face asked tangent says which"), edges, tangent: false);
                 chosen = small;
             }
             if ((cap = Joined(surface, pieces, region, chosen, loop)) is not null)
@@ -228,8 +228,9 @@ internal static partial class PatchBuilder
         return (region, bounded);
     }
 
-    // The region as one face: its piece, or where a seam divides it into several, the quadric inside the loop's wire, made
-    // either way round and kept where it is valid, of the pieces' area, and holding a point of theirs. Null if neither is
+    // The region as one face: its piece, or where a seam divides it into several, the pieces merged, or else the quadric inside
+    // the loop's wire made either way round; kept where it is valid, of the pieces' area, and holding a point of theirs. Null
+    // if none is
     private static Face? Joined(Surface surface, List<Face> pieces, int[] region, int chosen, Loop loop)
     {
         var mine = Enumerable.Range(0, pieces.Count).Where(k => region[k] == chosen).Select(k => pieces[k]).ToList();
@@ -238,6 +239,19 @@ internal static partial class PatchBuilder
         double area = mine.Sum(AreaOf);
         if (!(area > 0) || !mine[0].ToSurface().TryGetValue(out var first) || Inside(mine[0], first) is not [var (_, _, point), ..])
             return null;
+        bool Holds(Face face)
+        {
+            if (!(Math.Abs(AreaOf(face) - area) <= 1e-5 * area))
+                return false;
+            var (uv, gap) = face.ParametersOf(point);
+            return gap <= loop.Tolerance && face.Classify(uv).TryGetValue(out var where) && where == Containment.In;
+        }
+        // The pieces merged across the seams between them, keeping their edges along the loop and the curves on the surface
+        // the split gave them (review 5, S2)
+        if (TopoUtil.MakeCompound(mine.Select(f => (Shape)f)).Simplify(Merging).TryGetValue(out var merged)
+            && merged.Shape.Faces() is [var one] && Holds(one))
+            return one;
+        // Else the quadric inside the loop's wire, its curves on the surface fitted
         if (!ShapeFactory.FromEdgesInAnyOrder(loop.Runs.Select(r => r.Edge)).TryGetValue(out var wire))
             return null;
         foreach (var boundary in (ReadOnlySpan<Wire>)[wire, wire.Reversed()])
@@ -246,14 +260,14 @@ internal static partial class PatchBuilder
                 || !raw.FixFace().TryGetValue(out var fixedFace) || fixedFace.Shape.Type != ShapeKind.Face)
                 continue;
             var face = (Face)fixedFace.Shape;
-            if (!(Math.Abs(AreaOf(face) - area) <= 1e-5 * area))
-                continue;
-            var (uv, gap) = face.ParametersOf(point);
-            if (gap <= loop.Tolerance && face.Classify(uv).TryGetValue(out var where) && where == Containment.In)
+            if (Holds(face))
                 return face;
         }
         return null;
     }
+
+    // Faces merged, edges left as they are: the loop's edges stay the split's
+    private static readonly SimplifyOptions Merging = new() { MergeEdges = false, MergeFaces = true, ConcatBSplines = false, AllowInternalEdges = false, CheckResult = true };
 
     // At each edge, the points to probe from and the step across it away from its face: its middle, or near it where that is
     // on the quadric's seam or pole. Null where the face's side can't be told along some edge
@@ -388,9 +402,13 @@ internal static partial class PatchBuilder
         return x;
     }
 
-    private static ModelingException Ambiguous(Run run, string why, Shape[] edges) =>
-        Refusal(ModelingDiagnostics.PatchRegionAmbiguous, string.Create(CultureInfo.InvariantCulture,
-            $"The patch's faces asked tangent lie on one surface, but which region of it the loop bounds away from them is ambiguous at edge {run.Index + 1}: {why}. Ask fewer faces tangent, or patch the loop in parts."),
+    // Tangent: the faces asked tangent leave the region open; else the loop lies on a sphere and halves it near enough
+    private static ModelingException Ambiguous(Run run, string why, Shape[] edges, bool tangent = true) =>
+        Refusal(ModelingDiagnostics.PatchRegionAmbiguous, tangent
+            ? string.Create(CultureInfo.InvariantCulture,
+                $"The patch's faces asked tangent lie on one surface, but which region of it the loop bounds away from them is ambiguous at edge {run.Index + 1}: {why}. Ask fewer faces tangent, or patch the loop in parts.")
+            : string.Create(CultureInfo.InvariantCulture,
+                $"The loop lies on a sphere, but which region of it the patch is to be is ambiguous at edge {run.Index + 1}: {why}. Ask the patch tangent to a face along the loop, or patch the loop in parts."),
             [("edge", run.Index + 1)], edges);
 
     // A frame turned about its axis so that its seam lies opposite the loop: the kernel's split keeps a seam as an edge, so

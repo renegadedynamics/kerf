@@ -58,6 +58,8 @@ public sealed class Patch : BaseSketchObject
     {
         _report = holder.Report!;
         Options = request.Options;
+        var edges = Edges().ToList();
+        _patchEdgeAt = [.. _report.Edges.Select(e => edges.FindIndex(own => own.IsSame(e.PatchEdge)))];
     }
 
     // Carries the report out of the base constructor's step, which builds the face
@@ -75,19 +77,37 @@ public sealed class Patch : BaseSketchObject
 
     private readonly PatchReport _report;
 
+    // Each report edge's patch edge, by its index among the patch's own edges (Edges()), so that after a move or a mirror
+    // the report gives the moved patch's own edge, not a copy coincident with it (decision 87016); -1 if it isn't one of them.
+    // A move keeps the shape's structure, and a mirror's copy rebuilds it in the same order, so the index holds
+    private readonly ImmutableArray<int> _patchEdgeAt;
+
     /// <summary>
     /// How the patch was made, and how far it is from what was asked. Its edges and faces are where the patch is now: they
-    /// follow its rigid moves and mirrors, as its other positions do (decisions 3120, 87016).
+    /// follow its rigid moves and mirrors, as its other positions do (decisions 3120, 87016). Each
+    /// <see cref="PatchEdgeReport.PatchEdge"/> is the patch's own edge (<see cref="ModelShape.Edges()"/>), the same shape
+    /// after any move or mirror; each <see cref="PatchEdgeReport.Boundary"/> and <see cref="PatchEdgeReport.TangentTo"/> is
+    /// the shape given, moved with the patch: a copy where the patch has been moved, and <see cref="Options"/> holds the
+    /// shapes as given.
     /// </summary>
-    public PatchReport Report => SinceBuilt is not { } moved ? _report : _report with
+    public PatchReport Report
     {
-        Edges = [.. _report.Edges.Select(e => e with
+        get
         {
-            Boundary = (Edge)Placed(e.Boundary, moved),
-            PatchEdge = (Edge)Placed(e.PatchEdge, moved),
-            TangentTo = e.TangentTo is { } face ? (Face)Placed(face, moved) : null,
-        })],
-    };
+            if (SinceBuilt is not { } moved)
+                return _report;
+            var edges = Edges();
+            return _report with
+            {
+                Edges = [.. _report.Edges.Select((e, i) => e with
+                {
+                    Boundary = (Edge)Placed(e.Boundary, moved),
+                    PatchEdge = _patchEdgeAt[i] >= 0 && _patchEdgeAt[i] < edges.Count ? edges[_patchEdgeAt[i]] : (Edge)Placed(e.PatchEdge, moved),
+                    TangentTo = e.TangentTo is { } face ? (Face)Placed(face, moved) : null,
+                })],
+            };
+        }
+    }
 
     // A shape of the report where the patch is now: moved where the transformation keeps handedness, else transformed with
     // its geometry copied, as a mirror is (as ModelShape.SinceBuiltCurve)
@@ -172,8 +192,8 @@ public enum PatchTangentMatch
 /// <param name="AppliedTolerance">The tolerance applied, mm: the one asked, or 1e-5 times the loop's size if smaller; on a
 /// quadric (<see cref="PatchConstruction.Quadric"/>) at least the loop's edges' own tolerance (decision 87014).</param>
 /// <param name="Deviation">The largest distance between the patch's boundary and the loop, mm. Inside, a plate with no face
-/// asked tangent is only as true as this: it lies within 2.5 times it of the plate of the exact loop, which its response
-/// check enforces, and which may be more than the tolerance (decision 87015).</param>
+/// asked tangent is only as true as this: it lies about 2.5 times it at most from the plate of the exact loop, as far as its
+/// response check shows (an estimate), which may be more than the tolerance (decision 87015).</param>
 /// <param name="TangentAngle">
 /// The largest angle to a face asked tangent, 0° to 180°, or null if none was: the angle between the patch's surface and
 /// the face's continued across the edge, so a patch folded back onto the face reads 180°.
@@ -184,10 +204,12 @@ public sealed record PatchReport(PatchConstruction Construction, int Sides, doub
                                  ImmutableArray<PatchEdgeReport> Edges, ImmutableArray<double> PointDeviations);
 
 /// <summary>One edge of a <see cref="Patch"/>'s loop, and the patch's edge along it.</summary>
-/// <param name="Boundary">The edge given.</param>
-/// <param name="PatchEdge">The patch's edge along it (one edge may run along several given, as a Coons patch's side).</param>
+/// <param name="Boundary">The edge given; once the patch is moved or mirrored, a copy of it moved with the patch.</param>
+/// <param name="PatchEdge">The patch's own edge along it (one edge may run along several given, as a Coons patch's side),
+/// the same shape as the patch's after any move or mirror.</param>
 /// <param name="Deviation">The largest distance between the two, both ways, mm.</param>
-/// <param name="TangentTo">The face it was asked tangent to, or null.</param>
+/// <param name="TangentTo">The face it was asked tangent to, or null; once the patch is moved or mirrored, a copy of it
+/// moved with the patch (<see cref="Patch.Options"/> holds the face as given).</param>
 /// <param name="Match">How it was found on that face, or null.</param>
 /// <param name="TangentAngle">The largest angle between the patch and that face along it, 0° to 180°, or null.</param>
 public sealed record PatchEdgeReport(Edge Boundary, Edge PatchEdge, double Deviation, Face? TangentTo, PatchTangentMatch? Match, Angle? TangentAngle);
