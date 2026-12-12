@@ -26,7 +26,10 @@ public sealed record MeetingOptions
     /// The most work the intersection may do (reading the face's edges and vertices, subdivision steps, classifier calls,
     /// which count in proportion to the face's edges, and the meetings' own searches, counted over everything); null (the default) is 20,000 plus 200 for every piece of the edge's curve and every edge and vertex
     /// of the face, at most 2,000,000 (a few seconds). Reaching it fails with
-    /// <see cref="MeasurementDiagnostics.IntersectionUnsettled"/>, never a partial answer.
+    /// <see cref="MeasurementDiagnostics.IntersectionUnsettled"/>, never a partial answer, and raising it may let the call
+    /// answer. Each run of the edge inside the face costs about 4 + a third of the face's edges, so with the default a call
+    /// fails once its in-face runs × the face's edges pass about 6 million: a 4,000-span wobble over a plate of 4,900 holes
+    /// (2,001 runs) answers in 3.0 s with 10,000,000, and over 10,000 holes a 2,000- or 4,000-span one in 3.1 or 6.2 s.
     /// </summary>
     public int? WorkLimit { get; init; }
 

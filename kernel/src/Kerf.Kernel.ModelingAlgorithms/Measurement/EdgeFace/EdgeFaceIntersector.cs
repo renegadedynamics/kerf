@@ -257,8 +257,8 @@ internal static class EdgeFaceIntersector
             string why = stop.Depth
                 ? string.Create(CultureInfo.InvariantCulture, $"The intersection reached its depth limit ({work.MaxDepth} steps of halving or clipping) near the edge curve's parameter {where:R}: the places within the tolerance there can't be told apart in double precision{Cause(work, tol)}")
                 : stop.Where < 0
-                    ? string.Create(CultureInfo.InvariantCulture, $"The intersection reached its work limit ({work.Limit}) while reading the face's edges and vertices")
-                    : string.Create(CultureInfo.InvariantCulture, $"The intersection reached its work limit ({work.Limit}) near the edge curve's parameter {where:R} before every place within the tolerance was settled");
+                    ? string.Create(CultureInfo.InvariantCulture, $"The intersection reached its work limit ({work.Limit}) while reading the face's edges and vertices; raising MeetingOptions.WorkLimit may let it answer")
+                    : string.Create(CultureInfo.InvariantCulture, $"The intersection reached its work limit ({work.Limit}) near the edge curve's parameter {where:R} before every place within the tolerance was settled; raising MeetingOptions.WorkLimit may let it answer");
             Diagnostic failure = Diagnostic.Error(MeasurementDiagnostics.IntersectionUnsettled, why + ".").WithShapes(edge, face);
             if (stop.Depth && Needed(work, tol) is double needed)
             {

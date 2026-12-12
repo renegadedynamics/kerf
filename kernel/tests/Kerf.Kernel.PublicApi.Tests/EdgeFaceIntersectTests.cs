@@ -673,7 +673,7 @@ public class EdgeFaceIntersectTests
     }
 
     [Fact]
-    public void Review_2_S2_an_object_too_long_for_the_tolerance_names_its_length_and_ones_doubles_decide_decide()
+    public void Review_2_S2_an_object_too_long_for_the_tolerance_names_its_length_and_easy_ones_decide()
     {
         // A square 3e6 across at 1e-6 is past what doubles decide: the depth limit names the length; one 2e5 across decides
         Face big = Square(1.5e6);
@@ -727,6 +727,13 @@ public class EdgeFaceIntersectTests
         var starved = through.FindMeetings(plate, Options with { WorkLimit = 100 });
         Assert.False(starved.IsSuccess);
         Assert.Contains("reading the face", starved.Diagnostics[0].Message);
+        Assert.Contains("raising MeetingOptions.WorkLimit may let it answer", starved.Diagnostics[0].Message);
+        // Review 3's S1: each run inside the face costs about a third of its edges; a limit that covers the reading but not
+        // 51 runs fails in the face, saying a larger limit may answer, and the default answers
+        var tight = row.FindMeetings(plate, Options with { WorkLimit = 40_000 });
+        Assert.False(tight.IsSuccess);
+        Assert.Contains("near the edge curve's parameter", tight.Diagnostics[0].Message);
+        Assert.Contains("raising MeetingOptions.WorkLimit may let it answer", tight.Diagnostics[0].Message);
     }
 
     [Fact]

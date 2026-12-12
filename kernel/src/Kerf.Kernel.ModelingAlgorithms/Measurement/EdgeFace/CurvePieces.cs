@@ -111,7 +111,11 @@ internal sealed class Piece
 
     internal int Degree => Poles.Length - 1;
 
-    /// <summary>The box of the poles (which holds the piece), in global coordinates.</summary>
+    /// <summary>
+    /// The box of the poles, in global coordinates: it holds the exact piece (positive weights), but not its blur nor the
+    /// rounding of <c>Anchor + min</c>. It needn't: inside the precision envelope (coordinates to 1.5e13 T) both are below
+    /// about 0.005 T, and every use pads it by a tube's upper reach, at least 0.06 T past T (review 3's N2).
+    /// </summary>
     internal (Vec Min, Vec Max) Box()
     {
         Vec min = Poles[0], max = Poles[0];

@@ -169,6 +169,8 @@ T of the face as trimmed, its edges included. Left unset, T is the caller's defa
   tangency, the signed distance within rounding of nought, is a `Touch` with its measured extent: two crossings less
   than about 1e-13 of the curve's size deep (1e-16 at a size of 1e-3; the rounding) can't be told from it. Where the depth limit stops
   the separation first, the touch carries `MayBeTwoCrossings` and the warning `measurement.intersection-may-be-two`.
+  Where it stops with certain signs of opposite kinds at the two ends, the run crosses an odd number of times, and it is
+  one plain `Crossing` with no warning: three or more crossings within the rounding read as one.
   `OnBoundary` is for the edges and vertices that bound the face: a seam, with the face on both sides, cuts a run but
   doesn't bound it.
 - **How.** The curve is cut into exact rational Bézier pieces (lines, conics, Bézier and B-spline curves, a periodic
@@ -189,8 +191,10 @@ T of the face as trimmed, its edges included. Left unset, T is the caller's defa
 - **Work.** Everything is counted: reading the face's edges and vertices (each once, even on a face of 40,000 holes),
   every halving or clipping, every lookup of the tubes a place is in, and each call of the point classifier, which
   counts in proportion to the face's edges, as its time is (0.4 to 0.9 µs an edge for a point inside a face with many
-  holes). So a curve with a thousand runs inside a plate of 20,000 holes stops at the work limit in a second or two,
-  `-unsettled`, rather than running for up to 20 s; raise `WorkLimit` to let it finish.
+  holes). So with the default limit a call fails, `-unsettled` in a second or two, once its runs inside the face × the
+  face's edges pass about 6 million, rather than running for up to 20 s; the message says raising `WorkLimit` may let
+  it answer. Measured with 10,000,000: a 4,000-span wobble over a plate of 4,900 holes (2,001 runs) answers in 3.0 s,
+  over 10,000 holes a 2,000- or 4,000-span one in 3.1 or 6.2 s (each unsettled at the default).
 - **Precision envelope.** Doubles decide where the coordinates of the curve and of the face's edges near it stay below
   about 1.5e13 T (T = 1e-7: coordinates to 1.5e6) and the curve and those edges are shorter than about 5e11 T (T = 1e-7: a
   length of 5e4). This is guidance, not a refusal: past it many cases still decide (a curve far from anything hard), and
