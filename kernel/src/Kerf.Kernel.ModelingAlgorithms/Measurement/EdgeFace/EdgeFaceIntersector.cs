@@ -5,6 +5,7 @@
 using System.Collections.Immutable;
 using System.Globalization;
 using Kerf.Engine.Classification;
+using Kerf.Engine.Foundation;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
@@ -169,7 +170,7 @@ internal static class EdgeFaceIntersector
             Intervals tubeSet = Intervals.Union(tubes.Select(t => t.Set));
             Intervals boundarySet = Intervals.Union(tubes.Where(t => t.Bounds).Select(t => t.Set));
             Intervals reachSet = Intervals.Union(reach.Select(r => r(pieces, work)));
-            var context = new Context(curve, pieces, band, tubes, face, tol, work, countEdgeTolerances);
+            var context = new Context(curve, pieces, band, tubes, face, tol, work);
 
             // Strictly: near the surface within an edge's own larger tolerance, the classifier answers by that tolerance
             if (surfaceSet.Intersect(reachSet).Minus(tubeSet).List is [var (ra, rb), ..])
@@ -399,7 +400,7 @@ internal static class EdgeFaceIntersector
     }
 
     /// <summary>What the meetings are made from, once the sets are known.</summary>
-    private sealed class Context(Curve3D curve, List<Piece> pieces, SurfaceBand band, List<Tube> tubes, Face face, double tol, Work work, bool countEdgeTolerances)
+    private sealed class Context(Curve3D curve, List<Piece> pieces, SurfaceBand band, List<Tube> tubes, Face face, double tol, Work work)
     {
         private int? _orientation;
 
@@ -440,7 +441,7 @@ internal static class EdgeFaceIntersector
                 {
                     double dt = t.Distance.Distance(p);
                     d = Math.Min(d, dt);
-                    withinOwn |= t.Own > tol && dt <= t.Own;
+                    withinOwn |= dt <= t.Own;
                 }
             }
 
@@ -454,7 +455,14 @@ internal static class EdgeFaceIntersector
             work.Glance(g);
             Vec p = PointAt(g);
             double ds = band.Distance(p);
-            return inside.Contains(g) ? ds : Math.Min(ds, TubeDistance(g, p, out _));
+            if (inside.Contains(g))
+            {
+                return ds;
+            }
+
+            // Held by no tube and no run in the face, the surface's distance is no distance from the face (review 2's M2)
+            double de = TubeDistance(g, p, out _);
+            return double.IsPositiveInfinity(de) ? double.PositiveInfinity : Math.Min(ds, de);
         }
 
         // The distance from the face at g, as the sets know it (review 1's M6): the surface's inside a J that is in; in a
@@ -470,7 +478,16 @@ internal static class EdgeFaceIntersector
             }
 
             double de = TubeDistance(g, p, out bool withinOwn);
-            if (ds < de && (countEdgeTolerances || !withinOwn))
+            if (withinOwn || double.IsPositiveInfinity(de))
+            {
+                // Within an edge's or vertex's own larger tolerance the classifier says On by that tolerance, not because
+                // the foot is in the face (review 2's M3); and a point no set holds has no distance from the sets (M2):
+                // the exact point-face distance, a few microseconds for these few ends
+                work.Spend(g, 16);
+                return ExactDistance(p) ?? (double.IsPositiveInfinity(de) ? double.PositiveInfinity : de);
+            }
+
+            if (ds < de)
             {
                 work.Spend(g, 4);
                 if (LooseFaces.IsOn(face, p.Point, ds + (0.01 * tol)) == true)
@@ -480,6 +497,15 @@ internal static class EdgeFaceIntersector
             }
 
             return double.IsPositiveInfinity(de) ? ds : de;
+        }
+
+        // The distance from the point to the face, as the public distance gives it; null where it fails
+        private double? ExactDistance(Vec p)
+        {
+            Vertex vertex = new();
+            new BrepBuilder().MakeVertex(ref vertex, p.Point, Precision.Confusion());
+            Result<DistanceResult> d = MeasureOperations.DistanceBetween(vertex, face);
+            return d.TryGetValue(out DistanceResult? value) ? value.Value : null;
         }
 
         private MeetingEnd End(double g, Intervals inside)
@@ -580,6 +606,15 @@ internal static class EdgeFaceIntersector
                     Walk(x0, x1, walk);
                 }
 
+                if (walk.Unresolved && walk.First != 0 && walk.Last != 0 && walk.First != walk.Last)
+                {
+                    // Certain end signs that differ: an odd number of crossings, reported as one, on the side it goes to
+                    // (review 2's M1); never "may be two"
+                    MeetingEnd nearest = Nearest(segments, inside);
+                    meetings.Add(new EdgeFaceMeeting(MeetingKind.Crossing, start, end, nearest, SideOf(walk.Last), Near(flags, nearest)));
+                    continue;
+                }
+
                 if (walk.Unresolved)
                 {
                     MeetingEnd nearest = Nearest(segments, inside);
@@ -675,8 +710,7 @@ internal static class EdgeFaceIntersector
                 return band.Distance(p);
             }
 
-            double d = TubeDistance(g, p, out _);
-            return double.IsPositiveInfinity(d) ? band.Distance(p) : d;
+            return TubeDistance(g, p, out _);
         }
 
         private static double Search(List<(double A, double B)> segments, Func<double, double> f)
@@ -688,7 +722,8 @@ internal static class EdgeFaceIntersector
                 const int n = 16;
                 for (int k = 0; k <= n; k++)
                 {
-                    double g = a + ((b - a) * k / n);
+                    // The last sample exactly at b: a + (b − a)·n/n can round past it (review 2's M2)
+                    double g = k == n ? b : Math.Clamp(a + ((b - a) * k / n), a, b);
                     double d = f(g);
                     if (d < best)
                     {
@@ -711,7 +746,7 @@ internal static class EdgeFaceIntersector
                 }
             }
 
-            double gm = (lo + hi) / 2;
+            double gm = Math.Clamp((lo + hi) / 2, bestLo, bestHi);
             return f(gm) < best ? gm : bestG;
         }
 
@@ -843,6 +878,27 @@ internal static class EdgeFaceIntersector
 
             if (depth >= work.MaxDepth)
             {
+                if (form.Halve)
+                {
+                    // A cone's apex (review 2's M1): the sign is the exact signed distance's at the two ends, constant on
+                    // each side of the apex along a line through it; nought between where either is within rounding
+                    int sa = SignAt(g0), sb = SignAt(g1);
+                    if (sa != 0 && sa == sb)
+                    {
+                        walk.Sign(sa, g0);
+                    }
+                    else if (sa != 0 && sb != 0)
+                    {
+                        walk.Root(g0, (g0 + g1) / 2, sa);
+                    }
+                    else
+                    {
+                        walk.Zero(g0, g1);
+                    }
+
+                    return;
+                }
+
                 if (signOrNought)
                 {
                     // One certain sign and the rest within rounding of nought: no crossing can be told here, so this end of

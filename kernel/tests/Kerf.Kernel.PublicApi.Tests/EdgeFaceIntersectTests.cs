@@ -365,6 +365,7 @@ public class EdgeFaceIntersectTests
         {
             double a = m.Start.Parameter, b = m.End.Parameter;
             Assert.True(b >= a, $"{m.Kind} runs backwards");
+            Assert.True(m.Point.Parameter >= a && m.Point.Parameter <= b, $"{m.Kind}'s point {m.Point.Parameter:R} lies outside its run [{a:R}, {b:R}] (review 2's M2)");
             const int n = 4000;
             int changes = 0, last = 0;
             double least = double.MaxValue;
@@ -392,7 +393,11 @@ public class EdgeFaceIntersectTests
                     Assert.True(changes == 1, $"a crossing at {m.Point.Parameter:R} with {changes} sign changes");
                     Assert.Equal(SideOf(signed(m.End.Point)), m.Side);
                     break;
-                case MeetingKind.Touch when !m.Flags.HasFlag(MeetingFlags.MayBeTwoCrossings):
+                case MeetingKind.Touch when m.Flags.HasFlag(MeetingFlags.MayBeTwoCrossings):
+                    // Unresolved: even, a touch or two crossings, never one (review 2's M1)
+                    Assert.True(changes % 2 == 0, $"a touch that may be two crossings at {m.Point.Parameter:R} with {changes} sign changes");
+                    break;
+                case MeetingKind.Touch:
                     Assert.True(changes == 0, $"a touch at {m.Point.Parameter:R} with {changes} sign changes");
                     if (Math.Abs(signed(m.Point.Point)) > 1e-12)
                     {
@@ -476,6 +481,11 @@ public class EdgeFaceIntersectTests
     [InlineData(0.7, 0.0, -2.0, 0.0, 0.0, 1.0)]
     [InlineData(0.0, 0.0, 0.3, 1.0, 0.3, 0.2)]
     [InlineData(0.0, 0.0, 1.0, 0.0, 0.0, -1.0)]
+    // Review 2's M1: through the apex, down and up the axis, at 30° and 1e-15 off the axis: one crossing each
+    [InlineData(0.0, 0.0, 0.0, 0.0, 0.0, -1.0)]
+    [InlineData(0.0, 0.0, 0.0, 0.0, 0.0, 1.0)]
+    [InlineData(0.0, 0.0, 0.0, 0.5, 0.0, -0.8660254037844386)]
+    [InlineData(1e-9, 0.0, 0.0, 0.0, 0.0, -1.0)]
     public void Review_1_M3_kinds_and_sides_near_a_cone_s_apex_are_the_exact_signed_distance_s(double x, double y, double zT, double dx, double dy, double dz)
     {
         Face side = Side(Primitives.Cone(1, 0, 1).Value.Shape, SurfaceKind.Cone);
@@ -578,6 +588,57 @@ public class EdgeFaceIntersectTests
         Face torus = Side(Primitives.Torus(1, 0.25, new Frame3D(o, Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape, SurfaceKind.Torus);
         var grazing = Assert.Single(Meet(EdgeOf(new LineCurve3D(new Point3D(o.X + 1, o.Y - 2, o.Z + 0.25 + (0.5 * tol)), Direction3D.UnitY), new Interval(0, 4)), torus, options));
         Assert.Equal(FaceSide.Front, grazing.Side);
+    }
+
+    [Theory]
+    [InlineData(0.0, 0.0, -1.0)]
+    [InlineData(0.0, 0.0, 1.0)]
+    [InlineData(0.0, 0.5, -0.8660254037844386)]
+    public void Review_2_M1_a_line_through_a_cone_s_apex_crosses_once_with_no_warning(double dx, double dy, double dz)
+    {
+        Face side = Side(Primitives.Cone(1, 0, 1).Value.Shape, SurfaceKind.Cone);
+        var dir = new Direction3D(dx, dy, dz);
+        var line = new LineCurve3D(new Point3D(-1.5 * dir.X, -1.5 * dir.Y, 1 - (1.5 * dir.Z)), dir);
+        var result = EdgeOf(line, new Interval(0, 2.5)).FindMeetings(side, Options);
+        var crossing = Assert.Single(result.Value);
+        Assert.Equal(MeetingKind.Crossing, crossing.Kind);
+        Assert.Empty(result.Diagnostics);
+        // The side it goes to: down the axis or slanting down into the cone's inside is the back, up out of it the front
+        Assert.Equal(dz < 0 ? FaceSide.Back : FaceSide.Front, crossing.Side);
+        KindReferee(line, result.Value, ConeSigned, p => Math.Abs(ConeSigned(p)), front: 1);
+    }
+
+    [Theory]
+    [InlineData(1.035)]
+    [InlineData(1.02)]
+    [InlineData(0.5)]
+    public void Review_2_M2_the_nearest_place_lies_in_its_run_and_beyond_the_tolerance_is_flagged(double gap)
+    {
+        Face square = ShapeFactory.FromSurface(new PlaneSurface(new Point3D(0, 0, 0), Direction3D.UnitZ), (new Interval(-1, 1), new Interval(-1, 1)), checkResult: true).Value;
+        var line = new LineCurve3D(new Point3D(1 + (gap * T), -2, 0), Direction3D.UnitY);
+        foreach (EdgeFaceMeeting m in Meet(EdgeOf(line, new Interval(0, 4)), square))
+        {
+            Assert.InRange(m.Point.Parameter, m.Start.Parameter, m.End.Parameter);
+            Assert.Equal(gap * T, m.Point.Distance, 1e-12);
+            Assert.Equal(gap > 1, m.Flags.HasFlag(MeetingFlags.NearTolerance));
+        }
+    }
+
+    [Theory]
+    [InlineData(5e-8)]
+    [InlineData(9e-8)]
+    public void Review_2_M3_within_an_edge_s_own_tolerance_the_distance_is_the_true_one(double gap)
+    {
+        // The square's edges carry 1e-7; asked at 1e-9, a meeting 50 to 90 T beside an edge is that far from the face
+        Face square = ShapeFactory.FromSurface(new PlaneSurface(new Point3D(0, 0, 0), Direction3D.UnitZ), (new Interval(-1, 1), new Interval(-1, 1)), checkResult: true).Value;
+        var options = new IntersectionOptions { Tolerance = 1e-9 };
+        var vertical = Assert.Single(Meet(EdgeOf(new LineCurve3D(new Point3D(1 + gap, 0.2, -1), Direction3D.UnitZ), new Interval(0, 2)), square, options));
+        Assert.True(vertical.Flags.HasFlag(MeetingFlags.OnBoundary));
+        Assert.True(vertical.Flags.HasFlag(MeetingFlags.NearTolerance));
+        Assert.Equal(gap, vertical.Point.Distance, 1e-12);
+        var along = Assert.Single(Meet(EdgeOf(new LineCurve3D(new Point3D(1 + gap, -2, 0), Direction3D.UnitY), new Interval(0, 4)), square, options));
+        Assert.True(along.Flags.HasFlag(MeetingFlags.NearTolerance));
+        Assert.Equal(gap, along.Point.Distance, 1e-12);
     }
 
     [Fact]
