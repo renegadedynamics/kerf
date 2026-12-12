@@ -454,8 +454,9 @@ public class LoftCenterlineTests
     [Fact]
     public void Lofts_without_a_centerline_build_the_same_poles_as_before_it()
     {
-        foreach (var c in LoftCatalogue.All())
-            Assert.Equal(Base[c.Name], LoftCatalogue.Outcome(c));
+        var differ = LoftCatalogue.All().Select(c => (c.Name, Outcome: LoftCatalogue.Outcome(c)))
+            .Where(c => !Base.TryGetValue(c.Name, out var was) || was != c.Outcome).Select(c => $"{c.Name} = {c.Outcome}").ToList();
+        Assert.True(differ.Count == 0, string.Join("; ", differ));
     }
 
     // Measured, not asserted: poles and time against the sweep through the same sections
@@ -477,7 +478,9 @@ public class LoftCenterlineTests
         }
     }
 
-    // Every catalogue loft's outcome at fc76d0a88, before the centerline
+    // Every catalogue loft's outcome at fc76d0a88, before the centerline; at the merge of integration dbd42db66, the hexagon
+    // to a square under each rule as L2 changed it (decision 89509, the other way of a tie), and the rows L5 added, both
+    // as LoftGuidesTests' own table at dbd42db66 has them
     private static readonly Dictionary<string, string> Base = new()
     {
         ["two circles Smooth"] = "2BC24D7ACF50222C",
@@ -488,7 +491,7 @@ public class LoftCenterlineTests
         ["blob to circle Smooth"] = "3F9EF3EBE712BBD2",
         ["triangle to square Smooth"] = "9A982D4CC7F3BBBC",
         ["square to pentagon Smooth"] = "D5DB151CCF229551",
-        ["hexagon to square Smooth"] = "021FED633FBB36A6",
+        ["hexagon to square Smooth"] = "15D3A424B282713E",
         ["triangle square pentagon Smooth"] = "B1927A29D3DA83EB",
         ["square to circle Smooth"] = "1B98D1D29232E51D",
         ["rectangle to rectangle Smooth"] = "13B0540F3D01BE0E",
@@ -503,7 +506,7 @@ public class LoftCenterlineTests
         ["blob to circle Straight"] = "3F9EF3EBE712BBD2",
         ["triangle to square Straight"] = "9A982D4CC7F3BBBC",
         ["square to pentagon Straight"] = "D5DB151CCF229551",
-        ["hexagon to square Straight"] = "021FED633FBB36A6",
+        ["hexagon to square Straight"] = "15D3A424B282713E",
         ["triangle square pentagon Straight"] = "36FD641525356E61",
         ["square to circle Straight"] = "1B98D1D29232E51D",
         ["rectangle to rectangle Straight"] = "13B0540F3D01BE0E",
@@ -518,13 +521,25 @@ public class LoftCenterlineTests
         ["blob to circle NoOvershoot"] = "3F9EF3EBE712BBD2",
         ["triangle to square NoOvershoot"] = "9A982D4CC7F3BBBC",
         ["square to pentagon NoOvershoot"] = "D5DB151CCF229551",
-        ["hexagon to square NoOvershoot"] = "021FED633FBB36A6",
+        ["hexagon to square NoOvershoot"] = "15D3A424B282713E",
         ["triangle square pentagon NoOvershoot"] = "20A1D2F3E0EA9426",
         ["square to circle NoOvershoot"] = "1B98D1D29232E51D",
         ["rectangle to rectangle NoOvershoot"] = "13B0540F3D01BE0E",
         ["holes NoOvershoot"] = "F1348DA978B32534",
         ["tip NoOvershoot"] = "29E2EE1C38DB8883",
         ["open arcs NoOvershoot"] = "66978138D70FE0F0",
+        ["tangent to a cylinder Smooth"] = "397D06D951B3763B",
+        ["tangent to a box, square end Smooth"] = "B787249322F651FB",
+        ["tangent to a loft's side Smooth"] = "77F831821C7F224C",
+        ["square ends with holes Smooth"] = "85573170C6C9A390",
+        ["tangent with holes Smooth"] = "C8E328B512680BC2",
+        ["square open arcs Smooth"] = "D09DC67914D145B7",
+        ["tangent to a cylinder NoOvershoot"] = "7008F736E029ECE6",
+        ["tangent to a box, square end NoOvershoot"] = "7644BC507CBF47FC",
+        ["tangent to a loft's side NoOvershoot"] = "620028BC38ACAC93",
+        ["square ends with holes NoOvershoot"] = "2F1FDF57990D8DC8",
+        ["tangent with holes NoOvershoot"] = "00D3F0D22279C4DB",
+        ["square open arcs NoOvershoot"] = "255AFDFE9FC14373",
         ["vase square ends"] = "F061A3DBD97A874B",
         ["along start"] = "B47DA8E9EDB98157",
         ["nose"] = "EAEF2E8FDA3F3422",
