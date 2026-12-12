@@ -59,7 +59,8 @@ internal sealed class FaceClassifier2D
     private bool _wireIndexMade;
 
     /// <summary>Kerf (decision 89901): the fewest wires for which the polygons a point is tested against are found by
-    /// their boxes rather than all visited (a test hook may lower it).</summary>
+    /// their boxes rather than all visited. A hook for tests only: read when a classifier's index is made, not safe to
+    /// change while another thread makes one (the tests that change it are in one collection, not run in parallel).</summary>
     internal static int IndexFrom = 16;
 
     /// <summary>An empty classifier (every point is IN). OCCT leaves its numbers uninitialised; the port's are 0.</summary>
@@ -609,15 +610,16 @@ internal sealed class FaceClassifier2D
     /// Kerf (decision 89901): the state of the point in the face as a classifier made with the tolerance
     /// <paramref name="tolUV"/> gives it, bit for bit: its polygons are the same whatever the tolerance, which only
     /// widens each polygon's band (to the larger of its sag and the tolerance) and the band of the classifier the
-    /// polygons fall back on. Also gives how many polygons were tested and whether the face's edges were classified
-    /// against (the fallback, as many steps as the face has edges).
+    /// polygons fall back on. Also gives the steps it took (decision 89902: the points of each polygon tested, at least
+    /// one a polygon, and the nodes of the holes' index looked at) and whether the face's edges were classified against
+    /// (the fallback, as many steps as the face has edges).
     /// </summary>
-    public Containment PerformWith(in Point2D puv, double tolUV, out int polygons, out bool explored) =>
-        Decide(puv, true, tolUV, true, out polygons, out explored);
+    public Containment PerformWith(in Point2D puv, double tolUV, out long steps, out bool explored) =>
+        Decide(puv, true, tolUV, true, out steps, out explored);
 
-    private Containment Decide(in Point2D _Puv, bool recadreOnPeriodic, double toluv, bool given, out int polygons, out bool explored)
+    private Containment Decide(in Point2D _Puv, bool recadreOnPeriodic, double toluv, bool given, out long work, out bool explored)
     {
-        polygons = 0;
+        work = 0;
         explored = false;
         int nbtabclass = _tabClass.Length();
         if (nbtabclass == 0)
@@ -683,12 +685,14 @@ internal sealed class FaceClassifier2D
                 int n, cur, TabOrien_n;
                 // Kerf (decision 89901): of many wires, only the polygons whose box the point is near, and those that
                 // aren't holes, in order; every other is a hole the point is outside, which agrees and decides nothing
-                List<int>? visit = WireIndex.Of(this)?.Visit(puv, toluv);
+                int looked = 0;
+                List<int>? visit = WireIndex.Of(this)?.Visit(puv, toluv, out looked);
+                work += looked;
                 int count = visit?.Count ?? nbtabclass;
                 for (int k = 0; k < count; k++)
                 {
                     n = visit is null ? k + 1 : visit[k];
-                    polygons++;
+                    work += Math.Max(1, _tabClass[n].PointCount);
                     cur = given ? (int)_tabClass[n].SiDansWith(puv, Widened(_sags[n - 1].U, toluv), Widened(_sags[n - 1].V, toluv)) : (int)_tabClass[n].SiDans(puv);
                     TabOrien_n = _tabOrien[n];
 
@@ -1031,8 +1035,9 @@ internal sealed class FaceClassifier2D
 
         // The polygons to test the point against with the tolerance, in order (a list kept by the thread, valid until its
         // next query); null where every one is (a point not finite)
-        public List<int>? Visit(in Point2D p, double tolerance)
+        public List<int>? Visit(in Point2D p, double tolerance, out int looked)
         {
+            looked = 0;
             if (!double.IsFinite(p.X) || !double.IsFinite(p.Y) || !(tolerance >= 0) || !double.IsFinite(tolerance))
             {
                 return null;
@@ -1043,7 +1048,7 @@ internal sealed class FaceClassifier2D
             double reach = (2 * tolerance) + (1e-12 * (1 + Math.Abs(p.X) + Math.Abs(p.Y) + _size));
             Span<double> lo = [p.X - reach, p.Y - reach];
             Span<double> hi = [p.X + reach, p.Y + reach];
-            _tree.Overlapping(lo, hi, visit);
+            looked = _tree.Overlapping(lo, hi, visit);
             for (int i = 0; i < visit.Count; i++)
             {
                 visit[i] = _holes[visit[i]];

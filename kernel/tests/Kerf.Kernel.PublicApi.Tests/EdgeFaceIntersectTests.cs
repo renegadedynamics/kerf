@@ -728,9 +728,10 @@ public class EdgeFaceIntersectTests
         Assert.False(starved.IsSuccess);
         Assert.Contains("reading the face", starved.Diagnostics[0].Message);
         Assert.Contains("raising MeetingOptions.WorkLimit may let it answer", starved.Diagnostics[0].Message);
-        // Review 3's S1: a limit that covers the reading (about 22,500 units here) but not the 51 runs fails in the face,
-        // saying a larger limit may answer, and the default answers (the runs need about 33,000; decision 89902)
-        var tight = row.FindMeetings(plate, Options with { WorkLimit = 25_000 });
+        // Review 3's S1: a limit that covers the reading (about 22,500 units here) and the classifier's making (5,000) but
+        // not the 51 runs fails in the face, saying a larger limit may answer, and the default answers (the runs need
+        // about 39,000; decision 89902)
+        var tight = row.FindMeetings(plate, Options with { WorkLimit = 32_000 });
         Assert.False(tight.IsSuccess);
         Assert.Contains("near the edge curve's parameter", tight.Diagnostics[0].Message);
         Assert.Contains("raising MeetingOptions.WorkLimit may let it answer", tight.Diagnostics[0].Message);
@@ -758,8 +759,9 @@ public class EdgeFaceIntersectTests
         // Review 3's S1 rows, unsettled under the default limit while each classifier call counted a third of the face's
         // edges: the classifier's trees make a call a few microseconds and its count follows that (decision 89901). A
         // B-spline wobbling 0.2T to 2.2T over the bottom strip between the holes: one run in the face for every two spans
-        // Each plate's tight limit is past its reading (about 44,100 and 90,000 units) and short of its runs
-        foreach (var (k, spans, tightLimit) in new[] { (70, 4000, 50_000), (100, 2000, 95_000) })
+        // Each plate's tight limit is past its reading and the classifier's making (about 54,000 and 110,000 units) and
+        // short of its runs (about 77,000 and 133,000)
+        foreach (var (k, spans, tightLimit) in new[] { (70, 4000, 64_000), (100, 2000, 121_000) })
         {
             Face plate = Perforated(k);
             var poles = Enumerable.Range(0, spans + 3).Select(i => new Point3D(0.02 + ((k - 0.04) * i / (spans + 2)), 0.02, i % 2 == 0 ? 2.2 * T : 0.2 * T)).ToArray();

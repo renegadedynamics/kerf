@@ -614,6 +614,8 @@ internal static class EdgeFaceIntersector
     /// <summary>What the meetings are made from, once the sets are known.</summary>
     private sealed class Context(Curve3D curve, List<Piece> pieces, SurfaceBand band, List<Tube> tubes, TubeIndex index, Face face, FaceData data, double tol, Work work)
     {
+        // Whether the point classifier's making has been counted in this call
+        private bool _classifierCounted;
 
         // The point at g, from its piece (exact, and cheap however many spans the curve has)
         internal Vec PointAt(double g)
@@ -708,13 +710,21 @@ internal static class EdgeFaceIntersector
         }
 
         /// <summary>The point classifier at the point with the tolerance, counted by what it did (decision 89901): a few
-        /// units up front, then a unit for every <see cref="ClassifierStepsPerUnit"/> edges, vertices, polygons and tree
-        /// nodes it reports looking at. Its trees make that a few dozen inside a face of 40,000 holes, so a call's count
-        /// follows its time; one that reads the whole face (its fallbacks) counts every edge and vertex. A call is one
-        /// bounded step (no more than a reading of the face), so counting after it overruns the limit by one call at
-        /// most.</summary>
+        /// units up front, then a unit for every <see cref="ClassifierStepsPerUnit"/> edges, vertices, polygon points and
+        /// tree nodes it reports looking at. Its trees make that a few dozen inside a face of 40,000 holes, so a call's
+        /// count follows its time; one that reads the whole face (its fallbacks) counts every edge and vertex, and a test
+        /// against a wire of many edges each point of its polygon (review 1's S1). The first call in a call of
+        /// FindMeetings also counts the classifier's making, a unit an edge and vertex, whether it was made now or kept,
+        /// so a call's work doesn't depend on what was kept (decision 89605). A call is one bounded step (no more than a
+        /// reading of the face), so counting after it overruns the limit by one call at most.</summary>
         internal bool? IsOn(double g, Vec p, double tolerance)
         {
+            if (!_classifierCounted)
+            {
+                _classifierCounted = true;
+                work.Spend(g, data.Boundaries.Count + data.Corners.Count);
+            }
+
             work.Spend(g, ClassifierCallUnits);
             bool? on = LooseFaces.IsOn(face, p.Point, tolerance, out long steps);
             work.Spend(g, (int)Math.Min(int.MaxValue, (steps + ClassifierStepsPerUnit - 1) / ClassifierStepsPerUnit));

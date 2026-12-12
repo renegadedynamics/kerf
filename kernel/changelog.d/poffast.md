@@ -11,4 +11,6 @@
   classifier counted a third of the face's edges, so a call failed, `measurement.intersection-unsettled`, once its
   runs inside the face × the face's edges passed about 6 million; it now counts what the classifier looked at, and
   wobbles of 2,000 to 4,000 spans over plates of 4,900 to 40,000 holes answer with the default `WorkLimit` in 0.3 to
-  1.2 s (each unsettled in 2 to 7 s before), as do lines along a row of holes or across a plate of 20,000 or 40,000.
+  1.3 s (each unsettled in 2 to 7 s before), as do lines along a row of holes or across a plate of 20,000 or 40,000.
+  A face bounded by one wire of many edges still counts each of its polygon's points a call, and fails as early as
+  before.

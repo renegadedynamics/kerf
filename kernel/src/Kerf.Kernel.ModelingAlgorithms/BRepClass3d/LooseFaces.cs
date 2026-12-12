@@ -65,7 +65,8 @@ internal static class LooseFaces
     private const int PerShape = 4;
 
     /// <summary>The fewest edges (or vertices) for which those near a point are found in a tree of their boxes rather
-    /// than all visited (decision 89901; a test hook may lower it).</summary>
+    /// than all visited (decision 89901). A hook for tests only: read when a probe is made, not safe to change while
+    /// another thread makes one (the tests that change it are in one collection, not run in parallel).</summary>
     internal static int IndexFrom = 16;
 
     private static bool Finite(in Point3D p) => double.IsFinite(p.X) && double.IsFinite(p.Y) && double.IsFinite(p.Z);
@@ -119,7 +120,7 @@ internal static class LooseFaces
 
     /// <summary>
     /// <see cref="IsOn(in Face, in Point3D, double)"/>, giving the work it took (decision 89901): the edges, vertices and
-    /// polygons it tested and the nodes of their trees it passed through, one each; a step that reads the whole face (the
+    /// polygon points it tested and the nodes of their trees it passed through, one each; a step that reads the whole face (the
     /// 2D classifier's fallback over its edges, the search, the distance) counts every edge and vertex. The same whether
     /// or not what the face needs was kept from an earlier call.
     /// </summary>
@@ -324,7 +325,7 @@ internal static class LooseFaces
         private readonly BoxIndex? _boundTree, _vertexTree;
         private readonly double _largestEdgeTolerance, _largestVertexTolerance, _boundPad;
         private readonly List<int> _found = [], _nearVertices = [], _nearBounds = [];
-        // The work of the call at hand: the edges, vertices and polygons tested and the tree nodes passed
+        // The work of the call at hand: the edges, vertices and polygon points tested and the tree nodes passed
         private long _work;
         // The face's degenerate edges (a pole's, an apex's): their vertex, its tolerance, and their curve on the face as the
         // forward face holds it
@@ -896,22 +897,44 @@ internal static class LooseFaces
                 Visit(first);
             }
 
+            bool linear = !indexed;
             if (indexed)
             {
-                // The others in order, of those whose box is within the reach the first left (it only shrinks after, so
-                // no other passes the test in Visit)
+                // The others in order, of those whose box is within the reach the first left: no other passes the test in
+                // Visit while that reach doesn't grow. It can (a farther edge within 1e-9 of the best whose curve on the
+                // face is nearer replaces it), and then the bounds are visited again, all of them, as below
+                double radius = Math.Min((best * (1 + 1e-9)) + rounding, reach);
                 _found.Clear();
-                _work += _boundTree!.Within(foot, Math.Min((best * (1 + 1e-9)) + rounding, reach), _found);
+                _work += _boundTree!.Within(foot, radius, _found);
                 _found.Sort();
                 foreach (int index in _found)
                 {
                     if (index != first)
                     {
                         Visit(index);
+                        if (Math.Min((best * (1 + 1e-9)) + rounding, reach) > radius)
+                        {
+                            linear = true;
+                            break;
+                        }
                     }
                 }
+
+                if (linear)
+                {
+                    foreach (int i in _projected)
+                    {
+                        _nearD[i] = double.NaN;
+                    }
+                    _projected.Clear();
+                    nearest = null;
+                    (best, bestGap, bestT, blind, atEnd) = (double.PositiveInfinity, double.PositiveInfinity, 0, double.PositiveInfinity, false);
+                    _work += _bounds.Length;
+                    Visit(first);
+                }
             }
-            else
+
+            if (linear)
             {
                 for (int index = 0; index < _bounds.Length; index++)
                 {
@@ -1305,8 +1328,8 @@ internal static class LooseFaces
         private Containment Classified(Point2D at, double tol)
         {
             _classifier ??= new FaceClassifier2D(_face, tol);
-            Containment where = _classifier.PerformWith(at, tol, out int polygons, out bool explored);
-            _work += polygons + (explored ? _bounds.Length + _vertices.Length : 0);
+            Containment where = _classifier.PerformWith(at, tol, out long steps, out bool explored);
+            _work += steps + (explored ? _bounds.Length + _vertices.Length : 0);
             return where;
         }
 

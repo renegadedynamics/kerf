@@ -169,6 +169,9 @@ internal sealed class Class2d
     /// <see cref="Result.Result_Uncertain"/>.</summary>
     public bool IsEmpty => _pointsCount == 0;
 
+    /// <summary>Kerf (decision 89902): the number of the polygon's points, each a step of a test of a point against it.</summary>
+    public int PointCount => _pointsCount;
+
     /// <summary>Kerf (decision 89901): the box of the polygon's own points in the original coordinates; empty
     /// (+inf..-inf) where it has none.</summary>
     public (double UMin, double VMin, double UMax, double VMax) PointsBox => (_boxUMin, _boxVMin, _boxUMax, _boxVMax);

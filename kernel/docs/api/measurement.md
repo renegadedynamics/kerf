@@ -190,13 +190,15 @@ T of the face as trimmed, its edges included. Left unset, T is the caller's defa
   a face edge with no 3D curve on a face that isn't a plane).
 - **Work.** Everything is counted: reading the face's edges and vertices (each once, even on a face of 40,000 holes),
   every halving or clipping, every lookup of the tubes a place is in, each call of the point classifier, which counts
-  what it looked at (4 units and one for every 8 edges, vertices, polygons and tree nodes: about 20 units, 3 to 10 µs,
-  for a point inside a plate of 40,000 holes, its trees finding those near the point), and each exact distance from
+  what it looked at (4 units and one for every 8 edges, vertices, polygon points and tree nodes: about 20 units, 3 to
+  10 µs, for a point inside a plate of 40,000 holes, its trees finding those near the point; about a quarter of the
+  edges inside a face bounded by one wire of many edges, each of whose polygon's points it tests), the classifier's
+  making, once a call (a unit an edge and vertex, whether it was made in the call or kept), and each exact distance from
   the face, which counts in proportion to its edges (4 + a third of them), as its time is. So the default limit bounds a
   call to a few seconds, and a face of many holes costs its reading and a little a run: with the default limit,
   wobbles of 2,000 to 4,000 spans (1,001 to 2,001 runs inside the face) over plates of 4,900, 10,000, 19,881 and
-  40,000 holes answer in 0.3 to 1.2 s. A call that reaches the limit fails, `-unsettled`, and the message says raising
-  `WorkLimit` may let it answer.
+  40,000 holes answer in 0.3 to 1.3 s, and a wobble inside a 50,000-gon or a 200,000-gon fails in 2 s or less. A
+  call that reaches the limit fails, `-unsettled`, and the message says raising `WorkLimit` may let it answer.
 - **Precision envelope.** Doubles decide where the coordinates of the curve and of the face's edges near it stay below
   about 1.5e13 T (T = 1e-7: coordinates to 1.5e6) and the curve and those edges are shorter than about 5e11 T (T = 1e-7: a
   length of 5e4). This is guidance, not a refusal: past it many cases still decide (a curve far from anything hard), and

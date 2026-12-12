@@ -13,8 +13,8 @@ namespace Kerf.Engine.Classification;
 /// boxes as stored: a node is passed over only where its box rules out every item under it (distances are taken by
 /// <see cref="Distance"/>, the same arithmetic as an item's own, and are no larger for a node than for any item it
 /// holds, its box holding theirs, the arithmetic being monotone), so the items found are exactly those a visit of every
-/// item finds. Queries are for finite points and boxes only; callers visit every item otherwise. Each query gives the
-/// nodes and items it looked at, for the callers' work counts.
+/// item finds. Boxes may be infinite but not NaN (refused when made); queries are for finite points only, callers
+/// visiting every item otherwise. Each query gives the nodes and items it looked at, for the callers' work counts.
 /// </summary>
 internal sealed class BoxIndex
 {
@@ -41,6 +41,15 @@ internal sealed class BoxIndex
         Count = count;
         _lo = lo;
         _hi = hi;
+        // A NaN corner would make its nodes' boxes NaN, which every comparison passes over, items with finite boxes too
+        for (int i = 0; i < count * dims; i++)
+        {
+            if (double.IsNaN(lo[i]) || double.IsNaN(hi[i]))
+            {
+                throw new KernelArgumentException("A box of a BoxIndex has a NaN corner.", double.IsNaN(lo[i]) ? nameof(lo) : nameof(hi));
+            }
+        }
+
         _order = new int[count];
         for (int i = 0; i < count; i++)
         {
