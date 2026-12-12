@@ -225,6 +225,9 @@ internal static partial class ControlledLoft
         /// </summary>
         public Point3D? Corner { get; init; }
 
+        /// <summary>The middle point two points close to (decision 89507) that this patch reaches, as a tip or at a corner; none elsewhere.</summary>
+        public Point3D? MiddlePoint() => Corner ?? (StartTip is { } s && V0 > 1e-12 ? s : EndTip is { } e && V1 < 1 - 1e-12 ? e : null);
+
         /// <summary>
         /// The proof at a point end (decision 88004). The tip's row is T with the neighbor's weights, so A − wT = (1 − v)·Hh
         /// exactly at an end tip (v·Hh at a start), Hh_ij = q/(q − j)·(A_ij − w_ij T) of degree (p, q − 1), and S − T = (1 − v)·Hh/w:

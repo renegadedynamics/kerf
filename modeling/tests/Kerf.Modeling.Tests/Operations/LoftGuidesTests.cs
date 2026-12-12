@@ -367,9 +367,15 @@ public class LoftGuidesTests
             new SplinePoint(P(3 + 12 * Math.Cos(t), 12 * Math.Sin(t), 20)),
             new SplinePoint(P(6 + 10 * Math.Cos(t), 10 * Math.Sin(t), 40))]);
         var refused = Refused([Circle(10, 0), Circle(10, 40, 6)], new ModelLoftOptions { Rails = [.. Four.Select(t => new LoftRail(Bulging(t)))], Start = new SectionCondition.Along(lean) });
-        // (their parts across the section agree, all nothing, so it is the surface as made that misses the condition, by 0.47°)
+        // (their parts across the section agree, all nothing, but they leave at different speeds, so between them the surface
+        // as made misses the condition, by 0.47°: said as that, with the remedy; review 3)
         Assert.Equal(ModelingDiagnostics.LoftRailAgainstEnd, refused.Code);
-        Assert.Contains("from the condition asked there", refused.Message);
+        Assert.Contains("at different speeds", refused.Message);
+        Assert.InRange(Value(refused, "speeds"), 1.25, 1.26);
+        // By height, the rails leave at one speed for one step up the loft, each along its own tangent (review 3: the fit
+        // kept their crossings and their end tangents), so it builds and holds the condition
+        var byHeight = Followed([Circle(10, 0), Circle(10, 40, 6)], new ModelLoftOptions { Rails = [.. Four.Select(t => new LoftRail(Bulging(t)))], Start = new SectionCondition.Along(lean), RailsByHeight = true });
+        Assert.InRange(byHeight.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-5);
     }
 
     [Fact]
@@ -438,6 +444,38 @@ public class LoftGuidesTests
         var both = Built([pentagon, square20], new ModelLoftOptions());
         Assert.All(both.Report.Connectors, c => Assert.InRange(Turn(c), 0, 27 + 1e-6));
         Assert.InRange(Math.Abs(both.Report.Twists.Single().Degrees), 0, 0.01);
+    }
+
+    // Review 3: the pairing mustn't hang on how the whole loft is turned. An L, a T and a square to a square, and a square
+    // to a triangle, each turned whole by 0, 90, 180 and 270°: one volume in every turn; the L untwisted, as before 0.12
+    [Theory]
+    [InlineData("L", 7000.0)]
+    [InlineData("T", double.NaN)]
+    [InlineData("triangle", 3750.0423396407314)]
+    public void Corner_matching_is_the_same_however_the_whole_loft_is_turned(string shape, double volume)
+    {
+        (double X, double Y)[] first = shape switch
+        {
+            "L" => [(10, 10), (0, 10), (0, 0), (-10, 0), (-10, -10), (10, -10)],
+            "T" => [(10, 10), (-10, 10), (-10, 4), (-3, 4), (-3, -10), (3, -10), (3, 4), (10, 4)],
+            _ => [(8, 8), (-8, 8), (-8, -8), (8, -8)],
+        };
+        (double X, double Y)[] second = shape == "triangle"
+            ? [(0, 10), (-10 * Math.Sqrt(3) / 2, -5), (10 * Math.Sqrt(3) / 2, -5)]
+            : [(10, 10), (-10, 10), (-10, -10), (10, -10)];
+        static (double X, double Y) Turned((double X, double Y) q, double degrees)
+        {
+            var a = degrees * Math.PI / 180;
+            return (q.X * Math.Cos(a) - q.Y * Math.Sin(a), q.X * Math.Sin(a) + q.Y * Math.Cos(a));
+        }
+        var volumes = new[] { 0.0, 90, 180, 270 }.Select(turn =>
+        {
+            var made = Built([Polygon(0, [.. first.Select(q => Turned(q, turn))]), Polygon(20, [.. second.Select(q => Turned(q, turn))])], new ModelLoftOptions());
+            return made.Part.Solids().Single().Volume;
+        }).ToList();
+        Assert.All(volumes, x => Assert.Equal(volumes[0], x, 1e-6));
+        if (!double.IsNaN(volume))
+            Assert.Equal(volume, volumes[0], 1e-6);
     }
 
     // ---- Refusals ----
@@ -730,7 +768,8 @@ public class LoftGuidesTests
         Assert.Equal(ModelingDiagnostics.LoftNotProved, mirrored.Code);
         Assert.True(Built([square, triangle, Four(20, (10, 10), (-10, 10), (-10, -10), (10, -10))], FourTags with { Interpolation = LoftInterpolation.Straight }).Part.IsValid);
         var flat = Refused([square, triangle, Four(20, (16, 12), (-12, 12), (-12, -12), (14, -12))], FourTags with { Interpolation = LoftInterpolation.NoOvershoot });
-        Assert.Equal(ConstructionDiagnostics.LoftFolds, flat.Code);
+        // Not proved, not said to fold (review 3: built anyway, it is valid, its normals pointing out everywhere)
+        Assert.Equal(ModelingDiagnostics.LoftNotProved, flat.Code);
         Assert.Equal(12, Value(flat, "x"), 1e-6);
         Assert.Equal(10, Value(flat, "z"), 1e-6);
     }

@@ -365,7 +365,18 @@ internal static partial class ControlledLoft
             // little and a fold flips. A normal that vanishes there is a pinch, found; one that turns over is a fold, or a
             // bend too sharp to tell from one, so not proved either way (the review: squares twisted 179° are valid)
             if (Math.Min(patch.DepthU, patch.DepthV) >= 6 && patch.Folds() is { } seen)
+            {
+                // A pinch at a middle point two points close to (decision 89507) is where the first-order tip factor can
+                // vanish without any fold (review 3: NoOvershoot's limiter takes the slope across to nothing there, and the
+                // faces, built anyway, are valid and point out everywhere): not shown free of folds, rather than said to fold
+                if (seen.Pinch && patch.MiddlePoint() is { } middle)
+                {
+                    var (boxLow, boxHigh) = patch.Box();
+                    if (middle.DistanceTo(seen.At) <= boxLow.DistanceTo(boxHigh) + 1e-9 * Math.Max(1, size))
+                        return new FoldFinding(seen.At, false, true);
+                }
                 return new FoldFinding(seen.At, false, !seen.Pinch);
+            }
             if (patch.Depth >= MostDepth)
                 return new FoldFinding(patch.Derivatives(0.5, 0.5).S, false, true);
             // Halved each way in turn: the bound's cross term (S_uv) shrinks only as both sides do

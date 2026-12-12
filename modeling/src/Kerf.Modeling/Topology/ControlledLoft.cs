@@ -692,9 +692,7 @@ internal static partial class ControlledLoft
             if (asked is { } offAsked && !(offAsked <= AngularTolerance * 180 / Math.PI))
                 // Where rails lead the loft, it is a rail that leaves the section other than as the condition asks
                 throw rails.Count > 0
-                    ? Refusal(ModelingDiagnostics.LoftRailAgainstEnd, string.Create(CultureInfo.InvariantCulture,
-                        $"The loft's rails lead it away from section {s + 1} {offAsked:G3}° from the condition asked there: with rails, the loft leaves a section with a condition at the rails' velocity, so the rails must leave it along the condition's direction (a spline's tangent condition at that point), and for Tangent the faces' directions must be one direction all round (a cylinder's) in this release; or the end left free."),
-                        [("section", s), ("angle", offAsked * Math.PI / 180)], given[s])
+                    ? RailsAgainstEnd(rails, s, s == 0 ? 0.0 : 1.0, offAsked, given[s])
                     : Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
                     $"The loft meets section {s + 1} {offAsked:G3}° from the condition asked, beyond {AngularTolerance * 180 / Math.PI:G2}°."),
                     [("largest", offAsked * Math.PI / 180), ("tolerance", AngularTolerance)], given[s]);
@@ -1524,6 +1522,25 @@ internal static partial class ControlledLoft
         var report = new LoftReport.EndReport(asked, double.IsFinite(off) ? Kerf.Geometry.Angle.FromDegrees(off) : null,
             fromAsked is { } d && double.IsFinite(d) ? Kerf.Geometry.Angle.FromDegrees(d) : null);
         return (report, fromAsked);
+    }
+
+    /// <summary>
+    /// The refusal for rails whose loft, as made, leaves a section with a condition off it. Where the rails leave at
+    /// different speeds (review 3: each along the condition's direction, but by different lengths for one step along the
+    /// loft), that is the cause, and it is said, with the remedy; otherwise the rails' directions are.
+    /// </summary>
+    private static ModelingException RailsAgainstEnd(List<RailPath> rails, int s, double x, double offAsked, Shape given)
+    {
+        var h = x == 0 ? 1e-6 : -1e-6;
+        var speeds = rails.Select(r => (Rail: r.Index, Speed: (r.AtV(x + h).Point - r.AtV(x).Point).Magnitude / Math.Abs(h))).ToList();
+        var (slow, fast) = (speeds.MinBy(r => r.Speed), speeds.MaxBy(r => r.Speed));
+        if (rails.Count > 1 && fast.Speed - slow.Speed > 1e-6 * fast.Speed)
+            return Refusal(ModelingDiagnostics.LoftRailAgainstEnd, string.Create(CultureInfo.InvariantCulture,
+                $"The loft's rails leave section {s + 1}, which has a condition, at different speeds (rail {fast.Rail + 1} {fast.Speed / slow.Speed - 1:P2} faster than rail {slow.Rail + 1}), so between them the loft turns away from the condition, by {offAsked:G3}°: with rails, the loft leaves a section with a condition at the rails' velocities, and in this release they must leave it alike. Draw the rails to leave at the same speed (translates of one another, or Béziers whose first legs are the same), or leave the end free."),
+                [("section", s), ("angle", offAsked * Math.PI / 180), ("rail", fast.Rail), ("speeds", fast.Speed / slow.Speed)], given);
+        return Refusal(ModelingDiagnostics.LoftRailAgainstEnd, string.Create(CultureInfo.InvariantCulture,
+            $"The loft's rails lead it away from section {s + 1} {offAsked:G3}° from the condition asked there: with rails, the loft leaves a section with a condition at the rails' velocity, so the rails must leave it along the condition's direction (a spline's tangent condition at that point), and for Tangent the faces' directions must be one direction all round (a cylinder's) in this release; or the end left free."),
+            [("section", s), ("angle", offAsked * Math.PI / 180)], given);
     }
 
     /// <summary>A column's surface and its first derivatives at (u, v), from its homogeneous poles.</summary>

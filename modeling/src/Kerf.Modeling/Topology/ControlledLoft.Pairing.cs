@@ -551,18 +551,14 @@ internal static partial class ControlledLoft
             matched = MatchCorners([.. few.Select(x => (x.Fraction, x.Turn))], [.. many.Select(x => (x.Fraction, x.Turn))]);
         else
         {
-            // Closed, by their angles about the common axis (review 2, S5), each round from its seam's angle, the more's
-            // carried by whole turns to start where the fewer's do
-            var angle = CommonAngle(a, b);
+            // Closed, by their places in one reference for both (review 2, S5; review 3): each its fraction round from its
+            // seam plus its section's turn against the common frame, the more's carried by whole turns to start where the
+            // fewer's do
             var (fewSection, manySection) = swap ? (b, a) : (a, b);
-            double[] Round(Section section, IEnumerable<double> fractions)
-            {
-                var start = angle(section, section.AtFraction(0, pairing));
-                return [.. fractions.Select(f => start + Wrap(angle(section, section.AtFraction(f, pairing)) - start))];
-            }
-            var (fa, fm) = (Round(fewSection, few.Select(x => x.Fraction)), Round(manySection, many.Select(x => x.Fraction)));
-            var shift = Math.Round(angle(fewSection, fewSection.AtFraction(0, pairing)) - angle(manySection, manySection.AtFraction(0, pairing)));
-            matched = MatchCorners([.. few.Select((x, i) => (fa[i], x.Turn))], [.. many.Select((x, i) => (fm[i] + shift, x.Turn))]);
+            var (turnA, turnB) = SectionTurns(a, b, pairing);
+            var (fewTurn, manyTurn) = swap ? (turnB, turnA) : (turnA, turnB);
+            var shift = Math.Round(fewTurn - manyTurn);
+            matched = MatchCorners([.. few.Select(x => (fewTurn + x.Fraction, x.Turn))], [.. many.Select(x => (manyTurn + x.Fraction + shift, x.Turn))]);
         }
         var joins = new List<(double From, double To)>();
         for (int i = 0; i < few.Count; i++)
@@ -588,16 +584,19 @@ internal static partial class ControlledLoft
             return chosen;
         from.Seam = fromSeam;
         target.Seam = chosen;
-        // Each corner's place by its angle about the two sections' common axis (review 2, S5), not its fraction from its own
-        // seam, so a section turned against the other is matched by where its corners are
-        var angle = CommonAngle(from, target);
+        // Each corner's place in one reference for both sections (review 2, S5), not its fraction from its own seam, so a
+        // section turned against the other is matched by where its corners are: its fraction plus its section's turn
+        // against the common frame (review 3: not each corner's own angle about the centroid, which a corner at or near the
+        // centroid, as a concave one can be, hasn't)
+        var (fromTurn, targetTurn) = SectionTurns(from, target, pairing);
         var ta = CornerTurns(from, pairing);
         var tb = CornerTurns(target, pairing);
         var fromFew = ta.Count < tb.Count;
         var (few, many) = fromFew ? (ta, tb) : (tb, ta);
         var (fewSection, manySection) = fromFew ? (from, target) : (target, from);
-        var fewAngles = Unwrapped([.. few.Select(x => angle(fewSection, fewSection.AtFraction(x.Fraction, pairing)))]);
-        var manyAngles = Unwrapped([.. many.Select(x => angle(manySection, manySection.AtFraction(x.Fraction, pairing)))]);
+        var (fewTurn, manyTurn) = fromFew ? (fromTurn, targetTurn) : (targetTurn, fromTurn);
+        var fewAngles = few.Select(x => fewTurn + x.Fraction).ToArray();
+        var manyAngles = many.Select(x => manyTurn + x.Fraction).ToArray();
         var n = many.Count;
         (double Cost, List<(double From, double To)> Pairs) best = (double.PositiveInfinity, []);
         for (int r = 0; r < n; r++)
@@ -619,7 +618,9 @@ internal static partial class ControlledLoft
                     var mf = fractions[match[i]];
                     pairs.Add(fromFew ? (few[i].Fraction, mf) : (mf, few[i].Fraction));
                 }
-                if (cost < best.Cost - 1e-12)
+                // Ties (a symmetric pair: a mirror's two ways, a regular polygon's) go to the first in the order round from
+                // the seams, past rounding, so the match doesn't hang on how the whole loft is turned (review 3)
+                if (cost < best.Cost - CornerTie)
                     best = (cost, pairs);
             }
         }
@@ -647,11 +648,14 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// Each point's angle, in turns from 0 to 1, about its own section's centroid in the plane square to the two sections'
-    /// common axis (the line through their centroids, or the first's normal where they share one), one direction from the
-    /// same reference for both, turning the way the first section runs round.
+    /// Each of two sections' turn, in turns from 0 to 1, against one frame for both (review 3): the mean, over the section,
+    /// of each point's angle about the section's centroid less its fraction round from the seam, weighted by its distance
+    /// from the centroid (so points at or near the centroid, which have no angle to speak of, count for little). A
+    /// point's place round its section in that frame is then its fraction plus the turn: the same whichever way the
+    /// whole loft is turned and wherever the seams are. The frame's axis is the line through the centroids (or the first's
+    /// normal where they nearly coincide), its turning the way the first section runs round.
     /// </summary>
-    private static Func<Section, Point3D, double> CommonAngle(Section a, Section b)
+    private static (double A, double B) SectionTurns(Section a, Section b, LoftPairing pairing)
     {
         var axis = b.Centroid - a.Centroid;
         if (!(axis.Magnitude > 1e-9 * Math.Max(1, a.Centroid.DistanceTo(a.AtFraction(0, LoftPairing.ArcLength)))))
@@ -660,7 +664,6 @@ internal static partial class ControlledLoft
         var any = Math.Abs(axis.X) < 0.9 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0);
         var e1 = (any - axis * any.Dot(axis)).Normalized();
         var e2 = axis.Cross(e1);
-        // The way the first section runs round its centroid about the axis
         var turning = 0.0;
         for (int i = 0; i < a.Pieces.Count; i++)
         {
@@ -670,25 +673,30 @@ internal static partial class ControlledLoft
         }
         if (turning < 0)
             e2 = -e2;
-        return (section, point) =>
+        double TurnOf(Section section)
         {
-            var d = point - section.Centroid;
-            return Wrap(Math.Atan2(d.Dot(e2), d.Dot(e1)) / (2 * Math.PI));
-        };
-    }
-
-    // Angles in turns, in order round a section, each carried on by whole turns so they rise from the first
-    private static double[] Unwrapped(double[] angles)
-    {
-        var made = new double[angles.Length];
-        for (int i = 0; i < angles.Length; i++)
-            made[i] = i == 0 ? angles[0] : made[i - 1] + Wrap(angles[i] - made[i - 1]);
-        return made;
+            const int samples = 256;
+            double x = 0, y = 0;
+            for (int k = 0; k < samples; k++)
+            {
+                var f = (k + 0.5) / samples;
+                var d = section.AtFraction(f, pairing) - section.Centroid;
+                var (u, w) = (d.Dot(e1), d.Dot(e2));
+                var weight = Math.Sqrt(u * u + w * w);
+                var off = Math.Atan2(w, u) - 2 * Math.PI * f;
+                (x, y) = (x + weight * Math.Cos(off), y + weight * Math.Sin(off));
+            }
+            return Wrap(Math.Atan2(y, x) / (2 * Math.PI));
+        }
+        return (TurnOf(a), TurnOf(b));
     }
 
     // How much a corner's turning counts against the difference of the corners' places round the sections (both as
     // fractions of a whole: the place's of the section, the turn's of a half turn); set on the variant sweep
     internal const double CornerTurnWeight = 0.25;
+
+    // Costs within this are a tie, decided by order round from the seams, not by rounding (review 3)
+    private const double CornerTie = 1e-9;
 
     /// <summary>
     /// The fewer corners matched each to a distinct one of the more, keeping their order (each list in order round from the
@@ -709,7 +717,7 @@ internal static partial class ControlledLoft
             {
                 var skip = best[i, j - 1];
                 var take = best[i - 1, j - 1] + Cost(i - 1, j - 1);
-                (best[i, j], took[i, j]) = take <= skip ? (take, true) : (skip, false);
+                (best[i, j], took[i, j]) = take <= skip + CornerTie ? (take, true) : (skip, false);
             }
         var match = new int[m];
         for (int i = m, j = n; i > 0; j--)

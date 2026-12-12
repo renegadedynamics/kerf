@@ -17,7 +17,8 @@
     sections mirrored about it, or NoOvershoot where the point lies beyond both neighbours), the fold proof can't show
     it free of a pinch, and it is refused (`modeling.loft-not-proved` or `construction.loft-folds`); Straight builds it.
   - Under Smooth and NoOvershoot, most middle points are refused as crossing: the face's two edges pass the point with
-    different slopes and swap over beside it. Straight builds them.
+    different slopes and swap over beside it. Straight builds them. Where the proof finds a pinch at the point itself
+    (NoOvershoot, which flattens the face there), it says `modeling.loft-not-proved`, not that the loft folds.
   - A rail through such a point is refused, naming the rail.
   - A connector from one section's seam to a point away from the other's is still refused as crossing the seams.
 - **`ControlledLoft` follows rails** (decisions 89502 to 89504 and 89508; the guide's "Tags and rails on a loft").
@@ -35,12 +36,13 @@
     loft only slope-continuous across a middle section beside a rail whose crossings aren't spaced as the sections) and
     `-fitted`.
   - `ModelLoftOptions.RailsByHeight` fits the rails so their heights follow the loft's, at a cost in poles (about four
-    times the rails' own along the loft, in a case measured).
+    times the rails' own along the loft, in a case measured). The fit keeps each rail's crossings at the sections and
+    its tangents at the ends.
   - Rails on a ring, and rails on sections that aren't planar, are refused in this release.
 - **`LoftReport.PoleCount` and `LargestDegree`**: the lateral faces' poles summed, and their largest degrees.
 - **Breaking: automatic corner matching** (decision 89505). Where two neighbouring sections have different numbers of
   corners and nothing is given to join them, the corners of the one with fewer are each joined to a distinct corner of
-  the other, by dynamic programming over their angles about the loft and their turns, wherever each section's seam is. Before, none were joined, and
+  the other, by dynamic programming over their places round the loft and their turns, the same wherever each section's seam is and however the whole loft is turned. Before, none were joined, and
   every corner of one landed at an arbitrary point within an edge of the other.
   - Lofts that change: those with a pair of neighbouring sections whose corner counts differ, both with corners, and no
     seams, connectors, tags or rails given for the pair. For example a triangle to a square, or a square to a pentagon.

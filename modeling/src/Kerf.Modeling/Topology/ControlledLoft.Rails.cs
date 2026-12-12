@@ -577,14 +577,21 @@ internal static partial class ControlledLoft
             int k = 0;
             while (k < count - 2 && x > v[k + 1])
                 k++;
-            var target = height(x);
+            // As a share of the span's rise, the loft's and the rail's, so the rail's crossings stay at the sections' v
+            // (review 3: by the height itself, a section not square to the loft's axis put the rail's point at its v off
+            // the section, as the rail's height there isn't the centre's)
             double lo = rail.At[k], hi = rail.At[k + 1];
             double H(double t) => frame.Of(rail.Point(t)).Z;
-            var rising = H(hi) > H(lo);
+            var (h0, h1) = (height(v[k]), height(v[k + 1]));
+            var target = h1 == h0 ? (x - v[k]) / (v[k + 1] - v[k]) : (height(x) - h0) / (h1 - h0);
+            var (r0, r1) = (H(lo), H(hi));
+            if (r1 == r0)
+                return Pchip(v, rail.At, count, x);
+            double Share(double t) => (H(t) - r0) / (r1 - r0);
             for (int i = 0; i < 80; i++)
             {
                 var m = (lo + hi) / 2;
-                if ((H(m) < target) == rising)
+                if (Share(m) < target)
                     lo = m;
                 else
                     hi = m;
@@ -621,8 +628,27 @@ internal static partial class ControlledLoft
             knots.AddRange([breakList[^1], breakList[^1], breakList[^1]]);
             basis = new LoftBasis(3, [.. knots]);
             var nodes = basis.Greville();
-            var lu = LoftLu.Of([.. nodes.Select(x => basis.Row(x, 0))]) ?? throw new InvalidOperationException("A rail's fit is singular.");
-            poles = lu.Solve([.. nodes.Select(x => H4.Of(rail.Point(ParameterAt(x)), 1))]);
+            // Through the rail's points at the nodes, but at each end along the rail's own tangent there in place of the
+            // node beside it (review 3: interpolated only, the fit's ends leaned off the rails', 1.95° in the leaning case,
+            // and an end with a condition is judged by them); its speed there by the parameter's rate
+            var rows = nodes.Select(x => basis.Row(x, 0)).ToArray();
+            var values = nodes.Select(x => H4.Of(rail.Point(ParameterAt(x)), 1)).ToArray();
+            if (nodes.Length >= 4)
+                foreach (var (node, end, step) in new[] { (1, breakList[0], 1.0), (nodes.Length - 2, breakList[^1], -1.0) })
+                {
+                    var h = step * 1e-7 * (breakList[^1] - breakList[0]);
+                    var t = ParameterAt(end);
+                    var moved = rail.Point(ParameterAt(end + h)) - rail.Point(t);
+                    var tangent = rail.Tangent(t);
+                    if (tangent.Dot(moved) * step < 0)
+                        tangent = -tangent;
+                    var speed = moved.Magnitude / Math.Abs(h);
+                    rows[node] = basis.Row(end, 1);
+                    var d = tangent * speed;
+                    values[node] = new H4(d.X, d.Y, d.Z, 0);
+                }
+            var lu = LoftLu.Of(rows) ?? throw new InvalidOperationException("A rail's fit is singular.");
+            poles = lu.Solve(values);
             var split = new List<double>();
             for (int i = 0; i + 1 < breakList.Count; i++)
             {
