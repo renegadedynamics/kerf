@@ -17,11 +17,12 @@ internal static partial class ControlledLoft
     private const int CenterlineSamples = 64;
     // The most spans a fitted band is cut into before the loft is refused as inexact
     private const int MostFitSpans = 1 << 12;
-    // The most work the fit along a centerline may take, all told, before the loft is refused as inexact (review 3, so a
-    // fit that won't settle can't hang Swarf): counted for each round as its sites and samples, each weighted by (p + 1)³
-    // for a centerline of degree p (its evaluation, by arc length and in the frame, costs about that: 45 µs at degree 3, 2.5
-    // ms at 25), and its interpolation's LU as n³/3000 (n poles a row). The tests' largest fit takes 9.2e6 (2.3 s)
-    private const double MostFitWork = 2e7;
+    // The most work one band's fit may take before the loft is refused as inexact (review 3, so a fit that won't settle
+    // can't hang Swarf; each band its own, review 3b): the centerline's derivatives it evaluates (Piece.Evaluations), each
+    // weighted (p + 1)² + 36 for a centerline of degree p (one costs 0.1 + 0.0027(p + 1)² µs, measured at degrees 3 to
+    // 25), and each round's LU and solves as n²(r + 1) (n poles a row, r rows). A unit is 2.3 to 3.5 ns. The slowest fit
+    // that settles in the reviews' probes (a degree-7 B-spline of 200 poles) takes 9.4e8, 3.2 s
+    private const double MostFitWork = 1.2e9;
     // Halvings of a span where the bend is neither proved nor found before the loft is refused as unproved
     private const int BendDepth = 24;
     // Halvings across of a patch of the local loft whose bend bound doesn't settle, before its stretch is halved
@@ -1195,7 +1196,6 @@ internal static partial class ControlledLoft
         var (values, multiplicities) = local.Distinct();
         var deviation = 0.0;
         var fitted = false;
-        var work = 0.0;
         var bandPoles = new List<H4[][]>();
         var bandKnots = new List<List<double>>();
         foreach (var band in path.Bands)
@@ -1221,14 +1221,15 @@ internal static partial class ControlledLoft
                     knotted.Add(band.V0 + (band.V1 - band.V0) * c / spans);
                 inner = [.. knotted.Order()];
             }
-            // A round's work (MostFitWork): its sites and samples (degree + 3 to each span) by the centerline's cost, its LU
-            var cost = Math.Pow(1 + ((band.Piece.Basis is TrimmedCurve3D cut ? cut.BasisCurve : band.Piece.Basis) switch
+            // The band's fit's work (MostFitWork), its own: the centerline's derivatives it evaluates, each by its degree's
+            // cost, and its interpolations' LU and solves
+            var work = 0.0;
+            var weight = 36 + Math.Pow(1 + ((band.Piece.Basis is TrimmedCurve3D cut ? cut.BasisCurve : band.Piece.Basis) switch
             {
                 BSplineCurve3D s => s.Degree,
                 BezierCurve3D z => z.Degree,
                 _ => 3,
-            }), 3);
-            double Work(int sites, int knots) => cost * (sites + (double)(knots + 1) * (degree + 3)) + Math.Pow(sites, 3) / 3000;
+            }), 2);
             for (int round = 0; ; round++)
             {
                 var basis = new LoftBasis(degree, [.. Enumerable.Repeat(band.V0, degree + 1), .. inner, .. Enumerable.Repeat(band.V1, degree + 1)]);
@@ -1257,7 +1258,8 @@ internal static partial class ControlledLoft
                         (sites[nearest], taken[nearest]) = (x, true);
                     }
                 }
-                work += Work(sites.Length, inner.Count);
+                var evaluated = band.Piece.Evaluations;
+                work += (double)sites.Length * sites.Length * (rows.Count + 1);
                 var lu = clash ? null : LoftLu.Of([.. sites.Select((x, i) => basis.Row(x, orders[i]))]);
                 if (lu is null)
                 {
@@ -1287,6 +1289,8 @@ internal static partial class ControlledLoft
                         samples.Add(distinct[a] + (distinct[a + 1] - distinct[a]) * (n + 0.5) / (degree + 3));
                 var sampleTargets = Targets(path, band, rows, local, [.. samples], new int[samples.Count]);
                 var sampleFrames = FramesAt(band, [.. samples.Select(band.LambdaAt)]);
+                var spent = band.Piece.Evaluations - evaluated;
+                work += weight * spent;
                 var largest = 0.0;
                 for (int n = 0; n < samples.Count; n++)
                 {
@@ -1315,8 +1319,11 @@ internal static partial class ControlledLoft
                     break;
                 }
                 var next = exact ? inner : HalvedSpans(inner, band, degree, worst.Select(x => x > path.Tolerance).ToArray());
-                // The next round's work past the limit is refused now, as a span count past the most is
-                var over = !exact && work + Work(next.Count + degree + 1, next.Count) > MostFitWork;
+                // The next round's work past the limit is refused now, as a span count past the most is: its evaluations
+                // reckoned as this round's, by its sites and samples (each sample's frame is sought twice)
+                var (nextSites, nextSamples) = (next.Count + degree + 1, (next.Count + 1.0) * (degree + 3));
+                var over = !exact && work + weight * spent * (nextSites + 2 * nextSamples) / (sites.Length + 2.0 * samples.Count)
+                    + (double)nextSites * nextSites * (rows.Count + 1) > MostFitWork;
                 if (exact || inner.Count > MostFitSpans || over)
                 {
                     var q = band.Piece.At(band.TOf(0.5));
