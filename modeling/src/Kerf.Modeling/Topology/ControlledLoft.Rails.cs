@@ -567,7 +567,7 @@ internal static partial class ControlledLoft
     /// its parameter by the spans' secants) interpolated by a cubic B-spline whose knots start from the loft's and the
     /// rail's own and are halved where it strays past 5e-8 mm, until it doesn't.
     /// </summary>
-    private static void FitRail(RailPath rail, double[] v, int count, Func<double, double>? height, Frame frame)
+    private static void FitRail(RailPath rail, double[] v, int count, Func<double, double>? height, Frame frame, int sectionContinuity = 2)
     {
         double ParameterAt(double x)
         {
@@ -619,12 +619,17 @@ internal static partial class ControlledLoft
                     }
             }
         var breakList = breaks.ToList();
+        var sections = new HashSet<double>(v.Skip(1).Take(count - 2));
         LoftBasis basis = null!;
         H4[] poles = [];
         for (int round = 0; round < 24; round++)
         {
             var knots = new List<double> { breakList[0], breakList[0], breakList[0] };
-            knots.AddRange(breakList);
+            // At an inner section, as smooth as the loft is there (review 4, SHOULD 3: Straight's height along the loft turns
+            // at each section, which a cubic smooth across it only met by halving its spans to 4e-7 there, slivers the fold
+            // proof couldn't part)
+            foreach (var x in breakList)
+                knots.AddRange(Enumerable.Repeat(x, sections.Contains(x) ? 3 - sectionContinuity : 1));
             knots.AddRange([breakList[^1], breakList[^1], breakList[^1]]);
             basis = new LoftBasis(3, [.. knots]);
             var nodes = basis.Greville();

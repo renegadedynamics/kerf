@@ -728,12 +728,57 @@ public class EdgeFaceIntersectTests
         Assert.False(starved.IsSuccess);
         Assert.Contains("reading the face", starved.Diagnostics[0].Message);
         Assert.Contains("raising MeetingOptions.WorkLimit may let it answer", starved.Diagnostics[0].Message);
-        // Review 3's S1: each run inside the face costs about a third of its edges; a limit that covers the reading but not
-        // 51 runs fails in the face, saying a larger limit may answer, and the default answers
-        var tight = row.FindMeetings(plate, Options with { WorkLimit = 40_000 });
+        // Review 3's S1: a limit that covers the reading (about 22,500 units here) and the classifier's making (5,000) but
+        // not the 51 runs fails in the face, saying a larger limit may answer, and the default answers (the runs need
+        // about 39,000; decision 89902)
+        var tight = row.FindMeetings(plate, Options with { WorkLimit = 32_000 });
         Assert.False(tight.IsSuccess);
         Assert.Contains("near the edge curve's parameter", tight.Diagnostics[0].Message);
         Assert.Contains("raising MeetingOptions.WorkLimit may let it answer", tight.Diagnostics[0].Message);
+    }
+
+    // A k × k plate with a round hole of radius 0.3 in each unit square
+    private static Face Perforated(int k)
+    {
+        var outer = ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(k, 0, 0), new Point3D(k, k, 0), new Point3D(0, k, 0)], closed: true).Value;
+        var holes = new List<Wire>();
+        for (int i = 0; i < k; i++)
+        {
+            for (int j = 0; j < k; j++)
+            {
+                holes.Add(ShapeFactory.FromEdges([ShapeFactory.FromCurve(new CircleCurve3D(new Frame3D(new Point3D(i + 0.5, j + 0.5, 0), new Direction3D(0, 0, -1), Direction3D.UnitX), 0.3)).Value]).Value);
+            }
+        }
+
+        return ShapeFactory.FromWires(outer, holes, checkResult: false).Value;
+    }
+
+    [Fact]
+    public void Poffast_wobbles_over_plates_of_thousands_of_holes_answer_under_the_default_limit()
+    {
+        // Review 3's S1 rows, unsettled under the default limit while each classifier call counted a third of the face's
+        // edges: the classifier's trees make a call a few microseconds and its count follows that (decision 89901). A
+        // B-spline wobbling 0.2T to 2.2T over the bottom strip between the holes: one run in the face for every two spans
+        // Each plate's tight limit is past its reading and the classifier's making (about 54,000 and 110,000 units) and
+        // short of its runs (about 77,000 and 133,000)
+        foreach (var (k, spans, tightLimit) in new[] { (70, 4000, 64_000), (100, 2000, 121_000) })
+        {
+            Face plate = Perforated(k);
+            var poles = Enumerable.Range(0, spans + 3).Select(i => new Point3D(0.02 + ((k - 0.04) * i / (spans + 2)), 0.02, i % 2 == 0 ? 2.2 * T : 0.2 * T)).ToArray();
+            var knots = Enumerable.Range(0, spans + 1).Select(i => (double)i).ToArray();
+            var multiplicities = knots.Select((_, i) => i == 0 || i == spans ? 4 : 1).ToArray();
+            Edge wobble = EdgeOf(new BSplineCurve3D(poles, knots, multiplicities, 3), new Interval(0, spans));
+            var clock = Stopwatch.StartNew();
+            var meetings = Meet(wobble, plate);
+            Assert.Equal((spans / 2) + 1, meetings.Length);
+            Assert.True(clock.Elapsed.TotalSeconds < 20, $"{k * k} holes: {clock.Elapsed.TotalSeconds} s");
+            // Still bounded: a limit past the reading but short of the runs is unsettled, and says a larger one may answer
+            var tight = wobble.FindMeetings(plate, Options with { WorkLimit = tightLimit });
+            Assert.False(tight.IsSuccess);
+            Assert.Equal(MeasurementDiagnostics.IntersectionUnsettled, tight.Diagnostics[0].Code);
+            Assert.Contains("near the edge curve's parameter", tight.Diagnostics[0].Message);
+            Assert.Contains("raising MeetingOptions.WorkLimit may let it answer", tight.Diagnostics[0].Message);
+        }
     }
 
     [Fact]
