@@ -329,8 +329,28 @@ meet fail as any loft that runs into itself; a spring within about 0.1% of touch
 (`modeling.loft-not-proved`). A tapered Perpendicular end leaves at its angle and the
 centerline's pace. With a centerline or without, a taper narrows the loft near its end by about a quarter of the loft's
 length times the taper's tangent: past the section's own size, the loft pinches through itself and fails as not proved
-(`modeling.loft-not-proved`). A circle of radius 2 lofted over 50 mm builds at 5° and is refused at 10°. Rails, a ring along a closed centerline, a Curvature end and a rounded point end aren't taken with a
-centerline in this release.
+(`modeling.loft-not-proved`). A circle of radius 2 lofted over 50 mm builds at 5° and is refused at 10°. A ring along a
+closed centerline, a Curvature end and a rounded point end aren't taken with a centerline in this release.
+
+*Rails along a centerline.* A rail is followed where it crosses the plane square to the centerline: at each place along
+the loft, the loft's section there passes through that crossing, so the loft stays square to the centerline everywhere,
+and the rail shapes it as on a straight loft (the rails are applied in the centerline's frames, then carried). A straight
+rail along a line and a circle about an arc's axis are followed exactly; any other rail is fitted within half the
+centerline's tolerance, and the carrying has the other half. A rail must run ahead along the centerline: one that
+crosses a plane square to it twice (it runs back along it somewhere), or can't be shown not to, fails with
+`modeling.loft-rail-crosses-twice`. `RailsByHeight` changes nothing along a centerline: it is how a rail is followed
+there already. Each rail's `Deviation` is measured on the loft as made against the rail as drawn.
+
+*Tilted sections.* A section needn't be square to the centerline. It sits where the centerline crosses its plane,
+nearest its center (a second crossing within twice that distance fails with `modeling.loft-centerline-ambiguous`), and
+its tilt is blended out over the spans beside it by a cubic fall-off: every section of the loft between lies in a plane
+through the centerline, and the spans between two square sections are square, as before. `CenterlineReport.Tilts`
+gives each section's tilt; `LargestTilt` measures only the spans held square, `LargestBlendTilt` the spans beside a tilted
+section. There is no fixed limit on the tilt (a 45° mitre builds): a section is refused only where the loft would run
+back along the centerline beside it (`modeling.loft-section-not-square`; a section reaching r from the centerline on a
+span of length L runs back where 1.5·r·tan θ passes L, about, on a line), or reaches past a bend's center. Perpendicular
+at a tilted section is square to the section, at the centerline's pace, and a taper leans off that. A loft with rails
+takes only square sections in this release (`modeling.loft-options-conflict`).
 
 ```csharp
 // A duct along lines and arcs: circle, rounded square, circle, exactly square to the path all the way

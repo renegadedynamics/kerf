@@ -811,9 +811,16 @@ internal static partial class ControlledLoft
         return column;
     }
 
-    /// <summary>The center of a section's least-squares circle in the plane square to the frame's axis, at its mean height.</summary>
+    /// <summary>
+    /// The center of a section's least-squares circle in the plane square to the frame's axis, at its mean height. Along a
+    /// centerline (decision 89810), where the rails are applied in each section's own frame there, in that frame and its
+    /// coordinates.
+    /// </summary>
     private static Point3D CircleCenter(Section section, Frame frame)
     {
+        var own = section.CenterlineFrame;
+        if (own is { } f)
+            frame = f;
         const int n = 256;
         double sxx = 0, sxy = 0, sx = 0, syy = 0, sy = 0, sxz = 0, syz = 0, sz = 0, height = 0;
         var total = section.Length(LoftPairing.ArcLength);
@@ -832,6 +839,8 @@ internal static partial class ControlledLoft
         var b = new[] { sxz, syz, sz };
         var solved = Solve3(m, b);
         var (cx, cy) = solved is { } s ? (-s[0] / 2, -s[1] / 2) : (sx / count, sy / count);
+        if (own is not null)
+            return new Point3D(cx, cy, height / count);
         return frame.Origin + frame.E1 * cx + frame.E2 * cy + frame.E3 * (height / count);
     }
 

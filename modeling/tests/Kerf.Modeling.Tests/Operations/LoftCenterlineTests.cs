@@ -487,8 +487,7 @@ public class LoftCenterlineTests
         var path = PathOf("arc");
         var two = new[] { 0.0, 1.0 }.Select(f => (Shape)Section(path, f, new Circle(2))).ToList();
         DiagnosticCode Code(Result<LoftedPart> r) => r.Error!.Code;
-        // Rails and end weights
-        Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Code(Loft(path, two, new ModelLoftOptions { Rails = [new LoftRail(new Line(P(2, 0), P(32, 0, 30)))] })));
+        // End weights (rails are taken since decision 89810: LoftCenterlineRailsTests)
         Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Code(Loft(path, two, new ModelLoftOptions { Start = new SectionCondition.Perpendicular(2) })));
         // A Curvature end (decision 89807), named with the centerline
         var cone = Primitives.Cone(2.5, 2, 5, Frame3D.At(P(0, 0, -5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))).Value.Shape;
@@ -496,11 +495,11 @@ public class LoftCenterlineTests
         Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Code(curved));
         Assert.Contains("Curvature", curved.Error!.Message);
         Assert.Contains("Centerline", curved.Error.Message);
-        // A section tilted off square
+        // A section tilted off square is taken since decision 89812 (LoftCenterlineTiltTests), its tilt reported
         var tilted = (Shape)(path.PlacementAt(0.5) * (Placement.Rotation(x: Kerf.Geometry.Angle.FromRadians(1e-4)) * new Circle(2))).Faces()[0];
         var notSquare = Loft(path, [two[0], tilted, two[1]]);
-        Assert.Equal(ModelingDiagnostics.LoftSectionNotSquare, Code(notSquare));
-        Assert.Equal(1e-4, notSquare.Error!.Values.Single(x => x.Name == "tilt").Value, 1e-6);
+        Assert.True(notSquare.IsSuccess, notSquare.Error?.Message);
+        Assert.Equal(1e-4, notSquare.Value.Report.Centerline!.Tilts[1].Radians, 1e-12);
         // A section whose plane the centerline never reaches
         var line = new Line(P(0, 0, 0), P(10, 0, 0));
         var away = (Shape)(Placement.Translation(0, 0, 100) * new Circle(2)).Faces()[0];

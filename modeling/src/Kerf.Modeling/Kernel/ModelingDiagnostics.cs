@@ -203,10 +203,10 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftOptionsConflict { get; } = new("modeling.loft-options-conflict");
 
     /// <summary>
-    /// A controlled loft's section isn't square to its centerline (<see cref="ModelLoftOptions.Centerline"/>) where the
-    /// centerline passes through its plane, past 1e-7 rad: <c>modeling.loft-section-not-square</c>, its values
-    /// <c>section</c> and <c>tilt</c> (radians), and the point. Place the section with the centerline's
-    /// <c>PlacementAt</c>, whose frame is square to it.
+    /// A controlled loft's section is tilted so far from square to its centerline (<see cref="ModelLoftOptions.Centerline"/>)
+    /// that the loft beside it would run back along the centerline, found or not proved (decision 89813):
+    /// <c>modeling.loft-section-not-square</c>, its values <c>section</c>, <c>tilt</c> (radians), <c>found</c> (1 where
+    /// found) and the point. Tilt it less, or move its neighbor further along.
     /// </summary>
     public static DiagnosticCode LoftSectionNotSquare { get; } = new("modeling.loft-section-not-square");
 
@@ -262,7 +262,9 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A controlled loft's rail crosses a section more than once: <c>modeling.loft-rail-crosses-twice</c>, its values
-    /// <c>rail</c>, <c>section</c> and <c>apart</c> (the distance between two of the crossings).
+    /// <c>rail</c>, <c>section</c> and <c>apart</c> (the distance between two of the crossings). Along a centerline, also
+    /// a rail that crosses a plane square to the centerline twice, found or not proved (decision 89811): its values
+    /// <c>rail</c>, <c>found</c> and the point, the centerline among its shapes.
     /// </summary>
     public static DiagnosticCode LoftRailCrossesTwice { get; } = new("modeling.loft-rail-crosses-twice");
 

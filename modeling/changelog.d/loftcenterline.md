@@ -10,10 +10,20 @@
   - Sections must sit square to it (place them with its `PlacementAt`): else `modeling.loft-section-not-square`. New
     codes `modeling.loft-centerline-misses`, `modeling.loft-centerline-ambiguous`, `modeling.loft-centerline-corner`
     and `modeling.loft-centerline-too-tight` (a loft reaching past a bend's center; reaching away
-    from it builds, on a planar centerline however far). Rails, a ring, end weights other
+    from it builds, on a planar centerline however far). A ring, end weights other
     than 1, a Curvature end and a rounded nose along a centerline are `modeling.loft-options-conflict` in this release;
     a tapered Perpendicular end leaves at its angle and the centerline's pace.
   - Along a closed centerline the loft runs its way from the first section, through its start where the sections lie
     past it.
 - `ControlledLoft`'s fold proof tests a patch passing an end cap's plane against the cap's outline rather than its box,
   so a loft that passes beside a cap (the next coil of a spring) is no longer refused as running into itself.
+- **`ControlledLoft` takes rails and tilted sections along a centerline** (decisions 89810 to 89814).
+  - Rails: each is followed where it crosses the plane square to the centerline, so the loft stays square to it; exact
+    for a straight rail along a line and a circle about an arc's axis, fitted elsewhere within the centerline's
+    tolerance. A rail that runs back along the centerline is `modeling.loft-rail-crosses-twice`.
+  - Tilted sections: a section's tilt is blended out over the spans beside it, the rest stays square; no fixed limit
+    (a 45° mitre builds), refused only where the loft would run back along the centerline
+    (`modeling.loft-section-not-square`), the crossing is ambiguous (`modeling.loft-centerline-ambiguous`) or the bend is
+    too tight. Perpendicular there is square to the section. `CenterlineReport.Tilts` and `LargestBlendTilt` are new;
+    `LargestTilt` now measures the spans held square only.
+  - Rails with a tilted section are `modeling.loft-options-conflict` in this release.
