@@ -503,6 +503,52 @@ public sealed record LoftReport
     /// <summary>How it followed each rail, in the order <see cref="ModelLoftOptions.Rails"/> gives them; empty without rails.</summary>
     public ImmutableArray<RailReport> Rails { get; init; } = [];
 
+    /// <summary>
+    /// How a controlled loft was held square to its centerline (<see cref="ModelLoftOptions.Centerline"/>; decisions 89801
+    /// to 89806).
+    /// </summary>
+    public sealed record CenterlineReport
+    {
+        /// <summary>Where the centerline passes through each section's plane (a point section's foot on it), in the loft's order.</summary>
+        public required ImmutableArray<Point3D> Crossings { get; init; }
+
+        /// <summary>
+        /// The largest angle between a section of the loft and the plane square to the centerline it should lie in,
+        /// measured at the sections and at eight places along each span of the surface, at eight points of each span across,
+        /// half the spread of their distances from the plane over the furthest reach from the centerline: rounding where the
+        /// loft is exact, the fit's error elsewhere.
+        /// </summary>
+        public required Angle LargestTilt { get; init; }
+
+        /// <summary>
+        /// The largest distance between the loft as made and the loft as defined (its sections carried along the
+        /// centerline), measured at eight places along each span from its poles: rounding where exact, at most the
+        /// tolerance (1e-9 of the loft's size, at least 5e-8 mm) where fitted, or the loft is refused.
+        /// </summary>
+        public required double Deviation { get; init; }
+
+        /// <summary>Whether any stretch of the centerline was fitted (anything but lines and circular arcs).</summary>
+        public required bool Fitted { get; init; }
+
+        /// <summary>
+        /// At the tightest bend found, how far the loft reaches towards the centerline's center of curvature over the radius
+        /// there: under 1, or the loft would fold and is refused (<see cref="ModelingDiagnostics.LoftCenterlineTooTight"/>).
+        /// Measured on the loft's own points at nine places of each stretch the bend proof tried and three of each span of
+        /// the centerline's curve there: a measure, not a bound, close to the largest (0.926 where a dense measure finds
+        /// 0.922 in the tests). 0 along a centerline without bends, or where the loft reaches only away from its bends.
+        /// </summary>
+        public required double TightestRatio { get; init; }
+
+        /// <summary>The centerline's radius of curvature at the tightest bend found (infinite without bends).</summary>
+        public required double TightestRadius { get; init; }
+
+        /// <summary>The centerline's point at the tightest bend found.</summary>
+        public required Point3D TightestPoint { get; init; }
+    }
+
+    /// <summary>How the loft was held square to its centerline; null without one.</summary>
+    public CenterlineReport? Centerline { get; init; }
+
     /// <summary>The poles of all its lateral faces' surfaces, summed: what later operations on it carry.</summary>
     public int PoleCount { get; init; }
 

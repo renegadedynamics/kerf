@@ -303,6 +303,44 @@ var bulb = ControlledLoft([lowCircle, highCircle], new ModelLoftOptions { Rails 
 double strayed = bulb.Value.Report.Rails.Max(r => r.Deviation);   // to rounding
 ```
 
+**A loft along a centerline.** `ModelLoftOptions.Centerline` holds a loft square to a curve: each section is carried
+along the centerline in the frame a sweep uses (`CurveFrameMode.MinimalTwist`) and blended to the next by the loft's
+rule, so every section of the loft between them lies in the plane square to the centerline there, as a multi-section
+sweep's would, with the loft's own rules, ends, holes, tags and proofs. Place the sections with the centerline's
+`PlacementAt`, whose frame is square to it: a section tilted past 1e-7 rad fails with
+`modeling.loft-section-not-square`, saying by how much. Along lines, circular arcs and smooth chains of them (a duct)
+the loft is exact; along any other curve it is fitted within 1e-9 of its size (at least 5e-8 mm, so a loft a few
+thousandths of a mm across is square only to that distance), at degree 5 along the loft, the fit's error measured at
+eight points a span; a fit that won't come within that in a bounded amount of work (a curve of very high degree with a
+bump, say) fails with `modeling.loft-inexact` within seconds. Between sections the loft's rule runs by the centerline's length, except within an arc, where it
+runs by the arc's exact rational form: within 7% of the arc's length (4% on a quarter turn). Its faces are cut where the
+centerline's curvature jumps and on arcs past a third of a turn; where a line meets an arc (its curvature jumps),
+sections that change size meet at a slight crease (0.4° for a circle growing from radius 1 to 2 over a 90° bend of
+radius 8), and a centerline smooth in its curvature (G2) has none. End conditions keep their direction, and the
+centerline sets their pace (weight 1 only). On a closed centerline the loft runs the centerline's way from the first
+section, through its start if the sections lie past it; three or more sections that lie the other way round it are
+followed against its way, and sections in no order either way fail with `modeling.loft-centerline-ambiguous`, as does a
+loft whose last section lies where its first does (a ring). A loft that reaches past a bend's center of curvature would
+fold through itself, and fails with `modeling.loft-centerline-too-tight`; reaching away from it is no fold. On a planar
+centerline (conics and rational arcs, as files carry them, included) that holds however far the loft reaches away; on
+one out of a plane, the reach is proved against how far the curvature's direction can turn, and a rational curve out of
+a plane is held to its full reach every way. Coils that
+meet fail as any loft that runs into itself; a spring within about 0.1% of touching may fail as not proved
+(`modeling.loft-not-proved`). A tapered Perpendicular end leaves at its angle and the
+centerline's pace. With a centerline or without, a taper narrows the loft near its end by about a quarter of the loft's
+length times the taper's tangent: past the section's own size, the loft pinches through itself and fails as not proved
+(`modeling.loft-not-proved`). A circle of radius 2 lofted over 50 mm builds at 5° and is refused at 10°. Rails, a ring along a closed centerline, a Curvature end and a rounded point end aren't taken with a
+centerline in this release.
+
+```csharp
+// A duct along lines and arcs: circle, rounded square, circle, exactly square to the path all the way
+var path = new FilletPolyline([P(0, 0), P(30, 0), P(30, 30, 10), P(0, 30, 20)], 5);
+Face At(double f, Sketch s) => (path.PlacementAt(f) * s).Faces()[0];
+var duct = ControlledLoft([At(0, new Circle(4)), At(0.5, new RectangleRounded(7, 7, 1)), At(1, new Circle(4))],
+                          new ModelLoftOptions { Centerline = path });
+var how = duct.Value.Report.Centerline!;   // Fitted false; LargestTilt and Deviation to rounding
+```
+
 When neighbouring sections have different numbers of corners (a triangle to a square), the corners of the one with
 fewer are each joined to a corner of the other, chosen by their places round the sections and how sharply they turn,
 the leftover corners landing within the other's edges; equal numbers are joined in order, as before.

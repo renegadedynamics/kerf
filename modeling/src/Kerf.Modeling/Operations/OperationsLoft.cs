@@ -133,6 +133,24 @@ public sealed record ModelLoftOptions
     /// <see cref="LoftReport.PoleCount"/> says what it cost.
     /// </summary>
     public bool RailsByHeight { get; init; }
+
+    /// <summary>
+    /// A curve the loft is held square to (decision 89801), an edge or a wire, smooth (G1); null (the default) for none.
+    /// Each section must be planar and square to it where it passes through the section's plane (within 1e-7 rad), though
+    /// it need not pass through the section itself, and the sections must lie along it in their order (either way along
+    /// an open one; along a closed one, its way from the first section, through its start where they lie past it, or
+    /// against its way where only that holds three or more in order). Between them the loft's sections lie in the planes square to it, in its rotation-minimizing frame (the frame
+    /// <see cref="CurveFrameMode.MinimalTwist"/> places sections in, as a sweep's): each section is carried along it as it
+    /// is in that frame, and blended to the next by the loft's rule. Exact on lines, circular arcs and smooth chains of
+    /// them; along any other curve fitted to within 1e-9 of the loft's size (at least 5e-8 mm, so at small sizes square
+    /// only to within 5e-8 mm), measured at eight points a span (<see cref="LoftReport.CenterlineReport.Deviation"/>).
+    /// The loft's rule runs by the centerline's length, but within an arc by its rational form (within 7% of its length). The loft's faces are cut where the centerline's curvature
+    /// jumps (a line meeting an arc) and on arcs past a third of a turn. A centerline takes no rails, no
+    /// <see cref="SectionCondition.Curvature"/> end, and its end conditions no weight but 1 (the centerline sets how fast
+    /// the loft leaves its ends):
+    /// <see cref="ModelingDiagnostics.LoftOptionsConflict"/>. <see cref="LoftReport.Centerline"/> says how it was met.
+    /// </summary>
+    public Curve? Centerline { get; init; }
 }
 
 /// <summary>

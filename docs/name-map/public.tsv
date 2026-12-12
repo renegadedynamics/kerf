@@ -1582,6 +1582,8 @@ Kerf.Geometry.CurveFrame.Normal			member
 Kerf.Geometry.CurveFrame.Point			member	
 Kerf.Geometry.CurveFrame.Tangent			member	
 Kerf.Geometry.CurveFrame.ToString			member	to fill
+Kerf.Geometry.CurveFrameLaw			type	to fill
+Kerf.Geometry.CurveFrameLaw.Frames			member	to fill
 Kerf.Geometry.CurveFrameMode			enum	was Kerf.Geometry.FrameLaw (rename spec); was Kerf.Modeling.FrameMethod (rename spec)
 Kerf.Geometry.CurveFrameMode.Frenet		frenet	enum-member	was Kerf.Geometry.FrameLaw.Frenet; b123d derived (verify); was Kerf.Modeling.FrameMethod.Frenet
 Kerf.Geometry.CurveFrameMode.MinimalTwist			enum-member	new in 0.12.0 (decisions 86001 to 86014)
@@ -1979,11 +1981,13 @@ Kerf.Geometry.GeometryOperations.Approximate			member
 Kerf.Geometry.GeometryOperations.Arc			member	
 Kerf.Geometry.GeometryOperations.ArcFromTangent			member	was Kerf.Geometry.GeometryOperations.ArcTangent
 Kerf.Geometry.GeometryOperations.ArcThrough			member	
+Kerf.Geometry.GeometryOperations.FrameLaw			member	to fill
 Kerf.Geometry.GeometryOperations.Frames			member	
 Kerf.Geometry.GeometryOperations.Interpolate			member	
 Kerf.Geometry.GeometryOperations.Intersect			member	
 Kerf.Geometry.GeometryOperations.IsPlanar			member	
 Kerf.Geometry.GeometryOperations.Join			member	
+Kerf.Geometry.GeometryOperations.LargestCurvature			member	to fill
 Kerf.Geometry.GeometryOperations.Project			member	
 Kerf.Geometry.GeometryOperations.Segment			member	
 Kerf.Geometry.GeometryOperations.SelfIntersections			member	
@@ -3778,6 +3782,18 @@ Kerf.Modeling.LoftRail.Path			member	to fill
 Kerf.Modeling.LoftRail.Tag			member	to fill
 Kerf.Modeling.LoftRail.ToString			member	to fill
 Kerf.Modeling.LoftReport			type	
+Kerf.Modeling.LoftReport.Centerline			member	to fill
+Kerf.Modeling.LoftReport.CenterlineReport			type	to fill
+Kerf.Modeling.LoftReport.CenterlineReport.Crossings			member	to fill
+Kerf.Modeling.LoftReport.CenterlineReport.Deviation			member	to fill
+Kerf.Modeling.LoftReport.CenterlineReport.Equals			member	to fill
+Kerf.Modeling.LoftReport.CenterlineReport.Fitted			member	to fill
+Kerf.Modeling.LoftReport.CenterlineReport.GetHashCode			member	to fill
+Kerf.Modeling.LoftReport.CenterlineReport.LargestTilt			member	to fill
+Kerf.Modeling.LoftReport.CenterlineReport.TightestPoint			member	to fill
+Kerf.Modeling.LoftReport.CenterlineReport.TightestRadius			member	to fill
+Kerf.Modeling.LoftReport.CenterlineReport.TightestRatio			member	to fill
+Kerf.Modeling.LoftReport.CenterlineReport.ToString			member	to fill
 Kerf.Modeling.LoftReport.Connector			type	
 Kerf.Modeling.LoftReport.Connector.Deconstruct			member	to fill
 Kerf.Modeling.LoftReport.Connector.Equals			member	to fill
@@ -3912,6 +3928,7 @@ Kerf.Modeling.ModelHistory.TraceOf		trace_of	member	b123d derived (verify)
 Kerf.Modeling.ModelHistory.WithInputs		with_inputs	member	b123d derived (verify)
 Kerf.Modeling.ModelHistory.WithModified		add_modified	member	b123d derived (verify); was Kerf.Modeling.ModelHistory.AddModified
 Kerf.Modeling.ModelLoftOptions			type	was Kerf.Modeling.Operations.LoftOptions (rename spec)
+Kerf.Modeling.ModelLoftOptions.Centerline			member	to fill
 Kerf.Modeling.ModelLoftOptions.Closed		closed	member	b123d derived (verify); was Kerf.Modeling.Operations.LoftOptions.Closed
 Kerf.Modeling.ModelLoftOptions.Connectors		connectors	member	b123d derived (verify); was Kerf.Modeling.Operations.LoftOptions.Connectors
 Kerf.Modeling.ModelLoftOptions.Default		default	member	b123d derived (verify); was Kerf.Modeling.Operations.LoftOptions.Default
@@ -4067,6 +4084,10 @@ Kerf.Modeling.ModelingDiagnostics.HoleFailed		hole_failed	diagnostic	code modeli
 Kerf.Modeling.ModelingDiagnostics.HullFailed		hull_failed	diagnostic	code modeling.hull-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.IntersectionCount			diagnostic	code modeling.intersection-count; new in 0.12.0 (decision 89607)
 Kerf.Modeling.ModelingDiagnostics.JoinNotSmooth			diagnostic	code modeling.join-not-smooth; new in 0.12.0 (decision 84005)
+Kerf.Modeling.ModelingDiagnostics.LoftCenterlineAmbiguous			diagnostic	code modeling.loft-centerline-ambiguous; to fill
+Kerf.Modeling.ModelingDiagnostics.LoftCenterlineCorner			diagnostic	code modeling.loft-centerline-corner; to fill
+Kerf.Modeling.ModelingDiagnostics.LoftCenterlineMisses			diagnostic	code modeling.loft-centerline-misses; to fill
+Kerf.Modeling.ModelingDiagnostics.LoftCenterlineTooTight			diagnostic	code modeling.loft-centerline-too-tight; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftConnectorsCross		loft_connectors_cross	diagnostic	code modeling.loft-connectors-cross; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftDirectionAmbiguous			diagnostic	code modeling.loft-direction-ambiguous; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftDirectionNotAlong			diagnostic	code modeling.loft-direction-not-along; to fill
@@ -4100,6 +4121,7 @@ Kerf.Modeling.ModelingDiagnostics.LoftRailsCross			diagnostic	code modeling.loft
 Kerf.Modeling.ModelingDiagnostics.LoftRingTwisted		loft_ring_twisted	diagnostic	code modeling.loft-ring-twisted; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftSeamIgnored			diagnostic	code modeling.loft-seam-ignored; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftSectionEdgeOn		loft_section_side_on	diagnostic	code modeling.loft-section-edge-on; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.LoftSectionSideOn
+Kerf.Modeling.ModelingDiagnostics.LoftSectionNotSquare			diagnostic	code modeling.loft-section-not-square; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftTagLoopsDiffer			diagnostic	code modeling.loft-tag-loops-differ; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftTagsCollapse			diagnostic	code modeling.loft-tags-collapse; to fill
 Kerf.Modeling.ModelingDiagnostics.LoopNotClosed		loop_not_closed	diagnostic	code modeling.loop-not-closed; b123d derived (verify)

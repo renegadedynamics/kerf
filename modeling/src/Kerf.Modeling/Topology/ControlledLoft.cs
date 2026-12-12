@@ -214,6 +214,7 @@ internal static partial class ControlledLoft
     private static (ModelShape Made, LoftReport Report) Run(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, IReadOnlyList<IShape>? objects)
     {
         Conflicts(options);
+        CenterlineConflicts(options);
         var evened = false;
         // By arc length or parameter, each face's sections' curves as made, paired by their parameters (decision 3050)
         if (options.Pairing != LoftPairing.ArcLengthThroughout)
@@ -281,12 +282,23 @@ internal static partial class ControlledLoft
         }
         // Where each section stands along the loft: its center, or a tip
         var centers = Enumerable.Range(0, count).Select(i => i < first ? startTip!.Value : i >= first + k ? endTip!.Value : sections[i - first].Centroid).ToArray();
+        // Along a centerline (decision 89803): each section's place and frame on it, its tangent the loft's way there
+        CenterlinePath? centerline = null;
+        if (options.Centerline is not null)
+        {
+            if ((startTip is not null && options.Start is not SectionCondition.Free) || (endTip is not null && options.End is not SectionCondition.Free))
+                throw Refusal(ModelingDiagnostics.LoftOptionsConflict,
+                    "A point end along a centerline is sharp in this version: free its condition, or loft without the centerline.", []);
+            centerline = ReadCenterline(options.Centerline);
+            PlaceOnCenterline(centerline, count, IsTip, first, sections, holes, centers, given);
+        }
 
         // Each section turned so the loft runs anticlockwise round it about the loft's way there
         for (int i = 0; i < k; i++)
         {
             var at = i + first;
-            var way = closed ? centers[(at + 1) % count] - centers[(at + count - 1) % count]
+            var way = centerline is not null ? centerline.Frames[at].E3
+                : closed ? centers[(at + 1) % count] - centers[(at + count - 1) % count]
                 : at == 0 ? centers[1] - centers[0]
                 : at == count - 1 ? centers[count - 1] - centers[count - 2]
                 : centers[at + 1] - centers[at - 1];
@@ -413,7 +425,8 @@ internal static partial class ControlledLoft
         // the holes share it, and the outer's rule and conditions (decision 88002)
         // To a tip, by the mean distance from its neighbor's points (decision 88004)
         var v = new double[count + 1];
-        for (int s = 0; s < (closed ? count : count - 1); s++)
+        // Along a centerline, v is its length to each section's crossing (decision 89802)
+        for (int s = 0; centerline is null && s < (closed ? count : count - 1); s++)
         {
             double sum = 0;
             var next = (s + 1) % count;
@@ -435,11 +448,14 @@ internal static partial class ControlledLoft
             }
             v[s + 1] = v[s] + sum / 64;
         }
-        var length = closed ? v[count] : v[count - 1];
+        var length = centerline?.Length ?? (closed ? v[count] : v[count - 1]);
         if (!(length > 1e-9))
             throw Refusal(ModelingDiagnostics.LoftFailed, "The loft's sections lie on one another, so there is nothing to loft between them.", [], [.. sections.Select(x => x.Given)]);
-        for (int s = 0; s <= count; s++)
-            v[s] /= length;
+        if (centerline is not null)
+            Array.Copy(centerline.V, v, count);
+        else
+            for (int s = 0; s <= count; s++)
+                v[s] /= length;
         if (!closed)
             v[count - 1] = 1;
         // With rails, the sections' places along the loft are the rails' spacing (decision 89504)
@@ -498,9 +514,22 @@ internal static partial class ControlledLoft
                 if (noses[s == 0 ? 0 : 1] is { } nose)
                     TipConditions(columns, s, s == 0 ? 1 : count - 2, centers[s], nose.Axis, WeightOf(end)!.Value, s == 0 ? v[1] - v[0] : v[count - 1] - v[count - 2]);
             }
-            else
+            else if (centerline is null)
                 foreach (var loop in loops)
                     Conditions(loop.Sections[s - first], s, s - first, end, loop.Columns, loop.Points, length, faces);
+            // Along a centerline a tangent or tapered end is fitted at the centerline's pace; the others are set in its
+            // frame below
+            else if (end is SectionCondition.Tangent || Tapered(end))
+                foreach (var loop in loops)
+                    Conditions(loop.Sections[s - first], s, s - first, end, loop.Columns, loop.Points, length, faces, CenterlineSpeed(centerline, s));
+        // Along a centerline, each column in its sections' frames, where the loft is built by its rule (decision 89802)
+        Dictionary<Column, Column>? local = null;
+        if (centerline is not null)
+        {
+            local = [];
+            foreach (var column in allColumns)
+                local[column] = LocalColumn(centerline, column, ends);
+        }
 
         // Along the loft, by its rule, at the end weights asked (and smaller, to find the largest that builds where they fold)
         var conditioned = ends.Where(e => e.End is not SectionCondition.Free).Select(e => e.Section).ToHashSet();
@@ -552,7 +581,7 @@ internal static partial class ControlledLoft
             var grid = shape switch
             {
                 LoftInterpolation.Straight => StraightGrid(column, count, closed),
-                LoftInterpolation.NoOvershoot => MonotoneGrid(column, v, frame, startScale, endScale, conditioned.Contains(0),
+                LoftInterpolation.NoOvershoot => MonotoneGrid(column, v, centerline is null ? frame : Unit, startScale, endScale, conditioned.Contains(0),
                                                               conditioned.Contains(count - 1), moving, 1e-12 * Math.Max(1, length)),
                 LoftInterpolation.Smooth => Interpolated(column, rows, vLu!, vBasis.PoleCount, startScale, endScale, count - 1),
                 _ => throw new ArgumentOutOfRangeException(nameof(options), options.Interpolation, "The loft's interpolation isn't one of LoftInterpolation's values."),
@@ -603,6 +632,7 @@ internal static partial class ControlledLoft
                     at.Add(v[s + first]);
             return at.Count == 0 ? Array.Empty<double>() : at;
         }
+        List<H4[,]>? localGrids = null;
         FoldFinding? Built(double startScale, double endScale)
         {
             var patches = new List<Patch>();
@@ -610,10 +640,24 @@ internal static partial class ControlledLoft
             foreach (var loop in loops)
                 for (int j = 0; j < loop.Columns.Length; j++)
                 {
-                    (loop.Columns[j].Grid, loop.Columns[j].VBasis, loop.Columns[j].UBasis, loop.Columns[j].Cuts, loop.Columns[j].Plain, loop.Columns[j].Rails, loop.Columns[j].RailAllowance) = (GridOf(loop.Columns[j], startScale, endScale, moving), vBasis, null, MiddleCuts(loop.Columns[j]), null, Array.Empty<int>(), null);
+                    (loop.Columns[j].Grid, loop.Columns[j].VBasis, loop.Columns[j].UBasis, loop.Columns[j].Cuts, loop.Columns[j].Plain, loop.Columns[j].Rails, loop.Columns[j].RailAllowance) = (GridOf(local?[loop.Columns[j]] ?? loop.Columns[j], startScale, endScale, moving), vBasis, null, MiddleCuts(loop.Columns[j]), null, Array.Empty<int>(), null);
                     if (!WeightsPositive(loop.Columns[j].Grid))
                         return new FoldFinding(loop.Points[0, j], false, true);
                 }
+            // Along a centerline: its bends proved, then the local loft carried along it (decisions 89802 and 89804)
+            if (centerline is not null)
+            {
+                localGrids = [.. allColumns.Select(x => x.Grid)];
+                ProveBend(centerline, [.. allColumns.Select(x => (x.Grid, x.Basis))], vBasis, given);
+                var (bent, grids) = Bend(centerline, localGrids, vBasis, conditioned.Contains(0), conditioned.Contains(count - 1));
+                for (int g = 0; g < allColumns.Length; g++)
+                {
+                    (allColumns[g].Grid, allColumns[g].VBasis) = (grids[g], bent);
+                    allColumns[g].Cuts = [.. centerline.Cuts.Concat(allColumns[g].Cuts).Distinct().Order()];
+                    if (!WeightsPositive(grids[g]))
+                        return new FoldFinding(centerline.Crossings[0], false, true);
+                }
+            }
             // The rails' faces, made from the loft without rails by the rails' maps (decision 89503)
             if (rails.Count > 0)
             {
@@ -626,7 +670,7 @@ internal static partial class ControlledLoft
             }
             // A NoOvershoot loft that would stop dead at a section (every pole's slope there nothing: it turns back the way
             // it came) is refused as that, before its folds are sought
-            if (shape == LoftInterpolation.NoOvershoot && !checkedStops)
+            if (shape == LoftInterpolation.NoOvershoot && !checkedStops && centerline is null)
             {
                 checkedStops = true;
                 for (int s = 0; s < count; s++)
@@ -666,6 +710,9 @@ internal static partial class ControlledLoft
         }
         if (Built(1, 1) is { } finding)
         {
+            // Along a centerline the ends take no weights to search
+            if (centerline is not null)
+                throw Folded(finding, options, null, sections);
             // Where two rails meet between the sections, that is why it folds
             if (rails.Count > 1 && RailsMeet(rails, size) is { } meet)
                 throw Refusal(ModelingDiagnostics.LoftRailsCross, string.Create(CultureInfo.InvariantCulture,
@@ -736,8 +783,18 @@ internal static partial class ControlledLoft
                 for (int j = 0; j < columnCount; j++)
                     along[s, j] = IsTip(s) ? centers[s] : points[s - first, j];
         }
-        var overshoot = Overshoot(stations, allColumns, v, closed, frame, along, size);
-        WarnOvershoot(overshoot, rule, twists, allColumns, v, frame, options, conditioned, stations);
+        LoftReport.OvershootReport overshoot;
+        if (centerline is null)
+        {
+            overshoot = Overshoot(stations, allColumns, v, closed, frame, along, size);
+            WarnOvershoot(overshoot, rule, twists, allColumns, v, frame, options, conditioned, stations);
+        }
+        else
+        {
+            // Along a centerline, measured on the local loft lifted onto a straight one (decision 89804)
+            overshoot = CenterlineOvershoot(centerline, allColumns, localGrids!, vBasis, stations, along, v, size, rule, twists, options);
+            centerline.SurfaceTilt = SurfaceTilt(centerline, [.. allColumns.Select(x => (x.Grid, x.Basis))], allColumns[0].VBasis);
+        }
 
         var railReports = rails.Select(rail => RailReportOf(rail, rails, loops, first, count, v, frame, size, rule)).ToList();
         var (shape1, record) = Assemble(loops, v, closed, shape != LoftInterpolation.Smooth, given, startTip, endTip, surface);
@@ -763,6 +820,7 @@ internal static partial class ControlledLoft
             Rails = [.. railReports],
             PoleCount = poleCount,
             LargestDegree = largestDegree,
+            Centerline = centerline is null ? null : CenterlineReportOf(centerline),
         });
     }
 
@@ -1057,7 +1115,8 @@ internal static partial class ControlledLoft
     /// leaning planes (a taper), fitted to their directions and refined until it follows them within the angular
     /// tolerance; for curvature to faces, the second derivative too, fitted and refined until it bends as they do.
     /// </summary>
-    private static void Conditions(Section section, int s, int row, SectionCondition end, Column[] columns, Point3D[,] points, double length, FaceCache cache)
+    private static void Conditions(Section section, int s, int row, SectionCondition end, Column[] columns, Point3D[,] points, double length, FaceCache cache,
+                                   Func<Point3D, Vector3D, double>? speed = null)
     {
         foreach (var column in columns)
         {
@@ -1117,7 +1176,8 @@ internal static partial class ControlledLoft
                     }
                     else
                         direction = (acrossAfter + acrossBefore).Normalized();
-                    atBreak[j] = weight * length * direction;
+                    // Along a centerline, scaled to leave at the centerline's own pace there (decision 89805)
+                    atBreak[j] = speed is null ? weight * length * direction : speed(p, direction) * direction;
                 }
                 // A curvature end's field is refined further, until the loft's normal turns along the section as the
                 // faces' do (its twist, review 1 of L5)
@@ -1129,7 +1189,7 @@ internal static partial class ControlledLoft
                         if (Joints(section, faces, column.Curves[s], cache) is { Count: > 0 } joints)
                             Inserted(column, joints, s, keepFirst: false);
                 for (int j = 0; j < count; j++)
-                    TangentField(section, s, weight, leaving, faces.IsDefault ? "tapered" : "tangent", columns, j, atBreak[j], atBreak[open ? j + 1 : (j + 1) % count], length, twist);
+                    TangentField(section, s, weight, leaving, faces.IsDefault ? "tapered" : "tangent", columns, j, atBreak[j], atBreak[open ? j + 1 : (j + 1) % count], length, twist, speed);
                 if (end is SectionCondition.Curvature curvature)
                     CurvatureFields(section, s, row, curvature, columns, points, cache);
                 break;
@@ -1278,7 +1338,8 @@ internal static partial class ControlledLoft
     /// with <paramref name="twist"/> (a curvature end), until the loft's twist against the faces' is within the curvature
     /// tolerance there too, refused once refining it stalls (<see cref="Stalls"/>).
     /// </summary>
-    private static void TangentField(Section section, int s, double weight, Leaving leaving, string what, Column[] columns, int j, Vector3D start, Vector3D finish, double length, Twisting? twist = null)
+    private static void TangentField(Section section, int s, double weight, Leaving leaving, string what, Column[] columns, int j, Vector3D start, Vector3D finish, double length, Twisting? twist = null,
+                                     Func<Point3D, Vector3D, double>? speed = null)
     {
         var column = columns[j];
         var (twisted, stalled) = (double.PositiveInfinity, 0);
@@ -1289,7 +1350,8 @@ internal static partial class ControlledLoft
             // The directions square to the section in its faces at the column's ends, which the blend below replaces
             // by the breakpoints' own
             var scale = weight * length;
-            var (a0, a1) = (start / scale, finish / scale);
+            // Along a centerline the breakpoints' directions are at its pace, so their directions only are blended
+            var (a0, a1) = speed is null ? (start / scale, finish / scale) : (start.Normalized(), finish.Normalized());
             var hint = leaving(curve.PointAt(0.5), curve.TangentAt(0.5), null).Face;
             var q0 = leaving(curve.PointAt(0), curve.TangentAt(0), hint).Pick.Across;
             var q1 = leaving(curve.PointAt(1), curve.TangentAt(1), hint).Pick.Across;
@@ -1314,7 +1376,8 @@ internal static partial class ControlledLoft
             {
                 var w = curve.Evaluate(greville[i]).W;
                 var (direction, _, _) = Asked(greville[i]);
-                var d = w * weight * length * direction;
+                // Along a centerline, at its pace: w times that is a polynomial across the column, so met exactly
+                var d = speed is null ? w * weight * length * direction : w * speed(curve.PointAt(greville[i]), direction) * direction;
                 rhs[i] = new H4(d.X, d.Y, d.Z, 0);
             }
             var poles = lu.Solve(rhs);
@@ -1586,13 +1649,23 @@ internal static partial class ControlledLoft
         for (int s = 0; s < (c.Closed ? k : k - 1); s++)
         {
             var (a, b) = (sections[s], sections[(s + 1) % k]);
-            var axis = (a.Normal + b.Normal).Normalized();
+            // Off a centerline only: along one, neighbors may face opposite ways (a U-bend), with no mean normal
+            var framed = a.CenterlineFrame is not null && b.CenterlineFrame is not null;
+            var axis = framed ? default : (a.Normal + b.Normal).Normalized();
             double sum = 0;
             for (int i = 0; i < 64; i++)
             {
                 var f = c.ToSection(s, (i + 0.5) / 64);
                 var x = a.AtFraction(f, pairing) - a.Centroid;
                 var y = b.AtFraction(c.Map(s, f), pairing) - b.Centroid;
+                // Along a centerline, about its tangent, each point in its own section's frame there (decision 89802)
+                if (a.CenterlineFrame is { } fa && b.CenterlineFrame is { } fb)
+                {
+                    var (xa, ya) = (x.Dot(fa.E1), x.Dot(fa.E2));
+                    var (xb, yb) = (y.Dot(fb.E1), y.Dot(fb.E2));
+                    sum += Math.Atan2(xa * yb - ya * xb, xa * xb + ya * yb);
+                    continue;
+                }
                 x -= axis * x.Dot(axis);
                 y -= axis * y.Dot(axis);
                 sum += Math.Atan2(x.Cross(y).Dot(axis), x.Dot(y));

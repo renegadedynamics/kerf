@@ -56,6 +56,12 @@ internal static partial class ControlledLoft
 
         public Point3D At(double t) => Curve.Evaluate(t);
 
+        // The kernel's MinimalTwist law on the piece's curve, carried along it once (review 1 of decision 89802: a centerline
+        // asks for its frames many times)
+        private CurveFrameLaw? _frames;
+
+        public System.Collections.Immutable.ImmutableArray<CurveFrame> MinimalTwistFrames(ReadOnlySpan<double> ts) => (_frames ??= Curve.FrameLaw(CurveFrameMode.MinimalTwist)).Frames(ts);
+
         /// <summary>The unit tangent the way the loft runs round the section.</summary>
         public Vector3D Tangent(double t) => Curve.Derivative(t, 1).Normalized() * Math.Sign(T1 - T0);
 
@@ -132,6 +138,12 @@ internal static partial class ControlledLoft
         public bool Reversed { get; private set; }
         /// <summary>Where the seam is, as a coordinate from the first piece's start.</summary>
         public double Seam { get; set; }
+        /// <summary>
+        /// The centerline's frame where it crosses the section (decision 89802): its origin on the centerline, its third axis
+        /// the centerline's tangent the loft's way; null without a centerline. Sections are compared, and their seams
+        /// chosen, in these frames rather than turned plane to plane.
+        /// </summary>
+        public Frame? CenterlineFrame { get; set; }
 
         /// <summary>
         /// The corner joins chosen with the section before it in the seams' carrying (review 4): the partner, and each join's
