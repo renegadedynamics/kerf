@@ -860,6 +860,18 @@ public class LoftGuidesTests
         ["arc length throughout"] = "254A7F7607EB469C",
         ["connector"] = "814EB82BF973C671",
         ["seams"] = "8CD43AABCFAC8BB4",
+        ["tangent to a cylinder Smooth"] = "397D06D951B3763B",
+        ["tangent to a box, square end Smooth"] = "B787249322F651FB",
+        ["tangent to a loft's side Smooth"] = "77F831821C7F224C",
+        ["square ends with holes Smooth"] = "85573170C6C9A390",
+        ["tangent with holes Smooth"] = "C8E328B512680BC2",
+        ["square open arcs Smooth"] = "D09DC67914D145B7",
+        ["tangent to a cylinder NoOvershoot"] = "7008F736E029ECE6",
+        ["tangent to a box, square end NoOvershoot"] = "7644BC507CBF47FC",
+        ["tangent to a loft's side NoOvershoot"] = "620028BC38ACAC93",
+        ["square ends with holes NoOvershoot"] = "2F1FDF57990D8DC8",
+        ["tangent with holes NoOvershoot"] = "00D3F0D22279C4DB",
+        ["square open arcs NoOvershoot"] = "255AFDFE9FC14373",
     };
 
     [Fact]
