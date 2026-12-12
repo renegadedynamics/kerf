@@ -18,8 +18,16 @@
     section, the point and both curvatures: no surface can follow both.
   - It adds a row along the loft, so lofts with it have more poles: two sections with it at both ends are cubics with
     two knots between them.
-  - `Smooth` and `NoOvershoot` lofts, without rails, at ends with edges: with `Straight`, rails (which set the loft's
-    second derivative at its ends) or at a point, it fails with `modeling.loft-options-conflict`.
+  - `Smooth` and `NoOvershoot` lofts, at ends with edges: with `Straight` or at a point, it fails with
+    `modeling.loft-options-conflict`.
+  - With rails (decision 89720): at a rail the loft is the rail, so each rail must bend across the faces as they do at
+    the section (its curvature into them within 1e-6 of theirs), or the loft fails with `modeling.loft-rail-against-end`
+    before anything is built, naming the rail (`rail`) and how far it is off (`largest`); so does a rail fitted to the
+    loft's spacing there (`RailsByHeight`, or crossings spaced too unevenly). Between the rails the loft without rails is
+    corrected through the rails' maps, and refined, until the surface as made bends as the faces do, measured. Rails that
+    carry circles about their centre carry them whatever the loft between them does, so there the rails and the centre
+    must bend alike (a surface of revolution's meridians, translates of one curve), or the loft fails with
+    `modeling.loft-rail-against-end`.
   - In a `NoOvershoot` loft every span is raised to degree 5 and the end span takes the faces' curvature exactly
     (decision 89711). Fritsch and Carlson's proof covers cubics only, so `OvershootReport.Proved` there is true only
     where the poles keep between their sections; elsewhere the overshoot is measured and warned, and the warning names

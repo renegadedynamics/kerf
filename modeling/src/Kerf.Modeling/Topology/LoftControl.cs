@@ -192,8 +192,16 @@ public abstract record SectionCondition
     /// (<see cref="LoftReport.EndReport.AngleFromRequested"/>, <see cref="LoftReport.EndReport.CurvatureFromRequested"/>); where
     /// the curvature can't be, the loft is refused with <see cref="ModelingDiagnostics.LoftInexact"/>, naming the section
     /// and the place. Two faces that meet smoothly at a point of the section but bend differently across it there fail with
-    /// <see cref="ModelingDiagnostics.LoftFacesCurvatureDiffer"/>, as no surface can follow both. Not with rails or
-    /// <see cref="LoftInterpolation.Straight"/>, nor at a point end (<see cref="ModelingDiagnostics.LoftOptionsConflict"/>).
+    /// <see cref="ModelingDiagnostics.LoftFacesCurvatureDiffer"/>, as no surface can follow both. With rails the loft is
+    /// the rail at each rail, so each rail must bend across the faces as they do there, or the loft is refused with
+    /// <see cref="ModelingDiagnostics.LoftRailAgainstEnd"/> before anything is built, naming the rail and how far it is off
+    /// (as it is for a rail fitted to the loft's spacing there, as <see cref="ModelLoftOptions.RailsByHeight"/> fits every
+    /// rail); between the rails the loft without rails is corrected through the rails' maps until the surface as made
+    /// bends as the faces do, measured. Rails that carry similar sections (circles about their centre) carry them
+    /// whatever the loft between them does, so there the rails and the sections' centre must bend alike, as on a surface
+    /// of revolution about the centre or as translates of one curve, or the loft is refused with
+    /// <see cref="ModelingDiagnostics.LoftRailAgainstEnd"/>. Not with <see cref="LoftInterpolation.Straight"/>, nor at a
+    /// point end (<see cref="ModelingDiagnostics.LoftOptionsConflict"/>).
     /// In a <see cref="LoftInterpolation.Smooth"/> loft it adds a row along the loft: two sections, both ends
     /// curvature-continuous, give cubics with two knots between them. In a <see cref="LoftInterpolation.NoOvershoot"/>
     /// loft every span is raised to degree 5 and the end span takes the curvature too, exactly; that span is proved to keep

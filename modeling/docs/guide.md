@@ -132,9 +132,11 @@ off square all round by a take-off or draft angle, `taper`, with an extrusion's 
 from the section), `SectionCondition.Along(direction, weight)` (along one direction that runs the loft's way),
 `SectionCondition.Tangent(faces, weight)` (G1 to the faces the section bounds, as a handle meets its boss; the part's
 every face may be given, its caps are passed over) or `SectionCondition.Curvature(faces, weight)` (G2: tangent to them
-and bending across the section as they do, so reflections run on smoothly; Smooth or NoOvershoot lofts without rails
-(NoOvershoot's end span then a quintic, proved to keep between its sections only where its poles show it), measured,
-and refused where two of the faces meet smoothly but bend differently across the section); a weight of 1 carries the
+and bending across the section as they do, so reflections run on smoothly; Smooth or NoOvershoot lofts (NoOvershoot's
+end span then a quintic, proved to keep between its sections only where its poles show it); with rails, each rail must
+bend across the faces as they do at the section and not be fitted there, and rails carrying circles about their centre
+must carry them as the faces bend (a surface of revolution's meridians, translates of one curve); measured, and refused
+where two of the faces meet smoothly but bend differently across the section); a weight of 1 carries the
 loft on at its mean speed, 0.5 half as fast (it turns sooner), 2 twice. The report's `EndReport` says how far the loft
 meets each end from what was asked, and for a Curvature end how far its curvature at the section differs from the
 faces' in any direction (`CurvatureFromRequested`, within 1e-6).
