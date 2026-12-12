@@ -94,20 +94,49 @@ public abstract record SectionCondition
 
     /// <summary>
     /// Square to the section's plane, the section planar (one that isn't fails with
-    /// <see cref="ModelingDiagnostics.NotPlanar"/>); met exactly.
+    /// <see cref="ModelingDiagnostics.NotPlanar"/>), or leaning off square by <see cref="Taper"/> all round: the take-off
+    /// (draft) angle, as <see cref="ModelExtrudeOptions.Taper"/> leans an extrusion's sides. Square, it is met exactly;
+    /// tapered, within 1e-7 rad, measured (<see cref="LoftReport.EndReport.AngleFromRequested"/>).
     /// </summary>
+    /// <remarks>
+    /// Unlike <see cref="Along"/>, one direction for the whole section, a taper leans each point of the section its own
+    /// way: square to the section's edge there, towards the inside of the face or away from it. At a corner the loft runs
+    /// along the line where the two sides' leaning planes meet, as a drafted box's corner does.
+    /// </remarks>
     public sealed record Perpendicular : SectionCondition
     {
-        /// <summary>A condition square to the section, with <paramref name="weight"/>.</summary>
-        /// <exception cref="ArgumentOutOfRangeException">The weight isn't positive and finite.</exception>
-        public Perpendicular(double weight = 1) => Weight = weight;
+        /// <summary>A condition square to the section, with <paramref name="weight"/>, leaning by <paramref name="taper"/>.</summary>
+        /// <exception cref="ArgumentOutOfRangeException">The weight isn't positive and finite, or the taper isn't within
+        /// 90° of square less 1e-3 rad.</exception>
+        public Perpendicular(double weight = 1, Angle taper = default)
+        {
+            Weight = weight;
+            Taper = taper;
+        }
 
-        /// <summary>How far the loft carries on square: 1 is its mean speed.</summary>
+        /// <summary>How far the loft carries on square (or leaning): 1 is its mean speed; the take-off weight.</summary>
         /// <exception cref="ArgumentOutOfRangeException">The weight isn't positive and finite.</exception>
         public double Weight
         {
             get;
             init => field = Weights.Checked(value);
+        }
+
+        /// <summary>
+        /// The take-off (draft) angle: how far the loft leans off square as it leaves the section, with the sign of
+        /// <see cref="ModelExtrudeOptions.Taper"/>: positive narrows the loft away from the section (its sides lean into the
+        /// face it bounds, a hole's sides away from the hole), negative widens it; 0, the default, square. At the last section
+        /// "away" is back along the loft, so a positive taper there widens the loft as it arrives. Within 90° less 1e-3 rad
+        /// of square either way. A tapered end must be closed (an open section, or a point, fails with
+        /// <see cref="ModelingDiagnostics.LoftOptionsConflict"/>).
+        /// </summary>
+        /// <exception cref="ArgumentOutOfRangeException">The taper isn't within 90° of square less 1e-3 rad.</exception>
+        public Angle Taper
+        {
+            get;
+            init => field = double.IsFinite(value.Radians) && Math.Abs(value.Radians) <= Math.PI / 2 - 1e-3
+                ? value
+                : throw new ArgumentOutOfRangeException(nameof(value), value.Degrees, "A loft's taper must lie within 90° of square, less 1e-3 rad.");
         }
     }
 
@@ -139,6 +168,52 @@ public abstract record SectionCondition
             get;
             init => field = value.IsDefaultOrEmpty || value.Any(f => f.IsDefault)
                 ? throw new ArgumentException("A tangent condition needs one face or more, none of them null.", nameof(value))
+                : value;
+        }
+
+        /// <summary>How far the loft carries on along the faces: 1 is its mean speed.</summary>
+        /// <exception cref="ArgumentOutOfRangeException">The weight isn't positive and finite.</exception>
+        public double Weight
+        {
+            get;
+            init => field = Weights.Checked(value);
+        }
+    }
+
+    /// <summary>
+    /// Curvature-continuous (G2) to <see cref="Faces"/>: tangent to them as <see cref="Tangent"/> is, and bending as they
+    /// bend across the section, so the faces' curvature carries on into the loft without a jump (reflections run on
+    /// smoothly across the edge). Only the curvature square to the faces is matched; how the loft's speed changes along
+    /// itself is left free (none). The faces' tangent planes are met within 1e-7 rad, and their normal curvature in every
+    /// direction (across the edge and oblique to it) within 1e-6 of the larger of the face's largest principal curvature
+    /// and one over the section's size (its furthest point from its center: a circle's radius), both measured
+    /// (<see cref="LoftReport.EndReport.AngleFromRequested"/>, <see cref="LoftReport.EndReport.CurvatureFromRequested"/>); where
+    /// the curvature can't be, the loft is refused with <see cref="ModelingDiagnostics.LoftInexact"/>, naming the section
+    /// and the place. Two faces that meet smoothly at a point of the section but bend differently across it there fail with
+    /// <see cref="ModelingDiagnostics.LoftFacesCurvatureDiffer"/>, as no surface can follow both. A
+    /// <see cref="LoftInterpolation.Smooth"/> loft only, without rails, at an end with edges (otherwise
+    /// <see cref="ModelingDiagnostics.LoftOptionsConflict"/>). It adds a row along the loft: two sections, both ends
+    /// curvature-continuous, give cubics with two knots between them.
+    /// </summary>
+    public sealed record Curvature : SectionCondition
+    {
+        /// <summary>A condition curvature-continuous to <paramref name="faces"/>, with <paramref name="weight"/>.</summary>
+        /// <exception cref="ArgumentException">No faces are given, or one is null.</exception>
+        /// <exception cref="ArgumentOutOfRangeException">The weight isn't positive and finite.</exception>
+        public Curvature(IEnumerable<Face> faces, double weight = 1)
+        {
+            ArgumentNullException.ThrowIfNull(faces);
+            Faces = [.. faces];
+            Weight = weight;
+        }
+
+        /// <summary>The faces the loft carries on from.</summary>
+        /// <exception cref="ArgumentException">No faces are given, or one is null.</exception>
+        public ImmutableArray<Face> Faces
+        {
+            get;
+            init => field = value.IsDefaultOrEmpty || value.Any(f => f.IsDefault)
+                ? throw new ArgumentException("A curvature condition needs one face or more, none of them null.", nameof(value))
                 : value;
         }
 
@@ -300,11 +375,42 @@ public sealed record LoftReport
     /// <param name="AngleFromNormal">The largest angle between the loft's surface and the section's normal along the section:
     /// 0 where it meets the section square; null for a section that isn't planar (NaN before 0.11).</param>
     /// <param name="AngleFromRequested">The largest angle from what was asked, measured on the surface at nine points across
-    /// each face: for <see cref="SectionCondition.Perpendicular"/> the same as <paramref name="AngleFromNormal"/>, for
+    /// each face (for <see cref="SectionCondition.Tangent"/>, <see cref="SectionCondition.Curvature"/> and a taper, at every
+    /// knot across it and four points between each two, and sixteen more across a span where those come within half the
+    /// tolerance, as finely as the end was made): for <see cref="SectionCondition.Perpendicular"/> square, the same as <paramref name="AngleFromNormal"/>, for
     /// <see cref="SectionCondition.Along"/> between the loft's surface and the direction, for
-    /// <see cref="SectionCondition.Tangent"/> between the loft's surface and the faces' (within 1e-7 rad, else the loft is
-    /// refused); null for <see cref="SectionCondition.Free"/>.</param>
-    public sealed record EndReport(SectionCondition Requested, Angle? AngleFromNormal, Angle? AngleFromRequested);
+    /// <see cref="SectionCondition.Tangent"/> and <see cref="SectionCondition.Curvature"/> between the loft's surface and the
+    /// faces' (within 1e-7 rad, else the loft is refused); for a tapered <see cref="SectionCondition.Perpendicular"/>, between
+    /// the loft's surface and the leaning planes; null for <see cref="SectionCondition.Free"/>.</param>
+    public sealed record EndReport(SectionCondition Requested, Angle? AngleFromNormal, Angle? AngleFromRequested)
+    {
+        /// <summary>
+        /// For <see cref="SectionCondition.Curvature"/>, how far the loft's curvature at the section strays from the
+        /// faces': the largest difference in normal curvature in any direction the loft sets (across the section's edge and
+        /// every direction oblique to it; along the edge it is the section's own curve's), over the larger of the face's
+        /// largest principal curvature there and one over the section's size (its furthest point from its center: a
+        /// circle's radius), measured at every knot across each face and four points between each two, and at sixteen more
+        /// across a span where those come within half the tolerance (within 1e-6, else the loft is refused); null for the
+        /// other conditions.
+        /// </summary>
+        public double? CurvatureFromRequested { get; init; }
+
+        /// <summary>Where <see cref="CurvatureFromRequested"/> is largest; null where that is null.</summary>
+        public Point3D? CurvatureFromRequestedAt { get; init; }
+
+        /// <summary>
+        /// For <see cref="SectionCondition.Curvature"/>, how far the loft's normal curvature along the section's edge
+        /// differs from the faces', on the same scale as <see cref="CurvatureFromRequested"/>; null for the other
+        /// conditions. Reported, never refused: along the edge the loft's curvature is the section's own curve's, which
+        /// no loft can change, so it differs from the faces' only as far as the section isn't on them to second order (a
+        /// section approximated where a face was cut, as a torus cut by a plane, differs by about 1e-5; one lying
+        /// exactly on the faces, by rounding). It shows how closely the section given follows the faces it should meet.
+        /// </summary>
+        public double? CurvatureAlongSection { get; init; }
+
+        /// <summary>Where <see cref="CurvatureAlongSection"/> is largest; null where that is null.</summary>
+        public Point3D? CurvatureAlongSectionAt { get; init; }
+    }
 
     /// <summary>
     /// A hole the loft carries through its sections (decision 88001): one hole of each face, matched section to section,

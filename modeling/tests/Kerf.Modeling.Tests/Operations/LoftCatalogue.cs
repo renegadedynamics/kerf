@@ -76,7 +76,37 @@ public static class LoftCatalogue
             new ModelLoftOptions { Connectors = [new LoftConnector(0, new SectionPoint.Vertex(1), new SectionPoint.Vertex(2))] });
         yield return new("seams", () => [Regular(3, 10, 0), Regular(4, 10, 20)],
             new ModelLoftOptions { Seams = [new SectionPoint.Vertex(0), new SectionPoint.Vertex(1)] });
+        // The end conditions under each rule that takes them, recorded on the base of L5 (loft ends: decisions 89701 on),
+        // which must leave every loft that asks for neither of its new conditions as it was
+        foreach (var rule in new[] { LoftInterpolation.Smooth, LoftInterpolation.NoOvershoot })
+        {
+            var r = rule.ToString();
+            yield return new($"tangent to a cylinder {r}", () => [Circle(10, 20), Circle(8, 30), Circle(6, 40)],
+                new ModelLoftOptions { Interpolation = rule, Start = new SectionCondition.Tangent(CylinderSide()) });
+            yield return new($"tangent to a box, square end {r}", () => [Rectangle(20, 20, 10), Rectangle(10, 10, 30)],
+                new ModelLoftOptions { Interpolation = rule, Start = new SectionCondition.Tangent(BoxSides()), End = new SectionCondition.Perpendicular(0.7) });
+            yield return new($"tangent to a loft's side {r}", () => [Circle(8, 20), Circle(6, 30), Circle(5, 40)],
+                new ModelLoftOptions { Interpolation = rule, Start = new SectionCondition.Tangent(LoftSide()), End = new SectionCondition.Along(new Vector3D(0.2, 0, 1), 1.5) });
+            yield return new($"square ends with holes {r}", () => [Holed(Circle(20, 0), Circle(5, 0)), Holed(Circle(15, 20), Circle(4, 20))],
+                new ModelLoftOptions { Interpolation = rule, Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular(2) });
+            yield return new($"tangent with holes {r}", () => [Holed(Circle(10, 20), Circle(4, 20)), Holed(Circle(8, 40), Circle(3, 40))],
+                new ModelLoftOptions { Interpolation = rule, Start = new SectionCondition.Tangent(TubeFaces()) });
+            yield return new($"square open arcs {r}", () => [Arc(20, 0), Arc(10, 20)],
+                new ModelLoftOptions { Interpolation = rule, Start = new SectionCondition.Perpendicular() }, Surface: true);
+        }
     }
+
+    private static IEnumerable<Face> CylinderSide() =>
+        global::Kerf.Modeling.Operations.Extrude(ShapeFactory.FromWires(Circle(10, 0), [], fix: true).Value, 20).Value.Faces().Where(f => f.ToSurface().Value.TryGetCylinder(out _)).ToList();
+
+    private static IEnumerable<Face> BoxSides() =>
+        global::Kerf.Modeling.Operations.Extrude(ShapeFactory.FromWires(Rectangle(20, 20, 0), [], fix: true).Value, 10).Value.Faces().ToList();
+
+    private static IEnumerable<Face> LoftSide() =>
+        global::Kerf.Modeling.Operations.ControlledLoft([Ellipse(12, 5, 0), Circle(8, 20)], new ModelLoftOptions()).Value.Part.Faces().ToList();
+
+    private static IEnumerable<Face> TubeFaces() =>
+        global::Kerf.Modeling.Operations.Extrude(Holed(Circle(10, 0), Circle(4, 0)), 20).Value.Faces().ToList();
 
     /// <summary>A hash of a shape's B-spline faces' poles, weights and knots, in face order.</summary>
     public static string PolesHash(IEnumerable<Face> faces)

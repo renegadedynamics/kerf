@@ -778,15 +778,16 @@ internal static partial class ControlledLoft
             {
                 case SectionCondition.Free:
                     break;
-                case SectionCondition.Perpendicular p when !isTip(s):
+                case SectionCondition.Perpendicular p when !isTip(s) && !Tapered(p):
                     column.Derivatives[s] = [H4.OfVector(p.Weight * length * loop.Sections[s - first].Normal)];
                     break;
                 case SectionCondition.Along a when !isTip(s):
                     column.Derivatives[s] = [H4.OfVector(a.Weight * length * a.Direction.Normalized())];
                     break;
-                case SectionCondition.Tangent when !isTip(s):
+                case SectionCondition.Tangent or SectionCondition.Perpendicular when !isTip(s):
                 {
-                    // The mean of the loop's columns' derivatives at their starts (each a point of the section, weight 1)
+                    // The mean of the loop's columns' derivatives at their starts (each a point of the section, weight 1);
+                    // a taper's too (decision 89701)
                     var sum = new Vector3D(0, 0, 0);
                     foreach (var other in loop.Columns)
                         sum += other.Derivatives[s]![0].Spatial;
