@@ -611,6 +611,73 @@ public class LoftEndsTests
         Assert.Equal(0, Value(byHeight, "rail"));
     }
 
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1e-3)]
+    [InlineData(1e4)]
+    public void Curvature_with_a_rail_drawn_as_several_curves_builds_as_one_curve(double s)
+    {
+        // A cylinder's side to a square, two corner rails, each a cubic Bézier: drawn whole, and split at t 0.3 into two
+        // edges (the same curve, joined with the same tangent and curvature) whose join is inside the end's span. The rail's
+        // bending at the end is its first piece's own, so both build and hold G2 (review 5, S2: the join was refused as a cut)
+        var cylinder = new Cylinder(10 * s, 40 * s, placement: Placement.FromFrame(Frame3D.At(P(0, 0, -20 * s), new Vector3D(1, 0, 0), Up)));
+        var side = ((Shape)cylinder).Faces().Where(f => !f.ToSurface().Value.TryGetPlane(out _)).ToList();
+        var curvature = new SectionCondition.Curvature(side);
+        Point3D[] Poles(double phi)
+        {
+            var (x, y) = (10 * s * Math.Cos(phi), 10 * s * Math.Sin(phi));
+            return [P(x, y, 0), P(x, y, 6 * s), P(x, y, 12 * s), P(6 * s * Math.Sign(Math.Cos(phi)), 6 * s * Math.Sign(Math.Sin(phi)), 30 * s)];
+        }
+        Curve Split(Point3D[] q, double t)
+        {
+            Point3D L(Point3D a, Point3D b) => a + (b - a) * t;
+            var (ab, bc, cd) = (L(q[0], q[1]), L(q[1], q[2]), L(q[2], q[3]));
+            var (abc, bcd) = (L(ab, bc), L(bc, cd));
+            var m = L(abc, bcd);
+            return new Curve((Shape)ShapeFactory.FromEdges([new Bezier(q[0], ab, abc, m).Edges().First(), new Bezier(m, bcd, cd, q[3]).Edges().First()]).Value);
+        }
+        var phis = new[] { Math.PI / 4, 5 * Math.PI / 4 };
+        var whole = Built([Circle(10 * s, 0), Rect(12 * s, 12 * s, 30 * s)], WithRails(curvature, phis.Select(phi => (Curve)new Bezier(Poles(phi)))));
+        HoldsWithRails(whole, side, Circle(10 * s, 0), 10 * s);
+        var joined = Built([Circle(10 * s, 0), Rect(12 * s, 12 * s, 30 * s)], WithRails(curvature, phis.Select(phi => Split(Poles(phi), 0.3))));
+        HoldsWithRails(joined, side, Circle(10 * s, 0), 10 * s);
+    }
+
+    [Fact]
+    public void Curvature_with_a_rail_fitted_for_uneven_crossings_is_refused_naming_it()
+    {
+        // Eight circles up a cylinder, evenly spaced; two straight rails, each a degree-1 B-spline through the crossings
+        // whose parameter steps alternate 1 and 10 in opposite phase: the loft's spacing (their mean) is even and neither
+        // rail's is, so no Möbius map chains across the sections and each is fitted (review 5, S2). A fit has no bending of
+        // its own at the Curvature end: refused, naming the rail (the second: the first's alternation keeps its chained
+        // Möbius map within bounds)
+        var cylinder = new Cylinder(10, 40, placement: Placement.FromFrame(Frame3D.At(P(0, 0, -20), new Vector3D(1, 0, 0), Up)));
+        var side = ((Shape)cylinder).Faces().Where(f => !f.ToSurface().Value.TryGetPlane(out _)).ToList();
+        const int count = 8;
+        var heights = Enumerable.Range(0, count).Select(i => 30.0 * i / (count - 1)).ToArray();
+        Curve Alternating(double x, int phase)
+        {
+            var steps = new List<double> { 0 };
+            for (int i = 1; i < count; i++)
+                steps.Add(steps[^1] + ((i + phase) % 2 == 1 ? 1 : 10));
+            List<double> knots = [0, 0, .. steps.Skip(1).Take(count - 2).Select(t => t / steps[^1]), 1, 1];
+            return new BSpline(heights.Select(z => P(x, 0, z)), knots, 1);
+        }
+        var refused = Refused([.. heights.Select(z => (Shape)Circle(10, z))], WithRails(new SectionCondition.Curvature(side), [Alternating(10, 0), Alternating(-10, 1)]));
+        Assert.Equal(ModelingDiagnostics.LoftRailAgainstEnd, refused.Code);
+        Assert.Equal(1, Value(refused, "rail"));
+        Assert.Equal(0, Value(refused, "section"));
+        Assert.Contains("Rail 2 crosses the sections too unevenly", refused.Message);
+        // At a Tangent end the fitted rails' loft folds, and each build is large (97,100 poles): the search for end weights
+        // that build stops at its work limit, refused with the same code (decision 89724; it searched 9 builds, 7-14 s)
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var folded = Refused([.. heights.Select(z => (Shape)Circle(10, z))], WithRails(new SectionCondition.Tangent(side), [Alternating(10, 0), Alternating(-10, 1)]));
+        Assert.Equal(ConstructionDiagnostics.LoftFolds, folded.Code);
+        Assert.Contains("more work than that search is allowed", folded.Message);
+        Assert.DoesNotContain(folded.Values, x => x.Name == "largest-start-weight");
+        Assert.InRange(watch.Elapsed.TotalSeconds, 0, 30);
+    }
+
     [Fact]
     public void Curvature_is_refused_where_it_can_t_be_built_soundly()
     {

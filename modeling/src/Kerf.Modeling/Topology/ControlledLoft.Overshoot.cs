@@ -405,7 +405,7 @@ internal static partial class ControlledLoft
     /// </summary>
     private static void WarnOvershoot(LoftReport.OvershootReport overshoot, LoftInterpolation rule, List<Kerf.Geometry.Angle> twists, Column[] columns,
                                       double[] v, Frame frame, ModelLoftOptions options, HashSet<int> conditioned, IReadOnlyList<Station> sections,
-                                      Func<double, bool>? provedAt = null)
+                                      Func<double, (bool Proved, double? Largest)>? provedAt = null)
     {
         var k = sections.Count;
         bool Turns(int span) => sections[span].Normal.Cross(sections[(span + 1) % k].Normal).Magnitude > LeastBend;
@@ -424,16 +424,45 @@ internal static partial class ControlledLoft
                     : "";
         // A curvature end's quintic end span (decision 89711) is the cause where it is one (decision 89721): named, and the
         // loft built again with its curvature ends' weights at a half, a quarter and a tenth, the largest the pole proof
-        // keeps within its sections given (at most three more builds, only where it warns)
+        // keeps within its sections given (at most three more builds, only where it warns). The weight reaches only the end
+        // span of a NoOvershoot loft (its other spans are Fritsch and Carlson's, set by the sections), so where the loft
+        // strays further from a curvature end, no weight of it can keep the loft within, and nothing is built again. The
+        // trials stop at the first that doesn't come closer than the one before it (the loft itself first), or isn't
+        // built: the weight isn't what carries it past (review 5, S1)
         var curving = new[] { (0, options.Start, "start"), (k - 1, options.End, "end") }.Where(e => e.Item2 is SectionCondition.Curvature).ToList();
         double? proved = null;
-        if (rule == LoftInterpolation.NoOvershoot && curving.Count > 0)
+        if (rule == LoftInterpolation.NoOvershoot && curving.Count > 0 && curving.Any(e => (e.Item1 == 0 ? 0 : k - 2) == s))
         {
             var named = string.Join(" and ", curving.Select(e => $"section {e.Item1 + 1}"));
-            proved = provedAt is null ? null : new[] { 0.5, 0.25, 0.1 }.Cast<double?>().FirstOrDefault(f => provedAt(f!.Value));
-            var hint = proved is { } f
-                ? string.Create(CultureInfo.InvariantCulture, $" At {f:G2} of {(curving.Count > 1 ? "their weights" : "its weight")} ({string.Join(", ", curving.Select(e => (WeightOf(e.Item2)!.Value * f).ToString("G3", CultureInfo.InvariantCulture)))}) the loft is proved to keep within its sections.")
-                : " Neither a half, a quarter nor a tenth of its weight is proved to keep within its sections.";
+            var its = curving.Count > 1 ? "their weights" : "its weight";
+            var hint = "";
+            if (provedAt is not null)
+            {
+                var before = overshoot.Largest;
+                foreach (var f in new[] { 0.5, 0.25, 0.1 })
+                {
+                    var (holds, largest) = provedAt(f);
+                    if (holds)
+                    {
+                        proved = f;
+                        hint = string.Create(CultureInfo.InvariantCulture, $" At {f:G2} of {its} ({string.Join(", ", curving.Select(e => (WeightOf(e.Item2)!.Value * f).ToString("G3", CultureInfo.InvariantCulture)))}) the loft is proved to keep within its sections.");
+                        break;
+                    }
+                    if (largest is null)
+                    {
+                        hint = string.Create(CultureInfo.InvariantCulture, $" At {f:G2} of {its} the loft isn't built, so no smaller weight was tried.");
+                        break;
+                    }
+                    if (!(largest < before))
+                    {
+                        hint = string.Create(CultureInfo.InvariantCulture, $" At {f:G2} of {its} it strays {largest:G3} of its largest section's size, no closer, so the weight isn't what carries it past and no smaller weight was tried.");
+                        break;
+                    }
+                    before = largest.Value;
+                    if (f == 0.1)
+                        hint = " Neither a half, a quarter nor a tenth of its weight is proved to keep within its sections.";
+                }
+            }
             why += $" The curvature end at {named} bends its end span as the faces do, which can carry a NoOvershoot loft past its sections as far as a Smooth loft, or further.{hint}";
         }
         var warning = Diagnostic.Warning(ModelingDiagnostics.LoftOvershoot, string.Create(CultureInfo.InvariantCulture,

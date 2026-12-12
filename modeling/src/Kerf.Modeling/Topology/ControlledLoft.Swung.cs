@@ -198,10 +198,9 @@ internal static partial class ControlledLoft
                 var section = loop.Sections[s - first];
                 var x = s == 0 ? 0.0 : 1.0;
                 curving.Add((s, x, section, curvature.Faces, s == 0 ? startScale : endScale));
-                var run = s == 0 ? v[1] - v[0] : v[count - 1] - v[count - 2];
                 foreach (var (j, rail) in railAt.OrderBy(r => r.Value.Index))
                 {
-                    var (p, d1, d2) = rail.Jet(x, run);
+                    var (p, d1, d2) = rail.Jet(x);
                     var tangent = j == n ? columns[n - 1].Curves[s].TangentAt(1) : columns[j].Curves[s].TangentAt(0);
                     var form = FormOf(Across(section, curvature.Faces, p, tangent, null, cache).Face, p, section, cache);
                     var bent = RailBending(form, tangent, d1, d2, section.Size);
@@ -393,10 +392,16 @@ internal static partial class ControlledLoft
                 var beta = 1 - t * t * (3 - 2 * t);
                 return (Out(beta * zl + (1 - beta) * zr, beta * hl + (1 - beta) * hr), den);
             }
+            // Held about the loft's own origin where that lies further than ten sizes from the world's (review 5, S3): the degree
+            // search and the interpolation then see the surface's own extent, not its distance from the origin (at an offset
+            // of 1e5 a fit held to 1e-11 of the coordinates strayed 1.6e-7 mm). Nearer, nothing is moved, to the bit
+            var shift = frame.Origin - new Point3D(0, 0, 0);
+            if (shift.Magnitude <= 10 * Math.Max(1, size))
+                shift = new Vector3D(0, 0, 0);
             H4 Field(double u, double x)
             {
                 var (p, den) = At(u, x);
-                return H4.Of(p, den);
+                return H4.Of(shift == default ? p : p - shift, den);
             }
             var centerMoves = samples.Any(x => (Planar(frame.Of(center(x))) - Planar(frame.Of(center(samples[0])))).Magnitude > 1e-12 * Math.Max(1, size));
             // A banded rule's sections are rows of edges (its basis C0 there): the faces keep those knots, so the fold and crease
@@ -454,35 +459,38 @@ internal static partial class ControlledLoft
                     list.Add(values[^1]);
                 return new LoftBasis(d, [.. list]);
             }
-            // A degree holds the surface where every slice the other way is reproduced by interpolation
-            bool Holds(LoftBasis basis, Func<double, H4> slice)
+            // A degree holds the surface where every slice the other way is reproduced by interpolation: the basis's LU taken
+            // once a candidate, for every slice
+            LoftLu? Factored(LoftBasis basis) => LoftLu.Of([.. basis.Greville().Select(x => basis.Row(x, 0))]);
+            bool Holds(LoftBasis basis, LoftLu lu, Func<double, H4> slice, out H4[] poles)
             {
-                var nodes = basis.Greville();
-                var lu = LoftLu.Of([.. nodes.Select(x => basis.Row(x, 0))]);
-                if (lu is null)
-                    return false;
-                var poles = lu.Solve([.. nodes.Select(slice)]);
+                poles = lu.Solve([.. basis.Greville().Select(slice)]);
                 var (values, _) = basis.Distinct();
-                double scale = 0, worst = 0;
+                double scale = 0, worst = 0, weight = 0;
                 for (int i = 0; i + 1 < values.Length; i++)
                     foreach (var f in new[] { 0.21, 0.5, 0.79 })
                     {
                         var x = values[i] + (values[i + 1] - values[i]) * f;
                         var (a, b) = (basis.Evaluate(poles, x), slice(x));
                         scale = Math.Max(scale, Math.Max(Math.Abs(b.X), Math.Max(Math.Abs(b.Y), Math.Max(Math.Abs(b.Z), Math.Abs(b.W)))));
+                        weight = Math.Max(weight, Math.Abs(b.W));
                         worst = Math.Max(worst, Math.Max(Math.Abs(a.X - b.X), Math.Max(Math.Abs(a.Y - b.Y), Math.Max(Math.Abs(a.Z - b.Z), Math.Abs(a.W - b.W)))));
                     }
-                return worst <= 1e-11 * Math.Max(scale, 1e-300);
+                // Held about the loft's own origin, its points are still only known to their rounding where they lie (the
+                // rails' and sections' own, about 1e-16 of their distance from the world's origin), which interpolation
+                // carries on: allowed for, a hundred times over, where the surface is moved (review 5, S3)
+                return worst <= 1e-11 * Math.Max(scale, 1e-300) + (shift == default ? 0 : 1e-14 * shift.Magnitude * weight);
             }
             // At an end with a condition the degree must also hold the surface's slope, which the end is measured on to 1e-7
             // rad (decision 89721): a fit within 1e-11 of the points can lean off it by more (2.4e-7 rad, a quintic end
-            // span swung by four rails), so the slope leaving it is checked to a tenth of that against the surface's own
-            bool Leaves(LoftBasis basis, double u)
+            // span swung by four rails), so the slope leaving it is checked to a tenth of that against the surface's own.
+            // The poles are those the points were held by (review 5, S4), and the surface's own slope is the same for every
+            // candidate, so it is taken once a slice and end
+            var wantedSlopes = new Dictionary<(double U, double X, double Run), Vector3D>();
+            bool Leaves(LoftBasis basis, H4[] poles, double u)
             {
                 if (!conditioned.Start && !conditioned.End)
                     return true;
-                var nodes = basis.Greville();
-                var poles = LoftLu.Of([.. nodes.Select(x => basis.Row(x, 0))])!.Solve([.. nodes.Select(x => Field(u, x))]);
                 var (values, _) = basis.Distinct();
                 foreach (var (x, asked, run) in new[] { (0.0, conditioned.Start, values[1] - values[0]), (1.0, conditioned.End, values[^1] - values[^2]) })
                 {
@@ -491,8 +499,13 @@ internal static partial class ControlledLoft
                     var (h, d) = (basis.Evaluate(poles, x), basis.Evaluate(poles, x, 1));
                     var p = h.Point;
                     var made = (d.Spatial - d.W * new Vector3D(p.X, p.Y, p.Z)) / h.W;
-                    var (wanted, _) = EndDerivatives(t => At(u, t).P, x, 0.01 * run);
-                    if (!(Angle(made, wanted) <= 0.1 * AngularTolerance))
+                    if (!wantedSlopes.TryGetValue((u, x, run), out var wanted))
+                        wantedSlopes[(u, x, run)] = wanted = EndDerivatives(t => At(u, t).P, x, 0.01 * run).D1;
+                    // Far from the world's origin the surface's own slope, differenced, carries its points' rounding (about
+                    // 1e-16 of their distance from the origin, over the step, thirty times over for the degree-6 formula):
+                    // allowed for there, as the end's G1 is measured on the surface as made after (review 5, S3)
+                    var rounding = shift == default ? 0 : 1e-14 * shift.Magnitude / (0.01 * run * wanted.Magnitude);
+                    if (!(Angle(made, wanted) <= 0.1 * AngularTolerance + rounding))
                         return false;
                 }
                 return true;
@@ -501,14 +514,14 @@ internal static partial class ControlledLoft
             for (int d = leastV; d <= leastV + 4 * vBasis.Degree + 8 && vSpace is null; d++)
             {
                 var candidate = VSpace(d);
-                if (uSamples.All(u => Holds(candidate, x => Field(u, x)) && Leaves(candidate, u)))
+                if (Factored(candidate) is { } lu && uSamples.All(u => Holds(candidate, lu, x => Field(u, x), out var poles) && Leaves(candidate, poles, u)))
                     vSpace = candidate;
             }
             var leastU = uBasis.Degree + (blend ? 3 : 0);
             for (int d = uBasis.Degree; d <= leastU + 2 * uBasis.Degree + 2 && uSpace is null; d++)
             {
                 var candidate = USpace(d);
-                if (new[] { 0.0, 0.3, 0.5, 0.7, 1.0 }.All(x => Holds(candidate, u => Field(u, x))))
+                if (Factored(candidate) is { } lu && new[] { 0.0, 0.3, 0.5, 0.7, 1.0 }.All(x => Holds(candidate, lu, u => Field(u, x), out _)))
                     uSpace = candidate;
             }
             if (vSpace is null || uSpace is null)
@@ -523,7 +536,7 @@ internal static partial class ControlledLoft
             {
                 var solved = luU.Solve([.. Enumerable.Range(0, un.Length).Select(i => alongV[i][m])]);
                 for (int i = 0; i < un.Length; i++)
-                    made[i, m] = solved[i];
+                    made[i, m] = shift == default ? solved[i] : solved[i] + H4.OfVector(solved[i].W * shift);
             }
             // Checked against the definition everywhere it is sampled
             var (uv, _) = uSpace.Distinct();
