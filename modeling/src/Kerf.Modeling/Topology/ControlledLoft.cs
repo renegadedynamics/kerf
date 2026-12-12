@@ -1130,8 +1130,11 @@ internal static partial class ControlledLoft
                             Inserted(column, joints, s, keepFirst: false);
                 for (int j = 0; j < count; j++)
                     TangentField(section, s, weight, leaving, faces.IsDefault ? "tapered" : "tangent", columns, j, atBreak[j], atBreak[open ? j + 1 : (j + 1) % count], length, twist);
+                // Its second derivative after, each column's first made afresh where the two together don't hold (decision
+                // 89710)
                 if (end is SectionCondition.Curvature curvature)
-                    CurvatureFields(section, s, row, curvature, columns, points, cache);
+                    CurvatureFields(section, s, row, curvature, columns, points, cache,
+                        j => TangentField(section, s, weight, leaving, "tangent", columns, j, atBreak[j], atBreak[open ? j + 1 : (j + 1) % count], length, twist));
                 break;
             }
         }

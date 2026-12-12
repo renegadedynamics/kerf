@@ -7,7 +7,8 @@
     largest difference in normal curvature in any direction the loft sets (across the section and oblique to it), over
     the larger of the faces' largest principal curvature and one over the section's size (its furthest point from its
     center), at every knot across each face and four points between each two, and sixteen more across a span where
-    those come within half the tolerance. Past 1e-6 the loft is refused with `modeling.loft-inexact`, naming the
+    those come within half the tolerance. The fields are refined against this same measure, to 0.98 of the tolerance
+    (decision 89710). Past 1e-6 the loft is refused with `modeling.loft-inexact`, naming the
     section and the place; so is a face whose curvature jumps or turns sharply inside it, as soon as refining stops
     bringing the difference down. `CurvatureAlongSection` (and `CurvatureAlongSectionAt`) reports
     the difference along the section's edge too, which is the section's own curve's (about 1e-5 where it is

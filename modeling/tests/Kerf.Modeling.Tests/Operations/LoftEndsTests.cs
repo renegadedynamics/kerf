@@ -273,6 +273,9 @@ public class LoftEndsTests
     [Theory]
     [InlineData(11.087855824775927, 4.171391295348942, 10.80949362172256, 5.074628001113715, 22.20459609395107, 1.0467643763622103, false, 1e-3)]
     [InlineData(10.713609439653162, 4.65236587666551, 9.514394876786692, 6.180318308146819, 22.224733763013376, 1.1673280748852193, true, 1.0)]
+    // Review 3 of L5, its sweep's seed 11, k = 39: 9.94e-7 reported, 1.002e-6 measured independently, before the curvature
+    // field was refined against the loft's own measure, both terms together (decision 89710)
+    [InlineData(15.940107002826458, 8.83914195785259, 9.82757007089796, 6.18994545060673, 25.75561992626433, 0.7731870635287776, true, 1.0)]
     public void Curvature_chained_onto_a_loft_holds_between_its_measured_points(double a, double b, double r1, double r2, double h, double weight, bool noOvershoot, double s)
     {
         // Review 2 of L5, its sweep's seeds 4 and 39: G2 chained onto an ellipse-to-circle loft's side, measured at 1000
