@@ -132,6 +132,12 @@ internal static partial class ControlledLoft
         public bool Reversed { get; private set; }
         /// <summary>Where the seam is, as a coordinate from the first piece's start.</summary>
         public double Seam { get; set; }
+        /// <summary>
+        /// The centerline's frame where it crosses the section (decision 89802): its origin on the centerline, its third axis
+        /// the centerline's tangent the loft's way; null without a centerline. Sections are compared, and their seams
+        /// chosen, in these frames rather than turned plane to plane.
+        /// </summary>
+        public Frame? CenterlineFrame { get; set; }
 
         // A section is planar where it is within the edges' tolerance of its plane: its cap and its normal need that
         public bool Planar => Flatness <= EdgeTolerance && !Straight;

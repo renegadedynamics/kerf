@@ -436,7 +436,7 @@ internal static partial class ControlledLoft
         var total = target.Length(pairing);
         var references = new Vector3D[64];
         for (int i = 0; i < 64; i++)
-            references[i] = Turn((from.AtFraction(i / 64.0, LoftPairing.ArcLength) - from.Centroid) / from.Size, from.Normal, target.Normal);
+            references[i] = Carried((from.AtFraction(i / 64.0, LoftPairing.ArcLength) - from.Centroid) / from.Size, from, target);
         var (along, points, tangents, pieces, ts) = target.Samples();
         var round = along[^1];
         // The point an arc length round from the first edge's start, by cubic Hermite interpolation between the samples
@@ -506,6 +506,18 @@ internal static partial class ControlledLoft
             if (Math.Abs(at - seam) < total / 256)
                 return at % total;
         return seam;
+    }
+
+    /// <summary>
+    /// A vector of one section taken to another's: from the one centerline frame to the other where both have one (decision
+    /// 89802), else turned plane to plane (<see cref="Turn"/>).
+    /// </summary>
+    private static Vector3D Carried(Vector3D x, Section from, Section target)
+    {
+        if (from.CenterlineFrame is not { } a || target.CenterlineFrame is not { } b)
+            return Turn(x, from.Normal, target.Normal);
+        var (x1, x2, x3) = (x.Dot(a.E1), x.Dot(a.E2), x.Dot(a.E3));
+        return b.E1 * x1 + b.E2 * x2 + b.E3 * x3;
     }
 
     /// <summary>A vector turned by the rotation that takes one unit normal to another (about their common perpendicular).</summary>
@@ -657,8 +669,12 @@ internal static partial class ControlledLoft
     /// </summary>
     private static (double A, double B) SectionTurns(Section a, Section b, LoftPairing pairing)
     {
+        // Along a centerline, each in its own frame there (decision 89802), which the frames carry from one to the other
+        var framed = a.CenterlineFrame is not null && b.CenterlineFrame is not null;
         var axis = b.Centroid - a.Centroid;
-        if (!(axis.Magnitude > 1e-9 * Math.Max(1, a.Centroid.DistanceTo(a.AtFraction(0, LoftPairing.ArcLength)))))
+        if (framed)
+            axis = a.CenterlineFrame!.Value.E3;
+        else if (!(axis.Magnitude > 1e-9 * Math.Max(1, a.Centroid.DistanceTo(a.AtFraction(0, LoftPairing.ArcLength)))))
             axis = a.Normal;
         axis = axis.Normalized();
         var any = Math.Abs(axis.X) < 0.9 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0);
@@ -671,10 +687,16 @@ internal static partial class ControlledLoft
             var (p, q) = (piece.At(piece.T0) - a.Centroid, piece.At(piece.T1) - a.Centroid);
             turning += axis.Dot(p.Cross(q));
         }
+        var sign = turning < 0 ? -1.0 : 1.0;
         if (turning < 0)
             e2 = -e2;
         double TurnOf(Section section)
         {
+            if (framed)
+            {
+                var f = section.CenterlineFrame!.Value;
+                (e1, e2) = (f.E1, sign * f.E2);
+            }
             const int samples = 256;
             double x = 0, y = 0;
             for (int k = 0; k < samples; k++)

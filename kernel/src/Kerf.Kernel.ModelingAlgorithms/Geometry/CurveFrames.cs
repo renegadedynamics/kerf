@@ -45,6 +45,19 @@ public static partial class GeometryOperations
             KernelArgumentNullException.ThrowIfNull(curve);
             return FramesOf(curve.Adaptor, parameters, law);
         }
+
+        /// <summary>
+        /// The largest curvature of the edge's curve between two parameters (decision 89805), as a sweep's checks take it:
+        /// exact on lines, circles and ellipses, and on B-splines and Béziers (each span's peaks found as its curvature's
+        /// roots); an upper bound on a parabola's and a hyperbola's (their vertex's); any other curve sampled at 4097 points,
+        /// its largest doubled.
+        /// </summary>
+        /// <exception cref="ArgumentNullException">The curve is null.</exception>
+        public double LargestCurvature(double first, double last)
+        {
+            KernelArgumentNullException.ThrowIfNull(curve);
+            return Kerf.Construction.SweepMeasures.LargestCurvature(curve.Adaptor, Math.Min(first, last), Math.Max(first, last));
+        }
     }
 
     extension(WireCurve curve)

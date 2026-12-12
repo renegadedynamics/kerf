@@ -1,0 +1,333 @@
+// The controlled loft held square to a centerline (decisions 89801 to 89806): a constant section's volume its area times
+// the centerline's length (Pappus) on lines, arcs, line-arc chains, helices and splines, exact where they are lines and
+// arcs; every iso-section measured square to the centerline; sections that change, holes, point ends, end conditions,
+// scales; every refusal by its code; and lofts without a centerline the same poles to the bit as before.
+using System.Diagnostics;
+using Kerf.Construction;
+using static Kerf.Modeling.Operations;
+
+namespace Kerf.Modeling.Tests;
+
+using Kerf.Modeling;
+
+public class LoftCenterlineTests
+{
+    private static Point3D P(double x, double y, double z = 0) => new(x, y, z);
+
+    // A quarter arc of radius 30 in the XZ plane, rising from the origin and turning towards +x
+    private static Curve Arc(double scale = 1) => new Curve([ShapeFactory.Arc(
+        new Circle3D(Frame3D.At(P(30 * scale, 0, 0), new Vector3D(-1, 0, 0), new Vector3D(0, -1, 0)), 30 * scale),
+        Kerf.Geometry.Angle.FromDegrees(0), Kerf.Geometry.Angle.FromDegrees(90)).Value]);
+
+    private static IShape1D PathOf(string name, double scale = 1) => name switch
+    {
+        "line" => new Line(P(0, 0, 0), P(0, 0, 50 * scale)),
+        "arc" => Arc(scale),
+        // A duct: lines and arcs, tangent where they meet
+        "runs" => new FilletPolyline([P(0, 0), P(30, 0), P(30, 30, 10), P(0, 30, 20), P(0, 0, 30)], 5),
+        "helix" => new Helix(12, 20, 8),
+        "spline" => new Spline(P(0, 0, 0), P(20, 20, 10), P(40, -20, 20), P(60, 20, 0), P(80, 0, 40)),
+        _ => throw new ArgumentException(name),
+    };
+
+    private static Face Section(IShape1D path, double at, Sketch shape) => (path.PlacementAt(at) * shape).Faces()[0];
+
+    private static Result<LoftedPart> Loft(IShape1D path, IEnumerable<Shape> sections, ModelLoftOptions? options = null) =>
+        ControlledLoft(sections, (options ?? new ModelLoftOptions()) with { Centerline = (Curve)path });
+
+    private static double Length(IShape1D path) => path.AsShape().Edges().Sum(e => e.Length);
+
+    public static TheoryData<string, int> Constant()
+    {
+        var data = new TheoryData<string, int>();
+        foreach (var path in new[] { "line", "arc", "runs", "helix", "spline" })
+            foreach (var count in new[] { 2, 3, 5 })
+                data.Add(path, count);
+        return data;
+    }
+
+    // A point's foot on the path, from 4001 samples: where (p − C(t))·T(t) changes sign nearest the point, then by secant
+    private static double Foot(IShape1D path, (Point3D C, Vector3D T)[] samples, Point3D p)
+    {
+        double G(double t) => (p - path.PositionAt(t)).Dot(path.TangentAt(t).Normalized());
+        var n = samples.Length - 1;
+        var best = -1;
+        for (int i = 0; i < n; i++)
+        {
+            var (g0, g1) = ((p - samples[i].C).Dot(samples[i].T), (p - samples[i + 1].C).Dot(samples[i + 1].T));
+            if (g0 * g1 <= 0 && (best < 0 || samples[i].C.DistanceTo(p) < samples[best].C.DistanceTo(p)))
+                best = i;
+        }
+        double a = (double)best / n, b = (best + 1.0) / n, ga = G(a), gb = G(b);
+        for (int k = 0; k < 30 && Math.Abs(b - a) > 1e-15 && ga != gb; k++)
+        {
+            var c = b - gb * (b - a) / (gb - ga);
+            (a, ga, b, gb) = (b, gb, c, G(c));
+            if (Math.Abs(gb) < 1e-13)
+                break;
+        }
+        return b;
+    }
+
+    // Each iso-section's points (on every lateral face, at v) have one foot on the centerline: they lie in its plane there
+    private static double LargestOffPlane(LoftedPart made, IShape1D path)
+    {
+        var largest = 0.0;
+        var samples = Enumerable.Range(0, 4001).Select(i => (path.PositionAt(i / 4000.0), path.TangentAt(i / 4000.0).Normalized())).ToArray();
+        foreach (var face in made.Part.Faces())
+            if (face.TryGetSurface(out var surface) && surface is BSplineSurface b)
+            {
+                var (u0, u1, v0, v1) = (b.UKnotSequence[0], b.UKnotSequence[^1], b.VKnotSequence[0], b.VKnotSequence[^1]);
+                for (int j = 0; j <= 2; j++)
+                {
+                    var v = v0 + (v1 - v0) * (j + 0.5) / 3;
+                    var at = Foot(path, samples, b.Evaluate(u0, v));
+                    var (c, t) = (path.PositionAt(at), path.TangentAt(at).Normalized());
+                    for (int i = 0; i <= 16; i++)
+                        largest = Math.Max(largest, Math.Abs((b.Evaluate(u0 + (u1 - u0) * i / 16, v) - c).Dot(t)));
+                }
+            }
+        return largest;
+    }
+
+    [Theory]
+    [MemberData(nameof(Constant))]
+    public void A_constant_section_holds_its_area_times_the_centerline_s_length(string name, int count)
+    {
+        var path = PathOf(name);
+        var sections = Enumerable.Range(0, count).Select(i => (Shape)Section(path, (double)i / (count - 1), new Circle(2))).ToList();
+        var made = Loft(path, sections);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var part = made.Value.Part;
+        Assert.True(part.IsValid);
+        var expected = Math.PI * 4 * Length(path);
+        var exact = name is "line" or "arc" or "runs";
+        Assert.True(Math.Abs(part.Volume - expected) <= 1e-6 * expected, $"{name} {count}: {part.Volume} against {expected}");
+        var report = made.Value.Report.Centerline!;
+        Assert.Equal(!exact, report.Fitted);
+        Assert.Equal(count, report.Crossings.Length);
+        Assert.True(report.Deviation <= (exact ? 1e-10 : 1e-7), $"deviation {report.Deviation}");
+        Assert.True(report.LargestTilt.Radians <= (exact ? 1e-12 : 1e-7), $"tilt {report.LargestTilt.Radians}");
+        Assert.True(report.TightestRatio < 1);
+        Assert.True(LargestOffPlane(made.Value, path) <= 1e-6, $"off plane {LargestOffPlane(made.Value, path)}");
+    }
+
+    [Theory]
+    [InlineData("line", LoftInterpolation.NoOvershoot)]
+    [InlineData("arc", LoftInterpolation.Smooth)]
+    [InlineData("arc", LoftInterpolation.Straight)]
+    [InlineData("arc", LoftInterpolation.NoOvershoot)]
+    [InlineData("runs", LoftInterpolation.Smooth)]
+    [InlineData("runs", LoftInterpolation.NoOvershoot)]
+    [InlineData("helix", LoftInterpolation.Smooth)]
+    [InlineData("helix", LoftInterpolation.NoOvershoot)]
+    [InlineData("spline", LoftInterpolation.Smooth)]
+    public void Changing_sections_with_holes_stay_square_to_the_centerline(string name, LoftInterpolation rule)
+    {
+        var path = PathOf(name);
+        Sketch Shape(int i) => i switch
+        {
+            0 => new Circle(3) - new Circle(1.5),
+            1 => new Rectangle(5, 3) - new Circle(1),
+            2 => new Circle(2.5) - new Rectangle(1.5, 1),
+            3 => new Rectangle(4, 4) - new Circle(1.2),
+            _ => new Circle(3) - new Circle(2),
+        };
+        // The spline bends to a radius of 2.5, so its sections are half the size
+        var scale = name == "spline" ? 0.5 : 1;
+        var sections = Enumerable.Range(0, 5).Select(i => (Shape)Section(path, i / 4.0, Shape(i).Scaled(scale))).ToList();
+        var made = Loft(path, sections, new ModelLoftOptions { Interpolation = rule });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.Part.IsValid);
+        Assert.True(LargestOffPlane(made.Value, path) <= 1e-6, $"off plane {LargestOffPlane(made.Value, path)}");
+        // NoOvershoot keeps each homogeneous coordinate between the sections, which for these rational sections strays a
+        // little in space, as it does without a centerline (0.66% for the same sections stacked on a line): measured on the
+        // local loft, so about the same along any centerline (1.05% on a line, by its length's spacing)
+        if (rule == LoftInterpolation.NoOvershoot)
+            Assert.True(made.Value.Report.Overshoot.Largest <= 0.011, $"overshoot {made.Value.Report.Overshoot.Largest}");
+    }
+
+    [Theory]
+    [InlineData(1e-3)]
+    [InlineData(1e4)]
+    public void Scales_hold_the_same_loft(double scale)
+    {
+        var path = PathOf("arc", scale);
+        var sections = new[] { 0.0, 0.5, 1.0 }.Select(f => (Shape)Section(path, f, new Circle(2 * scale))).ToList();
+        var made = Loft(path, sections);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var expected = Math.PI * 4 * scale * scale * Length(path);
+        Assert.True(Math.Abs(made.Value.Part.Volume - expected) <= 1e-6 * expected, $"{made.Value.Part.Volume} against {expected}");
+        Assert.True(LargestOffPlane(made.Value, path) <= 1e-9 * Math.Max(1, scale * 30));
+    }
+
+    [Theory]
+    [InlineData("arc")]
+    [InlineData("helix")]
+    public void Ends_square_and_along_are_met_at_the_centerline_s_pace(string name)
+    {
+        var path = PathOf(name);
+        var sections = new[] { 0.0, 1.0 }.Select(f => (Shape)Section(path, f, new Rectangle(4, 2))).ToList();
+        var square = Loft(path, sections, new ModelLoftOptions { Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular() });
+        Assert.True(square.IsSuccess, square.Error?.Message);
+        Assert.True(square.Value.Report.Start!.AngleFromRequested!.Value.Radians <= 1e-7);
+        Assert.True(square.Value.Report.End!.AngleFromRequested!.Value.Radians <= 1e-7);
+        Assert.True(LargestOffPlane(square.Value, path) <= 1e-6);
+        // Along a direction tilted from the tangent: met, and the sections stay square in between
+        var t = path.TangentAt(0).Normalized();
+        var across = t.Cross(Math.Abs(t.Y) < 0.9 ? new Vector3D(0, 1, 0) : new Vector3D(1, 0, 0)).Normalized();
+        var tilted = (t + 0.05 * across).Normalized();
+        var along = Loft(path, sections, new ModelLoftOptions { Start = new SectionCondition.Along(tilted) });
+        Assert.True(along.IsSuccess, along.Error?.Message);
+        Assert.True(along.Value.Report.Start!.AngleFromRequested!.Value.Radians <= 1e-7);
+        Assert.True(LargestOffPlane(along.Value, path) <= 1e-6);
+    }
+
+    [Fact]
+    public void A_tangent_end_follows_its_faces_at_the_centerline_s_pace()
+    {
+        // A cone narrowing up to the arc's start, its top circle the loft's first section
+        var path = PathOf("arc");
+        var cone = Primitives.Cone(2.5, 2, 5, Frame3D.At(P(0, 0, -5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))).Value.Shape;
+        var face = cone.Faces().First(f => f.ToSurface().Value.TryGetCone(out _));
+        var sections = new[] { 0.0, 1.0 }.Select(f => (Shape)Section(path, f, new Circle(2))).ToList();
+        var made = Loft(path, sections, new ModelLoftOptions { Start = new SectionCondition.Tangent([face]) });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.Part.IsValid);
+        Assert.True(made.Value.Report.Start!.AngleFromRequested!.Value.Radians <= 1e-7);
+        Assert.True(LargestOffPlane(made.Value, path) <= 1e-6);
+    }
+
+    [Fact]
+    public void A_point_end_closes_on_the_centerline()
+    {
+        var path = PathOf("arc");
+        var made = Loft(path, [Section(path, 0, new Circle(3)), Section(path, 0.5, new Circle(2)), ShapeFactory.VertexAt(path.PositionAt(1))]);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.Part.IsValid);
+        Assert.False(made.Value.Report.Centerline!.Fitted);
+    }
+
+    [Fact]
+    public void Sections_given_against_the_centerline_s_way_loft_along_it()
+    {
+        var path = PathOf("runs");
+        var sections = new[] { 1.0, 0.5, 0.0 }.Select(f => (Shape)Section(path, f, new Circle(2))).ToList();
+        var made = Loft(path, sections);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(Math.PI * 4 * Length(path), made.Value.Part.Volume, 1e-6 * Math.PI * 4 * Length(path));
+    }
+
+    [Fact]
+    public void Refusals_say_why()
+    {
+        var path = PathOf("arc");
+        var two = new[] { 0.0, 1.0 }.Select(f => (Shape)Section(path, f, new Circle(2))).ToList();
+        DiagnosticCode Code(Result<LoftedPart> r) => r.Error!.Code;
+        // Rails and end weights
+        Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Code(Loft(path, two, new ModelLoftOptions { Rails = [new LoftRail(new Line(P(2, 0), P(32, 0, 30)))] })));
+        Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Code(Loft(path, two, new ModelLoftOptions { Start = new SectionCondition.Perpendicular(2) })));
+        // A section tilted off square
+        var tilted = (Shape)(path.PlacementAt(0.5) * (Placement.Rotation(x: Kerf.Geometry.Angle.FromRadians(1e-4)) * new Circle(2))).Faces()[0];
+        var notSquare = Loft(path, [two[0], tilted, two[1]]);
+        Assert.Equal(ModelingDiagnostics.LoftSectionNotSquare, Code(notSquare));
+        Assert.Equal(1e-4, notSquare.Error!.Values.Single(x => x.Name == "tilt").Value, 1e-6);
+        // A section whose plane the centerline never reaches
+        var line = new Line(P(0, 0, 0), P(10, 0, 0));
+        var away = (Shape)(Placement.Translation(0, 0, 100) * new Circle(2)).Faces()[0];
+        Assert.Equal(ModelingDiagnostics.LoftCenterlineMisses, Code(Loft(line, [Section(line, 0, new Circle(2)), away])));
+        // Too tight: a section reaching past the arc's center
+        var wide = new[] { 0.0, 1.0 }.Select(f => (Shape)Section(path, f, new Rectangle(70, 4))).ToList();
+        Assert.Equal(ModelingDiagnostics.LoftCenterlineTooTight, Code(Loft(path, wide)));
+        // Coils that meet: a helix whose pitch is less than the section
+        var coil = new Helix(3, 9, 8);
+        var fat = new[] { 0.0, 1.0 }.Select(f => (Shape)Section(coil, f, new Circle(2))).ToList();
+        var coiled = Loft(coil, fat);
+        Assert.False(coiled.IsSuccess);
+        Assert.Contains(Code(coiled), new[] { ConstructionDiagnostics.LoftFolds, ModelingDiagnostics.LoftNotProved });
+    }
+
+    [Fact]
+    public void Lofts_without_a_centerline_build_the_same_poles_as_before_it()
+    {
+        foreach (var c in LoftCatalogue.All())
+            Assert.Equal(Base[c.Name], LoftCatalogue.Outcome(c));
+    }
+
+    // Measured, not asserted: poles and time against the sweep through the same sections
+    [Fact]
+    public void Cost_against_a_sweep_is_reported()
+    {
+        foreach (var name in new[] { "arc", "runs", "helix", "spline" })
+        {
+            var path = PathOf(name);
+            var faces = new[] { 0.0, 0.5, 1.0 }.Select(f => Section(path, f, new Circle(2))).ToList();
+            var watch = Stopwatch.StartNew();
+            var made = Loft(path, faces.Select(x => (Shape)x));
+            var loft = watch.Elapsed.TotalMilliseconds;
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            watch.Restart();
+            var swept = Sweep(faces, path, new ModelSweepOptions { Multisection = true });
+            var sweep = watch.Elapsed.TotalMilliseconds;
+            Console.WriteLine($"{name}: loft {loft:F1} ms {made.Value.Report.PoleCount} poles, degree {made.Value.Report.LargestDegree}; sweep {sweep:F1} ms {(swept.IsSuccess ? swept.Value.Shape.Faces().Sum(f => f.TryGetSurface(out var s) && s is BSplineSurface b ? b.UControlPointCount * b.VControlPointCount : 0) : -1)} poles");
+        }
+    }
+
+    // Every catalogue loft's outcome at fc76d0a88, before the centerline
+    private static readonly Dictionary<string, string> Base = new()
+    {
+        ["two circles Smooth"] = "2BC24D7ACF50222C",
+        ["vase Smooth"] = "2D0EF5C519927548",
+        ["circle square circle Smooth"] = "6D57B48E5C3420CA",
+        ["ellipses turned Smooth"] = "430334620BF6EDCC",
+        ["squares turned Smooth"] = "9E51FF5CC7F03CC2",
+        ["blob to circle Smooth"] = "3F9EF3EBE712BBD2",
+        ["triangle to square Smooth"] = "9A982D4CC7F3BBBC",
+        ["square to pentagon Smooth"] = "D5DB151CCF229551",
+        ["hexagon to square Smooth"] = "021FED633FBB36A6",
+        ["triangle square pentagon Smooth"] = "B1927A29D3DA83EB",
+        ["square to circle Smooth"] = "1B98D1D29232E51D",
+        ["rectangle to rectangle Smooth"] = "13B0540F3D01BE0E",
+        ["holes Smooth"] = "F1348DA978B32534",
+        ["tip Smooth"] = "EFCB36F778ABA739",
+        ["open arcs Smooth"] = "66978138D70FE0F0",
+        ["two circles Straight"] = "2BC24D7ACF50222C",
+        ["vase Straight"] = "8DBB10449FA2D687",
+        ["circle square circle Straight"] = "85BCFD91F3181BA8",
+        ["ellipses turned Straight"] = "2ADAF0A12B9F66C0",
+        ["squares turned Straight"] = "45B0E4CF3AB69679",
+        ["blob to circle Straight"] = "3F9EF3EBE712BBD2",
+        ["triangle to square Straight"] = "9A982D4CC7F3BBBC",
+        ["square to pentagon Straight"] = "D5DB151CCF229551",
+        ["hexagon to square Straight"] = "021FED633FBB36A6",
+        ["triangle square pentagon Straight"] = "36FD641525356E61",
+        ["square to circle Straight"] = "1B98D1D29232E51D",
+        ["rectangle to rectangle Straight"] = "13B0540F3D01BE0E",
+        ["holes Straight"] = "F1348DA978B32534",
+        ["tip Straight"] = "F69F47089D45644E",
+        ["open arcs Straight"] = "66978138D70FE0F0",
+        ["two circles NoOvershoot"] = "2BC24D7ACF50222C",
+        ["vase NoOvershoot"] = "447194269483079A",
+        ["circle square circle NoOvershoot"] = "CFF14F46ED64CB9D",
+        ["ellipses turned NoOvershoot"] = "A4115BF48CB005D2",
+        ["squares turned NoOvershoot"] = "800EF0CB47780C3C",
+        ["blob to circle NoOvershoot"] = "3F9EF3EBE712BBD2",
+        ["triangle to square NoOvershoot"] = "9A982D4CC7F3BBBC",
+        ["square to pentagon NoOvershoot"] = "D5DB151CCF229551",
+        ["hexagon to square NoOvershoot"] = "021FED633FBB36A6",
+        ["triangle square pentagon NoOvershoot"] = "20A1D2F3E0EA9426",
+        ["square to circle NoOvershoot"] = "1B98D1D29232E51D",
+        ["rectangle to rectangle NoOvershoot"] = "13B0540F3D01BE0E",
+        ["holes NoOvershoot"] = "F1348DA978B32534",
+        ["tip NoOvershoot"] = "29E2EE1C38DB8883",
+        ["open arcs NoOvershoot"] = "66978138D70FE0F0",
+        ["vase square ends"] = "F061A3DBD97A874B",
+        ["along start"] = "B47DA8E9EDB98157",
+        ["nose"] = "EAEF2E8FDA3F3422",
+        ["ring of circles"] = "EE6F0C1EAE3D4510",
+        ["by parameter"] = "DFAA96E58CC8B8DA",
+        ["arc length throughout"] = "254A7F7607EB469C",
+        ["connector"] = "814EB82BF973C671",
+        ["seams"] = "8CD43AABCFAC8BB4",
+    };
+}

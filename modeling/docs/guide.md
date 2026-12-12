@@ -298,6 +298,28 @@ var bulb = ControlledLoft([lowCircle, highCircle], new ModelLoftOptions { Rails 
 double strayed = bulb.Value.Report.Rails.Max(r => r.Deviation);   // to rounding
 ```
 
+**A loft along a centerline.** `ModelLoftOptions.Centerline` holds a loft square to a curve: each section is carried
+along the centerline in the frame a sweep uses (`CurveFrameMode.MinimalTwist`) and blended to the next by the loft's
+rule, so every section of the loft between them lies in the plane square to the centerline there, as a multi-section
+sweep's would, with the loft's own rules, ends, holes, tags and proofs. Place the sections with the centerline's
+`PlacementAt`, whose frame is square to it: a section tilted past 1e-7 rad fails with
+`modeling.loft-section-not-square`, saying by how much. Along lines, circular arcs and smooth chains of them (a duct)
+the loft is exact; along any other curve it is fitted within 1e-9 of its size (at least 5e-8 mm), at degree 5 along the
+loft. Its faces are cut where the centerline's curvature jumps and on arcs past a third of a turn. End conditions keep
+their direction, and the centerline sets their pace (weight 1 only). A loft that reaches past a bend's center of
+curvature would fold through itself, and fails with `modeling.loft-centerline-too-tight`; coils that meet fail as any
+loft that runs into itself. Rails, a ring along a closed centerline and a rounded point end aren't taken with a
+centerline in this release.
+
+```csharp
+// A duct along lines and arcs: circle, rounded square, circle, exactly square to the path all the way
+var path = new FilletPolyline([P(0, 0), P(30, 0), P(30, 30, 10), P(0, 30, 20)], 5);
+Face At(double f, Sketch s) => (path.PlacementAt(f) * s).Faces()[0];
+var duct = ControlledLoft([At(0, new Circle(4)), At(0.5, new RectangleRounded(7, 7, 1)), At(1, new Circle(4))],
+                          new ModelLoftOptions { Centerline = path });
+var how = duct.Value.Report.Centerline!;   // Fitted false; LargestTilt and Deviation to rounding
+```
+
 When neighbouring sections have different numbers of corners (a triangle to a square), the corners of the one with
 fewer are each joined to a corner of the other, chosen by their places round the sections and how sharply they turn,
 the leftover corners landing within the other's edges; equal numbers are joined in order, as before.

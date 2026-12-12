@@ -640,6 +640,7 @@ public sealed record Kerf.Modeling.LoftReport : IEquatable<LoftReport>
   public (int U, int V) LargestDegree { get; init; }
   public ImmutableArray<LoftReport.HoleChain> Holes { get; init; }
   public ImmutableArray<LoftReport.RailReport> Rails { get; init; }
+  public LoftReport.CenterlineReport? Centerline { get; init; }
   public int PoleCount { get; init; }
   public required ImmutableArray<Angle> Twists { get; init; }
   public required ImmutableArray<LoftReport.Connector> Connectors { get; init; }
@@ -651,6 +652,16 @@ public sealed record Kerf.Modeling.LoftReport : IEquatable<LoftReport>
   public required LoftReport.OvershootReport Overshoot { get; init; }
   public required double PairingDeviation { get; init; }
   public required int LateralFaceCount { get; init; }
+public sealed record Kerf.Modeling.LoftReport.CenterlineReport : IEquatable<LoftReport.CenterlineReport>
+  public CenterlineReport()
+  public Angle? ClosingTwist { get; init; }
+  public required Angle LargestTilt { get; init; }
+  public required ImmutableArray<Point3D> Crossings { get; init; }
+  public required Point3D TightestPoint { get; init; }
+  public required bool Fitted { get; init; }
+  public required double Deviation { get; init; }
+  public required double TightestRadius { get; init; }
+  public required double TightestRatio { get; init; }
 public sealed record Kerf.Modeling.LoftReport.Connector : IEquatable<LoftReport.Connector>
   public Connector(int Section, Point3D From, Point3D To, bool IsSeam, bool IsChosen)
   public Point3D From { get; init; }
@@ -745,6 +756,7 @@ public sealed class Kerf.Modeling.ModelHistory
   public static ModelHistory? Of<T>(IEnumerable<T> shapes) where T : IShape
 public sealed record Kerf.Modeling.ModelLoftOptions : IEquatable<ModelLoftOptions>
   public ModelLoftOptions()
+  public Curve? Centerline { get; init; }
   public ImmutableArray<LoftConnector> Connectors { get; init; }
   public ImmutableArray<LoftRail> Rails { get; init; }
   public ImmutableArray<SectionPoint> Seams { get; init; }
@@ -939,6 +951,10 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode HullFailed { get; }
   public static DiagnosticCode IntersectionCount { get; }
   public static DiagnosticCode JoinNotSmooth { get; }
+  public static DiagnosticCode LoftCenterlineAmbiguous { get; }
+  public static DiagnosticCode LoftCenterlineCorner { get; }
+  public static DiagnosticCode LoftCenterlineMisses { get; }
+  public static DiagnosticCode LoftCenterlineTooTight { get; }
   public static DiagnosticCode LoftConnectorsCross { get; }
   public static DiagnosticCode LoftDirectionAmbiguous { get; }
   public static DiagnosticCode LoftDirectionNotAlong { get; }
@@ -971,6 +987,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode LoftRingTwisted { get; }
   public static DiagnosticCode LoftSeamIgnored { get; }
   public static DiagnosticCode LoftSectionEdgeOn { get; }
+  public static DiagnosticCode LoftSectionNotSquare { get; }
   public static DiagnosticCode LoftTagLoopsDiffer { get; }
   public static DiagnosticCode LoftTagsCollapse { get; }
   public static DiagnosticCode LoopNotClosed { get; }
