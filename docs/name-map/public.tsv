@@ -4219,6 +4219,7 @@ Kerf.Modeling.PatchConstruction.Coons			enum-member	to fill
 Kerf.Modeling.PatchConstruction.Plane			enum-member	to fill
 Kerf.Modeling.PatchConstruction.Plate			enum-member	to fill
 Kerf.Modeling.PatchConstruction.Quadric			enum-member	to fill
+Kerf.Modeling.PatchConstruction.Variational			enum-member	to fill
 Kerf.Modeling.PatchEdgeReport			type	to fill
 Kerf.Modeling.PatchEdgeReport.Boundary			member	to fill
 Kerf.Modeling.PatchEdgeReport.Deconstruct			member	to fill

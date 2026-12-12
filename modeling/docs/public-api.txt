@@ -1222,6 +1222,7 @@ public enum Kerf.Modeling.PatchConstruction
   Coons = 1
   Plate = 2
   Quadric = 3
+  Variational = 4
 public sealed record Kerf.Modeling.PatchEdgeReport : IEquatable<PatchEdgeReport>
   public PatchEdgeReport(Edge Boundary, Edge PatchEdge, double Deviation, Face? TangentTo, PatchTangentMatch? Match, Angle? TangentAngle)
   public Angle? TangentAngle { get; init; }

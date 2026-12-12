@@ -138,7 +138,7 @@ internal static partial class PatchBuilder
         public double Deviation { get; set; }
         public double Angle { get; set; }
         public double[] RunDeviation { get; set; } = [];
-        public FillSample WorstSample { get; set; }
+        public FillSample WorstSample { get; init; }
         public string Timing { get; set; } = "";
 
         public Point3D At(double u, double v, out Vector3D du, out Vector3D dv)
@@ -949,23 +949,25 @@ internal static partial class PatchBuilder
                 result[a] = domain.Center + new Vector3D(x[a], y[a], z[a]);
         }
         double solved = Lap();
-        var grid = new FillGrid { Cells = cells, Nu = nu, Nv = nv, UKnots = uKnots, VKnots = vKnots, Poles = result };
+        var measured = new FillGrid { Cells = cells, Nu = nu, Nv = nv, UKnots = uKnots, VKnots = vKnots, Poles = result };
         // Its deviation and angle at the points held, each run's apart
         var runDeviation = new double[runCount];
         double angle = double.NaN, worstDeviation = -1;
+        FillSample worst = default;
         foreach (var sample in domain.Samples)
         {
-            var at = grid.At(sample.U, sample.V, out var du, out var dv);
+            var at = measured.At(sample.U, sample.V, out var du, out var dv);
             double off = at.DistanceTo(sample.Target);
             runDeviation[sample.Run] = Math.Max(runDeviation[sample.Run], off);
             if (off > worstDeviation)
-                (worstDeviation, grid.WorstSample) = (off, sample);
+                (worstDeviation, worst) = (off, sample);
             if (sample.Normal is { } nf)
             {
                 var ns = du.Cross(dv);
                 angle = Math.Max(double.IsNaN(angle) ? 0 : angle, ns.Magnitude > 0 ? LineAngle(ns, nf) : 90);
             }
         }
+        var grid = new FillGrid { Cells = cells, Nu = nu, Nv = nv, UKnots = uKnots, VKnots = vKnots, Poles = result, WorstSample = worst };
         grid.RunDeviation = runDeviation;
         grid.Deviation = runDeviation.Max();
         grid.Angle = angle;
