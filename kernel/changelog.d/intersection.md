@@ -1,4 +1,4 @@
-- **Where an edge meets a face, certified** (decisions 89601 to 89606): `edge.FindMeetings(face, new IntersectionOptions { Tolerance, StretchLength, WorkLimit, CountEdgeTolerances })`
+- **Where an edge meets a face, certified** (decisions 89601 to 89606): `edge.FindMeetings(face, new MeetingOptions { Tolerance, StretchLength, WorkLimit, CountEdgeTolerances })`
   gives every place the edge comes within the tolerance T of the face as trimmed: each a `Crossing`, `Touch` or `Stretch`
   (`EdgeFaceMeeting`) with its start, end and point (`MeetingEnd`: the curve's parameter, the point and its distance
   from the face), its `FaceSide` and `MeetingFlags` (`NearTolerance`, `OnBoundary`, `AtEdgeEnd`, `MayBeTwoCrossings`).

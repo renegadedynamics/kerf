@@ -3048,14 +3048,6 @@ Kerf.Measurement.FaceSide.Back			enum-member	new in 0.12.0 (decision 89601): whe
 Kerf.Measurement.FaceSide.Front			enum-member	new in 0.12.0 (decision 89601): where an edge meets a face
 Kerf.Measurement.FaceSide.Mixed			enum-member	new in 0.12.0 (decision 89601): where an edge meets a face
 Kerf.Measurement.FaceSide.Unknown			enum-member	new in 0.12.0 (decision 89601): where an edge meets a face
-Kerf.Measurement.IntersectionOptions			type	new in 0.12.0 (decision 89601): where an edge meets a face
-Kerf.Measurement.IntersectionOptions.CountEdgeTolerances			member	new in 0.12.0 (decision 89601): where an edge meets a face
-Kerf.Measurement.IntersectionOptions.Equals			member	new in 0.12.0 (decision 89601): where an edge meets a face
-Kerf.Measurement.IntersectionOptions.GetHashCode			member	new in 0.12.0 (decision 89601): where an edge meets a face
-Kerf.Measurement.IntersectionOptions.StretchLength			member	new in 0.12.0 (decision 89601): where an edge meets a face
-Kerf.Measurement.IntersectionOptions.ToString			member	new in 0.12.0 (decision 89601): where an edge meets a face
-Kerf.Measurement.IntersectionOptions.Tolerance			member	new in 0.12.0 (decision 89601): where an edge meets a face
-Kerf.Measurement.IntersectionOptions.WorkLimit			member	new in 0.12.0 (decision 89601): where an edge meets a face
 Kerf.Measurement.LineHit			type	
 Kerf.Measurement.LineHit.Containment			member	was Kerf.Measurement.LineHit.State
 Kerf.Measurement.LineHit.Deconstruct			member	to fill
@@ -3141,6 +3133,14 @@ Kerf.Measurement.MeetingKind			enum	new in 0.12.0 (decision 89601): where an edg
 Kerf.Measurement.MeetingKind.Crossing			enum-member	new in 0.12.0 (decision 89601): where an edge meets a face
 Kerf.Measurement.MeetingKind.Stretch			enum-member	new in 0.12.0 (decision 89601): where an edge meets a face
 Kerf.Measurement.MeetingKind.Touch			enum-member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingOptions			type	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingOptions.CountEdgeTolerances			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingOptions.Equals			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingOptions.GetHashCode			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingOptions.StretchLength			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingOptions.ToString			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingOptions.Tolerance			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingOptions.WorkLimit			member	new in 0.12.0 (decision 89601): where an edge meets a face
 Kerf.Meshing.EdgePolyline			type	
 Kerf.Meshing.EdgePolyline.Edge			member	
 Kerf.Meshing.EdgePolyline.Kind			member	

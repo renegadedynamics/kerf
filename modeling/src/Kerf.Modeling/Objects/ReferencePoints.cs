@@ -144,14 +144,14 @@ public static class ReferencePoints
     /// (<c>measurement.intersection-unsettled</c>), the face's classifier couldn't decide (<c>-undecided</c>), or a curve or
     /// surface is of a kind not yet certified (<c>-unsupported</c>). Never a partial answer.</returns>
     /// <exception cref="ArgumentException">The edge or face is empty, the edge is degenerate, or an option is out of range.</exception>
-    public static Result<ImmutableArray<EdgeFaceMeeting>> Intersections(Edge edge, Face face, IntersectionOptions? options = null)
+    public static Result<ImmutableArray<EdgeFaceMeeting>> Intersections(Edge edge, Face face, MeetingOptions? options = null)
     {
         if (edge.IsDefault || edge.IsEmpty)
             throw new ArgumentException("The edge is empty.", nameof(edge));
         if (face.IsDefault || face.IsEmpty)
             throw new ArgumentException("The face is empty.", nameof(face));
         // The options' other settings kept, their tolerance Kerf.Modeling's where they leave it unset (review 1's S4)
-        options ??= new IntersectionOptions();
+        options ??= new MeetingOptions();
         return edge.FindMeetings(face, options with { Tolerance = options.Tolerance ?? Constants.Tolerance });
     }
 

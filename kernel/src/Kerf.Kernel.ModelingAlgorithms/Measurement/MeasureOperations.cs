@@ -567,12 +567,12 @@ public static class MeasureOperations
     {
         /// <summary>
         /// Every place where the edge meets the face (the face as trimmed, its edges included) within
-        /// <see cref="IntersectionOptions.Tolerance"/> T (1e-7 unless the options say otherwise): where it crosses, touches or
+        /// <see cref="MeetingOptions.Tolerance"/> T (1e-7 unless the options say otherwise): where it crosses, touches or
         /// runs along it, each with its extent (decision 89601). Certified, not sampled: every place of the edge within T of
         /// the face is in a meeting, and every meeting lies within 1.1 T of the face (or, as
-        /// <see cref="IntersectionOptions.CountEdgeTolerances"/> has it by default, within an edge's or vertex's own larger
+        /// <see cref="MeetingOptions.CountEdgeTolerances"/> has it by default, within an edge's or vertex's own larger
         /// tolerance, flagged <see cref="MeetingFlags.OnBoundary"/>). A run longer than
-        /// <see cref="IntersectionOptions.StretchLength"/> is a stretch; a shorter one is split at each sign change of the
+        /// <see cref="MeetingOptions.StretchLength"/> is a stretch; a shorter one is split at each sign change of the
         /// signed distance that can be proved, one crossing each, and with none it is a touch. Two crossings within rounding
         /// of each other (about 1e-13 apart in depth at unit scale) read as one tangent touch, with its measured extent.
         /// In order of the edge curve's parameter; a closed edge's meeting across its seam is one. Named apart from the
@@ -588,11 +588,11 @@ public static class MeasureOperations
         /// <exception cref="ArgumentException">The edge or face is null; the edge is degenerate or has no 3D curve; the face has
         /// no surface; the tolerance isn't finite and positive, the stretch length is negative or not finite, or the work limit
         /// is less than 1.</exception>
-        public Result<ImmutableArray<EdgeFaceMeeting>> FindMeetings(Face face, IntersectionOptions? options = null)
+        public Result<ImmutableArray<EdgeFaceMeeting>> FindMeetings(Face face, MeetingOptions? options = null)
         {
             MakerOutcome.NotNull(edge, nameof(edge));
             MakerOutcome.NotNull(face, nameof(face));
-            options ??= new IntersectionOptions();
+            options ??= new MeetingOptions();
             double tolerance = options.Tolerance ?? Tolerances.Linear;
             if (!(double.IsFinite(tolerance) && tolerance > 0))
             {
@@ -616,7 +616,7 @@ public static class MeasureOperations
 
             // Watched, as every public boundary is (decision 3010): a fit the face's parameter bounds reach reports here, and
             // an expected failure is the result's error (review 1's M4)
-            IntersectionOptions asked = options;
+            MeetingOptions asked = options;
             return InexactFits.Watched(() => Engine.Intersection.EdgeFace.EdgeFaceIntersector.Run(edge, face, asked, tolerance));
         }
     }

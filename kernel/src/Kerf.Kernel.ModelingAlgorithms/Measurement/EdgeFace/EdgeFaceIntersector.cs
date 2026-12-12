@@ -56,7 +56,7 @@ internal static class EdgeFaceIntersector
     /// review 1's M2), its own tolerance, and whether it is a seam.</summary>
     private sealed record Boundary(Curve3D Curve, double First, double Last, double Own, bool Seam, List<Piece> Pieces);
 
-    internal static Result<ImmutableArray<EdgeFaceMeeting>> Run(Edge edge, Face face, IntersectionOptions options, double tol)
+    internal static Result<ImmutableArray<EdgeFaceMeeting>> Run(Edge edge, Face face, MeetingOptions options, double tol)
     {
         bool countEdgeTolerances = options.CountEdgeTolerances;
         double stretch = options.StretchLength ?? (1000 * tol);
@@ -621,7 +621,7 @@ internal static class EdgeFaceIntersector
                     flags |= MeetingFlags.MayBeTwoCrossings;
                     meetings.Add(new EdgeFaceMeeting(MeetingKind.Touch, start, end, nearest, SideOf(walk.First), Near(flags, nearest)));
                     warnings.Add(Diagnostic.Warning(MeasurementDiagnostics.IntersectionMayBeTwo, string.Create(CultureInfo.InvariantCulture,
-                        $"The edge touches the face at ({nearest.Point.X:R}, {nearest.Point.Y:R}, {nearest.Point.Z:R}), and whether it crosses it twice there couldn't be settled within the depth limit.")));
+                        $"The edge touches the face at ({nearest.Point.X:R}, {nearest.Point.Y:R}, {nearest.Point.Z:R}), and whether it crosses it twice there can't be told below the coordinates' resolution.")));
                     continue;
                 }
 

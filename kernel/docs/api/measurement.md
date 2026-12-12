@@ -36,7 +36,7 @@ public static class MeasureOperations   // extension members on Shape (and Edge,
     public static FaceParameterClassifier ParameterClassifier(Face face, double tolerance = Tolerances.Linear);
     // Kerf (decisions 89601 to 89606): every place an edge meets a face within T, each a crossing, touch or stretch with
     // its extent, certified by subdivision on the tolerance band, not sampled; never a partial answer (see below)
-    public static Result<ImmutableArray<EdgeFaceMeeting>> FindMeetings(Edge edge, Face face, IntersectionOptions? options = null);
+    public static Result<ImmutableArray<EdgeFaceMeeting>> FindMeetings(Edge edge, Face face, MeetingOptions? options = null);
     // BRepIntCurveSurface_Inter: where a line meets the faces, sorted along the line
     public static ImmutableArray<LineHit> Intersect(Shape shape, in Line3D line, double tolerance = Tolerances.Linear);
     // How far along an edge, from one of its vertices, the point of its curve nearest a point lies, along the curve
@@ -150,7 +150,7 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
 
 ## Where an edge meets a face (decisions 89601 to 89606)
 
-`edge.FindMeetings(face, options)` gives every place where the edge's curve comes within `IntersectionOptions.Tolerance`
+`edge.FindMeetings(face, options)` gives every place where the edge's curve comes within `MeetingOptions.Tolerance`
 T of the face as trimmed, its edges included. Left unset, T is the caller's default: 1e-7 here, 1e-6 for Kerf.Modeling's
 `ReferencePoints.Intersections`. The name keeps it apart from the Boolean `Intersect`, which makes a shape.
 
@@ -167,7 +167,7 @@ T of the face as trimmed, its edges included. Left unset, T is the caller's defa
   place and its side at its two ends: within T throughout, crossings inside it mean nothing. A shorter run is cut at
   each sign change of the signed distance that can be proved, one `Crossing` each; with none it is a `Touch`. An exact
   tangency, the signed distance within rounding of nought, is a `Touch` with its measured extent: two crossings less
-  than about 1e-16 deep at unit scale (the coordinates' rounding) can't be told from it. Where the depth limit stops
+  than about 1e-13 of the curve's size deep (1e-16 at a size of 1e-3; the rounding) can't be told from it. Where the depth limit stops
   the separation first, the touch carries `MayBeTwoCrossings` and the warning `measurement.intersection-may-be-two`.
   `OnBoundary` is for the edges and vertices that bound the face: a seam, with the face on both sides, cuts a run but
   doesn't bound it.

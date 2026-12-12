@@ -5,10 +5,10 @@ using Kerf.Geometry;
 namespace Kerf.Measurement;
 
 /// <summary>
-/// How an edge's meetings with a face are found (<c>MeasureOperations.FindMeetings(Edge, Face, IntersectionOptions)</c>,
+/// How an edge's meetings with a face are found (<c>MeasureOperations.FindMeetings(Edge, Face, MeetingOptions)</c>,
 /// decision 89601).
 /// </summary>
-public sealed record IntersectionOptions
+public sealed record MeetingOptions
 {
     /// <summary>
     /// The distance T within which the edge meets the face: every place of the edge within T of the face is reported, and

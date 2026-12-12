@@ -264,7 +264,7 @@ public class ReferencePointsTests
         var plate = new Box(20, 20, 2).Faces().First(f => f.GeometryKind == GeometryKind.Plane && f.Center().Z > 0.5);
         // A line 5e-7 above the plate: within 1e-6, not within 1e-7
         var above = new Line(P(-5, 0, 1 + 5e-7), P(5, 0, 1 + 5e-7)).Edge;
-        var stretchOnly = new Kerf.Measurement.IntersectionOptions { StretchLength = 1 };
+        var stretchOnly = new Kerf.Measurement.MeetingOptions { StretchLength = 1 };
         Assert.Single(ReferencePoints.Intersections(above, plate, stretchOnly).Value);
         Assert.Single(ReferencePoints.Intersections(above, plate).Value);
         Assert.Empty(ReferencePoints.Intersections(above, plate, stretchOnly with { Tolerance = 1e-7 }).Value);

@@ -2721,12 +2721,6 @@ public enum Kerf.Measurement.FaceSide
   Back = 1
   Mixed = 2
   Unknown = 3
-public sealed record Kerf.Measurement.IntersectionOptions : IEquatable<IntersectionOptions>
-  public IntersectionOptions()
-  public bool CountEdgeTolerances { get; init; }
-  public double? StretchLength { get; init; }
-  public double? Tolerance { get; init; }
-  public int? WorkLimit { get; init; }
 public readonly record struct Kerf.Measurement.LineHit : IEquatable<LineHit>
   public LineHit(Point3D Point, double LineParameter, Face Face, double U, double V, Containment Containment)
   public Containment Containment { get; init; }
@@ -2763,7 +2757,7 @@ public static class Kerf.Measurement.MeasureOperations
   public static Result<Containment> Classify(this Solid solid, Point3D point, double tolerance = 1E-07)
   public static Result<Containment> ClassifyPoint<TShape>(this TShape shape, Point3D point, double tolerance = 1E-07) where TShape : struct, IShape<TShape>
   public static Result<DistanceResult> Distance<TShape, TOther>(this TShape shape, TOther other, DistanceOptions? options = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape> where TOther : struct, IShape<TOther>
-  public static Result<ImmutableArray<EdgeFaceMeeting>> FindMeetings(this Edge edge, Face face, IntersectionOptions? options = default)
+  public static Result<ImmutableArray<EdgeFaceMeeting>> FindMeetings(this Edge edge, Face face, MeetingOptions? options = default)
   public static Result<ImmutableArray<LineHit>> Intersect<TShape>(this TShape shape, in Line3D line, double tolerance = 1E-07) where TShape : struct, IShape<TShape>
   public static Result<MassProperties> Measure<TShape>(this TShape shape, Dimension dimension, MassOptions? options = default) where TShape : struct, IShape<TShape>
   public static Result<OrientedBox> OrientedBounds<TShape>(this TShape shape, bool optimal = true) where TShape : struct, IShape<TShape>
@@ -2803,6 +2797,12 @@ public enum Kerf.Measurement.MeetingKind
   Crossing = 0
   Touch = 1
   Stretch = 2
+public sealed record Kerf.Measurement.MeetingOptions : IEquatable<MeetingOptions>
+  public MeetingOptions()
+  public bool CountEdgeTolerances { get; init; }
+  public double? StretchLength { get; init; }
+  public double? Tolerance { get; init; }
+  public int? WorkLimit { get; init; }
 public readonly struct Kerf.Meshing.EdgePolyline
   public CurveKind Kind { get; }
   public Edge Edge { get; }

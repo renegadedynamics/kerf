@@ -133,7 +133,7 @@ internal sealed class RoundBand(double lower, double upper, LocalFrame frame, do
 /// distance from the core circle is at most s exactly where G_s ≤ 0, its other factor (ρ + R)² + z² − s² being positive.
 /// G_s is written in the small quantities q = ρ² − R² and S = z² − s², G_s = (q + S)² + 4R²S (homogeneous: times w⁴),
 /// which differ from the old (|p|² + R² − s²)² − 4R²ρ² only by rounding: terms of size R²r², not R⁴, so a thin band far
-/// from the centre is told apart (review 1's cost item 4; decision 89603's core-distance form stays beside it).
+/// from the center is told apart (review 1's cost item 4; decision 89603's core-distance form stays beside it).
 /// </summary>
 internal sealed class TorusBand(double lower, double upper, LocalFrame frame, double major, double minor) : SurfaceBand(lower, upper, frame)
 {

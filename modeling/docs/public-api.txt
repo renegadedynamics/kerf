@@ -1256,7 +1256,7 @@ public class Kerf.Modeling.RectangleRounded : BaseSketchObject, IEquatable<Model
 public static class Kerf.Modeling.ReferencePoints
   public static Point3D Cylindrical(Axis3D axis, Vector3D reference, double radius, Angle angle, double along)
   public static Point3D Spherical(Axis3D axis, Vector3D reference, double radius, Angle azimuth, Angle elevation)
-  public static Result<ImmutableArray<EdgeFaceMeeting>> Intersections(Edge edge, Face face, IntersectionOptions? options = default)
+  public static Result<ImmutableArray<EdgeFaceMeeting>> Intersections(Edge edge, Face face, MeetingOptions? options = default)
   public static Result<Point3D> Along(Edge edge, double fraction)
   public static Result<Point3D> Along(Wire wire, double fraction)
   public static Result<Point3D> Between(Edge edge, Point3D from, Point3D to, double fraction)

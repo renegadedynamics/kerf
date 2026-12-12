@@ -19,7 +19,7 @@ namespace Kerf.Kernel.PublicApi.Tests;
 public class EdgeFaceIntersectTests
 {
     private const double T = 1e-6;
-    private static readonly IntersectionOptions Options = new() { Tolerance = T };
+    private static readonly MeetingOptions Options = new() { Tolerance = T };
 
     private static Edge EdgeOf(Curve3D curve, Interval? range = null) => ShapeFactory.FromCurve(curve, range).Value;
 
@@ -32,7 +32,7 @@ public class EdgeFaceIntersectTests
     private static Face CylinderSide(double radius = 5, double height = 10) =>
         Side(Primitives.Cylinder(radius, height).Value.Shape, SurfaceKind.Cylinder);
 
-    private static ImmutableArray<EdgeFaceMeeting> Meet(Edge edge, Face face, IntersectionOptions? options = null)
+    private static ImmutableArray<EdgeFaceMeeting> Meet(Edge edge, Face face, MeetingOptions? options = null)
     {
         var result = edge.FindMeetings(face, options ?? Options);
         Assert.True(result.IsSuccess, string.Join("; ", result.Diagnostics.Select(d => d.Message)));
@@ -346,10 +346,10 @@ public class EdgeFaceIntersectTests
     {
         Edge edge = EdgeOf(new LineCurve3D(new Point3D(0, 0, -1), Direction3D.UnitZ), new Interval(0, 2));
         Face face = Square(1);
-        Assert.ThrowsAny<ArgumentException>(() => edge.FindMeetings(face, new IntersectionOptions { Tolerance = 0 }));
-        Assert.ThrowsAny<ArgumentException>(() => edge.FindMeetings(face, new IntersectionOptions { Tolerance = double.NaN }));
-        Assert.ThrowsAny<ArgumentException>(() => edge.FindMeetings(face, new IntersectionOptions { StretchLength = -1 }));
-        Assert.ThrowsAny<ArgumentException>(() => edge.FindMeetings(face, new IntersectionOptions { WorkLimit = 0 }));
+        Assert.ThrowsAny<ArgumentException>(() => edge.FindMeetings(face, new MeetingOptions { Tolerance = 0 }));
+        Assert.ThrowsAny<ArgumentException>(() => edge.FindMeetings(face, new MeetingOptions { Tolerance = double.NaN }));
+        Assert.ThrowsAny<ArgumentException>(() => edge.FindMeetings(face, new MeetingOptions { StretchLength = -1 }));
+        Assert.ThrowsAny<ArgumentException>(() => edge.FindMeetings(face, new MeetingOptions { WorkLimit = 0 }));
     }
 
     /// <summary>
@@ -549,7 +549,7 @@ public class EdgeFaceIntersectTests
         {
             foreach (Edge own in bounded.AllEdges())
             {
-                var stretch = Assert.Single(Meet(own, bounded, new IntersectionOptions { Tolerance = tol }));
+                var stretch = Assert.Single(Meet(own, bounded, new MeetingOptions { Tolerance = tol }));
                 Assert.Equal(MeetingKind.Stretch, stretch.Kind);
                 Assert.True(stretch.Flags.HasFlag(MeetingFlags.OnBoundary));
             }
@@ -578,7 +578,7 @@ public class EdgeFaceIntersectTests
         Face face = ShapeFactory.FromSurface(new PlaneSurface(o, Direction3D.UnitZ), (new Interval(-1, 1), new Interval(-1, 1)), checkResult: true).Value;
         var circle = new CircleCurve3D(new Frame3D(new Point3D(o.X, o.Y, o.Z + 0.5 + (0.5 * tol)), Direction3D.UnitY, Direction3D.UnitX), 0.5);
         // The circle's run within the band is about 2√(R·T) long, a stretch at the default length
-        var options = new IntersectionOptions { Tolerance = tol, StretchLength = 1 };
+        var options = new MeetingOptions { Tolerance = tol, StretchLength = 1 };
         var touch = Assert.Single(Meet(EdgeOf(circle), face, options));
         Assert.Equal(MeetingKind.Touch, touch.Kind);
         Assert.Equal(FaceSide.Front, touch.Side);
@@ -631,7 +631,7 @@ public class EdgeFaceIntersectTests
     {
         // The square's edges carry 1e-7; asked at 1e-9, a meeting 50 to 90 T beside an edge is that far from the face
         Face square = ShapeFactory.FromSurface(new PlaneSurface(new Point3D(0, 0, 0), Direction3D.UnitZ), (new Interval(-1, 1), new Interval(-1, 1)), checkResult: true).Value;
-        var options = new IntersectionOptions { Tolerance = 1e-9 };
+        var options = new MeetingOptions { Tolerance = 1e-9 };
         var vertical = Assert.Single(Meet(EdgeOf(new LineCurve3D(new Point3D(1 + gap, 0.2, -1), Direction3D.UnitZ), new Interval(0, 2)), square, options));
         Assert.True(vertical.Flags.HasFlag(MeetingFlags.OnBoundary));
         Assert.True(vertical.Flags.HasFlag(MeetingFlags.NearTolerance));
@@ -646,7 +646,7 @@ public class EdgeFaceIntersectTests
     {
         // A tolerance below what double precision can tell at this size
         var line = new LineCurve3D(new Point3D(-2, 0.2, 0.3), Direction3D.UnitX);
-        var result = EdgeOf(line, new Interval(0, 4)).FindMeetings(Side(Primitives.Sphere(1).Value.Shape, SurfaceKind.Sphere), new IntersectionOptions { Tolerance = 1e-17 });
+        var result = EdgeOf(line, new Interval(0, 4)).FindMeetings(Side(Primitives.Sphere(1).Value.Shape, SurfaceKind.Sphere), new MeetingOptions { Tolerance = 1e-17 });
         Assert.False(result.IsSuccess);
         Assert.Equal(MeasurementDiagnostics.IntersectionUnsettled, result.Diagnostics[0].Code);
         Assert.Contains("depth limit", result.Diagnostics[0].Message);
