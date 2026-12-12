@@ -206,8 +206,9 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// Where a controlled loft's sections lie along its centerline can't be told: it passes square through a section's
-    /// plane at two places as near the section (values <c>section</c>, <c>apart</c>), or the sections don't lie along it in
-    /// their order, one way or the other (values <c>section</c>, <c>at</c>: the distance along the centerline):
+    /// plane at two places as near the section (values <c>section</c>, <c>apart</c>), or two sections lie at one place on it,
+    /// or the sections don't lie along it in their order, one way or the other (values <c>section</c>, <c>at</c>: the
+    /// section's distance along the centerline, in mm, from where the loft takes it to start):
     /// <c>modeling.loft-centerline-ambiguous</c>.
     /// </summary>
     public static DiagnosticCode LoftCenterlineAmbiguous { get; } = new("modeling.loft-centerline-ambiguous");

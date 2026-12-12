@@ -435,9 +435,6 @@ public sealed record LoftReport
 
         /// <summary>The centerline's point at the tightest bend found.</summary>
         public required Point3D TightestPoint { get; init; }
-
-        /// <summary>Round a closed centerline, the turn of its frame spread along it so a ring closes; null otherwise.</summary>
-        public Angle? ClosingTwist { get; init; }
     }
 
     /// <summary>How the loft was held square to its centerline; null without one.</summary>

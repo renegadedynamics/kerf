@@ -1519,7 +1519,9 @@ internal static partial class ControlledLoft
         for (int s = 0; s < (c.Closed ? k : k - 1); s++)
         {
             var (a, b) = (sections[s], sections[(s + 1) % k]);
-            var axis = (a.Normal + b.Normal).Normalized();
+            // Off a centerline only: along one, neighbors may face opposite ways (a U-bend), with no mean normal
+            var framed = a.CenterlineFrame is not null && b.CenterlineFrame is not null;
+            var axis = framed ? default : (a.Normal + b.Normal).Normalized();
             double sum = 0;
             for (int i = 0; i < 64; i++)
             {

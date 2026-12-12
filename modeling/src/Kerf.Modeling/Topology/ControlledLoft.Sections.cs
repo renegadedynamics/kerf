@@ -56,6 +56,12 @@ internal static partial class ControlledLoft
 
         public Point3D At(double t) => Curve.Evaluate(t);
 
+        // The kernel's MinimalTwist law on the piece's curve, carried along it once (review 1 of decision 89802: a centerline
+        // asks for its frames many times)
+        private CurveFrameLaw? _frames;
+
+        public System.Collections.Immutable.ImmutableArray<CurveFrame> MinimalTwistFrames(ReadOnlySpan<double> ts) => (_frames ??= Curve.FrameLaw(CurveFrameMode.MinimalTwist)).Frames(ts);
+
         /// <summary>The unit tangent the way the loft runs round the section.</summary>
         public Vector3D Tangent(double t) => Curve.Derivative(t, 1).Normalized() * Math.Sign(T1 - T0);
 

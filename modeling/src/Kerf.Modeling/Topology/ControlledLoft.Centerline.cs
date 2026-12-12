@@ -19,6 +19,8 @@ internal static partial class ControlledLoft
     private const int MostFitSpans = 1 << 12;
     // Halvings of a span where the bend is neither proved nor found before the loft is refused as unproved
     private const int BendDepth = 24;
+    // Halvings across of a patch of the local loft whose bend bound doesn't settle, before its stretch is halved
+    private const int MostBendCuts = 12;
 
     private enum BandKind { Line, Arc, Other }
 
@@ -26,7 +28,9 @@ internal static partial class ControlledLoft
     /// A stretch of the centerline between two of the loft's cuts along it (decision 89802): a line, an arc of at most a
     /// third of a turn, or any other curve's piece between knots where it is less smooth than C3. Along it the loft's v
     /// runs from <see cref="V0"/> to <see cref="V1"/>, and its own parameter λ from 0 to 1: the line's parameter affinely,
-    /// an arc's angle as its rational quadratic takes it, so the frame there is rational in λ and the loft exact.
+    /// an arc's angle as its rational quadratic takes it, so the frame there is rational in λ and the loft exact (within 7%
+    /// of the arc's length at a quarter of a third of a turn, 4% on a quarter turn), any other curve's length (review 1,
+    /// S5: the fit doesn't care how λ runs, so it runs by length).
     /// </summary>
     private sealed class CenterBand
     {
@@ -40,6 +44,8 @@ internal static partial class ControlledLoft
         public double V0 { get; set; }
         public double V1 { get; set; }
         public double Length { get; set; }
+        // Its piece's length to where it starts
+        public double C0 { get; set; }
         // The frame where it starts, carried from the band before without turning about the tangent
         public Frame Start { get; set; }
         // An arc's center, the axis it turns about the loft's way, its radius and its angle
@@ -51,9 +57,12 @@ internal static partial class ControlledLoft
         public double Cos { get; set; } = 1;
         public double Sin { get; set; }
 
-        public double TOf(double lambda) => Kind == BandKind.Arc
-            ? T0 + (T1 - T0) * ArcAngle(lambda) / Theta
-            : T0 + (T1 - T0) * lambda;
+        public double TOf(double lambda) => Kind switch
+        {
+            BandKind.Arc => T0 + (T1 - T0) * ArcAngle(lambda) / Theta,
+            BandKind.Other => lambda <= 0 ? T0 : lambda >= 1 ? T1 : Piece.TAt(C0 + Length * lambda, LoftPairing.ArcLength),
+            _ => T0 + (T1 - T0) * lambda,
+        };
 
         // The arc's angle at λ, as its rational quadratic runs (decision 89802)
         public double ArcAngle(double lambda)
@@ -76,6 +85,8 @@ internal static partial class ControlledLoft
         public double LambdaOf(double t)
         {
             var f = (t - T0) / (T1 - T0);
+            if (Kind == BandKind.Other)
+                return f <= 0 ? 0 : f >= 1 ? 1 : (Piece.CoordinateOf(t, LoftPairing.ArcLength) - C0) / Length;
             if (Kind != BandKind.Arc)
                 return f;
             var theta = Theta * f;
@@ -108,7 +119,6 @@ internal static partial class ControlledLoft
         public double TightestRatio { get; set; }
         public double TightestRadius { get; set; } = double.PositiveInfinity;
         public Point3D TightestPoint { get; set; }
-        public bool Proved { get; set; }
         public double[] Cuts { get; set; } = [];
 
         public CenterBand BandAt(double v)
@@ -154,7 +164,7 @@ internal static partial class ControlledLoft
         else if (curve.Wires() is { Count: 1 } wires)
             wire = wires[0];
         else
-            throw Refusal(ModelingDiagnostics.LoftCenterlineCorner, "The loft's centerline isn't one connected curve, so the loft can't follow it.", [], shape);
+            throw Refusal(ConstructionDiagnostics.WireNotConnected, "The loft's centerline isn't one connected curve, so the loft can't follow it.", [], shape);
         var read = ReadWire(wire, shape, -1, -1, open: true);
         return new CenterlinePath { Given = shape, Pieces = read.Pieces, Closed = !read.Open };
     }
@@ -166,7 +176,7 @@ internal static partial class ControlledLoft
     private static double Along(Piece piece, int index, double t) => index + (t - piece.T0) / (piece.T1 - piece.T0);
 
     /// <summary>Where the centerline crosses a plane: each sign change of the distance from it, refined to the bit.</summary>
-    private static List<PathPoint> PlaneCrossings(List<Piece> pieces, Point3D origin, Vector3D normal, double size)
+    private static List<PathPoint> PlaneCrossings(List<Piece> pieces, bool closed, Point3D origin, Vector3D normal, double size)
     {
         var found = new List<PathPoint>();
         // Within rounding of the plane: there (an end of the centerline in the plane is a crossing too)
@@ -174,7 +184,9 @@ internal static partial class ControlledLoft
         void Add(int i, double t)
         {
             var p = pieces[i].At(t);
-            if (found.Count == 0 || found[^1].Point.DistanceTo(p) > 1e-9 * Math.Max(1, size))
+            // Once each: a closed centerline's start, where its last piece ends too, is a crossing once
+            var apart = 1e-9 * Math.Max(1, size);
+            if (found.Count == 0 || found[^1].Point.DistanceTo(p) > apart && !(closed && found[0].Point.DistanceTo(p) <= apart))
                 found.Add(new PathPoint(i, t, p, Along(pieces[i], i, t)));
         }
         for (int i = 0; i < pieces.Count; i++)
@@ -289,7 +301,7 @@ internal static partial class ControlledLoft
                         ? $"Section {s + 1} is straight, so it has no plane to hold square to the centerline."
                         : string.Create(CultureInfo.InvariantCulture, $"Section {s + 1} is {section.Flatness:G3} mm out of its plane, so it can't lie square to the centerline."),
                     [("section", s), ("distance", section.Flatness)], section.Given);
-            var crossings = PlaneCrossings(path.Pieces, section.Centroid, section.Normal, size);
+            var crossings = PlaneCrossings(path.Pieces, path.Closed, section.Centroid, section.Normal, size);
             if (crossings.Count == 0)
                 throw Refusal(ModelingDiagnostics.LoftCenterlineMisses,
                     $"The centerline doesn't pass through section {s + 1}'s plane, so the section has no place along it.", [("section", s)], section.Given);
@@ -319,23 +331,55 @@ internal static partial class ControlledLoft
             at[s] = square[0];
             tilt = Math.Max(tilt, TiltAt(square[0]));
         }
-        // The loft runs the centerline's way, or against it: then the centerline is taken the other way round
-        if (at[count - 1].G < at[0].G)
+        // The loft runs the centerline's way, or against it: then the centerline is taken the other way round. A closed
+        // one is followed its way from the first section, through its start where the sections lie past it, or against
+        // its way where only that reading holds three or more sections in their order (decision 89803)
+        var n = path.Pieces.Count;
+        var given0 = (Pieces: path.Pieces, At: (PathPoint[])at.Clone());
+        void Reverse()
         {
-            var n = path.Pieces.Count;
-            path.Pieces = [.. Enumerable.Range(0, n).Select(i => path.Pieces[n - 1 - i].Reversed())];
+            path.Pieces = [.. Enumerable.Range(0, n).Select(i => given0.Pieces[n - 1 - i].Reversed())];
             for (int s = 0; s < count; s++)
             {
-                var i = n - 1 - at[s].Piece;
-                at[s] = at[s] with { Piece = i, G = Along(path.Pieces[i], i, at[s].T) };
+                var i = n - 1 - given0.At[s].Piece;
+                at[s] = given0.At[s] with { Piece = i, G = Along(path.Pieces[i], i, given0.At[s].T) };
+            }
+        }
+        bool InOrder() => Enumerable.Range(1, count - 1).All(s => at[s].G > at[s - 1].G
+            && !(at[s].Point.DistanceTo(at[s - 1].Point) <= 1e-9 * Math.Max(1, size) && at[s].G - at[s - 1].G < 0.5));
+        if (!path.Closed)
+        {
+            if (at[count - 1].G < at[0].G)
+                Reverse();
+        }
+        else
+        {
+            // Round it all and back to the first section: a ring, with its ends' caps one on the other
+            if (at[count - 1].Point.DistanceTo(at[0].Point) <= 1e-9 * Math.Max(1, size))
+                throw Refusal(ModelingDiagnostics.LoftCenterlineAmbiguous,
+                    "The loft's first and last sections lie at one place on the closed centerline, so the loft would run round it to meet itself: a ring, which along a centerline isn't built in this version. End the loft short of where it starts.",
+                    [("section", count - 1), ("at", 0.0)], given[count - 1]);
+            Unrolled(path, at, count, given0.Pieces, size);
+            if (!InOrder() && count > 2)
+            {
+                Reverse();
+                Unrolled(path, at, count, path.Pieces, size);
+                if (!InOrder())
+                {
+                    Array.Copy(given0.At, at, count);
+                    Unrolled(path, at, count, given0.Pieces, size);
+                }
             }
         }
         for (int s = 1; s < count; s++)
-            if (!(at[s].G > at[s - 1].G) || at[s].Point.DistanceTo(at[s - 1].Point) <= 1e-9 * Math.Max(1, size) && at[s].Piece == at[s - 1].Piece
-                && Math.Abs(at[s].T - at[s - 1].T) <= 1e-12 * Math.Max(1, Math.Abs(at[s].T)))
-                throw Refusal(ModelingDiagnostics.LoftCenterlineAmbiguous, string.Create(CultureInfo.InvariantCulture,
-                    $"Sections {s} and {s + 1} don't lie along the centerline in their order{(path.Closed ? " (a closed centerline is taken from its start: start it before the first section)" : "")}, so the loft can't run along it through them."),
-                    [("section", s), ("at", at[s].G)], given[s]);
+            if (!(at[s].G > at[s - 1].G) || at[s].Point.DistanceTo(at[s - 1].Point) <= 1e-9 * Math.Max(1, size) && at[s].G - at[s - 1].G < 0.5)
+            {
+                var same = at[s].Point.DistanceTo(at[s - 1].Point) <= 1e-9 * Math.Max(1, size);
+                throw Refusal(ModelingDiagnostics.LoftCenterlineAmbiguous, same
+                        ? $"Sections {s} and {s + 1} lie at one place on the centerline, so the loft can't run along it between them."
+                        : $"Sections {s} and {s + 1} don't lie along the centerline in their order{(path.Closed ? " either way round it from section 1" : "")}, so the loft can't run along it through them.",
+                    [("section", s), ("at", DistanceAlong(path.Pieces, at[s]))], given[s]);
+            }
 
         Bands(path, at[0], at[count - 1], size);
         path.Tolerance = Math.Max(5e-8, 1e-9 * size);
@@ -372,6 +416,29 @@ internal static partial class ControlledLoft
                 foreach (var hole in holes[s - first])
                     hole.CenterlineFrame = path.Frames[s];
             }
+        }
+    }
+
+    // How far along the centerline a point lies, from its first piece's start, the way it runs
+    private static double DistanceAlong(List<Piece> pieces, PathPoint p) =>
+        pieces.Take(p.Piece).Sum(x => x.ArcLength)
+        + Math.Abs(pieces[p.Piece].CoordinateOf(p.T, LoftPairing.ArcLength) - pieces[p.Piece].CoordinateOf(pieces[p.Piece].T0, LoftPairing.ArcLength));
+
+    // A closed centerline's pieces from the first section's, once round and to it again (the same piece twice), with
+    // each section's place along them: past the first section, through the start
+    private static void Unrolled(CenterlinePath path, PathPoint[] at, int count, List<Piece> pieces, double size)
+    {
+        var n = pieces.Count;
+        var p0 = at[0].Piece;
+        path.Pieces = [.. Enumerable.Range(0, n + 1).Select(k => pieces[(p0 + k) % n])];
+        var f0 = at[0].G - p0;
+        for (int s = 0; s < count; s++)
+        {
+            var k = (at[s].Piece - p0 + n) % n;
+            var f = at[s].G - at[s].Piece;
+            if (s > 0 && k == 0 && f < f0)
+                k = n;
+            at[s] = at[s] with { Piece = k, G = k + f };
         }
     }
 
@@ -439,12 +506,13 @@ internal static partial class ControlledLoft
             for (int c = 0; c + 1 < cuts.Count; c++)
             {
                 var band = new CenterBand { Kind = kind, Index = path.Bands.Count, Piece = piece, PieceIndex = i, T0 = cuts[c], T1 = cuts[c + 1] };
-                band.Length = Math.Abs(piece.CoordinateOf(band.T1, LoftPairing.ArcLength) - piece.CoordinateOf(band.T0, LoftPairing.ArcLength));
+                band.C0 = piece.CoordinateOf(band.T0, LoftPairing.ArcLength);
+                band.Length = Math.Abs(piece.CoordinateOf(band.T1, LoftPairing.ArcLength) - band.C0);
                 path.Bands.Add(band);
             }
         }
         if (path.Bands.Count == 0)
-            throw Refusal(ModelingDiagnostics.LoftCenterlineAmbiguous, "The loft's first and last sections lie at one place on the centerline, so there is nothing to loft along it.", [("section", 0), ("at", from.G)], path.Given);
+            throw Refusal(ModelingDiagnostics.LoftCenterlineAmbiguous, "The loft's first and last sections lie at one place on the centerline, so there is nothing to loft along it.", [("section", 0), ("at", DistanceAlong(pieces, from))], path.Given);
         path.Length = path.Bands.Sum(b => b.Length);
         var run = 0.0;
         foreach (var band in path.Bands)
@@ -505,7 +573,7 @@ internal static partial class ControlledLoft
 
     private static Frame[] KernelFrames(Piece piece, ReadOnlySpan<double> ts)
     {
-        var frames = piece.Curve.Frames(ts, CurveFrameMode.MinimalTwist);
+        var frames = piece.MinimalTwistFrames(ts);
         var backwards = piece.T1 < piece.T0;
         var result = new Frame[frames.Length];
         for (int i = 0; i < frames.Length; i++)
@@ -599,7 +667,9 @@ internal static partial class ControlledLoft
         var (d1, d2) = (band.Piece.Curve.Derivative(t, 1), band.Piece.Curve.Derivative(t, 2));
         var speed = d1.Magnitude;
         var curvature = d1.Cross(d2).Cross(d1) / Math.Pow(speed, 4);
-        return (speed * Math.Abs(dt) / (band.V1 - band.V0), curvature.Dot(frame.E1), curvature.Dot(frame.E2));
+        // By length on any other curve: its speed along v is its length over its share of v
+        var sigma = band.Kind == BandKind.Other ? band.Length / (band.V1 - band.V0) : speed * Math.Abs(dt) / (band.V1 - band.V0);
+        return (sigma, curvature.Dot(frame.E1), curvature.Dot(frame.E2));
     }
 
     // ---- The loft in the centerline's frame ----
@@ -676,11 +746,17 @@ internal static partial class ControlledLoft
     // ---- The bend ----
 
     /// <summary>
-    /// The loft's reach from the centerline against its curvature (decision 89804): on each stretch of a band that bends, the
-    /// largest curvature there (exact on arcs, the kernel's on other curves) times the furthest the local loft's poles reach
-    /// from the centerline in the plane is under 1, proved; else the loft's own points there, κ₁x + κ₂y, reach 1, found,
-    /// and refused; else the stretch is halved. A stretch still unsettled after <see cref="BendDepth"/> halvings is refused
-    /// as unproved. The largest κ·p met at the middles is the report's tightest.
+    /// The loft's reach from the centerline against its curvature (decision 89804): on each stretch of a band that bends,
+    /// κ₁x + κ₂y is bounded over the local loft there and is under 1, proved; else the loft's own points there reach 1,
+    /// found, and refused; else the stretch is halved. The bound is directional (review 1, S1): the largest curvature there
+    /// (exact on arcs, the kernel's on other curves) times the most, over the local loft's Bézier poles there, of their
+    /// reach towards the center of curvature, ĉ·q, widened by the spread of the curvature's direction over the stretch,
+    /// s·|q| with s = 2·sin(φ/2) (none on an arc, whose curvature is fixed in its frame; elsewhere φ is twice the spread
+    /// found at nine points, the curvature's own direction not being bounded by the kernel, and a curvature under a
+    /// hundredth of the largest counts its full reach); never more than κ·|q|. A patch whose bound doesn't settle is halved
+    /// across, up to <see cref="MostBendCuts"/> times, since the hull of a section's rational poles reaches past it (a
+    /// circle's by up to √2 of its radius). A stretch still unsettled after <see cref="BendDepth"/> halvings is refused as
+    /// unproved. The largest κ·p met at the middles is the report's tightest.
     /// </summary>
     private static void ProveBend(CenterlinePath path, IReadOnlyList<(H4[,] Grid, LoftBasis U)> local, LoftBasis vBasis, IReadOnlyList<Shape> given)
     {
@@ -696,29 +772,80 @@ internal static partial class ControlledLoft
                 bernstein[j][r] = Binomial(p, r) * Math.Pow(tau, r) * Math.Pow(1 - tau, p - r);
         }
         var lu = LoftLu.Of(bernstein)!;
-        var rows = new List<H4[]>();
-        foreach (var (grid, _) in local)
-            for (int i = 0; i < grid.GetLength(0); i++)
+        // The local loft over a stretch as Bézier patches, a patch to each span across
+        List<Patch> PatchesOn(double a, double b)
+        {
+            var result = new List<Patch>();
+            var bezier = new LoftBasis(p, [.. Enumerable.Repeat(a, p + 1), .. Enumerable.Repeat(b, p + 1)]);
+            var values = new H4[p + 1];
+            foreach (var (grid, u) in local)
             {
-                var row = new H4[grid.GetLength(1)];
-                for (int m = 0; m < row.Length; m++)
-                    row[m] = grid[i, m];
-                rows.Add(row);
+                var (across, along) = (grid.GetLength(0), grid.GetLength(1));
+                var poles = new H4[across, p + 1];
+                var row = new H4[along];
+                for (int i = 0; i < across; i++)
+                {
+                    for (int m = 0; m < along; m++)
+                        row[m] = grid[i, m];
+                    for (int j = 0; j <= p; j++)
+                        values[j] = vBasis.Evaluate(row, a + (b - a) * (p == 0 ? 0 : (double)j / p));
+                    var solved = lu.Solve(values);
+                    for (int j = 0; j <= p; j++)
+                        poles[i, j] = solved[j];
+                }
+                result.AddRange(BezierPatches(poles, u, bezier, 0));
             }
-        double Reach(double a, double b)
+            return result;
+        }
+        // The curvature over a stretch: the largest, the direction towards its center in the frame, and the spread s
+        (double Kappa, double Cx, double Cy, double Spread) Curving(CenterBand band, double a, double b)
+        {
+            if (band.Kind == BandKind.Arc)
+            {
+                var frame = FramesAt(band, [0.5])[0];
+                var (_, k1, k2) = Motion(band, 0.5, frame);
+                var size = Math.Sqrt(k1 * k1 + k2 * k2);
+                return (1 / band.Radius, k1 / size, k2 / size, 0);
+            }
+            var kappa = LargestCurvature(band.Piece, band.TOf(band.LambdaAt(a)), band.TOf(band.LambdaAt(b)));
+            const int points = 9;
+            var lambdas = new double[points];
+            for (int n = 0; n < points; n++)
+                lambdas[n] = band.LambdaAt(a + (b - a) * n / (points - 1));
+            var frames = FramesAt(band, lambdas);
+            var ks = new (double X, double Y)[points];
+            double sx = 0, sy = 0;
+            for (int n = 0; n < points; n++)
+            {
+                var (_, k1, k2) = Motion(band, lambdas[n], frames[n]);
+                ks[n] = (k1, k2);
+                (sx, sy) = (sx + k1, sy + k2);
+            }
+            var mean = Math.Sqrt(sx * sx + sy * sy);
+            if (!(mean > 0))
+                return (kappa, 1, 0, 2);
+            var (cx, cy) = (sx / mean, sy / mean);
+            var spread = 0.0;
+            foreach (var (x, y) in ks)
+            {
+                var size = Math.Sqrt(x * x + y * y);
+                if (size <= 0.01 * kappa)
+                    return (kappa, cx, cy, 2);
+                spread = Math.Max(spread, Math.Acos(Math.Clamp((x * cx + y * cy) / size, -1, 1)));
+            }
+            return (kappa, cx, cy, 2 * Math.Sin(Math.Min(Math.PI, 2 * spread) / 2));
+        }
+        // The most of ĉ·q + s·|q| over a patch's poles (never more than |q|), or infinite where a weight isn't positive
+        static double Toward(Patch patch, double cx, double cy, double spread)
         {
             var most = 0.0;
-            var values = new H4[p + 1];
-            foreach (var row in rows)
+            foreach (var h in patch.Poles)
             {
-                for (int j = 0; j <= p; j++)
-                    values[j] = vBasis.Evaluate(row, a + (b - a) * (p == 0 ? 0 : (double)j / p));
-                foreach (var h in lu.Solve(values))
-                {
-                    if (!(h.W > 0))
-                        return double.PositiveInfinity;
-                    most = Math.Max(most, Math.Sqrt(h.X * h.X + h.Y * h.Y) / h.W);
-                }
+                if (!(h.W > 0))
+                    return double.PositiveInfinity;
+                var (x, y) = (h.X / h.W, h.Y / h.W);
+                var reach = Math.Sqrt(x * x + y * y);
+                most = Math.Max(most, Math.Min(reach, cx * x + cy * y + spread * reach));
             }
             return most;
         }
@@ -750,7 +877,6 @@ internal static partial class ControlledLoft
             return (most, frame.Origin);
         }
         var (knots, _) = vBasis.Distinct();
-        path.Proved = true;
         foreach (var band in path.Bands)
         {
             if (band.Kind == BandKind.Line)
@@ -764,8 +890,7 @@ internal static partial class ControlledLoft
             while (stack.Count > 0)
             {
                 var (a, b, depth) = stack.Pop();
-                var kappa = band.Kind == BandKind.Arc ? 1 / band.Radius : LargestCurvature(band.Piece, band.TOf(band.LambdaAt(a)), band.TOf(band.LambdaAt(b)));
-                var reach = Reach(a, b);
+                var (kappa, cx, cy, spread) = Curving(band, a, b);
                 var middle = Actual(band, (a + b) / 2);
                 if (middle.Ratio > path.TightestRatio)
                 {
@@ -775,7 +900,31 @@ internal static partial class ControlledLoft
                     path.TightestRadius = Math.Pow(at.Magnitude, 3) / Math.Max(at.Cross(at2).Magnitude, double.Epsilon);
                     path.TightestPoint = middle.At;
                 }
-                if (kappa * reach < 1)
+                // Each patch, halved across where its bound doesn't settle
+                var reach = 0.0;
+                var settled = true;
+                var pieces = new Stack<(Patch Patch, int Cuts)>();
+                foreach (var patch in PatchesOn(a, b))
+                    pieces.Push((patch, 0));
+                while (pieces.Count > 0)
+                {
+                    var (patch, cuts) = pieces.Pop();
+                    var toward = Toward(patch, cx, cy, spread);
+                    if (kappa * toward < 1)
+                    {
+                        reach = Math.Max(reach, toward);
+                        continue;
+                    }
+                    if (cuts >= MostBendCuts || double.IsInfinity(toward))
+                    {
+                        (reach, settled) = (Math.Max(reach, toward), false);
+                        break;
+                    }
+                    var (low, high) = patch.Split(true);
+                    pieces.Push((high, cuts + 1));
+                    pieces.Push((low, cuts + 1));
+                }
+                if (settled)
                     continue;
                 if (middle.Ratio >= 1 || depth >= BendDepth)
                 {
@@ -857,13 +1006,15 @@ internal static partial class ControlledLoft
         {
             var exact = band.Kind != BandKind.Other;
             fitted |= !exact;
+            // The local knots within the band: one within rounding of its end is the band's end (a section there, whose v
+            // and the band's are each rounded their own way), where the bands are joined C0 anyway (review 1, S4)
             var inner = new List<double>();
             for (int a = 0; a < values.Length; a++)
-                if (values[a] > band.V0 && values[a] < band.V1)
+                if (values[a] > band.V0 + 1e-9 && values[a] < band.V1 - 1e-9)
                     for (int n = 0; n < Math.Min(degree, multiplicities[a] + degree - p); n++)
                         inner.Add(values[a]);
             // The sections strictly within a fitted band, interpolated exactly
-            var through = exact ? [] : path.V.Where(x => x > band.V0 && x < band.V1).ToList();
+            var through = exact ? [] : path.V.Where(x => x > band.V0 + 1e-9 && x < band.V1 - 1e-9).ToList();
             var (derivativeStart, derivativeEnd) = (!exact && startConditioned && band.V0 == 0, !exact && endConditioned && band.V1 == 1);
             if (!exact)
             {

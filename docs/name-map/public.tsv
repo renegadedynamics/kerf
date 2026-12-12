@@ -1582,6 +1582,8 @@ Kerf.Geometry.CurveFrame.Normal			member
 Kerf.Geometry.CurveFrame.Point			member	
 Kerf.Geometry.CurveFrame.Tangent			member	
 Kerf.Geometry.CurveFrame.ToString			member	to fill
+Kerf.Geometry.CurveFrameLaw			type	to fill
+Kerf.Geometry.CurveFrameLaw.Frames			member	to fill
 Kerf.Geometry.CurveFrameMode			enum	was Kerf.Geometry.FrameLaw (rename spec); was Kerf.Modeling.FrameMethod (rename spec)
 Kerf.Geometry.CurveFrameMode.Frenet		frenet	enum-member	was Kerf.Geometry.FrameLaw.Frenet; b123d derived (verify); was Kerf.Modeling.FrameMethod.Frenet
 Kerf.Geometry.CurveFrameMode.MinimalTwist			enum-member	new in 0.12.0 (decisions 86001 to 86014)
@@ -1979,6 +1981,7 @@ Kerf.Geometry.GeometryOperations.Approximate			member
 Kerf.Geometry.GeometryOperations.Arc			member	
 Kerf.Geometry.GeometryOperations.ArcFromTangent			member	was Kerf.Geometry.GeometryOperations.ArcTangent
 Kerf.Geometry.GeometryOperations.ArcThrough			member	
+Kerf.Geometry.GeometryOperations.FrameLaw			member	to fill
 Kerf.Geometry.GeometryOperations.Frames			member	
 Kerf.Geometry.GeometryOperations.Interpolate			member	
 Kerf.Geometry.GeometryOperations.Intersect			member	
@@ -3781,7 +3784,6 @@ Kerf.Modeling.LoftRail.ToString			member	to fill
 Kerf.Modeling.LoftReport			type	
 Kerf.Modeling.LoftReport.Centerline			member	to fill
 Kerf.Modeling.LoftReport.CenterlineReport			type	to fill
-Kerf.Modeling.LoftReport.CenterlineReport.ClosingTwist			member	to fill
 Kerf.Modeling.LoftReport.CenterlineReport.Crossings			member	to fill
 Kerf.Modeling.LoftReport.CenterlineReport.Deviation			member	to fill
 Kerf.Modeling.LoftReport.CenterlineReport.Equals			member	to fill

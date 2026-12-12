@@ -2486,6 +2486,8 @@ public readonly record struct Kerf.Geometry.CurveFrame : IEquatable<CurveFrame>
   public Vector3D Binormal { get; init; }
   public Vector3D Normal { get; init; }
   public Vector3D Tangent { get; init; }
+public sealed class Kerf.Geometry.CurveFrameLaw
+  public ImmutableArray<CurveFrame> Frames(ReadOnlySpan<double> parameters)
 public enum Kerf.Geometry.CurveFrameMode
   Frenet = 0
   MinimalTwist = 1
@@ -2509,6 +2511,7 @@ public static class Kerf.Geometry.GeometryDiagnostics
   public static DiagnosticCode WalkAtBound { get; }
 public static class Kerf.Geometry.GeometryOperations
   public static Curve3D ToCurve3D(this Curve2D curve, in Plane3D plane)
+  public static CurveFrameLaw FrameLaw(this EdgeCurve curve, CurveFrameMode law = CurveFrameMode.Frenet)
   public static ImmutableArray<CurveFrame> Frames(this EdgeCurve curve, ReadOnlySpan<double> parameters, CurveFrameMode law = CurveFrameMode.Frenet)
   public static ImmutableArray<CurveFrame> Frames(this WireCurve curve, ReadOnlySpan<double> parameters, CurveFrameMode law = CurveFrameMode.Frenet)
   public static ImmutableArray<CurvePoint2D> Project(this Curve2D curve, Point2D point)

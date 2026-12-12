@@ -142,9 +142,13 @@ public class LoftCenterlineTests
         Assert.True(LargestOffPlane(made.Value, path) <= 1e-6, $"off plane {LargestOffPlane(made.Value, path)}");
         // NoOvershoot keeps each homogeneous coordinate between the sections, which for these rational sections strays a
         // little in space, as it does without a centerline (0.66% for the same sections stacked on a line): measured on the
-        // local loft, so about the same along any centerline (1.05% on a line, by its length's spacing)
+        // local loft, so about the same along any centerline (1.05% on a line, by its length's spacing), and warned of
+        // (review 1, N4: the warning, not a bound, so a larger stray isn't hidden)
         if (rule == LoftInterpolation.NoOvershoot)
-            Assert.True(made.Value.Report.Overshoot.Largest <= 0.011, $"overshoot {made.Value.Report.Overshoot.Largest}");
+        {
+            Assert.True(made.Value.Report.Overshoot.Largest > 0, $"overshoot {made.Value.Report.Overshoot.Largest}");
+            Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
+        }
     }
 
     [Theory]
@@ -218,6 +222,94 @@ public class LoftCenterlineTests
         Assert.Equal(Math.PI * 4 * Length(path), made.Value.Part.Volume, 1e-6 * Math.PI * 4 * Length(path));
     }
 
+    // Review 1, M1: neighbors facing opposite ways (a U-bend, half a loop) measure their twist in the centerline's frames
+    [Fact]
+    public void A_U_bend_and_half_a_loop_build()
+    {
+        var hairpin = new FilletPolyline([P(0, 0), P(20, 0), P(20, 10), P(0, 10)], 5);
+        var loop = new FilletPolyline([P(0, 0), P(40, 0), P(40, 40), P(0, 40)], 6, close: true);
+        foreach (var (path, at) in new[] { ((IShape1D)hairpin, new[] { 0.0, 1.0 }), (loop, new[] { 0.25, 0.75 }) })
+        {
+            var made = Loft(path, at.Select(f => (Shape)Section(path, f, new Circle(1.5))));
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.True(made.Value.Part.IsValid);
+            Assert.Equal(0, made.Value.Report.Twists.Single().Degrees, 1e-6);
+        }
+    }
+
+    // Review 1, M2 and S3: a closed centerline is followed its way from the first section, through its start, and a section
+    // at its start is there once; three sections that lie the other way round it are followed against it
+    [Theory]
+    [InlineData("loop", new[] { 0.9, 0.1 }, 0.2)]
+    [InlineData("loop", new[] { 0.1, 0.9 }, 0.8)]
+    [InlineData("loop", new[] { 0.8, 0.95, 0.1 }, 0.3)]
+    [InlineData("loop", new[] { 0.9, 0.0, 0.1 }, 0.2)]
+    [InlineData("loop", new[] { 0.1, 0.0, 0.9 }, 0.2)]
+    [InlineData("loop", new[] { 0.0, 0.5 }, 0.5)]
+    [InlineData("loop", new[] { 0.5, 1.0 }, 0.5)]
+    [InlineData("loop", new[] { 0.0, 0.3, 0.55 }, 0.55)]
+    [InlineData("circle", new[] { 0.9, 0.1 }, 0.2)]
+    [InlineData("circle", new[] { 0.0, 0.5 }, 0.5)]
+    [InlineData("circle", new[] { 0.5, 1.0 }, 0.5)]
+    public void A_closed_centerline_is_followed_from_the_first_section(string name, double[] at, double share)
+    {
+        IShape1D path = name == "loop"
+            ? new FilletPolyline([P(0, 0), P(40, 0), P(40, 40), P(0, 40)], 6, close: true)
+            : new Curve([ShapeFactory.Circle(new Circle3D(Frame3D.At(P(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)), 20)).Value]);
+        var made = Loft(path, at.Select(f => (Shape)Section(path, f, new Circle(1.5))));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.Part.IsValid);
+        var expected = Math.PI * 2.25 * Length(path) * share;
+        Assert.True(Math.Abs(made.Value.Part.Volume - expected) <= 1e-6 * expected, $"{made.Value.Part.Volume} against {expected}");
+    }
+
+    // Review 1, S1: only reach towards a bend's center folds, and the bound is the section's own reach, not its poles'
+    [Theory]
+    [InlineData(27.99, 2.0, 0.0, true)]     // a circle reaching 29.99 into the bend of radius 30
+    [InlineData(-28.5, 2.0, 0.0, true)]     // reaching away from it
+    [InlineData(-18.0, 21.0, 3.0, true)]    // a flange 42 by 6, from 3 towards the center to 39 away
+    [InlineData(28.03, 2.0, 0.0, false)]    // reaching 30.03: past it
+    public void Only_reach_towards_a_bend_s_center_folds(double offset, double half, double height, bool builds)
+    {
+        var path = PathOf("arc");
+        var place = path.PlacementAt(0);
+        var toCenter = (P(30, 0, 0) - path.PositionAt(0)).Normalized();
+        var sign = Math.Sign((place.Frame.FromLocalCoordinates(P(1, 0, 0)) - path.PositionAt(0)).Dot(toCenter));
+        Sketch Shape() => Placement.Translation(offset * sign, 0, 0) * (height == 0 ? (Sketch)new Circle(half) : new Rectangle(2 * half, height));
+        var made = Loft(path, new[] { 0.0, 1.0 }.Select(f => (Shape)Section(path, f, Shape())));
+        if (!builds)
+        {
+            Assert.Equal(ModelingDiagnostics.LoftCenterlineTooTight, made.Error!.Code);
+            Assert.Contains("would fold", made.Error.Message);
+            return;
+        }
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.Part.IsValid);
+        var area = height == 0 ? Math.PI * half * half : 2 * half * height;
+        var expected = area * Math.PI / 2 * (30 - offset);
+        Assert.True(Math.Abs(made.Value.Part.Volume - expected) <= 1e-9 * expected, $"{made.Value.Part.Volume} against {expected}");
+    }
+
+    // Review 1, S2 and S4: a spring a fifth of a percent clear of its next coil builds, as the sweep does; a helix with
+    // square ends and a section at its middle (at a knot of the helix) builds
+    [Fact]
+    public void A_close_spring_and_a_helix_square_at_both_ends_build()
+    {
+        var spring = new Helix(4.02, 8.04, 8);
+        var made = Loft(spring, new[] { 0.0, 1.0 }.Select(f => (Shape)Section(spring, f, new Circle(2))));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(Math.PI * 4 * Length(spring), made.Value.Part.Volume, 1e-6 * Math.PI * 4 * Length(spring));
+        var touching = new Helix(4.01, 8.02, 8);
+        Assert.False(Loft(touching, new[] { 0.0, 1.0 }.Select(f => (Shape)Section(touching, f, new Circle(2)))).IsSuccess);
+        foreach (var turns in new[] { 20.0 / 12, 5 })
+        {
+            var helix = new Helix(12, 12 * turns, 8);
+            var square = Loft(helix, new[] { 0.0, 0.5, 1.0 }.Select(f => (Shape)Section(helix, f, new Circle(2))),
+                new ModelLoftOptions { Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular() });
+            Assert.True(square.IsSuccess, square.Error?.Message);
+        }
+    }
+
     [Fact]
     public void Refusals_say_why()
     {
@@ -245,6 +337,19 @@ public class LoftCenterlineTests
         var coiled = Loft(coil, fat);
         Assert.False(coiled.IsSuccess);
         Assert.Contains(Code(coiled), new[] { ConstructionDiagnostics.LoftFolds, ModelingDiagnostics.LoftNotProved });
+        // A centerline in two pieces that don't meet
+        var apart = new Curve([new Line(P(0, 0, 0), P(0, 0, 10)).Edges()[0], new Line(P(5, 0, 20), P(5, 0, 30)).Edges()[0]]);
+        Assert.Equal(ConstructionDiagnostics.WireNotConnected, Code(Loft(apart, [Section(new Line(P(0, 0, 0), P(0, 0, 10)), 0, new Circle(1)), Section(new Line(P(5, 0, 20), P(5, 0, 30)), 1, new Circle(1))])));
+        // Two sections at one place, and three that lie along a loop in no order either way round it
+        var loop = new FilletPolyline([P(0, 0), P(40, 0), P(40, 40), P(0, 40)], 6, close: true);
+        Assert.Equal(ModelingDiagnostics.LoftCenterlineAmbiguous, Code(Loft(path, [two[0], Section(path, 0.5, new Circle(2)), Section(path, 0.5, new Circle(1)), two[1]])));
+        var unordered = Loft(loop, new[] { 0.1, 0.5, 0.3, 0.7 }.Select(f => (Shape)Section(loop, f, new Circle(1))));
+        Assert.Equal(ModelingDiagnostics.LoftCenterlineAmbiguous, Code(unordered));
+        Assert.Contains("either way round", unordered.Error!.Message);
+        // Round a loop and back to the first section: a ring, refused with the ring
+        var round = Loft(loop, new[] { 0.0, 0.3, 0.55, 1.0 }.Select(f => (Shape)Section(loop, f, new Circle(1))));
+        Assert.Equal(ModelingDiagnostics.LoftCenterlineAmbiguous, Code(round));
+        Assert.Contains("a ring", round.Error!.Message);
     }
 
     [Fact]

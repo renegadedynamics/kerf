@@ -30,6 +30,44 @@ public enum CurveFrameMode
 /// <param name="Binormal">The unit binormal: the tangent crossed with the normal.</param>
 public readonly record struct CurveFrame(Point3D Point, Vector3D Tangent, Vector3D Normal, Vector3D Binormal);
 
+/// <summary>
+/// A frame law set up once on an edge's curve, to be evaluated at many parameters in turn (decision 89806): the frames are
+/// those <see cref="GeometryOperations.Frames(EdgeCurve, ReadOnlySpan{double}, CurveFrameMode)"/> gives, to the bit, but
+/// the rotation-minimizing law carries its frame along the curve once rather than at each call. Not thread-safe: one
+/// caller's own.
+/// </summary>
+public sealed class CurveFrameLaw
+{
+    private readonly CurveAdaptorBase _adaptor;
+    private readonly TrihedronLaw _law;
+
+    internal CurveFrameLaw(CurveAdaptorBase adaptor, CurveFrameMode law)
+    {
+        _adaptor = adaptor;
+        _law = law switch
+        {
+            CurveFrameMode.Frenet => new Frenet(),
+            CurveFrameMode.MinimalTwist => new MinimalTwist(),
+            _ => throw new KernelArgumentOutOfRangeException(nameof(law), law, "An unknown frame law."),
+        };
+        _law.SetCurve(adaptor);
+    }
+
+    /// <summary>The frames at <paramref name="parameters"/> of the curve.</summary>
+    public ImmutableArray<CurveFrame> Frames(ReadOnlySpan<double> parameters)
+    {
+        var frames = ImmutableArray.CreateBuilder<CurveFrame>(parameters.Length);
+        foreach (double u in parameters)
+        {
+            Vector3D tangent = default, normal = default, binormal = default;
+            _law.D0(u, ref tangent, ref normal, ref binormal);
+            frames.Add(new CurveFrame(_adaptor.EvalD0(u), tangent, normal, binormal));
+        }
+
+        return frames.MoveToImmutable();
+    }
+}
+
 public static partial class GeometryOperations
 {
     extension(EdgeCurve curve)
@@ -44,6 +82,18 @@ public static partial class GeometryOperations
         {
             KernelArgumentNullException.ThrowIfNull(curve);
             return FramesOf(curve.Adaptor, parameters, law);
+        }
+
+        /// <summary>
+        /// A frame law set up on the edge's curve once, to evaluate at many parameters in turn: the frames
+        /// <see cref="Frames(EdgeCurve, ReadOnlySpan{double}, CurveFrameMode)"/> gives, without setting the law up again.
+        /// </summary>
+        /// <exception cref="ArgumentNullException">The curve is null.</exception>
+        /// <exception cref="InvalidOperationException">The law can't be set up on the curve.</exception>
+        public CurveFrameLaw FrameLaw(CurveFrameMode law = CurveFrameMode.Frenet)
+        {
+            KernelArgumentNullException.ThrowIfNull(curve);
+            return new CurveFrameLaw(curve.Adaptor, law);
         }
 
         /// <summary>
@@ -72,23 +122,6 @@ public static partial class GeometryOperations
         }
     }
 
-    private static ImmutableArray<CurveFrame> FramesOf(CurveAdaptorBase adaptor, ReadOnlySpan<double> parameters, CurveFrameMode law)
-    {
-        TrihedronLaw trihedron = law switch
-        {
-            CurveFrameMode.Frenet => new Frenet(),
-            CurveFrameMode.MinimalTwist => new MinimalTwist(),
-            _ => throw new KernelArgumentOutOfRangeException(nameof(law), law, "An unknown frame law."),
-        };
-        trihedron.SetCurve(adaptor);
-        var frames = ImmutableArray.CreateBuilder<CurveFrame>(parameters.Length);
-        foreach (double u in parameters)
-        {
-            Vector3D tangent = default, normal = default, binormal = default;
-            trihedron.D0(u, ref tangent, ref normal, ref binormal);
-            frames.Add(new CurveFrame(adaptor.EvalD0(u), tangent, normal, binormal));
-        }
-
-        return frames.MoveToImmutable();
-    }
+    private static ImmutableArray<CurveFrame> FramesOf(CurveAdaptorBase adaptor, ReadOnlySpan<double> parameters, CurveFrameMode law) =>
+        new CurveFrameLaw(adaptor, law).Frames(parameters);
 }

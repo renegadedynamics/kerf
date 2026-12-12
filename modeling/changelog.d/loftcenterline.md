@@ -10,3 +10,7 @@
     codes `modeling.loft-centerline-misses`, `modeling.loft-centerline-ambiguous`, `modeling.loft-centerline-corner`
     and `modeling.loft-centerline-too-tight` (a loft reaching past a bend's center). Rails, a ring, end weights other
     than 1 and a rounded nose along a centerline are `modeling.loft-options-conflict` in this release.
+  - Along a closed centerline the loft runs its way from the first section, through its start where the sections lie
+    past it.
+- `ControlledLoft`'s fold proof tests a patch passing an end cap's plane against the cap's outline rather than its box,
+  so a loft that passes beside a cap (the next coil of a spring) is no longer refused as running into itself.

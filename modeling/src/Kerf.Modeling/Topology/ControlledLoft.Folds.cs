@@ -416,7 +416,7 @@ internal static partial class ControlledLoft
             foreach (var loop in patches.GroupBy(p => p.Loop))
                 if (Creases(loop.ToList(), creases, margin, ref parted, open) is { } creased)
                     return creased;
-        // And the caps: no patch away from a cap's own section passes through its plane within the section's box, and the
+        // And the caps: no patch away from a cap's own section passes through its plane within the cap's outline, and the
         // patches on the cap's own row leave it on the solid's side, or else pass through the plane only off the cap
         // (decision 88006)
         foreach (var cap in caps)
@@ -437,8 +437,12 @@ internal static partial class ControlledLoft
                 }
                 if (!Overlap(pmin, pmax, cap.Min, cap.Max, margin))
                     continue;
-                if (Crosses(patch, cap.Origin, cap.Normal, cap.Min, cap.Max, margin) is { } meet)
-                    return meet;
+                if (Crosses(patch, cap, outline, margin) is { } meet)
+                {
+                    if (!meet.Unproved)
+                        return meet;
+                    unsettled ??= meet;
+                }
             }
         }
         return unsettled;
@@ -1130,9 +1134,16 @@ internal static partial class ControlledLoft
         return highest + margin < lowest;
     }
 
-    // A patch away from a cap, halved until its poles lie on one side of the cap's plane or outside the cap's box
-    private static FoldFinding? Crosses(Patch patch, Point3D origin, Vector3D normal, Point3D min, Point3D max, double margin)
+    /// <summary>
+    /// A patch away from a cap, halved until its poles lie on one side of the cap's plane, or outside the cap's box, or, seen
+    /// in the plane, within a disk clear of the cap's outline (review 1 of decision 89805: outside the cap, but within its
+    /// box, as the next coil of a spring passes a cap). The patch's points are positive means of its poles, so seen in the
+    /// plane it lies within the disk about their mean that holds them all. At the depth, a patch well either side of the
+    /// plane within a disk clear inside the cap crosses it; one not so placed is not proved.
+    /// </summary>
+    private static FoldFinding? Crosses(Patch patch, Cap cap, Lazy<CapOutline> outline, double margin)
     {
+        var (origin, normal, min, max) = (cap.Origin, cap.Normal, cap.Min, cap.Max);
         var stack = new Stack<(Patch Patch, int Depth)>();
         stack.Push((patch, 0));
         while (stack.Count > 0)
@@ -1149,7 +1160,25 @@ internal static partial class ControlledLoft
             }
             if (low > margin || high < -margin)
                 continue;
-            // Points of the patch well either side of the cap's plane, within the cap's box: it passes through it
+            // Seen in the plane, the disk that holds the poles: clear of the outline and outside it, the patch misses the cap
+            var seen = outline.Value;
+            double cx = 0, cy = 0;
+            foreach (var h in p.Poles)
+            {
+                var (x, y) = seen.Seen(h.Point);
+                (cx, cy) = (cx + x, cy + y);
+            }
+            (cx, cy) = (cx / p.Poles.Length, cy / p.Poles.Length);
+            double radius = 0;
+            foreach (var h in p.Poles)
+            {
+                var (x, y) = seen.Seen(h.Point);
+                radius = Math.Max(radius, Math.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)));
+            }
+            var (clear, inside) = seen.Where((cx, cy), radius + margin);
+            if (clear && !inside)
+                continue;
+            // Points of the patch well either side of the cap's plane, within the cap: it passes through it
             if (depth >= MostPartDepth)
             {
                 var size = p0.DistanceTo(p1);
@@ -1160,7 +1189,7 @@ internal static partial class ControlledLoft
                         var d = (p.Derivatives(i / 4.0, j / 4.0).S - origin).Dot(normal);
                         (below, above) = (Math.Min(below, d), Math.Max(above, d));
                     }
-                return new FoldFinding(p.Derivatives(0.5, 0.5).S, true, !(below < -0.01 * size && above > 0.01 * size), size);
+                return new FoldFinding(p.Derivatives(0.5, 0.5).S, true, !(clear && inside && below < -0.01 * size && above > 0.01 * size), size);
             }
             var (a, b) = p.Halves();
             stack.Push((a, depth + 1));
