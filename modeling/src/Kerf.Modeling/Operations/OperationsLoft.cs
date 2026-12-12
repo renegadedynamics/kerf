@@ -145,8 +145,9 @@ public sealed record ModelLoftOptions
     /// them; along any other curve fitted to within 1e-9 of the loft's size (at least 5e-8 mm, so at small sizes square
     /// only to within 5e-8 mm), measured at eight points a span (<see cref="LoftReport.CenterlineReport.Deviation"/>).
     /// The loft's rule runs by the centerline's length, but within an arc by its rational form (within 7% of its length). The loft's faces are cut where the centerline's curvature
-    /// jumps (a line meeting an arc) and on arcs past a third of a turn. A centerline takes no rails, and its end
-    /// conditions no weight but 1 (the centerline sets how fast the loft leaves its ends):
+    /// jumps (a line meeting an arc) and on arcs past a third of a turn. A centerline takes no rails, no
+    /// <see cref="SectionCondition.Curvature"/> end, and its end conditions no weight but 1 (the centerline sets how fast
+    /// the loft leaves its ends):
     /// <see cref="ModelingDiagnostics.LoftOptionsConflict"/>. <see cref="LoftReport.Centerline"/> says how it was met.
     /// </summary>
     public Curve? Centerline { get; init; }

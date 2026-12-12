@@ -9,7 +9,8 @@
   - Sections must sit square to it (place them with its `PlacementAt`): else `modeling.loft-section-not-square`. New
     codes `modeling.loft-centerline-misses`, `modeling.loft-centerline-ambiguous`, `modeling.loft-centerline-corner`
     and `modeling.loft-centerline-too-tight` (a loft reaching past a bend's center). Rails, a ring, end weights other
-    than 1 and a rounded nose along a centerline are `modeling.loft-options-conflict` in this release.
+    than 1, a Curvature end and a rounded nose along a centerline are `modeling.loft-options-conflict` in this release;
+    a tapered Perpendicular end leaves at its angle and the centerline's pace.
   - Along a closed centerline the loft runs its way from the first section, through its start where the sections lie
     past it.
 - `ControlledLoft`'s fold proof tests a patch passing an end cap's plane against the cap's outline rather than its box,

@@ -292,6 +292,24 @@ public class LoftGuidesTests
         Assert.True(byHeight.Report.PoleCount > asDrawn.Report.PoleCount);
     }
 
+    [Theory]
+    [InlineData(LoftInterpolation.Straight)]
+    [InlineData(LoftInterpolation.NoOvershoot)]
+    public void Rails_by_height_are_fitted_as_smooth_as_the_loft_is_at_its_sections(LoftInterpolation rule)
+    {
+        // Review 4, SHOULD 3: bowed rails twisted 30°, sections at 0, 9, 26 and 40 (and at 0, 7, 20, 31 and 40), by height.
+        // The loft's height along it turns at each section (Straight's; NoOvershoot's slope runs on, its curvature
+        // doesn't), which a cubic fit smooth across the section met only by halving its spans there, to 4e-7, slivers the
+        // fold proof couldn't part: Straight was refused. Fitted as smooth as the loft is there, it builds, in fewer poles
+        foreach (var heights in new[] { new double[] { 0, 9, 26, 40 }, [0, 7, 20, 31, 40] })
+        {
+            var rails = Four.Select(t => Rail(t, z => Bowed(z), twist: z => Math.PI / 6 * z / 40)).ToArray();
+            var made = Followed([.. heights.Select(z => (IShape)Circle(RadiusOnRail(rails[0], z), z))], Rails(rule, rails) with { RailsByHeight = true });
+            Assert.All(made.Report.Rails, r => Assert.True(r.Fitted));
+            Assert.InRange(made.Report.PoleCount, 1, 5000);
+        }
+    }
+
     [Fact]
     public void Rails_on_different_parameters_warn_once_with_the_cost_and_the_remedy()
     {
@@ -371,6 +389,8 @@ public class LoftGuidesTests
         // as made misses the condition, by 0.47°: said as that, with the remedy; review 3)
         Assert.Equal(ModelingDiagnostics.LoftRailAgainstEnd, refused.Code);
         Assert.Contains("at different speeds", refused.Message);
+        // (and names RailsByHeight, the simplest remedy, which builds it just below; review 4)
+        Assert.Contains("RailsByHeight", refused.Message);
         Assert.InRange(Value(refused, "speeds"), 1.25, 1.26);
         // By height, the rails leave at one speed for one step up the loft, each along its own tangent (review 3: the fit
         // kept their crossings and their end tangents), so it builds and holds the condition
@@ -446,36 +466,115 @@ public class LoftGuidesTests
         Assert.InRange(Math.Abs(both.Report.Twists.Single().Degrees), 0, 0.01);
     }
 
-    // Review 3: the pairing mustn't hang on how the whole loft is turned. An L, a T and a square to a square, and a square
-    // to a triangle, each turned whole by 0, 90, 180 and 270°: one volume in every turn; the L untwisted, as before 0.12
+    // Review 3: the pairing mustn't hang on how the whole loft is turned; review 4: nor on how it is mirrored or drawn. An
+    // L, a T and a square to a square, a square and a dodecagon to a triangle, and a 2:1 rectangle and a dodecagon to a
+    // hexagon, each turned whole by 0, 90, 180 and 270°, mirrored, both loops reversed, and each section drawn from each of
+    // its vertices: one volume in every variant. The L's corner nearest the square's fourth is its reflex one, which a
+    // convex corner doesn't join (review 4, SHOULD 1), and its two convex neighbors tie as mirror images: the same volume
+    // as before 0.12 either way, twisted 11.25°. The rectangle's corners each lie halfway between two of the hexagon's, a
+    // tie three ways (twist 15°, −15° and 0°, two ways of 0°), and the dodecagon's tie two ways with the triangle's and
+    // the hexagon's (review 4, SHOULD 2): each settled by the least twist, then the least spread of all the connectors
     [Theory]
     [InlineData("L", 7000.0)]
-    [InlineData("T", double.NaN)]
+    [InlineData("T", 6088.395061728395)]
     [InlineData("triangle", 3750.0423396407314)]
-    public void Corner_matching_is_the_same_however_the_whole_loft_is_turned(string shape, double volume)
+    [InlineData("dodecagon to triangle", 4560.098687991814)]
+    [InlineData("rectangle to hexagon", 6661.964894633164)]
+    [InlineData("dodecagon to hexagon", 5577.629445112841)]
+    public void Corner_matching_is_the_same_however_the_loft_is_turned_mirrored_or_drawn(string shape, double volume)
     {
+        static (double X, double Y)[] Regular(int n, double r, double degrees) =>
+            [.. Enumerable.Range(0, n).Select(i => (r * Math.Cos((degrees + 360.0 * i / n) * Math.PI / 180), r * Math.Sin((degrees + 360.0 * i / n) * Math.PI / 180)))];
         (double X, double Y)[] first = shape switch
         {
             "L" => [(10, 10), (0, 10), (0, 0), (-10, 0), (-10, -10), (10, -10)],
             "T" => [(10, 10), (-10, 10), (-10, 4), (-3, 4), (-3, -10), (3, -10), (3, 4), (10, 4)],
+            "rectangle to hexagon" => [(14, 7), (-14, 7), (-14, -7), (14, -7)],
+            "dodecagon to triangle" or "dodecagon to hexagon" => Regular(12, 10, 15),
             _ => [(8, 8), (-8, 8), (-8, -8), (8, -8)],
         };
-        (double X, double Y)[] second = shape == "triangle"
-            ? [(0, 10), (-10 * Math.Sqrt(3) / 2, -5), (10 * Math.Sqrt(3) / 2, -5)]
-            : [(10, 10), (-10, 10), (-10, -10), (10, -10)];
+        (double X, double Y)[] second = shape switch
+        {
+            "triangle" => [(0, 10), (-10 * Math.Sqrt(3) / 2, -5), (10 * Math.Sqrt(3) / 2, -5)],
+            "dodecagon to triangle" => Regular(3, 11, 90),
+            "rectangle to hexagon" or "dodecagon to hexagon" => Regular(6, 10, 0),
+            _ => [(10, 10), (-10, 10), (-10, -10), (10, -10)],
+        };
         static (double X, double Y) Turned((double X, double Y) q, double degrees)
         {
             var a = degrees * Math.PI / 180;
             return (q.X * Math.Cos(a) - q.Y * Math.Sin(a), q.X * Math.Sin(a) + q.Y * Math.Cos(a));
         }
-        var volumes = new[] { 0.0, 90, 180, 270 }.Select(turn =>
+        static (double X, double Y)[] From((double X, double Y)[] q, int k) => [.. q.Skip(k).Concat(q.Take(k))];
+        var variants = new List<((double X, double Y)[] A, (double X, double Y)[] B)>();
+        foreach (var turn in new[] { 0.0, 90, 180, 270 })
+            variants.Add(([.. first.Select(q => Turned(q, turn))], [.. second.Select(q => Turned(q, turn))]));
+        variants.Add(([.. first.Select(q => (-q.X, q.Y)).Reverse()], [.. second.Select(q => (-q.X, q.Y)).Reverse()]));
+        variants.Add(([.. first.Reverse()], [.. second.Reverse()]));
+        for (int k = 1; k < first.Length; k++)
+            variants.Add((From(first, k), second));
+        for (int k = 1; k < second.Length; k++)
+            variants.Add((first, From(second, k)));
+        var volumes = variants.Select(x => Built([Polygon(0, x.A), Polygon(20, x.B)], new ModelLoftOptions()).Part.Solids().Single().Volume).ToList();
+        Assert.All(volumes, x => Assert.Equal(volume, x, 1e-6));
+    }
+
+    [Fact]
+    public void A_reflex_corner_joins_a_reflex_corner_or_none_and_no_join_turns_past_54_degrees()
+    {
+        // Review 4, SHOULD 1. A reflex corner (turning back a quarter) joins the reflex one, though a convex one is nearer
+        Assert.Equal([1], Kerf.Modeling.ControlledLoft.MatchCorners([(0.5, -Math.PI / 2)], [(0.45, Math.PI / 2), (0.9, -Math.PI / 2)]));
+        // A T to a square: the T's foot to the square's bottom corners, untwisted (the volume of those joins as made by
+        // hand); not, as before, its reflex corner to a corner of the square, turned 65°
+        var t = Built([Polygon(0, (10, 10), (-10, 10), (-10, 4), (-3, 4), (-3, -10), (3, -10), (3, 4), (10, 4)), Square(20)], new ModelLoftOptions());
+        Assert.Equal(6088.395061728395, t.Part.Solids().Single().Volume, 1e-6);
+        Assert.InRange(Math.Abs(t.Report.Twists.Single().Degrees), 0, 1e-6);
+        // A long L and a Z to a triangle: no connector turns past 54° about the sections' centroids (they turned 68° and
+        // 154°): a join that far is left out, its corner landing within the other's edge
+        static (double X, double Y) Centroid((double X, double Y)[] q)
         {
-            var made = Built([Polygon(0, [.. first.Select(q => Turned(q, turn))]), Polygon(20, [.. second.Select(q => Turned(q, turn))])], new ModelLoftOptions());
-            return made.Part.Solids().Single().Volume;
-        }).ToList();
-        Assert.All(volumes, x => Assert.Equal(volumes[0], x, 1e-6));
-        if (!double.IsNaN(volume))
-            Assert.Equal(volume, volumes[0], 1e-6);
+            double a = 0, x = 0, y = 0;
+            for (int i = 0; i < q.Length; i++)
+            {
+                var ((x0, y0), (x1, y1)) = (q[i], q[(i + 1) % q.Length]);
+                var c = x0 * y1 - x1 * y0;
+                (a, x, y) = (a + c, x + (x0 + x1) * c, y + (y0 + y1) * c);
+            }
+            return (x / (3 * a), y / (3 * a));
+        }
+        (double X, double Y)[] triangle = [(0, 11), (-11 * Math.Sqrt(3) / 2, -5.5), (11 * Math.Sqrt(3) / 2, -5.5)];
+        foreach (var shape in new (double X, double Y)[][]
+        {
+            [(12, 3), (-12, 3), (-12, -9), (-6, -9), (-6, -3), (12, -3)],
+            [(10, 10), (-10, 10), (-10, 3), (2, 3), (-10, -10), (10, -10), (10, -3), (-2, -3)],
+        })
+        {
+            var made = Built([Polygon(0, shape), Polygon(20, triangle)], new ModelLoftOptions());
+            var (from, to) = (Centroid(shape), Centroid(triangle));
+            Assert.All(made.Report.Connectors, c => Assert.InRange(
+                Math.Abs(Math.IEEERemainder(Math.Atan2(c.To.Y - to.Y, c.To.X - to.X) - Math.Atan2(c.From.Y - from.Y, c.From.X - from.X), 2 * Math.PI)) * 180 / Math.PI, 0, 54));
+        }
+    }
+
+    [Fact]
+    public void Corner_ties_go_to_the_least_twist_then_the_least_spread()
+    {
+        // Review 4, SHOULD 2, ties of lofts that aren't mirror images settled by the shapes alone. A 2:1 rectangle to a
+        // hexagon: of the three twists, 0°, and of its two ways, the one symmetric about both axes (the hexagon's corners
+        // left over land at the middles of the rectangle's short sides)
+        static Point3D On(double r, double degrees, double z) => P(r * Math.Cos(degrees * Math.PI / 180), r * Math.Sin(degrees * Math.PI / 180), z);
+        var hexagon = ShapeFactory.Polygon([.. Enumerable.Range(0, 6).Select(i => On(10, 60 * i, 20))], closed: true).Value;
+        var rectangle = Built([Polygon(0, (14, 7), (-14, 7), (-14, -7), (14, -7)), hexagon], new ModelLoftOptions());
+        Assert.InRange(Math.Abs(rectangle.Report.Twists.Single().Degrees), 0, 0.01);
+        Assert.Contains(rectangle.Report.Connectors, c => c.From.DistanceTo(P(14, 7, 0)) < 1e-9 && c.To.DistanceTo(On(10, 60, 20)) < 1e-9);
+        Assert.Contains(rectangle.Report.Connectors, c => c.From.DistanceTo(P(-14, -7, 0)) < 1e-9 && c.To.DistanceTo(On(10, 240, 20)) < 1e-9);
+        // A dodecagon to a triangle: 5°, not 15°; to a hexagon, and a plus to a square: untwisted
+        var dodecagon = ShapeFactory.Polygon([.. Enumerable.Range(0, 12).Select(i => On(10, 30 * i + 15, 0))], closed: true).Value;
+        var triangle = ShapeFactory.Polygon([.. Enumerable.Range(0, 3).Select(i => On(11, 120 * i + 90, 20))], closed: true).Value;
+        Assert.Equal(5, Math.Abs(Built([dodecagon, triangle], new ModelLoftOptions()).Report.Twists.Single().Degrees), 0.01);
+        Assert.InRange(Math.Abs(Built([dodecagon, hexagon], new ModelLoftOptions()).Report.Twists.Single().Degrees), 0, 0.01);
+        var plus = Polygon(0, (3, 10), (-3, 10), (-3, 3), (-10, 3), (-10, -3), (-3, -3), (-3, -10), (3, -10), (3, -3), (10, -3), (10, 3), (3, 3));
+        Assert.InRange(Math.Abs(Built([plus, Square(20)], new ModelLoftOptions()).Report.Twists.Single().Degrees), 0, 0.01);
     }
 
     // ---- Refusals ----
@@ -860,6 +959,18 @@ public class LoftGuidesTests
         ["arc length throughout"] = "254A7F7607EB469C",
         ["connector"] = "814EB82BF973C671",
         ["seams"] = "8CD43AABCFAC8BB4",
+        ["tangent to a cylinder Smooth"] = "397D06D951B3763B",
+        ["tangent to a box, square end Smooth"] = "B787249322F651FB",
+        ["tangent to a loft's side Smooth"] = "77F831821C7F224C",
+        ["square ends with holes Smooth"] = "85573170C6C9A390",
+        ["tangent with holes Smooth"] = "C8E328B512680BC2",
+        ["square open arcs Smooth"] = "D09DC67914D145B7",
+        ["tangent to a cylinder NoOvershoot"] = "7008F736E029ECE6",
+        ["tangent to a box, square end NoOvershoot"] = "7644BC507CBF47FC",
+        ["tangent to a loft's side NoOvershoot"] = "620028BC38ACAC93",
+        ["square ends with holes NoOvershoot"] = "2F1FDF57990D8DC8",
+        ["tangent with holes NoOvershoot"] = "00D3F0D22279C4DB",
+        ["square open arcs NoOvershoot"] = "255AFDFE9FC14373",
     };
 
     [Fact]

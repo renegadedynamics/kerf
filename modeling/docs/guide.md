@@ -127,11 +127,16 @@ joins the points you name and leaves its ends as you ask. `ModelLoftOptions.Conn
 point of the next (`SectionPoint.Vertex(i)`, counted in the wire's own order, or `SectionPoint.Near(point)`), and
 `Seams` say where each section's first face starts; what you don't give is chosen, and the report says which. Between the
 joined points the sections are paired by arc length (`LoftPairing.ArcLength`) or by each edge's parameter. `Start` and
-`End` are `SectionCondition.Free`, `SectionCondition.Perpendicular(weight)` (square to the section),
-`SectionCondition.Along(direction, weight)` (along a direction that runs the loft's way) or
+`End` are `SectionCondition.Free`, `SectionCondition.Perpendicular(weight, taper)` (square to the section, or leaning
+off square all round by a take-off or draft angle, `taper`, with an extrusion's sign: positive narrows the loft away
+from the section), `SectionCondition.Along(direction, weight)` (along one direction that runs the loft's way),
 `SectionCondition.Tangent(faces, weight)` (G1 to the faces the section bounds, as a handle meets its boss; the part's
-every face may be given, its caps are passed over); a weight of 1 carries the loft on at its mean speed, 0.5 half as fast
-(it turns sooner), 2 twice.
+every face may be given, its caps are passed over) or `SectionCondition.Curvature(faces, weight)` (G2: tangent to them
+and bending across the section as they do, so reflections run on smoothly; Smooth lofts without rails only, measured,
+and refused where two of the faces meet smoothly but bend differently across the section); a weight of 1 carries the
+loft on at its mean speed, 0.5 half as fast (it turns sooner), 2 twice. The report's `EndReport` says how far the loft
+meets each end from what was asked, and for a Curvature end how far its curvature at the section differs from the
+faces' in any direction (`CurvatureFromRequested`, within 1e-6).
 
 `Interpolation` is the loft's one rule between its sections:
 
@@ -317,7 +322,8 @@ followed against its way, and sections in no order either way fail with `modelin
 loft whose last section lies where its first does (a ring). A loft that reaches past a bend's center of curvature would
 fold through itself, and fails with `modeling.loft-centerline-too-tight`; reaching away from it is no fold. Coils that
 meet fail as any loft that runs into itself; a spring within about 0.1% of touching may fail as not proved
-(`modeling.loft-not-proved`). Rails, a ring along a closed centerline and a rounded point end aren't taken with a
+(`modeling.loft-not-proved`). A tapered Perpendicular end leaves at its angle and the
+centerline's pace. Rails, a ring along a closed centerline, a Curvature end and a rounded point end aren't taken with a
 centerline in this release.
 
 ```csharp

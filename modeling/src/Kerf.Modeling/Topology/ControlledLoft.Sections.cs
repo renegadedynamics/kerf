@@ -145,6 +145,12 @@ internal static partial class ControlledLoft
         /// </summary>
         public Frame? CenterlineFrame { get; set; }
 
+        /// <summary>
+        /// The corner joins chosen with the section before it in the seams' carrying (review 4): the partner, and each join's
+        /// point on the partner and on this section, so the pair's connectors are the match that placed the seam.
+        /// </summary>
+        public CornerMatch? CornerJoins { get; set; }
+
         // A section is planar where it is within the edges' tolerance of its plane: its cap and its normal need that
         public bool Planar => Flatness <= EdgeTolerance && !Straight;
 

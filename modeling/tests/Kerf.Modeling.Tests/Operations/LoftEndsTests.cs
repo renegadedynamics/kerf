@@ -1,0 +1,536 @@
+// The loft's tapered and curvature-continuous ends (L5, decisions 89701 to 89706): Perpendicular's taper (the take-off or
+// draft angle) and SectionCondition.Curvature (G2 to faces), at one end and both, with 2, 3 and 5 sections, with holes and
+// rails, at scales 1e-3 and 1e4; G2 checked by an independent measure of both surfaces' curvature across the section
+// edge, from their own evaluators, at many points; and the refusals.
+using Kerf.Construction;
+using Kerf.Measurement;
+using static Kerf.Modeling.Operations;
+
+namespace Kerf.Modeling.Tests;
+
+using Kerf.Modeling;
+
+public class LoftEndsTests
+{
+    private static Point3D P(double x, double y, double z) => new(x, y, z);
+
+    private static readonly Vector3D Up = new(0, 0, 1);
+
+    private static Frame3D Level(double z) => Frame3D.At(P(0, 0, z), new Vector3D(1, 0, 0), Up);
+
+    private static Wire Circle(double r, double z) => ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Level(z), r)).Value]).Value;
+
+    private static Wire Rect(double w, double h, double z) =>
+        ShapeFactory.Polygon([P(w / 2, h / 2, z), P(-w / 2, h / 2, z), P(-w / 2, -h / 2, z), P(w / 2, -h / 2, z)], closed: true).Value;
+
+    private static Wire Arc(double r, double z) =>
+        ShapeFactory.FromEdges([ShapeFactory.Arc(new Circle3D(Level(z), r), Kerf.Geometry.Angle.FromDegrees(0), Kerf.Geometry.Angle.FromDegrees(180)).Value]).Value;
+
+    private static Face Holed(Wire outer, params Wire[] holes) => ShapeFactory.FromWires(outer, holes, fix: true).Value;
+
+    private static Kerf.Geometry.Angle Degrees(double d) => Kerf.Geometry.Angle.FromDegrees(d);
+
+    private static LoftedPart Built(IEnumerable<Shape> sections, ModelLoftOptions options)
+    {
+        var made = ControlledLoft(sections, options);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.Part.IsValid);
+        return made.Value;
+    }
+
+    private static Diagnostic Refused(IEnumerable<Shape> sections, ModelLoftOptions options, [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
+    {
+        var made = ControlledLoft(sections, options);
+        Assert.False(made.IsSuccess, $"built, at line {line}");
+        return made.Error!;
+    }
+
+    private static double Value(Diagnostic d, string name) => d.Values.Single(x => x.Name == name).Value;
+
+    // A part cut by a plane: the part above it, and the cut face's outer wire (a section lying on the part's faces)
+    private static (Part Above, Wire Cut) Cut(Part part, Point3D origin, Vector3D normal)
+    {
+        var above = Split(part, Frame3D.At(origin, normal.Cross(new Vector3D(0, 1, 0)).Magnitude > 1e-9 ? normal.Cross(new Vector3D(0, 1, 0)) : new Vector3D(1, 0, 0), normal), Keep.Top).Value;
+        var n = normal.Normalized();
+        var cut = above.Faces().Single(f => f.ToSurface().Value.TryGetPlane(out var pl)
+            && Math.Abs(pl.Axis.Direction.X * n.X + pl.Axis.Direction.Y * n.Y + pl.Axis.Direction.Z * n.Z) > 1 - 1e-9
+            && Math.Abs((f.Center() - origin).Dot(n)) < 1e-6 * (1 + origin.DistanceTo(P(0, 0, 0))));
+        return (above, cut.OuterWire().Value);
+    }
+
+    /// <summary>
+    /// G2 measured independently of the loft's own measure: at 41 points of each edge of the section, the loft's face and
+    /// the face it carries on (the one whose tangent plane it shares), each surface's second fundamental form in the frame
+    /// of the edge's tangent t and x = n × t, from the surfaces' own second derivatives; the largest normal curvature
+    /// difference in any direction (the largest eigenvalue of the difference of the two forms, along, oblique and across)
+    /// over the larger of the face's largest principal curvature and one over <paramref name="size"/>, and the largest
+    /// angle between their tangent planes.
+    /// </summary>
+    private static (double Curvature, double Angle) Across(Part loft, IEnumerable<Face> faces, Wire section, Vector3D planeNormal, double size, int points = 40)
+    {
+        double worst = 0, angle = 0;
+        var sides = loft.Faces().Where(f => !f.ToSurface().Value.TryGetPlane(out _)).ToList();
+        var targets = faces.ToList();
+        var measured = 0;
+        foreach (var edge in section.Edges())
+            for (int i = 0; i <= points; i++)
+            {
+                var p = edge.PositionAt(i / (double)points);
+                var tangent = edge.TangentAt(i / (double)points);
+                (Func<Vector3D, Vector3D, double> Form, Vector3D Normal, double Gap) At(Face f)
+                {
+                    var (uv, gap) = f.ParametersOf(p);
+                    var surface = f.ToSurface().Value;
+                    var d = surface.Derivatives(uv.X, uv.Y, 2);
+                    var nd = surface.Normal(uv.X, uv.Y);
+                    var n = new Vector3D(nd.X, nd.Y, nd.Z);
+                    var (a, b, c) = (d.DerivativeU.Dot(d.DerivativeU), d.DerivativeU.Dot(d.DerivativeV), d.DerivativeV.Dot(d.DerivativeV));
+                    var det = a * c - b * b;
+                    (double, double) In(Vector3D x)
+                    {
+                        var (rx, ry) = (d.DerivativeU.Dot(x), d.DerivativeV.Dot(x));
+                        return ((c * rx - b * ry) / det, (a * ry - b * rx) / det);
+                    }
+                    double Form(Vector3D x, Vector3D y)
+                    {
+                        var ((x1, x2), (y1, y2)) = (In(x), In(y));
+                        return x1 * y1 * d.DerivativeUU.Dot(n) + (x1 * y2 + x2 * y1) * d.DerivativeUV.Dot(n) + x2 * y2 * d.DerivativeVV.Dot(n);
+                    }
+                    return (Form, n, gap);
+                }
+                foreach (var side in sides)
+                {
+                    var l = At(side);
+                    if (!(l.Gap < 1e-6 * size))
+                        continue;
+                    // The face carried on: one that holds the point, not lying in the section's plane, nearest in angle;
+                    // where two hold it alike (where faces meet smoothly, the section's own curvature may jump), the one
+                    // the loft's side follows there
+                    var held = targets.Select(f => (Face: f, At: At(f)))
+                        .Where(t => t.At.Gap < 1e-6 * size && Math.Abs(Math.Abs(t.At.Normal.Dot(planeNormal)) - 1) > 1e-6)
+                        .Select(t => (t.Face, t.At, Angle: Math.Atan2(l.Normal.Cross(t.At.Normal).Magnitude, Math.Abs(l.Normal.Dot(t.At.Normal)))))
+                        .ToList();
+                    Assert.NotEmpty(held);
+                    var nearest = held.Min(h => h.Angle);
+                    angle = Math.Max(angle, nearest);
+                    var t = (tangent - l.Normal * tangent.Dot(l.Normal)).Normalized();
+                    var x = l.Normal.Cross(t).Normalized();
+                    double Difference((Func<Vector3D, Vector3D, double> Form, Vector3D Normal, double Gap) face)
+                    {
+                        var sign = Math.Sign(face.Normal.Dot(l.Normal));
+                        var (ftt, ftx, fxx) = (sign * face.Form(t, t), sign * face.Form(t, x), sign * face.Form(x, x));
+                        var (dtt, dtx, dxx) = (l.Form(t, t) - ftt, l.Form(t, x) - ftx, l.Form(x, x) - fxx);
+                        var principal = Math.Abs(ftt + fxx) / 2 + Math.Sqrt((ftt - fxx) * (ftt - fxx) / 4 + ftx * ftx);
+                        var difference = Math.Abs(dtt + dxx) / 2 + Math.Sqrt((dtt - dxx) * (dtt - dxx) / 4 + dtx * dtx);
+                        return difference / Math.Max(principal, 1 / size);
+                    }
+                    worst = Math.Max(worst, held.Where(h => h.Angle <= Math.Max(nearest, 1e-6)).Min(h => Difference(h.At)));
+                    measured++;
+                }
+            }
+        Assert.True(measured >= 40, $"only {measured} points measured");
+        return (worst, angle);
+    }
+
+    // A sphere of radius 10 cut at z = 6, its rim a circle of radius 8; and a sphere of radius 5 about z = 23 cut at z = 20,
+    // its rim a circle of radius 4 (the loft arriving into it); both scaled
+    private static (List<Face> Faces, Wire Rim) Dome(double s) { var (part, rim) = Cut(new Sphere(10 * s), P(0, 0, 6 * s), Up); return (part.Faces().ToList(), rim); }
+
+    private static (List<Face> Faces, Wire Rim) Cap(double s)
+    {
+        var (part, rim) = Cut(new Sphere(5 * s, placement: Placement.FromFrame(Frame3D.At(P(0, 0, 23 * s), new Vector3D(1, 0, 0), Up))), P(0, 0, 20 * s), Up);
+        return (part.Faces().ToList(), rim);
+    }
+
+    private static Wire Scaled(double r, double z, double s) => Circle(r * s, z * s);
+
+    // ---- Curvature ----
+
+    [Theory]
+    [InlineData(1.0, 2)]
+    [InlineData(1.0, 3)]
+    [InlineData(1.0, 5)]
+    [InlineData(1e-3, 2)]
+    [InlineData(1e-3, 5)]
+    [InlineData(1e4, 2)]
+    [InlineData(1e4, 3)]
+    public void Curvature_matches_a_sphere_across_its_section(double s, int count)
+    {
+        var (dome, rim) = Dome(s);
+        var middles = new[] { (7.0, 10.0), (6.0, 14.0), (5.0, 17.0) };
+        List<Shape> sections = [rim, .. middles.Take(count - 2).Select(m => (Shape)Scaled(m.Item1, m.Item2, s)), Scaled(4, 20, s)];
+        var made = Built(sections, new ModelLoftOptions { Start = new SectionCondition.Curvature(dome) });
+        Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Radians, 0, 1e-7);
+        Assert.InRange(made.Report.Start.CurvatureFromRequested!.Value, 0, 1e-6);
+        // Along the edge, the sphere's own circle: the same to rounding, reported
+        Assert.InRange(made.Report.Start.CurvatureAlongSection!.Value, 0, 1e-9);
+        Assert.NotNull(made.Report.Start.CurvatureFromRequestedAt);
+        var (curvature, angle) = Across(made.Part, dome, rim, Up, 8 * s);
+        Assert.InRange(curvature, 0, 1e-6);
+        Assert.InRange(angle, 0, 1e-7);
+        Assert.Null(made.Report.End!.CurvatureFromRequested);
+        // Tangent alone meets the plane but not the bending: the measure tells them apart (the sphere's curvature, 0.1/mm,
+        // against the loft's)
+        var tangent = Built(sections, new ModelLoftOptions { Start = new SectionCondition.Tangent(dome) });
+        Assert.Null(tangent.Report.Start!.CurvatureFromRequested);
+        Assert.Null(tangent.Report.Start!.CurvatureAlongSection);
+        Assert.True(Across(tangent.Part, dome, rim, Up, 8 * s).Curvature > 0.1);
+    }
+
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1e-3)]
+    [InlineData(1e4)]
+    public void Curvature_at_both_ends_of_two_sections_gives_cubics_with_two_knots(double s)
+    {
+        var (dome, rim) = Dome(s);
+        var (cap, top) = Cap(s);
+        var made = Built([rim, top], new ModelLoftOptions { Start = new SectionCondition.Curvature(dome), End = new SectionCondition.Curvature(cap) });
+        Assert.Equal(3, made.Report.LargestDegree.V);
+        foreach (var face in made.Part.Faces())
+            if (face.TryGetSurface(out var surface) && surface is BSplineSurface b)
+            {
+                var knots = b.VKnotSequence.Distinct().ToList();
+                Assert.Equal(4, knots.Count);
+                var (lo, hi) = (knots[0], knots[^1]);
+                Assert.Equal(1.0 / 3, (knots[1] - lo) / (hi - lo), 12);
+                Assert.Equal(2.0 / 3, (knots[2] - lo) / (hi - lo), 12);
+            }
+        Assert.InRange(Across(made.Part, dome, rim, Up, 8 * s).Curvature, 0, 1e-6);
+        Assert.InRange(Across(made.Part, cap, top, Up, 4 * s).Curvature, 0, 1e-6);
+        Assert.InRange(made.Report.End!.CurvatureFromRequested!.Value, 0, 1e-6);
+        // And with three sections, and one end G2 and the other G1 or square
+        var three = Built([rim, Scaled(5, 12, s), top], new ModelLoftOptions { Start = new SectionCondition.Curvature(dome), End = new SectionCondition.Curvature(cap) });
+        Assert.InRange(Across(three.Part, cap, top, Up, 4 * s).Curvature, 0, 1e-6);
+        foreach (var end in new SectionCondition[] { new SectionCondition.Tangent(cap), new SectionCondition.Perpendicular(), new SectionCondition.Free() })
+        {
+            var mixed = Built([rim, top], new ModelLoftOptions { Start = new SectionCondition.Curvature(dome), End = end });
+            Assert.InRange(Across(mixed.Part, dome, rim, Up, 8 * s).Curvature, 0, 1e-6);
+            Assert.InRange(mixed.Report.End!.AngleFromRequested?.Radians ?? 0, 0, 1e-7);
+        }
+        // At the end only
+        var last = Built([Scaled(6, 8, s), top], new ModelLoftOptions { End = new SectionCondition.Curvature(cap, 0.5) });
+        Assert.InRange(Across(last.Part, cap, top, Up, 4 * s).Curvature, 0, 1e-6);
+    }
+
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1e-3)]
+    [InlineData(1e4)]
+    public void Curvature_to_slanted_cylinders_a_spline_face_box_corners_and_holes(double s)
+    {
+        // A cylinder cut at a slant: the loft leaves the ellipse leaning, so the cylinder bends across it
+        var slant = new Vector3D(0, -0.4, 1);
+        var (cylinder, oval) = Cut(new Cylinder(10 * s, 40 * s), P(0, 0, 5 * s), slant);
+        var leaning = Built([oval, Scaled(6, 40, s)], new ModelLoftOptions { Start = new SectionCondition.Curvature(cylinder.Faces()) });
+        Assert.InRange(Across(leaning.Part, cylinder.Faces(), oval, slant.Normalized(), 12 * s).Curvature, 0, 1e-6);
+        // A loft's own B-spline side, bent
+        var ellipse = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Level(0), 12 * s, 5 * s))).Value]).Value;
+        var first = Built([ellipse, Scaled(10, 10, s), Scaled(8, 20, s)], new ModelLoftOptions()).Part;
+        var next = Built([Scaled(8, 20, s), Scaled(6, 30, s), Scaled(5, 40, s)], new ModelLoftOptions { Start = new SectionCondition.Curvature(first.Faces()) });
+        Assert.InRange(Across(next.Part, first.Faces(), Scaled(8, 20, s), Up, 8 * s).Curvature, 0, 1e-6);
+        // A box's sides, with corners
+        var box = Extrude(ShapeFactory.FromWires(Rect(20 * s, 20 * s, 0), [], fix: true).Value, 10 * s).Value;
+        var boxed = Built([Rect(20 * s, 20 * s, 10 * s), Rect(10 * s, 10 * s, 30 * s)], new ModelLoftOptions { Start = new SectionCondition.Curvature(box.Faces()) });
+        Assert.InRange(Across(boxed.Part, box.Faces(), Rect(20 * s, 20 * s, 10 * s), Up, 14 * s).Curvature, 0, 1e-6);
+        // A tube cut at a slant: its hole carried through with the bore's bending
+        var tube = Extrude(Holed(Scaled(10, 0, s), Scaled(4, 0, s)), 40 * s).Value;
+        var (cutTube, _) = Cut(tube, P(0, 0, 5 * s), slant);
+        var face = cutTube.Faces().Single(f => f.ToSurface().Value.TryGetPlane(out var pl) && Math.Abs(pl.Axis.Direction.Z) < 1 - 1e-9 && f.InnerWires().Count() == 1);
+        var bored = Built([face, Holed(Scaled(7, 40, s), Scaled(3, 40, s))], new ModelLoftOptions { Start = new SectionCondition.Curvature(cutTube.Faces(), 0.5) });
+        Assert.InRange(bored.Report.Start!.CurvatureFromRequested!.Value, 0, 1e-6);
+        Assert.InRange(Across(bored.Part, cutTube.Faces(), face.InnerWires().Single(), slant.Normalized(), 12 * s).Curvature, 0, 1e-6);
+        Assert.InRange(Across(bored.Part, cutTube.Faces(), face.OuterWire().Value, slant.Normalized(), 12 * s).Curvature, 0, 1e-6);
+    }
+
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1e-3)]
+    [InlineData(1e4)]
+    public void Curvature_holds_in_every_direction_on_spline_faces_and_at_corners(double s)
+    {
+        // Review 1 of L5: G2 chained onto a loft's B-spline side, which matched across the edge but not oblique to it (its
+        // twist, 1.4e-6 of the face's curvature); now refined until it does, measured on the made surfaces both ways
+        var ellipse = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Level(0), 12 * s, 5 * s))).Value]).Value;
+        var first = Built([ellipse, Scaled(10, 10, s), Scaled(8, 20, s)], new ModelLoftOptions()).Part;
+        var chained = Built([Scaled(8, 20, s), Scaled(6, 30, s), Scaled(5, 40, s)], new ModelLoftOptions { Start = new SectionCondition.Curvature(first.Faces()) });
+        Assert.InRange(chained.Report.Start!.CurvatureFromRequested!.Value, 0, 1e-6);
+        Assert.NotNull(chained.Report.Start!.CurvatureAlongSection);
+        Assert.InRange(Across(chained.Part, first.Faces(), Scaled(8, 20, s), Up, 8 * s).Curvature, 0, 1e-6);
+        // A straight-sided B-spline side, whose first round of refinement doesn't halve the difference (1.5e-3, then
+        // 7.8e-4, then 3.1e-4) though it converges after: it isn't refused as stalled
+        var straight = Built([ellipse, Scaled(8, 20, s)], new ModelLoftOptions { End = new SectionCondition.Perpendicular() }).Part;
+        var onward = Built([Scaled(8, 20, s), Scaled(6, 30, s), Scaled(5, 40, s)], new ModelLoftOptions { Start = new SectionCondition.Curvature(straight.Faces()) });
+        Assert.InRange(Across(onward.Part, straight.Faces(), Scaled(8, 20, s), Up, 8 * s).Curvature, 0, 1e-6);
+        // The square end of a square-to-circle loft's sides, its corners included, which was refused at 1.31e-6
+        var square = Rect(20 * s, 20 * s, 0);
+        var sides = Built([square, Scaled(9, 15, s), Scaled(8, 20, s)], new ModelLoftOptions()).Part;
+        var down = Built([square, Scaled(7, -20, s)], new ModelLoftOptions { Start = new SectionCondition.Curvature(sides.Faces()) });
+        Assert.InRange(down.Report.Start!.CurvatureFromRequested!.Value, 0, 1e-6);
+        Assert.InRange(Across(down.Part, sides.Faces(), square, Up, 20 * s).Curvature, 0, 1e-6);
+    }
+
+    [Theory]
+    [InlineData(11.087855824775927, 4.171391295348942, 10.80949362172256, 5.074628001113715, 22.20459609395107, 1.0467643763622103, false, 1e-3)]
+    [InlineData(10.713609439653162, 4.65236587666551, 9.514394876786692, 6.180318308146819, 22.224733763013376, 1.1673280748852193, true, 1.0)]
+    public void Curvature_chained_onto_a_loft_holds_between_its_measured_points(double a, double b, double r1, double r2, double h, double weight, bool noOvershoot, double s)
+    {
+        // Review 2 of L5, its sweep's seeds 4 and 39: G2 chained onto an ellipse-to-circle loft's side, measured at 1000
+        // points of the edge, against the section's size as the loft takes it (the largest distance from its centroid)
+        var ellipse = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.At(P(0, 0, 0), new Vector3D(1, 0, 0), Up), Math.Max(a, b) * s, Math.Min(a, b) * s))).Value]).Value;
+        var first = Built([ellipse, Scaled(r1, h / 2, s), Scaled(r2, h, s)], new ModelLoftOptions { Interpolation = noOvershoot ? LoftInterpolation.NoOvershoot : LoftInterpolation.Smooth }).Part;
+        var made = Built([Scaled(r2, h, s), Scaled(r2 * 0.7, h + 12, s)], new ModelLoftOptions { Start = new SectionCondition.Curvature(first.Faces(), weight) });
+        Assert.InRange(made.Report.Start!.CurvatureFromRequested!.Value, 0, 1e-6);
+        var (curvature, angle) = Across(made.Part, first.Faces(), Scaled(r2, h, s), Up, r2 * s, points: 1000);
+        Assert.InRange(curvature, 0, 1e-6);
+        Assert.InRange(angle, 0, 1e-7);
+    }
+
+    [Fact]
+    public void Curvature_that_refining_cannot_reach_is_refused_at_once()
+    {
+        // A box fused with a cylinder its side all but touches (1e-3 rad), cut at a slant: a sliver of cylinder 0.02 mm
+        // long between corners all but tangent, whose twist the loft can't follow (4e-4 of the face's curvature, silently,
+        // before review 1)
+        var c = 10 * Math.Cos(1e-3);
+        var fused = new Box(30, 40, 40, placement: Placement.FromFrame(Frame3D.At(P(c - 15, 0, 0), new Vector3D(1, 0, 0), Up))).Add(new Cylinder(10, 40)).Value;
+        var slant = new Vector3D(0.4, 0, 1);
+        var (part, cut) = Cut(fused, P(0, 0, 5), slant);
+        var corner = Refused([cut, Rect(20, 20, 40)], new ModelLoftOptions { Start = new SectionCondition.Curvature(part.Faces()) });
+        Assert.Equal(ModelingDiagnostics.LoftInexact, corner.Code);
+        Assert.True(Value(corner, "largest") > 1e-6);
+        // A profile with a C1 knot (its curvature jumps), extruded and cut at a slant: refused once refining stalls (two
+        // rounds in a row that don't bring the difference below 0.6 of the last's), not after every round (half a
+        // gigabyte before review 1)
+        var poles = new[] { P(10, 0, 0), P(10, 8, 0), P(0, 12, 0), P(-10, 8, 0), P(-10, -8, 0), P(0, -12, 0), P(10, -8, 0), P(10, 0, 0) };
+        var profile = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new BSplineCurve3D(poles, [0, 0.25, 0.5, 0.75, 1], [4, 1, 2, 1, 4], 3)).Value]).Value;
+        var prism = Extrude(ShapeFactory.FromWires(profile, [], fix: true).Value, 30).Value;
+        var (kinked, kinkedCut) = Cut(prism, P(0, 0, 10), new Vector3D(0.3, 0.2, 1));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var jump = Refused([kinkedCut, Circle(5, 40)], new ModelLoftOptions { Start = new SectionCondition.Curvature(kinked.Faces()) });
+        Assert.Equal(ModelingDiagnostics.LoftInexact, jump.Code);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 320L << 20);
+    }
+
+    [Fact]
+    public void Curvature_across_a_joint_between_faces_inside_an_edge_is_refined_until_it_holds()
+    {
+        // Review 2 of L5: a square-to-circle loft's side, split at the circle's seam into two faces meeting with equal
+        // curvature in the middle of a square's edge. Its curvature field only halves its difference each round there
+        // (the curvature's slope jumps), and so reaches the tolerance: no longer refused as stalled, it
+        // goes on to the self-intersection check, which refuses this narrowing loft as it did before review 1
+        var square = Rect(20, 20, 0);
+        var sides = Built([square, Scaled(9, 15, 1), Scaled(8, 20, 1)], new ModelLoftOptions()).Part;
+        var down = Refused([square, Rect(12, 12, -20)], new ModelLoftOptions { Start = new SectionCondition.Curvature(sides.Faces()) });
+        Assert.Equal(ModelingDiagnostics.LoftNotProved, down.Code);
+    }
+
+    [Theory]
+    [InlineData(1.0, 1.0)]
+    [InlineData(1.0, 0.5)]
+    [InlineData(1e4, 1.0)]
+    [InlineData(1e4, 0.5)]
+    [InlineData(1e-3, 1.0)]
+    public void Curvature_onto_faces_meeting_inside_a_section_edge_at_its_own_knots_builds(double s, double weight)
+    {
+        // Review 3 of L5: a slot given as one rational B-spline edge, its knots at the line/arc joints, on a slot prism's
+        // four faces. The faces' joints lie at the curve's own knots, where a knot beside them added a sliver span and
+        // the loft couldn't be proved; and along the edge, the curve's curvature jumps there (it is only C1), which the
+        // report compared against the face on the other side
+        var c = Math.Sqrt(0.5);
+        var poles = new[] { P(-10, -5, 10), P(0, -5, 10), P(10, -5, 10), P(15, -5, 10), P(15, 0, 10), P(15, 5, 10), P(10, 5, 10), P(0, 5, 10), P(-10, 5, 10), P(-15, 5, 10), P(-15, 0, 10), P(-15, -5, 10), P(-10, -5, 10) };
+        var slot = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new BSplineCurve3D([.. poles.Select(p => P(p.X * s, p.Y * s, p.Z * s))],
+            [0, 1, 2, 3, 4, 5, 6], [3, 2, 2, 2, 2, 2, 3], 2, false, [1, 1, 1, c, 1, c, 1, 1, 1, c, 1, c, 1])).Value]).Value;
+        var (top, _) = Cut(Extrude(new SlotOverall(30 * s, 10 * s), 30 * s).Value, P(0, 0, 10 * s), Up);
+        var made = ControlledLoft([slot, Scaled(4, 30, s)], new ModelLoftOptions { Start = new SectionCondition.Curvature(top.Faces(), weight) });
+        if (s < 1)
+        {
+            // At 1e-3 L1's tangent field strays past 1e-7 rad on these faces (its hold distances are absolute below a
+            // millimeter), as Tangent's does: refused on that, as before the joints were looked for
+            Assert.Equal(ModelingDiagnostics.LoftInexact, made.Error?.Code);
+            return;
+        }
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.Part.IsValid);
+        var end = made.Value.Report.Start!;
+        Assert.InRange(end.CurvatureFromRequested!.Value, 0, 1e-6);
+        Assert.InRange(end.CurvatureAlongSection!.Value, 0, 1e-4);
+        Assert.InRange(Across(made.Value.Part, top.Faces(), slot, Up, 15 * s).Curvature, 0, 1e-6);
+    }
+
+    [Fact]
+    public void A_tangent_end_is_measured_as_finely_as_its_field_is_made()
+    {
+        // Review 1 of L5: a torus cut at a slant (its sections approximate B-splines), lofted Tangent: its field met 1e-7 rad
+        // at its own points, but between the nine a column it was measured at it strayed 1.73e-7; measured at every knot
+        // and the field's own points, it is refused, loudly
+        var torus = new Torus(20, 5);
+        var cut = Split(torus, Frame3D.At(P(0, 0, -2), new Vector3D(0, -0.15, 1).Cross(new Vector3D(0, 1, 0)), new Vector3D(0, -0.15, 1)), Keep.Bottom).Value;
+        var n = new Vector3D(0, -0.15, 1).Normalized();
+        var face = cut.Faces().Single(f => f.ToSurface().Value.TryGetPlane(out var pl) && Math.Abs(pl.Axis.Direction.X * n.X + pl.Axis.Direction.Y * n.Y + pl.Axis.Direction.Z * n.Z) > 1 - 1e-9);
+        foreach (SectionCondition end in new SectionCondition[] { new SectionCondition.Tangent(cut.Faces()), new SectionCondition.Curvature(cut.Faces()) })
+        {
+            var refused = Refused([face, Holed(Circle(27, 12), Circle(14, 12))], new ModelLoftOptions { Start = end });
+            Assert.Equal(ModelingDiagnostics.LoftInexact, refused.Code);
+            Assert.InRange(Value(refused, "largest"), 1e-7, 1e-6);
+        }
+    }
+
+    [Fact]
+    public void Faces_meeting_smoothly_but_bending_differently_across_the_section_are_refused()
+    {
+        // A slot's sides cut at a slant: where each flat side meets a round end the two are tangent, but the loft leaves
+        // leaning, and across the section the plane doesn't bend while the cylinder does
+        var slot = Extrude(new SlotOverall(30, 10), 30).Value;
+        var (top, cut) = Cut(slot, P(0, 0, 10), new Vector3D(0.4, 0, 1));
+        var refused = Refused([cut, Circle(4, 30)], new ModelLoftOptions { Start = new SectionCondition.Curvature(top.Faces()) });
+        Assert.Equal(ModelingDiagnostics.LoftFacesCurvatureDiffer, refused.Code);
+        Assert.Equal(0, Value(refused, "section"));
+        Assert.Equal(0, Value(refused, "curvature-before") * Value(refused, "curvature-after"));
+        Assert.True(Math.Abs(Value(refused, "curvature-before") - Value(refused, "curvature-after")) > 1e-3);
+        Assert.Contains("bend differently", refused.Message);
+        // Cut level, the loft leaves straight up and neither bends across: built, and G2
+        var (level, ring) = Cut(slot, P(0, 0, 10), Up);
+        var made = Built([ring, Circle(4, 30)], new ModelLoftOptions { Start = new SectionCondition.Curvature(level.Faces()) });
+        Assert.InRange(Across(made.Part, level.Faces(), ring, Up, 15).Curvature, 0, 1e-6);
+        // Tangent there builds
+        Built([cut, Circle(4, 30)], new ModelLoftOptions { Start = new SectionCondition.Tangent(top.Faces()) });
+    }
+
+    [Fact]
+    public void A_curvature_end_s_weight_is_searched_as_a_tangent_end_s()
+    {
+        var (dome, rim) = Dome(1);
+        var refused = Refused([rim, Circle(4, 20)], new ModelLoftOptions { Start = new SectionCondition.Curvature(dome, 2) });
+        Assert.Equal(ModelingDiagnostics.LoftNotProved, refused.Code);
+        var largest = Value(refused, "largest-start-weight");
+        Assert.InRange(largest, 0.5, 2);
+        var held = Built([rim, Circle(4, 20)], new ModelLoftOptions { Start = new SectionCondition.Curvature(dome, largest) });
+        Assert.InRange(Across(held.Part, dome, rim, Up, 8).Curvature, 0, 1e-6);
+        Assert.False(ControlledLoft([rim, Circle(4, 20)], new ModelLoftOptions { Start = new SectionCondition.Curvature(dome, largest * 1.05) }).IsSuccess);
+        foreach (var weight in new[] { 0.2, 0.6 })
+            Assert.InRange(Across(Built([rim, Circle(4, 20)], new ModelLoftOptions { Start = new SectionCondition.Curvature(dome, weight) }).Part, dome, rim, Up, 8).Curvature, 0, 1e-6);
+    }
+
+    [Fact]
+    public void Curvature_is_refused_where_it_can_t_be_built_soundly()
+    {
+        var (dome, rim) = Dome(1);
+        var curvature = new SectionCondition.Curvature(dome);
+        // NoOvershoot: its spans' slopes leave no second derivative free; Straight: no end conditions at all
+        var monotone = Refused([rim, Circle(4, 20)], new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot, Start = curvature });
+        Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, monotone.Code);
+        Assert.Contains("NoOvershoot", monotone.Message);
+        Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Refused([rim, Circle(4, 20)], new ModelLoftOptions { Interpolation = LoftInterpolation.Straight, Start = curvature }).Code);
+        // Rails: they set the loft's second derivative at its ends
+        var rail = new Spline([P(8, 0, 6), P(6, 0, 13), P(4, 0, 20)]);
+        var railed = Refused([rim, Circle(4, 20)], new ModelLoftOptions { Rails = [new LoftRail(rail)], Start = curvature });
+        Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, railed.Code);
+        Assert.Contains("second derivative", railed.Message);
+        // A point end has no faces
+        Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Refused([rim, ShapeFactory.VertexAt(P(0, 0, 20))], new ModelLoftOptions { End = curvature }).Code);
+        // A face the section isn't on
+        Assert.Equal(ModelingDiagnostics.LoftFaceOffSection, Refused([Circle(8, 7), Circle(4, 20)], new ModelLoftOptions { Start = curvature }).Code);
+        Assert.Throws<ArgumentException>(() => new SectionCondition.Curvature([]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Curvature(dome, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Curvature(dome, double.NaN));
+    }
+
+    // ---- Taper ----
+
+    // The point of the loft's sides nearest p, and its distance from the z axis
+    private static (double Radius, double Z) Nearest(Part loft, Point3D p)
+    {
+        var best = loft.Faces().Where(f => !f.ToSurface().Value.TryGetPlane(out _)).Select(f => (Face: f, At: f.ParametersOf(p))).MinBy(x => x.At.Gap);
+        var on = best.Face.ToSurface().Value.Derivatives(best.At.Parameters.X, best.At.Parameters.Y, 0).Point;
+        return (Math.Sqrt(on.X * on.X + on.Y * on.Y), on.Z);
+    }
+
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1e-3)]
+    [InlineData(1e4)]
+    public void A_taper_leans_the_loft_off_square_all_round(double s)
+    {
+        foreach (var deg in new[] { 10.0, -10.0, 45.0, -60.0 })
+        {
+            var made = Built([Scaled(10, 0, s), Scaled(8, 20, s)], new ModelLoftOptions { Start = new SectionCondition.Perpendicular(1, Degrees(deg)) });
+            Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Radians, 0, 1e-7);
+            // The surface leans off the section's normal by the taper all round, narrowing where positive
+            Assert.Equal(Math.Abs(deg), made.Report.Start.AngleFromNormal!.Value.Degrees, 6);
+            var (r, z) = Nearest(made.Part, P(10 * s, 0, 1e-3 * 20 * s));
+            Assert.Equal(-Math.Tan(deg * Math.PI / 180), (r - 10 * s) / z, 2);
+        }
+        // At the last section, away from it is back along the loft: positive narrows the loft as it runs back from it
+        var end = Built([Scaled(10, 0, s), Scaled(8, 20, s)], new ModelLoftOptions { End = new SectionCondition.Perpendicular(1, Degrees(20)) });
+        var (rb, zb) = Nearest(end.Part, P(8 * s, 0, 20 * s - 1e-3 * 20 * s));
+        Assert.Equal(-Math.Tan(20 * Math.PI / 180), (rb - 8 * s) / (20 * s - zb), 2);
+        Assert.InRange(end.Report.End!.AngleFromRequested!.Value.Radians, 0, 1e-7);
+    }
+
+    [Fact]
+    public void A_taper_on_corners_holes_and_more_sections_and_without_one_is_square_to_the_bit()
+    {
+        // A square: each side leans, and the corners run along the lines where neighboring sides' planes meet
+        foreach (var rule in new[] { LoftInterpolation.Smooth, LoftInterpolation.NoOvershoot })
+        {
+            var square = Built([Rect(20, 20, 0), Rect(14, 14, 20)], new ModelLoftOptions { Interpolation = rule, Start = new SectionCondition.Perpendicular(1, Degrees(10)), End = new SectionCondition.Perpendicular(1, Degrees(-10)) });
+            Assert.InRange(square.Report.Start!.AngleFromRequested!.Value.Radians, 0, 1e-7);
+            Assert.InRange(square.Report.End!.AngleFromRequested!.Value.Radians, 0, 1e-7);
+            foreach (var count in new[] { 3, 5 })
+            {
+                var sections = Enumerable.Range(0, count).Select(i => (Shape)Circle(10 - 2.0 * i / (count - 1), 20.0 * i / (count - 1))).ToList();
+                var more = Built(sections, new ModelLoftOptions { Interpolation = rule, Start = new SectionCondition.Perpendicular(1, Degrees(15)), End = new SectionCondition.Perpendicular(0.5, Degrees(5)) });
+                Assert.InRange(more.Report.Start!.AngleFromRequested!.Value.Radians, 0, 1e-7);
+                Assert.InRange(more.Report.End!.AngleFromRequested!.Value.Radians, 0, 1e-7);
+            }
+        }
+        // A hole leans away from the hole where the outer leans in: the solid narrows, the hole widens
+        var holed = Built([Holed(Circle(20, 0), Circle(5, 0)), Holed(Circle(15, 20), Circle(4, 20))], new ModelLoftOptions { Start = new SectionCondition.Perpendicular(1, Degrees(10)) });
+        Assert.InRange(holed.Report.Start!.AngleFromRequested!.Value.Radians, 0, 1e-7);
+        var (rh, zh) = Nearest(holed.Part, P(5, 0, 0.02));
+        Assert.Equal(Math.Tan(10 * Math.PI / 180), (rh - 5) / zh, 2);
+        // No taper, or a taper of 0, is Perpendicular as before, to the bit
+        var plain = ControlledLoft([Circle(10, 0), Circle(8, 20)], new ModelLoftOptions { Start = new SectionCondition.Perpendicular(1.5) }).Value.Part;
+        var zero = ControlledLoft([Circle(10, 0), Circle(8, 20)], new ModelLoftOptions { Start = new SectionCondition.Perpendicular(1.5, Degrees(0)) }).Value.Part;
+        Assert.Equal(LoftCatalogue.PolesHash(plain.Faces()), LoftCatalogue.PolesHash(zero.Faces()));
+        Assert.Equal(new SectionCondition.Perpendicular(1.5), new SectionCondition.Perpendicular(1.5, Degrees(0)));
+    }
+
+    [Fact]
+    public void Rails_flaring_as_a_taper_leans_hold_it()
+    {
+        // Rails leaving a circle leaning in by 15° alike (one growth about the centre) hold a 15° taper there
+        var tan = Math.Tan(Math.PI / 12);
+        Curve Rail(double t) => new Spline([
+            new SplinePoint(P(10 * Math.Cos(t), 10 * Math.Sin(t), 0)) { Tangents = [new SplineTangent.Along(new Vector3D(-tan * Math.Cos(t), -tan * Math.Sin(t), 1))] },
+            new SplinePoint(P(7 * Math.Cos(t), 7 * Math.Sin(t), 20)),
+            new SplinePoint(P(8 * Math.Cos(t), 8 * Math.Sin(t), 40))]);
+        var rails = new[] { 0, Math.PI / 2, Math.PI, 3 * Math.PI / 2 }.Select(t => new LoftRail(Rail(t))).ToList();
+        var made = Built([Circle(10, 0), Circle(8, 40)], new ModelLoftOptions { Rails = [.. rails], Start = new SectionCondition.Perpendicular(1, Degrees(15)) });
+        Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Radians, 0, 1e-7);
+        // Leaning the other way, against the rails, it is refused, saying so
+        var against = Refused([Circle(10, 0), Circle(8, 40)], new ModelLoftOptions { Rails = [.. rails], Start = new SectionCondition.Perpendicular(1, Degrees(-15)) });
+        Assert.Equal(ModelingDiagnostics.LoftRailAgainstEnd, against.Code);
+    }
+
+    [Fact]
+    public void A_taper_is_refused_where_it_has_no_face_to_lean_into()
+    {
+        var taper = new SectionCondition.Perpendicular(1, Degrees(10));
+        // An open section bounds no face; a point has no edge
+        var open = ControlledSurfaceLoft([Arc(20, 0), Arc(10, 20)], new ModelLoftOptions { Start = taper });
+        Assert.False(open.IsSuccess, "an open section tapered");
+        Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, open.Error!.Code);
+        Assert.True(ControlledSurfaceLoft([Arc(20, 0), Arc(10, 20)], new ModelLoftOptions { Start = new SectionCondition.Perpendicular() }).IsSuccess);
+        Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Refused([Circle(10, 0), ShapeFactory.VertexAt(P(0, 0, 20))], new ModelLoftOptions { End = taper }).Code);
+        Assert.True(ControlledLoft([Circle(10, 0), ShapeFactory.VertexAt(P(0, 0, 20))], new ModelLoftOptions { End = new SectionCondition.Perpendicular() }).IsSuccess);
+        // A section that isn't planar has no normal to lean off
+        var bent = ShapeFactory.FromEdgesInAnyOrder([new Spline([P(10, 0, 0), P(0, 10, 1), P(-10, 0, 0), P(0, -10, 1)], periodic: true).Edge]).Value;
+        Assert.Equal(ModelingDiagnostics.NotPlanar, Refused([bent, Circle(8, 20)], new ModelLoftOptions { Start = taper }).Code);
+        // Within 90° of square less 1e-3 rad
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Perpendicular(1, Degrees(90)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Perpendicular(1, Degrees(-89.99)));
+        Assert.Equal(-89.9, new SectionCondition.Perpendicular(1, Degrees(-89.9)).Taper.Degrees);
+    }
+}

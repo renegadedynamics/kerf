@@ -376,6 +376,33 @@ public class LoftCenterlineTests
         }
     }
 
+    // Decision 89807: L5's tapered end along a centerline leaves at its angle, at the centerline's pace, the sections
+    // square to the centerline still
+    [Theory]
+    [InlineData("line", 2.0)]
+    [InlineData("arc", 10.0)]
+    [InlineData("arc", 2.0)]
+    [InlineData("helix", 2.0)]
+    public void A_tapered_end_leaves_at_its_angle_along_the_centerline(string name, double degrees)
+    {
+        var path = PathOf(name);
+        var sections = new[] { 0.0, 1.0 }.Select(f => (Shape)Section(path, f, new Circle(2))).ToList();
+        var made = Loft(path, sections, new ModelLoftOptions { Start = new SectionCondition.Perpendicular(1, Kerf.Geometry.Angle.FromDegrees(degrees)) });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.Part.IsValid);
+        Assert.True(made.Value.Report.Start!.AngleFromRequested!.Value.Radians <= 1e-6, $"{made.Value.Report.Start!.AngleFromRequested!.Value.Radians}");
+        Assert.True(LargestOffPlane(made.Value, path) <= 1e-6, $"off plane {LargestOffPlane(made.Value, path)}");
+        // Along a line the centerline's pace is the loft's own along it, so the lean adds 1/cos to the speed: the same
+        // solid as a plain loft weighted by that
+        if (name == "line")
+        {
+            var weight = 1 / Math.Cos(degrees * Math.PI / 180);
+            var plain = ControlledLoft(sections, new ModelLoftOptions { Start = new SectionCondition.Perpendicular(weight, Kerf.Geometry.Angle.FromDegrees(degrees)) });
+            Assert.True(plain.IsSuccess, plain.Error?.Message);
+            Assert.Equal(plain.Value.Part.Volume, made.Value.Part.Volume, 1e-9 * plain.Value.Part.Volume);
+        }
+    }
+
     [Fact]
     public void Refusals_say_why()
     {
@@ -385,6 +412,12 @@ public class LoftCenterlineTests
         // Rails and end weights
         Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Code(Loft(path, two, new ModelLoftOptions { Rails = [new LoftRail(new Line(P(2, 0), P(32, 0, 30)))] })));
         Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Code(Loft(path, two, new ModelLoftOptions { Start = new SectionCondition.Perpendicular(2) })));
+        // A Curvature end (decision 89807), named with the centerline
+        var cone = Primitives.Cone(2.5, 2, 5, Frame3D.At(P(0, 0, -5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))).Value.Shape;
+        var curved = Loft(path, two, new ModelLoftOptions { Start = new SectionCondition.Curvature([cone.Faces()[0]]) });
+        Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Code(curved));
+        Assert.Contains("Curvature", curved.Error!.Message);
+        Assert.Contains("Centerline", curved.Error.Message);
         // A section tilted off square
         var tilted = (Shape)(path.PlacementAt(0.5) * (Placement.Rotation(x: Kerf.Geometry.Angle.FromRadians(1e-4)) * new Circle(2))).Faces()[0];
         var notSquare = Loft(path, [two[0], tilted, two[1]]);

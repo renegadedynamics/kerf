@@ -140,6 +140,10 @@ internal static partial class ControlledLoft
             conflict = "A loft along a centerline takes no rails in this version: the centerline sets how the loft runs between its sections. Loft along the centerline, or follow the rails without it.";
         else if (options.Closed)
             conflict = "A ring along a centerline isn't built in this version: open the loft, or close it without a centerline.";
+        // A curvature end's second derivative is the faces' curvature at a pace of its own; along a centerline the pace and
+        // the bend are the centerline's, which that field doesn't yet take (decision 89807)
+        else if (options.Start is SectionCondition.Curvature || options.End is SectionCondition.Curvature)
+            conflict = $"A Curvature condition at the loft's {(options.Start is SectionCondition.Curvature ? "start" : "end")} isn't taken along a Centerline in this version: the centerline sets how the loft bends as it leaves its ends. Make it a Tangent condition, or loft without the centerline.";
         else
             foreach (var (condition, name) in new[] { (options.Start, "start"), (options.End, "end") })
                 if (WeightOf(condition) is { } weight && weight != 1)
@@ -702,7 +706,8 @@ internal static partial class ControlledLoft
             var (sigma, k1, k2) = Motion(band, band.LambdaAt(path.V[s]), frame);
             var poles = local.Curves[s].Poles;
             var row = new H4[poles.Length];
-            if (end is SectionCondition.Tangent)
+            // A tangent or tapered end's field, fitted at the centerline's pace in the world, taken into the frame
+            if (end is SectionCondition.Tangent || Tapered(end))
             {
                 var global = column.Derivatives[s]!;
                 for (int i = 0; i < poles.Length; i++)
@@ -1146,7 +1151,7 @@ internal static partial class ControlledLoft
                 {
                     if (exact || inner.Count > MostFitSpans)
                         throw Refusal(ModelingDiagnostics.LoftInexact, "The loft couldn't be carried along its centerline: its interpolation there is singular.", [], path.Given);
-                    inner = Halved(inner, band, degree, null);
+                    inner = HalvedSpans(inner, band, degree, null);
                     continue;
                 }
                 var targets = Targets(path, band, rows, local, sites, orders);
@@ -1204,7 +1209,7 @@ internal static partial class ControlledLoft
                         $"The loft couldn't be carried along its centerline within {path.Tolerance:G3} mm near ({q.X:G6}, {q.Y:G6}, {q.Z:G6}): it strays {largest:G3} mm from it{(exact ? "" : $" with {inner.Count + degree + 1} poles along that stretch")}."),
                         [("largest", largest), ("tolerance", path.Tolerance)], path.Given);
                 }
-                inner = Halved(inner, band, degree, worst.Select(x => x > path.Tolerance).ToArray());
+                inner = HalvedSpans(inner, band, degree, worst.Select(x => x > path.Tolerance).ToArray());
             }
         }
         path.Deviation = deviation;
@@ -1239,7 +1244,7 @@ internal static partial class ControlledLoft
     }
 
     // A fitted band's knots with each span marked (every span, where none is) halved
-    private static List<double> Halved(List<double> inner, CenterBand band, int degree, bool[]? marked)
+    private static List<double> HalvedSpans(List<double> inner, CenterBand band, int degree, bool[]? marked)
     {
         var distinct = new List<double> { band.V0 };
         distinct.AddRange(inner.Distinct());

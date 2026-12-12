@@ -566,19 +566,63 @@ internal static partial class ControlledLoft
             // Closed, by their places in one reference for both (review 2, S5; review 3): each its fraction round from its
             // seam plus its section's turn against the common frame, the more's carried by whole turns to start where the
             // fewer's do
+            // The match that placed the seams, where it did (review 4: matched again here, its ties could go another way)
+            if ((CarriedJoins(a, b, b.CornerJoins, true, ca, cb, pairing) ?? CarriedJoins(a, b, a.CornerJoins, false, ca, cb, pairing)) is { } carried)
+                return carried;
             var (fewSection, manySection) = swap ? (b, a) : (a, b);
             var (turnA, turnB) = SectionTurns(a, b, pairing);
             var (fewTurn, manyTurn) = swap ? (turnB, turnA) : (turnA, turnB);
             var shift = Math.Round(fewTurn - manyTurn);
-            matched = MatchCorners([.. few.Select(x => (fewTurn + x.Fraction, x.Turn))], [.. many.Select(x => (manyTurn + x.Fraction + shift, x.Turn))]);
+            var fewPlaces = few.Select(x => (Fraction: fewTurn + x.Fraction, x.Turn)).ToList();
+            var manyPlaces = many.Select(x => (Fraction: manyTurn + x.Fraction + shift, x.Turn)).ToList();
+            matched = [];
+            var bestKey = (Cost: double.PositiveInfinity, Twist: double.PositiveInfinity, Spread: double.PositiveInfinity);
+            foreach (var match in TiedMatches(fewPlaces, manyPlaces))
+                if (MatchKey(fewPlaces, manyPlaces, match) is var key && Better(key, bestKey))
+                    (matched, bestKey) = (match, key);
+            // A join past the farthest left out (its corner then lands within the other's edge)
+            for (int i = 0; i < few.Count; i++)
+                if (Math.Abs(fewPlaces[i].Fraction - manyPlaces[matched[i]].Fraction) > FarthestCornerJoin)
+                    matched[i] = -1;
         }
         var joins = new List<(double From, double To)>();
         for (int i = 0; i < few.Count; i++)
         {
+            if (matched[i] < 0)
+                continue;
             var (f, m) = (few[i].Coordinate, many[matched[i]].Coordinate);
             joins.Add(swap ? (m, f) : (f, m));
         }
         return joins;
+    }
+
+    /// <summary>A pair's corner joins as chosen with its seams: the partner, and each join's point on it and on the section holding this (one object, published by one write).</summary>
+    private sealed record CornerMatch(Section Partner, List<(Point3D OnPartner, Point3D OnThis)> Joins);
+
+    /// <summary>
+    /// The corner joins that placed a pair's seams (review 4: matched again for the connectors, the match's ties could go
+    /// another way), as coordinates on <paramref name="a"/> and <paramref name="b"/>, the seams' own left out; null where
+    /// the joins were made with another partner, or none were.
+    /// </summary>
+    private static List<(double From, double To)>? CarriedJoins(Section a, Section b, CornerMatch? joins,
+        bool partnerFirst, List<double> ca, List<double> cb, LoftPairing pairing)
+    {
+        var partner = partnerFirst ? a : b;
+        if (joins is not { } j || !ReferenceEquals(j.Partner, partner))
+            return null;
+        // Each join's ends are corners: their own coordinates, not the projections' rounding
+        static double Corner(double at, List<double> corners, double total) =>
+            corners.Count > 0 && corners.MinBy(c => Math.Abs(c - at)) is var c && Math.Abs(c - at) <= 1e-9 * total ? c : at;
+        var kept = new List<(double From, double To)>();
+        foreach (var (onPartner, onThis) in j.Joins)
+        {
+            var (pa, pb) = partnerFirst ? (onPartner, onThis) : (onThis, onPartner);
+            var (ka, kb) = (Corner(a.Project(pa, pairing).Coordinate, ca, a.Length(pairing)), Corner(b.Project(pb, pairing).Coordinate, cb, b.Length(pairing)));
+            if (Near(a.FractionOf(ka, pairing), 0) || Near(b.FractionOf(kb, pairing), 0) || Near(a.FractionOf(ka, pairing), 1) || Near(b.FractionOf(kb, pairing), 1))
+                continue;
+            kept.Add((ka, kb));
+        }
+        return [.. kept.OrderBy(x => a.FractionOf(x.From, pairing))];
     }
 
     /// <summary>
@@ -610,6 +654,8 @@ internal static partial class ControlledLoft
         var fewAngles = few.Select(x => fewTurn + x.Fraction).ToArray();
         var manyAngles = many.Select(x => manyTurn + x.Fraction).ToArray();
         var n = many.Count;
+        var fewPlaces = few.Select((x, i) => (Fraction: fewAngles[i], x.Turn)).ToList();
+        var bestKey = (Cost: double.PositiveInfinity, Twist: double.PositiveInfinity, Spread: double.PositiveInfinity);
         (double Cost, List<(double From, double To)> Pairs) best = (double.PositiveInfinity, []);
         for (int r = 0; r < n; r++)
         {
@@ -620,22 +666,28 @@ internal static partial class ControlledLoft
             foreach (var shift in new[] { near - 1, near, near + 1 })
             {
                 var rotated = Enumerable.Range(0, n).Select(k => (Fraction: turned[k] + shift, many[(r + k) % n].Turn)).ToList();
-                var match = MatchCorners([.. few.Select((x, i) => (fewAngles[i], x.Turn))], rotated);
-                var cost = 0.0;
-                var pairs = new List<(double, double)>();
-                for (int i = 0; i < few.Count; i++)
+                // Every match within a tie of this rotation's least cost, each judged by its key (review 4, SHOULD 2): ties
+                // go to the least twist, then to the least spread of all the connectors, the corners left over included,
+                // so not to the drawing's start vertex nor to how the loft is turned; only equal ways (a mirror's) are
+                // left to the order round from the seams
+                foreach (var match in TiedMatches(fewPlaces, rotated, bestKey.Cost + CornerTie))
                 {
-                    var m = rotated[match[i]];
-                    cost += Math.Abs(fewAngles[i] - m.Fraction) + CornerTurnWeight * Math.Abs(few[i].Turn - m.Turn) / Math.PI;
-                    var mf = fractions[match[i]];
-                    pairs.Add(fromFew ? (few[i].Fraction, mf) : (mf, few[i].Fraction));
+                    var key = MatchKey(fewPlaces, rotated, match);
+                    if (!Better(key, bestKey))
+                        continue;
+                    var pairs = new List<(double, double)>();
+                    for (int i = 0; i < few.Count; i++)
+                        // (a join past the farthest is left out, so it places nothing)
+                        if (Math.Abs(rotated[match[i]].Fraction - fewAngles[i]) <= FarthestCornerJoin)
+                            pairs.Add(fromFew ? (few[i].Fraction, fractions[match[i]]) : (fractions[match[i]], few[i].Fraction));
+                    (bestKey, best) = (key, (key.Cost, pairs));
                 }
-                // Ties (a symmetric pair: a mirror's two ways, a regular polygon's) go to the first in the order round from
-                // the seams, past rounding, so the match doesn't hang on how the whole loft is turned (review 3)
-                if (cost < best.Cost - CornerTie)
-                    best = (cost, pairs);
             }
         }
+        if (best.Pairs.Count == 0)
+            return chosen;
+        // The joins kept, as points (the target's seam moves below), for the pair's connectors
+        target.CornerJoins = new CornerMatch(from, [.. best.Pairs.Select(x => (from.AtFraction(Wrap(x.From), pairing), target.AtFraction(Wrap(x.To), pairing)))]);
         // Where the from section's seam (its fraction 0) falls between the matched pairs, round the section
         var list = best.Pairs.Select(x => { var k = Math.Floor(x.From); return (From: x.From - k, To: x.To - k); }).OrderBy(x => x.From).ToList();
         var round = new List<(double From, double To)> { (list[^1].From - 1, list[^1].To - 1) };
@@ -717,8 +769,31 @@ internal static partial class ControlledLoft
     // fractions of a whole: the place's of the section, the turn's of a half turn); set on the variant sweep
     internal const double CornerTurnWeight = 0.25;
 
-    // Costs within this are a tie, decided by order round from the seams, not by rounding (review 3)
-    private const double CornerTie = 1e-9;
+    /// <summary>
+    /// The cost of joining two corners: their difference of place, and of how sharply they turn (signed: negative is a
+    /// reflex corner, which turns against the way its section runs round). A convex corner joined to a reflex one costs a
+    /// whole turn more, a full mismatch, so reflex corners join reflex ones, or none (review 4, SHOULD 1: a T's reflex
+    /// corner joined to a square's corner turned 65°).
+    /// </summary>
+    internal static double PairCost((double Fraction, double Turn) a, (double Fraction, double Turn) b) =>
+        Math.Abs(a.Fraction - b.Fraction) + CornerTurnWeight * Math.Abs(Math.Abs(a.Turn) - Math.Abs(b.Turn)) / Math.PI
+        + (a.Turn < 0 != b.Turn < 0 ? 1 : 0);
+
+    // Past this (54° about the loft; a regular polygon's corners are never more than 45° from the nearest of another's) a
+    // corner join twists the faces more than it helps: it is left out, the corner landing within the other's edge by arc
+    // length between the joins kept (review 4, SHOULD 1: a long L to a triangle joined across 68°, a Z across 154°). Left
+    // out, not the whole match given up for pairing from the seams, so the choice still doesn't hang on how the sections
+    // are drawn or turned
+    private const double FarthestCornerJoin = 0.15;
+
+    // Costs, twists and spreads within this (in turns: 0.036°) are a tie, decided by the next key and then by order round
+    // from the seams, not by rounding or by the sections' turns, which are sampled means good to about 1e-5 (review 4,
+    // SHOULD 2)
+    private const double CornerTie = 1e-4;
+
+    // The most matches within a tie kept from one rotation's dynamic programming: a regular polygon's ties are a few
+    // dozen at most; past this (large regular polygons on both sides) the rest go uncompared, in order from the seams
+    private const int MostTiedMatches = 256;
 
     /// <summary>
     /// The fewer corners matched each to a distinct one of the more, keeping their order (each list in order round from the
@@ -728,7 +803,8 @@ internal static partial class ControlledLoft
     internal static int[] MatchCorners(IReadOnlyList<(double Fraction, double Turn)> few, IReadOnlyList<(double Fraction, double Turn)> many)
     {
         int m = few.Count, n = many.Count;
-        double Cost(int i, int j) => Math.Abs(few[i].Fraction - many[j].Fraction) + CornerTurnWeight * Math.Abs(few[i].Turn - many[j].Turn) / Math.PI;
+        double Cost(int i, int j) => PairCost(few[i], many[j]);
+        var tie = CornerTie;
         // best[i, j]: the least cost of matching the first i of the fewer among the first j of the more
         var best = new double[m + 1, n + 1];
         var took = new bool[m + 1, n + 1];
@@ -739,7 +815,7 @@ internal static partial class ControlledLoft
             {
                 var skip = best[i, j - 1];
                 var take = best[i - 1, j - 1] + Cost(i - 1, j - 1);
-                (best[i, j], took[i, j]) = take <= skip + CornerTie ? (take, true) : (skip, false);
+                (best[i, j], took[i, j]) = take <= skip + tie ? (take, true) : (skip, false);
             }
         var match = new int[m];
         for (int i = m, j = n; i > 0; j--)
@@ -748,19 +824,131 @@ internal static partial class ControlledLoft
         return match;
     }
 
-    /// <summary>A section's corners in order round it from its seam: each one's coordinate, its fraction round, and how far it turns (radians).</summary>
+    /// <summary>
+    /// Every match of the fewer corners to distinct ones of the more, in order (as <see cref="MatchCorners"/>), whose cost
+    /// is within a tie of the least (review 4, SHOULD 2: a 2:1 rectangle's corners each halfway between two of a hexagon's
+    /// tie three ways, twist +15°, −15° and 0°, and a dynamic programming's one answer is the first by order), found by
+    /// walking back through the least costs; at most <see cref="MostTiedMatches"/>, the first in order with the more's
+    /// corners taken latest first; none where the least is past <paramref name="above"/>.
+    /// </summary>
+    internal static List<int[]> TiedMatches(IReadOnlyList<(double Fraction, double Turn)> few, IReadOnlyList<(double Fraction, double Turn)> many, double above = double.PositiveInfinity)
+    {
+        int m = few.Count, n = many.Count;
+        var found = new List<int[]>();
+        if (m > n)
+            return found;
+        // best[i, j]: the least cost of matching the first i of the fewer among the first j of the more
+        var best = new double[m + 1, n + 1];
+        for (int i = 1; i <= m; i++)
+            best[i, 0] = double.PositiveInfinity;
+        for (int i = 1; i <= m; i++)
+            for (int j = 1; j <= n; j++)
+                best[i, j] = Math.Min(best[i, j - 1], best[i - 1, j - 1] + PairCost(few[i - 1], many[j - 1]));
+        // (none where the least is past what's had already)
+        if (best[m, n] > above)
+            return found;
+        var limit = best[m, n] + CornerTie;
+        var match = new int[m];
+        // Back from the first i among the first j, with the cost of the joins after them
+        void Walk(int i, int j, double after)
+        {
+            if (found.Count >= MostTiedMatches)
+                return;
+            if (i == 0)
+            {
+                found.Add((int[])match.Clone());
+                return;
+            }
+            var cost = PairCost(few[i - 1], many[j - 1]);
+            if (best[i - 1, j - 1] + cost + after <= limit)
+            {
+                match[i - 1] = j - 1;
+                Walk(i - 1, j - 1, after + cost);
+            }
+            if (j > i && best[i, j - 1] + after <= limit)
+                Walk(i, j - 1, after);
+        }
+        Walk(m, n, 0);
+        return found;
+    }
+
+    /// <summary>
+    /// How a closed match is judged (review 4, SHOULD 2), by places in one reference for both sections: its cost; its
+    /// twist, the mean difference of place over the joins, unsigned; and its spread, the sum of squares of the difference
+    /// of place over every connector it makes: the joins kept (within <see cref="FarthestCornerJoin"/>) and each corner
+    /// left over, landing on the other section by its place between the joins either side (as arc length places it).
+    /// All three are the same whichever way the loft is turned or mirrored and wherever its sections start.
+    /// </summary>
+    internal static (double Cost, double Twist, double Spread) MatchKey(IReadOnlyList<(double Fraction, double Turn)> few, IReadOnlyList<(double Fraction, double Turn)> many, int[] match)
+    {
+        var (cost, twist) = (0.0, 0.0);
+        var kept = new List<(double Few, double Many)>(few.Count);
+        var joined = new bool[many.Count];
+        for (int i = 0; i < few.Count; i++)
+        {
+            var (f, g) = (few[i].Fraction, many[match[i]].Fraction);
+            cost += PairCost(few[i], many[match[i]]);
+            twist += (g - f) / few.Count;
+            if (Math.Abs(g - f) <= FarthestCornerJoin)
+            {
+                kept.Add((f, g));
+                joined[match[i]] = true;
+            }
+        }
+        if (kept.Count == 0)
+            return (cost, Math.Abs(twist), double.PositiveInfinity);
+        var spread = kept.Sum(x => (x.Many - x.Few) * (x.Many - x.Few));
+        // Where a place on one side lands on the other, between the kept joins either side of it round the sections
+        double Land(double place, bool onMany)
+        {
+            var (start, other) = onMany ? (kept[0].Many, kept[0].Few) : (kept[0].Few, kept[0].Many);
+            place = start + Wrap(place - start);
+            for (int k = 0; k < kept.Count; k++)
+            {
+                var (a, b) = (kept[k], k + 1 < kept.Count ? kept[k + 1] : (Few: kept[0].Few + 1, Many: kept[0].Many + 1));
+                var (from0, from1, to0, to1) = onMany ? (a.Many, b.Many, a.Few, b.Few) : (a.Few, b.Few, a.Many, b.Many);
+                if (place >= from0 && place <= from1)
+                    return from1 - from0 <= 1e-12 ? to0 : to0 + (place - from0) / (from1 - from0) * (to1 - to0);
+            }
+            return other + (place - start);
+        }
+        for (int j = 0; j < many.Count; j++)
+            if (!joined[j])
+                spread += Math.Pow(many[j].Fraction - Land(many[j].Fraction, true), 2);
+        for (int i = 0; i < few.Count; i++)
+            if (Math.Abs(many[match[i]].Fraction - few[i].Fraction) > FarthestCornerJoin)
+                spread += Math.Pow(few[i].Fraction - Land(few[i].Fraction, false), 2);
+        return (cost, Math.Abs(twist), spread);
+    }
+
+    // The first key better past a tie: by cost, then twist, then spread
+    private static bool Better((double Cost, double Twist, double Spread) a, (double Cost, double Twist, double Spread) b) =>
+        a.Cost < b.Cost - CornerTie
+        || (a.Cost <= b.Cost + CornerTie && (a.Twist < b.Twist - CornerTie || (a.Twist <= b.Twist + CornerTie && a.Spread < b.Spread - CornerTie)));
+
+    /// <summary>
+    /// A section's corners in order round it from its seam: each one's coordinate, its fraction round, and how far it turns
+    /// (radians), negative where it is reflex, turning against the way the section runs round (review 4).
+    /// </summary>
     private static List<(double Coordinate, double Fraction, double Turn)> CornerTurns(Section s, LoftPairing pairing)
     {
         var flags = s.Corners();
         var coordinates = s.VertexCoordinates(pairing);
         var list = new List<(double, double, double)>();
+        // The way the section runs round its centroid, about its normal
+        var running = 0.0;
+        foreach (var piece in s.Pieces)
+            running += s.Normal.Dot((piece.At(piece.T0) - s.Centroid).Cross(piece.At(piece.T1) - s.Centroid));
         for (int i = 0; i < flags.Length; i++)
         {
             if (!flags[i])
                 continue;
             var before = s.Pieces[(i + s.Pieces.Count - 1) % s.Pieces.Count];
             var here = s.Pieces[i];
-            var turn = s.Open && i == 0 ? Math.PI : Angle(before.Tangent(before.T1), here.Tangent(here.T0));
+            var (into, outOf) = (before.Tangent(before.T1), here.Tangent(here.T0));
+            var turn = s.Open && i == 0 ? Math.PI : Angle(into, outOf);
+            if (!s.Open && running != 0 && s.Normal.Dot(into.Cross(outOf)) * running < 0)
+                turn = -turn;
             list.Add((coordinates[i], s.FractionOf(coordinates[i], pairing), turn));
         }
         return [.. list.OrderBy(x => x.Item2)];

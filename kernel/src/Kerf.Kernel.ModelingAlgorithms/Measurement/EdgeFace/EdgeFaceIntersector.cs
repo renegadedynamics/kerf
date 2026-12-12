@@ -28,6 +28,10 @@ internal static class EdgeFaceIntersector
 {
     private const double SurfaceUpper = 1.03, TubeLower = 0.06, TubeUpper = 0.1, ClassifierLevel = 1.035;
 
+    // The point classifier's count (decision 89901): units a call, and its steps (edges, vertices, polygons and tree nodes
+    // looked at) a unit
+    private const int ClassifierCallUnits = 4, ClassifierStepsPerUnit = 8;
+
     /// <summary>The most work a call does by default, however many pieces (review 1's M5): a few seconds at most.</summary>
     internal const long WorkCap = 2_000_000;
 
@@ -89,12 +93,11 @@ internal static class EdgeFaceIntersector
         /// <summary>The work units the reading took.</summary>
         internal required long Units { get; init; }
 
-        /// <summary>The work units of one call of the point classifier or the exact distance: in proportion to the face's
-        /// edges, as their time is (review 2's S1: 0.4 to 0.9 µs an edge for a point inside a plate of 100 to 40,000 holes,
-        /// 36 ms at 40,000, so a run in the face for each of a thousand meetings took 25 s within the work limit); a third
-        /// of a unit an edge, so the cap is about 5 s of them at 40,000 holes and a 4,900-hole plate's thousand runs (2 s)
-        /// still finish.</summary>
-        internal int ClassifierUnits => 4 + (Boundaries.Count / 3);
+        /// <summary>The work units of one call of the exact distance (<c>BRepExtrema</c>, which reads every edge of the
+        /// face): in proportion to the face's edges, as its time is, a third of a unit an edge (review 2's S1: 0.4 to 0.9 µs
+        /// an edge on a plate of 100 to 40,000 holes). The point classifier counts its own work instead (decision 89901,
+        /// <see cref="Context.IsOn"/>).</summary>
+        internal int DistanceUnits => 4 + (Boundaries.Count / 3);
 
         /// <summary>+1 or −1 once known (the face taken forward), 0 before.</summary>
         internal int Orientation
@@ -611,6 +614,8 @@ internal static class EdgeFaceIntersector
     /// <summary>What the meetings are made from, once the sets are known.</summary>
     private sealed class Context(Curve3D curve, List<Piece> pieces, SurfaceBand band, List<Tube> tubes, TubeIndex index, Face face, FaceData data, double tol, Work work)
     {
+        // Whether the point classifier's making has been counted in this call
+        private bool _classifierCounted;
 
         // The point at g, from its piece (exact, and cheap however many spans the curve has)
         internal Vec PointAt(double g)
@@ -627,8 +632,7 @@ internal static class EdgeFaceIntersector
                 .Select(g => (G: g, D: band.Distance(PointAt(g)))).OrderBy(x => x.D).Take(3).ToList();
             foreach (var (g, _) in samples)
             {
-                work.Spend(g, data.ClassifierUnits);
-                bool? on = LooseFaces.IsOn(face, PointAt(g).Point, ClassifierLevel * tol);
+                bool? on = IsOn(g, PointAt(g), ClassifierLevel * tol);
                 if (on is not null)
                 {
                     return on;
@@ -690,20 +694,41 @@ internal static class EdgeFaceIntersector
                 // Within an edge's or vertex's own larger tolerance the classifier says On by that tolerance, not because
                 // the foot is in the face (review 2's M3); and a point no set holds has no distance from the sets (M2):
                 // the exact point-face distance, a few microseconds for these few ends
-                work.Spend(g, data.ClassifierUnits + 12);
+                work.Spend(g, data.DistanceUnits + 12);
                 return ExactDistance(p) ?? (double.IsPositiveInfinity(de) ? double.PositiveInfinity : de);
             }
 
             if (ds < de)
             {
-                work.Spend(g, data.ClassifierUnits);
-                if (LooseFaces.IsOn(face, p.Point, ds + (0.01 * tol)) == true)
+                if (IsOn(g, p, ds + (0.01 * tol)) == true)
                 {
                     return ds;
                 }
             }
 
             return double.IsPositiveInfinity(de) ? ds : de;
+        }
+
+        /// <summary>The point classifier at the point with the tolerance, counted by what it did (decision 89901): a few
+        /// units up front, then a unit for every <see cref="ClassifierStepsPerUnit"/> edges, vertices, polygon points and
+        /// tree nodes it reports looking at. Its trees make that a few dozen inside a face of 40,000 holes, so a call's
+        /// count follows its time; one that reads the whole face (its fallbacks) counts every edge and vertex, and a test
+        /// against a wire of many edges each point of its polygon (review 1's S1). The first call in a call of
+        /// FindMeetings also counts the classifier's making, a unit an edge and vertex, whether it was made now or kept,
+        /// so a call's work doesn't depend on what was kept (decision 89605). A call is one bounded step (no more than a
+        /// reading of the face), so counting after it overruns the limit by one call at most.</summary>
+        internal bool? IsOn(double g, Vec p, double tolerance)
+        {
+            if (!_classifierCounted)
+            {
+                _classifierCounted = true;
+                work.Spend(g, data.Boundaries.Count + data.Corners.Count);
+            }
+
+            work.Spend(g, ClassifierCallUnits);
+            bool? on = LooseFaces.IsOn(face, p.Point, tolerance, out long steps);
+            work.Spend(g, (int)Math.Min(int.MaxValue, (steps + ClassifierStepsPerUnit - 1) / ClassifierStepsPerUnit));
+            return on;
         }
 
         // The distance from the point to the face, as the public distance gives it; null where it fails
