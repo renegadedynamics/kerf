@@ -59,7 +59,7 @@ internal static partial class ControlledLoft
     /// <summary>
     /// The basis along a loft whose sections are its knots, each as many times as the degree, so each span between two
     /// sections is one Bézier of its own: degree 1 for <see cref="LoftInterpolation.Straight"/>, 3 for
-    /// <see cref="LoftInterpolation.NoOvershoot"/>.
+    /// <see cref="LoftInterpolation.NoOvershoot"/>, 5 for a NoOvershoot loft with a curvature end (decision 89711).
     /// </summary>
     private static LoftBasis BandedBasis(double[] v, int k, bool closed, int degree)
     {
@@ -96,14 +96,21 @@ internal static partial class ControlledLoft
     /// free slope is then kept within Fritsch and Carlson's box (at most three times its span's secant, the same sign), so
     /// each coordinate runs monotone between neighboring sections. Where a free section's slopes all vanish, that section
     /// is marked in <paramref name="moving"/> as not moving, unless another column's pole moves there.
+    /// <para>
+    /// Where an end asks curvature (<paramref name="startCurved"/>, <paramref name="endCurved"/>; decision 89711), every
+    /// span is the same cubic raised to degree 5 exactly, but the end span, whose first three poles (last three, at the
+    /// last section) are set by the section, its derivative and its second derivative as asked: Q0 = A, Q1 = A + h·D/5,
+    /// Q2 = 2·Q1 − Q0 + h²·D2/20. Its far end keeps the cubic's value, slope and second derivative.
+    /// </para>
     /// </summary>
     private static H4[,] MonotoneGrid(Column column, double[] v, Frame frame, double startScale, double endScale,
-                                      bool startFixed, bool endFixed, bool[] moving, double still)
+                                      bool startFixed, bool endFixed, bool[] moving, double still, bool startCurved = false, bool endCurved = false)
     {
         var k = column.Curves.Length;
         var spans = k - 1;
         var count = column.Curves[0].Poles.Length;
-        var grid = new H4[count, 3 * spans + 1];
+        var degree = startCurved || endCurved ? 5 : 3;
+        var grid = new H4[count, degree * spans + 1];
         Span<double> h = stackalloc double[spans];
         for (int s = 0; s < spans; s++)
             h[s] = v[s + 1] - v[s];
@@ -136,11 +143,36 @@ internal static partial class ControlledLoft
             for (int s = 0; s < spans; s++)
             {
                 var (from, to) = (column.Curves[s].Poles[i], column.Curves[s + 1].Poles[i]);
-                grid[i, 3 * s] = from;
-                grid[i, 3 * s + 1] = from + (h[s] / 3) * frame.Out(slopes[s]);
-                grid[i, 3 * s + 2] = to - (h[s] / 3) * frame.Out(slopes[s + 1]);
+                var (leave, arrive) = (from + (h[s] / 3) * frame.Out(slopes[s]), to - (h[s] / 3) * frame.Out(slopes[s + 1]));
+                if (degree == 3)
+                {
+                    (grid[i, 3 * s], grid[i, 3 * s + 1], grid[i, 3 * s + 2]) = (from, leave, arrive);
+                    continue;
+                }
+                // The cubic raised to degree 5: Q_i = Σ_j C(3, j)·C(2, i − j) / C(5, i) · P_j
+                var q = 5 * s;
+                grid[i, q] = from;
+                grid[i, q + 1] = 0.4 * from + 0.6 * leave;
+                grid[i, q + 2] = 0.1 * from + 0.6 * leave + 0.3 * arrive;
+                grid[i, q + 3] = 0.3 * leave + 0.6 * arrive + 0.1 * to;
+                grid[i, q + 4] = 0.6 * arrive + 0.4 * to;
+                // An end asking curvature: its derivative and second derivative there exactly (S_vv = A_vv / w where
+                // w_v = w_vv = 0), scaled as the weight search scales them (by the share and its square)
+                var square = h[s] * h[s] / 20;
+                if (s == 0 && startCurved)
+                {
+                    var first = from + (h[s] / 5) * frame.Out(slopes[0]);
+                    grid[i, q + 1] = first;
+                    grid[i, q + 2] = 2 * first - from + (square * startScale * startScale) * column.SecondDerivatives[0]![i];
+                }
+                if (s == spans - 1 && endCurved)
+                {
+                    var last = to - (h[s] / 5) * frame.Out(slopes[k - 1]);
+                    grid[i, q + 4] = last;
+                    grid[i, q + 3] = 2 * last - to + (square * endScale * endScale) * column.SecondDerivatives[k - 1]![i];
+                }
             }
-            grid[i, 3 * spans] = column.Curves[k - 1].Poles[i];
+            grid[i, degree * spans] = column.Curves[k - 1].Poles[i];
         }
         return grid;
     }
@@ -263,7 +295,6 @@ internal static partial class ControlledLoft
     private static void Conflicts(ModelLoftOptions options)
     {
         var conditioned = options.Start is not SectionCondition.Free || options.End is not SectionCondition.Free;
-        var curvature = options.Start is SectionCondition.Curvature || options.End is SectionCondition.Curvature;
         string? conflict = null;
         if (options.Closed && conditioned)
             conflict = "A closed loft has no ends, so it takes no end conditions: free its Start and End, or open it.";
@@ -271,12 +302,8 @@ internal static partial class ControlledLoft
             conflict = "A NoOvershoot loft keeps between its sections in its frame from its first section to its last, which a closed loft hasn't: make it Smooth or Straight, or open it.";
         else if (options.Interpolation == LoftInterpolation.Straight && conditioned)
             conflict = "A Straight loft runs straight from each section to the next, so it can't leave or arrive along an end condition: make it Smooth or NoOvershoot to keep the condition, or free its ends.";
-        // A curvature end (decision 89702) sets the loft's second derivative at its section: NoOvershoot's spans are cubics
-        // whose slopes it chooses to keep monotone, which leaves no second derivative free, and rails set it themselves
-        else if (curvature && options.Interpolation == LoftInterpolation.NoOvershoot)
-            conflict = "A NoOvershoot loft's spans are each set by their sections and slopes alone, keeping it between its sections, so it can't also match the curvature of faces at an end: make it Smooth to keep the Curvature condition, or make the end Tangent.";
-        else if (curvature && !options.Rails.IsEmpty)
-            conflict = "A loft with rails bends at its ends as its rails do: the rails set its second derivative there, so it can't also match the curvature of faces at an end: make the end Tangent, or loft without rails.";
+        // A curvature end (decision 89702) takes rails through their maps (decision 89720), and NoOvershoot in a quintic end
+        // span (decision 89711)
         if (conflict is not null)
             throw Refusal(ModelingDiagnostics.LoftOptionsConflict, conflict, []);
     }

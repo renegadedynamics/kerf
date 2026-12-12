@@ -533,7 +533,7 @@ internal static partial class ControlledLoft
     private static (List<LoftReport.RailReport> Reports, LoftBasis Basis)? RailsInFrame(CenterlinePath path, List<Loop> loops,
         Dictionary<Column, Column> local, List<RailPath> localRails, List<Point3D> halfway, Func<Column, H4[,]> gridOf, LoftBasis vBasis,
         int count, int first, Func<int, bool> isTip, IReadOnlyList<(int Section, SectionCondition End)> ends,
-        (Vector3D Axis, double Reach)?[] noses, double[] v, double size, LoftInterpolation rule)
+        (Vector3D Axis, double Reach)?[] noses, double[] v, double size, LoftInterpolation rule, FaceCache cache, double startScale, double endScale)
     {
         var length = path.Length;
         Point3D Lift(int s, Point3D p)
@@ -606,7 +606,7 @@ internal static partial class ControlledLoft
             return gridOf(column);
         }
         ApplyRails(liftedLoops, localRails, [.. halfway.Select(p => Lift(first, p))], CenterGrid, vBasis, count, first, isTip,
-                   centers, Unit, localEnds, length, noses, v, size);
+                   centers, Unit, localEnds, length, noses, v, size, cache, startScale, endScale);
         foreach (var (_, column) in pairs)
             if (!WeightsPositive(column.Grid))
                 return null;

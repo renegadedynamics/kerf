@@ -7,7 +7,8 @@
     largest difference in normal curvature in any direction the loft sets (across the section and oblique to it), over
     the larger of the faces' largest principal curvature and one over the section's size (its furthest point from its
     center), at every knot across each face and four points between each two, and sixteen more across a span where
-    those come within half the tolerance. Past 1e-6 the loft is refused with `modeling.loft-inexact`, naming the
+    those come within half the tolerance. The fields are refined against this same measure, to 0.98 of the tolerance
+    (decision 89710). Past 1e-6 the loft is refused with `modeling.loft-inexact`, naming the
     section and the place; so is a face whose curvature jumps or turns sharply inside it, as soon as refining stops
     bringing the difference down. `CurvatureAlongSection` (and `CurvatureAlongSectionAt`) reports
     the difference along the section's edge too, which is the section's own curve's (about 1e-5 where it is
@@ -17,9 +18,24 @@
     section, the point and both curvatures: no surface can follow both.
   - It adds a row along the loft, so lofts with it have more poles: two sections with it at both ends are cubics with
     two knots between them.
-  - `Smooth` lofts only, without rails, at ends with edges: with `NoOvershoot` (whose spans leave no second derivative
-    free), `Straight`, rails (which set the loft's second derivative at its ends) or at a point, it fails with
+  - `Smooth` and `NoOvershoot` lofts, at ends with edges: with `Straight` or at a point, it fails with
     `modeling.loft-options-conflict`.
+  - With rails (decision 89720): at a rail the loft is the rail, so each rail must bend across the faces as they do at
+    the section (its curvature into them within 1e-6 of theirs), or the loft fails with `modeling.loft-rail-against-end`
+    before anything is built, naming the rail (`rail`) and how far it is off (`largest`); so does a rail fitted to the
+    loft's spacing there (`RailsByHeight`, or crossings spaced too unevenly). Between the rails the loft without rails is
+    corrected through the rails' maps, and refined, until the surface as made bends as the faces do, measured. Rails that
+    carry circles about their centre carry them whatever the loft between them does, so there the rails and the centre
+    must bend alike (a surface of revolution's meridians, translates of one curve), or the loft fails with
+    `modeling.loft-rail-against-end`.
+  - In a `NoOvershoot` loft every span is raised to degree 5 and the end span takes the faces' curvature exactly
+    (decision 89711). Fritsch and Carlson's proof covers cubics only, so `OvershootReport.Proved` there is true only
+    where the poles keep between their sections; elsewhere the overshoot is measured and warned, with no
+    `largest-*-weight-without-overshoot` for a curvature end. Such a loft can stray as far as a Smooth loft or further
+    (a dome at weight 2: 21%); its warning names the curvature end and, where the loft built again at a half, a quarter
+    or a tenth of the curvature ends' weights is proved within its sections, the largest of those
+    (`start-weight-proved-without-overshoot`, `end-weight-proved-without-overshoot`; at most three more builds, only
+    where it warns) (decision 89721).
 - **`SectionCondition.Perpendicular` takes a taper: the take-off (draft) angle** (decision 89701).
   - `Perpendicular(weight, taper)` leaves the section leaning off square by `taper` all round, with
     `ModelExtrudeOptions.Taper`'s sign: positive narrows the loft away from the section (a hole widens), negative widens
@@ -34,4 +50,6 @@
   and a loft whose field strays past 1e-7 rad between the nine points is now refused with `modeling.loft-inexact` (a
   torus cut at a slant, lofted Tangent, which built at 1.73e-7 rad). A Tangent field coming within half the tolerance
   between its points is checked at sixteen more and refined where it strays, so such a loft can have more poles (a
-  square-to-circle loft's side at its square: 804). Lofts whose field stays clear of it build the same poles.
+  square-to-circle loft's side at its square: 684). A field is refined only where it fails or comes within half the
+  tolerance, and beside those, not across the whole face (decision 89710). Lofts whose field stays clear of it build the
+  same poles.

@@ -64,7 +64,7 @@ internal static partial class ControlledLoft
     /// shared line that meets both faces' bending; where they meet smoothly, both faces' bending, refused where they differ
     /// (decision 89704).
     /// </summary>
-    private static void CurvatureFields(Section section, int s, int row, SectionCondition.Curvature curvature, Column[] columns, Point3D[,] points, FaceCache cache)
+    private static void CurvatureFields(Section section, int s, int row, SectionCondition.Curvature curvature, Column[] columns, Point3D[,] points, FaceCache cache, Action<int> remake)
     {
         var count = columns.Length;
         var open = section.Open;
@@ -112,7 +112,10 @@ internal static partial class ControlledLoft
             atBreak[j] = 0.5 * (x + y);
         }
         for (int j = 0; j < count; j++)
-            CurvatureField(section, s, curvature, columns[j], atBreak[j], atBreak[open ? j + 1 : (j + 1) % count], cache);
+        {
+            var column = j;
+            CurvatureField(section, s, curvature, columns[j], atBreak[j], atBreak[open ? j + 1 : (j + 1) % count], cache, () => remake(column));
+        }
     }
 
     // How many rounds of refinement in a row may fail to halve a curvature end's largest difference before it is refused
@@ -186,10 +189,13 @@ internal static partial class ControlledLoft
     /// One column's second derivative (see <see cref="CurvatureFields"/>): interpolated at the column's Greville points,
     /// times the section's weight function (S_vv = A_vv / w where w_v = w_vv = 0), its ends the breakpoints' exactly;
     /// knots inserted in every section's curve of the column, and its derivatives, until the loft's normal curvature there
-    /// is the face's within the tolerance at four points of each span; refused once refining <see cref="Stalls"/>, or after
-    /// the most rounds.
+    /// is the face's within the tolerance at each knot and four points of each span, measured as the end is (the bending
+    /// across and the twist together, decision 89710), so the end's own measure finds it within 0.98 of the tolerance
+    /// wherever it looks; where the twist comes near the tolerance in a span refined, the column's first derivative is made
+    /// afresh (<paramref name="remake"/>) on the finer spans before this field; refused once refining
+    /// <see cref="Stalls"/>, or after the most rounds.
     /// </summary>
-    private static void CurvatureField(Section section, int s, SectionCondition.Curvature curvature, Column column, Vector3D start, Vector3D finish, FaceCache cache)
+    private static void CurvatureField(Section section, int s, SectionCondition.Curvature curvature, Column column, Vector3D start, Vector3D finish, FaceCache cache, Action remake)
     {
         var (before, stalled) = (double.PositiveInfinity, 0);
         for (int round = 0; ; round++)
@@ -200,19 +206,20 @@ internal static partial class ControlledLoft
             var hint = Across(section, curvature.Faces, curve.PointAt(0.5), curve.TangentAt(0.5), null, cache).Face;
             // At u: the face's bending in the loft's direction (as a scalar along the face's unit normal), the normal, and
             // the scale the tolerance is taken against
-            (double Want, Vector3D Normal, double Scale, Point3D At) Asked(double u)
+            (double Want, Vector3D Normal, double Scale, Point3D At, Form Form) Asked(double u)
             {
                 var p = curve.PointAt(u);
                 var sv = basis.Evaluate(first, u).Spatial / curve.Evaluate(u).W;
                 var face = Across(section, curvature.Faces, p, curve.TangentAt(u), hint, cache).Face;
-                var (want, normal) = Bending(face, p, sv, section, cache);
-                return (want, normal, Math.Max(Math.Abs(want), sv.Dot(sv) / section.Size), p);
+                var form = FormOf(face, p, section, cache);
+                var want = form.Of(sv, sv);
+                return (want, form.Normal, Math.Max(Math.Abs(want), sv.Dot(sv) / section.Size), p, form);
             }
             var (b0, b1) = (Asked(0), Asked(1));
             var (q0, q1) = (b0.Want * b0.Normal, b1.Want * b1.Normal);
             Vector3D Target(double u)
             {
-                var (want, normal, _, _) = Asked(u);
+                var (want, normal, _, _, _) = Asked(u);
                 var (h0, h1) = (2 * u * u * u - 3 * u * u + 1, -2 * u * u * u + 3 * u * u);
                 var blended = want * normal + h0 * (start - q0) + h1 * (finish - q1);
                 // Its part along the normal exactly the face's bending
@@ -230,31 +237,56 @@ internal static partial class ControlledLoft
             poles[0] = H4.OfVector(curve.Evaluate(0).W * start);
             poles[^1] = H4.OfVector(curve.Evaluate(1).W * finish);
             // Checked between the Greville points: the second derivative's part along the face's normal against its bending,
-            // at sixteen more points across a span that would pass but whose samples come within half the tolerance (decision
-            // 89709; one already past it is refined anyway)
+            // and the loft's own measure, the bending across and the twist together, as the end will be measured (decision
+            // 89710), at the same points. Where every span passes, one whose sampled value comes within half the tolerance
+            // is checked at sixteen more points (decision 89709); where one fails, every span within half the tolerance is
+            // refined with it (decision 89710)
             var (values, _) = LoftBasis.DistinctKnots(basis.Knots);
-            double worst = 0, span = 0;
-            var (where, spanWhere) = (curve.PointAt(0), curve.PointAt(0));
+            var spans = values.Length - 1;
+            var (offs, twists, wheres) = (new double[spans], new double[spans], new Point3D[spans]);
+            double span = 0, spanTwist = 0;
+            var spanWhere = curve.PointAt(0);
             void Visit(double u)
             {
                 var second = basis.Evaluate(poles, u).Spatial / curve.Evaluate(u).W;
                 var asked = Asked(u);
                 var off = Math.Abs(second.Dot(asked.Normal) - asked.Want) / asked.Scale;
+                var (p, su, sv, suu, suv) = AtRow(curve, first, basis, u);
+                var normal = su.Cross(sv).Normalized();
+                var loft = new Form(normal, su, sv, suu.Dot(normal), suv.Dot(normal), second.Dot(normal));
+                var compared = Compared(loft, asked.Form, su, section.Size);
+                off = Math.Max(off, compared.Worst);
+                spanTwist = Math.Max(spanTwist, double.IsFinite(compared.Twist) ? Math.Abs(compared.Twist) : double.PositiveInfinity);
                 if (!(off <= span))
                     (span, spanWhere) = (double.IsFinite(off) ? off : double.PositiveInfinity, asked.At);
             }
-            for (int a = 0; a + 1 < values.Length; a++)
+            for (int a = 0; a < spans; a++)
             {
-                span = 0;
+                (span, spanTwist, spanWhere) = (0, 0, curve.PointAt(values[a]));
                 var (lo, hi) = (values[a], values[a + 1]);
-                for (int m = 1; m <= 4; m++)
+                // At the knots too, where the loft's own measure looks (decision 89710)
+                for (int m = 0; m <= 4; m++)
                     Visit(lo + (hi - lo) * m / 5);
-                if (span <= CurvatureRefined && span > NearLimit * CurvatureTolerance)
-                    for (int m = 1; m <= DensePoints; m++)
-                        Visit(lo + (hi - lo) * m / (DensePoints + 1));
-                if (!(span <= worst))
-                    (worst, where) = (span, spanWhere);
+                if (a + 1 == spans)
+                    Visit(hi);
+                (offs[a], twists[a], wheres[a]) = (span, spanTwist, spanWhere);
             }
+            if (!offs.Any(x => !(x <= CurvatureRefined)))
+                for (int a = 0; a < spans; a++)
+                    if (offs[a] > NearLimit * CurvatureTolerance)
+                    {
+                        (span, spanTwist, spanWhere) = (offs[a], twists[a], wheres[a]);
+                        var (lo, hi) = (values[a], values[a + 1]);
+                        for (int m = 1; m <= DensePoints; m++)
+                            Visit(lo + (hi - lo) * m / (DensePoints + 1));
+                        (offs[a], twists[a], wheres[a]) = (span, spanTwist, spanWhere);
+                    }
+            double worst = 0;
+            var where = curve.PointAt(0);
+            for (int a = 0; a < spans; a++)
+                if (!(offs[a] <= worst))
+                    (worst, where) = (offs[a], wheres[a]);
+            var failing = offs.Select(x => !(x <= NearLimit * CurvatureTolerance)).ToList();
             if (worst <= CurvatureRefined)
             {
                 column.SecondDerivatives[s] = poles;
@@ -266,7 +298,13 @@ internal static partial class ControlledLoft
                     $"Section {s + 1}'s curvature end couldn't follow its faces' bending within {CurvatureTolerance:G1} near ({where.X:G6}, {where.Y:G6}, {where.Z:G6}): it strays {worst:G3} of their curvature there{(round < MostRefinements ? ", and refining doesn't bring that down fast enough to reach it, so the loft can't be shown to follow them" : "")}."),
                     [("section", s), ("largest", worst), ("tolerance", CurvatureTolerance), ("x", where.X), ("y", where.Y), ("z", where.Z)], section.Given);
             before = worst;
-            Halved(column, values, s, keepFirst: true);
+            // Only the spans that fail or come near, and their neighbors, halved (decision 89710). Where the twist, which the
+            // first derivative sets, comes near the tolerance in one of them, refining this field alone can't bring the
+            // whole within it: the first derivative is made afresh on the finer spans too, and this field after it
+            var afresh = Enumerable.Range(0, spans).Any(a => failing[a] && !(twists[a] <= NearLimit * CurvatureTolerance));
+            Inserted(column, Failing(values, failing), s, keepFirst: !afresh);
+            if (afresh)
+                remake();
         }
     }
 
