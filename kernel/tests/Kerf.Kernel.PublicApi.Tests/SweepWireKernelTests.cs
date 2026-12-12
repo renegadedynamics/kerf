@@ -100,6 +100,25 @@ public class SweepWireKernelTests
         Assert.True(Turned(frenet) > 0.01, $"Frenet turned {Turned(frenet)} rad a step");
     }
 
+    // Decision 89806: a frame law set up once gives the frames Frames gives, to the bit, whatever it was asked before (its
+    // start's frame first, before the law has carried its frame along the curve, then the rest in any order)
+    [Fact]
+    public void A_frame_law_set_up_once_gives_the_same_frames()
+    {
+        EdgeCurve curve = Sweeps.Helix(5, 20, 40).Value.AllEdges()[0].ToCurve();
+        double[] parameters = [.. Enumerable.Range(0, 33).Select(i => curve.Range.Minimum + (curve.Range.Maximum - curve.Range.Minimum) * i / 32)];
+        foreach (var mode in new[] { CurveFrameMode.MinimalTwist, CurveFrameMode.Frenet })
+        {
+            CurveFrameLaw law = curve.FrameLaw(mode);
+            Assert.Equal(curve.Frames(parameters.AsSpan(0, 1), mode)[0], law.Frames(parameters.AsSpan(0, 1))[0]);
+            foreach (var at in parameters.Reverse())
+                Assert.Equal(curve.Frames([at], mode)[0], law.Frames([at])[0]);
+            var (fresh, again) = (curve.Frames(parameters, mode), law.Frames(parameters));
+            for (int i = 0; i < parameters.Length; i++)
+                Assert.True(fresh[i] == again[i], $"{mode} {i}: {fresh[i]} against {again[i]}");
+        }
+    }
+
     private static void AssertMinimalTwist(CurveFrame[] frames)
     {
         foreach (CurveFrame f in frames)

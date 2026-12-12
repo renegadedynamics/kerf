@@ -203,6 +203,42 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftOptionsConflict { get; } = new("modeling.loft-options-conflict");
 
     /// <summary>
+    /// A controlled loft's section isn't square to its centerline (<see cref="ModelLoftOptions.Centerline"/>) where the
+    /// centerline passes through its plane, past 1e-7 rad: <c>modeling.loft-section-not-square</c>, its values
+    /// <c>section</c> and <c>tilt</c> (radians), and the point. Place the section with the centerline's
+    /// <c>PlacementAt</c>, whose frame is square to it.
+    /// </summary>
+    public static DiagnosticCode LoftSectionNotSquare { get; } = new("modeling.loft-section-not-square");
+
+    /// <summary>
+    /// A controlled loft's centerline doesn't pass through a section's plane anywhere (or, for a point section, has no
+    /// foot for it): <c>modeling.loft-centerline-misses</c>, its value <c>section</c>.
+    /// </summary>
+    public static DiagnosticCode LoftCenterlineMisses { get; } = new("modeling.loft-centerline-misses");
+
+    /// <summary>
+    /// Where a controlled loft's sections lie along its centerline can't be told: it passes square through a section's
+    /// plane at two places as near the section (values <c>section</c>, <c>apart</c>), or two sections lie at one place on it,
+    /// or the sections don't lie along it in their order, one way or the other (values <c>section</c>, <c>at</c>: the
+    /// section's distance along the centerline, in mm, from where the loft takes it to start):
+    /// <c>modeling.loft-centerline-ambiguous</c>.
+    /// </summary>
+    public static DiagnosticCode LoftCenterlineAmbiguous { get; } = new("modeling.loft-centerline-ambiguous");
+
+    /// <summary>
+    /// A controlled loft's centerline turns a corner between its sections, where the planes square to it jump:
+    /// <c>modeling.loft-centerline-corner</c>, its value <c>angle</c> (radians), and the point. Join its curves smoothly.
+    /// </summary>
+    public static DiagnosticCode LoftCenterlineCorner { get; } = new("modeling.loft-centerline-corner");
+
+    /// <summary>
+    /// A controlled loft reaches past the center of curvature of a bend of its centerline, so it would fold back through
+    /// itself there, or that it doesn't couldn't be proved: <c>modeling.loft-centerline-too-tight</c>, its values
+    /// <c>ratio</c> (the reach over the radius, a bound where not proved), <c>radius</c> and <c>extent</c>, and the point.
+    /// </summary>
+    public static DiagnosticCode LoftCenterlineTooTight { get; } = new("modeling.loft-centerline-too-tight");
+
+    /// <summary>
     /// A controlled loft's tag (<see cref="ModelLoftOptions.Tags"/>) names a point on a hole's loop of one section and on
     /// the outer loop, or another hole's, of the next: <c>modeling.loft-tag-loops-differ</c>, the tag its id, its value
     /// <c>section</c> the first of the two (from 0).
