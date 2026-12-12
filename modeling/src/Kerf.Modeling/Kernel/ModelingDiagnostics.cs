@@ -146,6 +146,15 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftFaceInSection { get; } = new("modeling.loft-face-in-section");
 
     /// <summary>
+    /// Two faces a controlled loft should be curvature-continuous to (<see cref="SectionCondition.Curvature"/>) meet smoothly
+    /// at a point of its section but bend differently across the section there, so no surface leaving the point can follow
+    /// both: <c>modeling.loft-faces-curvature-differ</c>, its values <c>section</c>, the point (<c>x</c>, <c>y</c>,
+    /// <c>z</c>) and the two faces' normal curvatures across the section there (<c>curvature-before</c>,
+    /// <c>curvature-after</c>, per mm, in the loft's direction there), the faces its shapes.
+    /// </summary>
+    public static DiagnosticCode LoftFacesCurvatureDiffer { get; } = new("modeling.loft-faces-curvature-differ");
+
+    /// <summary>
     /// A controlled loft's surface couldn't be made within its tolerance: a section's curve that has no exact B-spline
     /// form, or the direction a tangent end asks, couldn't be followed closely enough: <c>modeling.loft-inexact</c>, its
     /// values <c>largest</c> and <c>tolerance</c> (mm, or radians for a direction).
@@ -185,8 +194,11 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A controlled loft's options ask for what can't be built together: a ring with an end condition or with
-    /// <see cref="LoftInterpolation.NoOvershoot"/>, or a <see cref="LoftInterpolation.Straight"/> loft with an end
-    /// condition: <c>modeling.loft-options-conflict</c>, its message naming the two. Checked before anything is built.
+    /// <see cref="LoftInterpolation.NoOvershoot"/>, a <see cref="LoftInterpolation.Straight"/> loft with an end
+    /// condition, a <see cref="SectionCondition.Curvature"/> end on a loft that isn't
+    /// <see cref="LoftInterpolation.Smooth"/>, has rails or ends at a point, or a tapered
+    /// <see cref="SectionCondition.Perpendicular"/> on an open section or a point: <c>modeling.loft-options-conflict</c>, its
+    /// message naming the two. Checked before anything is built.
     /// </summary>
     public static DiagnosticCode LoftOptionsConflict { get; } = new("modeling.loft-options-conflict");
 

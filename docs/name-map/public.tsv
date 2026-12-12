@@ -3748,6 +3748,8 @@ Kerf.Modeling.LoftReport.End		end	member	b123d derived (verify)
 Kerf.Modeling.LoftReport.EndReport			type	
 Kerf.Modeling.LoftReport.EndReport.AngleFromNormal		off_normal	member	b123d derived (verify); was Kerf.Modeling.LoftReport.EndReport.OffNormal
 Kerf.Modeling.LoftReport.EndReport.AngleFromRequested		off_asked	member	b123d derived (verify); was Kerf.Modeling.LoftReport.EndReport.OffAsked
+Kerf.Modeling.LoftReport.EndReport.CurvatureDifference			member	to fill
+Kerf.Modeling.LoftReport.EndReport.CurvatureDifferenceAt			member	to fill
 Kerf.Modeling.LoftReport.EndReport.Deconstruct			member	to fill
 Kerf.Modeling.LoftReport.EndReport.Equals			member	to fill
 Kerf.Modeling.LoftReport.EndReport.GetHashCode			member	to fill
@@ -4020,6 +4022,7 @@ Kerf.Modeling.ModelingDiagnostics.LoftDirectionAmbiguous			diagnostic	code model
 Kerf.Modeling.ModelingDiagnostics.LoftDirectionNotAlong			diagnostic	code modeling.loft-direction-not-along; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftFaceInSection		loft_face_in_section	diagnostic	code modeling.loft-face-in-section; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftFaceOffSection		loft_face_off_section	diagnostic	code modeling.loft-face-off-section; b123d derived (verify)
+Kerf.Modeling.ModelingDiagnostics.LoftFacesCurvatureDiffer			diagnostic	code modeling.loft-faces-curvature-differ; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftFailed		loft_failed	diagnostic	code modeling.loft-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftHolesAmbiguous			diagnostic	code modeling.loft-holes-ambiguous; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftInexact		loft_inexact	diagnostic	code modeling.loft-inexact; b123d derived (verify)
@@ -4301,6 +4304,12 @@ Kerf.Modeling.SectionCondition.Along.Equals			member	to fill
 Kerf.Modeling.SectionCondition.Along.GetHashCode			member	to fill
 Kerf.Modeling.SectionCondition.Along.ToString			member	to fill
 Kerf.Modeling.SectionCondition.Along.Weight			member	to fill
+Kerf.Modeling.SectionCondition.Curvature			type	to fill
+Kerf.Modeling.SectionCondition.Curvature.Equals			member	to fill
+Kerf.Modeling.SectionCondition.Curvature.Faces			member	to fill
+Kerf.Modeling.SectionCondition.Curvature.GetHashCode			member	to fill
+Kerf.Modeling.SectionCondition.Curvature.ToString			member	to fill
+Kerf.Modeling.SectionCondition.Curvature.Weight			member	to fill
 Kerf.Modeling.SectionCondition.Equals			member	to fill
 Kerf.Modeling.SectionCondition.Free			type	to fill
 Kerf.Modeling.SectionCondition.Free.Equals			member	to fill
@@ -4310,6 +4319,7 @@ Kerf.Modeling.SectionCondition.GetHashCode			member	to fill
 Kerf.Modeling.SectionCondition.Perpendicular			type	to fill
 Kerf.Modeling.SectionCondition.Perpendicular.Equals			member	to fill
 Kerf.Modeling.SectionCondition.Perpendicular.GetHashCode			member	to fill
+Kerf.Modeling.SectionCondition.Perpendicular.Taper			member	to fill
 Kerf.Modeling.SectionCondition.Perpendicular.ToString			member	to fill
 Kerf.Modeling.SectionCondition.Perpendicular.Weight			member	to fill
 Kerf.Modeling.SectionCondition.Tangent			type	to fill

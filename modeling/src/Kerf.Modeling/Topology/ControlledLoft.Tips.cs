@@ -28,9 +28,12 @@ internal static partial class ControlledLoft
         }
         var (start, end) = (At(0), At(given.Count - 1));
         foreach (var (tip, condition, name) in new[] { (start, options.Start, "first"), (end, options.End, "last") })
-            if (tip is not null && condition is SectionCondition.Tangent)
+            if (tip is not null && condition is SectionCondition.Tangent or SectionCondition.Curvature)
                 throw Refusal(ModelingDiagnostics.LoftOptionsConflict,
                     $"The loft's {name} section is a point, and a point has no faces for the loft to carry on from: round its nose with Perpendicular or Along, or free it.", []);
+            else if (tip is not null && condition is SectionCondition.Perpendicular { Taper.Radians: not 0 })
+                throw Refusal(ModelingDiagnostics.LoftOptionsConflict,
+                    $"The loft's {name} section is a point, which has no edge for the loft to lean off: round its nose with Perpendicular untapered or Along, or free it.", []);
         return (start, end);
     }
 
