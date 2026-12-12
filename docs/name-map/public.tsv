@@ -3748,8 +3748,8 @@ Kerf.Modeling.LoftReport.End		end	member	b123d derived (verify)
 Kerf.Modeling.LoftReport.EndReport			type	
 Kerf.Modeling.LoftReport.EndReport.AngleFromNormal		off_normal	member	b123d derived (verify); was Kerf.Modeling.LoftReport.EndReport.OffNormal
 Kerf.Modeling.LoftReport.EndReport.AngleFromRequested		off_asked	member	b123d derived (verify); was Kerf.Modeling.LoftReport.EndReport.OffAsked
-Kerf.Modeling.LoftReport.EndReport.CurvatureDifference			member	to fill
-Kerf.Modeling.LoftReport.EndReport.CurvatureDifferenceAt			member	to fill
+Kerf.Modeling.LoftReport.EndReport.CurvatureFromRequested			member	to fill
+Kerf.Modeling.LoftReport.EndReport.CurvatureFromRequestedAt			member	to fill
 Kerf.Modeling.LoftReport.EndReport.Deconstruct			member	to fill
 Kerf.Modeling.LoftReport.EndReport.Equals			member	to fill
 Kerf.Modeling.LoftReport.EndReport.GetHashCode			member	to fill

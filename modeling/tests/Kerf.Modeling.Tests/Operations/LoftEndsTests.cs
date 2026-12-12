@@ -60,9 +60,11 @@ public class LoftEndsTests
 
     /// <summary>
     /// G2 measured independently of the loft's own measure: at 41 points of each edge of the section, the loft's face and
-    /// the face it carries on (the one whose tangent plane it shares), each surface's normal curvature in its tangent
-    /// plane square to the edge, from the surfaces' own second derivatives; the largest difference over the larger of
-    /// the face's curvature and one over <paramref name="size"/>, and the largest angle between their tangent planes.
+    /// the face it carries on (the one whose tangent plane it shares), each surface's second fundamental form in the frame
+    /// of the edge's tangent t and x = n × t, from the surfaces' own second derivatives; the largest normal curvature
+    /// difference in any direction (the largest eigenvalue of the difference of the two forms, along, oblique and across)
+    /// over the larger of the face's largest principal curvature and one over <paramref name="size"/>, and the largest
+    /// angle between their tangent planes.
     /// </summary>
     private static (double Curvature, double Angle) Across(Part loft, IEnumerable<Face> faces, Wire section, Vector3D planeNormal, double size)
     {
@@ -74,37 +76,55 @@ public class LoftEndsTests
             for (int i = 0; i <= 40; i++)
             {
                 var p = edge.PositionAt(i / 40.0);
-                (double Bend, Vector3D Normal, double Gap) At(Face f, Vector3D? x)
+                var tangent = edge.TangentAt(i / 40.0);
+                (Func<Vector3D, Vector3D, double> Form, Vector3D Normal, double Gap) At(Face f)
                 {
                     var (uv, gap) = f.ParametersOf(p);
                     var surface = f.ToSurface().Value;
                     var d = surface.Derivatives(uv.X, uv.Y, 2);
                     var nd = surface.Normal(uv.X, uv.Y);
                     var n = new Vector3D(nd.X, nd.Y, nd.Z);
-                    if (x is not { } along)
-                        return (0, n, gap);
                     var (a, b, c) = (d.DerivativeU.Dot(d.DerivativeU), d.DerivativeU.Dot(d.DerivativeV), d.DerivativeV.Dot(d.DerivativeV));
                     var det = a * c - b * b;
-                    var (rx, ry) = (d.DerivativeU.Dot(along), d.DerivativeV.Dot(along));
-                    var (alpha, beta) = ((c * rx - b * ry) / det, (a * ry - b * rx) / det);
-                    return (alpha * alpha * d.DerivativeUU.Dot(n) + 2 * alpha * beta * d.DerivativeUV.Dot(n) + beta * beta * d.DerivativeVV.Dot(n), n, gap);
+                    (double, double) In(Vector3D x)
+                    {
+                        var (rx, ry) = (d.DerivativeU.Dot(x), d.DerivativeV.Dot(x));
+                        return ((c * rx - b * ry) / det, (a * ry - b * rx) / det);
+                    }
+                    double Form(Vector3D x, Vector3D y)
+                    {
+                        var ((x1, x2), (y1, y2)) = (In(x), In(y));
+                        return x1 * y1 * d.DerivativeUU.Dot(n) + (x1 * y2 + x2 * y1) * d.DerivativeUV.Dot(n) + x2 * y2 * d.DerivativeVV.Dot(n);
+                    }
+                    return (Form, n, gap);
                 }
                 foreach (var side in sides)
                 {
-                    var l = At(side, null);
+                    var l = At(side);
                     if (!(l.Gap < 1e-6 * size))
                         continue;
-                    // The face carried on: one that holds the point, not lying in the section's plane, nearest in angle
-                    var best = targets.Select(f => (Face: f, At: At(f, null)))
+                    // The face carried on: one that holds the point, not lying in the section's plane, nearest in angle;
+                    // where two hold it alike (where faces meet smoothly, the section's own curvature may jump), the one
+                    // the loft's side follows there
+                    var held = targets.Select(f => (Face: f, At: At(f)))
                         .Where(t => t.At.Gap < 1e-6 * size && Math.Abs(Math.Abs(t.At.Normal.Dot(planeNormal)) - 1) > 1e-6)
                         .Select(t => (t.Face, t.At, Angle: Math.Atan2(l.Normal.Cross(t.At.Normal).Magnitude, Math.Abs(l.Normal.Dot(t.At.Normal)))))
-                        .MinBy(t => t.Angle);
-                    Assert.False(best.Face.IsDefault);
-                    angle = Math.Max(angle, best.Angle);
-                    var x = l.Normal.Cross(planeNormal.Cross(l.Normal).Normalized()).Normalized();
-                    var loftBend = At(side, x).Bend;
-                    var faceBend = At(best.Face, x).Bend * Math.Sign(best.At.Normal.Dot(l.Normal));
-                    worst = Math.Max(worst, Math.Abs(loftBend - faceBend) / Math.Max(Math.Abs(faceBend), 1 / size));
+                        .ToList();
+                    Assert.NotEmpty(held);
+                    var nearest = held.Min(h => h.Angle);
+                    angle = Math.Max(angle, nearest);
+                    var t = (tangent - l.Normal * tangent.Dot(l.Normal)).Normalized();
+                    var x = l.Normal.Cross(t).Normalized();
+                    double Difference((Func<Vector3D, Vector3D, double> Form, Vector3D Normal, double Gap) face)
+                    {
+                        var sign = Math.Sign(face.Normal.Dot(l.Normal));
+                        var (ftt, ftx, fxx) = (sign * face.Form(t, t), sign * face.Form(t, x), sign * face.Form(x, x));
+                        var (dtt, dtx, dxx) = (l.Form(t, t) - ftt, l.Form(t, x) - ftx, l.Form(x, x) - fxx);
+                        var principal = Math.Abs(ftt + fxx) / 2 + Math.Sqrt((ftt - fxx) * (ftt - fxx) / 4 + ftx * ftx);
+                        var difference = Math.Abs(dtt + dxx) / 2 + Math.Sqrt((dtt - dxx) * (dtt - dxx) / 4 + dtx * dtx);
+                        return difference / Math.Max(principal, 1 / size);
+                    }
+                    worst = Math.Max(worst, held.Where(h => h.Angle <= Math.Max(nearest, 1e-6)).Min(h => Difference(h.At)));
                     measured++;
                 }
             }
@@ -141,16 +161,16 @@ public class LoftEndsTests
         List<Shape> sections = [rim, .. middles.Take(count - 2).Select(m => (Shape)Scaled(m.Item1, m.Item2, s)), Scaled(4, 20, s)];
         var made = Built(sections, new ModelLoftOptions { Start = new SectionCondition.Curvature(dome) });
         Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Radians, 0, 1e-7);
-        Assert.InRange(made.Report.Start.CurvatureDifference!.Value, 0, 1e-6);
-        Assert.NotNull(made.Report.Start.CurvatureDifferenceAt);
+        Assert.InRange(made.Report.Start.CurvatureFromRequested!.Value, 0, 1e-6);
+        Assert.NotNull(made.Report.Start.CurvatureFromRequestedAt);
         var (curvature, angle) = Across(made.Part, dome, rim, Up, 8 * s);
         Assert.InRange(curvature, 0, 1e-6);
         Assert.InRange(angle, 0, 1e-7);
-        Assert.Null(made.Report.End!.CurvatureDifference);
+        Assert.Null(made.Report.End!.CurvatureFromRequested);
         // Tangent alone meets the plane but not the bending: the measure tells them apart (the sphere's curvature, 0.1/mm,
         // against the loft's)
         var tangent = Built(sections, new ModelLoftOptions { Start = new SectionCondition.Tangent(dome) });
-        Assert.Null(tangent.Report.Start!.CurvatureDifference);
+        Assert.Null(tangent.Report.Start!.CurvatureFromRequested);
         Assert.True(Across(tangent.Part, dome, rim, Up, 8 * s).Curvature > 0.1);
     }
 
@@ -175,7 +195,7 @@ public class LoftEndsTests
             }
         Assert.InRange(Across(made.Part, dome, rim, Up, 8 * s).Curvature, 0, 1e-6);
         Assert.InRange(Across(made.Part, cap, top, Up, 4 * s).Curvature, 0, 1e-6);
-        Assert.InRange(made.Report.End!.CurvatureDifference!.Value, 0, 1e-6);
+        Assert.InRange(made.Report.End!.CurvatureFromRequested!.Value, 0, 1e-6);
         // And with three sections, and one end G2 and the other G1 or square
         var three = Built([rim, Scaled(5, 12, s), top], new ModelLoftOptions { Start = new SectionCondition.Curvature(dome), End = new SectionCondition.Curvature(cap) });
         Assert.InRange(Across(three.Part, cap, top, Up, 4 * s).Curvature, 0, 1e-6);
@@ -215,9 +235,78 @@ public class LoftEndsTests
         var (cutTube, _) = Cut(tube, P(0, 0, 5 * s), slant);
         var face = cutTube.Faces().Single(f => f.ToSurface().Value.TryGetPlane(out var pl) && Math.Abs(pl.Axis.Direction.Z) < 1 - 1e-9 && f.InnerWires().Count() == 1);
         var bored = Built([face, Holed(Scaled(7, 40, s), Scaled(3, 40, s))], new ModelLoftOptions { Start = new SectionCondition.Curvature(cutTube.Faces(), 0.5) });
-        Assert.InRange(bored.Report.Start!.CurvatureDifference!.Value, 0, 1e-6);
+        Assert.InRange(bored.Report.Start!.CurvatureFromRequested!.Value, 0, 1e-6);
         Assert.InRange(Across(bored.Part, cutTube.Faces(), face.InnerWires().Single(), slant.Normalized(), 12 * s).Curvature, 0, 1e-6);
         Assert.InRange(Across(bored.Part, cutTube.Faces(), face.OuterWire().Value, slant.Normalized(), 12 * s).Curvature, 0, 1e-6);
+    }
+
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1e-3)]
+    [InlineData(1e4)]
+    public void Curvature_holds_in_every_direction_on_spline_faces_and_at_corners(double s)
+    {
+        // Review 1 of L5: G2 chained onto a loft's B-spline side, which matched across the edge but not oblique to it (its
+        // twist, 1.4e-6 of the face's curvature); now refined until it does, measured on the made surfaces both ways
+        var ellipse = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Level(0), 12 * s, 5 * s))).Value]).Value;
+        var first = Built([ellipse, Scaled(10, 10, s), Scaled(8, 20, s)], new ModelLoftOptions()).Part;
+        var chained = Built([Scaled(8, 20, s), Scaled(6, 30, s), Scaled(5, 40, s)], new ModelLoftOptions { Start = new SectionCondition.Curvature(first.Faces()) });
+        Assert.InRange(chained.Report.Start!.CurvatureFromRequested!.Value, 0, 1e-6);
+        Assert.InRange(Across(chained.Part, first.Faces(), Scaled(8, 20, s), Up, 8 * s).Curvature, 0, 1e-6);
+        // A straight-sided B-spline side, whose first round of refinement doesn't halve the difference (1.5e-3, then
+        // 7.8e-4) though the next ones do: it isn't refused for that one stall
+        var straight = Built([ellipse, Scaled(8, 20, s)], new ModelLoftOptions { End = new SectionCondition.Perpendicular() }).Part;
+        var onward = Built([Scaled(8, 20, s), Scaled(6, 30, s), Scaled(5, 40, s)], new ModelLoftOptions { Start = new SectionCondition.Curvature(straight.Faces()) });
+        Assert.InRange(Across(onward.Part, straight.Faces(), Scaled(8, 20, s), Up, 8 * s).Curvature, 0, 1e-6);
+        // The square end of a square-to-circle loft's sides, its corners included, which was refused at 1.31e-6
+        var square = Rect(20 * s, 20 * s, 0);
+        var sides = Built([square, Scaled(9, 15, s), Scaled(8, 20, s)], new ModelLoftOptions()).Part;
+        var down = Built([square, Scaled(7, -20, s)], new ModelLoftOptions { Start = new SectionCondition.Curvature(sides.Faces()) });
+        Assert.InRange(down.Report.Start!.CurvatureFromRequested!.Value, 0, 1e-6);
+        Assert.InRange(Across(down.Part, sides.Faces(), square, Up, 20 * s).Curvature, 0, 1e-6);
+    }
+
+    [Fact]
+    public void Curvature_that_refining_cannot_reach_is_refused_at_once()
+    {
+        // A box fused with a cylinder its side all but touches (1e-3 rad), cut at a slant: a sliver of cylinder 0.02 mm
+        // long between corners all but tangent, whose twist the loft can't follow (4e-4 of the face's curvature, silently,
+        // before review 1)
+        var c = 10 * Math.Cos(1e-3);
+        var fused = new Box(30, 40, 40, placement: Placement.FromFrame(Frame3D.At(P(c - 15, 0, 0), new Vector3D(1, 0, 0), Up))).Add(new Cylinder(10, 40)).Value;
+        var slant = new Vector3D(0.4, 0, 1);
+        var (part, cut) = Cut(fused, P(0, 0, 5), slant);
+        var corner = Refused([cut, Rect(20, 20, 40)], new ModelLoftOptions { Start = new SectionCondition.Curvature(part.Faces()) });
+        Assert.Equal(ModelingDiagnostics.LoftInexact, corner.Code);
+        Assert.True(Value(corner, "largest") > 1e-6);
+        // A profile with a C1 knot (its curvature jumps), extruded and cut at a slant: refused once refining stalls (two
+        // rounds in a row that don't halve the difference), not after every round (half a gigabyte before review 1)
+        var poles = new[] { P(10, 0, 0), P(10, 8, 0), P(0, 12, 0), P(-10, 8, 0), P(-10, -8, 0), P(0, -12, 0), P(10, -8, 0), P(10, 0, 0) };
+        var profile = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new BSplineCurve3D(poles, [0, 0.25, 0.5, 0.75, 1], [4, 1, 2, 1, 4], 3)).Value]).Value;
+        var prism = Extrude(ShapeFactory.FromWires(profile, [], fix: true).Value, 30).Value;
+        var (kinked, kinkedCut) = Cut(prism, P(0, 0, 10), new Vector3D(0.3, 0.2, 1));
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var jump = Refused([kinkedCut, Circle(5, 40)], new ModelLoftOptions { Start = new SectionCondition.Curvature(kinked.Faces()) });
+        Assert.Equal(ModelingDiagnostics.LoftInexact, jump.Code);
+        Assert.InRange(GC.GetAllocatedBytesForCurrentThread() - before, 0, 320L << 20);
+    }
+
+    [Fact]
+    public void A_tangent_end_is_measured_as_finely_as_its_field_is_made()
+    {
+        // Review 1 of L5: a torus cut at a slant (its sections approximate B-splines), lofted Tangent: its field met 1e-7 rad
+        // at its own points, but between the nine a column it was measured at it strayed 1.73e-7; measured at every knot
+        // and the field's own points, it is refused, loudly
+        var torus = new Torus(20, 5);
+        var cut = Split(torus, Frame3D.At(P(0, 0, -2), new Vector3D(0, -0.15, 1).Cross(new Vector3D(0, 1, 0)), new Vector3D(0, -0.15, 1)), Keep.Bottom).Value;
+        var n = new Vector3D(0, -0.15, 1).Normalized();
+        var face = cut.Faces().Single(f => f.ToSurface().Value.TryGetPlane(out var pl) && Math.Abs(pl.Axis.Direction.X * n.X + pl.Axis.Direction.Y * n.Y + pl.Axis.Direction.Z * n.Z) > 1 - 1e-9);
+        foreach (SectionCondition end in new SectionCondition[] { new SectionCondition.Tangent(cut.Faces()), new SectionCondition.Curvature(cut.Faces()) })
+        {
+            var refused = Refused([face, Holed(Circle(27, 12), Circle(14, 12))], new ModelLoftOptions { Start = end });
+            Assert.Equal(ModelingDiagnostics.LoftInexact, refused.Code);
+            Assert.InRange(Value(refused, "largest"), 1e-7, 1e-6);
+        }
     }
 
     [Fact]

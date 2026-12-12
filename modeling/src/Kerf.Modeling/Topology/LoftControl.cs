@@ -184,9 +184,10 @@ public abstract record SectionCondition
     /// Curvature-continuous (G2) to <see cref="Faces"/>: tangent to them as <see cref="Tangent"/> is, and bending as they
     /// bend across the section, so the faces' curvature carries on into the loft without a jump (reflections run on
     /// smoothly across the edge). Only the curvature square to the faces is matched; how the loft's speed changes along
-    /// itself is left free (none). The faces' tangent planes are met within 1e-7 rad, and their curvature across the edge
-    /// within 1e-6 of the larger of the face's curvature and one over the section's size, both measured
-    /// (<see cref="LoftReport.EndReport.AngleFromRequested"/>, <see cref="LoftReport.EndReport.CurvatureDifference"/>); where
+    /// itself is left free (none). The faces' tangent planes are met within 1e-7 rad, and their normal curvature in every
+    /// direction (across the edge and oblique to it) within 1e-6 of the larger of the face's largest principal curvature
+    /// and one over the section's size, both measured
+    /// (<see cref="LoftReport.EndReport.AngleFromRequested"/>, <see cref="LoftReport.EndReport.CurvatureFromRequested"/>); where
     /// the curvature can't be, the loft is refused with <see cref="ModelingDiagnostics.LoftInexact"/>, naming the section
     /// and the place. Two faces that meet smoothly at a point of the section but bend differently across it there fail with
     /// <see cref="ModelingDiagnostics.LoftFacesCurvatureDiffer"/>, as no surface can follow both. A
@@ -374,7 +375,8 @@ public sealed record LoftReport
     /// <param name="AngleFromNormal">The largest angle between the loft's surface and the section's normal along the section:
     /// 0 where it meets the section square; null for a section that isn't planar (NaN before 0.11).</param>
     /// <param name="AngleFromRequested">The largest angle from what was asked, measured on the surface at nine points across
-    /// each face: for <see cref="SectionCondition.Perpendicular"/> square, the same as <paramref name="AngleFromNormal"/>, for
+    /// each face (for <see cref="SectionCondition.Tangent"/>, <see cref="SectionCondition.Curvature"/> and a taper, at every
+    /// knot across it and four points between each two, as finely as the end was made): for <see cref="SectionCondition.Perpendicular"/> square, the same as <paramref name="AngleFromNormal"/>, for
     /// <see cref="SectionCondition.Along"/> between the loft's surface and the direction, for
     /// <see cref="SectionCondition.Tangent"/> and <see cref="SectionCondition.Curvature"/> between the loft's surface and the
     /// faces' (within 1e-7 rad, else the loft is refused); for a tapered <see cref="SectionCondition.Perpendicular"/>, between
@@ -382,15 +384,16 @@ public sealed record LoftReport
     public sealed record EndReport(SectionCondition Requested, Angle? AngleFromNormal, Angle? AngleFromRequested)
     {
         /// <summary>
-        /// For <see cref="SectionCondition.Curvature"/>, how far the loft's curvature across the section strays from the
-        /// faces': the largest difference in normal curvature, square to the section's edge on the surface, over the larger
-        /// of the face's curvature there and one over the section's size, measured at nine points across each face (within
-        /// 1e-6, else the loft is refused); null for the other conditions.
+        /// For <see cref="SectionCondition.Curvature"/>, how far the loft's curvature at the section strays from the
+        /// faces': the largest difference in normal curvature in any direction the loft sets (across the section's edge and
+        /// every direction oblique to it; along the edge it is the section's own curve's), over the larger of the face's
+        /// largest principal curvature there and one over the section's size, measured at every knot across each face and
+        /// four points between each two (within 1e-6, else the loft is refused); null for the other conditions.
         /// </summary>
-        public double? CurvatureDifference { get; init; }
+        public double? CurvatureFromRequested { get; init; }
 
-        /// <summary>Where <see cref="CurvatureDifference"/> is largest; null where that is null.</summary>
-        public Point3D? CurvatureDifferenceAt { get; init; }
+        /// <summary>Where <see cref="CurvatureFromRequested"/> is largest; null where that is null.</summary>
+        public Point3D? CurvatureFromRequestedAt { get; init; }
     }
 
     /// <summary>

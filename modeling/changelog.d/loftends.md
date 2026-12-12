@@ -3,10 +3,11 @@
   - Tangent to the faces as `Tangent` is, and bending across the section as they do, so reflections run on smoothly
     from the faces into the loft. Only the curvature square to the faces is matched; the loft's change of speed along
     itself is left free.
-  - Measured on the made surfaces: `LoftReport.EndReport.CurvatureDifference` (and `CurvatureDifferenceAt`) is the
-    largest difference in normal curvature across the section, over the larger of the faces' curvature and one over the
-    section's size, at nine points across each face. Past 1e-6 the loft is refused with `modeling.loft-inexact`, naming
-    the section and the place.
+  - Measured on the made surfaces: `LoftReport.EndReport.CurvatureFromRequested` (and `CurvatureFromRequestedAt`) is the
+    largest difference in normal curvature in any direction the loft sets (across the section and oblique to it), over
+    the larger of the faces' largest principal curvature and one over the section's size, at every knot across each
+    face and four points between each two. Past 1e-6 the loft is refused with `modeling.loft-inexact`, naming the
+    section and the place; so is a face whose curvature jumps or turns sharply inside it, as soon as refining stalls.
   - Two of the faces that meet smoothly at a point of the section but bend differently across it there (a flat side
     meeting a round end, cut at a slant) fail with the new `modeling.loft-faces-curvature-differ`, its values the
     section, the point and both curvatures: no surface can follow both.
@@ -24,3 +25,7 @@
     with `modeling.loft-options-conflict`; a section that isn't planar with `not-planar`, as before.
   - **Breaking (binary only):** `Perpendicular`'s constructor gains the optional `taper`, so code compiled against the old
     constructor must be rebuilt; source is unchanged. Untapered, a loft builds exactly the poles it built before.
+- **`ControlledLoft`: a Tangent end (and a taper) is measured as finely as it is made**: at every knot across each face
+  and four points between each two, not nine points a face, so `EndReport.AngleFromRequested` can be larger than before
+  and a loft whose field strays past 1e-7 rad between the nine points is now refused with `modeling.loft-inexact` (a
+  torus cut at a slant, lofted Tangent, which built at 1.73e-7 rad). Lofts that built within it build the same poles.

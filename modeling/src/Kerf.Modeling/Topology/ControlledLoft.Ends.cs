@@ -7,8 +7,8 @@ namespace Kerf.Modeling;
 // the second derivative a Curvature end asks, and the measure of how closely the loft bends as the faces do.
 internal static partial class ControlledLoft
 {
-    // How closely a Curvature end must follow its faces' bending across the section: the difference in normal curvature
-    // over the larger of the face's curvature and one over the section's size (decision 89706)
+    // How closely a Curvature end must follow its faces' bending: the difference in normal curvature in any direction the
+    // loft sets, over the larger of the face's largest principal curvature and one over the section's size (decision 89706)
     private const double CurvatureTolerance = 1e-6;
 
     /// <summary>
@@ -78,8 +78,8 @@ internal static partial class ControlledLoft
             var p = points[row, j];
             var before = Across(section, curvature.Faces, p, columns[b].Curves[s].TangentAt(open && j == 0 ? 0 : 1), hints[b], cache).Face;
             var after = Across(section, curvature.Faces, p, columns[a].Curves[s].TangentAt(open && j == count ? 1 : 0), hints[a], cache).Face;
-            var bendBefore = Bending(before, p, sv, cache);
-            var bendAfter = Bending(after, p, sv, cache);
+            var bendBefore = Bending(before, p, sv, section, cache);
+            var bendAfter = Bending(after, p, sv, section, cache);
             var (normalBefore, normalAfter) = (bendBefore.Normal, bendAfter.Normal);
             if (normalBefore.Cross(normalAfter).Magnitude > 1e-6)
             {
@@ -111,16 +111,31 @@ internal static partial class ControlledLoft
             CurvatureField(section, s, curvature, columns[j], atBreak[j], atBreak[open ? j + 1 : (j + 1) % count], cache);
     }
 
+    // How many rounds of refinement in a row may fail to halve a curvature end's largest difference before it is refused
+    // (decision 89707): smooth faces' differences shrink as a power of the span once it is fine enough, but the first
+    // rounds may not halve them; one whose curvature jumps or turns sharply inside a column doesn't, and would only end
+    // after every round, at great cost
+    private const int Stalls = 2;
+
+    /// <summary>
+    /// How many rounds in a row have stalled, with this round's largest difference against the last's: halving with a
+    /// tenth to spare counts as shrinking (a difference that only halves, as at a kink in the faces' curvature, would
+    /// take a doubling of the spans for every halving).
+    /// </summary>
+    private static int Stalled(double worst, double before, int stalled) => worst <= 0.45 * before ? 0 : stalled + 1;
+
     private static bool SameFace(Face a, Face b) => ShapeComparer.Same.Equals((Shape)a, (Shape)b);
 
     /// <summary>
     /// One column's second derivative (see <see cref="CurvatureFields"/>): interpolated at the column's Greville points,
     /// times the section's weight function (S_vv = A_vv / w where w_v = w_vv = 0), its ends the breakpoints' exactly;
     /// knots inserted in every section's curve of the column, and its derivatives, until the loft's normal curvature there
-    /// is the face's within the tolerance at four points of each span.
+    /// is the face's within the tolerance at four points of each span; refused once refining <see cref="Stalls"/>, or after
+    /// the most rounds.
     /// </summary>
     private static void CurvatureField(Section section, int s, SectionCondition.Curvature curvature, Column column, Vector3D start, Vector3D finish, FaceCache cache)
     {
+        var (before, stalled) = (double.PositiveInfinity, 0);
         for (int round = 0; ; round++)
         {
             var curve = column.Curves[s];
@@ -134,7 +149,7 @@ internal static partial class ControlledLoft
                 var p = curve.PointAt(u);
                 var sv = basis.Evaluate(first, u).Spatial / curve.Evaluate(u).W;
                 var face = Across(section, curvature.Faces, p, curve.TangentAt(u), hint, cache).Face;
-                var (want, normal) = Bending(face, p, sv, cache);
+                var (want, normal) = Bending(face, p, sv, section, cache);
                 return (want, normal, Math.Max(Math.Abs(want), sv.Dot(sv) / section.Size), p);
             }
             var (b0, b1) = (Asked(0), Asked(1));
@@ -177,10 +192,12 @@ internal static partial class ControlledLoft
                 column.SecondDerivatives[s] = poles;
                 return;
             }
-            if (round >= MostRefinements)
+            stalled = Stalled(worst, before, stalled);
+            if (round >= MostRefinements || stalled >= Stalls)
                 throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
-                    $"Section {s + 1}'s curvature end couldn't follow its faces' bending within {CurvatureTolerance:G1} near ({where.X:G6}, {where.Y:G6}, {where.Z:G6}): it strays {worst:G3} of their curvature there."),
+                    $"Section {s + 1}'s curvature end couldn't follow its faces' bending within {CurvatureTolerance:G1} near ({where.X:G6}, {where.Y:G6}, {where.Z:G6}): it strays {worst:G3} of their curvature there{(round < MostRefinements ? ", and refining it doesn't bring that down fast enough (the faces' curvature may jump or turn sharply inside them)" : "")}."),
                     [("section", s), ("largest", worst), ("tolerance", CurvatureTolerance), ("x", where.X), ("y", where.Y), ("z", where.Z)], section.Given);
+            before = worst;
             Halved(column, values, s, keepFirst: true);
         }
     }
@@ -189,22 +206,110 @@ internal static partial class ControlledLoft
     /// A face's bending at p in direction x, which lies in its tangent plane: its second fundamental form II(x, x) against
     /// its unit normal there (so x's normal curvature times |x|²), and that normal; a plane's is none.
     /// </summary>
-    private static (double Value, Vector3D Normal) Bending(Face face, Point3D p, Vector3D x, FaceCache cache)
+    private static (double Value, Vector3D Normal) Bending(Face face, Point3D p, Vector3D x, Section section, FaceCache cache)
     {
-        var (normal, _) = FaceNormal(face, p, cache);
-        var surface = face.ToSurface().ValueOrFailure();
-        if (surface.TryGetPlane(out _) || !cache.Last.TryGetValue(face, out var uv))
-            return (0, normal);
-        var d = surface.Derivatives(uv.U, uv.V, 2);
-        var (fu, fv) = (d.DerivativeU, d.DerivativeV);
-        // x in the face's parameters, by least squares (it lies in the tangent plane to the tolerance)
-        var (a, b, c) = (fu.Dot(fu), fu.Dot(fv), fv.Dot(fv));
-        var det = a * c - b * b;
-        var (rx, ry) = (fu.Dot(x), fv.Dot(x));
-        var (alpha, beta) = ((c * rx - b * ry) / det, (a * ry - b * rx) / det);
-        var value = alpha * alpha * d.DerivativeUU.Dot(normal) + 2 * alpha * beta * d.DerivativeUV.Dot(normal) + beta * beta * d.DerivativeVV.Dot(normal);
-        return (value, normal);
+        var form = FormOf(face, p, section, cache);
+        return (form.Of(x, x), form.Normal);
     }
+
+    /// <summary>
+    /// A surface's second fundamental form at a point: its unit normal, its first derivatives (to take vectors of its
+    /// tangent plane into its parameters) and the form's coefficients against the normal; a plane's is none.
+    /// </summary>
+    private readonly record struct Form(Vector3D Normal, Vector3D Du, Vector3D Dv, double L, double M, double N)
+    {
+        /// <summary>II(a, b), a and b in the tangent plane (each taken into the parameters by least squares).</summary>
+        public double Of(Vector3D a, Vector3D b)
+        {
+            if (L == 0 && M == 0 && N == 0)
+                return 0;
+            var (a1, a2) = InParameters(a);
+            var (b1, b2) = InParameters(b);
+            return a1 * b1 * L + (a1 * b2 + a2 * b1) * M + a2 * b2 * N;
+        }
+
+        private (double, double) InParameters(Vector3D x)
+        {
+            var (a, b, c) = (Du.Dot(Du), Du.Dot(Dv), Dv.Dot(Dv));
+            var det = a * c - b * b;
+            var (rx, ry) = (Du.Dot(x), Dv.Dot(x));
+            return ((c * rx - b * ry) / det, (a * ry - b * rx) / det);
+        }
+    }
+
+    /// <summary>
+    /// A face's second fundamental form at p, at the parameters its normal was found at there. Refused where the face has
+    /// none there (it doesn't hold p): a missing value is never taken for a plane's (review 1 of L5).
+    /// </summary>
+    private static Form FormOf(Face face, Point3D p, Section section, FaceCache cache)
+    {
+        var (normal, gap, uv) = FaceNormal(face, p, cache, 1e-6 * Math.Max(1, section.Size));
+        var surface = cache.Surface(face);
+        if (surface.TryGetPlane(out _))
+            return new(normal, default, default, 0, 0, 0);
+        if (uv is not { } at)
+            throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
+                $"Section {section.Index + 1}'s curvature end couldn't find how a face bends at ({p.X:G6}, {p.Y:G6}, {p.Z:G6}): the point is {gap:G3} mm from it."),
+                [("section", section.Index), ("x", p.X), ("y", p.Y), ("z", p.Z), ("distance", gap)], [section.Given, (Shape)face]);
+        var d = surface.Derivatives(at.U, at.V, 2);
+        return new(normal, d.DerivativeU, d.DerivativeV, d.DerivativeUU.Dot(normal), d.DerivativeUV.Dot(normal), d.DerivativeVV.Dot(normal));
+    }
+
+    /// <summary>
+    /// The loft's form against a face's at a point of the section's edge, in the frame of the edge's unit tangent t and
+    /// x = n × t in the loft's tangent plane, each over the larger of the face's largest principal curvature there and one
+    /// over the section's size: the twist II(t, x) and across II(x, x) differences, and the worst normal curvature
+    /// difference over every direction from those two (the largest eigenvalue of the difference form with its along
+    /// entry none: along the edge, both are the section's own curve's, which the loft doesn't set).
+    /// </summary>
+    private static (double Twist, double Across, double Worst) Compared(Form loft, Form face, Vector3D tangent, double size)
+    {
+        var sign = face.Normal.Dot(loft.Normal) < 0 ? -1.0 : 1.0;
+        var t = tangent.Normalized();
+        var x = loft.Normal.Cross(t).Normalized();
+        var (ftt, ftx, fxx) = (sign * face.Of(t, t), sign * face.Of(t, x), sign * face.Of(x, x));
+        var principal = Math.Abs(ftt + fxx) / 2 + Math.Sqrt((ftt - fxx) * (ftt - fxx) / 4 + ftx * ftx);
+        var scale = Math.Max(principal, 1 / size);
+        var (twist, across) = ((loft.Of(t, x) - ftx) / scale, (loft.Of(x, x) - fxx) / scale);
+        return (twist, across, Math.Abs(across) / 2 + Math.Sqrt(across * across / 4 + twist * twist));
+    }
+
+    /// <summary>How far the loft's twist strays from a face's at a point of a curvature end's section (see <see cref="Compared"/>).</summary>
+    private delegate double Twisting(Point3D p, Vector3D su, Vector3D sv, Vector3D suu, Vector3D suv, Face face);
+
+    /// <summary>
+    /// A curvature end's twist measure for its tangent field (review 1 of L5): the loft's normal must turn along the
+    /// section as the faces' do, so its form oblique to the edge is theirs; that is set by the first derivative alone.
+    /// </summary>
+    private static Twisting Twisted(Section section, FaceCache cache) => (p, su, sv, suu, suv, face) =>
+    {
+        var normal = su.Cross(sv).Normalized();
+        var loft = new Form(normal, su, sv, suu.Dot(normal), suv.Dot(normal), 0);
+        return Math.Abs(Compared(loft, FormOf(face, p, section, cache), su, section.Size).Twist);
+    };
+
+    /// <summary>
+    /// The loft's point and derivatives at a section's row from the section's curve and its first derivative field
+    /// (homogeneous, its weight's derivative none), at u: S, S_u, S_v, S_uu, S_uv (The NURBS Book, eq. 4.20).
+    /// </summary>
+    private static (Point3D P, Vector3D Su, Vector3D Sv, Vector3D Suu, Vector3D Suv) AtRow(HCurve curve, H4[] first, LoftBasis basis, double u)
+    {
+        var (c0, c1, c2) = (curve.Evaluate(u), curve.Evaluate(u, 1), curve.Evaluate(u, 2));
+        var (d0, d1) = (basis.Evaluate(first, u), basis.Evaluate(first, u, 1));
+        var w = c0.W;
+        var point = c0.Point;
+        var s0 = new Vector3D(point.X, point.Y, point.Z);
+        var su = (c1.Spatial - c1.W * s0) / w;
+        var suu = (c2.Spatial - 2 * c1.W * su - c2.W * s0) / w;
+        var sv = (d0.Spatial - d0.W * s0) / w;
+        var suv = (d1.Spatial - c1.W * sv - d0.W * su - d1.W * s0) / w;
+        return (point, su, sv, suu, suv);
+    }
+
+    private static ModelingException Untwisted(Section section, int s, double worst, Point3D where) =>
+        Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
+            $"Section {s + 1}'s curvature end couldn't turn its surface along the section as its faces turn near ({where.X:G6}, {where.Y:G6}, {where.Z:G6}) within {CurvatureTolerance:G1}: its curvature oblique to the section strays {worst:G3} of theirs there, and refining doesn't bring it within."),
+            [("section", s), ("largest", worst), ("tolerance", CurvatureTolerance), ("x", where.X), ("y", where.Y), ("z", where.Z)], section.Given);
 
     /// <summary>
     /// A column's surface and its first and second derivatives at (u, v), from its homogeneous poles (The NURBS Book,
@@ -236,17 +341,17 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// <see cref="CurvatureDifference(Section, ImmutableArray{Face}, Column[], double, FaceCache)"/> over every loop, each
+    /// <see cref="CurvatureFromRequested(Section, ImmutableArray{Face}, Column[], double, FaceCache)"/> over every loop, each
     /// loop's columns against its own section (<paramref name="loopSection"/>; null for one loop).
     /// </summary>
-    private static (double Largest, Point3D At) CurvatureDifference(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache, Func<Column, Section>? loopSection)
+    private static (double Largest, Point3D At) CurvatureFromRequested(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache, Func<Column, Section>? loopSection)
     {
         if (loopSection is null)
-            return CurvatureDifference(section, faces, columns, v, cache);
+            return CurvatureFromRequested(section, faces, columns, v, cache);
         var (largest, at) = (0.0, section.Centroid);
         foreach (var group in columns.GroupBy(loopSection))
         {
-            var (here, where) = CurvatureDifference(group.Key, faces, [.. group], v, cache);
+            var (here, where) = CurvatureFromRequested(group.Key, faces, [.. group], v, cache);
             if (!(here <= largest))
                 (largest, at) = (here, where);
         }
@@ -254,11 +359,12 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// How closely a Curvature end's surfaces bend as its faces do, at nine points across each column: at each, the loft's
-    /// normal curvature in its tangent plane square to the section's edge, against the face's in the same direction (the
-    /// face the column carries on), over the larger of the face's and one over the section's size. The largest, and where.
+    /// How closely a Curvature end's surfaces bend as its faces do, at every knot across each column and the four points
+    /// between each two that its fields were checked at: at each, the loft's second fundamental form from its own
+    /// derivatives against the face's (the face the column carries on), in every direction it sets (<see cref="Compared"/>).
+    /// The largest, and where.
     /// </summary>
-    private static (double Largest, Point3D At) CurvatureDifference(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache)
+    private static (double Largest, Point3D At) CurvatureFromRequested(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache)
     {
         double largest = 0;
         var at = section.Centroid;
@@ -268,22 +374,14 @@ internal static partial class ControlledLoft
                 continue;
             var middle = Evaluate2(column.Grid, column.Basis, column.VBasis, 0.5, v);
             var hint = Across(section, faces, middle.S, middle.Su, null, cache).Face;
-            for (int m = 0; m <= 8; m++)
+            var (knots, _) = LoftBasis.DistinctKnots(column.Basis.Knots);
+            for (int m = 0, measured = 5 * (knots.Length - 1) + 1; m < measured; m++)
             {
-                var (p, su, sv, suu, suv, svv) = Evaluate2(column.Grid, column.Basis, column.VBasis, m / 8.0, v);
+                var (p, su, sv, suu, suv, svv) = Evaluate2(column.Grid, column.Basis, column.VBasis, FieldPoint(knots, m), v);
                 var normal = su.Cross(sv).Normalized();
-                var x = normal.Cross(su).Normalized();
-                // x in the surface's parameters
-                var (a, b, c) = (su.Dot(su), su.Dot(sv), sv.Dot(sv));
-                var det = a * c - b * b;
-                var (rx, ry) = (su.Dot(x), sv.Dot(x));
-                var (alpha, beta) = ((c * rx - b * ry) / det, (a * ry - b * rx) / det);
-                var loft = alpha * alpha * suu.Dot(normal) + 2 * alpha * beta * suv.Dot(normal) + beta * beta * svv.Dot(normal);
+                var loft = new Form(normal, su, sv, suu.Dot(normal), suv.Dot(normal), svv.Dot(normal));
                 var face = Across(section, faces, p, su, hint, cache).Face;
-                var (bend, faceNormal) = Bending(face, p, x, cache);
-                if (faceNormal.Dot(normal) < 0)
-                    bend = -bend;
-                var off = Math.Abs(loft - bend) / Math.Max(Math.Abs(bend), 1 / section.Size);
+                var off = Compared(loft, FormOf(face, p, section, cache), su, section.Size).Worst;
                 if (!(off <= largest))
                     (largest, at) = (double.IsFinite(off) ? off : double.PositiveInfinity, p);
             }

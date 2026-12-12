@@ -135,8 +135,8 @@ every face may be given, its caps are passed over) or `SectionCondition.Curvatur
 and bending across the section as they do, so reflections run on smoothly; Smooth lofts without rails only, measured,
 and refused where two of the faces meet smoothly but bend differently across the section); a weight of 1 carries the
 loft on at its mean speed, 0.5 half as fast (it turns sooner), 2 twice. The report's `EndReport` says how far the loft
-meets each end from what was asked, and for a Curvature end how far its curvature across the section differs from the
-faces' (`CurvatureDifference`, within 1e-6).
+meets each end from what was asked, and for a Curvature end how far its curvature at the section differs from the
+faces' in any direction (`CurvatureFromRequested`, within 1e-6).
 
 `Interpolation` is the loft's one rule between its sections:
 
