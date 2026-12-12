@@ -3031,10 +3031,26 @@ Kerf.Measurement.DistanceSolution.ParametersB			member
 Kerf.Measurement.DistanceSolution.PointOnA			member	was Kerf.Measurement.DistanceSolution.OnA
 Kerf.Measurement.DistanceSolution.PointOnB			member	was Kerf.Measurement.DistanceSolution.OnB
 Kerf.Measurement.DistanceSolution.ToString			member	to fill
+Kerf.Measurement.EdgeFaceMeeting			type	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.EdgeFaceMeeting.Deconstruct			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.EdgeFaceMeeting.End			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.EdgeFaceMeeting.Equals			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.EdgeFaceMeeting.Flags			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.EdgeFaceMeeting.GetHashCode			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.EdgeFaceMeeting.Kind			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.EdgeFaceMeeting.Point			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.EdgeFaceMeeting.Side			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.EdgeFaceMeeting.Start			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.EdgeFaceMeeting.ToString			member	new in 0.12.0 (decision 89601): where an edge meets a face
 Kerf.Measurement.FaceParameterClassifier	IntTools_FClass2d		type	new in 0.11.0 (decision 7802): one face's classifier by parameters, kept by its holder
 Kerf.Measurement.FaceParameterClassifier.Classify	IntTools_FClass2d::Perform		member	new in 0.11.0 (decision 7802)
 Kerf.Measurement.FaceParameterClassifier.Face			member	new in 0.11.0 (decision 7802)
 Kerf.Measurement.FaceParameterClassifier.Tolerance			member	new in 0.11.0 (decision 7802)
+Kerf.Measurement.FaceSide			enum	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.FaceSide.Back			enum-member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.FaceSide.Front			enum-member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.FaceSide.Mixed			enum-member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.FaceSide.Unknown			enum-member	new in 0.12.0 (decision 89601): where an edge meets a face
 Kerf.Measurement.LineHit			type	
 Kerf.Measurement.LineHit.Containment			member	was Kerf.Measurement.LineHit.State
 Kerf.Measurement.LineHit.Deconstruct			member	to fill
@@ -3077,6 +3093,7 @@ Kerf.Measurement.MeasureOperations.CheckedBounds			member	was Kerf.Measurement.M
 Kerf.Measurement.MeasureOperations.Classify			member	
 Kerf.Measurement.MeasureOperations.ClassifyPoint			member	
 Kerf.Measurement.MeasureOperations.Distance			member	
+Kerf.Measurement.MeasureOperations.FindMeetings			member	new in 0.12.0 (decision 89601): where an edge meets a face
 Kerf.Measurement.MeasureOperations.IntegrateArea			member	
 Kerf.Measurement.MeasureOperations.IntegrateLength			member	
 Kerf.Measurement.MeasureOperations.IntegrateVolume			member	
@@ -3096,7 +3113,37 @@ Kerf.Measurement.MeasurementDiagnostics.BoxUnknown			diagnostic	code measurement
 Kerf.Measurement.MeasurementDiagnostics.ClassificationUnknown		classification_unknown	diagnostic	code measurement.classification-unknown; was Kerf.Measurement.MeasureOperations.ClassificationUnknown; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.ClassificationUnknown
 Kerf.Measurement.MeasurementDiagnostics.DistanceFailed			diagnostic	code measurement.distance-failed; was Kerf.Measurement.MeasureOperations.DistanceFailed
 Kerf.Measurement.MeasurementDiagnostics.DistanceUnproven			diagnostic	code measurement.distance-unproven; was Kerf.Measurement.MeasureOperations.DistanceUnproven
+Kerf.Measurement.MeasurementDiagnostics.IntersectionMayBeTwo			diagnostic	code measurement.intersection-may-be-two; new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeasurementDiagnostics.IntersectionUndecided			diagnostic	code measurement.intersection-undecided; new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeasurementDiagnostics.IntersectionUnsettled			diagnostic	code measurement.intersection-unsettled; new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeasurementDiagnostics.IntersectionUnsupported			diagnostic	code measurement.intersection-unsupported; new in 0.12.0 (decision 89601): where an edge meets a face
 Kerf.Measurement.MeasurementDiagnostics.LengthPastEnd			diagnostic	code measurement.length-past-end; was Kerf.Measurement.MeasureOperations.LengthPastEnd
+Kerf.Measurement.MeetingEnd			type	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingEnd.Deconstruct			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingEnd.Distance			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingEnd.Equals			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingEnd.GetHashCode			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingEnd.Parameter			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingEnd.Point			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingEnd.ToString			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingFlags			enum	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingFlags.AtEdgeEnd			enum-member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingFlags.MayBeTwoCrossings			enum-member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingFlags.NearTolerance			enum-member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingFlags.None			enum-member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingFlags.OnBoundary			enum-member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingKind			enum	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingKind.Crossing			enum-member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingKind.Stretch			enum-member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingKind.Touch			enum-member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingOptions			type	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingOptions.CountEdgeTolerances			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingOptions.Equals			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingOptions.GetHashCode			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingOptions.StretchLength			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingOptions.ToString			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingOptions.Tolerance			member	new in 0.12.0 (decision 89601): where an edge meets a face
+Kerf.Measurement.MeetingOptions.WorkLimit			member	new in 0.12.0 (decision 89601): where an edge meets a face
 Kerf.Meshing.EdgePolyline			type	
 Kerf.Meshing.EdgePolyline.Edge			member	
 Kerf.Meshing.EdgePolyline.Kind			member	
@@ -4014,6 +4061,7 @@ Kerf.Modeling.ModelingDiagnostics.ForeignSelection		foreign_selection	diagnostic
 Kerf.Modeling.ModelingDiagnostics.HoleChangedSolids		hole_changed_solids	diagnostic	code modeling.hole-changed-solids; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.HoleFailed		hole_failed	diagnostic	code modeling.hole-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.HullFailed		hull_failed	diagnostic	code modeling.hull-failed; b123d derived (verify)
+Kerf.Modeling.ModelingDiagnostics.IntersectionCount			diagnostic	code modeling.intersection-count; new in 0.12.0 (decision 89607)
 Kerf.Modeling.ModelingDiagnostics.JoinNotSmooth			diagnostic	code modeling.join-not-smooth; new in 0.12.0 (decision 84005)
 Kerf.Modeling.ModelingDiagnostics.LoftConnectorsCross		loft_connectors_cross	diagnostic	code modeling.loft-connectors-cross; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftDirectionAmbiguous			diagnostic	code modeling.loft-direction-ambiguous; to fill
@@ -4275,6 +4323,8 @@ Kerf.Modeling.ReferencePoints			type	new in 0.12.0 (decision 84001)
 Kerf.Modeling.ReferencePoints.Along			member	new in 0.12.0 (decision 84001)
 Kerf.Modeling.ReferencePoints.Between			member	new in 0.12.0 (decision 84001)
 Kerf.Modeling.ReferencePoints.Cylindrical			member	new in 0.12.0 (decision 84001)
+Kerf.Modeling.ReferencePoints.Intersection			member	new in 0.12.0 (decision 89607): where an edge meets a face
+Kerf.Modeling.ReferencePoints.Intersections			member	new in 0.12.0 (decision 89607): where an edge meets a face
 Kerf.Modeling.ReferencePoints.OnFace			member	new in 0.12.0 (decision 84001)
 Kerf.Modeling.ReferencePoints.Spherical			member	new in 0.12.0 (decision 84001)
 Kerf.Modeling.RegularPolygon			type	

@@ -1,0 +1,19 @@
+- **Where an edge meets a face, certified** (decisions 89601 to 89606): `edge.FindMeetings(face, new MeetingOptions { Tolerance, StretchLength, WorkLimit, CountEdgeTolerances })`
+  gives every place the edge comes within the tolerance T of the face as trimmed: each a `Crossing`, `Touch` or `Stretch`
+  (`EdgeFaceMeeting`) with its start, end and point (`MeetingEnd`: the curve's parameter, the point and its distance
+  from the face), its `FaceSide` and `MeetingFlags` (`NearTolerance`, `OnBoundary`, `AtEdgeEnd`, `MayBeTwoCrossings`).
+  Nothing within T is missed and nothing beyond 1.1T is reported (an edge's or vertex's own larger tolerance counts as
+  face by default, flagged `OnBoundary`; `CountEdgeTolerances = false` keeps strictly to T). `Tolerance` left unset is
+  the caller's default (1e-7 here). Named apart from the Boolean `Intersect`. Found by subdivision on the tolerance band
+  with rounding bounded, not by sampling or OCCT's curve–surface intersection. Lines, conics, Bézier and B-spline edges
+  (a periodic one's range past its period included) against planes, cylinders, spheres, cones and ring tori, whatever
+  their edges (an edge with only a curve on a plane by that curve), and far from the origin; other kinds fail
+  `measurement.intersection-unsupported`. Failures are never partial answers: `measurement.intersection-unsettled` (the
+  work limit, at most 2,000,000 steps by default, or the depth limit, each named), `measurement.intersection-undecided`
+  (the face's point classifier couldn't decide); a touch that may be two crossings warns
+  `measurement.intersection-may-be-two`. Where the tolerance is too fine for the coordinates' size or an edge's length
+  in double precision and the depth limit is reached, the message names the cause, with values `tolerance` and
+  `needed`. Every step is counted, the face's reading and its classifier calls (in
+  proportion to its edges) included, so the work limit bounds the time on faces with many holes too: with the default
+  a call fails once its runs inside the face × the face's edges pass about 6 million, and raising `WorkLimit` may let it
+  answer.

@@ -937,6 +937,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode HoleChangedSolids { get; }
   public static DiagnosticCode HoleFailed { get; }
   public static DiagnosticCode HullFailed { get; }
+  public static DiagnosticCode IntersectionCount { get; }
   public static DiagnosticCode JoinNotSmooth { get; }
   public static DiagnosticCode LoftConnectorsCross { get; }
   public static DiagnosticCode LoftDirectionAmbiguous { get; }
@@ -1352,10 +1353,12 @@ public class Kerf.Modeling.RectangleRounded : BaseSketchObject, IEquatable<Model
 public static class Kerf.Modeling.ReferencePoints
   public static Point3D Cylindrical(Axis3D axis, Vector3D reference, double radius, Angle angle, double along)
   public static Point3D Spherical(Axis3D axis, Vector3D reference, double radius, Angle azimuth, Angle elevation)
+  public static Result<ImmutableArray<EdgeFaceMeeting>> Intersections(Edge edge, Face face, MeetingOptions? options = default)
   public static Result<Point3D> Along(Edge edge, double fraction)
   public static Result<Point3D> Along(Wire wire, double fraction)
   public static Result<Point3D> Between(Edge edge, Point3D from, Point3D to, double fraction)
   public static Result<Point3D> Between(Wire wire, Point3D from, Point3D to, double fraction)
+  public static Result<Point3D> Intersection(Edge edge, Face face)
   public static Result<Point3D> OnFace(Face face, double u, double v)
 public class Kerf.Modeling.RegularPolygon : BaseSketchObject, IEquatable<ModelShape>, IShape, IShape3D
   public RegularPolygon(double radius, int sideCount, bool radiusToCorners = true, Angle rotation = default, Alignment? align = default)

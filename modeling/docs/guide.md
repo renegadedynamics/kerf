@@ -683,6 +683,15 @@ foreach (CurveJoin join in joined.Joins().Value)
 - **On a face** (`OnFace(face, u, v)`) takes u and v as fractions of the face's parameter box, not of its area or of
   any length; the point is then checked inside the trimmed face (a hole, or a disc's corner of its box, is outside),
   else `modeling.point-outside-face`.
+- **Where an edge meets a face** (`ReferencePoints.Intersection(edge, face)`) is the one crossing or touch, else
+  `modeling.intersection-count` with how many crossings, touches and stretches there are; `Intersections(edge, face)`
+  gives them all, each with its extent along the edge, its side and flags (options that leave the tolerance unset keep
+  1e-6). Nothing within 1e-6 of the face (its edges included) is missed, and nothing further than 1.1e-6 is given,
+  except within an edge's own larger tolerance (flagged `OnBoundary`). A run along the face longer than 1e-3 is a
+  stretch, its side read at its ends; an exact tangency is one touch. Lines, conics, Bézier and B-spline edges against
+  planes, cylinders, spheres, cones and tori are certified, the face's own edges of those kinds too; other kinds fail
+  `measurement.intersection-unsupported`, and work beyond the limits `measurement.intersection-unsettled`, never a
+  partial answer.
 - **Cylindrical and spherical** points are about an axis, from a reference direction (made square to the axis),
   turning right-handed about it; quarter turns and the poles (elevation ±90°) are exact. A negative `along` goes back
   along the axis.

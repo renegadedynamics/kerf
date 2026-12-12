@@ -1,4 +1,6 @@
+using System.Collections.Immutable;
 using System.Globalization;
+using Kerf.Measurement;
 
 namespace Kerf.Modeling;
 
@@ -127,6 +129,52 @@ public static class ReferencePoints
         var (cosA, sinA) = CosSin(azimuth, nameof(azimuth));
         var (cosE, sinE) = CosSin(elevation, nameof(elevation));
         return axis.Origin + ((x * cosA + y * sinA) * cosE + a * sinE) * radius;
+    }
+
+    /// <summary>
+    /// Every place where the edge meets the face (as trimmed, its edges included) within the tolerance T,
+    /// <see cref="Constants.Tolerance"/> unless <paramref name="options"/> sets its <c>Tolerance</c>: each crossing, touch and stretch
+    /// with its extent, certified (the kernel's <c>edge.FindMeetings(face, options)</c>, decision 89601). No place within T is
+    /// left out, and none further than 1.1T is given, but a meeting within an edge's or vertex's own larger tolerance of the
+    /// face's boundary counts (flagged <c>OnBoundary</c>, its true distance given), as the face's classifier takes it. A run
+    /// longer than <c>StretchLength</c> (1000 × T) is a stretch; its side is taken at its ends. Two crossings closer than
+    /// rounding can tell (about 1e-13 apart at unit scale) read as one touch, its extent measured.
+    /// </summary>
+    /// <returns>The meetings in order along the edge's curve; or a failure where the work or depth limit was reached
+    /// (<c>measurement.intersection-unsettled</c>), the face's classifier couldn't decide (<c>-undecided</c>), or a curve or
+    /// surface is of a kind not yet certified (<c>-unsupported</c>). Never a partial answer.</returns>
+    /// <exception cref="ArgumentException">The edge or face is empty, the edge is degenerate, or an option is out of range.</exception>
+    public static Result<ImmutableArray<EdgeFaceMeeting>> Intersections(Edge edge, Face face, MeetingOptions? options = null)
+    {
+        if (edge.IsDefault || edge.IsEmpty)
+            throw new ArgumentException("The edge is empty.", nameof(edge));
+        if (face.IsDefault || face.IsEmpty)
+            throw new ArgumentException("The face is empty.", nameof(face));
+        // The options' other settings kept, their tolerance Kerf.Modeling's where they leave it unset (review 1's S4)
+        options ??= new MeetingOptions();
+        return edge.FindMeetings(face, options with { Tolerance = options.Tolerance ?? Constants.Tolerance });
+    }
+
+    /// <summary>
+    /// The one point where the edge crosses or touches the face (<see cref="Intersections"/> at
+    /// <see cref="Constants.Tolerance"/>): a crossing's point, or a touch's nearest place.
+    /// </summary>
+    /// <returns>The point; or a failure, <see cref="ModelingDiagnostics.IntersectionCount"/>, where there isn't exactly one
+    /// crossing or touch and no stretch (values <c>crossings</c>, <c>touches</c>, <c>stretches</c>); or
+    /// <see cref="Intersections"/>' own failure.</returns>
+    /// <exception cref="ArgumentException">The edge or face is empty, or the edge is degenerate.</exception>
+    public static Result<Point3D> Intersection(Edge edge, Face face)
+    {
+        var all = Intersections(edge, face);
+        if (!all.TryGetValue(out var meetings))
+            return Result<Point3D>.Failure(all.Diagnostics);
+        int crossings = meetings.Count(m => m.Kind == MeetingKind.Crossing), touches = meetings.Count(m => m.Kind == MeetingKind.Touch);
+        int stretches = meetings.Length - crossings - touches;
+        if (crossings + touches == 1 && stretches == 0)
+            return Result<Point3D>.Success(meetings[0].Point.Point, all.Diagnostics);
+        return Result<Point3D>.Failure(Diagnostic.Error(ModelingDiagnostics.IntersectionCount, string.Create(CultureInfo.InvariantCulture,
+                $"The edge meets the face in {crossings} crossing{(crossings == 1 ? "" : "s")}, {touches} touch{(touches == 1 ? "" : "es")} and {stretches} stretch{(stretches == 1 ? "" : "es")}; one crossing or touch was asked for."))
+            .WithValue("crossings", crossings).WithValue("touches", touches).WithValue("stretches", stretches).WithShapes([edge, face]));
     }
 
     // Whether a point is on the face, its boundary included, within the tolerance: by its distance from the face. The kernel's

@@ -1,0 +1,790 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using System.Collections.Immutable;
+using System.Diagnostics;
+using Kerf.Booleans;
+using Kerf.Construction;
+using Kerf.Geometry;
+using Kerf.Healing;
+using Kerf.Measurement;
+using Kerf.Topology;
+
+namespace Kerf.Kernel.PublicApi.Tests;
+
+/// <summary>
+/// Where an edge meets a face (decisions 89601 to 89606): every place within the tolerance T is in a meeting and every
+/// meeting is within 1.1T, checked against a dense referee of the exact distance, with review 5's failing inputs (M5 to
+/// M7, S13, S14) among them.
+/// </summary>
+public class EdgeFaceIntersectTests
+{
+    private const double T = 1e-6;
+    private static readonly MeetingOptions Options = new() { Tolerance = T };
+
+    private static Edge EdgeOf(Curve3D curve, Interval? range = null) => ShapeFactory.FromCurve(curve, range).Value;
+
+    private static Face Side(Solid solid, SurfaceKind kind) =>
+        solid.AllFaces().First(f => f.TryGetSurface(out Surface? s) && s.Kind == kind);
+
+    private static Face Square(double size, double z = 0) =>
+        ShapeFactory.FromSurface(new PlaneSurface(new Point3D(0, 0, z), Direction3D.UnitZ), (new Interval(-size, size), new Interval(-size, size)), checkResult: true).Value;
+
+    private static Face CylinderSide(double radius = 5, double height = 10) =>
+        Side(Primitives.Cylinder(radius, height).Value.Shape, SurfaceKind.Cylinder);
+
+    private static ImmutableArray<EdgeFaceMeeting> Meet(Edge edge, Face face, MeetingOptions? options = null)
+    {
+        var result = edge.FindMeetings(face, options ?? Options);
+        Assert.True(result.IsSuccess, string.Join("; ", result.Diagnostics.Select(d => d.Message)));
+        return result.Value;
+    }
+
+    /// <summary>
+    /// The referee: the exact distance sampled densely along the curve, each sampled local minimum refined by golden
+    /// section. No place within T may be outside every meeting; no place inside one may be beyond 1.1T.
+    /// </summary>
+    private static void Referee(Curve3D curve, double first, double last, ImmutableArray<EdgeFaceMeeting> meetings, Func<Point3D, double> distance, int samples = 20_000)
+    {
+        bool Covered(double t) => meetings.Any(m => m.Start.Parameter <= m.End.Parameter
+            ? t >= m.Start.Parameter - 1e-12 && t <= m.End.Parameter + 1e-12
+            : t >= m.Start.Parameter - 1e-12 || t <= m.End.Parameter + 1e-12);
+        bool Inside(double t) => meetings.Any(m => m.Start.Parameter <= m.End.Parameter
+            ? t > m.Start.Parameter + 1e-12 && t < m.End.Parameter - 1e-12
+            : t > m.Start.Parameter + 1e-12 || t < m.End.Parameter - 1e-12);
+        double D(double t) => distance(curve.Evaluate(t));
+        double previous = double.MaxValue, before = double.MaxValue;
+        for (int k = 0; k <= samples; k++)
+        {
+            double t = first + ((last - first) * k / samples), d = D(t);
+            Assert.False(d <= T && !Covered(t), $"missed: t {t:R} at distance {d:R}");
+            Assert.False(d > 1.1 * T * (1 + 1e-9) && Inside(t), $"reported beyond 1.1T: t {t:R} at distance {d:R}");
+            if (k >= 2 && previous <= before && previous <= d && previous < 3 * T)
+            {
+                double lo = first + ((last - first) * (k - 2) / samples), hi = t;
+                for (int g = 0; g < 100; g++)
+                {
+                    double m1 = lo + ((hi - lo) * 0.382), m2 = lo + ((hi - lo) * 0.618);
+                    if (D(m1) < D(m2))
+                    {
+                        hi = m2;
+                    }
+                    else
+                    {
+                        lo = m1;
+                    }
+                }
+
+                double tm = (lo + hi) / 2;
+                Assert.False(D(tm) <= T && !Covered(tm), $"missed a narrow place: t {tm:R} at distance {D(tm):R}");
+            }
+
+            before = previous;
+            previous = d;
+        }
+    }
+
+    private static double PlaneDistance(Point3D p, double size) =>
+        Math.Sqrt(Math.Pow(Math.Max(0, Math.Abs(p.X) - size), 2) + Math.Pow(Math.Max(0, Math.Abs(p.Y) - size), 2) + (p.Z * p.Z));
+
+    private static double CylinderDistance(Point3D p, double radius, double height)
+    {
+        double rho = Math.Sqrt((p.X * p.X) + (p.Y * p.Y)), dz = Math.Max(0, Math.Max(-p.Z, p.Z - height));
+        return Math.Sqrt(((rho - radius) * (rho - radius)) + (dz * dz));
+    }
+
+    [Theory]
+    [InlineData(1e-3)]
+    [InlineData(1)]
+    [InlineData(1e4)]
+    public void A_line_crossing_a_square_once_is_one_crossing_at_every_scale(double scale)
+    {
+        var line = new LineCurve3D(new Point3D(-0.3 * scale, 0.1 * scale, -0.5 * scale), new Direction3D(0.6, 0.1, 1));
+        Edge edge = EdgeOf(line, new Interval(0, 1.2 * scale));
+        Face face = Square(scale);
+        var meetings = Meet(edge, face);
+        var crossing = Assert.Single(meetings);
+        Assert.Equal(MeetingKind.Crossing, crossing.Kind);
+        Assert.True(Math.Abs(crossing.Point.Point.Z) <= 1e-12 * scale + 1e-15, $"z {crossing.Point.Point.Z}");
+        Assert.Equal(FaceSide.Front, crossing.Side);
+        Referee(line, 0, 1.2 * scale, meetings, p => PlaneDistance(p, scale));
+    }
+
+    [Fact]
+    public void A_line_crossing_the_plane_outside_the_face_meets_nothing_and_one_beside_its_edge_meets_its_boundary()
+    {
+        Face face = Square(1);
+        Edge outside = EdgeOf(new LineCurve3D(new Point3D(1 + 2e-6, 0, -1), Direction3D.UnitZ), new Interval(0, 2));
+        Assert.Empty(Meet(outside, face));
+        Edge beside = EdgeOf(new LineCurve3D(new Point3D(1 + 5e-7, 0, -1), Direction3D.UnitZ), new Interval(0, 2));
+        var meeting = Assert.Single(Meet(beside, face));
+        Assert.True(meeting.Flags.HasFlag(MeetingFlags.OnBoundary));
+        Assert.True(meeting.Point.Distance <= T);
+    }
+
+    [Fact]
+    public void A_line_lying_in_a_face_is_one_stretch_to_its_boundary()
+    {
+        Face face = Square(1);
+        var line = new LineCurve3D(new Point3D(-2, 0.3, 2e-7), Direction3D.UnitX);
+        var meetings = Meet(EdgeOf(line, new Interval(0, 4)), face);
+        var stretch = Assert.Single(meetings);
+        Assert.Equal(MeetingKind.Stretch, stretch.Kind);
+        Assert.Equal(1, stretch.Start.Parameter, 2e-6);
+        Assert.Equal(3, stretch.End.Parameter, 2e-6);
+        Assert.True(stretch.Flags.HasFlag(MeetingFlags.OnBoundary));
+        Referee(line, 0, 4, meetings, p => PlaneDistance(p, 1));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2e-8)]
+    [InlineData(5e-8)]
+    [InlineData(2e-7)]
+    [InlineData(4e-7)]
+    public void Review_5_M6_a_circle_hovering_inside_a_cylinder_is_one_stretch(double shift)
+    {
+        var circle = new CircleCurve3D(new Frame3D(new Point3D(shift, 0, 1), Direction3D.UnitZ, Direction3D.UnitX), 5 - 5e-7);
+        var meetings = Meet(EdgeOf(circle), CylinderSide());
+        var stretch = Assert.Single(meetings);
+        Assert.Equal(MeetingKind.Stretch, stretch.Kind);
+        Referee(circle, 0, 2 * Math.PI, meetings, p => CylinderDistance(p, 5, 10));
+    }
+
+    [Theory]
+    [InlineData(1.05e-6, 1e-7)]
+    [InlineData(1.05e-6, 7e-7)]
+    [InlineData(1.05e-6, 2e-7)]
+    [InlineData(1.2e-6, 2e-7)]
+    [InlineData(1.5e-6, 5e-7)]
+    [InlineData(1.1e-6, 0)]
+    public void Review_5_M7_and_S13_near_coaxial_circles_are_right_and_quick(double inset, double shift)
+    {
+        var circle = new CircleCurve3D(new Frame3D(new Point3D(shift, 0, 1), Direction3D.UnitZ, Direction3D.UnitX), 5 - inset);
+        var clock = Stopwatch.StartNew();
+        var meetings = Meet(EdgeOf(circle), CylinderSide());
+        Assert.True(clock.ElapsedMilliseconds < 2000, $"{clock.ElapsedMilliseconds} ms");
+        Referee(circle, 0, 2 * Math.PI, meetings, p => CylinderDistance(p, 5, 10));
+        if (inset - shift < T)
+        {
+            // M7: the least distance 9.5e-7 is within the tolerance, a run 10 mm long: a stretch, never nothing
+            Assert.Contains(meetings, m => m.Kind == MeetingKind.Stretch);
+        }
+    }
+
+    // Review 5's M5: z = x²/20000 as a clamped cubic of 1000 spans, the pole nearest c lowered to make a narrow dip
+    private static BSplineCurve3D Dipped(double c, double m)
+    {
+        int spans = 1000, degree = 3;
+        var knots = Enumerable.Range(0, spans + 1).Select(i => -1 + (2.0 * i / spans)).ToArray();
+        var flat = new List<double> { -1, -1, -1 };
+        flat.AddRange(knots);
+        flat.AddRange([1, 1, 1]);
+        var poles = new Point3D[spans + degree];
+        int near = 0;
+        for (int i = 0; i < poles.Length; i++)
+        {
+            double t1 = flat[i + 1], t2 = flat[i + 2], t3 = flat[i + 3];
+            double xi = (t1 + t2 + t3) / 3;
+            poles[i] = new Point3D(xi, 0, ((t1 * t2) + (t1 * t3) + (t2 * t3)) / 3 / 20000);
+            if (Math.Abs(xi - c) < Math.Abs(poles[near].X - c))
+            {
+                near = i;
+            }
+        }
+
+        poles[near] = new Point3D(poles[near].X, 0, poles[near].Z - (1.5 * ((c * c / 20000) - m)));
+        var multiplicities = Enumerable.Repeat(1, spans + 1).ToArray();
+        multiplicities[0] = multiplicities[^1] = 4;
+        return new BSplineCurve3D(poles, knots, multiplicities, degree);
+    }
+
+    [Theory]
+    [InlineData(0.15, -5e-7)]
+    [InlineData(0.15, 5e-7)]
+    [InlineData(0.144, 5e-7)]
+    [InlineData(0.16, -5e-7)]
+    public void Review_5_M5_a_narrow_dip_beside_a_touch_is_found(double c, double m)
+    {
+        BSplineCurve3D spline = Dipped(c, m);
+        var meetings = Meet(EdgeOf(spline), Square(10));
+        Referee(spline, -1, 1, meetings, p => PlaneDistance(p, 10), samples: 400_000);
+        Assert.Contains(meetings, x => Math.Abs(x.Point.Point.X - c) < 0.01 || (x.Start.Point.X <= c && x.End.Point.X >= c));
+    }
+
+    [Theory]
+    [InlineData(1e-4, 0)]
+    [InlineData(1e-4, -2e-6)]
+    [InlineData(1e-4, 2e-6)]
+    [InlineData(1e4, 0)]
+    [InlineData(1e4, 2e-6)]
+    [InlineData(1e-6, 2e-6)]
+    [InlineData(1e6, 0)]
+    [InlineData(1e6, 2e-6)]
+    public void Review_5_S14_extreme_weights_are_right(double w, double offset)
+    {
+        var bezier = new BezierCurve3D([new Point3D(-1, 0, 1), new Point3D(0, 0, -1 / w), new Point3D(1, 0, 1)], [1, w, 1]);
+        Face face = Square(10, offset);
+        var meetings = Meet(EdgeOf(bezier), face);
+        Referee(bezier, 0, 1, meetings, p => PlaneDistance(new Point3D(p.X, p.Y, p.Z - offset), 10), samples: 200_000);
+    }
+
+    [Theory]
+    [InlineData(-0.5)]
+    [InlineData(0)]
+    [InlineData(0.5)]
+    [InlineData(1)]
+    [InlineData(1.05)]
+    [InlineData(2)]
+    public void Grazes_at_a_fraction_of_the_tolerance_are_found_or_not_as_the_referee_says(double gap)
+    {
+        var circle = new CircleCurve3D(new Frame3D(new Point3D(0, 0, 5 + (gap * T)), Direction3D.UnitY, Direction3D.UnitX), 5);
+        var meetings = Meet(EdgeOf(circle), Square(10));
+        Referee(circle, 0, 2 * Math.PI, meetings, p => PlaneDistance(p, 10), samples: 200_000);
+        if (gap >= 1.1)
+        {
+            Assert.Empty(meetings);
+        }
+
+        if (gap < 1)
+        {
+            Assert.Single(meetings);
+        }
+    }
+
+    [Fact]
+    public void An_exact_tangency_is_one_touch_with_no_warning_and_a_shallow_double_crossing_is_two_crossings()
+    {
+        Face side = CylinderSide(0.1, 1);
+        var tangent = EdgeOf(new LineCurve3D(new Point3D(0.1, -1, 0.5), Direction3D.UnitY), new Interval(0, 2));
+        var result = tangent.FindMeetings(side, Options);
+        var touch = Assert.Single(result.Value);
+        Assert.Equal(MeetingKind.Touch, touch.Kind);
+        Assert.Empty(result.Diagnostics);
+        Assert.True(touch.End.Parameter - touch.Start.Parameter > 1e-4, "the touch carries its measured extent");
+
+        var through = EdgeOf(new LineCurve3D(new Point3D(0.1 - 1e-9, -1, 0.5), Direction3D.UnitY), new Interval(0, 2));
+        var two = Meet(through, side);
+        Assert.Equal(2, two.Count(m => m.Kind == MeetingKind.Crossing));
+    }
+
+    [Fact]
+    public void A_line_crossing_a_hole_s_rim_within_the_tolerance_meets_the_rim_and_in_the_hole_meets_nothing()
+    {
+        Solid box = Primitives.Box(10, 10, 10).Value.Shape;
+        Solid hole = Primitives.Cylinder(2, 20, new Frame3D(new Point3D(5, 5, -5), Direction3D.UnitZ)).Value.Shape;
+        Face top = box.Cut(hole).Value.Shape.AllFaces().Where(f => f.TryGetSurface(out Surface? s) && s.Kind == SurfaceKind.Plane)
+            .OrderBy(f => f.CenterOfArea().Value.Z).Last();
+        Assert.Empty(Meet(EdgeOf(new LineCurve3D(new Point3D(5, 5.5, 9), Direction3D.UnitZ), new Interval(0, 2)), top));
+        var rim = Assert.Single(Meet(EdgeOf(new LineCurve3D(new Point3D(5, 7 - 5e-7, 9), Direction3D.UnitZ), new Interval(0, 2)), top));
+        Assert.True(rim.Flags.HasFlag(MeetingFlags.OnBoundary));
+        Assert.Empty(Meet(EdgeOf(new LineCurve3D(new Point3D(5, 7 - 5e-6, 9), Direction3D.UnitZ), new Interval(0, 2)), top));
+    }
+
+    [Fact]
+    public void Spheres_tori_and_cones_are_crossed_where_the_referee_says()
+    {
+        Face sphere = Side(Primitives.Sphere(3).Value.Shape, SurfaceKind.Sphere);
+        var line = new LineCurve3D(new Point3D(-5, 1, 0.5), Direction3D.UnitX);
+        var meetings = Meet(EdgeOf(line, new Interval(0, 10)), sphere);
+        Assert.Equal(2, meetings.Length);
+        Assert.All(meetings, m => Assert.Equal(MeetingKind.Crossing, m.Kind));
+        Referee(line, 0, 10, meetings, p => Math.Abs(Math.Sqrt((p.X * p.X) + (p.Y * p.Y) + (p.Z * p.Z)) - 3));
+
+        Face torus = Side(Primitives.Torus(10, 2).Value.Shape, SurfaceKind.Torus);
+        var across = new LineCurve3D(new Point3D(-15, 0, 0.5), Direction3D.UnitX);
+        var four = Meet(EdgeOf(across, new Interval(0, 30)), torus);
+        Assert.Equal(4, four.Length);
+        Referee(across, 0, 30, four, p =>
+        {
+            double rho = Math.Sqrt((p.X * p.X) + (p.Y * p.Y)) - 10;
+            return Math.Abs(Math.Sqrt((rho * rho) + (p.Z * p.Z)) - 2);
+        });
+
+        Face cone = Side(Primitives.Cone(4, 1, 6).Value.Shape, SurfaceKind.Cone);
+        var through = new LineCurve3D(new Point3D(-5, 0.2, 3), Direction3D.UnitX);
+        var cut = Meet(EdgeOf(through, new Interval(0, 10)), cone);
+        Assert.Equal(2, cut.Length);
+        Referee(through, 0, 10, cut, p =>
+        {
+            // Radius 4 at z 0 to 1 at z 6: the side's distance, its generator a segment
+            double rho = Math.Sqrt((p.X * p.X) + (p.Y * p.Y));
+            var a = (R: 4.0, Z: 0.0);
+            var b = (R: 1.0, Z: 6.0);
+            double dr = b.R - a.R, dz = b.Z - a.Z, f = Math.Clamp((((rho - a.R) * dr) + ((p.Z - a.Z) * dz)) / ((dr * dr) + (dz * dz)), 0, 1);
+            return Math.Sqrt(Math.Pow(rho - (a.R + (f * dr)), 2) + Math.Pow(p.Z - (a.Z + (f * dz)), 2));
+        });
+    }
+
+    [Fact]
+    public void A_work_limit_reached_fails_as_unsettled_and_never_returns_part_of_an_answer()
+    {
+        var line = new LineCurve3D(new Point3D(-0.3, 0.1, -0.5), new Direction3D(0.6, 0.1, 1));
+        var result = EdgeOf(line, new Interval(0, 1.2)).FindMeetings(Square(1), Options with { WorkLimit = 5 });
+        Assert.False(result.IsSuccess);
+        Assert.Equal(MeasurementDiagnostics.IntersectionUnsettled, result.Diagnostics[0].Code);
+    }
+
+    [Fact]
+    public void Hostile_inputs_end_within_the_limit_right_or_unsettled()
+    {
+        // A curve lying exactly in the plane (every coefficient nought: L2's hang), far from the origin, and a spline of
+        // many spans
+        var inPlane = new BezierCurve3D([new Point3D(-1, 0, 0), new Point3D(0, 1, 0), new Point3D(1, 0, 0)]);
+        var clock = Stopwatch.StartNew();
+        Assert.True(EdgeOf(inPlane).FindMeetings(Square(10), Options).IsSuccess);
+        var far = new LineCurve3D(new Point3D(1e9, 0, -1), Direction3D.UnitZ);
+        Face farFace = ShapeFactory.FromSurface(new PlaneSurface(new Point3D(1e9, 0, 0), Direction3D.UnitZ), (new Interval(-1, 1), new Interval(-1, 1)), checkResult: true).Value;
+        var r = EdgeOf(far, new Interval(0, 2)).FindMeetings(farFace, Options);
+        Assert.True(r.IsSuccess || r.Diagnostics[0].Code == MeasurementDiagnostics.IntersectionUnsettled);
+        var many = Meet(EdgeOf(Dipped(0.3, 1e-3)), Square(10, 1));
+        Assert.Empty(many);
+        Assert.True(clock.ElapsedMilliseconds < 10_000, $"{clock.ElapsedMilliseconds} ms");
+    }
+
+    [Fact]
+    public void Bad_options_are_argument_errors()
+    {
+        Edge edge = EdgeOf(new LineCurve3D(new Point3D(0, 0, -1), Direction3D.UnitZ), new Interval(0, 2));
+        Face face = Square(1);
+        Assert.ThrowsAny<ArgumentException>(() => edge.FindMeetings(face, new MeetingOptions { Tolerance = 0 }));
+        Assert.ThrowsAny<ArgumentException>(() => edge.FindMeetings(face, new MeetingOptions { Tolerance = double.NaN }));
+        Assert.ThrowsAny<ArgumentException>(() => edge.FindMeetings(face, new MeetingOptions { StretchLength = -1 }));
+        Assert.ThrowsAny<ArgumentException>(() => edge.FindMeetings(face, new MeetingOptions { WorkLimit = 0 }));
+    }
+
+    /// <summary>
+    /// The kind, side and flag referee (review 1's S6), where the face's nearest point is on the surface: the exact signed
+    /// distance, sampled densely over each meeting, changes sign once in a crossing and never in a touch (unless it may be
+    /// two); a crossing's side is the sign after it, a touch's the sign at its point; a meeting flagged
+    /// <see cref="MeetingFlags.NearTolerance"/> has no place within T, and one not flagged has its point within T.
+    /// <paramref name="front"/> is the sign of the signed distance on the face's front.
+    /// </summary>
+    private static void KindReferee(Curve3D curve, ImmutableArray<EdgeFaceMeeting> meetings, Func<Point3D, double> signed, Func<Point3D, double> distance, int front = 1)
+    {
+        foreach (EdgeFaceMeeting m in meetings)
+        {
+            double a = m.Start.Parameter, b = m.End.Parameter;
+            Assert.True(b >= a, $"{m.Kind} runs backwards");
+            Assert.True(m.Point.Parameter >= a && m.Point.Parameter <= b, $"{m.Kind}'s point {m.Point.Parameter:R} lies outside its run [{a:R}, {b:R}] (review 2's M2)");
+            const int n = 4000;
+            int changes = 0, last = 0;
+            double least = double.MaxValue;
+            for (int k = 0; k <= n; k++)
+            {
+                Point3D p = curve.Evaluate(a + ((b - a) * k / n));
+                double v = signed(p);
+                least = Math.Min(least, distance(p));
+                int sign = Math.Abs(v) <= 1e-13 * (1 + Math.Abs(p.X) + Math.Abs(p.Y) + Math.Abs(p.Z)) ? 0 : Math.Sign(v);
+                if (sign != 0)
+                {
+                    if (last != 0 && sign != last)
+                    {
+                        changes++;
+                    }
+
+                    last = sign;
+                }
+            }
+
+            FaceSide SideOf(double v) => Math.Sign(v) * front > 0 ? FaceSide.Front : FaceSide.Back;
+            switch (m.Kind)
+            {
+                case MeetingKind.Crossing:
+                    Assert.True(changes == 1, $"a crossing at {m.Point.Parameter:R} with {changes} sign changes");
+                    Assert.Equal(SideOf(signed(m.End.Point)), m.Side);
+                    break;
+                case MeetingKind.Touch when m.Flags.HasFlag(MeetingFlags.MayBeTwoCrossings):
+                    // Unresolved: even, a touch or two crossings, never one (review 2's M1)
+                    Assert.True(changes % 2 == 0, $"a touch that may be two crossings at {m.Point.Parameter:R} with {changes} sign changes");
+                    break;
+                case MeetingKind.Touch:
+                    Assert.True(changes == 0, $"a touch at {m.Point.Parameter:R} with {changes} sign changes");
+                    if (Math.Abs(signed(m.Point.Point)) > 1e-12)
+                    {
+                        Assert.Equal(SideOf(signed(m.Point.Point)), m.Side);
+                    }
+
+                    break;
+            }
+
+            if (m.Flags.HasFlag(MeetingFlags.NearTolerance))
+            {
+                Assert.True(least > T * (1 - 1e-9), $"{m.Kind} flagged near the tolerance has a place {least:R} from the face");
+            }
+            else
+            {
+                Assert.True(m.Point.Distance <= T * (1 + 1e-9), $"{m.Kind} not flagged near the tolerance has its point {m.Point.Distance:R} from the face");
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(0.0, 0.6)]
+    [InlineData(0.6, 1.4)]
+    [InlineData(-0.3, 0.3)]
+    public void Review_1_M1_a_periodic_spline_edge_past_its_period_keeps_every_crossing(double from, double to)
+    {
+        var ring = Enumerable.Range(0, 8).Select(i => new Point3D(Math.Cos(i * Math.PI / 4), Math.Sin(i * Math.PI / 4), i % 2 == 0 ? -0.5 : 0.5)).ToArray();
+        BSplineCurve3D spline = GeometryOperations.Interpolate(ring, new InterpolationOptions { Periodic = true }).Value;
+        double f = spline.FirstParameter, period = spline.LastParameter - spline.FirstParameter;
+        double a = f + (from * period), b = f + (to * period);
+        Edge edge = EdgeOf(spline, new Interval(a, b));
+        Assert.True(edge.TryGetCurve(out Curve3D? curve, out Interval range));
+        var meetings = Meet(edge, Square(2));
+        int truth = 0, last = 0;
+        for (int k = 0; k <= 200_000; k++)
+        {
+            int sign = Math.Sign(curve!.Evaluate(range.Minimum + ((range.Maximum - range.Minimum) * k / 200_000)).Z);
+            truth += last != 0 && sign != 0 && sign != last ? 1 : 0;
+            last = sign == 0 ? last : sign;
+        }
+
+        Assert.True(truth > 0);
+        Assert.Equal(truth, meetings.Count(m => m.Kind == MeetingKind.Crossing));
+        Referee(curve!, range.Minimum, range.Maximum, meetings, p => PlaneDistance(p, 2), samples: 100_000);
+        KindReferee(curve!, meetings, p => p.Z, p => PlaneDistance(p, 2));
+    }
+
+    [Fact]
+    public void Review_1_M2_a_face_whose_edges_have_only_curves_on_it_is_trimmed_by_them()
+    {
+        var plane = new PlaneSurface(new Point3D(0, 0, 0), Direction3D.UnitZ);
+        var corners = new[] { new Point2D(0, 0), new Point2D(1, 0), new Point2D(1, 1), new Point2D(0, 1) };
+        var edges = new List<Edge>();
+        for (int i = 0; i < 4; i++)
+        {
+            Point2D a = corners[i], b = corners[(i + 1) % 4];
+            edges.Add(ShapeFactory.FromCurve(new LineCurve2D(a, new Direction2D(b.X - a.X, b.Y - a.Y)), plane, new Interval(0, 1), computeCurve3D: false).Value);
+        }
+
+        Face face = ShapeFactory.FromSurface(plane, null, ShapeFactory.FromEdges(edges).Value, null, checkResult: false).Value;
+        Assert.DoesNotContain(face.AllEdges(), e => e.TryGetCurve(out _, out _));
+        var stretch = Assert.Single(Meet(EdgeOf(new LineCurve3D(new Point3D(0.5, 0.5, 0), Direction3D.UnitX), new Interval(0, 2.5)), face));
+        Assert.Equal(MeetingKind.Stretch, stretch.Kind);
+        Assert.Equal(0.5, stretch.End.Parameter, 2e-6);
+        Assert.Empty(Meet(EdgeOf(new LineCurve3D(new Point3D(2, 0.5, -1), Direction3D.UnitZ), new Interval(0, 2)), face));
+    }
+
+    // The pointed cone of radius 1 at z 0 to its apex at z 1; the signed distance from its side (positive outside, behind
+    // the apex the apex's distance)
+    private static double ConeSigned(Point3D p)
+    {
+        double rho = Math.Sqrt((p.X * p.X) + (p.Y * p.Y)), zeta = 1 - p.Z, s = Math.Sqrt(0.5);
+        return (s * rho) + (s * zeta) >= 0 ? (s * rho) - (s * zeta) : Math.Sqrt((rho * rho) + (zeta * zeta));
+    }
+
+    [Theory]
+    [InlineData(0.0, 0.0, 0.5, 1.0, 0.0, 0.0)]
+    [InlineData(0.0, 0.0, 0.99, 1.0, 0.0, 0.0)]
+    [InlineData(0.0, 0.0, 1.05, 1.0, 0.0, 0.0)]
+    [InlineData(0.3, 0.0, -2.0, 0.0, 0.0, 1.0)]
+    [InlineData(0.7, 0.0, -2.0, 0.0, 0.0, 1.0)]
+    [InlineData(0.0, 0.0, 0.3, 1.0, 0.3, 0.2)]
+    [InlineData(0.0, 0.0, 1.0, 0.0, 0.0, -1.0)]
+    // Review 2's M1: through the apex, down and up the axis, at 30° and 1e-15 off the axis: one crossing each
+    [InlineData(0.0, 0.0, 0.0, 0.0, 0.0, -1.0)]
+    [InlineData(0.0, 0.0, 0.0, 0.0, 0.0, 1.0)]
+    [InlineData(0.0, 0.0, 0.0, 0.5, 0.0, -0.8660254037844386)]
+    [InlineData(1e-9, 0.0, 0.0, 0.0, 0.0, -1.0)]
+    public void Review_1_M3_kinds_and_sides_near_a_cone_s_apex_are_the_exact_signed_distance_s(double x, double y, double zT, double dx, double dy, double dz)
+    {
+        Face side = Side(Primitives.Cone(1, 0, 1).Value.Shape, SurfaceKind.Cone);
+        var dir = new Direction3D(dx, dy, dz);
+        var through = new Point3D(x * T, y * T, 1 + (zT * T));
+        var line = new LineCurve3D(new Point3D(through.X - (2 * dir.X), through.Y - (2 * dir.Y), through.Z - (2 * dir.Z)), dir);
+        var meetings = Meet(EdgeOf(line, new Interval(0, 4)), side);
+        if (zT < 1)
+        {
+            Assert.NotEmpty(meetings);
+        }
+
+        KindReferee(line, meetings, ConeSigned, p => Math.Abs(ConeSigned(p)), front: 1);
+    }
+
+    [Fact]
+    public void Review_1_M5_many_touches_end_within_the_work_limit_quickly()
+    {
+        // A cubic wobbling about the tolerance over 10,000 spans: 5,001 touches
+        int spans = 10_000, n = spans + 3;
+        var poles = Enumerable.Range(0, n).Select(i => new Point3D(-0.9 + (1.8 * i / (n - 1)), 0.1, i % 2 == 0 ? 2.2e-6 : 0.2e-6)).ToArray();
+        var knots = Enumerable.Range(0, spans + 1).Select(i => (double)i).ToArray();
+        var multiplicities = knots.Select((_, i) => i == 0 || i == spans ? 4 : 1).ToArray();
+        Edge edge = EdgeOf(new BSplineCurve3D(poles, knots, multiplicities, 3));
+        var clock = Stopwatch.StartNew();
+        var result = edge.FindMeetings(Square(1), Options);
+        Assert.True(clock.ElapsedMilliseconds < 20_000, $"{clock.ElapsedMilliseconds} ms");
+        Assert.True(result.IsSuccess || result.Diagnostics[0].Code == MeasurementDiagnostics.IntersectionUnsettled);
+    }
+
+    // A 10 × 10 plate with an ellipse hole (semi-axes 3 and 1.5)
+    private static Face EllipseHoled()
+    {
+        Wire outer = ShapeFactory.Polygon([new Point3D(-5, -5, 0), new Point3D(5, -5, 0), new Point3D(5, 5, 0), new Point3D(-5, 5, 0)], closed: true).Value;
+        Wire hole = ShapeFactory.FromEdges([ShapeFactory.FromCurve(new EllipseCurve3D(new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 0, -1), Direction3D.UnitX), 3, 1.5)).Value]).Value;
+        return ShapeFactory.FromWires(outer, [hole]).Value;
+    }
+
+    [Theory]
+    [InlineData(0.5)]
+    [InlineData(1.0)]
+    [InlineData(1.05)]
+    [InlineData(2.0)]
+    public void Review_1_M6_a_crossing_inside_an_edge_s_tube_is_on_the_face_and_not_near_the_tolerance(double gap)
+    {
+        Face face = EllipseHoled();
+        var line = new LineCurve3D(new Point3D(3 + (gap * T), 0, -1), Direction3D.UnitZ);
+        var crossing = Assert.Single(Meet(EdgeOf(line, new Interval(0, 2)), face));
+        Assert.Equal(MeetingKind.Crossing, crossing.Kind);
+        Assert.Equal(0, crossing.Point.Distance, 1e-12);
+        Assert.False(crossing.Flags.HasFlag(MeetingFlags.NearTolerance));
+    }
+
+    [Fact]
+    public void Review_1_S1_a_face_s_own_spline_and_ellipse_edges_and_lines_near_them_settle()
+    {
+        BSplineCurve3D spline = GeometryOperations.Interpolate([new Point3D(0, 0, 0), new Point3D(1, 1, 0), new Point3D(2, 0.5, 0), new Point3D(3, 1.2, 0), new Point3D(4, 0, 0)]).Value;
+        Edge splineEdge = EdgeOf(spline, new Interval(spline.FirstParameter, spline.LastParameter));
+        Face bounded = ShapeFactory.FromWire(ShapeFactory.FromEdges([splineEdge, ShapeFactory.Line(new Point3D(4, 0, 0), new Point3D(0, 0, 0)).Value]).Value).Value;
+        foreach (double tol in new[] { 1e-6, 1e-7 })
+        {
+            foreach (Edge own in bounded.AllEdges())
+            {
+                var stretch = Assert.Single(Meet(own, bounded, new MeetingOptions { Tolerance = tol }));
+                Assert.Equal(MeetingKind.Stretch, stretch.Kind);
+                Assert.True(stretch.Flags.HasFlag(MeetingFlags.OnBoundary));
+            }
+        }
+
+        // Beside the spline at the point (1, 1): within T it meets the boundary, beyond 1.1T nothing
+        Assert.Single(Meet(EdgeOf(new LineCurve3D(new Point3D(1, 1 + (0.5 * T), -1), Direction3D.UnitZ), new Interval(0, 2)), bounded));
+        Assert.Empty(Meet(EdgeOf(new LineCurve3D(new Point3D(1, 1 + (2 * T), -1), Direction3D.UnitZ), new Interval(0, 2)), bounded));
+        Assert.Single(Meet(EdgeOf(new LineCurve3D(new Point3D(0.5, -1, 0), Direction3D.UnitY), new Interval(0, 3)), bounded));
+
+        Face holed = EllipseHoled();
+        Edge ellipse = holed.AllEdges().First(e => e.TryGetCurve(out Curve3D? c, out _) && c is EllipseCurve3D or TrimmedCurve3D);
+        Assert.Equal(MeetingKind.Stretch, Assert.Single(Meet(ellipse, holed)).Kind);
+        // A line in the plate's plane through the hole: two stretches, the hole between them
+        var across = Meet(EdgeOf(new LineCurve3D(new Point3D(-6, 0.3, 0), Direction3D.UnitX), new Interval(0, 12)), holed);
+        Assert.Equal(2, across.Length);
+        Assert.All(across, m => Assert.Equal(0, m.Point.Distance, 1e-12));
+    }
+
+    [Theory]
+    [InlineData(1e-6)]
+    [InlineData(1e-7)]
+    public void Review_1_S2_coordinates_far_from_the_origin_settle(double tol)
+    {
+        var o = new Point3D(1e6, 7e5, -4e5);
+        Face face = ShapeFactory.FromSurface(new PlaneSurface(o, Direction3D.UnitZ), (new Interval(-1, 1), new Interval(-1, 1)), checkResult: true).Value;
+        var circle = new CircleCurve3D(new Frame3D(new Point3D(o.X, o.Y, o.Z + 0.5 + (0.5 * tol)), Direction3D.UnitY, Direction3D.UnitX), 0.5);
+        // The circle's run within the band is about 2√(R·T) long, a stretch at the default length
+        var options = new MeetingOptions { Tolerance = tol, StretchLength = 1 };
+        var touch = Assert.Single(Meet(EdgeOf(circle), face, options));
+        Assert.Equal(MeetingKind.Touch, touch.Kind);
+        Assert.Equal(FaceSide.Front, touch.Side);
+        var line = new LineCurve3D(new Point3D(o.X + 0.2, o.Y + 0.1, o.Z - 1), new Direction3D(0.1, 0.2, 1));
+        var crossing = Assert.Single(Meet(EdgeOf(line, new Interval(0, 2)), face, options));
+        Assert.Equal(MeetingKind.Crossing, crossing.Kind);
+        Face torus = Side(Primitives.Torus(1, 0.25, new Frame3D(o, Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape, SurfaceKind.Torus);
+        var grazing = Assert.Single(Meet(EdgeOf(new LineCurve3D(new Point3D(o.X + 1, o.Y - 2, o.Z + 0.25 + (0.5 * tol)), Direction3D.UnitY), new Interval(0, 4)), torus, options));
+        Assert.Equal(FaceSide.Front, grazing.Side);
+    }
+
+    [Theory]
+    [InlineData(0.0, 0.0, -1.0)]
+    [InlineData(0.0, 0.0, 1.0)]
+    [InlineData(0.0, 0.5, -0.8660254037844386)]
+    public void Review_2_M1_a_line_through_a_cone_s_apex_crosses_once_with_no_warning(double dx, double dy, double dz)
+    {
+        Face side = Side(Primitives.Cone(1, 0, 1).Value.Shape, SurfaceKind.Cone);
+        var dir = new Direction3D(dx, dy, dz);
+        var line = new LineCurve3D(new Point3D(-1.5 * dir.X, -1.5 * dir.Y, 1 - (1.5 * dir.Z)), dir);
+        var result = EdgeOf(line, new Interval(0, 2.5)).FindMeetings(side, Options);
+        var crossing = Assert.Single(result.Value);
+        Assert.Equal(MeetingKind.Crossing, crossing.Kind);
+        Assert.Empty(result.Diagnostics);
+        // The side it goes to: down the axis or slanting down into the cone's inside is the back, up out of it the front
+        Assert.Equal(dz < 0 ? FaceSide.Back : FaceSide.Front, crossing.Side);
+        KindReferee(line, result.Value, ConeSigned, p => Math.Abs(ConeSigned(p)), front: 1);
+    }
+
+    [Theory]
+    [InlineData(1.035)]
+    [InlineData(1.02)]
+    [InlineData(0.5)]
+    public void Review_2_M2_the_nearest_place_lies_in_its_run_and_beyond_the_tolerance_is_flagged(double gap)
+    {
+        Face square = ShapeFactory.FromSurface(new PlaneSurface(new Point3D(0, 0, 0), Direction3D.UnitZ), (new Interval(-1, 1), new Interval(-1, 1)), checkResult: true).Value;
+        var line = new LineCurve3D(new Point3D(1 + (gap * T), -2, 0), Direction3D.UnitY);
+        foreach (EdgeFaceMeeting m in Meet(EdgeOf(line, new Interval(0, 4)), square))
+        {
+            Assert.InRange(m.Point.Parameter, m.Start.Parameter, m.End.Parameter);
+            Assert.Equal(gap * T, m.Point.Distance, 1e-12);
+            Assert.Equal(gap > 1, m.Flags.HasFlag(MeetingFlags.NearTolerance));
+        }
+    }
+
+    [Theory]
+    [InlineData(5e-8)]
+    [InlineData(9e-8)]
+    public void Review_2_M3_within_an_edge_s_own_tolerance_the_distance_is_the_true_one(double gap)
+    {
+        // The square's edges carry 1e-7; asked at 1e-9, a meeting 50 to 90 T beside an edge is that far from the face
+        Face square = ShapeFactory.FromSurface(new PlaneSurface(new Point3D(0, 0, 0), Direction3D.UnitZ), (new Interval(-1, 1), new Interval(-1, 1)), checkResult: true).Value;
+        var options = new MeetingOptions { Tolerance = 1e-9 };
+        var vertical = Assert.Single(Meet(EdgeOf(new LineCurve3D(new Point3D(1 + gap, 0.2, -1), Direction3D.UnitZ), new Interval(0, 2)), square, options));
+        Assert.True(vertical.Flags.HasFlag(MeetingFlags.OnBoundary));
+        Assert.True(vertical.Flags.HasFlag(MeetingFlags.NearTolerance));
+        Assert.Equal(gap, vertical.Point.Distance, 1e-12);
+        var along = Assert.Single(Meet(EdgeOf(new LineCurve3D(new Point3D(1 + gap, -2, 0), Direction3D.UnitY), new Interval(0, 4)), square, options));
+        Assert.True(along.Flags.HasFlag(MeetingFlags.NearTolerance));
+        Assert.Equal(gap, along.Point.Distance, 1e-12);
+    }
+
+    [Fact]
+    public void The_depth_limit_is_named_as_such()
+    {
+        // Coordinates 2.3e7 at T = 1e-6, past the envelope where every case decides, and this one can't be told apart
+        double off = 3e13 * 1e-6 / Math.Sqrt(1.65);
+        var o = new Point3D(off, off * 0.7, -off * 0.4);
+        Face square = ShapeFactory.FromSurface(new PlaneSurface(o, Direction3D.UnitZ), (new Interval(-1, 1), new Interval(-1, 1)), checkResult: true).Value;
+        var line = new LineCurve3D(new Point3D(o.X + 0.2, o.Y + 0.3, o.Z - 1), new Direction3D(0.3, 0.1, 1));
+        var result = EdgeOf(line, new Interval(0, 2)).FindMeetings(square, Options);
+        Assert.False(result.IsSuccess);
+        Assert.Equal(MeasurementDiagnostics.IntersectionUnsettled, result.Diagnostics[0].Code);
+        Assert.Contains("depth limit", result.Diagnostics[0].Message);
+        Assert.Contains("coordinates up to", result.Diagnostics[0].Message);
+    }
+
+    [Theory]
+    [InlineData(1e-17, "an edge or curve 4 long")]
+    [InlineData(1e-15, "an edge or curve 4 long")]
+    public void Review_2_S2_past_what_doubles_decide_the_depth_limit_names_the_cause(double tolerance, string cause)
+    {
+        var line = new LineCurve3D(new Point3D(-2, 0.2, 0.3), Direction3D.UnitX);
+        var clock = Stopwatch.StartNew();
+        var result = EdgeOf(line, new Interval(0, 4)).FindMeetings(Side(Primitives.Sphere(1).Value.Shape, SurfaceKind.Sphere), new MeetingOptions { Tolerance = tolerance });
+        Assert.True(clock.Elapsed.TotalSeconds < 5, $"{clock.Elapsed.TotalSeconds} s");
+        Assert.False(result.IsSuccess);
+        Assert.Equal(MeasurementDiagnostics.IntersectionUnsettled, result.Diagnostics[0].Code);
+        Assert.Contains("depth limit", result.Diagnostics[0].Message);
+        Assert.Contains(cause, result.Diagnostics[0].Message);
+        Assert.True(result.Diagnostics[0].TryGetValue("needed", out double needed) && needed > tolerance);
+    }
+
+    [Fact]
+    public void Review_2_S2_an_object_too_long_for_the_tolerance_names_its_length_and_easy_ones_decide()
+    {
+        // A square 3e6 across at 1e-6 is past what doubles decide: the depth limit names the length; one 2e5 across decides
+        Face big = Square(1.5e6);
+        var past = EdgeOf(new LineCurve3D(new Point3D(0.3e6, 0.45e6, -1.5e6), new Direction3D(0.3, 0.1, 1)), new Interval(0, 3e6)).FindMeetings(big, Options);
+        Assert.False(past.IsSuccess);
+        Assert.Contains("depth limit", past.Diagnostics[0].Message);
+        Assert.Contains("an edge or curve", past.Diagnostics[0].Message);
+        Assert.True(past.Diagnostics[0].TryGetValue("needed", out double needed) && needed > T && needed < 10 * T);
+        Face within = Square(1e5);
+        Assert.Single(Meet(EdgeOf(new LineCurve3D(new Point3D(0.2e5, 0.3e5, -1e5), new Direction3D(0.3, 0.1, 1)), new Interval(0, 2e5)), within));
+        // At coordinates 1.5e13 T the far square decides
+        double off = 1.5e13 * T;
+        Face far = ShapeFactory.FromSurface(new PlaneSurface(new Point3D(off, 0, 0), Direction3D.UnitZ), (new Interval(-1, 1), new Interval(-1, 1)), checkResult: true).Value;
+        Assert.Single(Meet(EdgeOf(new LineCurve3D(new Point3D(off + 0.2, 0.3, -1), new Direction3D(0.3, 0.1, 1)), new Interval(0, 2)), far));
+        // Past the envelope, an easy case still decides (no up-front refusal): a circle hovering 0.5T over a square at 1e14 T
+        double off2 = 1e14 * T;
+        Face farther = ShapeFactory.FromSurface(new PlaneSurface(new Point3D(off2, 0, 0), Direction3D.UnitZ), (new Interval(-1, 1), new Interval(-1, 1)), checkResult: true).Value;
+        Edge hover = EdgeOf(new CircleCurve3D(new Frame3D(new Point3D(off2, 0, 0.5 * T), Direction3D.UnitZ, Direction3D.UnitX), 0.5), new Interval(0, 2 * Math.PI));
+        var hovering = hover.FindMeetings(farther, Options);
+        Assert.True(hovering.IsSuccess, hovering.Diagnostics.FirstOrDefault()?.Message);
+        Assert.Single(hovering.Value);
+    }
+
+    [Fact]
+    public void Review_2_S1_a_face_of_many_holes_is_read_once_and_a_crossing_is_quick()
+    {
+        // 2,500 holes: each edge and vertex read once by sets, the reading counted, and the tubes indexed
+        int k = 50;
+        var outer = ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(k, 0, 0), new Point3D(k, k, 0), new Point3D(0, k, 0)], closed: true).Value;
+        var holes = new List<Wire>();
+        for (int i = 0; i < k; i++)
+        {
+            for (int j = 0; j < k; j++)
+            {
+                holes.Add(ShapeFactory.FromEdges([ShapeFactory.FromCurve(new CircleCurve3D(new Frame3D(new Point3D(i + 0.5, j + 0.5, 0), new Direction3D(0, 0, -1), Direction3D.UnitX), 0.3)).Value]).Value);
+            }
+        }
+
+        Face plate = ShapeFactory.FromWires(outer, holes, checkResult: false).Value;
+        Edge through = EdgeOf(new LineCurve3D(new Point3D(0.05, 0.05, -1), Direction3D.UnitZ), new Interval(0, 2));
+        Assert.Single(Meet(through, plate));
+        var clock = Stopwatch.StartNew();
+        Assert.Single(Meet(through, plate));
+        Assert.True(clock.Elapsed.TotalSeconds < 2, $"{clock.Elapsed.TotalSeconds} s");
+        // A line across a row of holes, just past one hole's rim: its meetings beside the rim, and each tube visit counted
+        Edge row = EdgeOf(new LineCurve3D(new Point3D(-0.5, 0.5, 0.3 * T), Direction3D.UnitX), new Interval(0, k + 1));
+        var meetings = Meet(row, plate);
+        Assert.Equal(k + 1, meetings.Length);
+        Assert.All(meetings, m => Assert.Equal(MeetingKind.Stretch, m.Kind));
+        // The reading alone is past a work limit of a few units: unsettled, loud, and saying so
+        var starved = through.FindMeetings(plate, Options with { WorkLimit = 100 });
+        Assert.False(starved.IsSuccess);
+        Assert.Contains("reading the face", starved.Diagnostics[0].Message);
+        Assert.Contains("raising MeetingOptions.WorkLimit may let it answer", starved.Diagnostics[0].Message);
+        // Review 3's S1: each run inside the face costs about a third of its edges; a limit that covers the reading but not
+        // 51 runs fails in the face, saying a larger limit may answer, and the default answers
+        var tight = row.FindMeetings(plate, Options with { WorkLimit = 40_000 });
+        Assert.False(tight.IsSuccess);
+        Assert.Contains("near the edge curve's parameter", tight.Diagnostics[0].Message);
+        Assert.Contains("raising MeetingOptions.WorkLimit may let it answer", tight.Diagnostics[0].Message);
+    }
+
+    [Fact]
+    public void Review_1_S5_strictly_a_run_within_an_edge_s_own_larger_tolerance_is_undecided()
+    {
+        Face a = ShapeFactory.FromSurface(new PlaneSurface(new Point3D(0, 0, 0), Direction3D.UnitZ), (new Interval(0, 1), new Interval(0, 1)), checkResult: true).Value;
+        Face b = ShapeFactory.FromSurface(new PlaneSurface(new Point3D(0, 0, 0), Direction3D.UnitZ), (new Interval(1.00004, 2), new Interval(0, 1)), checkResult: true).Value;
+        Shape sewn = HealingOperations.Sew([a, b], new SewOptions { Tolerance = 1e-4 }).Value.Shape;
+        Face left = sewn.AllFaces().OrderBy(f => f.CenterOfArea().Value.X).First();
+        Assert.Contains(left.AllEdges(), e => e.Tolerance > 1e-5);
+        Edge along = EdgeOf(new LineCurve3D(new Point3D(1.00001, -0.5, 0), Direction3D.UnitY), new Interval(0, 2));
+        var strict = along.FindMeetings(left, Options with { CountEdgeTolerances = false });
+        Assert.False(strict.IsSuccess);
+        Assert.Equal(MeasurementDiagnostics.IntersectionUndecided, strict.Diagnostics[0].Code);
+        var counted = Assert.Single(Meet(along, left));
+        Assert.True(counted.Flags.HasFlag(MeetingFlags.OnBoundary));
+    }
+
+    [Fact]
+    public void Review_1_N6_a_seam_cuts_but_doesn_t_bound()
+    {
+        Face side = CylinderSide(1, 2);
+        Edge graze = EdgeOf(new LineCurve3D(new Point3D(1 + (0.5 * T), -2, 0.7), Direction3D.UnitY), new Interval(0, 4));
+        var meeting = Assert.Single(Meet(graze, side));
+        Assert.False(meeting.Flags.HasFlag(MeetingFlags.OnBoundary));
+    }
+
+    [Fact]
+    public void Kinds_sides_and_flags_agree_with_the_exact_signed_distance_across_the_sweep()
+    {
+        // Lines, an ellipse, a parabola and a spline against the square, grazing at fractions of T and crossing (S6)
+        var curves = new List<(Curve3D Curve, double A, double B)>
+        {
+            (new LineCurve3D(new Point3D(-0.3, 0.1, -0.5), new Direction3D(0.6, 0.1, 1)), 0, 1.2),
+            (new EllipseCurve3D(new Frame3D(new Point3D(0.1, 0, 0.2), new Direction3D(0, 1, 0.3), Direction3D.UnitX), 0.7, 0.4), 0, 2 * Math.PI),
+            (new ParabolaCurve3D(new Frame3D(new Point3D(0, 0, -0.1), Direction3D.UnitY, Direction3D.UnitZ), 0.5), -1, 1),
+            (GeometryOperations.Interpolate([new Point3D(-0.8, -0.5, -0.3), new Point3D(-0.2, 0, 0.4), new Point3D(0.3, 0.2, -0.2), new Point3D(0.8, 0.6, 0.3)]).Value, 0, 1),
+        };
+        foreach (double gap in new[] { -0.5, 0.5, 0.99, 1.05 })
+        {
+            curves.Add((new CircleCurve3D(new Frame3D(new Point3D(0, 0, 0.5 + (gap * T)), Direction3D.UnitY, Direction3D.UnitX), 0.5), 0, 2 * Math.PI));
+            curves.Add((new CircleCurve3D(new Frame3D(new Point3D(0, 0, -0.5 - (gap * T)), Direction3D.UnitY, Direction3D.UnitX), 0.5), 0, 2 * Math.PI));
+        }
+
+        Face face = Square(1);
+        foreach (var (curve, a0, b0) in curves)
+        {
+            double a = curve is BSplineCurve3D s ? s.FirstParameter : a0, b = curve is BSplineCurve3D t ? t.LastParameter : b0;
+            var meetings = Meet(EdgeOf(curve, new Interval(a, b)), face);
+            Referee(curve, a, b, meetings, p => PlaneDistance(p, 1), samples: 100_000);
+            KindReferee(curve, meetings, p => p.Z, p => PlaneDistance(p, 1));
+        }
+    }
+}
