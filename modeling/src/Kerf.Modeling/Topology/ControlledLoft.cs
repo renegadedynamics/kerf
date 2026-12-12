@@ -784,12 +784,25 @@ internal static partial class ControlledLoft
                     [("largest", offAsked * Math.PI / 180), ("tolerance", AngularTolerance)], given[s]);
         // A curvature end's bending as measured on the surfaces, or the loft is refused, naming where (decision 89706)
         foreach (var (report, s) in new[] { (startReport, 0), (endReport, count - 1) })
-            if (report?.CurvatureFromRequested is { } bent && !(bent <= CurvatureTolerance))
+            if (report?.CurvatureFromRequested is { } bent)
             {
+                // Far from the origin (more than ten sizes) the surfaces' rounding, about 1e-16 of their coordinates, is
+                // moved into their curvature by the high degrees an end asking curvature takes, and differs from point to
+                // point and between ways of evaluating it: an independent measure there read up to 1.4 times this one, so
+                // the loft is held to half the tolerance, and the refusal says why, with the remedy (decision 89725)
                 var at = report.CurvatureFromRequestedAt!.Value;
+                var reach = at - new Point3D(0, 0, 0);
+                var endSize = sections[s == 0 ? 0 : k - 1].Size;
+                var far = reach.Magnitude > 10 * Math.Max(1, endSize);
+                var holds = far ? NearLimit * CurvatureTolerance : CurvatureTolerance;
+                if (bent <= holds)
+                    continue;
+                var why = far
+                    ? string.Create(CultureInfo.InvariantCulture, $" The loft lies {reach.Magnitude:G3} mm from the origin, {reach.Magnitude / endSize:G3} times the section's size, where the rounding of its coordinates moves its curvature this much and the measure is held to {holds:G1}: build it nearer the origin and move the part after.")
+                    : "";
                 throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
-                    $"The loft bends across section {s + 1} unlike its faces near ({at.X:G6}, {at.Y:G6}, {at.Z:G6}): its curvature there differs from theirs by {bent:G3} of theirs, beyond {CurvatureTolerance:G1}."),
-                    [("section", s), ("largest", bent), ("tolerance", CurvatureTolerance), ("x", at.X), ("y", at.Y), ("z", at.Z)], given[s]);
+                    $"The loft bends across section {s + 1} unlike its faces near ({at.X:G6}, {at.Y:G6}, {at.Z:G6}): its curvature there differs from theirs by {bent:G3} of theirs, beyond {holds:G1}.{why}"),
+                    [("section", s), ("largest", bent), ("tolerance", holds), ("x", at.X), ("y", at.Y), ("z", at.Z)], given[s]);
             }
 
         // How far the loft strays past its sections between them, proved or measured, and warned of past its rule's share

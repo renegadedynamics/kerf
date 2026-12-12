@@ -298,7 +298,9 @@ loft then warns of the curvature it loses, `modeling.loft-rail-curvature-break`;
 the rail is fitted to the loft's spacing within 5e-8 mm, and warned, `modeling.loft-rail-fitted` (a fitted rail is
 refused at a Curvature end, which takes the rail's own bending; a rail of several curves joined smoothly isn't fitted).
 A loft that folds is refused, and where its builds are large (a rail fitted to the loft's spacing) the search for end
-weights that would build stops at its work limit and offers none (decision 89724).
+weights that would build stops at its work limit and offers none (decision 89724). A Curvature end is held to 1e-6 measured at twenty points
+across each span; more than ten sizes from the origin, where the coordinates' rounding moves the curvature, to 5e-7,
+and a loft past it is refused saying to build it nearer the origin and move the part after (decision 89725).
 `RailsByHeight` fits every rail so its height along the loft follows the loft's, so rails of one shape drawn with
 different spacing shape it alike; it costs poles along the loft (in a case measured, about four times the rails' own),
 which `LoftReport.PoleCount` shows, so it doesn't lighten a loft whose rails differ (ellipse to circle: 3892 poles

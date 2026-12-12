@@ -644,6 +644,46 @@ public class LoftEndsTests
     }
 
     [Fact]
+    public void Curvature_with_rails_far_from_the_origin_holds_or_is_refused_saying_so()
+    {
+        // The dome's lofts with rails along its meridians, moved 1e5 along x: there the surfaces' rounding is moved into
+        // their curvature, so each loft either holds G2 within 1e-6 measured independently (its own measure within half
+        // that, decision 89725), or is refused saying the loft lies far from the origin (review 5's S3, found after)
+        const double ox = 1e5;
+        Point3D Q(double x, double y, double z) => P(ox + x, y, z);
+        var (above, rim) = Cut(new Sphere(10, placement: Placement.FromFrame(Frame3D.At(Q(0, 0, 0), new Vector3D(1, 0, 0), Up))), Q(0, 0, 6), Up);
+        var dome = above.Faces().ToList();
+        var curvature = new SectionCondition.Curvature(dome);
+        var top = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.At(Q(0, 0, 8), new Vector3D(1, 0, 0), Up), 6)).Value]).Value;
+        Curve Meridian(double phi)
+        {
+            Point3D On(double c) { var r = 10 * Math.Sqrt(1 - c * c); return Q(r * Math.Cos(phi), r * Math.Sin(phi), 10 * c); }
+            return new ThreePointArc(On(0.6), On(0.7), On(0.8));
+        }
+        var (built, refused) = (0, 0);
+        foreach (var (rails, rule) in new (double[], LoftInterpolation)[] { (Quarters, LoftInterpolation.Smooth), ([0, Math.PI], LoftInterpolation.Smooth),
+            ([0, 2 * Math.PI / 3, 4 * Math.PI / 3], LoftInterpolation.Smooth), (Quarters, LoftInterpolation.NoOvershoot) })
+        {
+            var made = ControlledLoft([rim, top], WithRails(curvature, rails.Select(Meridian), rule));
+            if (made.IsSuccess)
+            {
+                built++;
+                Assert.True(made.Value.Part.IsValid);
+                Assert.InRange(Across(made.Value.Part, dome, rim, Up, 8).Curvature, 0, 1e-6);
+                Assert.InRange(made.Value.Report.Start!.CurvatureFromRequested!.Value, 0, 0.5e-6);
+            }
+            else if (made.Error!.Code == ModelingDiagnostics.LoftInexact && made.Error.Message.Contains("bends across section"))
+            {
+                refused++;
+                Assert.Contains("from the origin", made.Error.Message);
+            }
+            else
+                Assert.Equal(ModelingDiagnostics.LoftInexact, made.Error.Code);
+        }
+        Assert.True(built > 0, "none built");
+    }
+
+    [Fact]
     public void Curvature_with_a_rail_fitted_for_uneven_crossings_is_refused_naming_it()
     {
         // Eight circles up a cylinder, evenly spaced; two straight rails, each a degree-1 B-spline through the crossings

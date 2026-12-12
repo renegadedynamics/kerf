@@ -469,8 +469,7 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// How closely a Curvature end's surfaces bend as its faces do, at every knot across each column and the four points
-    /// between each two that its fields were checked at, and at sixteen more across a span whose samples come within half
-    /// the tolerance (decision 89709): at each, the loft's second fundamental form from its own derivatives against the
+    /// between each two that its fields were checked at, and at sixteen more across every span (decisions 89709, 89725): at each, the loft's second fundamental form from its own derivatives against the
     /// face's (the face the column carries on), in every direction it sets (<see cref="Compared"/>). The largest, and
     /// where; and the largest difference along the section's edge, which the loft doesn't set, and where.
     /// </summary>
@@ -511,11 +510,13 @@ internal static partial class ControlledLoft
             {
                 span = 0;
                 var (lo, hi) = (knots[a], knots[a + 1]);
+                // At the five points and at sixteen more across every span, whatever the five read: the measure is the
+                // loft's last word on the end, and between the five it was found up to three times larger (review 5 of L5,
+                // decision 89725), most where the loft lies far from the origin and its rounding moves between points
                 for (int m = 0; m <= 4; m++)
                     Visit(lo + (hi - lo) * m / 5, knot: m == 0);
-                if (!(span <= NearLimit * CurvatureTolerance))
-                    for (int m = 1; m <= DensePoints; m++)
-                        Visit(lo + (hi - lo) * m / (DensePoints + 1));
+                for (int m = 1; m <= DensePoints; m++)
+                    Visit(lo + (hi - lo) * m / (DensePoints + 1));
                 if (a + 2 == knots.Length)
                     Visit(hi, knot: true);
                 if (!(span <= largest))

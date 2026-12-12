@@ -410,9 +410,9 @@ public sealed record LoftReport
         /// faces': the largest difference in normal curvature in any direction the loft sets (across the section's edge and
         /// every direction oblique to it; along the edge it is the section's own curve's), over the larger of the face's
         /// largest principal curvature there and one over the section's size (its furthest point from its center: a
-        /// circle's radius), measured at every knot across each face and four points between each two, and at sixteen more
-        /// across a span where those come within half the tolerance (within 1e-6, else the loft is refused); null for the
-        /// other conditions.
+        /// circle's radius), measured at every knot across each face and twenty points between each two (within 1e-6, else
+        /// the loft is refused; within half that where the section lies more than ten sizes from the origin, whose rounding
+        /// moves the curvature); null for the other conditions.
         /// </summary>
         public double? CurvatureFromRequested { get; init; }
 
