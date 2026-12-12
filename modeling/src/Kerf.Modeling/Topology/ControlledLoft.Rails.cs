@@ -61,6 +61,46 @@ internal static partial class ControlledLoft
             var (t, scale) = Phi(v);
             return scale * Hom(t);
         }
+
+        /// <summary>
+        /// Its point and first and second derivatives along the loft's v at an end (x 0 or 1), for a rail drawn and mapped
+        /// exactly (decision 89720): the rail is smooth (a rational polynomial) from the end to its first knot inside the
+        /// loft, so its derivatives there are those of the degree-6 polynomial through seven points one side of the end,
+        /// a hundredth of that run apart (truncation and rounding both near 1e-11 of the bending; the surface as made is
+        /// measured after).
+        /// </summary>
+        public (Point3D P, Vector3D D1, Vector3D D2) Jet(double x, double run)
+        {
+            const int n = 7;
+            var direction = x == 0 ? 1.0 : -1.0;
+            var inside = Knots.Select(k => Math.Abs(k.V - x)).Concat(Cuts.Select(c => Math.Abs(c - x))).Where(d => d > 1e-12).DefaultIfEmpty(run).Min();
+            var h = 0.01 * Math.Min(run, inside);
+            var points = Enumerable.Range(0, n).Select(k => AtV(x + direction * k * h).Point).ToArray();
+            // Taylor coefficients c_j (f(kh) = Σ c_j k^j) from the Vandermonde system, by elimination
+            var m = new double[n, n + 3];
+            for (int k = 0; k < n; k++)
+            {
+                for (int j = 0; j < n; j++)
+                    m[k, j] = Math.Pow(k, j);
+                (m[k, n], m[k, n + 1], m[k, n + 2]) = (points[k].X - points[0].X, points[k].Y - points[0].Y, points[k].Z - points[0].Z);
+            }
+            for (int c = 0; c < n; c++)
+            {
+                var pivot = Enumerable.Range(c, n - c).MaxBy(r => Math.Abs(m[r, c]));
+                for (int j = 0; j < n + 3; j++)
+                    (m[c, j], m[pivot, j]) = (m[pivot, j], m[c, j]);
+                for (int r = 0; r < n; r++)
+                {
+                    if (r == c)
+                        continue;
+                    var f = m[r, c] / m[c, c];
+                    for (int j = c; j < n + 3; j++)
+                        m[r, j] -= f * m[c, j];
+                }
+            }
+            Vector3D Coefficient(int j) => new Vector3D(m[j, n], m[j, n + 1], m[j, n + 2]) / m[j, j];
+            return (points[0], direction / h * Coefficient(1), 2 / (h * h) * Coefficient(2));
+        }
     }
 
     /// <summary>
@@ -772,6 +812,17 @@ internal static partial class ControlledLoft
             if (end is not SectionCondition.Free && !isTip(s) && RailsLeave(s) is { } leave)
             {
                 column.Derivatives[s] = [H4.OfVector(leave)];
+                // A Curvature end's bending likewise the mean of the rails' (decision 89720), as each rail's own map then
+                // carries its own bending round the section
+                if (end is SectionCondition.Curvature)
+                {
+                    if (column.SecondDerivatives.Length == 0)
+                        column.SecondDerivatives = new H4[]?[count];
+                    var x = s == 0 ? v[0] : v[count - 1];
+                    var run = s == 0 ? v[1] - v[0] : v[count - 1] - v[count - 2];
+                    var bend = rails!.Aggregate(new Vector3D(0, 0, 0), (sum, rail) => sum + rail.Jet(x, run).D2) / rails!.Count;
+                    column.SecondDerivatives[s] = [H4.OfVector(bend)];
+                }
                 continue;
             }
             switch (end)

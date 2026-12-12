@@ -463,6 +463,120 @@ public class LoftEndsTests
             Assert.InRange(Across(Built([rim, Circle(4, 20)], new ModelLoftOptions { Start = new SectionCondition.Curvature(dome, weight) }).Part, dome, rim, Up, 8).Curvature, 0, 1e-6);
     }
 
+    // ---- Curvature with rails (decision 89720) ----
+
+    // The dome's meridians from its rim (r 8, z 6) to the circle r 6 at z 8, exact arcs on the sphere, at angle phi
+    private static Curve Meridian(double phi, double s)
+    {
+        Point3D On(double c) { var r = 10 * Math.Sqrt(1 - c * c); return P(r * Math.Cos(phi) * s, r * Math.Sin(phi) * s, 10 * c * s); }
+        return new ThreePointArc(On(0.6), On(0.7), On(0.8));
+    }
+
+    private static readonly double[] Quarters = [0, Math.PI / 2, Math.PI, 3 * Math.PI / 2];
+
+    private static ModelLoftOptions WithRails(SectionCondition start, IEnumerable<Curve> rails, LoftInterpolation rule = LoftInterpolation.Smooth) =>
+        new() { Interpolation = rule, Rails = [.. rails.Select(r => new LoftRail(r))], Start = start };
+
+    // G2 measured independently on the loft as made, its own measure agreeing, and every rail followed exactly
+    private static void HoldsWithRails(LoftedPart made, IEnumerable<Face> faces, Wire section, double size)
+    {
+        Assert.InRange(Across(made.Part, faces, section, Up, size).Curvature, 0, 1e-6);
+        Assert.InRange(made.Report.Start!.CurvatureFromRequested!.Value, 0, 1e-6);
+        Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Radians, 0, 1e-7);
+        Assert.All(made.Report.Rails, r => Assert.InRange(r.Deviation, 0, 1e-7 * Math.Max(1, size)));
+    }
+
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1e-3)]
+    [InlineData(1e4)]
+    public void Curvature_with_rails_on_a_surface_of_revolution_builds(double s)
+    {
+        // Rails along the dome's meridians: each similar map carries the circle round the axis, the surface the sphere
+        var (dome, rim) = Dome(s);
+        var curvature = new SectionCondition.Curvature(dome);
+        foreach (var rails in new[] { Quarters, [0, Math.PI] })
+            HoldsWithRails(Built([rim, Circle(6 * s, 8 * s)], WithRails(curvature, rails.Select(phi => Meridian(phi, s)))), dome, rim, 8 * s);
+        // NoOvershoot too, its end span a quintic (decision 89711): G2 as exactly, its overshoot measured
+        HoldsWithRails(Built([rim, Circle(6 * s, 8 * s)], WithRails(curvature, Quarters.Select(phi => Meridian(phi, s)), LoftInterpolation.NoOvershoot)), dome, rim, 8 * s);
+        // One rail moves the section's centre with it, so the loft leaves the dome at an angle: refused as that, naming the rail
+        var one = Refused([rim, Circle(6 * s, 8 * s)], WithRails(curvature, [Meridian(0.3, s)]));
+        Assert.Equal(ModelingDiagnostics.LoftRailAgainstEnd, one.Code);
+    }
+
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1e-3)]
+    [InlineData(1e4)]
+    public void Curvature_with_rails_holds_beside_rails_unlike_the_sections(double s)
+    {
+        // A cylinder's side below z 0, to a square at z 30: rails to its corners leaving straight up, unbent (Béziers whose
+        // first three points are in line), dissimilar maps between them; and translates of one curve carrying the circle,
+        // four and one
+        var cylinder = new Cylinder(10 * s, 40 * s, placement: Placement.FromFrame(Frame3D.At(P(0, 0, -20 * s), new Vector3D(1, 0, 0), Up)));
+        var side = ((Shape)cylinder).Faces().Where(f => !f.ToSurface().Value.TryGetPlane(out _)).ToList();
+        var curvature = new SectionCondition.Curvature(side);
+        Curve Rising(double phi, Point3D to)
+        {
+            var (x, y) = (10 * s * Math.Cos(phi), 10 * s * Math.Sin(phi));
+            return new Bezier(P(x, y, 0), P(x, y, 6 * s), P(x, y, 12 * s), to);
+        }
+        var corners = Quarters.Select(phi => phi + Math.PI / 4).Select(phi => Rising(phi, P(6 * s * Math.Sign(Math.Cos(phi)), 6 * s * Math.Sign(Math.Sin(phi)), 30 * s))).ToList();
+        HoldsWithRails(Built([Circle(10 * s, 0), Rect(12 * s, 12 * s, 30 * s)], WithRails(curvature, corners)), side, Circle(10 * s, 0), 10 * s);
+        HoldsWithRails(Built([Circle(10 * s, 0), Rect(12 * s, 12 * s, 30 * s)], WithRails(curvature, [corners[0], corners[2]])), side, Circle(10 * s, 0), 10 * s);
+        var shifted = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.At(P(8 * s, 0, 40 * s), new Vector3D(1, 0, 0), Up), 10 * s)).Value]).Value;
+        var translates = Quarters.Select(phi => (Curve)new Bezier(P(10 * s * Math.Cos(phi), 10 * s * Math.Sin(phi), 0), P(10 * s * Math.Cos(phi), 10 * s * Math.Sin(phi), 10 * s),
+            P(10 * s * Math.Cos(phi), 10 * s * Math.Sin(phi), 20 * s), P(10 * s * Math.Cos(phi) + 8 * s, 10 * s * Math.Sin(phi), 40 * s))).ToList();
+        HoldsWithRails(Built([Circle(10 * s, 0), shifted], WithRails(curvature, translates)), side, Circle(10 * s, 0), 10 * s);
+        HoldsWithRails(Built([Circle(10 * s, 0), shifted], WithRails(curvature, [translates[1]])), side, Circle(10 * s, 0), 10 * s);
+    }
+
+    [Fact]
+    public void Curvature_with_rails_corrects_the_loft_between_them()
+    {
+        // The dome to a square, two rails to opposite corners bending as the sphere does (Béziers): between each rail and
+        // the stops at the square's other corners the loft without rails is corrected through the maps, and refined
+        var (dome, rim) = Dome(1);
+        Curve Bent(double phi)
+        {
+            var (c, si) = (Math.Cos(phi), Math.Sin(phi));
+            var (p0, t, inward) = (P(8 * c, 8 * si, 6), new Vector3D(-0.6 * c, -0.6 * si, 0.8), new Vector3D(-0.8 * c, -0.8 * si, -0.6));
+            return new Bezier(p0, p0 + 3 * t, p0 + 6 * t + 1.35 * inward, P(4 * Math.Sign(c), 4 * Math.Sign(si), 20));
+        }
+        var made = Built([rim, Rect(8, 8, 20)], WithRails(new SectionCondition.Curvature(dome), [Bent(Math.PI / 4), Bent(5 * Math.PI / 4)]));
+        HoldsWithRails(made, dome, rim, 8);
+        // The same rails at a Tangent end leave the dome bending otherwise: the correction is what holds it
+        var tangent = Built([rim, Rect(8, 8, 20)], WithRails(new SectionCondition.Tangent(dome), [Bent(Math.PI / 4), Bent(5 * Math.PI / 4)]));
+        Assert.True(Across(tangent.Part, dome, rim, Up, 8).Curvature > 1e-3);
+    }
+
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1e-3)]
+    [InlineData(1e4)]
+    public void Curvature_with_rails_is_refused_where_the_rails_can_t_hold_it(double s)
+    {
+        var (dome, rim) = Dome(s);
+        var curvature = new SectionCondition.Curvature(dome);
+        // Rails leaving along the sphere but bending otherwise (check 1): refused before anything is built, naming the
+        // rail and how far it is off
+        Curve Off(double phi)
+        {
+            var (c, si) = (Math.Cos(phi), Math.Sin(phi));
+            return new Bezier(P(8 * c * s, 8 * si * s, 6 * s), P(7.4 * c * s, 7.4 * si * s, 6.8 * s), P(6.3 * c * s, 6.3 * si * s, 7.4 * s), P(6 * c * s, 6 * si * s, 8 * s));
+        }
+        var against = Refused([rim, Circle(6 * s, 8 * s)], WithRails(curvature, Quarters.Select(Off)));
+        Assert.Equal(ModelingDiagnostics.LoftRailAgainstEnd, against.Code);
+        Assert.Equal(0, Value(against, "rail"));
+        Assert.True(Value(against, "largest") > 1e-6);
+        Assert.Contains("bends across section 1", against.Message);
+        // A rail fitted to the loft's spacing (RailsByHeight) has no bending of its own to take: refused, naming the rail
+        var byHeight = Refused([rim, Circle(6 * s, 8 * s)], WithRails(curvature, Quarters.Select(phi => Meridian(phi, s))) with { RailsByHeight = true });
+        Assert.Equal(ModelingDiagnostics.LoftRailAgainstEnd, byHeight.Code);
+        Assert.Contains("RailsByHeight", byHeight.Message);
+        Assert.Equal(0, Value(byHeight, "rail"));
+    }
+
     [Fact]
     public void Curvature_is_refused_where_it_can_t_be_built_soundly()
     {
@@ -470,11 +584,7 @@ public class LoftEndsTests
         var curvature = new SectionCondition.Curvature(dome);
         // Straight: no end conditions at all (NoOvershoot takes it in a quintic end span: decision 89711)
         Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Refused([rim, Circle(4, 20)], new ModelLoftOptions { Interpolation = LoftInterpolation.Straight, Start = curvature }).Code);
-        // Rails: they set the loft's second derivative at its ends
-        var rail = new Spline([P(8, 0, 6), P(6, 0, 13), P(4, 0, 20)]);
-        var railed = Refused([rim, Circle(4, 20)], new ModelLoftOptions { Rails = [new LoftRail(rail)], Start = curvature });
-        Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, railed.Code);
-        Assert.Contains("second derivative", railed.Message);
+        // Rails are taken through their maps (decision 89720): see Curvature_with_rails_*
         // A point end has no faces
         Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Refused([rim, ShapeFactory.VertexAt(P(0, 0, 20))], new ModelLoftOptions { End = curvature }).Code);
         // A face the section isn't on

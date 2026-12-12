@@ -574,6 +574,9 @@ internal static partial class ControlledLoft
         if (rails.Count > 0)
         {
             Func<double, double>? height = null;
+            // At a Curvature end the rails' own bending is the loft's (decision 89720), which a rail fitted by height hasn't
+            if (options.RailsByHeight && ends.FirstOrDefault(e => e.End is SectionCondition.Curvature && !IsTip(e.Section)) is { End: not null } byHeight)
+                throw CurvedFit(rails[0], byHeight.Section, true);
             if (options.RailsByHeight)
             {
                 var centerGrid = GridOf(CenterColumn(loops[0], count, first, IsTip, centers, frame, ends, length, noses, v), 1, 1, new bool[count]);
@@ -593,6 +596,17 @@ internal static partial class ControlledLoft
             }
             foreach (var rail in rails)
                 RailKnots(rail, v, count);
+            // At a Curvature end the rails' own bending is the loft's (decision 89720): a rail fitted to the loft's spacing,
+            // or cut within the end's span, has no bending of its own there to take, only its fit's
+            foreach (var (s, end) in ends)
+            {
+                if (end is not SectionCondition.Curvature || IsTip(s))
+                    continue;
+                var (lo, hi) = s == 0 ? (v[0], v[1]) : (v[count - 2], v[count - 1]);
+                foreach (var rail in rails)
+                    if (rail.Fitted || rail.Cuts.Any(x => x > lo + 1e-12 && x < hi - 1e-12))
+                        throw CurvedFit(rail, s, false);
+            }
         }
         // A column closed to a point at a middle section (decision 89507) is cut there: a face either side, each closing to it
         IReadOnlyList<double> MiddleCuts(Column column)
@@ -620,7 +634,7 @@ internal static partial class ControlledLoft
             if (rails.Count > 0)
             {
                 ApplyRails(loops, rails, halfway, column => GridOf(column, startScale, endScale, new bool[count]), vBasis, count, first, IsTip,
-                           centers, frame, ends, length, noses, v, size);
+                           centers, frame, ends, length, noses, v, size, faces, startScale, endScale);
                 foreach (var loop in loops)
                     for (int j = 0; j < loop.Columns.Length; j++)
                         if (!WeightsPositive(loop.Columns[j].Grid))
@@ -813,6 +827,12 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>A failure with a code, values and shapes: the loft's own refusals.</summary>
+    /// <summary>A rail fitted, or cut near a Curvature end, refused there (decision 89720): its fit has no bending of its own.</summary>
+    private static ModelingException CurvedFit(RailPath rail, int s, bool byHeight) =>
+        Refusal(ModelingDiagnostics.LoftRailAgainstEnd, string.Create(CultureInfo.InvariantCulture,
+            $"Rail {rail.Index + 1} is {(byHeight ? "followed by height (RailsByHeight), so fitted to the loft's spacing" : rail.Fitted ? "fitted to the loft's spacing" : "cut within the span")} next to section {s + 1}, whose end asks curvature: there the loft bends as its rails do, and a fit has no bending of its own to take. {(byHeight ? "Leave RailsByHeight unset" : "Space the rail's crossings as the sections are spaced")}, or make the end Tangent."),
+            [("rail", rail.Index), ("section", s)]);
+
     private static ModelingException Refusal(DiagnosticCode code, string message, (string Name, double Value)[] values, params ReadOnlySpan<Shape> shapes)
     {
         var error = Diagnostic.Error(code, message);

@@ -295,7 +295,6 @@ internal static partial class ControlledLoft
     private static void Conflicts(ModelLoftOptions options)
     {
         var conditioned = options.Start is not SectionCondition.Free || options.End is not SectionCondition.Free;
-        var curvature = options.Start is SectionCondition.Curvature || options.End is SectionCondition.Curvature;
         string? conflict = null;
         if (options.Closed && conditioned)
             conflict = "A closed loft has no ends, so it takes no end conditions: free its Start and End, or open it.";
@@ -303,10 +302,8 @@ internal static partial class ControlledLoft
             conflict = "A NoOvershoot loft keeps between its sections in its frame from its first section to its last, which a closed loft hasn't: make it Smooth or Straight, or open it.";
         else if (options.Interpolation == LoftInterpolation.Straight && conditioned)
             conflict = "A Straight loft runs straight from each section to the next, so it can't leave or arrive along an end condition: make it Smooth or NoOvershoot to keep the condition, or free its ends.";
-        // A curvature end (decision 89702) sets the loft's second derivative at its section, which rails set themselves; a
-        // NoOvershoot loft takes it in a quintic end span (decision 89711)
-        else if (curvature && !options.Rails.IsEmpty)
-            conflict = "A loft with rails bends at its ends as its rails do: the rails set its second derivative there, so it can't also match the curvature of faces at an end: make the end Tangent, or loft without rails.";
+        // A curvature end (decision 89702) takes rails through their maps (decision 89720), and NoOvershoot in a quintic end
+        // span (decision 89711)
         if (conflict is not null)
             throw Refusal(ModelingDiagnostics.LoftOptionsConflict, conflict, []);
     }
