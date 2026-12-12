@@ -93,9 +93,13 @@ internal static partial class ControlledLoft
                 var poles = Enumerable.Range(0, grid.GetLength(1)).Select(m => grid[side, m]).ToArray();
                 return x => vb.Evaluate(poles, x);
             }
-            // At an end with a condition, the rails set the loft's speed there (review 1, S1), so they must leave it alike:
-            // one velocity, which the loft's center takes, and so every point of the section; rails leaving at different
-            // speeds or directions can't hold a condition all round in this release
+            // At an end with a condition, the rails set the loft's speed there (review 1, S1): the centre leaves at their
+            // mean velocity. Each rail's own lift is its own (the swung form adds it), so only what moves the section
+            // across must agree: the velocities' parts square to the condition's own direction (Along's, a Perpendicular
+            // end's normal) or, at a Tangent end, square to the loft's axis (review 2, S1). Agree means one motion of the
+            // section: the centre's, and one growth and turn about it (the rails' maps are similarities about the centre,
+            // so rails flaring alike off a cone's face are one motion). Where they aren't, the rails can't hold the
+            // condition all round in this release; what passes here is still measured on the surface as made
             foreach (var (s, end) in ends)
             {
                 if (end is SectionCondition.Free || isTip(s) || railAt.Count < 2)
@@ -107,13 +111,35 @@ internal static partial class ControlledLoft
                     var (a, b, c) = (rail.AtV(x).Point, rail.AtV(x + h).Point, rail.AtV(x + 2 * h).Point);
                     return (-3 * (a - new Point3D(0, 0, 0)) + 4 * (b - new Point3D(0, 0, 0)) - (c - new Point3D(0, 0, 0))) / (2 * h);
                 }
+                var lift = end switch
+                {
+                    SectionCondition.Along along => along.Direction.Normalized(),
+                    SectionCondition.Perpendicular => loop.Sections[s - first].Normal.Normalized(),
+                    _ => frame.E3,
+                };
+                Vector3D Across(Vector3D velocity) => velocity - lift * velocity.Dot(lift);
                 var leaving = railAt.Values.Distinct().Select(r => (Rail: r, Velocity: Leave(r))).ToList();
                 var mean = leaving.Aggregate(new Vector3D(0, 0, 0), (sum, r) => sum + r.Velocity) / leaving.Count;
-                var worst = leaving.MaxBy(r => (r.Velocity - mean).Magnitude);
-                if ((worst.Velocity - mean).Magnitude > 1e-5 * mean.Magnitude)
+                var meanAcross = Across(mean);
+                // The growth and turn about the centre that best explains the rails' motions across (least squares: a·z
+                // grows, b·(lift × z) turns, z the rail's point from the centre across), and what each rail leaves unexplained
+                var middle = Center(x);
+                var moved = leaving.Select(r => (r.Rail, r.Velocity, From: Across(r.Rail.AtV(x).Point - middle), Off: Across(r.Velocity) - meanAcross)).ToList();
+                var spread = moved.Sum(r => r.From.Dot(r.From));
+                var (grow, turn) = spread > 0
+                    ? (moved.Sum(r => r.Off.Dot(r.From)) / spread, moved.Sum(r => r.Off.Dot(lift.Cross(r.From))) / spread)
+                    : (0.0, 0.0);
+                Vector3D Unexplained((RailPath Rail, Vector3D Velocity, Vector3D From, Vector3D Off) r) => r.Off - grow * r.From - turn * lift.Cross(r.From);
+                var worst = moved.MaxBy(r => Unexplained(r).Magnitude);
+                if (Unexplained(worst).Magnitude > 1e-5 * mean.Magnitude)
+                {
+                    // The angle between the rail's way and the way the section's motion would take it there
+                    var expected = worst.Velocity - Unexplained(worst);
+                    var angle = Angle(worst.Velocity, expected);
                     throw Refusal(ModelingDiagnostics.LoftRailAgainstEnd, string.Create(CultureInfo.InvariantCulture,
-                        $"The rails leave section {s + 1}, which has a condition, at different velocities (rail {worst.Rail.Index + 1} {(worst.Velocity - mean).Magnitude / mean.Magnitude:P2} off their mean): there the rails set the loft's speed, and in this release they must leave a section with a condition alike, in one direction at one speed, or the end be left free."),
-                        [("rail", worst.Rail.Index), ("section", s), ("angle", Angle(worst.Velocity, mean))]);
+                        $"The rails leave section {s + 1}, which has a condition, moving across the section differently: rail {worst.Rail.Index + 1} leaves {angle * 180 / Math.PI:G3}° from the way the others take the section there ({Unexplained(worst).Magnitude / mean.Magnitude:P2} of their speed off it across the section). There the rails set the loft's speed, and in this release they must move the section across alike, as one shift, growth and turn (each may rise at its own speed), or the end be left free."),
+                        [("rail", worst.Rail.Index), ("section", s), ("angle", angle)]);
+                }
             }
             // At an end with a condition, each rail must leave along the loft's own way there (the condition's)
             foreach (var (j, rail) in railAt)

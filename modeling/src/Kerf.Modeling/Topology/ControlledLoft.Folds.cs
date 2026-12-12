@@ -86,11 +86,11 @@ internal static partial class ControlledLoft
             }
             var (um, vm) = ((U0 + U1) / 2, (V0 + V1) / 2);
             return inU
-                ? (new Patch { P = P, Q = Q, Poles = low, U0 = U0, U1 = um, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV, Loop = Loop, StartTip = StartTip, EndTip = EndTip },
-                   new Patch { P = P, Q = Q, Poles = high, U0 = um, U1 = U1, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV, Loop = Loop, StartTip = StartTip, EndTip = EndTip })
+                ? (new Patch { P = P, Q = Q, Poles = low, U0 = U0, U1 = um, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV, Loop = Loop, StartTip = StartTip, EndTip = EndTip, Corner = Corner },
+                   new Patch { P = P, Q = Q, Poles = high, U0 = um, U1 = U1, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV, Loop = Loop, StartTip = StartTip, EndTip = EndTip, Corner = Corner })
                 // Halved along the loft, only the half that keeps a tip's row reaches the tip
-                : (new Patch { P = P, Q = Q, Poles = low, U0 = U0, U1 = U1, V0 = V0, V1 = vm, DepthU = DepthU, DepthV = DepthV + 1, Loop = Loop, StartTip = StartTip },
-                   new Patch { P = P, Q = Q, Poles = high, U0 = U0, U1 = U1, V0 = vm, V1 = V1, DepthU = DepthU, DepthV = DepthV + 1, Loop = Loop, EndTip = EndTip });
+                : (new Patch { P = P, Q = Q, Poles = low, U0 = U0, U1 = U1, V0 = V0, V1 = vm, DepthU = DepthU, DepthV = DepthV + 1, Loop = Loop, StartTip = StartTip, Corner = Corner },
+                   new Patch { P = P, Q = Q, Poles = high, U0 = U0, U1 = U1, V0 = vm, V1 = V1, DepthU = DepthU, DepthV = DepthV + 1, Loop = Loop, EndTip = EndTip, Corner = Corner });
         }
 
         // The point and first derivatives at (s, t) of the patch's own [0, 1]²
@@ -958,11 +958,12 @@ internal static partial class ControlledLoft
             return false;
         var sliver = slivers[a.Loop];
         var columns = sliver.Length;
-        // Whether the stretch round the columns from `from` to `to` is all within slivers (a patch halved across a sliver
-        // ends within it)
+        // Whether the stretch round the columns from `from` to `to` (each a column's edge) is all slivers
         bool Slivers(double from, double to)
         {
-            var (j, end) = ((int)Math.Floor(from + slack), (int)Math.Ceiling(to - slack));
+            if (Math.Abs(from - Math.Round(from)) > slack || Math.Abs(to - Math.Round(to)) > slack)
+                return false;
+            var (j, end) = ((int)Math.Round(from), (int)Math.Round(to));
             if (end < j)
                 end += columns;
             for (; j < end; j++)
@@ -1005,7 +1006,8 @@ internal static partial class ControlledLoft
             if (!Overlap(x0, x1, y0, y1, margin) || Parted(x, y, margin))
                 continue;
             // Near a point end every patch meets the tip, so boxes can't part them: their directions from it do (decision 88004)
-            if ((x.EndTip ?? y.EndTip ?? x.StartTip ?? y.StartTip) is { } tip)
+            // So too beside a column closed to a point (decision 89507): the patches either side meet only there
+            if ((x.EndTip ?? y.EndTip ?? x.StartTip ?? y.StartTip ?? x.Corner ?? y.Corner) is { } tip)
             {
                 var (parted, halve, inU) = ApartFromTip(x, y, tip);
                 if (parted)
@@ -1187,7 +1189,7 @@ internal static partial class ControlledLoft
 
     /// <summary>A column's surface cut into its Bézier patches (knots inserted until each inner one is as many as the degree).</summary>
     private static IEnumerable<Patch> BezierPatches(H4[,] grid, LoftBasis u, LoftBasis v, int column, int loop = 0, Point3D? startTip = null, Point3D? endTip = null,
-                                                    IReadOnlyList<(double V, Point3D Tip)>? middle = null)
+                                                    IReadOnlyList<(double V, Point3D Tip)>? middle = null, IReadOnlyList<(double V, Point3D At)>? corners = null)
     {
         var (nu, nv) = (grid.GetLength(0), grid.GetLength(1));
         // Along u: every column of poles is a curve in u, given the same knots
@@ -1209,13 +1211,22 @@ internal static partial class ControlledLoft
                 poles[m] = uCurves[m].Poles[i];
             vCurves[i] = new HCurve(v.Degree, [.. v.Knots], poles);
             // Cut where the column closes to a point at a middle section (decision 89507): the patches either side end on it
-            if (middle is not null)
-                vCurves[i].InsertKnots([.. middle.Select(x => x.V).Where(x => !v.Knots.Any(knot => Math.Abs(knot - x) < 1e-15))]);
+            // (and beside it, so the patches either side have the point at a corner)
+            if (middle is not null || corners is not null)
+                vCurves[i].InsertKnots([.. (middle ?? []).Select(x => x.V).Concat((corners ?? []).Select(x => x.V))
+                    .Where(x => x > 0 && x < 1 && !v.Knots.Any(knot => Math.Abs(knot - x) < 1e-15)).Distinct()]);
             Saturate(vCurves[i]);
         }
         var (uValues, _) = LoftBasis.DistinctKnots(uCurves[0].Knots);
         var (vValues, _) = LoftBasis.DistinctKnots(vCurves[0].Knots);
         var (p, q) = (u.Degree, v.Degree);
+        Point3D? CornerAt(double v0, double v1)
+        {
+            foreach (var (place, at) in corners ?? [])
+                if (Math.Abs(place - v0) < 1e-12 || Math.Abs(place - v1) < 1e-12)
+                    return at;
+            return null;
+        }
         Point3D? MiddleAt(double at)
         {
             foreach (var (place, tip) in middle ?? [])
@@ -1242,7 +1253,7 @@ internal static partial class ControlledLoft
                 yield return new Patch
                 {
                     P = p, Q = q, Poles = poles, U0 = column + uValues[a], U1 = column + uValues[a + 1], V0 = vValues[b], V1 = vValues[b + 1], Loop = loop,
-                    StartTip = start, EndTip = end,
+                    StartTip = start, EndTip = end, Corner = CornerAt(vValues[b], vValues[b + 1]),
                 };
             }
     }

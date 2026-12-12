@@ -220,6 +220,12 @@ internal static partial class ControlledLoft
         public Point3D? EndTip { get; init; }
 
         /// <summary>
+        /// A point of a neighboring column closed to it (decision 89507) on this patch's edge: the patches either side of
+        /// that column meet there, and only there, so they are parted by their directions from it.
+        /// </summary>
+        public Point3D? Corner { get; init; }
+
+        /// <summary>
         /// The proof at a point end (decision 88004). The tip's row is T with the neighbor's weights, so A − wT = (1 − v)·Hh
         /// exactly at an end tip (v·Hh at a start), Hh_ij = q/(q − j)·(A_ij − w_ij T) of degree (p, q − 1), and S − T = (1 − v)·Hh/w:
         /// S_u = (1 − v)·(Hh_u·w − Hh·w_u)/w². That numerator's control vectors (degree (2p − 1, 2q − 1), the product rule as
@@ -360,12 +366,65 @@ internal static partial class ControlledLoft
                 if (lowA > 1e-12 && highB < -1e-12)
                     return (true, a, true);
             }
+            // Beside a column closed to a point the two meet it from either side of that column's narrow fan, where
+            // neither the axes nor their difference part them: a plane through T holding one direction of each (or two of
+            // either) does, where any does, the cones being polyhedral (review 2)
+            if ((a.Corner == tip || b.Corner == tip) && Separated(va!, vb!))
+                return (true, a, true);
         }
         var wider = (ca?.Spread ?? Math.PI) >= (cb?.Spread ?? Math.PI) ? a : b;
         var (u0, u1) = wider.Split(true);
         var (v0, v1) = wider.Split(false);
         double Spread(Patch p) => DirectionCone(p, tip).Cone?.Spread ?? Math.PI;
         return (false, wider, Math.Max(Spread(u0), Spread(u1)) <= Math.Max(Spread(v0), Spread(v1)));
+    }
+
+    // Whether the cones the two sets span meet only at the origin: some plane through it has one set on one side and the
+    // other on the other. Two polyhedral cones so parted are parted by a plane spanned by two of their vectors, on which
+    // only those lie; so each such plane is tried, the vectors on it allowed where they leave the cones apart there (all
+    // from one set, or one direction from each, not the same).
+    private static bool Separated(Vector3D[] a, Vector3D[] b)
+    {
+        const double on = 1e-12;
+        var ua = a.Select(x => x / x.Magnitude).ToArray();
+        var ub = b.Select(x => x / x.Magnitude).ToArray();
+        var all = ua.Concat(ub).ToArray();
+        for (int i = 0; i < all.Length; i++)
+            for (int j = i + 1; j < all.Length; j++)
+            {
+                var n = all[i].Cross(all[j]);
+                if (!(n.Magnitude > 1e-9))
+                    continue;
+                n = n / n.Magnitude;
+                foreach (var sign in new[] { 1.0, -1.0 })
+                {
+                    var parted = true;
+                    var (onA, onB) = (new List<Vector3D>(), new List<Vector3D>());
+                    foreach (var x in ua)
+                    {
+                        var d = sign * n.Dot(x);
+                        if (d < -on) { parted = false; break; }
+                        if (d <= on)
+                            onA.Add(x);
+                    }
+                    if (!parted)
+                        continue;
+                    foreach (var x in ub)
+                    {
+                        var d = sign * n.Dot(x);
+                        if (d > on) { parted = false; break; }
+                        if (d >= -on)
+                            onB.Add(x);
+                    }
+                    if (!parted)
+                        continue;
+                    // On the plane: where both sets have vectors, one ray of each, not the same ray
+                    bool OneRay(List<Vector3D> list) => list.All(x => x.Cross(list[0]).Magnitude <= 1e-9 && x.Dot(list[0]) > 0);
+                    if (onA.Count == 0 || onB.Count == 0 || (OneRay(onA) && OneRay(onB) && !(onA[0].Cross(onB[0]).Magnitude <= 1e-9 && onA[0].Dot(onB[0]) > 0)))
+                        return true;
+                }
+            }
+        return false;
     }
 
     // A patch's directions from a tip and the cone they span (no right-angle limit but a half turn's); null where one vanishes
@@ -385,6 +444,12 @@ internal static partial class ControlledLoft
             var t = tip - new Point3D(0, 0, 0);
             vectors = [.. p.Poles.Cast<H4>().Select(h => h.Spatial - h.W * t)];
         }
+        // A pole at the point itself (a corner of a patch beside a column closed to it) adds no direction: it is left out
+        var largest = 0.0;
+        foreach (var x in vectors)
+            largest = Math.Max(largest, x.Magnitude);
+        if (p.EndTip != tip && p.StartTip != tip)
+            vectors = [.. vectors.Where(x => !(x.Magnitude <= 1e-12 * largest))];
         var sum = new Vector3D(0, 0, 0);
         foreach (var x in vectors)
         {

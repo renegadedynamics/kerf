@@ -268,8 +268,11 @@ public static class ModelingDiagnostics
     /// <summary>
     /// A warning: a controlled loft's rails reach the same place along the loft at different heights
     /// (<see cref="LoftReport.RailReport.ParameterSpread"/> past 1e-7 of the loft's size), so rails of one shape shape it
-    /// as rails that differ: <c>modeling.loft-rail-parameters-differ</c>, its values <c>rail</c> and <c>spread</c>.
-    /// <see cref="ModelLoftOptions.RailsByHeight"/> evens them.
+    /// as rails that differ: <c>modeling.loft-rail-parameters-differ</c>, once for the loft, its values <c>rail</c> (the
+    /// first such), <c>spread</c>, <c>poles</c> (the loft's) and <c>lighter</c> (about as many as rails on one parameter
+    /// would give, with the rails' own poles). Drawing the rails on one parameter (Béziers of one degree, or BSplines with
+    /// the same knots, reaching the sections at the same parameters) makes it lighter; a Spline is parametrized by its
+    /// points' spacing, so Splines through points at the same heights still differ where the rails' shapes do.
     /// </summary>
     public static DiagnosticCode LoftRailParametersDiffer { get; } = new("modeling.loft-rail-parameters-differ");
 

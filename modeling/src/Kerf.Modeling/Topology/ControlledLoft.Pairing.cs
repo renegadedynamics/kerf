@@ -266,7 +266,22 @@ internal static partial class ControlledLoft
                         bool InOrder((double A, double B) x) => others.Append(x).OrderBy(y => y.A).ThenBy(y => y.B).Zip(others.Append(x).OrderBy(y => y.A).ThenBy(y => y.B).Skip(1)).All(z => z.Second.B >= z.First.B - 1e-9);
                         var atEnd = AtSeam(fa) ? (1.0, fb) : (fa, 1.0);
                         var atStart = AtSeam(fa) ? (0.0, fb) : (fa, 0.0);
-                        // Where either would do (nothing else joined to say which side closes), it crosses the seams
+                        // Where either would do (nothing else joined to say which side closes), it crosses the seams; a rail
+                        // there runs through a point two others close to (review 2), said as that
+                        // (the rail is any of the joins to that point: this one, or another the order check meets first)
+                        int? RailAt((double A, double B) x) => reported.LastOrDefault(c => c.Section == p && !c.IsSeam && c.Rail is not null
+                            && c.From.DistanceTo(a.AtFraction(x.A, pairing)) < 1e-9 * Math.Max(1, a.Length(pairing))
+                            && c.To.DistanceTo(b.AtFraction(x.B, pairing)) < 1e-9 * Math.Max(1, b.Length(pairing)))?.Rail;
+                        bool ToThePoint((double A, double B) x) => AtSeam(x.A) == AtSeam(fa) && AtSeam(x.B) == AtSeam(fb);
+                        if (InOrder(atStart) == InOrder(atEnd)
+                            && others.Any(ToThePoint)
+                            && others.Prepend((fa, fb)).Where(ToThePoint).Select(RailAt).FirstOrDefault(x => x is not null) is { } railIndex)
+                        {
+                            var at = AtSeam(fa) ? p : (p + 1) % k;
+                            throw Refusal(ModelingDiagnostics.LoftConnectorsCross, string.Create(CultureInfo.InvariantCulture,
+                                $"Rail {railIndex + 1} runs through the point of section {at + 1} that two points of the section beside it close to: the faces either side of that point meet only there, so no rail can pass through it. Move the rail off the point, or join the points apart."),
+                                [("section", at), ("rail", railIndex), ("at", fa)], a.Given, b.Given);
+                        }
                         if (InOrder(atStart) == InOrder(atEnd))
                             throw Refusal(ModelingDiagnostics.LoftConnectorsCross, string.Create(CultureInfo.InvariantCulture,
                                 $"A connector between sections {p + 1} and {(p + 1) % k + 1} joins one's seam to a point away from the other's, so it crosses the seams, at {fa:F4} of the way round the first from its seam, and the loft would fold through itself."),
@@ -531,7 +546,24 @@ internal static partial class ControlledLoft
             return [];
         var swap = ta.Count > tb.Count;
         var (few, many) = swap ? (tb, ta) : (ta, tb);
-        var matched = MatchCorners([.. few.Select(x => (x.Fraction, x.Turn))], [.. many.Select(x => (x.Fraction, x.Turn))]);
+        int[] matched;
+        if (a.Open || b.Open)
+            matched = MatchCorners([.. few.Select(x => (x.Fraction, x.Turn))], [.. many.Select(x => (x.Fraction, x.Turn))]);
+        else
+        {
+            // Closed, by their angles about the common axis (review 2, S5), each round from its seam's angle, the more's
+            // carried by whole turns to start where the fewer's do
+            var angle = CommonAngle(a, b);
+            var (fewSection, manySection) = swap ? (b, a) : (a, b);
+            double[] Round(Section section, IEnumerable<double> fractions)
+            {
+                var start = angle(section, section.AtFraction(0, pairing));
+                return [.. fractions.Select(f => start + Wrap(angle(section, section.AtFraction(f, pairing)) - start))];
+            }
+            var (fa, fm) = (Round(fewSection, few.Select(x => x.Fraction)), Round(manySection, many.Select(x => x.Fraction)));
+            var shift = Math.Round(angle(fewSection, fewSection.AtFraction(0, pairing)) - angle(manySection, manySection.AtFraction(0, pairing)));
+            matched = MatchCorners([.. few.Select((x, i) => (fa[i], x.Turn))], [.. many.Select((x, i) => (fm[i] + shift, x.Turn))]);
+        }
         var joins = new List<(double From, double To)>();
         for (int i = 0; i < few.Count; i++)
         {
@@ -556,28 +588,41 @@ internal static partial class ControlledLoft
             return chosen;
         from.Seam = fromSeam;
         target.Seam = chosen;
+        // Each corner's place by its angle about the two sections' common axis (review 2, S5), not its fraction from its own
+        // seam, so a section turned against the other is matched by where its corners are
+        var angle = CommonAngle(from, target);
         var ta = CornerTurns(from, pairing);
         var tb = CornerTurns(target, pairing);
         var fromFew = ta.Count < tb.Count;
         var (few, many) = fromFew ? (ta, tb) : (tb, ta);
+        var (fewSection, manySection) = fromFew ? (from, target) : (target, from);
+        var fewAngles = Unwrapped([.. few.Select(x => angle(fewSection, fewSection.AtFraction(x.Fraction, pairing)))]);
+        var manyAngles = Unwrapped([.. many.Select(x => angle(manySection, manySection.AtFraction(x.Fraction, pairing)))]);
         var n = many.Count;
         (double Cost, List<(double From, double To)> Pairs) best = (double.PositiveInfinity, []);
         for (int r = 0; r < n; r++)
-            foreach (var offset in new[] { -1.0, 0.0 })
+        {
+            // The more's corners from its r-th, round once: their angles, and their fractions, each carried on past a whole turn
+            var turned = Enumerable.Range(0, n).Select(k => manyAngles[(r + k) % n] + (r + k >= n ? 1 : 0)).ToArray();
+            var fractions = Enumerable.Range(0, n).Select(k => many[(r + k) % n].Fraction + (r + k >= n ? 1 : 0)).ToArray();
+            var near = Math.Round(fewAngles[0] - turned[0]);
+            foreach (var shift in new[] { near - 1, near, near + 1 })
             {
-                var rotated = Enumerable.Range(0, n).Select(k => (Fraction: many[(r + k) % n].Fraction + (r + k >= n ? 1 : 0) + offset, many[(r + k) % n].Turn)).ToList();
-                var match = MatchCorners([.. few.Select(x => (x.Fraction, x.Turn))], rotated);
+                var rotated = Enumerable.Range(0, n).Select(k => (Fraction: turned[k] + shift, many[(r + k) % n].Turn)).ToList();
+                var match = MatchCorners([.. few.Select((x, i) => (fewAngles[i], x.Turn))], rotated);
                 var cost = 0.0;
                 var pairs = new List<(double, double)>();
                 for (int i = 0; i < few.Count; i++)
                 {
                     var m = rotated[match[i]];
-                    cost += Math.Abs(few[i].Fraction - m.Fraction) + CornerTurnWeight * Math.Abs(few[i].Turn - m.Turn) / Math.PI;
-                    pairs.Add(fromFew ? (few[i].Fraction, m.Fraction) : (m.Fraction, few[i].Fraction));
+                    cost += Math.Abs(fewAngles[i] - m.Fraction) + CornerTurnWeight * Math.Abs(few[i].Turn - m.Turn) / Math.PI;
+                    var mf = fractions[match[i]];
+                    pairs.Add(fromFew ? (few[i].Fraction, mf) : (mf, few[i].Fraction));
                 }
                 if (cost < best.Cost - 1e-12)
                     best = (cost, pairs);
             }
+        }
         // Where the from section's seam (its fraction 0) falls between the matched pairs, round the section
         var list = best.Pairs.Select(x => { var k = Math.Floor(x.From); return (From: x.From - k, To: x.To - k); }).OrderBy(x => x.From).ToList();
         var round = new List<(double From, double To)> { (list[^1].From - 1, list[^1].To - 1) };
@@ -599,6 +644,46 @@ internal static partial class ControlledLoft
             if (Math.Abs(vertex - seam) < 1e-6 * total)
                 return vertex % total;
         return seam;
+    }
+
+    /// <summary>
+    /// Each point's angle, in turns from 0 to 1, about its own section's centroid in the plane square to the two sections'
+    /// common axis (the line through their centroids, or the first's normal where they share one), one direction from the
+    /// same reference for both, turning the way the first section runs round.
+    /// </summary>
+    private static Func<Section, Point3D, double> CommonAngle(Section a, Section b)
+    {
+        var axis = b.Centroid - a.Centroid;
+        if (!(axis.Magnitude > 1e-9 * Math.Max(1, a.Centroid.DistanceTo(a.AtFraction(0, LoftPairing.ArcLength)))))
+            axis = a.Normal;
+        axis = axis.Normalized();
+        var any = Math.Abs(axis.X) < 0.9 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0);
+        var e1 = (any - axis * any.Dot(axis)).Normalized();
+        var e2 = axis.Cross(e1);
+        // The way the first section runs round its centroid about the axis
+        var turning = 0.0;
+        for (int i = 0; i < a.Pieces.Count; i++)
+        {
+            var piece = a.Pieces[i];
+            var (p, q) = (piece.At(piece.T0) - a.Centroid, piece.At(piece.T1) - a.Centroid);
+            turning += axis.Dot(p.Cross(q));
+        }
+        if (turning < 0)
+            e2 = -e2;
+        return (section, point) =>
+        {
+            var d = point - section.Centroid;
+            return Wrap(Math.Atan2(d.Dot(e2), d.Dot(e1)) / (2 * Math.PI));
+        };
+    }
+
+    // Angles in turns, in order round a section, each carried on by whole turns so they rise from the first
+    private static double[] Unwrapped(double[] angles)
+    {
+        var made = new double[angles.Length];
+        for (int i = 0; i < angles.Length; i++)
+            made[i] = i == 0 ? angles[0] : made[i - 1] + Wrap(angles[i] - made[i - 1]);
+        return made;
     }
 
     // How much a corner's turning counts against the difference of the corners' places round the sections (both as

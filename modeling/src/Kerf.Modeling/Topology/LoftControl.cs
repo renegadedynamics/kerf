@@ -274,8 +274,8 @@ public sealed record LoftReport
         /// <summary>
         /// How far, along the loft's axis, the rail's point at a given place along the loft lies from its neighbors' (less
         /// their difference at the sections): rails drawn with their points spaced differently. Past 1e-7 of the loft's size the
-        /// loft warns with <see cref="ModelingDiagnostics.LoftRailParametersDiffer"/>, as rails of one shape then shape it
-        /// as rails that differ; <see cref="ModelLoftOptions.RailsByHeight"/> evens them.
+            /// loft warns with <see cref="ModelingDiagnostics.LoftRailParametersDiffer"/>, as rails of one shape then shape it
+        /// as rails that differ, with many more poles; rails drawn on one parameter don't.
         /// </summary>
         public required double ParameterSpread { get; init; }
 

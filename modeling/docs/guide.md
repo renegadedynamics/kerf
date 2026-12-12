@@ -273,14 +273,19 @@ The report's `Rails` say how each was followed: its `Crossings`, the loft's larg
 measured; past 1e-7 mm the loft is refused), `Strain` (how much more sharply the loft bends beside it than anything it is
 made from; past 5 the loft warns, `modeling.loft-rail-strained`: a ridge the rail forces), `ParameterSpread` (rails drawn
 with their points spaced differently reach a height at different places along the loft, so rails of one shape are
-blended as rails that differ; past 1e-7 of the loft's size it warns, `modeling.loft-rail-parameters-differ`) and
+blended as rails that differ, with many more poles; past 1e-7 of the loft's size it warns,
+`modeling.loft-rail-parameters-differ`, saying how many poles the loft needs and about how many it would with the rails
+on one parameter: draw them as Béziers of one degree, or BSplines with the same knots, reaching the sections at the
+same parameters; a `Spline` is parametrized by its points' spacing, so splines through points at the same heights still
+differ where the rails' shapes do) and
 `CurvatureJump`. Where the rails' crossings aren't spaced as the sections are (three sections or more), each rail is
 still followed exactly, by a map that is slope-continuous at the middle sections, and its faces are cut there: a Smooth
 loft then warns of the curvature it loses, `modeling.loft-rail-curvature-break`; where they are spaced far too unevenly,
 the rail is fitted to the loft's spacing within 5e-8 mm, and warned, `modeling.loft-rail-fitted`.
 `RailsByHeight` fits every rail so its height along the loft follows the loft's, so rails of one shape drawn with
 different spacing shape it alike; it costs poles along the loft (in a case measured, about four times the rails' own),
-which `LoftReport.PoleCount` shows. A rail that misses a section, or crosses it twice, fails with
+which `LoftReport.PoleCount` shows, so it doesn't lighten a loft whose rails differ (ellipse to circle: 3892 poles
+against 3840; on one parameter, 140). A rail that misses a section, or crosses it twice, fails with
 `modeling.loft-rail-off-section` or `modeling.loft-rail-crosses-twice` (values `rail`, `section` and `distance` or
 `apart`); rails that cross with `modeling.loft-rails-cross`; a rail leaving an end with a condition other than along it,
 with `modeling.loft-rail-against-end` (give the spline a tangent condition there). Beside rails, what the rails themselves

@@ -526,10 +526,9 @@ internal static partial class ControlledLoft
             var (n, at) = (loop.Columns.Length, loop.Points);
             loop.Sliver = new bool[n];
             for (int j = 0; j < n; j++)
-                // A column closed to a point at an end (decision 89507) is passed over as a sliver is: its neighbors meet at
-                // the point, where they are taken as touching; its own patches are proved as a tip's
-                loop.Sliver[j] = Enumerable.Range(0, k).All(s => at[s, j].DistanceTo(at[s, at.GetLength(1) > n ? j + 1 : (j + 1) % n]) < 1e-3 * size)
-                                 || loop.Columns[j].Collapsed.Any(x => x);
+                // A column closed to a point (decision 89507) is not: its own patches are proved as a tip's, and its
+                // neighbors, which meet only at the point, are parted by their directions from it (review 2)
+                loop.Sliver[j] = Enumerable.Range(0, k).All(s => at[s, j].DistanceTo(at[s, at.GetLength(1) > n ? j + 1 : (j + 1) % n]) < 1e-3 * size);
         }
         // A column's poles along the loft by its rule
         H4[,] GridOf(Column column, double startScale, double endScale, bool[] moving)
@@ -631,8 +630,21 @@ internal static partial class ControlledLoft
                     for (int s = 1; s + 1 < column.Collapsed.Length; s++)
                         if (column.Collapsed[s])
                             (middle ??= []).Add((v[s + first], loops[l].Points[s, j]));
+                    // The points of the columns beside it closed to one, on its edges
+                    List<(double V, Point3D At)>? corners = null;
+                    var columnsHere = loops[l].Columns.Length;
+                    foreach (var side in new[] { j - 1, j + 1 })
+                    {
+                        var other = (side + columnsHere) % columnsHere;
+                        if (open && (side < 0 || side >= columnsHere) || other == j)
+                            continue;
+                        var beside = loops[l].Columns[other];
+                        for (int s = 0; s < beside.Collapsed.Length; s++)
+                            if (beside.Collapsed[s] && !column.Collapsed[s])
+                                (corners ??= []).Add((v[s + first], loops[l].Points[s, other]));
+                    }
                     patches.AddRange(BezierPatches(column.Grid, column.Basis, column.VBasis, j, l,
-                        closesFirst ? loops[l].Points[0, j] : startTip, closesLast ? loops[l].Points[k - 1, j] : endTip, middle));
+                        closesFirst ? loops[l].Points[0, j] : startTip, closesLast ? loops[l].Points[k - 1, j] : endTip, middle, corners));
                 }
             return Folds(patches, [.. loops.Select(x => x.Sliver)], closed, caps, size, creases, open);
         }
@@ -708,6 +720,8 @@ internal static partial class ControlledLoft
         var (shape1, record) = Assemble(loops, v, closed, shape != LoftInterpolation.Smooth, given, startTip, endTip, surface);
         // What later operations carry: the lateral faces' poles and degrees, from the columns' surfaces as the faces cut them
         var (poleCount, largestDegree) = LateralPoles(loops, v, count, closed, shape != LoftInterpolation.Smooth);
+        if (rails.Count > 1)
+            WarnParametersDiffer(rails, railReports, loops, poleCount, size);
         ModelShape result = surface ? new Sketch(shape1).MadeBy(record, CreditRule.ConsumeAll, "Loft")
             : new Part([shape1.As<Solid>()]).MadeBy(record, CreditRule.ConsumeAll, "Loft");
         return (result, new LoftReport

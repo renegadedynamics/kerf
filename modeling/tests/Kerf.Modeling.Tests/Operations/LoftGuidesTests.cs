@@ -1,6 +1,7 @@
 // The controlled loft's tag sets, rails, automatic corner matching and two points closing to one (decisions 89501 to
 // 89508): rails followed exactly (every rail test measures the loft's distance from each rail and its pole count), the
 // owner's circle-to-circle case circles all the way at today's poles across, and every refusal by its code.
+using System.Globalization;
 using System.Numerics;
 using Kerf.Construction;
 using static Kerf.Modeling.Operations;
@@ -291,6 +292,21 @@ public class LoftGuidesTests
         Assert.True(byHeight.Report.PoleCount > asDrawn.Report.PoleCount);
     }
 
+    [Fact]
+    public void Rails_on_different_parameters_warn_once_with_the_cost_and_the_remedy()
+    {
+        // Review 2, S6: ellipse to circle, the rails splines whose parameters differ along the loft; one warning for the loft
+        // with its poles, about how many rails on one parameter would give, and the remedy that works
+        var rails = Four.Select((t, i) => Rail(t, z => { var r0 = i % 2 == 0 ? 12.0 : 8.0; var f = z / 40; return ((1 - f) * r0 + f * 10) * (1 + 0.4 * Math.Sin(Math.PI * f)); })).ToArray();
+        var made = ControlledLoft([Ellipse(12, 8, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, rails));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftRailParametersDiffer);
+        Assert.Equal(made.Value.Report.PoleCount, Value(warning, "poles"));
+        Assert.InRange(Value(warning, "lighter"), 1, Value(warning, "poles") - 1);
+        Assert.Contains("one parameter", warning.Message);
+        Assert.DoesNotContain("RailsByHeight", warning.Message);
+    }
+
     // ---- Open sections, holes, point ends ----
 
     [Fact]
@@ -351,8 +367,9 @@ public class LoftGuidesTests
             new SplinePoint(P(3 + 12 * Math.Cos(t), 12 * Math.Sin(t), 20)),
             new SplinePoint(P(6 + 10 * Math.Cos(t), 10 * Math.Sin(t), 40))]);
         var refused = Refused([Circle(10, 0), Circle(10, 40, 6)], new ModelLoftOptions { Rails = [.. Four.Select(t => new LoftRail(Bulging(t)))], Start = new SectionCondition.Along(lean) });
+        // (their parts across the section agree, all nothing, so it is the surface as made that misses the condition, by 0.47°)
         Assert.Equal(ModelingDiagnostics.LoftRailAgainstEnd, refused.Code);
-        Assert.Contains("alike", refused.Message);
+        Assert.Contains("from the condition asked there", refused.Message);
     }
 
     [Fact]
@@ -394,6 +411,35 @@ public class LoftGuidesTests
         }
     }
 
+    [Fact]
+    public void Corners_are_matched_by_angle_about_the_loft_wherever_each_section_s_seam_is()
+    {
+        // Review 2, S5: a square to a triangle turned by 0 to 110°, each triangle drawn from each of its corners in turn (so its
+        // seam is anywhere): matched by angle about the loft, no join turns past 45° and the twist stays within 15°. Matched
+        // by fractions from each seam, the triangle turned 30° drawn from its top corner joined across 75°, twisted 45°
+        static Point3D On(double r, double degrees, double z) => P(r * Math.Cos(degrees * Math.PI / 180), r * Math.Sin(degrees * Math.PI / 180), z);
+        var square = ShapeFactory.Polygon([.. new[] { 45.0, 135, 225, 315 }.Select(a => On(16 / Math.Sqrt(2), a, 0))], closed: true).Value;
+        static double Turn(LoftReport.Connector c)
+        {
+            var angle = Math.IEEERemainder(Math.Atan2(c.To.Y, c.To.X) - Math.Atan2(c.From.Y, c.From.X), 2 * Math.PI) * 180 / Math.PI;
+            return Math.Abs(angle);
+        }
+        for (int turn = 0; turn < 120; turn += 10)
+            for (int start = 0; start < 3; start++)
+            {
+                var triangle = ShapeFactory.Polygon([.. Enumerable.Range(0, 3).Select(i => On(10, 90 + turn + 120 * ((i + start) % 3), 20))], closed: true).Value;
+                var made = Built([square, triangle], new ModelLoftOptions());
+                Assert.All(made.Report.Connectors, c => Assert.InRange(Turn(c), 0, 45 + 1e-6));
+                Assert.InRange(Math.Abs(made.Report.Twists.Single().Degrees), 0, 15 + 1e-6);
+            }
+        // A pentagon to a square, both symmetric about the x axis: no twist, and no join past 27° (by fractions: 63° and 36°)
+        var pentagon = ShapeFactory.Polygon([.. Enumerable.Range(0, 5).Select(i => On(10, 72 * i + 18, 0))], closed: true).Value;
+        var square20 = ShapeFactory.Polygon([.. new[] { 45.0, 135, 225, 315 }.Select(a => On(16 / Math.Sqrt(2), a, 20))], closed: true).Value;
+        var both = Built([pentagon, square20], new ModelLoftOptions());
+        Assert.All(both.Report.Connectors, c => Assert.InRange(Turn(c), 0, 27 + 1e-6));
+        Assert.InRange(Math.Abs(both.Report.Twists.Single().Degrees), 0, 0.01);
+    }
+
     // ---- Refusals ----
 
     [Fact]
@@ -403,6 +449,11 @@ public class LoftGuidesTests
         Assert.Equal(ModelingDiagnostics.LoftRailOffSection, off.Code);
         Assert.Equal(0, Value(off, "section"));
         Assert.Equal(0.01, Value(off, "distance"), 1e-6);
+        // A rail lying in the first section's plane, 10 to 14 mm off the circle: the distance is the nearest it comes
+        // (review 2: not from the section's piece midpoints, which said 30 mm)
+        var away = Refused([Circle(10, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, new Spline([P(20, 0, 0), P(22, 0, 0), P(24, 0, 0)])));
+        Assert.Equal(ModelingDiagnostics.LoftRailOffSection, away.Code);
+        Assert.Equal(10, Value(away, "distance"), 1e-6);
         // A rail on the cylinder that climbs past the middle section, comes back down through it and climbs again
         // A rail in the squares' side x = 10 that climbs past the middle section, comes back down through it and climbs again
         var wavy = new Spline([P(10, -5, 0), P(10, -3, 25), P(10, 0, 15), P(10, 3, 40)]);
@@ -434,6 +485,31 @@ public class LoftGuidesTests
         var options = Rails(LoftInterpolation.Smooth, [.. Four.Select(t => Rail(t, z => Bowed(z)))]) with { Start = new SectionCondition.Perpendicular() };
         var refused = Refused([Circle(10, 0), Circle(10, 40)], options);
         Assert.Equal(ModelingDiagnostics.LoftRailAgainstEnd, refused.Code);
+    }
+
+    [Fact]
+    public void Rails_moving_the_section_alike_across_hold_their_end_s_condition()
+    {
+        // Review 2, S1: rails leaving square to the section at different speeds (bows 3/2/2/2) move it across alike (not at
+        // all), so a Perpendicular end holds; and rails flaring off a cone's face alike (one growth about the centre) hold its
+        // Tangent end, as the loft without rails does
+        Curve Square(double t, double bow) => new Spline([
+            new SplinePoint(P(10 * Math.Cos(t), 10 * Math.Sin(t), 0)) { Tangents = [new SplineTangent.Along(new Vector3D(0, 0, 1))] },
+            new SplinePoint(P((10 + bow) * Math.Cos(t), (10 + bow) * Math.Sin(t), 20)),
+            new SplinePoint(P(10 * Math.Cos(t), 10 * Math.Sin(t), 40))]);
+        var square = Followed([Circle(10, 0), Circle(10, 40)], new ModelLoftOptions { Rails = [.. Four.Select((t, i) => new LoftRail(Square(t, i == 0 ? 3 : 2)))], Start = new SectionCondition.Perpendicular() });
+        Assert.InRange(square.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-6);
+        var draft = Math.Tan(Math.PI / 12);
+        var cone = (Shape)new Cone(10, 10 + 20 * draft, 20);
+        var face = cone.Faces().MaxBy(f => f.Area)!;
+        var top = cone.Faces().SelectMany(f => f.Vertices()).Max(v => v.Point.Z);
+        var r0 = 10 + 20 * draft;
+        Curve Flare(double t) => new Spline([
+            new SplinePoint(P(r0 * Math.Cos(t), r0 * Math.Sin(t), top)) { Tangents = [new SplineTangent.Along(new Vector3D(draft * Math.Cos(t), draft * Math.Sin(t), 1))] },
+            new SplinePoint(P((r0 + 4) * Math.Cos(t), (r0 + 4) * Math.Sin(t), top + 20)),
+            new SplinePoint(P(r0 * Math.Cos(t), r0 * Math.Sin(t), top + 40))]);
+        var flared = Followed([Circle(r0, top), Circle(r0, top + 40)], new ModelLoftOptions { Rails = [.. Four.Select(t => new LoftRail(Flare(t)))], Start = new SectionCondition.Tangent([face]) });
+        Assert.InRange(flared.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-5);
     }
 
     [Fact]
@@ -556,25 +632,16 @@ public class LoftGuidesTests
         Assert.Equal(expected, bottom.Part.Solids().Single().Volume, 1e-6);
     }
 
-    [Theory]
-    [InlineData(LoftInterpolation.Smooth)]
-    [InlineData(LoftInterpolation.Straight)]
-    public void Two_tags_on_one_vertex_of_a_middle_section_close_the_faces_to_it(LoftInterpolation rule)
+    [Fact]
+    public void Two_tags_on_one_vertex_of_a_middle_section_close_the_faces_to_it()
     {
         // Square, triangle, quadrilateral: the outer sections' corners A and D both join the triangle's vertex (12, 0), so the
-        // face between them closes to that point at the middle section and opens again. Each rule gives a valid solid with
-        // one vertex there that the faces' edges share
-        Curve Four(double z, (double X, double Y) a, (double X, double Y) b, (double X, double Y) c, (double X, double Y) d) =>
-            Tagged(Polygon(z, a, b, c, d), ("A", P(a.X, a.Y, z)), ("B", P(b.X, b.Y, z)), ("C", P(c.X, c.Y, z)), ("D", P(d.X, d.Y, z)));
-        var triangle = Tagged(Triangle(10), ("A", P(12, 0, 10)), ("B", P(-6, 10.392, 10)), ("C", P(-6, -10.392, 10)), ("D", P(12, 0, 10)));
-        var made = Built([Four(0, (10, 10), (-10, 10), (-10, -10), (10, -10)), triangle, Four(20, (16, 12), (-12, 12), (-12, -12), (14, -12))],
-                         FourTags with { Interpolation = rule });
+        // face between them closes to that point at the middle section and opens again. Straight builds a valid solid with
+        // one vertex there that the faces' edges share, each half ruled, its volume the prismatoid rule's
+        var made = Built(SquareTriangleQuad(), FourTags with { Interpolation = LoftInterpolation.Straight });
         var solid = made.Part.Solids().Single();
         Assert.True(((Shape)solid).IsValid);
         Assert.Single(made.Part.Vertices(), x => x.Point.DistanceTo(P(12, 0, 10)) < 1e-7);
-        if (rule != LoftInterpolation.Straight)
-            return;
-        // Straight, each half is ruled, its volume the prismatoid rule's (the middle section the average of the paired points)
         double Shoelace(params (double X, double Y)[] p) => 0.5 * Math.Abs(p.Select((x, i) => x.X * p[(i + 1) % p.Length].Y - p[(i + 1) % p.Length].X * x.Y).Sum());
         (double X, double Y) Mid((double X, double Y) x, (double X, double Y) y) => ((x.X + y.X) / 2, (x.Y + y.Y) / 2);
         (double X, double Y)[] tri = [(12, 0), (-6, 10.392304845413264), (-6, -10.392304845413264), (12, 0)];
@@ -583,18 +650,69 @@ public class LoftGuidesTests
         Assert.Equal(Half([(10, 10), (-10, 10), (-10, -10), (10, -10)]) + Half([(16, 12), (-12, 12), (-12, -12), (14, -12)]), solid.Volume, 1e-6);
     }
 
-    [Fact]
-    public void A_rail_on_a_loft_closing_to_a_middle_point_is_followed()
+    private static Curve[] SquareTriangleQuad()
     {
-        // The square, triangle and quadrilateral closing to the triangle's vertex, with a rail across the far sides
         Curve Four(double z, (double X, double Y) a, (double X, double Y) b, (double X, double Y) c, (double X, double Y) d) =>
             Tagged(Polygon(z, a, b, c, d), ("A", P(a.X, a.Y, z)), ("B", P(b.X, b.Y, z)), ("C", P(c.X, c.Y, z)), ("D", P(d.X, d.Y, z)));
         var triangle = Tagged(Triangle(10), ("A", P(12, 0, 10)), ("B", P(-6, 10.392, 10)), ("C", P(-6, -10.392, 10)), ("D", P(12, 0, 10)));
+        return [Four(0, (10, 10), (-10, 10), (-10, -10), (10, -10)), triangle, Four(20, (16, 12), (-12, 12), (-12, -12), (14, -12))];
+    }
+
+    [Fact]
+    public void A_smooth_loft_through_a_middle_point_that_crosses_itself_there_is_refused()
+    {
+        // Smooth, the face's two edges pass the point with different slopes, so on one side of it they swap over: the face
+        // turns inside out in a sliver about 0.02 mm across, and the faces beside it cross there (review 2). Refused, as it
+        // crosses; under the old rule (the closed column passed over as a sliver) it built silently
+        var refused = Refused(SquareTriangleQuad(), FourTags);
+        Assert.Contains(refused.Code, new[] { ConstructionDiagnostics.LoftFolds, ModelingDiagnostics.LoftNotProved });
+        Assert.Equal(12, Value(refused, "x"), 1e-3);
+        Assert.Equal(10, Value(refused, "z"), 1e-3);
+    }
+
+    [Fact]
+    public void A_rail_on_a_loft_closing_to_a_middle_point_is_followed()
+    {
+        // The square, triangle and quadrilateral closing to the triangle's vertex, Straight, with a rail across the far sides
         var rail = new Spline([P(-10, 0, 0), P(-6, 0, 10), P(-12, 0, 20)]);
-        var made = Followed([Four(0, (10, 10), (-10, 10), (-10, -10), (10, -10)), triangle, Four(20, (16, 12), (-12, 12), (-12, -12), (14, -12))],
-                            FourTags with { Rails = [new LoftRail(rail)] });
+        var made = Followed(SquareTriangleQuad(), FourTags with { Interpolation = LoftInterpolation.Straight, Rails = [new LoftRail(rail)] });
         Assert.True(((Shape)made.Part.Solids().Single()).IsValid);
         Assert.Single(made.Part.Vertices(), x => x.Point.DistanceTo(P(12, 0, 10)) < 1e-7);
+    }
+
+    [Fact]
+    public void A_rail_through_a_middle_point_is_refused_naming_the_rail()
+    {
+        // Review 2: a square, triangle and square, A and D closing to the triangle's vertex (12, 0, 10), a rail through it.
+        // Refused, and the message is about the rail, not the seam
+        Curve Sq(double z) => Tagged(Square(z), ("A", P(10, 10, z)), ("B", P(-10, 10, z)), ("C", P(-10, -10, z)), ("D", P(10, -10, z)));
+        var triangle = Tagged(Triangle(10), ("A", P(12, 0, 10)), ("B", P(-6, 10.392, 10)), ("C", P(-6, -10.392, 10)), ("D", P(12, 0, 10)));
+        var rail = new Spline([P(10, 0, 0), P(12, 0, 10), P(10, 0, 20)]);
+        var refused = Refused([Sq(0), triangle, Sq(20)], FourTags with { Interpolation = LoftInterpolation.Straight, Rails = [new LoftRail(rail)] });
+        Assert.True(refused.Message.StartsWith("Rail 1 runs through the point", StringComparison.Ordinal), refused.Code + ": " + refused.Message);
+        Assert.Equal(ModelingDiagnostics.LoftConnectorsCross, refused.Code);
+        Assert.Equal(0, Value(refused, "rail"));
+    }
+
+    // Review 2's crossing cases (its probe's random middle collapses, seeds 7 and 11): each built a solid that crossed
+    // itself between the faces either side of the closed column, valid and unwarned; each must now be refused
+    [Theory]
+    [InlineData(LoftInterpolation.Straight, "10.693,10.498 -0.196,14.163 -7.870,-15.809", 5.121, "9.751,-14.665 8.596,10.404 -10.877,16.119 -7.785,-4.064")]
+    [InlineData(LoftInterpolation.Straight, "9.031,12.580 -8.074,6.359 -5.315,-13.916", 8.903, "8.727,-4.116 13.219,14.787 -14.490,13.323 -10.416,-7.078")]
+    [InlineData(LoftInterpolation.Straight, "3.923,9.452 -8.604,9.062 -11.713,-2.083", 6.295, "10.366,-8.296 9.226,5.239 -6.914,6.817 -12.678,-7.536")]
+    [InlineData(LoftInterpolation.Smooth, "9.800,-10.179 -0.380,5.659 1.797,-16.077", 4.208, "7.741,-5.342 7.476,10.301 -9.677,5.287 -7.338,-18.311")]
+    [InlineData(LoftInterpolation.NoOvershoot, "16.890,6.080 -10.181,3.909 1.986,-9.148", 12.981, "14.763,-2.707 3.943,13.566 -16.355,1.548 -6.620,-13.682")]
+    [InlineData(LoftInterpolation.NoOvershoot, "8.593,5.149 3.682,9.012 -4.029,-8.932", 5.716, "13.789,-0.128 5.899,13.020 -11.172,3.619 -0.294,-10.648")]
+    [InlineData(LoftInterpolation.Smooth, "11.836,4.765 -6.606,12.745 -3.894,-9.841", 13.312, "12.258,-6.279 5.679,8.368 -16.088,7.371 -3.714,-12.625")]
+    public void A_middle_point_whose_neighbors_cross_is_refused(LoftInterpolation rule, string triangle, double z, string quad)
+    {
+        (double X, double Y)[] Points(string text) => [.. text.Split(' ').Select(t => t.Split(',')).Select(a => (double.Parse(a[0], CultureInfo.InvariantCulture), double.Parse(a[1], CultureInfo.InvariantCulture)))];
+        Curve Four(double at, (double X, double Y)[] c) =>
+            Tagged(Polygon(at, c), ("A", P(c[0].X, c[0].Y, at)), ("B", P(c[1].X, c[1].Y, at)), ("C", P(c[2].X, c[2].Y, at)), ("D", P(c[3].X, c[3].Y, at)));
+        var t = Points(triangle);
+        var middle = Tagged(Polygon(z, t), ("A", P(t[0].X, t[0].Y, z)), ("B", P(t[1].X, t[1].Y, z)), ("C", P(t[2].X, t[2].Y, z)), ("D", P(t[0].X, t[0].Y, z)));
+        var refused = Refused([Four(0, [(10, 10), (-10, 10), (-10, -10), (10, -10)]), middle, Four(20, Points(quad))], FourTags with { Interpolation = rule });
+        Assert.Contains(refused.Code, new[] { ConstructionDiagnostics.LoftFolds, ModelingDiagnostics.LoftNotProved });
     }
 
     [Fact]

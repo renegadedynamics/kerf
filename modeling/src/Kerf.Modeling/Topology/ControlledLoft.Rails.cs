@@ -236,8 +236,15 @@ internal static partial class ControlledLoft
                             [("rail", r), ("section", s), ("hole", h)], section.Given);
             if (on.Count == 0)
             {
-                // How far it misses: from its nearest crossing of the plane, or where it has none, from its nearest point
-                var miss = found.Count > 0 ? found.Min(x => x.Off) : section.Pieces.Min(pc => Nearest(rail, pc.At((pc.T0 + pc.T1) / 2)).Distance);
+                // How far it misses: the nearest the rail comes to the section anywhere (review 2: not from the
+                // section's piece midpoints, which overstated it), sampled along the rail and along the section
+                var miss = found.Count > 0 ? found.Min(x => x.Off) : double.PositiveInfinity;
+                for (int k = 0; k < rail.Pieces.Count; k++)
+                    for (int i = 0; i <= 64; i++)
+                        miss = Math.Min(miss, section.Project(rail.Pieces[k].PointAt(i / 64.0), pairing).Distance);
+                foreach (var pc in section.Pieces)
+                    for (int i = 0; i <= 64; i++)
+                        miss = Math.Min(miss, Nearest(rail, pc.At(pc.T0 + (pc.T1 - pc.T0) * i / 64)).Distance);
                 throw Refusal(ModelingDiagnostics.LoftRailOffSection, string.Create(CultureInfo.InvariantCulture,
                     $"Rail {r + 1} misses section {s + 1} by {miss:G3} mm: it must cross each section within {RailMeets:G1} mm, as the loft passes through both."),
                     [("rail", r), ("section", s), ("distance", miss)], section.Given);
