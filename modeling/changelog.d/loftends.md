@@ -30,8 +30,12 @@
     `modeling.loft-rail-against-end`.
   - In a `NoOvershoot` loft every span is raised to degree 5 and the end span takes the faces' curvature exactly
     (decision 89711). Fritsch and Carlson's proof covers cubics only, so `OvershootReport.Proved` there is true only
-    where the poles keep between their sections; elsewhere the overshoot is measured and warned, and the warning names
-    no weight for a curvature end.
+    where the poles keep between their sections; elsewhere the overshoot is measured and warned, with no
+    `largest-*-weight-without-overshoot` for a curvature end. Such a loft can stray as far as a Smooth loft or further
+    (a dome at weight 2: 21%); its warning names the curvature end and, where the loft built again at a half, a quarter
+    or a tenth of the curvature ends' weights is proved within its sections, the largest of those
+    (`start-weight-proved-without-overshoot`, `end-weight-proved-without-overshoot`; at most three more builds, only
+    where it warns) (decision 89721).
 - **`SectionCondition.Perpendicular` takes a taper: the take-off (draft) angle** (decision 89701).
   - `Perpendicular(weight, taper)` leaves the section leaning off square by `taper` all round, with
     `ModelExtrudeOptions.Taper`'s sign: positive narrows the loft away from the section (a hole widens), negative widens

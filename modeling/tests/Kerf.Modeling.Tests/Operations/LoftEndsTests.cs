@@ -337,6 +337,32 @@ public class LoftEndsTests
         Assert.InRange(Across(last.Part, cap, top, Up, 4 * s).Curvature, 0, 1e-12);
     }
 
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(1e-3)]
+    [InlineData(1e4)]
+    public void Curvature_with_NoOvershoot_warns_naming_the_end_and_a_weight_proved(double s)
+    {
+        // Review 4, S1 (decision 89721): at weight 2 the dome's quintic end span carries the loft 21% of its size past its
+        // sections; the warning names the curvature end, and the largest of a half, a quarter and a tenth of its weight at
+        // which the loft is proved within them: a quarter, 0.5
+        var (dome, rim) = Dome(s);
+        var made = ControlledLoft([rim, Scaled(4, 20, s)], new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot, Start = new SectionCondition.Curvature(dome, 2) });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.InRange(made.Value.Report.Overshoot.Largest, 0.2, 0.22);
+        var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
+        Assert.Contains("curvature end at section 1", warning.Message);
+        var weight = Value(warning, "start-weight-proved-without-overshoot");
+        Assert.Equal(0.5, weight, 12);
+        var proved = Built([rim, Scaled(4, 20, s)], new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot, Start = new SectionCondition.Curvature(dome, weight) });
+        Assert.True(proved.Report.Overshoot.Proved);
+        Assert.Equal(0, proved.Report.Overshoot.Largest);
+        // A loft that is proved doesn't warn, so nothing is built again for it
+        var three = ControlledLoft([rim, Scaled(6, 14, s), Scaled(4, 20, s)], new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot, Start = new SectionCondition.Curvature(dome, 0.5) });
+        Assert.True(three.Value.Report.Overshoot.Proved);
+        Assert.DoesNotContain(three.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
+    }
+
     [Fact]
     public void Curvature_that_refining_cannot_reach_is_refused_at_once()
     {
@@ -545,6 +571,14 @@ public class LoftEndsTests
         }
         var made = Built([rim, Rect(8, 8, 20)], WithRails(new SectionCondition.Curvature(dome), [Bent(Math.PI / 4), Bent(5 * Math.PI / 4)]));
         HoldsWithRails(made, dome, rim, 8);
+        // Four corner rails, NoOvershoot: its quintic end span swung by the rails, the surface's degree along the loft
+        // found to hold the slope leaving the section too (decision 89721: to positions alone it leaned 2.4e-7 rad off);
+        // its overshoot warned, naming the curvature end
+        var four = ControlledLoft([rim, Rect(8, 8, 20)], WithRails(new SectionCondition.Curvature(dome), [.. Quarters.Select(phi => Bent(phi + Math.PI / 4))], LoftInterpolation.NoOvershoot));
+        Assert.True(four.IsSuccess, four.Error?.Message);
+        Assert.True(four.Value.Part.IsValid);
+        HoldsWithRails(four.Value, dome, rim, 8);
+        Assert.Contains("curvature end at section 1", Assert.Single(four.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot).Message);
         // The same rails at a Tangent end leave the dome bending otherwise: the correction is what holds it
         var tangent = Built([rim, Rect(8, 8, 20)], WithRails(new SectionCondition.Tangent(dome), [Bent(Math.PI / 4), Bent(5 * Math.PI / 4)]));
         Assert.True(Across(tangent.Part, dome, rim, Up, 8).Curvature > 1e-3);

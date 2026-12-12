@@ -212,6 +212,8 @@ internal static partial class ControlledLoft
                 }
             }
             var bending = curving.Count == 0 ? null : new RailEnds { Ends = curving, Cache = cache, GridOf = gridOf };
+            var conditioned = (ends.Any(e => e.Section == 0 && e.End is not SectionCondition.Free && !isTip(0)),
+                ends.Any(e => e.Section == count - 1 && e.End is not SectionCondition.Free && !isTip(count - 1)));
             // The master fraction of each breakpoint, for β
             double Fraction(int j) => j == n ? 1.0 : columns[j].B0;
             int Mark(int j, int step)
@@ -247,7 +249,7 @@ internal static partial class ControlledLoft
                 var mapR = rightRail is null ? null : new SideMap { Rail = rightRail, Q = Boundary(right) };
                 var next = open ? j + 1 : (j + 1) % n;
                 Swing(columns[j], plain[j], mapL, mapR, tA, tB, Center, frame, count, first, isTip, v, size, bending,
-                    (j, !railAt.ContainsKey(j) && !stop[j]), (next, !railAt.ContainsKey(next) && !stop[next]));
+                    (j, !railAt.ContainsKey(j) && !stop[j]), (next, !railAt.ContainsKey(next) && !stop[next]), conditioned);
             }
         }
     }
@@ -255,7 +257,7 @@ internal static partial class ControlledLoft
     /// <summary>One column made by its sides' maps, exactly (see <see cref="ApplyRails"/>).</summary>
     private static void Swing(Column column, PlainLoft plain, SideMap? left, SideMap? right, double tA, double tB,
         Func<double, Point3D> center, Frame frame, int count, int first, Func<int, bool> isTip, double[] v, double size,
-        RailEnds? bending, (int Break, bool Free) leftBreak, (int Break, bool Free) rightBreak)
+        RailEnds? bending, (int Break, bool Free) leftBreak, (int Break, bool Free) rightBreak, (bool Start, bool End) conditioned)
     {
         // A Curvature end's rounds (decision 89720): each made, measured, its field corrected once through the maps, then
         // its failing spans refined
@@ -472,11 +474,34 @@ internal static partial class ControlledLoft
                     }
                 return worst <= 1e-11 * Math.Max(scale, 1e-300);
             }
+            // At an end with a condition the degree must also hold the surface's slope, which the end is measured on to 1e-7
+            // rad (decision 89721): a fit within 1e-11 of the points can lean off it by more (2.4e-7 rad, a quintic end
+            // span swung by four rails), so the slope leaving it is checked to a tenth of that against the surface's own
+            bool Leaves(LoftBasis basis, double u)
+            {
+                if (!conditioned.Start && !conditioned.End)
+                    return true;
+                var nodes = basis.Greville();
+                var poles = LoftLu.Of([.. nodes.Select(x => basis.Row(x, 0))])!.Solve([.. nodes.Select(x => Field(u, x))]);
+                var (values, _) = basis.Distinct();
+                foreach (var (x, asked, run) in new[] { (0.0, conditioned.Start, values[1] - values[0]), (1.0, conditioned.End, values[^1] - values[^2]) })
+                {
+                    if (!asked)
+                        continue;
+                    var (h, d) = (basis.Evaluate(poles, x), basis.Evaluate(poles, x, 1));
+                    var p = h.Point;
+                    var made = (d.Spatial - d.W * new Vector3D(p.X, p.Y, p.Z)) / h.W;
+                    var (wanted, _) = EndDerivatives(t => At(u, t).P, x, 0.01 * run);
+                    if (!(Angle(made, wanted) <= 0.1 * AngularTolerance))
+                        return false;
+                }
+                return true;
+            }
             LoftBasis? vSpace = null, uSpace = null;
             for (int d = leastV; d <= leastV + 4 * vBasis.Degree + 8 && vSpace is null; d++)
             {
                 var candidate = VSpace(d);
-                if (uSamples.All(u => Holds(candidate, x => Field(u, x))))
+                if (uSamples.All(u => Holds(candidate, x => Field(u, x)) && Leaves(candidate, u)))
                     vSpace = candidate;
             }
             var leastU = uBasis.Degree + (blend ? 3 : 0);

@@ -72,7 +72,12 @@ public enum LoftInterpolation
     /// its own 1e-6, so any swing out warns (elbows of 5 and 9 circles over 90°: 3.5% and 0.96%). With a
     /// <see cref="SectionCondition.Curvature"/> end its spans are quintics, the end span bending as the faces ask as well as
     /// leaving along them, which Fritsch and Carlson's box doesn't cover: there it is proved only where the span's poles
-    /// keep between its sections, and measured elsewhere. Not for a ring.
+    /// keep between its sections, and measured elsewhere, and it can stray past its sections as far as a Smooth loft, or
+    /// further (a dome lofted to a circle at weight 2.7: 0.49 of its size, against Smooth's 0.22 at weight 1), with rails
+    /// too. Where it warns, the warning names the curvature end as the cause and, where the loft built again at a half, a
+    /// quarter or a tenth of the curvature ends' weights is proved within its sections, the largest of those weights
+    /// (<c>start-weight-proved-without-overshoot</c>, <c>end-weight-proved-without-overshoot</c>): at most three more
+    /// builds, only for a loft that warns. Not for a ring.
     /// </summary>
     NoOvershoot,
 }

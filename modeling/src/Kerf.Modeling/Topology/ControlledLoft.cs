@@ -753,7 +753,28 @@ internal static partial class ControlledLoft
                     along[s, j] = IsTip(s) ? centers[s] : points[s - first, j];
         }
         var overshoot = Overshoot(stations, allColumns, v, closed, frame, along, size);
-        WarnOvershoot(overshoot, rule, twists, allColumns, v, frame, options, conditioned, stations);
+        // The weights a curvature end's warning offers (decision 89721): the loft built again with its curvature ends'
+        // weights scaled, whose own warnings aren't this step's (a trial whose result only picks the hint)
+        bool ProvedAt(double factor)
+        {
+            SectionCondition Scaled(SectionCondition end) => end is SectionCondition.Curvature c ? new SectionCondition.Curvature(c.Faces, c.Weight * factor) : end;
+            using (WarningLog.Trying())
+                try
+                {
+                    Hinting.Value = true;
+                    return Run(given, options with { Start = Scaled(options.Start), End = Scaled(options.End) }, surface, objects).Report.Overshoot.Proved;
+                }
+                catch (ModelingException)
+                {
+                    return false;
+                }
+                finally
+                {
+                    Hinting.Value = false;
+                }
+        }
+        // A trial offers no hint of its own: it would build again in turn
+        WarnOvershoot(overshoot, rule, twists, allColumns, v, frame, options, conditioned, stations, Hinting.Value ? null : ProvedAt);
 
         var railReports = rails.Select(rail => RailReportOf(rail, rails, loops, first, count, v, frame, size, rule)).ToList();
         var (shape1, record) = Assemble(loops, v, closed, shape != LoftInterpolation.Smooth, given, startTip, endTip, surface);
@@ -827,6 +848,9 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>A failure with a code, values and shapes: the loft's own refusals.</summary>
+    // Set while a loft is built again only to pick the weight its overshoot warning offers (decision 89721)
+    private static readonly AsyncLocal<bool> Hinting = new();
+
     /// <summary>A rail fitted, or cut near a Curvature end, refused there (decision 89720): its fit has no bending of its own.</summary>
     private static ModelingException CurvedFit(RailPath rail, int s, bool byHeight) =>
         Refusal(ModelingDiagnostics.LoftRailAgainstEnd, string.Create(CultureInfo.InvariantCulture,
@@ -1793,8 +1817,8 @@ internal static partial class ControlledLoft
                 $"The loft's rails leave section {s + 1}, which has a condition, at different speeds (rail {fast.Rail + 1} {fast.Speed / slow.Speed - 1:P2} faster than rail {slow.Rail + 1}), so between them the loft turns away from the condition, by {offAsked:G3}°: with rails, the loft leaves a section with a condition at the rails' velocities, and in this release they must leave it alike. Set RailsByHeight, so the loft follows each rail by its height rather than by its parameter; or draw the rails to leave at the same speed (translates of one another, or Béziers whose first legs are the same); or leave the end free."),
                 [("section", s), ("angle", offAsked * Math.PI / 180), ("rail", fast.Rail), ("speeds", fast.Speed / slow.Speed)], given);
         return Refusal(ModelingDiagnostics.LoftRailAgainstEnd, string.Create(CultureInfo.InvariantCulture,
-            $"The loft's rails lead it away from section {s + 1} {offAsked:G3}° from the condition asked there: with rails, the loft leaves a section with a condition at the rails' velocity, so the rails must leave it along the condition's direction (a spline's tangent condition at that point), and for Tangent the faces' directions must be one direction all round (a cylinder's) in this release; or the end left free."),
-            [("section", s), ("angle", offAsked * Math.PI / 180)], given);
+            $"Measured on its surface as made, the loft leaves section {s + 1} {offAsked:G3}° from the condition asked there, beyond {AngularTolerance * 180 / Math.PI:G2}°. With rails the loft leaves a section with a condition at the rails' velocity, so each rail must leave along the condition's direction (a spline's tangent condition at that point; each was checked to within 1e-5 rad before the loft was built), and for Tangent the faces' directions must be one direction all round (a cylinder's) in this release. Where the rails do, it is the surface made between them that strays by this much: leave the end free, or make it Tangent."),
+            [("section", s), ("angle", offAsked * Math.PI / 180), ("tolerance", AngularTolerance)], given);
     }
 
     /// <summary>A column's surface and its first derivatives at (u, v), from its homogeneous poles.</summary>
