@@ -1798,6 +1798,90 @@ public class PatchTests(ITestOutputHelper output)
         Assert.True(asymmetry <= T, $"{asymmetry}");
     }
 
+    // An n-sided cap round z: corners on a circle of 10, each side bowed out by `bow` x 10 and up by `lift` (sine profiles,
+    // splines through 25 points), carried onto itself by a turn of 2π / n
+    private static List<Edge> Cap(int n, double bow, double lift)
+    {
+        var a = P(10, 0, 0);
+        var b = Turn(n, a);
+        var points = Enumerable.Range(0, 25).Select(k =>
+        {
+            double s = k / 24.0;
+            var m = a + (b - a) * s;
+            var outward = new Vector3D(m.X, m.Y, 0).Normalized();
+            return k == 0 ? a : k == 24 ? b : m + outward * (10 * bow * Math.Sin(Math.PI * s)) + new Vector3D(0, 0, lift * Math.Sin(Math.PI * s));
+        }).ToArray();
+        var loop = new List<Edge>();
+        for (int i = 0; i < n; i++)
+        {
+            loop.Add(Spline(points));
+            points = [.. points.Select(q => Turn(n, q))];
+        }
+        return loop;
+    }
+
+    private static Point3D Turn(int n, Point3D q)
+    {
+        double c = Math.Cos(2 * Math.PI / n), s = Math.Sin(2 * Math.PI / n);
+        return new(c * q.X - s * q.Y, s * q.X + c * q.Y, q.Z);
+    }
+
+    [Theory]
+    [InlineData(5, 0.0, 1.0)]
+    [InlineData(5, 0.1, 3.0)]
+    [InlineData(6, 0.1, 1.0)]
+    [InlineData(6, 0.0, 3.0)]
+    [InlineData(8, 0.0, 3.0)]
+    public void The_variational_fill_settles_n_sided_caps_inside(int n, double bow, double lift)
+    {
+        // Stage 3: the domain is the cyclic polygon of the sides' lengths, its corners wider than 75° narrowed by their sides
+        // turning inward. Ground truth as for three sides: the loop's turn carries the exact fill onto itself. Each narrowed
+        // side is one curve whichever its ends' turns: a side made a circular arc when its ends' turns were exactly equal and
+        // a Bézier otherwise once made a regular polygon's sides differ by rounding, 2 to 31 T off its symmetry
+        var loop = Cap(n, bow, lift);
+        var made = Patch.Make(loop.Select(e => (IShape)e), Fill);
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Say($"cap {n} {bow} {lift}", made.Value);
+        Assert.Equal(PatchConstruction.Variational, made.Value.Report.Construction);
+        Assert.Equal(n, made.Value.Report.Sides);
+        double T = made.Value.Report.AppliedTolerance;
+        var face = FaceOf(made.Value);
+        Assert.True(face.Validate().IsValid);
+        Assert.True(Along(face, loop) <= T, $"{Along(face, loop)}");
+        double asymmetry = Asymmetry(face, Inside(face, loop, 1), q => Turn(n, q));
+        output.WriteLine(FormattableString.Invariant($"asymmetry {asymmetry / T:G3} T"));
+        Assert.True(asymmetry <= T, $"{asymmetry}");
+    }
+
+    [Fact]
+    public void The_variational_fill_settles_a_hexagon_of_lines_with_corners_up_and_down()
+    {
+        // Straight sides, corners alternately 1.5 above and below: carried onto itself by two sixths of a turn
+        var corners = Enumerable.Range(0, 6).Select(i => P(10 * Math.Cos(Math.PI * i / 3), 10 * Math.Sin(Math.PI * i / 3), i % 2 == 0 ? 1.5 : -1.5)).ToList();
+        var loop = Enumerable.Range(0, 6).Select(i => Line(corners[i], corners[(i + 1) % 6])).ToList();
+        var made = Patch.Make(loop.Select(e => (IShape)e), Fill);
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Say("zigzag hexagon", made.Value);
+        Assert.Equal(PatchConstruction.Variational, made.Value.Report.Construction);
+        double T = made.Value.Report.AppliedTolerance;
+        var face = FaceOf(made.Value);
+        Assert.True(face.Validate().IsValid);
+        Assert.True(Along(face, loop) <= T, $"{Along(face, loop)}");
+        double asymmetry = Asymmetry(face, Inside(face, loop, 1), q => Turn(6, Turn(6, q)));
+        output.WriteLine(FormattableString.Invariant($"asymmetry {asymmetry / T:G3} T"));
+        Assert.True(asymmetry <= T, $"{asymmetry}");
+    }
+
+    [Fact]
+    public void The_variational_fill_leaves_a_reflex_cornered_loop_to_the_plate()
+    {
+        // An octagon bowed out 1 in its plane turns back at its corners (about 182° in the plane): the fill declines it as
+        // reflex and the plate, tried next, refuses it as off its boundary; nothing is made
+        var made = Patch.Make(Cap(8, 0.1, 1).Select(e => (IShape)e), Fill);
+        Assert.False(made.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.PatchInexact, made.Error!.Code);
+    }
+
     [Theory]
     [InlineData(1e-3)]
     [InlineData(1.0)]

@@ -21,6 +21,8 @@ internal static partial class PatchBuilder
     // larger, and the tilted three-fold loops whose 64-cell grid moves 0.09 to 0.4 T from the 48 moved 1.0 to 1.6 T from the
     // 32, so were refused)
     private const int FillFirstGrid = 8;
+    // The most sides a loop the fill takes may have (stage 3: 3 to 8 measured)
+    private const int FillMostSides = 8;
     private const int FillMostPoles = (64 + FillDegree) * (64 + FillDegree);
     // A grid's boundary or angle further off than half its tolerance times this power of the finest grid's cells over its
     // own is hopeless: the fill's boundary converges at best as the sixth power of the cell size (degree 5)
@@ -50,12 +52,13 @@ internal static partial class PatchBuilder
     // A pcurve fitted to its side within this, in the domain's units
     private const double FillCurveTolerance = 1e-9;
 
-    /// <summary>Whether the variational fill is tried first for a loop of this many sides, before the plate: three sides,
+    /// <summary>Whether the variational fill is tried first for a loop of this many sides, before the plate: three and five to
+    /// eight sides,
     /// behind <see cref="PatchOptions.VariationalFirst"/> until its comparison with the plate is ruled on.</summary>
     // Each grid's figures, for probes (set by reflection); null in use
     internal static Action<string>? s_fillTrace;
 
-    private static bool VariationalFor(int sides, PatchOptions options) => options.VariationalFirst && sides == 3 && options.Points.IsEmpty;
+    private static bool VariationalFor(int sides, PatchOptions options) => options.VariationalFirst && sides >= 3 && sides != 4 && sides <= FillMostSides && options.Points.IsEmpty;
 
     // One run's arc length from its curve's first parameter, by Gauss-Legendre over equal pieces
     private sealed class ArcLength
@@ -188,8 +191,8 @@ internal static partial class PatchBuilder
 
     // ---- The fill ----
 
-    /// <summary>The variational fill of a three-sided loop, measured and finished; null where it doesn't apply (a corner
-    /// nearly straight, a cusp, a reflex corner, sides no triangle has) or where it refuses, then with the reason in
+    /// <summary>The variational fill of a loop of three or five to eight sides, measured and finished; null where it doesn't apply (a corner
+    /// nearly straight, a cusp, a reflex corner, sides no polygon has) or where it refuses, then with the reason in
     /// <paramref name="refused"/>, for the plate's failure to carry.</summary>
     private static (Face Face, PatchReport Report)? Variational(Loop loop, List<List<Run>> sides, out Diagnostic? refused)
     {
@@ -321,13 +324,12 @@ internal static partial class PatchBuilder
 
     // ---- The domain ----
 
-    // The molded domain of a three-sided loop: the triangle whose sides are in proportion to the sides' arc lengths, each
-    // side bowed inward on a circular arc where a corner of it is wider than FillCornerDegrees, scaled so its longer
-    // extent is 1. Each side is parametrized by its runs' arc length. Null where the fill doesn't apply
+    // The molded domain: the cyclic polygon whose sides are in proportion to the sides' arc lengths, each corner wider than
+    // FillCornerDegrees narrowed by its sides turning inward there, scaled so its longer extent is 1. Each side is parametrized by its runs' arc length. Null where the fill doesn't apply
     private static FillDomain? Domain(Loop loop, List<List<Run>> sides)
     {
         int n = sides.Count;
-        if (n != 3 || !(loop.Area.Magnitude > 0))
+        if (n < 3 || n > FillMostSides || !(loop.Area.Magnitude > 0))
             return null;
         for (int i = 0; i < n; i++)
         {
@@ -348,12 +350,12 @@ internal static partial class PatchBuilder
         foreach (var run in loop.Runs)
             arcs[run] = new ArcLength(run.Curve, run.Range);
         double[] lengths = [.. sides.Select(s => s.Sum(r => arcs[r].Length))];
-        if (lengths.Any(l => !(l > 0)) || lengths[0] >= lengths[1] + lengths[2] || lengths[1] >= lengths[0] + lengths[2] || lengths[2] >= lengths[0] + lengths[1])
-            return Declined($"the sides' lengths make no triangle");
-        // The triangle, anticlockwise: side i from corner i to corner i + 1
-        double cosA = (lengths[0] * lengths[0] + lengths[2] * lengths[2] - lengths[1] * lengths[1]) / (2 * lengths[0] * lengths[2]);
-        double sinA = Math.Sqrt(Math.Max(0, 1 - cosA * cosA));
-        Point2D[] corners = [new(0, 0), new(lengths[0], 0), new(lengths[2] * cosA, lengths[2] * sinA)];
+        double longest = lengths.Max();
+        if (lengths.Any(l => !(l > 0)) || longest >= lengths.Sum() - longest)
+            return Declined($"the sides' lengths make no polygon");
+        // The cyclic polygon, anticlockwise: side i from corner i to corner i + 1
+        if (Cyclic(lengths) is not { } corners)
+            return Declined($"the sides' lengths make no cyclic polygon");
         var angles = new double[n];
         for (int i = 0; i < n; i++)
         {
@@ -361,9 +363,11 @@ internal static partial class PatchBuilder
             var b = corners[(i + n - 1) % n] - corners[i];
             angles[i] = Math.Acos(Math.Clamp(a.Dot(b) / (a.Magnitude * b.Magnitude), -1, 1));
         }
-        // Each corner wider than FillCornerDegrees is narrowed to it, half by each of its sides turning inward there: a side
-        // turned equally at both ends is a circular arc, else a cubic Bézier leaving and arriving so (a corner's narrowing
-        // never narrows its sides' other corners: a thin triangle's wide corner leaves its sharp ones as they are)
+        // Each corner wider than FillCornerDegrees is narrowed to it, half by each of its sides turning inward there: the
+        // side a cubic Bézier leaving and arriving so (a corner's narrowing never narrows its sides' other corners: a thin
+        // triangle's wide corner leaves its sharp ones as they are). One curve whichever the ends' turns: an arc where they
+        // were exactly equal and a Bézier where not made a regular polygon's sides differ by rounding, its inside 2 to
+        // 31 T off its symmetry (decision 90001)
         double limit = FillCornerDegrees * Math.PI / 180;
         var turnIn = new double[n];
         for (int i = 0; i < n; i++)
@@ -385,19 +389,6 @@ internal static partial class PatchBuilder
             }
             var along = chord * (1 / c);
             var inward = new Vector2D(-chord.Y / c, chord.X / c);
-            if (start == end)
-            {
-                double beta = start, radius = c / (2 * Math.Sin(beta)), h = radius * Math.Cos(beta);
-                var o = a + chord * 0.5 - inward * h;
-                double a0 = Math.Atan2(a.Y - o.Y, a.X - o.X), a1 = Math.Atan2(b.Y - o.Y, b.X - o.X), d = a1 - a0;
-                while (d > Math.PI)
-                    d -= 2 * Math.PI;
-                while (d < -Math.PI)
-                    d += 2 * Math.PI;
-                raw.Add(f => (new Point2D(o.X + radius * Math.Cos(a0 + f * d), o.Y + radius * Math.Sin(a0 + f * d)),
-                              new Vector2D(-radius * d * Math.Sin(a0 + f * d), radius * d * Math.Cos(a0 + f * d))));
-                continue;
-            }
             var p1 = a + (along * Math.Cos(start) + inward * Math.Sin(start)) * (c / 3);
             var p2 = b - (along * Math.Cos(end) - inward * Math.Sin(end)) * (c / 3);
             raw.Add(f =>
@@ -563,6 +554,41 @@ internal static partial class PatchBuilder
         if (vote == 0)
             return null;
         return [.. alike.Select(a => a * Math.Sign(vote) > 0)];
+    }
+
+    // The convex polygon with these sides in order whose corners lie on one circle (unique; a triangle is its own), its
+    // corners anticlockwise from the origin. The circle's radius R solves sum of 2 asin(L / 2R) = 2 pi, the centre inside;
+    // or, the centre outside, the longest side's angle is 2 pi less the others'. Null where neither converges
+    private static Point2D[]? Cyclic(double[] lengths)
+    {
+        int n = lengths.Length, m = Array.IndexOf(lengths, lengths.Max());
+        double half = lengths[m] / 2;
+        double Others(double r) { double sum = 0; for (int i = 0; i < n; i++) if (i != m) sum += 2 * Math.Asin(Math.Min(1, lengths[i] / (2 * r))); return sum; }
+        double Longest(double r) => 2 * Math.Asin(Math.Min(1, lengths[m] / (2 * r)));
+        bool inside = Others(half) + Math.PI >= 2 * Math.PI;
+        // inside: f(r) = Others + Longest - 2 pi, falling in r; outside: g(r) = Others - Longest, which crosses 0 once
+        Func<double, double> f = inside ? r => Others(r) + Longest(r) - 2 * Math.PI : r => Others(r) - Longest(r);
+        double lo = half, hi = half * 2;
+        for (int grow = 0; Math.Sign(f(hi)) == Math.Sign(f(lo)) && grow < 200; grow++)
+            hi *= 2;
+        if (Math.Sign(f(hi)) == Math.Sign(f(lo)))
+            return null;
+        for (int iteration = 0; iteration < 200 && hi - lo > 1e-15 * hi; iteration++)
+        {
+            double mid = 0.5 * (lo + hi);
+            if (Math.Sign(f(mid)) == Math.Sign(f(lo)))
+                lo = mid;
+            else
+                hi = mid;
+        }
+        double radius = 0.5 * (lo + hi), angle = 0, others = Others(radius);
+        var corners = new Point2D[n];
+        for (int i = 0; i < n; i++)
+        {
+            corners[i] = new Point2D(radius * Math.Cos(angle), radius * Math.Sin(angle));
+            angle += i == m ? 2 * Math.PI - others : 2 * Math.Asin(Math.Min(1, lengths[i] / (2 * radius)));
+        }
+        return corners;
     }
 
     private static FillDomain? Declined(FormattableString why)
