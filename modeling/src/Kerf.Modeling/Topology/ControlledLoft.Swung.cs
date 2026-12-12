@@ -554,6 +554,16 @@ internal static partial class ControlledLoft
             // (once), or its failing spans refined: true to make it again
             bool Bend()
             {
+                // A breakpoint inside a region first, whatever the column's measure: both columns beside it move it alike
+                if (!breaksDone)
+                {
+                    breaksDone = true;
+                    if (Correct(ends: true))
+                    {
+                        plain = new PlainLoft(bending.GridOf(column), column.Basis, column.VBasis);
+                        return true;
+                    }
+                }
                 var (values, _) = LoftBasis.DistinctKnots(column.Basis.Knots);
                 var spans = values.Length - 1;
                 var failing = new bool[spans];
@@ -611,7 +621,7 @@ internal static partial class ControlledLoft
                 if (!corrected)
                 {
                     corrected = true;
-                    if (Correct())
+                    if (Correct(ends: false))
                     {
                         plain = new PlainLoft(bending.GridOf(column), column.Basis, column.VBasis);
                         return true;
@@ -643,8 +653,9 @@ internal static partial class ControlledLoft
             // U_vv moves by 𝒜ᵀn times what the face's bending II(S_v, S_v) is off along its normal n, over |𝒜ᵀn|², at the
             // column's Greville points; its ends at a rail or a stop kept (the rail is the surface there; a stop's is the
             // loft without rails', already the face's), and at a breakpoint inside a region moved once, alike for both columns.
-            // False where 𝒜 is none everywhere inside
-            bool Correct()
+            // The breakpoints inside a region alone (ends), first, whatever the measure, true where one moved; else the
+            // points inside, false where 𝒜 is none at all of them
+            bool Correct(bool ends)
             {
                 var any = false;
                 foreach (var end in bending.Ends)
@@ -656,11 +667,13 @@ internal static partial class ControlledLoft
                         ?? throw Refusal(ModelingDiagnostics.LoftInexact, "A curvature end's bending beside a rail couldn't be interpolated.", [], end.Section.Given);
                     var hint = Across(end.Section, end.Faces, curve.PointAt(0.5), curve.TangentAt(0.5), null, bending.Cache).Face;
                     var c = Planar(frame.Of(center(end.X)));
-                    Vector3D Needed(double u, out bool moves)
+                    Vector3D Needed(double u, out bool moves, out double share)
                     {
                         var (p, su, sv, _, _, svv) = Evaluate2(made, uSpace, vSpace, u, end.X);
                         var form = FormOf(Across(end.Section, end.Faces, p, su, hint, bending.Cache).Face, p, end.Section, bending.Cache);
-                        var off = form.Of(sv, sv) - svv.Dot(form.Normal);
+                        var want = form.Of(sv, sv);
+                        var off = want - svv.Dot(form.Normal);
+                        share = Math.Abs(off) / Math.Max(Math.Abs(want), sv.Dot(sv) / end.Section.Size);
                         Complex a = 0;
                         double h = 0;
                         void Add(SideMap? map, double share)
@@ -703,17 +716,21 @@ internal static partial class ControlledLoft
                         var atEnd = i == 0 || i == greville.Length - 1;
                         var (brk, free) = i == 0 ? leftBreak : rightBreak;
                         Vector3D delta;
-                        if (atEnd && (!free || breaksDone))
+                        if (atEnd != ends || (atEnd && !free))
                             delta = new Vector3D(0, 0, 0);
                         else if (atEnd && bending.AtBreaks.TryGetValue((end.S, brk), out var known))
                             delta = known;
                         else
                         {
-                            delta = Needed(u, out var moves);
+                            delta = Needed(u, out var moves, out var share);
                             any |= moves && !atEnd;
+                            // A breakpoint already within a thousandth of the tolerance is left (alike for both columns)
+                            if (atEnd && share <= 1e-3 * CurvatureTolerance)
+                                delta = new Vector3D(0, 0, 0);
                             if (atEnd)
                                 bending.AtBreaks[(end.S, brk)] = delta;
                         }
+                        any |= ends && delta.Magnitude > 0;
                         rhs[i] = H4.OfVector(curve.Evaluate(u).W / (end.Scale * end.Scale) * delta);
                     }
                     var poles = lu.Solve(rhs);
@@ -721,7 +738,6 @@ internal static partial class ControlledLoft
                     for (int i = 0; i < field.Length; i++)
                         field[i] += poles[i];
                 }
-                breaksDone = true;
                 return any;
             }
         }
