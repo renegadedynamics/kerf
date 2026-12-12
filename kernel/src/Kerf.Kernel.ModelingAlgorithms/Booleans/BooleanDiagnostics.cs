@@ -24,6 +24,16 @@ public static class BooleanDiagnostics
     /// </summary>
     public static DiagnosticCode MadeAgainClosed { get; } = new("boolean.made-again-closed");
 
+    /// <summary>
+    /// An error: an object's face and a tool's, each of a closed solid, cross at an angle inside both, and the result as made
+    /// has no edge there, so a piece of it is missing (decision 89101, placeholder): <c>boolean.section-edge-lost</c>. Where two
+    /// solids' boundaries cross so, a common, a cut and a fuse each have their boundary along the crossing. The message names
+    /// the faces and the point; its value <c>edges</c> is how many such edges are missing. Run whether or not the result is
+    /// checked, as no later step can: the crossings are the operation's own. A crossing a hair from a vertex of a face crossed
+    /// almost tangentially is the usual cause, as a thin shell's rim met by a box's top tilted 0.001 degree a hair from its seam.
+    /// </summary>
+    public static DiagnosticCode SectionEdgeLost { get; } = new("boolean.section-edge-lost");
+
     /// <summary>A warning: the result wasn't simplified, as merging its faces would have moved its boundary; it is the result as
     /// made, which the check judged (decision 2823): <c>boolean.not-simplified</c>.</summary>
     public static DiagnosticCode NotSimplified { get; } = new("boolean.not-simplified");

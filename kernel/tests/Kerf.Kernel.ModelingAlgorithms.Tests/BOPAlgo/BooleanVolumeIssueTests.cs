@@ -19,6 +19,19 @@ public class BooleanVolumeIssueTests
 {
     private static readonly BooleanOptions Unchecked = new() { CheckResult = false, Simplify = false };
 
+    // The result as made of an unchecked Boolean documented wrong here, which now fails boolean.section-edge-lost, as the
+    // check finds a section edge it lost (decision 89101, placeholder), carrying the result for TryGetInvalid
+    private static Shape Lost(Result<ShapeWithHistory<Shape>> made)
+    {
+        Assert.Equal(BooleanDiagnostics.SectionEdgeLost, made.Error?.Code);
+        Assert.True(made.TryGetInvalid(out ShapeWithHistory<Shape>? shape));
+        return shape.Shape;
+    }
+
+    // The result as made, whether it passed or failed boolean.section-edge-lost
+    private static Shape AsMade(Result<ShapeWithHistory<Shape>> made) =>
+        made.TryGetValue(out ShapeWithHistory<Shape>? shape) ? shape.Shape : Lost(made);
+
     // The two depths and threads where the exact cut gives a solid inside out, which a fuzzy value puts right (decision 2103)
     [Theory]
     [InlineData(8.0, 0.7, 1.65, 2.0, 20.0, 15.0, 7859.1186)]
@@ -48,7 +61,7 @@ public class BooleanVolumeIssueTests
     {
         // The groove turns round the bore between the points of a grid in the boxes' overlap, which finds only one in both
         (Shape part, Shape tool) = BooleanIssueShapes.Thread(8.0, 0.7, 1.65, 2.0, 20.0, 15.0);
-        Shape empty = part.Intersect(tool, Unchecked).Value.Shape;
+        Shape empty = Lost(part.Intersect(tool, Unchecked));
         Assert.Empty(empty.AllSolids());
         Diagnostic? wrong = BooleanVolumes.Check(BooleanKind.Intersect, [part], [tool], empty);
         Assert.NotNull(wrong);
@@ -132,14 +145,19 @@ public class BooleanVolumeIssueTests
     }
 
     [Fact]
-    public void Issue_344_a_fuse_that_lost_a_piece_of_its_larger_input_is_made_again_the_other_way_round()
+    public void Issue_344_a_fuse_that_lost_a_piece_of_its_larger_input_and_the_common_fail_both_ways_round()
     {
         // The exact fuse is valid and inside every rule of volume, and has lost a piece of the first plate less the second,
-        // 4,283 of 66,604 (decision 2311). Points of the plates' faces now prove it (unit 15AM): outside the other plate, where
-        // they must be on the fuse's boundary, and not on it. The fuse the other way round, right, is returned
+        // 4,283 of 66,604 (decision 2311). Points of the plates' faces prove it (unit 15AM): outside the other plate, where
+        // they must be on the fuse's boundary, and not on it. The fuse the other way round was returned, its volume right to
+        // 1e-6; it lacks a sliver of the second plate, up to 5e-4 thick (its face 41, nearly tangent to the first plate's face
+        // 77, has points outside the first plate 1e-6 to 5e-4 from that fuse), and the section edge where those faces cross
+        // is lost both ways, so both now fail loudly (decision 89101, placeholder), the first carrying the fuse as made. The
+        // common, made right the other way round before (40,428.42), lacks the sliver's other side (points of the first
+        // plate's face 77 inside the second up to 4.7e-4 from it), and fails likewise (review 3, S2)
         (Shape a, Shape b) = Issue344();
         var precise = new MassOptions { Tolerance = 1e-6 };
-        Shape exact = a.Fuse(b, Unchecked).Value.Shape;
+        Shape exact = Lost(a.Fuse(b, Unchecked));
         Assert.True(exact.Validate().IsValid);
         Assert.Equal(62320.11, exact.IntegrateVolume(precise).Value, 0.01);
         Diagnostic? wrong = BooleanVolumes.Check(BooleanKind.Fuse, [a], [b], exact);
@@ -147,12 +165,17 @@ public class BooleanVolumeIssueTests
         Assert.Contains("The fuse's result is wrong", wrong.Message, StringComparison.Ordinal);
         Assert.Contains("the other input", wrong.Message, StringComparison.Ordinal);
 
-        Result<ShapeWithHistory<Shape>> fused = a.Fuse(b);
-        Assert.Contains(fused.Diagnostics, static d => d.Code == BooleanDiagnostics.RetriedWithInputsSwapped);
+        Assert.Equal(BooleanDiagnostics.SectionEdgeLost, a.Fuse(b).Error?.Code);
+        Result<ShapeWithHistory<Shape>> otherWay = b.Fuse(a);
+        Assert.Equal(BooleanDiagnostics.SectionEdgeLost, otherWay.Error?.Code);
         // The plates less what they share: 55,930.72 and 51,101.24 less 40,428.41
-        double whole = a.IntegrateVolume(precise).Value + b.IntegrateVolume(precise).Value - a.Intersect(b).Value.Shape.IntegrateVolume(precise).Value;
-        Assert.Equal(1, fused.Value.Shape.IntegrateVolume(precise).Value / whole, 1e-6);
-        Assert.DoesNotContain(b.Fuse(a).Diagnostics, static d => d.Code == BooleanDiagnostics.RetriedWithInputsSwapped);
+        Assert.True(otherWay.TryGetInvalid(out ShapeWithHistory<Shape>? swapped));
+        Assert.Equal(1, swapped.Shape.IntegrateVolume(precise).Value / 66603.55, 1e-6);
+        Assert.Equal(BooleanDiagnostics.SectionEdgeLost, a.Intersect(b).Error?.Code);
+        Result<ShapeWithHistory<Shape>> common = b.Intersect(a);
+        Assert.Equal(BooleanDiagnostics.SectionEdgeLost, common.Error?.Code);
+        Assert.True(common.TryGetInvalid(out ShapeWithHistory<Shape>? inBoth));
+        Assert.Equal(40428.42, inBoth.Shape.IntegrateVolume(precise).Value, 0.01);
     }
 
     // The corpus's bugs/modalg_7/bug25983_1, its fuse's inputs: a sweep of a square along a helix-like spline and its mirror
@@ -197,11 +220,11 @@ public class BooleanVolumeIssueTests
         (Shape c, Shape d) = Issue25983();
         var cases = new (BooleanKind Rule, Shape Argument, Shape Tool, Shape Result)[]
         {
-            (BooleanKind.Fuse, a, b, a.Fuse(b, Unchecked).Value.Shape),
-            (BooleanKind.Fuse, b, a, b.Fuse(a, Unchecked).Value.Shape),
-            (BooleanKind.Intersect, a, b, a.Intersect(b, Unchecked).Value.Shape),
-            (BooleanKind.Cut, a, b, a.Cut(b, Unchecked).Value.Shape),
-            (BooleanKind.Fuse, c, d, c.Fuse(d, Unchecked).Value.Shape),
+            (BooleanKind.Fuse, a, b, AsMade(a.Fuse(b, Unchecked))),
+            (BooleanKind.Fuse, b, a, AsMade(b.Fuse(a, Unchecked))),
+            (BooleanKind.Intersect, a, b, AsMade(a.Intersect(b, Unchecked))),
+            (BooleanKind.Cut, a, b, AsMade(a.Cut(b, Unchecked))),
+            (BooleanKind.Fuse, c, d, AsMade(c.Fuse(d, Unchecked))),
         };
         int inParallel = 0;
         foreach ((BooleanKind rule, Shape argument, Shape tool, Shape result) in cases)
@@ -248,8 +271,8 @@ public class BooleanVolumeIssueTests
     {
         (Shape body, Shape lip) = BooleanIssueShapes.Lofts();
         var precise = new MassOptions { Tolerance = 1e-6 };
-        // Without the check they're as OCCT makes them
-        Assert.Empty(body.Intersect(lip, Unchecked).Value.Shape.AllFaces());
+        // Without the check they're as OCCT makes them, and the section edges the common lost say so
+        Assert.Empty(Lost(body.Intersect(lip, Unchecked)).AllFaces());
 
         Result<ShapeWithHistory<Shape>> common = body.Intersect(lip), cut = body.Cut(lip), fuse = body.Fuse(lip);
         Assert.Contains(common.Diagnostics, static d => d.Code == BooleanDiagnostics.RetriedWithInputsSwapped);
