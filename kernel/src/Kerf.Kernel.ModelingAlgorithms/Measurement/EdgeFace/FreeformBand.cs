@@ -662,17 +662,17 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
 
             Patch patch = _roots[k].Part;
             if (_last is not null && best.U >= patch.U0 && best.U <= patch.U1 && best.V >= patch.V0 && best.V <= patch.V1 &&
-                _roots[k].Normal is { Valid: true, CosHalf: > 0 } && Trusted(best.Distance))
+                OneSheet(_roots[k]) && Trusted(best.Distance))
             {
-                // Newton's search from the last foot ended within the band's reach in this patch, whose normals keep within
-                // a right angle of one axis (one sheet over it): its nearest point here is that one. A patch that turns back
+                // Newton's search from the last foot ended within the band's reach in this patch, one sheet over the plane
+                // square to its normals' axis (OneSheet): its nearest point here is that one. A patch that turns back
                 // on itself is searched again (review 4's S3: a foot kept on the far sheet of a fold kept every witness out),
                 // and so is one whose foot is further off (review 5's tip2: one sheet by its cone, a patch can still bend back
                 // far enough to hold a nearer point)
                 continue;
             }
 
-            if (_roots[k].Normal is { Valid: true, CosHalf: > 0 })
+            if (OneSheet(_roots[k]))
             {
                 var found = Search(p, _roots[k], null);
                 if (Better(found.Distance, true, best.Distance, sure))
@@ -701,7 +701,27 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
         return best;
     }
 
-    // Whether the warm foot, on a part one sheet by its cone, is taken as the part's nearest point without searching it
+    // Whether a part is one sheet, so its nearest point found reads the side: its normals within a right angle of one axis,
+    // and the part one to one over the plane square to that axis (review 6's S2: a ramp wound round its axis, every normal
+    // within a right angle of it, lay over itself 1.5T apart, and a foot on the far turn read the wrong side); the
+    // coefficients taken as nought in either too small to turn them at this tolerance (N1)
+    private bool OneSheet(Cell c)
+    {
+        if (c.Normal is not { Valid: true, CosHalf: > 0 } n || !Negligible(n.Dropped, c))
+        {
+            return false;
+        }
+
+        var (one, dropped) = c.Part.Graph();
+        return one && Negligible(dropped, c);
+    }
+
+    // Whether coefficients taken as nought, this share of the largest, can only matter within a hundredth of the tolerance:
+    // one alone not nought rules within about that share of the part's size of a corner (review 6's N1, so the rule stays
+    // sound however large the part beside the tolerance)
+    private bool Negligible(double dropped, Cell c) => dropped * 2 * c.Radius <= 0.01 * _lower;
+
+    // Whether the warm foot, on a part one sheet (OneSheet), is taken as the part's nearest point without searching it
     // again: only within the band's reach (review 5's S4: searching it every time doubled a foot's cost on spheres and
     // folds). Further off it is searched, as a part one sheet by its cone can still bend back until two of its sides face
     // each other, and a foot kept on the far one reads the wrong side (review 5's tip2: a crossing read as a touch)
@@ -719,7 +739,7 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
     private void SearchSheets(Vec p, Cell c, int depth, ref (double U, double V, double Distance) best, ref bool sure,
         (double U, double V, double Distance)? warm, ref bool? warmSure)
     {
-        bool one = c.Normal is { Valid: true, CosHalf: > 0 };
+        bool one = OneSheet(c);
         if (one || depth >= SheetDepth || c.Radius <= _lower)
         {
             var within = Rectangle(c);
@@ -960,7 +980,7 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
         foreach (Cell c in near)
         {
             NormalInfo n = c.Normal;
-            if (!n.Valid)
+            if (!n.Valid || !Negligible(n.Dropped, c))
             {
                 return Judged.Unknown;
             }

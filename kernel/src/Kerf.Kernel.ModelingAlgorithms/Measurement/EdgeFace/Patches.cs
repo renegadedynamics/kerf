@@ -17,6 +17,7 @@ internal sealed class Patch
     private readonly Patch? _root;
     private readonly double _s0, _s1, _t0, _t1;
     private NormalInfo? _normal;
+    private (bool, double)? _graph;
 
     internal Patch(Vec anchor, Vec[] poles, double[] weights, int n, int m, (double U0, double U1, double V0, double V1) track, double blur)
     {
@@ -465,7 +466,7 @@ internal sealed class Patch
         }
 
         Vec axis = sum * (1 / length);
-        double cosMin = 1, dMin = double.MaxValue, largest = 0;
+        double cosMin = 1, dMin = double.MaxValue, largest = 0, dropped = 0;
         bool zero = false;
         int counted = 0;
         foreach (Vec v in d)
@@ -488,7 +489,14 @@ internal sealed class Patch
                 // Nought within its rounding: a pole's, whose equal poles come out a few units of their coordinates apart
                 // (in a part cut from the patch, or as given: a revolved semicircle's first pole), so its terms' own
                 // magnitudes don't bound it, and beside the largest coefficient it is rounding. As an exact nought, it says
-                // nothing of the normals' directions (review 5's M3, where a pole's parts were otherwise never one sheet)
+                // nothing of the normals' directions (review 5's M3, where a pole's parts were otherwise never one sheet).
+                // How large beside the largest is kept, so the band can tell whether it could turn the normals by more than
+                // its tolerance allows (review 6's N1)
+                if (size > e)
+                {
+                    dropped = Math.Max(dropped, size / largest);
+                }
+
                 zero = true;
                 continue;
             }
@@ -551,7 +559,182 @@ internal sealed class Patch
         const double up = 1 + 1e-12;
         // The cone a little wider for the rounding (the coefficients' own, against the smallest's size)
         double cosHalf = Math.Max(-1, cosMin - 1e-12);
-        return new NormalInfo(true, axis, cosHalf, dMin, dMin / divisor, up * dS * dn, up * dT * dm, up * dSS * dn * (dn - 1), up * dST * dn * dm, up * dTT * dm * (dm - 1));
+        return new NormalInfo(true, axis, cosHalf, dMin, dMin / divisor, up * dS * dn, up * dT * dm, up * dSS * dn * (dn - 1), up * dST * dn * dm, up * dTT * dm * (dm - 1)) { Dropped = dropped };
+    }
+
+    /// <summary>
+    /// Whether the patch lies one to one over the plane square to its normal cone's axis (review 6's S2): with its normals
+    /// within a right angle of the axis, it is then one sheet over that plane, which a patch can fail to be with every normal
+    /// so (a ramp wound round the axis lies over itself). Shown by the tangents' cones in that plane: S_s's and S_t's
+    /// coefficients projected there lie in cones C_s and C_t, and where ±C_s and ±C_t share no direction no two places
+    /// differ by a nought sum (the difference of two places is a step along s, a positive sum of S_s's coefficients, then
+    /// one along t). Coefficients nought within rounding (a pole's row) add nothing and are skipped, as for the normals.
+    /// False where the normals have no cone within a right angle of their axis.
+    /// </summary>
+    internal (bool OneToOne, double Dropped) Graph() => _graph ??= MakeGraph();
+
+    private (bool OneToOne, double Dropped) MakeGraph()
+    {
+        NormalInfo cone = Normal();
+        int n = N, m = M, cols = m + 1;
+        if (!cone.Valid || !(cone.CosHalf > 0) || n < 1 || m < 1)
+        {
+            return (false, 0);
+        }
+
+        (Vec[] Net, double[] Magnitude) su, sv;
+        int sn, sm, tn, tm;
+        if (!Rational)
+        {
+            var ps = new Vec[n * cols];
+            var ms = new double[n * cols];
+            var pt = new Vec[(n + 1) * m];
+            var mt = new double[(n + 1) * m];
+            for (int i = 0; i <= n; i++)
+            {
+                for (int j = 0; j <= m; j++)
+                {
+                    int k = (i * cols) + j;
+                    if (i < n)
+                    {
+                        ps[(i * cols) + j] = (Poles[k + cols] - Poles[k]) * n;
+                        ms[(i * cols) + j] = (Poles[k + cols].Length + Poles[k].Length) * n;
+                    }
+
+                    if (j < m)
+                    {
+                        pt[(i * m) + j] = (Poles[k + 1] - Poles[k]) * m;
+                        mt[(i * m) + j] = (Poles[k + 1].Length + Poles[k].Length) * m;
+                    }
+                }
+            }
+
+            (su, sv) = ((ps, ms), (pt, mt));
+            (sn, sm, tn, tm) = (n - 1, m, n, m - 1);
+        }
+        else
+        {
+            // S_s = (H_s·w − H·w_s) / w², its direction the numerator's (H from the first pole, as for the normals)
+            Vec p0 = Poles[0];
+            var hh = new Vec[Poles.Length];
+            for (int k = 0; k < Poles.Length; k++)
+            {
+                hh[k] = (Poles[k] - p0) * Weights[k];
+            }
+
+            var hs = new Vec[n * cols];
+            var ws = new double[n * cols];
+            var ht = new Vec[(n + 1) * m];
+            var wt = new double[(n + 1) * m];
+            for (int i = 0; i <= n; i++)
+            {
+                for (int j = 0; j <= m; j++)
+                {
+                    int k = (i * cols) + j;
+                    if (i < n)
+                    {
+                        hs[(i * cols) + j] = (hh[k + cols] - hh[k]) * n;
+                        ws[(i * cols) + j] = (Weights[k + cols] - Weights[k]) * n;
+                    }
+
+                    if (j < m)
+                    {
+                        ht[(i * m) + j] = (hh[k + 1] - hh[k]) * m;
+                        wt[(i * m) + j] = (Weights[k + 1] - Weights[k]) * m;
+                    }
+                }
+            }
+
+            su = Less(Times(Weights, n, m, (hs, Sizes(hs)), n - 1, m), Times(ws, n - 1, m, (hh, Sizes(hh)), n, m));
+            sv = Less(Times(Weights, n, m, (ht, Sizes(ht)), n, m - 1), Times(wt, n, m - 1, (hh, Sizes(hh)), n, m));
+            (sn, sm, tn, tm) = ((2 * n) - 1, 2 * m, 2 * n, (2 * m) - 1);
+        }
+
+        Vec axis = cone.Axis;
+        var cs = Cone2(su, axis, 16 * (sn + sm + 8) * Bernstein.Unit);
+        var ct = Cone2(sv, axis, 16 * (tn + tm + 8) * Bernstein.Unit);
+        if (cs is not var (ds, hs2, drs) || ct is not var (dt, ht2, drt))
+        {
+            return (false, 0);
+        }
+
+        // The lines of the two cones' middles apart by more than their half-angles together: ±C_s and ±C_t share nothing
+        double between = Math.Acos(Math.Min(1, Math.Abs(ds.Dot(dt))));
+        return (hs2 + ht2 + 1e-9 < between, Math.Max(drs, drt));
+    }
+
+    private static (Vec[] Net, double[] Magnitude) Less((Vec[] Net, double[] Magnitude) a, (Vec[] Net, double[] Magnitude) b)
+    {
+        var r = new Vec[a.Net.Length];
+        var mr = new double[a.Net.Length];
+        for (int k = 0; k < r.Length; k++)
+        {
+            r[k] = a.Net[k] - b.Net[k];
+            mr[k] = a.Magnitude[k] + b.Magnitude[k];
+        }
+
+        return (r, mr);
+    }
+
+    // The cone in the plane square to the axis holding a tangent net's coefficients there (and every direction within each
+    // one's rounding): its middle and half-angle, and how large beside the largest are those taken as nought; null where
+    // they lie in no open half-plane or one comes within its rounding of the axis
+    private static (Vec Middle, double Half, double Dropped)? Cone2((Vec[] Net, double[] Magnitude) net, Vec axis, double gamma)
+    {
+        double largest = 0;
+        foreach (Vec v in net.Net)
+        {
+            largest = Math.Max(largest, v.Length);
+        }
+
+        Vec sum = default;
+        double dropped = 0;
+        var kept = new List<(Vec Q, double E)>();
+        for (int k = 0; k < net.Net.Length; k++)
+        {
+            Vec v = net.Net[k];
+            double size = v.Length, e = gamma * net.Magnitude[k];
+            if (size <= e || size <= 1e-10 * largest)
+            {
+                if (size > e)
+                {
+                    dropped = Math.Max(dropped, size / largest);
+                }
+
+                continue;
+            }
+
+            Vec q = v - (axis * axis.Dot(v));
+            double length = q.Length;
+            if (!(length > e))
+            {
+                return null;
+            }
+
+            sum += q * (1 / length);
+            kept.Add((q, e));
+        }
+
+        double total = sum.Length;
+        if (kept.Count == 0 || !(total > 1e-9 * kept.Count))
+        {
+            return null;
+        }
+
+        Vec middle = sum * (1 / total);
+        double cosMin = 1;
+        foreach (var (q, e) in kept)
+        {
+            double along = middle.Dot(q);
+            if (!(along > e))
+            {
+                return null;
+            }
+
+            cosMin = Math.Min(cosMin, (along - e) / (q.Length + e));
+        }
+
+        return (middle, Math.Acos(Math.Clamp(cosMin, -1, 1)), dropped);
     }
 
     private static double[] Sizes(Vec[] v) => [.. v.Select(x => x.Length)];
@@ -638,5 +821,10 @@ internal readonly record struct PatchBounds(double Reach, double Su, double Sv, 
 /// </summary>
 internal sealed record NormalInfo(bool Valid, Vec Axis, double CosHalf, double DMin, double CrossMin, double Ds, double Dt, double Dss, double Dst, double Dtt)
 {
+    /// <summary>The largest coefficient taken as nought beside the largest (not by its own rounding), over the largest's
+    /// size: where it alone isn't nought, within about this share of the patch's size of a corner, the normal may leave the
+    /// cone (review 6's N1).</summary>
+    internal double Dropped { get; init; }
+
     internal static NormalInfo None { get; } = new(false, default, -1, 0, 0, 0, 0, 0, 0, 0);
 }

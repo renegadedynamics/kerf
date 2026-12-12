@@ -1204,6 +1204,180 @@ public class EdgeFaceIntersectTests
         }
     }
 
+    // Review 6's S1: a line along a sphere's pole normal, 1.05T or 3T beside the pole at size 1e-3 and T 1e-9, crosses the
+    // sphere; the foot stalled at the pole and read 1.6 to 3T there, so the crossing came back NearTolerance, beyond the
+    // reported set's 1.1T. A crossing away from the face's bounding edges meets the face: never NearTolerance, its
+    // distance within the tolerance
+    [Theory]
+    [InlineData(false, 1.05)]
+    [InlineData(false, 3)]
+    [InlineData(true, 1.05)]
+    [InlineData(true, 3)]
+    public void A_crossing_beside_a_NURBS_sphere_s_pole_is_never_near_the_tolerance(bool offset, double besideT)
+    {
+        const double size = 1e-3, t = 1e-9;
+        BSplineSurface sphere = NurbsSphere(new Point3D(0.1 * size, -0.2 * size, 0.05 * size), size);
+        Surface surface = offset ? new OffsetSurface(sphere, 0.2 * size) : sphere;
+        var (bu, bv) = surface.Bounds;
+        double u = (bu.Minimum + bu.Maximum) / 2;
+        Point3D pole = surface.Evaluate(u, bv.Maximum);
+        var d1 = surface.Derivatives(u, bv.Maximum - (1e-4 * bv.Length), 1);
+        Vector3D a = d1.DerivativeU.Cross(d1.DerivativeV);
+        a *= 1 / a.Magnitude;
+        Vector3D q1 = (Math.Abs(a.X) < 0.9 ? Vector3D.UnitX : Vector3D.UnitY).Cross(a);
+        q1 *= 1 / q1.Magnitude;
+        Vector3D q2 = a.Cross(q1);
+        Face face = Natural(surface);
+        var options = new MeetingOptions { Tolerance = t };
+        for (int k = 0; k < 12; k++)
+        {
+            double az = 2 * Math.PI * (k + 0.37) / 12;
+            Vector3D beside = (q1 * Math.Cos(az)) + (q2 * Math.Sin(az));
+            Point3D start = pole + (beside * (besideT * t)) + (a * (-0.3 * size));
+            var result = EdgeOf(new LineCurve3D(start, new Direction3D(a.X, a.Y, a.Z)), new Interval(0, 0.6 * size)).FindMeetings(face, options);
+            if (!result.IsSuccess)
+            {
+                continue;
+            }
+
+            Assert.All(result.Value.Where(m => m.Kind == MeetingKind.Crossing), m =>
+            {
+                if (m.Flags.HasFlag(MeetingFlags.OnBoundary))
+                {
+                    // By a bounding edge (the offset face's edges meet at its pole) the face may end, so the distance is
+                    // that edge's, within its own tolerance (1e-7 here), as the flag says
+                    Assert.True(m.Point.Distance <= 1e-7, $"azimuth {k}: {m.Point.Distance / t:G4}T");
+                    return;
+                }
+
+                Assert.False(m.Flags.HasFlag(MeetingFlags.NearTolerance), $"azimuth {k}: {m.Point.Distance / t:G4}T");
+                Assert.True(m.Point.Distance <= 1.1 * t, $"azimuth {k}: {m.Point.Distance / t:G4}T");
+            });
+        }
+    }
+
+    // A ramp wound 1.5 times round the z axis (one Bézier patch, degree 12 along the turn, linear across), rising pitch per
+    // radian: every normal within a right angle of the axis, yet it lies over itself
+    private static BezierSurface Ramp(double pitch)
+    {
+        const int n = 12, m = 400;
+        double turn = 3 * Math.PI;
+        double Bern(int i, double x)
+        {
+            double r = 1, c = 1;
+            for (int k = 0; k < i; k++)
+            {
+                r *= x;
+            }
+
+            for (int k = 0; k < n - i; k++)
+            {
+                r *= 1 - x;
+            }
+
+            for (int k = 1; k <= i; k++)
+            {
+                c = c * (n - i + k) / k;
+            }
+
+            return r * c;
+        }
+
+        // Least squares fit of the circle on [0, 3π]
+        double[] Fit(Func<double, double> f)
+        {
+            var a = new double[n + 1, n + 2];
+            for (int i = 0; i <= n; i++)
+            {
+                for (int k = 0; k < m; k++)
+                {
+                    double x = k / (m - 1.0), bi = Bern(i, x);
+                    for (int j = 0; j <= n; j++)
+                    {
+                        a[i, j] += bi * Bern(j, x);
+                    }
+
+                    a[i, n + 1] += bi * f(turn * x);
+                }
+            }
+
+            for (int col = 0; col <= n; col++)
+            {
+                int pivot = col;
+                for (int r = col + 1; r <= n; r++)
+                {
+                    pivot = Math.Abs(a[r, col]) > Math.Abs(a[pivot, col]) ? r : pivot;
+                }
+
+                for (int j = 0; j <= n + 1; j++)
+                {
+                    (a[col, j], a[pivot, j]) = (a[pivot, j], a[col, j]);
+                }
+
+                for (int r = 0; r <= n; r++)
+                {
+                    if (r != col)
+                    {
+                        double f2 = a[r, col] / a[col, col];
+                        for (int j = 0; j <= n + 1; j++)
+                        {
+                            a[r, j] -= f2 * a[col, j];
+                        }
+                    }
+                }
+            }
+
+            return [.. Enumerable.Range(0, n + 1).Select(i => a[i, n + 1] / a[i, i])];
+        }
+
+        double[] cx = Fit(Math.Cos), cy = Fit(Math.Sin);
+        var poles = new Point3D[(n + 1) * 2];
+        for (int i = 0; i <= n; i++)
+        {
+            double z = pitch * turn * i / n;
+            poles[i * 2] = new Point3D(cx[i], cy[i], z);
+            poles[(i * 2) + 1] = new Point3D(1.5 * cx[i], 1.5 * cy[i], z);
+        }
+
+        return new BezierSurface(new Grid<Point3D>(poles, n + 1, 2));
+    }
+
+    // Review 6's S2: the ramp's turns 1.5T apart; a line along the top turn 0.5T under it lies 1T over the turn below, and
+    // the foot kept on that one (the patch one sheet by its normals' cone) read 1T on the wrong side. Over the plane square
+    // to the axis the ramp isn't one to one, so it is searched part by part: 0.5T on the side under the top turn (the other
+    // side from a line 0.5T over it), or refused
+    [Fact]
+    public void A_line_between_the_turns_of_a_ramp_lying_over_itself_reads_the_nearer_turn()
+    {
+        double pitch = 1.5 * T / (2 * Math.PI), th = 1.275 * 2 * Math.PI, rad = 1.25;
+        Face face = Natural(Ramp(pitch));
+        var at = new Point3D(rad * Math.Cos(th), rad * Math.Sin(th), pitch * th);
+        var tangent = new Vector3D(-Math.Sin(th) * rad, Math.Cos(th) * rad, pitch);
+        tangent *= 1 / tangent.Magnitude;
+        EdgeFaceMeeting? Along(double g)
+        {
+            Point3D start = at + new Vector3D(0, 0, g * T) + (tangent * -0.15);
+            var result = EdgeOf(new LineCurve3D(start, new Direction3D(tangent.X, tangent.Y, tangent.Z)), new Interval(0, 0.3)).FindMeetings(face, Options);
+            if (!result.IsSuccess)
+            {
+                Assert.Contains(result.Diagnostics, x => x.Code == MeasurementDiagnostics.IntersectionUndecided || x.Code == MeasurementDiagnostics.IntersectionUnsettled);
+                return null;
+            }
+
+            var meeting = Assert.Single(result.Value);
+            Assert.True(meeting.Point.Distance <= 0.55 * T, $"{g}T: {meeting.Point.Distance / T:G4}T");
+            return meeting;
+        }
+
+        var over = Along(0.5);
+        var under = Along(-0.5);
+        Assert.NotNull(over);
+        if (under is not null)
+        {
+            Assert.NotEqual(over.Side, under.Side);
+        }
+    }
+
     // Review 5's M2: with a cell compared counted as a glance, a curve lying along a bumpy face of 120 × 120 bicubic patches
     // ran 209 s within its default limit; its supports, past the boxes, are now counted a unit, and every patch's box a
     // foot compares a quarter of a glance, so the call answers or is refused at the limit within seconds

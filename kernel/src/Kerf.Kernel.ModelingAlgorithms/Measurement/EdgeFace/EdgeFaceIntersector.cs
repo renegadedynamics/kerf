@@ -932,8 +932,8 @@ internal static class EdgeFaceIntersector
                 {
                     // Certain end signs that differ: an odd number of crossings, reported as one, on the side it goes to
                     // (review 2's M1); never "may be two"
-                    MeetingEnd nearest = Nearest(segments, inside);
-                    meetings.Add(new EdgeFaceMeeting(MeetingKind.Crossing, start, end, nearest, SideOf(walk.Last), Near(flags, nearest)));
+                    var (gn, nearest) = NearestAt(segments, inside);
+                    meetings.Add(new EdgeFaceMeeting(MeetingKind.Crossing, start, end, nearest, SideOf(walk.Last), Crossing(flags, nearest, gn, boundarySet)));
                     continue;
                 }
 
@@ -960,9 +960,9 @@ internal static class EdgeFaceIntersector
                 for (int k = 0; k < cuts.Count; k++)
                 {
                     double from = k == 0 ? a : (cuts[k - 1].G + cuts[k].G) / 2, to = k == cuts.Count - 1 ? b : (cuts[k].G + cuts[k + 1].G) / 2;
-                    MeetingEnd point = End(cuts[k].G, inside);
+                    MeetingEnd point = Crossed(cuts[k], inside, reported, boundarySet);
                     MeetingEnd s0 = k == 0 ? start : End(from, inside), s1 = k == cuts.Count - 1 ? end : End(to, inside);
-                    meetings.Add(new EdgeFaceMeeting(MeetingKind.Crossing, s0, s1, point, SideOf(cuts[k].After), Near(flags, point)));
+                    meetings.Add(new EdgeFaceMeeting(MeetingKind.Crossing, s0, s1, point, SideOf(cuts[k].After), Crossing(flags, point, cuts[k].G, boundarySet)));
                 }
             }
 
@@ -1004,22 +1004,51 @@ internal static class EdgeFaceIntersector
 
         private MeetingFlags Near(MeetingFlags flags, MeetingEnd point) => point.Distance > tol ? flags | MeetingFlags.NearTolerance : flags;
 
+        // A crossing away from the face's bounding edges and vertices (in it, or by a seam or a pole, with the face round them)
+        // meets the face, so it is never near the tolerance, whatever distance its foot found (review 6's S1: a foot stalled
+        // at a pole read 1.6 to 3T at such a crossing, and flagged it); one by a bounding edge or vertex may lie beside the face
+        // within that one's own larger tolerance, and is as far as it
+        private MeetingFlags Crossing(MeetingFlags flags, MeetingEnd point, double g, Intervals boundarySet) => boundarySet.Contains(g) ? Near(flags, point) : flags;
+
+        // A crossing's point: its distance the one found there, but no more than the reach of its bracket's ends, as the curve
+        // meets the surface within the bracket (review 6's S1: a foot stalled at a pole gave 1.6 to 3T at a crossing, beyond
+        // the reported set's 1.1T)
+        private MeetingEnd Crossed((double G, int After, double Lo, double Hi) cut, Intervals inside, Intervals reported, Intervals boundarySet)
+        {
+            MeetingEnd point = End(cut.G, inside);
+            // Only where the face holds the bracket, away from its bounding edges and vertices: beside them the face may end
+            if (point.Distance == 0 || double.IsNaN(cut.Lo) || !reported.List.Any(x => x.A <= cut.Lo && cut.Hi <= x.B) || boundarySet.Overlaps(cut.Lo, cut.Hi))
+            {
+                return point;
+            }
+
+            Vec p = PointAt(cut.G);
+            double reach = Math.Max((PointAt(cut.Lo) - p).Length, (PointAt(cut.Hi) - p).Length);
+            // The bracket's chord stands for its arc where it is short beside the tolerance; a long one says nothing here
+            reach += 64 * Bernstein.Unit * p.Size;
+            return reach < point.Distance && reach <= tol ? point with { Distance = reach } : point;
+        }
+
         // The nearest place found: by the distances known to be met (the surface's inside a run in the face, the nearest
         // edge's or vertex's in a tube), and by the lower bound (the surface's anywhere), each refined by golden section;
         // the one nearer by its distance as the sets know it
-        private MeetingEnd Nearest(List<(double A, double B)> segments, Intervals inside)
+        private MeetingEnd Nearest(List<(double A, double B)> segments, Intervals inside) => NearestAt(segments, inside).Point;
+
+        private (double G, MeetingEnd Point) NearestAt(List<(double A, double B)> segments, Intervals inside)
         {
-            MeetingEnd best = End(Search(segments, x => Met(x, inside)), inside);
+            double g = Search(segments, x => Met(x, inside));
+            MeetingEnd best = End(g, inside);
             if (best.Distance > 0)
             {
-                MeetingEnd other = End(Search(segments, x => Proxy(x, inside)), inside);
+                double go = Search(segments, x => Proxy(x, inside));
+                MeetingEnd other = End(go, inside);
                 if (other.Distance < best.Distance)
                 {
-                    best = other;
+                    (g, best) = (go, other);
                 }
             }
 
-            return best;
+            return (g, best);
         }
 
         // A distance met at g: the surface's inside a run in the face, else the nearest edge's or vertex's
@@ -1077,7 +1106,9 @@ internal static class EdgeFaceIntersector
         {
             private (double A, double B)? _zero;
 
-            internal List<(double G, int After)> Crossings { get; } = [];
+            /// <summary>The crossings: where, the sign after, and the bracket holding the change of sign (NaN where none is
+            /// known).</summary>
+            internal List<(double G, int After, double Lo, double Hi)> Crossings { get; } = [];
 
             internal int First { get; private set; }
 
@@ -1094,7 +1125,7 @@ internal static class EdgeFaceIntersector
                 if (Last != 0 && sign != Last)
                 {
                     // Changed sign within rounding of nought: a crossing there
-                    Crossings.Add((_zero is { } z ? (z.A + z.B) / 2 : at, sign));
+                    Crossings.Add(_zero is { } z ? ((z.A + z.B) / 2, sign, z.A, z.B) : (at, sign, double.NaN, double.NaN));
                 }
 
                 First = First == 0 ? sign : First;
@@ -1102,11 +1133,12 @@ internal static class EdgeFaceIntersector
                 _zero = null;
             }
 
-            /// <summary>One simple root in [a, b], the sign before it <paramref name="before"/>.</summary>
-            internal void Root(double a, double at, int before)
+            /// <summary>One simple root at <paramref name="at"/> within [lo, hi] (from a), the sign before it
+            /// <paramref name="before"/>.</summary>
+            internal void Root(double a, double at, int before, double lo, double hi)
             {
                 Sign(before, a);
-                Crossings.Add((at, -before));
+                Crossings.Add((at, -before, lo, hi));
                 Last = -before;
             }
 
@@ -1208,7 +1240,7 @@ internal static class EdgeFaceIntersector
                         }
                     }
 
-                    walk.Root(g0, g0 + ((g1 - g0) * (lo + hi) / 2), s0);
+                    walk.Root(g0, g0 + ((g1 - g0) * (lo + hi) / 2), s0, g0 + ((g1 - g0) * lo), g0 + ((g1 - g0) * hi));
                     return;
                 }
             }
@@ -1226,7 +1258,7 @@ internal static class EdgeFaceIntersector
                     }
                     else if (sa != 0 && sb != 0)
                     {
-                        walk.Root(g0, (g0 + g1) / 2, sa);
+                        walk.Root(g0, (g0 + g1) / 2, sa, g0, g1);
                     }
                     else
                     {
@@ -1276,7 +1308,7 @@ internal static class EdgeFaceIntersector
             int sa = SignAt(g0), sb = SignAt(g1);
             if (sa != 0 && sb != 0 && sa != sb)
             {
-                walk.Root(g0, (g0 + g1) / 2, sa);
+                walk.Root(g0, (g0 + g1) / 2, sa, g0, g1);
             }
             else if (sa == 0 && sb == 0)
             {
@@ -1338,7 +1370,7 @@ internal static class EdgeFaceIntersector
                     }
                 }
 
-                walk.Root(g0, (lo + hi) / 2, sa);
+                walk.Root(g0, (lo + hi) / 2, sa, lo, hi);
             }
             else if (sa == 0 && sb == 0)
             {
