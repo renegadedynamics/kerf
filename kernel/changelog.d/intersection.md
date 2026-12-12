@@ -13,7 +13,7 @@
   (the face's point classifier couldn't decide); a touch that may be two crossings warns
   `measurement.intersection-may-be-two`. Where the tolerance is too fine for the coordinates' size or an edge's length
   in double precision and the depth limit is reached, the message names the cause, with values `tolerance` and
-  `needed`. Every step is counted, the face's reading and its classifier calls (in
-  proportion to its edges) included, so the work limit bounds the time on faces with many holes too: with the default
-  a call fails once its runs inside the face × the face's edges pass about 6 million, and raising `WorkLimit` may let it
-  answer.
+  `needed`. Every step is counted, the face's reading and its classifier calls included,
+  so the work limit bounds the time on faces with many holes too, and a call of the classifier counts what it looked
+  at, a few dozen edges and polygons however many holes: a 4,000-span wobble over a plate of 40,000 holes answers in
+  about a second. A call that reaches the limit fails, and raising `WorkLimit` may let it answer.
