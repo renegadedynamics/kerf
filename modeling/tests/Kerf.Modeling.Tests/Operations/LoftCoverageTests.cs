@@ -761,7 +761,8 @@ public class LoftCoverageTests
         }
     }
 
-    // The hashes the L1 base (8cb6ac131) built, before holes, open sections and points
+    // The hashes the L1 base (8cb6ac131) built, before holes, open sections and points; the triangle, square, pentagon rows
+    // since automatic corner matching joins their corners (decision 89505, L2)
     private static readonly Dictionary<string, string> Before = new()
     {
         ["two circles|Smooth|free"] = "0D2A1640A1A9E684",
@@ -784,11 +785,11 @@ public class LoftCoverageTests
         ["vase, uneven spacing|Straight|free"] = "C36EB4113DBCC094",
         ["vase, uneven spacing|NoOvershoot|free"] = "E1B95E23C3A48C43",
         ["vase, uneven spacing|NoOvershoot|square"] = "577488A01B135637",
-        ["triangle, square, pentagon|Smooth|free"] = "11DAF01A12821A7C",
-        ["triangle, square, pentagon|Smooth|square"] = "8EA1C2A862BD5576",
-        ["triangle, square, pentagon|Straight|free"] = "04508190FF2DE949",
-        ["triangle, square, pentagon|NoOvershoot|free"] = "759377F4E56117A0",
-        ["triangle, square, pentagon|NoOvershoot|square"] = "A7D3A27134571E43",
+        ["triangle, square, pentagon|Smooth|free"] = "9F35A3DA9317EBF3",
+        ["triangle, square, pentagon|Smooth|square"] = "09EE75146DED1B4B",
+        ["triangle, square, pentagon|Straight|free"] = "5EAD26FE878605FF",
+        ["triangle, square, pentagon|NoOvershoot|free"] = "0A179528269307D8",
+        ["triangle, square, pentagon|NoOvershoot|square"] = "78CB751A5DEC8F8D",
         ["circle to square|Smooth|free"] = "9EA8A711F96129BD",
         ["circle to square|Smooth|square"] = "D3B69DEFB6029CE5",
         ["circle to square|Straight|free"] = "8EE6498CA69A5BEF",

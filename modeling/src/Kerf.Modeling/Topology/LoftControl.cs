@@ -235,7 +235,65 @@ public sealed record LoftReport
     /// <param name="To">Where it ends.</param>
     /// <param name="IsSeam">Whether it joins the two sections' seams.</param>
     /// <param name="IsChosen">Whether the loft chose it (no seams or connectors given for these sections), rather than the caller.</param>
-    public sealed record Connector(int Section, Point3D From, Point3D To, bool IsSeam, bool IsChosen);
+    public sealed record Connector(int Section, Point3D From, Point3D To, bool IsSeam, bool IsChosen)
+    {
+        /// <summary>The tag whose points it joins (<see cref="ModelLoftOptions.Tags"/>, or a rail's tag); null for none.</summary>
+        public string? Tag { get; init; }
+
+        /// <summary>The rail whose crossings it joins, by its place in <see cref="ModelLoftOptions.Rails"/>; null for none.</summary>
+        public int? Rail { get; init; }
+    }
+
+    /// <summary>
+    /// How a controlled loft followed one of its rails (<see cref="ModelLoftOptions.Rails"/>; decisions 89502 to 89504).
+    /// </summary>
+    public sealed record RailReport
+    {
+        /// <summary>Where the rail crosses each section, in the loft's order (a point section's point for a tip).</summary>
+        public required ImmutableArray<Point3D> Crossings { get; init; }
+
+        /// <summary>
+        /// The largest distance between the loft's edge along the rail and the rail, measured: at five points of every span
+        /// of the edge, each found on the rail by Newton's method, and at every crossing. Past 1e-7 mm the loft is refused.
+        /// </summary>
+        public required double Deviation { get; init; }
+
+        /// <summary>Whether the rail runs on before the first section, and was trimmed there.</summary>
+        public required bool TrimmedStart { get; init; }
+
+        /// <summary>Whether the rail runs on past the last section, and was trimmed there.</summary>
+        public required bool TrimmedEnd { get; init; }
+
+        /// <summary>
+        /// The loft's sharpest bending beside the rail, over the sharpest of what it was made from there (the sections, the
+        /// rails, the loft without rails): about 1 where the rail leads the loft as it would go, more where it forces a
+        /// ridge. Past 5 the loft warns with <see cref="ModelingDiagnostics.LoftRailStrained"/>.
+        /// </summary>
+        public required double Strain { get; init; }
+
+        /// <summary>
+        /// How far, along the loft's axis, the rail's point at a given place along the loft lies from its neighbors' (less
+        /// their difference at the sections): rails drawn with their points spaced differently. Past 1e-7 of the loft's size the
+            /// loft warns with <see cref="ModelingDiagnostics.LoftRailParametersDiffer"/>, as rails of one shape then shape it
+        /// as rails that differ, with many more poles; rails drawn on one parameter don't.
+        /// </summary>
+        public required double ParameterSpread { get; init; }
+
+        /// <summary>
+        /// The largest jump in curvature (relative to the curvature there) across a middle section of the loft's surface
+        /// beside the rail, where the rail's crossings aren't spaced as the sections are and the loft can only be made
+        /// slope-continuous there (decision 89504); 0 elsewhere. A <see cref="LoftInterpolation.Smooth"/> loft warns of any
+        /// with <see cref="ModelingDiagnostics.LoftRailCurvatureBreak"/>.
+        /// </summary>
+        public required double CurvatureJump { get; init; }
+
+        /// <summary>
+        /// Whether the rail was fitted to the loft's spacing (within 5e-8 mm) rather than taken exactly: by
+        /// <see cref="ModelLoftOptions.RailsByHeight"/>, or where its crossings are spaced too unevenly
+        /// (<see cref="ModelingDiagnostics.LoftRailFitted"/>).
+        /// </summary>
+        public required bool Fitted { get; init; }
+    }
 
     /// <summary>How the loft leaves its first section or arrives at its last; the angles are held in degrees.</summary>
     /// <param name="Requested">The condition asked.</param>
@@ -335,6 +393,15 @@ public sealed record LoftReport
 
     /// <summary>The holes it carries through its sections, one chain for each hole of a face (decision 88001); empty for sections without holes, and empty where not set.</summary>
     public ImmutableArray<HoleChain> Holes { get; init; } = [];
+
+    /// <summary>How it followed each rail, in the order <see cref="ModelLoftOptions.Rails"/> gives them; empty without rails.</summary>
+    public ImmutableArray<RailReport> Rails { get; init; } = [];
+
+    /// <summary>The poles of all its lateral faces' surfaces, summed: what later operations on it carry.</summary>
+    public int PoleCount { get; init; }
+
+    /// <summary>The largest degree of its lateral faces' surfaces, across (U) and along (V) the loft.</summary>
+    public (int U, int V) LargestDegree { get; init; }
 }
 
 /// <summary>A controlled loft's part and its report (<see cref="Operations.ControlledLoft"/>).</summary>

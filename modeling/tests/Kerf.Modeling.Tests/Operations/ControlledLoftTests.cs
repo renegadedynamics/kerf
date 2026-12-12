@@ -184,7 +184,7 @@ public class ControlledLoftTests
     [InlineData("twisted rectangles, connectors", 4000.0, 4, 90.0, false)]
     [InlineData("twisted rectangles, automatic", 6500.0, 4, 0.0, true)]
     [InlineData("twisted rectangles, connectors, normal both ends", 4493.496437401836, 4, 90.0, false)]
-    [InlineData("square to triangle, automatic", 3886.629621395389, 7, -0.2745934667503168, true)]
+    [InlineData("square to triangle, automatic", 3750.0423396407314, 4, -15.0, true)]
     [InlineData("square to triangle, connectors", 3750.0423396407314, 4, 15.0, false)]
     [InlineData("ring, closed", 15406.98645937549, 5, 0.0, true)]
     [InlineData("ring of three squares, closed", 13257.98290653596, 4, 0.0, true)]
@@ -706,9 +706,11 @@ public class ControlledLoftTests
     {
         ModelLoftOptions With(params LoftConnector[] connectors) => new() { Seams = [new SectionPoint.Vertex(0), new SectionPoint.Vertex(0)], Connectors = [.. connectors] };
         var sections = new Shape[] { Square(16, 0), Square(16, 20) };
-        // Two connectors from one vertex
+        // Two connectors from one vertex of the first section: the face between their ends on the second closes to it
+        // there (decision 89507), a triangle, where they were refused before
         var meet = ControlledLoft(sections, With(new LoftConnector(0, new SectionPoint.Vertex(1), new SectionPoint.Vertex(1)), new LoftConnector(0, new SectionPoint.Vertex(1), new SectionPoint.Vertex(2))));
-        Assert.Equal(ModelingDiagnostics.LoftConnectorsCross, meet.Error!.Code);
+        Assert.True(meet.IsSuccess, meet.Error?.Message);
+        Assert.True(((Shape)meet.Value.Part.Solids().Single()).IsValid);
         // One that ends on the other section's seam, from elsewhere
         var seam = ControlledLoft(sections, With(new LoftConnector(0, new SectionPoint.Vertex(2), new SectionPoint.Vertex(0))));
         Assert.Equal(ModelingDiagnostics.LoftConnectorsCross, seam.Error!.Code);
@@ -813,9 +815,10 @@ public class ControlledLoftTests
         Assert.Equal(6052.805775535298, made.Part.Solids().Single().Volume, 1e-6);
         Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-9);
         Assert.InRange(FacesOffEnds(made.Part.Solids().Single(), [slot, Circle(8, 25)]), 0, 1e-11);
-        // A dodecagon to a triangle: every vertex of each splits the other, 15 faces round
+        // A dodecagon to a triangle: every vertex of each splits the other, but the triangle's corners are joined to three
+        // of the dodecagon's (decision 89505), so 12 faces round, not 15
         var dodecagon = ShapeFactory.Polygon([.. Enumerable.Range(0, 12).Select(i => OnCircle(10, 30 * i + 15, 0))], closed: true).Value;
-        Assert.Equal(15, Built(Make([dodecagon, Triangle(8, 20)], new ModelLoftOptions())).Report.LateralFaceCount);
+        Assert.Equal(12, Built(Make([dodecagon, Triangle(8, 20)], new ModelLoftOptions())).Report.LateralFaceCount);
     }
 
     [Fact]

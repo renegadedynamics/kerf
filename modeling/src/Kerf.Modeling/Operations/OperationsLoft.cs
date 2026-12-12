@@ -83,10 +83,103 @@ public sealed record ModelLoftOptions
         get;
         init => field = value ?? throw new ArgumentNullException(nameof(value));
     } = new SectionCondition.Free();
+
+    /// <summary>
+    /// Tag sets the loft pairs (decision 89501): each tag names one point on every section, a vertex or a point at a
+    /// fraction along an edge (<see cref="ModelShape.TaggedPoints(string)"/>), and the loft joins those points from section
+    /// to section, an edge of the solid along each, as a <see cref="Connectors"/> entry would. A point at a fraction splits
+    /// the loft's faces there, not the section's curves. Between tagged points the sections pair by arc length. A tag
+    /// missing from a section fails with <see cref="ModelingDiagnostics.TagNotFound"/> (value <c>section</c>); tags out of
+    /// order round a section with <see cref="ModelingDiagnostics.LoftConnectorsCross"/>; a tag on a hole's loop paired with
+    /// one on an outer loop with <see cref="ModelingDiagnostics.LoftTagLoopsDiffer"/>. Two tags on one vertex of a section
+    /// and on two points of the next close the faces between them to a point there (decision 89507).
+    /// </summary>
+    /// <exception cref="ArgumentException">A tag isn't a tag's text, or is given twice.</exception>
+    public ImmutableArray<string> Tags
+    {
+        get;
+        init
+        {
+            if (value.IsDefault)
+            {
+                field = [];
+                return;
+            }
+            foreach (var tag in value)
+                TagTable.Checked(tag, nameof(value));
+            if (value.Distinct(StringComparer.Ordinal).Count() != value.Length)
+                throw new ArgumentException("A tag can be given only once.", nameof(value));
+            field = value;
+        }
+    } = [];
+
+    /// <summary>
+    /// The rails the loft follows (decision 89502): each crosses every section once, and the loft runs along it exactly,
+    /// shaping the sections between rails by turning and scaling them about their centers (decision 89503).
+    /// </summary>
+    /// <exception cref="ArgumentException">A rail is null.</exception>
+    public ImmutableArray<LoftRail> Rails
+    {
+        get;
+        init => field = value.IsDefault ? [] : value.Any(r => r is null)
+            ? throw new ArgumentException("A rail can't be null.", nameof(value))
+            : value;
+    } = [];
+
+    /// <summary>
+    /// Whether each rail is reparametrized so that its height along the loft follows the loft's own (decision 89508), so
+    /// rails of one shape drawn with different spacing of their points shape the loft alike. It is fitted within 5e-8 mm,
+    /// at a cost: in a case measured, about four times the poles along the loft of the rails as drawn.
+    /// <see cref="LoftReport.PoleCount"/> says what it cost.
+    /// </summary>
+    public bool RailsByHeight { get; init; }
+}
+
+/// <summary>
+/// A rail of a controlled loft (<see cref="ModelLoftOptions.Rails"/>; decision 89502): a curve the loft's surface follows
+/// exactly. It must cross each section once; it may run past the first and last sections, and is trimmed there.
+/// </summary>
+public sealed record LoftRail
+{
+    /// <summary>A rail along <paramref name="path"/>.</summary>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is null.</exception>
+    public LoftRail(Curve path) => Path = path;
+
+    /// <summary>The curve the loft follows.</summary>
+    /// <exception cref="ArgumentNullException">The value is null.</exception>
+    public Curve Path
+    {
+        get;
+        init => field = value ?? throw new ArgumentNullException(nameof(value));
+    }
+
+    /// <summary>
+    /// A tag whose point on each section must be where the rail crosses it, within a millionth of the section's size, or the
+    /// loft fails with <see cref="ModelingDiagnostics.LoftRailOffTag"/>; null for none.
+    /// </summary>
+    /// <exception cref="ArgumentException">The tag isn't a tag's text.</exception>
+    public string? Tag
+    {
+        get;
+        init => field = value is null ? null : TagTable.Checked(value, nameof(value));
+    }
 }
 
 public static partial class Operations
 {
+    // A section given as an object holding one face or one wire (a sketch of one region, a curve), that face or wire, so
+    // a tagged object can be given as it is (decision 89501)
+    private static Shape LoftSection(Shape shape)
+    {
+        if (shape.IsDefault || shape.Type != ShapeKind.Compound)
+            return shape;
+        var faces = shape.Faces();
+        if (faces.Count == 1)
+            return faces[0];
+        var wires = shape.Wires();
+        return faces.Count == 0 && wires.Count == 1 ? wires[0] : shape;
+    }
+
     /// <summary>
     /// A solid lofted through closed sections (wires, or faces, each hole carried through every section) whose points are joined as asked: seams and
     /// connectors between consecutive sections, paired by arc length or parameter between them, shaped between them by one
@@ -175,7 +268,7 @@ public static partial class Operations
         ArgumentNullException.ThrowIfNull(sections);
         options ??= ModelLoftOptions.Default;
         var given = sections.ToList();
-        var list = given.Select(s => s is null ? default : s.AsShape()).ToList();
+        var list = given.Select(s => s is null ? default : LoftSection(s.AsShape())).ToList();
         if (list.Count < (options.Closed ? 3 : 2))
             throw new ArgumentException(options.Closed ? "A closed loft needs three sections or more." : "A loft needs two sections or more.", nameof(sections));
         if (list.Any(s => s.IsDefault))
@@ -188,7 +281,7 @@ public static partial class Operations
             // The objects given, so what each face and edge of the loft was derived from is known (decision 2759)
             using var log = HistoryLog.Open();
             log.Bring(given);
-            return Kerf.Modeling.ControlledLoft.Build(list, options);
+            return Kerf.Modeling.ControlledLoft.Build(list, options, [.. given.Select(x => (IShape)x)]);
         });
     }
 
@@ -231,7 +324,7 @@ public static partial class Operations
         ArgumentNullException.ThrowIfNull(sections);
         options ??= ModelLoftOptions.Default;
         var given = sections.ToList();
-        var list = given.Select(s => s is null ? default : s.AsShape()).ToList();
+        var list = given.Select(s => s is null ? default : LoftSection(s.AsShape())).ToList();
         if (list.Count < (options.Closed ? 3 : 2))
             throw new ArgumentException(options.Closed ? "A closed loft needs three sections or more." : "A loft needs two sections or more.", nameof(sections));
         if (list.Any(s => s.IsDefault))
@@ -245,7 +338,7 @@ public static partial class Operations
         {
             using var log = HistoryLog.Open();
             log.Bring(given);
-            return Kerf.Modeling.ControlledLoft.BuildSurface(list, options);
+            return Kerf.Modeling.ControlledLoft.BuildSurface(list, options, [.. given.Select(x => (IShape)x)]);
         });
     }
 

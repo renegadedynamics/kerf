@@ -86,11 +86,11 @@ internal static partial class ControlledLoft
             }
             var (um, vm) = ((U0 + U1) / 2, (V0 + V1) / 2);
             return inU
-                ? (new Patch { P = P, Q = Q, Poles = low, U0 = U0, U1 = um, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV, Loop = Loop, StartTip = StartTip, EndTip = EndTip },
-                   new Patch { P = P, Q = Q, Poles = high, U0 = um, U1 = U1, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV, Loop = Loop, StartTip = StartTip, EndTip = EndTip })
+                ? (new Patch { P = P, Q = Q, Poles = low, U0 = U0, U1 = um, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV, Loop = Loop, StartTip = StartTip, EndTip = EndTip, Corner = Corner },
+                   new Patch { P = P, Q = Q, Poles = high, U0 = um, U1 = U1, V0 = V0, V1 = V1, DepthU = DepthU + 1, DepthV = DepthV, Loop = Loop, StartTip = StartTip, EndTip = EndTip, Corner = Corner })
                 // Halved along the loft, only the half that keeps a tip's row reaches the tip
-                : (new Patch { P = P, Q = Q, Poles = low, U0 = U0, U1 = U1, V0 = V0, V1 = vm, DepthU = DepthU, DepthV = DepthV + 1, Loop = Loop, StartTip = StartTip },
-                   new Patch { P = P, Q = Q, Poles = high, U0 = U0, U1 = U1, V0 = vm, V1 = V1, DepthU = DepthU, DepthV = DepthV + 1, Loop = Loop, EndTip = EndTip });
+                : (new Patch { P = P, Q = Q, Poles = low, U0 = U0, U1 = U1, V0 = V0, V1 = vm, DepthU = DepthU, DepthV = DepthV + 1, Loop = Loop, StartTip = StartTip, Corner = Corner },
+                   new Patch { P = P, Q = Q, Poles = high, U0 = U0, U1 = U1, V0 = vm, V1 = V1, DepthU = DepthU, DepthV = DepthV + 1, Loop = Loop, EndTip = EndTip, Corner = Corner });
         }
 
         // The point and first derivatives at (s, t) of the patch's own [0, 1]²
@@ -365,7 +365,18 @@ internal static partial class ControlledLoft
             // little and a fold flips. A normal that vanishes there is a pinch, found; one that turns over is a fold, or a
             // bend too sharp to tell from one, so not proved either way (the review: squares twisted 179° are valid)
             if (Math.Min(patch.DepthU, patch.DepthV) >= 6 && patch.Folds() is { } seen)
+            {
+                // A pinch at a middle point two points close to (decision 89507) is where the first-order tip factor can
+                // vanish without any fold (review 3: NoOvershoot's limiter takes the slope across to nothing there, and the
+                // faces, built anyway, are valid and point out everywhere): not shown free of folds, rather than said to fold
+                if (seen.Pinch && patch.MiddlePoint() is { } middle)
+                {
+                    var (boxLow, boxHigh) = patch.Box();
+                    if (middle.DistanceTo(seen.At) <= boxLow.DistanceTo(boxHigh) + 1e-9 * Math.Max(1, size))
+                        return new FoldFinding(seen.At, false, true);
+                }
                 return new FoldFinding(seen.At, false, !seen.Pinch);
+            }
             if (patch.Depth >= MostDepth)
                 return new FoldFinding(patch.Derivatives(0.5, 0.5).S, false, true);
             // Halved each way in turn: the bound's cross term (S_uv) shrinks only as both sides do
@@ -730,7 +741,10 @@ internal static partial class ControlledLoft
             var ahead = patches.Where(p => Math.Abs(p.V0 - v) <= 1e-12).OrderBy(p => p.U0).ToList();
             if (behind.Count != ahead.Count || behind.Count == 0 || behind.Zip(ahead).Any(x => Math.Abs(x.First.U0 - x.Second.U0) > 1e-12))
                 return new FoldFinding((behind.FirstOrDefault() ?? patches[0]).Derivatives(0.5, 1).S, true, true);
-            var items = behind.Zip(ahead, (a, b) => (A: a, B: b)).ToList();
+            // A column closed to a point at the crease (decision 89507) meets it only there: its patches are proved as a tip's
+            var items = behind.Zip(ahead, (a, b) => (A: a, B: b)).Where(x => x.A.EndTip is null || Math.Abs(x.A.V1 - v) > 1e-12).ToList();
+            if (items.Count == 0)
+                continue;
             // At least three pieces round, so each two neighbors are a window that doesn't close on itself; pieces so made
             // that aren't neighbors are kept apart here, as the search passed over their patches as touching
             var split = false;
@@ -1003,7 +1017,8 @@ internal static partial class ControlledLoft
             if (!Overlap(x0, x1, y0, y1, margin) || Parted(x, y, margin))
                 continue;
             // Near a point end every patch meets the tip, so boxes can't part them: their directions from it do (decision 88004)
-            if ((x.EndTip ?? y.EndTip ?? x.StartTip ?? y.StartTip) is { } tip)
+            // So too beside a column closed to a point (decision 89507): the patches either side meet only there
+            if ((x.EndTip ?? y.EndTip ?? x.StartTip ?? y.StartTip ?? x.Corner ?? y.Corner) is { } tip)
             {
                 var (parted, halve, inU) = ApartFromTip(x, y, tip);
                 if (parted)
@@ -1184,7 +1199,8 @@ internal static partial class ControlledLoft
         new Patch { P = poles.GetLength(0) - 1, Q = poles.GetLength(1) - 1, Poles = poles, U0 = 0, U1 = 1, V0 = 0, V1 = 1 }.NumeratorAt(inU, s, t);
 
     /// <summary>A column's surface cut into its Bézier patches (knots inserted until each inner one is as many as the degree).</summary>
-    private static IEnumerable<Patch> BezierPatches(H4[,] grid, LoftBasis u, LoftBasis v, int column, int loop = 0, Point3D? startTip = null, Point3D? endTip = null)
+    private static IEnumerable<Patch> BezierPatches(H4[,] grid, LoftBasis u, LoftBasis v, int column, int loop = 0, Point3D? startTip = null, Point3D? endTip = null,
+                                                    IReadOnlyList<(double V, Point3D Tip)>? middle = null, IReadOnlyList<(double V, Point3D At)>? corners = null)
     {
         var (nu, nv) = (grid.GetLength(0), grid.GetLength(1));
         // Along u: every column of poles is a curve in u, given the same knots
@@ -1205,11 +1221,30 @@ internal static partial class ControlledLoft
             for (int m = 0; m < nv; m++)
                 poles[m] = uCurves[m].Poles[i];
             vCurves[i] = new HCurve(v.Degree, [.. v.Knots], poles);
+            // Cut where the column closes to a point at a middle section (decision 89507): the patches either side end on it
+            // (and beside it, so the patches either side have the point at a corner)
+            if (middle is not null || corners is not null)
+                vCurves[i].InsertKnots([.. (middle ?? []).Select(x => x.V).Concat((corners ?? []).Select(x => x.V))
+                    .Where(x => x > 0 && x < 1 && !v.Knots.Any(knot => Math.Abs(knot - x) < 1e-15)).Distinct()]);
             Saturate(vCurves[i]);
         }
         var (uValues, _) = LoftBasis.DistinctKnots(uCurves[0].Knots);
         var (vValues, _) = LoftBasis.DistinctKnots(vCurves[0].Knots);
         var (p, q) = (u.Degree, v.Degree);
+        Point3D? CornerAt(double v0, double v1)
+        {
+            foreach (var (place, at) in corners ?? [])
+                if (Math.Abs(place - v0) < 1e-12 || Math.Abs(place - v1) < 1e-12)
+                    return at;
+            return null;
+        }
+        Point3D? MiddleAt(double at)
+        {
+            foreach (var (place, tip) in middle ?? [])
+                if (Math.Abs(place - at) < 1e-12)
+                    return tip;
+            return null;
+        }
         for (int a = 0; a + 1 < uValues.Length; a++)
             for (int b = 0; b + 1 < vValues.Length; b++)
             {
@@ -1217,10 +1252,19 @@ internal static partial class ControlledLoft
                 for (int i = 0; i <= p; i++)
                     for (int j = 0; j <= q; j++)
                         poles[i, j] = vCurves[a * p + i].Poles[b * q + j];
+                var (start, end) = (b == 0 ? startTip : MiddleAt(vValues[b]), b + 2 == vValues.Length ? endTip : MiddleAt(vValues[b + 1]));
+                // A middle point's row is the point to the bit, as the tip's factor takes it, with the weights it has
+                for (int i = 0; i <= p; i++)
+                {
+                    if (start is { } s0 && b > 0)
+                        poles[i, 0] = H4.Of(s0, poles[i, 0].W);
+                    if (end is { } s1 && b + 2 < vValues.Length)
+                        poles[i, q] = H4.Of(s1, poles[i, q].W);
+                }
                 yield return new Patch
                 {
                     P = p, Q = q, Poles = poles, U0 = column + uValues[a], U1 = column + uValues[a + 1], V0 = vValues[b], V1 = vValues[b + 1], Loop = loop,
-                    StartTip = b == 0 ? startTip : null, EndTip = b + 2 == vValues.Length ? endTip : null,
+                    StartTip = start, EndTip = end, Corner = CornerAt(vValues[b], vValues[b + 1]),
                 };
             }
     }

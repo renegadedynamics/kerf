@@ -169,7 +169,7 @@ internal static partial class ControlledLoft
     /// normal at the tip (from S_uv × S_v there, S_u vanishing) and the nose's axis, at nine points across each face; both
     /// of the report's angles are it. A sharp tip has no plane: both null.
     /// </summary>
-    private static (LoftReport.EndReport Report, double? Asked) TipReport(SectionCondition asked, Column[] columns, LoftBasis vBasis, double v, Point3D tip, Vector3D? axis)
+    private static (LoftReport.EndReport Report, double? Asked) TipReport(SectionCondition asked, Column[] columns, double v, Point3D tip, Vector3D? axis)
     {
         if (axis is not { } d)
             return (new LoftReport.EndReport(asked, null, null), null);
@@ -177,7 +177,7 @@ internal static partial class ControlledLoft
         foreach (var column in columns)
             for (int m = 0; m <= 8; m++)
             {
-                var n = TipNormal(column.Grid, column.Basis, vBasis, m / 8.0, v, tip);
+                var n = TipNormal(column.Grid, column.Basis, column.VBasis, m / 8.0, v, tip);
                 var angle = Math.Atan2(n.Cross(d).Magnitude, Math.Abs(n.Dot(d)));
                 off = Math.Max(off, double.IsFinite(angle) ? angle : double.PositiveInfinity);
             }
@@ -218,6 +218,15 @@ internal static partial class ControlledLoft
 
         /// <summary>The loft's end tip where this patch's row v = 1 is it.</summary>
         public Point3D? EndTip { get; init; }
+
+        /// <summary>
+        /// A point of a neighboring column closed to it (decision 89507) on this patch's edge: the patches either side of
+        /// that column meet there, and only there, so they are parted by their directions from it.
+        /// </summary>
+        public Point3D? Corner { get; init; }
+
+        /// <summary>The middle point two points close to (decision 89507) that this patch reaches, as a tip or at a corner; none elsewhere.</summary>
+        public Point3D? MiddlePoint() => Corner ?? (StartTip is { } s && V0 > 1e-12 ? s : EndTip is { } e && V1 < 1 - 1e-12 ? e : null);
 
         /// <summary>
         /// The proof at a point end (decision 88004). The tip's row is T with the neighbor's weights, so A − wT = (1 − v)·Hh
@@ -360,12 +369,65 @@ internal static partial class ControlledLoft
                 if (lowA > 1e-12 && highB < -1e-12)
                     return (true, a, true);
             }
+            // Beside a column closed to a point the two meet it from either side of that column's narrow fan, where
+            // neither the axes nor their difference part them: a plane through T holding one direction of each (or two of
+            // either) does, where any does, the cones being polyhedral (review 2)
+            if ((a.Corner == tip || b.Corner == tip) && Separated(va!, vb!))
+                return (true, a, true);
         }
         var wider = (ca?.Spread ?? Math.PI) >= (cb?.Spread ?? Math.PI) ? a : b;
         var (u0, u1) = wider.Split(true);
         var (v0, v1) = wider.Split(false);
         double Spread(Patch p) => DirectionCone(p, tip).Cone?.Spread ?? Math.PI;
         return (false, wider, Math.Max(Spread(u0), Spread(u1)) <= Math.Max(Spread(v0), Spread(v1)));
+    }
+
+    // Whether the cones the two sets span meet only at the origin: some plane through it has one set on one side and the
+    // other on the other. Two polyhedral cones so parted are parted by a plane spanned by two of their vectors, on which
+    // only those lie; so each such plane is tried, the vectors on it allowed where they leave the cones apart there (all
+    // from one set, or one direction from each, not the same).
+    private static bool Separated(Vector3D[] a, Vector3D[] b)
+    {
+        const double on = 1e-12;
+        var ua = a.Select(x => x / x.Magnitude).ToArray();
+        var ub = b.Select(x => x / x.Magnitude).ToArray();
+        var all = ua.Concat(ub).ToArray();
+        for (int i = 0; i < all.Length; i++)
+            for (int j = i + 1; j < all.Length; j++)
+            {
+                var n = all[i].Cross(all[j]);
+                if (!(n.Magnitude > 1e-9))
+                    continue;
+                n = n / n.Magnitude;
+                foreach (var sign in new[] { 1.0, -1.0 })
+                {
+                    var parted = true;
+                    var (onA, onB) = (new List<Vector3D>(), new List<Vector3D>());
+                    foreach (var x in ua)
+                    {
+                        var d = sign * n.Dot(x);
+                        if (d < -on) { parted = false; break; }
+                        if (d <= on)
+                            onA.Add(x);
+                    }
+                    if (!parted)
+                        continue;
+                    foreach (var x in ub)
+                    {
+                        var d = sign * n.Dot(x);
+                        if (d > on) { parted = false; break; }
+                        if (d >= -on)
+                            onB.Add(x);
+                    }
+                    if (!parted)
+                        continue;
+                    // On the plane: where both sets have vectors, one ray of each, not the same ray
+                    bool OneRay(List<Vector3D> list) => list.All(x => x.Cross(list[0]).Magnitude <= 1e-9 && x.Dot(list[0]) > 0);
+                    if (onA.Count == 0 || onB.Count == 0 || (OneRay(onA) && OneRay(onB) && !(onA[0].Cross(onB[0]).Magnitude <= 1e-9 && onA[0].Dot(onB[0]) > 0)))
+                        return true;
+                }
+            }
+        return false;
     }
 
     // A patch's directions from a tip and the cone they span (no right-angle limit but a half turn's); null where one vanishes
@@ -385,6 +447,12 @@ internal static partial class ControlledLoft
             var t = tip - new Point3D(0, 0, 0);
             vectors = [.. p.Poles.Cast<H4>().Select(h => h.Spatial - h.W * t)];
         }
+        // A pole at the point itself (a corner of a patch beside a column closed to it) adds no direction: it is left out
+        var largest = 0.0;
+        foreach (var x in vectors)
+            largest = Math.Max(largest, x.Magnitude);
+        if (p.EndTip != tip && p.StartTip != tip)
+            vectors = [.. vectors.Where(x => !(x.Magnitude <= 1e-12 * largest))];
         var sum = new Vector3D(0, 0, 0);
         foreach (var x in vectors)
         {

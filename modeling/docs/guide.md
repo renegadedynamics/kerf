@@ -242,6 +242,66 @@ var hood = ControlledSurfaceLoft([lowArc, highArc]);         // two open arcs, o
 Sketch skin = hood.Value.Surface;
 ```
 
+**Tags and rails on a loft.** `ModelLoftOptions.Tags` names tag sets: each tag on one point of every section (a vertex,
+or a point at a fraction along an edge, as `WithTag` puts it on a sketch or curve), and the loft joins those points
+section to section, as connectors given would, with arc-length pairing between them. A point at a fraction splits the
+loft's faces there, not the section's curves. Give the tagged objects themselves as the sections (a `Curve` or a
+`Sketch` of one region is taken as its wire or face). A tag missing from a section fails with `modeling.tag-not-found`,
+tags out of order round a section with `modeling.loft-connectors-cross`, a tag on a hole of one section and the outer
+wire of the next with `modeling.loft-tag-loops-differ`, each naming the section (value `section`, from 0) and the tag.
+Two tags on one vertex of a section, on two points of the section beside it, close the face between them to that
+vertex: a triangle there, as from a triangle to a square; a connector from one vertex to two points does the same. At a
+middle section the face closes to the vertex from both sides, so the points either side must close to it alike
+(`modeling.loft-tags-collapse` if not). Where the face would leave that point flat, as a Smooth loft does through
+sections mirrored about it or a NoOvershoot loft where the point lies beyond both its neighbours, it can't be proved
+free of a pinch and is refused; a Straight loft builds it.
+
+`ModelLoftOptions.Rails` are curves the loft follows exactly (`new LoftRail(curve)`, a `Spline` through points or any
+joined `Curve`): each must cross every section once, within 5e-8 mm of its curve, and may run on past the first and last
+sections (it is trimmed there, and the report says so). Its crossings are joined as tags' points are; give it a `Tag` and
+its crossings must be that tag's points. Between rails the loft turns and scales its sections about their centres (each
+section's least-squares circle's centre, carried along the loft by its rule) so that they run through every rail: one
+complex multiplier per rail in the plane square to the loft's axis, which carries circles to circles and a scaled ellipse
+or squircle to the scaled shape, and blends two rails' multipliers between them, a rail's alone where the two agree. A
+lone rail on a section without corners reaches half way round it; a corner, or an open section's end, stops a rail's
+reach too. So four rails alike round a circle make every section between them a circle, exactly, at the loft's own
+poles across, and its rails' own poles along (a spline through 17 points: 19); where rails differ, the faces beside the
+odd one are three degrees higher across. `Straight` with rails is ruled except where a rail leads. Rails on a ring, or
+crossing a section that isn't planar, aren't taken in this release.
+
+The report's `Rails` say how each was followed: its `Crossings`, the loft's largest distance from it (`Deviation`,
+measured; past 1e-7 mm the loft is refused), `Strain` (how much more sharply the loft bends beside it than anything it is
+made from; past 5 the loft warns, `modeling.loft-rail-strained`: a ridge the rail forces), `ParameterSpread` (rails drawn
+with their points spaced differently reach a height at different places along the loft, so rails of one shape are
+blended as rails that differ, with many more poles; past 1e-7 of the loft's size it warns,
+`modeling.loft-rail-parameters-differ`, saying how many poles the loft needs and about how many it would with the rails
+on one parameter: draw them as Béziers of one degree, or BSplines with the same knots, reaching the sections at the
+same parameters; a `Spline` is parametrized by its points' spacing, so splines through points at the same heights still
+differ where the rails' shapes do) and
+`CurvatureJump`. Where the rails' crossings aren't spaced as the sections are (three sections or more), each rail is
+still followed exactly, by a map that is slope-continuous at the middle sections, and its faces are cut there: a Smooth
+loft then warns of the curvature it loses, `modeling.loft-rail-curvature-break`; where they are spaced far too unevenly,
+the rail is fitted to the loft's spacing within 5e-8 mm, and warned, `modeling.loft-rail-fitted`.
+`RailsByHeight` fits every rail so its height along the loft follows the loft's, so rails of one shape drawn with
+different spacing shape it alike; it costs poles along the loft (in a case measured, about four times the rails' own),
+which `LoftReport.PoleCount` shows, so it doesn't lighten a loft whose rails differ (ellipse to circle: 3892 poles
+against 3840; on one parameter, 140). A rail that misses a section, or crosses it twice, fails with
+`modeling.loft-rail-off-section` or `modeling.loft-rail-crosses-twice` (values `rail`, `section` and `distance` or
+`apart`); rails that cross with `modeling.loft-rails-cross`; a rail leaving an end with a condition other than along it,
+with `modeling.loft-rail-against-end` (give the spline a tangent condition there). Beside rails, what the rails themselves
+stray past their crossings isn't counted as the loft's overshoot.
+
+```csharp
+// Four rails alike round two circles: a body of revolution, circles all the way
+var rails = new[] { 0.0, 90, 180, 270 }.Select(a => new LoftRail(new Spline(ProfileAt(a)))).ToList();
+var bulb = ControlledLoft([lowCircle, highCircle], new ModelLoftOptions { Rails = [.. rails] });
+double strayed = bulb.Value.Report.Rails.Max(r => r.Deviation);   // to rounding
+```
+
+When neighbouring sections have different numbers of corners (a triangle to a square), the corners of the one with
+fewer are each joined to a corner of the other, chosen by their places round the sections and how sharply they turn,
+the leftover corners landing within the other's edges; equal numbers are joined in order, as before.
+
 **Holes into a part: `CutHole`, `CutCounterBoreHole`, `CutCounterSinkHole`.** Each takes the part, where each hole
 starts (a placement on the part's surface, its Z out of the part, as `face.PlacementAt(point)` gives), the hole's sizes
 and, last, its depth. A placement gives the hole's **start plane**, through its origin and square to its Z, and its

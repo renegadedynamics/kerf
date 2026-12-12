@@ -3724,6 +3724,12 @@ Kerf.Modeling.LoftPairing			enum
 Kerf.Modeling.LoftPairing.ArcLength		arc_length	enum-member	b123d derived (verify)
 Kerf.Modeling.LoftPairing.ArcLengthThroughout			enum-member	new in 0.11.0 (decision 62104)
 Kerf.Modeling.LoftPairing.Parameter		parameter	enum-member	b123d derived (verify)
+Kerf.Modeling.LoftRail			type	to fill
+Kerf.Modeling.LoftRail.Equals			member	to fill
+Kerf.Modeling.LoftRail.GetHashCode			member	to fill
+Kerf.Modeling.LoftRail.Path			member	to fill
+Kerf.Modeling.LoftRail.Tag			member	to fill
+Kerf.Modeling.LoftRail.ToString			member	to fill
 Kerf.Modeling.LoftReport			type	
 Kerf.Modeling.LoftReport.Connector			type	
 Kerf.Modeling.LoftReport.Connector.Deconstruct			member	to fill
@@ -3732,7 +3738,9 @@ Kerf.Modeling.LoftReport.Connector.From		from	member	b123d derived (verify)
 Kerf.Modeling.LoftReport.Connector.GetHashCode			member	to fill
 Kerf.Modeling.LoftReport.Connector.IsChosen		is_chosen	member	b123d derived (verify)
 Kerf.Modeling.LoftReport.Connector.IsSeam		is_seam	member	b123d derived (verify)
+Kerf.Modeling.LoftReport.Connector.Rail			member	to fill
 Kerf.Modeling.LoftReport.Connector.Section		section	member	b123d derived (verify)
+Kerf.Modeling.LoftReport.Connector.Tag			member	to fill
 Kerf.Modeling.LoftReport.Connector.To		to	member	b123d derived (verify)
 Kerf.Modeling.LoftReport.Connector.ToString			member	to fill
 Kerf.Modeling.LoftReport.Connectors		connectors	member	b123d derived (verify)
@@ -3758,6 +3766,7 @@ Kerf.Modeling.LoftReport.HoleChain.Seams			member	to fill
 Kerf.Modeling.LoftReport.HoleChain.ToString			member	to fill
 Kerf.Modeling.LoftReport.Holes			member	to fill
 Kerf.Modeling.LoftReport.Interpolation			member	to fill
+Kerf.Modeling.LoftReport.LargestDegree			member	to fill
 Kerf.Modeling.LoftReport.LateralFaceCount		columns	member	b123d derived (verify); was Kerf.Modeling.LoftReport.Columns
 Kerf.Modeling.LoftReport.Overshoot			member	to fill
 Kerf.Modeling.LoftReport.OvershootReport			type	to fill
@@ -3770,6 +3779,20 @@ Kerf.Modeling.LoftReport.OvershootReport.Span			member	to fill
 Kerf.Modeling.LoftReport.OvershootReport.ToString			member	to fill
 Kerf.Modeling.LoftReport.Pairing		pairing	member	b123d derived (verify)
 Kerf.Modeling.LoftReport.PairingDeviation		pairing_departure	member	b123d derived (verify); was Kerf.Modeling.LoftReport.PairingDeparture
+Kerf.Modeling.LoftReport.PoleCount			member	to fill
+Kerf.Modeling.LoftReport.RailReport			type	to fill
+Kerf.Modeling.LoftReport.RailReport.Crossings			member	to fill
+Kerf.Modeling.LoftReport.RailReport.CurvatureJump			member	to fill
+Kerf.Modeling.LoftReport.RailReport.Deviation			member	to fill
+Kerf.Modeling.LoftReport.RailReport.Equals			member	to fill
+Kerf.Modeling.LoftReport.RailReport.Fitted			member	to fill
+Kerf.Modeling.LoftReport.RailReport.GetHashCode			member	to fill
+Kerf.Modeling.LoftReport.RailReport.ParameterSpread			member	to fill
+Kerf.Modeling.LoftReport.RailReport.Strain			member	to fill
+Kerf.Modeling.LoftReport.RailReport.ToString			member	to fill
+Kerf.Modeling.LoftReport.RailReport.TrimmedEnd			member	to fill
+Kerf.Modeling.LoftReport.RailReport.TrimmedStart			member	to fill
+Kerf.Modeling.LoftReport.Rails			member	to fill
 Kerf.Modeling.LoftReport.Seams		seams	member	b123d derived (verify)
 Kerf.Modeling.LoftReport.Start		start	member	b123d derived (verify)
 Kerf.Modeling.LoftReport.ToString			member	to fill
@@ -3846,8 +3869,11 @@ Kerf.Modeling.ModelLoftOptions.Equals			member	to fill
 Kerf.Modeling.ModelLoftOptions.GetHashCode			member	to fill
 Kerf.Modeling.ModelLoftOptions.Interpolation			member	to fill
 Kerf.Modeling.ModelLoftOptions.Pairing		pairing	member	b123d derived (verify); was Kerf.Modeling.Operations.LoftOptions.Pairing
+Kerf.Modeling.ModelLoftOptions.Rails			member	to fill
+Kerf.Modeling.ModelLoftOptions.RailsByHeight			member	to fill
 Kerf.Modeling.ModelLoftOptions.Seams		seams	member	b123d derived (verify); was Kerf.Modeling.Operations.LoftOptions.Seams
 Kerf.Modeling.ModelLoftOptions.Start		start	member	b123d derived (verify); was Kerf.Modeling.Operations.LoftOptions.Start
+Kerf.Modeling.ModelLoftOptions.Tags			member	to fill
 Kerf.Modeling.ModelLoftOptions.ToString			member	to fill
 Kerf.Modeling.ModelOffsetOptions			type	was Kerf.Modeling.Operations.OffsetOptions (rename spec)
 Kerf.Modeling.ModelOffsetOptions.Closed		closed	member	b123d derived (verify); was Kerf.Modeling.Operations.OffsetOptions.Closed
@@ -4006,9 +4032,23 @@ Kerf.Modeling.ModelingDiagnostics.LoftOptionsConflict			diagnostic	code modeling
 Kerf.Modeling.ModelingDiagnostics.LoftOvershoot			diagnostic	code modeling.loft-overshoot; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftPairingApproximate		loft_pairing_approximate	diagnostic	code modeling.loft-pairing-approximate; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftPointOffSection		loft_point_off_section	diagnostic	code modeling.loft-point-off-section; b123d derived (verify)
+Kerf.Modeling.ModelingDiagnostics.LoftRailAgainstEnd			diagnostic	code modeling.loft-rail-against-end; to fill
+Kerf.Modeling.ModelingDiagnostics.LoftRailAtCenter			diagnostic	code modeling.loft-rail-at-center; to fill
+Kerf.Modeling.ModelingDiagnostics.LoftRailCrossesTwice			diagnostic	code modeling.loft-rail-crosses-twice; to fill
+Kerf.Modeling.ModelingDiagnostics.LoftRailCurvatureBreak			diagnostic	code modeling.loft-rail-curvature-break; to fill
+Kerf.Modeling.ModelingDiagnostics.LoftRailFitted			diagnostic	code modeling.loft-rail-fitted; to fill
+Kerf.Modeling.ModelingDiagnostics.LoftRailNotSmooth			diagnostic	code modeling.loft-rail-not-smooth; to fill
+Kerf.Modeling.ModelingDiagnostics.LoftRailOffSection			diagnostic	code modeling.loft-rail-off-section; to fill
+Kerf.Modeling.ModelingDiagnostics.LoftRailOffTag			diagnostic	code modeling.loft-rail-off-tag; to fill
+Kerf.Modeling.ModelingDiagnostics.LoftRailParametersDiffer			diagnostic	code modeling.loft-rail-parameters-differ; to fill
+Kerf.Modeling.ModelingDiagnostics.LoftRailStrained			diagnostic	code modeling.loft-rail-strained; to fill
+Kerf.Modeling.ModelingDiagnostics.LoftRailUnsettled			diagnostic	code modeling.loft-rail-unsettled; to fill
+Kerf.Modeling.ModelingDiagnostics.LoftRailsCross			diagnostic	code modeling.loft-rails-cross; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftRingTwisted		loft_ring_twisted	diagnostic	code modeling.loft-ring-twisted; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftSeamIgnored			diagnostic	code modeling.loft-seam-ignored; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftSectionEdgeOn		loft_section_side_on	diagnostic	code modeling.loft-section-edge-on; b123d derived (verify); was Kerf.Modeling.ModelingDiagnostics.LoftSectionSideOn
+Kerf.Modeling.ModelingDiagnostics.LoftTagLoopsDiffer			diagnostic	code modeling.loft-tag-loops-differ; to fill
+Kerf.Modeling.ModelingDiagnostics.LoftTagsCollapse			diagnostic	code modeling.loft-tags-collapse; to fill
 Kerf.Modeling.ModelingDiagnostics.LoopNotClosed		loop_not_closed	diagnostic	code modeling.loop-not-closed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoopTouchesItself		loop_touches_itself	diagnostic	code modeling.loop-touches-itself; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.MadeByShared		made_by_shared	diagnostic	code modeling.made-by-shared; b123d derived (verify)

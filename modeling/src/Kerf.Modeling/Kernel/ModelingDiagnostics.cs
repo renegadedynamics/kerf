@@ -191,6 +191,107 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftOptionsConflict { get; } = new("modeling.loft-options-conflict");
 
     /// <summary>
+    /// A controlled loft's tag (<see cref="ModelLoftOptions.Tags"/>) names a point on a hole's loop of one section and on
+    /// the outer loop, or another hole's, of the next: <c>modeling.loft-tag-loops-differ</c>, the tag its id, its value
+    /// <c>section</c> the first of the two (from 0).
+    /// </summary>
+    public static DiagnosticCode LoftTagLoopsDiffer { get; } = new("modeling.loft-tag-loops-differ");
+
+    /// <summary>
+    /// Two of a controlled loft's tags are on one vertex of a section in a way that can't close the faces between them to a
+    /// point (decision 89507): on two neighboring sections, on every section, or with the tags' order reversed either side:
+    /// <c>modeling.loft-tags-collapse</c>, the tags its ids, its value <c>section</c>.
+    /// </summary>
+    public static DiagnosticCode LoftTagsCollapse { get; } = new("modeling.loft-tags-collapse");
+
+    /// <summary>
+    /// A controlled loft's rail doesn't cross a section, or not where it can be found: it misses the section's curve by more
+    /// than 5e-8 mm (the loft passes through both), lies in its plane there, crosses the sections out of order, or the
+    /// section has no plane for it to cross (one not planar, or straight): <c>modeling.loft-rail-off-section</c>, its
+    /// values <c>rail</c>, <c>section</c> and <c>distance</c> (from the section, where it misses it).
+    /// </summary>
+    public static DiagnosticCode LoftRailOffSection { get; } = new("modeling.loft-rail-off-section");
+
+    /// <summary>
+    /// A controlled loft's rail crosses a section more than once: <c>modeling.loft-rail-crosses-twice</c>, its values
+    /// <c>rail</c>, <c>section</c> and <c>apart</c> (the distance between two of the crossings).
+    /// </summary>
+    public static DiagnosticCode LoftRailCrossesTwice { get; } = new("modeling.loft-rail-crosses-twice");
+
+    /// <summary>
+    /// A controlled loft's rail crosses a section away from its tag's point there (<see cref="LoftRail.Tag"/>):
+    /// <c>modeling.loft-rail-off-tag</c>, the tag its id, its values <c>rail</c>, <c>section</c> and <c>distance</c>.
+    /// </summary>
+    public static DiagnosticCode LoftRailOffTag { get; } = new("modeling.loft-rail-off-tag");
+
+    /// <summary>
+    /// A controlled loft's rail turns a corner between its first and last crossings (a join not smooth, or not at a section
+    /// of a loft made of separate spans): <c>modeling.loft-rail-not-smooth</c>, its values <c>rail</c> and <c>angle</c>
+    /// (radians).
+    /// </summary>
+    public static DiagnosticCode LoftRailNotSmooth { get; } = new("modeling.loft-rail-not-smooth");
+
+    /// <summary>
+    /// A controlled loft's rail's crossings with a section's plane couldn't be counted for certain (the rail grazes the
+    /// plane): <c>modeling.loft-rail-unsettled</c>, its values <c>rail</c> and <c>section</c>.
+    /// </summary>
+    public static DiagnosticCode LoftRailUnsettled { get; } = new("modeling.loft-rail-unsettled");
+
+    /// <summary>
+    /// A controlled loft's rail leaves (or reaches) an end section with a condition other than along the condition's
+    /// direction there, beyond 1e-7 rad: <c>modeling.loft-rail-against-end</c>, its values <c>rail</c>, <c>section</c>
+    /// and <c>angle</c> (radians). A spline's tangent condition at that point (W1's <c>SplineTangent</c>) makes it agree.
+    /// </summary>
+    public static DiagnosticCode LoftRailAgainstEnd { get; } = new("modeling.loft-rail-against-end");
+
+    /// <summary>
+    /// A controlled loft's rail crosses a section at (or within a millionth of its size of) the section's center, about
+    /// which the rail turns and scales it, so the turn is undefined: <c>modeling.loft-rail-at-center</c>, its values
+    /// <c>rail</c> and <c>section</c>.
+    /// </summary>
+    public static DiagnosticCode LoftRailAtCenter { get; } = new("modeling.loft-rail-at-center");
+
+    /// <summary>
+    /// Two of a controlled loft's rails cross or meet between its sections (or their crossings are out of order round a
+    /// section), so the loft would fold between them: <c>modeling.loft-rails-cross</c>, its values <c>rail</c> and
+    /// <c>other</c>, and where known <c>section</c>, <c>x</c>, <c>y</c> and <c>z</c>.
+    /// </summary>
+    public static DiagnosticCode LoftRailsCross { get; } = new("modeling.loft-rails-cross");
+
+    /// <summary>
+    /// A warning: a controlled loft bends far more sharply beside a rail than anything it is made from there (its
+    /// <see cref="LoftReport.RailReport.Strain"/> past 5), a ridge the rail forces: <c>modeling.loft-rail-strained</c>, its
+    /// values <c>rail</c> and <c>strain</c>.
+    /// </summary>
+    public static DiagnosticCode LoftRailStrained { get; } = new("modeling.loft-rail-strained");
+
+    /// <summary>
+    /// A warning: a controlled loft's rails reach the same place along the loft at different heights
+    /// (<see cref="LoftReport.RailReport.ParameterSpread"/> past 1e-7 of the loft's size), so rails of one shape shape it
+    /// as rails that differ: <c>modeling.loft-rail-parameters-differ</c>, once for the loft, its values <c>rail</c> (the
+    /// first such), <c>spread</c>, <c>poles</c> (the loft's) and <c>lighter</c> (about as many as rails on one parameter
+    /// would give, with the rails' own poles). Drawing the rails on one parameter (Béziers of one degree, or BSplines with
+    /// the same knots, reaching the sections at the same parameters) makes it lighter; a Spline is parametrized by its
+    /// points' spacing, so Splines through points at the same heights still differ where the rails' shapes do.
+    /// </summary>
+    public static DiagnosticCode LoftRailParametersDiffer { get; } = new("modeling.loft-rail-parameters-differ");
+
+    /// <summary>
+    /// A warning: a <see cref="LoftInterpolation.Smooth"/> loft, which is curvature-continuous along its length, is only
+    /// slope-continuous across some middle sections beside a rail whose crossings aren't spaced as the sections are
+    /// (decision 89504): <c>modeling.loft-rail-curvature-break</c>, its values <c>rail</c>, <c>section</c> (the first such)
+    /// and <c>jump</c> (the largest relative jump in curvature).
+    /// </summary>
+    public static DiagnosticCode LoftRailCurvatureBreak { get; } = new("modeling.loft-rail-curvature-break");
+
+    /// <summary>
+    /// A warning: a controlled loft's rail was fitted to the loft's spacing within 5e-8 mm, not followed exactly, because its
+    /// crossings are spaced too unevenly against the sections' to be followed exactly:
+    /// <c>modeling.loft-rail-fitted</c>, its values <c>rail</c> and <c>poles</c>.
+    /// </summary>
+    public static DiagnosticCode LoftRailFitted { get; } = new("modeling.loft-rail-fitted");
+
+    /// <summary>
     /// A controlled loft's <see cref="SectionCondition.Along"/> direction lies within 1e-3 of its section's plane, or points
     /// against the loft's way there: <c>modeling.loft-direction-not-along</c>, its values <c>section</c> (counted from 0;
     /// the message counts from 1) and <c>cosine</c> (between the direction and the section's normal turned to the loft's
