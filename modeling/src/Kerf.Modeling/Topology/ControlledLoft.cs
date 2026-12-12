@@ -46,6 +46,56 @@ internal static partial class ControlledLoft
     // (decision 89709): between samples it may be up to a quarter larger
     private const double NearLimit = 0.5;
     private const int DensePoints = 16;
+    // A Curvature end's G2 across a span (decision 89725): at least this many Chebyshev–Lobatto points, and searched about
+    // every local maximum of them that comes within SearchFloor of the tolerance, by SearchSteps golden-section steps
+    private const int SpanPoints = 21;
+    private const double SearchFloor = 0.25;
+    private const int SearchSteps = 12;
+
+    /// <summary>
+    /// A Curvature end's G2 measured across a span [lo, hi] of a column of u degree <paramref name="degree"/> (decision
+    /// 89725): <paramref name="measure"/> at max(21, 2(degree + 1) + 1) Chebyshev–Lobatto points, which gather toward the
+    /// span's ends as an interpolant's error does, the span's ends among them; then, about every sample larger than both
+    /// its neighbours and past a quarter of the tolerance, a golden-section search for the largest between those
+    /// neighbours. The measure keeps its own largest and where; this only chooses where it looks. It is a search, not a
+    /// bound: a bump narrower than the points' spacing that raises no sample can still pass unseen.
+    /// </summary>
+    private static void SpanSearched(double lo, double hi, int degree, Func<double, double> measure)
+    {
+        var n = Math.Max(SpanPoints, 2 * (degree + 1) + 1);
+        var at = new double[n];
+        var values = new double[n];
+        for (int j = 0; j < n; j++)
+        {
+            at[j] = j == 0 ? lo : j == n - 1 ? hi : (lo + hi) / 2 - (hi - lo) / 2 * Math.Cos(Math.PI * j / (n - 1));
+            values[j] = measure(at[j]);
+        }
+        var floor = SearchFloor * CurvatureTolerance;
+        for (int j = 0; j < n; j++)
+        {
+            var v = values[j];
+            if (!(v >= floor) || !double.IsFinite(v) || j > 0 && !(v >= values[j - 1]) || j + 1 < n && !(v >= values[j + 1]))
+                continue;
+            // Golden-section search for the largest between the neighbours (one side alone at the span's ends)
+            var (a, b) = (at[Math.Max(0, j - 1)], at[Math.Min(n - 1, j + 1)]);
+            const double g = 0.6180339887498949;
+            var (c, d) = (b - g * (b - a), a + g * (b - a));
+            var (fc, fd) = (measure(c), measure(d));
+            for (int k = 2; k < SearchSteps && double.IsFinite(fc) && double.IsFinite(fd); k++)
+                if (fc >= fd)
+                {
+                    (b, d, fd) = (d, c, fc);
+                    c = b - g * (b - a);
+                    fc = measure(c);
+                }
+                else
+                {
+                    (a, c, fc) = (c, d, fd);
+                    d = a + g * (b - a);
+                    fd = measure(d);
+                }
+        }
+    }
 
     /// <summary>A column's surface as the loft without rails made it: its poles and bases.</summary>
     private sealed record PlainLoft(H4[,] Grid, LoftBasis U, LoftBasis V);
@@ -625,15 +675,15 @@ internal static partial class ControlledLoft
             }
             foreach (var rail in rails)
                 RailKnots(rail, v, count);
-            // At a Curvature end the rails' own bending is the loft's (decision 89720): a rail fitted to the loft's spacing,
-            // or cut within the end's span, has no bending of its own there to take, only its fit's
+            // At a Curvature end the rails' own bending is the loft's (decision 89720): a rail fitted to the loft's spacing
+            // has no bending of its own there to take, only its fit's. A join of a rail's curves within the end's span is
+            // no fit (review 5, S2): the rail's jet is its first piece's own, one-sided, so it is taken as the whole curve is
             foreach (var (s, end) in ends)
             {
                 if (end is not SectionCondition.Curvature || IsTip(s))
                     continue;
-                var (lo, hi) = s == 0 ? (v[0], v[1]) : (v[count - 2], v[count - 1]);
                 foreach (var rail in rails)
-                    if (rail.Fitted || rail.Cuts.Any(x => x > lo + 1e-12 && x < hi - 1e-12))
+                    if (rail.Fitted)
                         throw CurvedFit(rail, s, false);
             }
         }
@@ -649,6 +699,10 @@ internal static partial class ControlledLoft
             return at.Count == 0 ? Array.Empty<double>() : at;
         }
         List<H4[,]>? localGrids = null;
+        // The work the weight search below has spent, in the lateral Bézier patches' poles each build gives the fold proof
+        // (deterministic, as the clock isn't): bounded, so a loft each of whose builds is slow is refused within seconds
+        long searchWork = 0;
+        var searching = false;
         FoldFinding? Built(double startScale, double endScale)
         {
             var patches = new List<Patch>();
@@ -722,6 +776,8 @@ internal static partial class ControlledLoft
                     patches.AddRange(BezierPatches(column.Grid, column.Basis, column.VBasis, j, l,
                         closesFirst ? loops[l].Points[0, j] : startTip, closesLast ? loops[l].Points[k - 1, j] : endTip, middle, corners));
                 }
+            if (searching)
+                searchWork += patches.Sum(p => (long)p.Poles.Length);
             return Folds(patches, [.. loops.Select(x => x.Sliver)], closed, caps, size, creases, open);
         }
         if (Built(1, 1) is { } finding)
@@ -738,7 +794,8 @@ internal static partial class ControlledLoft
             bool InNose(Point3D at) =>
                 (noses[0] is not null && (k == 1 || (at - sections[0].Centroid).Dot(sections[0].Normal) <= 0))
                 || (noses[1] is not null && (k == 1 || (at - sections[k - 1].Centroid).Dot(sections[k - 1].Normal) >= 0));
-            throw Folded(finding, options, Limits(options, Built), sections, InNose(finding.At));
+            searching = true;
+            throw Folded(finding, options, Limits(options, Built, () => searchWork > MostSearchWork), sections, InNose(finding.At));
         }
         // Built(1) left each column's grid at the weights asked. The surfaces pass through every section as made, checked
         // at five points of each span: an interpolation along the loft between sections nearly on one another could stray
@@ -777,12 +834,25 @@ internal static partial class ControlledLoft
                     [("largest", offAsked * Math.PI / 180), ("tolerance", AngularTolerance)], given[s]);
         // A curvature end's bending as measured on the surfaces, or the loft is refused, naming where (decision 89706)
         foreach (var (report, s) in new[] { (startReport, 0), (endReport, count - 1) })
-            if (report?.CurvatureFromRequested is { } bent && !(bent <= CurvatureTolerance))
+            if (report?.CurvatureFromRequested is { } bent)
             {
+                // Far from the origin (more than ten sizes, review 6's S1) the surfaces' rounding, about 1e-16 of their coordinates, is
+                // moved into their curvature by the high degrees an end asking curvature takes, and differs from point to
+                // point and between ways of evaluating it: an independent measure there read up to 1.4 times this one, so
+                // the loft is held to half the tolerance, and the refusal says why, with the remedy (decision 89725)
                 var at = report.CurvatureFromRequestedAt!.Value;
+                var reach = at - new Point3D(0, 0, 0);
+                var endSize = sections[s == 0 ? 0 : k - 1].Size;
+                var far = reach.Magnitude > 10 * endSize;
+                var holds = far ? NearLimit * CurvatureTolerance : CurvatureTolerance;
+                if (bent <= holds)
+                    continue;
+                var why = far
+                    ? string.Create(CultureInfo.InvariantCulture, $" The loft lies {reach.Magnitude:G3} mm from the origin, {reach.Magnitude / endSize:G3} times the section's size, where the rounding of its coordinates moves its curvature this much and the measure is held to {holds:G1}: build it nearer the origin and move the part after.")
+                    : "";
                 throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
-                    $"The loft bends across section {s + 1} unlike its faces near ({at.X:G6}, {at.Y:G6}, {at.Z:G6}): its curvature there differs from theirs by {bent:G3} of theirs, beyond {CurvatureTolerance:G1}."),
-                    [("section", s), ("largest", bent), ("tolerance", CurvatureTolerance), ("x", at.X), ("y", at.Y), ("z", at.Z)], given[s]);
+                    $"The loft bends across section {s + 1} unlike its faces near ({at.X:G6}, {at.Y:G6}, {at.Z:G6}): its curvature there differs from theirs by {bent:G3} of theirs, beyond {holds:G1}.{why}"),
+                    [("section", s), ("largest", bent), ("tolerance", holds), ("x", at.X), ("y", at.Y), ("z", at.Z)], given[s]);
             }
 
         // How far the loft strays past its sections between them, proved or measured, and warned of past its rule's share
@@ -804,19 +874,23 @@ internal static partial class ControlledLoft
         {
             overshoot = Overshoot(stations, allColumns, v, closed, frame, along, size);
             // The weights a curvature end's warning offers (decision 89721): the loft built again with its curvature ends'
-            // weights scaled, whose own warnings aren't this step's (a trial whose result only picks the hint)
-            bool ProvedAt(double factor)
+            // weights scaled, whose own warnings aren't this step's (a trial whose result only picks the hint): whether the
+            // pole proof holds, and how far it strays (null where it isn't built). Any failure of a trial only leaves the
+            // hint out (review 5, N1), but running out of memory or a cancel (decision 1943): the loft itself is built, and
+            // what a trial meets the caller meets asking that weight
+            (bool Proved, double? Largest) ProvedAt(double factor)
             {
                 SectionCondition Scaled(SectionCondition end) => end is SectionCondition.Curvature c ? new SectionCondition.Curvature(c.Faces, c.Weight * factor) : end;
                 using (WarningLog.Trying())
                     try
                     {
                         Hinting.Value = true;
-                        return Run(given, options with { Start = Scaled(options.Start), End = Scaled(options.End) }, surface, objects).Report.Overshoot.Proved;
+                        var trial = Run(given, options with { Start = Scaled(options.Start), End = Scaled(options.End) }, surface, objects).Report.Overshoot;
+                        return (trial.Proved, trial.Largest);
                     }
-                    catch (ModelingException)
+                    catch (Exception e) when (e is not OutOfMemoryException and not OperationCanceledException)
                     {
-                        return false;
+                        return (false, null);
                     }
                     finally
                     {
@@ -910,10 +984,10 @@ internal static partial class ControlledLoft
     // Set while a loft is built again only to pick the weight its overshoot warning offers (decision 89721)
     private static readonly AsyncLocal<bool> Hinting = new();
 
-    /// <summary>A rail fitted, or cut near a Curvature end, refused there (decision 89720): its fit has no bending of its own.</summary>
+    /// <summary>A rail fitted to the loft's spacing refused at a Curvature end (decision 89720): its fit has no bending of its own.</summary>
     private static ModelingException CurvedFit(RailPath rail, int s, bool byHeight) =>
         Refusal(ModelingDiagnostics.LoftRailAgainstEnd, string.Create(CultureInfo.InvariantCulture,
-            $"Rail {rail.Index + 1} is {(byHeight ? "followed by height (RailsByHeight), so fitted to the loft's spacing" : rail.Fitted ? "fitted to the loft's spacing" : "cut within the span")} next to section {s + 1}, whose end asks curvature: there the loft bends as its rails do, and a fit has no bending of its own to take. {(byHeight ? "Leave RailsByHeight unset" : "Space the rail's crossings as the sections are spaced")}, or make the end Tangent."),
+            $"Rail {rail.Index + 1} {(byHeight ? "is followed by height (RailsByHeight)" : "crosses the sections too unevenly against their spacing for an exact map")}, so it is fitted to the loft's spacing, and section {s + 1}'s end asks curvature: there the loft bends as its rails do, and a fit has no bending of its own to take. {(byHeight ? "Leave RailsByHeight unset" : "Draw the rail so its parameter runs between its crossings as the sections are spaced (a Bézier, or a B-spline whose knots step evenly between them)")}, or make the end Tangent."),
             [("rail", rail.Index), ("section", s)]);
 
     private static ModelingException Refusal(DiagnosticCode code, string message, (string Name, double Value)[] values, params ReadOnlySpan<Shape> shapes)
@@ -1634,6 +1708,14 @@ internal static partial class ControlledLoft
     /// The largest share of the end weights asked that builds: halved until one does (a weight near nothing pinches the
     /// loft at its end, so the search goes down only so far), then bisected; null if none in eight halvings does.
     /// </summary>
+    // The weight search's work limit, in Bézier poles built for the fold proof all told (review 5's finding: lofts on
+    // fitted rails, 97,100 poles and 0.7 s a build, searched 9 to 20 builds, 11 to 25 s, before refusing): a loft of a few
+    // thousand poles searches in full, as before
+    private const long MostSearchWork = 200_000;
+
+    /// <summary>Thrown inside the weight search when its work limit is spent; the search then gives no weights.</summary>
+    private sealed class SearchSpent : Exception;
+
     private static double? LargestScale(Func<double, FoldFinding?> built)
     {
         double bad = 1, good = 0.5;
@@ -1659,19 +1741,35 @@ internal static partial class ControlledLoft
     /// The largest end weights that build, as shares of those asked: each end's alone, the other kept as asked (so a
     /// caller can clamp either end's handle to its own limit); where neither end alone builds, both scaled alike.
     /// </summary>
-    private sealed record WeightLimits(double? Start, double? End, bool Alike);
+    private sealed record WeightLimits(double? Start, double? End, bool Alike)
+    {
+        /// <summary>The search stopped at its work limit, so no weights are known.</summary>
+        public bool Spent { get; init; }
+    }
 
-    private static WeightLimits? Limits(ModelLoftOptions options, Func<double, double, FoldFinding?> built)
+    private static WeightLimits? Limits(ModelLoftOptions options, Func<double, double, FoldFinding?> build, Func<bool> spent)
     {
         var (start, end) = (options.Start is not SectionCondition.Free, options.End is not SectionCondition.Free);
         if (!start && !end)
             return null;
-        var alone = (Start: start ? LargestScale(x => built(x, 1)) : null, End: end ? LargestScale(x => built(1, x)) : null);
-        if (alone.Start is not null || alone.End is not null)
-            return new WeightLimits(alone.Start, alone.End, false);
-        if (start && end && LargestScale(x => built(x, x)) is { } both)
-            return new WeightLimits(both, both, true);
-        return null;
+        FoldFinding? Built(double a, double b) => spent() ? throw new SearchSpent() : build(a, b);
+        try
+        {
+            return Searched();
+        }
+        catch (SearchSpent)
+        {
+            return new WeightLimits(null, null, false) { Spent = true };
+        }
+        WeightLimits? Searched()
+        {
+            var alone = (Start: start ? LargestScale(x => Built(x, 1)) : null, End: end ? LargestScale(x => Built(1, x)) : null);
+            if (alone.Start is not null || alone.End is not null)
+                return new WeightLimits(alone.Start, alone.End, false);
+            if (start && end && LargestScale(x => Built(x, x)) is { } both)
+                return new WeightLimits(both, both, true);
+            return null;
+        }
     }
 
     private static ModelingException Folded(FoldFinding finding, ModelLoftOptions options, WeightLimits? limits, List<Section> sections, bool inNose = false)
@@ -1685,7 +1783,9 @@ internal static partial class ControlledLoft
             : $"folds back on itself or pinches near {where}";
         var values = new List<(string, double)> { ("x", finding.At.X), ("y", finding.At.Y), ("z", finding.At.Z) };
         string advice;
-        if (limits is not null)
+        if (limits is { Spent: true })
+            advice = " Building it again to find end weights that build would take more work than that search is allowed, so none are offered. Its sections may be turned too far from one another, or its rails cross the sections too unevenly.";
+        else if (limits is not null)
         {
             // Rounded down to three figures, so the weight said is one that builds
             static double? Weight(SectionCondition end, double? share) => share is { } f && WeightOf(end) is { } w ? Down(w * f) : null;

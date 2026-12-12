@@ -1,10 +1,33 @@
 using System.Globalization;
 using Kerf.Construction;
+using Kerf.Healing;
 
 namespace Kerf.Modeling;
 
 internal static partial class ControlledLoft
 {
+    /// <summary>
+    /// Why a loft's faces didn't close, where it is an edge off a face beside it and the loft is so large that the edges'
+    /// 1e-7 mm is finer than its surfaces are held (review 5, S5): its surfaces are fitted to 1e-11 of their coordinates
+    /// (decision 89503), so beyond about 1e4 mm two faces' shared edge can part by more than 1e-7 mm. Said, with what to
+    /// do; otherwise nothing more.
+    /// </summary>
+    private static string ApartAtSize(IEnumerable<Shell> shells)
+    {
+        var points = shells.SelectMany(x => ((Shape)x).Vertices()).Select(x => x.Point).ToList();
+        if (points.Count == 0)
+            return "";
+        var extent = Math.Max(points.Max(p => p.X) - points.Min(p => p.X), Math.Max(points.Max(p => p.Y) - points.Min(p => p.Y), points.Max(p => p.Z) - points.Min(p => p.Z)));
+        var reach = points.Max(p => Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z))));
+        if (!(EdgeTolerance < 1e-11 * reach))
+            return "";
+        // The checker's own code for it, check. and OCCT's status in words
+        if (!shells.Any(x => ((Shape)x).Validate().Problems.Any(p => p.Code.Value == "check.invalid-curve-on-surface")))
+            return "";
+        return string.Create(CultureInfo.InvariantCulture,
+            $" An edge between two of its faces lies off one of them by more than the edges' {EdgeTolerance:G1} mm: the loft reaches {reach:G3} mm from the origin ({extent:G3} mm across), where {EdgeTolerance:G1} mm is {EdgeTolerance / reach:G2} of its coordinates, finer than its surfaces are held (1e-11 of them). Build it smaller, nearer the origin, and scale or move the part after.");
+    }
+
     /// <summary>
     /// The solid, built directly (decision 2715): one face per column (two for a ring, cut at a middle section, so no
     /// face meets itself), each breakpoint's edge carrying its curve on both faces it bounds, the end sections' edges
@@ -299,7 +322,7 @@ internal static partial class ControlledLoft
             // A surface loft is one shell of its lateral faces
             var sheet = Shell.Create(faces);
             if (!((Shape)sheet).IsValid)
-                throw Failures.Expected(ModelingDiagnostics.LoftFailed, "The controlled surface loft's faces don't make a valid shell.", shapes: [.. given]);
+                throw Failures.Expected(ModelingDiagnostics.LoftFailed, $"The controlled surface loft's faces don't make a valid shell.{ApartAtSize([sheet])}", shapes: [.. given]);
             result = sheet;
         }
         else
@@ -310,7 +333,7 @@ internal static partial class ControlledLoft
                 : [Shell.Create(faces)];
             var closedUp = Solid.FromShells(shells, checkResult: true);
             if (!closedUp.TryKeep(out var made1))
-                throw Failures.Expected(ModelingDiagnostics.LoftFailed, $"The controlled loft's faces don't close into a valid solid ({closedUp.Error?.Message}).",
+                throw Failures.Expected(ModelingDiagnostics.LoftFailed, $"The controlled loft's faces don't close into a valid solid ({closedUp.Error?.Message}).{ApartAtSize(shells)}",
                                         closedUp.Diagnostics, shapes: [.. given]);
             if (!(made1.Volume > 0))
                 throw Failures.Expected(ModelingDiagnostics.LoftFailed, string.Create(CultureInfo.InvariantCulture,
