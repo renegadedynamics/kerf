@@ -1672,14 +1672,57 @@ public class PatchTests(ITestOutputHelper output)
     }
 
     // The largest distance from the face to its points carried by the loop's own symmetry: zero for the exact fill
-    private static double Asymmetry(Face face, List<Point3D> inside, Func<Point3D, Point3D> symmetry) => inside.Max(q => face.DistanceTo(symmetry(q)));
+    private static double Asymmetry(Face face, List<Point3D> inside, Func<Point3D, Point3D> symmetry)
+    {
+        var near = SurfaceDistance(face);
+        return inside.Max(q => near(symmetry(q)));
+    }
+
+    // The distance to the face's surface from points on or inside its loop, where the surface's nearest point is the face's:
+    // the nearest of a 64 x 64 grid over the face's parameter box, then Gauss-Newton (Face.DistanceTo, 50 to 250 ms a call on
+    // the fill's faces of up to 69 x 69 poles, made these tests minutes long)
+    private static Func<Point3D, double> SurfaceDistance(Face face)
+    {
+        var surface = face.ToSurface().Value;
+        var box = face.Edges().Where(e => !e.IsDegenerate).SelectMany(e =>
+        {
+            var pc = e.CurveOnFace(face).Value!.Value;
+            return Enumerable.Range(0, 65).Select(k => pc.Curve.Evaluate(pc.Range.Minimum + (pc.Range.Maximum - pc.Range.Minimum) * k / 64));
+        }).ToList();
+        double u0 = box.Min(q => q.X), u1 = box.Max(q => q.X), v0 = box.Min(q => q.Y), v1 = box.Max(q => q.Y);
+        var grid = new List<(double U, double V, Point3D P)>();
+        for (int i = 0; i <= 64; i++)
+            for (int j = 0; j <= 64; j++)
+                grid.Add((u0 + (u1 - u0) * i / 64, v0 + (v1 - v0) * j / 64, surface.Evaluate(u0 + (u1 - u0) * i / 64, v0 + (v1 - v0) * j / 64)));
+        return q =>
+        {
+            var (u, v, _) = grid.MinBy(g => g.P.DistanceTo(q));
+            for (int iteration = 0; iteration < 30; iteration++)
+            {
+                var d = surface.Derivatives(u, v, 1);
+                var r = q - d.Point;
+                double a = d.DerivativeU.Dot(d.DerivativeU), b = d.DerivativeU.Dot(d.DerivativeV), c = d.DerivativeV.Dot(d.DerivativeV), det = a * c - b * b;
+                if (!(Math.Abs(det) > 1e-300))
+                    break;
+                double ru = d.DerivativeU.Dot(r), rv = d.DerivativeV.Dot(r), du = (c * ru - b * rv) / det, dv = (a * rv - b * ru) / det;
+                (u, v) = (Math.Clamp(u + du, u0, u1), Math.Clamp(v + dv, v0, v1));
+                if (Math.Abs(du) + Math.Abs(dv) < 1e-15 * (1 + u1 - u0 + v1 - v0))
+                    break;
+            }
+            return surface.Evaluate(u, v).DistanceTo(q);
+        };
+    }
 
     // Each loop edge's points against the face, measured here at 200 points an edge
-    private static double Along(Face face, IEnumerable<Edge> loop) => loop.Max(e =>
+    private static double Along(Face face, IEnumerable<Edge> loop)
     {
-        var c = e.ToCurve();
-        return Enumerable.Range(0, 201).Max(k => face.DistanceTo(c.Evaluate(c.Range.Minimum + (c.Range.Maximum - c.Range.Minimum) * (k + 0.3) / 201.6)));
-    });
+        var near = SurfaceDistance(face);
+        return loop.Max(e =>
+        {
+            var c = e.ToCurve();
+            return Enumerable.Range(0, 201).Max(k => near(c.Evaluate(c.Range.Minimum + (c.Range.Maximum - c.Range.Minimum) * (k + 0.3) / 201.6)));
+        });
+    }
 
     [Theory]
     [InlineData(2)]
@@ -1731,10 +1774,16 @@ public class PatchTests(ITestOutputHelper output)
     [InlineData(-0.15, 0.0)]
     [InlineData(0.1, 0.0)]
     [InlineData(0.2, 0.0)]
+    [InlineData(-0.3, 0.15)]
+    [InlineData(0.1, 0.15)]
+    [InlineData(0.4, 0.0)]
+    [InlineData(0.4, 0.15)]
     public void The_variational_fill_settles_three_fold_loops_inside(double bulge, double tilt)
     {
         // Review 3's ground truth: the loop is carried onto itself by (x, y, z) -> (y, z, x), so the exact fill is too; the
-        // face's distance from its turned inside is its error there
+        // face's distance from its turned inside is its error there. Tilted (0.15), the splines' third derivatives jump by up
+        // to 0.12 at their knots, which once kept the inside from settling; bulged 0.4, each corner's tangent plane overhangs,
+        // more than 90° from the loop's mean plane, which once called the corners reflex
         var loop = ThreeFold(bulge, tilt);
         var made = Patch.Make(loop.Select(e => (IShape)e), Fill);
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
@@ -1783,6 +1832,41 @@ public class PatchTests(ITestOutputHelper output)
         double asymmetry = Asymmetry(face, Inside(face, loop, scale), q => Place(Perm(Unplace(q))));
         output.WriteLine(FormattableString.Invariant($"asymmetry {asymmetry / T:G3} T"));
         Assert.True(asymmetry <= T, $"{asymmetry}");
+    }
+
+    [Theory]
+    [InlineData(2.0)]
+    [InlineData(5.0)]
+    public void The_variational_fill_closes_long_thin_three_sided_loops(double aspect)
+    {
+        // A base 10 x aspect long, its apex 10 up: at aspect 5 the apex's corner is 135°, narrowed to 75° in the domain by its
+        // sides alone, the sharp corners left as they are (bowing every side once crossed the domain's sides)
+        Point3D a = P(0, 0, 0), b = P(10 * aspect, 0, 0), c = P(4 * aspect, 10, 0);
+        Edge Bow(Point3D p, Point3D q, double up) => Spline([.. Enumerable.Range(0, 13).Select(k => { double s = k / 12.0; var m = p + (q - p) * s; return P(m.X, m.Y, up * Math.Sin(Math.PI * s)); })]);
+        List<Edge> loop = [Bow(a, b, 2), Bow(b, c, 1.5), Bow(c, a, 1)];
+        var made = Patch.Make(loop.Select(e => (IShape)e), Fill);
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Say($"thin {aspect}", made.Value);
+        Assert.Equal(PatchConstruction.Variational, made.Value.Report.Construction);
+        var face = FaceOf(made.Value);
+        Assert.True(face.Validate().IsValid);
+        Assert.True(Along(face, loop) <= made.Value.Report.AppliedTolerance, $"{Along(face, loop)}");
+    }
+
+    [Fact]
+    public void The_variational_fill_refuses_early_where_its_boundary_is_hopeless()
+    {
+        // Placed at 100 times the size, the tolerance still 1e-4 mm: 34 T off at 32 cells, which even the best convergence
+        // can't bring under T/2 by 64; refused there, saying so, not after the finest grids
+        var axis = new Vector3D(0.3, -0.5, 0.8).Normalized();
+        Point3D Place(Point3D q) { var v = new Vector3D(q.X, q.Y, q.Z) * 100; v = v * Math.Cos(0.7) + axis.Cross(v) * Math.Sin(0.7) + axis * (axis.Dot(v) * (1 - Math.Cos(0.7))); return P(v.X + 12300, v.Y - 4500, v.Z + 6700); }
+        var made = Patch.Make(ThreeFold(-0.15, 0.15, Place).Select(e => (IShape)e), Fill);
+        Assert.False(made.IsSuccess);
+        var fill = Assert.Single(made.Diagnostics, d => d.IsError && d.Message.Contains("variational surface", StringComparison.Ordinal));
+        output.WriteLine(fill.Message);
+        Assert.Equal(ModelingDiagnostics.PatchInexact, fill.Code);
+        Assert.True(fill.TryGetValue("cells", out var cells) && cells < 64, $"{cells}");
+        Assert.Contains("too far to come within half its tolerance", fill.Message);
     }
 
     [Fact]

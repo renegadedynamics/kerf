@@ -13,15 +13,30 @@ namespace Kerf.Modeling;
 internal static partial class PatchBuilder
 {
     private const int FillDegree = 5;
-    // The cells along the parameter box's longer side, coarse first
-    private static readonly int[] FillGrids = [8, 12, 16, 24, 32, 48, 64];
+    // Gauss-Legendre for the cut cells' triangles (CutCell)
+    private static readonly (double[] X, double[] W) CutGauss = Gauss(9);
+    // The cells along the parameter box's longer side, coarse first: 8, 12, 16, 24, 32, 48, 64 and on, each 1.5 or 4/3
+    // times the last, up to the most poles a grid may have, a square box's 64 cells (69 x 69 poles); a thin box goes to more
+    // cells along its longer side for as many poles. (Doubling each time was tried: the move measured over a doubling is
+    // larger, and the tilted three-fold loops whose 64-cell grid moves 0.09 to 0.4 T from the 48 moved 1.0 to 1.6 T from the
+    // 32, so were refused)
+    private const int FillFirstGrid = 8;
+    private const int FillMostPoles = (64 + FillDegree) * (64 + FillDegree);
+    // A grid's boundary or angle further off than half its tolerance times this power of the finest grid's cells over its
+    // own is hopeless: the fill's boundary converges at best as the sixth power of the cell size (degree 5)
+    private const double FillHopelessPower = 6;
     // A domain corner wider than this is narrowed by bowing its sides inward: the thin plate's limit is smooth at a corner
     // up to 90°, and singular past it (decision 90001)
     private const double FillCornerDegrees = 75;
     // Corners turning less than this, or more than 180° less this, are left to the plate (stage 3 merges or refuses them)
     private const double FillStraightDegrees = 10;
-    // The thin plate's weight against the boundary's at 8 cells; it falls as the cube of the cell size (decision 90001)
-    private const double FillEnergyWeight = 1e-10;
+    // The thin plate's weight against the boundary's at 8 cells; it falls as the cube of the cell size (decision 90001). Not
+    // smaller: a boundary of cubic splines has third derivatives that jump at its knots, which a degree-5 surface's trace
+    // can't follow on any grid not aligned with them; held with too little energy, the rows of poles next to the boundary
+    // chase those jumps, and the inside within two cells of it moves 3 to 19 T from grid to grid (1e-10; at 1e-8 under
+    // T/2 by 64 cells). Not larger: by 1e-7 the energy starts to pull the boundary (0.49 T at the grid accepted), and by
+    // 1e-6 it is the boundary's largest error, at the corners
+    private const double FillEnergyWeight = 1e-8;
     // The tangency's weight against the boundary's, times the cell size squared
     private const double FillTangentWeight = 1;
     // The energy outside the domain, against inside: keeps the poles there determined
@@ -61,9 +76,11 @@ internal static partial class PatchBuilder
 
         public double Speed(double t) => _curve.Derivative(t, 1).Magnitude;
 
+        private static readonly (double[] X, double[] W) Rule = Gauss(8);
+
         private double Integral(double a, double b)
         {
-            var (x, w) = Gauss(8);
+            var (x, w) = Rule;
             double sum = 0;
             for (int g = 0; g < x.Length; g++)
                 sum += w[g] * Speed(a + x[g] * (b - a));
@@ -76,36 +93,21 @@ internal static partial class PatchBuilder
             return _cumulative[i] + Integral(_first + i * _step, t);
         }
 
-        // The parameter at arc length s: bisection kept, Newton steps
-        public double Inverse(double s)
+        // The parameter near arc length s, for placing points held (which needn't be exactly where meant: each is held at its
+        // own parameter's point, its curve on the domain's there): the piece's linear guess and one Newton step
+        public double Near(double s)
         {
-            double lo = _first, hi = _first + Pieces * _step;
             if (s <= 0)
-                return lo;
+                return _first;
             if (s >= Length)
-                return hi;
+                return _first + Pieces * _step;
             int i = Array.BinarySearch(_cumulative, s);
             if (i < 0)
                 i = ~i - 1;
             i = Math.Clamp(i, 0, Pieces - 1);
-            (lo, hi) = (_first + i * _step, _first + (i + 1) * _step);
-            double t = lo + (s - _cumulative[i]) / Math.Max(1e-300, _cumulative[i + 1] - _cumulative[i]) * _step;
-            for (int iteration = 0; iteration < 60; iteration++)
-            {
-                double f = At(t) - s;
-                if (f > 0)
-                    hi = t;
-                else
-                    lo = t;
-                double speed = Speed(t);
-                double next = speed > 0 ? t - f / speed : 0.5 * (lo + hi);
-                if (!(next > lo && next < hi))
-                    next = 0.5 * (lo + hi);
-                if (Math.Abs(next - t) <= 1e-15 * (1 + Math.Abs(t)))
-                    return next;
-                t = next;
-            }
-            return t;
+            double lo = _first + i * _step, t = lo + (s - _cumulative[i]) / Math.Max(1e-300, _cumulative[i + 1] - _cumulative[i]) * _step;
+            double speed = Speed(t);
+            return speed > 0 ? Math.Clamp(t - (At(t) - s) / speed, lo, lo + _step) : t;
         }
     }
 
@@ -133,6 +135,8 @@ internal static partial class PatchBuilder
         public double Deviation { get; set; }
         public double Angle { get; set; }
         public double[] RunDeviation { get; set; } = [];
+        public FillSample WorstSample { get; set; }
+        public string Timing { get; set; } = "";
 
         public Point3D At(double u, double v, out Vector3D du, out Vector3D dv)
         {
@@ -191,8 +195,10 @@ internal static partial class PatchBuilder
     {
         refused = null;
         var cancel = Cancellation.Current;
+        long begun = System.Diagnostics.Stopwatch.GetTimestamp();
         if (Domain(loop, sides) is not { } domain)
             return null;
+        s_fillTrace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"domain in {System.Diagnostics.Stopwatch.GetElapsedTime(begun).TotalMilliseconds:F0} ms"));
         bool tangent = loop.Runs.Any(r => r.Support is not null);
         double tolerance = loop.Tolerance, angular = loop.Options.AngularTolerance.Degrees;
         var inside = InsidePoints(domain);
@@ -200,9 +206,16 @@ internal static partial class PatchBuilder
         FillGrid? previous = null;
         bool faceFailed = false;
         double settle = double.NaN, lastDeviation = double.NaN, lastAngle = double.NaN;
-        foreach (int cells in FillGrids)
+        int lastCells = 0;
+        bool measuredOff = false;
+        var ladder = new List<int>();
+        for (int cells = FillFirstGrid; Poles(domain, cells) <= FillMostPoles; cells = ladder.Count % 2 == 1 ? cells * 3 / 2 : cells * 4 / 3)
+            ladder.Add(cells);
+        foreach (int cells in ladder)
         {
             cancel.ThrowIfCancellationRequested();
+            settle = double.NaN;
+            lastCells = cells;
             if (Solved(domain, cells, tangent, loop.Runs.Count, cancel) is not { } grid)
             {
                 refused = Diagnostic.Error(ModelingDiagnostics.PatchFailed, string.Create(CultureInfo.InvariantCulture,
@@ -212,25 +225,43 @@ internal static partial class PatchBuilder
             }
             (lastDeviation, lastAngle) = (grid.Deviation, grid.Angle);
             double move = double.NaN;
+            string where = "";
+            // The points the move is measured at: the inside grid, and the band along the outline at this grid's cells
+            var band = BandPoints(domain, Math.Max(domain.Width, domain.Height) / cells);
+            double Move(double u, double v)
+            {
+                var p = grid.At(u, v, out _, out _);
+                return previous!.NearestTo(p, u, v).DistanceTo(p);
+            }
             if (s_fillTrace is { } trace && previous is not null)
             {
+                // The move, and its largest in bands by distance from the outline (the domain's longer side 1)
                 move = 0;
-                foreach (var (_, _, u, v) in inside)
+                double[] bands = [0.005, 0.01, 0.02, 0.05, double.PositiveInfinity];
+                var banded = new double[bands.Length];
+                (double U, double V, double D) worst = default;
+                foreach (var (u, v) in inside.Select(x => (x.U, x.V)).Concat(band))
                 {
-                    var p = grid.At(u, v, out _, out _);
-                    move = Math.Max(move, previous.NearestTo(p, u, v).DistanceTo(p));
+                    double d = Move(u, v), edge = OutlineDistance(domain.Outline, u, v);
+                    int at = Array.FindIndex(bands, b => edge < b);
+                    banded[at] = Math.Max(banded[at], d);
+                    if (d > move)
+                        (move, worst) = (d, (u, v, edge));
                 }
+                double bandMove = band.Count == 0 ? 0 : band.Max(x => Move(x.U, x.V));
+                where = string.Create(CultureInfo.InvariantCulture, $" worst at ({worst.U:F3}, {worst.V:F3}) {worst.D:F4} in; by distance <.005 {banded[0] / tolerance:G3} <.01 {banded[1] / tolerance:G3} <.02 {banded[2] / tolerance:G3} <.05 {banded[3] / tolerance:G3} rest {banded[4] / tolerance:G3}; band of 2 cells {bandMove / tolerance:G3}");
             }
-            s_fillTrace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"cells {cells} ({grid.Nu}x{grid.Nv} poles) deviation {grid.Deviation / tolerance:G3} T angle {grid.Angle:G3} move {move / tolerance:G3} T at {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms"));
+            if (s_fillTrace is not null)
+                where += string.Create(CultureInfo.InvariantCulture, $" | worst boundary run {grid.WorstSample.Run + 1} at ({grid.WorstSample.U:F3}, {grid.WorstSample.V:F3}) | {grid.Timing}");
+            s_fillTrace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"cells {cells} ({grid.Nu}x{grid.Nv} poles) deviation {grid.Deviation / tolerance:G3} T angle {grid.Angle:G3} move {move / tolerance:G3} T at {System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds:F0} ms{where}"));
             bool within = grid.Deviation <= tolerance / 2 && !(grid.Angle > angular / 2);
             if (previous is not null && within && previous.Deviation <= tolerance && !(previous.Angle > angular))
             {
                 settle = 0;
                 foreach (var (_, _, u, v) in inside)
-                {
-                    var p = grid.At(u, v, out _, out _);
-                    settle = Math.Max(settle, previous.NearestTo(p, u, v).DistanceTo(p));
-                }
+                    settle = Math.Max(settle, Move(u, v));
+                foreach (var (u, v) in band)
+                    settle = Math.Max(settle, Move(u, v));
                 if (settle <= tolerance * SettledTolerance)
                 {
                     if (Folded(grid, inside) is { } fold)
@@ -240,13 +271,31 @@ internal static partial class PatchBuilder
                             .WithValue("x", fold.X).WithValue("y", fold.Y).WithValue("z", fold.Z);
                         return null;
                     }
-                    if (FaceOf(grid, domain, loop) is not { } face)
+                    long finishing = System.Diagnostics.Stopwatch.GetTimestamp();
+                    var made = FaceOf(grid, domain, loop);
+                    s_fillTrace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"face in {System.Diagnostics.Stopwatch.GetElapsedTime(finishing).TotalMilliseconds:F0} ms"));
+                    var measure = made is { } built ? Measured(PatchConstruction.Variational, built, loop) : null;
+                    if (made is not { } face)
                         faceFailed = true;
-                    else if (Measured(PatchConstruction.Variational, face, loop) is { } measure && Within(measure.Report, loop))
-                        return Finished(measure, face, loop);
+                    else if (measure is null || !Within(measure.Report, loop))
+                        measuredOff = true;
+                    else
+                    {
+                        s_fillTrace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"measured in {System.Diagnostics.Stopwatch.GetElapsedTime(finishing).TotalMilliseconds:F0} ms"));
+                        var finished = Finished(measure, face, loop);
+                        s_fillTrace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"finished in {System.Diagnostics.Stopwatch.GetElapsedTime(finishing).TotalMilliseconds:F0} ms"));
+                        return finished;
+                    }
                 }
             }
             previous = grid;
+            // Hopeless: so far off that even the best convergence can't bring it within half its tolerance by the finest grid
+            double reach = Math.Pow((double)ladder[^1] / cells, FillHopelessPower);
+            if (cells >= 2 * FillFirstGrid && cells < ladder[^1] && (grid.Deviation > tolerance / 2 * reach || grid.Angle > angular / 2 * reach))
+            {
+                s_fillTrace?.Invoke($"hopeless at {cells} cells");
+                break;
+            }
         }
         if (faceFailed)
         {
@@ -254,13 +303,19 @@ internal static partial class PatchBuilder
                 $"The patch's variational surface met its loop and settled, but its trimmed face couldn't be made valid."));
             return null;
         }
-        refused = settle > tolerance * SettledTolerance && lastDeviation <= tolerance
+        double limit = tolerance * SettledTolerance;
+        bool off = lastDeviation > tolerance / 2 || lastAngle > angular / 2;
+        refused = off
+            ? Diagnostic.Error(ModelingDiagnostics.PatchInexact, string.Create(CultureInfo.InvariantCulture,
+                $"The patch's variational surface is {lastDeviation:G3} mm off its boundary at {lastCells} cells{(double.IsNaN(lastAngle) ? "" : $", and up to {lastAngle:G3}° from the faces asked tangent")}{(lastCells < ladder[^1] ? $", too far to come within half its tolerance ({tolerance / 2:G3} mm{(double.IsNaN(lastAngle) ? "" : $", {angular / 2:G3}°")}) by {ladder[^1]} cells" : $", more than half its tolerance ({tolerance / 2:G3} mm{(double.IsNaN(lastAngle) ? "" : $", {angular / 2:G3}°")})")}."))
+                .WithValue("deviation", lastDeviation).WithValue("tolerance", tolerance).WithValue("cells", lastCells)
+            : settle > limit
             ? Diagnostic.Error(ModelingDiagnostics.PatchUnsettled, string.Create(CultureInfo.InvariantCulture,
-                $"The patch's variational surface isn't settled by its loop at {FillGrids[^1]} cells: its inside moves {settle:G3} mm from the grid before, more than {tolerance * SettledTolerance:G3} (half its tolerance)."))
-                .WithValue("move", settle).WithValue("limit", tolerance * SettledTolerance)
+                $"The patch's variational surface isn't settled by its loop at {lastCells} cells: its inside moves {settle:G3} mm from the grid before, more than {limit:G3} (half its tolerance)."))
+                .WithValue("move", settle).WithValue("limit", limit)
             : Diagnostic.Error(ModelingDiagnostics.PatchInexact, string.Create(CultureInfo.InvariantCulture,
-                $"The patch's variational surface is {lastDeviation:G3} mm off its boundary at {FillGrids[^1]} cells{(double.IsNaN(lastAngle) ? "" : $", and up to {lastAngle:G3}° from the faces asked tangent")}, more than its tolerance of {tolerance:G3} mm."))
-                .WithValue("deviation", lastDeviation).WithValue("tolerance", tolerance);
+                $"The patch's variational surface met its loop at its points held and settled, but{(measuredOff ? " measured as a face it is outside its tolerance" : " the grid before it was outside its tolerance")} at {lastCells} cells."))
+                .WithValue("deviation", lastDeviation).WithValue("tolerance", tolerance).WithValue("cells", lastCells);
         return null;
     }
 
@@ -274,7 +329,6 @@ internal static partial class PatchBuilder
         int n = sides.Count;
         if (n != 3 || !(loop.Area.Magnitude > 0))
             return null;
-        var normal = loop.Area.Normalized();
         for (int i = 0; i < n; i++)
         {
             var incoming = sides[(i + n - 1) % n][^1].DirectionAt(1);
@@ -282,10 +336,14 @@ internal static partial class PatchBuilder
             double turn = incoming.AngleTo(outgoing).Degrees;
             if (turn < FillStraightDegrees || turn > 180 - FillStraightDegrees)
                 return Declined($"corner {i + 1} turns {turn:G3}°");
-            // Reflex: the loop turns the other way about its area's normal there (stage 3)
-            if (!(incoming.Cross(outgoing).Dot(normal) > 0))
-                return Declined($"corner {i + 1} is reflex");
         }
+        if (Convexity(loop, sides) is not { } convex)
+            return Declined($"the corners' turns can't be compared along the sides");
+        if (Array.IndexOf(convex, false) is int reflex and >= 0)
+            return Declined($"corner {reflex + 1} is reflex");
+        long domainClock = System.Diagnostics.Stopwatch.GetTimestamp();
+        void Stage(string what) { s_fillTrace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"  domain: {what} at {System.Diagnostics.Stopwatch.GetElapsedTime(domainClock).TotalMilliseconds:F0} ms")); }
+        Stage("convexity");
         var arcs = new Dictionary<Run, ArcLength>();
         foreach (var run in loop.Runs)
             arcs[run] = new ArcLength(run.Curve, run.Range);
@@ -303,10 +361,14 @@ internal static partial class PatchBuilder
             var b = corners[(i + n - 1) % n] - corners[i];
             angles[i] = Math.Acos(Math.Clamp(a.Dot(b) / (a.Magnitude * b.Magnitude), -1, 1));
         }
+        // Each corner wider than FillCornerDegrees is narrowed to it, half by each of its sides turning inward there: a side
+        // turned equally at both ends is a circular arc, else a cubic Bézier leaving and arriving so (a corner's narrowing
+        // never narrows its sides' other corners: a thin triangle's wide corner leaves its sharp ones as they are)
         double limit = FillCornerDegrees * Math.PI / 180;
-        var bows = new double[n];
+        var turnIn = new double[n];
         for (int i = 0; i < n; i++)
-            bows[i] = Math.Max(0, Math.Max(angles[i] - limit, angles[(i + 1) % n] - limit) / 2);
+            turnIn[i] = Math.Max(0, angles[i] - limit) / 2;
+        var bows = new double[n];
         // Each side as a function of its fraction: the point and its derivative, raw
         var raw = new List<Func<double, (Point2D P, Vector2D D)>>();
         for (int i = 0; i < n; i++)
@@ -314,22 +376,38 @@ internal static partial class PatchBuilder
             var a = corners[i];
             var b = corners[(i + 1) % n];
             var chord = b - a;
-            double c = chord.Magnitude, beta = bows[i];
-            if (beta == 0)
+            double c = chord.Magnitude, start = turnIn[i], end = turnIn[(i + 1) % n];
+            bows[i] = Math.Max(start, end);
+            if (start == 0 && end == 0)
             {
                 raw.Add(f => (a + chord * f, chord));
                 continue;
             }
+            var along = chord * (1 / c);
             var inward = new Vector2D(-chord.Y / c, chord.X / c);
-            double radius = c / (2 * Math.Sin(beta)), h = radius * Math.Cos(beta);
-            var o = a + chord * 0.5 - inward * h;
-            double a0 = Math.Atan2(a.Y - o.Y, a.X - o.X), a1 = Math.Atan2(b.Y - o.Y, b.X - o.X), d = a1 - a0;
-            while (d > Math.PI)
-                d -= 2 * Math.PI;
-            while (d < -Math.PI)
-                d += 2 * Math.PI;
-            raw.Add(f => (new Point2D(o.X + radius * Math.Cos(a0 + f * d), o.Y + radius * Math.Sin(a0 + f * d)),
-                          new Vector2D(-radius * d * Math.Sin(a0 + f * d), radius * d * Math.Cos(a0 + f * d))));
+            if (start == end)
+            {
+                double beta = start, radius = c / (2 * Math.Sin(beta)), h = radius * Math.Cos(beta);
+                var o = a + chord * 0.5 - inward * h;
+                double a0 = Math.Atan2(a.Y - o.Y, a.X - o.X), a1 = Math.Atan2(b.Y - o.Y, b.X - o.X), d = a1 - a0;
+                while (d > Math.PI)
+                    d -= 2 * Math.PI;
+                while (d < -Math.PI)
+                    d += 2 * Math.PI;
+                raw.Add(f => (new Point2D(o.X + radius * Math.Cos(a0 + f * d), o.Y + radius * Math.Sin(a0 + f * d)),
+                              new Vector2D(-radius * d * Math.Sin(a0 + f * d), radius * d * Math.Cos(a0 + f * d))));
+                continue;
+            }
+            var p1 = a + (along * Math.Cos(start) + inward * Math.Sin(start)) * (c / 3);
+            var p2 = b - (along * Math.Cos(end) - inward * Math.Sin(end)) * (c / 3);
+            raw.Add(f =>
+            {
+                double g = 1 - f;
+                var point = new Point2D(g * g * g * a.X + 3 * g * g * f * p1.X + 3 * g * f * f * p2.X + f * f * f * b.X,
+                                        g * g * g * a.Y + 3 * g * g * f * p1.Y + 3 * g * f * f * p2.Y + f * f * f * b.Y);
+                var d = (p1 - a) * (3 * g * g) + (p2 - p1) * (6 * g * f) + (b - p2) * (3 * f * f);
+                return (point, d);
+            });
         }
         // The outline: the corners for straight sides, else each bowed side in 512 chords
         var outlineRaw = new List<Point2D>();
@@ -339,11 +417,14 @@ internal static partial class PatchBuilder
             for (int j = 0; j < pieces; j++)
                 outlineRaw.Add(raw[i]((double)j / pieces).P);
         }
+        if (!Simple(outlineRaw))
+            return Declined($"the domain's sides cross");
         double uMin = outlineRaw.Min(p => p.X), uMax = outlineRaw.Max(p => p.X), vMin = outlineRaw.Min(p => p.Y), vMax = outlineRaw.Max(p => p.Y);
         double scale = 1 / Math.Max(uMax - uMin, vMax - vMin);
         Point2D Scaled(Point2D p) => new((p.X - uMin) * scale, (p.Y - vMin) * scale);
         var outline = outlineRaw.Select(Scaled).ToList();
         var side = raw.Select(f => (Func<double, (Point2D P, Vector2D D)>)(x => { var (p, d) = f(x); return (Scaled(p), d * scale); })).ToList();
+        Stage("arcs and outline");
         // Each run's piece of its side and its curve on the domain
         var pieces2 = new List<FillPiece>();
         for (int i = 0; i < n; i++)
@@ -369,6 +450,7 @@ internal static partial class PatchBuilder
                 pieces2.Add(piece);
             }
         }
+        Stage("pcurves");
         // The points held: along each side, closer near the corners
         var samples = new List<FillSample>();
         var center = new Point3D(loop.Points.Average(p => p.X), loop.Points.Average(p => p.Y), loop.Points.Average(p => p.Z));
@@ -381,7 +463,7 @@ internal static partial class PatchBuilder
                 var piece = mine.FirstOrDefault(p => f <= p.To) ?? mine[^1];
                 double s = Math.Clamp((f - piece.From) / (piece.To - piece.From), 0, 1);
                 var run = piece.Run;
-                double t = piece.Arc.Inverse((run.Forward ? s : 1 - s) * piece.Arc.Length);
+                double t = piece.Arc.Near((run.Forward ? s : 1 - s) * piece.Arc.Length);
                 var uv = piece.OnDomain.Evaluate(t);
                 var across = piece.OnDomain.Derivative(t, 1);
                 double m = across.Magnitude;
@@ -390,6 +472,7 @@ internal static partial class PatchBuilder
                 samples.Add(new FillSample(run.Index, uv.X, uv.Y, target, faceNormal, m > 0 ? -across.Y / m : 0, m > 0 ? across.X / m : 0, weight));
             }
         }
+        Stage("samples");
         // Every tangent sample must have its face's normal
         if (samples.Any(s => loop.Runs.First(r => r.Index == s.Run).Support is not null && s.Normal is null))
             return Declined($"a face's normal couldn't be found along its edge");
@@ -397,6 +480,89 @@ internal static partial class PatchBuilder
         if ((uMax - uMin) < (vMax - vMin))
             (width, height) = ((uMax - uMin) * scale + 2 * FillMargin, 1 + 2 * FillMargin);
         return new FillDomain(outline, -FillMargin, -FillMargin, width, height, samples, pieces2, center);
+    }
+
+    // Which corners are convex. A corner's turn, incoming × outgoing, is the normal of the surface there if the corner is
+    // convex and its reverse if reflex; which, the surface decides, not the corner. So each corner's turn is carried along
+    // its outgoing side to the next corner by the side's rotation-minimizing frame (double reflection, Wang et al. 2008)
+    // and compared with the turn there: agreeing, the two corners are alike; disagreeing, one is reflex. Which kind is
+    // convex, the loop's area decides: any surface the loop bounds has the area as the integral of its normal, so the
+    // normal carried along the sides, taken as convex at the corners alike with the first, must agree with the area on
+    // average if they are convex. (The corners' turns alone can't decide: a convex corner overhanging turns against the
+    // area, and a reflex corner where wide sides meet, as round three overlapping disks, does too.) Null where a turn
+    // carried arrives within 15° of square to the next one, so the comparison can't be trusted, or where the comparisons
+    // round the loop contradict each other
+    private static bool[]? Convexity(Loop loop, List<List<Run>> sides)
+    {
+        const int steps = 64;
+        int n = sides.Count;
+        var turns = new Vector3D[n];
+        for (int i = 0; i < n; i++)
+        {
+            var c = sides[(i + n - 1) % n][^1].DirectionAt(1).Cross(sides[i][0].DirectionAt(0));
+            if (!(c.Magnitude > 1e-12))
+                return null;
+            turns[i] = c.Normalized();
+        }
+        // Relative to corner 1: +1 alike, -1 unlike
+        var alike = new int[n];
+        alike[0] = 1;
+        var area = loop.Area.Normalized();
+        double vote = 0;
+        var carried = new List<(Vector3D R, Vector3D T, double S, double Ds)>();
+        for (int i = 0; i < n; i++)
+        {
+            var r = turns[i] * alike[i];
+            Point3D? x0 = null;
+            Vector3D t0 = default;
+            double s = 0;
+            carried.Clear();
+            foreach (var run in sides[i])
+                for (int k = 0; k <= steps; k++)
+                {
+                    var x1 = run.At((double)k / steps);
+                    var t1 = run.DirectionAt((double)k / steps);
+                    if (x0 is { } x)
+                    {
+                        var v1 = x1 - x;
+                        double c1 = v1.Dot(v1);
+                        if (c1 > 0)
+                        {
+                            var rl = r - v1 * (2 / c1 * v1.Dot(r));
+                            var tl = t0 - v1 * (2 / c1 * v1.Dot(t0));
+                            var v2 = t1 - tl;
+                            double c2 = v2.Dot(v2);
+                            r = c2 > 0 ? rl - v2 * (2 / c2 * v2.Dot(rl)) : rl;
+                            s += Math.Sqrt(c1);
+                            carried.Add((r, t1, s, Math.Sqrt(c1)));
+                        }
+                    }
+                    (x0, t0) = (x1, t1);
+                }
+            double agree = r.Normalized().Dot(turns[(i + 1) % n]);
+            s_fillTrace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"corner {i + 1}'s normal carried to corner {(i + 1) % n + 1}: {Math.Acos(Math.Clamp(Math.Abs(agree), 0, 1)) * 180 / Math.PI:F1}° from its turn's line, {(agree > 0 ? "alike" : "unlike")}"));
+            if (Math.Abs(agree) < 0.25)
+                return null;
+            // The normal along the side for the vote: the one carried, turned about the side by its share of the twist that
+            // brings it to the next corner's turn (the frame doesn't twist with the surface; this does, evenly)
+            var target = turns[(i + 1) % n] * Math.Sign(agree);
+            var end = carried[^1];
+            double twist = Math.Atan2(end.R.Cross(target).Dot(end.T), end.R.Dot(target));
+            foreach (var (rk, tk, sk, ds) in carried)
+            {
+                double a = twist * sk / s, cos = Math.Cos(a), sin = Math.Sin(a);
+                var turned = rk * cos + tk.Cross(rk) * sin + tk * (tk.Dot(rk) * (1 - cos));
+                vote += turned.Dot(area) * ds;
+            }
+            if (i + 1 < n)
+                alike[i + 1] = Math.Sign(agree);
+            else if (Math.Sign(agree) != alike[0])
+                return null;
+        }
+        s_fillTrace?.Invoke(string.Create(CultureInfo.InvariantCulture, $"normal carried along the sides against the loop's area: {vote:G3}"));
+        if (vote == 0)
+            return null;
+        return [.. alike.Select(a => a * Math.Sign(vote) > 0)];
     }
 
     private static FillDomain? Declined(FormattableString why)
@@ -447,6 +613,27 @@ internal static partial class PatchBuilder
     }
 
     // The points of a grid over the domain's box that lie inside it
+    // Points in the band along the outline, where a grid too coarse for its boundary ripples: from every fourth point held,
+    // inward by a quarter, a half, one, one and a half and two cells of the grid, those inside
+    private static List<(double U, double V)> BandPoints(FillDomain domain, double cell)
+    {
+        var list = new List<(double, double)>();
+        for (int i = 0; i < domain.Samples.Count; i += 4)
+        {
+            var sample = domain.Samples[i];
+            double nu = sample.AcrossU, nv = sample.AcrossV;
+            if (!InsideOutline(domain.Outline, sample.U + 0.25 * cell * nu, sample.V + 0.25 * cell * nv))
+                (nu, nv) = (-nu, -nv);
+            foreach (double depth in (ReadOnlySpan<double>)[0.25, 0.5, 1, 1.5, 2])
+            {
+                double u = sample.U + depth * cell * nu, v = sample.V + depth * cell * nv;
+                if (InsideOutline(domain.Outline, u, v))
+                    list.Add((u, v));
+            }
+        }
+        return list;
+    }
+
     private static List<(int I, int J, double U, double V)> InsidePoints(FillDomain domain)
     {
         var list = new List<(int, int, double, double)>();
@@ -459,6 +646,44 @@ internal static partial class PatchBuilder
                     list.Add((i, j, u, v));
             }
         return list;
+    }
+
+    // Whether a closed polygon is simple: no two of its segments that aren't neighbors meet
+    private static bool Simple(List<Point2D> polygon)
+    {
+        int count = polygon.Count;
+        static double Cross(Point2D o, Point2D a, Point2D b) => (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
+        for (int i = 0; i < count; i++)
+        {
+            Point2D a = polygon[i], b = polygon[(i + 1) % count];
+            double minX = Math.Min(a.X, b.X), maxX = Math.Max(a.X, b.X), minY = Math.Min(a.Y, b.Y), maxY = Math.Max(a.Y, b.Y);
+            for (int j = i + 2; j < count; j++)
+            {
+                if (i == 0 && j == count - 1)
+                    continue;
+                Point2D c = polygon[j], d = polygon[(j + 1) % count];
+                if (Math.Max(c.X, d.X) < minX || Math.Min(c.X, d.X) > maxX || Math.Max(c.Y, d.Y) < minY || Math.Min(c.Y, d.Y) > maxY)
+                    continue;
+                if (Math.Sign(Cross(a, b, c)) * Math.Sign(Cross(a, b, d)) <= 0 && Math.Sign(Cross(c, d, a)) * Math.Sign(Cross(c, d, b)) <= 0)
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    // The distance from (u, v) to the outline
+    private static double OutlineDistance(List<Point2D> outline, double u, double v)
+    {
+        double best = double.PositiveInfinity;
+        var q = new Point2D(u, v);
+        for (int i = 0, j = outline.Count - 1; i < outline.Count; j = i++)
+        {
+            var (a, b) = (outline[j], outline[i]);
+            var ab = b - a;
+            double f = Math.Clamp((q - a).Dot(ab) / Math.Max(1e-300, ab.Dot(ab)), 0, 1);
+            best = Math.Min(best, q.DistanceTo(a + ab * f));
+        }
+        return best;
     }
 
     private static bool InsideOutline(List<Point2D> outline, double u, double v)
@@ -499,6 +724,8 @@ internal static partial class PatchBuilder
 
         // The thin plate over whole cells, as products of the 1D integrals: weight 1 inside, FillExterior outside and on cut
         // cells, whose inside part is added after
+        long clock = System.Diagnostics.Stopwatch.GetTimestamp();
+        double Lap() { long now = System.Diagnostics.Stopwatch.GetTimestamp(); double ms = (now - clock) * 1000.0 / System.Diagnostics.Stopwatch.Frequency; clock = now; return ms; }
         var (gx, gw) = Gauss(p + 1);
         var su = Gram(uKnots, ku, gx, gw);
         var sv = Gram(vKnots, kv, gx, gw);
@@ -578,6 +805,7 @@ internal static partial class PatchBuilder
         }
 
         // The order: nested dissection of the pole grid, x, y and z of a pole together where coupled
+        double assembled = Lap();
         var rank = Dissected(nu, nv, p);
         int n = poles * dof;
         var starts = new int[n + 1];
@@ -617,8 +845,10 @@ internal static partial class PatchBuilder
                 starts[column + 1] = rows.Count;
             }
         }
+        double gathered = Lap();
         if (SparseCholesky.Factor(n, starts, [.. rows], [.. entries], cancel) is not { } factor)
             return null;
+        double factored = Lap();
 
         // y = A x, in the pole's own numbering
         void Multiply(double[] x, double[] y)
@@ -692,14 +922,18 @@ internal static partial class PatchBuilder
             for (int a = 0; a < poles; a++)
                 result[a] = domain.Center + new Vector3D(x[a], y[a], z[a]);
         }
+        double solved = Lap();
         var grid = new FillGrid { Cells = cells, Nu = nu, Nv = nv, UKnots = uKnots, VKnots = vKnots, Poles = result };
         // Its deviation and angle at the points held, each run's apart
         var runDeviation = new double[runCount];
-        double angle = double.NaN;
+        double angle = double.NaN, worstDeviation = -1;
         foreach (var sample in domain.Samples)
         {
             var at = grid.At(sample.U, sample.V, out var du, out var dv);
-            runDeviation[sample.Run] = Math.Max(runDeviation[sample.Run], at.DistanceTo(sample.Target));
+            double off = at.DistanceTo(sample.Target);
+            runDeviation[sample.Run] = Math.Max(runDeviation[sample.Run], off);
+            if (off > worstDeviation)
+                (worstDeviation, grid.WorstSample) = (off, sample);
             if (sample.Normal is { } nf)
             {
                 var ns = du.Cross(dv);
@@ -709,7 +943,16 @@ internal static partial class PatchBuilder
         grid.RunDeviation = runDeviation;
         grid.Deviation = runDeviation.Max();
         grid.Angle = angle;
+        grid.Timing = string.Create(CultureInfo.InvariantCulture, $"assemble {assembled:F0} gather {gathered:F0} factor {factored:F0} solve {solved:F0} measure {Lap():F0} ms");
         return grid;
+    }
+
+    // The poles of a grid of `cells` along the domain box's longer side (as Solved makes it)
+    private static int Poles(FillDomain domain, int cells)
+    {
+        double h = Math.Max(domain.Width, domain.Height) / cells;
+        int ku = Math.Max(1, (int)Math.Ceiling(domain.Width / h - 1e-9)), kv = Math.Max(1, (int)Math.Ceiling(domain.Height / h - 1e-9));
+        return (ku + FillDegree) * (kv + FillDegree);
     }
 
     // Uniform knots from `first` in steps of h, `cells` of them, the ends of multiplicity degree + 1
@@ -748,7 +991,8 @@ internal static partial class PatchBuilder
         return result;
     }
 
-    // The cells the outline passes through (its segments' boxes, so a few more than it cuts)
+    // The cells the outline passes through: each segment's pieces no longer than half a cell, and their boxes (so a few
+    // more cells than it cuts, never fewer)
     private static bool[,] CutCells(List<Point2D> outline, double[] uKnots, double[] vKnots, int ku, int kv)
     {
         const int p = FillDegree;
@@ -757,17 +1001,24 @@ internal static partial class PatchBuilder
         for (int i = 0; i < outline.Count; i++)
         {
             var (a, b) = (outline[i], outline[(i + 1) % outline.Count]);
-            int i0 = Math.Clamp((int)Math.Floor((Math.Min(a.X, b.X) - u0) / h), 0, ku - 1), i1 = Math.Clamp((int)Math.Floor((Math.Max(a.X, b.X) - u0) / h), 0, ku - 1);
-            int j0 = Math.Clamp((int)Math.Floor((Math.Min(a.Y, b.Y) - v0) / h), 0, kv - 1), j1 = Math.Clamp((int)Math.Floor((Math.Max(a.Y, b.Y) - v0) / h), 0, kv - 1);
-            for (int ci = i0; ci <= i1; ci++)
-                for (int cj = j0; cj <= j1; cj++)
-                    cut[ci, cj] = true;
+            int pieces = Math.Max(1, (int)Math.Ceiling(a.DistanceTo(b) / (0.5 * h)));
+            for (int piece = 0; piece < pieces; piece++)
+            {
+                var c = a + (b - a) * ((double)piece / pieces);
+                var d = a + (b - a) * ((double)(piece + 1) / pieces);
+                int i0 = Math.Clamp((int)Math.Floor((Math.Min(c.X, d.X) - u0) / h), 0, ku - 1), i1 = Math.Clamp((int)Math.Floor((Math.Max(c.X, d.X) - u0) / h), 0, ku - 1);
+                int j0 = Math.Clamp((int)Math.Floor((Math.Min(c.Y, d.Y) - v0) / h), 0, kv - 1), j1 = Math.Clamp((int)Math.Floor((Math.Max(c.Y, d.Y) - v0) / h), 0, kv - 1);
+                for (int ci = i0; ci <= i1; ci++)
+                    for (int cj = j0; cj <= j1; cj++)
+                        cut[ci, cj] = true;
+            }
         }
         return cut;
     }
 
     // The thin plate over the part of a cut cell inside the domain: the outline clipped to the cell (Sutherland-Hodgman),
-    // fan-triangulated with signed areas, each triangle by collapsed Gauss-Legendre exact for the integrand's degree
+    // fan-triangulated with signed areas, each triangle by collapsed (Duffy) Gauss-Legendre: the integrand is of total
+    // degree 4p - 4 = 16 in the cell, 17 with the collapse's factor, so 9 points a direction are exact (2 x 9 - 1 = 17)
     private static void CutCell(List<Point2D> outline, double[] uKnots, double[] vKnots, int ci, int cj, int nv, double weight, Action<int, int, double> add)
     {
         const int p = FillDegree, local = (p + 1) * (p + 1);
@@ -775,7 +1026,7 @@ internal static partial class PatchBuilder
         var piece = Clipped(outline, s0, s1, t0, t1);
         if (piece.Count < 3)
             return;
-        var (qx, qw) = Gauss(2 * p + 1);
+        var (qx, qw) = CutGauss;
         Span<double> bu = stackalloc double[3 * (p + 1)];
         Span<double> bv = stackalloc double[3 * (p + 1)];
         Span<double> uu = stackalloc double[local];
@@ -805,15 +1056,18 @@ internal static partial class PatchBuilder
                             vv[l] = bu[i] * bv[2 * (p + 1) + j];
                         }
                     for (int l = 0; l < local; l++)
-                        for (int m = 0; m < local; m++)
-                            sum[l * local + m] += w * (uu[l] * uu[m] + 2 * uv[l] * uv[m] + vv[l] * vv[m]);
+                    {
+                        double a1 = w * uu[l], a2 = 2 * w * uv[l], a3 = w * vv[l];
+                        for (int m = l; m < local; m++)
+                            sum[l * local + m] += a1 * uu[m] + a2 * uv[m] + a3 * vv[m];
+                    }
                 }
         }
         for (int l = 0; l < local; l++)
         {
             int a = (ci + l / (p + 1)) * nv + (cj + l % (p + 1));
             for (int m = 0; m < local; m++)
-                add(a, (ci + m / (p + 1)) * nv + (cj + m % (p + 1)), weight * sum[l * local + m]);
+                add(a, (ci + m / (p + 1)) * nv + (cj + m % (p + 1)), weight * sum[Math.Min(l, m) * local + Math.Max(l, m)]);
         }
     }
 
