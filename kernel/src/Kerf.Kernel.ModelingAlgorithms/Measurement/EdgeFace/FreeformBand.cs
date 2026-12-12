@@ -35,6 +35,10 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
     // The most cells kept with one surface
     private const long MaxKept = 20_000;
 
+    // The work units of a step here, at about what it costs beside a halving of decision 89605 (1 to 2 µs a unit): a cell
+    // compared, a search on a patch for a foot, a cell's parts made
+    private const int GapUnits = 2, FootUnits = 3, MakeUnits = 16, MakeOffsetUnits = 64;
+
     private readonly FreeformSurface _s;
     private readonly double _lower, _upper;
     private readonly Work _work;
@@ -42,6 +46,9 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
     private readonly List<Cell> _roots;
     private readonly double _surfaceSlack;
     private (double U, double V)? _last;
+
+    // The cells whose parts this call has asked for (each counted as made the first time)
+    private readonly HashSet<Cell> _asked = new(ReferenceEqualityComparer.Instance);
 
     internal FreeformBand(FreeformSurface surface, double lower, double upper, Work work)
     {
@@ -144,10 +151,22 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
 
     private Cell[] Children(Cell c)
     {
+        // Making a cell's parts is patch cuts (and an offset's normal cones): counted at what making costs (about 35 µs,
+        // 150 µs for an offset, at 1 to 2 µs a unit) the first time a call asks for them, whether made now or kept by an
+        // earlier call, so a call's work doesn't depend on what was kept (decision 89605); and again each time they are
+        // made again past the kept bound, so no search can outrun the work limit
+        bool first = _asked.Add(c);
         if (c.Quarters is { } kept)
         {
+            if (first)
+            {
+                _work.Spend(_work.At, _s.IsOffset ? MakeOffsetUnits : MakeUnits);
+            }
+
             return kept;
         }
+
+        _work.Spend(_work.At, _s.IsOffset ? MakeOffsetUnits : MakeUnits);
 
         Cell[] made = [.. MakeChildren(c)];
         // Kept up to a bound, so a face met by many curves doesn't grow without end
@@ -384,11 +403,9 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
                 return null;
             }
 
-            if ((tested & 15) == 0)
-            {
-                // Every cell compared is counted as it goes, so no search can outrun the work limit
-                _work.Spend(_work.At);
-            }
+            // Every cell compared is counted as it goes (a few support functions and a Gilbert step, about 3 µs), so no
+            // search can outrun the work limit
+            _work.Spend(_work.At, GapUnits);
 
             if (Gap(h, c, level + h.Slack + c.Slack) - h.Slack - c.Slack > level)
             {
@@ -568,7 +585,8 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
                 continue;
             }
 
-            _work.Glance(_work.At);
+            // A search on a patch (nine samples, then Newton) costs about a halving's work, an offset's more: counted so
+            _work.Spend(_work.At, _s.IsOffset ? 2 * FootUnits : FootUnits);
             // The best of a few samples, then Newton from there
             double su = 0.5, sv = 0.5, sd = double.MaxValue;
             for (int i = 0; i < 3; i++)

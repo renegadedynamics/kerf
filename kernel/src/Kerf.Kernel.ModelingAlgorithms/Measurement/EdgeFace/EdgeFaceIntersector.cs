@@ -35,6 +35,9 @@ internal static class EdgeFaceIntersector
     /// <summary>The most work a call does by default, however many pieces (review 1's M5): a few seconds at most.</summary>
     internal const long WorkCap = 2_000_000;
 
+    /// <summary>The default work's base for a freeform face (decision 89608), in place of 20,000.</summary>
+    internal const long FreeformBase = 200_000;
+
     /// <summary>
     /// How far beyond T doubles decide (review 2's S2, measured on squares, lines and circles at T = 1e-6 and 1e-7): with
     /// coordinates up to 1.5e13 T every case decided and past 3.9e13 T four in five reached the depth limit (the
@@ -300,7 +303,9 @@ internal static class EdgeFaceIntersector
         }
 
         int patches = free?.Patches.Count ?? 0;
-        long limit = options.WorkLimit ?? Math.Min(WorkCap, 20_000 + (200L * (pieces.Count + boundaries.Count + data.Corners.Count + patches)));
+        // A freeform face's steps are counted at what they cost (decision 89608), and its searches need more of them than an
+        // elementary face's polynomials: its own base, about a quarter of a second
+        long limit = options.WorkLimit ?? Math.Min(WorkCap, (free is null ? 20_000 : FreeformBase) + (200L * (pieces.Count + boundaries.Count + data.Corners.Count + patches)));
         work.Bound(limit, BandDriver.MaxDepthFor(free is null ? scale : Math.Max(scale, free.Size), tol), -1);
         work.Spend(-1, patches);
         FreeformBand? freeBand = free is null ? null : new FreeformBand(free, tol, SurfaceUpper * tol, work);

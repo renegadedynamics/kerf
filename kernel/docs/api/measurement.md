@@ -193,7 +193,8 @@ T of the face as trimmed, its edges included. Left unset, T is the caller's defa
   transversal to it (one crossing at most); each run judges at most 256 pieces, so a curve lying along the surface (an
   iso curve) ends as a `Touch` with `MayBeTwoCrossings` and the warning, in milliseconds, rather than at the work limit.
   Distances and sides here are from the nearest point found on the surface (Newton from the nearest patches): its
-  distance is an upper bound. The default work limit adds 200 per patch.
+  distance is an upper bound. Freeform steps are counted at what they cost, and a freeform face's default work limit
+  starts from 200,000 (about a quarter of a second) in place of 20,000, plus 200 per patch, still at most 2,000,000.
 - **Failures, never partial answers.** `measurement.intersection-unsettled` where the work limit (20,000 + 200 per
   piece, edge and vertex, at most 2,000,000, a few seconds; `WorkLimit`) or the depth limit (a tolerance finer than
   double precision can tell at the coordinates' size, past the precision envelope below) is reached, each named as
