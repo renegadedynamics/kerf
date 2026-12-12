@@ -34,7 +34,8 @@ public readonly record struct CurveFrame(Point3D Point, Vector3D Tangent, Vector
 /// A frame law set up once on an edge's curve, to be evaluated at many parameters in turn (decision 89806): the frames are
 /// those <see cref="GeometryOperations.Frames(EdgeCurve, ReadOnlySpan{double}, CurveFrameMode)"/> gives, to the bit, but
 /// the rotation-minimizing law carries its frame along the curve once rather than at each call. Not thread-safe: one
-/// caller's own.
+/// caller's own. It shares the <see cref="EdgeCurve"/>'s evaluator, so two laws on one <see cref="EdgeCurve"/> (or a law
+/// and the curve's own evaluations) must not run at once either: make an <see cref="EdgeCurve"/> for each thread.
 /// </summary>
 public sealed class CurveFrameLaw
 {

@@ -308,16 +308,17 @@ the loft is exact; along any other curve it is fitted within 1e-9 of its size (a
 thousandths of a mm across is square only to that distance), at degree 5 along the loft, the fit's error measured at
 eight points a span. Between sections the loft's rule runs by the centerline's length, except within an arc, where it
 runs by the arc's exact rational form: within 7% of the arc's length (4% on a quarter turn). Its faces are cut where the
-centerline's curvature jumps and on arcs past a third of a turn; where a line meets an arc (its curvature jumps), sections
-that change size meet at a slight crease (0.4° for a circle growing from radius 1 to 2 over a 90° bend of radius 8), and
-a centerline smooth in its curvature (G2) has none. End conditions keep their direction, and the centerline sets their
-pace (weight 1 only). On a closed centerline the loft runs the centerline's way from the first section, through its
-start if the sections lie past it; three or more sections that lie the other way round it are followed against its way,
-and sections in no order either way fail with `modeling.loft-centerline-ambiguous`, as does a loft whose last section
-lies where its first does (a ring). A loft that reaches past a bend's center of curvature would fold through itself,
-and fails with `modeling.loft-centerline-too-tight`; reaching away from it is no fold. Coils that meet fail as any loft
-that runs into itself. Rails, a ring along a closed centerline and a rounded point end aren't taken with a centerline in
-this release.
+centerline's curvature jumps and on arcs past a third of a turn; where a line meets an arc (its curvature jumps),
+sections that change size meet at a slight crease (0.4° for a circle growing from radius 1 to 2 over a 90° bend of
+radius 8), and a centerline smooth in its curvature (G2) has none. End conditions keep their direction, and the
+centerline sets their pace (weight 1 only). On a closed centerline the loft runs the centerline's way from the first
+section, through its start if the sections lie past it; three or more sections that lie the other way round it are
+followed against its way, and sections in no order either way fail with `modeling.loft-centerline-ambiguous`, as does a
+loft whose last section lies where its first does (a ring). A loft that reaches past a bend's center of curvature would
+fold through itself, and fails with `modeling.loft-centerline-too-tight`; reaching away from it is no fold. Coils that
+meet fail as any loft that runs into itself; a spring within about 0.1% of touching may fail as not proved
+(`modeling.loft-not-proved`). Rails, a ring along a closed centerline and a rounded point end aren't taken with a
+centerline in this release.
 
 ```csharp
 // A duct along lines and arcs: circle, rounded square, circle, exactly square to the path all the way

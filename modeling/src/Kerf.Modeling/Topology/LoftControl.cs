@@ -408,8 +408,9 @@ public sealed record LoftReport
 
         /// <summary>
         /// The largest angle between a section of the loft and the plane square to the centerline it should lie in,
-        /// measured at the sections and at eight places along each span of the surface, its poles' furthest from the plane
-        /// over their reach from the centerline: rounding where the loft is exact, the fit's error elsewhere.
+        /// measured at the sections and at eight places along each span of the surface, at eight points of each span across,
+        /// half the spread of their distances from the plane over the furthest reach from the centerline: rounding where the
+        /// loft is exact, the fit's error elsewhere.
         /// </summary>
         public required Angle LargestTilt { get; init; }
 
@@ -426,7 +427,9 @@ public sealed record LoftReport
         /// <summary>
         /// At the tightest bend found, how far the loft reaches towards the centerline's center of curvature over the radius
         /// there: under 1, or the loft would fold and is refused (<see cref="ModelingDiagnostics.LoftCenterlineTooTight"/>).
-        /// 0 along a centerline without bends.
+        /// Measured on the loft's own points at nine places of each stretch the bend proof tried and three of each span of
+        /// the centerline's curve there: a measure, not a bound, close to the largest (0.926 where a dense measure finds
+        /// 0.922 in the tests). 0 along a centerline without bends, or where the loft reaches only away from its bends.
         /// </summary>
         public required double TightestRatio { get; init; }
 

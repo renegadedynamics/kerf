@@ -807,33 +807,16 @@ internal static partial class ControlledLoft
                 var size = Math.Sqrt(k1 * k1 + k2 * k2);
                 return (1 / band.Radius, k1 / size, k2 / size, 0);
             }
+            // Elsewhere about the direction at the middle, which turns about the tangent in the frame by at most the
+            // torsion's integral over the stretch (review 2, S1′); where that isn't bounded, every way
             var kappa = LargestCurvature(band.Piece, band.TOf(band.LambdaAt(a)), band.TOf(band.LambdaAt(b)));
-            const int points = 9;
-            var lambdas = new double[points];
-            for (int n = 0; n < points; n++)
-                lambdas[n] = band.LambdaAt(a + (b - a) * n / (points - 1));
-            var frames = FramesAt(band, lambdas);
-            var ks = new (double X, double Y)[points];
-            double sx = 0, sy = 0;
-            for (int n = 0; n < points; n++)
-            {
-                var (_, k1, k2) = Motion(band, lambdas[n], frames[n]);
-                ks[n] = (k1, k2);
-                (sx, sy) = (sx + k1, sy + k2);
-            }
-            var mean = Math.Sqrt(sx * sx + sy * sy);
-            if (!(mean > 0))
+            var lambda = band.LambdaAt((a + b) / 2);
+            var (_, m1, m2) = Motion(band, lambda, FramesAt(band, [lambda])[0]);
+            var length = Math.Sqrt(m1 * m1 + m2 * m2);
+            var turn = TorsionTurn(band.Piece, band.TOf(band.LambdaAt(a)), band.TOf(band.LambdaAt(b)));
+            if (!(length > 0) || !(turn < Math.PI))
                 return (kappa, 1, 0, 2);
-            var (cx, cy) = (sx / mean, sy / mean);
-            var spread = 0.0;
-            foreach (var (x, y) in ks)
-            {
-                var size = Math.Sqrt(x * x + y * y);
-                if (size <= 0.01 * kappa)
-                    return (kappa, cx, cy, 2);
-                spread = Math.Max(spread, Math.Acos(Math.Clamp((x * cx + y * cy) / size, -1, 1)));
-            }
-            return (kappa, cx, cy, 2 * Math.Sin(Math.Min(Math.PI, 2 * spread) / 2));
+            return (kappa, m1 / length, m2 / length, 2 * Math.Sin(turn / 2));
         }
         // The most of ĉ·q + s·|q| over a patch's poles (never more than |q|), or infinite where a weight isn't positive
         static double Toward(Patch patch, double cx, double cy, double spread)
@@ -891,14 +874,36 @@ internal static partial class ControlledLoft
             {
                 var (a, b, depth) = stack.Pop();
                 var (kappa, cx, cy, spread) = Curving(band, a, b);
-                var middle = Actual(band, (a + b) / 2);
-                if (middle.Ratio > path.TightestRatio)
+                // The loft's own κ·p at nine points of the stretch and at three of each span of the centerline's curve
+                // there, the most (review 2, N12: the report's tightest, so a bend between the nine is met)
+                (double Ratio, Point3D At) middle = (double.MinValue, default);
+                var places = new List<double>();
+                for (int n = 0; n <= 8; n++)
+                    places.Add(a + (b - a) * n / 8);
+                if (band.Kind == BandKind.Other && (band.Piece.Basis is TrimmedCurve3D cut ? cut.BasisCurve : band.Piece.Basis) is BSplineCurve3D curve)
                 {
-                    path.TightestRatio = middle.Ratio;
-                    var at = band.Piece.Curve.Derivative(band.TOf(band.LambdaAt((a + b) / 2)), 1);
-                    var at2 = band.Piece.Curve.Derivative(band.TOf(band.LambdaAt((a + b) / 2)), 2);
-                    path.TightestRadius = Math.Pow(at.Magnitude, 3) / Math.Max(at.Cross(at2).Magnitude, double.Epsilon);
-                    path.TightestPoint = middle.At;
+                    var (ta, tb) = (band.TOf(band.LambdaAt(a)), band.TOf(band.LambdaAt(b)));
+                    var (tlo, thi) = (Math.Min(ta, tb), Math.Max(ta, tb));
+                    var spans = new List<double> { tlo };
+                    spans.AddRange(curve.Knots.Where(x => x > tlo && x < thi).Order());
+                    spans.Add(thi);
+                    for (int c = 0; c + 1 < spans.Count && spans.Count > 2; c++)
+                        foreach (var f in new[] { 0.25, 0.5, 0.75 })
+                            places.Add(band.VOf(band.LambdaOf(spans[c] + (spans[c + 1] - spans[c]) * f)));
+                }
+                foreach (var v in places)
+                {
+                    var actual = Actual(band, v);
+                    if (actual.Ratio > middle.Ratio)
+                        middle = actual;
+                    if (actual.Ratio > path.TightestRatio)
+                    {
+                        path.TightestRatio = actual.Ratio;
+                        var at = band.Piece.Curve.Derivative(band.TOf(band.LambdaAt(v)), 1);
+                        var at2 = band.Piece.Curve.Derivative(band.TOf(band.LambdaAt(v)), 2);
+                        path.TightestRadius = Math.Pow(at.Magnitude, 3) / Math.Max(at.Cross(at2).Magnitude, double.Epsilon);
+                        path.TightestPoint = actual.At;
+                    }
                 }
                 // Each patch, halved across where its bound doesn't settle
                 var reach = 0.0;
@@ -943,6 +948,89 @@ internal static partial class ControlledLoft
                 stack.Push((a, half, depth + 1));
             }
         }
+    }
+
+    /// <summary>
+    /// A bound on how far the curvature's direction turns about the tangent, in the rotation-minimizing frame, between two
+    /// parameters of a piece (review 2, S1′): it turns at the torsion's rate, so by at most ∫|τ| ds, and
+    /// |τ| = |(r′×r″)·r‴| / |r′×r″|² ≤ |r‴| / |r′×r″|. On each span of a polynomial curve (a B-spline's or a Bézier's,
+    /// not rational), the curve's Bézier poles there (from its points, by the Bernstein matrix's inverse) bound |r′| and
+    /// |r‴| by their differences' largest, and |r′×r″| from below by its own Bézier coefficients' least along its
+    /// direction at the middle (the cross product of two Béziers is one, its coefficients exact). Infinite where it can't
+    /// be bounded: a rational or other curve, or a span where r′×r″ may vanish (no curvature, so no direction).
+    /// </summary>
+    private static double TorsionTurn(Piece piece, double ta, double tb)
+    {
+        var basis = piece.Basis is TrimmedCurve3D trimmed ? trimmed.BasisCurve : piece.Basis;
+        int p;
+        IReadOnlyList<double> knots;
+        switch (basis)
+        {
+            case BSplineCurve3D spline when !spline.IsRational:
+                (p, knots) = (spline.Degree, spline.Knots);
+                break;
+            case BezierCurve3D bezier when !bezier.IsRational:
+                (p, knots) = (bezier.Degree, []);
+                break;
+            default:
+                return double.PositiveInfinity;
+        }
+        if (p < 2)
+            return double.PositiveInfinity;
+        if (p == 2)
+            return 0;
+        var (lo, hi) = (Math.Min(ta, tb), Math.Max(ta, tb));
+        var cuts = new List<double> { lo };
+        cuts.AddRange(knots.Where(x => x > lo && x < hi).Order());
+        cuts.Add(hi);
+        var bernstein = new double[p + 1][];
+        for (int j = 0; j <= p; j++)
+        {
+            bernstein[j] = new double[p + 1];
+            for (int r = 0; r <= p; r++)
+                bernstein[j][r] = Binomial(p, r) * Math.Pow((double)j / p, r) * Math.Pow(1 - (double)j / p, p - r);
+        }
+        var lu = LoftLu.Of(bernstein)!;
+        static Vector3D[] Differences(Vector3D[] poles, int degree)
+        {
+            var result = new Vector3D[poles.Length - 1];
+            for (int i = 0; i < result.Length; i++)
+                result[i] = (poles[i + 1] - poles[i]) * degree;
+            return result;
+        }
+        var n = 2 * p - 3;
+        var turn = 0.0;
+        var values = new H4[p + 1];
+        for (int c = 0; c + 1 < cuts.Count; c++)
+        {
+            var (t0, t1) = (cuts[c], cuts[c + 1]);
+            if (!(t1 > t0))
+                continue;
+            for (int j = 0; j <= p; j++)
+                values[j] = H4.Of(piece.At(t0 + (t1 - t0) * j / p), 1);
+            var poles = lu.Solve(values).Select(h => new Vector3D(h.X, h.Y, h.Z)).ToArray();
+            var d1 = Differences(poles, p);
+            var d2 = Differences(d1, p - 1);
+            var d3 = Differences(d2, p - 2);
+            var (most1, most3) = (d1.Max(x => x.Magnitude), d3.Max(x => x.Magnitude));
+            if (most3 == 0)
+                continue;
+            var cross = new Vector3D[n + 1];
+            for (int i = 0; i < d1.Length; i++)
+                for (int j = 0; j < d2.Length; j++)
+                    cross[i + j] += d1[i].Cross(d2[j]) * (Binomial(p - 1, i) * Binomial(p - 2, j) / Binomial(n, i + j));
+            var middle = default(Vector3D);
+            for (int k = 0; k <= n; k++)
+                middle += cross[k] * (Binomial(n, k) / Math.Pow(2, n));
+            if (!(middle.Magnitude > 0))
+                return double.PositiveInfinity;
+            var axis = middle.Normalized();
+            var least = cross.Min(x => x.Dot(axis));
+            if (!(least > 0))
+                return double.PositiveInfinity;
+            turn += most3 * most1 / least;
+        }
+        return turn;
     }
 
     // The kernel's largest curvature between two parameters; on a stretch too short for it to split (under 1e-9 of the
@@ -1196,10 +1284,13 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// The largest angle between the loft as made and the planes square to its centerline (decision 89804): at eight places
-    /// along each span of each band, each pole row's point there (the iso-curve's poles, whose hull holds it), its distance
-    /// from the plane over its reach from the centerline.
+    /// along each span of each band, the iso-curve there at eight points of each of its spans: half the spread of their
+    /// distances from the plane (either side) over the furthest reach from the centerline. Review 2, N13: each point's own
+    /// distance over its own reach, the fit's miss over a reach that can be nothing where a section passes over the
+    /// centerline, overstated a small section's tilt tenfold and more; and a slip of the whole iso-curve along the
+    /// tangent (the fit's error along v) is no tilt.
     /// </summary>
-    private static double SurfaceTilt(CenterlinePath path, IReadOnlyList<H4[,]> grids, LoftBasis basis)
+    private static double SurfaceTilt(CenterlinePath path, IReadOnlyList<(H4[,] Grid, LoftBasis U)> grids, LoftBasis basis)
     {
         var largest = 0.0;
         var (knots, _) = basis.Distinct();
@@ -1212,20 +1303,31 @@ internal static partial class ControlledLoft
                         at.Add(knots[a] + (knots[a + 1] - knots[a]) * (n + 0.5) / 8);
             var frames = FramesAt(band, [.. at.Select(band.LambdaAt)]);
             for (int n = 0; n < at.Count; n++)
-                foreach (var grid in grids)
+            {
+                double high = double.MinValue, low = double.MaxValue, reach = 0;
+                foreach (var (grid, u) in grids)
                 {
                     var row = new H4[grid.GetLength(1)];
-                    for (int i = 0; i < grid.GetLength(0); i++)
+                    var iso = new H4[grid.GetLength(0)];
+                    for (int i = 0; i < iso.Length; i++)
                     {
                         for (int m = 0; m < row.Length; m++)
                             row[m] = grid[i, m];
-                        var d = basis.Evaluate(row, at[n]).Point - frames[n].Origin;
-                        var off = Math.Abs(d.Dot(frames[n].E3));
-                        var across = (d - frames[n].E3 * d.Dot(frames[n].E3)).Magnitude;
-                        if (across > 1e-9 * Math.Max(1, path.Length))
-                            largest = Math.Max(largest, Math.Atan2(off, across));
+                        iso[i] = basis.Evaluate(row, at[n]);
                     }
+                    var (us, _) = u.Distinct();
+                    for (int a = 0; a + 1 < us.Length; a++)
+                        for (int k = 0; k < 8; k++)
+                        {
+                            var d = u.Evaluate(iso, us[a] + (us[a + 1] - us[a]) * (k + 0.5) / 8).Point - frames[n].Origin;
+                            var off = d.Dot(frames[n].E3);
+                            (high, low) = (Math.Max(high, off), Math.Min(low, off));
+                            reach = Math.Max(reach, (d - frames[n].E3 * d.Dot(frames[n].E3)).Magnitude);
+                        }
                 }
+                if (reach > 1e-9 * Math.Max(1, path.Length))
+                    largest = Math.Max(largest, Math.Atan2((high - low) / 2, reach));
+            }
         }
         return largest;
     }

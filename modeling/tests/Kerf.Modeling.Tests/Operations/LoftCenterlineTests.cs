@@ -310,6 +310,72 @@ public class LoftCenterlineTests
         }
     }
 
+    // Review 2, S1′ and N12: a quarter arc of radius 50 as one degree-5 B-spline of 100 spans, a pole pushed out 0.25 to
+    // make a bump between the samples the bend once took (pole 58): its flanks bend outward at 0.184, so a circle of
+    // radius 1 offset 4 outward reaches 0.922 of their radius (built, the report saying so), and offset 8, 1.66 (refused
+    // as too tight, found, not by the fold proof later)
+    [Theory]
+    [InlineData(4.0, true)]
+    [InlineData(8.0, false)]
+    public void A_bump_between_samples_is_bounded_by_the_torsion(double offset, bool builds)
+    {
+        const int Spans = 100;
+        var poles = new Point3D[Spans + 5];
+        for (int i = 0; i < poles.Length; i++)
+        {
+            var (a, r) = (Math.PI / 2 * i / (poles.Length - 1), 50 + (i == 58 ? 0.25 : 0));
+            poles[i] = P(r * Math.Cos(a), r * Math.Sin(a));
+        }
+        var knots = Enumerable.Range(0, Spans + 1).Select(i => (double)i / Spans).ToArray();
+        var multiplicities = Enumerable.Range(0, Spans + 1).Select(i => i == 0 || i == Spans ? 6 : 1).ToArray();
+        IShape1D path = new Curve([ShapeFactory.FromCurve(new BSplineCurve3D(poles, knots, multiplicities, 5)).Value]);
+        var sections = new[] { 0.0, 1.0 }.Select(f =>
+        {
+            var place = path.PlacementAt(f);
+            var outward = (path.PositionAt(f) - P(0, 0)).Normalized();
+            var (x, y) = ((place.Frame.FromLocalCoordinates(P(1, 0)) - path.PositionAt(f)).Dot(outward), (place.Frame.FromLocalCoordinates(P(0, 1)) - path.PositionAt(f)).Dot(outward));
+            return (Shape)Section(path, f, Placement.Translation(offset * x, offset * y, 0) * new Circle(1));
+        });
+        var made = Loft(path, sections);
+        if (!builds)
+        {
+            Assert.Equal(ModelingDiagnostics.LoftCenterlineTooTight, made.Error!.Code);
+            Assert.Contains("would fold", made.Error.Message);
+            return;
+        }
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(0.922, made.Value.Report.Centerline!.TightestRatio, 0.02);
+    }
+
+    // Review 2, N11: at 1e4, a section a micrometer either side of a line-arc join (1e-10 of the centerline, so within the
+    // snap to the band's end of review 1's S4, or just past it) builds the same loft as one on the join. The sections are
+    // placed on the path at scale 1 and moved out: a wire's PlacementAt at 1e4 throws (its projection's tolerance is 1e-7
+    // mm, a follow-up outside this lane)
+    [Fact]
+    public void A_section_a_micrometer_from_a_join_at_1e4_builds_the_same_loft()
+    {
+        const double Scale = 1e4;
+        var unit = new FilletPolyline([P(0, 0), P(30, 0), P(30, 30)], 5);
+        var path = new FilletPolyline([P(0, 0), P(30 * Scale, 0), P(30 * Scale, 30 * Scale)], 5 * Scale);
+        var length = Length(unit);
+        Face Placed(double f, Sketch shape)
+        {
+            var p = unit.PositionAt(f);
+            return (Placement.Translation(p.X * (Scale - 1), p.Y * (Scale - 1), p.Z * (Scale - 1)) * (unit.PlacementAt(f) * shape.Scaled(Scale))).Faces()[0];
+        }
+        double? first = null;
+        foreach (var off in new[] { 0.0, 1e-6, -1e-6, 1e-3 })
+        {
+            var at = (25 + off / Scale) / length;
+            var made = Loft(path, new[] { 0.0, at, 1.0 }.Select((f, i) => (Shape)Placed(f, i == 1 ? new Rectangle(3, 2) : new Circle(1.5))));
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.True(made.Value.Part.IsValid);
+            Assert.True(LargestOffPlane(made.Value, path) <= 1e-9 * 30 * Scale, $"off plane {LargestOffPlane(made.Value, path)}");
+            first ??= made.Value.Part.Volume;
+            Assert.True(Math.Abs(made.Value.Part.Volume - first.Value) <= 1e-7 * first.Value, $"{off}: {made.Value.Part.Volume} against {first}");
+        }
+    }
+
     [Fact]
     public void Refusals_say_why()
     {

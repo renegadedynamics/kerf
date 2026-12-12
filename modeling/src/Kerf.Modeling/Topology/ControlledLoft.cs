@@ -767,7 +767,7 @@ internal static partial class ControlledLoft
         {
             // Along a centerline, measured on the local loft lifted onto a straight one (decision 89804)
             overshoot = CenterlineOvershoot(centerline, allColumns, localGrids!, vBasis, stations, along, v, size, rule, twists, options);
-            centerline.SurfaceTilt = SurfaceTilt(centerline, [.. allColumns.Select(x => x.Grid)], allColumns[0].VBasis);
+            centerline.SurfaceTilt = SurfaceTilt(centerline, [.. allColumns.Select(x => (x.Grid, x.Basis))], allColumns[0].VBasis);
         }
 
         var railReports = rails.Select(rail => RailReportOf(rail, rails, loops, first, count, v, frame, size, rule)).ToList();
