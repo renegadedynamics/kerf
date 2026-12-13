@@ -237,4 +237,34 @@ public class SplitNearSeamTests
                                                                                                       new Vector3D(Math.Cos(10 * phi), Math.Sin(10 * phi), 0), new Vector3D(0, 0, 1))));
         Assert.Equal(whole / 2 + 4 * length * length * length, Measured(part.Add(further).Value), whole * 1e-7);
     }
+
+    // Review 3's F2: a box whose face is the plane y = d, along the torus's seam (at +x), moves the seam away before the
+    // subtraction or union (kernel decision 90322). Its history said only that the old seam was removed, so the new seam read
+    // as made by the operation: Select.New and Select.Last listed it, a circle of the tube's (2π·4) at -2 in y. It is the old
+    // seam moved, recorded as its image, and the operation's new edges are only the two section circles on y = d, as where
+    // the seam is left in place
+    [Theory]
+    [InlineData(3e-6, false)]
+    [InlineData(1e-5, false)]
+    [InlineData(1e-4, false)]
+    [InlineData(3e-6, true)]
+    [InlineData(1e-5, true)]
+    [InlineData(1e-4, true)]
+    public void A_cut_near_a_torus_seam_names_only_its_section_edges_new(double d, bool fuse)
+    {
+        Part torus = new Torus(6, 4);
+        var box = new Box(40, 20, 40, placement: Placement.FromFrame(Frame3D.At(new Point3D(0, 10 + d, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))));
+        Part made = fuse ? torus + box : torus - box;
+        var fresh = made.Edges(Select.New);
+        Assert.True(fresh.IsSuccess, fresh.Error?.Message);
+        Assert.Equal(2, fresh.Value.Count);
+        Assert.All(fresh.Value, e => Assert.True(Math.Abs(e.Center().Y - d) < 1e-3, $"a new edge at {e.Center()}, off the plane y = {d}"));
+        // The last operation brought the box in: what it made, and for the union the box's own edges, all on the box, none
+        // the torus's moved seam (y = d to 20 + d)
+        var last = made.Edges(Select.Last);
+        Assert.True(last.IsSuccess, last.Error?.Message);
+        Assert.All(last.Value, e => Assert.True(e.Center().Y > d - 1e-3, $"a last edge at {e.Center()}, off the box"));
+        if (!fuse)
+            Assert.Equal(2, last.Value.Count);
+    }
 }

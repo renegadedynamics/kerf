@@ -2,6 +2,7 @@
 
 using Kerf.Booleans;
 using Kerf.Construction;
+using Kerf.Fillets;
 using Kerf.Geometry;
 using Kerf.Healing;
 using Kerf.Measurement;
@@ -323,7 +324,8 @@ public class SplitNearSeamTests
     }
 
     // The history runs from the solid as given: its curved face's pieces, through the face given its new seam, are its images,
-    // the old seam is removed, and every face of the result is a piece of a face of the solid or of the tool
+    // the old seam's image is the new seam (review 3's F2: recorded only as removed, the new seam read as made by the
+    // operation), and every face of the result is a piece of a face of the solid or of the tool
     [Fact]
     public void The_history_of_a_split_with_its_seam_moved_runs_from_the_faces_given()
     {
@@ -341,7 +343,16 @@ public class SplitNearSeamTests
         Assert.Equal(MeasureOperations.MassProperties(torusFace, Dimension.Area).Mass, area, area * 1e-7);
         var resultFaces = split.Value.Shape.AllFaces().Select(static f => (Shape)f).ToList();
         Assert.All(images, image => Assert.Contains(resultFaces, f => f.IsSame(image)));
-        Assert.Contains(solid.AllEdges(), e => history.IsRemoved(e));
+        // Both of the torus's edges, its seam along u moved and its circle along v crossed by the new seam, have their images
+        // in the result, and neither is removed
+        var resultEdges = split.Value.Shape.AllEdges().Select(static e => (Shape)e).ToList();
+        foreach (Edge edge in solid.AllEdges())
+        {
+            Assert.False(history.IsRemoved(edge));
+            IReadOnlyList<Shape> edgeImages = history.Modified(edge);
+            Assert.NotEmpty(edgeImages);
+            Assert.All(edgeImages, image => Assert.Contains(resultEdges, e => e.IsSame(image)));
+        }
         Shape toolFace = tool.AllFaces().Single();
         var fromTool = history.Modified(toolFace).Concat(history.Generated(toolFace)).ToList();
         Assert.All(resultFaces, f => Assert.True(images.Any(i => i.IsSame(f)) || fromTool.Any(t => t.IsSame(f))));
@@ -578,5 +589,53 @@ public class SplitNearSeamTests
         Assert.True(through.IsSuccess, through.Error?.Message);
         Assert.Equal(2, through.Value.Shape.AllSolids().Length);
         Assert.Equal(1000, through.Value.Shape.AllSolids().Sum(s => Volume(s)), 9);
+    }
+
+    // Review 3's F1, a known limit (decision 90321): a body of revolution with two curved faces sharing an edge, here a
+    // cylinder 5e-3 by 1e-2 with its top circle filleted (a torus and a cylinder sharing a circle), split by a plane through
+    // its axis 1e-4 rad from the seams, isn't turned: each face is remade on its own and the shared circle with them, so the
+    // shell doesn't close and the turning is dropped. The split is then OCCT's, as before the turning: a success with its
+    // pieces 1.1e-5 of the whole off their halves, which the check can't see (they sum to the whole; the crossing is within
+    // rule 3's ten tolerances). Silently wrong, as it was before the lane; for a later lane (the 0.13.0 follow-ups)
+    private static Shape FilletedCylinder()
+    {
+        Shape cylinder = Primitives.Cylinder(5e-3, 1e-2).Value.Shape;
+        return cylinder.Fillet(cylinder.AllEdges().Where(e => e.AllVertices().All(v => Math.Abs(v.Point.Z - 1e-2) < 1e-9)).ToArray(), 1e-3).Value.Shape;
+    }
+
+    [Theory]
+    [InlineData(1e-4)]
+    [InlineData(-1e-4)]
+    public void Known_limit_a_filleted_cylinder_split_near_its_seam_is_not_turned_and_its_halves_are_off(double phi)
+    {
+        Shape solid = FilletedCylinder();
+        double whole = Volume(solid);
+        Shape tool = Plane(phi, 1);
+        Assert.Null(TurnedSeams.Turn([solid], [tool], 0));
+        var split = BooleanOperations.Split([solid], [tool]);
+        Assert.True(split.IsSuccess, split.Error?.Message);
+        double[] volumes = [.. split.Value.Shape.AllSolids().Select(s => Volume(s))];
+        Assert.Equal(2, volumes.Length);
+        Assert.Equal(whole, volumes.Sum(), whole * 1e-7);
+        // Today each half is between 5e-6 and 2e-5 of the whole off; right, this fails, and the test below is to be run
+        Assert.All(volumes, v => Assert.InRange(Math.Abs(v - whole / 2) / whole, 5e-6, 2e-5));
+    }
+
+    [Theory(Skip = "Known limit (review 3's F1, decision 90321): a body of revolution with two curved faces sharing an edge isn't turned; "
+                   + "silently wrong as before the split lane. For the 0.13.0 follow-ups; run it when the known-limit test above fails")]
+    [InlineData(1e-4)]
+    [InlineData(-1e-4)]
+    public void A_filleted_cylinder_split_near_its_seam_is_right_or_fails(double phi)
+    {
+        Shape solid = FilletedCylinder();
+        double whole = Volume(solid);
+        var split = BooleanOperations.Split([solid], [Plane(phi, 1)]);
+        if (!split.IsSuccess)
+        {
+            return;
+        }
+        double[] volumes = [.. split.Value.Shape.AllSolids().Select(s => Volume(s))];
+        Assert.Equal(2, volumes.Length);
+        Assert.All(volumes, v => Assert.Equal(whole / 2, v, whole * 1e-6));
     }
 }

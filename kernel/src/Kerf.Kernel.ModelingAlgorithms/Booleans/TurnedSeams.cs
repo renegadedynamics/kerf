@@ -75,9 +75,11 @@ internal static class TurnedSeams
         {
             return Turned(arguments, tools, fuzzyValue, alongPlanes);
         }
-        catch (Exception e) when (Refusal.IsFailure(e))
+        catch (Exception e) when (Refusal.IsFailure(e) || Refusal.IsBugKind(e))
         {
-            // A face that couldn't be remade leaves the split as given, which the check of the split judges
+            // A face that couldn't be remade leaves the split as given, which the check of the split judges: the turning is
+            // only a help, so a surprise in it (a face's edge with no curve on it, which the pave filler would have made) is
+            // too, as the engine's own catches take it; nothing else, so neither cancellation nor a lack of memory is hidden
             return null;
         }
     }
@@ -144,6 +146,7 @@ internal static class TurnedSeams
         foreach (bool inU in (ReadOnlySpan<bool>)[true, false])
         {
             var reshape = new ReShape();
+            var images = new List<(Shape Old, Shape New)>();
             bool any = false;
             foreach ((Shape[] side, Shape[] other) in new[] { (a, t), (t, a) })
             {
@@ -166,7 +169,7 @@ internal static class TurnedSeams
                         {
                             continue;
                         }
-                        if (Remade(input, face, inU, period, seams, others, reshape))
+                        if (Remade(input, face, inU, period, seams, others, reshape, images))
                         {
                             any = true;
                         }
@@ -182,7 +185,14 @@ internal static class TurnedSeams
                 return null;
             }
             (a, t) = (na, nt);
-            ShapeHistory made = ShapeHistory.FromEngine(reshape.History());
+            // The new seams, and the vertices made where they cross the face's edges, are the old seams and their vertices
+            // moved, not features the operation made (review 3's F2: Select.New listed the moved seam)
+            var moved = new History(reshape.History());
+            foreach ((Shape old, Shape image) in images)
+            {
+                moved.AddModified(old, image);
+            }
+            ShapeHistory made = ShapeHistory.FromEngine(moved);
             history = history is null ? made : history.Then(made);
         }
         return history is null ? null : (a, t, history);
@@ -643,7 +653,8 @@ internal static class TurnedSeams
     }
 
     // The face remade with its seam along the iso-line chosen, the replacements recorded; false if it needn't or couldn't be
-    private static bool Remade(Shape input, Face face, bool inU, double period, List<Edge> seams, Others others, ReShape reshape)
+    private static bool Remade(Shape input, Face face, bool inU, double period, List<Edge> seams, Others others, ReShape reshape,
+                               List<(Shape Old, Shape New)> images)
     {
         if (Tool.Surface(face, out Placement location) is not { } surface || Tool.Surface(face) is not { } placed)
         {
@@ -780,12 +791,12 @@ internal static class TurnedSeams
         {
             return false;
         }
-        return Rebuilt(input, face, inU, period, chosen, seams, uses, edgesOf, surface, location, placed, tolerance, reshape);
+        return Rebuilt(input, face, inU, period, chosen, seams, uses, edgesOf, surface, location, placed, tolerance, reshape, images);
     }
 
     private static bool Rebuilt(Shape input, Face face, bool inU, double period, double c, List<Edge> seams, List<Edge> uses,
                                 List<(Edge Edge, bool Closed, bool Degenerate, Edge Use)> edgesOf, Surface surface, Placement location, Surface placed,
-                                double tolerance, ReShape reshape)
+                                double tolerance, ReShape reshape, List<(Shape Old, Shape New)> images)
     {
         // The surface with its parameters starting at the new seam: turned about its axis, or a B-spline's origin moved there,
         // the new seam at cn in its parameters. Its parameters past its own first period trip the intersections of some
@@ -808,6 +819,8 @@ internal static class TurnedSeams
         var pieces = new Dictionary<Shape, List<Edge>>(ShapeHasher.Instance);
         var replaced = new List<(Shape Old, Shape New)>();
         var wrapped = new List<Edge>();
+        var madeVertices = new List<Vertex>();
+        var madeSeams = new List<Edge>();
         foreach ((Edge edge, bool closed, bool degenerate, Edge onFace) in edgesOf)
         {
             Curve2D first2d = Tool.CurveOnSurface(onFace, face, out double first, out double last)!;
@@ -893,6 +906,7 @@ internal static class TurnedSeams
                 Point3D onSurface = placed.Value(first2d.Value(from).X, first2d.Value(from).Y);
                 var vertex = new Vertex();
                 builder.MakeVertex(ref vertex, p, Math.Max(edgeTolerance, 1.01 * p.DistanceTo(onSurface)));
+                madeVertices.Add(vertex);
                 double k = Math.Floor(G(0.5 * (from + to)));
                 Edge whole = ShapeCasts.Edge(edge.EmptyCopied());
                 builder.Add(whole, vertex.Oriented(Orientation.Forward));
@@ -930,6 +944,7 @@ internal static class TurnedSeams
                     Point3D onSurface = placed.Value(first2d.Value(tTo).X, first2d.Value(tTo).Y);
                     toVertex = new Vertex();
                     builder.MakeVertex(ref toVertex, p, Math.Max(edgeTolerance, 1.01 * p.DistanceTo(onSurface)));
+                    madeVertices.Add(toVertex);
                 }
                 else
                 {
@@ -1042,6 +1057,7 @@ internal static class TurnedSeams
             double forwardAt = inU ? cn + period : cn, backAt = inU ? cn : cn + period;
             used.Add((seam, At(forwardAt, ba), At(forwardAt, bb)));
             used.Add((ShapeCasts.Edge(seam.Reversed()), At(backAt, bb), At(backAt, ba)));
+            madeSeams.Add(seam);
             made++;
         }
         if (made == 0)
@@ -1136,6 +1152,36 @@ internal static class TurnedSeams
         foreach (Shape vertex in dropped)
         {
             reshape.Remove(vertex.Oriented(Orientation.Forward));
+        }
+
+        // Where they came from: each new seam is the old seams moved, and each vertex made where it crosses an edge their
+        // vertices moved; recorded as modified once the pass is applied, over the removals above (review 3's F2). A new seam
+        // or vertex otherwise reads as made by the operation: Select.New and Select.Last listed the moved seam
+        var oldVertices = new List<Shape>();
+        foreach (Edge seam in seams)
+        {
+            for (var ends = new Explorer(seam, ShapeKind.Vertex); ends.More(); ends.Next())
+            {
+                Shape vertex = ends.Current().Oriented(Orientation.Forward);
+                if (!oldVertices.Any(v => v.IsSame(vertex)))
+                {
+                    oldVertices.Add(vertex);
+                }
+            }
+        }
+        foreach (Edge seam in seams)
+        {
+            foreach (Edge image in madeSeams)
+            {
+                images.Add((seam.Oriented(Orientation.Forward), image));
+            }
+        }
+        foreach (Shape vertex in oldVertices)
+        {
+            foreach (Vertex image in madeVertices)
+            {
+                images.Add((vertex, image.Oriented(Orientation.Forward)));
+            }
         }
         return true;
     }
