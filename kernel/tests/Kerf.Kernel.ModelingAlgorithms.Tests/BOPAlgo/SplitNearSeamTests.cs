@@ -312,6 +312,17 @@ public class SplitNearSeamTests
         Assert.Contains("holds a solid twice", wrong.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void A_solid_given_twice_may_have_its_pieces_twice()
+    {
+        // A compound holding the same box twice: the split holds each piece twice, as the box was given, which is right
+        Shape box = Solid.Box(20, 10, 5).Value.Shape;
+        Shape tool = ShapeFactory.FromPlane(new Plane3D(new Point3D(10, 5, 2.5), new Direction3D(1, 0.2, 0.1))).Value;
+        var split = BooleanOperations.Split([Compound.Create([box, box])], [tool]);
+        Assert.True(split.IsSuccess, split.Error?.Message);
+        Assert.Equal(1000, split.Value.Shape.AllSolids().Sum(s => Volume(s)), 9);
+    }
+
     // The side face of a cylinder of radius 1e5 and height 1000 at the scale, centred on z = 0, whose surface passes through
     // the z axis tangent there to the plane phi from the xz plane: nearly flat across the solid, and curved
     private static Shape LargeCylinder(double scale, double phi)

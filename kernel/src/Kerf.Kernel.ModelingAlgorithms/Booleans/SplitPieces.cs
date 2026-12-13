@@ -47,15 +47,25 @@ internal static class SplitPieces
         // solid they came from, and an outward offset's solid is reversed, its shell reversed in it, while its pieces lie forward
         // in the result, forward shells in them (decision 90304, placeholder)
         var inResult = new Dictionary<Shape, Shape>(ShapeHasher.Instance);
+        var held = new Dictionary<Shape, int>(ShapeHasher.Instance);
         for (var solids = new Explorer(split.Shape, ShapeKind.Solid); solids.More(); solids.Next())
         {
-            // A solid held twice is counted twice in the result, but measured once as a piece (decision 90306, placeholder)
-            if (!inResult.TryAdd(solids.Current(), solids.Current()))
+            inResult.TryAdd(solids.Current(), solids.Current());
+            held[solids.Current()] = held.GetValueOrDefault(solids.Current()) + 1;
+        }
+        // How many times each solid is given: a compound holding a box twice is split into its pieces twice
+        var given = new Dictionary<Shape, int>(ShapeHasher.Instance);
+        foreach (Shape argument in arguments)
+        {
+            if (!argument.IsDefault)
             {
-                return Diagnostic.Error(DiagnosticCode.InvalidResult,
-                    "The split holds a solid twice, so the pieces are more than the solids divided.").WithShapes(solids.Current());
+                for (var solids = new Explorer(argument, ShapeKind.Solid); solids.More(); solids.Next())
+                {
+                    given[solids.Current()] = given.GetValueOrDefault(solids.Current()) + 1;
+                }
             }
         }
+        var copies = new Dictionary<Shape, int>(ShapeHasher.Instance);
         var explained = new HashSet<Shape>(ShapeHasher.Instance);
         foreach (Shape argument in arguments)
         {
@@ -74,6 +84,10 @@ internal static class SplitPieces
                 }
                 List<Shape> pieces = Pieces(solid, split, inResult);
                 explained.UnionWith(pieces);
+                foreach (Shape piece in pieces)
+                {
+                    copies[piece] = Math.Max(copies.GetValueOrDefault(piece), given[solid]);
+                }
                 if (!mesh && Lost(solid, pieces) is { } lost)
                 {
                     return lost;
@@ -89,6 +103,13 @@ internal static class SplitPieces
                 return Diagnostic.Error(DiagnosticCode.InvalidResult,
                     "A solid of the split is no piece of a solid it was given, by its history, so the pieces are more than the solids divided.")
                     .WithShapes(solid);
+            }
+            // A solid held more often than the solid it is a piece of was given is counted twice in the result, but measured
+            // once as a piece (decision 90306, placeholder)
+            if (held[solid] > copies[solid])
+            {
+                return Diagnostic.Error(DiagnosticCode.InvalidResult,
+                    "The split holds a solid twice, so the pieces are more than the solids divided.").WithShapes(solid);
             }
         }
         // A piece across a plane face of the tools, which reaches past it all round, lies on both sides of the plane there, so the
