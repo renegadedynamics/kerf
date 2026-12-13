@@ -353,7 +353,7 @@ public class NearCoincidentBooleanTests
     [InlineData("ball inside ball cut", 16, 8, 2, 3665.191429188091)]
     [InlineData("filleted box common box", 208, 104, 26, 907.7049927101461)]
     [InlineData("filleted box fuse box", 48, 24, 6, 999.9999999999999)]
-    [InlineData("box cut filleted box", 256, 128, 26, 92.29500728985485)] // 3e-16 above the base's: its fillets' edges are joined across their tolerances (decision 90401)
+    [InlineData("box cut filleted box", 256, 128, 26, 92.29500728985482)] // the base's bits again: its edges at 1e-7 but for rounding are taken as within it (decision 90401, review 1's S2)
     public void Ordinary_Booleans_of_one_input_inside_another_are_made_as_given(string name, int vertices, int edges, int faces, double volume)
     {
         Shape box = Solid.Box(10, 10, 10).Value.Shape;
