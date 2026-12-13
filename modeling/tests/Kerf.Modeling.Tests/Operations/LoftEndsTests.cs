@@ -1411,18 +1411,28 @@ public class LoftEndsTests
     // but whether B's edge, exactly a hold distance off, is matched is decided by rounding: where it isn't, the strip (by
     // its far edge) lies beyond and B's edge between one and two hold distances away, and the two disagree, so the run is
     // refused (the band); where it is, the strip is a sliver and the loft carries on B
+    // At 1e-3 the Bézier strip's run took B and a point of the section then lay just past B's tolerance, refused off the
+    // section as if it weren't on the faces (review 13's N2): the message says it lies at the tolerance's own edge
     [InlineData("under", 1.0)]
     [InlineData("underbez", 1.0)]
+    [InlineData("under", 1e-3)]
+    [InlineData("underbez", 1e-3)]
     public void An_end_whose_section_lies_a_hold_distance_from_the_face_beyond_is_refused_or_follows_it(string flat, double s)
     {
         var holds = 1e-6 * Math.Max(1, 5 * s);
         var (faces, b, _, _, top) = Sliver(flat, 10, s, rel: 3e-6, under: 1.9 * holds / s);
         var section = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(P(0, -holds, 0), P(10 * s, -holds, 0)).Value]).Value;
         var made = SurfaceLoft([section, top], new ModelLoftOptions { Start = new SectionCondition.Curvature(faces) });
+        if (!made.IsSuccess && made.Error!.Code == ModelingDiagnostics.LoftFaceOffSection)
+        {
+            Assert.Contains("the section lies at the tolerance's own edge from that face", made.Error.Message);
+            return;
+        }
         if (!made.IsSuccess)
         {
+            // The band, or (at 1e-3, the strip read beyond the section by its far edge) the strip and B disagreeing
             Assert.Equal(ModelingDiagnostics.LoftFacesDisagree, made.Error!.Code);
-            Assert.Contains("between one and two of its tolerance", made.Error.Message);
+            Assert.True(made.Error.Message.Contains("between one and two of its tolerance") || made.Error.Message.Contains("lie beyond the section disagree"), made.Error.Message);
             Assert.Contains("FacePick", made.Error.Message);
             return;
         }
@@ -1514,6 +1524,168 @@ public class LoftEndsTests
             Assert.Contains("none of the end's picks settles this run", refused.Message);
         }
         Assert.Throws<ArgumentException>(() => new SectionCondition.Tangent(faces) { Picks = [null!] });
+    }
+
+    // Review 13's set-up: two straight sections, y = 0 and y = -8, x in [0, 10]; at the start walls beyond rising +-0.3 (or
+    // one under the loft, `u`), at the end two walls beyond it rising +-0.3
+    private static Face PickWall(double y0, double sy, double rise) =>
+        ShapeFactory.FromSurface(new BezierSurface(new Grid<Point3D>(new[] { P(0, y0, 0), P(0, y0 + 5 * sy, 5 * rise), P(10, y0, 0), P(10, y0 + 5 * sy, 5 * rise) }, 2, 2)), null, null, null, true).Value;
+
+    private static Wire PickLine(double y) => ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(P(0, y, 0), P(10, y, 0)).Value]).Value;
+
+    private static SectionCondition WithPicks(SectionCondition end, params FacePick[] picks) => end switch
+    {
+        SectionCondition.Tangent t => t with { Picks = [.. picks] },
+        SectionCondition.Curvature c => c with { Picks = [.. picks] },
+        _ => end,
+    };
+
+    [Theory]
+    // Review 13's M1: an end's picks were kept by its faces' list, and `with` keeps the list, so where both ends were given
+    // one (the natural way to write one condition for both), the end's picks overwrote the start's. Picking u (under the
+    // loft) at the start and e1 at the end built 0.489 rad off u, on s1, saying only that u was passed over; picking s2 in
+    // a groove was refused as if no pick settled it. Each end's picks are its own now
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void Picks_at_both_ends_sharing_one_faces_array_are_each_used_at_their_own_end(bool tangent, bool groove)
+    {
+        var (s1, s2, u, e1, e2) = (PickWall(0, 1, 0.3), PickWall(0, 1, -0.3), PickWall(0, -1, 0.2), PickWall(-8, -1, 0.3), PickWall(-8, -1, -0.3));
+        List<Face> faces = groove ? [s1, s2, e1, e2] : [s1, u, e1, e2];
+        var started = groove ? s2 : u;
+        SectionCondition both = tangent ? new SectionCondition.Tangent(faces) : new SectionCondition.Curvature(faces);
+        foreach (var at in new[] { false, true })
+        {
+            var made = SurfaceLoft([PickLine(0), PickLine(-8)], new ModelLoftOptions
+            {
+                Start = WithPicks(both, new FacePick(started) { At = at ? P(5, 0, 0) : null }),
+                End = WithPicks(both, new FacePick(e1) { At = at ? P(5, -8, 0) : null }),
+            });
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            var start = Assert.Single(made.Value.Report.Start!.Runs);
+            Assert.Equal((1, LoftRunFound.Picked), (start.Face, start.How));
+            var end = Assert.Single(made.Value.Report.End!.Runs);
+            Assert.Equal((2, LoftRunFound.Picked), (end.Face, end.How));
+            var line = Enumerable.Range(0, 101).Select(i => (P(i / 10.0, 0, 0), new Vector3D(1, 0, 0))).ToList();
+            Assert.InRange(Across(made.Value.Surface, [started], PickLine(0), new Vector3D(0, -1, 0), 5, at: line).Angle, 0, 1e-7);
+            var endLine = Enumerable.Range(0, 101).Select(i => (P(i / 10.0, -8, 0), new Vector3D(1, 0, 0))).ToList();
+            Assert.InRange(Across(made.Value.Surface, [e1], PickLine(-8), new Vector3D(0, -1, 0), 5, at: endLine).Angle, 0, 1e-7);
+        }
+    }
+
+    [Fact]
+    // Review 13's M1, its twin: picks were counted used across both ends, so one pick given to both, used at one, was never
+    // refused at the other, where its face holds none of the section; and an end without picks of its own was told of the
+    // other's
+    public void A_pick_given_at_one_end_is_not_applied_or_counted_at_the_other()
+    {
+        var (s1, s2, e1, e2) = (PickWall(0, 1, 0.3), PickWall(0, 1, -0.3), PickWall(-8, -1, 0.3), PickWall(-8, -1, -0.3));
+        // One pick of e1, given to both ends: used at the end, unusable at the start, where e1 holds nothing
+        List<Face> faces = [s1, e1, e2];
+        var pick = new FacePick(e1);
+        SectionCondition both = new SectionCondition.Tangent(faces) { Picks = [pick] };
+        var refused = SurfaceLoft([PickLine(0), PickLine(-8)], new ModelLoftOptions { Start = both, End = both }).Error!;
+        Assert.Equal(ModelingDiagnostics.LoftFaceOffSection, refused.Code);
+        Assert.Equal(0, Value(refused, "section"));
+        Assert.Equal(1, Value(refused, "face"));
+        // Given to the end only, it builds
+        var made = SurfaceLoft([PickLine(0), PickLine(-8)], new ModelLoftOptions { Start = new SectionCondition.Tangent(faces), End = both });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(LoftRunFound.Edge, Assert.Single(made.Value.Report.Start!.Runs).How);
+        Assert.Equal(LoftRunFound.Picked, Assert.Single(made.Value.Report.End!.Runs).How);
+        // Grooves at both ends, one list, a pick at the start only: the end, without picks, is refused as disagreeing,
+        // and not told of picks it hasn't
+        List<Face> grooves = [s1, s2, e1, e2];
+        SectionCondition plain = new SectionCondition.Curvature(grooves);
+        var end = SurfaceLoft([PickLine(0), PickLine(-8)], new ModelLoftOptions { Start = WithPicks(plain, new FacePick(s2)), End = plain }).Error!;
+        Assert.Equal(ModelingDiagnostics.LoftFacesDisagree, end.Code);
+        Assert.Equal(1, Value(end, "section"));
+        Assert.DoesNotContain("picks", end.Message);
+    }
+
+    [Fact]
+    // Review 13's M2: two picks with points on one run, naming different faces: the second was ignored, and the loft built
+    // 0.583 rad off it at its point. A run carries one face on, so they are refused, naming both; two naming one face build
+    public void Two_picks_on_one_run_naming_different_faces_are_refused()
+    {
+        var (w1, w2) = (PickWall(0, 1, 0.3), PickWall(0, 1, -0.3));
+        List<Face> faces = [w1, w2];
+        foreach (var tangent in new[] { true, false })
+        {
+            SectionCondition end = tangent ? new SectionCondition.Tangent(faces) : new SectionCondition.Curvature(faces);
+            var refused = SurfaceLoft([PickLine(0), PickLine(-8)], new ModelLoftOptions
+            {
+                Start = WithPicks(end, new FacePick(w1) { At = P(2, 0, 0) }, new FacePick(w2) { At = P(8, 0, 0) }),
+            }).Error!;
+            Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, refused.Code);
+            Assert.Contains("pick 1, of face 1 at (2, 0, 0)", refused.Message);
+            Assert.Contains("pick 2, of face 2 at (8, 0, 0)", refused.Message);
+            Assert.Contains("from (0, 0, 0) to (10, 0, 0)", refused.Message);
+            var made = SurfaceLoft([PickLine(0), PickLine(-8)], new ModelLoftOptions
+            {
+                Start = WithPicks(end, new FacePick(w2) { At = P(2, 0, 0) }, new FacePick(w2) { At = P(8, 0, 0) }),
+            });
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            var run = Assert.Single(made.Value.Report.Start!.Runs);
+            Assert.Equal((1, LoftRunFound.Picked), (run.Face, run.How));
+        }
+    }
+
+    [Fact]
+    // Review 13's S2: picks with no point that conflict were refused as if a face held none of the section, though it held
+    // all of it. Two with no point whose faces hold one run are refused as two picks on one run; one with no point
+    // overruled on every run its face holds by a pick with a point, as overruled
+    public void Picks_with_no_point_that_conflict_are_refused_saying_so()
+    {
+        var (w1, w2) = (PickWall(0, 1, 0.3), PickWall(0, 1, -0.3));
+        List<Face> faces = [w1, w2];
+        Diagnostic Refused(params FacePick[] picks) =>
+            SurfaceLoft([PickLine(0), PickLine(-8)], new ModelLoftOptions { Start = new SectionCondition.Tangent(faces) { Picks = [.. picks] } }).Error!;
+        var both = Refused(new FacePick(w1), new FacePick(w2));
+        Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, both.Code);
+        Assert.Contains("two picks on one run", both.Message);
+        Assert.Contains("Both faces hold the whole run", both.Message);
+        Assert.DoesNotContain("holds none", both.Message);
+        var overruled = Refused(new FacePick(w2) { At = P(5, 0, 0) }, new FacePick(w1));
+        Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, overruled.Code);
+        Assert.Contains("settled by another pick (pick 1, of face 2 at (5, 0, 0))", overruled.Message);
+        Assert.DoesNotContain("holds none", overruled.Message);
+    }
+
+    [Theory]
+    // Review 13's N3: a pick at a joint of two runs (a face's corner on the section) lay on both, and was refused for the
+    // one its face doesn't hold. It is placed on the run its face holds
+    [InlineData(0)]
+    [InlineData(1)]
+    public void A_pick_at_a_joint_of_two_runs_is_placed_on_the_run_its_face_holds(int k)
+    {
+        // Two halves of one wall beyond the section, meeting at x = 5 across it
+        Face Half(double x0, double x1) => ShapeFactory.FromSurface(new BezierSurface(new Grid<Point3D>(new[] { P(x0, 0, 0), P(x0, 5, 1.5), P(x1, 0, 0), P(x1, 5, 1.5) }, 2, 2)), null, null, null, true).Value;
+        List<Face> faces = [Half(0, 5), Half(5, 10)];
+        var made = SurfaceLoft([PickLine(0), PickLine(-8)], new ModelLoftOptions { Start = new SectionCondition.Tangent(faces) { Picks = [new FacePick(faces[k]) { At = P(5, 0, 0) }] } });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var runs = made.Value.Report.Start!.Runs;
+        Assert.Equal(2, runs.Length);
+        Assert.Equal([0, 1], runs.Select(r => r.Face));
+        Assert.Equal(LoftRunFound.Picked, runs[k].How);
+        Assert.Equal(LoftRunFound.Edge, runs[1 - k].How);
+    }
+
+    [Fact]
+    // Review 13's S3: a run's edge is counted round its own loop, so a run on a hole's first edge read as one on the
+    // outer's: each says its loop
+    public void EndReport_runs_say_which_loop_they_lie_on()
+    {
+        var tube = Extrude(Holed(Circle(10, 0), Circle(4, 0)), 40).Value;
+        var made = Built([Holed(Circle(10, 40), Circle(4, 40)), Holed(Circle(8, 60), Circle(3, 60))], new ModelLoftOptions { Start = new SectionCondition.Tangent(tube.Faces()) });
+        var runs = made.Report.Start!.Runs;
+        var faces = tube.Faces().ToList();
+        int Of(double r) => faces.FindIndex(f => f.ToSurface().Value.TryGetCylinder(out var c) && Math.Abs(c.Radius - r) < 1e-9);
+        Assert.Equal([0, 1], runs.Select(r => r.Loop).Distinct().Order());
+        Assert.All(runs.Where(r => r.Loop == 0), r => Assert.Equal(Of(10), r.Face));
+        Assert.All(runs.Where(r => r.Loop == 1), r => Assert.Equal(Of(4), r.Face));
+        Assert.Contains(runs, r => r.Loop == 1 && r.Edge == 0);
     }
 
     [Theory]

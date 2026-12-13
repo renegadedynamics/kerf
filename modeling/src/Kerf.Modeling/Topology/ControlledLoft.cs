@@ -1993,7 +1993,7 @@ internal static partial class ControlledLoft
         }
         if (!(gap <= holds))
             throw Refusal(ModelingDiagnostics.LoftFaceOffSection, string.Create(CultureInfo.InvariantCulture,
-                $"Section {section.Index + 1} isn't on the faces it should be tangent to: at ({p.X:G6}, {p.Y:G6}, {p.Z:G6}) it is {gap:G3} mm from face {IndexOf(faces, face) + 1}, the one it carries on there."),
+                $"Section {section.Index + 1} isn't on the faces it should be tangent to: at ({p.X:G6}, {p.Y:G6}, {p.Z:G6}) it is {gap:G3} mm from face {IndexOf(faces, face) + 1}, the one it carries on there{(gap <= 2 * holds ? string.Create(CultureInfo.InvariantCulture, $", within twice its tolerance ({holds:G3} mm) of it: the section lies at the tolerance's own edge from that face, where whether it is on the face is decided by rounding{(run is { Passed.Count: > 0 } ? $" (beside face{(run.Passed.Count > 1 ? "s" : "")} {string.Join(", ", run.Passed.Distinct().Select(k => k + 1))}, passed over there)" : "")}. Move the section onto the face's edge or clear of it, or give only the faces the loft carries on there") : "")}."),
                 [("section", section.Index), ("distance", gap)], [section.Given, .. faces.Select(f => (Shape)f)]);
         if (!(a.Magnitude >= 1e-9 && Math.Abs(a.Normalized().Dot(section.Normal)) >= 1e-3))
             throw Refusal(ModelingDiagnostics.LoftFaceInSection,
@@ -2006,7 +2006,7 @@ internal static partial class ControlledLoft
                 var (angle, bending) = Differ(section, face, other, p, tangent, cache, holds);
                 if (angle > AngularTolerance || section.Bending && bending > CurvatureTolerance)
                     throw Refusal(ModelingDiagnostics.LoftFacesDisagree, string.Create(CultureInfo.InvariantCulture,
-                        $"At ({p.X:G6}, {p.Y:G6}, {p.Z:G6}) section {section.Index + 1} lies on faces given that disagree, past the end's tolerance (1e-7 rad{(section.Bending ? ", and 1e-6 in bending" : "")}): the loft carries on face {IndexOf(faces, face) + 1} there, and face {IndexOf(faces, other) + 1} is {angle:G3} rad off it{(section.Bending ? $" and bends {bending:G3} off it" : "")}, though they agreed elsewhere along the stretch. Give only the faces the loft carries on there, or pick one: Picks = [new FacePick(faces[{IndexOf(faces, face)}]) {{ At = new Point3D({p.X:R}, {p.Y:R}, {p.Z:R}) }}]."),
+                        $"At ({p.X:G6}, {p.Y:G6}, {p.Z:G6}) section {section.Index + 1} lies on faces given that disagree, past the end's tolerance (1e-7 rad{(section.Bending ? ", and 1e-6 in bending" : "")}): the loft carries on face {IndexOf(faces, face) + 1} there, and face {IndexOf(faces, other) + 1} is {angle:G3} rad off it{(section.Bending ? $" and bends {bending:G3} off it" : "")}, though they agreed elsewhere along the run. Give only the faces the loft carries on there, or pick one: Picks = [new FacePick(faces[{IndexOf(faces, face)}]) {{ At = new Point3D({p.X:R}, {p.Y:R}, {p.Z:R}) }}]."),
                         [("section", section.Index), ("x", p.X), ("y", p.Y), ("z", p.Z), ("face", IndexOf(faces, face)), ("angle", angle), ("bending", bending)],
                         [section.Given, (Shape)face, (Shape)other]);
             }
@@ -2227,7 +2227,8 @@ internal static partial class ControlledLoft
                 .WithValue("section", section.Index).WithValue("face", index).WithShapes(section.Given, (Shape)face));
         }
 
-        // The faces passed over at each end's section as narrower than its tolerance across it, and those followed there,
+        // The faces passed over at each end's section as slivers, lying within its tolerance of it across their whole
+        // width, and those followed there,
         // each warned of once (decision 89733)
         private readonly HashSet<(Section, Shape)> _slivers = [];
         private readonly HashSet<(Section, Shape)> _sliversFollowed = [];
@@ -2238,7 +2239,7 @@ internal static partial class ControlledLoft
                 return;
             var index = IndexOf(faces, face);
             WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.LoftFaceSliver, string.Create(CultureInfo.InvariantCulture,
-                    $"Face {index + 1} of those given to section {section.Index + 1}'s end is narrower across the section than its tolerance ({1e-6 * Math.Max(1, section.Size):G3} mm) along some of it: it is taken as part of the section there and passed over, and the loft carries on the face beyond it."))
+                    $"Face {index + 1} of those given to section {section.Index + 1}'s end lies within the section's tolerance ({1e-6 * Math.Max(1, section.Size):G3} mm) of it across its whole width (its edges either side of the section both within the tolerance, so it is at most twice that wide) along some of it: it is taken as part of the section there and passed over, and the loft carries on the face beyond it."))
                 .WithValue("section", section.Index).WithValue("face", index).WithShapes(section.Given, (Shape)face));
         }
 
@@ -2248,7 +2249,7 @@ internal static partial class ControlledLoft
                 return;
             var index = IndexOf(faces, face);
             WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.LoftFaceSliver, string.Create(CultureInfo.InvariantCulture,
-                    $"Section {section.Index + 1}'s end lies, along some of it, only on face {index + 1} of those given, which is narrower across the section than its tolerance ({1e-6 * Math.Max(1, section.Size):G3} mm), so which side of the section it lies can't be told: the loft continues it there. {Leaves(section)}"))
+                    $"Section {section.Index + 1}'s end lies, along some of it, only on face {index + 1} of those given, which lies within the section's tolerance ({1e-6 * Math.Max(1, section.Size):G3} mm) of it across its whole width (at most twice that wide), so which side of the section it lies can't be told: the loft continues it there. {Leaves(section)}"))
                 .WithValue("section", section.Index).WithValue("face", index).WithShapes(section.Given, (Shape)face));
         }
 
@@ -2262,9 +2263,21 @@ internal static partial class ControlledLoft
             return runs;
         }
 
-        // Each end's picks, by its faces, with each pick's face's place among them; and the picks placed on a run
-        private readonly Dictionary<ImmutableArray<Face>, List<(FacePick Pick, int Index)>> _picks = [];
-        private readonly HashSet<FacePick> _used = new(ReferenceEqualityComparer.Instance);
+        // Each end's picks, by the end's section (review 13's M1: by its faces they were shared between two ends given one
+        // list, so one end's picks overwrote the other's), each with its face's place among the faces, its own place
+        // among the picks, and whether it was placed on a run
+        private readonly Dictionary<int, List<Picking>> _picks = [];
+
+        /// <summary>An end's pick as it is placed: its face's place among the end's faces, its own place among the end's
+        /// picks, whether a run took it, and the pick that settled each run its face holds where it took none.</summary>
+        public sealed class Picking(FacePick pick, int index, int place)
+        {
+            public FacePick Pick { get; } = pick;
+            public int Index { get; } = index;
+            public int Place { get; } = place;
+            public bool Used { get; set; }
+            public Picking? Overruled { get; set; }
+        }
 
         /// <summary>An end's picks, each checked to name one of its faces (decision 89733).</summary>
         public void Picked(int s, SectionCondition end, Shape given)
@@ -2277,7 +2290,7 @@ internal static partial class ControlledLoft
             };
             if (faces.IsDefault || picks.IsDefaultOrEmpty)
                 return;
-            var list = new List<(FacePick, int)>();
+            var list = new List<Picking>();
             foreach (var pick in picks)
             {
                 var index = IndexOf(faces, pick.Face);
@@ -2285,28 +2298,32 @@ internal static partial class ControlledLoft
                     throw Refusal(ModelingDiagnostics.LoftOptionsConflict,
                         $"Section {s + 1}'s end picks a face that isn't among the faces it is given: a pick chooses between those faces.",
                         [("section", s)], [given, (Shape)pick.Face]);
-                list.Add((pick, index));
+                list.Add(new(pick, index, list.Count));
             }
-            _picks[faces] = list;
+            _picks[s] = list;
         }
 
-        public List<(FacePick Pick, int Index)> PicksOf(ImmutableArray<Face> faces) => _picks.TryGetValue(faces, out var picks) ? picks : [];
+        /// <summary>The picks of the end at section <paramref name="s"/>.</summary>
+        public List<Picking> PicksOf(int s) => _picks.TryGetValue(s, out var picks) ? picks : [];
 
-        public void Used(FacePick pick) => _used.Add(pick);
-
-        /// <summary>Refused where a pick of the end was placed on no run of its section: its face holds none of it, or its
-        /// point lies off the section.</summary>
+        /// <summary>Refused where a pick of the end was placed on no run of its section: its face holds none of it, its
+        /// point lies off the section, or each run its face holds was settled by another pick.</summary>
         public void Unpicked(int s, SectionCondition end, Shape given)
         {
-            var faces = end switch { SectionCondition.Tangent t => t.Faces, SectionCondition.Curvature c => c.Faces, _ => default };
-            if (faces.IsDefault)
-                return;
-            foreach (var (pick, index) in PicksOf(faces))
-                if (!_used.Contains(pick))
-                    throw Refusal(ModelingDiagnostics.LoftFaceOffSection, pick.At is { } at
-                            ? string.Create(CultureInfo.InvariantCulture, $"Face {index + 1} of those given to section {s + 1}'s end is picked at ({at.X:G6}, {at.Y:G6}, {at.Z:G6}), which isn't on the section (within a thousandth of its size).")
-                            : $"Face {index + 1} of those given to section {s + 1}'s end is picked, but holds none of the section.",
-                        [("section", s), ("face", index)], [given, (Shape)pick.Face]);
+            foreach (var picking in PicksOf(s))
+            {
+                if (picking.Used)
+                    continue;
+                var (pick, index) = (picking.Pick, picking.Index);
+                if (picking.Overruled is { } other)
+                    throw Refusal(ModelingDiagnostics.LoftOptionsConflict, string.Create(CultureInfo.InvariantCulture,
+                            $"Pick {picking.Place + 1} of section {s + 1}'s end, of face {index + 1} of those given, applies wherever that face holds the section, but each run of the section it holds is settled by another pick (pick {other.Place + 1}, of face {other.Index + 1}{(other.Pick.At is { } o ? $" at ({o.X:G6}, {o.Y:G6}, {o.Z:G6})" : "")}), so it would be ignored: give each face's pick a point on its own run, or only one of them."),
+                        [("section", s), ("face", index), ("pick", picking.Place), ("other", other.Place)], [given, (Shape)pick.Face, (Shape)other.Pick.Face]);
+                throw Refusal(ModelingDiagnostics.LoftFaceOffSection, pick.At is { } at
+                        ? string.Create(CultureInfo.InvariantCulture, $"Face {index + 1} of those given to section {s + 1}'s end is picked at ({at.X:G6}, {at.Y:G6}, {at.Z:G6}), which isn't on the section (within a thousandth of its size).")
+                        : $"Face {index + 1} of those given to section {s + 1}'s end is picked, but holds none of the section.",
+                    [("section", s), ("face", index), ("pick", picking.Place)], [given, (Shape)pick.Face]);
+            }
         }
 
         /// <summary>How far p lies outside the face's box (nought inside it).</summary>
@@ -3206,7 +3223,7 @@ internal static partial class ControlledLoft
                 {
                     var piece = loop.Pieces[i];
                     foreach (var run in decided.Pieces[i])
-                        runs.Add(new LoftReport.EndRun(i, piece.At(Fraction(piece, run.From)), piece.At(Fraction(piece, run.To)), IndexOf(faces, run.Face), run.How, [.. run.Passed.Distinct()]));
+                        runs.Add(new LoftReport.EndRun(loop.Hole + 1, i, piece.At(Fraction(piece, run.From)), piece.At(Fraction(piece, run.To)), IndexOf(faces, run.Face), run.How, [.. run.Passed.Distinct()]));
                 }
             }
             report = report with { Runs = runs.ToImmutable() };

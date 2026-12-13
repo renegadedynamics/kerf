@@ -3840,6 +3840,7 @@ Kerf.Modeling.LoftReport.EndRun.Face			member	new (decision 89733)
 Kerf.Modeling.LoftReport.EndRun.From			member	new (decision 89733)
 Kerf.Modeling.LoftReport.EndRun.GetHashCode			member	to fill
 Kerf.Modeling.LoftReport.EndRun.How			member	new (decision 89733)
+Kerf.Modeling.LoftReport.EndRun.Loop			member	new (decision 89733)
 Kerf.Modeling.LoftReport.EndRun.Passed			member	new (decision 89733)
 Kerf.Modeling.LoftReport.EndRun.To			member	new (decision 89733)
 Kerf.Modeling.LoftReport.EndRun.ToString			member	to fill

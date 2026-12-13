@@ -26,8 +26,8 @@ internal static partial class ControlledLoft
         /// <summary>An edge runs along the section and the face lies on the loft's own side of it: the loft runs on over it.</summary>
         Under,
 
-        /// <summary>Edges of it run along the section either side within the hold distance: narrower than the tolerance
-        /// across the section, so part of the section.</summary>
+        /// <summary>Edges of it run along the section either side within the hold distance: it lies within the tolerance of
+        /// the section across its whole width (at most twice the tolerance wide), so is part of the section.</summary>
         Sliver,
 
         /// <summary>It carries on within the section's plane (a cap): passed over.</summary>
@@ -56,7 +56,7 @@ internal static partial class ControlledLoft
         /// <summary>Other faces lying the same way as the one taken that agree with it at the run's points: compared again
         /// at each point asked (the only place two faces are compared point by point).</summary>
         public List<Face> Agreeing { get; } = [];
-        /// <summary>The faces given passed over along it: under the loft, or narrower than the tolerance.</summary>
+        /// <summary>The faces given passed over along it: under the loft, or slivers.</summary>
         public List<int> Passed { get; } = [];
     }
 
@@ -102,6 +102,29 @@ internal static partial class ControlledLoft
                     (run, beside) = (beside, run);
             }
             return (run, beside);
+        }
+
+        /// <summary>The runs a point picked on the section lies on (within <paramref name="near"/> of the section): the one
+        /// whose stretch holds its foot, and any whose end lies within <paramref name="holds"/> of the foot (a point at a
+        /// joint, or at a corner of the section, lies on the runs either side); none off the section.</summary>
+        public List<Stretch> On(Point3D p, double near, double holds)
+        {
+            var (piece, t) = Locate(p);
+            var edge = Section.Pieces[piece];
+            var foot = edge.At(t);
+            if (!(foot.DistanceTo(p) <= near))
+                return [];
+            var f = edge.T1 == edge.T0 ? 0 : Math.Clamp((t - edge.T0) / (edge.T1 - edge.T0), 0, 1);
+            var runs = Pieces[piece];
+            var on = new List<Stretch>();
+            foreach (var run in runs)
+                if (f >= run.From && f <= run.To || edge.At(Fraction(edge, run.From)).DistanceTo(foot) <= holds || edge.At(Fraction(edge, run.To)).DistanceTo(foot) <= holds)
+                    on.Add(run);
+            if (edge.At(edge.T0).DistanceTo(foot) <= holds && Neighbor(piece, 0, -1) is { } before && !on.Contains(before))
+                on.Add(before);
+            if (edge.At(edge.T1).DistanceTo(foot) <= holds && Neighbor(piece, runs.Count - 1, 1) is { } after && !on.Contains(after))
+                on.Add(after);
+            return on;
         }
 
         private Stretch? Neighbor(int piece, int i, int way)
@@ -388,7 +411,7 @@ internal static partial class ControlledLoft
                 (lastMiddle, last) = (middle, looks);
             }
             // A stretch shorter than a hundredth of the hold distance (where two faces' edges overlap at their joint, each
-            // read past the other's corner) is no run: folded into its neighbour, and stretches alike then joined
+            // read past the other's corner) is no run: folded into its neighbor, and runs alike then joined
             for (int k = 0; k < runs.Count && runs.Count > 1; k++)
                 if (piece.At(Fraction(piece, runs[k].From)).DistanceTo(piece.At(Fraction(piece, runs[k].To))) < 1e-2 * holds)
                 {
@@ -452,7 +475,26 @@ internal static partial class ControlledLoft
     private static void Decided(EndRuns runs, FaceCache cache, double holds)
     {
         var (section, faces) = (runs.Section, runs.Faces);
-        var picks = cache.PicksOf(faces);
+        var picks = cache.PicksOf(section.Index);
+        // Each pick with a point, placed on the runs it lies on: of those (two at a joint or a corner of the section), the
+        // ones its face holds, else the first, where it is refused (review 13's N3: placed on both, it was refused for the
+        // one its face doesn't hold)
+        Dictionary<Stretch, List<FaceCache.Picking>>? placed = null;
+        foreach (var picking in picks)
+            if (picking.Pick.At is { } point)
+            {
+                var on = runs.On(point, 1e-3 * Math.Max(1, section.Size), holds);
+                if (on.Count == 0)
+                    continue;
+                var held = on.Where(r => r.Looks[picking.Index].Lying is not (Lying.None or Lying.Cap)).ToList();
+                foreach (var r in held.Count > 0 ? held : [on[0]])
+                {
+                    placed ??= new(ReferenceEqualityComparer.Instance);
+                    if (!placed.TryGetValue(r, out var list))
+                        placed[r] = list = [];
+                    list.Add(picking);
+                }
+            }
         Face? single = null;
         var alone = true;
         for (int i = 0; i < runs.Pieces.Length; i++)
@@ -471,31 +513,51 @@ internal static partial class ControlledLoft
                 var holding = Of(Lying.Beyond, Lying.Inside, Lying.Under, Lying.Sliver, Lying.Untold);
                 // A pick placed on this run, else one given for its face wherever it holds the section
                 int? picked = null;
-                foreach (var (pick, index) in picks)
+                if (placed?.GetValueOrDefault(run) is { } here)
                 {
-                    var face = faces[index];
-                    if (pick.At is { } point)
+                    foreach (var picking in here)
                     {
-                        var (onPiece, t) = runs.Locate(point);
-                        if (onPiece == i && OnRun(run, piece, t) && piece.At(t).DistanceTo(point) <= 1e-3 * Math.Max(1, section.Size))
+                        picking.Used = true;
+                        if (!holding.Contains(picking.Index))
                         {
-                            cache.Used(pick);
-                            if (!holding.Contains(index))
-                                throw Refusal(ModelingDiagnostics.LoftFaceOffSection, string.Create(CultureInfo.InvariantCulture,
-                                    $"Face {index + 1} of those given to section {section.Index + 1}'s end is picked at ({point.X:G6}, {point.Y:G6}, {point.Z:G6}), but doesn't hold the section there: {Holding(faces, holding)}."),
-                                    [("section", section.Index), ("face", index), ("x", point.X), ("y", point.Y), ("z", point.Z)], [section.Given, (Shape)face]);
-                            picked ??= index;
+                            var point = picking.Pick.At!.Value;
+                            throw Refusal(ModelingDiagnostics.LoftFaceOffSection, string.Create(CultureInfo.InvariantCulture,
+                                $"Face {picking.Index + 1} of those given to section {section.Index + 1}'s end is picked at ({point.X:G6}, {point.Y:G6}, {point.Z:G6}), but doesn't hold the section there: {Holding(faces, holding)}."),
+                                [("section", section.Index), ("face", picking.Index), ("pick", picking.Place), ("x", point.X), ("y", point.Y), ("z", point.Z)], [section.Given, (Shape)faces[picking.Index]]);
                         }
                     }
+                    // Two picks on one run naming different faces: a run is carried on as one face, so one would be
+                    // ignored (review 13's M2)
+                    if (here.FirstOrDefault(other => !SameFace(faces[other.Index], faces[here[0].Index])) is { } second)
+                        throw Conflicting(runs, run, here[0], second, false);
+                    picked = here[0].Index;
+                    // Picks with no point of other faces holding the run are overruled here
+                    foreach (var picking in picks)
+                        if (picking.Pick.At is null && holding.Contains(picking.Index) && !SameFace(faces[picking.Index], faces[here[0].Index]))
+                            picking.Overruled ??= here[0];
                 }
-                if (picked is null)
-                    foreach (var (pick, index) in picks)
-                        if (pick.At is null && holding.Contains(index))
+                else
+                {
+                    FaceCache.Picking? first = null;
+                    foreach (var picking in picks)
+                        if (picking.Pick.At is null && holding.Contains(picking.Index))
                         {
-                            cache.Used(pick);
-                            picked = index;
-                            break;
+                            if (first is null)
+                            {
+                                first = picking;
+                                picking.Used = true;
+                                picked = picking.Index;
+                            }
+                            else if (!SameFace(faces[picking.Index], faces[first.Index]))
+                            {
+                                // Two picks with no point whose faces both hold the run, beyond a joint across it (where
+                                // each holds the section only within the hold distance past the other): one would be ignored
+                                if (Together(runs, run, first.Index, picking.Index) > 4 * holds)
+                                    throw Conflicting(runs, run, first, picking, true);
+                                picking.Overruled ??= first;
+                            }
                         }
+                }
                 int taken;
                 if (picked is { } p0)
                 {
@@ -523,7 +585,7 @@ internal static partial class ControlledLoft
                 {
                     taken = slivers[0];
                     run.How = LoftRunFound.Sliver;
-                    Compare(runs, run, taken, slivers, "narrower than the tolerance across the section", cache, holds);
+                    Compare(runs, run, taken, slivers, "within the tolerance of the section across their whole width", cache, holds);
                 }
                 else if (untold.Count > 0)
                 {
@@ -595,10 +657,20 @@ internal static partial class ControlledLoft
         return piece.At(Fraction(piece, list[first].From)).DistanceTo(piece.At(Fraction(piece, list[last].To)));
     }
 
-    private static bool OnRun(Stretch run, Piece piece, double t)
+    /// <summary>The refusal of two picks of an end placed on one run that name different faces (review 13's M2, S2): a run
+    /// is carried on as one face, so one pick would be ignored.</summary>
+    private static ModelingException Conflicting(EndRuns runs, Stretch run, FaceCache.Picking one, FaceCache.Picking other, bool wherever)
     {
-        var f = piece.T1 == piece.T0 ? 0 : (t - piece.T0) / (piece.T1 - piece.T0);
-        return f >= run.From && f <= run.To;
+        var (section, faces) = (runs.Section, runs.Faces);
+        var piece = section.Pieces[run.Piece];
+        var (start, end) = (piece.At(Fraction(piece, run.From)), piece.At(Fraction(piece, run.To)));
+        string Said(FaceCache.Picking p) => p.Pick.At is { } at
+            ? string.Create(CultureInfo.InvariantCulture, $"pick {p.Place + 1}, of face {p.Index + 1} at ({at.X:G6}, {at.Y:G6}, {at.Z:G6})")
+            : $"pick {p.Place + 1}, of face {p.Index + 1} wherever it holds the section";
+        return Refusal(ModelingDiagnostics.LoftOptionsConflict, string.Create(CultureInfo.InvariantCulture,
+            $"Section {section.Index + 1}'s end has two picks on one run of its section, along its edge {run.Piece + 1} from ({start.X:G6}, {start.Y:G6}, {start.Z:G6}) to ({end.X:G6}, {end.Y:G6}, {end.Z:G6}), that name different faces: {Said(one)}, and {Said(other)}. {(wherever ? "Both faces hold the whole run. " : "")}A run, a part of an edge along which the same faces lie the same ways, carries one face on, so one pick would be ignored: pick only one face for this run."),
+            [("section", section.Index), ("face", one.Index), ("other", other.Index), ("pick", one.Place), ("other-pick", other.Place)],
+            [section.Given, (Shape)faces[one.Index], (Shape)faces[other.Index]]);
     }
 
     private static string Holding(ImmutableArray<Face> faces, List<int> holding) =>
@@ -653,9 +725,9 @@ internal static partial class ControlledLoft
             $"pick the face the loft carries on along it, for example Picks = [new FacePick(faces[{taken}]) {{ At = new Point3D({middle.X:R}, {middle.Y:R}, {middle.Z:R}) }}] for face {taken + 1}");
         // An end with picks, none of them settling this run: said so, so a pick misplaced or of a face not holding the
         // section here isn't taken for one that was ignored
-        if (cache.PicksOf(faces).Count > 0)
+        if (cache.PicksOf(section.Index).Count > 0)
             pick += string.Create(CultureInfo.InvariantCulture,
-                $" (none of the end's picks settles this run: each pick's face must hold the section here, and a pick's point lie on this stretch)");
+                $" (none of the end's picks settles this run: each pick's face must hold the section here, and a pick's point lie on this run)");
         var message = way is not null
             ? string.Create(CultureInfo.InvariantCulture,
                 $"{stretch}, faces given that lie {way} disagree past the end's tolerance (1e-7 rad{(section.Bending ? ", and 1e-6 in bending" : "")}): the loft would carry on face {taken + 1}, and {said}. No surface leaving the section follows both, and which of them it should carry on can't be told safely: give only the faces the loft carries on there, or {pick}.")

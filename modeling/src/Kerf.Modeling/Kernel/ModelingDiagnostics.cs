@@ -151,7 +151,7 @@ public static class ModelingDiagnostics
     /// A face given to a loft's Tangent or Curvature end lies on the loft's own side of the section (the loft runs on over
     /// it) rather than across it. As a warning, <c>modeling.loft-face-under-loft</c>, its values <c>section</c> and
     /// <c>face</c> (its place among those given, from 0), the section and the face its shapes: where a face beyond the
-    /// section holds the same run of it (a stretch of one of its edges along which the same faces lie the same ways) the
+    /// section holds the same run of it (a part of one of its edges along which the same faces lie the same ways) the
     /// face is passed over there, and the loft carries on the face beyond; where none does, the loft continues the face,
     /// over it, and the message says which way the loft leaves the section (decision 89733). As a failure a face's side
     /// can't be told along a run (its surface singular there) while other faces hold the run too: its values
@@ -160,9 +160,10 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftFaceUnderLoft { get; } = new("modeling.loft-face-under-loft");
 
     /// <summary>
-    /// A warning: a face given to a loft's Tangent or Curvature end is narrower across the section than the section's
-    /// tolerance (a millionth of its size) along some of it, its edges either side both within that of the section, so it
-    /// is taken as part of the section (decision 89733): where a face beyond holds the same points it is passed over there,
+    /// A warning: a face given to a loft's Tangent or Curvature end is a sliver along some of the section, lying within the
+    /// section's tolerance (a millionth of its size) of it across its whole width (its edges either side of the section
+    /// both within the tolerance of it, so at most twice the tolerance wide), so it is taken as part of the section
+    /// (decision 89733): where a face beyond holds the same points it is passed over there,
     /// and where none does the loft continues it, and the message says which way the loft leaves the section:
     /// <c>modeling.loft-face-sliver</c>, its values <c>section</c> and <c>face</c> (its place among those given, from 0),
     /// the section and the face its shapes.
@@ -179,7 +180,7 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftFacesCurvatureDiffer { get; } = new("modeling.loft-faces-curvature-differ");
 
     /// <summary>
-    /// Two or more faces given to a loft's Tangent or Curvature end hold the same run of its section (a stretch of one of
+    /// Two or more faces given to a loft's Tangent or Curvature end hold the same run of its section (a part of one of
     /// its edges along which the same faces lie the same ways), lie the same way of it and say different things there: their normals differ by more than the end's tolerance (1e-7 rad), or, for a Curvature
     /// end, their bending across the section by more than its (1e-6, over the larger of the face's curvature and one over the
     /// section's size), so no surface leaving the point follows both and which the loft should carry on can't be told
