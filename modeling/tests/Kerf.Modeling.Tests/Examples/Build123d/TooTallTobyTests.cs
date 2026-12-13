@@ -122,8 +122,8 @@ public class TooTallTobyTests(ITestOutputHelper output)
     {
         Sketch bottomOuter = Offset(new SlotOverall(45, 38), 3).Value;
         Sketch topOuter = Placement.Translation(0, 0, 133 - 30) * Offset(new SlotOverall(60, 4), 3).Value;
-        Part p = Loft([bottomOuter, topOuter]).Value;
-        p -= Loft([new SlotOverall(45, 38), Placement.Translation(0, 0, 133 - 30) * new SlotOverall(60, 4)]).Value;
+        Part p = Loft([bottomOuter, topOuter]).Value.Part;
+        p -= Loft([new SlotOverall(45, 38), Placement.Translation(0, 0, 133 - 30) * new SlotOverall(60, 4)]).Value.Part;
         p += Extrude(p.Faces().OrderBy(Axis3D.ZAxis)[0], 30).Value;
         return p;
     }
@@ -383,10 +383,12 @@ public class TooTallTobyTests(ITestOutputHelper output)
     public void PartyPack0104AngleBracket() =>
         Check("ppp0104", AngleBracket(), Independent.AngleBracket(), Steel, 310, 23, 62, (-19, -19, -23), (61, 19, 28));
 
-    // The tutorial's answer is 57.08 g; the script's part, and Kerf's, are 56.73 g, inside its ±1 g
+    // The tutorial's answer is 57.08 g; the script's part, and Kerf's, are 56.73 g, inside its ±1 g. Kerf's loft (decision
+    // 90103) gives a face to each pair of neighboring corners and tangent joins of the slots, where ThruSections merged them:
+    // 42 faces and 104 edges, not 18 and 40
     [Fact]
     public void PartyPack0105PasteSleeve() =>
-        Check("ppp0105", PasteSleeve(), Independent.PasteSleeve(), Abs, 57.08, 18, 40, (-33, -22, -30), (33, 22, 103));
+        Check("ppp0105", PasteSleeve(), Independent.PasteSleeve(), Abs, 57.08, 42, 104, (-33, -22, -30), (33, 22, 103));
 
     [Fact]
     public void PartyPack0106BearingJig()

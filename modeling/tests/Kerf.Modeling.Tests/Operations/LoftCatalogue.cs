@@ -1,4 +1,4 @@
-// A catalogue of controlled lofts without tags or rails (decisions 89501 to 89507: such lofts build the poles they built
+// A catalogue of lofts without tags or rails (decisions 89501 to 89507: such lofts build the poles they built
 // before L2, apart from those whose consecutive sections have different numbers of corners, which automatic corner
 // matching changes). Shared, by file, with the probe that recorded the base build's hashes
 // (kerf-tools/work/loftguides-proto/catalogue), so it uses the public API only.
@@ -103,7 +103,7 @@ public static class LoftCatalogue
         global::Kerf.Modeling.Operations.Extrude(ShapeFactory.FromWires(Rectangle(20, 20, 0), [], fix: true).Value, 10).Value.Faces().ToList();
 
     private static IEnumerable<Face> LoftSide() =>
-        global::Kerf.Modeling.Operations.ControlledLoft([Ellipse(12, 5, 0), Circle(8, 20)], new ModelLoftOptions()).Value.Part.Faces().ToList();
+        global::Kerf.Modeling.Operations.Loft([Ellipse(12, 5, 0), Circle(8, 20)], new ModelLoftOptions()).Value.Part.Faces().ToList();
 
     private static IEnumerable<Face> TubeFaces() =>
         global::Kerf.Modeling.Operations.Extrude(Holed(Circle(10, 0), Circle(4, 0)), 20).Value.Faces().ToList();
@@ -140,10 +140,10 @@ public static class LoftCatalogue
         var sections = c.Sections();
         if (c.Surface)
         {
-            var s = global::Kerf.Modeling.Operations.ControlledSurfaceLoft(sections, c.Options);
+            var s = global::Kerf.Modeling.Operations.SurfaceLoft(sections, c.Options);
             return s.IsSuccess ? PolesHash(s.Value.Surface.Faces()) : "failed " + s.Error!.Code;
         }
-        var made = global::Kerf.Modeling.Operations.ControlledLoft(sections, c.Options);
+        var made = global::Kerf.Modeling.Operations.Loft(sections, c.Options);
         return made.IsSuccess ? PolesHash(made.Value.Part.Faces()) : "failed " + made.Error!.Code;
     }
 }

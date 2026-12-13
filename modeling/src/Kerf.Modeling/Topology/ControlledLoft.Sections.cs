@@ -348,7 +348,7 @@ internal static partial class ControlledLoft
             return (ReadWire(face.OuterWire().ValueOrFailure(), given, index, -1), holes);
         }
         if (!given.TryAs(out Wire wire))
-            throw new ArgumentException($"Section {index} is a {given.Type}, where a controlled loft takes wires and faces.", "sections");
+            throw new ArgumentException($"Section {index} is a {given.Type}, where a loft takes wires and faces.", "sections");
         return (ReadWire(wire, given, index, -1, surface), []);
     }
 
@@ -393,7 +393,7 @@ internal static partial class ControlledLoft
                     continue;
                 }
                 throw Refusal(ModelingDiagnostics.LoopNotClosed, string.Create(CultureInfo.InvariantCulture,
-                    $"Section {index + 1} isn't closed: its edge {i + 1} ends {gap:G3} mm from where the next begins, and a controlled loft goes through closed sections only{(i == pieces.Count - 1 && !open ? "; ControlledSurfaceLoft lofts open sections into a surface" : "")}."),
+                    $"Section {index + 1} isn't closed: its edge {i + 1} ends {gap:G3} mm from where the next begins, and a loft goes through closed sections only{(i == pieces.Count - 1 && !open ? "; SurfaceLoft lofts open sections into a surface" : "")}."),
                     [("section", index), ("gap", gap)], given);
             }
         }

@@ -1,4 +1,4 @@
-// The controlled loft's tag sets, rails, automatic corner matching and two points closing to one (decisions 89501 to
+// The loft's tag sets, rails, automatic corner matching and two points closing to one (decisions 89501 to
 // 89508): rails followed exactly (every rail test measures the loft's distance from each rail and its pole count), the
 // owner's circle-to-circle case circles all the way at today's poles across, and every refusal by its code.
 using System.Globalization;
@@ -67,7 +67,7 @@ public class LoftGuidesTests
 
     private static LoftedPart Built(IEnumerable<IShape> sections, ModelLoftOptions options)
     {
-        var made = ControlledLoft(sections, options);
+        var made = Loft(sections, options);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.True(((Shape)made.Value.Part.Solids().Single()).IsValid);
         return made.Value;
@@ -75,7 +75,7 @@ public class LoftGuidesTests
 
     private static Diagnostic Refused(IEnumerable<IShape> sections, ModelLoftOptions options)
     {
-        var made = ControlledLoft(sections, options);
+        var made = Loft(sections, options);
         Assert.False(made.IsSuccess);
         return made.Error!;
     }
@@ -149,7 +149,7 @@ public class LoftGuidesTests
         Assert.All(made.Report.Rails, r => Assert.Equal(0, r.ParameterSpread, 1e-12));
         Assert.All(made.Report.Rails, r => Assert.InRange(r.Strain, 0.5, 1.5));
         // Its rails are its sections' only guides, so nothing it does strays past them: no overshoot warned
-        Assert.DoesNotContain(ControlledLoft(sections, Rails(rule, [.. Four.Select(t => Rail(t, z => Bowed(z)))])).Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
+        Assert.DoesNotContain(Loft(sections, Rails(rule, [.. Four.Select(t => Rail(t, z => Bowed(z)))])).Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
     }
 
     [Theory]
@@ -272,7 +272,7 @@ public class LoftGuidesTests
         double[] rs = [10, 12, 14, 12, 10];
         double Radius(double z) { double s = 0; for (int i = 0; i < 5; i++) { double l = 1; for (int j = 0; j < 5; j++) if (j != i) l *= (z - zs[j]) / (zs[i] - zs[j]); s += l * rs[i]; } return s; }
         var rails = Four.Select((t, k) => Rail(t, z => Radius(z) + (k == 0 ? 4 : 2) * Math.Abs(Math.Sin(Math.PI * 4 * z / 40)))).ToArray();
-        var made = ControlledLoft([.. zs.Select((z, i) => (Shape)Circle(rs[i], z))], Rails(LoftInterpolation.Smooth, rails));
+        var made = Loft([.. zs.Select((z, i) => (Shape)Circle(rs[i], z))], Rails(LoftInterpolation.Smooth, rails));
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.All(made.Value.Report.Rails, r => Assert.InRange(r.Deviation, 0, 1e-9 * 40));
         // Said always, and warned under Smooth past rounding
@@ -316,7 +316,7 @@ public class LoftGuidesTests
         // Review 2, S6: ellipse to circle, the rails splines whose parameters differ along the loft; one warning for the loft
         // with its poles, about how many rails on one parameter would give, and the remedy that works
         var rails = Four.Select((t, i) => Rail(t, z => { var r0 = i % 2 == 0 ? 12.0 : 8.0; var f = z / 40; return ((1 - f) * r0 + f * 10) * (1 + 0.4 * Math.Sin(Math.PI * f)); })).ToArray();
-        var made = ControlledLoft([Ellipse(12, 8, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, rails));
+        var made = Loft([Ellipse(12, 8, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, rails));
         Assert.True(made.IsSuccess, made.Error?.Message);
         var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftRailParametersDiffer);
         Assert.Equal(made.Value.Report.PoleCount, Value(warning, "poles"));
@@ -332,7 +332,7 @@ public class LoftGuidesTests
     {
         // An open half circle with rails at its ends and middle: a surface
         var arc = (double z) => ShapeFactory.FromEdges([ShapeFactory.Arc(new Circle3D(Level(z), 10), Kerf.Geometry.Angle.FromDegrees(0), Kerf.Geometry.Angle.FromDegrees(180)).Value]).Value;
-        var sheet = ControlledSurfaceLoft([arc(0), arc(40)], Rails(LoftInterpolation.Smooth, [.. new[] { 0, Math.PI / 2, Math.PI }.Select(t => Rail(t, z => Bowed(z)))]));
+        var sheet = SurfaceLoft([arc(0), arc(40)], Rails(LoftInterpolation.Smooth, [.. new[] { 0, Math.PI / 2, Math.PI }.Select(t => Rail(t, z => Bowed(z)))]));
         Assert.True(sheet.IsSuccess, sheet.Error?.Message);
         Assert.All(sheet.Value.Report.Rails, r => Assert.InRange(r.Deviation, 0, 1e-9 * 40));
         // A face with a hole: the outer follows its rails, the hole is carried through as without them
@@ -357,7 +357,7 @@ public class LoftGuidesTests
         foreach (var rail in rails)
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            var made = ControlledLoft([Circle(10, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, rail));
+            var made = Loft([Circle(10, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, rail));
             Assert.False(made.IsSuccess);
             Assert.Contains(made.Error!.Code, new[] { ModelingDiagnostics.LoftRailUnsettled, ModelingDiagnostics.LoftRailOffSection, ModelingDiagnostics.LoftRailNotSmooth });
             Assert.InRange(watch.Elapsed.TotalSeconds, 0, 5);
@@ -405,7 +405,7 @@ public class LoftGuidesTests
         var rails = Four.Select((t, i) => Rail(t, z => { var r0 = i % 2 == 0 ? 12.0 : 8.0; var f = z / 40; return ((1 - f) * r0 + f * 10) * (1 + 0.4 * Math.Sin(Math.PI * f)); })).ToArray();
         foreach (var rule in Rules)
         {
-            var made = ControlledLoft([Ellipse(12, 8, 0), Circle(10, 40)], Rails(rule, rails));
+            var made = Loft([Ellipse(12, 8, 0), Circle(10, 40)], Rails(rule, rails));
             Assert.True(made.IsSuccess, made.Error?.Message);
             Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
         }
@@ -654,7 +654,7 @@ public class LoftGuidesTests
     {
         var ring = Enumerable.Range(0, 3).Select(i => (Shape)Circle(5, 0, 30 * i)).ToList();
         Assert.Throws<ArgumentException>(() => new ModelLoftOptions { Rails = [null!] });
-        var refused = ControlledLoft(ring, new ModelLoftOptions { Closed = true, Rails = [new LoftRail(Rail(0, z => 10))] });
+        var refused = Loft(ring, new ModelLoftOptions { Closed = true, Rails = [new LoftRail(Rail(0, z => 10))] });
         Assert.False(refused.IsSuccess);
     }
 
@@ -662,7 +662,7 @@ public class LoftGuidesTests
     public void A_rail_forcing_a_ridge_warns_of_its_strain()
     {
         // Two rails 10° apart, one bowed 4, the other not: the loft bends sharply between them
-        var made = ControlledLoft([Circle(10, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, Rail(0, z => Bowed(z)), Rail(Math.PI / 18, z => 10)));
+        var made = Loft([Circle(10, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, Rail(0, z => Bowed(z)), Rail(Math.PI / 18, z => 10)));
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Contains(made.Value.Report.Rails, r => r.Strain > 5);
         Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftRailStrained);
@@ -730,7 +730,7 @@ public class LoftGuidesTests
             var curve = new Curve((Shape)wire);
             return curve.WithTag("M", curve.Edges()[0], fraction);
         }
-        var sheet = ControlledSurfaceLoft([Arc(10, 0, 0.25), Arc(6, 20, 0.75)], new ModelLoftOptions { Tags = ["M"] });
+        var sheet = SurfaceLoft([Arc(10, 0, 0.25), Arc(6, 20, 0.75)], new ModelLoftOptions { Tags = ["M"] });
         Assert.True(sheet.IsSuccess, sheet.Error?.Message);
         var m = sheet.Value.Report.Connectors.Single(c => c.Tag == "M");
         Assert.Equal(0, m.From.DistanceTo(P(10 * Math.Cos(Math.PI / 4), 10 * Math.Sin(Math.PI / 4), 0)), 1e-6);

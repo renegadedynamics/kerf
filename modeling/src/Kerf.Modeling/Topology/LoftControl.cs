@@ -3,7 +3,7 @@ using System.Collections.Immutable;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// A point on one of a controlled loft's sections (<see cref="Operations.ControlledLoft"/>): one of its vertices, or the
+/// A point on one of a loft's sections (<see cref="Operations.Loft(IEnumerable{Shape}, ModelLoftOptions?)"/>): one of its vertices, or the
 /// point of the section nearest a given point.
 /// </summary>
 public abstract record SectionPoint
@@ -39,7 +39,7 @@ public abstract record SectionPoint
 public sealed record LoftConnector(int Section, SectionPoint From, SectionPoint To);
 
 /// <summary>
-/// The shape a controlled loft takes between its sections (<see cref="ModelLoftOptions.Interpolation"/>), one rule for the
+/// The shape a loft takes between its sections (<see cref="ModelLoftOptions.Interpolation"/>), one rule for the
 /// whole loft.
 /// </summary>
 public enum LoftInterpolation
@@ -83,7 +83,7 @@ public enum LoftInterpolation
 }
 
 /// <summary>
-/// How a controlled loft leaves its first section, or arrives at its last (<see cref="ModelLoftOptions.Start"/>,
+/// How a loft leaves its first section, or arrives at its last (<see cref="ModelLoftOptions.Start"/>,
 /// <see cref="ModelLoftOptions.End"/>). Each condition's weight says how far the loft carries on as asked before it turns:
 /// 1 leaves the section at the loft's mean speed, which, as the loft is parametrized by the distance between its sections'
 /// partners, is every span's, the end span's included (in a <see cref="LoftInterpolation.NoOvershoot"/> loft the end span's
@@ -291,7 +291,7 @@ public abstract record SectionCondition
     }
 }
 
-/// <summary>How a controlled loft pairs the points of one section with the next's between the points it joins.</summary>
+/// <summary>How a loft pairs the points of one section with the next's between the points it joins.</summary>
 public enum LoftPairing
 {
     /// <summary>
@@ -321,7 +321,7 @@ public enum LoftPairing
 }
 
 /// <summary>
-/// What a controlled loft did (<see cref="Operations.ControlledLoft"/>): the seams and connectors it joined, chosen or
+/// What a loft did (<see cref="Operations.Loft(IEnumerable{Shape}, ModelLoftOptions?)"/>): the seams and connectors it joined, chosen or
 /// given, how it paired the sections, how far each pair of sections twists, and how it leaves and arrives at its ends,
 /// measured on the solid's own surfaces.
 /// </summary>
@@ -343,7 +343,7 @@ public sealed record LoftReport
     }
 
     /// <summary>
-    /// How a controlled loft followed one of its rails (<see cref="ModelLoftOptions.Rails"/>; decisions 89502 to 89504).
+    /// How a loft followed one of its rails (<see cref="ModelLoftOptions.Rails"/>; decisions 89502 to 89504).
     /// </summary>
     public sealed record RailReport
     {
@@ -448,7 +448,7 @@ public sealed record LoftReport
     public sealed record HoleChain(ImmutableArray<int> InnerWires, ImmutableArray<Point3D> Seams, ImmutableArray<Connector> Connectors, int LateralFaceCount);
 
     /// <summary>
-    /// How far a controlled loft strays past its sections between neighbors (<see cref="Overshoot"/>). At each point across
+    /// How far a loft strays past its sections between neighbors (<see cref="Overshoot"/>). At each point across
     /// a span, the loft is compared with the two sections' points it runs between: in each coordinate of the loft's frame
     /// (its axis from the first section's center to the last's, and across it towards the first section's seam; for a
     /// ring, the span's own), how far past both; and how much further from the span's axis (the line through its two
@@ -529,7 +529,7 @@ public sealed record LoftReport
     public ImmutableArray<RailReport> Rails { get; init; } = [];
 
     /// <summary>
-    /// How a controlled loft was held square to its centerline (<see cref="ModelLoftOptions.Centerline"/>; decisions 89801
+    /// How a loft was held square to its centerline (<see cref="ModelLoftOptions.Centerline"/>; decisions 89801
     /// to 89806).
     /// </summary>
     public sealed record CenterlineReport
@@ -596,11 +596,11 @@ public sealed record LoftReport
     public (int U, int V) LargestDegree { get; init; }
 }
 
-/// <summary>A controlled loft's part and its report (<see cref="Operations.ControlledLoft"/>).</summary>
+/// <summary>A loft's part and its report (<see cref="Operations.Loft(IEnumerable{Shape}, ModelLoftOptions?)"/>).</summary>
 public sealed record LoftedPart(Part Part, LoftReport Report);
 
 /// <summary>
-/// A controlled surface loft's surface, one shell as a sketch (a sweep of a curve gives one too), and its report
-/// (<see cref="Operations.ControlledSurfaceLoft"/>).
+/// A surface loft's surface, one shell as a sketch (a sweep of a curve gives one too), and its report
+/// (<see cref="Operations.SurfaceLoft"/>).
 /// </summary>
 public sealed record LoftedSurface(Sketch Surface, LoftReport Report);

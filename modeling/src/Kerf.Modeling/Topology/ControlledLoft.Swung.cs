@@ -4,7 +4,7 @@ using System.Numerics;
 
 namespace Kerf.Modeling;
 
-// The faces beside a controlled loft's rails (decision 89503): each column between a rail and the next rail or stop made from
+// The faces beside a loft's rails (decision 89503): each column between a rail and the next rail or stop made from
 // the loft without rails by the rails' maps, blended across the column by a partition of unity, and represented exactly
 // (a tensor-product NURBS of the smallest degrees that hold it, found and then checked against the definition).
 internal static partial class ControlledLoft

@@ -1,4 +1,4 @@
-// FOLDPROOF (decisions 3047 to 3049): the controlled loft's fold check on faces of high degree, as exact pairing makes
+// FOLDPROOF (decisions 3047 to 3049): the loft's fold check on faces of high degree, as exact pairing makes
 // them (ITEM24, decision 3075). The check keeps each patch's box and halves once it has made them, and finds its
 // binomials in a table; it must still refuse every face that folds, pinches or runs into itself, at the degrees the
 // composition makes, rational or not, and still prove the faces that don't.

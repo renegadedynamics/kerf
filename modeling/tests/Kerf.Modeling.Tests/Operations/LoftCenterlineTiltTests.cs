@@ -42,7 +42,7 @@ public class LoftCenterlineTiltTests
     }
 
     private static Result<LoftedPart> Loft(IShape1D path, IEnumerable<Shape> sections, ModelLoftOptions? options = null) =>
-        ControlledLoft(sections, (options ?? new ModelLoftOptions()) with { Centerline = (Curve)path });
+        Kerf.Modeling.Operations.Loft(sections, (options ?? new ModelLoftOptions()) with { Centerline = (Curve)path });
 
     // The path's parameter whose point lies in a plane, nearest a point: from 2001 samples, then by secant
     private static double Crossing(IShape1D path, Point3D[] samples, Point3D origin, Vector3D normal, Point3D near)

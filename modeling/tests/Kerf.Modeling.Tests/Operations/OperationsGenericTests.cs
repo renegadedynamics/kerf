@@ -575,7 +575,7 @@ public class OperationsGenericTests
     [Fact]
     public void OffsetFailure()
     {
-        var cup = Loft([new Circle(35), Placement.Translation(0, 0, 50) * new Circle(37.62)]).Value;
+        var cup = Loft([new Circle(35), Placement.Translation(0, 0, 50) * new Circle(37.62)]).Value.Part;
         var topf = cup.Faces().OrderBy(Axis3D.ZAxis)[^1];
         // build123d's test expects the kernel's offset to fail here. The loft of two circles is a cone's frustum, which Kerf
         // recognises as a taper and shells exactly (decision 2918): the cone moved in by 2 along its normal, its radius

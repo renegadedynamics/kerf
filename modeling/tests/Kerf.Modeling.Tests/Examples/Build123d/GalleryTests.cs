@@ -234,7 +234,7 @@ public class GalleryTests(ITestOutputHelper output)
         var sections = Enumerable.Range(0, 11)
             .Select(i => (IShape)(Frame3D.At(P(0, 0, i * 3), zDirection: new Vector3D(0, 0, 1)) * new Circle(10 * Math.Sin(i * Math.PI / 10) + 5)))
             .ToList();
-        Part art = Operations.Loft(sections).Value;
+        Part art = Operations.Loft(sections).Value.Part;
         return Offset(art, 0.5, new ModelOffsetOptions { Openings = [.. art.Faces().Where(GeometryKind.Plane)] }).Value;
     }
 

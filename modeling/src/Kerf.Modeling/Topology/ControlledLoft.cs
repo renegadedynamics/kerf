@@ -6,10 +6,10 @@ using Kerf.Measurement;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The controlled loft (decisions 2711 to 2717): a loft whose sections' points are joined as asked (connectors and seams),
+/// The loft, <see cref="Operations.Loft(IEnumerable{Shape}, ModelLoftOptions?)"/> (decisions 2711 to 2717; called the controlled loft until decision 90103): a loft whose sections' points are joined as asked (connectors and seams),
 /// paired between them by arc length or parameter, shaped between them by one rule (smooth, straight or without
 /// overshoot, decision 85001), and whose ends leave free, square to their sections, along a direction, or tangent to
-/// faces, each with a weight. Beside <see cref="Operations.Loft(IEnumerable{IShape}, bool, bool)"/>, which stays the default.
+/// faces, each with a weight.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -473,7 +473,7 @@ internal static partial class ControlledLoft
         {
             var s = holes.FindIndex(h => h.Count > 0);
             throw Failures.Failed([Diagnostic.Error(ConstructionDiagnostics.LoftSectionsDiffer, string.Create(CultureInfo.InvariantCulture,
-                $"The loft's sections have different numbers of holes: section {s + first + 1} has {holes[s].Count} and the point {(startTip is not null ? "starting" : "ending")} the loft has none, and a controlled loft carries each hole through every section."))
+                $"The loft's sections have different numbers of holes: section {s + first + 1} has {holes[s].Count} and the point {(startTip is not null ? "starting" : "ending")} the loft has none, and a loft carries each hole through every section."))
                 .WithValue("section", s + first).WithValue("holes", holes[s].Count).WithValue("first-holes", startTip is not null ? 0 : holes[0].Count).WithShapes(sections[s].Given)]);
         }
         // Where each section stands along the loft: its center, or a tip
@@ -2024,7 +2024,7 @@ internal static partial class ControlledLoft
         else
             advice = " Its sections may be turned too far from one another, or too far apart for its ends' conditions: connectors, more sections or a smaller twist may build it.";
         var consequence = finding.Unproved ? "so it isn't built, as its solid may be wrong" : "so its solid would be wrong";
-        return Refusal(finding.Unproved ? ModelingDiagnostics.LoftNotProved : ConstructionDiagnostics.LoftFolds, $"The controlled loft {what}, {consequence}.{advice}", [.. values],
+        return Refusal(finding.Unproved ? ModelingDiagnostics.LoftNotProved : ConstructionDiagnostics.LoftFolds, $"The loft {what}, {consequence}.{advice}", [.. values],
                        [.. sections.Select(s => s.Given)]);
     }
 

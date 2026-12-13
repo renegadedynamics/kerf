@@ -73,8 +73,8 @@ public class ConstructionInputsUnchangedTests
         Box other = new(4, 4, 4);
         Shape moved = other.Moved(Placement.At(new Point3D(0.0, 0.0, 10.0)));
         byte[] otherBefore = Text(other);
-        Untouched(part, () => Ops.Loft([Top(part), Top(moved)], clean: false).Value);
+        Untouched(part, () => Ops.Loft([Top(part), Top(moved)]).Value.Part);
         Assert.True(otherBefore.AsSpan().SequenceEqual(Text(other)));
-        Untouched(part, () => Ops.Loft([Top(part), Top(moved)], ruled: true, clean: false).Value);
+        Untouched(part, () => Ops.Loft([Top(part), Top(moved)], new ModelLoftOptions { Interpolation = LoftInterpolation.Straight }).Value.Part);
     }
 }

@@ -1,7 +1,7 @@
 namespace Kerf.Modeling;
 
 // Reparametrizing a curve (decisions 3075 and 90101): C(φ(u)) for a strictly increasing cubic φ on [0, 1], so a set of
-// curves can be brought to one common fraction (arc length or any other) without moving them. The controlled loft pairs
+// curves can be brought to one common fraction (arc length or any other) without moving them. The loft pairs
 // its sections by it. Decision 3075 made C∘φ exactly, a B-spline of three times C's degree; decision 90101 fits it at the
 // column's degree instead, within a tolerance proved span by span against that exact composition.
 

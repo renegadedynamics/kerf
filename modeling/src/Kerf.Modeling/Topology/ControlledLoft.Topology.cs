@@ -322,7 +322,7 @@ internal static partial class ControlledLoft
             // A surface loft is one shell of its lateral faces
             var sheet = Shell.Create(faces);
             if (!((Shape)sheet).IsValid)
-                throw Failures.Expected(ModelingDiagnostics.LoftFailed, $"The controlled surface loft's faces don't make a valid shell.{ApartAtSize([sheet])}", shapes: [.. given]);
+                throw Failures.Expected(ModelingDiagnostics.LoftFailed, $"The surface loft's faces don't make a valid shell.{ApartAtSize([sheet])}", shapes: [.. given]);
             result = sheet;
         }
         else
@@ -333,11 +333,11 @@ internal static partial class ControlledLoft
                 : [Shell.Create(faces)];
             var closedUp = Solid.FromShells(shells, checkResult: true);
             if (!closedUp.TryKeep(out var made1))
-                throw Failures.Expected(ModelingDiagnostics.LoftFailed, $"The controlled loft's faces don't close into a valid solid ({closedUp.Error?.Message}).{ApartAtSize(shells)}",
+                throw Failures.Expected(ModelingDiagnostics.LoftFailed, $"The loft's faces don't close into a valid solid ({closedUp.Error?.Message}).{ApartAtSize(shells)}",
                                         closedUp.Diagnostics, shapes: [.. given]);
             if (!(made1.Volume > 0))
                 throw Failures.Expected(ModelingDiagnostics.LoftFailed, string.Create(CultureInfo.InvariantCulture,
-                    $"The controlled loft's faces bound {made1.Volume:G6} mm³, not a volume the right way out."), shapes: [.. given]);
+                    $"The loft's faces bound {made1.Volume:G6} mm³, not a volume the right way out."), shapes: [.. given]);
             result = made1;
         }
 
