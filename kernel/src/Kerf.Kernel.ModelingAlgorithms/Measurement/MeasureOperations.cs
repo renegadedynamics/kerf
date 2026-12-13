@@ -49,7 +49,7 @@ public static class MeasureOperations
             double faces = s.IntegrateVolumeOrThrow(options);
             // Most parts' faces close as they are: told at a fraction of their measure's cost, kept with it where it's kept
             bool atHome = KeptVolumes.Keeps(options) && !ParallelVolumes.Current && s.Placement.IsIdentity && s.Orientation == Orientation.Forward;
-            if (!(atHome ? KeptVolumes.MayNeedClosingAtHome(s, faces) : EdgeStrips.MayNeedClosing(s, faces)))
+            if (!(atHome ? KeptVolumes.MayNeedClosingAtHome(s, faces) : EdgeStrips.MayNeedClosing(s, faces, options?.UseTriangulation ?? false)))
             {
                 return faces;
             }
@@ -835,7 +835,7 @@ public static class MeasureOperations
     // (partsKnown false: only their sum); otherwise it throws there
     private static bool AddVolumeClosure(in Shape shape, Properties props, MassOptions? options, bool moments, bool partsKnown = true)
     {
-        if (!EdgeStrips.MayNeedClosing(shape, props.Mass()))
+        if (!EdgeStrips.MayNeedClosing(shape, props.Mass(), options?.UseTriangulation ?? false))
         {
             return true;
         }
@@ -899,6 +899,13 @@ public static class MeasureOperations
     private static void AddAreaClosure(in Shape shape, Properties props, MassOptions? options, bool moments)
     {
         options ??= MassOptions.Default;
+        // As the volume's is gated (decision 90402, placeholder): where no edge grew and the faces are 1 across, or a lone
+        // face uses no edge twice, no strip is joined and its area is the faces'
+        if (!EdgeStrips.MayNeedAreaClosing(shape, options.UseTriangulation))
+        {
+            return;
+        }
+
         double tolerance = ClosureTolerance(options), whole = Math.Abs(props.Mass());
         EdgeStrips strips = EdgeStrips.Of(shape, props.CentreOfMass(), whole > 0 ? 0.01 * tolerance * whole : double.PositiveInfinity,
                                           options.CountSharedSubShapesOnce, options.UseTriangulation, moments, forArea: true);

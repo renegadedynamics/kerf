@@ -176,9 +176,26 @@ public class EdgeStripsTests
         Shape holed = BooleanOperations.Cut([Primitives.Box(20, 20, 4).Value.Shape],
             [Primitives.Cylinder(3, 10, new Frame3D(new Point3D(10, 10, -3), Direction3D.UnitZ)).Value.Shape]).Value.Shape;
         Assert.False(EdgeStrips.MayNeedClosing(holed, holed.IntegrateVolume().Value));
-        Assert.True(EdgeStrips.MayNeedClosing(box, 0.5));
+        // A figure under 1 leaves the size open: the vertices' box tells it (review 1's S2: a box 0.5 by 0.6 by 0.7 is 1.05
+        // across, and isn't screened, its figure 0.21 notwithstanding); one under 1 across is screened, at any placement
+        Assert.False(EdgeStrips.MayNeedClosing(box, 0.5));
+        Shape under = Primitives.Box(0.5, 0.6, 0.7).Value.Shape;
+        Assert.False(EdgeStrips.MayNeedClosing(under, 0.21));
+        Assert.False(EdgeStrips.MayNeedClosing(under.Moved(Placement.Translation(1e3, -2e3, 5)), 0.21));
+        Shape tiny = Primitives.Box(0.1, 0.2, 0.3).Value.Shape;
+        Assert.True(EdgeStrips.MayNeedClosing(tiny, 0.006));
+        Assert.True(EdgeStrips.MayNeedClosing(tiny.Moved(Placement.FromTransform(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitX)))), -0.006));
+        // Turned, its box is read over √3: 1.05 across is no longer surely 1, so it is screened
+        Assert.True(EdgeStrips.MayNeedClosing(under.Moved(Placement.FromFrame(new Frame3D(new Point3D(0, 0, 0), new Direction3D(1, 1, 1)))), 0.21));
+
+        // The area's gate: a box from 1 across with no grown edge, and a lone face with no seam, need nothing; a box under 1
+        // across and a shape whose edges grew do
+        Assert.False(EdgeStrips.MayNeedAreaClosing(box));
+        Assert.False(EdgeStrips.MayNeedAreaClosing(tiny.AllFaces()[0]));
+        Assert.True(EdgeStrips.MayNeedAreaClosing(tiny));
         Shape small = CutPlate(Scale);
         Assert.True(EdgeStrips.MayNeedClosing(small, 1.0));
+        Assert.True(EdgeStrips.MayNeedAreaClosing(small));
 
         Shape face = new MakeFace(new Plane3D(new Point3D(10, 0, 0), new Direction3D(1, 0, 0)), 0, 5, 0, 5).Shape();
         Compound both = new();
@@ -187,5 +204,67 @@ public class EdgeStripsTests
         builder.Add(both, box);
         builder.Add(both, face);
         Assert.True(EdgeStrips.MayNeedClosing(both, 6000));
+    }
+
+    [Fact]
+    public void Area_of_a_mirrored_placement_is_the_unmirrored_area()
+    {
+        // Review 1's M1: the strips' area is taken across the face's boundary, by the surface's normal; under a mirrored
+        // placement that normal, carried as a vector, points the other way, and the strips doubled the faces' overlap rather
+        // than took it away (the common of two cylinders at 1e-3: area +1.26e-5, centre of area 1.26e-4 of the scale out)
+        Shape small = CylinderCommon(Scale);
+        Shape mirrored = small.Moved(Placement.FromTransform(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitX))));
+        double area = small.IntegrateArea().Value;
+        Assert.Equal(1, mirrored.IntegrateArea().Value / area, 1e-9);
+        Point3D centre = small.CenterOfArea().Value, mirroredCentre = mirrored.CenterOfArea().Value;
+        Assert.True(new Point3D(-mirroredCentre.X, mirroredCentre.Y, mirroredCentre.Z).DistanceTo(centre) < 1e-9 * 20 * Scale,
+            $"area centre {mirroredCentre} against {centre}, mirrored");
+        MassProperties props = small.MassProperties(Dimension.Area), mirroredProps = mirrored.MassProperties(Dimension.Area);
+        Assert.Equal(1, mirroredProps.Mass / props.Mass, 1e-9);
+
+        // The volume was right under a mirror, and is: the same size, negative, its centre mirrored (as OCCT's figure is)
+        Assert.Equal(-1, mirrored.IntegrateVolume().Value / small.IntegrateVolume().Value, 1e-9);
+    }
+
+    // A box whose shell keeps its closed flag with a face taken out: a BREP file carries the flag as written, and a shell
+    // checked by Tool.IsClosed (ReShape, BOP) ignores the faces' orientation, so a flipped face keeps it too
+    private static Shape BoxMissingAFace(double s)
+    {
+        Shape box = Primitives.Box(10 * s, 20 * s, 30 * s).Value.Shape;
+        Shell shell = new();
+        Solid solid = new();
+        BrepBuilder builder = new();
+        builder.MakeShell(ref shell);
+        foreach (Face face in box.AllFaces().Skip(1))
+        {
+            builder.Add(shell, face);
+        }
+        shell.Closed(true);
+        builder.MakeSolid(ref solid);
+        builder.Add(solid, shell);
+        return solid;
+    }
+
+    [Fact(Skip = "Review 1's S1, pre-existing: the gate (decision 90401) trusts a shell's closed flag; its own lane")]
+    public void A_solid_whose_closed_shell_lacks_a_face_is_refused_at_any_scale()
+    {
+        foreach (double s in new[] { 0.01, 1.0 })
+        {
+            Result<double> volume = BoxMissingAFace(s).IntegrateVolume();
+            Assert.False(volume.IsSuccess, $"measured {(volume.IsSuccess ? volume.Value : 0)} at a scale of {s}");
+            Assert.Equal(MeasurementDiagnostics.AccuracyUnconfirmed, volume.Error!.Code);
+        }
+    }
+
+    [Fact]
+    public void Known_limit_a_solid_whose_closed_shell_lacks_a_face_is_measured_from_a_figure_of_1()
+    {
+        // Today's behaviour, pinned until S1's lane: the shell marked closed is taken as closed where the faces' figure is 1
+        // or more and no edge grew, so the five faces' cones about the point are summed (4800, where a box of 6000 had six);
+        // under 1 the full pass runs, finds the four free edges and refuses
+        Assert.Equal(4800, BoxMissingAFace(1).IntegrateVolume().Value, 1e-9);
+        Result<double> small = BoxMissingAFace(0.01).IntegrateVolume();
+        Assert.False(small.IsSuccess);
+        Assert.Equal(MeasurementDiagnostics.AccuracyUnconfirmed, small.Error!.Code);
     }
 }

@@ -53,6 +53,11 @@ internal sealed class EdgeStrips
     // The points an edge within the model's precision is read at for its gap
     private static readonly (double[] X, double[] W) ScreenRule = Rule(3);
 
+    // The tolerance past which an edge has grown: the model's precision, 1e-7, and a millionth of it, so that an edge whose
+    // tolerance is the precision but for its rounding (a Boolean's 1.0000000000000001e-7) is taken as within it, as the rest of
+    // Kerf takes it (review 1's S2)
+    internal static readonly double Grown = global::Kerf.Engine.Foundation.Precision.Confusion() * (1 + 1e-6);
+
     // How many times a span is halved at most where the two orders disagree
     private const int MaxDepth = 8;
 
@@ -153,7 +158,7 @@ internal sealed class EdgeStrips
                                 bool forArea = false)
     {
         var strips = new EdgeStrips(about, moments, forArea);
-        double confusion = global::Kerf.Engine.Foundation.Precision.Confusion();
+        double confusion = Grown;
         var uses = new Dictionary<Shape, (int Count, Edge Edge)>(ShapeHasher.Instance);
         var faced = new Dictionary<Shape, int>(ShapeHasher.Instance);
         var joined = new List<Use>();
@@ -251,36 +256,78 @@ internal sealed class EdgeStrips
 
     /// <summary>
     /// Whether the faces of <paramref name="s"/>, whose volume measured <paramref name="faces"/>, could need closing at all
-    /// (decision 90401, placeholder): read from its TShapes alone, without composing a placement or a hash, as a part with
-    /// none of these costs a fraction of its faces' measure. True where an edge of a face has grown past the model's
-    /// precision (it may need a strip); where the figure is under 1, so the shape may be under 1 across (where an edge within
-    /// the precision is screened: a shape whose vertices' box has a diagonal d holds at most d³/√27 of volume, so 1 needs d
-    /// past 1.7); and where a face lies outside a shell marked closed, or a shell isn't marked so, beside a solid or a shell
-    /// (its faces may not close: decision 90403). False only for faces all in shells marked closed, every edge within the
-    /// precision, and a figure of 1 or more: their strips are all nought (no edge is joined, none screened) and no edge is
-    /// free, taking a shell marked closed as closed, as OCCT's builders mark it and its classifiers and Booleans take it.
+    /// (decision 90401, placeholder): read from its TShapes alone, without a hash, as a part with none of these costs a
+    /// fraction of its faces' measure. True where an edge of a face has grown past the model's precision (it may need a
+    /// strip); where the shape may be under 1 across, so an edge within the precision is screened: its figure under 1 and its
+    /// vertices' box, as the full pass reads it, under 1 across; where a face lies outside a shell marked closed, or a shell
+    /// isn't marked so, beside a solid or a shell (its faces may not close: decision 90403).
+    /// False otherwise: no edge is joined, none screened, and no edge is free, taking a shell marked closed
+    /// as closed, as OCCT's builders mark it and its classifiers and Booleans take it. The gate trusts that flag: a shell
+    /// marked closed that lacks a face, or holds one turned over (a BREP file carries the flag as written; Tool.IsClosed
+    /// doesn't look at the faces' orientation), is measured as before, its free edges not found (review 1's S1, its own
+    /// lane). A figure of 1 or more is taken as 1 across, as the solid it measures is (a ball of volume 1 is 1.24 across),
+    /// though the box of its vertices may be smaller (a torus has one): there an edge within the precision is taken as
+    /// exact, as from 1 across.
     /// </summary>
-    public static bool MayNeedClosing(in Shape s, double faces)
+    public static bool MayNeedClosing(in Shape s, double faces, bool useTriangulation = false)
     {
-        if (!(Math.Abs(faces) >= 1.0) || s.IsDefault)
+        if (double.IsNaN(faces) || s.IsDefault)
         {
             return true;
         }
 
-        var reach = new Reach();
-        return reach.Needs(s.TShape()!, inShell: false) || (reach.LooseFace && reach.Part);
+        // Its vertices' box is read only where the figure leaves its size open
+        bool small = !(Math.Abs(faces) >= 1.0);
+        var reach = new Reach(forArea: false, measure: small, useTriangulation);
+        if (!IsPlain(s.Orientation) || reach.Needs(s.TShape()!, Placement.Identity, inShell: false) || (reach.LooseFace && reach.Part))
+        {
+            return true;
+        }
+
+        return small && !reach.AtLeastOneAcross(s.Placement);
     }
 
-    // What MayNeedClosing reads, TShape by TShape, each solid and shell once: true at the first thing that needs the full pass
-    private sealed class Reach
+    /// <summary>
+    /// Whether the strips could add to the area of the faces of <paramref name="s"/> at all (decision 90402, placeholder): read
+    /// from its TShapes alone, as <see cref="MayNeedClosing"/> is. False only where no edge of a face has grown past the model's
+    /// precision and the faces' vertices' box is 1 or more across (no edge is joined, none screened); or, for a lone face, where
+    /// none of its edges is used twice by it (a seam's two sides; only such an edge is joined in a lone face).
+    /// </summary>
+    public static bool MayNeedAreaClosing(in Shape s, bool useTriangulation = false)
     {
-        private static readonly double Confusion = global::Kerf.Engine.Foundation.Precision.Confusion();
+        if (s.IsDefault || !IsPlain(s.Orientation))
+        {
+            return true;
+        }
+
+        var reach = new Reach(forArea: true, measure: true, useTriangulation);
+        if (s.TShape()!.ShapeType() == ShapeKind.Face)
+        {
+            return reach.SeamMayNeed(s);
+        }
+
+        return reach.Needs(s.TShape()!, Placement.Identity, inShell: false) || !reach.AtLeastOneAcross(s.Placement);
+    }
+
+    // An orientation the full pass takes (forward or reversed), whose vertices it reads
+    private static bool IsPlain(Orientation o) => o == Forward || o == Reversed;
+
+    // What the gates read, TShape by TShape, each solid and shell once: true at the first thing that needs the full pass; and,
+    // where asked, the box of the vertices the full pass reads (those of the forward or reversed edges of the forward or
+    // reversed faces with a surface), or of some of them, in the frame of the shape's TShape: never larger than the full
+    // pass's box, so where it is 1 across, so is that
+    private sealed class Reach(bool forArea, bool measure, bool useTriangulation)
+    {
+        private static readonly double Confusion = Grown;
         private HashSet<TShape>? _seen;
+        private double _minX = double.MaxValue, _minY = double.MaxValue, _minZ = double.MaxValue;
+        private double _maxX = double.MinValue, _maxY = double.MinValue, _maxZ = double.MinValue, _far;
+        private bool _placed;
 
         // A face outside a shell, and a solid or shell, seen
         public bool LooseFace, Part;
 
-        public bool Needs(TShape t, bool inShell)
+        public bool Needs(TShape t, in Placement at, bool inShell)
         {
             var children = WorkingOverlay.View(t)._shapes;
             switch (t.ShapeType())
@@ -288,7 +335,8 @@ internal sealed class EdgeStrips
                 case ShapeKind.Compound:
                     for (int i = 0; i < children.Extent(); i++)
                     {
-                        if (Needs(children.ItemAt(i).TShape()!, inShell: false))
+                        Shape child = children.ItemAt(i);
+                        if (IsPlain(child.Orientation) && Needs(child.TShape()!, Below(at, child), inShell: false))
                         {
                             return true;
                         }
@@ -304,15 +352,16 @@ internal sealed class EdgeStrips
                         return false;
                     }
 
-                    // A shell not marked closed may have free edges: the full pass counts them
-                    if (t.ShapeType() == ShapeKind.Shell && !t.Closed())
+                    // A shell not marked closed may have free edges: the full pass counts them (the area has none to count)
+                    if (!forArea && t.ShapeType() == ShapeKind.Shell && !t.Closed())
                     {
                         return true;
                     }
 
                     for (int i = 0; i < children.Extent(); i++)
                     {
-                        if (Needs(children.ItemAt(i).TShape()!, inShell: t.ShapeType() == ShapeKind.Shell))
+                        Shape child = children.ItemAt(i);
+                        if (IsPlain(child.Orientation) && Needs(child.TShape()!, Below(at, child), inShell: t.ShapeType() == ShapeKind.Shell))
                         {
                             return true;
                         }
@@ -321,25 +370,50 @@ internal sealed class EdgeStrips
                     return false;
                 case ShapeKind.Face:
                     LooseFace |= !inShell;
+                    // A face the full pass leaves out (no surface, or measured on its mesh) adds no vertex to its box
+                    bool counted = measure && ((BrepTFace)t).Surface() is not null
+                        && !(useTriangulation && ((BrepTFace)t).Triangulation() is { NodeCount: > 0, TriangleCount: > 0 });
                     for (int i = 0; i < children.Extent(); i++)
                     {
-                        TShape child = children.ItemAt(i).TShape()!;
-                        if (child.ShapeType() != ShapeKind.Wire)
+                        Shape child = children.ItemAt(i);
+                        TShape tChild = child.TShape()!;
+                        if (tChild.ShapeType() != ShapeKind.Wire)
                         {
-                            if (child is BrepTEdge loose && loose.Tolerance() > Confusion)
+                            if (tChild is BrepTEdge loose)
                             {
-                                return true;
+                                if (loose.Tolerance() > Confusion)
+                                {
+                                    return true;
+                                }
+
+                                if (counted && IsPlain(child.Orientation))
+                                {
+                                    AddVertices(tChild, Below(at, child));
+                                }
                             }
 
                             continue;
                         }
 
-                        var edges = WorkingOverlay.View(child)._shapes;
+                        bool plainWire = IsPlain(child.Orientation);
+                        Placement wireAt = counted && plainWire ? Below(at, child) : at;
+                        var edges = WorkingOverlay.View(tChild)._shapes;
                         for (int j = 0; j < edges.Extent(); j++)
                         {
-                            if (edges.ItemAt(j).TShape() is BrepTEdge edge && edge.Tolerance() > Confusion)
+                            Shape edge = edges.ItemAt(j);
+                            if (edge.TShape() is not BrepTEdge tEdge)
+                            {
+                                continue;
+                            }
+
+                            if (tEdge.Tolerance() > Confusion)
                             {
                                 return true;
+                            }
+
+                            if (counted && plainWire && IsPlain(edge.Orientation))
+                            {
+                                AddVertices(tEdge, Below(wireAt, edge));
                             }
                         }
                     }
@@ -348,6 +422,91 @@ internal sealed class EdgeStrips
                 default:
                     return false;
             }
+        }
+
+        // A lone face (the area's gate): only an edge it uses twice is joined, where it grew, or where the face is under 1
+        // across. Any grown edge used twice, or any edge used twice in a face under 1 across, needs the full pass
+        public bool SeamMayNeed(in Shape face)
+        {
+            var edges = new List<(TShape Edge, bool Grown)>();
+            bool anyTwice = false;
+            for (var all = new Explorer(face, ShapeKind.Edge); all.More(); all.Next())
+            {
+                TShape t = all.Current().TShape()!;
+                bool grown = t is BrepTEdge e && e.Tolerance() > Confusion;
+                foreach (var (seen, _) in edges)
+                {
+                    if (ReferenceEquals(seen, t))
+                    {
+                        if (grown)
+                        {
+                            return true;
+                        }
+
+                        anyTwice = true;
+                    }
+                }
+
+                edges.Add((t, grown));
+            }
+
+            return anyTwice;
+        }
+
+        // The child's placement in the TShape's frame
+        private static Placement Below(in Placement at, in Shape child) =>
+            child.Placement.IsIdentity ? at : at.IsIdentity ? child.Placement : at * child.Placement;
+
+        // The edge's first and last vertices (forward and reversed), as the full pass reads them
+        private void AddVertices(TShape edge, in Placement at)
+        {
+            var vertices = WorkingOverlay.View(edge)._shapes;
+            for (int k = 0; k < vertices.Extent(); k++)
+            {
+                Shape v = vertices.ItemAt(k);
+                if (!IsPlain(v.Orientation) || v.TShape() is not BrepTVertex tv)
+                {
+                    continue;
+                }
+
+                Point3D p = tv.Pnt();
+                Placement where = Below(at, v);
+                if (!where.IsIdentity)
+                {
+                    p = p.Transformed(where.Transform);
+                    _placed = true;
+                }
+
+                _minX = Math.Min(_minX, p.X);
+                _minY = Math.Min(_minY, p.Y);
+                _minZ = Math.Min(_minZ, p.Z);
+                _maxX = Math.Max(_maxX, p.X);
+                _maxY = Math.Max(_maxY, p.Y);
+                _maxZ = Math.Max(_maxZ, p.Z);
+                _far = Math.Max(_far, Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z))));
+            }
+        }
+
+        // Whether the full pass's vertices' box, the shape at the placement, is surely 1 or more across: as the box read (the
+        // same arithmetic where nothing is placed); under a translation, up to its rounding; under a turn, a box's diagonal
+        // is at least the points' widest distance, which the turn keeps, and that at least the diagonal read over √3
+        public bool AtLeastOneAcross(in Placement placement)
+        {
+            if (_minX > _maxX)
+            {
+                return false;
+            }
+
+            double diagonal = Math.Sqrt((_maxX - _minX) * (_maxX - _minX) + (_maxY - _minY) * (_maxY - _minY) + (_maxZ - _minZ) * (_maxZ - _minZ));
+            if (placement.IsIdentity && !_placed)
+            {
+                return diagonal >= 1.0;
+            }
+
+            Point3D origin = new Point3D(0, 0, 0).Transformed(placement.Transform);
+            double far = _far + Math.Abs(origin.X) + Math.Abs(origin.Y) + Math.Abs(origin.Z);
+            double needed = (placement.Transform.Form is TransformForm.Identity or TransformForm.Translation ? 1.0 : Math.Sqrt(3.0)) * (1 + 1e-12) + 1e-12 * far;
+            return diagonal >= needed;
         }
     }
 
@@ -669,6 +828,11 @@ internal sealed class EdgeStrips
     {
         private readonly double _scale = (c1 - c0) / (t1 - t0);
 
+        // Under a mirror the surface's own normal, carried as a vector, points the other way from the placed surface's
+        // (T su × T sv = -T (su × sv)), where the face's boundary runs round its material: turned back, so the strips' area
+        // is taken away from the faces' where they overlap, as unmirrored (decision 90402, placeholder)
+        private readonly bool _mirrored = !surfacePlacement.IsIdentity && surfacePlacement.Transform.IsNegative;
+
         public void At(double t, out Point3D a, out Vector3D da, out Point3D b, out Vector3D db, out Vector3D normal)
         {
             onFace.D1(t, out Point2D uv, out Vector2D duv);
@@ -682,6 +846,10 @@ internal sealed class EdgeStrips
                 a = a.Transformed(surfacePlacement.Transform);
                 da = da.Transformed(surfacePlacement.Transform);
                 normal = normal.Transformed(surfacePlacement.Transform);
+                if (_mirrored)
+                {
+                    normal = -normal;
+                }
             }
 
             curve.D1(c0 + (t - t0) * _scale, out b, out db);

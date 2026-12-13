@@ -442,7 +442,7 @@ public static partial class ShapeExtensions
             if (centres is not null)
             {
                 for (int i = 0; i < pieces.Count; i++)
-                    centres[i] = ProvedPiece(self.AsShape(), pieces[i]);
+                    centres[i] = ProvedPiece(self.AsShape(), pieces[i], centre: sort);
             }
             if (!sort)
                 return new SortedSplit(all, [], [], []);
@@ -634,9 +634,10 @@ public static partial class ShapeExtensions
     /// <c>kerf.invalid-result</c>, as a Boolean's result and a face or shell split's pieces are; and, a solid, not inside out, else
     /// <c>kerf.invalid-input</c>: a solid whose faces face inwards (a shape reversed) bounds everything outside it, which a
     /// split can't divide into pieces, and its pieces came back with negative volumes as if they were right. Its centre of
-    /// mass, by which it is sorted.
+    /// mass, by which it is sorted, where <paramref name="centre"/> asks for it; otherwise only its volume's sign is read
+    /// (review 1's S2: the centre and moments cost Keep.All, which doesn't sort, 29% on a box), and the origin is returned.
     /// </summary>
-    internal static Point3D ProvedPiece(Shape split, Shape piece)
+    internal static Point3D ProvedPiece(Shape split, Shape piece, bool centre = true)
     {
         // Checked where its edges grew past ten times the kernel's precision (1e-6), as a split's that goes wrong do (CTC-05
         // across (1, 1, 1): 0.086); a plane's section through a clean part fits its edges to 1.5e-7, and checking every such
@@ -650,13 +651,16 @@ public static partial class ShapeExtensions
         }
         int? dim = TopoUtil.Dim(piece);
         if (dim != 3)
-            return CentreOfMass(piece);
-        var mass = TopoUtil.Measuring("centre", () => TopoUtil.MassOf(piece, Dimension.Volume));
-        if (mass.Mass < 0)
+            return centre ? CentreOfMass(piece) : default;
+        // Its sign from the volume alone where no centre is wanted: the two figures are each within their tolerance of the
+        // volume, so they differ in sign only for a piece that is nought within it, which neither tells the sign of
+        MassProperties? mass = centre ? TopoUtil.Measuring("centre", () => TopoUtil.MassOf(piece, Dimension.Volume)) : null;
+        double volume = mass?.Mass ?? TopoUtil.Measuring("volume", () => TopoUtil.VolumeAtHome(piece));
+        if (volume < 0)
             throw Failures.Expected(DiagnosticCode.InvalidInput, string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"The shape to split is inside out: a piece of it at {Point(piece)} measures {mass.Mass:G6}, a negative volume, as only a solid whose faces face inwards gives. Reverse that solid (Reversed()) so its faces face outwards, then split it."),
+                $"The shape to split is inside out: a piece of it at {Point(piece)} measures {volume:G6}, a negative volume, as only a solid whose faces face inwards gives. Reverse that solid (Reversed()) so its faces face outwards, then split it."),
                 shapes: [split, piece]);
-        return mass.CenterOfMass;
+        return mass?.CenterOfMass ?? default;
     }
 
     /// <summary>The centre of mass of a shape by its dimension: its length, area or volume.</summary>
