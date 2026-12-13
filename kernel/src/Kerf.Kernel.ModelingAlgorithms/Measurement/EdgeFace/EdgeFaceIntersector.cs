@@ -903,11 +903,14 @@ internal static class EdgeFaceIntersector
         // A freeform piece read by its ends' signs alone (past the walk's bound, or at the depth limit): their parity is the
         // crossings' only where the signed distance is continuous along it, so one longer than the rounding is read so only where
         // that is shown (as Continuous), else the call is undecided (review 7's M1: a jump between two sheets within it flips the
-        // parity, and a bracket longer than the sheets' gap holds its ends within reach of nought, so Real can't tell it)
+        // parity, and a bracket longer than the sheets' gap holds its ends within reach of nought, so Real can't tell it). Ends
+        // both within rounding of nought record no sign, so nothing is read from them (a curve lying along one sheet of a fold,
+        // the other near, was refused for it in review 5's tip2)
         private void Read(FreeformBand free, Piece piece, double g0, double g1, SignWalk walk)
         {
             Vec p0 = PointAt(g0), p1 = PointAt(g1);
-            if ((p1 - p0).Length > 64 * Bernstein.Unit * (p0.Size + p1.Size) && !Proven.Covers(g0, g1))
+            if (UnreadSide is null && (p1 - p0).Length > 64 * Bernstein.Unit * (p0.Size + p1.Size) && !Proven.Covers(g0, g1) &&
+                (SignAt(g0) != 0 || SignAt(g1) != 0))
             {
                 work.At = g0;
                 if (!free.NearJoined(piece, band.Distance(PointAt((g0 + g1) / 2))))
