@@ -107,6 +107,9 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
 
         /// <summary>The cell's extent along its normal's axis (+∞ where its normals have no cone), once worked out.</summary>
         internal double Thick { get; set; } = -1;
+
+        /// <summary>Whether the part curves gently beside the band's reach (<see cref="Gentle"/>), once worked out.</summary>
+        internal bool? Gentle { get; set; }
     }
 
     private Cell MakeCell(Patch part, int index, (double A0, double A1, double B0, double B1) range)
@@ -662,13 +665,15 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
 
             Patch patch = _roots[k].Part;
             if (_last is not null && best.U >= patch.U0 && best.U <= patch.U1 && best.V >= patch.V0 && best.V <= patch.V1 &&
-                OneSheet(_roots[k]) && Trusted(best.Distance))
+                OneSheet(_roots[k]) && Trusted(best.Distance) && Gentle(_roots[k]))
             {
                 // Newton's search from the last foot ended within the band's reach in this patch, one sheet over the plane
                 // square to its normals' axis (OneSheet): its nearest point here is that one. A patch that turns back
                 // on itself is searched again (review 4's S3: a foot kept on the far sheet of a fold kept every witness out),
                 // and so is one whose foot is further off (review 5's tip2: one sheet by its cone, a patch can still bend back
-                // far enough to hold a nearer point)
+                // far enough to hold a nearer point), and so is one that curves tighter than the band's reach (review 7's S1: a
+                // valley 0.018T round at its bottom kept the warm foot on its far flank, 0.3T off, and read a crossing's side
+                // from it)
                 continue;
             }
 
@@ -727,6 +732,13 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
     // each other, and a foot kept on the far one reads the wrong side (review 5's tip2: a crossing read as a touch)
     private bool Trusted(double distance) => distance <= _upper;
 
+    // Whether the part curves gently beside the band's reach, so that a warm foot on it within that reach is its nearest point
+    // (review 7's S1: one to one over a plane, a valley whose bottom is 0.018T round held a local nearest point on its far flank,
+    // 0.3T off, beside the true one 0.01T off): φ = |S − x|² convex over the part for x within the reach, its normal curvature
+    // κ ≤ λmax(S″) / σ²min(J) with κ·1.03T < 1, as the cut lemma's test has it (Convex); a pole's parts, whose cross product
+    // comes to nought, never are, and are searched again
+    private bool Gentle(Cell c) => c.Gentle ??= Convex([c], _upper + c.Slack + _surfaceSlack, whole: false);
+
     // Whether a foot found is better than the best yet: nearer, but within the surface's rounding of it a foot whose side
     // can be read is preferred (a pole is shared by the patches round it, and their feet there differ by rounding)
     private bool Better(double found, bool foundSure, double best, bool bestSure) =>
@@ -748,7 +760,7 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
                 // The warm foot lies in this part: its side is as sure as the part is one sheet, and it may be taken as the
                 // part's nearest point (Trusted)
                 warmSure = (warmSure ?? false) || one;
-                if (one && Trusted(wd))
+                if (one && Trusted(wd) && Gentle(c))
                 {
                     return;
                 }
@@ -948,9 +960,33 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
         Monotone,
     }
 
+    // The cells the last judgement compared within its reach (null where it gave up before them)
+    private List<Cell>? _judgedNear;
+
+    /// <summary>
+    /// Whether the cells the last <see cref="Judge"/> compared within its reach (every foot of the piece's points lies on
+    /// one) are at most a few dozen and one piece in track parameters (<see cref="Joined"/>; review 7's M1): the signed
+    /// distance is then continuous along the piece (decision 89608). Where they aren't (a ramp's two turns, both near), the
+    /// nearest point may jump from one to the other without the signed distance passing nought.
+    /// </summary>
+    internal bool JudgedJoined() => _judgedNear is { } near && near.Count <= RegionCells && Joined(near);
+
+    /// <summary>
+    /// As <see cref="JudgedJoined"/>, for a piece read by its ends' signs alone (past the walk's bound, or at the depth
+    /// limit), not judged: the cells within reach of every foot of its points, made down to twice the reach only (a pole's
+    /// fan made finer is hundreds), up to a few thousand compared.
+    /// </summary>
+    internal bool NearJoined(Piece piece, double middleDistance)
+    {
+        Hull h = Hull.Of(piece, _ref);
+        double reach = middleDistance + (2 * h.Radius) + h.Slack;
+        return Near(h, _roots, reach, 2 * reach, 8 * JudgeCells) is { } near && near.Count <= RegionCells && Joined(near);
+    }
+
     /// <summary>What is known of the sign of the signed distance over the piece (the exact curve within its blur).</summary>
     internal Judged Judge(Piece piece, double middleDistance)
     {
+        _judgedNear = null;
         Hull h = Hull.Of(piece, _ref);
         if (Near(h, _roots, 0, 0, JudgeCells) is not { } touching)
         {
@@ -974,6 +1010,8 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
         {
             return Judged.Unknown;
         }
+
+        _judgedNear = near;
 
         double tHalf = Math.Acos(Math.Clamp(cosHalf, -1, 1));
         int sign = 0;
@@ -1103,7 +1141,7 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
             return true;
         }
 
-        if (Convex(near, radius + h.Slack + _surfaceSlack))
+        if (Convex(near, radius + h.Slack + _surfaceSlack, whole: true))
         {
             return true;
         }
@@ -1116,7 +1154,16 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
         return Connected(piece.Restricted(0, 0.5), radius, depth + 1) && Connected(piece.Restricted(0.5, 1), radius, depth + 1);
     }
 
-    private bool Convex(List<Cell> cells, double reach)
+    // The most cells near a piece whose joins are compared (the test is quadratic in them; a curve lying along a face of many
+    // small patches keeps hundreds near a long piece): past it the piece is halved by the walk, as unknown
+    private const int RegionCells = 64;
+
+    // Whether φ = |S − x|² is convex over D, the cells' rectangles' box, for x within the reach of S′. With
+    // <paramref name="whole"/>, its Hessian's (S − x)·S″ term is bounded by |S − x| over the whole of D, the reach plus how far
+    // S moves over D, so the sublevel set within the reach is convex, so connected (review 7's M1: bounded by the reach alone,
+    // a ramp's two turns 2T apart, both in D, passed, though the sublevel set is two pieces, one on each turn: the bound held
+    // only on the sublevel set itself). Without, by the reach alone: the curvature beside the reach (κ·reach < 1, for Gentle)
+    private bool Convex(List<Cell> cells, double reach, bool whole)
     {
         // D: the cells' rectangles' box (the shorter way round a periodic direction)
         var (u0, u1) = Span(cells.Select(c => (c.Part.U0, c.Part.U1)), _s.Periods?.U ?? 0, _s.UMin);
@@ -1169,6 +1216,13 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
             }
         }
 
+        if (whole)
+        {
+            // |S(p) − x| ≤ |S(p₀) − x| + |S(p) − S(p₀)|, p₀ a place of D within the reach (else the sublevel set is empty),
+            // and S moves at most su·Δu + sv·Δv over D (su and sv per unit of each parameter)
+            reach += (su * (u1 - u0)) + (sv * (v1 - v0));
+        }
+
         Bend bend = _s.BendOver(u0, u1, v0, v1);
         double a = bend.Along(1 / su, 0), c = bend.Along(0, 1 / sv), both = bend.Along(1 / su, 1 / sv);
         double b2 = Math.Max(0, (both - a - c) / 2);
@@ -1176,6 +1230,111 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
         double sigma2 = cross / (su * sv);
         sigma2 = sigma2 * sigma2 / 2;
         return double.IsFinite(lambda) && reach * lambda * (1 + 1e-9) < sigma2;
+    }
+
+    // Whether the cells' rectangles in track parameters are one piece, each touching another: closed rectangles, across a
+    // periodic seam or a closed one (a NURBS sphere's, its first and last columns of poles the same), and through a pole (an
+    // edge of the parameters whose poles are all one point: the cells round it meet there)
+    private bool Joined(List<Cell> cells)
+    {
+        int n = cells.Count;
+        if (n <= 1)
+        {
+            return true;
+        }
+
+        var (pu, pv, poles) = _seams ??= Seams();
+        var seen = new bool[n];
+        var stack = new Stack<int>();
+        stack.Push(0);
+        seen[0] = true;
+        int reached = 1;
+        while (stack.Count > 0)
+        {
+            Patch a = cells[stack.Pop()].Part;
+            double eu = 1e-12 * (1 + Math.Abs(a.U0) + Math.Abs(a.U1)), ev = 1e-12 * (1 + Math.Abs(a.V0) + Math.Abs(a.V1));
+            for (int k = 0; k < n; k++)
+            {
+                Patch b = cells[k].Part;
+                if (!seen[k] && ((Touch(a.U0, a.U1, b.U0, b.U1, eu, pu) && Touch(a.V0, a.V1, b.V0, b.V1, ev, pv)) || AtPole(a, b, poles, eu, ev)))
+                {
+                    seen[k] = true;
+                    reached++;
+                    stack.Push(k);
+                }
+            }
+        }
+
+        return reached == n;
+    }
+
+    private (double U, double V, int Poles)? _seams;
+
+    // The periods by which the track parameters' ends meet (the surface's own, else the length of a direction whose first and
+    // last poles across it are the same), and the edges that are poles (bits: u min, u max, v min, v max)
+    private (double U, double V, int Poles) Seams()
+    {
+        Patch[,] grid = _s.Grid;
+        int nu = grid.GetLength(0), nv = grid.GetLength(1);
+        double e = 64 * U * _s.Size;
+        // Pole (i, j) of p and (k, l) of q one point, their weights in the same ratio as the edges' first ones (r0, s0)
+        bool Same(Patch p, int i, int j, Patch q, int k, int l, int r0, int s0) =>
+            ((p.Anchor + p.Poles[(i * (p.M + 1)) + j]) - (q.Anchor + q.Poles[(k * (q.M + 1)) + l])).Length <= e &&
+            Math.Abs((p.Weights[(i * (p.M + 1)) + j] * q.Weights[s0]) - (q.Weights[(k * (q.M + 1)) + l] * p.Weights[r0])) <= 1e-12 * p.Weights[r0] * q.Weights[s0];
+        bool closedU = !_s.IsOffset, closedV = !_s.IsOffset;
+        for (int j = 0; j < nv && closedU; j++)
+        {
+            Patch p = grid[0, j], q = grid[nu - 1, j];
+            closedU = p.M == q.M;
+            for (int l = 0; l <= p.M && closedU; l++)
+            {
+                closedU = Same(p, 0, l, q, q.N, l, 0, q.N * (q.M + 1));
+            }
+        }
+
+        for (int i = 0; i < nu && closedV; i++)
+        {
+            Patch p = grid[i, 0], q = grid[i, nv - 1];
+            closedV = p.N == q.N;
+            for (int k = 0; k <= p.N && closedV; k++)
+            {
+                closedV = Same(p, k, 0, q, k, q.M, 0, q.M);
+            }
+        }
+
+        // An edge is a pole where its poles are all one point
+        bool Point(IEnumerable<Vec> points)
+        {
+            Vec? first = null;
+            foreach (Vec x in points)
+            {
+                first ??= x;
+                if ((x - first.Value).Length > e)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        IEnumerable<Vec> Column(int gi, int row) => Enumerable.Range(0, nv).SelectMany(j => Enumerable.Range(0, grid[gi, j].M + 1).Select(l => grid[gi, j].Anchor + grid[gi, j].Poles[((row < 0 ? grid[gi, j].N : row) * (grid[gi, j].M + 1)) + l]));
+        IEnumerable<Vec> Row(int gj, bool last) => Enumerable.Range(0, nu).SelectMany(i => Enumerable.Range(0, grid[i, gj].N + 1).Select(k => grid[i, gj].Anchor + grid[i, gj].Poles[(k * (grid[i, gj].M + 1)) + (last ? grid[i, gj].M : 0)]));
+        // (an offset's pole may open into a ring where its basis's normals there differ: none taken)
+        int poles = _s.IsOffset ? 0 : (Point(Column(0, 0)) ? 1 : 0) | (Point(Column(nu - 1, -1)) ? 2 : 0) | (Point(Row(0, false)) ? 4 : 0) | (Point(Row(nv - 1, true)) ? 8 : 0);
+        return (_s.Periods?.U is > 0 and var qu ? qu : closedU ? _s.UMax - _s.UMin : 0, _s.Periods?.V is > 0 and var qv ? qv : closedV ? _s.VMax - _s.VMin : 0, poles);
+    }
+
+    // Whether two cells both reach an edge of the parameters that is a pole
+    private bool AtPole(Patch a, Patch b, int poles, double eu, double ev) =>
+        ((poles & 1) != 0 && a.U0 <= _s.UMin + eu && b.U0 <= _s.UMin + eu) || ((poles & 2) != 0 && a.U1 >= _s.UMax - eu && b.U1 >= _s.UMax - eu) ||
+        ((poles & 4) != 0 && a.V0 <= _s.VMin + ev && b.V0 <= _s.VMin + ev) || ((poles & 8) != 0 && a.V1 >= _s.VMax - ev && b.V1 >= _s.VMax - ev);
+
+    // Whether two closed ranges meet, within e, or a period apart where there is one
+    private static bool Touch(double a0, double a1, double b0, double b1, double e, double period)
+    {
+        bool Meet(double shift) => b0 + shift <= a1 + e && a0 <= b1 + shift + e;
+        return Meet(0) || (period > 0 && (Meet(period) || Meet(-period)));
     }
 
     // The smallest range holding the given ranges: on a circle of the period, where there is one

@@ -169,6 +169,13 @@ internal sealed class Intervals
         return i >= 0 && g <= _list[i].B;
     }
 
+    /// <summary>Whether one interval holds the whole of [a, b].</summary>
+    internal bool Covers(double a, double b)
+    {
+        int i = LastStartingBy(a);
+        return i >= 0 && _list[i].B >= b;
+    }
+
     /// <summary>Whether some interval meets [a, b].</summary>
     internal bool Overlaps(double a, double b)
     {

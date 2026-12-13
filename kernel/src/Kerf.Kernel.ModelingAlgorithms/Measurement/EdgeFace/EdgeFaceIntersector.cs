@@ -404,6 +404,12 @@ internal static class EdgeFaceIntersector
                 return Undecided(context.PointAt(at), edge, face, sheet: true);
             }
 
+            if (freeBand is { Natural: false })
+            {
+                // One sheet throughout: the sign walk's premise there too (decision 89608)
+                context.Proven.Append(a, b);
+            }
+
             bool? isIn = context.Classify(a, b);
             if (isIn is null)
             {
@@ -879,9 +885,61 @@ internal static class EdgeFaceIntersector
             return v > e ? 1 : v < -e ? -1 : 0;
         }
 
-        /// <summary>Where a side was asked for and couldn't be read (the surface not shown to be one sheet there); the
-        /// meetings are then undecided.</summary>
+        /// <summary>Where a side was asked for and couldn't be read (the surface not shown to be one sheet there, or a change of
+        /// sign with no nought beside it); the meetings are then undecided.</summary>
         internal double? UnreadSide { get; private set; }
+
+        /// <summary>The runs where the freeform surface within about the tolerance of the curve has been shown to be one sheet
+        /// (the cut lemma's check on a trimmed face): the sign walk needn't show it again there.</summary>
+        internal Intervals Proven { get; } = new();
+
+        // Whether the freeform signed distance is shown continuous along a piece just judged monotone (review 7's M1: a natural
+        // ramp lying over itself 1T to 2T apart, never checked, read its nearer turn, so the signed distance jumped between
+        // turns without passing nought, and a judgement of the piece as monotone hid the jump: a line crossing one turn came
+        // back a touch): within a run the cut lemma's check passed, or the cells the judgement compared one piece in the face's
+        // parameters (FreeformBand.Joined; decision 89608); where not, the walk halves on
+        private bool Continuous(FreeformBand free, double g0, double g1) => Proven.Covers(g0, g1) || free.JudgedJoined();
+
+        // A freeform piece read by its ends' signs alone (past the walk's bound, or at the depth limit): their parity is the
+        // crossings' only where the signed distance is continuous along it, so one longer than the rounding is read so only where
+        // that is shown (as Continuous), else the call is undecided (review 7's M1: a jump between two sheets within it flips the
+        // parity, and a bracket longer than the sheets' gap holds its ends within reach of nought, so Real can't tell it)
+        private void Read(FreeformBand free, Piece piece, double g0, double g1, SignWalk walk)
+        {
+            Vec p0 = PointAt(g0), p1 = PointAt(g1);
+            if ((p1 - p0).Length > 64 * Bernstein.Unit * (p0.Size + p1.Size) && !Proven.Covers(g0, g1))
+            {
+                work.At = g0;
+                if (!free.NearJoined(piece, band.Distance(PointAt((g0 + g1) / 2))))
+                {
+                    UnreadSide ??= g0;
+                }
+            }
+
+            Ends(g0, g1, walk);
+        }
+
+        // Whether a change of sign of the freeform signed distance has a nought beside it: each end of its bracket no further
+        // from the surface than the bracket's chord, or, where it has none, the place itself within rounding of it (review 7's
+        // M1 and S2: a jump between two sheets, read as a change of sign, made the parity of the crossings wrong and let the
+        // bracket's reach stand for a distance that wasn't there); on another surface the signed distance is continuous
+        private bool Real((double G, int After, double Lo, double Hi) cut)
+        {
+            if (band is not FreeformBand)
+            {
+                return true;
+            }
+
+            if (double.IsNaN(cut.Lo))
+            {
+                Vec p = PointAt(cut.G);
+                return Math.Abs(band.Signed(p)) <= 64 * Bernstein.Unit * p.Size;
+            }
+
+            Vec lo = PointAt(cut.Lo), hi = PointAt(cut.Hi);
+            double reach = (hi - lo).Length + (64 * Bernstein.Unit * (lo.Size + hi.Size));
+            return Math.Abs(band.Signed(lo)) <= reach && Math.Abs(band.Signed(hi)) <= reach;
+        }
 
         /// <summary>The meetings, from the reported set R, in order; every step counted by the work limit (review 1's M5).</summary>
         internal Result<ImmutableArray<EdgeFaceMeeting>> Meetings(Intervals reported, Intervals inside, Intervals boundarySet, double stretchLength)
@@ -926,6 +984,16 @@ internal static class EdgeFaceIntersector
                 foreach (var (x0, x1) in segments)
                 {
                     Walk(x0, x1, walk);
+                }
+
+                foreach (var cut in walk.Crossings)
+                {
+                    if (!Real(cut))
+                    {
+                        // A change of sign with no nought beside it: a jump between two sheets (decision 89608), undecided
+                        UnreadSide ??= cut.G;
+                        break;
+                    }
                 }
 
                 if (walk.Unresolved && walk.First != 0 && walk.Last != 0 && walk.First != walk.Last)
@@ -1016,8 +1084,10 @@ internal static class EdgeFaceIntersector
         private MeetingEnd Crossed((double G, int After, double Lo, double Hi) cut, Intervals inside, Intervals reported, Intervals boundarySet)
         {
             MeetingEnd point = End(cut.G, inside);
-            // Only where the face holds the bracket, away from its bounding edges and vertices: beside them the face may end
-            if (point.Distance == 0 || double.IsNaN(cut.Lo) || !reported.List.Any(x => x.A <= cut.Lo && cut.Hi <= x.B) || boundarySet.Overlaps(cut.Lo, cut.Hi))
+            // Only where the face holds the bracket, away from its bounding edges and vertices: beside them the face may end; and
+            // only where the bracket holds a nought (review 7's S2: a jump between sheets has none)
+            if (point.Distance == 0 || double.IsNaN(cut.Lo) || !reported.List.Any(x => x.A <= cut.Lo && cut.Hi <= x.B) || boundarySet.Overlaps(cut.Lo, cut.Hi) ||
+                !Real(cut))
             {
                 return point;
             }
@@ -1413,25 +1483,26 @@ internal static class EdgeFaceIntersector
                 // A curve lying along the surface, or a pole: past the limit each piece is read by its ends' signs alone,
                 // as at the resolution (alike, it may cross twice: unresolved, warned)
                 work.Spend(g0);
-                Ends(g0, g1, walk);
+                Read(free, piece, g0, g1, walk);
                 return;
             }
 
             work.Spend(g0);
             work.At = g0;
-            switch (free.Judge(piece, band.Distance(PointAt((g0 + g1) / 2))))
+            double middle = band.Distance(PointAt((g0 + g1) / 2));
+            switch (free.Judge(piece, middle))
             {
                 case FreeformBand.Judged.Apart:
                     Apart(g0, g1, walk);
                     return;
-                case FreeformBand.Judged.Monotone:
+                case FreeformBand.Judged.Monotone when Continuous(free, g0, g1):
                     Monotone(g0, g1, walk);
                     return;
             }
 
             if (Resolved(g0, g1, depth))
             {
-                Ends(g0, g1, walk);
+                Read(free, piece, g0, g1, walk);
                 return;
             }
 

@@ -1378,6 +1378,63 @@ public class EdgeFaceIntersectTests
         }
     }
 
+    // Review 7's M1: the natural ramp's turns 1.5T apart. A segment up the axis's direction crossing one turn and stopping
+    // 0.35 of the gap short of the next (or starting 0.35 of it past the one before) read the nearer turn all along, so the
+    // signed distance jumped between turns without passing nought; a piece judged monotone hid the jump, and the crossing
+    // came back a touch (one through both turns, one crossing). Now as many crossings as it crosses turns, or refused
+    [Theory]
+    [InlineData(-0.3, 0.65, 1)]
+    [InlineData(0.35, 1.4, 1)]
+    [InlineData(-0.3, 1.3, 2)]
+    public void A_segment_through_the_turns_of_a_ramp_lying_over_itself_crosses_each_turn_once_or_is_refused(double from, double to, int crossings)
+    {
+        double pitch = 1.5 * T / (2 * Math.PI), gap = 2 * Math.PI * pitch;
+        Face face = Natural(Ramp(pitch));
+        for (int k = 0; k < 8; k++)
+        {
+            // Turns with a turn over them: θ in [0.1, π − 0.1]
+            double th = 0.1 + ((Math.PI - 0.2) * (k + 0.5) / 8), rad = 1.1 + (0.3 * k / 7);
+            var at = new Point3D(rad * Math.Cos(th), rad * Math.Sin(th), pitch * th);
+            var result = EdgeOf(new LineCurve3D(at + new Vector3D(0, 0, from * gap), new Direction3D(0, 0, 1)), new Interval(0, (to - from) * gap)).FindMeetings(face, Options);
+            if (!result.IsSuccess)
+            {
+                Assert.Contains(result.Diagnostics, x => x.Code == MeasurementDiagnostics.IntersectionUndecided || x.Code == MeasurementDiagnostics.IntersectionUnsettled);
+                continue;
+            }
+
+            Assert.True(result.Value.Count(m => m.Kind == MeetingKind.Crossing) == crossings, $"#{k}: {string.Join(", ", result.Value.Select(m => $"{m.Kind} {m.Side} {m.Flags}"))}");
+        }
+    }
+
+    // Review 7's S1: a valley z = c·√(x² + ε²), 80° flanks, ε = 0.1T (its bottom 0.018T round), one exact rational conic
+    // patch extruded: one sheet over the plane, yet a warm foot within 1.03T on its far flank is not its nearest point. A line
+    // across it 0.5T over its bottom crosses both flanks; with the warm foot kept on the far flank it came back one crossing.
+    // The warm foot is kept only on a part that curves gently beside the band's reach: two crossings, or refused
+    [Fact]
+    public void A_line_across_a_valley_with_a_bottom_far_rounder_than_the_tolerance_crosses_both_flanks_or_is_refused()
+    {
+        double c = Math.Tan(80 * Math.PI / 180), eps = 0.1 * T, a = 1e-4, l = 0.5e-4;
+        double z2 = c * Math.Sqrt((a * a) + (eps * eps)), z1 = c * eps * eps / Math.Sqrt((a * a) + (eps * eps)), w1 = (z2 - (c * eps)) / ((c * eps) - z1);
+        Point3D[] poles = [new(-a, -l, z2), new(-a, l, z2), new(0, -l, z1), new(0, l, z1), new(a, -l, z2), new(a, l, z2)];
+        Face face = Natural(new BezierSurface(new Grid<Point3D>(poles, 3, 2), new Grid<double>(new double[] { 1, 1, w1, w1, 1, 1 }, 3, 2)));
+        foreach (double dz in new[] { 0.45, 0.5, 0.55 })
+        {
+            foreach (int way in new[] { 1, -1 })
+            {
+                var start = new Point3D(-3 * T * way, 0.1e-4, (c * eps) + (dz * T));
+                var result = EdgeOf(new LineCurve3D(start, new Direction3D(way, 0, 0)), new Interval(0, 8 * T)).FindMeetings(face, Options);
+                if (!result.IsSuccess)
+                {
+                    Assert.Contains(result.Diagnostics, x => x.Code == MeasurementDiagnostics.IntersectionUndecided || x.Code == MeasurementDiagnostics.IntersectionUnsettled);
+                    continue;
+                }
+
+                string got = string.Join(", ", result.Value.Select(m => $"{m.Kind} {m.Side} {m.Flags}"));
+                Assert.True(result.Value.Count(m => m.Kind == MeetingKind.Crossing) == 2 || result.Value.Any(m => m.Flags.HasFlag(MeetingFlags.MayBeTwoCrossings)), $"{dz}T, {way}: {got}");
+            }
+        }
+    }
+
     // Review 5's M2: with a cell compared counted as a glance, a curve lying along a bumpy face of 120 × 120 bicubic patches
     // ran 209 s within its default limit; its supports, past the boxes, are now counted a unit, and every patch's box a
     // foot compares a quarter of a glance, so the call answers or is refused at the limit within seconds
