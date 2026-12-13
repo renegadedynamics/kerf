@@ -732,12 +732,15 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
     // each other, and a foot kept on the far one reads the wrong side (review 5's tip2: a crossing read as a touch)
     private bool Trusted(double distance) => distance <= _upper;
 
-    // Whether the part curves gently beside the band's reach, so that a warm foot on it within that reach is its nearest point
-    // (review 7's S1: one to one over a plane, a valley whose bottom is 0.018T round held a local nearest point on its far flank,
-    // 0.3T off, beside the true one 0.01T off): φ = |S − x|² convex over the part for x within the reach, its normal curvature
-    // κ ≤ λmax(S″) / σ²min(J) with κ·1.03T < 1, as the cut lemma's test has it (Convex); a pole's parts, whose cross product
-    // comes to nought, never are, and are searched again
-    private bool Gentle(Cell c) => c.Gentle ??= Convex([c], _upper + c.Slack + _surfaceSlack, whole: false);
+    // Whether a warm foot within the band's reach on this part (one to one over the plane square to its normals' axis) reads
+    // the side its nearest point does (review 7's S1: a valley whose bottom is 0.018T round held a local nearest point on its
+    // far flank, 0.3T off, beside the true one 0.01T off, and read the far flank's side). Either its normals lie within 45° of
+    // the axis: two local nearest points of x on opposite sides would lie (d₁ + d₂)·sin α apart across the axis and
+    // (d₁ + d₂)·cos α apart along it, a slope over 1 the part's tan α can't make between them, unless the part's projection
+    // wraps round x (decision 89608's limit); or it curves gently beside the reach: φ = |S − x|² convex over the part for x
+    // within the reach, κ ≤ λmax(S″) / σ²min(J) with κ·1.03T < 1, as the cut lemma's test has it (Convex; a pole's parts,
+    // whose cross product comes to nought, never are)
+    private bool Gentle(Cell c) => c.Gentle ??= c.Normal is { Valid: true } n && n.CosHalf > Math.Sqrt(0.5) || Convex([c], _upper + c.Slack + _surfaceSlack, whole: false);
 
     // Whether a foot found is better than the best yet: nearer, but within the surface's rounding of it a foot whose side
     // can be read is preferred (a pole is shared by the patches round it, and their feet there differ by rounding)
