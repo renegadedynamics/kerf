@@ -66,7 +66,7 @@ public class LoftEndsTests
     /// over the larger of the face's largest principal curvature and one over <paramref name="size"/>, and the largest
     /// angle between their tangent planes.
     /// </summary>
-    private static (double Curvature, double Angle) Across(Part loft, IEnumerable<Face> faces, Wire section, Vector3D planeNormal, double size, int points = 40)
+    private static (double Curvature, double Angle) Across(Shape loft, IEnumerable<Face> faces, Wire section, Vector3D planeNormal, double size, int points = 40)
     {
         double worst = 0, angle = 0;
         var sides = loft.Faces().Where(f => !f.ToSurface().Value.TryGetPlane(out _)).ToList();
@@ -726,6 +726,121 @@ public class LoftEndsTests
                 Assert.Equal(ModelingDiagnostics.LoftInexact, made.Error.Code);
         }
         Assert.True(built > 0, "none built");
+    }
+
+    // A cubic-by-quadratic B-spline face z = c(u) v² over y = 5v, x = 10u, on nu poles in u on uniform clamped knots, its
+    // top row's height raised by eps about pole i0 (a Gaussian half a pole wide): a bump in how it bends across its edge
+    // at v = 0, the segment (0,0,0)-(10,0,0), a few of its knot spans wide (review 7 of L5)
+    private static Face Bumped(int nu, double eps, double i0)
+    {
+        var poles = new Point3D[nu * 3];
+        for (int i = 0; i < nu; i++)
+        {
+            var x = 10.0 * i / (nu - 1);
+            var c = 1 + eps * Math.Exp(-0.5 * Math.Pow((i - i0) / 0.5, 2));
+            (poles[i * 3], poles[i * 3 + 1], poles[i * 3 + 2]) = (P(x, 0, 0), P(x, 2.5, 0), P(x, 5, c));
+        }
+        var knots = Enumerable.Range(0, nu - 2).Select(k => k / (double)(nu - 3)).ToArray();
+        var counts = knots.Select((_, k) => k == 0 || k == knots.Length - 1 ? 4 : 1).ToArray();
+        return ShapeFactory.FromSurface(new BSplineSurface(new Grid<Point3D>(poles, nu, 3), knots, [0.0, 1.0], counts, [3, 3], 3, 2), null, null, null, true).Value;
+    }
+
+    [Theory]
+    // Review 7's M1: built on 2c811853e reading 2.09e-16, and 8.5e-6 measured independently (the section one span, the
+    // bump between its points)
+    [InlineData(400, 3e-5, 88.0, false)]
+    // Review 7's Q2: read 2.37e-7, under the search's old floor of a quarter of the tolerance, and 3.91e-6; and 1.17e-7
+    // against 2.12e-6
+    [InlineData(120, 1.5e-5, 57.75, false)]
+    [InlineData(120, 7.5e-6, 52.0, false)]
+    // A bump within the tolerance: builds, reading 5.26e-7 against 5.23e-7 (2c811853e read 3.16e-8)
+    [InlineData(120, 2e-6, 57.75, true)]
+    public void Curvature_onto_a_spline_face_is_searched_between_its_knot_lines(int nu, double eps, double i0, bool builds)
+    {
+        // An open loft from the face's edge, a straight section of one span, to a parallel segment: built, an independent
+        // measure at 2000 points finds it within 1e-6 and its own report reads at least 0.98 of that (decision 89726);
+        // else refused, loudly, for the bending it couldn't follow
+        var face = Bumped(nu, eps, i0);
+        var section = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(P(0, 0, 0), P(10, 0, 0)).Value]).Value;
+        var top = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(P(0, -8, 2.56), P(10, -8, 2.56)).Value]).Value;
+        var made = ControlledSurfaceLoft([section, top], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
+        if (!made.IsSuccess)
+        {
+            Assert.False(builds, made.Error!.Message);
+            Assert.Equal(ModelingDiagnostics.LoftInexact, made.Error!.Code);
+            Assert.Contains("curvature end couldn't follow its faces' bending", made.Error.Message);
+            Assert.InRange(Value(made.Error, "largest"), 1e-6, 1e-4);
+            return;
+        }
+        Assert.True(made.Value.Surface.IsValid);
+        var own = made.Value.Report.Start!.CurvatureFromRequested!.Value;
+        var independent = Across(made.Value.Surface, [face], section, new Vector3D(0, 1, 0), 5, points: 2000).Curvature;
+        Assert.InRange(independent, 0, 1e-6);
+        Assert.True(own >= 0.98 * independent, $"own {own:G3} reads under the independent {independent:G3}");
+    }
+
+    // The sphere of radius 10 kept below z = 6 and its rim, scaled by s about q (review 6's and 7's attack set)
+    private static (List<Face> Faces, Wire Rim) Below(double s, Point3D q)
+    {
+        var sphere = new Sphere(10 * s, placement: Placement.FromFrame(Frame3D.At(q, new Vector3D(1, 0, 0), Up)));
+        var below = Split(sphere, Frame3D.At(q + new Vector3D(0, 0, 6 * s), new Vector3D(1, 0, 0), Up), Keep.Bottom).Value;
+        return ([.. below.Faces().Where(x => !x.ToSurface().Value.TryGetPlane(out _))], below.Faces().Single(x => x.ToSurface().Value.TryGetPlane(out _)).OuterWire().Value);
+    }
+
+    [Fact]
+    public void Curvature_with_rails_on_a_small_part_off_the_origin_is_refused_saying_how_far()
+    {
+        // Review 7's S2: a part 1e-4 of the attack set's size, 9 mm from the origin, so ten thousand of its sizes. The
+        // far-origin hold and the swing's local origin are both gated on distance over size (review 6's S1): four rails
+        // leaving slowly are held to 5e-7 there and refused saying how far the loft lies; three rails to a triangle find no
+        // B-spline of moderate degree, and say so with the same remedy (review 6's S3)
+        const double s = 1e-4;
+        Point3D Q(double x, double y, double z) => P(9 + x * s, y * s, z * s);
+        var (dome, rim) = Below(s, Q(0, 0, 0));
+        Curve Rail(double phi, double speed, Point3D end) =>
+            RailOn(dome, Q(8 * Math.Cos(phi), 8 * Math.Sin(phi), 6), new Vector3D(-0.6 * Math.Cos(phi), -0.6 * Math.Sin(phi), 0.8), speed * s, end);
+        var corners = new[] { 45.0, 135, 225, 315 }.Select(d => d * Math.PI / 180).ToArray();
+        var square = ShapeFactory.Polygon([Q(4, 4, 20), Q(-4, 4, 20), Q(-4, -4, 20), Q(4, -4, 20)], closed: true).Value;
+        var slow = corners.Select(c => Rail(c, 2, Q(4 * Math.Sign(Math.Cos(c)), 4 * Math.Sign(Math.Sin(c)), 20)));
+        var held = Refused([rim, square], WithRails(new SectionCondition.Curvature(dome), slow));
+        Assert.Equal(ModelingDiagnostics.LoftInexact, held.Code);
+        Assert.Contains("bends across section 1", held.Message);
+        Assert.Contains("lies 9 mm from the origin", held.Message);
+        Assert.Contains("build it nearer the origin and move the part after", held.Message);
+        var thirds = new[] { 30.0, 150, 270 }.Select(d => d * Math.PI / 180).ToArray();
+        var triangle = ShapeFactory.Polygon([.. thirds.Select(a => Q(4 * Math.Cos(a), 4 * Math.Sin(a), 20))], closed: true).Value;
+        var swung = Refused([rim, triangle], WithRails(new SectionCondition.Curvature(dome), thirds.Select(a => Rail(a, 9, Q(4 * Math.Cos(a), 4 * Math.Sin(a), 20)))));
+        Assert.Equal(ModelingDiagnostics.LoftInexact, swung.Code);
+        Assert.Contains("no B-spline of moderate degree", swung.Message);
+        Assert.Contains("lies 9 mm from the origin", swung.Message);
+        Assert.Contains("build it nearer the origin and move the part after", swung.Message);
+    }
+
+    [Fact]
+    public void Curvature_with_rails_crossing_a_far_section_finds_the_crossing()
+    {
+        // Review 6's N4, by review 7's S2: two great-circle arcs of the dome's sphere, 0.4 and 0.75 rad long, through a
+        // circle of the sphere at z 7.5 to a tilted quad, 1e5 from the origin. The crossing of the middle section's plane
+        // is found with the coordinates' rounding allowed for, so the refusal is the honest one (the rails leave at
+        // different speeds), not that a rail misses the section by 1.5e-11
+        var q = P(1e5, 0, 0);
+        var (dome, rim) = Below(1, q);
+        Point3D Great(double phi, double alpha)
+        {
+            var (p0, m) = (new Vector3D(8 * Math.Cos(phi), 8 * Math.Sin(phi), 6), new Vector3D(-0.6 * Math.Cos(phi), -0.6 * Math.Sin(phi), 0.8));
+            return q + (p0 * Math.Cos(alpha) + m * (10 * Math.Sin(alpha)));
+        }
+        Curve Arc(double phi, double run) => new ThreePointArc(Great(phi, 0), Great(phi, run / 2), Great(phi, run));
+        var (c0, c2) = (Math.PI / 4, 5 * Math.PI / 4);
+        var (a, b) = (Great(c0, 0.4), Great(c2, 0.75));
+        var mid = a + (b - a) * 0.5;
+        var h = new Vector3D(-1, 1, 0).Normalized() * 3;
+        var quad = ShapeFactory.Polygon([a, mid + h, b, mid - h], closed: true).Value;
+        var middle = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.At(q + new Vector3D(0, 0, 7.5), new Vector3D(1, 0, 0), Up), Math.Sqrt(100 - 7.5 * 7.5))).Value]).Value;
+        var refused = Refused([rim, middle, quad], WithRails(new SectionCondition.Curvature(dome), [Arc(c0, 0.4), Arc(c2, 0.75)]));
+        Assert.Equal(ModelingDiagnostics.LoftRailAgainstEnd, refused.Code);
+        Assert.Contains("at different speeds", refused.Message);
+        Assert.DoesNotContain("misses", refused.Message);
     }
 
     [Fact]
