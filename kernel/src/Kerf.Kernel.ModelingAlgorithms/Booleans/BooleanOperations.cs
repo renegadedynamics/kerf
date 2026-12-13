@@ -426,7 +426,7 @@ public static class BooleanOperations
     /// edge, six by six of each face), so a small cap past the plane between the samples isn't seen;</item>
     /// <item>any other face of the tools (curved, or a plane face that doesn't cover the piece) passes through a piece uncut:
     /// the piece holds it inside as an internal face where no edge of the face comes into the piece's box, or, the piece
-    /// having no internal face, points either side of the face are both inside the piece where it is nearest the middle of
+    /// having no internal face and no face on that face's surface, points either side of the face are both inside the piece where it is nearest the middle of
     /// the piece's box or the eight points halfway from there to its corners.</item>
     /// </list>
     /// Not judged: arguments that are meshes and solids whose volume isn't positive have no rule of volume; a face that isn't

@@ -416,7 +416,8 @@ internal static class SplitPieces
     // passes through it uncut (decision 90306, placeholder): the solid holds the face, or a piece of it, inside as an internal
     // face where no edge of the face comes into the solid's box, so the face, reaching past the box all round, divides the box
     // and the solid with it; or the solid has no internal face and the point of the face nearest the middle of its box lies
-    // inside it, both sides of the face there, where a split would have left a face. A large cylinder's side
+    // inside it, both sides of the face there, where a split would have left a face; asked only of a piece with no face on the face's
+    // own surface. A large cylinder's side
     // through a torus's or a sphere's axis near its seam left the solid whole, a success. Null otherwise
     private static Diagnostic? Through(IntersectionContext context, Face face, Shape solid, BoundingBox box, double margin, double near,
                                         ShapeHistory history)
@@ -458,6 +459,18 @@ internal static class SplitPieces
         if (inside)
         {
             return null;
+        }
+        // A piece bounded by a face on the face's own surface was cut by it: the classifier's points are asked only of a piece the
+        // face left no boundary on, which is what a face passing through it uncut leaves (the sphere left whole by a large
+        // cylinder's side), and asking them of every piece took a sphere split right by that side from 1.5 to 3.9 times the unchecked
+        // split (decision 90306, placeholder)
+        Surface? own = Tool.Surface(face, out Placement placed);
+        for (var each = new Explorer(solid, ShapeKind.Face); each.More(); each.Next())
+        {
+            if (ReferenceEquals(Tool.Surface(ShapeCasts.Face(each.Current()), out Placement at), own) && at == placed && own is not null)
+            {
+                return null;
+            }
         }
         // The face's points nearest the box's middle and the points halfway from it to the corners
         Solid piece = ShapeCasts.Solid(solid);
