@@ -5,9 +5,9 @@
     bound is of the same measure as `CurvatureFromRequested`, so it is never below the largest value at any point.
   - `LoftReport.EndReport.Proved` (new) is true where every piece is proved, and `CurvatureFromRequestedBound` (new) is
     then the largest bound; both are null at ends without a Curvature condition.
-  - Each piece is bounded against every face of the end that may hold a point of it (its box within the face's), not
-    only the face the search picks, so a narrow face between plane faces along the section is proved against too: a
-    plane face holds every point of its plane, its neighbors' as well (decision 90204).
+  - Each piece is bounded against the face its run of the section carries on (`EndReport.Runs`), and within the hold
+    distance of a joint against either run's face, so the proof is never made against a face the run didn't take
+    (decision 90204).
   - Planes, spheres, cylinders, cones and tori are bounded in closed form; B-spline and Bézier faces (and trimmed faces
     over them) patch by patch, each piece cut where the section crosses one of the face's knot lines or its seam. A face
     whose surface isn't read (offset, swept or revolved surfaces) keeps the search, and its end reports `Proved` false.

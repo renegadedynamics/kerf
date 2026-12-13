@@ -2,6 +2,7 @@
 // them). G1: Keep.Inside and Keep.Outside, which aren't sides of a split, returned every piece silently, where a plane refuses
 // them. G2: Keep.All, which needs no sides, refused where the kernel's pieces were right and only their sorting into top and
 // bottom had failed: a closed splitter, or one touching the solid tangentially (Swarf's Up to a face).
+using Kerf.Measurement;
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests;
@@ -67,15 +68,20 @@ public class SplitByCurvedFaceTests
         var volumes = all.Solids().Select(s => s.Volume).Order().ToArray();
         Assert.Equal(3, volumes.Length);
         double cap = (2000 * Math.PI - Ball(10)) / 2;
-        Assert.Equal(cap, volumes[0], 6);
-        Assert.Equal(cap, volumes[1], 6);
+        // The seams, the sphere's and the cylinder's in one half-plane, are moved first (kernel decision 90321), which grows the
+        // equator the caps share with the ball to 1.12e-7; closed across it (decision 90401) at the default tolerance, 1e-6, a
+        // cap reads 2.2e-9 of itself off, and at 1e-12 it is the analytic cap to 6e-12 about every point (the split lane's round 8)
+        Assert.Equal(cap, volumes[0], cap * 1e-8);
+        Assert.Equal(cap, volumes[1], cap * 1e-8);
         Assert.Equal(Ball(10), volumes[2], 6);
-        Assert.Equal(2000 * Math.PI, volumes.Sum(), 6);
+        Assert.Equal(2000 * Math.PI, volumes.Sum(), 2000 * Math.PI * 1e-8);
+        Assert.All(all.Solids().Select(s => ((ModelShape)s).Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-12 }).Value).Order().Take(2),
+                   v => Assert.Equal(cap, v, cap * 1e-10));
         // The ball beneath the sphere's outward normal, the two caps on top (decision 82004, placeholder; Both failed
         // modeling.not-split)
         var top = Split(cylinder, new Sphere(10).Faces()[0], Keep.Top).Value.Solids().Select(s => s.Volume).ToArray();
         Assert.Equal(2, top.Length);
-        Assert.All(top, v => Assert.Equal(cap, v, 6));
+        Assert.All(top, v => Assert.Equal(cap, v, cap * 1e-8));
         Assert.Equal(Ball(10), Split(cylinder, new Sphere(10).Faces()[0], Keep.Bottom).Value.Volume, 6);
     }
 

@@ -134,7 +134,9 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A loft's end section isn't on the faces it should be tangent to: <c>modeling.loft-face-off-section</c>,
-    /// its values <c>section</c> and <c>distance</c> (mm), the faces its shapes.
+    /// its values <c>section</c> and <c>distance</c> (mm), the faces its shapes. Also a pick of the end
+    /// (<see cref="SectionCondition.Tangent.Picks"/>) whose face doesn't hold the section where it is picked, or anywhere,
+    /// or whose point lies off the section: its values <c>section</c> and <c>face</c>, and the point where it has one.
     /// </summary>
     public static DiagnosticCode LoftFaceOffSection { get; } = new("modeling.loft-face-off-section");
 
@@ -146,6 +148,29 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftFaceInSection { get; } = new("modeling.loft-face-in-section");
 
     /// <summary>
+    /// A face given to a loft's Tangent or Curvature end lies on the loft's own side of the section (the loft runs on over
+    /// it) rather than across it. As a warning, <c>modeling.loft-face-under-loft</c>, its values <c>section</c> and
+    /// <c>face</c> (its place among those given, from 0), the section and the face its shapes: where a face beyond the
+    /// section holds the same run of it (a part of one of its edges along which the same faces lie the same ways) the
+    /// face is passed over there, and the loft carries on the face beyond; where none does, the loft continues the face,
+    /// over it, and the message says which way the loft leaves the section (decision 89733). As a failure a face's side
+    /// can't be told along a run (its surface singular there) while other faces hold the run too: its values
+    /// <c>section</c> and the run's middle (<c>x</c>, <c>y</c>, <c>z</c>), the section and the faces given its shapes.
+    /// </summary>
+    public static DiagnosticCode LoftFaceUnderLoft { get; } = new("modeling.loft-face-under-loft");
+
+    /// <summary>
+    /// A warning: a face given to a loft's Tangent or Curvature end is a sliver along some of the section, lying within the
+    /// section's tolerance (a millionth of its size) of it across its whole width (its edges either side of the section
+    /// both within the tolerance of it, so at most twice the tolerance wide), so it is taken as part of the section
+    /// (decision 89733): where a face beyond holds the same points it is passed over there,
+    /// and where none does the loft continues it, and the message says which way the loft leaves the section:
+    /// <c>modeling.loft-face-sliver</c>, its values <c>section</c> and <c>face</c> (its place among those given, from 0),
+    /// the section and the face its shapes.
+    /// </summary>
+    public static DiagnosticCode LoftFaceSliver { get; } = new("modeling.loft-face-sliver");
+
+    /// <summary>
     /// Two faces a loft should be curvature-continuous to (<see cref="SectionCondition.Curvature"/>) meet smoothly
     /// at a point of its section but bend differently across the section there, so no surface leaving the point can follow
     /// both: <c>modeling.loft-faces-curvature-differ</c>, its values <c>section</c>, the point (<c>x</c>, <c>y</c>,
@@ -153,6 +178,21 @@ public static class ModelingDiagnostics
     /// <c>curvature-after</c>, per mm, in the loft's direction there), the faces its shapes.
     /// </summary>
     public static DiagnosticCode LoftFacesCurvatureDiffer { get; } = new("modeling.loft-faces-curvature-differ");
+
+    /// <summary>
+    /// Two or more faces given to a loft's Tangent or Curvature end hold the same run of its section (a part of one of
+    /// its edges along which the same faces lie the same ways), lie the same way of it and say different things there: their normals differ by more than the end's tolerance (1e-7 rad), or, for a Curvature
+    /// end, their bending across the section by more than its (1e-6, over the larger of the face's curvature and one over the
+    /// section's size), so no surface leaving the point follows both and which the loft should carry on can't be told
+    /// safely: <c>modeling.loft-faces-disagree</c>, its values <c>section</c>, the point (<c>x</c>, <c>y</c>, <c>z</c>),
+    /// <c>face</c> (the face the loft would carry on there, its place among those given, from 0), and the largest
+    /// <c>angle</c> (radians) and <c>bending</c> any other is off it, the section and the faces its shapes. Faces meeting at
+    /// a joint across the section, or at its corner, aren't compared. Also refused (the band): a face with an edge along the
+    /// section between one and two of its tolerances away, beyond it, that disagrees with the face taken, as whether it
+    /// holds the section is decided by rounding. The message says how to pick the face carried on
+    /// (<see cref="SectionCondition.Tangent.Picks"/>), and, where the end has picks, that none settled the run (decision 89733).
+    /// </summary>
+    public static DiagnosticCode LoftFacesDisagree { get; } = new("modeling.loft-faces-disagree");
 
     /// <summary>
     /// A loft's surface couldn't be made within its tolerance: a section's curve that has no exact B-spline

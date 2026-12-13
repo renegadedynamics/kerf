@@ -1417,7 +1417,10 @@ public static partial class Operations
     /// <returns>
     /// A Part, Sketch or Curve when the objects are all 3D, 2D or 1D, otherwise a Compound; or a failure where the split
     /// can't be made, with the kernel's code. An object wholly on one side of the plane is kept whole on that side (or
-    /// nothing is kept of it on the other).
+    /// nothing is kept of it on the other). Pieces that aren't the solids divided fail with <c>kerf.invalid-result</c>,
+    /// whichever side is kept: a solid's pieces whose volumes don't sum to its, one inside out, or one the plane passes
+    /// through (kernel decision 90301, placeholder). A plane within a few tolerances of a seam of a curved face (a torus's,
+    /// a cone's, a revolved spline's) can make such pieces.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="shapes"/> is null.</exception>
     public static Result<ModelShape> Split<T>(IEnumerable<T> shapes, Frame3D plane, Keep keep = Keep.Top) where T : struct, IShape =>
@@ -1452,7 +1455,8 @@ public static partial class Operations
     /// pieces' faces on the splitter face both ways), <see cref="Keep.Top"/>, <see cref="Keep.Bottom"/> and
     /// <see cref="Keep.Both"/> fail with <see cref="ModelingDiagnostics.NotSplit"/>, and <see cref="Keep.All"/> returns the
     /// pieces. Pieces that aren't valid, or whose volumes (areas, lengths) don't sum to the solid's, fail with
-    /// <c>kerf.invalid-result</c>, whichever side is kept.
+    /// <c>kerf.invalid-result</c>, whichever side is kept; so do a solid's pieces one inside out, or one across a plane face of
+    /// the splitter that covers it (kernel decision 90301, placeholder).
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="shapes"/> or <paramref name="tool"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="keep"/> is <see cref="Keep.Inside"/> or <see cref="Keep.Outside"/>,
@@ -1508,6 +1512,8 @@ public static partial class Operations
                     {
                         ShapeList<Shape> all = [.. top, .. bottom, .. sorted.Unsided.Select(u => u.Piece)];
                         WholeOf(piece, all, what, by);
+                        // And not across a plane face of the splitter that covers them (kernel decision 90301, placeholder)
+                        sorted.ThrowIfWrong();
                         foreach (var unsided in sorted.Unsided)
                             WarningLog.Raise(Diagnostic.Warning(unsided.Code, unsided.Message(what)).WithShapes(unsided.Shapes(piece, by)));
                         newObjects.AddRange(all);
@@ -1527,6 +1533,7 @@ public static partial class Operations
                     // (decision 82002, placeholder)
                     if (count > 1)
                         WholeOf(piece, [.. top, .. bottom], what, by);
+                    sorted.ThrowIfWrong();
                     if (count <= 1)
                     {
                         if (planar is not { } plane || ShapeExtensions.PlaneDivides(piece, plane))
@@ -1579,7 +1586,15 @@ public static partial class Operations
             2 => shape.Area,
             _ => Kerf.Measurement.MeasureOperations.IntegrateLength(shape.AsShape()).ValueOrFailure(),
         };
-        double whole = Measure(piece), sum = pieces.Sum(Measure);
+        double whole = Measure(piece);
+        double[] each = [.. pieces.Select(Measure)];
+        double sum = each.Sum();
+        // A piece inside out came from a solid given inside out: its pieces sum to its negative volume (decision 90404, placeholder)
+        if (TopoUtil.Dim(piece) == 3 && (whole < 0 || each.Any(v => v < 0)))
+            throw Failures.Expected(DiagnosticCode.InvalidInput,
+                string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"The face or shell to split by divides {what}, but it is inside out: it or a piece of it measures {Math.Min(whole, each.Min()):G6}, a negative volume, as only a solid whose faces face inwards gives. Reverse it (Reversed()) so its faces face outwards, then split it."),
+                shapes: [piece, by]);
         if (!(Math.Abs(sum - whole) <= 1e-5 * Math.Abs(whole)))
             throw Failures.Expected(DiagnosticCode.InvalidResult,
                 string.Create(System.Globalization.CultureInfo.InvariantCulture,

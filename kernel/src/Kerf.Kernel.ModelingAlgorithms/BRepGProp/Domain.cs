@@ -23,6 +23,7 @@ internal sealed class Domain
 {
     private Explorer _explorer;
     private readonly bool _closeGaps;
+    private readonly double _smallestGap = global::Kerf.Engine.Foundation.Precision.Confusion();
     private List<Edge>? _closures;
     private int _closure;
 
@@ -36,6 +37,13 @@ internal sealed class Domain
         _closeGaps = closeGaps;
     }
 
+    /// <summary>
+    /// An empty domain that closes the gaps of the faces it's given longer than <paramref name="smallestGap"/>, where that is
+    /// below the model's precision at every vertex (<see cref="GapClosures.SmallestGap(in Shape)"/>; decision 90401, placeholder).
+    /// </summary>
+    public Domain(bool closeGaps, double smallestGap)
+        : this(closeGaps) => _smallestGap = smallestGap;
+
     /// <summary>The domain of the face.</summary>
     public Domain(in Face f) => _explorer = new Explorer(f.Oriented(Forward), ShapeKind.Edge);
 
@@ -43,7 +51,7 @@ internal sealed class Domain
     public void Init(in Face f)
     {
         _explorer.Init(f.Oriented(Forward), ShapeKind.Edge);
-        _closures = _closeGaps ? GapClosures.Of(f) : null;
+        _closures = _closeGaps ? GapClosures.Of(f, _smallestGap) : null;
         _closure = 0;
     }
 
@@ -53,7 +61,7 @@ internal sealed class Domain
     /// <summary>A domain of its own over <paramref name="f"/>, closing gaps as this one does (decision 3091).</summary>
     public Domain Restarted(in Face f)
     {
-        var domain = new Domain(_closeGaps);
+        var domain = new Domain(_closeGaps, _smallestGap);
         domain.Init(f);
         return domain;
     }

@@ -111,7 +111,7 @@ public static class BooleanOperations
         using InexactFits.Scope fits = InexactFits.Watch();
         if (OverAPole(arguments, tools, result) is not { } why)
         {
-            return NoneMade(fits, null);
+            return NoneMade(fits, null, null);
         }
         using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options?.ParallelVolumes);
         using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
@@ -120,17 +120,28 @@ public static class BooleanOperations
         Result<ShapeWithHistory<Shape>> made = InexactFits.Watched(() => WithSpheresTurned(kind, arguments, tools, options, cancellationToken, why ? result : null, result) ?? Result<ShapeWithHistory<Shape>>.Failure(Failure));
         if (made.IsFailure)
         {
-            return NoneMade(fits, made.Error);
+            return NoneMade(fits, made.Error, made.Diagnostics.FirstOrDefault(TurnedSeams.IsFault));
         }
         return fits.Recorded.Warning() is { } inexact ? made.WithWarning(inexact) : made;
     }
 
-    // No retried result: null, or, where a fit was kept past its tolerance on the way, a failure carrying it as a warning
-    private static Result<ShapeWithHistory<Shape>>? NoneMade(in InexactFits.Scope fits, Diagnostic? error) =>
-        fits.Recorded.Warning() is { } inexact
+    // No retried result: null, or, where a fit was kept past its tolerance on the way, a failure carrying it as a warning. A
+    // bug met in the turning (kerf.engine-fault carrying turning, any of the failure's errors) is never "no retry": the caller
+    // would keep its first result, unchecked near the poles, which Kerf.Modeling does (review 5's M1: spheres 1e-3 apart, the
+    // common the whole first sphere). Any other failure, a bug met in a Boolean itself too, is "no retry", as before (review 6's
+    // S1, N2)
+    private static Result<ShapeWithHistory<Shape>>? NoneMade(in InexactFits.Scope fits, Diagnostic? error, Diagnostic? turningFault)
+    {
+        Diagnostic? inexact = fits.Recorded.Warning();
+        if (turningFault is { } fault)
+        {
+            return inexact is null ? Result<ShapeWithHistory<Shape>>.Failure(fault) : Result<ShapeWithHistory<Shape>>.Failure(fault, [inexact]);
+        }
+        return inexact is not null
             ? Result<ShapeWithHistory<Shape>>.Failure(error ?? Diagnostic.Error(BooleanDiagnostics.Failed,
                   "The Boolean wasn't made again with its spheres turned."), [inexact])
             : (Result<ShapeWithHistory<Shape>>?)null;
+    }
 
     // Whether a result that passed the check is made again with the spheres turned (decision 2820), where an input's sphere has a
     // pole: true where its tolerance grew past the margin of tolerance, which a crossing over the pole makes, any edge's or
@@ -398,12 +409,84 @@ public static class BooleanOperations
     /// <summary><paramref name="arguments"/> split by <paramref name="tools"/>: the arguments' pieces, without the tools'. Never
     /// simplified, whatever <see cref="BooleanOptions.Simplify"/> says: unifying would join the pieces again.</summary>
     public static Result<ShapeWithHistory<Shape>> Split(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, BooleanOptions? options = null,
-                                             IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+                                             IProgress<double>? progress = null, CancellationToken cancellationToken = default) =>
+        Splitting(arguments, tools, options, progress, cancellationToken, turnSeams: true);
+
+    // The split, its seams near the other side moved away first or (for the tests of the check, which need the split as OCCT
+    // makes it) not
+    internal static Result<ShapeWithHistory<Shape>> Splitting(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, BooleanOptions? options,
+                                             IProgress<double>? progress, CancellationToken cancellationToken, bool turnSeams)
     {
         KernelArgumentNullException.ThrowIfNull(tools);
+        KernelArgumentNullException.ThrowIfNull(arguments);
+        // A periodic face's seam that runs within a few tolerances of the other side is moved away from it first: the sliver
+        // between them is narrower than a tolerance, and the pave filler can't hold it (decisions 90303 and 90321, placeholders).
+        // The history runs from the shapes as given, through the new seams; a bug met in the turning fails the split (review 4's S1)
+        Diagnostic? fault = null;
+        var turned = turnSeams ? TurnedSeams.Turn(arguments, tools, options?.FuzzyTolerance ?? 0, alongPlanes: false, out fault) : null;
+        if (fault is not null)
+        {
+            return Result<ShapeWithHistory<Shape>>.Failure(fault);
+        }
         var splitter = new SplitterOperation();
-        splitter.SetTools(List(tools, nameof(tools)));
-        return Run(splitter, arguments, Unsimplified(options), progress, cancellationToken);
+        splitter.SetTools(List(turned?.Tools ?? tools, nameof(tools)));
+        Result<ShapeWithHistory<Shape>> result = Run(splitter, turned?.Arguments ?? arguments, Unsimplified(options), progress, cancellationToken);
+        if (turned is { } seamed)
+        {
+            result = ThroughTurning(result, seamed.History);
+        }
+        // A checked split's pieces of each solid are all of it, and none is two pieces left as one (decision 90301, placeholder)
+        if (options is not { CheckResult: false } && result.TryGetValue(out ShapeWithHistory<Shape>? built) && CheckSplit(arguments, tools, built) is { } wrong)
+        {
+            return Result<ShapeWithHistory<Shape>>.Invalid(built, wrong, result.Diagnostics);
+        }
+        return result;
+    }
+
+    // A result made of inputs remade first, its history from the inputs as given
+    private static Result<ShapeWithHistory<Shape>> ThroughTurning(Result<ShapeWithHistory<Shape>> result, ShapeHistory turning)
+    {
+        if (result.TryGetValue(out ShapeWithHistory<Shape>? built))
+        {
+            return Result<ShapeWithHistory<Shape>>.Success(new ShapeWithHistory<Shape>(built.Shape, turning.Then(built.History)), result.Diagnostics);
+        }
+        return result.TryGetInvalid(out ShapeWithHistory<Shape>? invalid)
+            ? Result<ShapeWithHistory<Shape>>.Invalid(new ShapeWithHistory<Shape>(invalid.Shape, turning.Then(invalid.History)), [.. result.Diagnostics])
+            : result;
+    }
+
+    /// <summary>
+    /// The error if <paramref name="split"/>, a split of <paramref name="arguments"/> by <paramref name="tools"/>, isn't the
+    /// solids divided (decisions 90301, 90304, 90305 and 90306, placeholders); null otherwise. It fails where:
+    /// <list type="bullet">
+    /// <item>a solid's pieces, by the split's history and as they lie in the result, don't close where the split changed them
+    /// (a piece missing a face), don't sum to its volume, to 2e-6 of it, or one is inside out;</item>
+    /// <item>a solid of the result is no piece of a solid given, or the result holds a solid twice;</item>
+    /// <item>a piece lies on both sides of a plane face of the tools that covers it, more than ten times its tolerance past the
+    /// plane: two or more pieces left as one. A face covers the piece where it is a plane with no bounds, or a face of a plane
+    /// (or a B-spline or other surface flat within its tolerance) of any outline that holds the piece's box seen along its
+    /// normal, with no edge of it in that shadow. The piece's boundary is sampled (its vertices, fifteen points inside each
+    /// edge, six by six of each face), so a small cap past the plane between the samples isn't seen;</item>
+    /// <item>any other face of the tools (curved, or a plane face that doesn't cover the piece) passes through a piece uncut:
+    /// the piece holds it inside as an internal face where no edge of the face comes into the piece's box, or, the piece
+    /// having no internal face and no face on that face's surface, points either side of the face are both inside the piece where it is nearest the middle of
+    /// the piece's box or the eight points halfway from there to its corners.</item>
+    /// </list>
+    /// Not judged: arguments that are meshes and solids whose volume isn't positive have no rule of volume; a face that isn't
+    /// a covering plane is sampled at those nine points only, and a face whose edge comes into the piece's box may rightly
+    /// end inside it, so a piece such a face passes through elsewhere is judged by the volumes only, and a piece lost to
+    /// under 2e-6 of its solid isn't seen. <see cref="Split"/> checks this itself unless
+    /// <see cref="BooleanOptions.CheckResult"/> is off; this is for a caller that makes its own split, as Kerf.Modeling does. It
+    /// isn't part of <see cref="BooleanVolumes"/>' check, as that is by <see cref="BooleanKind"/>, which has no split, and
+    /// takes no history.
+    /// </summary>
+    public static Diagnostic? CheckSplit(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, ShapeWithHistory<Shape> split)
+    {
+        KernelArgumentNullException.ThrowIfNull(arguments);
+        KernelArgumentNullException.ThrowIfNull(tools);
+        KernelArgumentNullException.ThrowIfNull(split);
+        // An expected failure on the way (a volume that couldn't be confirmed) is the verdict, an error (decision 3008)
+        return ExpectedFailures.Verdict((arguments, tools, split), static a => SplitPieces.Check(a.arguments, a.tools, a.split));
     }
 
     // Split and Partition keep their pieces apart: OCCT's SimplifyResult unifies same-domain faces and edges, which joins the
@@ -528,8 +611,25 @@ public static class BooleanOperations
         using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
         // The check and those of the attempts made again share their faces' work (decision 3124, placeholder)
         using BooleanChecks.Scope checks = BooleanChecks.Use();
-        operation.SetTools(List(tools, nameof(tools)));
-        Result<ShapeWithHistory<Shape>> result = Run((BuilderAlgo)operation, arguments, options, progress, cancellationToken);
+        // A periodic face's seam that runs within a few tolerances along a plane face of the other inputs is moved away from it
+        // first, as a split's is: the sliver between them is narrower than a tolerance, and a cut, common or fuse by a box
+        // whose face is 1e-4 rad from a torus's seam lost it, wrong by the sliver and within the check's band. Only along
+        // planes: near curved faces (spheres a hair apart, crossing cylinders of one radius) the turning made again of decision
+        // 2820 judges, and moved first they came out wrong or changed (decision 90322, placeholder). The check and the ways
+        // made again work from the inputs as given; the history runs from them, through the new seams. A bug met in the turning
+        // fails the operation: made as given it can be wrong, and nothing would judge it (review 4's S1)
+        Diagnostic? fault = null;
+        var seamsMoved = RuleOf(operation) is not null ? TurnedSeams.Turn(arguments, tools, options?.FuzzyTolerance ?? 0, alongPlanes: true, out fault) : null;
+        if (fault is not null)
+        {
+            return Result<ShapeWithHistory<Shape>>.Failure(fault);
+        }
+        operation.SetTools(List(seamsMoved?.Tools ?? tools, nameof(tools)));
+        Result<ShapeWithHistory<Shape>> result = Run((BuilderAlgo)operation, seamsMoved?.Arguments ?? arguments, options, progress, cancellationToken);
+        if (seamsMoved is { } seamed)
+        {
+            result = ThroughTurning(result, seamed.History);
+        }
         if (result.IsFailure && result.Error?.Code == MeasurementDiagnostics.ClassificationUnknown)
         {
             return NamingInvalidInputs(result, arguments, tools);
@@ -776,7 +876,13 @@ public static class BooleanOperations
     private static Result<ShapeWithHistory<Shape>>? WithSpheresTurned(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools,
                                                            BooleanOptions? options, CancellationToken cancellationToken, Shape? grown = null, Shape? first = null)
     {
-        if (TurnedSpheres.Turn(arguments, tools, options?.FuzzyTolerance ?? 0) is not { } turned)
+        // A bug met in the turning fails the Boolean, as the seams' turning does (review 4's S1)
+        var spheresTurned = TurnedSpheres.Turn(arguments, tools, options?.FuzzyTolerance ?? 0, out Diagnostic? fault);
+        if (fault is not null)
+        {
+            return Result<ShapeWithHistory<Shape>>.Failure(fault);
+        }
+        if (spheresTurned is not { } turned)
         {
             return null;
         }
@@ -1021,6 +1127,11 @@ public static class BooleanOperations
         _ => null,
     };
 
+    // For the tests only: called after each Boolean's build, inside it, on the thread building, so a test can make a Boolean
+    // itself meet a fault, not a turning before it (the split lane's review 6, S1)
+    [ThreadStatic]
+    internal static Action? s_building;
+
     private static Result<ShapeWithHistory<Shape>> Run(BuilderAlgo operation, IReadOnlyList<Shape> arguments, BooleanOptions? options,
                                             IProgress<double>? progress, CancellationToken cancellationToken)
     {
@@ -1041,6 +1152,7 @@ public static class BooleanOperations
         Result<ShapeWithHistory<Shape>> result = EngineOperation.Run<Shape>(range =>
         {
             operation.Build(range);
+            s_building?.Invoke();
             bool done = operation.IsDone && !operation.HasErrors;
             // Every crossing of an object's face and a tool's at an angle is an edge of a common's, cut's or fuse's result as
             // made, checked or not, as no later step has the crossings (decision 89101, placeholder)

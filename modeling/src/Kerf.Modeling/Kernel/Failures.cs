@@ -104,6 +104,24 @@ internal static class Failures
         return value;
     }
 
+    /// <summary>
+    /// Where a kernel operation failed with a bug in the port met while the kernel turned its inputs' seams or spheres before a
+    /// Boolean (<c>kerf.engine-fault</c> carrying the value <c>turning</c>), the failure to throw, as <see cref="Get{T}"/>
+    /// would; null otherwise. For a route that reads any other failure as "keep what was made" or "try another way": a
+    /// turning's fault is never read so, as what was made can be wrong where the fault stopped the check or the retry (the
+    /// split lane's review 5, M1). Any other failure, a bug met in a Boolean itself too, is read as the route always read it
+    /// (review 6, S1): there what the route falls back on doesn't hang on the Boolean that faulted.
+    /// </summary>
+    internal static ModelingException? Faulted<T>(Result<T> result, Func<string> what) =>
+        result.IsFailure && result.Diagnostics.Any(IsTurningFault)
+            ? In(what(), Failed(result.Diagnostics).Carrying(result))
+            : null;
+
+    /// <summary>Whether a diagnostic is a fault met turning a Boolean's inputs' seams or spheres: an error,
+    /// <c>kerf.engine-fault</c>, carrying <c>turning</c> (kernel/docs/api/diagnostics.md; the kernel's <c>TurnedSeams.Fault</c>
+    /// sets it).</summary>
+    internal static bool IsTurningFault(Diagnostic d) => d.IsError && d.Code == DiagnosticCode.EngineFault && d.TryGetValue("turning", out _);
+
     /// <summary>As <see cref="Get{T}"/>, for a kernel sweep, which the layer runs in the frame asked and no other (kernel
     /// decision 86003), so it has no word of another frame to raise.</summary>
     internal static T GetSwept<T>(Result<T> result, Func<string> what) => Get(result, what);

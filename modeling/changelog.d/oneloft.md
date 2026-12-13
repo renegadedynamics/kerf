@@ -2,7 +2,8 @@
   `SurfaceLoft` (decision 90103); the old `Loft(sections, ruled, clean)` and `Loft<T>`, over the kernel's `Sweeps.Loft`
   (ThruSections), are gone (the kernel's `Sweeps.Loft` stays). Callers of the old `Loft`: `ruled: true` is
   `new ModelLoftOptions { Interpolation = LoftInterpolation.Straight }`; `clean` has no counterpart, as the loft's faces
-  are one for each pair of neighboring joined points; the result is a `Result<LoftedPart>`, its `Part` the solid and its
+  are one for each pair of neighboring joined points; a closed loop joined at its seam alone is cut in two, so a loft
+  of circles has two side faces (and each end two edges) where the old loft made one face with a seam; the result is a `Result<LoftedPart>`, its `Part` the solid and its
   `Report` what was joined and how. A null or empty section is refused with an `ArgumentException`, where the old loft
   built nothing from it. Faces with holes, points at the ends and open sections (by `SurfaceLoft`) are all lofted.
   Messages and documentation say "loft", not "controlled loft". A new overload, `Loft(IEnumerable<IShape>, options)`,

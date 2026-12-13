@@ -80,7 +80,13 @@ internal static partial class PatchBuilder
             // the regions the loop divides it into
             if (quadric.Bounds(loop, surface) is not { } bounds || !ShapeFactory.FromSurface(surface, bounds).TryGetValue(out var whole))
                 continue;
-            if (!BooleanOperations.Split([whole], [.. runs.Select(r => (Shape)r.Edge)], options).TryGetValue(out var split))
+            var splitting = BooleanOperations.Split([whole], [.. runs.Select(r => (Shape)r.Edge)], options);
+            // A surface the loop doesn't split is passed for the next, a bug met in the split itself too; a bug met turning
+            // its seams before the split (kerf.engine-fault carrying turning) fails the patch, never read as "try the next
+            // surface" (the split lane's review 5, M1; review 6, S1)
+            if (Failures.Faulted(splitting, () => "The patch's split of its quadric along the loop") is { } fault)
+                throw fault;
+            if (!splitting.TryGetValue(out var split))
                 continue;
             var pieces = split.Shape.SubShapes<Face>().ToList();
             var (region, bounded) = Regions(pieces, loop);

@@ -159,7 +159,9 @@ public class BooleanVolumeIssueTests
         var precise = new MassOptions { Tolerance = 1e-6 };
         Shape exact = Lost(a.Fuse(b, Unchecked));
         Assert.True(exact.Validate().IsValid);
-        Assert.Equal(62320.11, exact.IntegrateVolume(precise).Value, 0.01);
+        // 62320.11 by its faces alone; its edges grew, and the strips that close them across their tolerances add 0.02 (3.3e-7;
+        // decision 90401)
+        Assert.Equal(62320.13, exact.IntegrateVolume(precise).Value, 0.01);
         Diagnostic? wrong = BooleanVolumes.Check(BooleanKind.Fuse, [a], [b], exact);
         Assert.NotNull(wrong);
         Assert.Contains("The fuse's result is wrong", wrong.Message, StringComparison.Ordinal);

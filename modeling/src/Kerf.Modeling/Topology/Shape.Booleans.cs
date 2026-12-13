@@ -78,8 +78,11 @@ public static partial class ShapeExtensions
             // crossings held apart (decisions 1937, 2103 and 2364), its warning passed on; what that makes is cleaned and
             // checked as the first was
             var retried = BooleanOperations.RetryWithVolumeCheck(RuleOf(operation)!.Value, arg, tool, (options ?? BooleanOptions.Default) with { Simplify = false, CheckResult = true });
+            // A bug met turning the seams or spheres on the way (kerf.engine-fault carrying turning) is said as itself, not
+            // as the first result's error; any other failure as before (the split lane's review 6, S1)
             if (!retried.TryGetValue(out var again))
-                throw invalid ?? Failures.Wrong(result, wrong!);
+                throw Failures.Faulted(retried, () => $"{TopoUtil.BooleanName(operation)} of {Names(argList)} with {Names(toolList)}")
+                      ?? invalid ?? Failures.Wrong(result, wrong!);
             foreach (var diagnostic in retried.Diagnostics)
                 if (!diagnostic.IsError)
                     WarningLog.Raise(diagnostic);
@@ -98,6 +101,10 @@ public static partial class ShapeExtensions
         foreach (var diagnostic in turned?.Diagnostics ?? [])
             if (!diagnostic.IsError)
                 WarningLog.Raise(diagnostic);
+        // A bug met turning the spheres fails the Boolean: the first result, kept, would be unchecked over the poles (the
+        // split lane's review 5, M1: spheres 1e-3 apart, the common the whole first sphere); only the turning's (review 6, S1)
+        if (turned is { } faultedTurn && Failures.Faulted(faultedTurn, () => $"{TopoUtil.BooleanName(operation)} of {Names(argList)} with {Names(toolList)}") is { } fault)
+            throw fault;
         if (turned is { } turnedResult && turnedResult.TryGetValue(out var turnedBuilt))
         {
             (result, history, _) = Finish(operation, arg, tool, options, TopoUtil.Downcast(turnedBuilt.Shape),
@@ -383,6 +390,7 @@ public static partial class ShapeExtensions
             if (keep is Keep.Inside or Keep.Outside)
                 throw new ArgumentException($"{keep} is invalid: a split keeps Top, Bottom, Both or All.", nameof(keep));
             var sorted = self.SplitSorted(tool, sort: keep != Keep.All);
+            sorted.ThrowIfWrong();
             if (keep == Keep.All)
                 return (sorted.Pieces, [], []);
             // A piece with no side isn't put on one (decision 82004, placeholder)
@@ -424,10 +432,27 @@ public static partial class ShapeExtensions
             // A mesh is split as the solid it bounds (the kernel's decision 2808)
             var whole = Meshes.AsSolid(self.AsShape());
             var split = Failures.Get(TopoUtil.Boolean(BooleanKind.Split, [whole], [trimTool]), () => TopoUtil.BooleanName(BooleanKind.Split));
+            // The pieces are proved the solids divided, whatever is kept: a solid's pieces summing to its volume, none inside out,
+            // and none across a plane face of the splitter that covers it, two pieces left as one, which a plane within a few
+            // tolerances of a seam made, a success (kernel decision 90301, placeholder). A plane's split fails here; a face's or
+            // shell's carries the error, for Operations.Split to give after its own proof of the pieces (decision 82002)
+            var wrong = BooleanOperations.CheckSplit([whole], [trimTool], split);
             var splitResult = TopoUtil.Downcast(split.Shape);
             if (splitResult.IsCompound())
                 splitResult = TopoUtil.UnwrapCompound((Compound)splitResult);
             var pieces = TopoUtil.TopLevelShapes(splitResult);
+            if (wrong is not null && tool is Frame3D)
+            {
+                // A solid given inside out fails as the input's fault first (decision 90404), as the face's split's WholeOf does
+                // before its pieces' error: its pieces are inside out too, which the check calls a wrong split. Only on this
+                // failing path, so a split that passes the check proves each piece once, below
+                foreach (var piece in pieces)
+                {
+                    if (TopoUtil.Dim(piece) == 3)
+                        ThrowIfInsideOut(self.AsShape(), piece, TopoUtil.Measuring("volume", () => TopoUtil.VolumeAtHome(piece)));
+                }
+                throw Failures.Wrong(split.Shape, wrong);
+            }
             // Each piece noted with the split's record, for an operation that reads it back (an extrusion up to a face)
             if (HistoryLog.Current is not null)
             {
@@ -436,8 +461,16 @@ public static partial class ShapeExtensions
                     piece.MadeBy(record);
             }
             var all = new ShapeList<Shape>(pieces);
+            // A plane split's pieces are proved as a Boolean's result is, whatever is kept (decision 90404, placeholder): each
+            // valid, or the kernel's validity error, and none inside out, which only a solid given inside out makes
+            var centres = tool is Frame3D ? new Point3D[pieces.Count] : null;
+            if (centres is not null)
+            {
+                for (int i = 0; i < pieces.Count; i++)
+                    centres[i] = ProvedPiece(self.AsShape(), pieces[i], centre: sort);
+            }
             if (!sort)
-                return new SortedSplit(all, [], [], []);
+                return new SortedSplit(all, [], [], [], wrong);
 
             var tops = new List<Shape>();
             var bottoms = new List<Shape>();
@@ -446,9 +479,9 @@ public static partial class ShapeExtensions
             {
                 // A piece lies wholly on one side of the plane and so does its centre of mass. Its geometric centre
                 // need not: that of a curved face is the middle of its surface, trimmed away or not.
-                foreach (var part in pieces)
-                    (plane.ToLocalCoordinates(ShapeExtensions.CentreOfMass(part)).Z >= 0 ? tops : bottoms).Add(part);
-                return new SortedSplit(all, new(tops), new(bottoms), unsided);
+                for (int i = 0; i < pieces.Count; i++)
+                    (plane.ToLocalCoordinates(centres![i]).Z >= 0 ? tops : bottoms).Add(pieces[i]);
+                return new SortedSplit(all, new(tops), new(bottoms), unsided, wrong);
             }
 
             var sides = new SplitSides(trimTool, split.History);
@@ -470,16 +503,25 @@ public static partial class ShapeExtensions
                     default: unsided.Add(new UnsidedPiece(part, against, side)); break;
                 }
             }
-            return new SortedSplit(all, new(tops), new(bottoms), unsided);
+            return new SortedSplit(all, new(tops), new(bottoms), unsided, wrong);
         }
     }
 
     /// <summary>
     /// The pieces of a split: every one in the kernel's order; and, where sorted, those on top of the tool, those beneath it,
-    /// and those on neither side.
+    /// and those on neither side; and, for a split by a face or shell, the error if the pieces aren't the solids divided
+    /// (kernel decision 90301, placeholder), raised by whoever returns them.
     /// </summary>
     internal readonly record struct SortedSplit(ShapeList<Shape> Pieces, ShapeList<Shape> Top, ShapeList<Shape> Bottom,
-                                                IReadOnlyList<UnsidedPiece> Unsided);
+                                                IReadOnlyList<UnsidedPiece> Unsided, Diagnostic? Wrong = null)
+    {
+        /// <summary>Throws <see cref="Wrong"/>, carrying the pieces, if there is one.</summary>
+        internal void ThrowIfWrong()
+        {
+            if (Wrong is { } wrong)
+                throw Failures.Wrong((Shape)TopoUtil.MakeCompound(Pieces), wrong);
+        }
+    }
 
     /// <summary>
     /// A piece of a split with no side, the splitter faces it lies against (none where the splitter didn't reach it), and
@@ -620,6 +662,45 @@ public static partial class ShapeExtensions
 
     /// <summary>The clean after a Boolean: UnifySameDomain on edges and faces, B-splines concatenated, no internal edges.</summary>
     internal static readonly SimplifyOptions CleanOptions = new() { MergeEdges = true, MergeFaces = true, ConcatBSplines = true, AllowInternalEdges = false, CheckResult = false };
+
+    /// <summary>
+    /// A piece of a plane split, proved (decision 90404, placeholder): valid, else the kernel's validity error as
+    /// <c>kerf.invalid-result</c>, as a Boolean's result and a face or shell split's pieces are; and, a solid, not inside out, else
+    /// <c>kerf.invalid-input</c>: a solid whose faces face inwards (a shape reversed) bounds everything outside it, which a
+    /// split can't divide into pieces, and its pieces came back with negative volumes as if they were right. Its centre of
+    /// mass, by which it is sorted, where <paramref name="centre"/> asks for it; otherwise only its volume's sign is read
+    /// (review 1's S2: the centre and moments cost Keep.All, which doesn't sort, 29% on a box), and the origin is returned.
+    /// </summary>
+    internal static Point3D ProvedPiece(Shape split, Shape piece, bool centre = true)
+    {
+        // Checked where its edges grew past ten times the kernel's precision (1e-6), as a split's that goes wrong do (CTC-05
+        // across (1, 1, 1): 0.086); a plane's section through a clean part fits its edges to 1.5e-7, and checking every such
+        // piece cost a plane split 12 to 24% (the owner's ruling, decision 90404)
+        if (piece.AllEdges().Any(e => ((Kerf.Topology.Edge)e).Tolerance > 1e-6))
+        {
+            var report = piece.Validate();
+            if (!report.IsValid)
+                throw Failures.Invalid(piece, report, "The split's result",
+                    "Splitting by a face or shell made of the plane may fare differently; or heal the shape first.");
+        }
+        int? dim = TopoUtil.Dim(piece);
+        if (dim != 3)
+            return centre ? CentreOfMass(piece) : default;
+        // Its sign from the volume alone where no centre is wanted: the two figures are each within their tolerance of the
+        // volume, so they differ in sign only for a piece that is nought within it, which neither tells the sign of
+        MassProperties? mass = centre ? TopoUtil.Measuring("centre", () => TopoUtil.MassOf(piece, Dimension.Volume)) : null;
+        ThrowIfInsideOut(split, piece, mass?.Mass ?? TopoUtil.Measuring("volume", () => TopoUtil.VolumeAtHome(piece)));
+        return mass?.CenterOfMass ?? default;
+    }
+
+    // A solid piece of a plane split measuring less than nought came from a solid given inside out (decision 90404, placeholder)
+    private static void ThrowIfInsideOut(Shape split, Shape piece, double volume)
+    {
+        if (volume < 0)
+            throw Failures.Expected(DiagnosticCode.InvalidInput, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"The shape to split is inside out: a piece of it at {Point(piece)} measures {volume:G6}, a negative volume, as only a solid whose faces face inwards gives. Reverse that solid (Reversed()) so its faces face outwards, then split it."),
+                shapes: [split, piece]);
+    }
 
     /// <summary>The centre of mass of a shape by its dimension: its length, area or volume.</summary>
     internal static Point3D CentreOfMass(Shape shape) =>

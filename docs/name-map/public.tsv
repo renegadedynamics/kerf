@@ -21,6 +21,7 @@ Kerf.Booleans.BooleanKind.Cut			enum-member	was Kerf.Booleans.BooleanVolumeRule.
 Kerf.Booleans.BooleanKind.Fuse			enum-member	was Kerf.Booleans.BooleanVolumeRule.Fuse
 Kerf.Booleans.BooleanKind.Intersect			enum-member	was Kerf.Booleans.BooleanVolumeRule.Common
 Kerf.Booleans.BooleanOperations			type	
+Kerf.Booleans.BooleanOperations.CheckSplit			member	new in 0.12.0 (decision 90301, placeholder)
 Kerf.Booleans.BooleanOperations.CheckToleranceGrowth			member	was Kerf.Booleans.BooleanOperations.ToleranceGrowth
 Kerf.Booleans.BooleanOperations.Cut			member	
 Kerf.Booleans.BooleanOperations.Fuse			member	
@@ -3599,6 +3600,12 @@ Kerf.Modeling.FaceExtensions.get_Radius		radius	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.get_Seams		seams	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.get_SemiAngle		semi_angle	member	b123d derived (verify)
 Kerf.Modeling.FaceExtensions.get_Width		width	member	b123d derived (verify)
+Kerf.Modeling.FacePick			type	new (decision 89733)
+Kerf.Modeling.FacePick.At			member	new (decision 89733)
+Kerf.Modeling.FacePick.Equals			member	to fill
+Kerf.Modeling.FacePick.Face			member	new (decision 89733)
+Kerf.Modeling.FacePick.GetHashCode			member	to fill
+Kerf.Modeling.FacePick.ToString			member	to fill
 Kerf.Modeling.FilletPolyline			type	
 Kerf.Modeling.FilletPolyline.Make		FilletPolyline	member	decision 52001: the object's own Make; was Operations.MakeFilletPolyline
 Kerf.Modeling.FilletShorthands			type	OPS-A: the objects' fillet and chamfer shorthands (decision 66003)
@@ -3820,11 +3827,26 @@ Kerf.Modeling.LoftReport.EndReport.CurvatureAlongSection			member	to fill
 Kerf.Modeling.LoftReport.EndReport.CurvatureAlongSectionAt			member	to fill
 Kerf.Modeling.LoftReport.EndReport.CurvatureFromRequested			member	to fill
 Kerf.Modeling.LoftReport.EndReport.CurvatureFromRequestedAt			member	to fill
+Kerf.Modeling.LoftReport.EndReport.CurvatureFromRequestedBound			member	new (decision 90201)
 Kerf.Modeling.LoftReport.EndReport.Deconstruct			member	to fill
 Kerf.Modeling.LoftReport.EndReport.Equals			member	to fill
 Kerf.Modeling.LoftReport.EndReport.GetHashCode			member	to fill
+Kerf.Modeling.LoftReport.EndReport.Proved			member	new (decision 90201)
 Kerf.Modeling.LoftReport.EndReport.Requested		asked	member	b123d derived (verify); was Kerf.Modeling.LoftReport.EndReport.Asked
+Kerf.Modeling.LoftReport.EndReport.Runs			member	new (decision 89733)
 Kerf.Modeling.LoftReport.EndReport.ToString			member	to fill
+Kerf.Modeling.LoftReport.EndRun			type	new (decision 89733)
+Kerf.Modeling.LoftReport.EndRun.Deconstruct			member	to fill
+Kerf.Modeling.LoftReport.EndRun.Edge			member	new (decision 89733)
+Kerf.Modeling.LoftReport.EndRun.Equals			member	to fill
+Kerf.Modeling.LoftReport.EndRun.Face			member	new (decision 89733)
+Kerf.Modeling.LoftReport.EndRun.From			member	new (decision 89733)
+Kerf.Modeling.LoftReport.EndRun.GetHashCode			member	to fill
+Kerf.Modeling.LoftReport.EndRun.How			member	new (decision 89733)
+Kerf.Modeling.LoftReport.EndRun.Loop			member	new (decision 89733)
+Kerf.Modeling.LoftReport.EndRun.Passed			member	new (decision 89733)
+Kerf.Modeling.LoftReport.EndRun.To			member	new (decision 89733)
+Kerf.Modeling.LoftReport.EndRun.ToString			member	to fill
 Kerf.Modeling.LoftReport.Equals			member	to fill
 Kerf.Modeling.LoftReport.GetHashCode			member	to fill
 Kerf.Modeling.LoftReport.HoleChain			type	to fill
@@ -3869,6 +3891,12 @@ Kerf.Modeling.LoftReport.Seams		seams	member	b123d derived (verify)
 Kerf.Modeling.LoftReport.Start		start	member	b123d derived (verify)
 Kerf.Modeling.LoftReport.ToString			member	to fill
 Kerf.Modeling.LoftReport.Twists		twists	member	b123d derived (verify)
+Kerf.Modeling.LoftRunFound			enum	new (decision 89733)
+Kerf.Modeling.LoftRunFound.Edge			enum-member	new (decision 89733)
+Kerf.Modeling.LoftRunFound.Inside			enum-member	new (decision 89733)
+Kerf.Modeling.LoftRunFound.Picked			enum-member	new (decision 89733)
+Kerf.Modeling.LoftRunFound.Sliver			enum-member	new (decision 89733)
+Kerf.Modeling.LoftRunFound.UnderLoft			enum-member	new (decision 89733)
 Kerf.Modeling.LoftedPart			type	
 Kerf.Modeling.LoftedPart.Deconstruct			member	to fill
 Kerf.Modeling.LoftedPart.Equals			member	to fill
@@ -4099,7 +4127,10 @@ Kerf.Modeling.ModelingDiagnostics.LoftDirectionAmbiguous			diagnostic	code model
 Kerf.Modeling.ModelingDiagnostics.LoftDirectionNotAlong			diagnostic	code modeling.loft-direction-not-along; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftFaceInSection		loft_face_in_section	diagnostic	code modeling.loft-face-in-section; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftFaceOffSection		loft_face_off_section	diagnostic	code modeling.loft-face-off-section; b123d derived (verify)
+Kerf.Modeling.ModelingDiagnostics.LoftFaceSliver			diagnostic	code modeling.loft-face-sliver; new (decision 89733)
+Kerf.Modeling.ModelingDiagnostics.LoftFaceUnderLoft			diagnostic	code modeling.loft-face-under-loft; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftFacesCurvatureDiffer			diagnostic	code modeling.loft-faces-curvature-differ; to fill
+Kerf.Modeling.ModelingDiagnostics.LoftFacesDisagree			diagnostic	code modeling.loft-faces-disagree; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftFailed		loft_failed	diagnostic	code modeling.loft-failed; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftHolesAmbiguous			diagnostic	code modeling.loft-holes-ambiguous; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftInexact		loft_inexact	diagnostic	code modeling.loft-inexact; b123d derived (verify)
@@ -4389,6 +4420,7 @@ Kerf.Modeling.SectionCondition.Curvature			type	to fill
 Kerf.Modeling.SectionCondition.Curvature.Equals			member	to fill
 Kerf.Modeling.SectionCondition.Curvature.Faces			member	to fill
 Kerf.Modeling.SectionCondition.Curvature.GetHashCode			member	to fill
+Kerf.Modeling.SectionCondition.Curvature.Picks			member	new (decision 89733)
 Kerf.Modeling.SectionCondition.Curvature.ToString			member	to fill
 Kerf.Modeling.SectionCondition.Curvature.Weight			member	to fill
 Kerf.Modeling.SectionCondition.Equals			member	to fill
@@ -4407,6 +4439,7 @@ Kerf.Modeling.SectionCondition.Tangent			type	to fill
 Kerf.Modeling.SectionCondition.Tangent.Equals			member	to fill
 Kerf.Modeling.SectionCondition.Tangent.Faces			member	to fill
 Kerf.Modeling.SectionCondition.Tangent.GetHashCode			member	to fill
+Kerf.Modeling.SectionCondition.Tangent.Picks			member	new (decision 89733)
 Kerf.Modeling.SectionCondition.Tangent.ToString			member	to fill
 Kerf.Modeling.SectionCondition.Tangent.Weight			member	to fill
 Kerf.Modeling.SectionCondition.ToString			member	to fill

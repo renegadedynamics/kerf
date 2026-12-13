@@ -138,8 +138,12 @@ joined points the sections are paired by arc length (`LoftPairing.ArcLength`) or
 off square all round by a take-off or draft angle, `taper`, with an extrusion's sign: positive narrows the loft away
 from the section), `SectionCondition.Along(direction, weight)` (along one direction that runs the loft's way),
 `SectionCondition.Tangent(faces, weight)` (G1 to the faces the section bounds, as a handle meets its boss; the part's
-every face may be given, its caps are passed over) or `SectionCondition.Curvature(faces, weight)` (G2: tangent to them
-and bending across the section as they do, so reflections run on smoothly; Smooth or NoOvershoot lofts (NoOvershoot's
+every face may be given, its caps are passed over; the faces are those of the part beyond the section, and one running on
+under the loft, on its own side, is passed over where a face beyond holds the same points, or else continued, over it,
+each with a warning, `modeling.loft-face-under-loft`; faces holding the same points must agree there, whichever side
+each lies, or the loft is refused, `modeling.loft-faces-disagree`) or
+`SectionCondition.Curvature(faces, weight)` (G2: tangent to them and bending across
+the section as they do, so reflections run on smoothly; Smooth or NoOvershoot lofts (NoOvershoot's
 end span then a quintic, proved to keep between its sections only where its poles show it); with rails, each rail must
 bend across the faces as they do at the section and not be fitted there, and rails carrying circles about their centre
 must carry them as the faces bend (a surface of revolution's meridians, translates of one curve); measured, and refused
@@ -203,7 +207,9 @@ var vase = Loft([small, wide, wide, small], new ModelLoftOptions { Interpolation
 ```
 
 The sections are kept exactly (lines, arcs, ellipses and B-splines as themselves), every vertex and connector is an
-edge along the loft, and the faces share their edges as built. Before it returns, the loft proves from its surfaces'
+edge along the loft, and the faces share their edges as built. No face wraps round onto itself: a closed loop joined at
+its seam alone (circles, ellipses) is cut in two, so a loft of circles has two side faces where OCCT's ThruSections has
+one with a seam edge (`LoftReport.LateralFaceCount` gives the count). Before it returns, the loft proves from its surfaces'
 poles that it doesn't fold or pinch and that its parts that don't meet lie apart (a Straight loft's faces either side of
 a section meeting only along it); one that does fails with
 `construction.loft-folds`, and where the end weights are the cause, its values `largest-start-weight` and
@@ -307,15 +313,19 @@ refused at a Curvature end, which takes the rail's own bending; a rail of severa
 takes an equal share of the rail's parameter, so the speed jumps there).
 A loft that folds is refused, and where its builds are large (a rail fitted to the loft's spacing) the search for end
 weights that would build stops at its work limit and offers none (decision 89724). A Curvature end is held to 1e-6, searched across each span, broken
-wherever the section crosses a knot line of the face it lies on (at Chebyshev points, then about every local largest: a
-search, not a bound; decision 89726). The knots are read from B-spline and Bézier faces and from trimmed, offset and swept
-faces over them; on a face whose structure Kerf can't read (a swept surface on an offset curve, or any surface known only
+wherever the section crosses a knot line of the face it lies on, and each piece at Chebyshev points in the loft's parameter
+and again in the face's own, as a face whose parameter runs unevenly along the edge packs its features into a narrow stretch
+of it (then about every local largest: a search, not a bound; decisions 89726 and 89727). The knots are read from
+B-spline and Bézier faces and from trimmed, offset and swept faces over them; on a face whose structure Kerf can't read (a swept surface on an offset curve, or any surface known only
 by evaluating it) a feature in its bending narrower than the points' spacing can pass unseen. A Curvature end on a face of
 many knots costs more, as each patch the section crosses is searched. More than ten sizes from the origin, where the
-coordinates' rounding moves the curvature, the end is held to 5e-7, and a loft past it is refused saying to build it nearer the origin and move the part after (decision 89725).
+coordinates' rounding moves the curvature, the end is held to 5e-7, and a loft past it is refused saying to build it
+nearer the origin and move the part after (decision 89725). Where the end's faces meet along the section (a flat face
+beside a blend, a plate round an insert), each holds a point only within its own boundary, so a plane doesn't take over
+its neighbour's bending, and each face's corners on the section are looked at however narrow the face (decision 89728).
 Once the search finds an end within 1e-6 it is proved: each span is bounded against its face over its whole length, in
-pieces, against every face of the end that may hold a point of each piece, and `EndReport.Proved` and
-`CurvatureFromRequestedBound` say so (decisions 90201, 90202 and 90204). Planes, spheres,
+pieces, against the face its run of the section carries on (and, within the hold distance of a joint, either run's face),
+and `EndReport.Proved` and `CurvatureFromRequestedBound` say so (decisions 90201, 90202 and 90204). Planes, spheres,
 cylinders, cones, tori and B-spline and Bézier faces are proved; on a face Kerf can't read the end keeps the search and
 reports `Proved` false. A loft whose end can't be bounded within the tolerance (in 4,096 pieces) is refused with
 `modeling.loft-not-proved`, naming the place (decision 90203).
@@ -1442,6 +1452,9 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
   confirmed throws `ModelingException` with `measurement.accuracy-unconfirmed`, naming the face and why. It's rare: one measure
   in about 1,600 over OCCT's test shapes, at a precision far tighter than these use. They are shorthands of
   `part.Measure()`, which returns the mass properties as a `Result` and that failure as a failed one.
+  Where an operation grew an edge's tolerance (a split or Boolean of a small part, an import), the faces are closed
+  across it, from their boundaries to the edge's curve, so the figures are those the edges bound, whatever point they're
+  taken about (Kerf decisions 90401 and 90402).
 - `part.IsValid` checks any shape, as build123d's `is_valid`. Check what you import.
 - **An object carries its warnings.** What an operation warned of is on its `Result` (`Diagnostics`) and on the object
   it made (`Warnings`), the same warnings; an object made from warned objects carries theirs too, earlier steps first,

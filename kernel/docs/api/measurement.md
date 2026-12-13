@@ -132,6 +132,17 @@ public readonly record struct LineHit(Point3D Point, double LineParameter, Face 
   cone, sphere or torus too, is confirmed there by an adaptive pass ten times finer (at 9e-4 at the coarsest), and the
   adaptive figure is kept where the two agree: a torus's volume at 0.1 was 12.7% out, a plane bounded by a Bézier's area
   at 0.1 nought, and an extruded ellipse's area from 0.05 up 20.6% out, silently (decision 3094).
+- Volume, area, centre and moments are those the faces bound with every edge closed across its tolerance (decisions
+  90401, 90402): a face is integrated within its curves on its surface, and where an edge's tolerance grew (above 1e-7,
+  used by two faces) the ruled strip from each face's boundary along it to the edge's curve in space, and the tetrahedra
+  at its ends to its vertices, are added, integrated to a hundredth of the tolerance of the whole. So the figure is the
+  same about every point; the faces alone moved with it (a plate of holes at a scale of 1e-3 split by a tilted plane,
+  edges 1.85e-5, measured 5e-4 to 9e-4 low). Edges within 1e-7 add nothing, and such shapes measure as before. A shape
+  holding a solid or a closed shell beside faces that don't close (an edge one face uses and no other) fails
+  `measurement.accuracy-unconfirmed` where they move the volume by more than the tolerance over its extent (decision
+  90403: NIST's CTC-05 and its loose face, 1.06%); open faces or shells alone keep OCCT's convention, their cones about
+  the origin of the shape's frame. The engine's own callers (the Boolean check, `IntegrateVolumeOrThrow`) read the faces'
+  figure, as before.
 - A frozen shape's volume with the default options, at no placement, is kept with its shape and read back by the next
   `IntegrateVolume` of it with those options, and by the Boolean check (decision 3020): the same integration of the same
   faces, so the same bits, and a Boolean's result, which its check measured, isn't integrated again. The check takes a

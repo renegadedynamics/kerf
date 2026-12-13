@@ -361,10 +361,10 @@ internal static partial class ControlledLoft
         // n_F·N_L for the unit n_F
         if (!TaylorModel.TryPow(det, -0.5, out var unit))
             return null;
-        return (new FaceOnPiece(along, twist, across, normal.Dot(loft.N) * unit), Stretch(det, e + g));
+        return (new FaceOnPiece(along, twist, across, normal.Dot(loft.N) * unit), LeastStretch(det, e + g));
     }
 
-    private static double Stretch(in TaylorModel det, in TaylorModel trace)
+    private static double LeastStretch(in TaylorModel det, in TaylorModel trace)
     {
         var (lo, _) = det.Range();
         var (_, hi) = trace.Range();
@@ -472,12 +472,11 @@ internal static partial class ControlledLoft
             gap = Math.Max(gap, (first.S - loft.S).MostLength());
             var normal = first.Ds.Cross(first.Dt);
             var nn = normal.Dot(normal);
-            stretch = Math.Min(stretch, Stretch(nn, first.Ds.Dot(first.Ds) + first.Dt.Dot(first.Dt)));
+            stretch = Math.Min(stretch, LeastStretch(nn, first.Ds.Dot(first.Ds) + first.Dt.Dot(first.Dt)));
         }
         if (!(gap <= holds))
         {
-            var held = none with { Why = "the face doesn't hold all of it" };
-            return stretch > 0 ? TurnedBeside(patch, loft, s0, t0, ds, dt, gap, holds, stretch, held) : held;
+            return none with { Why = "the face doesn't hold all of it" };
         }
         if (!(stretch > 0))
             return none with { Why = "the face's parameters are singular across it" };
@@ -490,28 +489,26 @@ internal static partial class ControlledLoft
             if (cells is null)
                 return none with { Why = "its feet range over too many of the face's patches" };
         }
-        // Feet beyond the face's edge (on its surface run on), further than the edge's hold from it however the surface
-        // bends there (its least stretch times the parameters' margin, four times over): the face holds none of the piece.
-        // The edge's hold is the loft's (1e-6 of the section's size, a micron at least) but for a section under a
-        // millimetre no more than the kernel's precision past 1e-6 of its size: a neighbor run on a micron past its edge
-        // at a ten-micron section drifts from its own form there by a ten-thousandth of it
+        // Feet beyond the face's edge (on its surface run on), further than the hold from it however the surface bends there
+        // (its least stretch times the parameters' margin, four times over): the face holds none of the piece. The hold is
+        // the loft's (1e-6 of the section's size, a micron at least), the one by which the section's runs were matched to
+        // the face's edges (decision 89733): a run's face holds the section that far past its edge, its surface run on
+        // there, as the search measures it
         {
-            var margin = 4 * Math.Min(holds, Math.Max(1e-6 * size, 1e-7)) / stretch;
+            var margin = 4 * holds / stretch;
             var ((slo, shi), (tlo, thi)) = ((s0 + ds).Range(), (t0 + dt).Range());
             if (!patch.WrapU && (shi < patch.U0 - margin || slo > patch.U1 + margin) || !patch.WrapV && (thi < patch.V0 - margin || tlo > patch.V1 + margin))
                 return none with { Off = true, Why = "no face holds it" };
         }
         var outcome = none;
-        double worst = 0, cosLo = 1, cosHi = 0;
+        double worst = 0;
         foreach (var (cu, cv) in cells)
         {
             if (CellModel(patch, cu, cv, s0, t0, ds, dt, second: true) is not { } cell || CellForm(cell, loft) is not { } form)
                 return none with { Why = "the face's normal varies too much across it" };
             if (e > 0 && !(2 * gap <= e * form.LeastStretch))
                 return none with { Why = "the face's foot can't be placed closely enough across it" };
-            var (lo, hi) = Cosines(loft, form.Form.Facing);
-            (cosLo, cosHi) = (Math.Min(cosLo, lo), Math.Max(cosHi, hi));
-            var bounded = Bounded(loft, form.Form, size);
+            var bounded = FormsBounded(loft, form.Form, size);
             if (!(bounded.Worst <= worst))
             {
                 worst = bounded.Worst;
@@ -519,39 +516,9 @@ internal static partial class ControlledLoft
             }
         }
         // The face holds the whole piece (its path within the hold); that it holds none of it isn't shown for a patch
-        return outcome with { Holds = true, CosLo = cosLo, CosHi = cosHi };
+        return outcome with { Holds = true };
     }
 
-    /// <summary>
-    /// How far a face that doesn't hold all of a piece is turned from the loft wherever it may hold a point of it (decision
-    /// 90204): a point the face holds is within the hold of it, and the piece's point within the gap of the path's, so
-    /// its foot lies within the hold and the gap of the path, and (as for e, by the face's least stretch) its parameters
-    /// within 2.2 (gap + hold) / σ_min of the path's. The face's normal over the path widened by that, against the
-    /// loft's, gives the cosines a nearer face makes it give way by (a corner of patches, its neighbor square to the loft).
-    /// Unknown (it stands) where the widened path meets too many cells.
-    /// </summary>
-    private static PieceOutcome TurnedBeside(PatchFace patch, in LoftOnPiece loft, double s0, double t0, in TaylorModel ds, in TaylorModel dt, double gap, double holds, double stretch, PieceOutcome held)
-    {
-        var m = 2.2 * (gap + holds) / stretch;
-        var (ws, wt) = (ds.Widened(m), dt.Widened(m));
-        if (Cells(patch, s0, t0, ws, wt) is not { } cells)
-            return held;
-        double cosLo = 1, cosHi = 0;
-        var (llo, lhi) = loft.N.Dot(loft.N).Range();
-        foreach (var (cu, cv) in cells)
-        {
-            if (CellModel(patch, cu, cv, s0, t0, ws, wt, second: false) is not { } first)
-                return held;
-            var normal = first.Ds.Cross(first.Dt);
-            var facing = loft.N.Dot(normal);
-            var (nlo, nhi) = normal.Dot(normal).Range();
-            if (!(llo > 0 && nlo > 0))
-                return held;
-            cosLo = Math.Min(cosLo, facing.LeastAbs() / Math.Sqrt(lhi * nhi) * (1 - 1e-14));
-            cosHi = Math.Max(cosHi, Math.Min(1, facing.MostAbs() / Math.Sqrt(llo * nlo) * (1 + 1e-14)));
-        }
-        return held with { CosLo = cosLo, CosHi = cosHi };
-    }
 
     /// <summary>
     /// Whether a box (in the proof's frame) is further than the hold from every point of the face's surface, found by

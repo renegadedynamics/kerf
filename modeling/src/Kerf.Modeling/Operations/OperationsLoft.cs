@@ -252,7 +252,8 @@ public static partial class Operations
     /// (<see cref="ModelingDiagnostics.LoftRingTwisted"/>), a section edge on to the loft
     /// (<see cref="ModelingDiagnostics.LoftSectionEdgeOn"/>), an end section that isn't planar
     /// (<see cref="ModelingDiagnostics.NotPlanar"/>) or isn't on its faces (<see cref="ModelingDiagnostics.LoftFaceOffSection"/>,
-    /// <see cref="ModelingDiagnostics.LoftFaceInSection"/>), a section that isn't closed
+    /// <see cref="ModelingDiagnostics.LoftFaceInSection"/>, <see cref="ModelingDiagnostics.LoftFaceUnderLoft"/>) or on faces
+    /// that disagree there (<see cref="ModelingDiagnostics.LoftFacesDisagree"/>), a section that isn't closed
     /// (<see cref="ModelingDiagnostics.LoopNotClosed"/>), and a loft that folds, pinches or runs into itself, a Straight
     /// loft's faces either side of a section included (<see cref="ConstructionDiagnostics.LoftFolds"/>) or that can't be
     /// shown not to

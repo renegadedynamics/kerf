@@ -44,21 +44,44 @@ public class LoftEndsProofTests
 
     /// <summary>
     /// What the proof bounds, measured independently at <paramref name="points"/> + 1 points of each edge of the section:
-    /// the loft's face and the face carried on (holding the point, nearest in angle), each form from its own surface at its
-    /// own projected foot, in the frame of the edge's tangent t and x = n × t; the larger eigenvalue's size of the twist
-    /// and across differences' form (the along entry none, decision 89706) over the larger of the face's largest principal
-    /// curvature and one over <paramref name="size"/>.
+    /// the loft's face and the face its run carries on (decision 89733, from <paramref name="runs"/>: the run whose stretch
+    /// holds the point, or either run's where the point lies within a step of their joint, the lesser), each form from its
+    /// own surface at its own projected foot, in the frame of the edge's tangent t and x = n × t; the larger eigenvalue's
+    /// size of the twist and across differences' form (the along entry none, decision 89706) over the larger of the face's
+    /// largest principal curvature and one over <paramref name="size"/>. With no runs (one face), that face.
     /// </summary>
-    internal static double Independent(Shape loft, IEnumerable<Face> faces, Wire section, double size, int points = 1000)
+    internal static double Independent(Shape loft, IEnumerable<Face> faces, Wire section, double size, int points = 1000, IReadOnlyList<LoftReport.EndRun>? runs = null, Vector3D by = default)
     {
         double worst = 0;
         var measured = 0;
         var sides = loft.Faces().Where(f => !f.ToSurface().Value.TryGetPlane(out _)).ToList();
         var targets = faces.ToList();
+        var hold = 1e-6 * Math.Max(1, size);
         foreach (var edge in section.Edges())
+        {
+            var samples = Enumerable.Range(0, points + 1).Select(i => edge.PositionAt(i / (double)points)).ToArray();
+            // Each run on this edge: its ends' places among the samples (its ends within the hold of the edge's polyline)
+            var onEdge = new List<(int Face, int Lo, int Hi)>();
+            foreach (var run in runs ?? [])
+            {
+                var (from, to) = (run.From + by, run.To + by);
+                (int At, double Distance) Place(Point3D q)
+                {
+                    var (at, best) = (0, double.PositiveInfinity);
+                    for (int i = 0; i <= points; i++)
+                        if (samples[i].DistanceTo(q) < best)
+                            (at, best) = (i, samples[i].DistanceTo(q));
+                    var step = Enumerable.Range(Math.Max(0, at - 1), Math.Min(points, at + 1) - Math.Max(0, at - 1)).Select(i => samples[i].DistanceTo(samples[i + 1])).DefaultIfEmpty(0).Max();
+                    return (at, best - step);
+                }
+                var (a, b) = (Place(from), Place(to));
+                // A run from a point back to it is the whole of a closed edge
+                if (a.Distance <= hold && b.Distance <= hold)
+                    onEdge.Add(from.DistanceTo(to) <= hold && samples[0].DistanceTo(samples[^1]) <= hold ? (run.Face, 0, points) : (run.Face, Math.Min(a.At, b.At), Math.Max(a.At, b.At)));
+            }
             for (int i = 0; i <= points; i++)
             {
-                var p = edge.PositionAt(i / (double)points);
+                var p = samples[i];
                 var tangent = edge.TangentAt(i / (double)points);
                 (Func<Vector3D, Vector3D, double> Form, Vector3D Normal, double Gap) At(Face f)
                 {
@@ -86,11 +109,14 @@ public class LoftEndsProofTests
                     var l = At(side);
                     if (!(l.Gap < 1e-6 * size))
                         continue;
-                    var held = targets.Select(f => (Face: f, At: At(f))).Where(t => t.At.Gap < 1e-6 * Math.Max(1, size))
-                        .Select(t => (t.Face, t.At, Angle: Math.Atan2(l.Normal.Cross(t.At.Normal).Magnitude, Math.Abs(l.Normal.Dot(t.At.Normal))))).ToList();
+                    // The run's face: strictly inside a run's stretch, its face alone; at a joint (a sample at a run's end), the
+                    // faces of the runs either side
+                    var inside = onEdge.Where(r => i > r.Lo && i < r.Hi).Select(r => r.Face).Distinct().ToList();
+                    var carried = runs is null ? Enumerable.Range(0, targets.Count).ToList()
+                        : inside.Count > 0 ? inside : onEdge.Where(r => i >= r.Lo && i <= r.Hi).Select(r => r.Face).Distinct().ToList();
+                    var held = carried.Select(k => (Face: targets[k], At: At(targets[k]))).Where(t => t.At.Gap < hold).ToList();
                     if (held.Count == 0)
                         continue;
-                    var nearest = held.Min(h => h.Angle);
                     // At a corner the side beyond it holds the point too, the edge running square into it: not its edge
                     var along = tangent - l.Normal * tangent.Dot(l.Normal);
                     if (!(along.Magnitude > 0.5 * tangent.Magnitude))
@@ -105,10 +131,11 @@ public class LoftEndsProofTests
                         var principal = Math.Abs(ftt + fxx) / 2 + Math.Sqrt((ftt - fxx) * (ftt - fxx) / 4 + ftx * ftx);
                         return (Math.Abs(dxx) / 2 + Math.Sqrt(dxx * dxx / 4 + dtx * dtx)) / Math.Max(principal, 1 / size);
                     }
-                    worst = Math.Max(worst, held.Where(h => h.Angle <= Math.Max(nearest, 1e-6)).Min(h => Difference(h.At)));
+                    worst = Math.Max(worst, held.Min(h => Difference(h.At)));
                     measured++;
                 }
             }
+        }
         Assert.True(measured >= points, $"only {measured} points measured");
         return worst;
     }
@@ -136,11 +163,13 @@ public class LoftEndsProofTests
             Assert.True(bound >= start.CurvatureFromRequested!.Value, $"bound {bound:G3} under the largest measured {start.CurvatureFromRequested:G3}");
         var by = new Vector3D(-o.X, -o.Y, -o.Z);
         var independent = far
-            ? Independent(made.Translated(by, true), faces.Select(f => f.Translated(by, true)).ToList(), section.Translated(by, true), size, points)
-            : Independent(made, faces, section, size, points);
+            ? Independent(made.Translated(by, true), faces.Select(f => f.Translated(by, true)).ToList(), section.Translated(by, true), size, points, NullIfEmpty(start.Runs), by)
+            : Independent(made, faces, section, size, points, NullIfEmpty(start.Runs));
         Assert.True(bound >= independent, $"bound {bound:G3} under the independent measure {independent:G3}");
         return start;
     }
+
+    private static IReadOnlyList<LoftReport.EndRun>? NullIfEmpty(System.Collections.Immutable.ImmutableArray<LoftReport.EndRun> runs) => runs.IsDefaultOrEmpty ? null : runs;
 
     public static TheoryData<string, double, double> Elementary()
     {
@@ -249,15 +278,16 @@ public class LoftEndsProofTests
     }
 
     [Theory]
-    [InlineData("plane", true)]
-    [InlineData("mixed", true)]
-    [InlineData("notch", false)]
-    public void A_narrow_face_between_plane_faces_along_the_section_is_proved_against(string sides, bool inexact)
+    [InlineData("plane")]
+    [InlineData("mixed")]
+    [InlineData("notch")]
+    public void A_narrow_face_between_plane_faces_along_the_section_is_followed_on_its_run_and_proved(string sides)
     {
         // Review 9 of L5: a Bézier sliver bending 3e-6 of 1/size more than its neighbors across the section, tangent and G2
         // to them, between planes (or a plane and a flat patch, or in a plane's notch). A plane holds every point of its
-        // plane, so the search took the plane there and built a flat plate reading 0; against every face that may hold
-        // each piece, it is refused: past the tolerance against the sliver alone, or not proved where a plane ties with it
+        // plane, so the search took the plane there and built a flat plate reading 0; proved against every face that might
+        // hold each piece, it was refused. Its runs decided by the faces' edges (decision 89733), the sliver's stretch is its
+        // own, the loft follows it there, and the proof bounds each piece against its run's face
         double length = 10, height = 5, w = 0.1, x0 = 5;
         var (xl, xr) = (x0 - w / 2, x0 + w / 2);
         var yb = sides == "notch" ? 1.0 : height;
@@ -279,8 +309,10 @@ public class LoftEndsProofTests
             "mixed" => [Flat((0, 0), (xl, 0), (xl, height), (0, height)), sliver, Patch(xr, length)],
             _ => [Flat((0, 0), (xl, 0), (xl, height), (0, height)), sliver, Flat((xr, 0), (length, 0), (length, height), (xr, height))],
         };
-        var made = SurfaceLoft([Line(P(0, 0, 0), P(length, 0, 0)), Line(P(0, -8, 0), P(length, -8, 0))], new ModelLoftOptions { Start = new SectionCondition.Curvature(faces) });
-        Assert.False(made.IsSuccess, "built");
-        Assert.Equal(inexact ? ModelingDiagnostics.LoftInexact : ModelingDiagnostics.LoftNotProved, made.Error!.Code);
+        var section = Line(P(0, 0, 0), P(length, 0, 0));
+        var made = SurfaceLoft([section, Line(P(0, -8, 0), P(length, -8, 0))], new ModelLoftOptions { Start = new SectionCondition.Curvature(faces) });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var start = Proved(made.Value.Surface, made.Value.Report, faces, section, length / 2);
+        Assert.Contains(start.Runs, run => run.Face == 1 && Math.Abs(run.From.X - xl) < 1e-6 && Math.Abs(run.To.X - xr) < 1e-6);
     }
 }

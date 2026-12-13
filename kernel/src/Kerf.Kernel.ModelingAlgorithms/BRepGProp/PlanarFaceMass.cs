@@ -31,10 +31,22 @@ internal static class PlanarFaceMass
     /// A planar face's part of a volume. False for any other face: another surface, no boundary, an edge
     /// without a pcurve or with another curve, a boundary that doesn't close.
     /// </summary>
-    public static bool TryVolume(in Face face, Domain domain, in Point3D reference, out double volume)
+    public static bool TryVolume(in Face face, Domain domain, in Point3D reference, out double volume) =>
+        Volume(face, domain, reference, conics: false, out volume);
+
+    /// <summary>
+    /// <see cref="TryVolume(in Face, Domain, in Point3D, out double)"/>, also for edges whose pcurves are ellipses, or lines,
+    /// circles or ellipses trimmed: Kerf (decision 90304, placeholder), for the split's check, whose pieces' planar faces are
+    /// bounded by the section's trimmed lines and the ellipses where a plane crosses a cylinder. The measurements' own figures
+    /// don't take it, so they don't move.
+    /// </summary>
+    public static bool TryVolumeOfConics(in Face face, Domain domain, in Point3D reference, out double volume) =>
+        Volume(face, domain, reference, conics: true, out volume);
+
+    private static bool Volume(in Face face, Domain domain, in Point3D reference, bool conics, out double volume)
     {
         volume = 0;
-        if (!TryParts(face, domain, out double area, out Point3D origin, out Vector3D normal))
+        if (!TryParts(face, domain, out double area, out Point3D origin, out Vector3D normal, conics))
         {
             return false;
         }
@@ -66,7 +78,7 @@ internal static class PlanarFaceMass
     }
 
     // The face's signed area in UV, and the plane's origin and X x Y as placed
-    private static bool TryParts(in Face face, Domain domain, out double area, out Point3D origin, out Vector3D normal)
+    private static bool TryParts(in Face face, Domain domain, out double area, out Point3D origin, out Vector3D normal, bool conics = false)
     {
         area = 0;
         origin = default;
@@ -81,6 +93,11 @@ internal static class PlanarFaceMass
         {
             Edge edge = domain.Value();
             Curve2D? curve = Tool.CurveOnSurface(edge, plane, placement, out double first, out double last);
+            if (conics && curve is TrimmedCurve2D trimmed)
+            {
+                // A trimmed curve's parameters are its basis's
+                curve = trimmed.BasisCurve;
+            }
             double arcArea, arcU, arcV;
             switch (curve)
             {
@@ -89,6 +106,9 @@ internal static class PlanarFaceMass
                     break;
                 case CircleCurve2D circle:
                     (arcArea, arcU, arcV) = OfCircle(circle, first, last);
+                    break;
+                case EllipseCurve2D ellipse when conics:
+                    (arcArea, arcU, arcV) = OfEllipse(ellipse, first, last);
                     break;
                 default:
                     return false;
@@ -257,6 +277,23 @@ internal static class PlanarFaceMass
         Direction2D d = line.Direction;
         double dt = last - first;
         return (d.Y * (p.X * dt + d.X * 0.5 * (last * last - first * first)), d.X * dt, d.Y * dt);
+    }
+
+    // As a circle's, its axes scaled by its radii: u = cu + a xu cos t + b yu sin t, v = cv + a xv cos t + b yv sin t
+    private static (double Area, double Du, double Dv) OfEllipse(EllipseCurve2D ellipse, double first, double last)
+    {
+        Frame2D frame = ellipse.Frame;
+        Point2D c = frame.Origin;
+        double a = ellipse.MajorRadius, b = ellipse.MinorRadius;
+        double xu = a * frame.XDirection.X, xv = a * frame.XDirection.Y, yu = b * frame.YDirection.X, yv = b * frame.YDirection.Y;
+        double dt = last - first;
+        double dCos = Math.Cos(last) - Math.Cos(first), dSin = Math.Sin(last) - Math.Sin(first);
+        double du = xu * dCos + yu * dSin, dv = xv * dCos + yv * dSin;
+        double sin2 = Math.Sin(2 * last) - Math.Sin(2 * first);
+        double sinCos = 0.5 * (Math.Sin(last) * Math.Sin(last) - Math.Sin(first) * Math.Sin(first));
+        double cosSquared = 0.5 * dt + 0.25 * sin2, sinSquared = 0.5 * dt - 0.25 * sin2;
+        double area = c.X * dv + (yu * yv - xu * xv) * sinCos + xu * yv * cosSquared - yu * xv * sinSquared;
+        return (area, du, dv);
     }
 
     private static (double Area, double Du, double Dv) OfCircle(CircleCurve2D circle, double first, double last)

@@ -27,9 +27,14 @@ public class IntroductoryExamplesTests
         [6] = (188495.55921538753, 7),
         [7] = (21401.923788646673, 18),
         [8] = (5799.999999999997, 14),
-        [9] = (45706.9022894405, 14),
+        // 9, 11 and 18: worked out by hand (decision 90401, placeholder). 9 is the chamfered box cut to the rounded rectangle, the
+        // integral of its height over the outline; 11 less the hole, its rim's Pappus ring and four pentagons; 18 less 1000.
+        // Native OCCT (and Kerf before the edge strips) read 45706.9022894405, 36177.365057283976 and 44706.90228944052,
+        // 9.66e-5 short: the eight edges where the fillets meet the chamfers grew to 2.97e-6, and the faces close on their
+        // curves on the surfaces, off the edges' own. Closed on the edges' curves: 45706.90238610455 (2.1e-12 from the hand)
+        [9] = (45706.90238600835, 14),
         [10] = (40848.10405858136, 8),
-        [11] = (36177.365057283976, 36),
+        [11] = (36177.36515385183, 36),
         // 12 and 30: their base face's area times the height, at 1e-12; the integration put 2.9e-8 and 3.2e-9 on them before
         // it broke at every knot of the extruded spline (decision 2978)
         [12] = (14628.059973873573, 6),
@@ -42,7 +47,7 @@ public class IntroductoryExamplesTests
         [15] = (79999.99999999999, 10),
         [16] = (1297854.872805332, 75),
         [17] = (85595.08646656378, 10),
-        [18] = (44706.90228944052, 18),
+        [18] = (44706.90238600835, 18),
         [19] = (41538.56826564553, 11),
         [20] = (123398.22368615503, 9),
         [21] = (9091.444627430465, 5),
