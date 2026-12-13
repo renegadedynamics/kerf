@@ -423,6 +423,10 @@ public static class Kerf.Modeling.FaceExtensions
   public static double? get_Length(Face self)
   public static double? get_Radius(Face self)
   public static double? get_Width(Face self)
+public sealed record Kerf.Modeling.FacePick : IEquatable<FacePick>
+  public FacePick(Face face)
+  public Face Face { get; init; }
+  public Point3D? At { get; init; }
 public class Kerf.Modeling.FilletPolyline : BaseWireObject, IEquatable<ModelShape>, IShape, IShape1D, IShape3D
   public FilletPolyline(IEnumerable<Point3D> points, IEnumerable<double> radii, bool close = false)
   public FilletPolyline(IEnumerable<Point3D> points, double radius, bool close = false)
@@ -679,11 +683,21 @@ public sealed record Kerf.Modeling.LoftReport.EndReport : IEquatable<LoftReport.
   public EndReport(SectionCondition Requested, Angle? AngleFromNormal, Angle? AngleFromRequested)
   public Angle? AngleFromNormal { get; init; }
   public Angle? AngleFromRequested { get; init; }
+  public ImmutableArray<LoftReport.EndRun> Runs { get; init; }
   public Point3D? CurvatureAlongSectionAt { get; init; }
   public Point3D? CurvatureFromRequestedAt { get; init; }
   public SectionCondition Requested { get; init; }
   public double? CurvatureAlongSection { get; init; }
   public double? CurvatureFromRequested { get; init; }
+public sealed record Kerf.Modeling.LoftReport.EndRun : IEquatable<LoftReport.EndRun>
+  public EndRun(int Loop, int Edge, Point3D From, Point3D To, int Face, LoftRunFound How, ImmutableArray<int> Passed)
+  public ImmutableArray<int> Passed { get; init; }
+  public LoftRunFound How { get; init; }
+  public Point3D From { get; init; }
+  public Point3D To { get; init; }
+  public int Edge { get; init; }
+  public int Face { get; init; }
+  public int Loop { get; init; }
 public sealed record Kerf.Modeling.LoftReport.HoleChain : IEquatable<LoftReport.HoleChain>
   public HoleChain(ImmutableArray<int> InnerWires, ImmutableArray<Point3D> Seams, ImmutableArray<LoftReport.Connector> Connectors, int LateralFaceCount)
   public ImmutableArray<LoftReport.Connector> Connectors { get; init; }
@@ -706,6 +720,12 @@ public sealed record Kerf.Modeling.LoftReport.RailReport : IEquatable<LoftReport
   public required double Deviation { get; init; }
   public required double ParameterSpread { get; init; }
   public required double Strain { get; init; }
+public enum Kerf.Modeling.LoftRunFound
+  Edge = 0
+  Inside = 1
+  UnderLoft = 2
+  Sliver = 3
+  Picked = 4
 public sealed record Kerf.Modeling.LoftedPart : IEquatable<LoftedPart>
   public LoftedPart(Part Part, LoftReport Report)
   public LoftReport Report { get; init; }
@@ -969,7 +989,10 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode LoftDirectionNotAlong { get; }
   public static DiagnosticCode LoftFaceInSection { get; }
   public static DiagnosticCode LoftFaceOffSection { get; }
+  public static DiagnosticCode LoftFaceSliver { get; }
+  public static DiagnosticCode LoftFaceUnderLoft { get; }
   public static DiagnosticCode LoftFacesCurvatureDiffer { get; }
+  public static DiagnosticCode LoftFacesDisagree { get; }
   public static DiagnosticCode LoftFailed { get; }
   public static DiagnosticCode LoftHolesAmbiguous { get; }
   public static DiagnosticCode LoftInexact { get; }
@@ -1415,6 +1438,7 @@ public sealed record Kerf.Modeling.SectionCondition.Along : SectionCondition, IE
 public sealed record Kerf.Modeling.SectionCondition.Curvature : SectionCondition, IEquatable<SectionCondition.Curvature>, IEquatable<SectionCondition>
   public Curvature(IEnumerable<Face> faces, double weight = 1)
   public ImmutableArray<Face> Faces { get; init; }
+  public ImmutableArray<FacePick> Picks { get; init; }
   public double Weight { get; init; }
 public sealed record Kerf.Modeling.SectionCondition.Free : SectionCondition, IEquatable<SectionCondition.Free>, IEquatable<SectionCondition>
   public Free()
@@ -1425,6 +1449,7 @@ public sealed record Kerf.Modeling.SectionCondition.Perpendicular : SectionCondi
 public sealed record Kerf.Modeling.SectionCondition.Tangent : SectionCondition, IEquatable<SectionCondition.Tangent>, IEquatable<SectionCondition>
   public Tangent(IEnumerable<Face> faces, double weight = 1)
   public ImmutableArray<Face> Faces { get; init; }
+  public ImmutableArray<FacePick> Picks { get; init; }
   public double Weight { get; init; }
 public abstract record Kerf.Modeling.SectionPoint : IEquatable<SectionPoint>
 public sealed record Kerf.Modeling.SectionPoint.Near : SectionPoint, IEquatable<SectionPoint.Near>, IEquatable<SectionPoint>

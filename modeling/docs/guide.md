@@ -138,8 +138,12 @@ joined points the sections are paired by arc length (`LoftPairing.ArcLength`) or
 off square all round by a take-off or draft angle, `taper`, with an extrusion's sign: positive narrows the loft away
 from the section), `SectionCondition.Along(direction, weight)` (along one direction that runs the loft's way),
 `SectionCondition.Tangent(faces, weight)` (G1 to the faces the section bounds, as a handle meets its boss; the part's
-every face may be given, its caps are passed over) or `SectionCondition.Curvature(faces, weight)` (G2: tangent to them
-and bending across the section as they do, so reflections run on smoothly; Smooth or NoOvershoot lofts (NoOvershoot's
+every face may be given, its caps are passed over; the faces are those of the part beyond the section, and one running on
+under the loft, on its own side, is passed over where a face beyond holds the same points, or else continued, over it,
+each with a warning, `modeling.loft-face-under-loft`; faces holding the same points must agree there, whichever side
+each lies, or the loft is refused, `modeling.loft-faces-disagree`) or
+`SectionCondition.Curvature(faces, weight)` (G2: tangent to them and bending across
+the section as they do, so reflections run on smoothly; Smooth or NoOvershoot lofts (NoOvershoot's
 end span then a quintic, proved to keep between its sections only where its poles show it); with rails, each rail must
 bend across the faces as they do at the section and not be fitted there, and rails carrying circles about their centre
 must carry them as the faces bend (a surface of revolution's meridians, translates of one curve); measured, and refused
@@ -309,12 +313,16 @@ refused at a Curvature end, which takes the rail's own bending; a rail of severa
 takes an equal share of the rail's parameter, so the speed jumps there).
 A loft that folds is refused, and where its builds are large (a rail fitted to the loft's spacing) the search for end
 weights that would build stops at its work limit and offers none (decision 89724). A Curvature end is held to 1e-6, searched across each span, broken
-wherever the section crosses a knot line of the face it lies on (at Chebyshev points, then about every local largest: a
-search, not a bound; decision 89726). The knots are read from B-spline and Bézier faces and from trimmed, offset and swept
-faces over them; on a face whose structure Kerf can't read (a swept surface on an offset curve, or any surface known only
+wherever the section crosses a knot line of the face it lies on, and each piece at Chebyshev points in the loft's parameter
+and again in the face's own, as a face whose parameter runs unevenly along the edge packs its features into a narrow stretch
+of it (then about every local largest: a search, not a bound; decisions 89726 and 89727). The knots are read from
+B-spline and Bézier faces and from trimmed, offset and swept faces over them; on a face whose structure Kerf can't read (a swept surface on an offset curve, or any surface known only
 by evaluating it) a feature in its bending narrower than the points' spacing can pass unseen. A Curvature end on a face of
 many knots costs more, as each patch the section crosses is searched. More than ten sizes from the origin, where the
-coordinates' rounding moves the curvature, the end is held to 5e-7, and a loft past it is refused saying to build it nearer the origin and move the part after (decision 89725).
+coordinates' rounding moves the curvature, the end is held to 5e-7, and a loft past it is refused saying to build it
+nearer the origin and move the part after (decision 89725). Where the end's faces meet along the section (a flat face
+beside a blend, a plate round an insert), each holds a point only within its own boundary, so a plane doesn't take over
+its neighbour's bending, and each face's corners on the section are looked at however narrow the face (decision 89728).
 `RailsByHeight` fits every rail so its height along the loft follows the loft's, so rails of one shape drawn with
 different spacing shape it alike; it costs poles along the loft (in a case measured, about four times the rails' own),
 which `LoftReport.PoleCount` shows, so it doesn't lighten a loft whose rails differ (ellipse to circle: 3892 poles

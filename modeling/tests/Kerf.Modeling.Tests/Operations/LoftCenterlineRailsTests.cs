@@ -294,8 +294,8 @@ public class LoftCenterlineRailsTests
         var square = Loft(path, two, new ModelLoftOptions { Rails = [.. arcs.Select(x => new LoftRail(x))], Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular() });
         Measured(square, path, arcs, 60, "square ends");
         Assert.True(square.Value.Report.Start!.AngleFromRequested!.Value.Radians <= 1e-7);
-        // Tangent to a cylinder ending at the arc's start
-        var cylinder = Primitives.Cylinder(2, 5, Frame3D.At(P(0, 0, -5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))).Value.Shape;
+        // Tangent to a cylinder ending at the arc's start, above it (the arc runs down from it; decision 89729)
+        var cylinder = Primitives.Cylinder(2, 5, Frame3D.At(P(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))).Value.Shape;
         var side = cylinder.Faces().First(f => f.ToSurface().Value.TryGetCylinder(out _));
         var tangent = Loft(path, two, new ModelLoftOptions { Rails = [.. arcs.Select(x => new LoftRail(x))], Start = new SectionCondition.Tangent([side]) });
         Measured(tangent, path, arcs, 60, "tangent end");

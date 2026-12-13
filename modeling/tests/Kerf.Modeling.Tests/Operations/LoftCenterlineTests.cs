@@ -190,9 +190,10 @@ public class LoftCenterlineTests
     [Fact]
     public void A_tangent_end_follows_its_faces_at_the_centerline_s_pace()
     {
-        // A cone narrowing up to the arc's start, its top circle the loft's first section
+        // A cone narrowing down to the arc's start, which runs down from it: its lower circle the loft's first section, the
+        // cone beyond it (before review 10 it lay below, under the loft, which decision 89729 passes over)
         var path = PathOf("arc");
-        var cone = Primitives.Cone(2.5, 2, 5, Frame3D.At(P(0, 0, -5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))).Value.Shape;
+        var cone = Primitives.Cone(2.5, 2, 5, Frame3D.At(P(0, 0, 5), new Vector3D(1, 0, 0), new Vector3D(0, 0, -1))).Value.Shape;
         var face = cone.Faces().First(f => f.ToSurface().Value.TryGetCone(out _));
         var sections = new[] { 0.0, 1.0 }.Select(f => (Shape)Section(path, f, new Circle(2))).ToList();
         var made = Loft(path, sections, new ModelLoftOptions { Start = new SectionCondition.Tangent([face]) });
