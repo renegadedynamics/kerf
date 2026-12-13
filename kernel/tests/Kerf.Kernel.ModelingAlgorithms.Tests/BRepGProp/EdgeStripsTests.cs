@@ -122,6 +122,27 @@ public class EdgeStripsTests
         Assert.Equal(1, figures[1] / figures[0], 1e-8);
     }
 
+    // Split round 3's case: a cone split by the side of a cylinder of radius 1e5 through its axis, at 1 rad either way. The
+    // checked split succeeds with its edges grown to 1.33, and its pieces measured 0.35% short together, about either corner
+    // of their boxes 1% apart; closed, they make the cone
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(-1.0)]
+    public void A_cone_split_by_a_nearly_flat_cylinder_measures_the_cone_in_its_pieces(double phi)
+    {
+        double exact = Math.PI * 10 / 3 * (100 + 40 + 16), radius = 1e5;
+        var normal = new Vector3D(-Math.Sin(phi), Math.Cos(phi), 0);
+        Shape big = Primitives.Cylinder(radius, 1000, new Frame3D(new Point3D(0, 0, -500) + normal * radius, Direction3D.UnitZ)).Value.Shape;
+        Shape side = big.AllFaces().Single(f => f.TryGetSurface(out Surface? surface) && surface is CylindricalSurface).AsShape();
+        Shape cone = Primitives.Cone(10, 4, 10).Value.Shape;
+        Result<ShapeWithHistory<Shape>> split = BooleanOperations.Split([cone], [side]);
+        Assert.True(split.IsSuccess, split.Error?.Message);
+        Shape[] pieces = [.. split.Value.Shape.AllSolids().Select(p => p.AsShape())];
+        Assert.Equal(2, pieces.Length);
+        Assert.True(pieces.Max(MaxEdgeTolerance) > 0.1, $"the edges grew only to {pieces.Max(MaxEdgeTolerance)}");
+        Assert.Equal(1, pieces.Sum(p => p.IntegrateVolume().Value) / exact, 1e-6);
+    }
+
     [Fact]
     public void A_compound_with_a_loose_face_fails_to_measure_its_volume_rather_than_count_the_face_s_cone()
     {

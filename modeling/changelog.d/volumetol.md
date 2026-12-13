@@ -4,4 +4,4 @@
 - **Results change: were wrong. `Split` by a plane fails `kerf.invalid-result` where a piece isn't valid, as `Split` by a
   face or shell and the Booleans do; and `Split` of a shape inside out fails `kerf.invalid-input`, by a plane, face or
   shell** (Kerf decision 90404). NIST's CTC-05 split across its middle gave pieces with unorientable shells, and a
-  reversed compound split gave pieces of negative volume, as successes.
+  reversed compound split by a plane gave pieces of negative volume, as successes.

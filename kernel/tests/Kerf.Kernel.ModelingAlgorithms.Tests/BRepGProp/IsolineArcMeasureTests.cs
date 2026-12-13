@@ -82,7 +82,7 @@ public class IsolineArcMeasureTests
             {
                 MeasurementGauss.s_seeds = 0;
                 _ = face.IntegrateArea(Unkept).Value;
-                _ = face.IntegrateVolume(Unkept); // a lone face doesn't close: its volume now fails, after its faces are integrated (decision 90403)
+                _ = face.IntegrateVolume(Unkept).Value;
                 face.TryGetSurface(out Surface? surface);
                 bool offset = surface is OffsetSurface;
                 Assert.True(offset ? MeasurementGauss.s_seeds > 0 : MeasurementGauss.s_seeds == 0,

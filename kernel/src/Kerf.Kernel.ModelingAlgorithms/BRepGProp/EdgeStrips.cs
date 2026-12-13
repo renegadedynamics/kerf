@@ -33,8 +33,8 @@ namespace Kerf.Engine.Measurement;
 /// across the strip, by Gauss's points on each span of the two curves, checked against more points.
 /// </para>
 /// <para>
-/// Edges whose tolerance is past the model's precision (1e-7) are joined; an edge within it only where its gap, read at a few
-/// points, could matter to the figure (at a small scale it can: 1e-7 is 1e-4 of a part 1e-3 across). A face's area is joined the same way, by the strips' width across its boundary on its surface:
+/// Edges whose tolerance is past the model's precision (1e-7) are joined; in a shape under 1 across, an edge within it too
+/// where its gap, read at three points, could matter to the figure (1e-7 is 1e-4 of a part 1e-3 across). A face's area is joined the same way, by the strips' width across its boundary on its surface:
 /// the area of the face as its edges' 3D curves bound it.
 /// </para>
 /// <para>
@@ -48,6 +48,9 @@ internal sealed class EdgeStrips
 {
     // Gauss's points and weights on [-1, 1], two orders to check one against the other
     private static readonly (double[] X, double[] W) LowRule = Rule(6), HighRule = Rule(10);
+
+    // The points an edge within the model's precision is read at for its gap
+    private static readonly (double[] X, double[] W) ScreenRule = Rule(3);
 
     // How many times a span is halved at most where the two orders disagree
     private const int MaxDepth = 8;
@@ -152,8 +155,8 @@ internal sealed class EdgeStrips
         double confusion = global::Kerf.Engine.Foundation.Precision.Confusion();
         var uses = new Dictionary<Shape, (int Count, Edge Edge)>(ShapeHasher.Instance);
         var faced = new Dictionary<Shape, int>(ShapeHasher.Instance);
-        var joined = new List<(Face Face, Edge Edge, bool Reversed)>();
-        var screened = new List<(Face Face, Edge Edge, bool Reversed)>();
+        var joined = new List<Use>();
+        var screened = new List<Use>();
         var fwdFMap = new HashSet<Shape>(ShapeHasher.Instance);
         var rvsFMap = new HashSet<Shape>(ShapeHasher.Instance);
         for (var faces = new Explorer(s, ShapeKind.Face); faces.More(); faces.Next())
@@ -177,6 +180,7 @@ internal sealed class EdgeStrips
             }
 
             Face forward = ShapeCasts.Face(f.Oriented(Forward));
+            Surface surface = Tool.Surface(forward, out Placement surfacePlacement)!;
             for (var edges = new Explorer(forward, ShapeKind.Edge); edges.More(); edges.Next())
             {
                 Edge e = ShapeCasts.Edge(edges.Current());
@@ -198,7 +202,7 @@ internal sealed class EdgeStrips
                 int way = reversed == isRvs ? 1 : -1;
                 uses[e] = uses.TryGetValue(e, out var counted) ? (counted.Count + way, counted.Edge) : (way, ShapeCasts.Edge(e.Oriented(Forward)));
                 faced[e] = faced.GetValueOrDefault(e) + 1;
-                (Tool.Tolerance(e) > confusion ? joined : screened).Add((f, e, reversed));
+                (Tool.Tolerance(e) > confusion ? joined : screened).Add(new Use(f, forward, surface, surfacePlacement, e, reversed));
             }
         }
 
@@ -207,16 +211,18 @@ internal sealed class EdgeStrips
         joined.RemoveAll(use => faced[use.Edge] < 2);
         screened.RemoveAll(use => faced[use.Edge] < 2);
 
-        // An edge within the model's precision is joined too where its gap could matter: at a scale of 1e-3 a gap of 1e-7 is
-        // 1e-4 of the part, and a common of two cylinders there moved 3.6e-5 with the point. Its gap is read at a few points,
-        // and it is joined where the gap times its length times the furthest the point is from the faces could pass its share
-        // of ten times the target; an exact edge (a primitive's, its curves one) is left out at that cost
-        if (screened.Count > 0)
+        // In a shape under 1 across an edge within the model's precision is joined too where its gap could matter: at a scale
+        // of 1e-3 a gap of 1e-7 is 1e-4 of the part, and a common of two cylinders there moved 3.6e-5 with the point. Its gap is
+        // read at three points, and it is joined where the gap times its length times the furthest the point is from the faces
+        // could pass its share of ten times the target; an exact edge (a primitive's, its curves one) is left out at that
+        // cost. From 1 across, such an edge is taken as exact, as the rest of Kerf takes it (and as the gaps at its vertices
+        // are, GapClosures.SmallestGap)
+        if (screened.Count > 0 && strips.Extent < 1.0)
         {
             double share = 10.0 * target / screened.Count, furthest = strips.Furthest();
             foreach (var use in screened)
             {
-                if (strips.Bound(use.Face, use.Edge, furthest) > share)
+                if (strips.Bound(use, furthest) > share)
                 {
                     joined.Add(use);
                 }
@@ -224,9 +230,9 @@ internal sealed class EdgeStrips
         }
 
         double each = joined.Count == 0 ? 0.0 : target / joined.Count;
-        foreach ((Face f, Edge e, bool reversed) in joined)
+        foreach (Use use in joined)
         {
-            strips.Join(f, e, reversed, each);
+            strips.Join(use, each);
         }
 
         strips.Joined = joined.Count;
@@ -309,24 +315,22 @@ internal sealed class EdgeStrips
 
     // How large a strip along an edge within the model's precision could be, read at the low order's points: its largest gap
     // times its length, times how far the point is (its area: without); infinite where it can't be read
-    private double Bound(in Face face, in Edge edge, double furthest)
+    private double Bound(in Use use, double furthest)
     {
-        Face forward = ShapeCasts.Face(face.Oriented(Forward));
-        Surface? surface = Tool.Surface(forward, out Placement surfacePlacement);
-        Curve2D? onFace = Tool.CurveOnSurface(edge, forward, out double t0, out double t1);
-        Curve3D? curve = Tool.Curve(edge, out Placement curvePlacement, out double c0, out double c1);
-        if (surface is null || onFace is null || curve is null || !(t1 > t0) || !(c1 > c0))
+        Curve2D? onFace = Tool.CurveOnSurface(use.Edge, use.Forward, out double t0, out double t1);
+        Curve3D? curve = Tool.Curve(use.Edge, out Placement curvePlacement, out double c0, out double c1);
+        if (onFace is null || curve is null || !(t1 > t0) || !(c1 > c0))
         {
             return 0.0;
         }
 
-        var span = new Span(surface, surfacePlacement, onFace, curve, curvePlacement, t0, t1, c0, c1);
+        var span = new Span(use.Surface, use.Placement, onFace, curve, curvePlacement, t0, t1, c0, c1);
         double half = 0.5 * (t1 - t0), mid = 0.5 * (t1 + t0), gap = 0.0, length = 0.0;
-        for (int g = 0; g < LowRule.X.Length; g++)
+        for (int g = 0; g < ScreenRule.X.Length; g++)
         {
-            span.At(mid + half * LowRule.X[g], out Point3D a, out Vector3D da, out Point3D b, out _, out _);
+            span.At(mid + half * ScreenRule.X[g], out Point3D a, out Vector3D da, out Point3D b, out _, out _);
             gap = Math.Max(gap, a.DistanceTo(b));
-            length += half * LowRule.W[g] * da.Magnitude;
+            length += half * ScreenRule.W[g] * da.Magnitude;
         }
 
         double bound = gap * length * (_forArea ? 1.0 : furthest);
@@ -334,37 +338,48 @@ internal sealed class EdgeStrips
     }
 
     // One strip: the face's boundary along the edge to the edge's 3D curve, and its ends to the vertices
-    private void Join(in Face face, in Edge edge, bool reversed, double target)
+    private void Join(in Use use, double target)
     {
-        Face forward = ShapeCasts.Face(face.Oriented(Forward));
-        Surface? surface = Tool.Surface(forward, out Placement surfacePlacement);
-        Curve2D? onFace = Tool.CurveOnSurface(edge, forward, out double t0, out double t1);
+        Edge edge = use.Edge;
+        Curve2D? onFace = Tool.CurveOnSurface(edge, use.Forward, out double t0, out double t1);
         Curve3D? curve = Tool.Curve(edge, out Placement curvePlacement, out double c0, out double c1);
-        if (surface is null || onFace is null || curve is null || !(t1 > t0) || !(c1 > c0))
+        if (onFace is null || curve is null || !(t1 > t0) || !(c1 > c0))
         {
             return;
         }
 
-        var span = new Span(surface, surfacePlacement, onFace, curve, curvePlacement, t0, t1, c0, c1);
+        var span = new Span(use.Surface, use.Placement, onFace, curve, curvePlacement, t0, t1, c0, c1);
         // In the forward face's frame, along the edge's own way: the volume turns with the face and the edge's way in it, the
         // area only with the way
-        double way = reversed ? -1.0 : 1.0, sign = way * (face.Orientation == Reversed ? -1.0 : 1.0);
+        double way = use.Reversed ? -1.0 : 1.0, sign = way * (use.Face.Orientation == Reversed ? -1.0 : 1.0);
 
-        // The breaks of the two curves, the 3D curve's mapped to the face's curve's parameter
-        double[] own = IntegrationSpans.OfCurve(curve, c0, c1);
-        for (int i = 0; i < own.Length; i++)
-        {
-            own[i] = t0 + (own[i] - c0) / (c1 - c0) * (t1 - t0);
-        }
-
-        double[] breaks = IntegrationSpans.Merge(IntegrationSpans.OfCurve(onFace, t0, t1), own);
+        // The whole edge by both orders first: a strip across a tolerance is smooth enough along most edges that they agree
+        // to a tenth of its share at once (a section edge's B-splines have scores of spans); otherwise span by span
         var sum = new Sums();
-        for (int i = 0; i + 1 < breaks.Length; i++)
+        Sums low = Rule(span, t0, t1, LowRule), high = Rule(span, t0, t1, HighRule);
+        double whole = _forArea ? Math.Abs(high.Area - low.Area) : Math.Abs(high.Mass - low.Mass);
+        if (whole <= 0.1 * target)
         {
-            double lo = breaks[i], hi = breaks[i + 1];
-            if (hi > lo)
+            sum.Add(high);
+            sum.Doubt += whole;
+        }
+        else
+        {
+            // The breaks of the two curves, the 3D curve's mapped to the face's curve's parameter
+            double[] own = IntegrationSpans.OfCurve(curve, c0, c1);
+            for (int i = 0; i < own.Length; i++)
             {
-                Integrate(span, lo, hi, target * (hi - lo) / (t1 - t0), 0, ref sum);
+                own[i] = t0 + (own[i] - c0) / (c1 - c0) * (t1 - t0);
+            }
+
+            double[] breaks = IntegrationSpans.Merge(IntegrationSpans.OfCurve(onFace, t0, t1), own);
+            for (int i = 0; i + 1 < breaks.Length; i++)
+            {
+                double lo = breaks[i], hi = breaks[i + 1];
+                if (hi > lo)
+                {
+                    Integrate(span, lo, hi, target * (hi - lo) / (t1 - t0), 0, ref sum);
+                }
             }
         }
 
@@ -541,6 +556,9 @@ internal sealed class EdgeStrips
 
         return (x, w);
     }
+
+    // An edge as a face uses it: the face, forward, its surface, and the edge as the forward face holds it
+    private readonly record struct Use(Face Face, Face Forward, Surface Surface, Placement Placement, Edge Edge, bool Reversed);
 
     // A face's boundary along an edge and the edge's 3D curve, at a parameter of the edge's curve on the face
     private sealed class Span(Surface surface, Placement surfacePlacement, Curve2D onFace, Curve3D curve, Placement curvePlacement,
