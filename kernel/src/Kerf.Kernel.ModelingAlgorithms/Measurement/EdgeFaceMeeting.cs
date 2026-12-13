@@ -88,7 +88,10 @@ public enum MeetingFlags
 
     /// <summary>No point of it was found within the tolerance: it lies between T and 1.1 T of the face (or, flagged
     /// <see cref="OnBoundary"/>, within an edge's or vertex's own larger tolerance of it). Never on a
-    /// <see cref="MeetingKind.Crossing"/> away from the face's bounding edges and vertices, which meets the face.</summary>
+    /// <see cref="MeetingKind.Crossing"/> away from the face's bounding edges and vertices, which meets the face. A
+    /// crossing within a bounding edge's or vertex's tube may carry it with that one's distance even where it truly meets
+    /// the face (by a pole bounded by edges, say), so a caller that drops meetings flagged so may drop real crossings
+    /// there.</summary>
     NearTolerance = 1,
 
     /// <summary>Part of it lies within reach of one of the face's edges or vertices that bound it (a seam, with the face on

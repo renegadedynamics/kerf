@@ -202,14 +202,15 @@ T of the face as trimmed, its edges included. Left unset, T is the caller's defa
   A depth limit on a freeform face within the precision envelope says so: the surface there turns back on itself, comes
   to a point or lies along the curve within about T, or the curve runs beside one of the face's edges within that edge's
   own larger tolerance (named). A side is never read from a part of the surface not shown to be one sheet (the tip of a
-  fold, or a part lying over itself, such as a ramp wound round an axis): the call fails `-undecided` there. A
+  fold, or a part lying over itself, such as a ramp wound round an axis): the call fails `-undecided` there, as it does,
+  natural face or trimmed, where the curve passes between two sheets within about 2T of each other. A
   `Crossing` away from the face's bounding edges and vertices is never `NearTolerance`, and its distance is no more than
   its located crossing's reach. A curve lying along the surface is a `Stretch` where its run is longer than `StretchLength`; a shorter one,
   or one whose walk runs out of its budget, is a `Touch` with `MayBeTwoCrossings` and the warning.
 - **Failures, never partial answers.** `measurement.intersection-unsettled` where the work limit (20,000 + 200 per
   piece, edge and vertex, at most 2,000,000, a few seconds; `WorkLimit`) or the depth limit (a tolerance finer than
   double precision can tell at the coordinates' size, past the precision envelope below) is reached, each named as
-  such; `-undecided` where the point classifier can't decide (or, on a trimmed freeform face, where the surface near the
+  such; `-undecided` where the point classifier can't decide (or, on a freeform face, where the surface near the
   curve can't be shown to be one sheet); `-unsupported` for a curve or surface not yet certified (a cone face across
   its apex; spindle tori; offsets of offsets; a face edge with no 3D curve on a face that isn't a plane; a freeform face
   whose edges' curves on it have no exact form).
