@@ -411,8 +411,10 @@ public sealed record LoftReport
         /// faces': the largest difference in normal curvature in any direction the loft sets (across the section's edge and
         /// every direction oblique to it; along the edge it is the section's own curve's), over the larger of the face's
         /// largest principal curvature there and one over the section's size (its furthest point from its center: a
-        /// circle's radius), searched across each span of each face (at Chebyshev points, then about every local largest of
-        /// them: a search, not a bound) and within 1e-6, else the loft is refused; within half that where the loft lies more
+        /// circle's radius), searched across each span of each face, broken wherever the section crosses a knot line of the
+        /// face it lies on (at Chebyshev points, then about every local largest of them: a search, not a bound; on a face
+        /// whose structure isn't read, a swept surface on an offset curve or one known only by evaluating it, a feature
+        /// narrower than the points' spacing can pass unseen) and within 1e-6, else the loft is refused; within half that where the loft lies more
         /// than ten of the section's sizes from the origin, whose rounding moves the curvature; null for the other conditions.
         /// </summary>
         public double? CurvatureFromRequested { get; init; }
