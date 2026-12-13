@@ -821,8 +821,10 @@ internal static class TurnedSeams
         var pieces = new Dictionary<Shape, List<Edge>>(ShapeHasher.Instance);
         var replaced = new List<(Shape Old, Shape New)>();
         var wrapped = new List<Edge>();
-        var madeVertices = new List<Vertex>();
-        var madeSeams = new List<Edge>();
+        // Each closed edge's old vertex and the vertex that restarts it at the new seam; the new seam's pieces and their range
+        // across (decision 90325)
+        var restarts = new List<(Vertex Old, Vertex New)>();
+        var madeSeams = new List<(Edge Seam, double From, double To)>();
         foreach ((Edge edge, bool closed, bool degenerate, Edge onFace) in edgesOf)
         {
             Curve2D first2d = Tool.CurveOnSurface(onFace, face, out double first, out double last)!;
@@ -908,7 +910,7 @@ internal static class TurnedSeams
                 Point3D onSurface = placed.Value(first2d.Value(from).X, first2d.Value(from).Y);
                 var vertex = new Vertex();
                 builder.MakeVertex(ref vertex, p, Math.Max(edgeTolerance, 1.01 * p.DistanceTo(onSurface)));
-                madeVertices.Add(vertex);
+                restarts.Add((start, vertex));
                 double k = Math.Floor(G(0.5 * (from + to)));
                 Edge whole = ShapeCasts.Edge(edge.EmptyCopied());
                 builder.Add(whole, vertex.Oriented(Orientation.Forward));
@@ -946,7 +948,6 @@ internal static class TurnedSeams
                     Point3D onSurface = placed.Value(first2d.Value(tTo).X, first2d.Value(tTo).Y);
                     toVertex = new Vertex();
                     builder.MakeVertex(ref toVertex, p, Math.Max(edgeTolerance, 1.01 * p.DistanceTo(onSurface)));
-                    madeVertices.Add(toVertex);
                 }
                 else
                 {
@@ -1059,7 +1060,7 @@ internal static class TurnedSeams
             double forwardAt = inU ? cn + period : cn, backAt = inU ? cn : cn + period;
             used.Add((seam, At(forwardAt, ba), At(forwardAt, bb)));
             used.Add((ShapeCasts.Edge(seam.Reversed()), At(backAt, bb), At(backAt, ba)));
-            madeSeams.Add(seam);
+            madeSeams.Add((seam, ba, bb));
             made++;
         }
         if (made == 0)
@@ -1156,33 +1157,43 @@ internal static class TurnedSeams
             reshape.Remove(vertex.Oriented(Orientation.Forward));
         }
 
-        // Where they came from: each new seam is the old seams moved, and each vertex made where it crosses an edge their
-        // vertices moved; recorded as modified once the pass is applied, over the removals above (review 3's F2). A new seam
-        // or vertex otherwise reads as made by the operation: Select.New and Select.Last listed the moved seam
-        var oldVertices = new List<Shape>();
+        // Where they came from, each image with its own shape (decision 90325; review 3's F2, review 4's F3): recorded as
+        // modified once the pass is applied, over the removals above. A new seam or vertex otherwise reads as made by the
+        // operation (Select.New and Select.Last listed the moved seam), and crossed, every old with every new, a cylinder's top
+        // seam end had the bottom's new vertex for an image. A closed edge's restart is its old vertex moved, where that is
+        // dropped; kept on another edge, it stays itself and the restart is new, as a vertex splitting an open edge is
+        foreach ((Vertex old, Vertex image) in restarts)
+        {
+            if (dropped.Contains(old))
+            {
+                images.Add((old.Oriented(Orientation.Forward), image.Oriented(Orientation.Forward)));
+            }
+        }
+        // Each new seam piece is the old pieces whose range across overlaps its own (the same parameter on the old face and the
+        // remade one, which moved only along); one overlapping none, the old seam's nearest
+        var oldRanges = new List<(Edge Seam, double From, double To)>();
         foreach (Edge seam in seams)
         {
-            for (var ends = new Explorer(seam, ShapeKind.Vertex); ends.More(); ends.Next())
+            Curve2D seamCurve = Tool.CurveOnSurface(seam, face, out double f, out double l)!;
+            double a0 = Across(seamCurve.Value(f), inU), a1 = Across(seamCurve.Value(l), inU);
+            oldRanges.Add((ShapeCasts.Edge(seam.Oriented(Orientation.Forward)), Math.Min(a0, a1), Math.Max(a0, a1)));
+        }
+        double overlap = 1e-9 * Math.Max(1, period);
+        foreach ((Edge image, double from, double to) in madeSeams)
+        {
+            bool found = false;
+            foreach ((Edge seam, double oldFrom, double oldTo) in oldRanges)
             {
-                Shape vertex = ends.Current().Oriented(Orientation.Forward);
-                if (!oldVertices.Any(v => v.IsSame(vertex)))
+                if (Math.Min(to, oldTo) - Math.Max(from, oldFrom) > overlap)
                 {
-                    oldVertices.Add(vertex);
+                    images.Add((seam, image));
+                    found = true;
                 }
             }
-        }
-        foreach (Edge seam in seams)
-        {
-            foreach (Edge image in madeSeams)
+            if (!found)
             {
-                images.Add((seam.Oriented(Orientation.Forward), image));
-            }
-        }
-        foreach (Shape vertex in oldVertices)
-        {
-            foreach (Vertex image in madeVertices)
-            {
-                images.Add((vertex, image.Oriented(Orientation.Forward)));
+                (Edge nearest, double _, double _) = oldRanges.MinBy(r => Math.Max(r.From - to, from - r.To));
+                images.Add((nearest, image));
             }
         }
         return true;

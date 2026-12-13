@@ -267,4 +267,32 @@ public class SplitNearSeamTests
         if (!fuse)
             Assert.Equal(2, last.Value.Count);
     }
+
+    // Review 4's F3 (kernel decision 90325): a pocket whose face y = 3e-6 runs along a trimmed cylinder's seam moves the seam,
+    // which restarts both rim circles. Round 4 made each old seam end the image of both new ends, so the bottom rim's vertex
+    // was credited to the trim and the trimmed top's to the cylinder. Each rim vertex is now its own end's, as at the base
+    [Fact]
+    public void A_pocket_along_a_trimmed_cylinder_seam_credits_each_rim_vertex_to_its_own_step()
+    {
+        var x = new Vector3D(1, 0, 0);
+        var z = new Vector3D(0, 0, 1);
+        Part cyl = new Cylinder(5, 10);
+        Part step1 = cyl - new Box(20, 20, 4, placement: Placement.FromFrame(Frame3D.At(new Point3D(0, 0, 5), x, z)));
+        Part made = step1 - new Box(2, 1, 4, placement: Placement.FromFrame(Frame3D.At(new Point3D(5, 0.5 + 3e-6, 0), x, z)));
+        foreach (MadeByIncluding including in new[] { MadeByIncluding.Own, MadeByIncluding.Shared })
+        {
+            foreach ((Part step, double height) in new[] { (step1, 3.0), (cyl, -5.0) })
+            {
+                var vertices = made.VerticesMadeBy(step, including);
+                Assert.True(vertices.IsSuccess, vertices.Error?.Message);
+                Assert.Single(vertices.Value);
+                Assert.Equal(height, vertices.Value[0].Center().Z, 1e-6);
+                // And the edges: each step's on its own rim or along the seam, never the other rim
+                var edges = made.EdgesMadeBy(step, including);
+                Assert.True(edges.IsSuccess, edges.Error?.Message);
+                Assert.NotEmpty(edges.Value);
+                Assert.DoesNotContain(edges.Value, e => Math.Abs(e.Center().Z - (height == 3.0 ? -5.0 : 3.0)) < 1e-6);
+            }
+        }
+    }
 }
