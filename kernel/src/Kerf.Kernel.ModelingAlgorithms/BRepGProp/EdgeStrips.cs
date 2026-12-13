@@ -380,9 +380,11 @@ internal sealed class EdgeStrips
                     return false;
                 case ShapeKind.Face:
                     LooseFace |= !inShell;
-                    // A face the full pass leaves out (no surface, or measured on its mesh) adds no vertex to its box
-                    bool counted = measure && !_across && ((BrepTFace)t).Surface() is not null
-                        && !(useTriangulation && ((BrepTFace)t).Triangulation() is { NodeCount: > 0, TriangleCount: > 0 });
+                    // A face the full pass leaves out (no surface, or measured on its mesh) adds no vertex to its box. A face
+                    // that isn't a BRep face (only TFace.EmptyCopy makes one) has no surface to read: it adds none either, and
+                    // its edges are still read for growth
+                    bool counted = measure && !_across && t is BrepTFace bf && bf.Surface() is not null
+                        && !(useTriangulation && bf.Triangulation() is { NodeCount: > 0, TriangleCount: > 0 });
                     for (int i = 0; i < children.Extent(); i++)
                     {
                         Shape child = children.ItemAt(i);
@@ -435,29 +437,27 @@ internal sealed class EdgeStrips
         }
 
         // A lone face (the area's gate): only an edge it uses twice is joined, where it grew, or where the face is under 1
-        // across. Any grown edge used twice, or any edge used twice in a face under 1 across, needs the full pass
+        // across. Any grown edge used twice, or any edge used twice in a face under 1 across, needs the full pass. The edges
+        // met are kept in a set by reference, so the read is linear in the face's edges (review 2, S1: a list was quadratic)
         public bool SeamMayNeed(in Shape face)
         {
-            var edges = new List<(TShape Edge, bool Grown)>();
+            var met = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
             bool anyTwice = false;
             for (var all = new Explorer(face, ShapeKind.Edge); all.More(); all.Next())
             {
                 TShape t = all.Current().TShape()!;
-                bool grown = t is BrepTEdge e && e.Tolerance() > Confusion;
-                foreach (var (seen, _) in edges)
+                if (met.Add(t))
                 {
-                    if (ReferenceEquals(seen, t))
-                    {
-                        if (grown)
-                        {
-                            return true;
-                        }
-
-                        anyTwice = true;
-                    }
+                    continue;
                 }
 
-                edges.Add((t, grown));
+                // Met before: the same TShape, so grown or not as it was then
+                if (t is BrepTEdge e && e.Tolerance() > Confusion)
+                {
+                    return true;
+                }
+
+                anyTwice = true;
             }
 
             return anyTwice;

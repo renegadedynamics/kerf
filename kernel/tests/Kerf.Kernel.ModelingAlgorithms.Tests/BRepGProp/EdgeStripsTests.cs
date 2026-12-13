@@ -206,24 +206,107 @@ public class EdgeStripsTests
         Assert.True(EdgeStrips.MayNeedClosing(both, 6000));
     }
 
-    [Fact]
-    public void Area_of_a_mirrored_placement_is_the_unmirrored_area()
+    // The placements the mirror test takes, by name: the composed transform a shape under them is moved by
+    private static Transform3D MirrorCase(string name) => name switch
+    {
+        "plane mirror" => Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitX)),
+        // Scale -1 with an identity matrix
+        "point mirror" => Transform3D.Mirror(new Point3D(0.01, 0.02, 0.03)),
+        // Two plane mirrors: proper again
+        "double mirror" => Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitX))
+            * Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0.01), new Direction3D(0, 1, 1))),
+        // A mirror about an axis is a half-turn: scale +1, proper
+        "half-turn" => Transform3D.Mirror(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 1, 1))),
+        // A plane mirror inside a compound mirrored again (built by Mirrored below)
+        "mirror in a mirror" => Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitZ))
+            * Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitX)),
+        _ => throw new ArgumentException(name),
+    };
+
+    private static Shape Mirrored(Shape s, string name)
+    {
+        if (name != "mirror in a mirror")
+        {
+            return s.Moved(Placement.FromTransform(MirrorCase(name)));
+        }
+
+        Compound inner = new(), outer = new();
+        BrepBuilder builder = new();
+        builder.MakeCompound(ref inner);
+        builder.Add(inner, s.Moved(Placement.FromTransform(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitX)))));
+        builder.MakeCompound(ref outer);
+        builder.Add(outer, inner);
+        return ((Shape)outer).Moved(Placement.FromTransform(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitZ))));
+    }
+
+    [Theory]
+    [InlineData("plane mirror")]
+    [InlineData("point mirror")]
+    [InlineData("double mirror")]
+    [InlineData("half-turn")]
+    [InlineData("mirror in a mirror")]
+    public void Area_of_a_mirrored_placement_is_the_unmirrored_area(string placement)
     {
         // Review 1's M1: the strips' area is taken across the face's boundary, by the surface's normal; under a mirrored
         // placement that normal, carried as a vector, points the other way, and the strips doubled the faces' overlap rather
-        // than took it away (the common of two cylinders at 1e-3: area +1.26e-5, centre of area 1.26e-4 of the scale out)
+        // than took it away (the common of two cylinders at 1e-3: area +1.26e-5, centre of area 1.26e-4 of the scale out).
+        // The rows pin IsNegative's sign-in-scale reading (review 2, N2): a point mirror is negative by its scale alone, a
+        // double mirror and a half-turn are proper, and a mirror nested in a mirror composes to a proper placement
         Shape small = CylinderCommon(Scale);
-        Shape mirrored = small.Moved(Placement.FromTransform(Transform3D.Mirror(new Frame3D(new Point3D(0, 0, 0), Direction3D.UnitX))));
+        Transform3D t = MirrorCase(placement);
+        Shape mirrored = Mirrored(small, placement);
         double area = small.IntegrateArea().Value;
         Assert.Equal(1, mirrored.IntegrateArea().Value / area, 1e-9);
-        Point3D centre = small.CenterOfArea().Value, mirroredCentre = mirrored.CenterOfArea().Value;
-        Assert.True(new Point3D(-mirroredCentre.X, mirroredCentre.Y, mirroredCentre.Z).DistanceTo(centre) < 1e-9 * 20 * Scale,
-            $"area centre {mirroredCentre} against {centre}, mirrored");
+        Point3D centre = small.CenterOfArea().Value.Transformed(t), mirroredCentre = mirrored.CenterOfArea().Value;
+        Assert.True(mirroredCentre.DistanceTo(centre) < 1e-9 * 20 * Scale, $"area centre {mirroredCentre} against {centre}, {placement}");
         MassProperties props = small.MassProperties(Dimension.Area), mirroredProps = mirrored.MassProperties(Dimension.Area);
         Assert.Equal(1, mirroredProps.Mass / props.Mass, 1e-9);
 
-        // The volume was right under a mirror, and is: the same size, negative, its centre mirrored (as OCCT's figure is)
-        Assert.Equal(-1, mirrored.IntegrateVolume().Value / small.IntegrateVolume().Value, 1e-9);
+        // The volume was right under a mirror, and is: the same size, negative under an improper placement, its centre moved
+        // with the shape (as OCCT's figure is)
+        Assert.Equal(t.IsNegative ? -1 : 1, mirrored.IntegrateVolume().Value / small.IntegrateVolume().Value, 1e-9);
+        Point3D massCentre = small.MassProperties(Dimension.Volume).CenterOfMass.Transformed(t);
+        Assert.True(mirrored.MassProperties(Dimension.Volume).CenterOfMass.DistanceTo(massCentre) < 1e-9 * 20 * Scale, placement);
+    }
+
+    // A polygon face of n edges round a circle of radius 10: no seam, no grown edge, 20 across
+    private static Face Polygon(int n)
+    {
+        var polygon = new MakePolygon();
+        for (int i = 0; i < n; i++)
+        {
+            double a = 2 * Math.PI * i / n;
+            polygon.Add(new Point3D(10 * Math.Cos(a), 10 * Math.Sin(a), 0));
+        }
+        polygon.Close();
+        return new MakeFace(polygon.Wire(), onlyPlane: true).Face();
+    }
+
+    // The least time of some reads of the area gate of the face, in ticks
+    private static long GateTicks(Face face)
+    {
+        long best = long.MaxValue;
+        for (int r = 0; r < 7; r++)
+        {
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            Assert.False(EdgeStrips.MayNeedAreaClosing(face));
+            best = Math.Min(best, System.Diagnostics.Stopwatch.GetTimestamp() - start);
+        }
+        return best;
+    }
+
+    [Fact]
+    public void Area_gate_of_a_lone_face_is_linear_in_its_edges()
+    {
+        // Review 2's S1: the lone face's read compared each edge with every earlier one, so 50,000 edges took 638 ms where the
+        // base took 10. Four times the edges must take about four times as long, not sixteen: the bound of 10 leaves room
+        // for a shared machine's noise either way
+        Face small = Polygon(10_000), large = Polygon(40_000);
+        double exact = 0.5 * 40_000 * 100 * Math.Sin(2 * Math.PI / 40_000);
+        Assert.Equal(1, ((Shape)large).IntegrateArea().Value / exact, 1e-9);
+        GateTicks(small);
+        double ratio = (double)GateTicks(large) / GateTicks(small);
+        Assert.True(ratio < 10, $"40,000 edges took {ratio:F1} times as long as 10,000");
     }
 
     // A box whose shell keeps its closed flag with a face taken out: a BREP file carries the flag as written, and a shell
@@ -266,5 +349,39 @@ public class EdgeStripsTests
         Result<double> small = BoxMissingAFace(0.01).IntegrateVolume();
         Assert.False(small.IsSuccess);
         Assert.Equal(MeasurementDiagnostics.AccuracyUnconfirmed, small.Error!.Code);
+    }
+
+    // The common of two cylinders at 1e-3 (whose curves end under 1e-7 apart) beside a 1e-3 box 0.7 away, in one compound
+    private static (Shape Both, double Sum) SmallBesideFar()
+    {
+        Shape common = CylinderCommon(Scale);
+        Shape box = Primitives.Box(Scale, Scale, Scale, new Frame3D(new Point3D(0.7, 0.7, 0.7), Direction3D.UnitZ)).Value.Shape;
+        Compound both = new();
+        BrepBuilder builder = new();
+        builder.MakeCompound(ref both);
+        builder.Add(both, common);
+        builder.Add(both, box);
+        return (both, CylinderCommon(1).IntegrateVolume().Value * Scale * Scale * Scale + Scale * Scale * Scale);
+    }
+
+    [Fact(Skip = "Review 2's pre-existing item 1: the 1-across rule reads the compound's box, not each part's; 0.13.0")]
+    public void A_small_part_beside_a_far_one_in_a_compound_measures_as_alone()
+    {
+        var (both, sum) = SmallBesideFar();
+        Assert.Equal(1, both.IntegrateVolume().Value / sum, 1e-6);
+    }
+
+    [Fact]
+    public void Known_limit_a_small_part_beside_a_far_one_in_a_compound_takes_its_sub_1e_7_gaps_as_exact()
+    {
+        // Today's figure, pinned until the strict test above passes: the compound's box is 1 or more across, so the common's
+        // gaps under 1e-7 are taken as exact (GapClosures.SmallestGap, EdgeStrips.Of's screen) and their error is levered by
+        // the 0.7 to the box: -8.11e-5 of the common here (review 2's probe, with its own common built centred: +6.2e-5 on
+        // this branch, +1.6e-4 on the base). Alone, the common measures right
+        var (both, sum) = SmallBesideFar();
+        double truth = CylinderCommon(1).IntegrateVolume().Value * Scale * Scale * Scale;
+        Assert.Equal(1, CylinderCommon(Scale).IntegrateVolume().Value / truth, 1e-7);
+        double off = (both.IntegrateVolume().Value - sum) / truth;
+        Assert.True(Math.Abs(off - -8.11e-5) < 0.05e-5, $"the compound is off by {off:G4} of the common");
     }
 }
