@@ -309,11 +309,14 @@ A loft that folds is refused, and where its builds are large (a rail fitted to t
 weights that would build stops at its work limit and offers none (decision 89724). A Curvature end is held to 1e-6, searched across each span, broken
 wherever the section crosses a knot line of the face it lies on, and each piece at Chebyshev points in the loft's parameter
 and again in the face's own, as a face whose parameter runs unevenly along the edge packs its features into a narrow stretch
-of it (then about every local largest: a search, not a bound; decisions 89726 and 89727). The knots are read from B-spline and Bézier faces and from trimmed, offset and swept
-faces over them; on a face whose structure Kerf can't read (a swept surface on an offset curve, or any surface known only
+of it (then about every local largest: a search, not a bound; decisions 89726 and 89727). The knots are read from
+B-spline and Bézier faces and from trimmed, offset and swept faces over them; on a face whose structure Kerf can't read (a swept surface on an offset curve, or any surface known only
 by evaluating it) a feature in its bending narrower than the points' spacing can pass unseen. A Curvature end on a face of
 many knots costs more, as each patch the section crosses is searched. More than ten sizes from the origin, where the
-coordinates' rounding moves the curvature, the end is held to 5e-7, and a loft past it is refused saying to build it nearer the origin and move the part after (decision 89725).
+coordinates' rounding moves the curvature, the end is held to 5e-7, and a loft past it is refused saying to build it
+nearer the origin and move the part after (decision 89725). Where the end's faces meet along the section (a flat face
+beside a blend, a plate round an insert), each holds a point only within its own boundary, so a plane doesn't take over
+its neighbour's bending, and each face's corners on the section are looked at however narrow the face (decision 89728).
 `RailsByHeight` fits every rail so its height along the loft follows the loft's, so rails of one shape drawn with
 different spacing shape it alike; it costs poles along the loft (in a case measured, about four times the rails' own),
 which `LoftReport.PoleCount` shows, so it doesn't lighten a loft whose rails differ (ellipse to circle: 3892 poles

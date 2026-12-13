@@ -105,3 +105,15 @@
   - Cost: none on analytic faces and lofts without a Curvature end (the same poles); on B-spline faces the same poles,
     allocating 1.3 to 3.7 times as much in 1.3 to 2.9 times the time on a few knots (most where the section changes face
     or crosses the face's parameters unevenly), and 2.2 to 3.2 times in 2.8 to 3.8 times on 60 to 400 knot spans.
+- **`Loft`, a Tangent or Curvature end on faces meeting along the section, after review 9** (decisions 89727 and 89728).
+  - A face holds a point of the section only within its own boundary. A plane held every point of its plane, so a face
+    tangent to it along the same edge (a blend beside a flat face, an insert in a plate) was taken over: a Curvature end
+    built flat, reporting nought, 3e-6 off the face's bending (every case measured), and a Tangent end reported an
+    angle of nought 1e-3 rad off. Such lofts now follow the face, or are refused with `modeling.loft-inexact`.
+  - Each face's corners on the section are looked at, so a face narrower than the points the end is checked at is
+    seen; a Tangent end onto faces creased against each other there is refused rather than built.
+  - A section grazing a knot line where its face is only C1 or C0 is found wherever the face's parameter turns toward
+    it between the search's points, and to a ten-thousandth of their spacing; both of the face's parameters are
+    sampled where both run; past the search's limit on splitting, a piece keeps its points in the face's parameter.
+  - Nothing costs more; Curvature ends on B-spline faces allocate 0.34 to 0.93 times what they did. Four lofts on
+    B-spline faces build slightly different poles, now reporting what is measured.
