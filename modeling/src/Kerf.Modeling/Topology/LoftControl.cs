@@ -154,8 +154,8 @@ public abstract record SectionCondition
     /// which carry on within the section's plane, are passed over); a point no face holds (further off than a millionth of
     /// the section's size) fails with <see cref="ModelingDiagnostics.LoftFaceOffSection"/>. The faces are those of the part
     /// beyond the section, the loft carrying on from them: a face that runs on under the loft, on its own side of the section,
-    /// is passed over with a warning, and a point held only by such faces fails, both with
-    /// <see cref="ModelingDiagnostics.LoftFaceUnderLoft"/>. At a corner of the section the
+    /// is passed over where a face beyond holds the same points, and where none does the loft continues it, over it (a cover
+    /// rising over a dome's cap), each with a warning, <see cref="ModelingDiagnostics.LoftFaceUnderLoft"/>. At a corner of the section the
     /// loft runs along the line both faces' tangent planes share there, so it is tangent to both. Met within 1e-7 rad,
     /// measured (<see cref="LoftReport.EndReport.AngleFromRequested"/>).
     /// </summary>

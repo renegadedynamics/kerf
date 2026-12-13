@@ -592,6 +592,8 @@ internal static partial class ControlledLoft
                 var normal = su.Cross(sv).Normalized();
                 var loft = new Form(normal, su, sv, suu.Dot(normal), suv.Dot(normal), svv.Dot(normal));
                 var face = Across(section, faces, p, su, hint, cache).Face;
+                // A face under the loft is passed over below only while the loft carries on a face beyond (review 11's S2)
+                var followed = cache.Followed(section, face);
                 var compared = Compared(loft, FormOf(face, p, section, cache), su, section.Size);
                 if (!(compared.Worst <= span))
                     (span, spanAt) = (double.IsFinite(compared.Worst) ? compared.Worst : double.PositiveInfinity, p);
@@ -601,7 +603,7 @@ internal static partial class ControlledLoft
                 if (knot || !(edge <= 1e-6))
                     foreach (var other in faces)
                         if (!SameFace(other, face) && FaceNormal(other, p, cache, alongHolds) is { Gap: var gap, Normal: var n, Uv: var uv } && gap <= alongHolds
-                            && !Under(section, other, p, n, uv, su, cache, holds))
+                            && (followed || Lies(section, other, p, n, uv, su, cache, holds) != Lie.Under))
                             edge = Math.Min(edge, Math.Abs(Compared(loft, FormOf(other, p, section, cache), su, section.Size).Along));
                 if (!(edge <= along))
                     (along, alongAt) = (double.IsFinite(edge) ? edge : double.PositiveInfinity, p);

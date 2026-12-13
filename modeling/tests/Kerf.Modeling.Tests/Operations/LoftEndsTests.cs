@@ -1091,7 +1091,7 @@ public class LoftEndsTests
     // z = 0 along it and G2 to z = 0 across its own sides, bending across the section by rel of 1/5 at its middle (x0),
     // between two planes ("plane"), a plane and a flat Bezier patch ("mixed"), or filling a notch in one plane ("notch");
     // tilted by `tilt` rad about the section, it meets its neighbours at that angle. Scaled by s about the origin
-    private static (List<Face> Faces, Face B, List<Face> Flat, Wire Section, Wire Top) Sliver(string flat, double w, double s, double rel = 3e-6, double tilt = 0, double x0 = 5)
+    private static (List<Face> Faces, Face B, List<Face> Flat, Wire Section, Wire Top) Sliver(string flat, double w, double s, double rel = 3e-6, double tilt = 0, double x0 = 5, double under = 5)
     {
         const double length = 10, h = 5;
         Point3D Q(double x, double y, double z) => P(x * s, y * s, z * s);
@@ -1114,8 +1114,9 @@ public class LoftEndsTests
         var flats = flat switch
         {
             // Under the loft, which runs from the section to y = -8: the face it would lie on, not one it carries on
-            "under" => new List<Face> { ShapeFactory.FromPlane(plane, Outline((0, -h), (length, -h), (length, 0), (0, 0))).Value },
-            "underbez" => [ShapeFactory.FromSurface(new BezierSurface(new Grid<Point3D>(new[] { Q(0, -h, 0), Q(0, 0, 0), Q(length, -h, 0), Q(length, 0, 0) }, 2, 2)), null, null, null, true).Value],
+            // (`under` wide)
+            "under" => new List<Face> { ShapeFactory.FromPlane(plane, Outline((0, -under), (length, -under), (length, 0), (0, 0))).Value },
+            "underbez" => [ShapeFactory.FromSurface(new BezierSurface(new Grid<Point3D>(new[] { Q(0, -under, 0), Q(0, 0, 0), Q(length, -under, 0), Q(length, 0, 0) }, 2, 2)), null, null, null, true).Value],
             "notch" => new List<Face> { ShapeFactory.FromPlane(plane, Outline((0, 0), (xl, 0), (xl, yb), (xr, yb), (xr, 0), (length, 0), (length, h), (0, h))).Value },
             "mixed" => [Flat(0, xl), Patch(xr, length)],
             _ => [Flat(0, xl), Flat(xr, length)],
@@ -1313,18 +1314,82 @@ public class LoftEndsTests
     }
 
     [Theory]
-    // A face under the loft alone, or with another face under it, carries nothing on: refused, naming the point
+    // Review 11's S1: a strip under the loft narrower than the side test's smallest step (three hold distances, 1e-6 of
+    // the section's size 5 s at least) held neither step, wasn't judged, and as the loft's own way (|â·N| = 1) beat B,
+    // tilted or bending: built flat, reading nought, 1e-3 rad or 2.98e-6 off B, at every scale. The side of its own edge
+    // on the section tells it now, at any width: B is taken, the strip passed over with a warning
+    [InlineData("under", 1.0, 1.0, true, true)]
+    [InlineData("under", 2.9, 1e-3, false, true)]
+    [InlineData("underbez", 0.5, 1e4, true, false)]
+    [InlineData("under", 2.9, 1.0, false, false)]
+    [InlineData("underbez", 1.0, 1e-3, true, false)]
+    [InlineData("underbez", 2.9, 1e4, false, true)]
+    public void An_end_beside_a_strip_under_the_loft_narrower_than_the_side_test_s_steps_follows_the_face_beyond(string flat, double holdsWide, double s, bool flatFirst, bool tangent)
+    {
+        var width = holdsWide * 1e-6 * Math.Max(1, 5 * s) / s;
+        var (faces, b, flats, section, top) = Sliver(flat, 10, s, rel: tangent ? 0 : 3e-6, tilt: tangent ? 1e-3 : 0, under: width);
+        if (!flatFirst)
+            faces.Reverse();
+        var made = SurfaceLoft([section, top], new ModelLoftOptions { Start = tangent ? new SectionCondition.Tangent(faces) : new SectionCondition.Curvature(faces) });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var at = Enumerable.Range(0, 2001).Select(i => (P(10 * s * i / 2000, 0, 0), new Vector3D(1, 0, 0))).ToList();
+        var (curvature, angle) = Across(made.Value.Surface, [b], section, new Vector3D(0, 1, 0), 5 * s, at: at);
+        if (tangent)
+            Assert.InRange(angle, 0, 1e-7);
+        else
+        {
+            Assert.InRange(curvature, 0, 1e-6);
+            Assert.True(made.Value.Report.Start!.CurvatureFromRequested!.Value >= 0.98 * curvature);
+            Assert.True(Across(made.Value.Surface, flats, section, new Vector3D(0, 1, 0), 5 * s, at: at).Curvature > 2e-6, "built flat");
+        }
+        if (flatFirst)
+            Assert.Equal(0, Value(Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftFaceUnderLoft), "face"));
+    }
+
+    [Theory]
+    // A face under the loft alone, or with another face under it: refused after review 10 (decision 89729), though built
+    // right before; since review 11's S2 the loft follows it, as before, with a warning naming it and the way the loft
+    // leaves the section
     [InlineData(1.0)]
     [InlineData(1e-3)]
     [InlineData(1e4)]
-    public void An_end_whose_only_faces_lie_under_the_loft_is_refused(double s)
+    public void An_end_whose_only_faces_lie_under_the_loft_follows_them_with_a_warning(double s)
     {
         var (_, _, flats, section, top) = Sliver("under", 10, s);
+        var at = Enumerable.Range(0, 401).Select(i => (P(10 * s * i / 400, 0, 0), new Vector3D(1, 0, 0))).ToList();
         foreach (var condition in new SectionCondition[] { new SectionCondition.Tangent(flats), new SectionCondition.Curvature(flats) })
         {
             var made = SurfaceLoft([section, top], new ModelLoftOptions { Start = condition });
-            Assert.False(made.IsSuccess, "built onto the face it lies on");
-            Assert.Equal(ModelingDiagnostics.LoftFaceUnderLoft, made.Error!.Code);
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            var (curvature, angle) = Across(made.Value.Surface, flats, section, new Vector3D(0, 1, 0), 5 * s, at: at);
+            Assert.InRange(angle, 0, 1e-7);
+            Assert.InRange(curvature, 0, 1e-6);
+            var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftFaceUnderLoft);
+            Assert.Equal(0, Value(warning, "face"));
+            Assert.Contains("leaves section 1 toward section 2, along (0, -1, 0)", warning.Message);
+        }
+    }
+
+    [Theory]
+    // A cover over a dome: the cap above the rim given, the loft rising from the rim over it (the suite's dome before review
+    // 10). Refused after review 10; followed again, with the warning, and right
+    [InlineData(1.0)]
+    [InlineData(1e-3)]
+    [InlineData(1e4)]
+    public void A_cover_rising_over_a_dome_s_cap_follows_the_cap(double s)
+    {
+        var (cap, rim) = Cut(new Sphere(10 * s), P(0, 0, 6 * s), Up);
+        foreach (var curvature in new[] { false, true })
+        {
+            var faces = cap.Faces().ToList();
+            var made = Loft([rim, Scaled(4, 20, s)], new ModelLoftOptions { Start = curvature ? new SectionCondition.Curvature(faces) : new SectionCondition.Tangent(faces) });
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            var (bending, angle) = Across(made.Value.Part, faces, rim, Up, 8 * s);
+            Assert.InRange(angle, 0, 1e-7);
+            Assert.InRange(made.Value.Report.Start!.AngleFromRequested!.Value.Radians, 0, 1e-7);
+            if (curvature)
+                Assert.InRange(bending, 0, 1e-6);
+            Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftFaceUnderLoft);
         }
     }
 

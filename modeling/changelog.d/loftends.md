@@ -117,13 +117,18 @@
     sampled where both run; past the search's limit on splitting, a piece keeps its points in the face's parameter.
   - Nothing costs more; Curvature ends on B-spline faces allocate 0.34 to 0.93 times what they did. Four lofts on
     B-spline faces build slightly different poles, now reporting what is measured.
-- **`Loft`, a Tangent or Curvature end on faces either side of its section, after review 10** (decisions 89729 and 89730).
+- **`Loft`, a Tangent or Curvature end on faces either side of its section, after reviews 10 and 11** (decisions 89729,
+  89730 and 89731).
   - An end carries on the faces beyond its section. A face given that runs on under the loft, on its own side of the
     section (the faces "at this edge" of a part split along it), was taken over the face beyond when they tied or were
-    creased: the loft built flat along it, 3e-6 or 1e-3 rad off the face beyond. It is now passed over with a warning,
-    `modeling.loft-face-under-loft`, and a point held only by such faces is refused with that code: give the faces of
-    the part the loft grows from. Lofts given such faces alone (a dome's cap above the rim the loft rises from) were
-    built along them and are now refused.
+    creased: the loft built flat along it, 3e-6 or 1e-3 rad off the face beyond. Where a face beyond holds the same
+    points it is now passed over with a warning, `modeling.loft-face-under-loft`, however narrow it is (a strip under
+    the loft narrower than three millionths of the section's size escaped the first fix and still built flat). Where
+    only faces under the loft hold them (a cover rising over a dome's cap, a blend rising over a fillet face, a canopy
+    over a deck from its edge) the loft continues them, as before, with the same warning saying which way the loft leaves
+    the section, so a loft that turns back over its own part (two sections, the second beside the part) can be told to
+    take a section that sets its way. A face whose side can't be told (a surface singular at the point) is refused
+    with that code where another face holding the point carries on too.
   - Every face of every end is known when deciding which faces lie near a point: two ends sharing their first and last
     faces no longer lose the second end's others (a notch's face built flat, 3e-6 off).
   - A face as narrow as the hold distance along the section is looked at, so one creased against its neighbors is

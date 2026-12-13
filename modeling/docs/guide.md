@@ -139,7 +139,8 @@ off square all round by a take-off or draft angle, `taper`, with an extrusion's 
 from the section), `SectionCondition.Along(direction, weight)` (along one direction that runs the loft's way),
 `SectionCondition.Tangent(faces, weight)` (G1 to the faces the section bounds, as a handle meets its boss; the part's
 every face may be given, its caps are passed over; the faces are those of the part beyond the section, and one running on
-under the loft, on its own side, is passed over with a warning, `modeling.loft-face-under-loft`) or
+under the loft, on its own side, is passed over where a face beyond holds the same points, or else continued, over it,
+each with a warning, `modeling.loft-face-under-loft`) or
 `SectionCondition.Curvature(faces, weight)` (G2: tangent to them and bending across
 the section as they do, so reflections run on smoothly; Smooth or NoOvershoot lofts (NoOvershoot's
 end span then a quintic, proved to keep between its sections only where its poles show it); with rails, each rail must
