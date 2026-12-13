@@ -23,4 +23,7 @@
   placeholder). Each moved vertex and seam is the image of its own old one in the history: a seam end's on that end's
   circle, a new seam piece of the old pieces beside it; a vertex where the new seam splits an open edge is new
   (decision 90325). A fault of Kerf's own met while seams or spheres are turned fails the operation with
-  `kerf.engine-fault`; an engine failure there still leaves the operation as given.
+  `kerf.engine-fault`, `BooleanOperations.RetryWithSpheresTurned` included (it gave null, "no retry", so a caller kept
+  its first result); an engine failure there still leaves the operation as given. Kerf's own Boolean after a feature's
+  draft prism failed, and the split of a cone's faces at its apex in a thickening, give such a fault rather than trying
+  another way.

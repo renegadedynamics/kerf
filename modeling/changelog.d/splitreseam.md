@@ -11,3 +11,7 @@
   90322, placeholder). The seam moved first is the old seam's image in the history, so `Select.New` and `Select.Last`
   name only the edges the operation made, as where the seam is left in place, and `VerticesMadeBy` and `EdgesMadeBy`
   credit each moved rim vertex and seam to the step that made it (kernel decision 90325).
+- Failures change: a fault of Kerf's own (`kerf.engine-fault`) met while a subtraction, intersection or union is made
+  again with its spheres turned, or with its volume checked, fails the operation with that fault; the first result was
+  kept, silently, or the first one's error given. A cap on a quadric (`Patch`) and a tapered extrusion's shell fail
+  with such a fault rather than trying the next surface or the kernel's offset.
