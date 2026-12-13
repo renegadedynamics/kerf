@@ -434,6 +434,22 @@ public sealed record LoftReport
 
         /// <summary>Where <see cref="CurvatureAlongSection"/> is largest; null where that is null.</summary>
         public Point3D? CurvatureAlongSectionAt { get; init; }
+
+        /// <summary>
+        /// For <see cref="SectionCondition.Curvature"/>, whether <see cref="CurvatureFromRequested"/> is proved within its
+        /// tolerance at every point of the section, not only where it was measured (a Taylor-model bound across each span
+        /// of each face; a loft that can't be shown to follow its faces is refused with
+        /// <c>modeling.loft-not-proved</c>): false where a face's surface isn't one the proof reads (an offset, an
+        /// extrusion or revolution, or one known only by evaluating it), whose end is the search's alone; null for the
+        /// other conditions.
+        /// </summary>
+        public bool? Proved { get; init; }
+
+        /// <summary>
+        /// The proved bound on <see cref="CurvatureFromRequested"/> over the whole section, at least what any point
+        /// measures, within the tolerance; null where <see cref="Proved"/> isn't true.
+        /// </summary>
+        public double? CurvatureFromRequestedBound { get; init; }
     }
 
     /// <summary>

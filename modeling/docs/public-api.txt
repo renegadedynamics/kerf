@@ -679,8 +679,10 @@ public sealed record Kerf.Modeling.LoftReport.EndReport : IEquatable<LoftReport.
   public Point3D? CurvatureAlongSectionAt { get; init; }
   public Point3D? CurvatureFromRequestedAt { get; init; }
   public SectionCondition Requested { get; init; }
+  public bool? Proved { get; init; }
   public double? CurvatureAlongSection { get; init; }
   public double? CurvatureFromRequested { get; init; }
+  public double? CurvatureFromRequestedBound { get; init; }
 public sealed record Kerf.Modeling.LoftReport.HoleChain : IEquatable<LoftReport.HoleChain>
   public HoleChain(ImmutableArray<int> InnerWires, ImmutableArray<Point3D> Seams, ImmutableArray<LoftReport.Connector> Connectors, int LateralFaceCount)
   public ImmutableArray<LoftReport.Connector> Connectors { get; init; }

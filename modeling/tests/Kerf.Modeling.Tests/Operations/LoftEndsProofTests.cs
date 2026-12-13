@@ -1,0 +1,184 @@
+// A Curvature end proved at every point of its section, not only where it is searched (decisions 90201 to 90203): on
+// planes, spheres, cylinders, cones and tori in closed form, at scales 1e-3, 1 and 1e4, and 1e-3 and 1 at 1e5 from the origin, each
+// bound at least what an independent measure finds at 1,001 points of each edge (5,001 in the PR's runs) (the face's form at its own projected
+// foot, from the surfaces' own evaluators), and within the tolerance.
+using Kerf.Construction;
+using Kerf.Measurement;
+using static Kerf.Modeling.Operations;
+
+namespace Kerf.Modeling.Tests;
+
+using Kerf.Modeling;
+
+public class LoftEndsProofTests
+{
+    private static Point3D P(double x, double y, double z) => new(x, y, z);
+
+    private static readonly Vector3D Up = new(0, 0, 1);
+
+    private static Wire CircleAt(Point3D c, double r) =>
+        ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.At(c, new Vector3D(1, 0, 0), Up), r)).Value]).Value;
+
+    private static Wire RectAt(Point3D c, double w, double h) =>
+        ShapeFactory.Polygon([P(c.X + w / 2, c.Y + h / 2, c.Z), P(c.X - w / 2, c.Y + h / 2, c.Z), P(c.X - w / 2, c.Y - h / 2, c.Z), P(c.X + w / 2, c.Y - h / 2, c.Z)], closed: true).Value;
+
+    // A part cut by a plane: the part above it, and the cut face's outer wire
+    private static (List<Face> Faces, Wire Cut) Cut(Part part, Point3D origin, Vector3D normal)
+    {
+        var above = Split(part, Frame3D.At(origin, normal.Cross(new Vector3D(0, 1, 0)).Magnitude > 1e-9 ? normal.Cross(new Vector3D(0, 1, 0)) : new Vector3D(1, 0, 0), normal), Keep.Top).Value;
+        var n = normal.Normalized();
+        var cut = above.Faces().Where(f => f.ToSurface().Value.TryGetPlane(out var pl)
+            && Math.Abs(pl.Axis.Direction.X * n.X + pl.Axis.Direction.Y * n.Y + pl.Axis.Direction.Z * n.Z) > 1 - 1e-9
+            && Math.Abs((f.Center() - origin).Dot(n)) < 1e-6 * (1 + origin.DistanceTo(P(0, 0, 0))))
+            .OrderByDescending(f => f.OuterWire().Value.Edges().Sum(e => e.Length)).First();
+        return (above.Faces().ToList(), cut.OuterWire().Value);
+    }
+
+    /// <summary>A section's size as the loft takes it: its furthest point from its centre (here of 400 points an edge).</summary>
+    internal static double SizeOf(Wire section)
+    {
+        var points = section.Edges().SelectMany(e => Enumerable.Range(0, 400).Select(i => e.PositionAt(i / 400.0))).ToList();
+        var centre = new Point3D(points.Average(q => q.X), points.Average(q => q.Y), points.Average(q => q.Z));
+        return points.Max(q => q.DistanceTo(centre));
+    }
+
+    /// <summary>
+    /// What the proof bounds, measured independently at <paramref name="points"/> + 1 points of each edge of the section:
+    /// the loft's face and the face carried on (holding the point, nearest in angle), each form from its own surface at its
+    /// own projected foot, in the frame of the edge's tangent t and x = n × t; the larger eigenvalue's size of the twist
+    /// and across differences' form (the along entry none, decision 89706) over the larger of the face's largest principal
+    /// curvature and one over <paramref name="size"/>.
+    /// </summary>
+    internal static double Independent(Shape loft, IEnumerable<Face> faces, Wire section, double size, int points = 1000)
+    {
+        double worst = 0;
+        var measured = 0;
+        var sides = loft.Faces().Where(f => !f.ToSurface().Value.TryGetPlane(out _)).ToList();
+        var targets = faces.ToList();
+        foreach (var edge in section.Edges())
+            for (int i = 0; i <= points; i++)
+            {
+                var p = edge.PositionAt(i / (double)points);
+                var tangent = edge.TangentAt(i / (double)points);
+                (Func<Vector3D, Vector3D, double> Form, Vector3D Normal, double Gap) At(Face f)
+                {
+                    var (uv, gap) = f.ParametersOf(p);
+                    var surface = f.ToSurface().Value;
+                    var d = surface.Derivatives(uv.X, uv.Y, 2);
+                    var nd = surface.Normal(uv.X, uv.Y);
+                    var n = new Vector3D(nd.X, nd.Y, nd.Z);
+                    var (a, b, c) = (d.DerivativeU.Dot(d.DerivativeU), d.DerivativeU.Dot(d.DerivativeV), d.DerivativeV.Dot(d.DerivativeV));
+                    var det = a * c - b * b;
+                    (double, double) In(Vector3D x)
+                    {
+                        var (rx, ry) = (d.DerivativeU.Dot(x), d.DerivativeV.Dot(x));
+                        return ((c * rx - b * ry) / det, (a * ry - b * rx) / det);
+                    }
+                    double Form(Vector3D x, Vector3D y)
+                    {
+                        var ((x1, x2), (y1, y2)) = (In(x), In(y));
+                        return x1 * y1 * d.DerivativeUU.Dot(n) + (x1 * y2 + x2 * y1) * d.DerivativeUV.Dot(n) + x2 * y2 * d.DerivativeVV.Dot(n);
+                    }
+                    return (Form, n, gap);
+                }
+                foreach (var side in sides)
+                {
+                    var l = At(side);
+                    if (!(l.Gap < 1e-6 * size))
+                        continue;
+                    var held = targets.Select(f => (Face: f, At: At(f))).Where(t => t.At.Gap < 1e-6 * Math.Max(1, size))
+                        .Select(t => (t.Face, t.At, Angle: Math.Atan2(l.Normal.Cross(t.At.Normal).Magnitude, Math.Abs(l.Normal.Dot(t.At.Normal))))).ToList();
+                    if (held.Count == 0)
+                        continue;
+                    var nearest = held.Min(h => h.Angle);
+                    // At a corner the side beyond it holds the point too, the edge running square into it: not its edge
+                    var along = tangent - l.Normal * tangent.Dot(l.Normal);
+                    if (!(along.Magnitude > 0.5 * tangent.Magnitude))
+                        continue;
+                    var t = along.Normalized();
+                    var x = l.Normal.Cross(t).Normalized();
+                    double Difference((Func<Vector3D, Vector3D, double> Form, Vector3D Normal, double Gap) face)
+                    {
+                        var sign = Math.Sign(face.Normal.Dot(l.Normal));
+                        var (ftt, ftx, fxx) = (sign * face.Form(t, t), sign * face.Form(t, x), sign * face.Form(x, x));
+                        var (dtx, dxx) = (l.Form(t, x) - ftx, l.Form(x, x) - fxx);
+                        var principal = Math.Abs(ftt + fxx) / 2 + Math.Sqrt((ftt - fxx) * (ftt - fxx) / 4 + ftx * ftx);
+                        return (Math.Abs(dxx) / 2 + Math.Sqrt(dxx * dxx / 4 + dtx * dtx)) / Math.Max(principal, 1 / size);
+                    }
+                    worst = Math.Max(worst, held.Where(h => h.Angle <= Math.Max(nearest, 1e-6)).Min(h => Difference(h.At)));
+                    measured++;
+                }
+            }
+        Assert.True(measured >= points, $"only {measured} points measured");
+        return worst;
+    }
+
+    /// <summary>A loft's Curvature start, proved: its bound within the tolerance, at least its own largest and the independent measure's.</summary>
+    internal static LoftReport.EndReport Proved(LoftedPart made, IEnumerable<Face> faces, Wire section, double size, int points = 1000)
+    {
+        Assert.True(made.Part.IsValid);
+        var start = made.Report.Start!;
+        Assert.True(start.Proved, "not proved");
+        var bound = start.CurvatureFromRequestedBound!.Value;
+        Assert.InRange(bound, 0, 1e-6);
+        // Far from the origin (ten sizes and more) the search reads the poles before they were stored, at their coordinates'
+        // rounding, and the independent measure is taken in a frame moved to the section (exactly: each coordinate's
+        // difference from one near it is exact), else that rounding swamps it too
+        var o = section.Edges().First().PositionAt(0);
+        var far = new Vector3D(o.X, o.Y, o.Z).Magnitude > 10 * size;
+        if (!far)
+            Assert.True(bound >= start.CurvatureFromRequested!.Value, $"bound {bound:G3} under the largest measured {start.CurvatureFromRequested:G3}");
+        var by = new Vector3D(-o.X, -o.Y, -o.Z);
+        var independent = far
+            ? Independent(made.Part.Translated(by, true), faces.Select(f => f.Translated(by, true)).ToList(), section.Translated(by, true), size, points)
+            : Independent(made.Part, faces, section, size, points);
+        Assert.True(bound >= independent, $"bound {bound:G3} under the independent measure {independent:G3}");
+        return start;
+    }
+
+    public static TheoryData<string, double, double> Elementary()
+    {
+        var data = new TheoryData<string, double, double>();
+        foreach (var kind in new[] { "sphere", "box", "cylinder", "cone", "torus" })
+        {
+            foreach (var s in new[] { 1e-3, 1, 1e4 })
+                data.Add(kind, s, 0);
+            data.Add(kind, 1e-3, 1e5);
+            data.Add(kind, 1, 1e5);
+        }
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(Elementary))]
+    public void Curvature_onto_elementary_faces_is_proved_at_every_point(string kind, double s, double offset)
+    {
+        Point3D Q(double x, double y, double z) => P(offset + s * x, s * y, s * z);
+        var place = Placement.FromFrame(Frame3D.At(Q(0, 0, 0), new Vector3D(1, 0, 0), Up));
+        var (part, origin, normal, top) = kind switch
+        {
+            // A dome's rim to a square; a box's sides to a smaller square (planes, corners); a cylinder, a cone cut at a
+            // slant (the section an ellipse, the faces bending across it and twisting along it); a torus's outer rim
+            "sphere" => ((Part)new Sphere(10 * s, placement: place), Q(0, 0, 6), Up, (Shape)RectAt(Q(0, 0, 20), 8 * s, 8 * s)),
+            "box" => (new Box(20 * s, 20 * s, 10 * s, placement: place), Q(0, 0, 0), Up, RectAt(Q(0, 0, 20), 10 * s, 10 * s)),
+            "cylinder" => (new Cylinder(10 * s, 40 * s, placement: place), Q(0, 0, 5), new Vector3D(0, -0.4, 1), CircleAt(Q(0, 0, 40), 6 * s)),
+            "cone" => (new Cone(10 * s, 4 * s, 20 * s, placement: place), Q(0, 0, 0), new Vector3D(0.3, 0, 1), CircleAt(Q(0, 0, 20), 3 * s)),
+            _ => (new Torus(10 * s, 3 * s, placement: place), Q(0, 0, 1.5), Up, CircleAt(Q(0, 0, 12), 9 * s)),
+        };
+        var (faces, section) = Cut(part, origin, normal);
+        var size = SizeOf(section);
+        var made = ControlledLoft([section, top], new ModelLoftOptions { Start = new SectionCondition.Curvature(faces) });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Proved(made.Value, faces, section, size);
+    }
+
+    [Fact]
+    public void An_end_without_a_curvature_condition_reports_no_proof()
+    {
+        var (faces, section) = Cut(new Sphere(10), P(0, 0, 6), Up);
+        var made = ControlledLoft([section, CircleAt(P(0, 0, 20), 4)], new ModelLoftOptions { Start = new SectionCondition.Tangent(faces) });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Null(made.Value.Report.Start!.Proved);
+        Assert.Null(made.Value.Report.Start!.CurvatureFromRequestedBound);
+    }
+}

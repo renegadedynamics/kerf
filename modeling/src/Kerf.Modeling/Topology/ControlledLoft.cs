@@ -1004,10 +1004,10 @@ internal static partial class ControlledLoft
 
         var (startReport, startAsked) = closed ? (null, null)
             : startTip is { } st ? TipReport(options.Start, allColumns, 0, st, noses[0]?.Axis)
-            : EndReport(sections[0], options.Start, allColumns, 0, faces, LoopSection(loops, 0));
+            : EndReport(sections[0], options.Start, allColumns, 0, shape != LoftInterpolation.Smooth ? v[1] : 1, faces, LoopSection(loops, 0));
         var (endReport, endAsked) = closed ? (null, null)
             : endTip is { } et ? TipReport(options.End, allColumns, 1, et, noses[1]?.Axis)
-            : EndReport(sections[k - 1], options.End, allColumns, 1, faces, LoopSection(loops, k - 1));
+            : EndReport(sections[k - 1], options.End, allColumns, 1, shape != LoftInterpolation.Smooth ? v[count - 2] : 0, faces, LoopSection(loops, k - 1));
         // An end condition is met, measured on the surfaces as made, or the loft is refused: judged on the number measured,
         // so a NaN refuses as it always did (the report holds no angle for it)
         foreach (var (asked, s) in new[] { (startAsked, 0), (endAsked, count - 1) })
@@ -2084,7 +2084,7 @@ internal static partial class ControlledLoft
     /// and refined (Tangent, Curvature, a taper), at every knot across and the four points between each two that the field
     /// was checked at, as finely as it was made (review 1 of L5); else at nine even points.
     /// </summary>
-    private static (LoftReport.EndReport? Report, double? Asked) EndReport(Section section, SectionCondition asked, Column[] columns, double v, FaceCache cache, Func<Column, Section>? loopSection)
+    private static (LoftReport.EndReport? Report, double? Asked) EndReport(Section section, SectionCondition asked, Column[] columns, double v, double band, FaceCache cache, Func<Column, Section>? loopSection)
     {
         Section Own(Column column) => loopSection is null ? section : loopSection(column);
         var field = asked is SectionCondition.Tangent or SectionCondition.Curvature || Tapered(asked);
@@ -2179,8 +2179,8 @@ internal static partial class ControlledLoft
         // A curvature end's bending, measured (decision 89706)
         if (asked is SectionCondition.Curvature)
         {
-            var (largest, at, alongEdge, alongAt) = CurvatureFromRequested(section, faces, columns, v, cache, loopSection);
-            report = report with { CurvatureFromRequested = largest, CurvatureFromRequestedAt = at, CurvatureAlongSection = alongEdge, CurvatureAlongSectionAt = alongAt };
+            var (largest, at, alongEdge, alongAt, proved, bound) = CurvatureFromRequested(section, faces, columns, v, band, cache, loopSection);
+            report = report with { CurvatureFromRequested = largest, CurvatureFromRequestedAt = at, CurvatureAlongSection = alongEdge, CurvatureAlongSectionAt = alongAt, Proved = proved, CurvatureFromRequestedBound = proved ? bound : null };
         }
         return (report, fromAsked);
     }

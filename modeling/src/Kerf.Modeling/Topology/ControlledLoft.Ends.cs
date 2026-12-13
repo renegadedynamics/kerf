@@ -448,24 +448,35 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// <see cref="CurvatureFromRequested(Section, ImmutableArray{Face}, Column[], double, FaceCache)"/> over every loop, each
+    /// <see cref="CurvatureFromRequested(Section, ImmutableArray{Face}, Column[], double, FaceCache, EndProof)"/> over every loop, each
     /// loop's columns against its own section (<paramref name="loopSection"/>; null for one loop).
     /// </summary>
-    private static (double Largest, Point3D At, double Along, Point3D AlongAt) CurvatureFromRequested(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache, Func<Column, Section>? loopSection)
+    /// <remarks>
+    /// Then proved (decision 90201, <see cref="ColumnsProved"/>): the largest of the proof's samples joins the search's;
+    /// where the proof couldn't settle a piece and nothing measured is past the tolerance, the loft is refused with
+    /// loft-not-proved, naming the place. Proved is false where a face isn't read (its pieces are searched only).
+    /// </remarks>
+    private static (double Largest, Point3D At, double Along, Point3D AlongAt, bool Proved, double Bound) CurvatureFromRequested(Section section, ImmutableArray<Face> faces, Column[] columns, double v, double band, FaceCache cache, Func<Column, Section>? loopSection)
     {
-        if (loopSection is null)
-            return CurvatureFromRequested(section, faces, columns, v, cache);
+        var proof = new EndProof { Origin = new Vector3D(section.Centroid.X, section.Centroid.Y, section.Centroid.Z), Band = band };
         var (largest, at, along, alongAt) = (0.0, section.Centroid, 0.0, section.Centroid);
-        foreach (var group in columns.GroupBy(loopSection))
+        IEnumerable<Grouped> groups = loopSection is null ? [new Grouped(section, columns)] : columns.GroupBy(loopSection).Select(g => new Grouped(g.Key, [.. g]));
+        foreach (var group in groups)
         {
-            var here = CurvatureFromRequested(group.Key, faces, [.. group], v, cache);
+            var here = CurvatureFromRequested(group.Section, faces, group.Columns, v, cache, proof);
             if (!(here.Largest <= largest))
                 (largest, at) = (here.Largest, here.At);
             if (!(here.Along <= along))
                 (along, alongAt) = (here.Along, here.AlongAt);
         }
-        return (largest, at, along, alongAt);
+        if (proof.Unresolved is { } place && largest <= CurvatureTolerance)
+            throw Refusal(ModelingDiagnostics.LoftNotProved, string.Create(CultureInfo.InvariantCulture,
+                $"Section {section.Index + 1}'s curvature end couldn't be proved to bend as its faces do within {CurvatureTolerance:G1} near ({place.X:G6}, {place.Y:G6}, {place.Z:G6}): {proof.UnresolvedWhy}. No point measured strays past the tolerance (the largest {largest:G3}), but the loft can't be shown to follow its faces there, so it is refused."),
+                [("section", section.Index), ("x", place.X), ("y", place.Y), ("z", place.Z), ("largest", largest), ("tolerance", CurvatureTolerance), ("bound", proof.UnresolvedBound), ("pieces", proof.Pieces)], section.Given);
+        return (largest, at, along, alongAt, proof.Proved && largest <= CurvatureTolerance, proof.Bound);
     }
+
+    private readonly record struct Grouped(Section Section, Column[] Columns);
 
     /// <summary>
     /// How closely a Curvature end's surfaces bend as its faces do, searched across every span of each column
@@ -474,7 +485,7 @@ internal static partial class ControlledLoft
     /// (<see cref="Compared"/>). The largest, and
     /// where; and the largest difference along the section's edge, which the loft doesn't set, and where.
     /// </summary>
-    private static (double Largest, Point3D At, double Along, Point3D AlongAt) CurvatureFromRequested(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache)
+    private static (double Largest, Point3D At, double Along, Point3D AlongAt) CurvatureFromRequested(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache, EndProof proof)
     {
         double largest = 0, along = 0, span = 0;
         var (at, alongAt, spanAt) = (section.Centroid, section.Centroid, section.Centroid);
@@ -528,6 +539,14 @@ internal static partial class ControlledLoft
                 if (!(span <= largest))
                     (largest, at) = (span, spanAt);
             }
+        }
+        // The final word (decision 90201): proved at every point, where the search found nothing past the tolerance; a
+        // point the proof measured past it is the largest
+        if (largest <= CurvatureTolerance)
+        {
+            ColumnsProved(section, faces, columns, v, cache, proof);
+            if (proof.Exceeded && !(proof.Sampled <= largest))
+                (largest, at) = (proof.Sampled, proof.SampledAt);
         }
         return (largest, at, along, alongAt);
     }

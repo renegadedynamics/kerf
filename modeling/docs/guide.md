@@ -306,6 +306,12 @@ faces over them; on a face whose structure Kerf can't read (a swept surface on a
 by evaluating it) a feature in its bending narrower than the points' spacing can pass unseen. A Curvature end on a face of
 many knots costs more, as each patch the section crosses is searched. More than ten sizes from the origin, where the
 coordinates' rounding moves the curvature, the end is held to 5e-7, and a loft past it is refused saying to build it nearer the origin and move the part after (decision 89725).
+Once the search finds an end within 1e-6 it is proved: each span is bounded against its face over its whole length, in
+pieces, against every face of the end that may hold a point of each piece, and `EndReport.Proved` and
+`CurvatureFromRequestedBound` say so (decisions 90201, 90202 and 90204). Planes, spheres,
+cylinders, cones, tori and B-spline and Bézier faces are proved; on a face Kerf can't read the end keeps the search and
+reports `Proved` false. A loft whose end can't be bounded within the tolerance (in 4,096 pieces) is refused with
+`modeling.loft-not-proved`, naming the place (decision 90203).
 `RailsByHeight` fits every rail so its height along the loft follows the loft's, so rails of one shape drawn with
 different spacing shape it alike; it costs poles along the loft (in a case measured, about four times the rails' own),
 which `LoftReport.PoleCount` shows, so it doesn't lighten a loft whose rails differ (ellipse to circle: 3892 poles

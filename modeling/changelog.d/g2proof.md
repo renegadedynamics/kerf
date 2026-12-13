@@ -1,0 +1,19 @@
+- **`ControlledLoft`: a Curvature end is proved, not only searched** (decisions 90201 to 90204; the guide's "A loft you
+  control").
+  - Once the search finds the end within 1e-6, every span of every column is bounded against its face over its whole
+    length (Taylor models, roundings included), cut into pieces until each piece's bound is within the tolerance. The
+    bound is of the same measure as `CurvatureFromRequested`, so it is never below the largest value at any point.
+  - `LoftReport.EndReport.Proved` (new) is true where every piece is proved, and `CurvatureFromRequestedBound` (new) is
+    then the largest bound; both are null at ends without a Curvature condition.
+  - Each piece is bounded against every face of the end that may hold a point of it (its box within the face's), not
+    only the face the search picks, so a narrow face between plane faces along the section is proved against too: a
+    plane face holds every point of its plane, its neighbors' as well (decision 90204).
+  - Planes, spheres, cylinders, cones and tori are bounded in closed form; B-spline and Bézier faces (and trimmed faces
+    over them) patch by patch, each piece cut where the section crosses one of the face's knot lines or its seam. A face
+    whose surface isn't read (offset, swept or revolved surfaces) keeps the search, and its end reports `Proved` false.
+  - Where the proof finds a point past 1e-6 the loft is refused with `modeling.loft-inexact`, as the search refuses it.
+    Where a piece can't be bounded within the tolerance in 48 halvings, or the end takes more than 4,096 pieces (a
+    provisional budget), a loft the search finds within 1e-6 is refused with `modeling.loft-not-proved`, naming the
+    section, the place, the largest value read and the best bound.
+  - The proof is held about the section's centre, so lofts far from the origin are proved as near it (a loft 8e-3 across
+    and 1e5 out within 4.4e-7).
