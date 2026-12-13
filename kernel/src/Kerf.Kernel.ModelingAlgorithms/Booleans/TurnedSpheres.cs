@@ -62,6 +62,30 @@ internal static class TurnedSpheres
         }
     }
 
+    /// <summary>
+    /// <see cref="Turn(IReadOnlyList{Shape}, IReadOnlyList{Shape}, double)"/> for an operation, as the seams' turning is: a bug
+    /// in the port met in it is said in <paramref name="fault"/>, which the operation fails with (review 4's S1); an engine
+    /// failure still leaves the other ways.
+    /// </summary>
+    internal static (Shape[] Arguments, Shape[] Tools, ShapeHistory History)? Turn(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, double fuzzyValue,
+                                                                                out Diagnostic? fault)
+    {
+        fault = null;
+        try
+        {
+            return Turn(arguments, tools, fuzzyValue);
+        }
+        catch (Exception e) when (FailureDiagnostics.IsBug(e))
+        {
+            fault = TurnedSeams.Fault("turning the spheres' poles away from the other inputs", e);
+            return null;
+        }
+    }
+
+    // For the tests only: called with each sphere's face the turning looks at, on the thread turning (review 4's S1)
+    [ThreadStatic]
+    internal static Action<Face>? s_looking;
+
     private static (Shape[] Arguments, Shape[] Tools, ShapeHistory History)? Turned(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, double fuzzyValue)
     {
         var reshape = new ReShape();
@@ -76,6 +100,7 @@ internal static class TurnedSpheres
                 foreach (Face face in Spheres(input))
                 {
                     Cancellation.ThrowIfRequested();
+                    s_looking?.Invoke(face);
                     if (!reshape.IsRecorded(face) && Turned(face, others, tolerance, reshape, chosen))
                     {
                         any = true;

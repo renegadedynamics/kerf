@@ -410,8 +410,13 @@ public static class BooleanOperations
         KernelArgumentNullException.ThrowIfNull(arguments);
         // A periodic face's seam that runs within a few tolerances of the other side is moved away from it first: the sliver
         // between them is narrower than a tolerance, and the pave filler can't hold it (decisions 90303 and 90321, placeholders).
-        // The history runs from the shapes as given, through the new seams
-        var turned = turnSeams ? TurnedSeams.Turn(arguments, tools, options?.FuzzyTolerance ?? 0) : null;
+        // The history runs from the shapes as given, through the new seams; a bug met in the turning fails the split (review 4's S1)
+        Diagnostic? fault = null;
+        var turned = turnSeams ? TurnedSeams.Turn(arguments, tools, options?.FuzzyTolerance ?? 0, alongPlanes: false, out fault) : null;
+        if (fault is not null)
+        {
+            return Result<ShapeWithHistory<Shape>>.Failure(fault);
+        }
         var splitter = new SplitterOperation();
         splitter.SetTools(List(turned?.Tools ?? tools, nameof(tools)));
         Result<ShapeWithHistory<Shape>> result = Run(splitter, turned?.Arguments ?? arguments, Unsimplified(options), progress, cancellationToken);
@@ -600,8 +605,14 @@ public static class BooleanOperations
         // whose face is 1e-4 rad from a torus's seam lost it, wrong by the sliver and within the check's band. Only along
         // planes: near curved faces (spheres a hair apart, crossing cylinders of one radius) the turning made again of decision
         // 2820 judges, and moved first they came out wrong or changed (decision 90322, placeholder). The check and the ways
-        // made again work from the inputs as given; the history runs from them, through the new seams
-        var seamsMoved = RuleOf(operation) is not null ? TurnedSeams.Turn(arguments, tools, options?.FuzzyTolerance ?? 0, alongPlanes: true) : null;
+        // made again work from the inputs as given; the history runs from them, through the new seams. A bug met in the turning
+        // fails the operation: made as given it can be wrong, and nothing would judge it (review 4's S1)
+        Diagnostic? fault = null;
+        var seamsMoved = RuleOf(operation) is not null ? TurnedSeams.Turn(arguments, tools, options?.FuzzyTolerance ?? 0, alongPlanes: true, out fault) : null;
+        if (fault is not null)
+        {
+            return Result<ShapeWithHistory<Shape>>.Failure(fault);
+        }
         operation.SetTools(List(seamsMoved?.Tools ?? tools, nameof(tools)));
         Result<ShapeWithHistory<Shape>> result = Run((BuilderAlgo)operation, seamsMoved?.Arguments ?? arguments, options, progress, cancellationToken);
         if (seamsMoved is { } seamed)
@@ -854,7 +865,13 @@ public static class BooleanOperations
     private static Result<ShapeWithHistory<Shape>>? WithSpheresTurned(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools,
                                                            BooleanOptions? options, CancellationToken cancellationToken, Shape? grown = null, Shape? first = null)
     {
-        if (TurnedSpheres.Turn(arguments, tools, options?.FuzzyTolerance ?? 0) is not { } turned)
+        // A bug met in the turning fails the Boolean, as the seams' turning does (review 4's S1)
+        var spheresTurned = TurnedSpheres.Turn(arguments, tools, options?.FuzzyTolerance ?? 0, out Diagnostic? fault);
+        if (fault is not null)
+        {
+            return Result<ShapeWithHistory<Shape>>.Failure(fault);
+        }
+        if (spheresTurned is not { } turned)
         {
             return null;
         }

@@ -1,6 +1,9 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Booleans;
+using Kerf.Engine.Foundation;
+using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Brep;
 using Kerf.Construction;
 using Kerf.Fillets;
 using Kerf.Geometry;
@@ -637,5 +640,319 @@ public class SplitNearSeamTests
         double[] volumes = [.. split.Value.Shape.AllSolids().Select(s => Volume(s))];
         Assert.Equal(2, volumes.Length);
         Assert.All(volumes, v => Assert.Equal(whole / 2, v, whole * 1e-6));
+    }
+
+    // Decision 90325 (placeholder; review 4's F3): the turning's history pairs each image with its own shape. Round 4 made every
+    // old seam vertex the image of every new vertex, so a cylinder's top seam end had the bottom's new vertex for an image
+    [Fact]
+    public void A_split_near_a_cylinder_seam_maps_each_seam_vertex_to_its_own_end()
+    {
+        Shape cylinder = Primitives.Cylinder(5, 10).Value.Shape;
+        var split = BooleanOperations.Split([cylinder], [Plane(1e-7, 100)]);
+        Halves(split, Volume(cylinder));
+        OwnEnds(cylinder, split.Value.History);
+
+        // A cone cut by a box 4 by 1 whose face is y = 3e-6, along its seam
+        Shape cone = Primitives.Cone(5, 2, 10).Value.Shape;
+        Shape box = Primitives.Box(4, 1, 30, new Frame3D(new Point3D(1.5, 3e-6, -10), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape;
+        Assert.NotNull(TurnedSeams.Turn([cone], [box], 0, alongPlanes: true));
+        var cut = BooleanOperations.Cut([cone], [box]);
+        Assert.True(cut.IsSuccess, cut.Error?.Message);
+        OwnEnds(cone, cut.Value.History);
+
+        static void OwnEnds(Shape input, ShapeHistory history)
+        {
+            foreach (Vertex v in input.AllVertices())
+            {
+                IReadOnlyList<Shape> images = history.Modified(v);
+                Assert.True(images.Count <= 1, $"{images.Count} images of the vertex at z = {v.Point.Z}");
+                Assert.All(images, image => Assert.Equal(v.Point.Z, ShapeCasts.Vertex(image).Point.Z, 1e-6));
+            }
+        }
+    }
+
+    // Decision 90325's invariant, over bodies × split, cut, fuse and common by a plane face through the axis × angles from it ×
+    // scales: every image of an input's vertex lies on the curve of an edge of the input that has the vertex at an end, at that
+    // end; every image of an input's edge overlaps it in space, or, the edge a seam, overlaps it turned back about the axis
+    [Theory]
+    [InlineData("cylinder")]
+    [InlineData("cone")]
+    [InlineData("torus")]
+    [InlineData("sphere")]
+    [InlineData("notched")]
+    [InlineData("ring")]
+    [InlineData("twice")]
+    [InlineData("two")]
+    public void The_seams_moved_give_each_vertex_and_edge_images_of_its_own(string body)
+    {
+        int turned = 0, made = 0;
+        foreach (double scale in (ReadOnlySpan<double>)[1e-3, 1, 100])
+        {
+            Shape input = SeamBody(body, scale);
+            foreach (double phi in (ReadOnlySpan<double>)[1e-7, -2e-7, 1e-4, 0.3])
+            {
+                foreach (string op in (ReadOnlySpan<string>)["split", "cut", "fuse", "common"])
+                {
+                    Shape tool = op == "split" ? Plane(phi, 1000 * scale) : HalfSpace(phi, 30 * scale);
+                    if (TurnedSeams.Turn([input], [tool], 0, alongPlanes: op != "split") is not null)
+                    {
+                        turned++;
+                    }
+                    var result = op switch
+                    {
+                        "split" => BooleanOperations.Split([input], [tool]),
+                        "cut" => BooleanOperations.Cut([input], [tool]),
+                        "fuse" => BooleanOperations.Fuse([input], [tool]),
+                        _ => BooleanOperations.Intersect([input], [tool]),
+                    };
+                    if (!result.TryGetValue(out ShapeWithHistory<Shape>? built))
+                    {
+                        continue; // loud: no history claimed
+                    }
+                    made++;
+                    ImagesPaired(input, built.History, 20 * scale, $"{body} {op} s={scale} phi={phi}");
+                }
+            }
+        }
+        Assert.True(made > 0);
+        Assert.True(turned > 0, "no seam was moved: the sweep doesn't bite");
+    }
+
+    // The bodies of the sweep, at the scale
+    private static Shape SeamBody(string body, double s)
+    {
+        Shape Cylinder(double z) => Primitives.Cylinder(5 * s, 10 * s).Value.Shape.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(0, 0, z))));
+        switch (body)
+        {
+            case "cylinder": return Primitives.Cylinder(5 * s, 10 * s).Value.Shape;
+            case "cone": return Primitives.Cone(5 * s, 2 * s, 10 * s).Value.Shape;
+            case "torus": return Primitives.Torus(6 * s, 4 * s).Value.Shape;
+            case "sphere": return Primitives.Sphere(5 * s).Value.Shape;
+            case "notched":
+                // The rim notched across the seam: the seam ends at the notch, the top's edges open
+                return BooleanOperations.Cut([Cylinder(0)], [Primitives.Box(2 * s, 2 * s, 2 * s, new Frame3D(new Point3D(4 * s, -s, 9 * s), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape])
+                    .Value.Shape;
+            case "ring":
+            {
+                // A periodic B-spline profile revolved: its u seam the profile, its v seam its start circle
+                Point3D[] points = [.. Enumerable.Range(0, 8).Select(i =>
+                {
+                    double t = 2 * Math.PI * i / 8;
+                    return new Point3D((5 + 2 * Math.Cos(t) + 0.3 * Math.Cos(2 * t)) * s, 0, 2.5 * Math.Sin(t) * s);
+                })];
+                BSplineCurve3D curve = BSplineCurve3D.Interpolate(points, new InterpolationOptions { Periodic = true }).Value;
+                Face face = Face.FromWire(Wire.FromEdges([Edge.FromCurve(curve).Value]).Value).Value;
+                return face.Revolve(new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))).Value.Shape;
+            }
+            case "twice":
+            {
+                // One cylinder twice in a compound, the same TShape at two places
+                Shape one = Cylinder(0);
+                return Builder.MakeCompound(one, one.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(0, 0, 20 * s)))));
+            }
+            default:
+                return Builder.MakeCompound(Cylinder(0), Cylinder(20 * s));
+        }
+    }
+
+    // Decision 90325's invariant for the history of an operation on the input
+    private static void ImagesPaired(Shape input, ShapeHistory history, double size, string what)
+    {
+        var edges = new List<Edge>();
+        for (var all = new Explorer(input, ShapeKind.Edge); all.More(); all.Next())
+        {
+            Edge edge = ShapeCasts.Edge(all.Current().Oriented(Orientation.Forward));
+            if (!edges.Any(e => e.IsSame(edge)))
+            {
+                edges.Add(edge);
+            }
+        }
+        double slack = 1e-7 * size;
+        foreach (Vertex v in input.AllVertices())
+        {
+            foreach (Shape image in history.Modified(v))
+            {
+                Vertex w = ShapeCasts.Vertex(image);
+                Point3D p = Tool.Pnt(w);
+                bool onOne = false;
+                foreach (Edge edge in edges)
+                {
+                    Exploration.Vertices(edge, out Vertex start, out Vertex end);
+                    if (Tool.Degenerated(edge) || !(start.IsSame(v) || end.IsSame(v)))
+                    {
+                        continue;
+                    }
+                    // At that end: nearer the vertex than the edge's other end, where the edge isn't closed
+                    Vertex other = start.IsSame(v) ? end : start;
+                    if (DistanceTo(edge, p) <= Tool.Tolerance(w) + Tool.Tolerance(edge) + slack
+                        && (other.IsSame(v) || p.DistanceTo(Tool.Pnt(v)) <= p.DistanceTo(Tool.Pnt(other))))
+                    {
+                        onOne = true;
+                        break;
+                    }
+                }
+                Assert.True(onOne, $"{what}: the vertex at {Tool.Pnt(v)} has an image at {p}, on none of its edges");
+            }
+        }
+        foreach (Edge edge in edges)
+        {
+            if (Tool.Degenerated(edge))
+            {
+                continue;
+            }
+            foreach (Shape image in history.Modified(edge))
+            {
+                Edge f = ShapeCasts.Edge(image);
+                double near = Tool.Tolerance(f) + Tool.Tolerance(edge) + slack;
+                List<Point3D> samples = Samples(f, 16);
+                if (samples.Any(q => DistanceTo(edge, q) <= near))
+                {
+                    continue;
+                }
+                // A seam moved: turned back about its surface's axis, onto the old seam's half-plane, it overlaps it
+                Axis3D? seamAxis = SeamAxis(input, edge);
+                Assert.True(seamAxis is not null, $"{what}: the edge through {Samples(edge, 2)[1]} has an image through {samples[8]}, apart from it, and isn't a seam");
+                Axis3D axis = seamAxis.Value;
+                Point3D o = axis.Origin;
+                Vector3D a = new(axis.Direction.X, axis.Direction.Y, axis.Direction.Z);
+                List<Point3D> old = Samples(edge, 16);
+                (double H, Vector3D R, double Radius) Meridian(Point3D q)
+                {
+                    Vector3D d = q - o;
+                    double h = d.Dot(a);
+                    Vector3D r = d - a * h;
+                    return (h, r, r.Magnitude);
+                }
+                bool alongAxis = old.Any(q => Math.Abs(Meridian(q).H - Meridian(old[0]).H) > near || Math.Abs(Meridian(q).Radius - Meridian(old[0]).Radius) > near);
+                bool overlaps;
+                if (alongAxis)
+                {
+                    // A seam along u (a meridian): the image's points turned onto the old seam's half-plane lie on it
+                    Vector3D toward = Meridian(old[8]).R / Meridian(old[8]).Radius;
+                    overlaps = samples.Any(q =>
+                    {
+                        (double h, _, double radius) = Meridian(q);
+                        return DistanceTo(edge, o + a * h + toward * radius) <= near;
+                    });
+                }
+                else
+                {
+                    // A seam along v (a circle about the axis): closed, any image does; else the image's azimuths meet its own
+                    Exploration.Vertices(edge, out Vertex s0, out Vertex s1);
+                    overlaps = s0.IsSame(s1) || samples.Any(q => old.Any(r => Meridian(q).R.AngleTo(Meridian(r).R).Radians < Math.PI / 16));
+                }
+                Assert.True(overlaps, $"{what}: the seam through {old[8]} has an image through {samples[8]}, over none of its range");
+            }
+        }
+    }
+
+    // The axis of the periodic surface on which the edge is a seam (used twice by one face), with the face's place; null if none
+    private static Axis3D? SeamAxis(Shape input, Edge edge)
+    {
+        for (var faces = new Explorer(input, ShapeKind.Face); faces.More(); faces.Next())
+        {
+            Face face = ShapeCasts.Face(faces.Current());
+            int uses = 0;
+            for (var es = new Explorer(face, ShapeKind.Edge); es.More(); es.Next())
+            {
+                uses += es.Current().IsSame(edge) ? 1 : 0;
+            }
+            if (uses == 2)
+            {
+                return Tool.Surface(face) switch
+                {
+                    ElementarySurface elementary => elementary.Axis,
+                    RevolutionSurface revolution => revolution.Axis,
+                    _ => null,
+                };
+            }
+        }
+        return null;
+    }
+
+    private static List<Point3D> Samples(Edge edge, int n)
+    {
+        Curve3D curve = Tool.Curve(edge, out double first, out double last)!;
+        return [.. Enumerable.Range(0, n + 1).Select(i => curve.Value(first + (last - first) * i / n))];
+    }
+
+    // The distance from a point to an edge's curve over its range: the nearest of 64 samples, then narrowed about it
+    private static double DistanceTo(Edge edge, Point3D p)
+    {
+        Curve3D? curve = Tool.Curve(edge, out double first, out double last);
+        if (curve is null)
+        {
+            return double.PositiveInfinity;
+        }
+        const int n = 64;
+        int best = 0;
+        double bestDistance = double.PositiveInfinity;
+        for (int i = 0; i <= n; i++)
+        {
+            double d = curve.Value(first + (last - first) * i / n).DistanceTo(p);
+            if (d < bestDistance)
+            {
+                (best, bestDistance) = (i, d);
+            }
+        }
+        double a = first + (last - first) * Math.Max(0, best - 1) / n, b = first + (last - first) * Math.Min(n, best + 1) / n;
+        for (int k = 0; k < 100; k++)
+        {
+            double m1 = a + (b - a) / 3, m2 = b - (b - a) / 3;
+            if (curve.Value(m1).DistanceTo(p) < curve.Value(m2).DistanceTo(p))
+            {
+                b = m2;
+            }
+            else
+            {
+                a = m1;
+            }
+        }
+        return Math.Min(bestDistance, curve.Value(0.5 * (a + b)).DistanceTo(p));
+    }
+
+    // Review 4's S1: a bug in the port met while the seams are moved fails the operation with kerf.engine-fault, naming the
+    // turning; never the operation made as given, silently, which near a seam can be wrong and for a cut nothing judges. An
+    // engine failure there still leaves the operation as given, as before
+    [Fact]
+    public void A_turning_that_meets_a_bug_fails_the_operation_naming_it()
+    {
+        Shape cylinder = Primitives.Cylinder(5, 10).Value.Shape;
+        TurnedSeams.s_looking = static _ => throw new NullReferenceException("planted by the test");
+        try
+        {
+            foreach (var made in new[] { BooleanOperations.Split([cylinder], [Plane(1e-7, 100)]), BooleanOperations.Cut([cylinder], [HalfSpace(1e-7, 30)]) })
+            {
+                Assert.True(made.IsFailure);
+                Assert.Equal(DiagnosticCode.EngineFault, made.Error!.Code);
+                Assert.Contains("moving the seams", made.Error.Message, StringComparison.Ordinal);
+                Assert.Contains("planted by the test", made.Error.Message, StringComparison.Ordinal);
+            }
+            // The bare turning, as the tests call it, lets the bug through
+            Assert.Throws<NullReferenceException>(() => TurnedSeams.Turn([cylinder], [Plane(1e-7, 100)], 0));
+
+            TurnedSeams.s_looking = static _ => throw new ConstructionErrorException("planted by the test");
+            Assert.Null(TurnedSeams.Turn([cylinder], [Plane(1e-7, 100)], 0, alongPlanes: false, out Diagnostic? fault));
+            Assert.Null(fault);
+            Assert.True(BooleanOperations.Cut([cylinder], [HalfSpace(1e-7, 30)]).IsSuccess);
+        }
+        finally
+        {
+            TurnedSeams.s_looking = null;
+        }
+
+        // The spheres' turning (decision 2820) agrees
+        Shape sphere = Primitives.Sphere(5).Value.Shape;
+        TurnedSpheres.s_looking = static _ => throw new IndexOutOfRangeException("planted by the test");
+        try
+        {
+            Assert.Null(TurnedSpheres.Turn([sphere], [HalfSpace(0, 30)], 0, out Diagnostic? fault));
+            Assert.Equal(DiagnosticCode.EngineFault, fault!.Code);
+            Assert.Contains("turning the spheres", fault.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            TurnedSpheres.s_looking = null;
+        }
     }
 }

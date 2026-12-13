@@ -77,14 +77,44 @@ internal static class TurnedSeams
         {
             return Turned(arguments, tools, fuzzyValue, alongPlanes);
         }
-        catch (Exception e) when (Refusal.IsFailure(e) || Refusal.IsBugKind(e))
+        catch (Exception e) when (Refusal.IsFailure(e))
         {
-            // A face that couldn't be remade leaves the split as given, which the check of the split judges: the turning is
-            // only a help, so a surprise in it (a face's edge with no curve on it, which the pave filler would have made) is
-            // too, as the engine's own catches take it; nothing else, so neither cancellation nor a lack of memory is hidden
+            // A face the engine couldn't remake leaves the operation as given: the turning is only a help
             return null;
         }
     }
+
+    /// <summary>
+    /// <see cref="Turn(IReadOnlyList{Shape}, IReadOnlyList{Shape}, double, bool)"/> for an operation: a bug in the port met in
+    /// the turning (<see cref="FailureDiagnostics.IsBug"/>: a null reference, an index out of range…) is said in
+    /// <paramref name="fault"/>, a <c>kerf.engine-fault</c> error the operation fails with, never hidden by making the
+    /// operation as given, which near a seam can be silently wrong and, for a cut, common or fuse, no check judges (review 4's
+    /// S1). An engine failure still leaves the operation as given; neither cancellation nor a lack of memory is caught.
+    /// </summary>
+    internal static (Shape[] Arguments, Shape[] Tools, ShapeHistory History)? Turn(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, double fuzzyValue,
+                                                                                bool alongPlanes, out Diagnostic? fault)
+    {
+        fault = null;
+        try
+        {
+            return Turn(arguments, tools, fuzzyValue, alongPlanes);
+        }
+        catch (Exception e) when (FailureDiagnostics.IsBug(e))
+        {
+            fault = Fault("moving the seams near the other inputs away", e);
+            return null;
+        }
+    }
+
+    // The error for a bug in the port met while the inputs were remade before an operation, which it fails with
+    internal static Diagnostic Fault(string doing, Exception e) =>
+        Diagnostic.Error(DiagnosticCode.EngineFault,
+                         $"The operation wasn't made: Kerf met a fault of its own {doing} ({FailureDiagnostics.ToDiagnostic(e).Message}), and made as given it can be wrong there.");
+
+    // For the tests only: called with each periodic face the turning looks at, on the thread turning, so a test can make it
+    // meet a fault (review 4's S1)
+    [ThreadStatic]
+    internal static Action<Face>? s_looking;
 
     private static (Shape[] Arguments, Shape[] Tools, ShapeHistory History)? Turned(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, double fuzzyValue,
                                                                                   bool alongPlanes)
@@ -158,6 +188,7 @@ internal static class TurnedSeams
                     foreach (Face face in PeriodicFaces(input, inU))
                     {
                         Cancellation.ThrowIfRequested();
+                        s_looking?.Invoke(face);
                         // Along planes, a sphere is left to the turning made again (decision 2820): turned about its axis
                         // alone, its poles stay where they were, and a cap of a sphere cut by a plane through them came
                         // out unorientable
