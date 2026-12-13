@@ -2251,9 +2251,6 @@ internal static partial class ControlledLoft
             return runs;
         }
 
-        /// <summary>The runs decided for an end's faces, each loop's.</summary>
-        public IEnumerable<EndRuns> RunsFor(ImmutableArray<Face> faces) => _runs.Where(r => r.Key.Item2 == faces).Select(r => r.Value);
-
         // Each end's picks, by its faces, with each pick's face's place among them; and the picks placed on a run
         private readonly Dictionary<ImmutableArray<Face>, List<(FacePick Pick, int Index)>> _picks = [];
         private readonly HashSet<FacePick> _used = new(ReferenceEqualityComparer.Instance);
