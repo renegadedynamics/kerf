@@ -333,9 +333,17 @@ internal static partial class ControlledLoft
             if (left is not null && right is not null && (left.Rail == right.Rail || Agree(left, right)))
                 right = left;
             var blend = left != right;
+            // Where both maps agree, at the seventeen places and at three places of every span between the loft's knots and
+            // either rail's
+            // (decision 89817; review 2 of L6, S1: two rails through nodes at every eightieth of the loft agreed at the
+            // seventeen, which are nodes of both, and differed up to 3.9e-4 between them, so a column swung by one rail's map
+            // missed the other's, and its faces parted at that rail's edge)
             bool Agree(SideMap a, SideMap b)
             {
-                foreach (var x in samples)
+                var stops = samples.Concat(vBasis.Distinct().Item1).Concat(a.Rail!.Knots.Select(k => k.V)).Concat(b.Rail!.Knots.Select(k => k.V)).Where(x => x > 0 && x < 1)
+                    .Concat([samples[0], samples[^1]]).Distinct().Order().ToArray();
+                var places = samples.Concat(Enumerable.Range(0, stops.Length - 1).SelectMany(i => new[] { 0.21, 0.5, 0.79 }.Select(f => stops[i] + (stops[i + 1] - stops[i]) * f)));
+                foreach (var x in places)
                 {
                     var c = Planar(frame.Of(center(x)));
                     var (ga, gb) = (frame.Of(a.Rail!.AtV(x).Point), frame.Of(b.Rail!.AtV(x).Point));

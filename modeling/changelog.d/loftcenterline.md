@@ -24,7 +24,10 @@
     `Deviation` measured over every span of the rail and held to the centerline's tolerance). A rail that runs back along
     the centerline is `modeling.loft-rail-crosses-twice`. Bounded: at most 2,500 poles along the centerline for the rails'
     fits and 80,000 in all, else `modeling.loft-inexact` within seconds, saying to draw the rail with fewer points or
-    knots (decision 89815).
+    knots (decision 89815). A fitted rail's fit runs to half the centerline's tolerance (the bend has the rest), so it
+    follows its rail less closely than the first cut of this release did (about 1e-8 mm against 1e-12 on an arc's rail,
+    with half the poles), always within that tolerance. Two rails whose maps agree at the loft's seventeen places but not
+    between them now blend across the column (decision 89817; they were refused as `construction.curves-apart`).
   - Tilted sections: a section's tilt is blended out over the spans beside it, the rest stays square; no fixed limit
     (a 45° mitre builds), refused only where the loft would run back along the centerline
     (`modeling.loft-section-not-square`), the crossing is ambiguous (`modeling.loft-centerline-ambiguous`) or the bend is

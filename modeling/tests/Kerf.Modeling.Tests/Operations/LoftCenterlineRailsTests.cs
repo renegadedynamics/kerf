@@ -225,10 +225,10 @@ public class LoftCenterlineRailsTests
     [Fact]
     public void Rails_through_many_points_build_or_are_refused_quickly()
     {
-        Curve Through(IShape1D path, int n) => new Spline(Enumerable.Range(0, n + 1).Select(i =>
+        Curve Through(IShape1D path, int n, double angle = 0.3) => new Spline(Enumerable.Range(0, n + 1).Select(i =>
         {
             var t = (double)i / n;
-            var a = 0.3 + 0.2 * Math.Sin(6 * Math.PI * t);
+            var a = angle + 0.2 * Math.Sin(6 * Math.PI * t);
             return At(path, t, 2 * Math.Cos(a), 2 * Math.Sin(a));
         }));
         Result<LoftedPart> LoftAlong(IShape1D path, Curve rail) =>
@@ -246,6 +246,36 @@ public class LoftCenterlineRailsTests
             Assert.Contains("fewer points or knots", refused.Error.Message);
             Assert.True(watch.Elapsed.TotalSeconds < 30, $"{n} points: refused after {watch.Elapsed.TotalSeconds} s");
         }
+        // Review 2, S2: the limit is all the rails' together, so the refusal says their total and the limit, and names the
+        // rail that took them past it (not the share the others left it as its limit)
+        var helix = PathOf("helix");
+        var two = Loft(helix, [Section(helix, 0, new Circle(2)), Section(helix, 1, new Circle(2))],
+                       new ModelLoftOptions { Rails = [new LoftRail(Through(helix, 600)), new LoftRail(Through(helix, 600, 0.3 + Math.PI))] });
+        Assert.Equal(ModelingDiagnostics.LoftInexact, two.Error!.Code);
+        Assert.Contains("The loft's rails would take", two.Error.Message);
+        Assert.Contains("past the 2500 a loft along a centerline takes for all its rails (rail 2 took them past it)", two.Error.Message);
+    }
+
+    // Review 2, S1: two rails on a coil, each a spline through points at every eightieth of the loft, so through nodes at the
+    // seventeen places along where their maps were compared (ApplyRails): they agreed there and differed between by up to
+    // 3.9e-4, so each column was swung by one rail's map alone, missed the other rail, and the faces parted at its edge,
+    // refused as construction.curves-apart. Now compared on every span of both rails too, they blend, and build
+    [Theory]
+    [InlineData(Math.PI)]
+    [InlineData(1.0)]
+    public void Two_rails_agreeing_only_at_their_nodes_on_a_coil_build(double apart)
+    {
+        var path = new Helix(12, 24, 8);
+        double[] fs = [0, 1];
+        Curve Through(double a) => new Spline(Enumerable.Range(0, 81).Select(i =>
+        {
+            var t = i / 80.0;
+            var r = Radius(t, 1);
+            return At(path, t, r * Math.Cos(a), r * Math.Sin(a));
+        }));
+        List<Curve> rails = [Through(0.3), Through(0.3 + apart)];
+        var made = Loft(path, fs.Select(f => (Shape)Section(path, f, new Circle(Radius(f, 1)))), new ModelLoftOptions { Rails = [.. rails.Select(x => new LoftRail(x))] });
+        Measured(made, path, rails, 30, $"two rails {apart} apart on two turns");
     }
 
     [Fact]

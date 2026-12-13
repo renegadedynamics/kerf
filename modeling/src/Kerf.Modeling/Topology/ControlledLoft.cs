@@ -613,12 +613,15 @@ internal static partial class ControlledLoft
             // A rail of more spans than the loft takes poles along it, refused before the work (decision 89815)
             var spans = 0;
             foreach (var rail in rails)
+            {
+                var before = spans;
                 if ((spans += RailSpans(rail)) > MostRailPoles)
-                    throw TooComplex(centerline, rail, spans, MostRailPoles, centerline.Tolerance / 2);
+                    throw TooComplex(centerline, rail, spans, before > 0, centerline.Tolerance / 2);
+            }
             railsAlong = [.. rails.Select(rail => ProveRail(centerline, rail, v, count, size))];
             foreach (var railAlong in railsAlong)
                 localRails.Add(LocalRail(centerline, railAlong, v, count, IsTip, conditioned.Contains(0), conditioned.Contains(count - 1), size, centerline.Tolerance / 2,
-                                         MostRailPoles - localRails.Sum(x => x.Pieces[0].Poles.Length)));
+                                         localRails.Sum(x => x.Pieces[0].Poles.Length)));
             if (localRails.Any(x => x.Fitted))
                 centerline.RailShare = centerline.Tolerance / 2;
         }

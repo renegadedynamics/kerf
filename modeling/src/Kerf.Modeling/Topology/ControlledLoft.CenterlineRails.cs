@@ -454,8 +454,9 @@ internal static partial class ControlledLoft
         if (ga >= 0 || gb <= 0)
         {
             if (!(ga <= rounding && gb >= -rounding))
-                throw new InvalidOperationException(string.Create(CultureInfo.InvariantCulture,
-                    $"A rail's crossing with the plane square to the centerline at v = {v:G17} isn't between its breaks ({ga:G3}, {gb:G3})."));
+                throw Refusal(ModelingDiagnostics.LoftFailed, string.Create(CultureInfo.InvariantCulture,
+                    $"Rail {along.Rail.Index + 1}'s crossing with the plane square to the centerline at v = {v:G17} isn't between its proved breaks ({ga:G3}, {gb:G3} mm off the plane): it can't be followed there."),
+                    [("rail", along.Rail.Index), ("v", v)], path.Given);
             return ga >= 0 ? ta : tb;
         }
         return RootBetween(G, ta, tb, ga, gb);
@@ -491,10 +492,11 @@ internal static partial class ControlledLoft
     /// corners on its own, knotted at the rail's own knots (as smooth as the rail there) so it is smooth across them and
     /// measured on each of the rail's spans, at the rail's degree (3 to 5) on a centerline of lines, else 5, its spans halved
     /// until the bound at samples is within <paramref name="tolerance"/>, its work counted per band against
-    /// <see cref="MostFitWork"/> (the rails of one band together) and its poles against <paramref name="mostPoles"/>.
+    /// <see cref="MostFitWork"/> (the rails of one band together) and its poles, with the <paramref name="othersPoles"/> of the loft's rails fitted before it, against
+    /// <see cref="MostRailPoles"/>.
     /// </summary>
     private static RailPath LocalRail(CenterlinePath path, RailAlong along, double[] v, int count, Func<int, bool> isTip, bool startConditioned,
-                                      bool endConditioned, double size, double tolerance, int mostPoles)
+                                      bool endConditioned, double size, double tolerance, int othersPoles)
     {
         var rail = along.Rail;
         var length = path.Length;
@@ -640,8 +642,8 @@ internal static partial class ControlledLoft
                 for (int round = 0; ; round++)
                 {
                     // Past the poles the rails may take, refused before the work (MostRailPoles)
-                    if (poles.Count + inner.Count + degree + 1 > mostPoles)
-                        throw TooComplex(path, rail, poles.Count + inner.Count + degree + 1, mostPoles, tolerance);
+                    if (othersPoles + poles.Count + inner.Count + degree + 1 > MostRailPoles)
+                        throw TooComplex(path, rail, othersPoles + poles.Count + inner.Count + degree + 1, othersPoles > 0, tolerance);
                     var basis = new LoftBasis(degree, [.. Enumerable.Repeat(a, degree + 1), .. inner, .. Enumerable.Repeat(b, degree + 1)]);
                     var sites = basis.Greville();
                     var orders = new int[sites.Length];
@@ -753,10 +755,18 @@ internal static partial class ControlledLoft
     /// A loft along a centerline whose rail would take more poles along it than <see cref="MostRailPoles"/> (all its rails
     /// together) to follow, refused as too complex to build in time (decision 89815), saying what to simplify.
     /// </summary>
-    private static ModelingException TooComplex(CenterlinePath path, RailPath rail, int poles, int most, double tolerance) =>
-        Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
-            $"Rail {rail.Index + 1} would take {poles} poles or more along the loft's centerline to follow within {tolerance:G3} mm, with the loft's other rails past the {most} a loft along a centerline takes, so it would take too long to build: draw the rail with fewer points or knots (a smoother curve), or loft without the centerline."),
-            [("rail", rail.Index), ("poles", poles), ("most", most)], path.Given, ((IShape)rail.Given.Path).AsShape());
+    /// <summary>
+    /// The refusal of rails that would take more than <see cref="MostRailPoles"/> poles along the centerline: the total, the
+    /// limit, and the rail that took it past (review 2, S2: the limit is the rails' together, so the message says so, and
+    /// not the share left to the last rail as its limit).
+    /// </summary>
+    private static ModelingException TooComplex(CenterlinePath path, RailPath rail, int poles, bool others, double tolerance) =>
+        Refusal(ModelingDiagnostics.LoftInexact, others
+            ? string.Create(CultureInfo.InvariantCulture,
+                $"The loft's rails would take {poles} poles or more along its centerline together to follow within {tolerance:G3} mm, past the {MostRailPoles} a loft along a centerline takes for all its rails (rail {rail.Index + 1} took them past it), so it would take too long to build: draw the rails with fewer points or knots (smoother curves), use fewer rails, or loft without the centerline.")
+            : string.Create(CultureInfo.InvariantCulture,
+                $"Rail {rail.Index + 1} would take {poles} poles or more along the loft's centerline to follow within {tolerance:G3} mm, past the {MostRailPoles} a loft along a centerline takes for all its rails, so it would take too long to build: draw the rail with fewer points or knots (a smoother curve), or loft without the centerline."),
+            [("rail", rail.Index), ("poles", poles), ("most", MostRailPoles)], path.Given, ((IShape)rail.Given.Path).AsShape());
 
     /// <summary>
     /// How many Bézier spans a rail has between its first and last crossings: each takes a pole along the loft at least,
