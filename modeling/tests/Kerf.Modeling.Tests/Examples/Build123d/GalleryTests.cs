@@ -453,7 +453,12 @@ public class GalleryTests(ITestOutputHelper output)
     public void Loft_builds()
     {
         if (ModelCheck.SlowEnabled)
-            ModelCheck.Solid(output, "loft", Loft(), solids: 1, faces: 4, edges: 6);
+            // Six faces and twelve edges, where build123d's loft (OCCT's ThruSections) gives four and six: the loft cuts a
+            // closed loop joined at one point (its seam) in two, so no face wraps round onto itself (decision 2712), so the
+            // side is two halves inside and out, and each rim two half circles. The volume is the solid of revolution of the
+            // side's own meridian shelled by 0.5 in its plane, cut at z = 0 and 30: 1309.99038, within 1e-8 of it (the
+            // ThruSections loft, interpolated differently, shelled to 1310.18288)
+            ModelCheck.Solid(output, "loft", Loft(), solids: 1, volume: 1309.990374, relative: 1e-8, faces: 6, edges: 12);
     }
 
     [Fact]

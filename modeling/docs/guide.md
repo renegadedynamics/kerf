@@ -203,7 +203,9 @@ var vase = Loft([small, wide, wide, small], new ModelLoftOptions { Interpolation
 ```
 
 The sections are kept exactly (lines, arcs, ellipses and B-splines as themselves), every vertex and connector is an
-edge along the loft, and the faces share their edges as built. Before it returns, the loft proves from its surfaces'
+edge along the loft, and the faces share their edges as built. No face wraps round onto itself: a closed loop joined at
+its seam alone (circles, ellipses) is cut in two, so a loft of circles has two side faces where OCCT's ThruSections has
+one with a seam edge (`LoftReport.LateralFaceCount` gives the count). Before it returns, the loft proves from its surfaces'
 poles that it doesn't fold or pinch and that its parts that don't meet lie apart (a Straight loft's faces either side of
 a section meeting only along it); one that does fails with
 `construction.loft-folds`, and where the end weights are the cause, its values `largest-start-weight` and
