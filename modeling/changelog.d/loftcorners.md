@@ -2,8 +2,8 @@
   neighbouring sections have different numbers of corners:
   - A reflex corner (one turning inwards, as an L's notch) is joined only to a reflex corner, never to a convex one: a
     T to a square now joins the T's foot to the square's bottom corners, untwisted.
-  - A join that would turn its connector more than 54° round the loft is left out; that corner lands within the other
-    section's edge instead. A long L or a Z to a triangle no longer twists its faces across 68° or 154°.
+  - A join that would move a corner more than 0.15 of a turn in place round the loft is left out; that corner lands
+    within the other section's edge instead. A long L or a Z to a triangle no longer twists its faces across 68° or 154°.
   - Matches that tie go to the one with the least twist, then the one whose connectors all turn least, so the result no
     longer depends on which vertex each section is drawn from, or on mirroring the loft. A 2:1 rectangle to a hexagon is
     now untwisted and symmetric, and a dodecagon to a triangle twists 5°, where either could take 15° by start vertex.

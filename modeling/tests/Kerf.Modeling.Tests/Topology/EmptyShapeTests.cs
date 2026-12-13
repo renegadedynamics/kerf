@@ -427,7 +427,6 @@ public class EmptyShapeOperationsTests
             ("section", () => Ops.Section(new Part(), Frame3D.XY).Value, typeof(Sketch)),
             ("thicken", () => Ops.Thicken(new Sketch(), 1).Value, typeof(Part)),
             ("sweep", () => Ops.Sweep(new Sketch(), line).Value.Shape, typeof(Part)),
-            ("loft", () => Ops.Loft([default(Face), default(Face)]).Value, typeof(Part)),
             ("make_face", () => Ops.FillOutline(new Curve()).Value, typeof(Sketch)),
             ("make_hull", () => Ops.ConvexHull(new Curve().Edges()).Value, typeof(Sketch)),
             ("trace", () => Ops.Trace(new Curve(), 1).Value, typeof(Sketch)),
@@ -444,9 +443,9 @@ public class EmptyShapeOperationsTests
     [Fact]
     public void AnEmptySectionIsNoSection()
     {
-        // a loft through one real section and one empty one has one section
+        // a loft through one real section and one empty one is refused as given a null section (decision 90103)
         var e = Assert.Throws<ArgumentException>(() => Ops.Loft([new Rectangle(1, 1), default(Face)]));
-        Assert.Contains("More than one", e.Message);
+        Assert.Contains("null shape", e.Message);
     }
 
     [Fact]

@@ -116,7 +116,7 @@ public class ConcurrentQueriesTests
             [.. new[] { "Edge", "Start", "Along", "Circle", "Centre", "X", "Y", "Near", "Far", "Face", "RoundOf", "RoundFrame" }
                     .Select(f => "Kerf.Modeling.TaperOutline+Side." + f),
              .. new[] { "Edge", "NearVertex", "FarVertex" }.Select(f => "Kerf.Modeling.TaperOutline+Corner." + f)]),
-        ("A controlled loft's frames on its centerline as they are worked out, on the thread making the loft (decision 89802).",
+        ("A loft's frames on its centerline as they are worked out, on the thread making the loft (decision 89802).",
             ["Kerf.Modeling.ControlledLoft+CenterBand.<Start>k__BackingField", "Kerf.Modeling.ControlledLoft+Section.<CenterlineFrame>k__BackingField"]),
         ("An edge of one patch's loop as it is worked out, on the thread making the patch.",
             [.. new[] { "<Edge>k__BackingField", "<Support>k__BackingField", "<SupportEdge>k__BackingField", "<Match>k__BackingField", "_range" }

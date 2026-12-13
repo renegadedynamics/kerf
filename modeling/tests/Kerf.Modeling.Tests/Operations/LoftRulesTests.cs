@@ -1,4 +1,4 @@
-// The controlled loft's rules (decisions 85001 to 85008): Smooth, Straight and NoOvershoot across the sections' variants,
+// The loft's rules (decisions 85001 to 85008): Smooth, Straight and NoOvershoot across the sections' variants,
 // measured by the referee (LoftReferee.cs) and by a dense grid of their own; the end conditions Perpendicular, Along and
 // Tangent at each end and weight; the overshoot proof, measure and warning; the crease proof; and the new codes.
 using Kerf.Construction;
@@ -39,7 +39,7 @@ public class LoftRulesTests
 
     private static List<Wire> Vase(double scale = 1) => [Circle(10 * scale, 0), Circle(20 * scale, 10 * scale), Circle(20 * scale, 20 * scale), Circle(10 * scale, 30 * scale)];
 
-    private static Result<LoftedPart> Loft(IEnumerable<Wire> sections, ModelLoftOptions options) => ControlledLoft(sections.Select(w => (Shape)w), options);
+    private static Result<LoftedPart> Loft(IEnumerable<Wire> sections, ModelLoftOptions options) => Kerf.Modeling.Operations.Loft(sections.Select(w => (Shape)w), options);
 
     private static LoftedPart Built(IEnumerable<Wire> sections, ModelLoftOptions options)
     {
@@ -675,7 +675,7 @@ public class LoftRulesTests
             var made = Built([Circle(10, 20), Circle(8, 30), Circle(6, 40)], new ModelLoftOptions { Interpolation = rule, Start = new SectionCondition.Tangent(side, weight) });
             Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Radians, 0, 1e-9);
         }
-        // A B-spline face: a controlled loft's side; every face of the part given, the caps passed over
+        // A B-spline face: a loft's side; every face of the part given, the caps passed over
         var first = Built([Ellipse(12, 5, Level(0)), Circle(8, 20)], new ModelLoftOptions()).Part;
         var next = Built([Circle(8, 20), Circle(6, 30), Circle(5, 40)], new ModelLoftOptions { Interpolation = rule, Start = new SectionCondition.Tangent(first.Faces()) });
         Assert.InRange(next.Report.Start!.AngleFromRequested!.Value.Radians, 0, 1e-7);

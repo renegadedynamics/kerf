@@ -1,4 +1,4 @@
-// The controlled loft's coverage: faces with holes (decisions 88001 and 88002), each measured on what was built; and the
+// The loft's coverage: faces with holes (decisions 88001 and 88002), each measured on what was built; and the
 // lofts without holes, to the bit as the L1 base built them.
 using Kerf.Construction;
 using static Kerf.Modeling.Operations;
@@ -33,7 +33,7 @@ public class LoftCoverageTests
         return face;
     }
 
-    private static Result<LoftedPart> Loft(IEnumerable<Shape> sections, ModelLoftOptions? options = null) => ControlledLoft(sections, options);
+    private static Result<LoftedPart> Loft(IEnumerable<Shape> sections, ModelLoftOptions? options = null) => Kerf.Modeling.Operations.Loft(sections, options);
 
     private static LoftedPart Built(IEnumerable<Shape> sections, ModelLoftOptions? options = null)
     {
@@ -417,14 +417,16 @@ public class LoftCoverageTests
         Assert.Contains("rounded nose", low.Error!.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("weight", low.Error.Values.Select(v => v.Name).Aggregate("", (a, b) => a + b), StringComparison.Ordinal);
         Assert.DoesNotContain("lower the weight", low.Error.Message, StringComparison.Ordinal);
-        // A body that dips under its first cap, or twists too far, under a centred nose: the body's advice (review 2b)
-        foreach (var sections in new Shape[][]
+        // A body that dips under its first cap, or twists too far, under a centred nose: the body's advice (review 2b). The
+        // rectangles joined as drawn, so turned 120° (matched by shape, their nearest corners join and the loft doesn't
+        // twist, decision 90104)
+        foreach (var (sections, options) in new (Shape[], ModelLoftOptions)[]
         {
-            [Circle(10, 0), Circle(4, 0.3), Circle(4, 10), Tip(0, 0, 20)],
-            [Rectangle(20, 10, Level(0)), Rectangle(20, 10, Level(10, 0, 0, 120)), Tip(0, 0, 20)],
+            ([Circle(10, 0), Circle(4, 0.3), Circle(4, 10), Tip(0, 0, 20)], nose),
+            ([Rectangle(20, 10, Level(0)), Rectangle(20, 10, Level(10, 0, 0, 120)), Tip(0, 0, 20)], nose with { CornerPairing = CornerPairing.DrawingOrder }),
         })
         {
-            var made = Loft(sections, nose);
+            var made = Loft(sections, options);
             Assert.False(made.IsSuccess);
             Assert.DoesNotContain("rounded nose", made.Error!.Message, StringComparison.Ordinal);
         }
@@ -564,7 +566,7 @@ public class LoftCoverageTests
 
     private static LoftedSurface Sheet(IEnumerable<Shape> sections, ModelLoftOptions? options = null)
     {
-        var result = ControlledSurfaceLoft(sections, options);
+        var result = SurfaceLoft(sections, options);
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.True(result.Value.Surface.Shape.IsValid);
         return result.Value;
@@ -620,7 +622,7 @@ public class LoftCoverageTests
     {
         var a = degrees * Math.PI / 180;
         Shape[] sections = [Segment(P(-10, 0, 0), P(10, 0, 0)), Segment(P(10 * Math.Cos(a), 10 * Math.Sin(a), 10), P(-10 * Math.Cos(a), -10 * Math.Sin(a), 10))];
-        var result = ControlledSurfaceLoft(sections);
+        var result = SurfaceLoft(sections);
         if (chosen)
         {
             Assert.True(result.IsSuccess, result.Error?.Message);
@@ -632,8 +634,8 @@ public class LoftCoverageTests
         Assert.Equal(Math.Pow(Math.Tan(a / 2), 2), result.Error!.Values.Single(x => x.Name == "ratio").Value, 1e-9);
         // A seam at the end each starts from says which; one not at an end is refused
         var seams = new ModelLoftOptions { Seams = [new SectionPoint.Near(P(-10, 0, 0)), new SectionPoint.Near(P(10 * Math.Cos(a), 10 * Math.Sin(a), 10))] };
-        Assert.True(ControlledSurfaceLoft(sections, seams).IsSuccess);
-        Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, ControlledSurfaceLoft(sections, new ModelLoftOptions { Seams = [new SectionPoint.Near(P(0, 0, 0)), new SectionPoint.Near(P(10 * Math.Cos(a), 10 * Math.Sin(a), 10))] }).Error?.Code);
+        Assert.True(SurfaceLoft(sections, seams).IsSuccess);
+        Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, SurfaceLoft(sections, new ModelLoftOptions { Seams = [new SectionPoint.Near(P(0, 0, 0)), new SectionPoint.Near(P(10 * Math.Cos(a), 10 * Math.Sin(a), 10))] }).Error?.Code);
     }
 
     [Fact]
@@ -651,21 +653,21 @@ public class LoftCoverageTests
         }
         var band = Sheet([.. Enumerable.Range(0, 8).Select(i => Upright(i, false))], new ModelLoftOptions { Closed = true });
         Assert.Equal(2 * Math.PI * 30 * 10, AreaOf(band), 0.01 * AreaOf(band));
-        Assert.Equal(ModelingDiagnostics.LoftRingTwisted, ControlledSurfaceLoft([.. Enumerable.Range(0, 8).Select(i => Upright(i, true))], new ModelLoftOptions { Closed = true }).Error?.Code);
+        Assert.Equal(ModelingDiagnostics.LoftRingTwisted, SurfaceLoft([.. Enumerable.Range(0, 8).Select(i => Upright(i, true))], new ModelLoftOptions { Closed = true }).Error?.Code);
     }
 
     [Fact]
     public void Open_sections_are_refused_where_they_mix_with_closed_or_go_to_a_solid_loft()
     {
-        var mixed = ControlledSurfaceLoft([Arc(10, 0, 0, 180), Circle(10, 20)]);
+        var mixed = SurfaceLoft([Arc(10, 0, 0, 180), Circle(10, 20)]);
         Assert.Equal(ConstructionDiagnostics.LoftSectionsDiffer, mixed.Error?.Code);
         Assert.Equal(0, mixed.Error!.Values.Single(x => x.Name == "open").Value);
         Assert.Contains("open", mixed.Error.Message, StringComparison.Ordinal);
         var solid = Loft([Arc(10, 0, 0, 180), Arc(10, 20, 0, 180)]);
         Assert.Equal(ModelingDiagnostics.LoopNotClosed, solid.Error?.Code);
-        Assert.Contains("ControlledSurfaceLoft", solid.Error!.Message, StringComparison.Ordinal);
+        Assert.Contains("SurfaceLoft", solid.Error!.Message, StringComparison.Ordinal);
         // A face isn't a surface loft's section
-        Assert.Throws<ArgumentException>(() => ControlledSurfaceLoft([ShapeFactory.FromWires(Circle(10, 0), [], fix: true).Value, Circle(10, 10)]));
+        Assert.Throws<ArgumentException>(() => SurfaceLoft([ShapeFactory.FromWires(Circle(10, 0), [], fix: true).Value, Circle(10, 10)]));
     }
 
     [Fact]
@@ -677,11 +679,11 @@ public class LoftCoverageTests
         Assert.InRange(square.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-7 * 180 / Math.PI);
         // A straight section has no plane
         Shape[] segments = [Segment(P(-10, 0, 0), P(10, 0, 0)), Segment(P(-10, 5, 10), P(10, 5, 10))];
-        var straight = ControlledSurfaceLoft(segments, new ModelLoftOptions { Start = new SectionCondition.Perpendicular() });
+        var straight = SurfaceLoft(segments, new ModelLoftOptions { Start = new SectionCondition.Perpendicular() });
         Assert.Equal(ModelingDiagnostics.NotPlanar, straight.Error?.Code);
         Assert.Contains("straight", straight.Error!.Message, StringComparison.Ordinal);
         // Along the section itself
-        Assert.Equal(ModelingDiagnostics.LoftDirectionNotAlong, ControlledSurfaceLoft(segments, new ModelLoftOptions { Start = new SectionCondition.Along(new Vector3D(1, 0, 0)) }).Error?.Code);
+        Assert.Equal(ModelingDiagnostics.LoftDirectionNotAlong, SurfaceLoft(segments, new ModelLoftOptions { Start = new SectionCondition.Along(new Vector3D(1, 0, 0)) }).Error?.Code);
         // Along a way off it: met
         var along = Sheet(segments, new ModelLoftOptions { Start = new SectionCondition.Along(new Vector3D(0, 1, 1)) });
         Assert.InRange(along.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-7 * 180 / Math.PI);
@@ -697,11 +699,11 @@ public class LoftCoverageTests
         // A half circle closed by its chord: a tip over the chord's middle, seen along z, lies on it, refused (review 1,
         // N2); over the half disc, a nose; free, a sharp fan
         var nose = new ModelLoftOptions { End = new SectionCondition.Along(new Vector3D(0, 0, 1)) };
-        var onChord = ControlledSurfaceLoft([Arc(10, 0, 0, 180), Tip(0, 0, 10)], nose);
+        var onChord = SurfaceLoft([Arc(10, 0, 0, 180), Tip(0, 0, 10)], nose);
         Assert.Equal(ModelingDiagnostics.LoftNoseOffAxis, onChord.Error?.Code);
         Assert.Contains("chord", onChord.Error!.Message, StringComparison.Ordinal);
-        Assert.True(ControlledSurfaceLoft([Arc(10, 0, 0, 180), Tip(0, 4, 10)], nose).IsSuccess);
-        Assert.True(ControlledSurfaceLoft([Arc(10, 0, 0, 180), Tip(0, 0, 10)]).IsSuccess);
+        Assert.True(SurfaceLoft([Arc(10, 0, 0, 180), Tip(0, 4, 10)], nose).IsSuccess);
+        Assert.True(SurfaceLoft([Arc(10, 0, 0, 180), Tip(0, 0, 10)]).IsSuccess);
     }
 
     [Fact]
@@ -754,7 +756,7 @@ public class LoftCoverageTests
                     var options = new ModelLoftOptions { Interpolation = rule, Closed = closed };
                     if (square)
                         options = options with { Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular() };
-                    var result = ControlledLoft(sections.Select(w => (Shape)w), options);
+                    var result = Loft(sections.Select(w => (Shape)w), options);
                     var key = $"{name}|{rule}|{(square ? "square" : "free")}";
                     yield return (key, result.IsSuccess ? ControlledLoftTests.PolesHash(result.Value.Part.Solids().Single()) : $"refused {result.Error!.Code}");
                 }
