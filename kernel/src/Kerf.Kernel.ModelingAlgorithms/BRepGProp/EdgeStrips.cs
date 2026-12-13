@@ -215,12 +215,12 @@ internal sealed class EdgeStrips
         // In a shape under 1 across an edge within the model's precision is joined too where its gap could matter: at a scale
         // of 1e-3 a gap of 1e-7 is 1e-4 of the part, and a common of two cylinders there moved 3.6e-5 with the point. Its gap is
         // read at three points, and it is joined where the gap times its length times the furthest the point is from the faces
-        // could pass its share of ten times the target; an exact edge (a primitive's, its curves one) is left out at that
+        // could pass its share of the target; an exact edge (a primitive's, its curves one) is left out at that
         // cost. From 1 across, such an edge is taken as exact, as the rest of Kerf takes it (and as the gaps at its vertices
         // are, GapClosures.SmallestGap)
         if (screened.Count > 0 && strips.Extent < 1.0)
         {
-            double share = 10.0 * target / screened.Count, furthest = strips.Furthest();
+            double share = target / screened.Count, furthest = strips.Furthest();
             foreach (var use in screened)
             {
                 if (strips.Bound(use, furthest) > share)
