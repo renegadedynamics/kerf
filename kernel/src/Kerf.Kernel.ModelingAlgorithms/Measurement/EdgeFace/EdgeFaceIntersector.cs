@@ -902,25 +902,38 @@ internal static class EdgeFaceIntersector
 
         // A freeform piece read by its ends' signs alone (past the walk's bound, or at the depth limit): their parity is the
         // crossings' only where the signed distance is continuous along it, so one longer than the rounding is read so only where
-        // that is shown (as Continuous), else the call is undecided (review 7's M1: a jump between two sheets within it flips the
-        // parity, and a bracket longer than the sheets' gap holds its ends within reach of nought, so Real can't tell it). Ends
-        // both within rounding of nought record no sign, so nothing is read from them (a curve lying along one sheet of a fold,
-        // the other near, was refused for it in review 5's tip2)
-        private void Read(FreeformBand free, Piece piece, double g0, double g1, SignWalk walk)
+        // that is shown (as Continuous), halved up to a few times where not (a long piece reaches a sheet its halves don't: a
+        // line lying along one sheet of a fold, the other some hundred T off, was refused in review 5's tip2), else the call is
+        // undecided (review 7's M1: a jump between two sheets within it flips the parity, and a bracket longer than the sheets'
+        // gap holds its ends within reach of nought, so Real can't tell it). Ends both within rounding of nought record no sign,
+        // so nothing is read from them
+        private void Read(FreeformBand free, Piece piece, double g0, double g1, SignWalk walk, int halved = 0)
         {
             Vec p0 = PointAt(g0), p1 = PointAt(g1);
             if (UnreadSide is null && (p1 - p0).Length > 64 * Bernstein.Unit * (p0.Size + p1.Size) && !Proven.Covers(g0, g1) &&
                 (SignAt(g0) != 0 || SignAt(g1) != 0))
             {
+                work.Spend(g0);
                 work.At = g0;
                 if (!free.NearJoined(piece, band.Distance(PointAt((g0 + g1) / 2))))
                 {
+                    if (halved < ReadHalvings)
+                    {
+                        double gm = (g0 + g1) / 2;
+                        Read(free, piece.Restricted(0, 0.5), g0, gm, walk, halved + 1);
+                        Read(free, piece.Restricted(0.5, 1), gm, g1, walk, halved + 1);
+                        return;
+                    }
+
                     UnreadSide ??= g0;
                 }
             }
 
             Ends(g0, g1, walk);
         }
+
+        // The most times a piece read by its ends is halved to show its signed distance continuous
+        private const int ReadHalvings = 6;
 
         // Whether a change of sign of the freeform signed distance has a nought beside it: each end of its bracket no further
         // from the surface than the bracket's chord, or, where it has none, the place itself within rounding of it (review 7's
