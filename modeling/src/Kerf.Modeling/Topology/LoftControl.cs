@@ -538,12 +538,27 @@ public sealed record LoftReport
         public required ImmutableArray<Point3D> Crossings { get; init; }
 
         /// <summary>
-        /// The largest angle between a section of the loft and the plane square to the centerline it should lie in,
-        /// measured at the sections and at eight places along each span of the surface, at eight points of each span across,
+        /// The largest angle between a section of the loft and the plane square to the centerline it should lie in, on the
+        /// spans between two square sections (decision 89812: beside a tilted one, <see cref="LargestBlendTilt"/>),
+        /// measured at the square sections and at eight places along each span of the surface, at eight points of each span across,
         /// half the spread of their distances from the plane over the furthest reach from the centerline: rounding where the
         /// loft is exact, the fit's error elsewhere.
         /// </summary>
         public required Angle LargestTilt { get; init; }
+
+        /// <summary>
+        /// Each section's tilt (decision 89812): the angle between its plane and the plane square to the centerline where
+        /// the centerline passes through it, in the loft's order (none for a point section). Within 1e-7 rad a section is
+        /// square; past it, its tilt is blended out over the spans beside it, which <see cref="LargestBlendTilt"/> measures.
+        /// </summary>
+        public ImmutableArray<Angle> Tilts { get; init; } = [];
+
+        /// <summary>
+        /// The largest tilt on the spans beside a tilted section (decision 89812): the sections' own and the loft's, measured
+        /// as <see cref="LargestTilt"/> is; none without a tilted section. <see cref="LargestTilt"/> measures only the spans
+        /// between two square sections, where the loft is held square.
+        /// </summary>
+        public Angle LargestBlendTilt { get; init; }
 
         /// <summary>
         /// The largest distance between the loft as made and the loft as defined (its sections carried along the

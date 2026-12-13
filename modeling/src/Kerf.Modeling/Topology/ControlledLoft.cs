@@ -486,7 +486,7 @@ internal static partial class ControlledLoft
                 throw Refusal(ModelingDiagnostics.LoftOptionsConflict,
                     "A point end along a centerline is sharp in this version: free its condition, or loft without the centerline.", []);
             centerline = ReadCenterline(options.Centerline);
-            PlaceOnCenterline(centerline, count, IsTip, first, sections, holes, centers, given);
+            PlaceOnCenterline(centerline, count, IsTip, first, sections, holes, centers, given, !options.Rails.IsEmpty);
         }
 
         // Each section turned so the loft runs anticlockwise round it about the loft's way there
@@ -654,8 +654,9 @@ internal static partial class ControlledLoft
                 v[s] /= length;
         if (!closed)
             v[count - 1] = 1;
-        // With rails, the sections' places along the loft are the rails' spacing (decision 89504)
-        if (rails.Count > 0)
+        // With rails, the sections' places along the loft are the rails' spacing (decision 89504); along a centerline, its
+        // own (decision 89810)
+        if (rails.Count > 0 && centerline is null)
             Spacing(rails, v, count, options.RailsByHeight);
 
         // Each loop's columns, its sections' curves across each exact and compatible. A tangent end's direction is blended
@@ -748,6 +749,28 @@ internal static partial class ControlledLoft
         if (!closed && !surface && endTip is null)
             caps.Add(new Cap(sections[k - 1].Centroid, -sections[k - 1].Normal, Corners(sections[k - 1]).Min, Corners(sections[k - 1]).Max, 1.0));
         var size = sections.Max(x => x.Size) + centers.Max(x => x.DistanceTo(centers[0]));
+        // Rails along a centerline (decisions 89810 and 89811): each proved to cross every plane square to it once, and
+        // written in its frames, where they are applied; their fits take half the tolerance where any is fitted
+        List<RailAlong> railsAlong = [];
+        List<RailPath> localRails = [];
+        List<LoftReport.RailReport>? localReports = null;
+        if (centerline is not null && rails.Count > 0)
+        {
+            // A rail of more spans than the loft takes poles along it, refused before the work (decision 89815)
+            var spans = 0;
+            foreach (var rail in rails)
+            {
+                var before = spans;
+                if ((spans += RailSpans(rail)) > MostRailPoles)
+                    throw TooComplex(centerline, rail, spans, before > 0, centerline.Tolerance / 2);
+            }
+            railsAlong = [.. rails.Select(rail => ProveRail(centerline, rail, v, count, size))];
+            foreach (var railAlong in railsAlong)
+                localRails.Add(LocalRail(centerline, railAlong, v, count, IsTip, conditioned.Contains(0), conditioned.Contains(count - 1), size, centerline.Tolerance / 2,
+                                         localRails.Sum(x => x.Pieces[0].Poles.Length)));
+            if (localRails.Any(x => x.Fitted))
+                centerline.RailShare = centerline.Tolerance / 2;
+        }
         // Each place along the loft as the measures along it take it: a tip's normal its nose's axis, else its neighbor's,
         // and a sharp tip's spans measured straight only (decision 88004)
         var stations = Enumerable.Range(0, count).Select(s =>
@@ -796,7 +819,7 @@ internal static partial class ControlledLoft
             return grid;
         }
         // Each rail mapped onto the loft's v: exactly (affine or Möbius, set above), or fitted where asked or needed
-        if (rails.Count > 0)
+        if (rails.Count > 0 && centerline is null)
         {
             Func<double, double>? height = null;
             // At a Curvature end the rails' own bending is the loft's (decision 89720), which a rail fitted by height hasn't
@@ -845,6 +868,7 @@ internal static partial class ControlledLoft
             return at.Count == 0 ? Array.Empty<double>() : at;
         }
         List<H4[,]>? localGrids = null;
+        LoftBasis? localBasis = null;
         // The work the weight search below has spent, in the lateral Bézier patches' poles each build gives the fold proof
         // (deterministic, as the clock isn't): bounded, so a loft each of whose builds is slow is refused within seconds
         long searchWork = 0;
@@ -863,9 +887,25 @@ internal static partial class ControlledLoft
             // Along a centerline: its bends proved, then the local loft carried along it (decisions 89802 and 89804)
             if (centerline is not null)
             {
+                // With rails, they are applied to the local loft first, in the centerline's frames (decision 89810); with a
+                // tilted section, its tilt blended out (decision 89812)
+                localBasis = vBasis;
+                if (centerline.Tilted)
+                {
+                    localBasis = TiltBasis(vBasis, v, count);
+                    foreach (var column in allColumns)
+                        column.Grid = TiltField(centerline, column.Grid, vBasis, localBasis, local![column].Curves, v, count);
+                }
+                if (rails.Count > 0)
+                {
+                    if (RailsInFrame(centerline, loops, local!, localRails, halfway, column => GridOf(column, startScale, endScale, new bool[count]), vBasis,
+                                     count, first, IsTip, ends, noses, v, size, rule, faces, startScale, endScale) is not { } applied)
+                        return new FoldFinding(loops[0].Points[0, 0], false, true);
+                    (localReports, localBasis) = applied;
+                }
                 localGrids = [.. allColumns.Select(x => x.Grid)];
-                ProveBend(centerline, [.. allColumns.Select(x => (x.Grid, x.Basis))], vBasis, given);
-                var (bent, grids) = Bend(centerline, localGrids, vBasis, conditioned.Contains(0), conditioned.Contains(count - 1));
+                ProveBend(centerline, [.. allColumns.Select(x => (x.Grid, x.Basis))], localBasis, given);
+                var (bent, grids) = Bend(centerline, localGrids, localBasis, conditioned.Contains(0), conditioned.Contains(count - 1));
                 for (int g = 0; g < allColumns.Length; g++)
                 {
                     (allColumns[g].Grid, allColumns[g].VBasis) = (grids[g], bent);
@@ -875,7 +915,7 @@ internal static partial class ControlledLoft
                 }
             }
             // The rails' faces, made from the loft without rails by the rails' maps (decision 89503)
-            if (rails.Count > 0)
+            if (rails.Count > 0 && centerline is null)
             {
                 ApplyRails(loops, rails, halfway, column => GridOf(column, startScale, endScale, new bool[count]), vBasis, count, first, IsTip,
                            centers, frame, ends, length, noses, v, size, faces, startScale, endScale);
@@ -1050,11 +1090,24 @@ internal static partial class ControlledLoft
         {
             // Along a centerline, measured on the local loft lifted onto a straight one (decision 89804); a curvature
             // end, whose weight hint this would offer, is refused there (decision 89807)
-            overshoot = CenterlineOvershoot(centerline, allColumns, localGrids!, vBasis, stations, along, v, size, rule, twists, options);
+            overshoot = CenterlineOvershoot(centerline, allColumns, localGrids!, localBasis!, stations, along, v, size, rule, twists, options);
             centerline.SurfaceTilt = SurfaceTilt(centerline, [.. allColumns.Select(x => (x.Grid, x.Basis))], allColumns[0].VBasis);
         }
 
-        var railReports = rails.Select(rail => RailReportOf(rail, rails, loops, first, count, v, frame, size, rule)).ToList();
+        // Along a centerline, measured in its frames, and against the rails as drawn on the loft as made (decision 89810)
+        var railReports = centerline is null || rails.Count == 0 ? rails.Select(rail => RailReportOf(rail, rails, loops, first, count, v, frame, size, rule)).ToList()
+            : [.. localReports!.Select((report, i) =>
+            {
+                // Within the loft's own tolerance along the centerline, max(5e-8 mm, 1e-9 of its size), as the rail's fit
+                // (half) and the bend's (the rest) are held (review 1, S1: an absolute 1e-7 refused fitted rails past
+                // 100 mm that met their fits' own tolerances)
+                var deviation = RailDeviation(centerline, railsAlong[i], loops, first, count, v, size);
+                if (!(deviation <= centerline.Tolerance))
+                    throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
+                        $"The loft strays {deviation:G3} mm from rail {i + 1} along its centerline, beyond {centerline.Tolerance:G3} mm."),
+                        [("rail", i), ("largest", deviation), ("tolerance", centerline.Tolerance)]);
+                return report with { Crossings = [.. rails[i].Crossings], Deviation = deviation };
+            })];
         var (shape1, record) = Assemble(loops, v, closed, shape != LoftInterpolation.Smooth, given, startTip, endTip, surface);
         // What later operations carry: the lateral faces' poles and degrees, from the columns' surfaces as the faces cut them
         var (poleCount, largestDegree) = LateralPoles(loops, v, count, closed, shape != LoftInterpolation.Smooth);

@@ -118,6 +118,13 @@ internal static partial class ControlledLoft
         public Frame[] Frames { get; set; } = [];
         public Point3D[] Crossings { get; set; } = [];
         public double SectionTilt { get; set; }
+        // Each section's tilt from square at its crossing (decision 89812), and its plane in its frame there, z = a·x + b·y;
+        // whether any is tilted past SquareTilt, whose tilt is then blended out (T2)
+        public double[] Tilts { get; set; } = [];
+        public double[] TiltA { get; set; } = [];
+        public double[] TiltB { get; set; } = [];
+        public bool Tilted { get; set; }
+        public double BlendTilt { get; set; }
         // What building along it found
         public double Deviation { get; set; }
         public double SurfaceTilt { get; set; }
@@ -126,6 +133,13 @@ internal static partial class ControlledLoft
         public double TightestRadius { get; set; } = double.PositiveInfinity;
         public Point3D TightestPoint { get; set; }
         public double[] Cuts { get; set; } = [];
+        // The rails' fits' work on each band (decision 89810: each band's rail fits are held to MostFitWork together, apart
+        // from the bend's own, which counts its own from nothing; review 1, N1), and the share of the tolerance the rails'
+        // fits take (half, where any is fitted; the bend has the rest)
+        public Dictionary<int, double> RailWork { get; } = [];
+        // Where its tangent has turned a sixteenth of a turn since the last (the rails' feet's samples), made when first asked
+        public List<double>? TurnStops { get; set; }
+        public double RailShare { get; set; }
 
         public CenterBand BandAt(double v)
         {
@@ -142,9 +156,7 @@ internal static partial class ControlledLoft
         if (options.Centerline is null)
             return;
         string? conflict = null;
-        if (!options.Rails.IsEmpty)
-            conflict = "A loft along a centerline takes no rails in this version: the centerline sets how the loft runs between its sections. Loft along the centerline, or follow the rails without it.";
-        else if (options.Closed)
+        if (options.Closed)
             conflict = "A ring along a centerline isn't built in this version: open the loft, or close it without a centerline.";
         // A curvature end's second derivative is the faces' curvature at a pace of its own; along a centerline the pace and
         // the bend are the centerline's, which that field doesn't yet take (decision 89807)
@@ -287,11 +299,12 @@ internal static partial class ControlledLoft
     /// center, refused where there is none, where two are as near, or where the sections don't lie along it in order.
     /// </summary>
     private static void PlaceOnCenterline(CenterlinePath path, int count, Func<int, bool> isTip, int first, List<Section> sections,
-                                          List<List<Section>> holes, Point3D[] centers, IReadOnlyList<Shape> given)
+                                          List<List<Section>> holes, Point3D[] centers, IReadOnlyList<Shape> given, bool railed)
     {
         var size = Math.Max(sections.Max(x => x.Size), centers.Max(x => x.DistanceTo(centers[0])));
         var at = new PathPoint[count];
         var tilt = 0.0;
+        var tilts = new double[count];
         for (int s = 0; s < count; s++)
         {
             if (isTip(s))
@@ -320,15 +333,34 @@ internal static partial class ControlledLoft
                 var tangent = path.Pieces[x.Piece].Tangent(x.T);
                 return Math.Atan2(tangent.Cross(section.Normal).Magnitude, Math.Abs(tangent.Dot(section.Normal)));
             }
+            // A square crossing, where there is one, as round 1 took it (decision 89815: an eccentric square section stays at
+            // its square place, not at a tilted crossing nearer its center); else the crossing nearest the section's center
+            // (decision 89812), the next more than twice as far, or which is meant can't be told
             var square = crossings.Where(x => TiltAt(x) <= SquareTilt).OrderBy(x => x.Point.DistanceTo(section.Centroid)).ToList();
             if (square.Count == 0)
             {
-                var nearest = crossings.MinBy(x => x.Point.DistanceTo(section.Centroid));
-                var angle = TiltAt(nearest);
-                var p = nearest.Point;
-                throw Refusal(ModelingDiagnostics.LoftSectionNotSquare, string.Create(CultureInfo.InvariantCulture,
-                    $"Section {s + 1} isn't square to the centerline: where the centerline passes through its plane, at ({p.X:G6}, {p.Y:G6}, {p.Z:G6}), the plane is tilted {angle:G3} rad from square to it, past {SquareTilt:G1}. Place the section with the centerline's PlacementAt, whose frame is square to it."),
-                    [("section", s), ("tilt", angle), ("x", p.X), ("y", p.Y), ("z", p.Z)], section.Given);
+                var nearest = crossings.OrderBy(x => x.Point.DistanceTo(section.Centroid)).ToList();
+                var angle = TiltAt(nearest[0]);
+                if (nearest.Count > 1)
+                {
+                    var (d0, d1) = (nearest[0].Point.DistanceTo(section.Centroid), nearest[1].Point.DistanceTo(section.Centroid));
+                    if (d1 <= 2 * d0 || d1 - d0 <= 1e-9 * Math.Max(1, size))
+                    {
+                        var (p, q) = (nearest[0].Point, nearest[1].Point);
+                        throw Refusal(ModelingDiagnostics.LoftCenterlineAmbiguous, string.Create(CultureInfo.InvariantCulture,
+                            $"The centerline passes through section {s + 1}'s plane, which is tilted {angle * 180 / Math.PI:G3}° from square to it, at ({p.X:G6}, {p.Y:G6}, {p.Z:G6}) and at ({q.X:G6}, {q.Y:G6}, {q.Z:G6}), {d0:G6} and {d1:G6} mm from its center: within twice as far, so which is the section's place along it can't be told. Square the section to the centerline, or move it nearer its place."),
+                            [("section", s), ("apart", p.DistanceTo(q)), ("tilt", angle)], section.Given);
+                    }
+                }
+                // Rails with a tilted section (decision 89814): a rail meets each plane square to the centerline, not the
+                // tilted plane, so it can't pass through the section there
+                if (railed)
+                    throw Refusal(ModelingDiagnostics.LoftOptionsConflict, string.Create(CultureInfo.InvariantCulture,
+                        $"Section {s + 1} is tilted {angle * 180 / Math.PI:G3}° from square to the centerline, and the loft has Rails: along a centerline a rail is followed where it crosses the planes square to the centerline, which a tilted section isn't, so in this release a loft with rails takes only sections square to its centerline. Square the section (with the centerline's PlacementAt), or loft without the rails."),
+                        [("section", s), ("tilt", angle)], section.Given);
+                at[s] = nearest[0];
+                tilts[s] = angle;
+                continue;
             }
             if (square.Count > 1)
             {
@@ -340,6 +372,7 @@ internal static partial class ControlledLoft
             }
             at[s] = square[0];
             tilt = Math.Max(tilt, TiltAt(square[0]));
+            tilts[s] = TiltAt(square[0]);
         }
         // The loft runs the centerline's way, or against it: then the centerline is taken the other way round. A closed
         // one is followed its way from the first section, through its start where the sections lie past it, or against
@@ -394,6 +427,10 @@ internal static partial class ControlledLoft
         Bands(path, at[0], at[count - 1], size);
         path.Tolerance = Math.Max(5e-8, 1e-9 * size);
         path.SectionTilt = tilt;
+        path.Tilts = tilts;
+        path.Tilted = tilts.Any(x => x > SquareTilt);
+        path.TiltA = new double[count];
+        path.TiltB = new double[count];
         // Each section's v and frame: on the band that holds its crossing (at a band's end, the band before)
         path.V = new double[count];
         path.Frames = new Frame[count];
@@ -425,6 +462,10 @@ internal static partial class ControlledLoft
                 sections[s - first].CenterlineFrame = path.Frames[s];
                 foreach (var hole in holes[s - first])
                     hole.CenterlineFrame = path.Frames[s];
+                // Its plane in its frame: z = a·x + b·y, from its normal there (either way round)
+                var plane = path.Frames[s].In(H4.OfVector(sections[s - first].Normal)).Spatial;
+                if (path.Tilted)
+                    (path.TiltA[s], path.TiltB[s]) = (-plane.X / plane.Z, -plane.Y / plane.Z);
             }
         }
     }
@@ -722,7 +763,7 @@ internal static partial class ControlledLoft
                     row[i] = new H4(g.X - sigma * k1 * l.Z, g.Y - sigma * k2 * l.Z, 0, g.W);
                 }
             }
-            else
+            else if (!path.Tilted)
             {
                 var direction = end is SectionCondition.Along along ? along.Direction.Normalized() : frame.E3;
                 var (dx, dy, dz) = (direction.Dot(frame.E1), direction.Dot(frame.E2), direction.Dot(frame.E3));
@@ -733,9 +774,101 @@ internal static partial class ControlledLoft
                     row[i] = new H4(m * dx - sigma * k1 * l.Z, m * dy - sigma * k2 * l.Z, 0, 0);
                 }
             }
+            else
+            {
+                // With a tilted section (decisions 89812 and 89814): Perpendicular along the section's normal; its z along the
+                // loft is the tilt's blend's, a·x′ + b·y′ at the section, so the multiple m of d is that whose part along
+                // the tangent, with it, is the centerline's pace: m·(d_T − a·d_x − b·d_y) = σ(w − κ·p − z·(a·κ₁ + b·κ₂))
+                var (a, b) = (path.TiltA[s], path.TiltB[s]);
+                var normal = new Vector3D(-a, -b, 1).Normalized();
+                var (dx, dy, dz) = end is SectionCondition.Along along
+                    ? (along.Direction.Normalized().Dot(frame.E1), along.Direction.Normalized().Dot(frame.E2), along.Direction.Normalized().Dot(frame.E3))
+                    : (normal.X, normal.Y, normal.Z);
+                for (int i = 0; i < poles.Length; i++)
+                {
+                    var l = poles[i];
+                    var m = sigma * (l.W - k1 * l.X - k2 * l.Y - l.Z * (a * k1 + b * k2)) / (dz - a * dx - b * dy);
+                    row[i] = new H4(m * dx - sigma * k1 * l.Z, m * dy - sigma * k2 * l.Z, 0, 0);
+                }
+            }
             local.Derivatives[s] = row;
         }
         return local;
+    }
+
+    /// <summary>
+    /// The basis along a local loft with a tilted section (decision 89812): the loft's own raised by 3, each section a knot
+    /// at most C1 (the hats' joins), every other knot as smooth as it was.
+    /// </summary>
+    private static LoftBasis TiltBasis(LoftBasis basis, double[] v, int count)
+    {
+        var degree = basis.Degree + 3;
+        var (values, multiplicities) = basis.Distinct();
+        var continuity = new SortedDictionary<double, int>();
+        for (int a = 1; a + 1 < values.Length; a++)
+            continuity[values[a]] = basis.Degree - multiplicities[a];
+        // Each section's knot at its own v: a knot of the loft's within 1e-9 of it (an average of the sections' v that
+        // falls on one, rounded its own way) is taken there, as a span of no width would leave the fold proof patches it
+        // can't part (and the loft's surface moves by far less than rounding)
+        for (int s = 1; s + 1 < count; s++)
+        {
+            var key = continuity.Keys.FirstOrDefault(x => Math.Abs(x - v[s]) <= KnotMerge, double.NaN);
+            var c = 1;
+            if (!double.IsNaN(key))
+            {
+                c = Math.Min(c, continuity[key]);
+                continuity.Remove(key);
+            }
+            continuity[v[s]] = c;
+        }
+        var knots = new List<double>(Enumerable.Repeat(values[0], degree + 1));
+        foreach (var (x, c) in continuity)
+            knots.AddRange(Enumerable.Repeat(x, Math.Clamp(degree - c, 1, degree)));
+        knots.AddRange(Enumerable.Repeat(values[^1], degree + 1));
+        return new LoftBasis(degree, [.. knots]);
+    }
+
+    /// <summary>
+    /// A local loft's z made the tilts' blend (decision 89812, T2): Z = Σ H_s(v)·(a_s·X + b_s·Y + R_s(u)), each section's
+    /// plane z = a_s·x + b_s·y in its frame carried by its <see cref="Hat"/> (1 there, none at its neighbors, no slope at
+    /// any), R_s the section's own z off that plane (its flatness, within the edges' tolerance), so the loft passes through
+    /// every section exactly, every iso-curve lies in a plane through the centerline, and the spans between two square
+    /// sections are square. X, Y and W are the loft's own; interpolated at Greville's points of
+    /// <see cref="TiltBasis"/>, which holds them exactly.
+    /// </summary>
+    private static H4[,] TiltField(CenterlinePath path, H4[,] grid, LoftBasis basis, LoftBasis made, HCurve[] curves, double[] v, int count)
+    {
+        var sites = made.Greville();
+        var lu = LoftLu.Of([.. sites.Select(x => made.Row(x, 0))])
+            ?? throw Refusal(ModelingDiagnostics.LoftFailed, "The loft's tilt along its centerline couldn't be blended: its interpolation is singular.", [], path.Given);
+        var (across, along) = (grid.GetLength(0), grid.GetLength(1));
+        var hats = sites.Select(x => Enumerable.Range(0, count).Select(s => Hat(x, s, v, count)).ToArray()).ToArray();
+        var result = new H4[across, sites.Length];
+        var row = new H4[along];
+        var rhs = new H4[sites.Length];
+        for (int i = 0; i < across; i++)
+        {
+            for (int m = 0; m < along; m++)
+                row[m] = grid[i, m];
+            for (int j = 0; j < sites.Length; j++)
+            {
+                var h = basis.Evaluate(row, sites[j]);
+                var z = 0.0;
+                for (int s = 0; s < count; s++)
+                {
+                    if (hats[j][s] == 0)
+                        continue;
+                    var (a, b) = (path.TiltA[s], path.TiltB[s]);
+                    var own = curves[s].Poles[i];
+                    z += hats[j][s] * (a * h.X + b * h.Y + own.Z - a * own.X - b * own.Y);
+                }
+                rhs[j] = h with { Z = z };
+            }
+            var solved = lu.Solve(rhs);
+            for (int j = 0; j < sites.Length; j++)
+                result[i, j] = solved[j];
+        }
+        return result;
     }
 
     /// <summary>
@@ -747,6 +880,19 @@ internal static partial class ControlledLoft
         var frame = path.Frames[s];
         var band = path.BandAt(path.V[s]);
         var (sigma, k1, k2) = Motion(band, band.LambdaAt(path.V[s]), frame);
+        if (path.Tilted)
+        {
+            // At a tilted section, the multiple whose part along the tangent, with the tilt's blend's z′, is the pace
+            // (decision 89814; LocalColumn)
+            var (a, b) = (path.TiltA[s], path.TiltB[s]);
+            return (p, d) =>
+            {
+                var (x, y, z) = frame.Of(p);
+                var u = d.Normalized();
+                var (dx, dy, dz) = (u.Dot(frame.E1), u.Dot(frame.E2), u.Dot(frame.E3));
+                return sigma * (1 - k1 * x - k2 * y - z * (a * k1 + b * k2)) / (dz - a * dx - b * dy);
+            };
+        }
         return (p, d) =>
         {
             var (x, y, _) = frame.Of(p);
@@ -812,6 +958,8 @@ internal static partial class ControlledLoft
         // The curvature over a stretch: the largest, the direction towards its center in the frame, and the spread s
         (double Kappa, double Cx, double Cy, double Spread) Curving(CenterBand band, double a, double b)
         {
+            if (band.Kind == BandKind.Line)
+                return (0, 1, 0, 0);
             if (band.Kind == BandKind.Arc)
             {
                 var frame = FramesAt(band, [0.5])[0];
@@ -871,10 +1019,77 @@ internal static partial class ControlledLoft
             }
             return (most, frame.Origin);
         }
+        // With a tilted section, the loft's pace along the tangent, σ(1 − κ·p) + z′, at the local loft's points at v: the
+        // least (decision 89813)
+        (double Speed, Point3D At) Forward(CenterBand band, double v)
+        {
+            var lambda = band.LambdaAt(v);
+            var frame = FramesAt(band, [lambda])[0];
+            var (sigma, k1, k2) = Motion(band, lambda, frame);
+            var least = (Speed: double.MaxValue, At: frame.Origin);
+            foreach (var (grid, u) in local)
+            {
+                var (at, slope) = (new H4[grid.GetLength(0)], new H4[grid.GetLength(0)]);
+                var row = new H4[grid.GetLength(1)];
+                for (int i = 0; i < at.Length; i++)
+                {
+                    for (int m = 0; m < row.Length; m++)
+                        row[m] = grid[i, m];
+                    (at[i], slope[i]) = (vBasis.Evaluate(row, v), vBasis.Evaluate(row, v, 1));
+                }
+                var (values, _) = u.Distinct();
+                for (int a = 0; a + 1 < values.Length; a++)
+                    for (int n = 0; n <= 8; n++)
+                    {
+                        var x = values[a] + (values[a + 1] - values[a]) * n / 8;
+                        var (h, d) = (u.Evaluate(at, x), u.Evaluate(slope, x));
+                        var speed = sigma * (1 - (k1 * h.X + k2 * h.Y) / h.W) + (d.Z * h.W - h.Z * d.W) / (h.W * h.W);
+                        if (speed < least.Speed)
+                            least = (speed, frame.Out(h).Point);
+                    }
+            }
+            return least;
+        }
+        // A lower bound on z′ over a patch: (Z′W − ZW′)/W², its numerator's Bernstein coefficients (degrees 2P by 2Q − 1)
+        // exact from the patch's poles, over the weights' least or largest square
+        static double LeastSlope(Patch patch)
+        {
+            var (p, q) = (patch.P, patch.Q);
+            if (q < 1)
+                return 0;
+            var poles = patch.Poles;
+            double wLeast = double.MaxValue, wMost = 0;
+            foreach (var h in poles)
+                (wLeast, wMost) = (Math.Min(wLeast, h.W), Math.Max(wMost, h.W));
+            if (!(wLeast > 0))
+                return double.NegativeInfinity;
+            var least = double.MaxValue;
+            for (int i = 0; i <= 2 * p; i++)
+                for (int j = 0; j <= 2 * q - 1; j++)
+                {
+                    var c = 0.0;
+                    for (int i1 = Math.Max(0, i - p); i1 <= Math.Min(p, i); i1++)
+                        for (int j1 = Math.Max(0, j - q); j1 <= Math.Min(q - 1, j); j1++)
+                        {
+                            var (i2, j2) = (i - i1, j - j1);
+                            var zv = q * (poles[i1, j1 + 1].Z - poles[i1, j1].Z);
+                            var wv = q * (poles[i1, j1 + 1].W - poles[i1, j1].W);
+                            var weight = Binomial(p, i1) * Binomial(p, i2) / Binomial(2 * p, i) * (Binomial(q - 1, j1) * Binomial(q, j2) / Binomial(2 * q - 1, j));
+                            c += weight * (zv * poles[i2, j2].W - poles[i2, j2].Z * wv);
+                        }
+                    least = Math.Min(least, c);
+                }
+            least /= patch.V1 - patch.V0;
+            return least < 0 ? least / (wLeast * wLeast) : least / (wMost * wMost);
+        }
+        // The least of σ over a stretch: at its ends (on an arc it is least where its rational parameter is furthest from
+        // the middle), else constant
+        double LeastPace(CenterBand band, double a, double b) =>
+            new[] { a, b, (a + b) / 2 }.Min(x => Motion(band, band.LambdaAt(x), FramesAt(band, [band.LambdaAt(x)])[0]).Sigma) * (1 - 1e-12);
         var (knots, _) = vBasis.Distinct();
         foreach (var band in path.Bands)
         {
-            if (band.Kind == BandKind.Line)
+            if (band.Kind == BandKind.Line && !path.Tilted)
                 continue;
             var stops = new List<double> { band.V0 };
             stops.AddRange(knots.Where(x => x > band.V0 && x < band.V1));
@@ -886,6 +1101,8 @@ internal static partial class ControlledLoft
             {
                 var (a, b, depth) = stack.Pop();
                 var (kappa, cx, cy, spread) = Curving(band, a, b);
+                var pace = path.Tilted ? LeastPace(band, a, b) : 0;
+                (double Speed, Point3D At) slowest = (double.MaxValue, default);
                 // The loft's own κ·p at nine points of the stretch and at three of each span of the centerline's curve
                 // there, the most (review 2, N12: the report's tightest, so a bend between the nine is met)
                 (double Ratio, Point3D At) middle = (double.MinValue, default);
@@ -905,6 +1122,8 @@ internal static partial class ControlledLoft
                 }
                 foreach (var v in places)
                 {
+                    if (path.Tilted && Forward(band, v) is var forward && forward.Speed < slowest.Speed)
+                        slowest = forward;
                     var actual = Actual(band, v);
                     if (actual.Ratio > middle.Ratio)
                         middle = actual;
@@ -920,6 +1139,7 @@ internal static partial class ControlledLoft
                 // Each patch, halved across where its bound doesn't settle
                 var reach = 0.0;
                 var settled = true;
+                var backwards = false;
                 var pieces = new Stack<(Patch Patch, int Cuts)>();
                 foreach (var patch in PatchesOn(a, b))
                     pieces.Push((patch, 0));
@@ -927,11 +1147,14 @@ internal static partial class ControlledLoft
                 {
                     var (patch, cuts) = pieces.Pop();
                     var toward = Toward(patch, cx, cy, spread);
-                    if (kappa * toward < 1)
+                    // With a tilted section, the pace forward along the tangent too (decision 89813)
+                    var forward = !path.Tilted || pace * (1 - kappa * toward) + LeastSlope(patch) > 0;
+                    if (kappa * toward < 1 && forward)
                     {
                         reach = Math.Max(reach, toward);
                         continue;
                     }
+                    backwards |= kappa * toward < 1;
                     if (cuts >= MostBendCuts || double.IsInfinity(toward))
                     {
                         (reach, settled) = (Math.Max(reach, toward), false);
@@ -943,6 +1166,18 @@ internal static partial class ControlledLoft
                 }
                 if (settled)
                     continue;
+                // Running back along the centerline: found where the loft's own pace isn't forward, else unproved at the depth
+                if (path.Tilted && (slowest.Speed <= 0 || (depth >= BendDepth && backwards && middle.Ratio < 1)))
+                {
+                    var found = slowest.Speed <= 0;
+                    var q = slowest.At;
+                    var v = (a + b) / 2;
+                    var s = Enumerable.Range(0, path.V.Length).Where(x => path.Tilts[x] > SquareTilt).MinBy(x => Math.Abs(path.V[x] - v));
+                    throw Refusal(ModelingDiagnostics.LoftSectionNotSquare, found
+                            ? string.Create(CultureInfo.InvariantCulture, $"Section {s + 1} is tilted {path.Tilts[s] * 180 / Math.PI:G3}° from square to the centerline, so far that the loft between it and its neighbor runs back along the centerline near ({q.X:G6}, {q.Y:G6}, {q.Z:G6}), and would fold there. Tilt the section less, or move its neighbor further along.")
+                            : string.Create(CultureInfo.InvariantCulture, $"Section {s + 1} is tilted {path.Tilts[s] * 180 / Math.PI:G3}° from square to the centerline, and the loft between it and its neighbor couldn't be shown to run on along the centerline near ({q.X:G6}, {q.Y:G6}, {q.Z:G6}), so it may fold there. Tilt the section less, or move its neighbor further along."),
+                        [("section", s), ("tilt", path.Tilts[s]), ("found", found ? 1 : 0), ("x", q.X), ("y", q.Y), ("z", q.Z)], [path.Given, .. given]);
+                }
                 if (middle.Ratio >= 1 || depth >= BendDepth)
                 {
                     var found = middle.Ratio >= 1;
@@ -1196,6 +1431,7 @@ internal static partial class ControlledLoft
         var (values, multiplicities) = local.Distinct();
         var deviation = 0.0;
         var fitted = false;
+        var tolerance = path.Tolerance - path.RailShare;
         var bandPoles = new List<H4[][]>();
         var bandKnots = new List<List<double>>();
         foreach (var band in path.Bands)
@@ -1217,8 +1453,13 @@ internal static partial class ControlledLoft
                 // Enough spans that every section has a site of its own, and an end's derivative a pole of its own
                 var spans = Math.Max(2, through.Count + 2);
                 var knotted = new List<double>(inner);
+                // (one within rounding of a local knot is that knot: a rail's stretch ends there, each rounded its own way)
                 for (int c = 1; c < spans; c++)
-                    knotted.Add(band.V0 + (band.V1 - band.V0) * c / spans);
+                {
+                    var x = band.V0 + (band.V1 - band.V0) * c / spans;
+                    if (!inner.Any(k => Math.Abs(k - x) <= KnotMerge))
+                        knotted.Add(x);
+                }
                 inner = [.. knotted.Order()];
             }
             // The band's fit's work (MostFitWork), its own: the centerline's derivatives it evaluates, each by its degree's
@@ -1311,14 +1552,14 @@ internal static partial class ControlledLoft
                     worst[a] = Math.Max(worst[a], bound);
                     largest = Math.Max(largest, bound);
                 }
-                if (largest <= path.Tolerance)
+                if (largest <= tolerance)
                 {
                     deviation = Math.Max(deviation, largest);
                     bandPoles.Add(poles);
                     bandKnots.Add(inner);
                     break;
                 }
-                var next = exact ? inner : HalvedSpans(inner, band, degree, worst.Select(x => x > path.Tolerance).ToArray());
+                var next = exact ? inner : HalvedSpans(inner, band, degree, worst.Select(x => x > tolerance).ToArray());
                 // The next round's work past the limit is refused now, as a span count past the most is: its evaluations
                 // reckoned as this round's, by its sites and samples (each sample's frame is sought twice)
                 var (nextSites, nextSamples) = (next.Count + degree + 1, (next.Count + 1.0) * (degree + 3));
@@ -1328,8 +1569,8 @@ internal static partial class ControlledLoft
                 {
                     var q = band.Piece.At(band.TOf(0.5));
                     throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
-                        $"The loft couldn't be carried along its centerline within {path.Tolerance:G3} mm near ({q.X:G6}, {q.Y:G6}, {q.Z:G6}): it strays {largest:G3} mm from it{(exact ? "" : $" with {inner.Count + degree + 1} poles along that stretch")}{(over ? ", and fitting it closer would take more work than the fit is allowed" : "")}."),
-                        [("largest", largest), ("tolerance", path.Tolerance)], path.Given);
+                        $"The loft couldn't be carried along its centerline within {tolerance:G3} mm near ({q.X:G6}, {q.Y:G6}, {q.Z:G6}): it strays {largest:G3} mm from it{(exact ? "" : $" with {inner.Count + degree + 1} poles along that stretch")}{(over ? ", and fitting it closer would take more work than the fit is allowed" : "")}."),
+                        [("largest", largest), ("tolerance", tolerance)], path.Given);
                 }
                 inner = next;
             }
@@ -1415,11 +1656,17 @@ internal static partial class ControlledLoft
     /// distances from the plane (either side) over the furthest reach from the centerline. Review 2, N13: each point's own
     /// distance over its own reach, the fit's miss over a reach that can be nothing where a section passes over the
     /// centerline, overstated a small section's tilt tenfold and more; and a slip of the whole iso-curve along the
-    /// tangent (the fit's error along v) is no tilt.
+    /// tangent (the fit's error along v) is no tilt. With a tilted section (decision 89812), a place on a span beside it
+    /// counts towards <see cref="CenterlinePath.BlendTilt"/> instead, so what was promised square and what was blended
+    /// are never mixed.
     /// </summary>
     private static double SurfaceTilt(CenterlinePath path, IReadOnlyList<(H4[,] Grid, LoftBasis U)> grids, LoftBasis basis)
     {
         var largest = 0.0;
+        var count = path.V.Length;
+        bool Blended(double x) => path.Tilted && Enumerable.Range(0, count).Any(s => path.Tilts[s] > SquareTilt
+            && (s == 0 || x > path.V[s - 1]) && (s == count - 1 || x < path.V[s + 1]));
+        path.BlendTilt = path.Tilts.Where(x => x > SquareTilt).DefaultIfEmpty(0).Max();
         var (knots, _) = basis.Distinct();
         foreach (var band in path.Bands)
         {
@@ -1453,7 +1700,13 @@ internal static partial class ControlledLoft
                         }
                 }
                 if (reach > 1e-9 * Math.Max(1, path.Length))
-                    largest = Math.Max(largest, Math.Atan2((high - low) / 2, reach));
+                {
+                    var tilt = Math.Atan2((high - low) / 2, reach);
+                    if (Blended(at[n]))
+                        path.BlendTilt = Math.Max(path.BlendTilt, tilt);
+                    else
+                        largest = Math.Max(largest, tilt);
+                }
             }
         }
         return largest;
@@ -1519,14 +1772,16 @@ internal static partial class ControlledLoft
         {
             var column = columns[c];
             var (basis, grid) = Lifted(localGrids[c], local, height);
+            // Beside rails, their own basis across and what their maps allow (decision 89810)
             lifted[c] = new Column
             {
                 B0 = column.B0, B1 = column.B1, Piece = column.Piece, TA = column.TA, TB = column.TB, Collapsed = column.Collapsed,
-                Curves = column.Curves, Grid = grid, VBasis = basis,
+                Curves = column.Curves, Grid = grid, VBasis = basis, UBasis = column.UBasis, RailAllowance = column.RailAllowance,
             };
         }
         var up = new Vector3D(0, 0, 1);
-        var standing = stations.Select((x, s) => x with { Centroid = Lift(s, x.Centroid), Normal = up }).ToList();
+        // A tilted section stands tilted (decision 89812)
+        var standing = stations.Select((x, s) => x with { Centroid = Lift(s, x.Centroid), Normal = path.Tilted ? new Vector3D(-path.TiltA[s], -path.TiltB[s], 1).Normalized() : up }).ToList();
         var points = new Point3D[along.GetLength(0), along.GetLength(1)];
         for (int s = 0; s < points.GetLength(0); s++)
             for (int j = 0; j < points.GetLength(1); j++)
@@ -1551,6 +1806,8 @@ internal static partial class ControlledLoft
     {
         Crossings = [.. path.Crossings],
         LargestTilt = Kerf.Geometry.Angle.FromRadians(Math.Max(path.SectionTilt, path.SurfaceTilt)),
+        Tilts = [.. path.Tilts.Select(Kerf.Geometry.Angle.FromRadians)],
+        LargestBlendTilt = Kerf.Geometry.Angle.FromRadians(path.BlendTilt),
         Deviation = path.Deviation,
         Fitted = path.Fitted,
         TightestRatio = path.TightestRatio,

@@ -3789,10 +3789,12 @@ Kerf.Modeling.LoftReport.CenterlineReport.Deviation			member	to fill
 Kerf.Modeling.LoftReport.CenterlineReport.Equals			member	to fill
 Kerf.Modeling.LoftReport.CenterlineReport.Fitted			member	to fill
 Kerf.Modeling.LoftReport.CenterlineReport.GetHashCode			member	to fill
+Kerf.Modeling.LoftReport.CenterlineReport.LargestBlendTilt			member	to fill
 Kerf.Modeling.LoftReport.CenterlineReport.LargestTilt			member	to fill
 Kerf.Modeling.LoftReport.CenterlineReport.TightestPoint			member	to fill
 Kerf.Modeling.LoftReport.CenterlineReport.TightestRadius			member	to fill
 Kerf.Modeling.LoftReport.CenterlineReport.TightestRatio			member	to fill
+Kerf.Modeling.LoftReport.CenterlineReport.Tilts			member	to fill
 Kerf.Modeling.LoftReport.CenterlineReport.ToString			member	to fill
 Kerf.Modeling.LoftReport.Connector			type	
 Kerf.Modeling.LoftReport.Connector.Deconstruct			member	to fill
