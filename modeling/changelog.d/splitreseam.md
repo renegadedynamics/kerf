@@ -14,4 +14,5 @@
 - Failures change: a fault of Kerf's own (`kerf.engine-fault`) met while a subtraction, intersection or union is made
   again with its spheres turned, or with its volume checked, fails the operation with that fault; the first result was
   kept, silently, or the first one's error given. A cap on a quadric (`Patch`) and a tapered extrusion's shell fail
-  with such a fault rather than trying the next surface or the kernel's offset.
+  with such a fault rather than trying the next surface or the kernel's offset. Only a fault met turning the seams or
+  spheres does this (it carries the value `turning` = 1); a fault met in the Boolean itself is handled as before.

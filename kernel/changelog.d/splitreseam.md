@@ -26,4 +26,5 @@
   `kerf.engine-fault`, `BooleanOperations.RetryWithSpheresTurned` included (it gave null, "no retry", so a caller kept
   its first result); an engine failure there still leaves the operation as given. Kerf's own Boolean after a feature's
   draft prism failed, and the split of a cone's faces at its apex in a thickening, give such a fault rather than trying
-  another way.
+  another way. The fault carries the value `turning` = 1 (`Diagnostic.TryGetValue("turning", ...)`); only it changes
+  those routes: a `kerf.engine-fault` met in the Boolean or split itself, which carries none, is handled as before.

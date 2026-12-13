@@ -60,7 +60,7 @@ for them, and list them here.
 | `kerf.canceled` | The operation was cancelled (`DiagnosticCode.Canceled`; cancellation itself throws `OperationCanceledException`) |
 | `kerf.uninitialized-result` | A `default(Result<T>)`, never given a value or an error (`DiagnosticCode.UninitializedResult`) |
 | `kerf.invalid-result` | What the operation made isn't valid (`DiagnosticCode.InvalidResult`). The failure names the sub-shapes, and usually carries the shape for `TryGetInvalid` (README, section 2.2; decision 1742) |
-| `kerf.engine-fault` | An exception from inside the engine that isn't one of OCCT's (an index out of range, a null reference), or a status value outside its enum: a fault in the port |
+| `kerf.engine-fault` | An exception from inside the engine that isn't one of OCCT's (an index out of range, a null reference), or a status value outside its enum: a fault in the port. Its value: `turning`, 1 where the fault was met while a Boolean's or split's inputs were remade first (their seams moved away from the other inputs, or their spheres' poles turned; decisions 90321 and 2820), which the operation fails with rather than make it as given; absent for a fault met in the operation itself |
 
 ## Exceptions from the engine
 
