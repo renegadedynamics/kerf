@@ -542,14 +542,6 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
         return Track(piece, margin, _upper) + margin <= _upper;
     }
 
-    /// <summary>
-    /// Whether the whole piece is shown to lie within <paramref name="within"/> of S′ (the witness's bound, its evaluation
-    /// slacks aside: they are rounding too), so that the signed distance along it never leaves that reach of nought
-    /// (review 8's M1: a piece whose ends both read nought may still leave the surface between them, up from one turn of a
-    /// ramp to the next, and hide a jump of the signed distance there).
-    /// </summary>
-    internal bool Lies(Piece piece, double within) => Track(piece, 0, within) <= within;
-
     // The witness's bound on the distance from the piece to S′ along a straight track in track space between its ends' feet,
     // within one C1 region, less the margin; +∞ where a foot, with the margin, isn't below the upper level
     private double Track(Piece piece, double margin, double upper)
@@ -1238,8 +1230,8 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
             su = Math.Max(su, b.Su / wu);
             sv = Math.Max(sv, b.Sv / wv);
             cross = Math.Min(cross, n.CrossMin / (wu * wv));
-            nu = Math.Max(nu, n.Ds / wu);
-            nv = Math.Max(nv, n.Dt / wv);
+            nu = Math.Max(nu, n.Ts / wu);
+            nv = Math.Max(nv, n.Tt / wv);
             dMin = Math.Min(dMin, n.DMin);
         }
 
@@ -1250,7 +1242,10 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
 
         if (_s.IsOffset)
         {
-            // O_e = S_e + d·N_e, |N_e| ≤ |D_e| / |D|: the speeds grow and the cross product shrinks by at most these
+            // O_e = S_e + d·N_e, |N_e| = |N × D_e| / |D| (N_e is D_e less its part along N, over |D|; review 9's S1′: bounded by
+            // |D_e| / |D|, which counts D's change of length too, about twice it on a rational sphere's patches, the cross
+            // product's bound came to about a fortieth of the truth on an offset sphere and refused crossings 18–24° from its pole):
+            // the speeds grow and the cross product shrinks by at most these
             double d = Math.Abs(_s.Offset), ne = nu / dMin, nf = nv / dMin;
             cross -= (d * ((ne * sv) + (su * nf))) + (d * d * ne * nf);
             su += d * ne;

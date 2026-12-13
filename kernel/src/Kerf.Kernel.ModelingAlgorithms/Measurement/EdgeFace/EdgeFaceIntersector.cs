@@ -905,16 +905,15 @@ internal static class EdgeFaceIntersector
         // that is shown (as Continuous), halved up to a few times where not (a long piece reaches a sheet its halves don't: a
         // line lying along one sheet of a fold, the other some hundred T off, was refused in review 5's tip2), else the call is
         // undecided (review 7's M1: a jump between two sheets within it flips the parity, and a bracket longer than the sheets'
-        // gap holds its ends within reach of nought, so Real can't tell it). Ends both within rounding of nought skip it only where
-        // the whole piece is shown within that rounding of the surface (FreeformBand.Lies), so every sign along it is nought
-        // (review 8's M1: skipped wherever both ends read nought, a polyline up from one turn of a ramp to the point of the
+        // gap holds its ends within reach of nought, so Real can't tell it). Ends both within rounding of nought are held to it
+        // too (review 8's M1: skipped wherever both ends read nought, a polyline up from one turn of a ramp to the point of the
         // turn above hid the jump between them half way up, as the nought span carried the parity across it: one crossing
-        // came back a touch, two one crossing)
+        // came back a touch, two one crossing; review 9's N2: an exemption where the whole piece was shown within 64 units of
+        // the surface changed no answer in any case tried, so it was dropped)
         private void Read(FreeformBand free, Piece piece, double g0, double g1, SignWalk walk, int halved = 0)
         {
             Vec p0 = PointAt(g0), p1 = PointAt(g1);
-            if (UnreadSide is null && (p1 - p0).Length > 64 * Bernstein.Unit * (p0.Size + p1.Size) && !Proven.Covers(g0, g1) &&
-                (SignAt(g0) != 0 || SignAt(g1) != 0 || !free.Lies(piece, 64 * Bernstein.Unit * (p0.Size + p1.Size))))
+            if (UnreadSide is null && (p1 - p0).Length > 64 * Bernstein.Unit * (p0.Size + p1.Size) && !Proven.Covers(g0, g1))
             {
                 work.Spend(g0);
                 work.At = g0;

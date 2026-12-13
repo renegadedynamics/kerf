@@ -523,20 +523,25 @@ internal sealed class Patch
         }
 
         int dc = dm + 1;
-        double dS = 0, dT = 0, dSS = 0, dST = 0, dTT = 0;
+        double dS = 0, dT = 0, dSS = 0, dST = 0, dTT = 0, aS = 0, aT = 0, eMax = 0;
         for (int i = 0; i <= dn; i++)
         {
             for (int j = 0; j <= dm; j++)
             {
                 int k = (i * dc) + j;
+                eMax = Math.Max(eMax, gamma * mag[k]);
                 if (i < dn)
                 {
-                    dS = Math.Max(dS, (d[k + dc] - d[k]).Length);
+                    Vec step = d[k + dc] - d[k];
+                    dS = Math.Max(dS, step.Length);
+                    aS = Math.Max(aS, axis.Cross(step).Length);
                 }
 
                 if (j < dm)
                 {
-                    dT = Math.Max(dT, (d[k + 1] - d[k]).Length);
+                    Vec step = d[k + 1] - d[k];
+                    dT = Math.Max(dT, step.Length);
+                    aT = Math.Max(aT, axis.Cross(step).Length);
                 }
 
                 if (i + 1 < dn)
@@ -559,7 +564,18 @@ internal sealed class Patch
         const double up = 1 + 1e-12;
         // The cone a little wider for the rounding (the coefficients' own, against the smallest's size)
         double cosHalf = Math.Max(-1, cosMin - 1e-12);
-        return new NormalInfo(true, axis, cosHalf, dMin, dMin / divisor, up * dS * dn, up * dT * dm, up * dSS * dn * (dn - 1), up * dST * dn * dm, up * dTT * dm * (dm - 1)) { Dropped = dropped };
+        // The tangential parts of D_s and D_t, |N × D_e| (review 9's S1′): N is within the cone, so |N − axis| ≤ √(2(1 − cos
+        // half)), and axis × D_e is a polynomial whose coefficients are axis × D_e's, each a step of D's coefficients, each
+        // within its rounding (so two roundings a step) and the cross product's own (a few units of the step's size)
+        double chord = Math.Sqrt(2 * (1 - cosHalf));
+        double ts = up * dn * (aS + (2 * eMax) + (8 * Bernstein.Unit * dS) + (chord * dS));
+        double tt = up * dm * (aT + (2 * eMax) + (8 * Bernstein.Unit * dT) + (chord * dT));
+        return new NormalInfo(true, axis, cosHalf, dMin, dMin / divisor, up * dS * dn, up * dT * dm, up * dSS * dn * (dn - 1), up * dST * dn * dm, up * dTT * dm * (dm - 1))
+        {
+            Dropped = dropped,
+            Ts = Math.Min(ts, up * dS * dn),
+            Tt = Math.Min(tt, up * dT * dm),
+        };
     }
 
     /// <summary>
@@ -825,6 +841,12 @@ internal sealed record NormalInfo(bool Valid, Vec Axis, double CosHalf, double D
     /// size: where it alone isn't nought, within about this share of the patch's size of a corner, the normal may leave the
     /// cone (review 6's N1).</summary>
     internal double Dropped { get; init; }
+
+    /// <summary>Bounds on the tangential parts of D's derivatives, |N × D_s| and |N × D_t| over the patch, N the unit normal
+    /// (so |N_s| ≤ Ts / |D|, where Ds / |D| counts D's change of length too); at most Ds and Dt.</summary>
+    internal double Ts { get; init; }
+
+    internal double Tt { get; init; }
 
     internal static NormalInfo None { get; } = new(false, default, -1, 0, 0, 0, 0, 0, 0, 0);
 }

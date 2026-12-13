@@ -1521,6 +1521,62 @@ public class EdgeFaceIntersectTests
         }
     }
 
+    // Review 9's S1′: lines crossing an offset NURBS sphere (radius 1, offset 0.2) 18–24° from its pole, at up to 45° from
+    // its normal, half length 0.3 of the offset's radius, each crossing once. Review 9's build refused these (26 of 540 at T
+    // 1e-7, T 1e-6 and offset 1e5), base answered them: the cut lemma's lower bound on the offset's cross product took
+    // |N_e| ≤ |D_e| / |D|, about twice the truth on the rational sphere's patches, and came to about a fortieth of the true
+    // cross product. Now from N × D_e, D's tangential part: each answered, one crossing. The rows are review 9's offprobe
+    // lines (seeds 21, 23 and 22, polar angles 18, 21 and 24°), its 0.3° line (#6 at 24°) in the fact below
+    [Theory]
+    [InlineData(1e-7, 0, 0.2910077772684849, -0.5178424028870137, 1.1912678195541841, -0.27040247742165513, -0.398377856504303, 0.8764574054974196)] // 18°, #6, 26.4° from the normal
+    [InlineData(1e-7, 0, 0.41575983436892316, -0.3944311987551073, 1.1912678195541841, 0.11796037402972621, -0.32562569518491363, 0.9381115375018628)] // 18°, #14, 12.6° from the normal
+    [InlineData(1e-7, 0, -0.22633280269248732, -0.37610981215396255, 1.1912678195541841, -0.07339691307474958, 0.013098458190794304, 0.9972167886393217)] // 18°, #18, 14.9° from the normal
+    [InlineData(1e-7, 0, 0.4118199757330321, -0.4006889802253453, 1.1912678195541841, 0.09362330999512045, -0.22827868229498066, 0.9690838555229495)] // 18°, #21, 10.2° from the normal
+    [InlineData(1e-7, 0, -0.07663298732606477, 0.12604992230992484, 1.1912678195541841, -0.16435140528982495, 0.6046721318551954, 0.7793331948126891)] // 18°, #36, 21.6° from the normal
+    [InlineData(1e-7, 0, 0.4178949842147378, -0.39092025314552004, 1.1912678195541841, 0.29216332243887566, 0.022829781792191726, 0.9560959125970566)] // 18°, #43, 10.6° from the normal
+    [InlineData(1e-7, 0, 0.28018867282793614, -0.5240984514534817, 1.1912678195541841, 0.14986180731169282, -0.2646560239366107, 0.9526272238936578)] // 18°, #44, 0.3° from the normal
+    [InlineData(1e-7, 0, -0.220218390827878, -0.38699718240027636, 1.1912678195541841, -0.4545475009454197, -0.7127960349031728, 0.5341426607289375)] // 18°, #48, 42.2° from the normal
+    [InlineData(1e-7, 0, -0.2262400065397904, -0.023718344167762778, 1.1912678195541841, 0.09492040376285286, 0.5237893519599217, 0.8465428705759103)] // 18°, #51, 31.1° from the normal
+    [InlineData(1e-7, 0, -0.3074970783127643, -0.33741126890774636, 1.1702965117966422, -0.34471740425045627, -0.7203418485238932, 0.6018949513594612)] // 21°, #10, 40.4° from the normal
+    [InlineData(1e-7, 0, 0.2347865322522083, -0.60837276645205, 1.1702965117966422, -0.2996399343559367, -0.5522879833081391, 0.7779420886110987)] // 21°, #21, 28.3° from the normal
+    [InlineData(1e-7, 0, -0.03282632136685601, 0.20901454009414477, -1.070296511796642, -0.1257401680461355, 0.2970055698122827, -0.9465606698147832)] // 21°, #23, 2.8° from the normal
+    [InlineData(1e-7, 0, 0.22783774676998114, -0.610601066921471, 1.1702965117966422, -0.18432220912442643, -0.7379254769600183, 0.6492236237821456)] // 21°, #39, 33.0° from the normal
+    [InlineData(1e-7, 0, 0.5126636099867423, -0.3210143406749216, 1.1702965117966422, 0.33062931339494717, -0.14858197026071587, 0.9319912313093024)] // 21°, #49, 2.8° from the normal
+    [InlineData(1e-7, 0, 0.16176133520148367, 0.28416061477132976, -1.046254549171121, 0.23143601910564707, 0.7496282505925747, -0.6200764912283379)] // 24°, #4, 28.3° from the normal
+    [InlineData(1e-7, 0, 0.5828632554722006, -0.2711971905092491, 1.1462545491711211, 0.5385307849760941, -0.18331954890312774, 0.8224223590242339)] // 24°, #17, 11.8° from the normal
+    [InlineData(1e-7, 0, 0.5850639465774431, -0.25421190969092905, 1.1462545491711211, 0.10852102531099685, 0.30848349261430835, 0.9450191118966473)] // 24°, #32, 26.7° from the normal
+    [InlineData(1e-6, 0, 0.27503920227887, 0.12690830781063772, 1.1912678195541841, -0.17531891460532228, -0.07244198362080541, 0.9818428780567158)] // 18°, #0, 27.3° from the normal
+    [InlineData(1e-6, 0, 0.2759757317199192, 0.12640512541269455, 1.1912678195541841, 0.07444534674179176, 0.2489208757966902, 0.965658473758245)] // 18°, #51, 4.4° from the normal
+    [InlineData(1e-6, 0, -0.08322004814546644, 0.12239444475302419, 1.1912678195541841, 0.41943215126185407, 0.5942305032828276, 0.6862701942064006)] // 18°, #55, 41.6° from the normal
+    [InlineData(1e-6, 0, -0.30782766482320023, -0.3364269821594379, 1.1702965117966422, -0.05931574515898139, 0.3792425174723554, 0.923394149492764)] // 21°, #48, 33.0° from the normal
+    [InlineData(1e-6, 0, 0.5837585239989584, -0.26483559115155203, -1.046254549171121, 0.38133158531253275, 0.08856718244009151, -0.9201858922183355)] // 24°, #30, 8.3° from the normal
+    [InlineData(1e-6, 1e5, 99999.92076578844, 69999.47537273458, -30001.091267819556, -0.31645221760083125, -0.2081246876349341, -0.9254956014873206)] // 18°, #0, 10.3° from the normal
+    [InlineData(1e-6, 1e5, 100000.42512419721, 69999.62166879006, -29998.808732180445, 0.7035475489822014, 0.3706121390345735, 0.6063559092821269)] // 18°, #33, 44.6° from the normal
+    [InlineData(1e-6, 1e5, 100000.51102020209, 69999.67351632859, -29998.829703488205, 0.06672673154187508, -0.47919757120507517, 0.875166973239333)] // 21°, #34, 27.1° from the normal
+    public void A_line_crossing_an_offset_NURBS_sphere_18_to_24_degrees_from_its_pole_crosses_it_once(double tolerance, double offset, double px, double py, double pz, double dx, double dy, double dz) =>
+        OffsetPolarBandLineCrossesOnce(tolerance, offset, new Point3D(px, py, pz), new Vector3D(dx, dy, dz));
+
+    // Review 9's repro: 0.3° from the normal, 24° from the pole, T 1e-7; undecided at 71be3f6a7, one crossing on base
+    [Fact]
+    public void A_line_0_3_degrees_from_the_normal_crossing_an_offset_NURBS_sphere_24_degrees_from_its_pole_crosses_it_once() =>
+        OffsetPolarBandLineCrossesOnce(1e-7, 0, new Point3D(0.5833289903029552, -0.2679635972734512, 1.1462545491711211), new Vector3D(0.400254630104229, -0.051941618782804344, 0.9149307620352202));
+
+    // The line through p along dir, 0.36 each way (0.3 of the offset sphere's radius 1.2), against the 0.2 offset of the unit
+    // NURBS sphere about (0.1, −0.2, 0.05) moved by (1, 0.7, −0.3)·offset: one crossing, on the offset sphere within T
+    private static void OffsetPolarBandLineCrossesOnce(double tolerance, double offset, Point3D p, Vector3D dir)
+    {
+        var c = new Point3D(offset + 0.1, (0.7 * offset) - 0.2, (-0.3 * offset) + 0.05);
+        var surface = new OffsetSurface(NurbsSphere(c, 1), 0.2, skipContinuityCheck: true);
+        Face face = ShapeFactory.FromSurface(surface, ((Interval, Interval)?)null, null).Value;
+        var line = new LineCurve3D(p + (dir * -0.36), new Direction3D(dir.X, dir.Y, dir.Z));
+        var result = EdgeOf(line, new Interval(0, 0.72)).FindMeetings(face, new MeetingOptions { Tolerance = tolerance });
+        Assert.True(result.IsSuccess, string.Join("; ", result.Diagnostics.Select(x => $"{x.Code}: {x.Message}")));
+        var crossing = Assert.Single(result.Value);
+        Assert.Equal(MeetingKind.Crossing, crossing.Kind);
+        Point3D q = crossing.Point.Point;
+        Assert.True(Math.Abs(Math.Sqrt(((q.X - c.X) * (q.X - c.X)) + ((q.Y - c.Y) * (q.Y - c.Y)) + ((q.Z - c.Z) * (q.Z - c.Z))) - 1.2) <= tolerance, $"{q}");
+    }
+
     // Review 8's M2, a stated limit of decision 89608 (the owner's ruling: documented in 0.12.0, the sound fix in 0.13.0): a
     // ramp wound round its axis within a few T of the curve (its turns 1.5T apart, its radius 0.05T to 6T) isn't excluded.
     // The cells near a vertical segment a few T off the axis hold a whole turn and are joined, so a piece holding both a
