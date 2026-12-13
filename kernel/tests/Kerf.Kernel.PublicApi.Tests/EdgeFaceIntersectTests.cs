@@ -1258,7 +1258,7 @@ public class EdgeFaceIntersectTests
 
     // A ramp wound 1.5 times round the z axis (one Bézier patch, degree 12 along the turn, linear across), rising pitch per
     // radian: every normal within a right angle of the axis, yet it lies over itself
-    private static BezierSurface Ramp(double pitch)
+    private static BezierSurface Ramp(double pitch, double inner = 1, double outer = 1.5)
     {
         const int n = 12, m = 400;
         double turn = 3 * Math.PI;
@@ -1335,8 +1335,8 @@ public class EdgeFaceIntersectTests
         for (int i = 0; i <= n; i++)
         {
             double z = pitch * turn * i / n;
-            poles[i * 2] = new Point3D(cx[i], cy[i], z);
-            poles[(i * 2) + 1] = new Point3D(1.5 * cx[i], 1.5 * cy[i], z);
+            poles[i * 2] = new Point3D(inner * cx[i], inner * cy[i], z);
+            poles[(i * 2) + 1] = new Point3D(outer * cx[i], outer * cy[i], z);
         }
 
         return new BezierSurface(new Grid<Point3D>(poles, n + 1, 2));
@@ -1433,6 +1433,165 @@ public class EdgeFaceIntersectTests
                 Assert.True(result.Value.Count(m => m.Kind == MeetingKind.Crossing) == 2 || result.Value.Any(m => m.Flags.HasFlag(MeetingFlags.MayBeTwoCrossings)), $"{dz}T, {way}: {got}");
             }
         }
+    }
+
+    // Review 8's M1: a polyline whose corners lie on the ramp ([from 0.3 of the gap under turn A up to it,] along a rule of A
+    // 100T, lying on it, so the walk spends its pieces; straight up to the point of turn B above; 0.3 of the gap on, through
+    // B). The piece from A up to B had both ends within rounding of nought, so its continuity went unchecked, and the jump
+    // between the turns half way up flipped the parity: one crossing came back a touch, two came back one crossing. Now
+    // as many crossings as it crosses turns, or refused
+    [Theory]
+    [InlineData(false, 1.0)]
+    [InlineData(false, 1.5)]
+    [InlineData(false, 2.0)]
+    [InlineData(true, 1.0)]
+    [InlineData(true, 1.5)]
+    [InlineData(true, 2.0)]
+    public void A_polyline_along_one_turn_of_a_ramp_and_up_through_the_next_crosses_each_turn_it_crosses_or_is_refused(bool fromBelow, double gapT)
+    {
+        double pitch = gapT * T / (2 * Math.PI), gap = gapT * T, turn = 3 * Math.PI;
+        BezierSurface ramp = Ramp(pitch);
+        Face face = Natural(ramp);
+        for (int k = 0; k < 8; k++)
+        {
+            double t0 = (0.1 + ((turn - (2 * Math.PI) - 0.2) * (0.1 + (0.8 * (k + 0.5) / 8)))) / turn, s1 = 0.15 + 2e-4;
+            Point3D p0 = ramp.Evaluate(t0, 0.15), p1 = ramp.Evaluate(t0, s1);
+            // The point of turn B over P1: Newton on its x and y
+            double tt = t0 + (2 * Math.PI / turn), ss = s1;
+            for (int it = 0; it < 60; it++)
+            {
+                var d = ramp.Derivatives(tt, ss, 1);
+                double fx = d.Point.X - p1.X, fy = d.Point.Y - p1.Y;
+                double det = (d.DerivativeU.X * d.DerivativeV.Y) - (d.DerivativeU.Y * d.DerivativeV.X);
+                tt -= ((fx * d.DerivativeV.Y) - (fy * d.DerivativeV.X)) / det;
+                ss -= ((d.DerivativeU.X * fy) - (d.DerivativeU.Y * fx)) / det;
+            }
+
+            Point3D p2 = ramp.Evaluate(tt, ss), p3 = p2 + new Vector3D(0, 0, 0.3 * gap);
+            List<Point3D> points = fromBelow ? [p0 + new Vector3D(0, 0, -0.3 * gap), p0, p1, p2, p3] : [p0, p1, p2, p3];
+            var knots = new List<double> { 0 };
+            for (int i = 1; i < points.Count; i++)
+            {
+                knots.Add(knots[^1] + points[i].DistanceTo(points[i - 1]));
+            }
+
+            int[] mults = [.. knots.Select((_, i) => i == 0 || i == knots.Count - 1 ? 2 : 1)];
+            var polyline = new BSplineCurve3D([.. points], [.. knots], mults, 1);
+            var result = EdgeOf(polyline, new Interval(0, knots[^1])).FindMeetings(face, Options);
+            if (!result.IsSuccess)
+            {
+                Assert.Contains(result.Diagnostics, x => x.Code == MeasurementDiagnostics.IntersectionUndecided || x.Code == MeasurementDiagnostics.IntersectionUnsettled);
+                continue;
+            }
+
+            Assert.True(result.Value.Count(m => m.Kind == MeetingKind.Crossing) == (fromBelow ? 2 : 1), $"#{k}: {string.Join(", ", result.Value.Select(m => $"{m.Kind} {m.Side} {m.Flags}"))}");
+        }
+    }
+
+    // Review 8's S1: ordinary lines crossing an offset NURBS sphere once, within about 26° of its pole, at up to 45° from
+    // its normal, were refused: the cut lemma's Hessian bound over the whole of D took D from cells of some 130T kept whole
+    // as flat, and S's movement over it from its speeds, which round a pole run the ring's length. Now with those cells
+    // quartered and the movement bounded by the box S lies in: each answered, one crossing
+    [Theory]
+    [InlineData(0.15)]
+    [InlineData(0.2)]
+    public void A_line_crossing_an_offset_NURBS_sphere_near_its_pole_crosses_it_once(double fromPole)
+    {
+        BSplineSurface sphere = NurbsSphere(new Point3D(0.1, -0.2, 0.05), 1);
+        var surface = new OffsetSurface(sphere, 0.2);
+        var (bu, bv) = surface.Bounds;
+        Face face = Natural(surface);
+        var random = new Random(5);
+        for (int k = 0; k < 8; k++)
+        {
+            bool low = k % 2 == 0;
+            double v = low ? bv.Minimum + (fromPole * bv.Length) : bv.Maximum - (fromPole * bv.Length);
+            double u = bu.Minimum + (random.NextDouble() * bu.Length);
+            var (p, n, _) = Frame(surface, u, v);
+            var a = new Vector3D(random.NextDouble() - 0.5, random.NextDouble() - 0.5, random.NextDouble() - 0.5);
+            Vector3D t = a - (n * a.Dot(n));
+            t *= 1 / t.Magnitude;
+            double angle = random.NextDouble() * Math.PI / 4;
+            Vector3D dir = (n * Math.Cos(angle)) + (t * Math.Sin(angle));
+            dir *= 1 / dir.Magnitude;
+            var result = EdgeOf(new LineCurve3D(p + (dir * -0.3), new Direction3D(dir.X, dir.Y, dir.Z)), new Interval(0, 0.6)).FindMeetings(face, Options);
+            Assert.True(result.IsSuccess, $"#{k}: {string.Join("; ", result.Diagnostics.Select(x => x.Message))}");
+            var crossing = Assert.Single(result.Value);
+            Assert.Equal(MeetingKind.Crossing, crossing.Kind);
+        }
+    }
+
+    // Review 8's M2, a stated limit of decision 89608 (the owner's ruling: documented in 0.12.0, the sound fix in 0.13.0): a
+    // ramp wound round its axis within a few T of the curve (its turns 1.5T apart, its radius 0.05T to 6T) isn't excluded.
+    // The cells near a vertical segment a few T off the axis hold a whole turn and are joined, so a piece holding both a
+    // crossing and the jump between turns is read by its alike ends: a segment crossing one turn can come back a touch, one
+    // crossing two turns one crossing, unflagged and not refused. This documents that current behaviour; 0.13.0 flips it to
+    // the skipped test below
+    [Fact]
+    public void Known_limit_a_segment_through_a_ramp_wound_within_a_few_T_of_it_can_come_back_with_the_wrong_kind()
+    {
+        int wrong = 0;
+        foreach (var (rad, from, to, crossings) in TightRampSegments())
+        {
+            if (TightRampCrossings(rad, from, to) is { } got && got != crossings)
+            {
+                wrong++;
+            }
+        }
+
+        Assert.True(wrong > 0, "the stated limit no longer gives a wrong kind: flip this to the skipped test below (0.13.0)");
+    }
+
+    [Fact(Skip = "Known limit (decision 89608, review 8's M2): a ramp wound within a few T of the curve can give a wrong kind; the sound fix is in 0.13.0")]
+    public void A_segment_through_a_ramp_wound_within_a_few_T_of_it_crosses_each_turn_once_or_is_refused()
+    {
+        foreach (var (rad, from, to, crossings) in TightRampSegments())
+        {
+            if (TightRampCrossings(rad, from, to) is { } got)
+            {
+                Assert.True(got == crossings, $"radius {rad}T, {from} to {to} of the gap: {got} crossings for {crossings}");
+            }
+        }
+    }
+
+    // Vertical segments through the tight ramp: (radius in T, from and to in gaps from a point of a turn with a turn above,
+    // the crossings): through both turns (review 7's mode 7) and through the upper alone (mode 8)
+    private static IEnumerable<(double Rad, double From, double To, int Crossings)> TightRampSegments()
+    {
+        foreach (double rad in new[] { 1.34, 1.6, 2.0, 2.17, 2.2, 2.6, 3.0, 3.4 })
+        {
+            yield return (rad, -0.3, 1.3, 2);
+            yield return (rad, 0.35, 1.4, 1);
+        }
+    }
+
+    // The crossings of a vertical segment through the tight ramp at 9 places round it, or null where refused; the most
+    // wrong of them as the count where any differs
+    private static int? TightRampCrossings(double rad, double from, double to)
+    {
+        double pitch = 1.5 * T / (2 * Math.PI), gap = 1.5 * T, turn = 3 * Math.PI, inner = 0.05 * T, outer = 6 * T;
+        BezierSurface ramp = Ramp(pitch, inner, outer);
+        Face face = Natural(ramp);
+        int? answer = null;
+        for (int k = 0; k < 9; k++)
+        {
+            double t0 = (0.1 + ((turn - (2 * Math.PI) - 0.2) * (k + 0.5) / 9)) / turn;
+            Point3D at = ramp.Evaluate(t0, ((rad * T) - inner) / (outer - inner));
+            var result = EdgeOf(new LineCurve3D(at + new Vector3D(0, 0, from * gap), Direction3D.UnitZ), new Interval(0, (to - from) * gap)).FindMeetings(face, Options);
+            if (!result.IsSuccess)
+            {
+                continue;
+            }
+
+            int got = result.Value.Count(m => m.Kind == MeetingKind.Crossing && !m.Flags.HasFlag(MeetingFlags.OnBoundary));
+            int expected = from < 0 ? 2 : 1;
+            if (answer is null || (answer == expected && got != expected))
+            {
+                answer = got;
+            }
+        }
+
+        return answer;
     }
 
     // Review 5's M2: with a cell compared counted as a glance, a curve lying along a bumpy face of 120 × 120 bicubic patches

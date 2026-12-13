@@ -202,8 +202,11 @@ T of the face as trimmed, its edges included. Left unset, T is the caller's defa
   A depth limit on a freeform face within the precision envelope says so: the surface there turns back on itself, comes
   to a point or lies along the curve within about T, or the curve runs beside one of the face's edges within that edge's
   own larger tolerance (named). A side is never read from a part of the surface not shown to be one sheet (the tip of a
-  fold, or a part lying over itself, such as a ramp wound round an axis): the call fails `-undecided` there, as it does,
-  natural face or trimmed, where the curve passes between two sheets within about 2T of each other. A
+  fold, or a part lying over itself): the call fails `-undecided` there, as it does, natural face or trimmed, where the
+  curve passes between two sheets within about 2T of each other. **A known limit:** a surface that winds round an axis
+  within a few T of the curve (a feature about 1T to 3.5T across, such as a ramp of that radius with its turns within
+  about 2T) can give a wrong answer, and is not refused: one crossing reported as a `Touch`, or two as one `Crossing`,
+  with no flag. See decision 89608 for the detail; the fix is planned for 0.13.0. A
   `Crossing` away from the face's bounding edges and vertices is never `NearTolerance`, and its distance is no more than
   its located crossing's reach. A curve lying along the surface is a `Stretch` where its run is longer than `StretchLength`; a shorter one,
   or one whose walk runs out of its budget, is a `Touch` with `MayBeTwoCrossings` and the warning.
