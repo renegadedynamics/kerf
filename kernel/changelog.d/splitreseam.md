@@ -11,7 +11,8 @@
   images in the history, through the new face; edges the new seam crosses come back split there, and a closed edge
   it crosses (a circle) comes back one edge starting there (decisions 90303 and 90321 to 90324, placeholders).
   Single-face periodic bodies only: where two periodic faces sharing an edge both have their seam near the tools (a
-  cylinder with a filleted or chamfered rim, a stepped shaft revolved from a profile), nothing is moved, and the split
+  cylinder with a filleted or chamfered rim, a stepped shaft revolved from a profile), nothing is moved for any body of
+  the operation (one filleted pin among its inputs stops the turning of a plain cylinder beside it), and the split
   is made as before: at scale 1e-3, 1e-4 rad from the seams, its pieces still come out a part in 1e5 off their halves,
   a success (decision 90321's known limit).
 - Results change: `BooleanOperations.Cut`, `Intersect` and `Fuse` move a seam that runs within a hundred tolerances along a
@@ -19,4 +20,7 @@
   scale 1e-3 cut, commoned or fused with a box whose face passes through its axis 1e-4 rad from its seam lost the sliver
   between them, silently (φ/2π of the solid, within the check's band); at scale 1e4 and 1e-8 rad they failed. Both are
   now right. Near curved faces nothing changes: the turning made again (decision 2820) still judges (decision 90322,
-  placeholder).
+  placeholder). Each moved vertex and seam is the image of its own old one in the history: a seam end's on that end's
+  circle, a new seam piece of the old pieces beside it; a vertex where the new seam splits an open edge is new
+  (decision 90325). A fault of Kerf's own met while seams or spheres are turned fails the operation with
+  `kerf.engine-fault`; an engine failure there still leaves the operation as given.

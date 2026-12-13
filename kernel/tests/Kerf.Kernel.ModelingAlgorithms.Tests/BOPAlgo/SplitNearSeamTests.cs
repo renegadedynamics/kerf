@@ -624,6 +624,17 @@ public class SplitNearSeamTests
         Assert.All(volumes, v => Assert.InRange(Math.Abs(v - whole / 2) / whole, 5e-6, 2e-5));
     }
 
+    // Review 4's N3: the known limit is the operation's, not the body's. The remade shapes are checked as a whole, so a
+    // filleted pin among the inputs stops the turning of a plain cylinder beside it, which turns alone
+    [Fact]
+    public void Known_limit_a_filleted_pin_beside_a_cylinder_stops_the_turning_of_both()
+    {
+        Shape plain = Primitives.Cylinder(5e-3, 1e-2).Value.Shape.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(0, 0, 2e-2))));
+        Shape tool = Plane(1e-4, 1);
+        Assert.NotNull(TurnedSeams.Turn([plain], [tool], 0));
+        Assert.Null(TurnedSeams.Turn([FilletedCylinder(), plain], [tool], 0));
+    }
+
     [Theory(Skip = "Known limit (review 3's F1, decision 90321): a body of revolution with two curved faces sharing an edge isn't turned; "
                    + "silently wrong as before the split lane. For the 0.13.0 follow-ups; run it when the known-limit test above fails")]
     [InlineData(1e-4)]

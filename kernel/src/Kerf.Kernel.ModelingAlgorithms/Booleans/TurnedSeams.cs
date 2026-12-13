@@ -28,7 +28,8 @@ namespace Kerf.Booleans;
 /// moved by whole periods, the edges crossing the new seam split there, the old seam replaced by a new one along the
 /// iso-line chosen, its image in the history. So the face's points and the surface's parameters are exactly what they were.
 /// Single-face periodic bodies only: two periodic faces sharing an edge, both remade, don't share it after, and the shape
-/// isn't valid, so nothing is moved (decision 90321's known limit).
+/// isn't valid, so nothing is moved for any body of the operation: one such body anywhere in it (a filleted pin) stops the
+/// turning of every body in it (decision 90321's known limit). Each image in the history is its own shape's (decision 90325).
 /// </remarks>
 internal static class TurnedSeams
 {
