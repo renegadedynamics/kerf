@@ -134,7 +134,8 @@ internal sealed class LoftBasis
                 (s1, s2) = (s2, s1);
             }
         }
-        int factor = p;
+        // p!/(p − k)! overflows an int past degree 12 (20!/12! at k = 8): a double (rounded only past 2^53)
+        double factor = p;
         for (int k = 1; k <= Math.Min(n, p); k++)
         {
             for (int j = 0; j <= p; j++)

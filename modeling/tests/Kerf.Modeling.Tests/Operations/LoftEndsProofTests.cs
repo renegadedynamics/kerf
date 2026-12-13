@@ -117,7 +117,13 @@ public class LoftEndsProofTests
     internal static LoftReport.EndReport Proved(LoftedPart made, IEnumerable<Face> faces, Wire section, double size, int points = 1000)
     {
         Assert.True(made.Part.IsValid);
-        var start = made.Report.Start!;
+        return Proved(made.Part, made.Report, faces, section, size, points);
+    }
+
+    /// <summary>As <see cref="Proved(LoftedPart, IEnumerable{Face}, Wire, double, int)"/>, for any loft's shape and report.</summary>
+    internal static LoftReport.EndReport Proved(Shape made, LoftReport report, IEnumerable<Face> faces, Wire section, double size, int points = 1000)
+    {
+        var start = report.Start!;
         Assert.True(start.Proved, "not proved");
         var bound = start.CurvatureFromRequestedBound!.Value;
         Assert.InRange(bound, 0, 1e-6);
@@ -130,8 +136,8 @@ public class LoftEndsProofTests
             Assert.True(bound >= start.CurvatureFromRequested!.Value, $"bound {bound:G3} under the largest measured {start.CurvatureFromRequested:G3}");
         var by = new Vector3D(-o.X, -o.Y, -o.Z);
         var independent = far
-            ? Independent(made.Part.Translated(by, true), faces.Select(f => f.Translated(by, true)).ToList(), section.Translated(by, true), size, points)
-            : Independent(made.Part, faces, section, size, points);
+            ? Independent(made.Translated(by, true), faces.Select(f => f.Translated(by, true)).ToList(), section.Translated(by, true), size, points)
+            : Independent(made, faces, section, size, points);
         Assert.True(bound >= independent, $"bound {bound:G3} under the independent measure {independent:G3}");
         return start;
     }
@@ -180,5 +186,101 @@ public class LoftEndsProofTests
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Null(made.Value.Report.Start!.Proved);
         Assert.Null(made.Value.Report.Start!.CurvatureFromRequestedBound);
+    }
+    // Stage 3 (decisions 90202 and 90204): B-spline and Bézier faces, patch by patch
+
+    private static Wire Line(Point3D a, Point3D b) => ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(a, b).Value]).Value;
+
+    [Theory]
+    [InlineData(LoftInterpolation.Smooth, false)]
+    [InlineData(LoftInterpolation.NoOvershoot, false)]
+    [InlineData(LoftInterpolation.Smooth, true)]
+    public void Curvature_onto_a_lofts_own_faces_is_proved_across_their_join_and_seam(LoftInterpolation rule, bool turned)
+    {
+        // A loft's side, two B-spline faces closed round a circle, not periodic; the section that circle, and turned half a
+        // radian so its seam lies inside a face and it crosses the faces' join away from its own ends (review 8's N1)
+        var ellipse = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Frame3D.At(P(0, 0, -20), new Vector3D(1, 0, 0), Up), 10, 7))).Value]).Value;
+        var faces = Loft([ellipse, CircleAt(P(0, 0, 0), 8)], new ModelLoftOptions()).Value.Part.Faces().Where(f => !f.ToSurface().Value.TryGetPlane(out _)).ToList();
+        var section = turned
+            ? ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.At(P(0, 0, 0), new Vector3D(Math.Cos(0.5), Math.Sin(0.5), 0), Up), 8)).Value]).Value
+            : CircleAt(P(0, 0, 0), 8);
+        var made = Loft([section, RectAt(P(0, 0, 20), 8, 8)], new ModelLoftOptions { Interpolation = rule, Start = new SectionCondition.Curvature(faces) });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Proved(made.Value, faces, section, 8);
+    }
+
+    // Review 8's bezface: a degree-20 Bézier face whose parameter is bunched (by a power) about a narrow bump in its
+    // bending across a straight section
+    private static Face Bunched(double power, double middle, double bump)
+    {
+        int degree = 20;
+        double length = 10, width = 5;
+        var points = new Point3D[(degree + 1) * 3];
+        for (int i = 0; i <= degree; i++)
+        {
+            var sg = 2.0 * i / degree - 1;
+            var x = sg < 0 ? length * middle * (1 - Math.Pow(-sg, power)) : length * middle + length * (1 - middle) * Math.Pow(sg, power);
+            var c = 1 + bump * Math.Exp(-0.5 * Math.Pow((i - degree / 2.0) / 0.7, 2));
+            (points[i * 3], points[i * 3 + 1], points[i * 3 + 2]) = (P(x, 0, 0), P(x, width / 2, 0), P(x, width, c));
+        }
+        return ShapeFactory.FromSurface(new BezierSurface(new Grid<Point3D>(points, degree + 1, 3)), null, null, null, true).Value;
+    }
+
+    [Theory]
+    [InlineData(13, 0.37, 5e-6, true)]
+    [InlineData(1, 0.5, 1.5e-5, true)]
+    [InlineData(13, 0.37, 1.5e-5, false)]
+    [InlineData(13, 0.613, 1e-5, false)]
+    public void Curvature_onto_a_bunched_Bezier_face_is_proved_or_refused_never_built_past_the_tolerance(double power, double middle, double bump, bool builds)
+    {
+        // The two that built silently wrong before the proof (1.52e-6 and 1.01e-6 reading 1.02e-7 and 6.5e-8) are refused;
+        // the others proved, bound at least the independent measure (theirs 5.9e-7 and 5.0e-7)
+        var face = Bunched(power, middle, bump);
+        var section = Line(P(0, 0, 0), P(10, 0, 0));
+        var made = SurfaceLoft([section, Line(P(0, -8, 64 / 25.0), P(10, -8, 64 / 25.0))], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
+        if (!builds)
+        {
+            Assert.False(made.IsSuccess, "built");
+            Assert.Equal(ModelingDiagnostics.LoftInexact, made.Error!.Code);
+            return;
+        }
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Proved(made.Value.Surface, made.Value.Report, [face], section, 5);
+    }
+
+    [Theory]
+    [InlineData("plane", true)]
+    [InlineData("mixed", true)]
+    [InlineData("notch", false)]
+    public void A_narrow_face_between_plane_faces_along_the_section_is_proved_against(string sides, bool inexact)
+    {
+        // Review 9 of L5: a Bézier sliver bending 3e-6 of 1/size more than its neighbors across the section, tangent and G2
+        // to them, between planes (or a plane and a flat patch, or in a plane's notch). A plane holds every point of its
+        // plane, so the search took the plane there and built a flat plate reading 0; against every face that may hold
+        // each piece, it is refused: past the tolerance against the sliver alone, or not proved where a plane ties with it
+        double length = 10, height = 5, w = 0.1, x0 = 5;
+        var (xl, xr) = (x0 - w / 2, x0 + w / 2);
+        var yb = sides == "notch" ? 1.0 : height;
+        var a = 3e-6 * 0.2 * yb * yb / (2 * 0.3125);
+        var points = new Point3D[7 * 3];
+        for (int i = 0; i <= 6; i++)
+        {
+            var x = xl + w * i / 6;
+            (points[i * 3], points[i * 3 + 1], points[i * 3 + 2]) = (P(x, 0, 0), P(x, yb / 2, 0), P(x, yb, i == 3 ? a : 0));
+        }
+        var sliver = ShapeFactory.FromSurface(new BezierSurface(new Grid<Point3D>(points, 7, 3)), null, null, null, true).Value;
+        var plane = new Plane3D(P(0, 0, 0), new Direction3D(0, 0, 1));
+        Face Flat(params (double X, double Y)[] corners) =>
+            ShapeFactory.FromPlane(plane, ShapeFactory.Polygon([.. corners.Select(c => P(c.X, c.Y, 0))], closed: true).Value).Value;
+        Face Patch(double l, double r) => ShapeFactory.FromSurface(new BezierSurface(new Grid<Point3D>(new[] { P(l, 0, 0), P(l, height, 0), P(r, 0, 0), P(r, height, 0) }, 2, 2)), null, null, null, true).Value;
+        List<Face> faces = sides switch
+        {
+            "notch" => [Flat((0, 0), (xl, 0), (xl, yb), (xr, yb), (xr, 0), (length, 0), (length, height), (0, height)), sliver],
+            "mixed" => [Flat((0, 0), (xl, 0), (xl, height), (0, height)), sliver, Patch(xr, length)],
+            _ => [Flat((0, 0), (xl, 0), (xl, height), (0, height)), sliver, Flat((xr, 0), (length, 0), (length, height), (xr, height))],
+        };
+        var made = SurfaceLoft([Line(P(0, 0, 0), P(length, 0, 0)), Line(P(0, -8, 0), P(length, -8, 0))], new ModelLoftOptions { Start = new SectionCondition.Curvature(faces) });
+        Assert.False(made.IsSuccess, "built");
+        Assert.Equal(inexact ? ModelingDiagnostics.LoftInexact : ModelingDiagnostics.LoftNotProved, made.Error!.Code);
     }
 }

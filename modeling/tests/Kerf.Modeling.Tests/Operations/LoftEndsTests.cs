@@ -35,6 +35,10 @@ public class LoftEndsTests
         var made = Loft(sections, options);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.True(made.Value.Part.IsValid);
+        // Every curvature end built is proved (decision 90201)
+        foreach (var end in new[] { made.Value.Report.Start, made.Value.Report.End })
+            if (end?.CurvatureFromRequested is not null)
+                Assert.True(end.Proved, "a curvature end built but not proved");
         return made.Value;
     }
 
