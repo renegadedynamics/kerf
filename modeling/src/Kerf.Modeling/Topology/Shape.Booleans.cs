@@ -638,10 +638,16 @@ public static partial class ShapeExtensions
     /// </summary>
     internal static Point3D ProvedPiece(Shape split, Shape piece)
     {
-        var report = piece.Validate();
-        if (!report.IsValid)
-            throw Failures.Invalid(piece, report, "The split's result",
-                "Splitting by a face or shell made of the plane may fare differently; or heal the shape first.");
+        // Checked where its edges grew past ten times the kernel's precision (1e-6), as a split's that goes wrong do (CTC-05
+        // across (1, 1, 1): 0.086); a plane's section through a clean part fits its edges to 1.5e-7, and checking every such
+        // piece cost a plane split 12 to 24% (the owner's ruling, decision 90404)
+        if (piece.AllEdges().Any(e => ((Kerf.Topology.Edge)e).Tolerance > 1e-6))
+        {
+            var report = piece.Validate();
+            if (!report.IsValid)
+                throw Failures.Invalid(piece, report, "The split's result",
+                    "Splitting by a face or shell made of the plane may fare differently; or heal the shape first.");
+        }
         int? dim = TopoUtil.Dim(piece);
         if (dim != 3)
             return CentreOfMass(piece);

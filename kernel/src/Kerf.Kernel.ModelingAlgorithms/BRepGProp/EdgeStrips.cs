@@ -4,6 +4,7 @@ using Kerf.Engine.Geometry;
 using Kerf.Engine.Numerics;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
+using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 using static Kerf.Topology.Orientation;
@@ -246,6 +247,108 @@ internal sealed class EdgeStrips
         }
 
         return strips;
+    }
+
+    /// <summary>
+    /// Whether the faces of <paramref name="s"/>, whose volume measured <paramref name="faces"/>, could need closing at all
+    /// (decision 90401, placeholder): read from its TShapes alone, without composing a placement or a hash, as a part with
+    /// none of these costs a fraction of its faces' measure. True where an edge of a face has grown past the model's
+    /// precision (it may need a strip); where the figure is under 1, so the shape may be under 1 across (where an edge within
+    /// the precision is screened: a shape whose vertices' box has a diagonal d holds at most d³/√27 of volume, so 1 needs d
+    /// past 1.7); and where a face lies outside a shell marked closed, or a shell isn't marked so, beside a solid or a shell
+    /// (its faces may not close: decision 90403). False only for faces all in shells marked closed, every edge within the
+    /// precision, and a figure of 1 or more: their strips are all nought (no edge is joined, none screened) and no edge is
+    /// free, taking a shell marked closed as closed, as OCCT's builders mark it and its classifiers and Booleans take it.
+    /// </summary>
+    public static bool MayNeedClosing(in Shape s, double faces)
+    {
+        if (!(Math.Abs(faces) >= 1.0) || s.IsDefault)
+        {
+            return true;
+        }
+
+        var reach = new Reach();
+        return reach.Needs(s.TShape()!, inShell: false) || (reach.LooseFace && reach.Part);
+    }
+
+    // What MayNeedClosing reads, TShape by TShape, each solid and shell once: true at the first thing that needs the full pass
+    private sealed class Reach
+    {
+        private static readonly double Confusion = global::Kerf.Engine.Foundation.Precision.Confusion();
+        private HashSet<TShape>? _seen;
+
+        // A face outside a shell, and a solid or shell, seen
+        public bool LooseFace, Part;
+
+        public bool Needs(TShape t, bool inShell)
+        {
+            var children = WorkingOverlay.View(t)._shapes;
+            switch (t.ShapeType())
+            {
+                case ShapeKind.Compound:
+                    for (int i = 0; i < children.Extent(); i++)
+                    {
+                        if (Needs(children.ItemAt(i).TShape()!, inShell: false))
+                        {
+                            return true;
+                        }
+                    }
+
+                    return false;
+                case ShapeKind.CompositeSolid:
+                case ShapeKind.Solid:
+                case ShapeKind.Shell:
+                    Part = true;
+                    if (!(_seen ??= new HashSet<TShape>(ReferenceEqualityComparer.Instance)).Add(t))
+                    {
+                        return false;
+                    }
+
+                    // A shell not marked closed may have free edges: the full pass counts them
+                    if (t.ShapeType() == ShapeKind.Shell && !t.Closed())
+                    {
+                        return true;
+                    }
+
+                    for (int i = 0; i < children.Extent(); i++)
+                    {
+                        if (Needs(children.ItemAt(i).TShape()!, inShell: t.ShapeType() == ShapeKind.Shell))
+                        {
+                            return true;
+                        }
+                    }
+
+                    return false;
+                case ShapeKind.Face:
+                    LooseFace |= !inShell;
+                    for (int i = 0; i < children.Extent(); i++)
+                    {
+                        TShape child = children.ItemAt(i).TShape()!;
+                        if (child.ShapeType() != ShapeKind.Wire)
+                        {
+                            if (child is BrepTEdge loose && loose.Tolerance() > Confusion)
+                            {
+                                return true;
+                            }
+
+                            continue;
+                        }
+
+                        var edges = WorkingOverlay.View(child)._shapes;
+                        for (int j = 0; j < edges.Extent(); j++)
+                        {
+                            if (edges.ItemAt(j).TShape() is BrepTEdge edge && edge.Tolerance() > Confusion)
+                            {
+                                return true;
+                            }
+                        }
+                    }
+
+                    return false;
+                default:
+                    return false;
+            }
+        }
     }
 
     /// <summary>

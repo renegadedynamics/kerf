@@ -47,9 +47,14 @@ public static class MeasureOperations
         {
             Shape s = NotNull(shape.AsShape());
             double faces = s.IntegrateVolumeOrThrow(options);
-            return faces + (KeptVolumes.Keeps(options) && !ParallelVolumes.Current && s.Placement.IsIdentity && s.Orientation == Orientation.Forward
-                ? KeptVolumes.ClosureAtHome(s, options, faces, VolumeClosure)
-                : VolumeClosure(s, options, faces));
+            // Most parts' faces close as they are: told at a fraction of their measure's cost, kept with it where it's kept
+            bool atHome = KeptVolumes.Keeps(options) && !ParallelVolumes.Current && s.Placement.IsIdentity && s.Orientation == Orientation.Forward;
+            if (!(atHome ? KeptVolumes.MayNeedClosingAtHome(s, faces) : EdgeStrips.MayNeedClosing(s, faces)))
+            {
+                return faces;
+            }
+
+            return faces + (atHome ? KeptVolumes.ClosureAtHome(s, options, faces, VolumeClosure) : VolumeClosure(s, options, faces));
         }
 
         // The throwing form, for the engine's own callers, which catch its failure or run inside an operation's boundary
@@ -830,11 +835,18 @@ public static class MeasureOperations
     // (partsKnown false: only their sum); otherwise it throws there
     private static bool AddVolumeClosure(in Shape shape, Properties props, MassOptions? options, bool moments, bool partsKnown = true)
     {
+        if (!EdgeStrips.MayNeedClosing(shape, props.Mass()))
+        {
+            return true;
+        }
+
         options ??= MassOptions.Default;
         double tolerance = ClosureTolerance(options);
         // The faces' figures added, as the whole is judged against them where it is near nought (decision 2980)
         double whole = Math.Abs(props.Mass()), scale = Math.Max(whole, props.Parts);
-        var closure = new EdgeClosure(scale > 0 ? 0.01 * tolerance * scale : double.PositiveInfinity, moments);
+        // The strips are held to a tenth of the tolerance of the whole, the faces having the rest: a tighter share (a hundredth)
+        // halved their spans past what any figure here moves by, at four times the cost on a section's B-splines
+        var closure = new EdgeClosure(scale > 0 ? 0.1 * tolerance * scale : double.PositiveInfinity, moments);
         MassPropertiesBuilder.VolumeClosure(shape, props, closure, options.ClosedShellsOnly, options.CountSharedSubShapesOnce, options.UseTriangulation);
         double total = Math.Abs(props.Mass());
         // Faces that don't close bound no volume. Where the shape is only open faces or shells, its figure is OCCT's, by

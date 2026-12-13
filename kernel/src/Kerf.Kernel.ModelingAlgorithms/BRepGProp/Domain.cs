@@ -39,7 +39,7 @@ internal sealed class Domain
 
     /// <summary>
     /// An empty domain that closes the gaps of the faces it's given longer than <paramref name="smallestGap"/>, where that is
-    /// below the model's precision at every vertex (<see cref="GapClosures.SmallestGap"/>; decision 90401, placeholder).
+    /// below the model's precision at every vertex (<see cref="GapClosures.SmallestGap(in Shape)"/>; decision 90401, placeholder).
     /// </summary>
     public Domain(bool closeGaps, double smallestGap)
         : this(closeGaps) => _smallestGap = smallestGap;

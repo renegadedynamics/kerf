@@ -59,7 +59,13 @@ internal static class GapClosures
             return confusion;
         }
 
-        double size = Math.Sqrt((maxX - minX) * (maxX - minX) + (maxY - minY) * (maxY - minY) + (maxZ - minZ) * (maxZ - minZ));
+        return SmallestGap(Math.Sqrt((maxX - minX) * (maxX - minX) + (maxY - minY) * (maxY - minY) + (maxZ - minZ) * (maxZ - minZ)));
+    }
+
+    /// <summary><see cref="SmallestGap(in Shape)"/> of a shape whose vertices' box has the diagonal <paramref name="size"/>.</summary>
+    public static double SmallestGap(double size)
+    {
+        double confusion = global::Kerf.Engine.Foundation.Precision.Confusion();
         return size > 0 ? Math.Min(confusion, 1e-7 * size) : confusion;
     }
 

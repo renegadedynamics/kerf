@@ -164,4 +164,28 @@ public class EdgeStripsTests
         Assert.Equal(1000, box.IntegrateVolume().Value, 1e-9);
         Assert.Equal(625, ((Shape)both).IntegrateArea().Value, 1e-9);
     }
+
+    [Fact]
+    public void Only_a_shape_whose_faces_could_leak_is_closed()
+    {
+        // The gate the cost asks for (decision 90401): a primitive, and a Boolean's result whose edges are within 1e-7, are
+        // measured by their faces alone; a shape whose edges grew, one under 1 (it may be under 1 across), and a solid beside a
+        // loose face are closed (or refused)
+        Shape box = Primitives.Box(10, 20, 30).Value.Shape;
+        Assert.False(EdgeStrips.MayNeedClosing(box, box.IntegrateVolume().Value));
+        Shape holed = BooleanOperations.Cut([Primitives.Box(20, 20, 4).Value.Shape],
+            [Primitives.Cylinder(3, 10, new Frame3D(new Point3D(10, 10, -3), Direction3D.UnitZ)).Value.Shape]).Value.Shape;
+        Assert.False(EdgeStrips.MayNeedClosing(holed, holed.IntegrateVolume().Value));
+        Assert.True(EdgeStrips.MayNeedClosing(box, 0.5));
+        Shape small = CutPlate(Scale);
+        Assert.True(EdgeStrips.MayNeedClosing(small, 1.0));
+
+        Shape face = new MakeFace(new Plane3D(new Point3D(10, 0, 0), new Direction3D(1, 0, 0)), 0, 5, 0, 5).Shape();
+        Compound both = new();
+        BrepBuilder builder = new();
+        builder.MakeCompound(ref both);
+        builder.Add(both, box);
+        builder.Add(both, face);
+        Assert.True(EdgeStrips.MayNeedClosing(both, 6000));
+    }
 }

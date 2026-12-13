@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Runtime.CompilerServices;
+using Kerf.Engine.Measurement;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Topology;
@@ -64,9 +65,25 @@ internal static class KeptVolumes
         double volume = Measured(shape, options, integrate, out bool inexact);
         if (!inexact)
         {
-            Volatile.Write(ref kept.Home, new Figure(volume));
+            // Whether its faces could need closing is read with it, at a fraction of its cost, so the public measure of a
+            // Boolean's result, whose check kept its figure, reads that too (decision 90401, placeholder)
+            Volatile.Write(ref kept.Home, new Figure(volume, EdgeStrips.MayNeedClosing(shape, volume)));
         }
         return volume;
+    }
+
+    /// <summary>
+    /// <see cref="EdgeStrips.MayNeedClosing"/> of <paramref name="shape"/>, in its own frame, whose faces measured
+    /// <paramref name="faces"/>: kept with that figure where it is, read from the shape otherwise.
+    /// </summary>
+    internal static bool MayNeedClosingAtHome(in Shape shape, double faces)
+    {
+        if (shape.TShape() is { IsFrozen: true } tShape && WorkingOverlay.Current is null && Table.TryGetValue(tShape, out Kept? kept)
+            && Volatile.Read(ref kept.Home) is { } home && home.Volume == faces)
+        {
+            return home.MayNeedClosing;
+        }
+        return EdgeStrips.MayNeedClosing(shape, faces);
     }
 
     /// <summary>
@@ -163,7 +180,7 @@ internal static class KeptVolumes
     // At most this many placements with a scale or a mirror, and orientations other than forward and reversed, of one TShape
     private const int PlacedPerShape = 4;
 
-    private sealed record Figure(double Volume);
+    private sealed record Figure(double Volume, bool MayNeedClosing);
 
     // The closure's figure, and the faces' figure it closed (the same bits wherever it's kept)
     private sealed record Closed(double Faces, double Volume);
