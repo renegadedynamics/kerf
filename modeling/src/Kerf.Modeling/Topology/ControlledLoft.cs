@@ -130,21 +130,30 @@ internal static partial class ControlledLoft
     // does (decision 89727): with speeds within a factor ρ, the face's parameter strays from proportional to the loft's by
     // at most (√ρ − 1)/(√ρ + 1) of its travel across the piece, a sixth at 2
     private const double MostSpeedRatio = 2;
-    // How many times a piece may be split for its speed, a turn or a change of face; past it the piece is searched whole
+    // How many times a piece may be split for its speed or a turn; past it (or MostSpeedPieces) the piece is no longer
+    // split for those, but is still split where the section changes face and keeps its points in the face's parameter
+    // (review 9's S1, decision 89727)
     private const int MostPieceDepth = 6;
-    // How many pieces a span may be searched in for its faces' speeds and changes, beyond its knot lines' pieces
+    // How many pieces a span may be searched in for its faces' speeds and turns, its knot lines' pieces among them
     private const int MostSpeedPieces = 256;
+    // How narrow, of the distance between the two points read either side of the one nearest a soft knot line, the golden
+    // section looking for a graze brackets the parameter's farthest toward it (review 9's S2, decision 89727)
+    private const double GrazeNarrowing = 1e-4;
+    // How far, against the farther, the face's other parameter must run across a piece, each against its own range, to be
+    // sampled and checked for speed and turns too (review 9's S3)
+    private const double SecondRun = 0.1;
 
     /// <summary>
     /// A Curvature end's G2 across a span [lo, hi] of a column of u degree <paramref name="degree"/> (decisions 89726 and
     /// 89727): the span broken wherever the section, mapped onto the face it lies on (<paramref name="on"/>: that face and
     /// the point at u), crosses one of the face's knot lines in u or v, or grazes one across which the face is only C1 or
     /// C0 between two of its points; each piece searched with points for the loft's degree and the face's degrees
-    /// together, Chebyshev–Lobatto in the loft's parameter and again in the face's own across the piece (each side is a
-    /// polynomial in its own parameter, not in the other's: a face whose parameter runs unevenly along the section packs
-    /// a broad bump of its patch into a narrow stretch of the section, review 8 of L5), the piece split further where the
-    /// face's parameter turns, changes face, or runs at speeds varying by more than <see cref="MostSpeedRatio"/>, and the
-    /// floor and search run over both sets of points together. Faces without knot structure (<see cref="Patches"/>:
+    /// together, Chebyshev–Lobatto in the loft's parameter and again in the face's own across the piece, in u and in v
+    /// where both run (each side is a polynomial in its own parameter, not in the other's: a face whose parameter runs
+    /// unevenly along the section packs a broad bump of its patch into a narrow stretch of the section, review 8 of L5;
+    /// review 9's S3), the piece split further where either of the face's parameters turns or runs at speeds varying by
+    /// more than <see cref="MostSpeedRatio"/>, or the section changes face, and the floor and search run over all the
+    /// points together. Faces without knot structure (<see cref="Patches"/>:
     /// planes, quadrics, tori, and surfaces known only through another of none) cost nothing here: the span is searched
     /// whole, as before.
     /// </summary>
@@ -230,45 +239,85 @@ internal static partial class ControlledLoft
                         (l, xl) = (t, k);
                     }
                 }
-                // A graze (review 8's S1): the section can cross a knot line and come back between two points, which adds
-                // no break above. Across a knot where the face is C2 what it sees past the line grows as the cube of the
-                // distance, so only those where it is C1 or C0 are looked for: within a gap's travel of the points either
-                // side, the parameter's farthest toward the knot between them, by golden section, and where that is past
-                // the knot both crossings
-                var soft = inU ? patches.USoft : patches.VSoft;
-                if (soft.Length == 0)
+            }
+        }
+        // A graze (review 8's S1): the section can cross a knot line and come back between two points, which adds no break
+        // above. Across a knot where the face is C2 what it sees past the line grows as the cube of the distance, so only
+        // those where it is C1 or C0 are looked for (review 9's S2). The parameter is read at each gap's quarter points
+        // too; at each of these points where it runs farthest toward a soft knot line, nearer than both its neighbours, the
+        // farthest it reaches between them is found by golden section, to GrazeNarrowing of their distance apart (or until
+        // past the line), and where that is past the line, both crossings of every knot line it passes
+        foreach (var inU in new[] { true, false })
+        {
+            if (!held.Any(f => cache.PatchesOf(f) is { } q && (inU ? q.USoft : q.VSoft).Length > 0))
+                continue;
+            var seq = new List<(double T, double X, int Gap)>(4 * n);
+            for (int j = 0; j < n; j++)
+            {
+                if (uvs[j] is not { } a)
                     continue;
-                double Travel(int gap) => gap >= 0 && gap + 1 < n && uvs[gap] is { } here && uvs[gap + 1] is { } next && SameFace(held[gap], held[gap + 1])
-                    && Math.Abs(inU ? next.U - here.U : next.V - here.V) is var moved && moved < range / 2 ? moved : 0;
-                var travel = Math.Max(Travel(j), Math.Max(Travel(j - 1), Travel(j + 1)));
-                foreach (var k in soft)
+                seq.Add((ts[j], inU ? a.U : a.V, j));
+                if (j + 1 >= n || uvs[j + 1] is null || !SameFace(held[j], held[j + 1]) || (cache.PatchesOf(held[j]) is not { } q || (inU ? q.USoft : q.VSoft).Length == 0))
+                    continue;
+                foreach (var f in new[] { 0.25, 0.5, 0.75 })
                 {
-                    var toward = k > Math.Max(xa, xb) + exact ? 1 : k < Math.Min(xa, xb) - exact ? -1 : 0;
-                    if (toward == 0 || (toward > 0 ? k - Math.Max(xa, xb) : Math.Min(xa, xb) - k) > travel)
+                    var t = ts[j] + f * (ts[j + 1] - ts[j]);
+                    var x = ParameterAt(t, held[j], inU);
+                    if (double.IsFinite(x))
+                        seq.Add((t, x, j));
+                }
+            }
+            for (int i = 1; i + 1 < seq.Count; i++)
+            {
+                var (before, here, after) = (seq[i - 1], seq[i], seq[i + 1]);
+                var face = held[here.Gap];
+                if (!SameFace(held[before.Gap], face) || !SameFace(held[after.Gap], face) || cache.PatchesOf(face) is not { } patches)
+                    continue;
+                var knots = inU ? patches.U : patches.V;
+                var soft1 = inU ? patches.USoft : patches.VSoft;
+                if (soft1.Length == 0 || knots.Length < 3)
+                    continue;
+                var range = knots[^1] - knots[0];
+                var exact = 1e-9 * range;
+                // Across a seam the parameter jumps: no graze read there
+                if ((inU ? patches.UWraps : patches.VWraps) && (Math.Abs(here.X - before.X) > range / 2 || Math.Abs(after.X - here.X) > range / 2))
+                    continue;
+                foreach (var toward in new[] { 1, -1 })
+                {
+                    var (rise, fall) = (toward * (here.X - before.X), toward * (here.X - after.X));
+                    if (!(rise >= 0 && fall >= 0 && Math.Max(rise, fall) > exact))
                         continue;
+                    // The nearest soft knot line beyond it
+                    var beyond = soft1.Where(k => toward * (k - here.X) > exact).ToArray();
+                    if (beyond.Length == 0)
+                        continue;
+                    var k1 = toward > 0 ? beyond.Min() : beyond.Max();
                     const double g = 0.6180339887498949;
-                    var (ga, gb) = (ts[j], ts[j + 1]);
+                    var (ga, gb) = (before.T, after.T);
                     var (c, d) = (gb - g * (gb - ga), ga + g * (gb - ga));
-                    var (fc, fd) = (toward * ParameterAt(c, held[j], inU), toward * ParameterAt(d, held[j], inU));
-                    for (int step = 2; step < 10 && double.IsFinite(fc) && double.IsFinite(fd); step++)
+                    var (fc, fd) = (toward * ParameterAt(c, face, inU), toward * ParameterAt(d, face, inU));
+                    var narrowest = GrazeNarrowing * (after.T - before.T);
+                    while (gb - ga > narrowest && double.IsFinite(fc) && double.IsFinite(fd) && !(Math.Max(fc, fd) - toward * k1 > exact))
                         if (fc >= fd)
                         {
                             (gb, d, fd) = (d, c, fc);
                             c = gb - g * (gb - ga);
-                            fc = toward * ParameterAt(c, held[j], inU);
+                            fc = toward * ParameterAt(c, face, inU);
                         }
                         else
                         {
                             (ga, c, fc) = (c, d, fd);
                             d = ga + g * (gb - ga);
-                            fd = toward * ParameterAt(d, held[j], inU);
+                            fd = toward * ParameterAt(d, face, inU);
                         }
                     var (tm, xm) = fc >= fd ? (c, toward * fc) : (d, toward * fd);
-                    if (!double.IsFinite(xm) || !(toward * (xm - k) > exact))
+                    if (!double.IsFinite(xm) || !(toward * (xm - k1) > exact))
                         continue;
-                    foreach (var t in new[] { Crossing(ts[j], xa, tm, xm, k, held[j], inU, exact), Crossing(tm, xm, ts[j + 1], xb, k, held[j], inU, exact) })
-                        if (double.IsFinite(t))
-                            breaks.Add(t);
+                    // Every knot line it passes, crossed on the way out and back
+                    foreach (var k in knots.Where(k => toward * (k - here.X) > exact && toward * (xm - k) > exact))
+                        foreach (var t in new[] { Crossing(before.T, before.X, tm, xm, k, face, inU, exact), Crossing(tm, xm, after.T, after.X, k, face, inU, exact) })
+                            if (double.IsFinite(t))
+                                breaks.Add(t);
                 }
             }
         }
@@ -318,9 +367,11 @@ internal static partial class ControlledLoft
             for (int j = 0; j + 1 < m && change < 0; j++)
                 if (!SameFace(on1[j], on1[j + 1]))
                     change = j;
+            // Past the cap too (review 9's S1): each face's part keeps its own face-parameter points, and a piece can hold
+            // no more changes of face than the span's faces make, so these splits end
             if (change >= 0)
             {
-                if (!splits || uv.All(x => x is null))
+                if (uv.All(x => x is null))
                 {
                     Plain();
                     return;
@@ -368,24 +419,28 @@ internal static partial class ControlledLoft
             static double Variation(double[] xs) { var s = 0.0; for (int j = 0; j + 1 < xs.Length; j++) s += Math.Abs(xs[j + 1] - xs[j]); return s; }
             var (us, vs) = (Run(true), Run(false));
             var (tu, tv) = (Variation(us) / Math.Max(ub.Length, double.Epsilon), Variation(vs) / Math.Max(vb.Length, double.Epsilon));
-            var inU1 = tu >= tv;
-            var xs1 = inU1 ? us : vs;
-            var width = inU1 ? ub.Length : vb.Length;
             if (!(Math.Max(tu, tv) > 1e-9))
             {
                 Plain();
                 return;
             }
-            var still = 1e-12 * width;
+            // Both of the face's parameters where both travel (review 9's S3): the one that runs farther against its range,
+            // and the other where it runs at least SecondRun as far; each is a polynomial on the patch, and either can run
+            // unevenly along the section
+            var runs = new List<(bool InU, double[] Xs)> { tu >= tv ? (true, us) : (false, vs) };
+            if (Math.Min(tu, tv) >= SecondRun * Math.Max(tu, tv))
+                runs.Add(tu >= tv ? (false, vs) : (true, us));
             // A turn: split at the run's extreme inside the piece, so each side runs one way
             if (splits)
-            {
-                var sense = xs1[^1] >= xs1[0] ? 1 : -1;
-                var turns = false;
-                for (int j = 0; j + 1 < m; j++)
-                    turns |= (xs1[j + 1] - xs1[j]) * sense < -still;
-                if (turns)
+                foreach (var (inU1, xs1) in runs)
                 {
+                    var still = 1e-12 * (inU1 ? ub.Length : vb.Length);
+                    var sense = xs1[^1] >= xs1[0] ? 1 : -1;
+                    var turns = false;
+                    for (int j = 0; j + 1 < m; j++)
+                        turns |= (xs1[j + 1] - xs1[j]) * sense < -still;
+                    if (!turns)
+                        continue;
                     var (most, least) = (0, 0);
                     for (int j = 1; j < m; j++)
                     {
@@ -402,70 +457,74 @@ internal static partial class ControlledLoft
                         return;
                     }
                 }
-            }
-            // Points at Chebyshev–Lobatto points of the face's parameter across the piece, carried back to the loft's by
-            // Illinois-modified regula falsi between the points known either side, to a tenth of their spacing
-            var known = new List<(double T, double X)>(3 * m);
-            for (int j = 0; j < m; j++)
-                known.Add((at[j], xs1[j]));
-            // The points measured: the loft's set and, for each of the face's, the nearest found to it
-            var chosen = new List<double>(2 * m);
+            // The points measured: the loft's set and, for each parameter's, the nearest found to it
+            var chosen = new List<double>(3 * m);
             chosen.AddRange(at);
-            var targets = Lobatto(xs1[0], xs1[^1], m);
-            var period1 = inU1 ? patches.UPeriod : patches.VPeriod;
-            for (int j = 1; j + 1 < m; j++)
+            var cuts = new List<double>();
+            foreach (var (inU1, xs1) in runs)
             {
-                var target = targets[j];
-                var spacing = Math.Min(Math.Abs(targets[j] - targets[j - 1]), Math.Abs(targets[j + 1] - targets[j]));
-                var i = 0;
-                while (i + 1 < known.Count && !((known[i].X - target) * (known[i + 1].X - target) <= 0))
-                    i++;
-                if (i + 1 >= known.Count)
-                    continue;
-                var ((l, fl), (r, fr)) = (known[i], known[i + 1]);
-                (fl, fr) = (fl - target, fr - target);
-                var kept = 0;
-                var (best, off) = (double.NaN, double.PositiveInfinity);
-                for (int step = 0; step < 8 && Math.Abs(fr - fl) > 0; step++)
+                var still = 1e-12 * (inU1 ? ub.Length : vb.Length);
+                // Points at Chebyshev–Lobatto points of the face's parameter across the piece, carried back to the loft's
+                // by Illinois-modified regula falsi between the points known either side, to a tenth of their spacing
+                var known = new List<(double T, double X)>(3 * m);
+                for (int j = 0; j < m; j++)
+                    known.Add((at[j], xs1[j]));
+                // Past the cap a piece may still turn: its points then run over all the parameter it reaches
+                var targets = splits || Variation(xs1) <= Math.Abs(xs1[^1] - xs1[0]) + still ? Lobatto(xs1[0], xs1[^1], m) : Lobatto(xs1.Min(), xs1.Max(), m);
+                var period1 = inU1 ? patches.UPeriod : patches.VPeriod;
+                for (int j = 1; j + 1 < m; j++)
                 {
-                    var t = Math.Clamp((l * fr - r * fl) / (fr - fl), l, r);
-                    if (!(t > l && t < r))
-                        break;
-                    var raw = ParameterAt(t, on1[0], inU1);
-                    if (!double.IsFinite(raw))
-                        break;
-                    var x = period1 > 0 ? Unwrap(raw, target, period1) : raw;
-                    var k = known.FindIndex(i, e => e.T > t);
-                    known.Insert(k < 0 ? known.Count : k, (t, x));
-                    var f = x - target;
-                    if (Math.Abs(f) < off)
-                        (best, off) = (t, Math.Abs(f));
-                    if (Math.Abs(f) <= spacing / 10)
-                        break;
-                    // Illinois: an end kept twice running has its value halved
-                    if (f > 0 == fl > 0)
+                    var target = targets[j];
+                    var spacing = Math.Min(Math.Abs(targets[j] - targets[j - 1]), Math.Abs(targets[j + 1] - targets[j]));
+                    var i = 0;
+                    while (i + 1 < known.Count && !((known[i].X - target) * (known[i + 1].X - target) <= 0))
+                        i++;
+                    if (i + 1 >= known.Count)
+                        continue;
+                    var ((l, fl), (r, fr)) = (known[i], known[i + 1]);
+                    (fl, fr) = (fl - target, fr - target);
+                    var kept = 0;
+                    var (best, off) = (double.NaN, double.PositiveInfinity);
+                    for (int step = 0; step < 8 && Math.Abs(fr - fl) > 0; step++)
                     {
-                        (l, fl) = (t, f);
-                        if (kept == 1)
-                            fr /= 2;
-                        kept = 1;
+                        var t = Math.Clamp((l * fr - r * fl) / (fr - fl), l, r);
+                        if (!(t > l && t < r))
+                            break;
+                        var raw = ParameterAt(t, on1[0], inU1);
+                        if (!double.IsFinite(raw))
+                            break;
+                        var x = period1 > 0 ? Unwrap(raw, target, period1) : raw;
+                        var k = known.FindIndex(i, e => e.T > t);
+                        known.Insert(k < 0 ? known.Count : k, (t, x));
+                        var f = x - target;
+                        if (Math.Abs(f) < off)
+                            (best, off) = (t, Math.Abs(f));
+                        if (Math.Abs(f) <= spacing / 10)
+                            break;
+                        // Illinois: an end kept twice running has its value halved
+                        if (f > 0 == fl > 0)
+                        {
+                            (l, fl) = (t, f);
+                            if (kept == 1)
+                                fr /= 2;
+                            kept = 1;
+                        }
+                        else
+                        {
+                            (r, fr) = (t, f);
+                            if (kept == -1)
+                                fl /= 2;
+                            kept = -1;
+                        }
                     }
-                    else
-                    {
-                        (r, fr) = (t, f);
-                        if (kept == -1)
-                            fl /= 2;
-                        kept = -1;
-                    }
+                    if (double.IsFinite(best))
+                        chosen.Add(best);
                 }
-                if (double.IsFinite(best))
-                    chosen.Add(best);
-            }
-            // Speeds between all the points: split where they vary by more than MostSpeedRatio, or turn
-            if (splits)
-            {
-                var cuts = new List<double>();
+                // Speeds between all the points: split where they vary by more than MostSpeedRatio, or turn
+                if (!splits)
+                    continue;
                 var (slow, fast, sense) = (double.PositiveInfinity, 0.0, 0);
+                var last = from;
                 for (int k = 0; k + 1 < known.Count; k++)
                 {
                     var dt = known[k + 1].T - known[k].T;
@@ -473,23 +532,31 @@ internal static partial class ControlledLoft
                         continue;
                     var dx = known[k + 1].X - known[k].X;
                     var speed = Math.Abs(dx) <= still ? 0 : Math.Abs(dx) / dt;
-                    var s = Math.Abs(dx) <= still ? 0 : Math.Sign(dx);
+                    var sign = Math.Abs(dx) <= still ? 0 : Math.Sign(dx);
                     var (lower, upper) = (Math.Min(slow, speed), Math.Max(fast, speed));
-                    if (sense != 0 && s != 0 && s != sense || upper > MostSpeedRatio * lower)
+                    if (sense != 0 && sign != 0 && sign != sense || upper > MostSpeedRatio * lower)
                     {
-                        if (known[k].T - (cuts.Count > 0 ? cuts[^1] : from) > merge)
-                            cuts.Add(known[k].T);
-                        (slow, fast, sense) = (speed, speed, s);
+                        if (known[k].T - last > merge)
+                            cuts.Add(last = known[k].T);
+                        (slow, fast, sense) = (speed, speed, sign);
                     }
                     else
-                        (slow, fast, sense) = (lower, upper, sense != 0 ? sense : s);
+                        (slow, fast, sense) = (lower, upper, sense != 0 ? sense : sign);
                 }
-                if (cuts.Count > 0 && !(to - cuts[^1] > merge))
-                    cuts.RemoveAt(cuts.Count - 1);
-                if (cuts.Count > 0)
+            }
+            if (cuts.Count > 0)
+            {
+                // Both parameters' cuts together, those nearer than the merge width to one before or to the piece's end
+                // dropped
+                cuts.Sort();
+                var kept = new List<double>();
+                foreach (var c in cuts)
+                    if (c - (kept.Count > 0 ? kept[^1] : from) > merge && to - c > merge)
+                        kept.Add(c);
+                if (kept.Count > 0)
                 {
                     var a = from;
-                    foreach (var c in cuts.Append(to))
+                    foreach (var c in kept.Append(to))
                     {
                         PieceSearched(a, c, depth + 1);
                         a = c;
@@ -1830,12 +1897,12 @@ internal static partial class ControlledLoft
                         if (Joints(section, faces, column.Curves[s], cache) is { Count: > 0 } joints)
                             Inserted(column, joints, s, keepFirst: false);
                 for (int j = 0; j < count; j++)
-                    TangentField(section, s, weight, leaving, faces.IsDefault ? "tapered" : "tangent", columns, j, atBreak[j], atBreak[open ? j + 1 : (j + 1) % count], length, twist, speed);
+                    TangentField(section, s, weight, leaving, faces.IsDefault ? "tapered" : "tangent", columns, j, atBreak[j], atBreak[open ? j + 1 : (j + 1) % count], length, twist, speed, InnerCorners(section, faces, columns[j].Curves[s], cache));
                 // Its second derivative after, each column's first made afresh where the two together don't hold (decision
                 // 89710)
                 if (end is SectionCondition.Curvature curvature)
                     CurvatureFields(section, s, row, curvature, columns, points, cache,
-                        j => TangentField(section, s, weight, leaving, "tangent", columns, j, atBreak[j], atBreak[open ? j + 1 : (j + 1) % count], length, twist, speed));
+                        j => TangentField(section, s, weight, leaving, "tangent", columns, j, atBreak[j], atBreak[open ? j + 1 : (j + 1) % count], length, twist, speed, InnerCorners(section, faces, columns[j].Curves[s], cache)));
                 break;
             }
         }
@@ -1858,29 +1925,46 @@ internal static partial class ControlledLoft
     private static ((Vector3D Across, Vector3D Normal) Pick, Face Face) Across(Section section, ImmutableArray<Face> faces, Point3D p, Vector3D tangent, Face? hint, FaceCache cache)
     {
         var holds = 1e-6 * Math.Max(1, section.Size);
+        cache.Given(faces);
         if (hint is { } preferred)
         {
-            var (n, gap, _) = FaceNormal(preferred, p, cache, holds);
+            // Only where it holds p within its boundary: one that holds it just past its boundary gives way to a face that
+            // holds it inside (review 9 of L5)
+            var (n, gap, _, beside) = FaceHeld(preferred, p, cache, holds);
             var a = n.Cross(tangent);
-            if (gap <= holds && a.Magnitude >= 1e-9 && Math.Abs(a.Normalized().Dot(section.Normal)) >= 1e-3)
+            if (gap <= holds && beside == 0 && a.Magnitude >= 1e-9 && Math.Abs(a.Normalized().Dot(section.Normal)) >= 1e-3)
             {
                 a = a.Normalized();
                 return ((a.Dot(section.Normal) < 0 ? -a : a, n), preferred);
             }
         }
-        double nearest = double.PositiveInfinity, best = -1;
+        double nearest = double.PositiveInfinity, best = -1, bestBeside = 0;
         var (across, normal) = (new Vector3D(0, 0, 0), new Vector3D(0, 0, 0));
         var chosen = faces[0];
         foreach (var face in faces)
         {
-            var (n, gap, _) = FaceNormal(face, p, cache, holds);
-            nearest = Math.Min(nearest, gap);
+            var (n, gap, _, beside) = FaceHeld(face, p, cache, holds, resolve: false);
+            if (!double.IsNaN(beside) || !(gap <= holds))
+                nearest = Math.Min(nearest, gap);
             if (!(gap <= holds))
                 continue;
             var a = n.Cross(tangent);
             var along = a.Magnitude < 1e-9 ? 0 : Math.Abs(a.Normalized().Dot(section.Normal));
-            if (along > best)
-                (best, across, normal, chosen) = (along, a, n, face);
+            // The one carrying on most along the loft's way; on a tie (faces tangent at their joint), one holding p inside
+            // its boundary before one holding it only within the hold distance past it (review 9 of L5)
+            bool Taken(double by) => best >= 0 && Math.Abs(along - best) <= 1e-12 && (bestBeside > 0) != (by > 0) ? by == 0 : along > best;
+            // Its boundary classified only where it could be taken
+            if (double.IsNaN(beside))
+            {
+                if (!Taken(0) && !Taken(1))
+                    continue;
+                (n, gap, _, beside) = FaceHeld(face, p, cache, holds);
+                nearest = Math.Min(nearest, gap);
+                if (!(gap <= holds))
+                    continue;
+            }
+            if (Taken(beside))
+                (best, across, normal, chosen, bestBeside) = (along, a, n, face, beside);
         }
         if (best < 0)
             throw Refusal(ModelingDiagnostics.LoftFaceOffSection, string.Create(CultureInfo.InvariantCulture,
@@ -1933,36 +2017,185 @@ internal static partial class ControlledLoft
                 _patches[face] = patches = face.TryGetSurface(out var surface) ? Patches.Of(surface) : null;
             return patches;
         }
+
+        // The faces the ends were given, each list once: a face's boundary is asked about only where another could hold
+        // the point too (review 9 of L5)
+        private readonly List<Face> _given = [];
+        private readonly HashSet<Shape> _known = new(ShapeComparer.Same);
+
+        public void Given(ImmutableArray<Face> faces)
+        {
+            if (faces.Length < 2 || _known.Contains(faces[0]) && _known.Contains(faces[^1]))
+                return;
+            foreach (var face in faces)
+                if (_known.Add(face))
+                    _given.Add(face);
+        }
+
+        /// <summary>Whether another face given than <paramref name="face"/> has p in its box, within <paramref name="holds"/>.</summary>
+        public bool Crowded(Face face, Point3D p, double holds)
+        {
+            foreach (var other in _given)
+            {
+                if (ShapeComparer.Same.Equals((Shape)other, (Shape)face))
+                    continue;
+                if (!Boxes.TryGetValue(other, out var box))
+                    Boxes[other] = box = Kerf.Measurement.MeasureOperations.Bounds(((Shape)other), optimal: false).ValueOrFailure();
+                var (lo, hi) = (box.Minimum, box.Maximum);
+                var reach = Math.Max(holds, 1e-6 * Math.Max(1, hi.DistanceTo(lo)));
+                if (p.X >= lo.X - reach && p.X <= hi.X + reach && p.Y >= lo.Y - reach && p.Y <= hi.Y + reach && p.Z >= lo.Z - reach && p.Z <= hi.Z + reach)
+                    return true;
+            }
+            return false;
+        }
+
+        // Each face's boundary where its parameter box doesn't decide it: null where its one wire runs round the box
+        private readonly Dictionary<Shape, Bounded?> _bounded = new(ShapeComparer.Same);
+
+        public Bounded? Boundary(Face face)
+        {
+            if (!_bounded.TryGetValue(face, out var bounded))
+                _bounded[face] = bounded = Bounded.Of(face, UvBounds(face), Surface(face));
+            return bounded;
+        }
+
+        // Each face's surface's periods (0 where it has none), found once
+        private readonly Dictionary<Shape, (double U, double V)> _periods = new(ShapeComparer.Same);
+
+        /// <summary>The parameters brought into the face's box by whole periods of its surface, where they can be.</summary>
+        public (double U, double V) Wrapped(Face face, (double U, double V) uv)
+        {
+            if (!_periods.TryGetValue(face, out var period))
+                _periods[face] = period = face.TryGetSurface(out var surface) && surface is not null
+                    ? (surface.IsUPeriodic ? surface.UPeriod : 0, surface.IsVPeriodic ? surface.VPeriod : 0) : (0, 0);
+            if (period is (0, 0))
+                return uv;
+            var (ub, vb) = UvBounds(face);
+            static double Into(double x, Interval range, double period)
+            {
+                if (!(period > 0) || x >= range.Minimum && x <= range.Maximum)
+                    return x;
+                var shifted = x + period * Math.Round(((range.Minimum + range.Maximum) / 2 - x) / period);
+                return shifted >= range.Minimum - 1e-9 * period && shifted <= range.Maximum + 1e-9 * period ? shifted : x;
+            }
+            return (Into(uv.U, ub, period.U), Into(uv.V, vb, period.V));
+        }
+    }
+
+    /// <summary>
+    /// A face bounded otherwise than by its parameter box (a notch, a hole, a trimmed edge): its classifier by parameters,
+    /// within the hold distance carried into them, and its edges as polylines of 65 points, for how far a point past them
+    /// is (review 9 of L5).
+    /// </summary>
+    private sealed record Bounded(FaceParameterClassifier Classifier, Bounded.Side[] Edges)
+    {
+        /// <summary>A boundary edge's curve, its parameters at 65 even points and the points there, how far its chords
+        /// may stray from it, and whether the face walks it backwards.</summary>
+        public sealed record Side(EdgeCurve Curve, double[] Ts, Point3D[] Points, double Sagitta, bool Reversed);
+
+        public static Bounded? Of(Face face, (Interval U, Interval V) box, FaceSurface surface)
+        {
+            const int points = 64;
+            var wires = face.SubShapes<Wire>().Count();
+            var edges = face.SubShapes<Edge>();
+            var natural = wires == 1;
+            foreach (var edge in edges)
+            {
+                if (!natural)
+                    break;
+                if (!edge.CurveOnFace(face).TryGetValue(out var on) || on is not { } pcurve)
+                {
+                    natural = false;
+                    break;
+                }
+                // Every point of it on one side of the box
+                var sides = 0b1111;
+                for (int k = 0; k <= 4; k++)
+                {
+                    var uv = pcurve.Curve.Evaluate(pcurve.Range.Minimum + pcurve.Range.Length * k / 4);
+                    var (eu, ev) = (1e-9 * Math.Max(1, box.U.Length), 1e-9 * Math.Max(1, box.V.Length));
+                    sides &= (Math.Abs(uv.X - box.U.Minimum) <= eu ? 1 : 0) | (Math.Abs(uv.X - box.U.Maximum) <= eu ? 2 : 0)
+                             | (Math.Abs(uv.Y - box.V.Minimum) <= ev ? 4 : 0) | (Math.Abs(uv.Y - box.V.Maximum) <= ev ? 8 : 0);
+                }
+                natural = sides != 0;
+            }
+            if (natural)
+                return null;
+            // The hold distance in the parameters: over the surface's fastest speed at the box's middle and corners
+            var fastest = 0.0;
+            foreach (var (fu, fv) in new[] { (0.5, 0.5), (0, 0), (1, 0), (0, 1), (1, 1) })
+            {
+                var d = surface.Derivatives(box.U.Minimum + fu * box.U.Length, box.V.Minimum + fv * box.V.Length, 1);
+                fastest = Math.Max(fastest, Math.Max(d.DerivativeU.Magnitude, d.DerivativeV.Magnitude));
+            }
+            var size = Kerf.Measurement.MeasureOperations.Bounds(((Shape)face), optimal: false).ValueOrFailure() is var b ? b.Maximum.DistanceTo(b.Minimum) : 1;
+            var tolerance = 1e-6 * Math.Max(1, size) / Math.Max(fastest, double.Epsilon);
+            var bounds = new List<Side>();
+            foreach (var e in edges)
+            {
+                // A seam isn't a boundary; a degenerate edge has no curve
+                if (e.IsDegenerate || e.IsSeam(face))
+                    continue;
+                var curve = e.ToCurve();
+                var range = curve.Range;
+                var ts = Enumerable.Range(0, points + 1).Select(k => range.Minimum + range.Length * k / points).ToArray();
+                var at = ts.Select(curve.Evaluate).ToArray();
+                var sagitta = 0.0;
+                for (int k = 0; k < points; k++)
+                    sagitta = Math.Max(sagitta, ToSegment(curve.Evaluate((ts[k] + ts[k + 1]) / 2), at[k], at[k + 1]));
+                bounds.Add(new(curve, ts, at, 1.5 * sagitta, e.Orientation == Orientation.Reversed));
+            }
+            return new(face.ParameterClassifier(tolerance), [.. bounds]);
+        }
     }
 
     /// <summary>
     /// A face's normal at p, how far p is from it, and the face's parameters there: a plane's at once (its distance from
-    /// the plane; the face is only asked about points of the section's edge on it; no parameters), any other's by Newton's
-    /// method from where the face was last asked, kept within the face's parameters, else by projecting onto the face. A
-    /// point outside the face's box by more than <paramref name="holds"/> (the distance within which the caller takes the
-    /// face to hold it) and the box's own tolerance is that far at least, answered with no normal and no parameters.
+    /// the plane; no parameters), any other's by Newton's method from where the face was last asked, kept within the
+    /// face's parameters, else by projecting onto the face. A point outside the face's box by more than
+    /// <paramref name="holds"/> (the distance within which the caller takes the face to hold it) and the box's own
+    /// tolerance is that far at least, answered with no normal and no parameters; so is one beside the face, its foot
+    /// past the face's boundary (<see cref="FaceHeld"/>).
     /// </summary>
     private static (Vector3D Normal, double Gap, (double U, double V)? Uv) FaceNormal(Face face, Point3D p, FaceCache cache, double holds)
     {
+        var (normal, gap, uv, _) = FaceHeld(face, p, cache, holds);
+        return (normal, gap, uv);
+    }
+
+    /// <summary>
+    /// As <see cref="FaceNormal"/>, and how far p's foot lies past the face's boundary (nought where the face holds it
+    /// inside, or on its boundary): the gap is at least that. A plane, a cylinder, a cone and any other surface reach past
+    /// the face on them, so a point of a neighbouring face along the section is held by the face only within its boundary
+    /// (review 9 of L5: a plane held every point of its plane, so took over the bending face between it and the next).
+    /// </summary>
+    /// <remarks>With <paramref name="resolve"/> false, a face whose boundary would have to be classified to say (one bounded
+    /// otherwise than by its parameter box, another face near) answers its gap from its surface and NaN beside, for the
+    /// caller to ask again only where the face could be the one taken: classifying is most of the cost here.</remarks>
+    private static (Vector3D Normal, double Gap, (double U, double V)? Uv, double Beside) FaceHeld(Face face, Point3D p, FaceCache cache, double holds, bool resolve = true)
+    {
         var surface = cache.Surface(face);
-        if (surface.TryGetPlane(out var plane))
-        {
-            var d = plane.Axis.Direction;
-            var n = new Vector3D(d.X, d.Y, d.Z);
-            return (n, Math.Abs((p - plane.Origin).Dot(n)), null);
-        }
         // A point outside the face's box is that far from it at least: no projection asked. Never for a point the caller
-        // would take the face to hold, whose normal is wanted (review 1 of L5)
+        // would take the face to hold, whose normal is wanted (review 1 of L5); a plane's too (review 9)
         if (!cache.Boxes.TryGetValue(face, out var box))
             cache.Boxes[face] = box = Kerf.Measurement.MeasureOperations.Bounds(((Shape)face), optimal: false).ValueOrFailure();
         var (lo, hi) = (box.Minimum, box.Maximum);
         var outside = new Vector3D(Math.Max(0, Math.Max(lo.X - p.X, p.X - hi.X)), Math.Max(0, Math.Max(lo.Y - p.Y, p.Y - hi.Y)), Math.Max(0, Math.Max(lo.Z - p.Z, p.Z - hi.Z))).Magnitude;
         if (outside > Math.Max(holds, 1e-6 * Math.Max(1, hi.DistanceTo(lo))))
-            return (new Vector3D(0, 0, 1), outside, null);
+            return (new Vector3D(0, 0, 1), outside, null, outside);
+        if (surface.TryGetPlane(out var plane))
+        {
+            var d = plane.Axis.Direction;
+            var n = new Vector3D(d.X, d.Y, d.Z);
+            var o = p - plane.Origin;
+            var (x, y) = (plane.XAxis.Direction, plane.YAxis.Direction);
+            var beside = Beside(face, surface, (o.Dot(new Vector3D(x.X, x.Y, x.Z)), o.Dot(new Vector3D(y.X, y.Y, y.Z))), p, cache, holds, resolve);
+            return (n, double.IsNaN(beside) ? Math.Abs(o.Dot(n)) : Math.Max(Math.Abs(o.Dot(n)), beside), null, beside);
+        }
         if (cache.Last.TryGetValue(face, out var start))
         {
             var (u, v) = start;
-            var (ub, vb) = face.UVBounds().ValueOrFailure();
+            var (ub, vb) = cache.UvBounds(face);
             for (int iteration = 0; iteration < 12; iteration++)
             {
                 var d = surface.Derivatives(u, v, 1);
@@ -1985,13 +2218,87 @@ internal static partial class ControlledLoft
             {
                 cache.Last[face] = (u, v);
                 var normal = surface.Normal(u, v);
-                return (new Vector3D(normal.X, normal.Y, normal.Z), gap, (u, v));
+                var beside = Beside(face, surface, (u, v), p, cache, holds, resolve);
+                return (new Vector3D(normal.X, normal.Y, normal.Z), double.IsNaN(beside) ? gap : Math.Max(gap, beside), beside > holds ? null : (u, v), beside);
             }
         }
         var (uv, projected) = face.ParametersOf(p);
-        cache.Last[face] = (uv.X, uv.Y);
-        var found = surface.Normal(uv.X, uv.Y);
-        return (new Vector3D(found.X, found.Y, found.Z), projected, (uv.X, uv.Y));
+        var (pu, pv) = cache.Wrapped(face, (uv.X, uv.Y));
+        cache.Last[face] = (pu, pv);
+        var found = surface.Normal(pu, pv);
+        var off = Beside(face, surface, (pu, pv), p, cache, holds, resolve);
+        return (new Vector3D(found.X, found.Y, found.Z), double.IsNaN(off) ? projected : Math.Max(projected, off), off > holds ? null : (pu, pv), off);
+    }
+
+    /// <summary>
+    /// How far the point of <paramref name="face"/>'s surface at <paramref name="uv"/>, the foot of p, lies past the face's
+    /// boundary, as the distance from p to the face there: nought inside the face or on its boundary. Past the face's
+    /// parameter box, the distance from p to the surface's point at the nearest parameters in the box (the face's own
+    /// nearest, where its one wire runs round that box); inside the box of a face bounded otherwise (a notch, a hole, a
+    /// trimmed edge), classified against the face's wires, the distance from p to its boundary where it lies outside.
+    /// Only asked where another face of the end could hold p too: alone, a face is the one taken anyway.
+    /// </summary>
+    private static double Beside(Face face, FaceSurface surface, (double U, double V) uv, Point3D p, FaceCache cache, double holds, bool resolve = true)
+    {
+        var (ub, vb) = cache.UvBounds(face);
+        var (u, v) = uv;
+        const double slack = 1e-9;
+        var (cu, cv) = (Math.Clamp(u, ub.Minimum, ub.Maximum), Math.Clamp(v, vb.Minimum, vb.Maximum));
+        if (Math.Abs(u - cu) > slack * Math.Max(1, ub.Length) || Math.Abs(v - cv) > slack * Math.Max(1, vb.Length))
+            return p.DistanceTo(surface.Evaluate(cu, cv));
+        if (cache.Boundary(face) is not { } boundary || !cache.Crowded(face, p, holds))
+            return 0;
+        if (!resolve)
+            return double.NaN;
+        if (!boundary.Classifier.Classify(new Point2D(u, v)).TryGetValue(out var where) || where == Containment.In)
+            return 0;
+        // On its boundary or outside it by the classifier, whose polygons cut the boundary's curves short and whose
+        // tolerance in the parameters is only near the hold distance: the boundary's nearest point found on its curves,
+        // and which side of it p lies, by the direction into the face there (its normal across the edge's tangent as the
+        // face walks it); a point on the boundary is beside it by that distance, so a face holding it inside is preferred
+        var nearest = double.PositiveInfinity;
+        foreach (var e in boundary.Edges)
+            for (int i = 0; i + 1 < e.Points.Length; i++)
+                nearest = Math.Min(nearest, ToSegment(p, e.Points[i], e.Points[i + 1]));
+        var (best, inward, foot) = (double.PositiveInfinity, new Vector3D(0, 0, 0), p);
+        foreach (var e in boundary.Edges)
+            for (int i = 0; i + 1 < e.Points.Length; i++)
+            {
+                if (ToSegment(p, e.Points[i], e.Points[i + 1]) > nearest + 2 * e.Sagitta)
+                    continue;
+                // Golden section on the curve over the segment and its neighbours
+                const double g = 0.6180339887498949;
+                var (a, b) = (e.Ts[Math.Max(0, i - 1)], e.Ts[Math.Min(e.Ts.Length - 1, i + 2)]);
+                var (c, d) = (b - g * (b - a), a + g * (b - a));
+                var (fc, fd) = (e.Curve.Evaluate(c).DistanceTo(p), e.Curve.Evaluate(d).DistanceTo(p));
+                for (int step = 0; step < 60 && b - a > 1e-15 * Math.Max(1, Math.Abs(a)); step++)
+                    if (fc <= fd)
+                        (b, d, fd, c, fc) = (d, c, fc, d - g * (d - a), e.Curve.Evaluate(d - g * (d - a)).DistanceTo(p));
+                    else
+                        (a, c, fc, d, fd) = (c, d, fd, c + g * (b - c), e.Curve.Evaluate(c + g * (b - c)).DistanceTo(p));
+                var t = (a + b) / 2;
+                var q = e.Curve.Evaluate(t);
+                if (q.DistanceTo(p) < best)
+                {
+                    var tangent = e.Curve.Tangent(t);
+                    var n = surface.Normal(u, v);
+                    (best, inward, foot) = (q.DistanceTo(p), new Vector3D(n.X, n.Y, n.Z).Cross(e.Reversed ? -tangent : tangent), q);
+                }
+            }
+        if (!double.IsFinite(best))
+            return Math.Max(nearest, 2 * holds);
+        // On the boundary, within a thousandth of the hold distance (where faces meet, each holds the point as its own); or
+        // inside after all (between a polygon's chord and its curve, so from the curve's nearest point straight into the
+        // face, not along it as past an edge's end): held
+        return best <= 1e-3 * holds || inward.Magnitude > 0 && (p - foot).Dot(inward.Normalized()) >= 0.5 * best ? 0 : best;
+    }
+
+    private static double ToSegment(Point3D p, Point3D a, Point3D b)
+    {
+        var ab = b - a;
+        var length2 = ab.Dot(ab);
+        var t = length2 > 0 ? Math.Clamp((p - a).Dot(ab) / length2, 0, 1) : 0;
+        return p.DistanceTo(a + ab * t);
     }
 
     /// <summary>
@@ -2003,7 +2310,7 @@ internal static partial class ControlledLoft
     /// tolerance there too, refused once refining it stalls (<see cref="Stalls"/>).
     /// </summary>
     private static void TangentField(Section section, int s, double weight, Leaving leaving, string what, Column[] columns, int j, Vector3D start, Vector3D finish, double length, Twisting? twist = null,
-                                     Func<Point3D, Vector3D, double>? speed = null)
+                                     Func<Point3D, Vector3D, double>? speed = null, List<double>? corners = null)
     {
         var column = columns[j];
         var (twisted, stalled) = (double.PositiveInfinity, 0);
@@ -2083,6 +2390,16 @@ internal static partial class ControlledLoft
                     Visit(lo + (hi - lo) * m / 5);
                 if (twist is not null && a + 1 == spans)
                     Visit(hi);
+                // Either side of each corner of the faces on the section inside it: a face narrower than the points'
+                // spacing has its corners there (review 9 of L5)
+                if (corners is not null)
+                    foreach (var c in corners)
+                        if (c > lo && c < hi)
+                        {
+                            var (before, after) = CornerSides(curve, c, 1e-6 * Math.Max(1, section.Size));
+                            Visit(Math.Max(lo, before));
+                            Visit(Math.Min(hi, after));
+                        }
                 (angles[a], twists[a], wheres[a]) = (spanAngle, spanTwist, spanWhere);
             }
             var refining = Enumerable.Range(0, spans).Any(Fails);
@@ -2460,6 +2777,14 @@ internal static partial class ControlledLoft
                 offAsked = Math.Max(offAsked, span);
             }
             offAsked = Math.Max(offAsked, Visit(column, leaning, knots[^1]));
+            // Either side of each corner of the faces on the section, as the field was checked (review 9 of L5)
+            var row = column.Curves[v == 0 ? 0 : column.Curves.Length - 1];
+            if (InnerCorners(Own(column), faces, row, cache) is { } corners)
+                foreach (var c in corners)
+                {
+                    var (before, after) = CornerSides(row, c, holds);
+                    offAsked = Math.Max(offAsked, Math.Max(Visit(column, leaning, before), Visit(column, leaning, after)));
+                }
         }
         // The angle from what was asked at u across a column (none for an end with nothing to measure against beyond
         // square), its angle from the section's normal taken into the largest
@@ -2484,8 +2809,11 @@ internal static partial class ControlledLoft
                 double best = double.PositiveInfinity, nearest = double.PositiveInfinity, nearestAngle = 0;
                 foreach (var face in faces)
                 {
-                    var (faceNormal, gap, _) = FaceNormal(face, p, cache, holds);
+                    var (faceNormal, gap, _, beside) = FaceHeld(face, p, cache, holds, resolve: false);
                     var turned = Math.Atan2(normal.Cross(faceNormal).Magnitude, Math.Abs(normal.Dot(faceNormal)));
+                    // Its boundary classified only where it would be the nearest in angle (review 9 of L5)
+                    if (double.IsNaN(beside) && (gap <= holds && turned < best || gap < nearest))
+                        (faceNormal, gap, _, _) = FaceHeld(face, p, cache, holds);
                     if (gap <= holds)
                         best = Math.Min(best, turned);
                     if (gap < nearest)

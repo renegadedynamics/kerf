@@ -375,7 +375,9 @@ public class LoftEndsTests
         var (part, cut) = Cut(fused, P(0, 0, 5), slant);
         var corner = Refused([cut, Rect(20, 20, 40)], new ModelLoftOptions { Start = new SectionCondition.Curvature(part.Faces()) });
         Assert.Equal(ModelingDiagnostics.LoftInexact, corner.Code);
-        Assert.True(Value(corner, "largest") > 1e-6);
+        // Since review 9, looked at either side of the faces' corners on the section too: refused there first, for its
+        // angle (2e-7 rad), where the faces meet 1e-3 rad apart
+        Assert.True(Value(corner, "largest") > (corner.Message.Contains(" rad") ? 1e-7 : 1e-6), corner.Message);
         // A profile with a C1 knot (its curvature jumps), extruded and cut at a slant: refused once refining stalls (two
         // rounds in a row that don't bring the difference below 0.6 of the last's), not after every round (half a
         // gigabyte before review 1)
@@ -403,7 +405,10 @@ public class LoftEndsTests
         var sides = Built([square, Scaled(9, 15, 1), Scaled(8, 20, 1)], new ModelLoftOptions()).Part;
         var down = Refused([square, Rect(12, 12, -20)], new ModelLoftOptions { Start = new SectionCondition.Curvature(sides.Faces()) });
         if (down.Code == ModelingDiagnostics.LoftInexact)
+        {
             Assert.Contains("curvature end couldn't follow its faces' bending", down.Message);
+            Assert.True(Value(down, "largest") > 1e-6, down.Message);
+        }
         else
             Assert.Equal(ModelingDiagnostics.LoftNotProved, down.Code);
     }
@@ -1048,5 +1053,134 @@ public class LoftEndsTests
         Assert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Perpendicular(1, Degrees(90)));
         Assert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Perpendicular(1, Degrees(-89.99)));
         Assert.Equal(-89.9, new SectionCondition.Perpendicular(1, Degrees(-89.9)).Taper.Degrees);
+    }
+
+    // Review 9 of L5: a narrow Bezier face B (degree 6 by 2) along a straight section from (0, 0, 0) to (10, 0, 0), tangent to
+    // z = 0 along it and G2 to z = 0 across its own sides, bending across the section by rel of 1/5 at its middle (x0),
+    // between two planes ("plane"), a plane and a flat Bezier patch ("mixed"), or filling a notch in one plane ("notch");
+    // tilted by `tilt` rad about the section, it meets its neighbours at that angle. Scaled by s about the origin
+    private static (List<Face> Faces, Face B, List<Face> Flat, Wire Section, Wire Top) Sliver(string flat, double w, double s, double rel = 3e-6, double tilt = 0, double x0 = 5)
+    {
+        const double length = 10, h = 5;
+        Point3D Q(double x, double y, double z) => P(x * s, y * s, z * s);
+        var (xl, xr) = (x0 - w / 2, x0 + w / 2);
+        var yb = flat == "notch" ? 1.0 : h;
+        // B36's peak is 0.3125; the bending across, 2 A B36(u) / yb^2, is then rel / 5 there
+        var a = rel * 0.2 * yb * yb / (2 * 0.3125);
+        var poles = new Point3D[7 * 3];
+        for (int i = 0; i <= 6; i++)
+        {
+            var x = xl + w * i / 6;
+            (poles[i * 3], poles[i * 3 + 1], poles[i * 3 + 2]) = (Q(x, 0, 0), Q(x, yb / 2, tilt * yb / 2), Q(x, yb, tilt * yb + (i == 3 ? a : 0)));
+        }
+        var b = ShapeFactory.FromSurface(new BezierSurface(new Grid<Point3D>(poles, 7, 3)), null, null, null, true).Value;
+        var plane = new Plane3D(Q(0, 0, 0), new Direction3D(0, 0, 1));
+        Wire Outline(params (double X, double Y)[] corners) => ShapeFactory.Polygon([.. corners.Select(c => Q(c.X, c.Y, 0))], closed: true).Value;
+        Face Flat(double l, double r) => ShapeFactory.FromPlane(plane, Outline((l, 0), (r, 0), (r, h), (l, h))).Value;
+        Face Patch(double l, double r) =>
+            ShapeFactory.FromSurface(new BezierSurface(new Grid<Point3D>(new[] { Q(l, 0, 0), Q(l, h, 0), Q(r, 0, 0), Q(r, h, 0) }, 2, 2)), null, null, null, true).Value;
+        var flats = flat switch
+        {
+            "notch" => new List<Face> { ShapeFactory.FromPlane(plane, Outline((0, 0), (xl, 0), (xl, yb), (xr, yb), (xr, 0), (length, 0), (length, h), (0, h))).Value },
+            "mixed" => [Flat(0, xl), Patch(xr, length)],
+            _ => [Flat(0, xl), Flat(xr, length)],
+        };
+        var section = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(Q(0, 0, 0), Q(length, 0, 0)).Value]).Value;
+        var top = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(Q(0, -8, 0), Q(length, -8, 0)).Value]).Value;
+        return ([flats[0], b, .. flats.Skip(1)], b, flats, section, top);
+    }
+
+    [Theory]
+    // Built on 0f61ca495 as a flat plate reading 0, 2.98e-6 off B measured independently: each plane held every point of
+    // its plane, B's too, and was taken first. Each builds right now, B's corners on the section found however narrow it
+    // is (6.4e-7 at 0.1 wide, 4.0e-7 at 1, 7.3e-7 at 3, the same at every scale); refused, it must say why
+    [InlineData("plane", 0.1, 1.0, true)]
+    [InlineData("plane", 1.0, 1e-3, true)]
+    [InlineData("plane", 3.0, 1e4, true)]
+    [InlineData("mixed", 0.1, 1e4, true)]
+    [InlineData("mixed", 1.0, 1.0, true)]
+    [InlineData("notch", 0.1, 1e-3, true)]
+    [InlineData("notch", 1.0, 1.0, true)]
+    [InlineData("notch", 3.0, 1e4, true)]
+    public void Curvature_onto_a_narrow_face_between_planes_along_the_section_follows_it(string flat, double w, double s, bool builds)
+    {
+        var (faces, b, flats, section, top) = Sliver(flat, w, s);
+        var made = SurfaceLoft([section, top], new ModelLoftOptions { Start = new SectionCondition.Curvature(faces) });
+        if (!made.IsSuccess)
+        {
+            Assert.False(builds, made.Error!.Message);
+            Assert.Equal(ModelingDiagnostics.LoftInexact, made.Error!.Code);
+            Assert.True(Value(made.Error, "largest") > 1e-6, made.Error.Message);
+            return;
+        }
+        Assert.True(builds, "built where B is too narrow to follow");
+        Assert.True(made.Value.Surface.IsValid);
+        // Independently: against B over its own width, against its neighbours elsewhere, each the only face measured
+        var (xl, xr) = ((5 - w / 2) * s, (5 + w / 2) * s);
+        var onB = Enumerable.Range(0, 401).Select(i => (P(xl + (xr - xl) * i / 400, 0, 0), new Vector3D(1, 0, 0)));
+        var beside = Enumerable.Range(0, 2001).Select(i => 10 * s * i / 2000).Where(x => x < xl || x > xr).Select(x => (P(x, 0, 0), new Vector3D(1, 0, 0)));
+        var independent = Math.Max(Across(made.Value.Surface, [b], section, new Vector3D(0, 1, 0), 5 * s, at: onB).Curvature,
+            Across(made.Value.Surface, flats, section, new Vector3D(0, 1, 0), 5 * s, at: beside).Curvature);
+        Assert.InRange(independent, 0, 1e-6);
+        var own = made.Value.Report.Start!.CurvatureFromRequested!.Value;
+        Assert.True(own >= 0.98 * independent, $"own {own:G3} reads under the independent {independent:G3}");
+        // B bends: the loft does too, its own reading near B's 3e-6 of 1/size, not the planes' nought
+        Assert.True(Across(made.Value.Surface, [flats[0]], section, new Vector3D(0, 1, 0), 5 * s, at: onB).Curvature > 2e-6);
+    }
+
+    [Theory]
+    // Built on 0f61ca495 reading an angle of nought, 1e-3 rad off B: a Tangent end onto B tilted 1e-3 rad about the
+    // section, so creased against its neighbours. Refused, however narrow B is: its corners on the section are looked at
+    [InlineData("plane", 0.1)]
+    [InlineData("mixed", 0.1)]
+    [InlineData("notch", 0.1)]
+    [InlineData("plane", 3.0)]
+    public void Tangent_onto_a_narrow_face_creased_against_planes_along_the_section_is_refused(string flat, double w)
+    {
+        var (faces, _, _, section, top) = Sliver(flat, w, 1, rel: 0, tilt: 1e-3);
+        var made = SurfaceLoft([section, top], new ModelLoftOptions { Start = new SectionCondition.Tangent(faces) });
+        Assert.False(made.IsSuccess, made.IsSuccess ? $"built, reading {made.Value.Report.Start?.AngleFromRequested?.Radians:G3} rad" : "");
+        Assert.Equal(ModelingDiagnostics.LoftInexact, made.Error!.Code);
+        Assert.True(Value(made.Error, "largest") > 1e-4, made.Error.Message);
+    }
+
+    [Theory]
+    // Review 9's S2: a B-spline face only C1 across its knot line v = 0.3 (its bending past it 3.2e-6 of 1/size), the
+    // section y = 0 on it reaching past the line by delta in v near x = 2.5 (pole 1) or 7.5 (pole 3), between the points
+    // the span is searched at. Built on the merge of 0f61ca495 and integration, reading nought, 3.23e-6 off measured
+    // independently, at delta 1e-8 and 1e-7; refused since. Short of the line (delta below nought) it builds, flat
+    [InlineData(1, 1e-7, false)]
+    [InlineData(3, 1e-8, false)]
+    [InlineData(1, -1e-6, true)]
+    public void Curvature_onto_a_face_whose_soft_knot_line_the_section_grazes_finds_the_graze(int pole, double delta, bool builds)
+    {
+        // x = 10u, y = v - c e(u), z = g(v): e a quartic Bernstein bump (pole `pole`), g nought up to the knot and bending
+        // past it, C1 there
+        const double knot = 0.3, bend = 5.3e-8;
+        var e = new double[5];
+        e[pole] = 1;
+        double E(double u) => Enumerable.Range(0, 5).Sum(i => e[i] * new[] { 1, 4, 6, 4, 1 }[i] * Math.Pow(u, i) * Math.Pow(1 - u, 4 - i));
+        var c = (knot + delta) / Enumerable.Range(0, 200001).Max(i => E(i / 200000.0));
+        double[] vKnots = [-1, -1, -1, -1, knot, knot, 1, 1, 1, 1];
+        var greville = Enumerable.Range(0, 6).Select(j => (vKnots[j + 1] + vKnots[j + 2] + vKnots[j + 3]) / 3).ToArray();
+        var heights = new[] { 0, 0, 0, 0, bend, 3 * bend };
+        var poles = new Point3D[5 * 6];
+        for (int i = 0; i < 5; i++)
+            for (int j = 0; j < 6; j++)
+                poles[i * 6 + j] = P(10.0 * i / 4, greville[j] - c * e[i], heights[j]);
+        var surface = new BSplineSurface(new Grid<Point3D>(poles, 5, 6), [0, 1], [-1, knot, 1], [5, 5], [4, 2, 4], 4, 3);
+        var face = ShapeFactory.FromSurface(surface, null, null, null, true).Value;
+        var section = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(P(0, 0, 0), P(10, 0, 0)).Value]).Value;
+        var top = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(P(0, -8, 0), P(10, -8, 0)).Value]).Value;
+        var made = SurfaceLoft([section, top], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
+        if (!builds)
+        {
+            Assert.False(made.IsSuccess, "built across a graze it didn't find");
+            Assert.Equal(ModelingDiagnostics.LoftInexact, made.Error!.Code);
+            Assert.True(Value(made.Error, "largest") > 1e-6, made.Error.Message);
+            return;
+        }
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.InRange(Across(made.Value.Surface, [face], section, new Vector3D(0, 1, 0), 5, points: 2000).Curvature, 0, 1e-6);
     }
 }
