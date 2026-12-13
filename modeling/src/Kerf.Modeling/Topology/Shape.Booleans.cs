@@ -437,12 +437,22 @@ public static partial class ShapeExtensions
             // tolerances of a seam made, a success (kernel decision 90301, placeholder). A plane's split fails here; a face's or
             // shell's carries the error, for Operations.Split to give after its own proof of the pieces (decision 82002)
             var wrong = BooleanOperations.CheckSplit([whole], [trimTool], split);
-            if (wrong is not null && tool is Frame3D)
-                throw Failures.Wrong(split.Shape, wrong);
             var splitResult = TopoUtil.Downcast(split.Shape);
             if (splitResult.IsCompound())
                 splitResult = TopoUtil.UnwrapCompound((Compound)splitResult);
             var pieces = TopoUtil.TopLevelShapes(splitResult);
+            if (wrong is not null && tool is Frame3D)
+            {
+                // A solid given inside out fails as the input's fault first (decision 90404), as the face's split's WholeOf does
+                // before its pieces' error: its pieces are inside out too, which the check calls a wrong split. Only on this
+                // failing path, so a split that passes the check proves each piece once, below
+                foreach (var piece in pieces)
+                {
+                    if (TopoUtil.Dim(piece) == 3)
+                        ThrowIfInsideOut(self.AsShape(), piece, TopoUtil.Measuring("volume", () => TopoUtil.VolumeAtHome(piece)));
+                }
+                throw Failures.Wrong(split.Shape, wrong);
+            }
             // Each piece noted with the split's record, for an operation that reads it back (an extrusion up to a face)
             if (HistoryLog.Current is not null)
             {
@@ -679,12 +689,17 @@ public static partial class ShapeExtensions
         // Its sign from the volume alone where no centre is wanted: the two figures are each within their tolerance of the
         // volume, so they differ in sign only for a piece that is nought within it, which neither tells the sign of
         MassProperties? mass = centre ? TopoUtil.Measuring("centre", () => TopoUtil.MassOf(piece, Dimension.Volume)) : null;
-        double volume = mass?.Mass ?? TopoUtil.Measuring("volume", () => TopoUtil.VolumeAtHome(piece));
+        ThrowIfInsideOut(split, piece, mass?.Mass ?? TopoUtil.Measuring("volume", () => TopoUtil.VolumeAtHome(piece)));
+        return mass?.CenterOfMass ?? default;
+    }
+
+    // A solid piece of a plane split measuring less than nought came from a solid given inside out (decision 90404, placeholder)
+    private static void ThrowIfInsideOut(Shape split, Shape piece, double volume)
+    {
         if (volume < 0)
             throw Failures.Expected(DiagnosticCode.InvalidInput, string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"The shape to split is inside out: a piece of it at {Point(piece)} measures {volume:G6}, a negative volume, as only a solid whose faces face inwards gives. Reverse that solid (Reversed()) so its faces face outwards, then split it."),
                 shapes: [split, piece]);
-        return mass?.CenterOfMass ?? default;
     }
 
     /// <summary>The centre of mass of a shape by its dimension: its length, area or volume.</summary>

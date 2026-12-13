@@ -4,8 +4,8 @@
   wrong. The pieces' faces on the surface whose seam was moved carry the history of the faces given (kernel
   decisions 90321 to 90324, placeholders). Not yet for a part whose curved faces share an edge round one axis (a
   cylinder with a filleted or chamfered rim, a stepped shaft from `Revolve`), nor for any part beside one in the same
-  operation: split at scale 1e-3 within 1e-4 rad of its seams, its pieces can still be a part in 1e5 off, unseen (kernel
-  decision 90321's known limit).
+  operation: the split is made as before; at scale 1e-3 within 1e-4 rad of its seams its pieces keep an edge grown over
+  the sliver by the old seam, and measure right (kernel decision 90321's known limit).
 - Results change: a subtraction, intersection or union with a part whose plane face runs a few tolerances from a torus's,
   cone's or revolved profile's seam is right; at small scales it silently lost the sliver between them (kernel decision
   90322, placeholder). The seam moved first is the old seam's image in the history, so `Select.New` and `Select.Last`

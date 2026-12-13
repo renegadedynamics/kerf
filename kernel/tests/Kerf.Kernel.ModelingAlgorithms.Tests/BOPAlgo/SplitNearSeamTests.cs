@@ -594,34 +594,18 @@ public class SplitNearSeamTests
         Assert.Equal(1000, through.Value.Shape.AllSolids().Sum(s => Volume(s)), 9);
     }
 
-    // Review 3's F1, a known limit (decision 90321): a body of revolution with two curved faces sharing an edge, here a
-    // cylinder 5e-3 by 1e-2 with its top circle filleted (a torus and a cylinder sharing a circle), split by a plane through
-    // its axis 1e-4 rad from the seams, isn't turned: each face is remade on its own and the shared circle with them, so the
-    // shell doesn't close and the turning is dropped. The split is then OCCT's, as before the turning: a success with its
-    // pieces 1.1e-5 of the whole off their halves, which the check can't see (they sum to the whole; the crossing is within
-    // rule 3's ten tolerances). Silently wrong, as it was before the lane; for a later lane (the 0.13.0 follow-ups)
+    // Review 3's F1 (decision 90321): a body of revolution with two curved faces sharing an edge, here a cylinder 5e-3 by 1e-2
+    // with its top circle filleted (a torus and a cylinder sharing a circle), split by a plane through its axis 1e-4 rad from the
+    // seams, isn't turned: each face is remade on its own and the shared circle with them, so the shell doesn't close and the
+    // turning is dropped. The split is then OCCT's: a half's cylinder face runs to the old seam, 5e-7 (r times phi) past the
+    // plane, within its edge's tolerance (6e-7). Its faces alone don't close, so their figure moved with the point it was taken
+    // about (-4.8e-5 to 1.9e-6 of the half over its box's corners), which round 4 read as the halves 1.1e-5 of the whole off.
+    // Closed by the edges' strips (decision 90401), each half is Pappus's half of the whole to 1.5e-13, about every point: the
+    // halves are right (the split lane's round 8)
     private static Shape FilletedCylinder()
     {
         Shape cylinder = Primitives.Cylinder(5e-3, 1e-2).Value.Shape;
         return cylinder.Fillet(cylinder.AllEdges().Where(e => e.AllVertices().All(v => Math.Abs(v.Point.Z - 1e-2) < 1e-9)).ToArray(), 1e-3).Value.Shape;
-    }
-
-    [Theory]
-    [InlineData(1e-4)]
-    [InlineData(-1e-4)]
-    public void Known_limit_a_filleted_cylinder_split_near_its_seam_is_not_turned_and_its_halves_are_off(double phi)
-    {
-        Shape solid = FilletedCylinder();
-        double whole = Volume(solid);
-        Shape tool = Plane(phi, 1);
-        Assert.Null(TurnedSeams.Turn([solid], [tool], 0));
-        var split = BooleanOperations.Split([solid], [tool]);
-        Assert.True(split.IsSuccess, split.Error?.Message);
-        double[] volumes = [.. split.Value.Shape.AllSolids().Select(s => Volume(s))];
-        Assert.Equal(2, volumes.Length);
-        Assert.Equal(whole, volumes.Sum(), whole * 1e-7);
-        // Today each half is between 5e-6 and 2e-5 of the whole off; right, this fails, and the test below is to be run
-        Assert.All(volumes, v => Assert.InRange(Math.Abs(v - whole / 2) / whole, 5e-6, 2e-5));
     }
 
     // Review 4's N3: the known limit is the operation's, not the body's. The remade shapes are checked as a whole, so a
@@ -635,22 +619,25 @@ public class SplitNearSeamTests
         Assert.Null(TurnedSeams.Turn([FilletedCylinder(), plain], [tool], 0));
     }
 
-    [Theory(Skip = "Known limit (review 3's F1, decision 90321): a body of revolution with two curved faces sharing an edge isn't turned; "
-                   + "silently wrong as before the split lane. For the 0.13.0 follow-ups; run it when the known-limit test above fails")]
+    [Theory]
     [InlineData(1e-4)]
     [InlineData(-1e-4)]
-    public void A_filleted_cylinder_split_near_its_seam_is_right_or_fails(double phi)
+    public void A_filleted_cylinder_split_near_its_seam_is_right(double phi)
     {
         Shape solid = FilletedCylinder();
-        double whole = Volume(solid);
-        var split = BooleanOperations.Split([solid], [Plane(phi, 1)]);
-        if (!split.IsSuccess)
-        {
-            return;
-        }
+        // The whole by Pappus: the cylinder less the fillet's corner, (1 - pi/4) rho^2 turned about the axis at its centroid
+        const double R = 5e-3, h = 1e-2, rho = 1e-3;
+        double corner = (1 - Math.PI / 4) * rho * rho, centroid = rho * (5.0 / 6 - Math.PI / 4) / (1 - Math.PI / 4);
+        double whole = Math.PI * R * R * h - 2 * Math.PI * (R - centroid) * corner;
+        Assert.Equal(whole, Volume(solid), whole * 1e-12);
+        Shape tool = Plane(phi, 1);
+        Assert.Null(TurnedSeams.Turn([solid], [tool], 0));
+        var split = BooleanOperations.Split([solid], [tool]);
+        Assert.True(split.IsSuccess, split.Error?.Message);
         double[] volumes = [.. split.Value.Shape.AllSolids().Select(s => Volume(s))];
         Assert.Equal(2, volumes.Length);
-        Assert.All(volumes, v => Assert.Equal(whole / 2, v, whole * 1e-6));
+        // 1.5e-13 of the half today; the measure's own tolerance is 1e-6
+        Assert.All(volumes, v => Assert.Equal(whole / 2, v, whole * 1e-9));
     }
 
     // Decision 90325 (placeholder; review 4's F3): the turning's history pairs each image with its own shape. Round 4 made every

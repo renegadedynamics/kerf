@@ -13,8 +13,9 @@
   Single-face periodic bodies only: where two periodic faces sharing an edge both have their seam near the tools (a
   cylinder with a filleted or chamfered rim, a stepped shaft revolved from a profile), nothing is moved for any body of
   the operation (one filleted pin among its inputs stops the turning of a plain cylinder beside it), and the split
-  is made as before: at scale 1e-3, 1e-4 rad from the seams, its pieces still come out a part in 1e5 off their halves,
-  a success (decision 90321's known limit).
+  is made as before: at scale 1e-3, 1e-4 rad from the seams, a piece keeps an edge grown to 6e-7 over the sliver
+  between the plane and the old seam, and measured closed (decision 90401) its volume is right; read from its faces alone
+  it seemed a part in 1e5 off (decision 90321's known limit).
 - Results change: `BooleanOperations.Cut`, `Intersect` and `Fuse` move a seam that runs within a hundred tolerances along a
   plane face of the other inputs away from it first, as the split does. A torus, half torus, cone or revolved spline at
   scale 1e-3 cut, commoned or fused with a box whose face passes through its axis 1e-4 rad from its seam lost the sliver
