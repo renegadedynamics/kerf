@@ -278,7 +278,7 @@ internal sealed class EdgeStrips
 
         // Its vertices' box is read only where the figure leaves its size open
         bool small = !(Math.Abs(faces) >= 1.0);
-        var reach = new Reach(forArea: false, measure: small, useTriangulation);
+        var reach = new Reach(forArea: false, measure: small, useTriangulation, Turns(s.Placement));
         if (!IsPlain(s.Orientation) || reach.Needs(s.TShape()!, Placement.Identity, inShell: false) || (reach.LooseFace && reach.Part))
         {
             return true;
@@ -300,7 +300,7 @@ internal sealed class EdgeStrips
             return true;
         }
 
-        var reach = new Reach(forArea: true, measure: true, useTriangulation);
+        var reach = new Reach(forArea: true, measure: true, useTriangulation, Turns(s.Placement));
         if (s.TShape()!.ShapeType() == ShapeKind.Face)
         {
             return reach.SeamMayNeed(s);
@@ -309,6 +309,11 @@ internal sealed class EdgeStrips
         return reach.Needs(s.TShape()!, Placement.Identity, inShell: false) || !reach.AtLeastOneAcross(s.Placement);
     }
 
+    // How much larger than 1 the box read in the shape's TShape frame must be to be surely 1 across at its placement: 1
+    // where the placement only moves it, √3 where it turns it (decision 90401)
+    private static double Turns(in Placement placement) =>
+        placement.IsIdentity || placement.Transform.Form is TransformForm.Identity or TransformForm.Translation ? 1.0 : Math.Sqrt(3.0);
+
     // An orientation the full pass takes (forward or reversed), whose vertices it reads
     private static bool IsPlain(Orientation o) => o == Forward || o == Reversed;
 
@@ -316,13 +321,18 @@ internal sealed class EdgeStrips
     // where asked, the box of the vertices the full pass reads (those of the forward or reversed edges of the forward or
     // reversed faces with a surface), or of some of them, in the frame of the shape's TShape: never larger than the full
     // pass's box, so where it is 1 across, so is that
-    private sealed class Reach(bool forArea, bool measure, bool useTriangulation)
+    private sealed class Reach(bool forArea, bool measure, bool useTriangulation, double turns)
     {
         private static readonly double Confusion = Grown;
         private HashSet<TShape>? _seen;
         private double _minX = double.MaxValue, _minY = double.MaxValue, _minZ = double.MaxValue;
         private double _maxX = double.MinValue, _maxY = double.MinValue, _maxZ = double.MinValue, _far;
         private bool _placed;
+
+        // Twice the size needed, squared: once the box read is past it, it is surely 1 across whatever the rounding, and
+        // no more vertices are read (they could only widen it)
+        private readonly double _enough = 4.0 * turns * turns;
+        private bool _across;
 
         // A face outside a shell, and a solid or shell, seen
         public bool LooseFace, Part;
@@ -371,7 +381,7 @@ internal sealed class EdgeStrips
                 case ShapeKind.Face:
                     LooseFace |= !inShell;
                     // A face the full pass leaves out (no surface, or measured on its mesh) adds no vertex to its box
-                    bool counted = measure && ((BrepTFace)t).Surface() is not null
+                    bool counted = measure && !_across && ((BrepTFace)t).Surface() is not null
                         && !(useTriangulation && ((BrepTFace)t).Triangulation() is { NodeCount: > 0, TriangleCount: > 0 });
                     for (int i = 0; i < children.Extent(); i++)
                     {
@@ -411,7 +421,7 @@ internal sealed class EdgeStrips
                                 return true;
                             }
 
-                            if (counted && plainWire && IsPlain(edge.Orientation))
+                            if (counted && plainWire && !_across && IsPlain(edge.Orientation))
                             {
                                 AddVertices(tEdge, Below(wireAt, edge));
                             }
@@ -457,14 +467,15 @@ internal sealed class EdgeStrips
         private static Placement Below(in Placement at, in Shape child) =>
             child.Placement.IsIdentity ? at : at.IsIdentity ? child.Placement : at * child.Placement;
 
-        // The edge's first and last vertices (forward and reversed), as the full pass reads them
+        // The edge's first vertex (forward), as the full pass reads it: its last is the first of another edge in most
+        // wires, and a vertex left unread only leaves the box smaller, never larger than the full pass's
         private void AddVertices(TShape edge, in Placement at)
         {
             var vertices = WorkingOverlay.View(edge)._shapes;
             for (int k = 0; k < vertices.Extent(); k++)
             {
                 Shape v = vertices.ItemAt(k);
-                if (!IsPlain(v.Orientation) || v.TShape() is not BrepTVertex tv)
+                if (v.Orientation != Forward || v.TShape() is not BrepTVertex tv)
                 {
                     continue;
                 }
@@ -484,6 +495,9 @@ internal sealed class EdgeStrips
                 _maxY = Math.Max(_maxY, p.Y);
                 _maxZ = Math.Max(_maxZ, p.Z);
                 _far = Math.Max(_far, Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z))));
+                double dx = _maxX - _minX, dy = _maxY - _minY, dz = _maxZ - _minZ;
+                _across = dx * dx + dy * dy + dz * dz >= _enough && _far < 1e9;
+                return;
             }
         }
 
@@ -505,7 +519,7 @@ internal sealed class EdgeStrips
 
             Point3D origin = new Point3D(0, 0, 0).Transformed(placement.Transform);
             double far = _far + Math.Abs(origin.X) + Math.Abs(origin.Y) + Math.Abs(origin.Z);
-            double needed = (placement.Transform.Form is TransformForm.Identity or TransformForm.Translation ? 1.0 : Math.Sqrt(3.0)) * (1 + 1e-12) + 1e-12 * far;
+            double needed = turns * (1 + 1e-12) + 1e-12 * far;
             return diagonal >= needed;
         }
     }
