@@ -6,7 +6,10 @@
   `Report` what was joined and how. A null or empty section is refused with an `ArgumentException`, where the old loft
   built nothing from it. Faces with holes, points at the ends and open sections (by `SurfaceLoft`) are all lofted.
   Messages and documentation say "loft", not "controlled loft". A new overload, `Loft(IEnumerable<IShape>, options)`,
-  takes objects of different kinds together (a rectangle to a circle). Sections without corners (slots, ellipses) are
+  takes objects of different kinds together (a rectangle to a circle). An object of several faces given alone is lofted
+  through its faces in order (as build123d's loft of a sketch); among other sections it is refused with an
+  `ArgumentException`, where the old loft lofted its faces side by side. Points or an open curve given as an object
+  are refused as having no faces (`NoFaces`), as before. Sections without corners (slots, ellipses) are
   paired by arc length from their seams, not edge for edge: `CornerPairing.DrawingOrder` (below) joins them as the old
   loft did.
 - **Breaking: corners matched by shape between sections with as many corners** (decision 90104). The loft's chosen

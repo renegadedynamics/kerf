@@ -317,7 +317,12 @@ public static partial class Operations
         ArgumentNullException.ThrowIfNull(sections);
         options ??= ModelLoftOptions.Default;
         var given = sections.ToList();
-        // An object holding several faces (a sketch of faces on planes apart) gives each as a section, in its order
+        // An object holding several faces (a sketch of faces on planes apart), given alone, gives each as a section, in its
+        // order, as build123d's loft of a sketch does; among other sections it is refused, not lofted face after face where
+        // 0.11's loft lofted its faces side by side (review of 90103)
+        if (given.Count > 1 && given.FindIndex(s => s is not null && Sections(s.AsShape()).Count() > 1) is var several and >= 0)
+            throw new ArgumentException($"Section {several + 1} holds {Sections(given[several].AsShape()).Count()} faces: give each face's sections a loft "
+                + "of their own, or the object alone to loft through its faces in order.", nameof(sections));
         var list = given.SelectMany(s => s is null ? [default] : Sections(s.AsShape())).ToList();
         if (list.Count < (options.Closed ? 3 : 2))
             throw new ArgumentException(options.Closed ? "A closed loft needs three sections or more." : "A loft needs two sections or more.", nameof(sections));
@@ -328,6 +333,13 @@ public static partial class Operations
         CheckPoints(list, options);
         return Failures.Try(() =>
         {
+            // An object that is something but has nothing to loft a solid through (points, an open curve) is refused as
+            // having no faces, as 0.11's loft did (decision 90103), not read as a section of no kind (a wire given as itself
+            // goes on, an open one refused as open, pointing to SurfaceLoft)
+            for (int i = 0; i < given.Count; i++)
+                if (given[i].AsShape() is { Type: ShapeKind.Compound } held && held.Faces().Count == 0
+                    && !(held.Wires() is { Count: 1 } wires && wires[0].IsClosed))
+                    throw Failures.NoFaces("loft through", [held], $"section {i + 1} of {given.Count} has no faces");
             // The objects given, so what each face and edge of the loft was derived from is known (decision 2759)
             using var log = HistoryLog.Open();
             log.Bring(given);
