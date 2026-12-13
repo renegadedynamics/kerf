@@ -279,9 +279,10 @@ public static class FeatureOperations
                 Result<ShapeWithHistory<Shape>> again = kind == BooleanKind.Cut
                     ? BooleanOperations.Cut([s], [prismShape])
                     : BooleanOperations.Fuse([s], [prismShape]);
-                // A bug met in Kerf's own Boolean or the common that judges it (kerf.engine-fault, a turning's) is the failure
-                // given, never read as "the engine's failure stands" (the split lane's review 5, M1)
-                if (again.IsFailure && again.Diagnostics.Any(static d => d.IsError && d.Code == DiagnosticCode.EngineFault))
+                // A bug met turning the seams or spheres of Kerf's own Boolean or the common that judges it (kerf.engine-fault
+                // carrying turning) is the failure given, never read as "the engine's failure stands" (the split lane's review 5,
+                // M1); any other failure, a bug met in the Boolean itself too, is read so, as before (review 6, S1)
+                if (again.IsFailure && again.Diagnostics.Any(TurnedSeams.IsFault))
                 {
                     return (again, kind);
                 }

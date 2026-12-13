@@ -111,7 +111,7 @@ public static class BooleanOperations
         using InexactFits.Scope fits = InexactFits.Watch();
         if (OverAPole(arguments, tools, result) is not { } why)
         {
-            return NoneMade(fits, null);
+            return NoneMade(fits, null, null);
         }
         using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options?.ParallelVolumes);
         using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
@@ -120,18 +120,20 @@ public static class BooleanOperations
         Result<ShapeWithHistory<Shape>> made = InexactFits.Watched(() => WithSpheresTurned(kind, arguments, tools, options, cancellationToken, why ? result : null, result) ?? Result<ShapeWithHistory<Shape>>.Failure(Failure));
         if (made.IsFailure)
         {
-            return NoneMade(fits, made.Error);
+            return NoneMade(fits, made.Error, made.Diagnostics.FirstOrDefault(TurnedSeams.IsFault));
         }
         return fits.Recorded.Warning() is { } inexact ? made.WithWarning(inexact) : made;
     }
 
     // No retried result: null, or, where a fit was kept past its tolerance on the way, a failure carrying it as a warning. A
-    // bug met in the turning (kerf.engine-fault) is never "no retry": the caller would keep its first result, unchecked near
-    // the poles, which Kerf.Modeling does (review 5's M1: spheres 1e-3 apart, the common the whole first sphere)
-    private static Result<ShapeWithHistory<Shape>>? NoneMade(in InexactFits.Scope fits, Diagnostic? error)
+    // bug met in the turning (kerf.engine-fault carrying turning, any of the failure's errors) is never "no retry": the caller
+    // would keep its first result, unchecked near the poles, which Kerf.Modeling does (review 5's M1: spheres 1e-3 apart, the
+    // common the whole first sphere). Any other failure, a bug met in a Boolean itself too, is "no retry", as before (review 6's
+    // S1, N2)
+    private static Result<ShapeWithHistory<Shape>>? NoneMade(in InexactFits.Scope fits, Diagnostic? error, Diagnostic? turningFault)
     {
         Diagnostic? inexact = fits.Recorded.Warning();
-        if (error is { } fault && fault.Code == DiagnosticCode.EngineFault)
+        if (turningFault is { } fault)
         {
             return inexact is null ? Result<ShapeWithHistory<Shape>>.Failure(fault) : Result<ShapeWithHistory<Shape>>.Failure(fault, [inexact]);
         }
@@ -1125,6 +1127,11 @@ public static class BooleanOperations
         _ => null,
     };
 
+    // For the tests only: called after each Boolean's build, inside it, on the thread building, so a test can make a Boolean
+    // itself meet a fault, not a turning before it (the split lane's review 6, S1)
+    [ThreadStatic]
+    internal static Action? s_building;
+
     private static Result<ShapeWithHistory<Shape>> Run(BuilderAlgo operation, IReadOnlyList<Shape> arguments, BooleanOptions? options,
                                             IProgress<double>? progress, CancellationToken cancellationToken)
     {
@@ -1145,6 +1152,7 @@ public static class BooleanOperations
         Result<ShapeWithHistory<Shape>> result = EngineOperation.Run<Shape>(range =>
         {
             operation.Build(range);
+            s_building?.Invoke();
             bool done = operation.IsDone && !operation.HasErrors;
             // Every crossing of an object's face and a tool's at an angle is an edge of a common's, cut's or fuse's result as
             // made, checked or not, as no later step has the crossings (decision 89101, placeholder)

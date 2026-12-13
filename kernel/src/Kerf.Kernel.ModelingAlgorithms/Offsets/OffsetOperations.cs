@@ -572,9 +572,10 @@ public static class OffsetOperations
             return null;
         }
         Result<ShapeWithHistory<Shape>> splitting = Kerf.Booleans.BooleanOperations.Split([s], tools, cancellationToken: cancellationToken);
-        // A bug met in the split (kerf.engine-fault, the seams' turning's) is the failure given, never read as "the halves
-        // can't be made" (the split lane's review 5, M1)
-        if (splitting.Diagnostics.FirstOrDefault(static d => d.IsError && d.Code == DiagnosticCode.EngineFault) is { } fault)
+        // A bug met turning the seams before the split (kerf.engine-fault carrying turning) is the failure given, never read
+        // as "the halves can't be made" (the split lane's review 5, M1); any other failure, a bug met in the split itself too,
+        // leaves the other ways of thickening, as before (review 6, S1)
+        if (splitting.Diagnostics.FirstOrDefault(Kerf.Booleans.TurnedSeams.IsFault) is { } fault)
         {
             return Result<ShapeWithHistory<Solid>>.Failure(fault);
         }

@@ -138,15 +138,16 @@ internal static class FeatureVolumes
     internal static bool AgreesWithCommon(Shape shape, Shape tool, Shape made, BooleanKind kind) => AgreesWithCommon(shape, tool, made, kind, out _);
 
     /// <summary>As <see cref="AgreesWithCommon(Shape, Shape, Shape, BooleanKind)"/>; where the common failed with a bug in the
-    /// port (<c>kerf.engine-fault</c>), false with that error in <paramref name="fault"/>, for the caller to fail with (the
-    /// split lane's review 5, M1).</summary>
+    /// port met turning its inputs' seams or spheres (<c>kerf.engine-fault</c> carrying <c>turning</c>), false with that error
+    /// in <paramref name="fault"/>, for the caller to fail with (the split lane's review 5, M1); any other failure, a bug met in
+    /// the common itself too, leaves it null, as before (review 6, S1).</summary>
     internal static bool AgreesWithCommon(Shape shape, Shape tool, Shape made, BooleanKind kind, out Diagnostic? fault)
     {
         fault = null;
         Result<ShapeWithHistory<Shape>> common = BooleanOperations.Intersect([shape], [tool]);
         if (!common.TryGetValue(out ShapeWithHistory<Shape>? both))
         {
-            fault = common.Diagnostics.FirstOrDefault(static d => d.IsError && d.Code == DiagnosticCode.EngineFault);
+            fault = common.Diagnostics.FirstOrDefault(TurnedSeams.IsFault);
             return false;
         }
         // An empty common proves nothing where the shape and the prism may meet: it is what a Boolean that took them as apart

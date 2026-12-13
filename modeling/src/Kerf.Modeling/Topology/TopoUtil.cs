@@ -416,9 +416,10 @@ internal static partial class TopoUtil
             }, args, tools, o with { CheckResult = true });
             if (again.TryGetValue(out var remade))
                 result = Result<ShapeWithHistory<Shape>>.Success(remade, [.. result.Diagnostics.Where(d => !d.IsError), .. again.Diagnostics]);
-            // A bug met making it again (kerf.engine-fault, a turning's) is the failure given, not the first one's error
-            // (the split lane's review 5, M1)
-            else if (again.Diagnostics.Any(static d => d.IsError && d.Code == DiagnosticCode.EngineFault))
+            // A bug met turning the seams or spheres making it again (kerf.engine-fault carrying turning) is the failure
+            // given, not the first one's error (the split lane's review 5, M1); any other failure leaves the first one's, as
+            // before (review 6, S1)
+            else if (again.Diagnostics.Any(Failures.IsTurningFault))
                 result = Result<ShapeWithHistory<Shape>>.Failure([.. result.Diagnostics.Where(d => !d.IsError), .. again.Diagnostics]);
         }
         // The kernel's boolean.empty-result restates the value: the layer gives an empty result as what it is (a typed zero,

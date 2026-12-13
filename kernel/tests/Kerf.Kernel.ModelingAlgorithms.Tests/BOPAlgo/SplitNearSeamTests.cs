@@ -829,7 +829,9 @@ public class SplitNearSeamTests
 
     // Decision 90325's invariant for the history of an operation on the input. A vertex's image lies on the curve of an input
     // edge with the vertex at an end, at that end, or, that edge a meridian seam (along the axis of its surface), on it turned
-    // back about the axis onto the seam's half-plane (rule 8: a torus's vertex goes to the new seams' crossing, review 5's S1).
+    // back about the axis onto the seam's half-plane (rule 8: a torus's vertex goes to the new seams' crossing, review 5's S1);
+    // and it is a vertex of the image of every edge the vertex ends that isn't removed (the edge itself where it is kept),
+    // a moved seam excepted, and of one at least (review 6's S2: on a torus the clause before holds for any point).
     // An edge's image overlaps it in space along a stretch, not at a point; or the edge is a seam and its image is that seam
     // moved: a meridian's image varies along the axis or out from it, as a meridian does, and turned back lies on it along a
     // stretch; a circle seam's image is a circle about the same axis (one height and radius), the old one's or, moved in v, one
@@ -863,6 +865,27 @@ public class SplitNearSeamTests
                     }
                 }
                 Assert.True(onOne, $"{what}: the vertex at {Tool.Pnt(v)} has an image at {p}, on none of its edges");
+                // And it is a vertex of the image of each edge it ends that isn't removed (the edge itself where it is kept),
+                // but a seam moved, which may leave the vertex where the other edges hold it (a seam in pieces, a hole's rim
+                // on it); and of one of them at least, where any is left (a sphere's pole, its seam removed, has none): the
+                // topological form of "at that end" and of rule 8, as a closed meridian (a torus's, a ring's profile) holds
+                // every point of the surface turned back onto it (review 6's S2)
+                bool endsOne = false, any = false;
+                foreach (Edge edge in edges)
+                {
+                    Exploration.Vertices(edge, out Vertex start, out Vertex end);
+                    if (Tool.Degenerated(edge) || !(start.IsSame(v) || end.IsSame(v)) || history.IsRemoved(edge))
+                    {
+                        continue;
+                    }
+                    IReadOnlyList<Shape> pieces = history.Modified(edge);
+                    bool ends = (pieces.Count == 0 ? [edge] : pieces).Any(piece => piece.AllVertices().Any(x => x.IsSame(w)));
+                    endsOne |= ends;
+                    any = true;
+                    Assert.True(ends || pieces.Count > 0 && SeamAxis(input, edge) is not null,
+                                $"{what}: the vertex at {Tool.Pnt(v)} has an image at {p}, no vertex of the image of its edge through {Samples(edge, 2)[1]}");
+                }
+                Assert.True(endsOne || !any, $"{what}: the vertex at {Tool.Pnt(v)} has an image at {p}, a vertex of none of its edges' images");
             }
         }
         foreach (Edge edge in edges)
@@ -1188,5 +1211,80 @@ public class SplitNearSeamTests
         Assert.Equal(0.5, TurnedSeams.Overlap(0.5, 1.5, -p, 1 - p, p), 12);
         Assert.True(TurnedSeams.Overlap(0, 1, p, p + 1, 0) < 0);
         Assert.Equal(-0.5, TurnedSeams.Overlap(0, 1, p - 1.5, p - 0.5, p), 12);
+    }
+
+    // Review 6: the vertex clause on a closed meridian (a torus's, a ring's profile) held for any point of the surface, as
+    // every point turned back onto the meridian's half-plane lies on it: a vertex sent anywhere on the torus passed. Now the
+    // image must be a vertex of the image of each edge the vertex ends (S2)
+    [Fact]
+    public void R6_the_invariant_rejects_a_torus_vertex_sent_off_the_new_seams()
+    {
+        Shape torus = Primitives.Torus(6, 4).Value.Shape;
+        Vertex v = torus.AllVertices().First();
+        Shape far = new Kerf.Engine.Construction.Api.MakeVertex(new Point3D(0, 6, 4)).Shape();
+        var history = ShapeHistory.Create([new ShapeHistoryEntry(v, ShapeHistoryKind.Modified, [far])]);
+        Assert.ThrowsAny<Exception>(() => ImagesPaired(torus, history, 20, "torus vertex sent anywhere"));
+    }
+
+    // Review 6's N1, a known limit (decision 90325): the edge clause by direction admits an image that only touches the edge
+    // at an end, running its way there: a collinear neighbour of a seam, a line tangent to a rim. Distance can't close it: a
+    // piece the unifier merged with a sliver of the old edge, shorter than the tolerance, touches it no more than these do,
+    // and runs its way too. The turning never pairs so, choosing only among its own new seams, which the clause tells apart.
+    // This asserts today's behaviour, the helper accepting
+    [Theory]
+    [InlineData("collinear")]
+    [InlineData("tangent")]
+    public void Known_limit_the_invariant_admits_an_image_that_only_touches_its_edge_at_an_end(string kind)
+    {
+        Shape cylinder = Primitives.Cylinder(5, 10).Value.Shape;
+        List<Edge> edges = DistinctEdges(cylinder);
+        Edge edge = kind == "collinear"
+            ? edges.First(e => SeamAxis(cylinder, e) is not null)
+            : edges.First(e => SeamAxis(cylinder, e) is null && DistanceTo(e, new Point3D(5, 0, 10)) < 1e-6);
+        Shape wrong = kind == "collinear"
+            ? new Kerf.Engine.Construction.Api.MakeEdge(new Point3D(5, 0, 10), new Point3D(5, 0, 20)).Shape()
+            : new Kerf.Engine.Construction.Api.MakeEdge(new Point3D(5, 0, 10), new Point3D(5, 8, 10)).Shape();
+        var history = ShapeHistory.Create([new ShapeHistoryEntry(edge, ShapeHistoryKind.Modified, [wrong])]);
+        ImagesPaired(cylinder, history, 20, $"{kind} neighbour");
+    }
+
+    // Review 6's S1: only a fault the turning raised (kerf.engine-fault carrying turning) fails the routes that otherwise fall
+    // back; a bug met in a Boolean itself, also kerf.engine-fault, is read as those routes always read a failure. Here the
+    // thickening's split of a cone at its apex: a bug in the split itself leaves the other ways of thickening (null), as at
+    // 0e6f155c1; one in the seams' turning before it is the failure given
+    [Fact]
+    public void A_bug_met_in_the_split_itself_still_falls_back_where_only_a_turnings_fails()
+    {
+        Shape side = Solid.Cone(10, 0, 20).Value.Shape.AllFaces().First(f => f.TryGetSurface(out Surface? c) && c is ConicalSurface);
+        var mitred = new Kerf.Offsets.OffsetOptions { Tolerance = 1e-5, IntersectAllFaces = true, Join = JoinKind.Intersection, RemoveInternalEdges = true };
+        var plain = Kerf.Offsets.OffsetOperations.SplitAtApexes(side, 2, mitred, default);
+        Assert.True(plain is { IsSuccess: true }, plain?.Error?.Message ?? "no split at the apex");
+
+        BooleanOperations.s_building = static () => throw new NullReferenceException("planted by the test");
+        try
+        {
+            // The split meets the bug as a kerf.engine-fault of its own, without turning
+            var split = BooleanOperations.Split([side], [new Kerf.Engine.Construction.Api.MakeVertex(new Point3D(0, 0, 0)).Shape()]);
+            Assert.Contains(split.Diagnostics, d => d.IsError && d.Code == DiagnosticCode.EngineFault);
+            Assert.DoesNotContain(split.Diagnostics, TurnedSeams.IsFault);
+            Assert.Null(Kerf.Offsets.OffsetOperations.SplitAtApexes(side, 2, mitred, default));
+        }
+        finally
+        {
+            BooleanOperations.s_building = null;
+        }
+
+        TurnedSeams.s_looking = static _ => throw new NullReferenceException("planted by the test");
+        try
+        {
+            var faulted = Kerf.Offsets.OffsetOperations.SplitAtApexes(side, 2, mitred, default);
+            Assert.True(faulted is { IsFailure: true }, "the turning's bug was read as a split that can't be made");
+            Assert.True(TurnedSeams.IsFault(faulted.Value.Error!));
+            Assert.True(faulted.Value.Error!.TryGetValue("turning", out double one) && one == 1);
+        }
+        finally
+        {
+            TurnedSeams.s_looking = null;
+        }
     }
 }

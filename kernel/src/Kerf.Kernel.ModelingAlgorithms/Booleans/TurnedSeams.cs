@@ -107,10 +107,21 @@ internal static class TurnedSeams
         }
     }
 
-    // The error for a bug in the port met while the inputs were remade before an operation, which it fails with
+    // The error for a bug in the port met while the inputs were remade before an operation, which it fails with: a
+    // kerf.engine-fault carrying turning = 1, so that a route that fails with a turning's fault (which would leave what was
+    // made unchecked near a seam or a pole) tells it from a bug met in a Boolean itself, which it handles as it always has
+    // (the split lane's review 6, S1)
     internal static Diagnostic Fault(string doing, Exception e) =>
         Diagnostic.Error(DiagnosticCode.EngineFault,
-                         $"The operation wasn't made: Kerf met a fault of its own {doing} ({FailureDiagnostics.ToDiagnostic(e).Message}), and made as given it can be wrong there.");
+                         $"The operation wasn't made: Kerf met a fault of its own {doing} ({FailureDiagnostics.ToDiagnostic(e).Message}), and made as given it can be wrong there.")
+            .WithValue(FaultValue, 1);
+
+    // The value a turning's fault carries: kernel/docs/api/diagnostics.md, kerf.engine-fault (Kerf.Modeling's Failures reads
+    // the same name)
+    internal const string FaultValue = "turning";
+
+    // Whether a diagnostic is a turning's fault: an error, kerf.engine-fault, carrying turning (Fault's), not any other bug
+    internal static bool IsFault(Diagnostic d) => d.IsError && d.Code == DiagnosticCode.EngineFault && d.TryGetValue(FaultValue, out _);
 
     // For the tests only: called with each periodic face the turning looks at, on the thread turning, so a test can make it
     // meet a fault (review 4's S1)
