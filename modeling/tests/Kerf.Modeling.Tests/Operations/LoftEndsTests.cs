@@ -1458,6 +1458,65 @@ public class LoftEndsTests
     }
 
     [Theory]
+    // The groove above, each wall picked in turn for the section's run (decision 89733): built on the wall picked, with
+    // or without a point naming the run, the run reported picked
+    [InlineData(true, false, 1.0, true)]
+    [InlineData(false, true, 1e-3, false)]
+    [InlineData(true, true, 1e4, true)]
+    [InlineData(false, false, 1.0, false)]
+    public void A_pick_settles_two_faces_that_disagree(bool under, bool tangent, double s, bool at)
+    {
+        Point3D Q(double x, double y, double z) => P(x * s, y * s, z * s);
+        var side = under ? -1.0 : 1.0;
+        Face Wall(double rise) => ShapeFactory.FromSurface(new BezierSurface(new Grid<Point3D>(new[] { Q(0, 0, 0), Q(0, 5 * side, 5 * rise), Q(10, 0, 0), Q(10, 5 * side, 5 * rise) }, 2, 2)), null, null, null, true).Value;
+        List<Face> faces = [Wall(0.3), Wall(-0.3)];
+        var section = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(Q(0, 0, 0), Q(10, 0, 0)).Value]).Value;
+        var top = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(Q(0, -8, 0), Q(10, -8, 0)).Value]).Value;
+        var line = Enumerable.Range(0, 401).Select(i => (Q(10.0 * i / 400, 0, 0), new Vector3D(1, 0, 0))).ToList();
+        for (var k = 0; k < 2; k++)
+        {
+            var pick = new FacePick(faces[k]) { At = at ? Q(4, 0, 0) : null };
+            var made = SurfaceLoft([section, top], new ModelLoftOptions
+            {
+                Start = tangent ? new SectionCondition.Tangent(faces) { Picks = [pick] } : new SectionCondition.Curvature(faces) { Picks = [pick] },
+            });
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            var run = Assert.Single(made.Value.Report.Start!.Runs);
+            Assert.Equal(k, run.Face);
+            Assert.Equal(LoftRunFound.Picked, run.How);
+            Assert.InRange(Across(made.Value.Surface, [faces[k]], section, new Vector3D(0, -1, 0), Math.Max(5 * s, 5), at: line).Angle, 0, 1e-7);
+            Assert.True(Across(made.Value.Surface, [faces[1 - k]], section, new Vector3D(0, -1, 0), Math.Max(5 * s, 5), at: line).Angle > 0.5, "built on the other wall");
+        }
+    }
+
+    [Fact]
+    // A pick that can't be used is refused, never ignored (decision 89733): its face not among the end's faces, its face
+    // not holding the section where it is picked, or its point off the section
+    public void A_pick_that_cannot_be_used_is_refused()
+    {
+        Face Wall(double y, double rise) => ShapeFactory.FromSurface(new BezierSurface(new Grid<Point3D>(new[] { P(0, y, 0), P(0, y + 5, 5 * rise), P(10, y, 0), P(10, y + 5, 5 * rise) }, 2, 2)), null, null, null, true).Value;
+        List<Face> faces = [Wall(0, 0.3), Wall(0, -0.3)];
+        var away = Wall(3, 0);
+        var section = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(P(0, 0, 0), P(10, 0, 0)).Value]).Value;
+        var top = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(P(0, -8, 0), P(10, -8, 0)).Value]).Value;
+        Result<LoftedSurface> Made(FacePick pick, List<Face> given) =>
+            SurfaceLoft([section, top], new ModelLoftOptions { Start = new SectionCondition.Curvature(given) { Picks = [pick] } });
+        Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Made(new FacePick(away), faces).Error!.Code);
+        // The section on one wall, the face picked off it: the wall taken, the pick left unused
+        Assert.Equal(ModelingDiagnostics.LoftFaceOffSection, Made(new FacePick(away), [faces[0], away]).Error!.Code);
+        Assert.Equal(ModelingDiagnostics.LoftFaceOffSection, Made(new FacePick(faces[0]) { At = P(4, 1, 0) }, [faces[0]]).Error!.Code);
+        Assert.Equal(ModelingDiagnostics.LoftFaceOffSection, Made(new FacePick(away) { At = P(4, 0, 0) }, [faces[0], away]).Error!.Code);
+        // On both walls, which disagree, the pick settling neither: refused as disagreeing, saying the pick didn't settle it
+        foreach (var pick in new[] { new FacePick(away), new FacePick(faces[0]) { At = P(4, 1, 0) } })
+        {
+            var refused = Made(pick, [.. faces, away]).Error!;
+            Assert.Equal(ModelingDiagnostics.LoftFacesDisagree, refused.Code);
+            Assert.Contains("none of the end's picks settles this run", refused.Message);
+        }
+        Assert.Throws<ArgumentException>(() => new SectionCondition.Tangent(faces) { Picks = [null!] });
+    }
+
+    [Theory]
     // A face under the loft alone, or with another face under it: refused after review 10 (decision 89729), though built
     // right before; since review 11's S2 the loft follows it, as before, with a warning naming it and the way the loft
     // leaves the section

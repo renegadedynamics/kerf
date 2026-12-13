@@ -613,6 +613,11 @@ internal static partial class ControlledLoft
             $"Along section {section.Index + 1}'s edge {run.Piece + 1} from ({start.X:G6}, {start.Y:G6}, {start.Z:G6}) to ({end.X:G6}, {end.Y:G6}, {end.Z:G6})");
         var pick = string.Create(CultureInfo.InvariantCulture,
             $"pick the face the loft carries on along it, for example Picks = [new FacePick(faces[{taken}]) {{ At = new Point3D({middle.X:R}, {middle.Y:R}, {middle.Z:R}) }}] for face {taken + 1}");
+        // An end with picks, none of them settling this run: said so, so a pick misplaced or of a face not holding the
+        // section here isn't taken for one that was ignored
+        if (cache.PicksOf(faces).Count > 0)
+            pick += string.Create(CultureInfo.InvariantCulture,
+                $" (none of the end's picks settles this run: each pick's face must hold the section here, and a pick's point lie on this stretch)");
         var message = way is not null
             ? string.Create(CultureInfo.InvariantCulture,
                 $"{stretch}, faces given that lie {way} disagree past the end's tolerance (1e-7 rad{(section.Bending ? ", and 1e-6 in bending" : "")}): the loft would carry on face {taken + 1}, and {said}. No surface leaving the section follows both, and which of them it should carry on can't be told safely: give only the faces the loft carries on there, or {pick}.")
