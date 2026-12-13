@@ -398,18 +398,45 @@ public static class BooleanOperations
     /// <summary><paramref name="arguments"/> split by <paramref name="tools"/>: the arguments' pieces, without the tools'. Never
     /// simplified, whatever <see cref="BooleanOptions.Simplify"/> says: unifying would join the pieces again.</summary>
     public static Result<ShapeWithHistory<Shape>> Split(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, BooleanOptions? options = null,
-                                             IProgress<double>? progress = null, CancellationToken cancellationToken = default)
+                                             IProgress<double>? progress = null, CancellationToken cancellationToken = default) =>
+        Splitting(arguments, tools, options, progress, cancellationToken, turnSeams: true);
+
+    // The split, its seams near the other side moved away first or (for the tests of the check, which need the split as OCCT
+    // makes it) not
+    internal static Result<ShapeWithHistory<Shape>> Splitting(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, BooleanOptions? options,
+                                             IProgress<double>? progress, CancellationToken cancellationToken, bool turnSeams)
     {
         KernelArgumentNullException.ThrowIfNull(tools);
+        KernelArgumentNullException.ThrowIfNull(arguments);
+        // A periodic face's seam that runs within a few tolerances of the other side is moved away from it first: the sliver
+        // between them is narrower than a tolerance, and the pave filler can't hold it (decisions 90303 and 90321, placeholders).
+        // The history runs from the shapes as given, through the new seams
+        var turned = turnSeams ? TurnedSeams.Turn(arguments, tools, options?.FuzzyTolerance ?? 0) : null;
         var splitter = new SplitterOperation();
-        splitter.SetTools(List(tools, nameof(tools)));
-        Result<ShapeWithHistory<Shape>> result = Run(splitter, arguments, Unsimplified(options), progress, cancellationToken);
+        splitter.SetTools(List(turned?.Tools ?? tools, nameof(tools)));
+        Result<ShapeWithHistory<Shape>> result = Run(splitter, turned?.Arguments ?? arguments, Unsimplified(options), progress, cancellationToken);
+        if (turned is { } seamed)
+        {
+            result = ThroughTurning(result, seamed.History);
+        }
         // A checked split's pieces of each solid are all of it, and none is two pieces left as one (decision 90301, placeholder)
         if (options is not { CheckResult: false } && result.TryGetValue(out ShapeWithHistory<Shape>? built) && CheckSplit(arguments, tools, built) is { } wrong)
         {
             return Result<ShapeWithHistory<Shape>>.Invalid(built, wrong, result.Diagnostics);
         }
         return result;
+    }
+
+    // A result made of inputs remade first, its history from the inputs as given
+    private static Result<ShapeWithHistory<Shape>> ThroughTurning(Result<ShapeWithHistory<Shape>> result, ShapeHistory turning)
+    {
+        if (result.TryGetValue(out ShapeWithHistory<Shape>? built))
+        {
+            return Result<ShapeWithHistory<Shape>>.Success(new ShapeWithHistory<Shape>(built.Shape, turning.Then(built.History)), result.Diagnostics);
+        }
+        return result.TryGetInvalid(out ShapeWithHistory<Shape>? invalid)
+            ? Result<ShapeWithHistory<Shape>>.Invalid(new ShapeWithHistory<Shape>(invalid.Shape, turning.Then(invalid.History)), [.. result.Diagnostics])
+            : result;
     }
 
     /// <summary>
@@ -563,8 +590,19 @@ public static class BooleanOperations
         using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
         // The check and those of the attempts made again share their faces' work (decision 3124, placeholder)
         using BooleanChecks.Scope checks = BooleanChecks.Use();
-        operation.SetTools(List(tools, nameof(tools)));
-        Result<ShapeWithHistory<Shape>> result = Run((BuilderAlgo)operation, arguments, options, progress, cancellationToken);
+        // A periodic face's seam that runs within a few tolerances along a plane face of the other inputs is moved away from it
+        // first, as a split's is: the sliver between them is narrower than a tolerance, and a cut, common or fuse by a box
+        // whose face is 1e-4 rad from a torus's seam lost it, wrong by the sliver and within the check's band. Only along
+        // planes: near curved faces (spheres a hair apart, crossing cylinders of one radius) the turning made again of decision
+        // 2820 judges, and moved first they came out wrong or changed (decision 90322, placeholder). The check and the ways
+        // made again work from the inputs as given; the history runs from them, through the new seams
+        var seamsMoved = RuleOf(operation) is not null ? TurnedSeams.Turn(arguments, tools, options?.FuzzyTolerance ?? 0, alongPlanes: true) : null;
+        operation.SetTools(List(seamsMoved?.Tools ?? tools, nameof(tools)));
+        Result<ShapeWithHistory<Shape>> result = Run((BuilderAlgo)operation, seamsMoved?.Arguments ?? arguments, options, progress, cancellationToken);
+        if (seamsMoved is { } seamed)
+        {
+            result = ThroughTurning(result, seamed.History);
+        }
         if (result.IsFailure && result.Error?.Code == MeasurementDiagnostics.ClassificationUnknown)
         {
             return NamingInvalidInputs(result, arguments, tools);

@@ -76,10 +76,11 @@ public class SplitNearSeamTests
     [InlineData(1, true, 3e-7)]
     public void Made_unchecked_the_wrong_split_is_what_CheckSplit_refuses(double scale, bool half, double phi)
     {
-        // The split as OCCT makes it: a success, with half the torus lost (the first) or the half torus whole (the second)
+        // The split as OCCT makes it, its seam left where it is (decision 90321 moves it first): a success, with half the torus
+        // lost (the first) or the half torus whole (the second)
         Shape solid = Torus(scale, half);
         Shape tool = Plane(phi, 1000 * scale);
-        var split = BooleanOperations.Split([solid], [tool], new BooleanOptions { CheckResult = false });
+        var split = BooleanOperations.Splitting([solid], [tool], new BooleanOptions { CheckResult = false }, null, default, turnSeams: false);
         Assert.True(split.IsSuccess);
         Shape[] pieces = [.. split.Value.Shape.AllSolids().Select(static s => (Shape)s)];
         Assert.Single(pieces);
@@ -251,5 +252,163 @@ public class SplitNearSeamTests
         Assert.True(split.IsSuccess, split.Error?.Message);
         Assert.Equal(2, split.Value.Shape.AllSolids().Length);
         Assert.Equal(1000, split.Value.Shape.AllSolids().Sum(s => Volume(s)), 9);
+    }
+
+    // Decision 90321 (placeholder): the seams near the tool are moved away first, so the splits the check made loud are right
+    // now. Each body split through its axis, phi from its seam, into halves of its analytic volume
+    private static (Shape Solid, double Whole) Body(string body, double scale) => body switch
+    {
+        "torus" => (Torus(scale, false), 2 * Math.PI * Math.PI * 6 * scale * 16 * scale * scale),
+        "halftorus" => (Torus(scale, true), Math.PI * Math.PI * 6 * scale * 16 * scale * scale),
+        "sphere" => (Primitives.Sphere(10 * scale).Value.Shape, 4.0 / 3 * Math.PI * Math.Pow(10 * scale, 3)),
+        "cylinder" => (Primitives.Cylinder(10 * scale, 10 * scale).Value.Shape, Math.PI * 100 * scale * scale * 10 * scale),
+        _ => (Primitives.Cone(10 * scale, 4 * scale, 10 * scale).Value.Shape, Math.PI * 10 * scale / 3 * (100 + 40 + 16) * scale * scale),
+    };
+
+    // Halves to a part in ten million of the whole, or, a sphere turned, five in a million: its faces' curves on the sphere
+    // turned are fitted (to a thousandth of their tolerance, decision 2820), and its volume measures 1.7e-6 under the sphere's
+    // in both halves alike
+    private static void Halves(Result<ShapeWithHistory<Shape>> split, double whole, double within = 1e-7)
+    {
+        Assert.True(split.IsSuccess, split.Error?.Message);
+        double[] volumes = [.. split.Value.Shape.AllSolids().Select(s => Volume(s))];
+        Assert.Equal(2, volumes.Length);
+        Assert.All(volumes, v => Assert.Equal(whole / 2, v, whole * within));
+    }
+
+    [Theory]
+    [InlineData("torus", 1, 3e-8)]
+    [InlineData("torus", 1, 1e-7)]
+    [InlineData("torus", 1e-3, 8.7266e-5)]
+    [InlineData("torus", 1e-3, -1e-4)]
+    [InlineData("halftorus", 1, 2e-7)]
+    [InlineData("halftorus", 1, -3e-7)]
+    [InlineData("halftorus", 1e-3, 1e-4)]
+    [InlineData("cone", 1, 1e-7)]
+    [InlineData("cone", 1, -3e-7)]
+    [InlineData("cone", 1e-3, 1e-4)]
+    [InlineData("sphere", 1, 2e-7)]
+    [InlineData("sphere", 1e4, 1e-8)]
+    [InlineData("cylinder", 1, 1e-7)]
+    public void A_plane_a_few_tolerances_from_a_seam_splits_right_its_seam_moved(string body, double scale, double phi)
+    {
+        (Shape solid, double whole) = Body(body, scale);
+        Halves(BooleanOperations.Split([solid], [Plane(phi, 1000 * scale)]), whole);
+    }
+
+    [Theory]
+    [InlineData("disc", "halftorus", 1, 2e-7)]
+    [InlineData("holed", "halftorus", 1e-3, 8.7266e-5)]
+    [InlineData("lshape", "cone", 1e-3, 1e-4)]
+    [InlineData("bspline", "torus", 1, 3e-8)]
+    public void A_plane_face_of_any_outline_a_few_tolerances_from_a_seam_splits_right(string kind, string body, double scale, double phi)
+    {
+        (Shape solid, double whole) = Body(body, scale);
+        Halves(BooleanOperations.Split([solid], [Outline(kind, phi, 1000 * scale)]), whole);
+    }
+
+    // The residual of decision 90305: a sphere split through its axis by a B-spline square, its poles on the square and its seam
+    // near it, kept a wedge of about 1.14 phi / 2 pi of the sphere, inside tolerances grown to 3e-3, a success. Its sphere is
+    // turned first, poles and seam away from the square
+    [Theory]
+    [InlineData(1, 3e-5)]
+    [InlineData(1, -1e-4)]
+    [InlineData(1e-3, 3e-4)]
+    [InlineData(1e4, -1e-5)]
+    [InlineData(1, 1e-7)]
+    public void A_sphere_split_through_its_poles_by_a_bspline_square_near_its_seam_is_right(double scale, double phi)
+    {
+        (Shape solid, double whole) = Body("sphere", scale);
+        Halves(BooleanOperations.Split([solid], [Outline("bspline", phi, 1000 * scale)]), whole, 5e-6);
+    }
+
+    // The history runs from the solid as given: its curved face's pieces, through the face given its new seam, are its images,
+    // the old seam is removed, and every face of the result is a piece of a face of the solid or of the tool
+    [Fact]
+    public void The_history_of_a_split_with_its_seam_moved_runs_from_the_faces_given()
+    {
+        (Shape solid, double whole) = Body("torus", 1);
+        Shape tool = Plane(1e-7, 1000);
+        var split = BooleanOperations.Split([solid], [tool]);
+        Halves(split, whole);
+        ShapeHistory history = split.Value.History;
+        Face torusFace = solid.AllFaces().Single();
+        IReadOnlyList<Shape> images = history.Modified(torusFace);
+        // Three: the half the new seam lies in is two faces either side of it, as the half the seam lies in is for a plane
+        // far from it (five faces in all, as at 0.3 rad)
+        Assert.Equal(3, images.Count);
+        double area = images.Sum(static f => MeasureOperations.MassProperties(f, Dimension.Area).Mass);
+        Assert.Equal(MeasureOperations.MassProperties(torusFace, Dimension.Area).Mass, area, area * 1e-7);
+        var resultFaces = split.Value.Shape.AllFaces().Select(static f => (Shape)f).ToList();
+        Assert.All(images, image => Assert.Contains(resultFaces, f => f.IsSame(image)));
+        Assert.Contains(solid.AllEdges(), e => history.IsRemoved(e));
+        Shape toolFace = tool.AllFaces().Single();
+        var fromTool = history.Modified(toolFace).Concat(history.Generated(toolFace)).ToList();
+        Assert.All(resultFaces, f => Assert.True(images.Any(i => i.IsSame(f)) || fromTool.Any(t => t.IsSame(f))));
+    }
+
+    // Where no seam comes near the tool the split is made as given: the seam edge's history is OCCT's, never removed
+    [Theory]
+    [InlineData("cylinder", 0.3)]
+    [InlineData("torus", 0.3)]
+    [InlineData("cylinder", 0)]
+    [InlineData("torus", 0)]
+    public void A_seam_far_from_the_tool_or_on_it_is_left_where_it_is(string body, double phi)
+    {
+        (Shape solid, double whole) = Body(body, 1);
+        Shape tool = Plane(phi, 1000);
+        Assert.Null(TurnedSeams.Turn([solid], [tool], 0));
+        var split = BooleanOperations.Split([solid], [tool]);
+        Halves(split, whole);
+        Assert.DoesNotContain(solid.AllEdges(), e => split.Value.History.IsRemoved(e));
+    }
+
+    [Fact]
+    public void A_seam_near_the_tool_is_moved_away_from_it_the_solid_the_same()
+    {
+        (Shape solid, double whole) = Body("cone", 1);
+        Shape tool = Plane(1e-7, 1000);
+        var turned = TurnedSeams.Turn([solid], [tool], 0);
+        Assert.NotNull(turned);
+        Shape cone = turned.Value.Arguments[0];
+        Assert.True(cone.Validate().IsValid);
+        Assert.Equal(whole, Volume(cone), whole * 1e-9);
+        Assert.Null(TurnedSeams.Turn([cone], [tool], 0));
+        Assert.True(tool.IsSame(turned.Value.Tools[0]));
+    }
+    // Decision 90322 (placeholder): a cut, common or fuse by a box whose face is the plane through the axis, a few tolerances
+    // from the seam, lost the sliver between them, cut at the seam: a torus at scale 1e-3, 1e-4 rad off, came out 0.499984 and
+    // 0.500016 of it, φ/2π each way, within the check's band, so silently wrong. The seams are moved away first, as a split's are
+    private static Shape HalfSpace(double phi, double length)
+    {
+        double c = Math.Cos(phi), s = Math.Sin(phi);
+        var frame = new Frame3D(new Point3D(-length * c, -length * s, -length), Direction3D.UnitZ, new Direction3D(c, s, 0));
+        return Primitives.Box(2 * length, length, 2 * length, frame).Value.Shape;
+    }
+
+    [Theory]
+    [InlineData("torus", 1e-3, 1e-4)]
+    [InlineData("torus", 1e-3, -1e-4)]
+    [InlineData("halftorus", 1e-3, 1e-4)]
+    [InlineData("cone", 1e-3, -1e-4)]
+    [InlineData("torus", 1, 1e-7)]
+    [InlineData("cone", 1, 2e-7)]
+    [InlineData("sphere", 1, 2e-7)]
+    public void A_cut_common_or_fuse_by_a_plane_a_few_tolerances_from_a_seam_is_right(string body, double scale, double phi)
+    {
+        (Shape solid, double whole) = Body(body, scale);
+        double length = 30 * scale;
+        Shape box = HalfSpace(phi, length);
+        foreach ((string what, Result<ShapeWithHistory<Shape>> made, double expected) in new[]
+        {
+            ("cut", BooleanOperations.Cut([solid], [box]), whole / 2),
+            ("common", BooleanOperations.Intersect([solid], [box]), whole / 2),
+            ("fuse", BooleanOperations.Fuse([solid], [box]), whole / 2 + 4 * length * length * length),
+        })
+        {
+            Assert.True(made.IsSuccess, $"{what}: {made.Error?.Message}");
+            double volume = made.Value.Shape.AllSolids().Sum(s => Volume(s));
+            Assert.True(Math.Abs(volume - expected) <= 1e-7 * whole, $"{what}: {volume} against {expected}, off {(volume - expected) / whole:G3} of the whole");
+        }
     }
 }

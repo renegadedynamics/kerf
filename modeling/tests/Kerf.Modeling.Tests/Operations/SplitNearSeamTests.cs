@@ -3,6 +3,7 @@
 // its seam as one sliver of 3e-17 of it, and a half torus 2e-7 rad from it whole, each a success whichever side was kept. A
 // split's pieces are now proved the solid divided, whatever is kept, or it fails. Each half here is π²Rr² exactly (the plane
 // passes through the axis), half that of the half torus.
+using Kerf.Healing;
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests;
@@ -122,5 +123,112 @@ public class SplitNearSeamTests
         double side = plane.ToLocalCoordinates(solid.Center(CenterOf.Mass)!.Value).Z;
         Assert.True(keep == Keep.Top ? side > 0 : side < 0);
         Assert.Contains(halves, h => Math.Abs(h.Volume - solid.Volume) <= whole * 1e-9);
+    }
+
+    // Kernel decision 90321 (placeholder): the seams near the plane are moved away from it first, so the splits made loud are
+    // right now, whatever is kept. Each body through its axis, phi from its seam: halves of its volume, analytic (the ring's
+    // measured whole)
+    private static (Part Part, double Whole) Revolved(string name) => name switch
+    {
+        "torus" => (new Torus(6, 4), 2 * Math.PI * Math.PI * 6 * 16),
+        "half torus" => (Body(true), Math.PI * Math.PI * 6 * 16),
+        "sphere" => (new Sphere(10), 4.0 / 3 * Math.PI * 1000),
+        "cone" => (new Cone(10, 4, 10), Math.PI * 10 / 3 * (100 + 40 + 16)),
+        "cylinder" => (new Cylinder(10, 10), Math.PI * 1000),
+        _ => (SplineRing(), SplineRing().Volume),
+    };
+
+    public static TheoryData<string, double, Keep> NearSeams()
+    {
+        var data = new TheoryData<string, double, Keep>();
+        foreach (var (name, phi) in new[] { ("torus", 5e-8), ("torus", 1e-7), ("half torus", 2e-7), ("half torus", -3e-7), ("cone", 2e-7),
+                                             ("sphere", 1e-7), ("spline ring", 3e-7), ("spline ring", -1e-6), ("cylinder", 1e-7) })
+            foreach (var keep in new[] { Keep.Top, Keep.Bottom, Keep.Both })
+                data.Add(name, phi, keep);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(NearSeams))]
+    public void A_plane_a_few_tolerances_from_a_seam_splits_right_its_seam_moved(string name, double phi, Keep keep)
+    {
+        var (part, whole) = Revolved(name);
+        var plane = Plane(phi);
+        var split = Split(part, plane, keep);
+        Assert.True(split.IsSuccess, split.Error?.Message);
+        var solids = split.Value.Solids();
+        Assert.Equal(keep == Keep.Both ? 2 : 1, solids.Count);
+        foreach (var solid in solids)
+        {
+            Assert.Equal(whole / 2, solid.Volume, whole * 1e-7);
+            double side = plane.ToLocalCoordinates(solid.Center(CenterOf.Mass)!.Value).Z;
+            if (keep == Keep.Top)
+                Assert.True(side > 0);
+            if (keep == Keep.Bottom)
+                Assert.True(side < 0);
+        }
+    }
+
+    // The residual of kernel decision 90305: a sphere split through its axis by a B-spline square near its seam kept a wedge of
+    // about 1.14 phi / 2 pi of it, inside tolerances grown to 3e-3, a success, whatever was kept. The sphere is turned first
+    [Theory]
+    [InlineData(3e-5, Keep.Top)]
+    [InlineData(3e-5, Keep.Bottom)]
+    [InlineData(-1e-4, Keep.Both)]
+    public void A_sphere_split_by_a_bspline_square_through_its_poles_is_right(double phi, Keep keep)
+    {
+        double whole = 4.0 / 3 * Math.PI * 1000;
+        double c = Math.Cos(phi), s = Math.Sin(phi);
+        Kerf.Topology.Shape square = Kerf.Construction.ShapeFactory.FromPlane(new Plane3D(new Point3D(0, 0, 0), new Direction3D(-s, c, 0)),
+            Kerf.Construction.ShapeFactory.Polygon([new(-1000 * c, -1000 * s, -1000), new(1000 * c, 1000 * s, -1000), new(1000 * c, 1000 * s, 1000), new(-1000 * c, -1000 * s, 1000)],
+                                                  closed: true).Value).Value;
+        square = square.ConvertToBSpline(new BSplineConversionOptions { ConvertPlanes = true }).Value.Shape;
+        var split = Split(new Sphere(10), (Kerf.Topology.Face)square.AllFaces().First(), keep);
+        Assert.True(split.IsSuccess, split.Error?.Message);
+        var solids = split.Value.Solids();
+        Assert.Equal(keep == Keep.Both ? 2 : 1, solids.Count);
+        // Five in a million: the sphere turned has its faces' curves fitted, and its halves measure 1.7e-6 under in both alike
+        Assert.All(solids, solid => Assert.Equal(whole / 2, solid.Volume, whole * 5e-6));
+    }
+
+    // A plane a few tolerances from the ring's seam along v, the circle its profile starts on (z = 0, x = 7.3): what lies below
+    // is what lies below z = 0 and the slab to z, which to first order is z times the slope between planes 1e-3 either side.
+    // From 3 to 10 tolerances: within one (1e-7) the plane is on the circle, and cut along it, the slab a tolerance thick
+    [Theory]
+    [InlineData(3e-7)]
+    [InlineData(-3e-7)]
+    [InlineData(-1e-6)]
+    public void A_plane_a_few_tolerances_from_a_ring_s_start_circle_splits_right(double z)
+    {
+        var ring = SplineRing();
+        double Below(double at)
+        {
+            var split = Split(ring, Frame3D.At(new Point3D(0, 0, at), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)), Keep.Bottom);
+            Assert.True(split.IsSuccess, split.Error?.Message);
+            return split.Value.Volume;
+        }
+        double whole = ring.Volume, slope = (Below(1e-3) - Below(-1e-3)) / 2e-3;
+        Assert.Equal(Below(0) + z * slope, Below(z), whole * 1e-8);
+    }
+    // Kernel decision 90322 (placeholder): a subtraction or intersection with a box whose face passes through a
+    // torus's or cone's axis 1e-4 rad from its seam, at scale 1e-3, lost the sliver between them, φ/2π of the solid, silently
+    [Theory]
+    [InlineData("torus", 1e-4)]
+    [InlineData("torus", -1e-4)]
+    [InlineData("cone", 1e-4)]
+    public void A_boolean_with_a_box_a_few_tolerances_from_a_seam_is_right(string name, double phi)
+    {
+        const double s = 1e-3;
+        (Part part, double whole) = name == "torus" ? ((Part)new Torus(6 * s, 4 * s), 2 * Math.PI * Math.PI * 6 * 16 * s * s * s)
+            : (new Cone(10 * s, 4 * s, 10 * s), Math.PI * 10 / 3 * (100 + 40 + 16) * s * s * s);
+        double c = Math.Cos(phi), sn = Math.Sin(phi), length = 12 * s;
+        var box = new Box(2 * length, length, 2 * length,
+                          placement: Placement.FromFrame(Frame3D.At(new Point3D(-sn * length / 2, c * length / 2, 0), new Vector3D(c, sn, 0), new Vector3D(0, 0, 1))));
+        // Measured to 1e-10, as the default measure at this scale is 4e-6 of the whole short
+        static double Measured(Part made) => Kerf.Measurement.MeasureOperations.IntegrateVolume(((Shape)made).AsShape(), new Kerf.Measurement.MassOptions { Tolerance = 1e-10 }).Value;
+        Assert.Equal(whole / 2, Measured(part.Subtract(box).Value), whole * 1e-7);
+        Assert.Equal(whole / 2, Measured(part.Intersect(box).Value), whole * 1e-7);
+        // Not the union: the layer's came out the sliver short where the kernel's Fuse of the same inputs is right (left
+        // open, decision 90322)
     }
 }
