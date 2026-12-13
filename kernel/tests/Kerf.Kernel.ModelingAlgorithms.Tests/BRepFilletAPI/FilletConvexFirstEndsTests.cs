@@ -142,11 +142,26 @@ public class FilletConvexFirstEndsTests
                 Assert.True(FilletLimits.s_convexFirstBuilt > built);
                 break;
             case "instead":
-                // ChFi3d's own is valid and without crossings, and wrong
+                // ChFi3d's own is valid and without crossings, and wrong: its faces at a corner turn against one another. Beside
+                // the rib its edges hold (1e-4) and its volume is off the convention's. Beside the pipe and the cone aside its
+                // edges grew to 0.29 and 0.30, where the stage's are under 1e-4, and its volume no longer shows it (decision
+                // 90401, placeholder): the faces' figure moved with the point it was taken about by 0.23 and 0.16, 0.03 and more
+                // from the convention's about the box's middle; closed on the edges' curves it is 1131.784828 and 838.914008,
+                // 2.9e-4 and 1.6e-4 from the convention's, inside what edges of 0.3 leave open
                 Assert.True(alone);
                 Assert.Empty(EdgeCrossings.All(input, chfi3d.Shape()));
                 Assert.True(WorstTurn(chfi3d.Shape(), NewFaces(input, chfi3d.Shape(), made.Junctions), betweenNew: true) > 0.1);
-                Assert.True(Math.Abs(chfi3d.Shape().IntegrateVolume(Precise).Value - expected) > 5e-4);
+                double chfi3dTolerance = chfi3d.Shape().AllEdges().Max(e => e.Tolerance), stageTolerance = shape.AllEdges().Max(e => e.Tolerance);
+                Assert.True(stageTolerance < 1e-4, $"the stage's edges grew to {stageTolerance}");
+                if (kind == "rib aside")
+                {
+                    Assert.True(chfi3dTolerance <= 1e-4, $"ChFi3d's edges grew to {chfi3dTolerance}");
+                    Assert.True(Math.Abs(chfi3d.Shape().IntegrateVolume(Precise).Value - expected) > 5e-4);
+                }
+                else
+                {
+                    Assert.True(chfi3dTolerance > 0.1, $"ChFi3d's edges grew to {chfi3dTolerance}");
+                }
                 Assert.True(FilletLimits.s_convexFirstInstead > instead);
                 break;
             default:
@@ -189,6 +204,49 @@ public class FilletConvexFirstEndsTests
         // The volume, to a tenth of what the approximation moves the new faces by over their area
         double area = blends.Sum(f => ((Shape)f).IntegrateArea(Precise).Value);
         Assert.Equal(expected, shape.IntegrateVolume(Precise).Value, 0.1 * Approximation * area);
+    }
+
+    // ChFi3d's own fillet of the pipe, its edges grown to 0.29: the faces closed on the edges' curves (decision 90401,
+    // placeholder) still give a figure that moves with the point it is taken about, as the faces' alone did (by 0.23 there).
+    // Pre-existing, for 0.13.0: with edges this grown the figure should be the same about every point, or be refused
+    private static (double Low, double High, double Read) PipeAboutItsCorners()
+    {
+        Case made = Make("pipe", seamOnJunction: false);
+        var chfi3d = new MakeFillet(made.Input);
+        foreach (Edge edge in made.Edges)
+        {
+            chfi3d.Add(Ball, edge);
+        }
+        chfi3d.Build();
+        Shape shape = chfi3d.Shape();
+        Point3D[] points = [.. shape.AllVertices().Select(v => v.Point)];
+        double About(Point3D about)
+        {
+            var faces = new Kerf.Engine.Measurement.Properties(about);
+            Kerf.Engine.Measurement.MassPropertiesBuilder.VolumePropertiesFaces(shape, faces, about, 1e-12, skipShared: false, useTriangulation: false, closeGaps: true);
+            return faces.Mass() + Kerf.Engine.Measurement.EdgeStrips.Of(shape, about, 1e-25, skipShared: false, useTriangulation: false, moments: false).Volume;
+        }
+        double low = About(new Point3D(points.Min(p => p.X), points.Min(p => p.Y), points.Min(p => p.Z)));
+        double high = About(new Point3D(points.Max(p => p.X), points.Max(p => p.Y), points.Max(p => p.Z)));
+        Result<double> read = shape.IntegrateVolume(Precise);
+        return (low, high, read.IsSuccess ? read.Value : double.NaN);
+    }
+
+    [Fact(Skip = "Pre-existing (round 5 of decision 90401's lane): edges grown to 0.3 leave the closed figure point-dependent; 0.13.0")]
+    public void A_fillet_whose_edges_grew_to_a_third_measures_the_same_about_every_point_or_is_refused()
+    {
+        var (low, high, read) = PipeAboutItsCorners();
+        Assert.True(double.IsNaN(read) || Math.Abs(high - low) < 1e-9 * read, $"{low} and {high} about the box's corners, read {read}");
+    }
+
+    [Fact]
+    public void Known_limit_a_fillet_whose_edges_grew_to_a_third_moves_with_the_point_by_1_6e_3()
+    {
+        // Today's spread, pinned until the strict test above passes: 1131.78367 about the box's low corner, 1131.78526 about
+        // its high one (1.4e-6 of it), and read at 1e-12 without a refusal
+        var (low, high, read) = PipeAboutItsCorners();
+        Assert.InRange(high - low, 1.3e-3, 1.9e-3);
+        Assert.InRange(read, low, high);
     }
 
     [Fact]

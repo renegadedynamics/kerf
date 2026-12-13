@@ -123,8 +123,13 @@ public class SweepThroughSectionsTests
     // (decision 2978): 81.45778651125124 and 35.55690672777819 before, the default's alone, 5.9e-6 and 6.6e-9 short of them
     private const double SingleCircleVolume = 81.45779243261475;
     // Along the 3D spline the minimal-twist frame turns the rounded rectangle less than the corrected Frenet law did (kernel
-    // decision 86001): 35.55690673435213 before
-    private const double SingleRoundedVolume = 35.556833014946314;
+    // decision 86001): 35.55690673435213 before. The sweep is as it was; its measure isn't (decision 90401, placeholder). Its
+    // surfaces are fitted, and its eight edges along the path (18.7 long) grew to 7.1e-5 to 1.2e-4: the faces' figure,
+    // 35.556833014946314, moved by 2.6e-6 across the sweep's box with the point it was taken about, and the strips from the
+    // faces' boundaries to the edges' curves add 3.54e-5 about any point. Closed, below: 1.26e-5 under the tube's own
+    // volume, the section's area times the path's length (Pappus, its centre on the path: 1.9027433388 x 18.6871662079 =
+    // 35.5568810235), where the faces' figure was 4.8e-5 under
+    private const double SingleRoundedVolume = 35.556868422250147;
 
     // Placed in the path's Frenet frames instead, the four sections along the 3D spline are 11.7°, 152.1° and 161.1° off the
     // frames the sweep carries them in (the first is placed alike), so the surface between them turns against itself and
