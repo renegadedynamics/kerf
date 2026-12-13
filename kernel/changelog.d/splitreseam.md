@@ -5,7 +5,8 @@
   and a revolved periodic profile's start are moved along v; a sphere whose poles lie on the other side is turned,
   poles and seam both away (decision 2820's turning). The splits that decisions 90301 to 90305 made fail (a plane
   through a torus's, cone's, sphere's or revolved spline's axis 1e-9 to 1e-3 rad from its seam), and the sphere
-  split through its poles by a planar B-spline square, which was still silently wrong, now give the analytic halves.
+  split through its poles by a planar B-spline square, which was still silently wrong, now give the analytic halves, as do
+  most splits by a large cylinder's side through a torus's or sphere's axis near its seam (decision 90306 made them fail).
   A split where no seam comes near the tools is made as before. The pieces of a face given a new seam are its
   images in the history, through the new face; edges the new seam crosses come back split there, and a closed edge
   it crosses (a circle) comes back one edge starting there (decisions 90303 and 90321 to 90324, placeholders).

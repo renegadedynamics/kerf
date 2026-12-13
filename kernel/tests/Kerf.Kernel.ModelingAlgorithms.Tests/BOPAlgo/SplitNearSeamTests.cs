@@ -411,4 +411,172 @@ public class SplitNearSeamTests
             Assert.True(Math.Abs(volume - expected) <= 1e-7 * whole, $"{what}: {volume} against {expected}, off {(volume - expected) / whole:G3} of the whole");
         }
     }
+
+    // The split as made, with piece 0 rebuilt from its faces less those on the plane: an open shell, its history naming it
+    private static (Shape Solid, Shape Tool, ShapeWithHistory<Shape> Open) OpenPiece(Shape solid, Point3D origin, Direction3D normal)
+    {
+        Shape tool = ShapeFactory.FromPlane(new Plane3D(origin, normal)).Value;
+        var split = BooleanOperations.Split([solid], [tool], new BooleanOptions { CheckResult = false });
+        Assert.True(split.IsSuccess, split.Error?.Message);
+        Assert.Null(BooleanOperations.CheckSplit([solid], [tool], split.Value));
+        Shape[] pieces = [.. split.Value.Shape.AllSolids().Select(static s => (Shape)s)];
+        Assert.Equal(2, pieces.Length);
+        var n = new Vector3D(normal);
+        Face[] kept = [.. pieces[0].AllFaces().Where(f => f.ToSurface().Value.Kind != SurfaceKind.Plane
+                                                         || Math.Abs((((Shape)f).CenterOfArea().Value - origin).Dot(n)) > 1e-9)];
+        Assert.True(kept.Length < pieces[0].AllFaces().Length);
+        Shape open = Solid.Create([Shell.Create(kept)]);
+        Shape whole = solid.AllSolids()[0];
+        return (solid, tool, new ShapeWithHistory<Shape>(Compound.Create([open, pieces[1]]),
+            ShapeHistory.Create([new ShapeHistoryEntry(whole, ShapeHistoryKind.Modified, [open, pieces[1]])])));
+    }
+
+    [Fact]
+    public void A_piece_missing_its_face_on_a_plane_through_the_middle_of_the_box_is_refused()
+    {
+        // The review's round 2, MUST M1: the faces' parts are taken about the middle of the solid's box, where a face whose
+        // plane holds that point adds nothing, so a piece missing it measured right; the faces made and divided must close
+        // (decision 90306, placeholder)
+        Shape box = Solid.Box(20, 10, 5).Value.Shape;
+        (Shape solid, Shape tool, ShapeWithHistory<Shape> open) = OpenPiece(box, new Point3D(10, 5, 2.5), new Direction3D(1, 0.2, 0.1));
+        Diagnostic? wrong = BooleanOperations.CheckSplit([solid], [tool], open);
+        Assert.NotNull(wrong);
+        Assert.Equal(DiagnosticCode.InvalidResult, wrong.Code);
+        Assert.Contains("aren't closed", wrong.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_tori_piece_missing_its_faces_on_a_plane_through_its_axis_is_refused()
+    {
+        // The same with the plane through the torus's axis, which holds the middle of its box: piece 0 without its two half discs
+        double phi = 0.3;
+        (Shape solid, Shape tool, ShapeWithHistory<Shape> open) = OpenPiece(Torus(1, half: false), new Point3D(0, 0, 0),
+                                                                           new Direction3D(-Math.Sin(phi), Math.Cos(phi), 0));
+        Diagnostic? wrong = BooleanOperations.CheckSplit([solid], [tool], open);
+        Assert.NotNull(wrong);
+        Assert.Contains("aren't closed", wrong.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_split_holding_a_piece_twice_is_refused()
+    {
+        // The review's round 2, NIT N2: the result's solids were keyed by IsSame, so a piece twice in it was counted once
+        Shape box = Solid.Box(20, 10, 5).Value.Shape;
+        Shape tool = ShapeFactory.FromPlane(new Plane3D(new Point3D(10, 5, 2.5), new Direction3D(1, 0.2, 0.1))).Value;
+        var split = BooleanOperations.Split([box], [tool], new BooleanOptions { CheckResult = false }).Value;
+        Shape[] pieces = [.. split.Shape.AllSolids().Select(static s => (Shape)s)];
+        var twice = new ShapeWithHistory<Shape>(Compound.Create([pieces[0], pieces[1], pieces[1]]), split.History);
+        Diagnostic? wrong = BooleanOperations.CheckSplit([box], [tool], twice);
+        Assert.NotNull(wrong);
+        Assert.Contains("holds a solid twice", wrong.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_solid_given_twice_may_have_its_pieces_twice()
+    {
+        // A compound holding the same box twice: the split holds each piece twice, as the box was given, which is right
+        Shape box = Solid.Box(20, 10, 5).Value.Shape;
+        Shape tool = ShapeFactory.FromPlane(new Plane3D(new Point3D(10, 5, 2.5), new Direction3D(1, 0.2, 0.1))).Value;
+        var split = BooleanOperations.Split([Compound.Create([box, box])], [tool]);
+        Assert.True(split.IsSuccess, split.Error?.Message);
+        Assert.Equal(1000, split.Value.Shape.AllSolids().Sum(s => Volume(s)), 9);
+    }
+
+    // The side face of a cylinder of radius 1e5 and height 1000 at the scale, centred on z = 0, whose surface passes through
+    // the z axis tangent there to the plane phi from the xz plane: nearly flat across the solid, and curved
+    private static Shape LargeCylinder(double scale, double phi)
+    {
+        double radius = 1e5 * scale;
+        var centre = new Point3D(-Math.Sin(phi) * radius, Math.Cos(phi) * radius, -500 * scale);
+        Shape cylinder = Primitives.Cylinder(radius, 1000 * scale, new Frame3D(centre, Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape;
+        return cylinder.AllFaces().Single(static f => f.ToSurface().Value.Kind == SurfaceKind.Cylinder);
+    }
+
+    [Theory]
+    [InlineData("torus", 1e-3, 1e-7, true)]
+    [InlineData("torus", 1e-3, 0, true)]
+    [InlineData("sphere", 1, -1e-7, true)]
+    [InlineData("sphere", 1, -3e-8, false)]
+    [InlineData("sphere", 1e-3, -1e-6, true)]
+    public void A_curved_face_near_a_seam_splits_it_right_or_fails(string body, double scale, double phi, bool right)
+    {
+        // The review's round 2, SHOULD S1: the solid came back whole, a success, the face inside it (the torus) or lost (the
+        // sphere, one at 1.2e-6 of it short, under the rule of volume's 2e-6). Rule 4 made these fail (decision 90306); with
+        // the seams moved away from the tool first (decision 90321) they are right (placeholders), but for the sphere at scale 1,
+        // 3e-8 rad, which rule 4 still refuses: loud, not right
+        Shape solid = body == "torus" ? Torus(scale, half: false) : Primitives.Sphere(10 * scale).Value.Shape;
+        double half = 0.5 * Volume(solid);
+        Shape tool = LargeCylinder(scale, phi);
+        var split = BooleanOperations.Split([solid], [tool]);
+        if (!right)
+        {
+            Assert.False(split.IsSuccess);
+            Assert.Equal(DiagnosticCode.InvalidResult, split.Error!.Code);
+            return;
+        }
+        Assert.True(split.IsSuccess, split.Error?.Message);
+        // A cylinder of radius 1e5 sags 5e-4 of the scale across a radius of 10, so the halves differ by about 2e-5
+        double[] volumes = [.. split.Value.Shape.AllSolids().Select(s => Volume(s))];
+        Assert.Equal(2, volumes.Length);
+        Assert.All(volumes, v => Assert.Equal(half, v, half * 1e-4));
+
+        // Made unchecked with the seams where they are, as OCCT makes it: where it comes back whole the check refuses it
+        var unchecked_ = BooleanOperations.Splitting([solid], [tool], new BooleanOptions { CheckResult = false }, null, default, turnSeams: false).Value;
+        if (unchecked_.Shape.AllSolids().Length == 1)
+        {
+            Assert.NotNull(BooleanOperations.CheckSplit([solid], [tool], unchecked_));
+        }
+    }
+
+    [Theory]
+    [InlineData("torus", 1e-3)]
+    [InlineData("sphere", 1)]
+    public void Made_unchecked_a_curved_face_near_a_seam_leaving_the_solid_whole_is_refused(string body, double scale)
+    {
+        // As OCCT makes them, the seams where they are (decision 90321's move turned off): whole, the face inside it (the
+        // torus) or lost (the sphere); rule 4 refuses them (decision 90306, placeholder)
+        Shape solid = body == "torus" ? Torus(scale, half: false) : Primitives.Sphere(10 * scale).Value.Shape;
+        Shape tool = LargeCylinder(scale, body == "torus" ? 1e-7 : -1e-7);
+        var split = BooleanOperations.Splitting([solid], [tool], new BooleanOptions { CheckResult = false }, null, default, turnSeams: false);
+        Assert.True(split.IsSuccess, split.Error?.Message);
+        Assert.Single(split.Value.Shape.AllSolids());
+        Diagnostic? wrong = BooleanOperations.CheckSplit([solid], [tool], split.Value);
+        Assert.NotNull(wrong);
+        Assert.Contains("passes through", wrong.Message, StringComparison.Ordinal);
+
+        // With the seams moved, the same split is made right, and the check passes it
+        var moved = BooleanOperations.Split([solid], [tool], new BooleanOptions { CheckResult = false });
+        Assert.True(moved.IsSuccess, moved.Error?.Message);
+        Assert.Equal(2, moved.Value.Shape.AllSolids().Length);
+        Assert.Null(BooleanOperations.CheckSplit([solid], [tool], moved.Value));
+    }
+
+    [Theory]
+    [InlineData("torus", 0.3)]
+    [InlineData("sphere", -1)]
+    public void A_curved_face_far_from_the_seam_splits_right(string body, double phi)
+    {
+        Shape solid = body == "torus" ? Torus(1, half: false) : Primitives.Sphere(10).Value.Shape;
+        var split = BooleanOperations.Split([solid], [LargeCylinder(1, phi)]);
+        Assert.True(split.IsSuccess, split.Error?.Message);
+        Assert.Equal(2, split.Value.Shape.AllSolids().Length);
+        Assert.Equal(Volume(solid), split.Value.Shape.AllSolids().Sum(s => Volume(s)), Volume(solid) * 1e-9);
+    }
+
+    [Fact]
+    public void A_curved_face_inside_a_box_leaves_it_whole_and_one_through_it_divides_it()
+    {
+        // A cylinder's side of radius 2 and height 4 inside a box of 10: its edges are inside the box, so it divides nothing,
+        // and the box comes back whole with it inside, right; one of height 20 passes through and divides it
+        Shape box = Solid.Box(10, 10, 10).Value.Shape;
+        Shape Side(double z, double height) => Primitives.Cylinder(2, height, new Frame3D(new Point3D(5, 5, z), Direction3D.UnitZ, Direction3D.UnitX))
+            .Value.Shape.AllFaces().Single(static f => f.ToSurface().Value.Kind == SurfaceKind.Cylinder);
+        var inside = BooleanOperations.Split([box], [Side(3, 4)]);
+        Assert.True(inside.IsSuccess, inside.Error?.Message);
+        Assert.Equal(1000, Volume(Assert.Single(inside.Value.Shape.AllSolids())), 9);
+        var through = BooleanOperations.Split([box], [Side(-5, 20)]);
+        Assert.True(through.IsSuccess, through.Error?.Message);
+        Assert.Equal(2, through.Value.Shape.AllSolids().Length);
+        Assert.Equal(1000, through.Value.Shape.AllSolids().Sum(s => Volume(s)), 9);
+    }
 }
