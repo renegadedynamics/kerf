@@ -21,6 +21,7 @@ Kerf.Booleans.BooleanKind.Cut			enum-member	was Kerf.Booleans.BooleanVolumeRule.
 Kerf.Booleans.BooleanKind.Fuse			enum-member	was Kerf.Booleans.BooleanVolumeRule.Fuse
 Kerf.Booleans.BooleanKind.Intersect			enum-member	was Kerf.Booleans.BooleanVolumeRule.Common
 Kerf.Booleans.BooleanOperations			type	
+Kerf.Booleans.BooleanOperations.CheckSplit			member	new in 0.12.0 (decision 90301, placeholder)
 Kerf.Booleans.BooleanOperations.CheckToleranceGrowth			member	was Kerf.Booleans.BooleanOperations.ToleranceGrowth
 Kerf.Booleans.BooleanOperations.Cut			member	
 Kerf.Booleans.BooleanOperations.Fuse			member	

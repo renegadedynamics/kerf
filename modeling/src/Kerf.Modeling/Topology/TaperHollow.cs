@@ -645,6 +645,11 @@ internal static class TaperHollow
         var cut = t < 0 ? TopoUtil.Boolean(BooleanKind.Cut, [solid], tools) : TopoUtil.Boolean(BooleanKind.Cut, [region], [solid]);
         if (!cut.TryGetValue(out var cutBuilt))
         {
+            // A bug met turning the Boolean's seams or spheres (kerf.engine-fault carrying turning) fails the shell, never
+            // read as "use the kernel's offset" (the split lane's review 5, M1); any other failure, a bug met in the Boolean
+            // itself too, is read as before (review 6, S1)
+            if (Failures.Faulted(cut, () => "The shell of the tapered extrusion's cut") is { } fault)
+                throw fault;
             if (concave.Count > 0)
                 return null;
             throw Failures.Expected(ModelingDiagnostics.OffsetFailed, "The shell of the tapered extrusion couldn't be built: the Boolean that cuts its inside away failed.", cut);

@@ -1720,6 +1720,7 @@ public enum Kerf.Booleans.BooleanKind
   Cut = 1
   Fuse = 2
 public static class Kerf.Booleans.BooleanOperations
+  public static Diagnostic? CheckSplit(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, ShapeWithHistory<Shape> split)
   public static Diagnostic? CheckToleranceGrowth(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
   public static Result<ShapeWithHistory<Shape>> Cut(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, BooleanOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
   public static Result<ShapeWithHistory<Shape>> Cut<TShape, TOther>(this TShape a, TOther b, BooleanOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape> where TOther : struct, IShape<TOther>

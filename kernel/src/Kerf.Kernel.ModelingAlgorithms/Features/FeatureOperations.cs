@@ -279,10 +279,20 @@ public static class FeatureOperations
                 Result<ShapeWithHistory<Shape>> again = kind == BooleanKind.Cut
                     ? BooleanOperations.Cut([s], [prismShape])
                     : BooleanOperations.Fuse([s], [prismShape]);
-                if (!again.TryGetValue(out ShapeWithHistory<Shape>? remade) || FeatureVolumes.ExtrusionProblem(s, remade.Shape, profile, taper, height) is not null
-                    || !FeatureVolumes.AgreesWithCommon(s, prismShape, remade.Shape, kind))
+                // A bug met turning the seams or spheres of Kerf's own Boolean or the common that judges it (kerf.engine-fault
+                // carrying turning) is the failure given, never read as "the engine's failure stands" (the split lane's review 5,
+                // M1); any other failure, a bug met in the Boolean itself too, is read so, as before (review 6, S1)
+                if (again.IsFailure && again.Diagnostics.Any(TurnedSeams.IsFault))
+                {
+                    return (again, kind);
+                }
+                if (!again.TryGetValue(out ShapeWithHistory<Shape>? remade) || FeatureVolumes.ExtrusionProblem(s, remade.Shape, profile, taper, height) is not null)
                 {
                     return (made, kind);
+                }
+                if (!FeatureVolumes.AgreesWithCommon(s, prismShape, remade.Shape, kind, out Diagnostic? fault))
+                {
+                    return (fault is null ? made : Result<ShapeWithHistory<Shape>>.Failure(fault), kind);
                 }
                 // Said, as its history lacks the profile's generated faces (lane volchk's review 1, F5)
                 Diagnostic warning = Diagnostic.Warning(FeatureDiagnostics.HistoryIncomplete,
