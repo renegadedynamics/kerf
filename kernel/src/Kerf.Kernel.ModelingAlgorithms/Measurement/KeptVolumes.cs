@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Runtime.CompilerServices;
+using Kerf.Engine.Measurement;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Topology;
@@ -64,8 +65,46 @@ internal static class KeptVolumes
         double volume = Measured(shape, options, integrate, out bool inexact);
         if (!inexact)
         {
-            Volatile.Write(ref kept.Home, new Figure(volume));
+            // Whether its faces could need closing is read with it, at a fraction of its cost, so the public measure of a
+            // Boolean's result, whose check kept its figure, reads that too (decision 90401, placeholder)
+            Volatile.Write(ref kept.Home, new Figure(volume, EdgeStrips.MayNeedClosing(shape, volume)));
         }
+        return volume;
+    }
+
+    /// <summary>
+    /// <see cref="EdgeStrips.MayNeedClosing"/> of <paramref name="shape"/>, in its own frame, whose faces measured
+    /// <paramref name="faces"/>: kept with that figure where it is, read from the shape otherwise.
+    /// </summary>
+    internal static bool MayNeedClosingAtHome(in Shape shape, double faces)
+    {
+        if (shape.TShape() is { IsFrozen: true } tShape && WorkingOverlay.Current is null && Table.TryGetValue(tShape, out Kept? kept)
+            && Volatile.Read(ref kept.Home) is { } home && home.Volume == faces)
+        {
+            return home.MayNeedClosing;
+        }
+        return EdgeStrips.MayNeedClosing(shape, faces);
+    }
+
+    /// <summary>
+    /// What closes the faces of <paramref name="shape"/>, in its own frame, across their edges' tolerances (decision 90401,
+    /// placeholder), for <see cref="MeasureOperations"/>' public <c>IntegrateVolume</c>: computed by <paramref name="close"/>
+    /// from the faces' figure <paramref name="faces"/> if it isn't kept, and kept beside that figure, which the Boolean check
+    /// keeps and reads without it. Where the faces don't close at all it throws, and nothing is kept.
+    /// </summary>
+    internal static double ClosureAtHome(in Shape shape, MassOptions? options, double faces, Func<Shape, MassOptions?, double, double> close)
+    {
+        if (shape.TShape() is not { IsFrozen: true } tShape || WorkingOverlay.Current is not null)
+        {
+            return close(shape, options, faces);
+        }
+        Kept kept = Table.GetValue(tShape, static _ => new Kept());
+        if (Volatile.Read(ref kept.Closure) is { } closure && closure.Faces == faces)
+        {
+            return closure.Volume;
+        }
+        double volume = close(shape, options, faces);
+        Volatile.Write(ref kept.Closure, new Closed(faces, volume));
         return volume;
     }
 
@@ -141,13 +180,17 @@ internal static class KeptVolumes
     // At most this many placements with a scale or a mirror, and orientations other than forward and reversed, of one TShape
     private const int PlacedPerShape = 4;
 
-    private sealed record Figure(double Volume);
+    private sealed record Figure(double Volume, bool MayNeedClosing);
+
+    // The closure's figure, and the faces' figure it closed (the same bits wherever it's kept)
+    private sealed record Closed(double Faces, double Volume);
 
     // A TShape's figures: its own frame's, and a list of placed ones whose nodes never change, read and published with
     // Volatile, so a reader sees whole nodes; two threads keeping one at once can lose one, which is only a volume measured again
     private sealed class Kept
     {
         public Figure? Home;
+        public Closed? Closure;
         private Node? _first;
 
         public bool TryGet(in Shape shape, out double volume)

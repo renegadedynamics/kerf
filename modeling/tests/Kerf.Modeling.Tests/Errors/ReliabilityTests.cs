@@ -47,7 +47,9 @@ public class ReliabilityTests
     // 2179); a 2D intersection there lost its crossings after one failed solve (upstream 3270746444), most likely a solve
     // that failed on Windows' arithmetic alone. Since kernel decision 2964 ChFi3d builds it itself on all three, valid, its contacts at the length:
     // 740.85236, the figure Linux and macOS gave. The limit is raised as the construction may still run on a loaded machine
-    // (kernel decision 2185)
+    // (kernel decision 2185). That figure was the faces' alone: ChFi3d's edges at the top corners grew to 3.9e-4 (40 of 57
+    // past 1e-7), and the faces' figure moved by 7.3e-4 with the point it was taken about. Closed on the edges' curves
+    // (kernel decision 90401, placeholder) it is 740.85258 about every point, as Kerf's own construction made it (740.8526)
     [Fact]
     public void A_lofts_chamfer_is_built_by_ChFi3d_on_every_platform()
     {
@@ -56,7 +58,7 @@ public class ReliabilityTests
         Assert.True(made.IsSuccess, made.Error?.ToString());
         Kerf.Topology.Shape chamfered = (Kerf.Topology.Shape)made.Value!;
         Assert.True(Kerf.Healing.HealingOperations.Validate(chamfered).IsValid);
-        Assert.Equal(740.85236, chamfered.Volume, 5);
+        Assert.Equal(740.85258, chamfered.Volume, 5);
     }
 
     // The loft's chamfer at 0.0105, with a limit of a second: the layer's failure names the limit and how to change it, and

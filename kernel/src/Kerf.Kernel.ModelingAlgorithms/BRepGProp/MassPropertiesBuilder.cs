@@ -77,7 +77,7 @@ internal static class MassPropertiesBuilder
     }
 
     /// <summary>
-    /// The volume the faces of <paramref name="s"/> contribute about <see cref="RoughBaryCenter"/> of <paramref name="about"/>, so
+    /// The volume the faces of <paramref name="s"/> contribute about <see cref="RoughBaryCenter(in Shape)"/> of <paramref name="about"/>, so
     /// that sets of faces taken about one point add up to the solid they bound (unit 13B): a planar face bounded by lines and
     /// circles in closed form (<see cref="PlanarFaceMass"/>), any other by the fixed Gauss points of VolumeProperties.
     /// </summary>
@@ -118,15 +118,31 @@ internal static class MassPropertiesBuilder
         return props.Mass();
     }
 
-    private static Point3D RoughBaryCenter(in Shape s)
+    private static Point3D RoughBaryCenter(in Shape s) => RoughBaryCenter(s, out _);
+
+    // Kerf: and the shortest gap worth closing in it (GapClosures.SmallestGap), from the same vertices' box, so the faces'
+    // integration doesn't read them again (decision 90401, placeholder)
+    private static Point3D RoughBaryCenter(in Shape s, out double smallestGap)
     {
         int i;
         var ex = new Explorer();
         Xyz xyz = new(0, 0, 0);
+        double minX = double.MaxValue, minY = double.MaxValue, minZ = double.MaxValue;
+        double maxX = double.MinValue, maxY = double.MinValue, maxZ = double.MinValue;
         for (ex.Init(s, ShapeKind.Vertex), i = 0; ex.More(); ex.Next(), i++)
         {
-            xyz += Tool.Pnt(ShapeCasts.Vertex(ex.Current())).XYZ();
+            Point3D v = Tool.Pnt(ShapeCasts.Vertex(ex.Current()));
+            xyz += v.XYZ();
+            minX = Math.Min(minX, v.X);
+            minY = Math.Min(minY, v.Y);
+            minZ = Math.Min(minZ, v.Z);
+            maxX = Math.Max(maxX, v.X);
+            maxY = Math.Max(maxY, v.Y);
+            maxZ = Math.Max(maxZ, v.Z);
         }
+
+        smallestGap = minX > maxX ? global::Kerf.Engine.Foundation.Precision.Confusion()
+            : GapClosures.SmallestGap(Math.Sqrt((maxX - minX) * (maxX - minX) + (maxY - minY) * (maxY - minY) + (maxZ - minZ) * (maxZ - minZ)));
 
         if (i > 0)
         {
@@ -234,14 +250,14 @@ internal static class MassPropertiesBuilder
         int i;
         double errorMax = 0.0, error;
         var ex = new Explorer();
-        var p = RoughBaryCenter(s);
+        var p = RoughBaryCenter(s, out double smallestGap);
         var g = new global::Kerf.Engine.Measurement.Sinert();
         g.SetLocation(p);
         var mg = new MeshProps(global::Kerf.Engine.Measurement.MeshProps.BRepGProp_MeshObjType.Sinert);
         mg.SetLocation(p);
 
         var bf = new FaceIntegrand();
-        var bd = new Domain(closeGaps);
+        var bd = closeGaps ? new Domain(true, smallestGap) : new Domain(false);
         var fMap = new HashSet<Shape>(ShapeHasher.Instance);
         Placement locDummy;
 
@@ -391,7 +407,7 @@ internal static class MassPropertiesBuilder
     //! Process faces of a shape for volume properties computation.
     //! This is the core face-level integration loop used both for unique solids
     //! and for shapes without shared solids.
-    private static double VolumePropertiesFaces(in Shape s,
+    internal static double VolumePropertiesFaces(in Shape s,
                                                 Properties props,
                                                 in Point3D refPnt,
                                                 double eps,
@@ -401,10 +417,16 @@ internal static class MassPropertiesBuilder
                                                 bool exactPlanes = false,
                                                 bool closeGaps = false,
                                                 bool confirm = false,
-                                                NormalTape? tape = null)
+                                                NormalTape? tape = null,
+                                                double smallestGap = double.NaN)
     {
+        if (closeGaps && double.IsNaN(smallestGap))
+        {
+            smallestGap = GapClosures.SmallestGap(s);
+        }
+
         if (tape is null && !useTriangulation && ParallelVolumes.Current && !OsdParallel.IsSerial
-            && TryVolumeFacesInParallel(s, props, refPnt, eps, skipShared, massOnly, exactPlanes, closeGaps, confirm, out double inParallel))
+            && TryVolumeFacesInParallel(s, props, refPnt, eps, skipShared, massOnly, exactPlanes, closeGaps, confirm, smallestGap, out double inParallel))
         {
             return inParallel;
         }
@@ -418,7 +440,7 @@ internal static class MassPropertiesBuilder
         mg.SetLocation(refPnt);
 
         var bf = new FaceIntegrand { Tape = tape };
-        var bd = new Domain(closeGaps);
+        var bd = closeGaps ? new Domain(true, smallestGap) : new Domain(false);
         var fwdFMap = new HashSet<Shape>(ShapeHasher.Instance);
         var rvsFMap = new HashSet<Shape>(ShapeHasher.Instance);
         Placement locDummy;
@@ -551,10 +573,11 @@ internal static class MassPropertiesBuilder
                                                  bool exactPlanes,
                                                  bool closeGaps,
                                                  bool confirm,
+                                                 double smallestGap,
                                                  out double errorMax)
     {
         errorMax = 0.0;
-        var bd = new Domain(closeGaps);
+        var bd = closeGaps ? new Domain(true, smallestGap) : new Domain(false);
         var fwdFMap = new HashSet<Shape>(ShapeHasher.Instance);
         var rvsFMap = new HashSet<Shape>(ShapeHasher.Instance);
         // Each face in the loop's order: an exact planar volume, or a face to integrate
@@ -622,7 +645,7 @@ internal static class MassPropertiesBuilder
             {
                 Face f = faces[k].Face;
                 var bf = new FaceIntegrand();
-                var d = new Domain(closeGaps);
+                var d = closeGaps ? new Domain(true, smallestGap) : new Domain(false);
                 var g = new global::Kerf.Engine.Measurement.Vinert();
                 g.SetLocation(location);
                 bf.Load(f);
@@ -886,9 +909,23 @@ internal static class MassPropertiesBuilder
                                            bool useTriangulation,
                                            bool massOnly = false,
                                            bool closeGaps = false,
-                                           bool confirm = false)
+                                           bool confirm = false,
+                                           EdgeClosure? closure = null)
     {
-        Point3D p = RoughBaryCenter(s);
+        Point3D p = RoughBaryCenter(s, out double smallestGap);
+
+        // The faces of a solid (or the shape) about p; or, for a closure, the strips that close them across their edges'
+        // tolerances about the same p, set by set as the faces are (decision 90401, placeholder)
+        double Faces(Shape faces, Properties into)
+        {
+            if (closure is null)
+            {
+                return VolumePropertiesFaces(faces, into, p, eps, skipShared, useTriangulation, massOnly, closeGaps: closeGaps, confirm: confirm);
+            }
+
+            closure.Add(EdgeStrips.Of(faces, p, closure.Target, skipShared, useTriangulation, closure.Moments), into);
+            return 0.0;
+        }
 
         // Check for shared solids: if the same TShape appears multiple times
         // (via compound nesting with different locations), we compute properties
@@ -908,8 +945,10 @@ internal static class MassPropertiesBuilder
 
         if (!hasSharedSolids)
         {
-            // No shared solids: use direct face-level iteration (original path).
-            return VolumePropertiesFaces(s, props, p, eps, skipShared, useTriangulation, massOnly, closeGaps: closeGaps, confirm: confirm);
+            // No shared solids: use direct face-level iteration (original path), its gaps by the box just read
+            return closure is null
+                ? VolumePropertiesFaces(s, props, p, eps, skipShared, useTriangulation, massOnly, closeGaps: closeGaps, confirm: confirm, smallestGap: closeGaps ? smallestGap : double.NaN)
+                : Faces(s, props);
         }
 
         // Shared solids detected: iterate at solid level with caching.
@@ -948,7 +987,7 @@ internal static class MassPropertiesBuilder
                 {
                     // Non-rigid relative transform: fall back to direct face-level computation.
                     var solidProps = new Properties(p);
-                    double error = VolumePropertiesFaces(solid, solidProps, p, eps, skipShared, useTriangulation, massOnly, closeGaps: closeGaps, confirm: confirm);
+                    double error = Faces(solid, solidProps);
                     if (errorMax < error)
                     {
                         errorMax = error;
@@ -975,7 +1014,7 @@ internal static class MassPropertiesBuilder
             {
                 // First instance of this TShape: compute via face integration.
                 var solidProps = new Properties(p);
-                double error = VolumePropertiesFaces(solid, solidProps, p, eps, skipShared, useTriangulation, massOnly, closeGaps: closeGaps, confirm: confirm);
+                double error = Faces(solid, solidProps);
                 if (errorMax < error)
                 {
                     errorMax = error;
@@ -1008,7 +1047,7 @@ internal static class MassPropertiesBuilder
             if (hasFree)
             {
                 var freeProps = new Properties(p);
-                double freeError = VolumePropertiesFaces(freeComp, freeProps, p, eps, skipShared, useTriangulation, massOnly, closeGaps: closeGaps, confirm: confirm);
+                double freeError = Faces(freeComp, freeProps);
                 if (errorMax < freeError)
                 {
                     errorMax = freeError;
@@ -1142,6 +1181,38 @@ internal static class MassPropertiesBuilder
         }
 
         return errorMax;
+    }
+
+    /// <summary>
+    /// Kerf (decision 90401, placeholder): adds to <paramref name="vProps"/> what closes the faces of <paramref name="s"/> across
+    /// their edges' tolerances (<see cref="EdgeStrips"/>), about the points <see cref="VolumeProperties(in Shape, Properties, double, bool, bool, bool, bool, bool, bool)"/>
+    /// takes the faces about, set by set as it takes them, so that the two added are the volume of the solid as its edges'
+    /// 3D curves bound it; and gathers in <paramref name="closure"/> where the faces don't close at all.
+    /// </summary>
+    internal static void VolumeClosure(in Shape s, Properties vProps, EdgeClosure closure, bool onlyClosed = false, bool skipShared = false,
+                                       bool useTriangulation = false)
+    {
+        if (onlyClosed)
+        {
+            var shMap = new HashSet<Shape>(ShapeHasher.Instance);
+            for (var ex = new Explorer(s, ShapeKind.Shell); ex.More(); ex.Next())
+            {
+                Shape sh = ex.Current();
+                if (skipShared && !shMap.Add(sh))
+                {
+                    continue;
+                }
+
+                if (Tool.IsClosed(sh))
+                {
+                    VolumePropertiesCore(sh, vProps, 1.0, skipShared, useTriangulation, closure: closure);
+                }
+            }
+        }
+        else
+        {
+            VolumePropertiesCore(s, vProps, 1.0, skipShared, useTriangulation, closure: closure);
+        }
     }
 
     //===========================================================================================//

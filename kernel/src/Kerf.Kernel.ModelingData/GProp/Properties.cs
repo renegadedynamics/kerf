@@ -103,6 +103,30 @@ internal class Properties
     }
 
     /// <summary>
+    /// Kerf (decision 90401, placeholder): adds a part given by its mass, its first moments ∫ (x − about) and its second
+    /// moments ∫ (x − about)(x − about)ᵀ about <paramref name="about"/>, which may be any point: a part whose mass is nought
+    /// but whose moments aren't (the strips that close faces across their edges' tolerances) can't be a system of its own.
+    /// </summary>
+    internal void AddAbout(in Point3D about, double mass, in Xyz first, double sxx, double syy, double szz, double sxy, double sxz, double syz)
+    {
+        Parts += Math.Abs(mass);
+        // The moments about this system's point: x − loc = (x − about) + c
+        double cx = about.X - _loc.X, cy = about.Y - _loc.Y, cz = about.Z - _loc.Z;
+        double fx = first.X() + mass * cx, fy = first.Y() + mass * cy, fz = first.Z() + mass * cz;
+        double xx = sxx + 2 * first.X() * cx + mass * cx * cx;
+        double yy = syy + 2 * first.Y() * cy + mass * cy * cy;
+        double zz = szz + 2 * first.Z() * cz + mass * cz * cz;
+        double xy = sxy + first.X() * cy + first.Y() * cx + mass * cx * cy;
+        double xz = sxz + first.X() * cz + first.Z() * cx + mass * cx * cz;
+        double yz = syz + first.Y() * cz + first.Z() * cy + mass * cy * cz;
+        double dim = _dim + mass;
+        Xyz g = _g.XYZ().Multiplied(_dim) + new Xyz(fx, fy, fz);
+        _g = Math.Abs(dim) >= 1.0e-20 ? new Point3D(g.Divided(dim)) : Constants.Origin();
+        _dim = dim;
+        _inertia = _inertia + new Matrix3x3(yy + zz, -xy, -xz, -xy, xx + zz, -yz, -xz, -yz, xx + yy);
+    }
+
+    /// <summary>
     /// Adds the global properties of <paramref name="item"/>, with density <paramref name="density"/>, to this
     /// system. Huygens' theorem moves the inertia of Item to the reference point of this system. A density already
     /// counted when Item was built (weighted points, a composed system) must not be given again.

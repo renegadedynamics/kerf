@@ -348,7 +348,7 @@ public class CrossingsApartTests
 
     // The cut of radius 0.1, 2e-7 off, which decision 2228 failed and decision 2258 passed as right read through its vertex:
     // five gaps, 2.8e-4 apart as OCCT read it. The cylinders' sections there are the ellipses of crossing axes, a little off
-    // the faces' edges; their curves on the faces now end where the edges do, and it's closed, OCCT's reading the public one
+    // the faces' edges; their curves on the faces now end where the edges do, and it's closed, OCCT's reading within 2e-9 of the public one
     [Fact]
     public void The_cut_of_radius_a_tenth_nearly_crossing_is_closed()
     {
@@ -361,8 +361,12 @@ public class CrossingsApartTests
         Assert.Equal(0, Gaps(made));
         Assert.True(made.Validate().IsValid);
         double read = made.IntegrateVolume(new MassOptions { Tolerance = 1e-9 }).Value;
-        Assert.Equal(read, AsOcct(made), 1e-9 * read);
-        Assert.Equal(0.0020677179, read, 1e-9);
+        // The cylinder less the tool's part in it, integrated across x by hand (the tool's chord, clipped by the cylinder's top,
+        // times the cylinder's): 0.00206771793222475. Its six section edges grew to 2.0e-7 and 2.6e-7, and OCCT's faces'
+        // figure, 0.0020677179295740, moves by 3.4e-12 (1.7e-9 of it) with the point it is taken about: 1.27e-9 short.
+        // Closed on the edges' curves (decision 90401, placeholder), 0.0020677179321119 about every point, 5.5e-11 short
+        Assert.Equal(0.00206771793222475, read, 1e-10 * read);
+        Assert.Equal(read, AsOcct(made), 2e-9 * read);
     }
 
     // The five results made again that decision 2291 counted wrong, valid and passing the check, 14% and 42% out: each is right,

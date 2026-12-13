@@ -1586,7 +1586,15 @@ public static partial class Operations
             2 => shape.Area,
             _ => Kerf.Measurement.MeasureOperations.IntegrateLength(shape.AsShape()).ValueOrFailure(),
         };
-        double whole = Measure(piece), sum = pieces.Sum(Measure);
+        double whole = Measure(piece);
+        double[] each = [.. pieces.Select(Measure)];
+        double sum = each.Sum();
+        // A piece inside out came from a solid given inside out: its pieces sum to its negative volume (decision 90404, placeholder)
+        if (TopoUtil.Dim(piece) == 3 && (whole < 0 || each.Any(v => v < 0)))
+            throw Failures.Expected(DiagnosticCode.InvalidInput,
+                string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                    $"The face or shell to split by divides {what}, but it is inside out: it or a piece of it measures {Math.Min(whole, each.Min()):G6}, a negative volume, as only a solid whose faces face inwards gives. Reverse it (Reversed()) so its faces face outwards, then split it."),
+                shapes: [piece, by]);
         if (!(Math.Abs(sum - whole) <= 1e-5 * Math.Abs(whole)))
             throw Failures.Expected(DiagnosticCode.InvalidResult,
                 string.Create(System.Globalization.CultureInfo.InvariantCulture,
