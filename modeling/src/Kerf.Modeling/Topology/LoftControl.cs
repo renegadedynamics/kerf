@@ -469,7 +469,7 @@ public sealed record LoftReport
     /// <param name="InnerWires">Which inner wire of each section's face it is, as the face's <c>InnerWires()</c> lists them.</param>
     /// <param name="Seams">Its seam on each section, where its first face starts.</param>
     /// <param name="Connectors">The lines it runs along between sections, as <see cref="Connectors"/> says for the outer.</param>
-    /// <param name="LateralFaceCount">How many faces round it.</param>
+    /// <param name="LateralFaceCount">How many faces round it, as <see cref="LateralFaceCount"/> counts them for the outer.</param>
     public sealed record HoleChain(ImmutableArray<int> InnerWires, ImmutableArray<Point3D> Seams, ImmutableArray<Connector> Connectors, int LateralFaceCount);
 
     /// <summary>
@@ -538,7 +538,12 @@ public sealed record LoftReport
     /// <summary>How the loft arrives at its last section; null for a closed loft.</summary>
     public required EndReport? End { get; init; }
 
-    /// <summary>The lateral faces round the loft, one between each pair of neighboring joined points.</summary>
+    /// <summary>
+    /// The lateral faces round the loft, one between each pair of neighboring joined points; a face is also cut where a
+    /// section's arc of a circle or an ellipse would span more than half a turn, and a closed loop joined at one point
+    /// only (its seam, as circles are) is cut in two, so no face wraps round onto itself (decision 2712): a loft of
+    /// circles has two, where a loft over the kernel's ThruSections gives one face with a seam edge.
+    /// </summary>
     public required int LateralFaceCount { get; init; }
 
     /// <summary>
