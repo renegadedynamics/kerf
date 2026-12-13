@@ -413,11 +413,24 @@ public static class BooleanOperations
     }
 
     /// <summary>
-    /// The error if <paramref name="split"/>, a split of <paramref name="arguments"/>, isn't the solids divided: a solid's pieces
-    /// whose volumes don't sum to its, to a part in a hundred thousand, or one inside out; or a piece that faces of the tools
-    /// inside it (internal faces) divide, which is two or more pieces left as one. Null otherwise, and for arguments that are
-    /// meshes or solids whose volume isn't positive (decision 90301, placeholder). <see cref="Split"/> checks this itself unless
-    /// <see cref="BooleanOptions.CheckResult"/> is off; this is for a caller that makes its own split, as Kerf.Modeling does.
+    /// The error if <paramref name="split"/>, a split of <paramref name="arguments"/> by <paramref name="tools"/>, isn't the
+    /// solids divided (decisions 90301, 90304 and 90305, placeholders); null otherwise. It fails where:
+    /// <list type="bullet">
+    /// <item>a solid's pieces, by the split's history and as they lie in the result, don't sum to its volume, to 2e-6 of it,
+    /// or one is inside out;</item>
+    /// <item>a solid of the result is no piece of a solid given;</item>
+    /// <item>a piece lies on both sides of a plane face of the tools that covers it, more than ten times its tolerance past the
+    /// plane: two or more pieces left as one. A face covers the piece where it is a plane with no bounds, or a face of a plane
+    /// (or a B-spline or other surface flat within its tolerance) of any outline that holds the piece's box seen along its
+    /// normal, with no edge of it in that shadow.</item>
+    /// </list>
+    /// Not judged: arguments that are meshes and solids whose volume isn't positive have no rule of volume; a curved face of
+    /// the tools, and a plane face that doesn't cover the piece (a small square inside a box, a ring round it), have no rule
+    /// of sides, as a piece may rightly pass round the face's edge or through its hole, so only the volumes judge a split by
+    /// them, and a piece lost to under 2e-6 of its solid isn't seen. <see cref="Split"/> checks this itself unless
+    /// <see cref="BooleanOptions.CheckResult"/> is off; this is for a caller that makes its own split, as Kerf.Modeling does. It
+    /// isn't part of <see cref="BooleanVolumes"/>' check, as that is by <see cref="BooleanKind"/>, which has no split, and
+    /// takes no history.
     /// </summary>
     public static Diagnostic? CheckSplit(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, ShapeWithHistory<Shape> split)
     {

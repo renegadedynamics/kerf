@@ -70,4 +70,57 @@ public class SplitNearSeamTests
             Assert.True(keep == Keep.Top ? side > 0 : side < 0);
         }
     }
+
+    // A ring revolved from a closed periodic spline profile in the xz plane, x in about [3, 7], a full turn about z
+    private static Part SplineRing()
+    {
+        var points = Enumerable.Range(0, 8).Select(i => { double t = 2 * Math.PI * i / 8; return new Point3D(5 + 2 * Math.Cos(t) + 0.3 * Math.Cos(2 * t), 0, 2.5 * Math.Sin(t)); }).ToList();
+        var wire = Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([new Spline(points, periodic: true).Edges().First()]).Value;
+        var face = Kerf.Construction.ShapeFactory.FromPlane(new Plane3D(new Point3D(0, 0, 0), new Direction3D(0, 1, 0)), wire).Value;
+        return Revolve(face, new Axis3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1))).Value;
+    }
+
+    public static TheoryData<string, Keep> Offsets()
+    {
+        var data = new TheoryData<string, Keep>();
+        foreach (var part in new[] { "box", "sphere", "cylinder", "torus", "spline ring" })
+            foreach (var keep in new[] { Keep.Both, Keep.Top, Keep.Bottom })
+                data.Add(part, keep);
+        return data;
+    }
+
+    // An outward offset's solid is reversed, its shell reversed in it, so its volume is positive; its pieces lie forward in the
+    // split. The check measured the history's images, which carry the reversed solid's orientation, as inside out, and refused
+    // every split of an outward offset (decision 90304, placeholder, from the split near a seam's review, round 1, M1)
+    [Theory]
+    [MemberData(nameof(Offsets))]
+    public void A_split_of_an_outward_offset_is_right(string name, Keep keep)
+    {
+        IShape part = name switch
+        {
+            "box" => new Box(20, 10, 5),
+            "sphere" => new Sphere(5),
+            "cylinder" => new Cylinder(5, 10),
+            "torus" => new Torus(6, 2),
+            _ => SplineRing(),
+        };
+        var offset = (Part)Offset(part, 1).Value;
+        double whole = offset.Volume;
+        Assert.True(whole > 0);
+        var plane = Frame3D.At(new Point3D(0.3, 0.2, 0.1), new Vector3D(1, 0, 0), new Vector3D(0.1, 1, 0.2));
+        var both = Split(offset, plane, Keep.Both);
+        Assert.True(both.IsSuccess, both.Error?.Message);
+        var halves = both.Value.Solids();
+        Assert.Equal(2, halves.Count);
+        Assert.All(halves, h => Assert.True(h.Volume > 0));
+        Assert.Equal(whole, halves.Sum(h => h.Volume), whole * 1e-9);
+        if (keep == Keep.Both)
+            return;
+        var kept = Split(offset, plane, keep);
+        Assert.True(kept.IsSuccess, kept.Error?.Message);
+        var solid = Assert.Single(kept.Value.Solids());
+        double side = plane.ToLocalCoordinates(solid.Center(CenterOf.Mass)!.Value).Z;
+        Assert.True(keep == Keep.Top ? side > 0 : side < 0);
+        Assert.Contains(halves, h => Math.Abs(h.Volume - solid.Volume) <= whole * 1e-9);
+    }
 }

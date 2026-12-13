@@ -3,6 +3,7 @@
 using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Geometry;
+using Kerf.Healing;
 using Kerf.Measurement;
 using Kerf.Topology;
 
@@ -134,5 +135,121 @@ public class SplitNearSeamTests
         var halves = BooleanOperations.Split([box], [big]);
         Assert.True(halves.IsSuccess, halves.Error?.Message);
         Assert.Equal([500.0, 500.0], [.. halves.Value.Shape.AllSolids().Select(s => Math.Round(Volume(s), 9))]);
+    }
+
+    // A face of the plane through the z axis, its normal phi from +y, of another outline than a convex polygon, size across:
+    // a disc; a square with a small hole far off; an L whose notch is far off; and a square made a B-spline surface
+    private static Shape Outline(string kind, double phi, double size)
+    {
+        double c = Math.Cos(phi), s = Math.Sin(phi);
+        var plane = new Plane3D(new Point3D(0, 0, 0), new Direction3D(-s, c, 0));
+        Point3D At(double a, double z) => new(a * c, a * s, z);
+        Wire Square(double a, double z, double h) =>
+            ShapeFactory.Polygon([At(a - h, z - h), At(a + h, z - h), At(a + h, z + h), At(a - h, z + h)], closed: true).Value;
+        switch (kind)
+        {
+            case "disc":
+                Edge circle = ShapeFactory.Circle(new Circle3D(new Frame3D(new Point3D(0, 0, 0), new Direction3D(-s, c, 0), new Direction3D(c, s, 0)), size)).Value;
+                return ShapeFactory.FromPlane(plane, ShapeFactory.FromEdgesInAnyOrder([circle]).Value).Value;
+            case "holed":
+                Shape square = ShapeFactory.FromPlane(plane, Square(0, 0, size)).Value;
+                Shape hole = ShapeFactory.FromPlane(plane, Square(0.8 * size, 0.8 * size, 0.01 * size)).Value;
+                return BooleanOperations.Cut([square], [hole]).Value.Shape;
+            case "lshape":
+                return ShapeFactory.FromPlane(plane, ShapeFactory.Polygon([At(-size, -size), At(size, -size), At(size, 0.5 * size), At(0.5 * size, 0.5 * size),
+                                                                           At(0.5 * size, size), At(-size, size)], closed: true).Value).Value;
+            default:
+                return ShapeFactory.FromPlane(plane, Square(0, 0, size)).Value
+                    .ConvertToBSpline(new BSplineConversionOptions { ConvertPlanes = true }).Value.Shape;
+        }
+    }
+
+    // The review's round 1, M2: the check of a plane face that covers a piece judged only unbounded planes and convex faces of
+    // straight edges, so the half torus split by any other outline of the same plane came back whole, valid and a success, the
+    // plane's faces inside it, and the whole torus by a planar B-spline square came back whole, its vertices grown to 8 (decision
+    // 90305, placeholder)
+    [Theory]
+    [InlineData("disc", 1, true, 2e-7)]
+    [InlineData("disc", 1, true, -3e-7)]
+    [InlineData("holed", 1, true, 2e-7)]
+    [InlineData("holed", 1e-3, true, 8.7266e-5)]
+    [InlineData("lshape", 1, true, -2e-7)]
+    [InlineData("lshape", 1e-3, true, 1e-4)]
+    [InlineData("bspline", 1, false, 3e-8)]
+    public void A_plane_face_of_any_outline_near_a_tori_seam_splits_it_right_or_fails(string kind, double scale, bool half, double phi)
+    {
+        Shape solid = Torus(scale, half);
+        double halfVolume = Math.PI * Math.PI * 6 * scale * 16 * scale * scale * (half ? 0.5 : 1);
+        Shape tool = Outline(kind, phi, 1000 * scale);
+        RightOrLoud(BooleanOperations.Split([solid], [tool]), halfVolume);
+        var made = BooleanOperations.Split([solid], [tool], new BooleanOptions { CheckResult = false });
+        if (made.TryGetValue(out ShapeWithHistory<Shape>? split) && split is not null && split.Shape.AllSolids().Length != 2)
+        {
+            Assert.NotNull(BooleanOperations.CheckSplit([solid], [tool], split));
+        }
+    }
+
+    [Fact]
+    public void A_disc_through_a_box_fused_with_a_torus_near_its_seam_splits_it_right_or_fails()
+    {
+        // The torus stands 2 above the box's top, the disc 2e4 across through the torus's axis 2e-7 rad from its seam
+        Shape box = Solid.Box(20, 20, 10, new Frame3D(new Point3D(-10, -10, -10), Direction3D.UnitZ)).Value.Shape;
+        Shape torus = Primitives.Torus(6, 4, new Frame3D(new Point3D(0, 0, 2), Direction3D.UnitZ)).Value.Shape;
+        Shape part = BooleanOperations.Fuse([box], [torus]).Value.Shape;
+        double whole = Volume(part);
+        var split = BooleanOperations.Split([part], [Outline("disc", 2e-7, 2e4)]);
+        if (!split.TryGetValue(out ShapeWithHistory<Shape>? made))
+        {
+            Assert.Equal(DiagnosticCode.InvalidResult, split.Error!.Code);
+            return;
+        }
+        double[] volumes = [.. made.Shape.AllSolids().Select(s => Volume(s))];
+        Assert.Equal(2, volumes.Length);
+        Assert.All(volumes, v => Assert.Equal(whole / 2, v, whole * 1e-7));
+    }
+
+    [Theory]
+    [InlineData("disc")]
+    [InlineData("holed")]
+    [InlineData("lshape")]
+    [InlineData("bspline")]
+    public void A_plane_face_of_any_outline_through_a_box_divides_it(string kind)
+    {
+        // Each covers the box: two pieces of 500, right and judged right
+        Shape box = Solid.Box(10, 10, 10, new Frame3D(new Point3D(-5, -5, -5), Direction3D.UnitZ)).Value.Shape;
+        var split = BooleanOperations.Split([box], [Outline(kind, 0.3, 100)]);
+        Assert.True(split.IsSuccess, split.Error?.Message);
+        Assert.Equal(1000, split.Value.Shape.AllSolids().Sum(s => Volume(s)), 9);
+        Assert.Equal(2, split.Value.Shape.AllSolids().Length);
+    }
+
+    [Fact]
+    public void A_ring_face_round_a_box_may_leave_it_whole_and_a_small_disc_inside_it_too()
+    {
+        // Not covers: the box lies in the ring's hole, and a disc of 2 lies inside the box, so neither divides it
+        Shape box = Solid.Box(10, 10, 10, new Frame3D(new Point3D(-5, -5, -5), Direction3D.UnitZ)).Value.Shape;
+        Shape ring = BooleanOperations.Cut([Outline("disc", 0, 100)], [Outline("disc", 0, 20)]).Value.Shape;
+        foreach (Shape tool in new[] { ring, Outline("disc", 0, 2) })
+        {
+            var split = BooleanOperations.Split([box], [tool]);
+            Assert.True(split.IsSuccess, split.Error?.Message);
+            Assert.Equal(1000, Volume(Assert.Single(split.Value.Shape.AllSolids())), 9);
+        }
+    }
+
+    [Fact]
+    public void A_reversed_solid_with_a_reversed_shell_splits_right()
+    {
+        // As an outward offset is made: the solid reversed, its shell reversed in it, so its volume is positive; its pieces lie
+        // forward in the result, which the history's images, reversed as the solid, measured inside out (decision 90304, placeholder)
+        Shape box = Solid.Box(20, 10, 5).Value.Shape;
+        Shape solid = ShapeFactory.FromShells([box.AllShells()[0].Reversed()], checkResult: false).Value.Reversed().AsShape();
+        Assert.Equal(Orientation.Reversed, solid.Orientation);
+        Assert.Equal(1000, Volume(solid), 9);
+        Shape plane = ShapeFactory.FromPlane(new Plane3D(new Point3D(1, 0, 0), new Direction3D(1, 0.2, 0.1))).Value;
+        var split = BooleanOperations.Split([solid], [plane]);
+        Assert.True(split.IsSuccess, split.Error?.Message);
+        Assert.Equal(2, split.Value.Shape.AllSolids().Length);
+        Assert.Equal(1000, split.Value.Shape.AllSolids().Sum(s => Volume(s)), 9);
     }
 }
