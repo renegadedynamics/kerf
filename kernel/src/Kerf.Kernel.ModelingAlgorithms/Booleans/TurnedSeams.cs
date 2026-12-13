@@ -86,6 +86,12 @@ internal static class TurnedSeams
                                                                                   bool alongPlanes)
     {
         Shape[] a = [.. arguments], t = [.. tools];
+        // No face on a periodic surface, no seam: nothing to look at (a box, a plate of planes), at no cost but a look at
+        // each face's surface
+        if (!a.Concat(t).Any(static s => HasPeriodicFace(s)))
+        {
+            return null;
+        }
         ShapeHistory? history = null;
 
         // First the spheres whose seam is near the other side and whose poles lie on it: turned, poles and seam both away from
@@ -211,6 +217,18 @@ internal static class TurnedSeams
     }
 
     // The input's faces on a surface periodic that way, each once, forward
+    private static bool HasPeriodicFace(Shape input)
+    {
+        for (var faces = new Explorer(input, ShapeKind.Face); faces.More(); faces.Next())
+        {
+            if (Tool.Surface(ShapeCasts.Face(faces.Current()), out _) is { } surface && (surface.IsUPeriodic || surface.IsVPeriodic))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static IEnumerable<Face> PeriodicFaces(Shape input, bool inU)
     {
         HashSet<Shape>? seen = null;

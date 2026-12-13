@@ -210,7 +210,7 @@ public class SplitNearSeamTests
         double whole = ring.Volume, slope = (Below(1e-3) - Below(-1e-3)) / 2e-3;
         Assert.Equal(Below(0) + z * slope, Below(z), whole * 1e-8);
     }
-    // Kernel decision 90322 (placeholder): a subtraction or intersection with a box whose face passes through a
+    // Kernel decision 90322 (placeholder): a subtraction, intersection or union with a box whose face passes through a
     // torus's or cone's axis 1e-4 rad from its seam, at scale 1e-3, lost the sliver between them, φ/2π of the solid, silently
     [Theory]
     [InlineData("torus", 1e-4)]
@@ -228,7 +228,13 @@ public class SplitNearSeamTests
         static double Measured(Part made) => Kerf.Measurement.MeasureOperations.IntegrateVolume(((Shape)made).AsShape(), new Kerf.Measurement.MassOptions { Tolerance = 1e-10 }).Value;
         Assert.Equal(whole / 2, Measured(part.Subtract(box).Value), whole * 1e-7);
         Assert.Equal(whole / 2, Measured(part.Intersect(box).Value), whole * 1e-7);
-        // Not the union: the layer's came out the sliver short where the kernel's Fuse of the same inputs is right (left
-        // open, decision 90322)
+        // The union is the layer's fuzzy one (1e-6, as build123d's): the box's face lies within 1e-6 of the seam along all of
+        // it, coincident to that, so the union lands on the seam, off by up to the fuzzy value times the section (decision
+        // 90324); 1e-3 rad off, ten times further, it's right
+        double section = name == "torus" ? 2 * Math.PI * 16 * s * s : (10 + 4) * s * 10 * s;
+        Assert.Equal(whole / 2 + 4 * length * length * length, Measured(part.Add(box).Value), 1e-6 * section);
+        var further = new Box(2 * length, length, 2 * length, placement: Placement.FromFrame(Frame3D.At(new Point3D(-Math.Sin(10 * phi) * length / 2, Math.Cos(10 * phi) * length / 2, 0),
+                                                                                                      new Vector3D(Math.Cos(10 * phi), Math.Sin(10 * phi), 0), new Vector3D(0, 0, 1))));
+        Assert.Equal(whole / 2 + 4 * length * length * length, Measured(part.Add(further).Value), whole * 1e-7);
     }
 }
