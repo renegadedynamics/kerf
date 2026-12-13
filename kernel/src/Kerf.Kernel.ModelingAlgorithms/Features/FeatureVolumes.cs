@@ -135,11 +135,18 @@ internal static class FeatureVolumes
     /// own check can still be wrong with the evolved prism: a fuse of a halved torus and a prism tapered 12 degrees came back the
     /// torus alone, which this refuses (decision 3139).
     /// </summary>
-    internal static bool AgreesWithCommon(Shape shape, Shape tool, Shape made, BooleanKind kind)
+    internal static bool AgreesWithCommon(Shape shape, Shape tool, Shape made, BooleanKind kind) => AgreesWithCommon(shape, tool, made, kind, out _);
+
+    /// <summary>As <see cref="AgreesWithCommon(Shape, Shape, Shape, BooleanKind)"/>; where the common failed with a bug in the
+    /// port (<c>kerf.engine-fault</c>), false with that error in <paramref name="fault"/>, for the caller to fail with (the
+    /// split lane's review 5, M1).</summary>
+    internal static bool AgreesWithCommon(Shape shape, Shape tool, Shape made, BooleanKind kind, out Diagnostic? fault)
     {
+        fault = null;
         Result<ShapeWithHistory<Shape>> common = BooleanOperations.Intersect([shape], [tool]);
         if (!common.TryGetValue(out ShapeWithHistory<Shape>? both))
         {
+            fault = common.Diagnostics.FirstOrDefault(static d => d.IsError && d.Code == DiagnosticCode.EngineFault);
             return false;
         }
         // An empty common proves nothing where the shape and the prism may meet: it is what a Boolean that took them as apart

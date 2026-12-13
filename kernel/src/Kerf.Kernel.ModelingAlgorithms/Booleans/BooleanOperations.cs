@@ -125,12 +125,21 @@ public static class BooleanOperations
         return fits.Recorded.Warning() is { } inexact ? made.WithWarning(inexact) : made;
     }
 
-    // No retried result: null, or, where a fit was kept past its tolerance on the way, a failure carrying it as a warning
-    private static Result<ShapeWithHistory<Shape>>? NoneMade(in InexactFits.Scope fits, Diagnostic? error) =>
-        fits.Recorded.Warning() is { } inexact
+    // No retried result: null, or, where a fit was kept past its tolerance on the way, a failure carrying it as a warning. A
+    // bug met in the turning (kerf.engine-fault) is never "no retry": the caller would keep its first result, unchecked near
+    // the poles, which Kerf.Modeling does (review 5's M1: spheres 1e-3 apart, the common the whole first sphere)
+    private static Result<ShapeWithHistory<Shape>>? NoneMade(in InexactFits.Scope fits, Diagnostic? error)
+    {
+        Diagnostic? inexact = fits.Recorded.Warning();
+        if (error is { } fault && fault.Code == DiagnosticCode.EngineFault)
+        {
+            return inexact is null ? Result<ShapeWithHistory<Shape>>.Failure(fault) : Result<ShapeWithHistory<Shape>>.Failure(fault, [inexact]);
+        }
+        return inexact is not null
             ? Result<ShapeWithHistory<Shape>>.Failure(error ?? Diagnostic.Error(BooleanDiagnostics.Failed,
                   "The Boolean wasn't made again with its spheres turned."), [inexact])
             : (Result<ShapeWithHistory<Shape>>?)null;
+    }
 
     // Whether a result that passed the check is made again with the spheres turned (decision 2820), where an input's sphere has a
     // pole: true where its tolerance grew past the margin of tolerance, which a crossing over the pole makes, any edge's or

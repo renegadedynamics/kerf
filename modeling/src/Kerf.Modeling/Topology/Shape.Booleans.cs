@@ -78,8 +78,10 @@ public static partial class ShapeExtensions
             // crossings held apart (decisions 1937, 2103 and 2364), its warning passed on; what that makes is cleaned and
             // checked as the first was
             var retried = BooleanOperations.RetryWithVolumeCheck(RuleOf(operation)!.Value, arg, tool, (options ?? BooleanOptions.Default) with { Simplify = false, CheckResult = true });
+            // A bug met on the way (kerf.engine-fault) is said as itself, not as the first result's error
             if (!retried.TryGetValue(out var again))
-                throw invalid ?? Failures.Wrong(result, wrong!);
+                throw Failures.Faulted(retried, () => $"{TopoUtil.BooleanName(operation)} of {Names(argList)} with {Names(toolList)}")
+                      ?? invalid ?? Failures.Wrong(result, wrong!);
             foreach (var diagnostic in retried.Diagnostics)
                 if (!diagnostic.IsError)
                     WarningLog.Raise(diagnostic);
@@ -98,6 +100,10 @@ public static partial class ShapeExtensions
         foreach (var diagnostic in turned?.Diagnostics ?? [])
             if (!diagnostic.IsError)
                 WarningLog.Raise(diagnostic);
+        // A bug met turning the spheres fails the Boolean: the first result, kept, would be unchecked over the poles (the
+        // split lane's review 5, M1: spheres 1e-3 apart, the common the whole first sphere)
+        if (turned is { } faultedTurn && Failures.Faulted(faultedTurn, () => $"{TopoUtil.BooleanName(operation)} of {Names(argList)} with {Names(toolList)}") is { } fault)
+            throw fault;
         if (turned is { } turnedResult && turnedResult.TryGetValue(out var turnedBuilt))
         {
             (result, history, _) = Finish(operation, arg, tool, options, TopoUtil.Downcast(turnedBuilt.Shape),

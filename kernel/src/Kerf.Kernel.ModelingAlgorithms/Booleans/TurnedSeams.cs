@@ -1211,12 +1211,16 @@ internal static class TurnedSeams
             oldRanges.Add((ShapeCasts.Edge(seam.Oriented(Orientation.Forward)), Math.Min(a0, a1), Math.Max(a0, a1)));
         }
         double overlap = 1e-9 * Math.Max(1, period);
+        // Across is periodic too on the v pass (u, round the axis): ranges a whole period apart are the same range, so each
+        // old range is compared at the shift by whole periods that brings it nearest the new one (review 5's N2)
+        Surface faceSurface = Tool.Surface(face, out _)!;
+        double acrossPeriod = (inU ? faceSurface.IsVPeriodic : faceSurface.IsUPeriodic) ? (inU ? faceSurface.VPeriod : faceSurface.UPeriod) : 0;
         foreach ((Edge image, double from, double to) in madeSeams)
         {
             bool found = false;
             foreach ((Edge seam, double oldFrom, double oldTo) in oldRanges)
             {
-                if (Math.Min(to, oldTo) - Math.Max(from, oldFrom) > overlap)
+                if (Overlap(from, to, oldFrom, oldTo, acrossPeriod) > overlap)
                 {
                     images.Add((seam, image));
                     found = true;
@@ -1224,10 +1228,25 @@ internal static class TurnedSeams
             }
             if (!found)
             {
-                (Edge nearest, double _, double _) = oldRanges.MinBy(r => Math.Max(r.From - to, from - r.To));
+                // The nearest piece: its image doesn't overlap the old seam, so 90325's invariant can't hold for it, by
+                // construction; it is reached only where the old seam lies where the face has a gap at the new one
+                (Edge nearest, double _, double _) = oldRanges.MinBy(r => -Overlap(from, to, r.From, r.To, acrossPeriod));
                 images.Add((nearest, image));
             }
         }
         return true;
+    }
+
+    // How far two ranges across overlap, negative for the gap between them where they don't; where across is periodic (period
+    // > 0), the old range taken at the whole periods' shift that overlaps most
+    internal static double Overlap(double from, double to, double oldFrom, double oldTo, double period)
+    {
+        double Plain(double shift) => Math.Min(to, oldTo + shift) - Math.Max(from, oldFrom + shift);
+        if (!(period > 0))
+        {
+            return Plain(0);
+        }
+        double k = Math.Round((from + to - oldFrom - oldTo) / 2 / period);
+        return Math.Max(Plain(k * period), Math.Max(Plain((k - 1) * period), Plain((k + 1) * period)));
     }
 }

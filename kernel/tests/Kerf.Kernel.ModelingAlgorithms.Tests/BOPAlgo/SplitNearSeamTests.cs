@@ -694,9 +694,12 @@ public class SplitNearSeamTests
     [InlineData("ring")]
     [InlineData("twice")]
     [InlineData("two")]
+    [InlineData("holed")]
+    [InlineData("blind")]
+    [InlineData("slots")]
     public void The_seams_moved_give_each_vertex_and_edge_images_of_its_own(string body)
     {
-        int turned = 0, made = 0;
+        int turned = 0, made = 0, bothMoved = 0;
         foreach (double scale in (ReadOnlySpan<double>)[1e-3, 1, 100])
         {
             Shape input = SeamBody(body, scale);
@@ -724,9 +727,41 @@ public class SplitNearSeamTests
                     ImagesPaired(input, built.History, 20 * scale, $"{body} {op} s={scale} phi={phi}");
                 }
             }
+            // A torus's or a ring's two seams both moved (decision 90325's rule 8): a box's corner, its face y = d along the u
+            // seam (the meridian or profile in the plane y = 0), its face z = d along the v seam (the outer equator or start
+            // circle at z = 0). 3e-6 is within the band at every scale and past a tolerance; 1e-4 of the scale, past the band
+            if (body is "torus" or "ring")
+            {
+                foreach (double d in (ReadOnlySpan<double>)[3e-6, -3e-6, 1e-4 * scale])
+                {
+                    Shape corner = Primitives.Box(30 * scale, 15 * scale, 15 * scale, new Frame3D(new Point3D(-15 * scale, d, d), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape;
+                    foreach (string op in (ReadOnlySpan<string>)["split", "cut", "fuse", "common"])
+                    {
+                        if (TurnedSeams.Turn([input], [corner], 0, alongPlanes: op != "split") is { } both)
+                        {
+                            turned++;
+                            bothMoved += DistinctEdges(input).Count(e => !Tool.Degenerated(e) && (both.History.IsRemoved(e) || both.History.Modified(e).Count > 0)) >= 2 ? 1 : 0;
+                        }
+                        var result = op switch
+                        {
+                            "split" => BooleanOperations.Split([input], [corner]),
+                            "cut" => BooleanOperations.Cut([input], [corner]),
+                            "fuse" => BooleanOperations.Fuse([input], [corner]),
+                            _ => BooleanOperations.Intersect([input], [corner]),
+                        };
+                        if (!result.TryGetValue(out ShapeWithHistory<Shape>? built))
+                        {
+                            continue;
+                        }
+                        made++;
+                        ImagesPaired(input, built.History, 20 * scale, $"{body} corner {op} s={scale} d={d}");
+                    }
+                }
+            }
         }
         Assert.True(made > 0);
         Assert.True(turned > 0, "no seam was moved: the sweep doesn't bite");
+        Assert.True(body is not ("torus" or "ring") || bothMoved > 0, "no torus or ring had both its seams moved: rule 8 isn't swept");
     }
 
     // The bodies of the sweep, at the scale
@@ -761,13 +796,24 @@ public class SplitNearSeamTests
                 Shape one = Cylinder(0);
                 return Builder.MakeCompound(one, one.Moved(new Placement(new Transform3D().WithTranslation(new Vector3D(0, 0, 20 * s)))));
             }
+            // Review 5's S3: seams in several pieces. A hole through both sides along x at mid-height (the seam in two, the far
+            // side's face too); the same through the seam's side only; two holes, the seam in three
+            case "holed":
+                return BooleanOperations.Cut([Cylinder(0)], [CrossHole(5 * s, 30 * s, -15 * s)]).Value.Shape;
+            case "blind":
+                return BooleanOperations.Cut([Cylinder(0)], [CrossHole(5 * s, 10 * s, 0)]).Value.Shape;
+            case "slots":
+                return BooleanOperations.Cut([Cylinder(0)], [CrossHole(3 * s, 30 * s, -15 * s), CrossHole(7 * s, 30 * s, -15 * s)]).Value.Shape;
             default:
                 return Builder.MakeCompound(Cylinder(0), Cylinder(20 * s));
         }
+
+        Shape CrossHole(double z, double length, double x) =>
+            Primitives.Cylinder(1 * s, length, new Frame3D(new Point3D(x, 0, z), Direction3D.UnitX, new Direction3D(0, 1, 0))).Value.Shape;
     }
 
-    // Decision 90325's invariant for the history of an operation on the input
-    private static void ImagesPaired(Shape input, ShapeHistory history, double size, string what)
+    // Each edge of the input once, forward
+    private static List<Edge> DistinctEdges(Shape input)
     {
         var edges = new List<Edge>();
         for (var all = new Explorer(input, ShapeKind.Edge); all.More(); all.Next())
@@ -778,6 +824,19 @@ public class SplitNearSeamTests
                 edges.Add(edge);
             }
         }
+        return edges;
+    }
+
+    // Decision 90325's invariant for the history of an operation on the input. A vertex's image lies on the curve of an input
+    // edge with the vertex at an end, at that end, or, that edge a meridian seam (along the axis of its surface), on it turned
+    // back about the axis onto the seam's half-plane (rule 8: a torus's vertex goes to the new seams' crossing, review 5's S1).
+    // An edge's image overlaps it in space along a stretch, not at a point; or the edge is a seam and its image is that seam
+    // moved: a meridian's image varies along the axis or out from it, as a meridian does, and turned back lies on it along a
+    // stretch; a circle seam's image is a circle about the same axis (one height and radius), the old one's or, moved in v, one
+    // on the surface (turned back, on a meridian seam of the input), over the same azimuths (review 5's S2)
+    private static void ImagesPaired(Shape input, ShapeHistory history, double size, string what)
+    {
+        List<Edge> edges = DistinctEdges(input);
         double slack = 1e-7 * size;
         foreach (Vertex v in input.AllVertices())
         {
@@ -795,8 +854,9 @@ public class SplitNearSeamTests
                     }
                     // At that end: nearer the vertex than the edge's other end, where the edge isn't closed
                     Vertex other = start.IsSame(v) ? end : start;
-                    if (DistanceTo(edge, p) <= Tool.Tolerance(w) + Tool.Tolerance(edge) + slack
-                        && (other.IsSame(v) || p.DistanceTo(Tool.Pnt(v)) <= p.DistanceTo(Tool.Pnt(other))))
+                    double near = Tool.Tolerance(w) + Tool.Tolerance(edge) + slack;
+                    bool AtThatEnd(Point3D q) => DistanceTo(edge, q) <= near && (other.IsSame(v) || q.DistanceTo(Tool.Pnt(v)) <= q.DistanceTo(Tool.Pnt(other)));
+                    if (AtThatEnd(p) || SeamAxis(input, edge) is { } axis && IsMeridian(edge, axis, near) && AtThatEnd(TurnedBack(edge, axis, p)))
                     {
                         onOne = true;
                         break;
@@ -816,45 +876,118 @@ public class SplitNearSeamTests
                 Edge f = ShapeCasts.Edge(image);
                 double near = Tool.Tolerance(f) + Tool.Tolerance(edge) + slack;
                 List<Point3D> samples = Samples(f, 16);
-                if (samples.Any(q => DistanceTo(edge, q) <= near))
+                if (RunsAlong(edge, f, near))
                 {
                     continue;
                 }
-                // A seam moved: turned back about its surface's axis, onto the old seam's half-plane, it overlaps it
+                // A seam moved
                 Axis3D? seamAxis = SeamAxis(input, edge);
                 Assert.True(seamAxis is not null, $"{what}: the edge through {Samples(edge, 2)[1]} has an image through {samples[8]}, apart from it, and isn't a seam");
                 Axis3D axis = seamAxis.Value;
-                Point3D o = axis.Origin;
-                Vector3D a = new(axis.Direction.X, axis.Direction.Y, axis.Direction.Z);
                 List<Point3D> old = Samples(edge, 16);
-                (double H, Vector3D R, double Radius) Meridian(Point3D q)
-                {
-                    Vector3D d = q - o;
-                    double h = d.Dot(a);
-                    Vector3D r = d - a * h;
-                    return (h, r, r.Magnitude);
-                }
-                bool alongAxis = old.Any(q => Math.Abs(Meridian(q).H - Meridian(old[0]).H) > near || Math.Abs(Meridian(q).Radius - Meridian(old[0]).Radius) > near);
                 bool overlaps;
-                if (alongAxis)
+                if (IsMeridian(edge, axis, near))
                 {
-                    // A seam along u (a meridian): the image's points turned onto the old seam's half-plane lie on it
-                    Vector3D toward = Meridian(old[8]).R / Meridian(old[8]).Radius;
-                    overlaps = samples.Any(q =>
-                    {
-                        (double h, _, double radius) = Meridian(q);
-                        return DistanceTo(edge, o + a * h + toward * radius) <= near;
-                    });
+                    // A meridian: its image is one too, and turned onto the old seam's half-plane lies on it along a stretch
+                    overlaps = IsMeridian(f, axis, near) && AlongAStretch(edge, [.. samples.Select(q => TurnedBack(edge, axis, q))], near);
                 }
                 else
                 {
-                    // A seam along v (a circle about the axis): closed, any image does; else the image's azimuths meet its own
+                    // A circle about the axis: its image one too, at its height and radius or, moved in v, on the surface (turned
+                    // back, on a meridian seam of the input); closed, any azimuth does, else the image's azimuths meet its own
+                    (double h0, _, double r0) = Meridian(axis, old[0]);
+                    bool circle = samples.All(q => Math.Abs(Meridian(axis, q).H - h0) <= near && Math.Abs(Meridian(axis, q).Radius - r0) <= near)
+                                  || samples.All(q => Math.Abs(Meridian(axis, q).H - Meridian(axis, samples[0]).H) <= near
+                                                      && Math.Abs(Meridian(axis, q).Radius - Meridian(axis, samples[0]).Radius) <= near)
+                                     && edges.Any(m => !Tool.Degenerated(m) && SeamAxis(input, m) is { } mAxis && IsMeridian(m, mAxis, near)
+                                                       && DistanceTo(m, TurnedBack(m, mAxis, samples[0])) <= near);
                     Exploration.Vertices(edge, out Vertex s0, out Vertex s1);
-                    overlaps = s0.IsSame(s1) || samples.Any(q => old.Any(r => Meridian(q).R.AngleTo(Meridian(r).R).Radians < Math.PI / 16));
+                    overlaps = circle && (s0.IsSame(s1) || samples.Any(q => old.Any(r => Meridian(axis, q).R.AngleTo(Meridian(axis, r).R).Radians < Math.PI / 16)));
                 }
                 Assert.True(overlaps, $"{what}: the seam through {old[8]} has an image through {samples[8]}, over none of its range");
             }
         }
+    }
+
+    // Whether points lie on an edge's curve along a stretch of it: all of them, or two further apart than the tolerance
+    private static bool AlongAStretch(Edge edge, List<Point3D> points, double near)
+    {
+        List<Point3D> on = [.. points.Where(q => DistanceTo(edge, q) <= near)];
+        return on.Count == points.Count || on.Any(q => on.Any(r => q.DistanceTo(r) > 2 * near));
+    }
+
+    // Whether an image runs along an edge, not across it: a point of it on the edge, where the two run the same way. A piece
+    // the operation merged with a sliver of the edge (a Boolean's unify) overlaps it only along the sliver, maybe shorter than
+    // the tolerance, but runs its way; a torus's equator meets its meridian at their vertex, square to it
+    private static bool RunsAlong(Edge edge, Edge image, double near)
+    {
+        Curve3D curve = Tool.Curve(image, out double first, out double last)!;
+        for (int i = 0; i <= 16; i++)
+        {
+            double t = first + (last - first) * i / 16;
+            Point3D q = curve.Value(t);
+            if (DistanceTo(edge, q) <= near && Tangent(curve, t, first, last) is { } along && Tangent(edge, q) is { } its
+                && along.Cross(its).Magnitude < 1e-2)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // A curve's unit tangent at t, by differences inside its range; null where it has none
+    private static Vector3D? Tangent(Curve3D curve, double t, double first, double last)
+    {
+        double h = 1e-6 * (last - first);
+        Vector3D d = curve.Value(Math.Min(last, t + h)) - curve.Value(Math.Max(first, t - h));
+        return d.Magnitude > 0 ? d / d.Magnitude : null;
+    }
+
+    // An edge's unit tangent at its point nearest p
+    private static Vector3D? Tangent(Edge edge, Point3D p)
+    {
+        Curve3D curve = Tool.Curve(edge, out double first, out double last)!;
+        int best = 0;
+        for (int i = 1; i <= 64; i++)
+        {
+            best = curve.Value(first + (last - first) * i / 64).DistanceTo(p) < curve.Value(first + (last - first) * best / 64).DistanceTo(p) ? i : best;
+        }
+        double a = first + (last - first) * Math.Max(0, best - 1) / 64, b = first + (last - first) * Math.Min(64, best + 1) / 64;
+        for (int k = 0; k < 60; k++)
+        {
+            double m1 = a + (b - a) / 3, m2 = b - (b - a) / 3;
+            (a, b) = curve.Value(m1).DistanceTo(p) < curve.Value(m2).DistanceTo(p) ? (a, m2) : (m1, b);
+        }
+        return Tangent(curve, 0.5 * (a + b), first, last);
+    }
+
+    // A point's height along the axis, its vector out from it and that vector's length
+    private static (double H, Vector3D R, double Radius) Meridian(Axis3D axis, Point3D q)
+    {
+        Vector3D a = new(axis.Direction.X, axis.Direction.Y, axis.Direction.Z);
+        Vector3D d = q - axis.Origin;
+        double h = d.Dot(a);
+        Vector3D r = d - a * h;
+        return (h, r, r.Magnitude);
+    }
+
+    // Whether a seam runs along its axis or out from it (a meridian, a u seam), not round it at one height and radius
+    private static bool IsMeridian(Edge edge, Axis3D axis, double near)
+    {
+        List<Point3D> points = Samples(edge, 16);
+        (double h0, _, double r0) = Meridian(axis, points[0]);
+        return points.Any(q => Math.Abs(Meridian(axis, q).H - h0) > near || Math.Abs(Meridian(axis, q).Radius - r0) > near);
+    }
+
+    // A point turned about the axis onto the half-plane of a meridian seam
+    private static Point3D TurnedBack(Edge meridian, Axis3D axis, Point3D q)
+    {
+        List<Point3D> old = Samples(meridian, 16);
+        (_, Vector3D r, double radius) = Meridian(axis, old.MaxBy(o => Meridian(axis, o).Radius));
+        Vector3D toward = r / radius;
+        (double h, _, double out_) = Meridian(axis, q);
+        Vector3D a = new(axis.Direction.X, axis.Direction.Y, axis.Direction.Z);
+        return axis.Origin + a * h + toward * out_;
     }
 
     // The axis of the periodic surface on which the edge is a seam (used twice by one face), with the face's place; null if none
@@ -965,5 +1098,95 @@ public class SplitNearSeamTests
         {
             TurnedSpheres.s_looking = null;
         }
+    }
+
+    // Review 5's M1: the public retry with the spheres turned, as Kerf.Modeling calls it, meets a bug in the turning. It gave
+    // null ("no retry"), and the caller kept its first, unchecked result: here the whole first sphere for a common short of it
+    // by about 31. Now the fault is returned, and the checked common fails with it too
+    [Fact]
+    public void R5_retry_with_spheres_turned_that_meets_a_bug_is_loud()
+    {
+        double d = 1e-3;
+        Shape a = Primitives.Sphere(100).Value.Shape;
+        Shape b = Primitives.Sphere(100, new Frame3D(new Point3D(d / Math.Sqrt(2), d / Math.Sqrt(2), 0), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape;
+        var first = BooleanOperations.Intersect([a], [b], new BooleanOptions { CheckResult = false });
+        Assert.True(first.IsSuccess, first.Error?.Message);
+        // The case reaches the retry
+        Assert.NotNull(BooleanOperations.RetryWithSpheresTurned(BooleanKind.Intersect, [a], [b], first.Value.Shape));
+        TurnedSpheres.s_looking = static _ => throw new NullReferenceException("planted by the test");
+        try
+        {
+            var faulted = BooleanOperations.RetryWithSpheresTurned(BooleanKind.Intersect, [a], [b], first.Value.Shape);
+            Assert.True(faulted is not null, "the bug was swallowed: no retry, no error");
+            Assert.True(faulted!.Value.IsFailure);
+            Assert.Equal(DiagnosticCode.EngineFault, faulted.Value.Error!.Code);
+            Assert.Contains("turning the spheres", faulted.Value.Error.Message, StringComparison.Ordinal);
+            var common = BooleanOperations.Intersect([a], [b]);
+            Assert.True(common.IsFailure);
+            Assert.Equal(DiagnosticCode.EngineFault, common.Error!.Code);
+        }
+        finally
+        {
+            TurnedSpheres.s_looking = null;
+        }
+    }
+
+    // Review 5's S1: both of a torus's seams moved (decision 90325's rule 8), the meridian by a face y = d and the outer equator
+    // by a face z = d: its vertex goes to the new seams' crossing, on neither old edge, but on the meridian turned about the axis.
+    // At d = 1e-7, within a tolerance, nothing is moved (decision 90324), so that row isn't here
+    [Fact]
+    public void R5_a_torus_with_both_seams_moved_gives_each_vertex_and_edge_images_of_its_own()
+    {
+        const double d = 3e-6;
+        Shape torus = Primitives.Torus(6, 4).Value.Shape;
+        Shape box = Primitives.Box(30, 15, 15, new Frame3D(new Point3D(-15, d, d), Direction3D.UnitZ, Direction3D.UnitX)).Value.Shape;
+        var turned = TurnedSeams.Turn([torus], [box], 0, alongPlanes: true);
+        Assert.NotNull(turned);
+        Assert.Equal(2, DistinctEdges(torus).Count(e => turned.Value.History.IsRemoved(e) || turned.Value.History.Modified(e).Count > 0));
+        Vertex vertex = Assert.Single(torus.AllVertices());
+        Point3D moved = Tool.Pnt(ShapeCasts.Vertex(Assert.Single(turned.Value.History.Modified(vertex))));
+        Assert.True(moved.DistanceTo(Tool.Pnt(vertex)) > 1, $"the vertex wasn't moved to the new seams' crossing: {moved}");
+        foreach (string op in new[] { "split", "cut", "common" })
+        {
+            var made = op switch
+            {
+                "split" => BooleanOperations.Split([torus], [box]),
+                "cut" => BooleanOperations.Cut([torus], [box]),
+                _ => BooleanOperations.Intersect([torus], [box]),
+            };
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            ImagesPaired(torus, made.Value.History, 20, $"torus both seams {op} d={d}");
+        }
+    }
+
+    // Review 5's S2: the invariant tells a torus's two seams apart: the outer equator crosses the meridian at their vertex, and
+    // turned back onto the meridian's half-plane it is one point of it; a meridian given the equator for an image, or the
+    // equator the meridian, is refused
+    [Fact]
+    public void R5_the_invariant_rejects_a_meridian_given_the_equator_for_an_image()
+    {
+        Shape torus = Primitives.Torus(6, 4).Value.Shape;
+        List<Edge> edges = DistinctEdges(torus);
+        Assert.Equal(2, edges.Count);
+        foreach ((Edge from, Edge to) in new[] { (edges[0], edges[1]), (edges[1], edges[0]) })
+        {
+            var history = ShapeHistory.Create([new ShapeHistoryEntry(from, ShapeHistoryKind.Modified, [to])]);
+            Assert.ThrowsAny<Exception>(() => ImagesPaired(torus, history, 20, "torus seams swapped"));
+        }
+        // And each given itself passes
+        ImagesPaired(torus, ShapeHistory.Create([new ShapeHistoryEntry(edges[0], ShapeHistoryKind.Modified, [edges[0]]),
+                                                new ShapeHistoryEntry(edges[1], ShapeHistoryKind.Modified, [edges[1]])]), 20, "torus seams kept");
+    }
+
+    // Review 5's N2: seam pieces' ranges across are compared reduced by the period where across is periodic (the v pass, across
+    // u): ranges a whole period apart overlap; a gap is measured the short way round
+    [Fact]
+    public void R5_seam_pieces_overlap_across_reduced_by_the_period()
+    {
+        double p = 2 * Math.PI;
+        Assert.Equal(1, TurnedSeams.Overlap(0, 1, p, p + 1, p), 12);
+        Assert.Equal(0.5, TurnedSeams.Overlap(0.5, 1.5, -p, 1 - p, p), 12);
+        Assert.True(TurnedSeams.Overlap(0, 1, p, p + 1, 0) < 0);
+        Assert.Equal(-0.5, TurnedSeams.Overlap(0, 1, p - 1.5, p - 0.5, p), 12);
     }
 }

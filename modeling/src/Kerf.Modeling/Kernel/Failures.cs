@@ -104,6 +104,17 @@ internal static class Failures
         return value;
     }
 
+    /// <summary>
+    /// Where a kernel operation failed with a bug in the port (<c>kerf.engine-fault</c>), the failure to throw, as
+    /// <see cref="Get{T}"/> would; null otherwise. For a route that reads any other failure as "keep what was made" or "try
+    /// another way": a fault is never read so, as what was made can be wrong where the fault stopped the check or the
+    /// retry (the split lane's review 5, M1).
+    /// </summary>
+    internal static ModelingException? Faulted<T>(Result<T> result, Func<string> what) =>
+        result.IsFailure && result.Diagnostics.Any(static d => d.IsError && d.Code == DiagnosticCode.EngineFault)
+            ? In(what(), Failed(result.Diagnostics).Carrying(result))
+            : null;
+
     /// <summary>As <see cref="Get{T}"/>, for a kernel sweep, which the layer runs in the frame asked and no other (kernel
     /// decision 86003), so it has no word of another frame to raise.</summary>
     internal static T GetSwept<T>(Result<T> result, Func<string> what) => Get(result, what);

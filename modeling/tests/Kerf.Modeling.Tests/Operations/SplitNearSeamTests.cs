@@ -295,4 +295,30 @@ public class SplitNearSeamTests
             }
         }
     }
+
+    // The split lane's review 5, M1: the layer's Boolean, made unchecked, is made again with its spheres turned where a pole
+    // lies on the other input (kernel decision 2820); a bug met in that turning failed silently, the layer keeping its first
+    // result (spheres 1e-3 apart along (1, 1, 0): the whole first sphere for their common). Now it fails with
+    // kerf.engine-fault. The kernel's test hook is internal, so it is set by reflection
+    [Fact]
+    public void A_common_of_spheres_whose_turning_meets_a_bug_fails_with_the_fault()
+    {
+        double d = 1e-3 / Math.Sqrt(2);
+        var a = new Sphere(100);
+        var b = new Sphere(100, placement: Placement.FromFrame(Frame3D.At(new Point3D(d, d, 0))));
+        Assert.True(a.Intersect(b).IsSuccess);
+        var hook = typeof(Kerf.Booleans.BooleanOperations).Assembly.GetType("Kerf.Booleans.TurnedSpheres", throwOnError: true)!
+            .GetField("s_looking", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        hook.SetValue(null, (Action<Kerf.Topology.Face>)(static _ => throw new NullReferenceException("planted by the test")));
+        try
+        {
+            var common = a.Intersect(b);
+            Assert.True(common.IsFailure, "the bug was swallowed: the first result kept");
+            Assert.Contains(common.Diagnostics, x => x.IsError && x.Code == DiagnosticCode.EngineFault);
+        }
+        finally
+        {
+            hook.SetValue(null, null);
+        }
+    }
 }

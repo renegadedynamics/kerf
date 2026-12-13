@@ -406,16 +406,20 @@ internal static partial class TopoUtil
         // A result that lost an edge where its inputs cross is made again as the kernel makes a wrong checked one, its first
         // attempt's warnings carried with the retry's, and fails with that error if none of those ways keeps it: every
         // unchecked common, cut and fuse of the layer, not only BoolOp's (kernel decision 89102, placeholder)
-        if (result.Error?.Code == BooleanDiagnostics.SectionEdgeLost && operation is BooleanKind.Fuse or BooleanKind.Cut or BooleanKind.Common
-            && BooleanOperations.RetryWithVolumeCheck(operation switch
-               {
-                   BooleanKind.Fuse => global::Kerf.Booleans.BooleanKind.Fuse,
-                   BooleanKind.Cut => global::Kerf.Booleans.BooleanKind.Cut,
-                   _ => global::Kerf.Booleans.BooleanKind.Intersect,
-               }, args, tools, o with { CheckResult = true }) is { IsSuccess: true } again
-            && again.TryGetValue(out var remade))
+        if (result.Error?.Code == BooleanDiagnostics.SectionEdgeLost && operation is BooleanKind.Fuse or BooleanKind.Cut or BooleanKind.Common)
         {
-            result = Result<ShapeWithHistory<Shape>>.Success(remade, [.. result.Diagnostics.Where(d => !d.IsError), .. again.Diagnostics]);
+            var again = BooleanOperations.RetryWithVolumeCheck(operation switch
+            {
+                BooleanKind.Fuse => global::Kerf.Booleans.BooleanKind.Fuse,
+                BooleanKind.Cut => global::Kerf.Booleans.BooleanKind.Cut,
+                _ => global::Kerf.Booleans.BooleanKind.Intersect,
+            }, args, tools, o with { CheckResult = true });
+            if (again.TryGetValue(out var remade))
+                result = Result<ShapeWithHistory<Shape>>.Success(remade, [.. result.Diagnostics.Where(d => !d.IsError), .. again.Diagnostics]);
+            // A bug met making it again (kerf.engine-fault, a turning's) is the failure given, not the first one's error
+            // (the split lane's review 5, M1)
+            else if (again.Diagnostics.Any(static d => d.IsError && d.Code == DiagnosticCode.EngineFault))
+                result = Result<ShapeWithHistory<Shape>>.Failure([.. result.Diagnostics.Where(d => !d.IsError), .. again.Diagnostics]);
         }
         // The kernel's boolean.empty-result restates the value: the layer gives an empty result as what it is (a typed zero,
         // an empty list, "these don't meet"), so it is read as the value says it, not raised (decision 3033)

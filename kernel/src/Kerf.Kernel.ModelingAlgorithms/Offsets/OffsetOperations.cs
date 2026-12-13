@@ -567,8 +567,18 @@ public static class OffsetOperations
             }
             tools.Add(cut);
         }
-        if (tools.Count == 0
-            || !Kerf.Booleans.BooleanOperations.Split([s], tools, cancellationToken: cancellationToken).TryGetValue(out ShapeWithHistory<Shape>? pieces))
+        if (tools.Count == 0)
+        {
+            return null;
+        }
+        Result<ShapeWithHistory<Shape>> splitting = Kerf.Booleans.BooleanOperations.Split([s], tools, cancellationToken: cancellationToken);
+        // A bug met in the split (kerf.engine-fault, the seams' turning's) is the failure given, never read as "the halves
+        // can't be made" (the split lane's review 5, M1)
+        if (splitting.Diagnostics.FirstOrDefault(static d => d.IsError && d.Code == DiagnosticCode.EngineFault) is { } fault)
+        {
+            return Result<ShapeWithHistory<Solid>>.Failure(fault);
+        }
+        if (!splitting.TryGetValue(out ShapeWithHistory<Shape>? pieces))
         {
             return null;
         }
