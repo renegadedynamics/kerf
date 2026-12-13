@@ -436,6 +436,14 @@ public static partial class ShapeExtensions
                     piece.MadeBy(record);
             }
             var all = new ShapeList<Shape>(pieces);
+            // A plane split's pieces are proved as a Boolean's result is, whatever is kept (decision 90404, placeholder): each
+            // valid, or the kernel's validity error, and none inside out, which only a solid given inside out makes
+            var centres = tool is Frame3D ? new Point3D[pieces.Count] : null;
+            if (centres is not null)
+            {
+                for (int i = 0; i < pieces.Count; i++)
+                    centres[i] = ProvedPiece(self.AsShape(), pieces[i], centre: sort);
+            }
             if (!sort)
                 return new SortedSplit(all, [], [], []);
 
@@ -446,8 +454,8 @@ public static partial class ShapeExtensions
             {
                 // A piece lies wholly on one side of the plane and so does its centre of mass. Its geometric centre
                 // need not: that of a curved face is the middle of its surface, trimmed away or not.
-                foreach (var part in pieces)
-                    (plane.ToLocalCoordinates(ShapeExtensions.CentreOfMass(part)).Z >= 0 ? tops : bottoms).Add(part);
+                for (int i = 0; i < pieces.Count; i++)
+                    (plane.ToLocalCoordinates(centres![i]).Z >= 0 ? tops : bottoms).Add(pieces[i]);
                 return new SortedSplit(all, new(tops), new(bottoms), unsided);
             }
 
@@ -620,6 +628,40 @@ public static partial class ShapeExtensions
 
     /// <summary>The clean after a Boolean: UnifySameDomain on edges and faces, B-splines concatenated, no internal edges.</summary>
     internal static readonly SimplifyOptions CleanOptions = new() { MergeEdges = true, MergeFaces = true, ConcatBSplines = true, AllowInternalEdges = false, CheckResult = false };
+
+    /// <summary>
+    /// A piece of a plane split, proved (decision 90404, placeholder): valid, else the kernel's validity error as
+    /// <c>kerf.invalid-result</c>, as a Boolean's result and a face or shell split's pieces are; and, a solid, not inside out, else
+    /// <c>kerf.invalid-input</c>: a solid whose faces face inwards (a shape reversed) bounds everything outside it, which a
+    /// split can't divide into pieces, and its pieces came back with negative volumes as if they were right. Its centre of
+    /// mass, by which it is sorted, where <paramref name="centre"/> asks for it; otherwise only its volume's sign is read
+    /// (review 1's S2: the centre and moments cost Keep.All, which doesn't sort, 29% on a box), and the origin is returned.
+    /// </summary>
+    internal static Point3D ProvedPiece(Shape split, Shape piece, bool centre = true)
+    {
+        // Checked where its edges grew past ten times the kernel's precision (1e-6), as a split's that goes wrong do (CTC-05
+        // across (1, 1, 1): 0.086); a plane's section through a clean part fits its edges to 1.5e-7, and checking every such
+        // piece cost a plane split 12 to 24% (the owner's ruling, decision 90404)
+        if (piece.AllEdges().Any(e => ((Kerf.Topology.Edge)e).Tolerance > 1e-6))
+        {
+            var report = piece.Validate();
+            if (!report.IsValid)
+                throw Failures.Invalid(piece, report, "The split's result",
+                    "Splitting by a face or shell made of the plane may fare differently; or heal the shape first.");
+        }
+        int? dim = TopoUtil.Dim(piece);
+        if (dim != 3)
+            return centre ? CentreOfMass(piece) : default;
+        // Its sign from the volume alone where no centre is wanted: the two figures are each within their tolerance of the
+        // volume, so they differ in sign only for a piece that is nought within it, which neither tells the sign of
+        MassProperties? mass = centre ? TopoUtil.Measuring("centre", () => TopoUtil.MassOf(piece, Dimension.Volume)) : null;
+        double volume = mass?.Mass ?? TopoUtil.Measuring("volume", () => TopoUtil.VolumeAtHome(piece));
+        if (volume < 0)
+            throw Failures.Expected(DiagnosticCode.InvalidInput, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"The shape to split is inside out: a piece of it at {Point(piece)} measures {volume:G6}, a negative volume, as only a solid whose faces face inwards gives. Reverse that solid (Reversed()) so its faces face outwards, then split it."),
+                shapes: [split, piece]);
+        return mass?.CenterOfMass ?? default;
+    }
 
     /// <summary>The centre of mass of a shape by its dimension: its length, area or volume.</summary>
     internal static Point3D CentreOfMass(Shape shape) =>

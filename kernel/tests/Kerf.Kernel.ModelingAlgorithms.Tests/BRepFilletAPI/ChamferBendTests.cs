@@ -141,14 +141,19 @@ public class ChamferBendTests
     [Fact]
     public void Past_the_arc_ChFi3d_alone_makes_nothing_right()
     {
-        // Without the check, as a caller who leaves it out asks: broken, or for a length and an angle, valid to the check but a
-        // larger chamfer leaving more behind, which can't be right
+        // Without the check, as a caller who leaves it out asks: broken, or for a length and an angle, valid to the check but
+        // with faces that meet only within 0.15 of their edges, which can't be right. Its volume no longer shows it (decision
+        // 90401, placeholder): the faces' figure, 35815.38 about the box's middle where the chamfer under the arc leaves
+        // 35814.403, moved by 3.7 with the point it was taken about (35813.54 about the box's low corner, 35817.22 about its
+        // high one); closed on the edges' curves it is 35812.344 about every point, less than under as a larger chamfer is,
+        // and within the edges' 0.15 of anything the arc could hold
         var alone = new ChamferOptions { CheckResult = false };
         Assert.True(Prism.Chamfer(Loop, 1.71, alone).Value.Shape.Validate().IsValid is false);
         Face top = Top(Prism, 30);
-        double under = Prism.Chamfer([EdgeChamfer.DistanceAngle(Arc, R * 0.999, Angle.FromRadians(Math.PI / 6), top)]).Value.Shape.IntegrateVolume().Value;
-        double over = Prism.Chamfer([EdgeChamfer.DistanceAngle(Arc, R * 1.01, Angle.FromRadians(Math.PI / 6), top)], alone).Value.Shape.IntegrateVolume().Value;
-        Assert.True(over > under);
+        Shape under = Prism.Chamfer([EdgeChamfer.DistanceAngle(Arc, R * 0.999, Angle.FromRadians(Math.PI / 6), top)]).Value.Shape;
+        Shape over = Prism.Chamfer([EdgeChamfer.DistanceAngle(Arc, R * 1.01, Angle.FromRadians(Math.PI / 6), top)], alone).Value.Shape;
+        Assert.True(under.AllEdges().Max(e => e.Tolerance) <= 1e-7);
+        Assert.True(over.AllEdges().Max(e => e.Tolerance) > 0.05);
     }
 
     [Fact]

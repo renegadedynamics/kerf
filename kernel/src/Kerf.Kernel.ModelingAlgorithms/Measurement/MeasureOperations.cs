@@ -39,7 +39,23 @@ public static class MeasureOperations
         /// <exception cref="ArgumentException">The shape is null.</exception>
         public Result<double> IntegrateVolume(MassOptions? options = null) =>
             Warned(ExpectedFailures.Run((shape, options), static a =>
-                (a.shape.IntegrateVolumeOrThrow(a.options), UncheckedWarning(a.shape.AsShape(), a.options, Dimension.Volume))));
+                (a.shape.IntegrateClosedVolumeOrThrow(a.options), UncheckedWarning(a.shape.AsShape(), a.options, Dimension.Volume))));
+
+        // The public figure (decision 90401, placeholder): the faces' volume, kept for the Boolean check as before, and what
+        // closes them across their edges' tolerances, about the same points; failing where the faces don't close at all
+        internal double IntegrateClosedVolumeOrThrow(MassOptions? options = null)
+        {
+            Shape s = NotNull(shape.AsShape());
+            double faces = s.IntegrateVolumeOrThrow(options);
+            // Most parts' faces close as they are: told at a fraction of their measure's cost, kept with it where it's kept
+            bool atHome = KeptVolumes.Keeps(options) && !ParallelVolumes.Current && s.Placement.IsIdentity && s.Orientation == Orientation.Forward;
+            if (!(atHome ? KeptVolumes.MayNeedClosingAtHome(s, faces) : EdgeStrips.MayNeedClosing(s, faces, options?.UseTriangulation ?? false)))
+            {
+                return faces;
+            }
+
+            return faces + (atHome ? KeptVolumes.ClosureAtHome(s, options, faces, VolumeClosure) : VolumeClosure(s, options, faces));
+        }
 
         // The throwing form, for the engine's own callers, which catch its failure or run inside an operation's boundary
         // (decision 3008)
@@ -61,7 +77,8 @@ public static class MeasureOperations
         /// <exception cref="ArgumentException">The shape is null.</exception>
         public Result<double> IntegrateArea(MassOptions? options = null) =>
             Warned(ExpectedFailures.Run((shape, options), static a =>
-                (a.shape.IntegrateAreaOrThrow(a.options), UncheckedWarning(a.shape.AsShape(), a.options, Dimension.Area))));
+                (Integrate(NotNull(a.shape.AsShape()), Dimension.Area, a.options, massOnly: true, closed: true).Mass(),
+                 UncheckedWarning(a.shape.AsShape(), a.options, Dimension.Area))));
 
         // The throwing form, for the engine's own callers (decision 3008)
         internal double IntegrateAreaOrThrow(MassOptions? options = null) => Integrate(NotNull(shape.AsShape()), Dimension.Area, options, massOnly: true).Mass();
@@ -76,10 +93,11 @@ public static class MeasureOperations
         /// <exception cref="ArgumentException">The shape is null.</exception>
         public Result<Point3D> CenterOfArea(MassOptions? options = null) =>
             Warned(ExpectedFailures.Run((shape, options), static a =>
-                (a.shape.CenterOfAreaOrThrow(a.options), UncheckedWarning(a.shape.AsShape(), a.options, Dimension.Area, "center of area"))));
+                (a.shape.CenterOfAreaOrThrow(a.options, closed: true), UncheckedWarning(a.shape.AsShape(), a.options, Dimension.Area, "center of area"))));
 
-        // The throwing form, for the engine's own callers (decision 3008)
-        internal Point3D CenterOfAreaOrThrow(MassOptions? options = null)
+        // The throwing form, for the engine's own callers (decision 3008); the public form closes the faces where edges grew
+        // (decision 90402), the engine's callers' figures are as before
+        internal Point3D CenterOfAreaOrThrow(MassOptions? options = null, bool closed = false)
         {
             Shape s = NotNull(shape.AsShape());
             options ??= Moments;
@@ -89,7 +107,7 @@ public static class MeasureOperations
                 return centre;
             }
 
-            return Integrate(s, Dimension.Area, options).CentreOfMass();
+            return Integrate(s, Dimension.Area, options, closed: closed).CentreOfMass();
         }
 
         /// <summary>The length of the shape's edges (<c>BRepGProp::LinearProperties</c>).</summary>
@@ -118,7 +136,7 @@ public static class MeasureOperations
                 return measured.TryGetValue(out MassProperties? value) ? value : throw new UnconfirmedMeasureException(measured.Diagnostics.First(d => d.IsError));
             }
 
-            return ToMassProperties(Integrate(s, dimension, options ?? Moments), dimension);
+            return ToMassProperties(Integrate(s, dimension, options ?? Moments, closed: true), dimension);
         }
 
         /// <summary>
@@ -408,7 +426,7 @@ public static class MeasureOperations
 
             try
             {
-                MassProperties mixed = ToMassProperties(Integrate(s, dimension, options ?? Moments), dimension);
+                MassProperties mixed = ToMassProperties(Integrate(s, dimension, options ?? Moments, closed: true), dimension);
                 return dimension == Dimension.Volume ? Result<MassProperties>.Success(mixed, [.. parts.VolumeWarnings()]) : mixed;
             }
             catch (UnconfirmedMeasureException e)
@@ -419,7 +437,7 @@ public static class MeasureOperations
 
         try
         {
-            return ToMassProperties(Integrate(s, dimension, options ?? Moments), dimension);
+            return ToMassProperties(Integrate(s, dimension, options ?? Moments, closed: true), dimension);
         }
         catch (UnconfirmedMeasureException e)
         {
@@ -726,13 +744,13 @@ public static class MeasureOperations
     // A centre and moments follow a face's mass less closely than the mass does: 4e-6 out on a cylinder at 1e-6, exact from 1e-8 (decision 1808)
     private static readonly MassOptions Moments = new() { Tolerance = 1e-9 };
 
-    private static Properties Integrate(in Shape shape, Dimension dimension, MassOptions? options, bool massOnly = false)
+    private static Properties Integrate(in Shape shape, Dimension dimension, MassOptions? options, bool massOnly = false, bool closed = false)
     {
         // A mesh's triangles are measured as they are, in closed form, never integrated (decision 2807); wherever a shape
         // holds one, at any depth, it counts by them, the rest of the shape integrated beside it (decision 2808)
         if (dimension != Dimension.Length && MeshParts.Of(shape) is { HasMesh: true } parts)
         {
-            return parts.PropertiesOf(dimension, rest => Integrate(rest, dimension, options, massOnly));
+            return parts.PropertiesOf(dimension, rest => Integrate(rest, dimension, options, massOnly, closed));
         }
 
         options ??= MassOptions.Default;
@@ -765,7 +783,133 @@ public static class MeasureOperations
                 throw new KernelArgumentOutOfRangeException(nameof(dimension), dimension, "Not a dimension.");
         }
 
+        // The public measures close the faces across their edges' tolerances (decisions 90401 and 90402, placeholders)
+        if (closed && dimension == Dimension.Volume)
+        {
+            AddVolumeClosure(shape, props, options, moments: !massOnly);
+        }
+        else if (closed && dimension == Dimension.Area)
+        {
+            AddAreaClosure(shape, props, options, moments: !massOnly);
+        }
+
         return props;
+    }
+
+    // The relative tolerance the closure is held to: the options', or the default's for OCCT's fixed points (Tolerance = 0) and
+    // coarser than the default
+    private static double ClosureTolerance(MassOptions options) =>
+        options.Tolerance > 0 && options.Tolerance < MassOptions.Default.Tolerance ? options.Tolerance : MassOptions.Default.Tolerance;
+
+    // What closes a shape's faces across their edges' tolerances, its volume only, for the public IntegrateVolume: about the
+    // points the faces were taken about, so the faces' figure (given, kept for the Boolean check) and this add up
+    internal static double VolumeClosure(Shape shape, MassOptions? options, double faces)
+    {
+        options ??= MassOptions.Default;
+        if (MeshParts.Of(shape) is { HasMesh: true } parts)
+        {
+            // The meshes close by their triangles; only the rest is integrated, and so closed
+            if (parts.Remainder.IsDefault)
+            {
+                return 0.0;
+            }
+
+            shape = parts.Remainder;
+            faces = IntegratedVolume(shape, options);
+        }
+
+        var props = new Properties();
+        props.AddMass(faces);
+        double before = props.Mass();
+        if (!AddVolumeClosure(shape, props, options, moments: false, partsKnown: false))
+        {
+            // Its strips couldn't be integrated to the whole's tolerance: judged against the faces' figures, which only the
+            // faces' integration gives, measured again (a sliver; rare)
+            return Integrate(shape, Dimension.Volume, options, massOnly: true, closed: true).Mass() - faces;
+        }
+
+        return props.Mass() - before;
+    }
+
+    // False, where the strips' doubt passes the tolerance of the whole and the faces' figures weren't given to judge it by
+    // (partsKnown false: only their sum); otherwise it throws there
+    private static bool AddVolumeClosure(in Shape shape, Properties props, MassOptions? options, bool moments, bool partsKnown = true)
+    {
+        if (!EdgeStrips.MayNeedClosing(shape, props.Mass(), options?.UseTriangulation ?? false))
+        {
+            return true;
+        }
+
+        options ??= MassOptions.Default;
+        double tolerance = ClosureTolerance(options);
+        // The faces' figures added, as the whole is judged against them where it is near nought (decision 2980)
+        double whole = Math.Abs(props.Mass()), scale = Math.Max(whole, props.Parts);
+        // The strips are held to a tenth of the tolerance of the whole, the faces having the rest: a tighter share (a hundredth)
+        // halved their spans past what any figure here moves by, at four times the cost on a section's B-splines
+        var closure = new EdgeClosure(scale > 0 ? 0.1 * tolerance * scale : double.PositiveInfinity, moments);
+        MassPropertiesBuilder.VolumeClosure(shape, props, closure, options.ClosedShellsOnly, options.CountSharedSubShapesOnce, options.UseTriangulation);
+        double total = Math.Abs(props.Mass());
+        // Faces that don't close bound no volume. Where the shape is only open faces or shells, its figure is OCCT's, by
+        // convention: their cones' volume about the origin of the shape's frame, as before. Where it holds a solid or a
+        // closed shell, faces left open beside or in it are counted by that convention too, so the solid's volume is
+        // moved by the point it's taken about (NIST's CTC-05 with its loose face, 1.06%): not measured (decision 90403)
+        // Below 1e-12 of the extent cubed the spread is the arithmetic's: a flat solid of no volume, its faces open, measures
+        // nought about any point
+        double noise = 1e-12 * closure.Extent * closure.Extent * closure.Extent;
+        if (closure.FreeEdges > 0 && closure.Spread > Math.Max(tolerance * total, noise) && HoldsClosedPart(shape))
+        {
+            throw new UnconfirmedMeasureException(Diagnostic.Error(MeasurementDiagnostics.AccuracyUnconfirmed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"The volume couldn't be confirmed to {tolerance:G3}: the faces don't close ({closure.FreeEdges} edge{(closure.FreeEdges == 1 ? " is" : "s are")} used by one face and not by another), so they bound no volume, and the figure, {props.Mass():G9}, depends on the point it's taken about, by up to {closure.Spread:G3} over the faces' extent.")));
+        }
+
+        // Judged against the strips' own figures too, as a face is against its own (decision 2456): a sliver's strips, about a
+        // point as far as the shape is wide, are far larger than it, and its faces were confirmed against theirs likewise
+        if (closure.Doubt > 0.5 * tolerance * Math.Max(Math.Max(total, scale), closure.Parts))
+        {
+            if (!partsKnown)
+            {
+                return false;
+            }
+
+            throw new UnconfirmedMeasureException(Diagnostic.Error(MeasurementDiagnostics.AccuracyUnconfirmed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                $"The volume couldn't be confirmed to {tolerance:G3}: what closes the faces across their edges' tolerances ({closure.Joined} edge uses) couldn't be integrated to it ({closure.Doubt:G3} out).")));
+        }
+
+        return true;
+    }
+
+    private static bool HoldsClosedPart(in Shape shape)
+    {
+        if (new Explorer(shape, ShapeKind.Solid).More())
+        {
+            return true;
+        }
+
+        for (var shells = new Explorer(shape, ShapeKind.Shell); shells.More(); shells.Next())
+        {
+            if (Engine.Topology.Brep.Tool.IsClosed(shells.Current()))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void AddAreaClosure(in Shape shape, Properties props, MassOptions? options, bool moments)
+    {
+        options ??= MassOptions.Default;
+        // As the volume's is gated (decision 90402, placeholder): where no edge grew and the faces are 1 across, or a lone
+        // face uses no edge twice, no strip is joined and its area is the faces'
+        if (!EdgeStrips.MayNeedAreaClosing(shape, options.UseTriangulation))
+        {
+            return;
+        }
+
+        double tolerance = ClosureTolerance(options), whole = Math.Abs(props.Mass());
+        EdgeStrips strips = EdgeStrips.Of(shape, props.CentreOfMass(), whole > 0 ? 0.01 * tolerance * whole : double.PositiveInfinity,
+                                          options.CountSharedSubShapesOnce, options.UseTriangulation, moments, forArea: true);
+        strips.AddAreaTo(props);
     }
 
     // How many times finer than asked the whole may be measured again (decision 2980): ten, a hundred, a thousand

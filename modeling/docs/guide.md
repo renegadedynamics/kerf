@@ -1438,6 +1438,9 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
   confirmed throws `ModelingException` with `measurement.accuracy-unconfirmed`, naming the face and why. It's rare: one measure
   in about 1,600 over OCCT's test shapes, at a precision far tighter than these use. They are shorthands of
   `part.Measure()`, which returns the mass properties as a `Result` and that failure as a failed one.
+  Where an operation grew an edge's tolerance (a split or Boolean of a small part, an import), the faces are closed
+  across it, from their boundaries to the edge's curve, so the figures are those the edges bound, whatever point they're
+  taken about (Kerf decisions 90401 and 90402).
 - `part.IsValid` checks any shape, as build123d's `is_valid`. Check what you import.
 - **An object carries its warnings.** What an operation warned of is on its `Result` (`Diagnostics`) and on the object
   it made (`Warnings`), the same warnings; an object made from warned objects carries theirs too, earlier steps first,

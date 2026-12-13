@@ -372,7 +372,11 @@ public class TaperCheckTests
     {
         // A D-shaft's flat meets its arc at corners, an L's inner corner is rounded (a concave arc), a plate has a D-shaped
         // hole: each was right on 17855d1ac, and its figure is the outline's own, with no kernel offset (decision 2788)
-        Assert.Equal(126.45363961458607, Tapered(TaperProfiles.DShaft(), 10, 5).Value.Volume, 8);
+        // The D-shaft at 5° over 10: the disc of 2.5 less the cap past y = 2, both drawn in by z tan 5°, integrated over z,
+        // 126.45363952320493. Its arc meets its flat at edges of 1.6e-7, whose faces' figure (126.45363961458607 before the
+        // edge strips, decision 90401, placeholder) moved by 1.8e-8 with the point it was taken about; closed, 126.45363952320494
+        // at 1e-12, and at Volume's 1e-6 the figure below
+        Assert.Equal(126.45363953616376, Tapered(TaperProfiles.DShaft(), 10, 5).Value.Volume, 8);
         Assert.Equal(53.43973032958844, Tapered(TaperProfiles.DShaft(), 3, 2).Value.Volume, 8);
         Assert.Equal(214.1422116408937, Tapered(TaperProfiles.RoundedL(), 5, 5).Value.Volume, 8);
         Assert.True(Tapered(TaperProfiles.PlateWithDHole(), 4, 3).Value.IsValid);
