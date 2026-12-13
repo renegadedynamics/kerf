@@ -32,12 +32,48 @@ internal static class GapClosures
     }
 
     /// <summary>
-    /// The closing arcs of <paramref name="face"/>, forward, or null if it has none: no vertex past the default tolerance,
-    /// or no gap longer than that.
+    /// The shortest gap worth closing in a shape: the model's precision, or where the shape is smaller than 1 across (its
+    /// vertices' box), 1e-7 of its size. A gap is read as the face missing or added along it, by its length times the face's
+    /// width, about a point as far as the shape is wide: 1e-7 of a shape 1e-2 across is 1e-5 of it, and a common of two
+    /// cylinders at a scale of 1e-3 moved 3.6e-5 with the point, its curves on its faces ending 4.8e-8 apart at vertices of
+    /// 1e-7 (decision 90401, placeholder). From 1 across, the model's precision as before.
     /// </summary>
-    public static List<Edge>? Of(in Face face)
+    public static double SmallestGap(in Shape s)
     {
         double confusion = global::Kerf.Engine.Foundation.Precision.Confusion();
+        double minX = double.MaxValue, minY = double.MaxValue, minZ = double.MaxValue;
+        double maxX = double.MinValue, maxY = double.MinValue, maxZ = double.MinValue;
+        for (var vertices = new Explorer(s, ShapeKind.Vertex); vertices.More(); vertices.Next())
+        {
+            Point3D p = Tool.Pnt(ShapeCasts.Vertex(vertices.Current()));
+            minX = Math.Min(minX, p.X);
+            minY = Math.Min(minY, p.Y);
+            minZ = Math.Min(minZ, p.Z);
+            maxX = Math.Max(maxX, p.X);
+            maxY = Math.Max(maxY, p.Y);
+            maxZ = Math.Max(maxZ, p.Z);
+        }
+
+        if (minX > maxX)
+        {
+            return confusion;
+        }
+
+        double size = Math.Sqrt((maxX - minX) * (maxX - minX) + (maxY - minY) * (maxY - minY) + (maxZ - minZ) * (maxZ - minZ));
+        return size > 0 ? Math.Min(confusion, 1e-7 * size) : confusion;
+    }
+
+    /// <summary>
+    /// The closing arcs of <paramref name="face"/>, forward, or null if it has none: no vertex past the default tolerance,
+    /// or no gap longer than that; or, where <paramref name="smallestGap"/> is below it (a shape under 1 across), no gap at
+    /// any vertex longer than <paramref name="smallestGap"/>.
+    /// </summary>
+    public static List<Edge>? Of(in Face face, double smallestGap = double.NaN)
+    {
+        double confusion = global::Kerf.Engine.Foundation.Precision.Confusion();
+        // Every vertex is read where the gaps worth closing are below the model's precision, as one within it can have them
+        bool everyVertex = smallestGap < confusion;
+        double shortest = everyVertex ? smallestGap : confusion;
         Face forward = ShapeCasts.Face(face.Oriented(Forward));
         // Rented, as nearly every face with a grown vertex has no gap and so nothing to keep
         End[]? ends = null;
@@ -54,8 +90,8 @@ internal static class GapClosures
                 }
 
                 Exploration.Vertices(edge, out Vertex start, out Vertex end, cumOri: true);
-                bool startGrown = !start.IsDefault && Tool.Tolerance(start) > confusion;
-                bool endGrown = !end.IsDefault && Tool.Tolerance(end) > confusion;
+                bool startGrown = !start.IsDefault && (everyVertex || Tool.Tolerance(start) > confusion);
+                bool endGrown = !end.IsDefault && (everyVertex || Tool.Tolerance(end) > confusion);
                 if (!startGrown && !endGrown)
                 {
                     continue;
@@ -143,7 +179,7 @@ internal static class GapClosures
 
                     all[bestIn].Paired = true;
                     all[bestOut].Paired = true;
-                    if (Arc(surface, placement, vertex, all[bestIn].At, all[bestOut].At, confusion) is { } arc)
+                    if (Arc(surface, placement, vertex, all[bestIn].At, all[bestOut].At, shortest, confusion) is { } arc)
                     {
                         (closures ??= []).Add(arc);
                     }
@@ -166,7 +202,8 @@ internal static class GapClosures
 
     // The arc from one end to the other, or null: not a gap worth an arc; or not one this vertex covers, as the two sides of
     // a seam aren't: a period apart in the parameters, and the line between them is round the surface
-    private static Edge? Arc(Surface surface, in Placement placement, in Vertex vertex, in Point2D from, in Point2D to, double confusion)
+    private static Edge? Arc(Surface surface, in Placement placement, in Vertex vertex, in Point2D from, in Point2D to, double shortest,
+                             double confusion)
     {
         double length = from.DistanceTo(to);
         if (length <= 0.0)
@@ -175,7 +212,7 @@ internal static class GapClosures
         }
 
         Point3D a = On(surface, placement, from), b = On(surface, placement, to);
-        if (a.DistanceTo(b) <= confusion)
+        if (a.DistanceTo(b) <= shortest)
         {
             return null;
         }

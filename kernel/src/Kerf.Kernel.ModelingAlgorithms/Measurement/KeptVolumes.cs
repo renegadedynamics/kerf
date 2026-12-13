@@ -70,6 +70,28 @@ internal static class KeptVolumes
     }
 
     /// <summary>
+    /// What closes the faces of <paramref name="shape"/>, in its own frame, across their edges' tolerances (decision 90401,
+    /// placeholder), for <see cref="MeasureOperations"/>' public <c>IntegrateVolume</c>: computed by <paramref name="close"/>
+    /// from the faces' figure <paramref name="faces"/> if it isn't kept, and kept beside that figure, which the Boolean check
+    /// keeps and reads without it. Where the faces don't close at all it throws, and nothing is kept.
+    /// </summary>
+    internal static double ClosureAtHome(in Shape shape, MassOptions? options, double faces, Func<Shape, MassOptions?, double, double> close)
+    {
+        if (shape.TShape() is not { IsFrozen: true } tShape || WorkingOverlay.Current is not null)
+        {
+            return close(shape, options, faces);
+        }
+        Kept kept = Table.GetValue(tShape, static _ => new Kept());
+        if (Volatile.Read(ref kept.Closure) is { } closure && closure.Faces == faces)
+        {
+            return closure.Volume;
+        }
+        double volume = close(shape, options, faces);
+        Volatile.Write(ref kept.Closure, new Closed(faces, volume));
+        return volume;
+    }
+
+    /// <summary>
     /// The volume <see cref="OfCheck"/> keeps for <paramref name="shape"/>, if it is kept: at a rigid placement, forward or
     /// reversed, its <c>TShape</c>'s in its own frame, signed; false, measuring nothing, if it isn't (lane volchk's split check,
     /// decision 3139, which needs only a scale where nothing is kept).
@@ -143,11 +165,15 @@ internal static class KeptVolumes
 
     private sealed record Figure(double Volume);
 
+    // The closure's figure, and the faces' figure it closed (the same bits wherever it's kept)
+    private sealed record Closed(double Faces, double Volume);
+
     // A TShape's figures: its own frame's, and a list of placed ones whose nodes never change, read and published with
     // Volatile, so a reader sees whole nodes; two threads keeping one at once can lose one, which is only a volume measured again
     private sealed class Kept
     {
         public Figure? Home;
+        public Closed? Closure;
         private Node? _first;
 
         public bool TryGet(in Shape shape, out double volume)

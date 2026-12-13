@@ -1,0 +1,146 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Booleans;
+using Kerf.Construction;
+using Kerf.Engine.Construction.Api;
+using Kerf.Engine.Measurement;
+using Kerf.Engine.Topology.Brep;
+using Kerf.Geometry;
+using Kerf.Measurement;
+using Kerf.Topology;
+
+namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepGProp;
+
+/// <summary>
+/// Measures of a shape whose edges' tolerances grew (decisions 90401 to 90403). A face is integrated over its domain in its
+/// own parameters, bounded by its curves on the surface; where an edge's tolerance grew, those curves on the two faces of the
+/// edge and the edge's own curve differ by up to that tolerance, so the faces don't close and the figure depended on the
+/// point it was taken about. The strip between each face's curve and the edge's curve closes them: the volume, its centre
+/// and moments, and the area are right again, whatever the point.
+/// </summary>
+public class EdgeStripsTests
+{
+    private const double Scale = 1e-3;
+
+    // A plate with a grid of holes cut by a tilted half space: at a scale of 1e-3 the cut's edges grow to 1.85e-5
+    private static Shape CutPlate(double s, int n = 4)
+    {
+        Shape plate = Primitives.Box(n * 10 * s, n * 10 * s, 4 * s, new Frame3D(new Point3D(-n * 5 * s, -n * 5 * s, 0), Direction3D.UnitZ)).Value.Shape;
+        var holes = new List<Shape>();
+        for (int i = 0; i < n; i++)
+        {
+            for (int j = 0; j < n; j++)
+            {
+                var at = new Point3D((i - n / 2.0 + 0.5) * 10 * s, (j - n / 2.0 + 0.5) * 10 * s, -3 * s);
+                holes.Add(Primitives.Cylinder(3 * s, 10 * s, new Frame3D(at, Direction3D.UnitZ)).Value.Shape);
+            }
+        }
+        Shape holed = BooleanOperations.Cut([plate], holes).Value.Shape;
+        // The half space below the plane through o across the normal: a box 1000 across in the plane's frame, centred on o
+        var normal = new Direction3D(0.05, 0.1, 1);
+        var o = new Point3D(0.1 * s, 0, 1 * s);
+        var frame = new Frame3D(o, normal);
+        Vector3D x = new(frame.XDirection.X, frame.XDirection.Y, frame.XDirection.Z), y = new(frame.YDirection.X, frame.YDirection.Y, frame.YDirection.Z),
+            z = new(normal.X, normal.Y, normal.Z);
+        Point3D corner = o - (x + y + 2 * z) * (500 * s);
+        Shape half = Primitives.Box(1000 * s, 1000 * s, 1000 * s, new Frame3D(corner, normal, frame.XDirection)).Value.Shape;
+        // Unchecked: a Boolean's own check of its result (up to 64 faces) finds these faces don't close and fails the cut; with
+        // more holes, as the review's 20 by 20, it isn't checked and the cut is returned
+        return BooleanOperations.Cut([holed], [half], new BooleanOptions { CheckResult = false }).Value.Shape;
+    }
+
+    private static double MaxEdgeTolerance(Shape s) => s.AllEdges().Max(e => Tool.Tolerance(e));
+
+    [Fact]
+    public void A_cut_whose_edges_grew_measures_what_the_same_cut_does_at_a_scale_where_they_didnt()
+    {
+        Shape small = CutPlate(Scale), whole = CutPlate(1);
+        Assert.True(MaxEdgeTolerance(small) > 1e-6, $"the edges grew only to {MaxEdgeTolerance(small)}");
+        double s3 = Scale * Scale * Scale;
+        double truth = whole.IntegrateVolume().Value * s3;
+
+        // The faces alone, as before: off by far more than the precision asked
+        double faces = MeasureOperations.IntegrateVolumeOrThrow(small);
+        Assert.True(Math.Abs(faces - truth) > 1e-5 * truth, $"the faces alone are off by only {(faces - truth) / truth:G3}");
+
+        Assert.Equal(1, small.IntegrateVolume().Value / truth, 1e-6);
+        Assert.Equal(1, small.IntegrateArea().Value / (whole.IntegrateArea().Value * Scale * Scale), 1e-6);
+        MassProperties smallProps = small.MassProperties(Dimension.Volume), wholeProps = whole.MassProperties(Dimension.Volume);
+        Assert.Equal(1, smallProps.Mass / truth, 1e-6);
+        double size = 40 * Scale;
+        Assert.True(smallProps.CenterOfMass.DistanceTo(Scaled(wholeProps.CenterOfMass)) < 1e-6 * size,
+            $"centre {smallProps.CenterOfMass} against {Scaled(wholeProps.CenterOfMass)}");
+        Point3D areaCentre = small.CenterOfArea().Value, wholeAreaCentre = whole.CenterOfArea().Value;
+        Assert.True(areaCentre.DistanceTo(Scaled(wholeAreaCentre)) < 1e-6 * size, $"area centre {areaCentre} against {Scaled(wholeAreaCentre)}");
+    }
+
+    private static Point3D Scaled(Point3D p) => new(p.X * Scale, p.Y * Scale, p.Z * Scale);
+
+    [Fact]
+    public void The_strips_make_the_figure_the_same_about_any_point()
+    {
+        Shape small = CutPlate(Scale);
+        List<double> figures = [], facesAlone = [];
+        foreach (var about in new[] { new Point3D(0, 0, 0), new Point3D(-0.02, -0.02, 0), new Point3D(0.02, 0.02, 0.004) })
+        {
+            EdgeStrips strips = EdgeStrips.Of(small, about, 1e-20, skipShared: false, useTriangulation: false, moments: false);
+            Assert.True(strips.Joined > 0);
+            Assert.Equal(0, strips.FreeEdges);
+            var faces = new Kerf.Engine.Measurement.Properties(about);
+            MassPropertiesBuilder.VolumePropertiesFaces(small, faces, about, 1e-9, skipShared: false, useTriangulation: false);
+            figures.Add(faces.Mass() + strips.Volume);
+            facesAlone.Add(faces.Mass());
+        }
+        // The faces alone differ by some 0.4% about these points; with the strips, by nothing worth the name
+        Assert.True(Math.Abs(facesAlone[2] - facesAlone[1]) > 1e-3 * figures[0], $"the faces alone moved only {facesAlone[2] - facesAlone[1]}");
+        Assert.All(figures, f => Assert.Equal(1, f / figures[0], 1e-7));
+    }
+
+    // Two cylinders, one tilted, in common: at a scale of 1e-3 its curves on its cylinder face end 4.8e-8 apart at vertices of
+    // 1e-7, gaps that weren't closed (decision 2257 closes them past 1e-7 only), and its figure moved 3.6e-5 with the point
+    private static Shape CylinderCommon(double s)
+    {
+        var axis = new Direction3D(Math.Sin(0.5), 0, Math.Cos(0.5));
+        Shape a = Primitives.Cylinder(5 * s, 20 * s).Value.Shape;
+        Shape b = Primitives.Cylinder(4 * s, 30 * s, new Frame3D(new Point3D(1 * s, 0.5 * s, 0), axis, new Direction3D(Math.Cos(0.5), 0, -Math.Sin(0.5)))).Value.Shape;
+        return BooleanOperations.Intersect([a], [b], new BooleanOptions { CheckResult = false }).Value.Shape;
+    }
+
+    [Fact]
+    public void A_small_common_whose_curves_end_apart_measures_what_it_does_at_a_scale_of_1()
+    {
+        double truth = CylinderCommon(1).IntegrateVolume().Value * Scale * Scale * Scale;
+        Shape small = CylinderCommon(Scale);
+        Assert.Equal(1, small.IntegrateVolume().Value / truth, 1e-7);
+        var figures = new List<double>();
+        foreach (var about in new[] { new Point3D(0, 0, 0), new Point3D(0.02, 0.01, 0.03) })
+        {
+            var faces = new Kerf.Engine.Measurement.Properties(about);
+            MassPropertiesBuilder.VolumePropertiesFaces(small, faces, about, 1e-12, skipShared: false, useTriangulation: false, closeGaps: true);
+            figures.Add(faces.Mass() + EdgeStrips.Of(small, about, 1e-25, skipShared: false, useTriangulation: false, moments: false).Volume);
+        }
+        Assert.Equal(1, figures[1] / figures[0], 1e-8);
+    }
+
+    [Fact]
+    public void A_compound_with_a_loose_face_fails_to_measure_its_volume_rather_than_count_the_face_s_cone()
+    {
+        // NIST's ctc_05 imports as a solid and a loose face on the plane of one of its sides; the face's cone about the point the
+        // figure was taken about was counted, 1.06% of the part. A volume that depends on the point is not measured
+        Shape box = Primitives.Box(10, 10, 10).Value.Shape;
+        Shape face = new MakeFace(new Plane3D(new Point3D(10, 0, 0), new Direction3D(1, 0, 0)), 0, 5, 0, 5).Shape();
+        Compound both = new();
+        BrepBuilder builder = new();
+        builder.MakeCompound(ref both);
+        builder.Add(both, box);
+        builder.Add(both, face);
+        Result<double> volume = ((Shape)both).IntegrateVolume();
+        Assert.False(volume.IsSuccess);
+        Assert.Equal(MeasurementDiagnostics.AccuracyUnconfirmed, volume.Error!.Code);
+        Assert.Contains("faces don't close", volume.Error.Message, StringComparison.Ordinal);
+
+        // A closed shape is measured as before, and a loose face's area is still its area
+        Assert.Equal(1000, box.IntegrateVolume().Value, 1e-9);
+        Assert.Equal(625, ((Shape)both).IntegrateArea().Value, 1e-9);
+    }
+}
