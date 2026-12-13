@@ -89,7 +89,7 @@ Result<Part> ring = Revolve(profile.Moved(Placement.Translation(10, 0, 0)), Axis
 // which can't be capped (modeling.not-planar)
 Sketch bottom = new Rectangle(20, 20);
 Sketch top = Placement.Translation(0, 0, 30) * new Circle(6);
-Result<Part> loft = Loft([bottom, top]);
+Result<LoftedPart> loft = Loft([bottom, top]);   // .Value.Part is the solid, .Value.Report what it did
 
 // The convex hull of points: one face for each flat side (points closer than 1e-6 count as one)
 Part hull = new ConvexPolyhedron(points);
@@ -122,10 +122,17 @@ Sketch Section(IReadOnlyList<Point3D> points)
 A section of several edges (an outline with corners) does the same edge by edge: each edge through the same number of
 points in every section, at `i / (m - 1)` for m points.
 
-**A loft you control: `ControlledLoft`.** Beside `Loft`, which stays the default, `ControlledLoft(sections, options)`
-joins the points you name and leaves its ends as you ask. `ModelLoftOptions.Connectors` join a point of one section to a
+**One loft: `Loft`.** `Loft(sections, options)` (`ControlledLoft` before 0.12; 0.11's `Loft(sections, ruled, clean)`,
+over the kernel's `Sweeps.Loft`, is gone: `ruled` is `Interpolation = LoftInterpolation.Straight`, and the result is a
+`LoftedPart`, whose `Part` is the solid) joins the points you name and leaves its ends as you ask. `ModelLoftOptions.Connectors` join a point of one section to a
 point of the next (`SectionPoint.Vertex(i)`, counted in the wire's own order, or `SectionPoint.Near(point)`), and
-`Seams` say where each section's first face starts; what you don't give is chosen, and the report says which. Between the
+`Seams` say where each section's first face starts; what you don't give is chosen, and the report says which. Chosen
+corners are matched by shape (`CornerPairing.Matched`, the default): the same loft however the sections are turned,
+mirrored or drawn (but for exact mirror-image ties, a square to a square turned 45°, which go by the drawing), each corner to the nearest, a reflex corner joined only to a reflex corner (an L to a hexagon leaves
+the L's notch to land within a hexagon edge), and where the sections' corners differ in number, none moved more than
+0.15 of a turn in place. `CornerPairing = CornerPairing.DrawingOrder` joins them
+as drawn instead, each section from its first vertex and, between sections with as many vertices, vertex to vertex in
+order (smooth joins too, as build123d's loft does: two slots stay slots between). Between the
 joined points the sections are paired by arc length (`LoftPairing.ArcLength`) or by each edge's parameter. `Start` and
 `End` are `SectionCondition.Free`, `SectionCondition.Perpendicular(weight, taper)` (square to the section, or leaning
 off square all round by a take-off or draft angle, `taper`, with an extrusion's sign: positive narrows the loft away
@@ -186,13 +193,13 @@ from 1. A Straight loft's creases are proved not to cross; creases that come ver
 can't always be proved, and are refused as `modeling.loft-not-proved`.
 
 ```csharp
-var duct = ControlledLoft([circle, square], new ModelLoftOptions
+var duct = Loft([circle, square], new ModelLoftOptions
 {
     Connectors = [new LoftConnector(0, new SectionPoint.Near(circlePoint), new SectionPoint.Vertex(0))],
     Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular(1.5),
 });
 LoftReport report = duct.Value.Report;   // seams, connectors (chosen or given), twist per pair, how each end was met
-var vase = ControlledLoft([small, wide, wide, small], new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot });
+var vase = Loft([small, wide, wide, small], new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot });
 ```
 
 The sections are kept exactly (lines, arcs, ellipses and B-splines as themselves), every vertex and connector is an
@@ -205,9 +212,9 @@ a section meeting only along it); one that does fails with
 exact curve pairs more than a thousandth of a face away from equal arc length, the result warns with
 `modeling.loft-pairing-approximate`, and the report's `PairingDeviation` says how far. Asked for,
 `LoftPairing.ArcLengthThroughout` pairs by arc length within each face too, to 1e-5 of a face: such curves are
-reparametrized (the same curves, of degree 9 or 12 across a conic), at roughly 4 to 36 times the loft's time and memory and up
-to 75 times as long for later Booleans on it; where that can't be done, the faces are as by arc length and past 1e-5 the
-result warns. Connectors that cross fail with `modeling.loft-connectors-cross`, a
+reparametrized (fitted within 1e-8 mm of the same curves run evenly, at the face's own degree where that serves), at
+roughly 7 to 25 times the poles and 1 to 6 times the time of the loft by arc length, and longer for later Booleans on
+it; where that can't be done, the faces are as by arc length and past 1e-5 the result warns. Connectors that cross fail with `modeling.loft-connectors-cross`, a
 vertex an edit took away with `modeling.loft-no-such-vertex`, a ring whose connectors don't come round with
 `modeling.loft-ring-twisted`.
 
@@ -221,7 +228,7 @@ and a connector between points of the two holes says which is which. `LoftReport
 inner wire in each face, its seams, connectors and face count.
 
 ```csharp
-var tube = ControlledLoft([plate.Faces().First(), flange.Faces().First()]);   // faces with matching holes
+var tube = Loft([plate.Faces().First(), flange.Faces().First()]);   // faces with matching holes
 LoftReport.HoleChain bore = tube.Value.Report.Holes[0];
 ```
 
@@ -239,12 +246,12 @@ points, is an `ArgumentException`; a ring, a `Tangent` end or a connector at a p
 `modeling.loft-options-conflict`; a seam given for a point that isn't the point warns, `modeling.loft-seam-ignored`.
 
 ```csharp
-var cone = ControlledLoft([circle, ShapeFactory.VertexAt(new Point3D(0, 0, 10))]);
-var dome = ControlledLoft([circle, ShapeFactory.VertexAt(new Point3D(0, 0, 10))],
+var cone = Loft([circle, ShapeFactory.VertexAt(new Point3D(0, 0, 10))]);
+var dome = Loft([circle, ShapeFactory.VertexAt(new Point3D(0, 0, 10))],
     new ModelLoftOptions { End = new SectionCondition.Perpendicular(1) });
 ```
 
-**A lofted surface: `ControlledSurfaceLoft`.** Takes the same options and wires that may be open (an arc, a polyline),
+**A lofted surface: `SurfaceLoft`.** Takes the same options and wires that may be open (an arc, a polyline),
 or closed for a tube with no caps, and points at either end, and returns `Result<LoftedSurface>`: one shell, as a
 `Sketch`, and the report. Open and closed together fail with `construction.loft-sections-differ` (value `open`). An
 open section runs from start to end or end to start, whichever pairs nearer with the one before; where neither is
@@ -252,7 +259,7 @@ nearer by twice, the loft fails with `modeling.loft-direction-ambiguous`, and a 
 says which. A straight open section has no plane, so `Perpendicular` on it fails with `modeling.not-planar`.
 
 ```csharp
-var hood = ControlledSurfaceLoft([lowArc, highArc]);         // two open arcs, one face
+var hood = SurfaceLoft([lowArc, highArc]);         // two open arcs, one face
 Sketch skin = hood.Value.Surface;
 ```
 
@@ -319,7 +326,7 @@ stray past their crossings isn't counted as the loft's overshoot.
 ```csharp
 // Four rails alike round two circles: a body of revolution, circles all the way
 var rails = new[] { 0.0, 90, 180, 270 }.Select(a => new LoftRail(new Spline(ProfileAt(a)))).ToList();
-var bulb = ControlledLoft([lowCircle, highCircle], new ModelLoftOptions { Rails = [.. rails] });
+var bulb = Loft([lowCircle, highCircle], new ModelLoftOptions { Rails = [.. rails] });
 double strayed = bulb.Value.Report.Rails.Max(r => r.Deviation);   // to rounding
 ```
 
@@ -349,14 +356,46 @@ meet fail as any loft that runs into itself; a spring within about 0.1% of touch
 (`modeling.loft-not-proved`). A tapered Perpendicular end leaves at its angle and the
 centerline's pace. With a centerline or without, a taper narrows the loft near its end by about a quarter of the loft's
 length times the taper's tangent: past the section's own size, the loft pinches through itself and fails as not proved
-(`modeling.loft-not-proved`). A circle of radius 2 lofted over 50 mm builds at 5° and is refused at 10°. Rails, a ring along a closed centerline, a Curvature end and a rounded point end aren't taken with a
-centerline in this release.
+(`modeling.loft-not-proved`). A circle of radius 2 lofted over 50 mm builds at 5° and is refused at 10°. A ring along a
+closed centerline, a Curvature end and a rounded point end aren't taken with a centerline in this release.
+
+*Rails along a centerline.* A rail is followed where it crosses the plane square to the centerline: at each place along
+the loft, the loft's section there passes through that crossing, so the loft stays square to the centerline everywhere,
+and the rail shapes it as on a straight loft (the rails are applied in the centerline's frames, then carried). A straight
+rail along a line and a circle about an arc's axis are followed exactly (told from the rail's own poles, so a bump on
+an otherwise straight rail is never taken for a line); any other rail is fitted within half the centerline's tolerance,
+smoothly across its own knots (about a pole along the loft for each span of the rail along a line, three along a curve),
+and the carrying has the other half. A rail whose fit would take more than 2,500 poles along the loft, or a loft whose
+rails make it more than 80,000 poles before it is carried, fails at once with `modeling.loft-inexact`, saying to draw
+the rail with fewer points or knots: a line's rail through 2,000 points builds in about 7 s. A rail must run ahead along the centerline: one that
+crosses a plane square to it twice (it runs back along it somewhere), or can't be shown not to, fails with
+`modeling.loft-rail-crosses-twice`. `RailsByHeight` changes nothing along a centerline: it is how a rail is followed
+there already. Each rail's `Deviation` is measured on the loft as made against the rail as drawn, at every span of the
+loft's and of the rail's, and held to the centerline's tolerance (5e-8 mm, or 1e-9 of the loft's size past 50 mm).
+
+*Tilted sections.* A section needn't be square to the centerline. It sits where the centerline crosses its plane,
+nearest its center (a second crossing within twice that distance fails with `modeling.loft-centerline-ambiguous`), and
+its tilt is blended out over the spans beside it by a cubic fall-off: every section of the loft between lies in a plane
+through the centerline, and the spans between two square sections are square, as before. `CenterlineReport.Tilts`
+gives each section's tilt; `LargestTilt` measures only the spans held square, `LargestBlendTilt` the spans beside a tilted
+section. A tilted section keeps its own shape: a circle tilted by θ casts an ellipse r by r·cos θ on the plane square
+to the centerline, so a mitre of circles narrows the duct to r·cos θ across the tilt (1.414 for a radius 2 at 45°,
+14.6% less volume). For a round duct, mitre with an ellipse r by r / cos θ, its long axis the one tilted: its shadow
+is the circle. Paired by arc length (the default), that ellipse's and a circle's points at one fraction of their
+lengths aren't at one angle, so between them the duct bows a little inside the circle (2.000 to 1.998 at 45°);
+`Pairing = LoftPairing.Parameter` pairs them at one angle, and the duct stays round. A square section with a square
+crossing of its plane stays there, as before, even where a tilted crossing lies nearer its center. There is no fixed
+limit on the tilt (a 45° mitre builds): a section is refused only where the loft would run
+back along the centerline beside it (`modeling.loft-section-not-square`; a section reaching r from the centerline on a
+span of length L runs back where 1.5·r·tan θ passes L, about, on a line), or reaches past a bend's center. Perpendicular
+at a tilted section is square to the section, at the centerline's pace, and a taper leans off that. A loft with rails
+takes only square sections in this release (`modeling.loft-options-conflict`).
 
 ```csharp
 // A duct along lines and arcs: circle, rounded square, circle, exactly square to the path all the way
 var path = new FilletPolyline([P(0, 0), P(30, 0), P(30, 30, 10), P(0, 30, 20)], 5);
 Face At(double f, Sketch s) => (path.PlacementAt(f) * s).Faces()[0];
-var duct = ControlledLoft([At(0, new Circle(4)), At(0.5, new RectangleRounded(7, 7, 1)), At(1, new Circle(4))],
+var duct = Loft([At(0, new Circle(4)), At(0.5, new RectangleRounded(7, 7, 1)), At(1, new Circle(4))],
                           new ModelLoftOptions { Centerline = path });
 var how = duct.Value.Report.Centerline!;   // Fitted false; LargestTilt and Deviation to rounding
 ```
@@ -642,8 +681,18 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
 - **Which surface.** A loop in one plane gives a plane, exact. A loop on a sphere, or asked tangent all round to faces
   on one sphere, cylinder, cone or torus, gives that surface trimmed by the loop, exact (`Quadric`, below). A loop of
   exactly four sides (a side is a run of edges meeting smoothly) gives a Coons patch: its edges are the loop's curves
-  exactly. Anything else (two, three, five or more sides), or a patch asked tangent to faces (`TangentTo`) or through
-  points (`Points`), gives a plate: an approximated surface, within the tolerance of its boundary. `patch.Report`
+  exactly. A loop of three or of five to eight sides, with or without faces asked tangent (`TangentTo`) and no points
+  asked, gives a variational fill (`Variational`): one trimmed B-spline surface of least bending over the loop, within
+  the tolerance of its boundary and settled inside to half of it (it's refused, `modeling.patch-unsettled`, if it
+  doesn't settle). Where the fill doesn't apply, or a patch is asked through points (`Points`), the patch is a plate:
+  an approximated surface, within the tolerance of its boundary. The fill doesn't apply to two sides or more than
+  eight, nor to a loop with a reflex corner, a corner turning less than 30° (nearly straight: the fill pinches there)
+  or within 10° of turning right back, corners whose turns can't be compared along their sides, sides whose lengths
+  make no polygon, a side whose curve over the fill's domain can't be fitted, or a fill that pinches at a corner anyway
+  (curving more than 6 times as tightly close to the corner as elsewhere). Where the plate is
+  refused too, the refusal carries the fill's reason as the warning `modeling.patch-fill-declined`. Irregular loops of
+  five to eight sides (uneven sides, mixed corners) are mostly beyond the fill: they decline or are refused, loudly,
+  rather than built. `patch.Report`
   says which (`Construction`), how many sides, the tolerance applied (`AppliedTolerance`), the largest distance from
   the loop (`Deviation`, found by sampling each edge densely and refining around every peak), and for each edge given
   the patch's edge along it, its distance, the angle it meets a `TangentTo` face at (`TangentAngle`), and the face it
@@ -675,9 +724,9 @@ Result<Patch> dome = Patch.Make([rim2], new PatchOptions { TangentTo = [side] })
   applied tolerance are closed. Small fillets and chamfers in a rim (down to 0.001 mm) are not mistaken for crossings.
 - **What decides a plate's middle.** A plate held only by its boundary is shaped by its edges and nothing else. Where
   no face is asked tangent, the plate is of degree 2, which its boundary always determines, but which follows sharp
-  corners less closely: a loop with corners, or of three curved sides, is often refused as off its boundary
-  (`modeling.patch-inexact`, with the figure). Patch such a loop in parts of four sides each, which are Coons patches,
-  exact on their boundaries. Where a face is asked tangent, the plate is of degree 3, its tangency holding its shape.
+  corners less closely: a loop with corners is often refused as off its boundary (`modeling.patch-inexact`, with the
+  figure). Most such loops of three or five to eight sides now go to the variational fill instead; for the rest, patch
+  the loop in parts of four sides each, which are Coons patches, exact on their boundaries. Where a face is asked tangent, the plate is of degree 3, its tangency holding its shape.
   Patch checks each plate before handing it back:
   - inside its boundary, the face is compared with a far finer approximation of the same plate, and refused as inexact
     if it lies further than the tolerance from it;
@@ -1287,7 +1336,7 @@ refused with an `ArgumentOutOfRangeException`.
 ```csharp
 Sketch square = new Rectangle(10, 10);
 Sketch circle = Placement.Translation(0, 0, 10) * new Circle(4);
-Part loft = Loft([square, circle]).Value;
+Part loft = Loft([square, circle]).Value.Part;
 var slow = Chamfer(loft, loft.Edges(), 0.05, options: new ChamferOptions { Timeout = TimeSpan.FromMinutes(2) });
 var unbounded = Chamfer(loft, loft.Edges(), 0.05, options: new ChamferOptions { Timeout = Timeout.InfiniteTimeSpan });
 ```

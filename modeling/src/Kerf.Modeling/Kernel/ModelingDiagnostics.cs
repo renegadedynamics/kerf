@@ -95,58 +95,58 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftFailed { get; } = new("modeling.loft-failed");
 
     /// <summary>
-    /// A controlled loft's connectors between two sections cross or meet (or one crosses the seams), so the loft would fold
+    /// A loft's connectors between two sections cross or meet (or one crosses the seams), so the loft would fold
     /// through itself between them: <c>modeling.loft-connectors-cross</c>, its values <c>section</c> (the pair's first) and
     /// <c>at</c> (how far round the first section, as a fraction from its seam, the crossing connector starts).
     /// </summary>
     public static DiagnosticCode LoftConnectorsCross { get; } = new("modeling.loft-connectors-cross");
 
     /// <summary>
-    /// A controlled loft's seam or connector names a vertex its section hasn't (an edit took it away):
+    /// A loft's seam or connector names a vertex its section hasn't (an edit took it away):
     /// <c>modeling.loft-no-such-vertex</c>, its values <c>section</c>, <c>vertex</c> and <c>vertices</c> (how many it has).
     /// </summary>
     public static DiagnosticCode LoftNoSuchVertex { get; } = new("modeling.loft-no-such-vertex");
 
     /// <summary>
-    /// A controlled loft's connector names a section with no next one: <c>modeling.loft-no-such-section</c>, its values
+    /// A loft's connector names a section with no next one: <c>modeling.loft-no-such-section</c>, its values
     /// <c>section</c> and <c>sections</c>.
     /// </summary>
     public static DiagnosticCode LoftNoSuchSection { get; } = new("modeling.loft-no-such-section");
 
     /// <summary>
-    /// A point given on a controlled loft's section doesn't lie on it: <c>modeling.loft-point-off-section</c>, its values
+    /// A point given on a loft's section doesn't lie on it: <c>modeling.loft-point-off-section</c>, its values
     /// <c>section</c> and <c>distance</c> (mm).
     /// </summary>
     public static DiagnosticCode LoftPointOffSection { get; } = new("modeling.loft-point-off-section");
 
     /// <summary>
-    /// A closed controlled loft whose connectors, followed round the ring, don't bring each point of the first section back
+    /// A closed loft whose connectors, followed round the ring, don't bring each point of the first section back
     /// to where it started, so its faces can't close: <c>modeling.loft-ring-twisted</c>, its value <c>miss</c> (the largest,
     /// as a fraction of the first section's length).
     /// </summary>
     public static DiagnosticCode LoftRingTwisted { get; } = new("modeling.loft-ring-twisted");
 
     /// <summary>
-    /// A controlled loft's section lies edge on to the loft's way there, so which way round it runs can't be told:
+    /// A loft's section lies edge on to the loft's way there, so which way round it runs can't be told:
     /// <c>modeling.loft-section-edge-on</c>, its value <c>section</c>, the section its shape.
     /// </summary>
     public static DiagnosticCode LoftSectionEdgeOn { get; } = new("modeling.loft-section-edge-on");
 
     /// <summary>
-    /// A controlled loft's end section isn't on the faces it should be tangent to: <c>modeling.loft-face-off-section</c>,
+    /// A loft's end section isn't on the faces it should be tangent to: <c>modeling.loft-face-off-section</c>,
     /// its values <c>section</c> and <c>distance</c> (mm), the faces its shapes.
     /// </summary>
     public static DiagnosticCode LoftFaceOffSection { get; } = new("modeling.loft-face-off-section");
 
     /// <summary>
-    /// A face a controlled loft should be tangent to carries on across its section within the section's plane (or along
+    /// A face a loft should be tangent to carries on across its section within the section's plane (or along
     /// the section), so the loft would leave the section sideways: <c>modeling.loft-face-in-section</c>, its value
     /// <c>section</c>, the faces its shapes.
     /// </summary>
     public static DiagnosticCode LoftFaceInSection { get; } = new("modeling.loft-face-in-section");
 
     /// <summary>
-    /// Two faces a controlled loft should be curvature-continuous to (<see cref="SectionCondition.Curvature"/>) meet smoothly
+    /// Two faces a loft should be curvature-continuous to (<see cref="SectionCondition.Curvature"/>) meet smoothly
     /// at a point of its section but bend differently across the section there, so no surface leaving the point can follow
     /// both: <c>modeling.loft-faces-curvature-differ</c>, its values <c>section</c>, the point (<c>x</c>, <c>y</c>,
     /// <c>z</c>) and the two faces' normal curvatures across the section there (<c>curvature-before</c>,
@@ -155,14 +155,14 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftFacesCurvatureDiffer { get; } = new("modeling.loft-faces-curvature-differ");
 
     /// <summary>
-    /// A controlled loft's surface couldn't be made within its tolerance: a section's curve that has no exact B-spline
+    /// A loft's surface couldn't be made within its tolerance: a section's curve that has no exact B-spline
     /// form, or the direction a tangent end asks, couldn't be followed closely enough: <c>modeling.loft-inexact</c>, its
     /// values <c>largest</c> and <c>tolerance</c> (mm, or radians for a direction).
     /// </summary>
     public static DiagnosticCode LoftInexact { get; } = new("modeling.loft-inexact");
 
     /// <summary>
-    /// A warning: within a controlled loft's face, two consecutive sections' exact curves don't run evenly together, so the
+    /// A warning: within a loft's face, two consecutive sections' exact curves don't run evenly together, so the
     /// pairing strays from equal arc length (or parameter) by more than a thousandth of the face's width (by
     /// <see cref="LoftPairing.ArcLengthThroughout"/>, more than 1e-5, where the curves couldn't be reparametrized):
     /// <c>modeling.loft-pairing-approximate</c>, its values <c>largest</c> (the share of the face), <c>face</c> and
@@ -173,14 +173,14 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftPairingApproximate { get; } = new("modeling.loft-pairing-approximate");
 
     /// <summary>
-    /// A controlled loft whose surfaces couldn't be shown free of folds or crossings near a point, though none was found
+    /// A loft whose surfaces couldn't be shown free of folds or crossings near a point, though none was found
     /// there: it is refused, as it may be wrong, with <c>modeling.loft-not-proved</c>, its values <c>x</c>, <c>y</c> and
     /// <c>z</c>. A surface that bends very sharply (a twist close to half a turn) reaches it.
     /// </summary>
     public static DiagnosticCode LoftNotProved { get; } = new("modeling.loft-not-proved");
 
     /// <summary>
-    /// A warning: a controlled loft strays past its sections between two neighbors, by more than its rule allows (1e-6 of
+    /// A warning: a loft strays past its sections between two neighbors, by more than its rule allows (1e-6 of
     /// the largest section's size for <see cref="LoftInterpolation.Straight"/> and <see cref="LoftInterpolation.NoOvershoot"/>,
     /// 5e-2 for <see cref="LoftInterpolation.Smooth"/>): <c>modeling.loft-overshoot</c>, its values <c>largest</c> (the
     /// share of the largest section's size), <c>span</c> (its first section, from 0), <c>x</c>, <c>y</c> and <c>z</c> (where),
@@ -193,7 +193,7 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftOvershoot { get; } = new("modeling.loft-overshoot");
 
     /// <summary>
-    /// A controlled loft's options ask for what can't be built together: a ring with an end condition or with
+    /// A loft's options ask for what can't be built together: a ring with an end condition or with
     /// <see cref="LoftInterpolation.NoOvershoot"/>, a <see cref="LoftInterpolation.Straight"/> loft with an end
     /// condition, a <see cref="SectionCondition.Curvature"/> end on a loft that isn't
     /// <see cref="LoftInterpolation.Smooth"/>, has rails or ends at a point, or a tapered
@@ -203,21 +203,21 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftOptionsConflict { get; } = new("modeling.loft-options-conflict");
 
     /// <summary>
-    /// A controlled loft's section isn't square to its centerline (<see cref="ModelLoftOptions.Centerline"/>) where the
-    /// centerline passes through its plane, past 1e-7 rad: <c>modeling.loft-section-not-square</c>, its values
-    /// <c>section</c> and <c>tilt</c> (radians), and the point. Place the section with the centerline's
-    /// <c>PlacementAt</c>, whose frame is square to it.
+    /// A loft's section is tilted so far from square to its centerline (<see cref="ModelLoftOptions.Centerline"/>)
+    /// that the loft beside it would run back along the centerline, found or not proved (decision 89813):
+    /// <c>modeling.loft-section-not-square</c>, its values <c>section</c>, <c>tilt</c> (radians), <c>found</c> (1 where
+    /// found) and the point. Tilt it less, or move its neighbor further along.
     /// </summary>
     public static DiagnosticCode LoftSectionNotSquare { get; } = new("modeling.loft-section-not-square");
 
     /// <summary>
-    /// A controlled loft's centerline doesn't pass through a section's plane anywhere (or, for a point section, has no
+    /// A loft's centerline doesn't pass through a section's plane anywhere (or, for a point section, has no
     /// foot for it): <c>modeling.loft-centerline-misses</c>, its value <c>section</c>.
     /// </summary>
     public static DiagnosticCode LoftCenterlineMisses { get; } = new("modeling.loft-centerline-misses");
 
     /// <summary>
-    /// Where a controlled loft's sections lie along its centerline can't be told: it passes square through a section's
+    /// Where a loft's sections lie along its centerline can't be told: it passes square through a section's
     /// plane at two places as near the section (values <c>section</c>, <c>apart</c>), or two sections lie at one place on it,
     /// or the sections don't lie along it in their order, one way or the other (values <c>section</c>, <c>at</c>: the
     /// section's distance along the centerline, in mm, from where the loft takes it to start):
@@ -226,34 +226,34 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftCenterlineAmbiguous { get; } = new("modeling.loft-centerline-ambiguous");
 
     /// <summary>
-    /// A controlled loft's centerline turns a corner between its sections, where the planes square to it jump:
+    /// A loft's centerline turns a corner between its sections, where the planes square to it jump:
     /// <c>modeling.loft-centerline-corner</c>, its value <c>angle</c> (radians), and the point. Join its curves smoothly.
     /// </summary>
     public static DiagnosticCode LoftCenterlineCorner { get; } = new("modeling.loft-centerline-corner");
 
     /// <summary>
-    /// A controlled loft reaches past the center of curvature of a bend of its centerline, so it would fold back through
+    /// A loft reaches past the center of curvature of a bend of its centerline, so it would fold back through
     /// itself there, or that it doesn't couldn't be proved: <c>modeling.loft-centerline-too-tight</c>, its values
     /// <c>ratio</c> (the reach over the radius, a bound where not proved), <c>radius</c> and <c>extent</c>, and the point.
     /// </summary>
     public static DiagnosticCode LoftCenterlineTooTight { get; } = new("modeling.loft-centerline-too-tight");
 
     /// <summary>
-    /// A controlled loft's tag (<see cref="ModelLoftOptions.Tags"/>) names a point on a hole's loop of one section and on
+    /// A loft's tag (<see cref="ModelLoftOptions.Tags"/>) names a point on a hole's loop of one section and on
     /// the outer loop, or another hole's, of the next: <c>modeling.loft-tag-loops-differ</c>, the tag its id, its value
     /// <c>section</c> the first of the two (from 0).
     /// </summary>
     public static DiagnosticCode LoftTagLoopsDiffer { get; } = new("modeling.loft-tag-loops-differ");
 
     /// <summary>
-    /// Two of a controlled loft's tags are on one vertex of a section in a way that can't close the faces between them to a
+    /// Two of a loft's tags are on one vertex of a section in a way that can't close the faces between them to a
     /// point (decision 89507): on two neighboring sections, on every section, or with the tags' order reversed either side:
     /// <c>modeling.loft-tags-collapse</c>, the tags its ids, its value <c>section</c>.
     /// </summary>
     public static DiagnosticCode LoftTagsCollapse { get; } = new("modeling.loft-tags-collapse");
 
     /// <summary>
-    /// A controlled loft's rail doesn't cross a section, or not where it can be found: it misses the section's curve by more
+    /// A loft's rail doesn't cross a section, or not where it can be found: it misses the section's curve by more
     /// than 5e-8 mm (the loft passes through both), lies in its plane there, crosses the sections out of order, or the
     /// section has no plane for it to cross (one not planar, or straight): <c>modeling.loft-rail-off-section</c>, its
     /// values <c>rail</c>, <c>section</c> and <c>distance</c> (from the section, where it misses it).
@@ -261,60 +261,62 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftRailOffSection { get; } = new("modeling.loft-rail-off-section");
 
     /// <summary>
-    /// A controlled loft's rail crosses a section more than once: <c>modeling.loft-rail-crosses-twice</c>, its values
-    /// <c>rail</c>, <c>section</c> and <c>apart</c> (the distance between two of the crossings).
+    /// A loft's rail crosses a section more than once: <c>modeling.loft-rail-crosses-twice</c>, its values
+    /// <c>rail</c>, <c>section</c> and <c>apart</c> (the distance between two of the crossings). Along a centerline, also
+    /// a rail that crosses a plane square to the centerline twice, found or not proved (decision 89811): its values
+    /// <c>rail</c>, <c>found</c> and the point, the centerline among its shapes.
     /// </summary>
     public static DiagnosticCode LoftRailCrossesTwice { get; } = new("modeling.loft-rail-crosses-twice");
 
     /// <summary>
-    /// A controlled loft's rail crosses a section away from its tag's point there (<see cref="LoftRail.Tag"/>):
+    /// A loft's rail crosses a section away from its tag's point there (<see cref="LoftRail.Tag"/>):
     /// <c>modeling.loft-rail-off-tag</c>, the tag its id, its values <c>rail</c>, <c>section</c> and <c>distance</c>.
     /// </summary>
     public static DiagnosticCode LoftRailOffTag { get; } = new("modeling.loft-rail-off-tag");
 
     /// <summary>
-    /// A controlled loft's rail turns a corner between its first and last crossings (a join not smooth, or not at a section
+    /// A loft's rail turns a corner between its first and last crossings (a join not smooth, or not at a section
     /// of a loft made of separate spans): <c>modeling.loft-rail-not-smooth</c>, its values <c>rail</c> and <c>angle</c>
     /// (radians).
     /// </summary>
     public static DiagnosticCode LoftRailNotSmooth { get; } = new("modeling.loft-rail-not-smooth");
 
     /// <summary>
-    /// A controlled loft's rail's crossings with a section's plane couldn't be counted for certain (the rail grazes the
+    /// A loft's rail's crossings with a section's plane couldn't be counted for certain (the rail grazes the
     /// plane): <c>modeling.loft-rail-unsettled</c>, its values <c>rail</c> and <c>section</c>.
     /// </summary>
     public static DiagnosticCode LoftRailUnsettled { get; } = new("modeling.loft-rail-unsettled");
 
     /// <summary>
-    /// A controlled loft's rail leaves (or reaches) an end section with a condition other than along the condition's
+    /// A loft's rail leaves (or reaches) an end section with a condition other than along the condition's
     /// direction there, beyond 1e-7 rad: <c>modeling.loft-rail-against-end</c>, its values <c>rail</c>, <c>section</c>
     /// and <c>angle</c> (radians). A spline's tangent condition at that point (W1's <c>SplineTangent</c>) makes it agree.
     /// </summary>
     public static DiagnosticCode LoftRailAgainstEnd { get; } = new("modeling.loft-rail-against-end");
 
     /// <summary>
-    /// A controlled loft's rail crosses a section at (or within a millionth of its size of) the section's center, about
+    /// A loft's rail crosses a section at (or within a millionth of its size of) the section's center, about
     /// which the rail turns and scales it, so the turn is undefined: <c>modeling.loft-rail-at-center</c>, its values
     /// <c>rail</c> and <c>section</c>.
     /// </summary>
     public static DiagnosticCode LoftRailAtCenter { get; } = new("modeling.loft-rail-at-center");
 
     /// <summary>
-    /// Two of a controlled loft's rails cross or meet between its sections (or their crossings are out of order round a
+    /// Two of a loft's rails cross or meet between its sections (or their crossings are out of order round a
     /// section), so the loft would fold between them: <c>modeling.loft-rails-cross</c>, its values <c>rail</c> and
     /// <c>other</c>, and where known <c>section</c>, <c>x</c>, <c>y</c> and <c>z</c>.
     /// </summary>
     public static DiagnosticCode LoftRailsCross { get; } = new("modeling.loft-rails-cross");
 
     /// <summary>
-    /// A warning: a controlled loft bends far more sharply beside a rail than anything it is made from there (its
+    /// A warning: a loft bends far more sharply beside a rail than anything it is made from there (its
     /// <see cref="LoftReport.RailReport.Strain"/> past 5), a ridge the rail forces: <c>modeling.loft-rail-strained</c>, its
     /// values <c>rail</c> and <c>strain</c>.
     /// </summary>
     public static DiagnosticCode LoftRailStrained { get; } = new("modeling.loft-rail-strained");
 
     /// <summary>
-    /// A warning: a controlled loft's rails reach the same place along the loft at different heights
+    /// A warning: a loft's rails reach the same place along the loft at different heights
     /// (<see cref="LoftReport.RailReport.ParameterSpread"/> past 1e-7 of the loft's size), so rails of one shape shape it
     /// as rails that differ: <c>modeling.loft-rail-parameters-differ</c>, once for the loft, its values <c>rail</c> (the
     /// first such), <c>spread</c>, <c>poles</c> (the loft's) and <c>lighter</c> (about as many as rails on one parameter
@@ -333,14 +335,14 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftRailCurvatureBreak { get; } = new("modeling.loft-rail-curvature-break");
 
     /// <summary>
-    /// A warning: a controlled loft's rail was fitted to the loft's spacing within 5e-8 mm, not followed exactly, because its
+    /// A warning: a loft's rail was fitted to the loft's spacing within 5e-8 mm, not followed exactly, because its
     /// crossings are spaced too unevenly against the sections' to be followed exactly:
     /// <c>modeling.loft-rail-fitted</c>, its values <c>rail</c> and <c>poles</c>.
     /// </summary>
     public static DiagnosticCode LoftRailFitted { get; } = new("modeling.loft-rail-fitted");
 
     /// <summary>
-    /// A controlled loft's <see cref="SectionCondition.Along"/> direction lies within 1e-3 of its section's plane, or points
+    /// A loft's <see cref="SectionCondition.Along"/> direction lies within 1e-3 of its section's plane, or points
     /// against the loft's way there: <c>modeling.loft-direction-not-along</c>, its values <c>section</c> (counted from 0;
     /// the message counts from 1) and <c>cosine</c> (between the direction and the section's normal turned to the loft's
     /// way).
@@ -357,7 +359,7 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftMonotoneStops { get; } = new("modeling.loft-monotone-stops");
 
     /// <summary>
-    /// A controlled loft's holes can't be told apart from one section to the next (decision 88001): carried across by the
+    /// A loft's holes can't be told apart from one section to the next (decision 88001): carried across by the
     /// outer wires' own pairing, a hole's center doesn't lie nearest one hole of the next section by at least twice the
     /// next nearest, both ways: <c>modeling.loft-holes-ambiguous</c>, its values <c>section</c> (the first of the pair,
     /// counted from 0; the message counts from 1), <c>hole</c> (its inner wire, from 0) and <c>ratio</c> (the nearest
@@ -366,7 +368,7 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftHolesAmbiguous { get; } = new("modeling.loft-holes-ambiguous");
 
     /// <summary>
-    /// A controlled loft's rounded nose at a point end can't be made (decision 88005): seen along the nose's axis from the
+    /// A loft's rounded nose at a point end can't be made (decision 88005): seen along the nose's axis from the
     /// tip, the section beside it doesn't wind once round the tip (it passes beside it, or through it), so a surface
     /// arriving square to the axis would fold: <c>modeling.loft-nose-off-axis</c>, its values <c>section</c> (the point's,
     /// counted from 0) and <c>winding</c>. Move the tip over the section, or free the end for a sharp tip.
@@ -374,7 +376,7 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftNoseOffAxis { get; } = new("modeling.loft-nose-off-axis");
 
     /// <summary>
-    /// A warning: a controlled loft's section is a point (decision 88004), and the seam given for it in
+    /// A warning: a loft's section is a point (decision 88004), and the seam given for it in
     /// <see cref="ModelLoftOptions.Seams"/> isn't the point, so it is passed over (a point has no seam to place):
     /// <c>modeling.loft-seam-ignored</c>, its value <c>section</c> (the point's, counted from 0). Give
     /// <see cref="SectionPoint.Vertex"/> 0, the point itself, to say nothing.
@@ -832,9 +834,11 @@ public static class ModelingDiagnostics
     public static DiagnosticCode PatchNotTangent { get; } = new("modeling.patch-not-tangent");
 
     /// <summary>
-    /// A corner of a <see cref="Patch"/>'s loop where two edges asked tangent to two faces meet, and the faces' tangent planes
-    /// there differ: no surface can be tangent to both at one point (the top of a box asked tangent to its sides). Values
-    /// <c>angle</c> (degrees, between the faces' normals) and <c>corner</c> (from 1); the two edges are its shapes:
+    /// A corner of a <see cref="Patch"/>'s loop where no surface can be tangent as asked: <c>reason</c> 1, two edges asked
+    /// tangent to two faces meet and the faces' tangent planes there differ (the top of a box asked tangent to its sides);
+    /// <c>reason</c> 2, an edge asked tangent meets one that isn't, and that edge leaves the face's tangent plane there
+    /// (decision 90002). Values <c>angle</c> (degrees, between the faces' normals, or the edge's way out of the plane),
+    /// <c>corner</c> (from 1) and <c>reason</c>; the two edges are its shapes:
     /// <c>modeling.patch-corner-overconstrained</c>.
     /// </summary>
     public static DiagnosticCode PatchCornerOverconstrained { get; } = new("modeling.patch-corner-overconstrained");
@@ -864,6 +868,16 @@ public static class ModelingDiagnostics
     /// tolerance (decision 87015).
     /// </summary>
     public static DiagnosticCode PatchToleranceRaised { get; } = new("modeling.patch-tolerance-raised");
+
+    /// <summary>
+    /// A warning carried with a <see cref="Patch"/>'s refusal: the variational fill (<see cref="PatchConstruction.Variational"/>),
+    /// first for loops of three and of five to eight sides, doesn't apply to this loop, and the plate was tried instead.
+    /// The message says why: a corner nearly straight or turned right back, a reflex corner, corners whose kinds can't be
+    /// compared, sides whose lengths make no polygon, a side whose curve over the domain can't be fitted, or a surface
+    /// that pinches at a corner (decision 90001):
+    /// <c>modeling.patch-fill-declined</c>.
+    /// </summary>
+    public static DiagnosticCode PatchFillDeclined { get; } = new("modeling.patch-fill-declined");
 
     /// <summary>
     /// The faces given to <see cref="Operations.Enclose(IEnumerable{IShape})"/> don't close: sewn, they leave free edges,

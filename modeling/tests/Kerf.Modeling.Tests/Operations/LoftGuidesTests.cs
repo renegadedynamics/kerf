@@ -1,4 +1,4 @@
-// The controlled loft's tag sets, rails, automatic corner matching and two points closing to one (decisions 89501 to
+// The loft's tag sets, rails, automatic corner matching and two points closing to one (decisions 89501 to
 // 89508): rails followed exactly (every rail test measures the loft's distance from each rail and its pole count), the
 // owner's circle-to-circle case circles all the way at today's poles across, and every refusal by its code.
 using System.Globalization;
@@ -67,7 +67,7 @@ public class LoftGuidesTests
 
     private static LoftedPart Built(IEnumerable<IShape> sections, ModelLoftOptions options)
     {
-        var made = ControlledLoft(sections, options);
+        var made = Loft(sections, options);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.True(((Shape)made.Value.Part.Solids().Single()).IsValid);
         return made.Value;
@@ -75,7 +75,7 @@ public class LoftGuidesTests
 
     private static Diagnostic Refused(IEnumerable<IShape> sections, ModelLoftOptions options)
     {
-        var made = ControlledLoft(sections, options);
+        var made = Loft(sections, options);
         Assert.False(made.IsSuccess);
         return made.Error!;
     }
@@ -149,7 +149,7 @@ public class LoftGuidesTests
         Assert.All(made.Report.Rails, r => Assert.Equal(0, r.ParameterSpread, 1e-12));
         Assert.All(made.Report.Rails, r => Assert.InRange(r.Strain, 0.5, 1.5));
         // Its rails are its sections' only guides, so nothing it does strays past them: no overshoot warned
-        Assert.DoesNotContain(ControlledLoft(sections, Rails(rule, [.. Four.Select(t => Rail(t, z => Bowed(z)))])).Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
+        Assert.DoesNotContain(Loft(sections, Rails(rule, [.. Four.Select(t => Rail(t, z => Bowed(z)))])).Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
     }
 
     [Theory]
@@ -272,7 +272,7 @@ public class LoftGuidesTests
         double[] rs = [10, 12, 14, 12, 10];
         double Radius(double z) { double s = 0; for (int i = 0; i < 5; i++) { double l = 1; for (int j = 0; j < 5; j++) if (j != i) l *= (z - zs[j]) / (zs[i] - zs[j]); s += l * rs[i]; } return s; }
         var rails = Four.Select((t, k) => Rail(t, z => Radius(z) + (k == 0 ? 4 : 2) * Math.Abs(Math.Sin(Math.PI * 4 * z / 40)))).ToArray();
-        var made = ControlledLoft([.. zs.Select((z, i) => (Shape)Circle(rs[i], z))], Rails(LoftInterpolation.Smooth, rails));
+        var made = Loft([.. zs.Select((z, i) => (Shape)Circle(rs[i], z))], Rails(LoftInterpolation.Smooth, rails));
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.All(made.Value.Report.Rails, r => Assert.InRange(r.Deviation, 0, 1e-9 * 40));
         // Said always, and warned under Smooth past rounding
@@ -316,7 +316,7 @@ public class LoftGuidesTests
         // Review 2, S6: ellipse to circle, the rails splines whose parameters differ along the loft; one warning for the loft
         // with its poles, about how many rails on one parameter would give, and the remedy that works
         var rails = Four.Select((t, i) => Rail(t, z => { var r0 = i % 2 == 0 ? 12.0 : 8.0; var f = z / 40; return ((1 - f) * r0 + f * 10) * (1 + 0.4 * Math.Sin(Math.PI * f)); })).ToArray();
-        var made = ControlledLoft([Ellipse(12, 8, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, rails));
+        var made = Loft([Ellipse(12, 8, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, rails));
         Assert.True(made.IsSuccess, made.Error?.Message);
         var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftRailParametersDiffer);
         Assert.Equal(made.Value.Report.PoleCount, Value(warning, "poles"));
@@ -332,7 +332,7 @@ public class LoftGuidesTests
     {
         // An open half circle with rails at its ends and middle: a surface
         var arc = (double z) => ShapeFactory.FromEdges([ShapeFactory.Arc(new Circle3D(Level(z), 10), Kerf.Geometry.Angle.FromDegrees(0), Kerf.Geometry.Angle.FromDegrees(180)).Value]).Value;
-        var sheet = ControlledSurfaceLoft([arc(0), arc(40)], Rails(LoftInterpolation.Smooth, [.. new[] { 0, Math.PI / 2, Math.PI }.Select(t => Rail(t, z => Bowed(z)))]));
+        var sheet = SurfaceLoft([arc(0), arc(40)], Rails(LoftInterpolation.Smooth, [.. new[] { 0, Math.PI / 2, Math.PI }.Select(t => Rail(t, z => Bowed(z)))]));
         Assert.True(sheet.IsSuccess, sheet.Error?.Message);
         Assert.All(sheet.Value.Report.Rails, r => Assert.InRange(r.Deviation, 0, 1e-9 * 40));
         // A face with a hole: the outer follows its rails, the hole is carried through as without them
@@ -357,7 +357,7 @@ public class LoftGuidesTests
         foreach (var rail in rails)
         {
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            var made = ControlledLoft([Circle(10, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, rail));
+            var made = Loft([Circle(10, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, rail));
             Assert.False(made.IsSuccess);
             Assert.Contains(made.Error!.Code, new[] { ModelingDiagnostics.LoftRailUnsettled, ModelingDiagnostics.LoftRailOffSection, ModelingDiagnostics.LoftRailNotSmooth });
             Assert.InRange(watch.Elapsed.TotalSeconds, 0, 5);
@@ -405,7 +405,7 @@ public class LoftGuidesTests
         var rails = Four.Select((t, i) => Rail(t, z => { var r0 = i % 2 == 0 ? 12.0 : 8.0; var f = z / 40; return ((1 - f) * r0 + f * 10) * (1 + 0.4 * Math.Sin(Math.PI * f)); })).ToArray();
         foreach (var rule in Rules)
         {
-            var made = ControlledLoft([Ellipse(12, 8, 0), Circle(10, 40)], Rails(rule, rails));
+            var made = Loft([Ellipse(12, 8, 0), Circle(10, 40)], Rails(rule, rails));
             Assert.True(made.IsSuccess, made.Error?.Message);
             Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
         }
@@ -520,7 +520,7 @@ public class LoftGuidesTests
     }
 
     [Fact]
-    public void A_reflex_corner_joins_a_reflex_corner_or_none_and_no_join_turns_past_54_degrees()
+    public void A_reflex_corner_joins_a_reflex_corner_or_none_and_no_join_moves_past_0_15_of_a_turn_in_place()
     {
         // Review 4, SHOULD 1. A reflex corner (turning back a quarter) joins the reflex one, though a convex one is nearer
         Assert.Equal([1], Kerf.Modeling.ControlledLoft.MatchCorners([(0.5, -Math.PI / 2)], [(0.45, Math.PI / 2), (0.9, -Math.PI / 2)]));
@@ -529,8 +529,8 @@ public class LoftGuidesTests
         var t = Built([Polygon(0, (10, 10), (-10, 10), (-10, 4), (-3, 4), (-3, -10), (3, -10), (3, 4), (10, 4)), Square(20)], new ModelLoftOptions());
         Assert.Equal(6088.395061728395, t.Part.Solids().Single().Volume, 1e-6);
         Assert.InRange(Math.Abs(t.Report.Twists.Single().Degrees), 0, 1e-6);
-        // A long L and a Z to a triangle: no connector turns past 54° about the sections' centroids (they turned 68° and
-        // 154°): a join that far is left out, its corner landing within the other's edge
+        // A long L and a Z to a triangle: no join moves past 0.15 of a turn in place (their connectors turned 68° and 154°
+        // about the sections' centroids): a join that far is left out, its corner landing within the other's edge
         static (double X, double Y) Centroid((double X, double Y)[] q)
         {
             double a = 0, x = 0, y = 0;
@@ -654,7 +654,7 @@ public class LoftGuidesTests
     {
         var ring = Enumerable.Range(0, 3).Select(i => (Shape)Circle(5, 0, 30 * i)).ToList();
         Assert.Throws<ArgumentException>(() => new ModelLoftOptions { Rails = [null!] });
-        var refused = ControlledLoft(ring, new ModelLoftOptions { Closed = true, Rails = [new LoftRail(Rail(0, z => 10))] });
+        var refused = Loft(ring, new ModelLoftOptions { Closed = true, Rails = [new LoftRail(Rail(0, z => 10))] });
         Assert.False(refused.IsSuccess);
     }
 
@@ -662,7 +662,7 @@ public class LoftGuidesTests
     public void A_rail_forcing_a_ridge_warns_of_its_strain()
     {
         // Two rails 10° apart, one bowed 4, the other not: the loft bends sharply between them
-        var made = ControlledLoft([Circle(10, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, Rail(0, z => Bowed(z)), Rail(Math.PI / 18, z => 10)));
+        var made = Loft([Circle(10, 0), Circle(10, 40)], Rails(LoftInterpolation.Smooth, Rail(0, z => Bowed(z)), Rail(Math.PI / 18, z => 10)));
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Contains(made.Value.Report.Rails, r => r.Strain > 5);
         Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftRailStrained);
@@ -730,7 +730,7 @@ public class LoftGuidesTests
             var curve = new Curve((Shape)wire);
             return curve.WithTag("M", curve.Edges()[0], fraction);
         }
-        var sheet = ControlledSurfaceLoft([Arc(10, 0, 0.25), Arc(6, 20, 0.75)], new ModelLoftOptions { Tags = ["M"] });
+        var sheet = SurfaceLoft([Arc(10, 0, 0.25), Arc(6, 20, 0.75)], new ModelLoftOptions { Tags = ["M"] });
         Assert.True(sheet.IsSuccess, sheet.Error?.Message);
         var m = sheet.Value.Report.Connectors.Single(c => c.Tag == "M");
         Assert.Equal(0, m.From.DistanceTo(P(10 * Math.Cos(Math.PI / 4), 10 * Math.Sin(Math.PI / 4), 0)), 1e-6);
@@ -900,6 +900,97 @@ public class LoftGuidesTests
         Assert.Equal([1], Kerf.Modeling.ControlledLoft.MatchCorners([(0.5, 1.0)], [(0.1, 1.0), (0.45, 1.0), (0.9, 1.0)]));
     }
 
+    // ---- Corner pairing (decision 90104) ----
+
+    // An L (five convex corners and a reflex one) and a hexagon: as many corners, so the loft zipped them in order from
+    // the seams (before decision 90104), the L's reflex corner to a convex one; matched, the reflex corner joins none (and
+    // lands, by arc length between its neighbors' joins, where the zip put it)
+    private static readonly (double X, double Y)[] Ell = [(-8, -10), (12, -10), (12, -2), (0, -2), (0, 10), (-8, 10)];
+
+    private static (double X, double Y)[] Hexagon(double turn) =>
+        [.. Enumerable.Range(0, 6).Select(i => (12 * Math.Cos((60 * i + turn) * Math.PI / 180), 12 * Math.Sin((60 * i + turn) * Math.PI / 180)))];
+
+    // The outline drawn from its start-th vertex, mirrored (x to -x, the order reversed so it runs the same way round) and
+    // turned about z
+    private static (double X, double Y)[] Drawn((double X, double Y)[] c, int start, bool mirrored = false, double turn = 0)
+    {
+        var round = Enumerable.Range(0, c.Length).Select(i => c[(i + start) % c.Length]);
+        if (mirrored)
+            round = round.Select(p => (-p.X, p.Y)).Reverse();
+        var (cos, sin) = (Math.Cos(turn * Math.PI / 180), Math.Sin(turn * Math.PI / 180));
+        return [.. round.Select(p => (p.X * cos - p.Y * sin, p.X * sin + p.Y * cos))];
+    }
+
+    [Fact]
+    public void Matched_corners_make_one_loft_however_the_outlines_are_drawn_turned_or_mirrored()
+    {
+        var options = new ModelLoftOptions();
+        LoftedPart Made(int startA, int startB, bool mirrored = false, double turn = 0) =>
+            Built([Polygon(0, Drawn(Ell, startA, mirrored, turn)), Polygon(20, Drawn(Hexagon(10), startB, mirrored, turn))], options);
+        var reference = Made(0, 0);
+        var volume = reference.Part.Solids().Single().Volume;
+        // The reflex corner joins none: one fewer chosen connector than corners
+        Assert.Equal(5, reference.Report.Connectors.Count(c => c.Section == 0));
+        foreach (var (a, b, mirrored, turn) in new[] { (1, 0, false, 0.0), (3, 4, false, 0.0), (5, 2, false, 0.0), (0, 0, true, 0.0), (2, 5, true, 0.0), (0, 0, false, 37.0), (4, 1, true, 123.0) })
+        {
+            var made = Made(a, b, mirrored, turn);
+            Assert.Equal(volume, made.Part.Solids().Single().Volume, volume * 1e-9);
+            Assert.Equal(Math.Abs(reference.Report.Twists.Single().Degrees), Math.Abs(made.Report.Twists.Single().Degrees), 1e-6);
+        }
+    }
+
+    [Fact]
+    public void Matched_corners_are_the_same_at_every_scale_where_a_sections_vertices_are_in_line()
+    {
+        // A D (a diameter and an arc) has its two vertices in line with its centroid, so which way it runs, and so which
+        // corners are reflex, is read from points along its edges, not from its vertices (review of 90104, M1: by its
+        // vertices it was rounding, and the D to a D turned 150° lost a join at the 1e-3 scale, 15% of its volume)
+        static Wire Dee(double z, double turn, double scale)
+        {
+            Point3D At(double x, double y) => new(scale * (x * Math.Cos(turn * Math.PI / 180) - y * Math.Sin(turn * Math.PI / 180)),
+                scale * (x * Math.Sin(turn * Math.PI / 180) + y * Math.Cos(turn * Math.PI / 180)), scale * z);
+            return ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(At(-10, 0), At(10, 0)).Value, new ThreePointArc(At(10, 0), At(0, 10), At(-10, 0)).Edge]).Value;
+        }
+        var volumes = new[] { 1e-3, 1, 1e4 }.Select(scale =>
+        {
+            var made = Built([Dee(0, 0, scale), Dee(10, 150, scale)], new ModelLoftOptions());
+            Assert.Equal(2, made.Report.Connectors.Count(c => c.Section == 0));
+            return made.Part.Solids().Single().Volume / (scale * scale * scale);
+        }).ToList();
+        Assert.All(volumes, v => Assert.Equal(volumes[1], v, volumes[1] * 1e-9));
+    }
+
+    [Fact]
+    public void Drawing_order_joins_vertex_to_vertex_from_where_each_outline_is_drawn()
+    {
+        var options = new ModelLoftOptions { CornerPairing = CornerPairing.DrawingOrder };
+        LoftedPart Made(int startB) => Built([Polygon(0, Drawn(Ell, 0)), Polygon(20, Drawn(Hexagon(10), startB))], options);
+        // Every vertex joined to the one as far round: six joins, the seams' included, so the loft follows the drawing. The
+        // hexagon drawn from its fifth vertex (250°) starts near the L's start (231°); drawn from its first (10°), the loft
+        // twists two fifths of a turn and runs into itself, refused, not built otherwise
+        var made = Made(4);
+        Assert.Equal(6, made.Report.Connectors.Count(c => c.Section == 0));
+        var twisted = Loft([Polygon(0, Drawn(Ell, 0)), Polygon(20, Drawn(Hexagon(10), 0))], options);
+        Assert.False(twisted.IsSuccess);
+        // A 20 by 10 rectangle to itself turned 60°: as drawn, each corner to its own, a rigid twist, its middle section the
+        // rectangle scaled by cos 30°, so 20/6 (200 + 4 · 150 + 200); matched, each corner to the nearest in place, two
+        // moving 6.9° and two 66.9° the other way (decision 90104), the same as the mirror image turned 120°
+        (double X, double Y)[] rectangle = [(10, 5), (-10, 5), (-10, -5), (10, -5)];
+        var rigid = Built([Polygon(0, rectangle), Polygon(20, Drawn(rectangle, 0, turn: 60))], options);
+        Assert.Equal(20.0 / 6 * (200 + 4 * 150 + 200), rigid.Part.Solids().Single().Volume, 1e-9);
+        var matched = Built([Polygon(0, rectangle), Polygon(20, Drawn(rectangle, 0, turn: 60))], new ModelLoftOptions());
+        Assert.Equal(4, matched.Report.Connectors.Count(c => c.Section == 0));
+        Assert.Equal(Built([Polygon(0, rectangle), Polygon(20, Drawn(rectangle, 0, turn: 120))], new ModelLoftOptions()).Part.Solids().Single().Volume, matched.Part.Solids().Single().Volume, 1e-9);
+        Assert.NotEqual(rigid.Part.Solids().Single().Volume, matched.Part.Solids().Single().Volume, 1);
+        // Each section's seam at its drawn start
+        Assert.Equal(0, made.Report.Connectors.Single(c => c.Section == 0 && c.IsSeam).From.DistanceTo(P(-8, -10, 0)), 1e-9);
+        // Unequal counts: the seams alone, arc length between them
+        var square = Built([Polygon(0, Drawn(Ell, 0)), Polygon(20, (-10, -10), (10, -10), (10, 10), (-10, 10))], options);
+        Assert.Single(square.Report.Connectors, c => c.Section == 0);
+        // An undefined value is refused at once
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ModelLoftOptions { CornerPairing = (CornerPairing)7 });
+    }
+
     // ---- Lofts without tags or rails: the same poles as before, but those corner matching changes ----
 
     // The base build's hashes (integration/offline at 9a5ec8486), by the catalogue in LoftCatalogue.cs; recorded by the probe
@@ -956,7 +1047,8 @@ public class LoftGuidesTests
         ["nose"] = "EAEF2E8FDA3F3422",
         ["ring of circles"] = "EE6F0C1EAE3D4510",
         ["by parameter"] = "DFAA96E58CC8B8DA",
-        ["arc length throughout"] = "254A7F7607EB469C",
+        // Fitted within 1e-8 mm, not composed exactly (decision 90101; it was 254A7F7607EB469C)
+        ["arc length throughout"] = "1DF68C3932B954B0",
         ["connector"] = "814EB82BF973C671",
         ["seams"] = "8CD43AABCFAC8BB4",
         ["tangent to a cylinder Smooth"] = "397D06D951B3763B",

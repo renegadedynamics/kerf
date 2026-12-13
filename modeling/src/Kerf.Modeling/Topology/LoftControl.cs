@@ -3,7 +3,7 @@ using System.Collections.Immutable;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// A point on one of a controlled loft's sections (<see cref="Operations.ControlledLoft"/>): one of its vertices, or the
+/// A point on one of a loft's sections (<see cref="Operations.Loft(IEnumerable{Shape}, ModelLoftOptions?)"/>): one of its vertices, or the
 /// point of the section nearest a given point.
 /// </summary>
 public abstract record SectionPoint
@@ -39,7 +39,7 @@ public abstract record SectionPoint
 public sealed record LoftConnector(int Section, SectionPoint From, SectionPoint To);
 
 /// <summary>
-/// The shape a controlled loft takes between its sections (<see cref="ModelLoftOptions.Interpolation"/>), one rule for the
+/// The shape a loft takes between its sections (<see cref="ModelLoftOptions.Interpolation"/>), one rule for the
 /// whole loft.
 /// </summary>
 public enum LoftInterpolation
@@ -83,7 +83,7 @@ public enum LoftInterpolation
 }
 
 /// <summary>
-/// How a controlled loft leaves its first section, or arrives at its last (<see cref="ModelLoftOptions.Start"/>,
+/// How a loft leaves its first section, or arrives at its last (<see cref="ModelLoftOptions.Start"/>,
 /// <see cref="ModelLoftOptions.End"/>). Each condition's weight says how far the loft carries on as asked before it turns:
 /// 1 leaves the section at the loft's mean speed, which, as the loft is parametrized by the distance between its sections'
 /// partners, is every span's, the end span's included (in a <see cref="LoftInterpolation.NoOvershoot"/> loft the end span's
@@ -291,7 +291,32 @@ public abstract record SectionCondition
     }
 }
 
-/// <summary>How a controlled loft pairs the points of one section with the next's between the points it joins.</summary>
+/// <summary>
+/// How a loft joins the corners of one section to the next's where neither seams nor connectors are given (decision
+/// 90104).
+/// </summary>
+public enum CornerPairing
+{
+    /// <summary>
+    /// The default: corners matched by shape (decisions 89505, 89509 and 90104), each to the nearest in place round the
+    /// loft and in how sharply it turns, over every way round, ties going to the least twist. Between sections with as
+    /// many corners every corner is joined but a reflex one to a convex one; where the counts differ, a reflex corner only
+    /// to a reflex corner and no join moving more than 0.15 of a turn in place. The same loft however the sections are
+    /// turned, mirrored or drawn (from whichever vertex), but where two ways tie exactly as mirror images (a square to a
+    /// square turned 45°, twisting 45° either way), which goes by the drawing; corners not joined land within the other
+    /// section's edges, by arc length.
+    /// </summary>
+    Matched,
+
+    /// <summary>
+    /// As drawn: each section's seam at the vertex its outline is drawn from, and, where neighboring sections have as many
+    /// vertices, each vertex joined to the one as far round from the start (corners and smooth joins alike, as the
+    /// kernel's loft joins them); otherwise the rest paired by arc length from the seams.
+    /// </summary>
+    DrawingOrder,
+}
+
+/// <summary>How a loft pairs the points of one section with the next's between the points it joins.</summary>
 public enum LoftPairing
 {
     /// <summary>
@@ -309,10 +334,11 @@ public enum LoftPairing
     /// <summary>
     /// By arc length throughout, asked for: as <see cref="ArcLength"/> between the joined points, and within each face too,
     /// to 1e-5 of the face's width. Where the sections' own exact curves don't run evenly together (an ellipse, a
-    /// B-spline), some are reparametrized: the same curves, of a higher degree (9 or 12 across a conic) and with more
-    /// knots. That costs: roughly 4 to 36 times the time and memory of the same loft by <see cref="ArcLength"/>, and later
-    /// Booleans on the result up to 75 times as long. Where it can't be done (a composed degree past 25, a curve approximated, or the loft
-    /// so made refused, most often as not shown free of folds), the faces are as by <see cref="ArcLength"/>, and past 1e-5
+    /// B-spline), some are reparametrized: fitted within 1e-8 mm of the same curves run evenly, with more knots, at the
+    /// face's own degree where that serves and higher where it doesn't (up to three times the curve's). That costs:
+    /// roughly 7 to 25 times the poles and 1 to 6 times the time of the same loft by <see cref="ArcLength"/>, and later
+    /// Booleans on the result take longer too. Where it can't be done (a curve approximated, a fit past 4096 poles, or the
+    /// loft so made refused, most often as not shown free of folds), the faces are as by <see cref="ArcLength"/>, and past 1e-5
     /// the loft warns with <see cref="ModelingDiagnostics.LoftPairingApproximate"/>, its value <c>fell-back</c> 1 where the
     /// loft so made was refused.
     /// </summary>
@@ -320,7 +346,7 @@ public enum LoftPairing
 }
 
 /// <summary>
-/// What a controlled loft did (<see cref="Operations.ControlledLoft"/>): the seams and connectors it joined, chosen or
+/// What a loft did (<see cref="Operations.Loft(IEnumerable{Shape}, ModelLoftOptions?)"/>): the seams and connectors it joined, chosen or
 /// given, how it paired the sections, how far each pair of sections twists, and how it leaves and arrives at its ends,
 /// measured on the solid's own surfaces.
 /// </summary>
@@ -342,7 +368,7 @@ public sealed record LoftReport
     }
 
     /// <summary>
-    /// How a controlled loft followed one of its rails (<see cref="ModelLoftOptions.Rails"/>; decisions 89502 to 89504).
+    /// How a loft followed one of its rails (<see cref="ModelLoftOptions.Rails"/>; decisions 89502 to 89504).
     /// </summary>
     public sealed record RailReport
     {
@@ -448,7 +474,7 @@ public sealed record LoftReport
     public sealed record HoleChain(ImmutableArray<int> InnerWires, ImmutableArray<Point3D> Seams, ImmutableArray<Connector> Connectors, int LateralFaceCount);
 
     /// <summary>
-    /// How far a controlled loft strays past its sections between neighbors (<see cref="Overshoot"/>). At each point across
+    /// How far a loft strays past its sections between neighbors (<see cref="Overshoot"/>). At each point across
     /// a span, the loft is compared with the two sections' points it runs between: in each coordinate of the loft's frame
     /// (its axis from the first section's center to the last's, and across it towards the first section's seam; for a
     /// ring, the span's own), how far past both; and how much further from the span's axis (the line through its two
@@ -529,7 +555,7 @@ public sealed record LoftReport
     public ImmutableArray<RailReport> Rails { get; init; } = [];
 
     /// <summary>
-    /// How a controlled loft was held square to its centerline (<see cref="ModelLoftOptions.Centerline"/>; decisions 89801
+    /// How a loft was held square to its centerline (<see cref="ModelLoftOptions.Centerline"/>; decisions 89801
     /// to 89806).
     /// </summary>
     public sealed record CenterlineReport
@@ -538,12 +564,27 @@ public sealed record LoftReport
         public required ImmutableArray<Point3D> Crossings { get; init; }
 
         /// <summary>
-        /// The largest angle between a section of the loft and the plane square to the centerline it should lie in,
-        /// measured at the sections and at eight places along each span of the surface, at eight points of each span across,
+        /// The largest angle between a section of the loft and the plane square to the centerline it should lie in, on the
+        /// spans between two square sections (decision 89812: beside a tilted one, <see cref="LargestBlendTilt"/>),
+        /// measured at the square sections and at eight places along each span of the surface, at eight points of each span across,
         /// half the spread of their distances from the plane over the furthest reach from the centerline: rounding where the
         /// loft is exact, the fit's error elsewhere.
         /// </summary>
         public required Angle LargestTilt { get; init; }
+
+        /// <summary>
+        /// Each section's tilt (decision 89812): the angle between its plane and the plane square to the centerline where
+        /// the centerline passes through it, in the loft's order (none for a point section). Within 1e-7 rad a section is
+        /// square; past it, its tilt is blended out over the spans beside it, which <see cref="LargestBlendTilt"/> measures.
+        /// </summary>
+        public ImmutableArray<Angle> Tilts { get; init; } = [];
+
+        /// <summary>
+        /// The largest tilt on the spans beside a tilted section (decision 89812): the sections' own and the loft's, measured
+        /// as <see cref="LargestTilt"/> is; none without a tilted section. <see cref="LargestTilt"/> measures only the spans
+        /// between two square sections, where the loft is held square.
+        /// </summary>
+        public Angle LargestBlendTilt { get; init; }
 
         /// <summary>
         /// The largest distance between the loft as made and the loft as defined (its sections carried along the
@@ -581,11 +622,11 @@ public sealed record LoftReport
     public (int U, int V) LargestDegree { get; init; }
 }
 
-/// <summary>A controlled loft's part and its report (<see cref="Operations.ControlledLoft"/>).</summary>
+/// <summary>A loft's part and its report (<see cref="Operations.Loft(IEnumerable{Shape}, ModelLoftOptions?)"/>).</summary>
 public sealed record LoftedPart(Part Part, LoftReport Report);
 
 /// <summary>
-/// A controlled surface loft's surface, one shell as a sketch (a sweep of a curve gives one too), and its report
-/// (<see cref="Operations.ControlledSurfaceLoft"/>).
+/// A surface loft's surface, one shell as a sketch (a sweep of a curve gives one too), and its report
+/// (<see cref="Operations.SurfaceLoft"/>).
 /// </summary>
 public sealed record LoftedSurface(Sketch Surface, LoftReport Report);

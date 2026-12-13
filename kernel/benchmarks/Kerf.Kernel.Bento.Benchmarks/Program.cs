@@ -281,7 +281,7 @@ if (args.Length > 0 && args[0] == "measures")
         Frame3D.At(new Point3D(0, 0, 0)) * new Rectangle(20, 10),
         Frame3D.At(new Point3D(2, 3, 20)) * new Ellipse(12, 6),
         Frame3D.At(new Point3D(-3, 0, 40)) * new Rectangle(8, 16),
-    }).Value;
+    }).Value.Part;
     (string Name, Func<ModelShape> Build)[] others =
     [
         ("helical sweep, size 10", () => Swept(10)),

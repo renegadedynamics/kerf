@@ -235,14 +235,6 @@ public static partial class Operations
     public static Result<Swept<Sketch>> Sweep(Curve section, IShape1D path, ModelSweepOptions? options = null) =>
         Sweep(Single(section), path, options).Map(s => s.As<Sketch>());
 
-    /// <inheritdoc cref="Loft(IEnumerable{IShape}, bool, bool)"/>
-    public static Result<Part> Loft<T>(IEnumerable<T> sections, bool ruled = false, bool clean = true) where T : IShape
-    {
-        var given = Listed(sections);
-        // The kernel's warnings (construction.loft-knots-merged) on the result, each with its own code
-        return Failures.Try(() => LoftOrThrow(Shapes(given), ruled, clean, given));
-    }
-
     /// <inheritdoc cref="Revolve(IShape, Axis3D, Angle?, ModelRevolveOptions?)"/>
     public static Result<Part> Revolve(IEnumerable<IShape> profiles, Axis3D axis, Angle? angle = null, ModelRevolveOptions? options = null)
     {

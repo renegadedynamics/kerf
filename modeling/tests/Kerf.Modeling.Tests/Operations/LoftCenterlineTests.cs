@@ -1,4 +1,4 @@
-// The controlled loft held square to a centerline (decisions 89801 to 89806): a constant section's volume its area times
+// The loft held square to a centerline (decisions 89801 to 89806): a constant section's volume its area times
 // the centerline's length (Pappus) on lines, arcs, line-arc chains, helices and splines, exact where they are lines and
 // arcs; every iso-section measured square to the centerline; sections that change, holes, point ends, end conditions,
 // scales; every refusal by its code; and lofts without a centerline the same poles to the bit as before.
@@ -33,7 +33,7 @@ public class LoftCenterlineTests
     private static Face Section(IShape1D path, double at, Sketch shape) => (path.PlacementAt(at) * shape).Faces()[0];
 
     private static Result<LoftedPart> Loft(IShape1D path, IEnumerable<Shape> sections, ModelLoftOptions? options = null) =>
-        ControlledLoft(sections, (options ?? new ModelLoftOptions()) with { Centerline = (Curve)path });
+        Kerf.Modeling.Operations.Loft(sections, (options ?? new ModelLoftOptions()) with { Centerline = (Curve)path });
 
     private static double Length(IShape1D path) => path.AsShape().Edges().Sum(e => e.Length);
 
@@ -385,7 +385,7 @@ public class LoftCenterlineTests
                 var place = Placement.FromFrame(Frame3D.At(e.At, new Vector3D(t.Y, -t.X, 0), t));
                 return (Shape)(place * (Placement.Translation(offset * scale, 0, 0) * new Circle(radius * scale))).Faces()[0];
             }).ToList();
-            var made = ControlledLoft(sections, new ModelLoftOptions { Centerline = path });
+            var made = Kerf.Modeling.Operations.Loft(sections, new ModelLoftOptions { Centerline = path });
             if (!builds)
             {
                 Assert.Equal(ModelingDiagnostics.LoftCenterlineTooTight, made.Error!.Code);
@@ -418,11 +418,35 @@ public class LoftCenterlineTests
             return (Shape)Section(path, f, Placement.Translation(2 * x, 2 * y, 0) * new Circle(1));
         }).ToList();
         var watch = Stopwatch.StartNew();
-        var made = ControlledLoft(sections, new ModelLoftOptions { Centerline = path });
+        var made = Kerf.Modeling.Operations.Loft(sections, new ModelLoftOptions { Centerline = path });
         Console.WriteLine($"degree-25 Bézier: {watch.Elapsed.TotalSeconds:F2} s, {made.Error?.Message}");
         Assert.Equal(ModelingDiagnostics.LoftInexact, made.Error!.Code);
         Assert.Contains("work", made.Error.Message);
         Assert.True(watch.Elapsed.TotalSeconds < 30, $"{watch.Elapsed.TotalSeconds} s");
+    }
+
+    // Review 3b, S9: the work limit is each band's own, and weighs the centerline's derivatives as they cost, so long or
+    // high-degree centerlines whose fits settle build as they did before it: a helix of 20 turns (its 32 bands' fits once
+    // ran out of one budget for the whole), and a wavy degree-14 B-spline of 50 poles, one band (once refused at a fifth of
+    // its fit, the cost of its evaluations taken as (p + 1)³)
+    [Fact]
+    public void Long_and_high_degree_centerlines_whose_fits_settle_are_within_the_work_limit()
+    {
+        var helix = new Helix(12, 240, 8);
+        var coiled = Loft(helix, new[] { 0.0, 0.5, 1.0 }.Select(f => (Shape)Section(helix, f, new Circle(2))));
+        Assert.True(coiled.IsSuccess, coiled.Error?.Message);
+        Assert.True(coiled.Value.Report.Centerline!.Fitted);
+
+        const int Degree = 14, Count = 50;
+        var poles = Enumerable.Range(0, Count).Select(i => P(2.0 * i, 6 * Math.Sin(i * 0.4), 6 * Math.Cos(i * 0.3))).ToArray();
+        var spans = Count - Degree;
+        var knots = Enumerable.Range(0, spans + 1).Select(i => (double)i / spans).ToArray();
+        var multiplicities = Enumerable.Range(0, spans + 1).Select(i => i == 0 || i == spans ? Degree + 1 : 1).ToArray();
+        IShape1D wave = new Curve([ShapeFactory.FromCurve(new BSplineCurve3D(poles, knots, multiplicities, Degree)).Value]);
+        var waved = Loft(wave, new[] { 0.0, 1.0 }.Select(f => (Shape)Section(wave, f, new Circle(1))));
+        Assert.True(waved.IsSuccess, waved.Error?.Message);
+        Assert.True(waved.Value.Report.Centerline!.Fitted);
+        Assert.True(waved.Value.Part.IsValid);
     }
 
     // Review 2, N11: at 1e4, a section a micrometer either side of a line-arc join (1e-10 of the centerline, so within the
@@ -475,7 +499,7 @@ public class LoftCenterlineTests
         if (name == "line")
         {
             var weight = 1 / Math.Cos(degrees * Math.PI / 180);
-            var plain = ControlledLoft(sections, new ModelLoftOptions { Start = new SectionCondition.Perpendicular(weight, Kerf.Geometry.Angle.FromDegrees(degrees)) });
+            var plain = Kerf.Modeling.Operations.Loft(sections, new ModelLoftOptions { Start = new SectionCondition.Perpendicular(weight, Kerf.Geometry.Angle.FromDegrees(degrees)) });
             Assert.True(plain.IsSuccess, plain.Error?.Message);
             Assert.Equal(plain.Value.Part.Volume, made.Value.Part.Volume, 1e-9 * plain.Value.Part.Volume);
         }
@@ -487,8 +511,7 @@ public class LoftCenterlineTests
         var path = PathOf("arc");
         var two = new[] { 0.0, 1.0 }.Select(f => (Shape)Section(path, f, new Circle(2))).ToList();
         DiagnosticCode Code(Result<LoftedPart> r) => r.Error!.Code;
-        // Rails and end weights
-        Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Code(Loft(path, two, new ModelLoftOptions { Rails = [new LoftRail(new Line(P(2, 0), P(32, 0, 30)))] })));
+        // End weights (rails are taken since decision 89810: LoftCenterlineRailsTests)
         Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Code(Loft(path, two, new ModelLoftOptions { Start = new SectionCondition.Perpendicular(2) })));
         // A Curvature end (decision 89807), named with the centerline
         var cone = Primitives.Cone(2.5, 2, 5, Frame3D.At(P(0, 0, -5), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1))).Value.Shape;
@@ -496,11 +519,11 @@ public class LoftCenterlineTests
         Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Code(curved));
         Assert.Contains("Curvature", curved.Error!.Message);
         Assert.Contains("Centerline", curved.Error.Message);
-        // A section tilted off square
+        // A section tilted off square is taken since decision 89812 (LoftCenterlineTiltTests), its tilt reported
         var tilted = (Shape)(path.PlacementAt(0.5) * (Placement.Rotation(x: Kerf.Geometry.Angle.FromRadians(1e-4)) * new Circle(2))).Faces()[0];
         var notSquare = Loft(path, [two[0], tilted, two[1]]);
-        Assert.Equal(ModelingDiagnostics.LoftSectionNotSquare, Code(notSquare));
-        Assert.Equal(1e-4, notSquare.Error!.Values.Single(x => x.Name == "tilt").Value, 1e-6);
+        Assert.True(notSquare.IsSuccess, notSquare.Error?.Message);
+        Assert.Equal(1e-4, notSquare.Value.Report.Centerline!.Tilts[1].Radians, 1e-12);
         // A section whose plane the centerline never reaches
         var line = new Line(P(0, 0, 0), P(10, 0, 0));
         var away = (Shape)(Placement.Translation(0, 0, 100) * new Circle(2)).Faces()[0];
@@ -624,7 +647,8 @@ public class LoftCenterlineTests
         ["nose"] = "EAEF2E8FDA3F3422",
         ["ring of circles"] = "EE6F0C1EAE3D4510",
         ["by parameter"] = "DFAA96E58CC8B8DA",
-        ["arc length throughout"] = "254A7F7607EB469C",
+        // Fitted within 1e-8 mm, not composed exactly (decision 90101; it was 254A7F7607EB469C)
+        ["arc length throughout"] = "1DF68C3932B954B0",
         ["connector"] = "814EB82BF973C671",
         ["seams"] = "8CD43AABCFAC8BB4",
     };

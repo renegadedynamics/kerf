@@ -132,14 +132,22 @@ public class PatchTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_non_planar_pentagon_of_lines_is_refused_off_its_boundary()
+    public void A_non_planar_pentagon_of_lines_is_filled_where_the_plate_is_off_its_boundary()
     {
         // Its plate at degree 3 left its middle to the curves' starts (reviews 2 and 3); at degree 2, the plate of a loop
-        // with nothing asked tangent (decision 87012), its corners are 3.2e-3 off at its finest. Refused, with the figure
+        // with nothing asked tangent (decision 87012), its corners are 3.2e-3 off at its finest: the plate alone refuses
+        // it, with the figure. The variational fill, first for five sides (decision 90001), is within the tolerance
+        var plate = Patch.Make(Pentagon().Select(e => (IShape)e), new PatchOptions { VariationalFirst = false });
+        Assert.False(plate.IsSuccess);
+        output.WriteLine(plate.Error!.Message);
+        Assert.Equal(ModelingDiagnostics.PatchInexact, plate.Error!.Code);
         var made = Patch.Make(Pentagon().Select(e => (IShape)e));
-        Assert.False(made.IsSuccess);
-        output.WriteLine(made.Error!.Message);
-        Assert.Equal(ModelingDiagnostics.PatchInexact, made.Error!.Code);
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Say("pentagon", made.Value);
+        Assert.Equal(PatchConstruction.Variational, made.Value.Report.Construction);
+        Assert.Equal(5, made.Value.Report.Sides);
+        Assert.True(Along(FaceOf(made.Value), Pentagon()) <= made.Value.Report.AppliedTolerance);
+        Assert.True(FaceOf(made.Value).Validate().IsValid);
     }
 
     [Fact]
@@ -1020,7 +1028,27 @@ public class PatchTests(ITestOutputHelper output)
         output.WriteLine(made.Error!.Message);
         Assert.Equal(ModelingDiagnostics.PatchCornerOverconstrained, made.Error!.Code);
         Assert.True(made.Error.TryGetValue("angle", out var angle) && Math.Abs(angle - 90) < 1e-6);
+        Assert.True(made.Error.TryGetValue("reason", out var reason) && reason == 1, $"{reason}");
         Assert.Contains("4 corners", made.Error.Message);
+    }
+
+    [Fact]
+    public void An_edge_leaving_the_plane_of_the_face_its_neighbor_is_asked_tangent_to_fails_naming_the_corner()
+    {
+        // Decision 90001, reason 2: the box top's front edge asked tangent to the top, then a line down from its end: a
+        // surface along both has the line's way in its tangent plane at that corner, which the top's plane hasn't
+        Part box = new Box(20, 20, 10);
+        var top = box.Faces().MaxBy(f => f.Center().Z);
+        var front = top.Edges().MinBy(e => e.Center().Y);
+        front.TryGetCurve(out var curve, out var range);
+        Point3D a = curve!.Evaluate(range.Minimum), b = curve.Evaluate(range.Maximum), low = P(0, 0, -5);
+        var made = Patch.Make([front, Line(b, low), Line(low, a)], new PatchOptions { TangentTo = [top] });
+        Assert.False(made.IsSuccess);
+        output.WriteLine(made.Error!.Message);
+        Assert.Equal(ModelingDiagnostics.PatchCornerOverconstrained, made.Error!.Code);
+        Assert.True(made.Error.TryGetValue("reason", out var reason) && reason == 2, $"{reason}");
+        Assert.True(made.Error.TryGetValue("angle", out var angle) && angle > 10, $"{angle}");
+        Assert.Contains("2 corners", made.Error.Message);
     }
 
     public static TheoryData<string> Refusals() => [.. RefusalCases.Keys];
@@ -1194,9 +1222,10 @@ public class PatchTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void Two_and_three_sided_loops_are_plates_not_collapsed_Coons_patches()
+    public void Two_and_three_sided_loops_are_never_collapsed_Coons_patches()
     {
-        // Either a plate, never a Coons patch with a collapsed corner, or refused loudly (review 2: one is unsettled)
+        // A plate (two sides) or the variational fill (three, decision 90001), never a Coons patch with a collapsed corner,
+        // or refused loudly (review 2: one is unsettled)
         var (top, bottom) = PillowLoops();
         foreach (var loop in new[] { top, [top[0], bottom[0]] })
         {
@@ -1208,7 +1237,7 @@ public class PatchTests(ITestOutputHelper output)
                 continue;
             }
             output.WriteLine($"{loop.Count} sides: {made.Value.Report.Construction}");
-            Assert.Equal(PatchConstruction.Plate, made.Value.Report.Construction);
+            Assert.Equal(loop.Count == 3 ? PatchConstruction.Variational : PatchConstruction.Plate, made.Value.Report.Construction);
             Assert.Equal(0, FaceOf(made.Value).SubShapes<Edge>().Count(e => e.IsDegenerate));
         }
     }
@@ -1497,8 +1526,17 @@ public class PatchTests(ITestOutputHelper output)
     {
         // Splines through points of great circles: where they lie on the sphere within the tolerance, the patch is the sphere
         // (decision 87013); where they don't, the plate, of degree 2 with nothing tangent, is off its corners (decision
-        // 87012: 3 sides at 35°, 1.6e-3 at its finest), and refused with the figure
+        // 87012: 3 sides at 35°, 1.6e-3 at its finest), and refused with the figure; a loop the variational fill applies
+        // to is that fill (decision 90001: three sides at 50°)
         var made = Patch.Make(SphericalCap(sides, degrees).Select(e => (IShape)e));
+        if (made.IsSuccess && made.Value.Report.Construction == PatchConstruction.Variational)
+        {
+            Say($"cap {sides} at {degrees}", made.Value);
+            Assert.True(made.Value.Report.Deviation <= made.Value.Report.AppliedTolerance);
+            Assert.True(Along(FaceOf(made.Value), SphericalCap(sides, degrees)) <= made.Value.Report.AppliedTolerance);
+            Assert.True(FaceOf(made.Value).Validate().IsValid);
+            return;
+        }
         if (made.IsSuccess)
         {
             Say($"cap {sides} at {degrees}", made.Value);
@@ -1513,7 +1551,9 @@ public class PatchTests(ITestOutputHelper output)
 
     public static TheoryData<string> ThreeSided() => [.. ThreeSidedCases.Keys];
 
-    // Review 1's seven curved three-sided loops, and what each gives today: a plate, or a refusal by code. Ruling 3
+    // Review 1's seven curved three-sided loops, and what each gives today: the sphere, the variational fill (decision
+    // 90001: the nearly flat loop, the cap at 50° and the star, which the plate refused as off their boundaries), or a
+    // refusal by code. Ruling 3
     // (decision 87004) keeps them from collapsed-corner Coons patches; were that to change (PatchBuilder.CoonsFor), these
     // would be its cases
     private static readonly Dictionary<string, (Func<List<Edge>> Loop, DiagnosticCode? Refused)> ThreeSidedCases = new()
@@ -1523,15 +1563,15 @@ public class PatchTests(ITestOutputHelper output)
                              new ThreePointArc(P(0, 0, 10), P(7.0710678118654755, 0, 7.0710678118654755), P(10, 0, 0)).Edges()[0]], null),
         ["cap at 20"] = (() => SphericalCap(3, 20), null),
         ["cap at 35"] = (() => SphericalCap(3, 35), null),
-        ["cap at 50"] = (() => SphericalCap(3, 50), ModelingDiagnostics.PatchInexact),
-        ["star of three"] = (() => SplineLoop(3), ModelingDiagnostics.PatchInexact),
+        ["cap at 50"] = (() => SphericalCap(3, 50), null),
+        ["star of three"] = (() => SplineLoop(3), null),
         ["tent"] = (() => [new ThreePointArc(P(0, -5, 0), P(0, 0, 5), P(0, 5, 0)).Edges()[0], Line(P(0, 5, 0), P(10, 0, 0)), Line(P(10, 0, 0), P(0, -5, 0))], ModelingDiagnostics.PatchInexact),
-        ["nearly flat"] = (() => [Spline(P(0, 0, 0), P(5, -1, 0.5), P(10, 0, 0)), Spline(P(10, 0, 0), P(6, 5, 0.5), P(0, 10, 0)), Spline(P(0, 10, 0), P(-1, 5, 0.2), P(0, 0, 0))], ModelingDiagnostics.PatchInexact),
+        ["nearly flat"] = (() => [Spline(P(0, 0, 0), P(5, -1, 0.5), P(10, 0, 0)), Spline(P(10, 0, 0), P(6, 5, 0.5), P(0, 10, 0)), Spline(P(0, 10, 0), P(-1, 5, 0.2), P(0, 0, 0))], null),
     };
 
     [Theory]
     [MemberData(nameof(ThreeSided))]
-    public void Curved_three_sided_loops_are_plates_or_refused(string name)
+    public void Curved_three_sided_loops_are_the_sphere_the_fill_or_refused(string name)
     {
         var (loop, refused) = ThreeSidedCases[name];
         var made = Patch.Make(loop().Select(e => (IShape)e));
@@ -1543,9 +1583,11 @@ public class PatchTests(ITestOutputHelper output)
             return;
         }
         Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
-        // The octant's arcs lie on one sphere: that sphere's eighth (decision 87013)
-        Assert.Equal(PatchConstruction.Quadric, made.Value.Report.Construction);
+        // The octant's arcs and the caps at 20° and 35° lie on one sphere: that sphere (decision 87013); the rest the fill
+        bool sphere = name is "octant" or "cap at 20" or "cap at 35";
+        Assert.Equal(sphere ? PatchConstruction.Quadric : PatchConstruction.Variational, made.Value.Report.Construction);
         Assert.Equal(3, made.Value.Report.Sides);
+        Assert.True((sphere ? Off(FaceOf(made.Value), loop()) : Along(FaceOf(made.Value), loop())) <= made.Value.Report.AppliedTolerance);
         Assert.True(FaceOf(made.Value).Validate().IsValid);
     }
 
@@ -1602,5 +1644,399 @@ public class PatchTests(ITestOutputHelper output)
         var open = Patch.Make(Gapped(1e-3).Select(e => (IShape)e));
         Assert.Equal(ModelingDiagnostics.PatchNotClosed, open.Error!.Code);
         Assert.True(open.Error.TryGetValue("tolerance", out var join) && join == 1e-5);
+    }
+
+    // ---- The variational fill (decision 90001) ----
+
+    private static readonly PatchOptions Fill = new() { VariationalFirst = true };
+
+    private static Point3D Perm(Point3D p) => new(p.Y, p.Z, p.X);
+
+    // Review 3's three-fold loop: a quarter great circle of radius 10 bulged by `bulge` and tilted by `tilt`, its turns
+    // under (x, y, z) -> (y, z, x), as splines through 25 points
+    private static List<Edge> ThreeFold(double bulge, double tilt, Func<Point3D, Point3D>? place = null)
+    {
+        place ??= p => p;
+        var points = Enumerable.Range(0, 25).Select(k =>
+        {
+            double s = k / 24.0, t = Math.PI / 2 * s, f = 1 + bulge * Math.Sin(Math.PI * s);
+            return k == 0 ? P(10, 0, 0) : k == 24 ? P(0, 10, 0) : P(10 * f * Math.Cos(t), 10 * f * Math.Sin(t), 10 * tilt * Math.Sin(2 * Math.PI * s));
+        }).ToArray();
+        return [Spline([.. points.Select(place)]), Spline([.. points.Select(q => place(Perm(q)))]), Spline([.. points.Select(q => place(Perm(Perm(q))))])];
+    }
+
+    // Points inside the face, by a grid over its parameters, those further than `margin` from the loop
+    private static List<Point3D> Inside(Face face, IEnumerable<Edge> loop, double margin)
+    {
+        var surface = face.ToSurface().Value;
+        var outline = new List<Point2D>();
+        foreach (var e in face.Edges().Where(e => !e.IsDegenerate))
+        {
+            var pc = e.CurveOnFace(face).Value!.Value;
+            for (int k = 0; k < 100; k++)
+                outline.Add(pc.Curve.Evaluate(pc.Range.Minimum + (pc.Range.Maximum - pc.Range.Minimum) * k / 100));
+        }
+        double u0 = outline.Min(q => q.X), u1 = outline.Max(q => q.X), v0 = outline.Min(q => q.Y), v1 = outline.Max(q => q.Y);
+        var edges = loop.ToList();
+        var points = new List<Point3D>();
+        for (int i = 1; i < 24; i++)
+            for (int j = 1; j < 24; j++)
+            {
+                double u = u0 + (u1 - u0) * i / 24, v = v0 + (v1 - v0) * j / 24;
+                if (face.Classify(new Point2D(u, v)).Value == Containment.In)
+                {
+                    var p = surface.Evaluate(u, v);
+                    if (edges.Min(e => e.DistanceTo(p)) > margin)
+                        points.Add(p);
+                }
+            }
+        return points;
+    }
+
+    // The largest distance from the face to its points carried by the loop's own symmetry: zero for the exact fill
+    private static double Asymmetry(Face face, List<Point3D> inside, Func<Point3D, Point3D> symmetry)
+    {
+        var near = SurfaceDistance(face);
+        return inside.Max(q => near(symmetry(q)));
+    }
+
+    // The distance to the face's surface from points on or inside its loop, where the surface's nearest point is the face's:
+    // the nearest of a 64 x 64 grid over the face's parameter box, then Gauss-Newton (Face.DistanceTo, 50 to 250 ms a call on
+    // the fill's faces of up to 69 x 69 poles, made these tests minutes long)
+    private static Func<Point3D, double> SurfaceDistance(Face face)
+    {
+        var surface = face.ToSurface().Value;
+        var box = face.Edges().Where(e => !e.IsDegenerate).SelectMany(e =>
+        {
+            var pc = e.CurveOnFace(face).Value!.Value;
+            return Enumerable.Range(0, 65).Select(k => pc.Curve.Evaluate(pc.Range.Minimum + (pc.Range.Maximum - pc.Range.Minimum) * k / 64));
+        }).ToList();
+        double u0 = box.Min(q => q.X), u1 = box.Max(q => q.X), v0 = box.Min(q => q.Y), v1 = box.Max(q => q.Y);
+        var grid = new List<(double U, double V, Point3D P)>();
+        for (int i = 0; i <= 64; i++)
+            for (int j = 0; j <= 64; j++)
+                grid.Add((u0 + (u1 - u0) * i / 64, v0 + (v1 - v0) * j / 64, surface.Evaluate(u0 + (u1 - u0) * i / 64, v0 + (v1 - v0) * j / 64)));
+        return q =>
+        {
+            var (u, v, _) = grid.MinBy(g => g.P.DistanceTo(q));
+            for (int iteration = 0; iteration < 30; iteration++)
+            {
+                var d = surface.Derivatives(u, v, 1);
+                var r = q - d.Point;
+                double a = d.DerivativeU.Dot(d.DerivativeU), b = d.DerivativeU.Dot(d.DerivativeV), c = d.DerivativeV.Dot(d.DerivativeV), det = a * c - b * b;
+                if (!(Math.Abs(det) > 1e-300))
+                    break;
+                double ru = d.DerivativeU.Dot(r), rv = d.DerivativeV.Dot(r), du = (c * ru - b * rv) / det, dv = (a * rv - b * ru) / det;
+                (u, v) = (Math.Clamp(u + du, u0, u1), Math.Clamp(v + dv, v0, v1));
+                if (Math.Abs(du) + Math.Abs(dv) < 1e-15 * (1 + u1 - u0 + v1 - v0))
+                    break;
+            }
+            return surface.Evaluate(u, v).DistanceTo(q);
+        };
+    }
+
+    // Each loop edge's points against the face, measured here at 200 points an edge
+    private static double Along(Face face, IEnumerable<Edge> loop)
+    {
+        var near = SurfaceDistance(face);
+        return loop.Max(e =>
+        {
+            var c = e.ToCurve();
+            return Enumerable.Range(0, 201).Max(k => near(c.Evaluate(c.Range.Minimum + (c.Range.Maximum - c.Range.Minimum) * (k + 0.3) / 201.6)));
+        });
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(6)]
+    public void The_variational_fill_closes_a_filleted_cube_corner_tangent_to_its_cylinders(double radius)
+    {
+        // Review 3's cube of 20, every edge filleted: the corner's rim asked tangent to its three cylinders, which today's
+        // plate meets only as a plate. The fill: within the tolerance along the rim, tangent within the angle at 50 points of
+        // each edge measured here against each cylinder, and turned onto itself by the corner's symmetry
+        Part box = new Box(20, 20, 20);
+        var faces = Fillet(box, box.Edges(), radius).Value.Faces().ToList();
+        var corner = faces.Where(f => f.ToSurface().Value.TryGetSphere(out _)).MaxBy(f => { var q = f.Center(); return q.X + q.Y + q.Z; });
+        var rim = corner.Edges().Where(e => !e.IsDegenerate).ToList();
+        var cylinders = faces.Where(f => !f.IsSame(corner) && f.Edges().Any(e => rim.Any(x => x.IsSame(e)))).ToList();
+        var made = Patch.Make(rim.Select(e => (IShape)e), Fill with { TangentTo = [.. cylinders] });
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        var report = made.Value.Report;
+        Say("cube corner", made.Value);
+        Assert.Equal(PatchConstruction.Variational, report.Construction);
+        Assert.Equal(3, report.Sides);
+        double T = report.AppliedTolerance;
+        var face = FaceOf(made.Value);
+        Assert.True(face.Validate().IsValid);
+        Assert.True(report.Deviation <= T && report.TangentAngle!.Value.Degrees <= 0.01, $"{report.Deviation} {report.TangentAngle}");
+        Assert.True(Along(face, rim) <= T, $"{Along(face, rim)}");
+        double worst = 0;
+        foreach (var edge in rim)
+        {
+            var cylinder = cylinders.Single(f => f.Edges().Any(e => e.IsSame(edge)));
+            var c = edge.ToCurve();
+            for (int k = 1; k < 50; k++)
+            {
+                var p = c.Evaluate(c.Range.Minimum + (c.Range.Maximum - c.Range.Minimum) * k / 50);
+                var a = face.NormalAt(p).AngleTo(cylinder.NormalAt(p)).Degrees;
+                worst = Math.Max(worst, Math.Min(a, 180 - a));
+            }
+        }
+        output.WriteLine(FormattableString.Invariant($"tangency measured here {worst:G3}°"));
+        Assert.True(worst <= 0.01, $"{worst}");
+        var inside = Inside(face, rim, 0.1 * radius);
+        Assert.True(inside.Count > 100);
+        double asymmetry = Asymmetry(face, inside, Perm);
+        output.WriteLine(FormattableString.Invariant($"asymmetry {asymmetry / T:G3} T"));
+        Assert.True(asymmetry <= T, $"{asymmetry}");
+    }
+
+    [Theory]
+    [InlineData(-0.3, 0.0)]
+    [InlineData(-0.15, 0.0)]
+    [InlineData(0.1, 0.0)]
+    [InlineData(0.2, 0.0)]
+    [InlineData(-0.3, 0.15)]
+    [InlineData(0.1, 0.15)]
+    [InlineData(0.4, 0.0)]
+    [InlineData(0.4, 0.15)]
+    public void The_variational_fill_settles_three_fold_loops_inside(double bulge, double tilt)
+    {
+        // Review 3's ground truth: the loop is carried onto itself by (x, y, z) -> (y, z, x), so the exact fill is too; the
+        // face's distance from its turned inside is its error there. Tilted (0.15), the splines' third derivatives jump by up
+        // to 0.12 at their knots, which once kept the inside from settling; bulged 0.4, each corner's tangent plane overhangs,
+        // more than 90° from the loop's mean plane, which once called the corners reflex
+        var loop = ThreeFold(bulge, tilt);
+        var made = Patch.Make(loop.Select(e => (IShape)e), Fill);
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Say($"three-fold {bulge} {tilt}", made.Value);
+        Assert.Equal(PatchConstruction.Variational, made.Value.Report.Construction);
+        double T = made.Value.Report.AppliedTolerance;
+        var face = FaceOf(made.Value);
+        Assert.True(face.Validate().IsValid);
+        Assert.True(Along(face, loop) <= T, $"{Along(face, loop)}");
+        double asymmetry = Asymmetry(face, Inside(face, loop, 1), Perm);
+        output.WriteLine(FormattableString.Invariant($"asymmetry {asymmetry / T:G3} T"));
+        Assert.True(asymmetry <= T, $"{asymmetry}");
+    }
+
+    // An n-sided cap round z: corners on a circle of 10, each side bowed out by `bow` x 10 and up by `lift` (sine profiles,
+    // splines through 25 points), carried onto itself by a turn of 2π / n
+    private static List<Edge> Cap(int n, double bow, double lift)
+    {
+        var a = P(10, 0, 0);
+        var b = Turn(n, a);
+        var points = Enumerable.Range(0, 25).Select(k =>
+        {
+            double s = k / 24.0;
+            var m = a + (b - a) * s;
+            var outward = new Vector3D(m.X, m.Y, 0).Normalized();
+            return k == 0 ? a : k == 24 ? b : m + outward * (10 * bow * Math.Sin(Math.PI * s)) + new Vector3D(0, 0, lift * Math.Sin(Math.PI * s));
+        }).ToArray();
+        var loop = new List<Edge>();
+        for (int i = 0; i < n; i++)
+        {
+            loop.Add(Spline(points));
+            points = [.. points.Select(q => Turn(n, q))];
+        }
+        return loop;
+    }
+
+    private static Point3D Turn(int n, Point3D q)
+    {
+        double c = Math.Cos(2 * Math.PI / n), s = Math.Sin(2 * Math.PI / n);
+        return new(c * q.X - s * q.Y, s * q.X + c * q.Y, q.Z);
+    }
+
+    [Theory]
+    [InlineData(5, 0.0, 1.0)]
+    [InlineData(5, 0.1, 3.0)]
+    [InlineData(6, 0.1, 1.0)]
+    [InlineData(6, 0.0, 3.0)]
+    [InlineData(8, 0.0, 3.0)]
+    public void The_variational_fill_settles_n_sided_caps_inside(int n, double bow, double lift)
+    {
+        // Stage 3: the domain is the cyclic polygon of the sides' lengths, its corners wider than 75° narrowed by their sides
+        // turning inward. Ground truth as for three sides: the loop's turn carries the exact fill onto itself. Each narrowed
+        // side is one curve whichever its ends' turns: a side made a circular arc when its ends' turns were exactly equal and
+        // a Bézier otherwise once made a regular polygon's sides differ by rounding, 2 to 31 T off its symmetry
+        var loop = Cap(n, bow, lift);
+        var made = Patch.Make(loop.Select(e => (IShape)e), Fill);
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Say($"cap {n} {bow} {lift}", made.Value);
+        Assert.Equal(PatchConstruction.Variational, made.Value.Report.Construction);
+        Assert.Equal(n, made.Value.Report.Sides);
+        double T = made.Value.Report.AppliedTolerance;
+        var face = FaceOf(made.Value);
+        Assert.True(face.Validate().IsValid);
+        Assert.True(Along(face, loop) <= T, $"{Along(face, loop)}");
+        double asymmetry = Asymmetry(face, Inside(face, loop, 1), q => Turn(n, q));
+        output.WriteLine(FormattableString.Invariant($"asymmetry {asymmetry / T:G3} T"));
+        Assert.True(asymmetry <= T, $"{asymmetry}");
+    }
+
+    [Fact]
+    public void The_variational_fill_settles_a_hexagon_of_lines_with_corners_up_and_down()
+    {
+        // Straight sides, corners alternately 1.5 above and below: carried onto itself by two sixths of a turn
+        var corners = Enumerable.Range(0, 6).Select(i => P(10 * Math.Cos(Math.PI * i / 3), 10 * Math.Sin(Math.PI * i / 3), i % 2 == 0 ? 1.5 : -1.5)).ToList();
+        var loop = Enumerable.Range(0, 6).Select(i => Line(corners[i], corners[(i + 1) % 6])).ToList();
+        var made = Patch.Make(loop.Select(e => (IShape)e), Fill);
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Say("zigzag hexagon", made.Value);
+        Assert.Equal(PatchConstruction.Variational, made.Value.Report.Construction);
+        double T = made.Value.Report.AppliedTolerance;
+        var face = FaceOf(made.Value);
+        Assert.True(face.Validate().IsValid);
+        Assert.True(Along(face, loop) <= T, $"{Along(face, loop)}");
+        double asymmetry = Asymmetry(face, Inside(face, loop, 1), q => Turn(6, Turn(6, q)));
+        output.WriteLine(FormattableString.Invariant($"asymmetry {asymmetry / T:G3} T"));
+        Assert.True(asymmetry <= T, $"{asymmetry}");
+    }
+
+    [Fact]
+    public void The_variational_fill_leaves_a_reflex_cornered_loop_to_the_plate()
+    {
+        // An octagon bowed out 1 in its plane turns back at its corners (about 182° in the plane): the fill declines it as
+        // reflex and the plate, tried next, refuses it as off its boundary; nothing is made
+        var made = Patch.Make(Cap(8, 0.1, 1).Select(e => (IShape)e), Fill);
+        Assert.False(made.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.PatchInexact, made.Error!.Code);
+        // The refusal says why the fill wasn't tried (review 1, S2)
+        var declined = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.PatchFillDeclined);
+        Assert.False(declined.IsError);
+        Assert.Contains("is reflex", declined.Message, StringComparison.Ordinal);
+    }
+
+    // A pentagon with corners on a circle of 10, domed by h(1 - r²/100), its first corner moved out along the x axis until it
+    // turns by `turn` degrees between its neighbours (review 1, S1)
+    private static List<Edge> DomePentagon(double turn, double dome)
+    {
+        var c = Enumerable.Range(0, 5).Select(i => (X: 10 * Math.Cos(2 * Math.PI * i / 5), Y: 10 * Math.Sin(2 * Math.PI * i / 5))).ToList();
+        double halfChord = Math.Abs(c[1].Y - c[4].Y) / 2;
+        c[0] = ((c[4].X + c[1].X) / 2 + halfChord * Math.Tan(turn / 2 * Math.PI / 180), 0);
+        Point3D Lift(double x, double y) => P(x, y, dome * (1 - (x * x + y * y) / 100));
+        return [.. Enumerable.Range(0, 5).Select(i =>
+        {
+            var (a, b) = (c[i], c[(i + 1) % 5]);
+            return Spline([.. Enumerable.Range(0, 9).Select(k => Lift(a.X + (b.X - a.X) * k / 8, a.Y + (b.Y - a.Y) * k / 8))]);
+        })];
+    }
+
+    [Theory]
+    [InlineData(11.0, "nearly straight")]
+    [InlineData(30.0, "its surface pinches at corner")]
+    public void The_variational_fill_declines_a_corner_it_would_pinch(double turn, string why)
+    {
+        // At a nearly straight corner the fill pinched, settled and within its tolerance: at 11° it curved 46 times as tightly
+        // within 0.05 mm of the corner as elsewhere. Under 30° it declines the corner; at 30° on this dome the surface it
+        // finds pinches 7.5 times as tightly and is declined. The plate, tried next, refuses the loop, saying why
+        var made = Patch.Make(DomePentagon(turn, 3).Select(e => (IShape)e), Fill);
+        Assert.False(made.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.PatchInexact, made.Error!.Code);
+        var declined = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.PatchFillDeclined);
+        output.WriteLine(declined.Message);
+        Assert.Contains(why, declined.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_variational_fill_keeps_a_corner_that_turns_well()
+    {
+        // The regular domed pentagon (72° at every corner): as tight near its corners as elsewhere
+        var made = Patch.Make(DomePentagon(72, 3).Select(e => (IShape)e), Fill);
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Assert.Equal(PatchConstruction.Variational, made.Value.Report.Construction);
+    }
+
+    [Theory]
+    [InlineData(1e-3)]
+    [InlineData(1.0)]
+    [InlineData(1e3)]
+    public void The_variational_fill_is_within_its_tolerance_at_any_scale_turned_and_moved(double scale)
+    {
+        // Turned 0.7 rad about (0.3, -0.5, 0.8) (Rodrigues), scaled, and moved off the origin
+        var axis = new Vector3D(0.3, -0.5, 0.8).Normalized();
+        var move = new Vector3D(123, -45, 67) * scale;
+        Vector3D Turn(Vector3D v, double a) => v * Math.Cos(a) + axis.Cross(v) * Math.Sin(a) + axis * (axis.Dot(v) * (1 - Math.Cos(a)));
+        Point3D Place(Point3D q) => Point3D.Origin + Turn(new Vector3D(q.X, q.Y, q.Z) * scale, 0.7) + move;
+        Point3D Unplace(Point3D q) { var v = Turn(q - Point3D.Origin - move, -0.7) * (1 / scale); return P(v.X, v.Y, v.Z); }
+        var loop = ThreeFold(-0.15, 0.0, Place);
+        var made = Patch.Make(loop.Select(e => (IShape)e), Fill);
+        if (scale >= 1e3)
+        {
+            // At 1000 times the size the tolerance is still 1e-4, a part in 1e8 of the loop: the fill is 1.9 T off its boundary
+            // at its finest grid (the penalties' precision floor, decision 90001), and the plate further. Refused loudly, both
+            // reasons said
+            Assert.False(made.IsSuccess);
+            output.WriteLine(made.Error!.Message);
+            Assert.Equal(ModelingDiagnostics.PatchInexact, made.Error!.Code);
+            Assert.Contains(made.Diagnostics, d => d.IsError && d.Message.Contains("variational surface", StringComparison.Ordinal));
+            return;
+        }
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Say($"placed x{scale}", made.Value);
+        Assert.Equal(PatchConstruction.Variational, made.Value.Report.Construction);
+        double T = made.Value.Report.AppliedTolerance;
+        var face = FaceOf(made.Value);
+        Assert.True(Along(face, loop) <= T, $"{Along(face, loop)}");
+        double asymmetry = Asymmetry(face, Inside(face, loop, scale), q => Place(Perm(Unplace(q))));
+        output.WriteLine(FormattableString.Invariant($"asymmetry {asymmetry / T:G3} T"));
+        Assert.True(asymmetry <= T, $"{asymmetry}");
+    }
+
+    [Theory]
+    [InlineData(2.0)]
+    [InlineData(5.0)]
+    public void The_variational_fill_closes_long_thin_three_sided_loops(double aspect)
+    {
+        // A base 10 x aspect long, its apex 10 up: at aspect 5 the apex's corner is 135°, narrowed to 75° in the domain by its
+        // sides alone, the sharp corners left as they are (bowing every side once crossed the domain's sides)
+        Point3D a = P(0, 0, 0), b = P(10 * aspect, 0, 0), c = P(4 * aspect, 10, 0);
+        Edge Bow(Point3D p, Point3D q, double up) => Spline([.. Enumerable.Range(0, 13).Select(k => { double s = k / 12.0; var m = p + (q - p) * s; return P(m.X, m.Y, up * Math.Sin(Math.PI * s)); })]);
+        List<Edge> loop = [Bow(a, b, 2), Bow(b, c, 1.5), Bow(c, a, 1)];
+        var made = Patch.Make(loop.Select(e => (IShape)e), Fill);
+        Assert.True(made.IsSuccess, string.Join("; ", made.Diagnostics));
+        Say($"thin {aspect}", made.Value);
+        Assert.Equal(PatchConstruction.Variational, made.Value.Report.Construction);
+        var face = FaceOf(made.Value);
+        Assert.True(face.Validate().IsValid);
+        Assert.True(Along(face, loop) <= made.Value.Report.AppliedTolerance, $"{Along(face, loop)}");
+    }
+
+    [Fact]
+    public void The_variational_fill_refuses_early_where_its_boundary_is_hopeless()
+    {
+        // Placed at 100 times the size, the tolerance still 1e-4 mm: 34 T off at 32 cells, which even the best convergence
+        // can't bring under T/2 by 64; refused there, saying so, not after the finest grids
+        var axis = new Vector3D(0.3, -0.5, 0.8).Normalized();
+        Point3D Place(Point3D q) { var v = new Vector3D(q.X, q.Y, q.Z) * 100; v = v * Math.Cos(0.7) + axis.Cross(v) * Math.Sin(0.7) + axis * (axis.Dot(v) * (1 - Math.Cos(0.7))); return P(v.X + 12300, v.Y - 4500, v.Z + 6700); }
+        var made = Patch.Make(ThreeFold(-0.15, 0.15, Place).Select(e => (IShape)e), Fill);
+        Assert.False(made.IsSuccess);
+        var fill = Assert.Single(made.Diagnostics, d => d.IsError && d.Message.Contains("variational surface", StringComparison.Ordinal));
+        output.WriteLine(fill.Message);
+        Assert.Equal(ModelingDiagnostics.PatchInexact, fill.Code);
+        Assert.True(fill.TryGetValue("cells", out var cells) && cells < 64, $"{cells}");
+        Assert.Contains("too far to come within half its tolerance", fill.Message);
+    }
+
+    [Fact]
+    public void The_variational_fill_is_the_same_on_every_run_and_thread()
+    {
+        var loop = ThreeFold(-0.15, 0.0);
+        var results = new ConcurrentBag<string>();
+        Parallel.For(0, 4, new ParallelOptions { MaxDegreeOfParallelism = 4 }, _ =>
+        {
+            var surface = FaceOf(Patch.Make(loop.Select(e => (IShape)e), Fill).Value).ToSurface().Value;
+            results.Add(string.Join(",", Enumerable.Range(0, 49).Select(k => surface.Evaluate(0.1 + 0.8 * (k % 7) / 6, 0.1 + 0.8 * (k / 7) / 6)).Select(p => FormattableString.Invariant($"{p.X:R} {p.Y:R} {p.Z:R}"))));
+        });
+        Assert.Single(results.Distinct());
+    }
+
+    [Fact]
+    public void The_variational_fill_keeps_its_time_limit()
+    {
+        var made = Patch.Make(ThreeFold(0.0, 0.3).Select(e => (IShape)e), Fill with { Timeout = TimeSpan.FromMilliseconds(20) });
+        Assert.False(made.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.PatchTimedOut, made.Error!.Code);
     }
 }

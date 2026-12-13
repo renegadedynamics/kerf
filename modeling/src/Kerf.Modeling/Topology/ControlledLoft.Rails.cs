@@ -3,7 +3,7 @@ using Kerf.Construction;
 
 namespace Kerf.Modeling;
 
-// A controlled loft's rails (decisions 89502 to 89504, 89508): where each crosses the sections, how the loft's v runs along
+// A loft's rails (decisions 89502 to 89504, 89508): where each crosses the sections, how the loft's v runs along
 // it, and the loft's faces beside it made from the loft without rails by each rail's map, a complex multiplier about the
 // sections' centers in the plane square to the loft's axis (a swung surface, exactly: no fitting).
 internal static partial class ControlledLoft
@@ -297,6 +297,17 @@ internal static partial class ControlledLoft
                     found.Add((t, p, off));
                 }
             var on = found.Where(x => x.Off <= RailMeets).ToList();
+            // A rail that ends on the section, within RailMeets, but that its plane's roots miss: its end a rounding short
+            // of the plane, as far from the origin (decision 89815; review 1, S5: 1e5 away, the plane's height at the end
+            // rounds to 1e-11, past the 1e-12 of the section's size the roots are counted to), crosses it at that end
+            if (on.Count == 0)
+                foreach (var end in new[] { 0.0, rail.Pieces.Count })
+                {
+                    var p = rail.Point(end);
+                    var off = section.Project(p, pairing).Distance;
+                    if (off <= RailMeets && !on.Any(x => Math.Abs(x.T - end) < 1e-12))
+                        on.Add((end, p, off));
+                }
             // A rail through a hole: rails run on outer wires only, in 0.12 (review 1, S4)
             if (on.Count == 0)
                 for (int h = 0; h < holes[s - first].Count; h++)
@@ -913,9 +924,16 @@ internal static partial class ControlledLoft
         return column;
     }
 
-    /// <summary>The center of a section's least-squares circle in the plane square to the frame's axis, at its mean height.</summary>
+    /// <summary>
+    /// The center of a section's least-squares circle in the plane square to the frame's axis, at its mean height. Along a
+    /// centerline (decision 89810), where the rails are applied in each section's own frame there, in that frame and its
+    /// coordinates.
+    /// </summary>
     private static Point3D CircleCenter(Section section, Frame frame)
     {
+        var own = section.CenterlineFrame;
+        if (own is { } f)
+            frame = f;
         const int n = 256;
         double sxx = 0, sxy = 0, sx = 0, syy = 0, sy = 0, sxz = 0, syz = 0, sz = 0, height = 0;
         var total = section.Length(LoftPairing.ArcLength);
@@ -934,6 +952,8 @@ internal static partial class ControlledLoft
         var b = new[] { sxz, syz, sz };
         var solved = Solve3(m, b);
         var (cx, cy) = solved is { } s ? (-s[0] / 2, -s[1] / 2) : (sx / count, sy / count);
+        if (own is not null)
+            return new Point3D(cx, cy, height / count);
         return frame.Origin + frame.E1 * cx + frame.E2 * cy + frame.E3 * (height / count);
     }
 

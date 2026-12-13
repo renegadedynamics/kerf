@@ -190,12 +190,9 @@ public class OperationRecordTests
         Assert.Equal(2, cut.Edges(Select.New).Value.Count);
         var sides = box.Faces().Where(f => Math.Abs(f.NormalAt().Z) < 0.5);
         Assert.Equal(4, Ops.Draft(box, sides, Frame3D.XY, Angle.FromDegrees(5)).Value.Faces(Select.New).Value.Count);
-        // A loft's record names its sections kept, as the caps (decision 2762): its sides are new, its ends aren't, clean or not
-        foreach (var clean in new[] { true, false })
-        {
-            var loft = Ops.Loft([Profile, Placement.Translation(z: 10) * new Circle(3)], clean: clean).Value;
-            Assert.NotNull(loft.History);
-            Assert.Equal(loft.Faces().Count - 2, loft.Faces(Select.New).Value.Count);
-        }
+        // A loft's record names its sections kept, as the caps (decision 2762): its sides are new, its ends aren't
+        var loft = Ops.Loft([Profile, Placement.Translation(z: 10) * new Circle(3)]).Value.Part;
+        Assert.NotNull(loft.History);
+        Assert.Equal(loft.Faces().Count - 2, loft.Faces(Select.New).Value.Count);
     }
 }

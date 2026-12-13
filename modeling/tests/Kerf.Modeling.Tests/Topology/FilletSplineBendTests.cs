@@ -139,7 +139,7 @@ public class FilletSplineBendTests
         // rolling ball to 2.3e-6; ChFi3d at 1.01 times it made an invalid solid, at 1.1 one 0.031 off as a ball. A first form of
         // the judge said 1.723, and 1.55 built wrong with the check on
         Sketch top = Outline(4, 16, 12);
-        Part loft = Loft(new IShape[] { Outline(), top.Moved(Placement.Translation(new Vector3D(0, 0, 10))) }, ruled).Value;
+        Part loft = KernelLoft.Of([Outline(), top.Moved(Placement.Translation(new Vector3D(0, 0, 10)))], ruled);
         Edge seed = TopAt(loft, 10)[0];
         double limit = loft.Shape.FilletRadiusBound([seed]).Value!.Value.Value;
         Assert.InRange(limit, 1.4870, 1.4872);
@@ -188,7 +188,7 @@ public class FilletSplineBendTests
         IShape[] sections = pinchAt == 5.0
             ? [Outline(), Pinch(), Outline().Moved(Placement.Translation(new Vector3D(0, 0, 10)))]
             : [Outline(), Outline().Moved(Placement.Translation(new Vector3D(0, 0, 6))), Pinch(), Outline().Moved(Placement.Translation(new Vector3D(0, 0, 10)))];
-        Part loft = Loft(sections).Value;
+        Part loft = KernelLoft.Of(sections);
         Edge seed = TopAt(loft, 10)[0];
         double limit = loft.Shape.FilletRadiusBound([seed]).Value!.Value.Value;
         Assert.InRange(limit, low, high);
@@ -237,8 +237,8 @@ public class FilletSplineBendTests
         // Review 2 of this lane: a ruled draft lofted through a collinear section at 9.7, so its wall is one surface stored as two
         // faces. Past about 0.3 the ball touches the lower face: round 2 refused there (0.333), where the base built 1 and 1.5 right.
         // The contact search now carries on across the tangent seam (decision 3134), and the limit is the unsplit wall's
-        Part one = Loft(new IShape[] { Outline(), Outline(5, 19, 14).Moved(Placement.Translation(new Vector3D(0, 0, 10))) }, ruled: true).Value;
-        Part split = Loft(new IShape[] { Outline(), Outline(5, 19.03, 14.03).Moved(Placement.Translation(new Vector3D(0, 0, 9.7))), Outline(5, 19, 14).Moved(Placement.Translation(new Vector3D(0, 0, 10))) }, ruled: true).Value;
+        Part one = KernelLoft.Of([Outline(), Outline(5, 19, 14).Moved(Placement.Translation(new Vector3D(0, 0, 10)))], ruled: true);
+        Part split = KernelLoft.Of([Outline(), Outline(5, 19.03, 14.03).Moved(Placement.Translation(new Vector3D(0, 0, 9.7))), Outline(5, 19, 14).Moved(Placement.Translation(new Vector3D(0, 0, 10)))], ruled: true);
         Edge Tightest(Part part) => TopAt(part, 10).Where(e => e.GeometryKind == GeometryKind.BSpline).OrderBy(e => part.Shape.FilletRadiusBound([e]).Value?.Value ?? double.MaxValue).First();
         double whole = one.Shape.FilletRadiusBound([Tightest(one)]).Value!.Value.Value;
         Edge seed = Tightest(split);

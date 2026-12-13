@@ -44,7 +44,15 @@ internal static partial class ControlledLoft
 
         private double T(double fraction) => T0 + (T1 - T0) * fraction;
 
-        private double Speed(double t) => Curve.Derivative(t, 1).Magnitude;
+        // The curve's derivatives evaluated so far: its speed, for its arc length, and two for each MinimalTwist frame. The
+        // centerline's fit counts them for its work limit (MostFitWork), as their number at a site isn't known beforehand
+        public long Evaluations { get; private set; }
+
+        private double Speed(double t)
+        {
+            Evaluations++;
+            return Curve.Derivative(t, 1).Magnitude;
+        }
 
         private double Integrate(double a, double b)
         {
@@ -60,7 +68,11 @@ internal static partial class ControlledLoft
         // asks for its frames many times)
         private CurveFrameLaw? _frames;
 
-        public System.Collections.Immutable.ImmutableArray<CurveFrame> MinimalTwistFrames(ReadOnlySpan<double> ts) => (_frames ??= Curve.FrameLaw(CurveFrameMode.MinimalTwist)).Frames(ts);
+        public System.Collections.Immutable.ImmutableArray<CurveFrame> MinimalTwistFrames(ReadOnlySpan<double> ts)
+        {
+            Evaluations += 2L * ts.Length;
+            return (_frames ??= Curve.FrameLaw(CurveFrameMode.MinimalTwist)).Frames(ts);
+        }
 
         /// <summary>The unit tangent the way the loft runs round the section.</summary>
         public Vector3D Tangent(double t) => Curve.Derivative(t, 1).Normalized() * Math.Sign(T1 - T0);
@@ -336,7 +348,7 @@ internal static partial class ControlledLoft
             return (ReadWire(face.OuterWire().ValueOrFailure(), given, index, -1), holes);
         }
         if (!given.TryAs(out Wire wire))
-            throw new ArgumentException($"Section {index} is a {given.Type}, where a controlled loft takes wires and faces.", "sections");
+            throw new ArgumentException($"Section {index} is a {given.Type}, where a loft takes wires and faces.", "sections");
         return (ReadWire(wire, given, index, -1, surface), []);
     }
 
@@ -381,7 +393,7 @@ internal static partial class ControlledLoft
                     continue;
                 }
                 throw Refusal(ModelingDiagnostics.LoopNotClosed, string.Create(CultureInfo.InvariantCulture,
-                    $"Section {index + 1} isn't closed: its edge {i + 1} ends {gap:G3} mm from where the next begins, and a controlled loft goes through closed sections only{(i == pieces.Count - 1 && !open ? "; ControlledSurfaceLoft lofts open sections into a surface" : "")}."),
+                    $"Section {index + 1} isn't closed: its edge {i + 1} ends {gap:G3} mm from where the next begins, and a loft goes through closed sections only{(i == pieces.Count - 1 && !open ? "; SurfaceLoft lofts open sections into a surface" : "")}."),
                     [("section", index), ("gap", gap)], given);
             }
         }

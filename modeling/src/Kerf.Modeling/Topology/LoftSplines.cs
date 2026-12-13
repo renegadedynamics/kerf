@@ -1,6 +1,6 @@
 namespace Kerf.Modeling;
 
-// The controlled loft's arithmetic (decision 2711): homogeneous points, B-spline bases, a dense solver, and curves held
+// The loft's arithmetic (decision 2711): homogeneous points, B-spline bases, a dense solver, and curves held
 // as homogeneous poles, so a rational section stays exact through knot insertion and interpolation along the loft.
 
 /// <summary>A homogeneous point: (w·P, w), or a vector (v, 0).</summary>
@@ -219,13 +219,22 @@ internal sealed class LoftBasis
     }
 }
 
-/// <summary>A dense LU factorization with partial pivoting, solved for many right-hand sides.</summary>
+/// <summary>
+/// A dense LU factorization with partial pivoting, solved for many right-hand sides. Each row's work runs only over its
+/// entries that can be other than zero (decision 89815; review 1, M3): a B-spline's interpolation is banded, and the
+/// entries past a row's last that isn't zero are exactly zero, so skipping them changes no entry that isn't zero, and no
+/// solution, to the bit (a zero entry is never used but as zero: it is skipped where it would multiply, and is never a
+/// pivot), while the work on a band of width b falls from n³ to n²b and each solve's from n² to nb.
+/// </summary>
 internal sealed class LoftLu
 {
     private readonly double[,] _a;
     private readonly double[][] _rows;
     private readonly int[] _pivot;
     private readonly int _n;
+    // Each factored row's first entry below its diagonal and last above it that isn't zero (its own index where none is),
+    // and each given row's first and last
+    private readonly int[] _first, _last, _rowFirst, _rowLast;
 
     /// <summary>Null where the system is singular.</summary>
     public static LoftLu? Of(double[][] rows)
@@ -240,12 +249,24 @@ internal sealed class LoftLu
         _rows = rows;
         _a = new double[_n, _n];
         _pivot = new int[_n];
+        (_first, _last, _rowFirst, _rowLast) = (new int[_n], new int[_n], new int[_n], new int[_n]);
         singular = rows.Any(r => r.Length != _n);
         if (singular)
             return;
+        // Each row's last entry that isn't zero, as the factorization goes (a row less a multiple of another reaches no
+        // further than the further of the two)
+        var reach = new int[_n];
         for (int i = 0; i < _n; i++)
+        {
+            (_rowFirst[i], _rowLast[i]) = (_n, -1);
             for (int j = 0; j < _n; j++)
+            {
                 _a[i, j] = rows[i][j];
+                if (rows[i][j] != 0)
+                    (_rowFirst[i], _rowLast[i]) = (Math.Min(_rowFirst[i], j), j);
+            }
+            reach[i] = _rowLast[i];
+        }
         for (int k = 0; k < _n; k++)
         {
             int best = k;
@@ -259,17 +280,37 @@ internal sealed class LoftLu
                 return;
             }
             if (best != k)
+            {
                 for (int j = 0; j < _n; j++)
                     (_a[k, j], _a[best, j]) = (_a[best, j], _a[k, j]);
+                (reach[k], reach[best]) = (reach[best], reach[k]);
+            }
             for (int i = k + 1; i < _n; i++)
             {
                 // A zero multiplier leaves the row as it was, so a row with nothing below the pivot (a clamped end) is exact
                 if (_a[i, k] == 0)
                     continue;
                 _a[i, k] /= _a[k, k];
-                for (int j = k + 1; j < _n; j++)
+                for (int j = k + 1; j <= reach[k]; j++)
                     _a[i, j] -= _a[i, k] * _a[k, j];
+                reach[i] = Math.Max(reach[i], reach[k]);
             }
+        }
+        for (int i = 0; i < _n; i++)
+        {
+            (_first[i], _last[i]) = (i, i);
+            for (int j = 0; j < i; j++)
+                if (_a[i, j] != 0)
+                {
+                    _first[i] = j;
+                    break;
+                }
+            for (int j = _n - 1; j > i; j--)
+                if (_a[i, j] != 0)
+                {
+                    _last[i] = j;
+                    break;
+                }
         }
     }
 
@@ -284,7 +325,7 @@ internal sealed class LoftLu
         for (int i = 0; i < _n; i++)
         {
             var r = rhs[i];
-            for (int j = 0; j < _n; j++)
+            for (int j = _rowFirst[i]; j <= _rowLast[i]; j++)
                 if (_rows[i][j] != 0)
                     r -= _rows[i][j] * x[j];
             residual[i] = r;
@@ -302,12 +343,12 @@ internal sealed class LoftLu
             if (_pivot[k] != k)
                 (x[k], x[_pivot[k]]) = (x[_pivot[k]], x[k]);
         for (int i = 1; i < _n; i++)
-            for (int j = 0; j < i; j++)
+            for (int j = _first[i]; j < i; j++)
                 if (_a[i, j] != 0)
                     x[i] -= _a[i, j] * x[j];
         for (int i = _n - 1; i >= 0; i--)
         {
-            for (int j = i + 1; j < _n; j++)
+            for (int j = i + 1; j <= _last[i]; j++)
                 if (_a[i, j] != 0)
                     x[i] -= _a[i, j] * x[j];
             x[i] = (1 / _a[i, i]) * x[i];

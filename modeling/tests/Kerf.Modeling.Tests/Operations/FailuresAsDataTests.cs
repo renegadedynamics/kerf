@@ -90,17 +90,15 @@ public class FailuresAsDataTests
         var r = Loft([holed, Placement.Translation(0, 0, 10) * new Rectangle(20, 20)]);
         Assert.Equal(ConstructionDiagnostics.LoftSectionsDiffer, r.Error!.Code);
         Assert.Equal("construction.loft-sections-differ", r.Error.Code.Value);
-        Assert.Equal("The sections have different numbers of holes (section 1 has 1, section 2 has 0): every section must have the same "
-                     + "number to loft through.", r.Error.Message);
+        Assert.Equal("The loft's sections have different numbers of holes: section 1 has 1 and section 2 has 0, and a loft carries each "
+                     + "hole through every section.", r.Error.Message);
         Assert.Equal(2, r.Error.Shapes.Length);
         Assert.Single(((Face)r.Error.Shapes[0]).InnerWires());
 
-        // A section of two faces names each; an empty section keeps its place in the count
+        // A section of several faces among others: 0.11's loft lofted them side by side; the one loft refuses it (an
+        // object of several faces given alone is lofted through its faces in order, decision 90103)
         var two = new Sketch([.. holed.Faces().Select(f => (Shape)f), .. (Placement.Translation(30, 0) * holed).Faces().Select(f => (Shape)f)]);
-        var three = Loft([two, new Sketch(), Placement.Translation(0, 0, 10) * (new Rectangle(20, 20) + Placement.Translation(30, 0) * new Rectangle(20, 20))]);
-        Assert.Equal(ConstructionDiagnostics.LoftSectionsDiffer, three.Error!.Code);
-        Assert.Contains("(section 1's face 1 has 1, section 1's face 2 has 1, section 3's face 1 has 0, section 3's face 2 has 0)", three.Error.Message);
-        Assert.Equal(4, three.Error.Shapes.Length);
+        Assert.Contains("Section 1 holds 2 faces", Assert.Throws<ArgumentException>(() => Loft([two, Placement.Translation(0, 0, 10) * two])).Message);
 
         // The same numbers loft as before
         Assert.True(Loft([holed, Placement.Translation(0, 0, 10) * holed]).IsSuccess);

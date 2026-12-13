@@ -32,7 +32,7 @@ public class LoftEndsTests
 
     private static LoftedPart Built(IEnumerable<Shape> sections, ModelLoftOptions options)
     {
-        var made = ControlledLoft(sections, options);
+        var made = Loft(sections, options);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.True(made.Value.Part.IsValid);
         return made.Value;
@@ -40,7 +40,7 @@ public class LoftEndsTests
 
     private static Diagnostic Refused(IEnumerable<Shape> sections, ModelLoftOptions options, [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
     {
-        var made = ControlledLoft(sections, options);
+        var made = Loft(sections, options);
         Assert.False(made.IsSuccess, $"built, at line {line}");
         return made.Error!;
     }
@@ -319,7 +319,7 @@ public class LoftEndsTests
         // warned, and not proved
         foreach (var sections in new List<Shape>[] { [rim, top], [rim, Scaled(5, 12, s), top] })
         {
-            var made = ControlledLoft(sections, start with { End = new SectionCondition.Curvature(cap) });
+            var made = Loft(sections, start with { End = new SectionCondition.Curvature(cap) });
             Assert.True(made.IsSuccess, made.Error?.Message);
             Assert.True(made.Value.Part.IsValid);
             Assert.Equal(5, made.Value.Report.LargestDegree.V);
@@ -347,7 +347,7 @@ public class LoftEndsTests
         // sections; the warning names the curvature end, and the largest of a half, a quarter and a tenth of its weight at
         // which the loft is proved within them: a quarter, 0.5
         var (dome, rim) = Dome(s);
-        var made = ControlledLoft([rim, Scaled(4, 20, s)], new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot, Start = new SectionCondition.Curvature(dome, 2) });
+        var made = Loft([rim, Scaled(4, 20, s)], new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot, Start = new SectionCondition.Curvature(dome, 2) });
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.InRange(made.Value.Report.Overshoot.Largest, 0.2, 0.22);
         var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
@@ -358,7 +358,7 @@ public class LoftEndsTests
         Assert.True(proved.Report.Overshoot.Proved);
         Assert.Equal(0, proved.Report.Overshoot.Largest);
         // A loft that is proved doesn't warn, so nothing is built again for it
-        var three = ControlledLoft([rim, Scaled(6, 14, s), Scaled(4, 20, s)], new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot, Start = new SectionCondition.Curvature(dome, 0.5) });
+        var three = Loft([rim, Scaled(6, 14, s), Scaled(4, 20, s)], new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot, Start = new SectionCondition.Curvature(dome, 0.5) });
         Assert.True(three.Value.Report.Overshoot.Proved);
         Assert.DoesNotContain(three.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
     }
@@ -425,7 +425,7 @@ public class LoftEndsTests
         var slot = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new BSplineCurve3D([.. poles.Select(p => P(p.X * s, p.Y * s, p.Z * s))],
             [0, 1, 2, 3, 4, 5, 6], [3, 2, 2, 2, 2, 2, 3], 2, false, [1, 1, 1, c, 1, c, 1, 1, 1, c, 1, c, 1])).Value]).Value;
         var (top, _) = Cut(Extrude(new SlotOverall(30 * s, 10 * s), 30 * s).Value, P(0, 0, 10 * s), Up);
-        var made = ControlledLoft([slot, Scaled(4, 30, s)], new ModelLoftOptions { Start = new SectionCondition.Curvature(top.Faces(), weight) });
+        var made = Loft([slot, Scaled(4, 30, s)], new ModelLoftOptions { Start = new SectionCondition.Curvature(top.Faces(), weight) });
         if (s < 1)
         {
             // At 1e-3 L1's tangent field strays past 1e-7 rad on these faces (its hold distances are absolute below a
@@ -490,7 +490,7 @@ public class LoftEndsTests
         Assert.InRange(largest, 0.5, 2);
         var held = Built([rim, Circle(4, 20)], new ModelLoftOptions { Start = new SectionCondition.Curvature(dome, largest) });
         Assert.InRange(Across(held.Part, dome, rim, Up, 8).Curvature, 0, 1e-6);
-        Assert.False(ControlledLoft([rim, Circle(4, 20)], new ModelLoftOptions { Start = new SectionCondition.Curvature(dome, largest * 1.05) }).IsSuccess);
+        Assert.False(Loft([rim, Circle(4, 20)], new ModelLoftOptions { Start = new SectionCondition.Curvature(dome, largest * 1.05) }).IsSuccess);
         foreach (var weight in new[] { 0.2, 0.6 })
             Assert.InRange(Across(Built([rim, Circle(4, 20)], new ModelLoftOptions { Start = new SectionCondition.Curvature(dome, weight) }).Part, dome, rim, Up, 8).Curvature, 0, 1e-6);
     }
@@ -580,7 +580,7 @@ public class LoftEndsTests
         // Four corner rails, NoOvershoot: its quintic end span swung by the rails, the surface's degree along the loft
         // found to hold the slope leaving the section too (decision 89721: to positions alone it leaned 2.4e-7 rad off);
         // its overshoot warned, naming the curvature end
-        var four = ControlledLoft([rim, Rect(8, 8, 20)], WithRails(new SectionCondition.Curvature(dome), [.. Quarters.Select(phi => Bent(phi + Math.PI / 4))], LoftInterpolation.NoOvershoot));
+        var four = Loft([rim, Rect(8, 8, 20)], WithRails(new SectionCondition.Curvature(dome), [.. Quarters.Select(phi => Bent(phi + Math.PI / 4))], LoftInterpolation.NoOvershoot));
         Assert.True(four.IsSuccess, four.Error?.Message);
         Assert.True(four.Value.Part.IsValid);
         HoldsWithRails(four.Value, dome, rim, 8);
@@ -684,7 +684,7 @@ public class LoftEndsTests
         var top = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new EllipseCurve3D(new Ellipse3D(Level(20), 6, b))).Value]).Value;
         var rails = new[] { 0.0, 120, 240 }.Select(deg => deg * Math.PI / 180).Select(phi =>
             RailOn(dome, P(8 * Math.Cos(phi), 8 * Math.Sin(phi), 6), new Vector3D(-0.6 * Math.Cos(phi), -0.6 * Math.Sin(phi), 0.8), a, P(6 * Math.Cos(phi), b * Math.Sin(phi), 20)));
-        var made = ControlledLoft([rim, top], WithRails(new SectionCondition.Curvature(dome), rails, LoftInterpolation.NoOvershoot));
+        var made = Loft([rim, top], WithRails(new SectionCondition.Curvature(dome), rails, LoftInterpolation.NoOvershoot));
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.True(made.Value.Part.IsValid);
         var own = made.Value.Report.Start!.CurvatureFromRequested!.Value;
@@ -715,7 +715,7 @@ public class LoftEndsTests
         foreach (var (rails, rule) in new (double[], LoftInterpolation)[] { (Quarters, LoftInterpolation.Smooth), ([0, Math.PI], LoftInterpolation.Smooth),
             ([0, 2 * Math.PI / 3, 4 * Math.PI / 3], LoftInterpolation.Smooth), (Quarters, LoftInterpolation.NoOvershoot) })
         {
-            var made = ControlledLoft([rim, top], WithRails(curvature, rails.Select(Meridian), rule));
+            var made = Loft([rim, top], WithRails(curvature, rails.Select(Meridian), rule));
             if (made.IsSuccess)
             {
                 built++;
@@ -769,7 +769,7 @@ public class LoftEndsTests
         var face = Bumped(nu, eps, i0);
         var section = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(P(0, 0, 0), P(10, 0, 0)).Value]).Value;
         var top = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(P(0, -8, 2.56), P(10, -8, 2.56)).Value]).Value;
-        var made = ControlledSurfaceLoft([section, top], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
+        var made = SurfaceLoft([section, top], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
         if (!made.IsSuccess)
         {
             Assert.False(builds, made.Error!.Message);
@@ -819,7 +819,7 @@ public class LoftEndsTests
         var (face, surface) = Bunched(eps);
         var section = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(P(0, 0, 0), P(10, 0, 0)).Value]).Value;
         var top = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(P(0, -8, 2.56), P(10, -8, 2.56)).Value]).Value;
-        var made = ControlledSurfaceLoft([section, top], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
+        var made = SurfaceLoft([section, top], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
         if (!made.IsSuccess)
         {
             Assert.False(builds, made.Error!.Message);
@@ -1007,8 +1007,8 @@ public class LoftEndsTests
         var (rh, zh) = Nearest(holed.Part, P(5, 0, 0.02));
         Assert.Equal(Math.Tan(10 * Math.PI / 180), (rh - 5) / zh, 2);
         // No taper, or a taper of 0, is Perpendicular as before, to the bit
-        var plain = ControlledLoft([Circle(10, 0), Circle(8, 20)], new ModelLoftOptions { Start = new SectionCondition.Perpendicular(1.5) }).Value.Part;
-        var zero = ControlledLoft([Circle(10, 0), Circle(8, 20)], new ModelLoftOptions { Start = new SectionCondition.Perpendicular(1.5, Degrees(0)) }).Value.Part;
+        var plain = Loft([Circle(10, 0), Circle(8, 20)], new ModelLoftOptions { Start = new SectionCondition.Perpendicular(1.5) }).Value.Part;
+        var zero = Loft([Circle(10, 0), Circle(8, 20)], new ModelLoftOptions { Start = new SectionCondition.Perpendicular(1.5, Degrees(0)) }).Value.Part;
         Assert.Equal(LoftCatalogue.PolesHash(plain.Faces()), LoftCatalogue.PolesHash(zero.Faces()));
         Assert.Equal(new SectionCondition.Perpendicular(1.5), new SectionCondition.Perpendicular(1.5, Degrees(0)));
     }
@@ -1035,12 +1035,12 @@ public class LoftEndsTests
     {
         var taper = new SectionCondition.Perpendicular(1, Degrees(10));
         // An open section bounds no face; a point has no edge
-        var open = ControlledSurfaceLoft([Arc(20, 0), Arc(10, 20)], new ModelLoftOptions { Start = taper });
+        var open = SurfaceLoft([Arc(20, 0), Arc(10, 20)], new ModelLoftOptions { Start = taper });
         Assert.False(open.IsSuccess, "an open section tapered");
         Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, open.Error!.Code);
-        Assert.True(ControlledSurfaceLoft([Arc(20, 0), Arc(10, 20)], new ModelLoftOptions { Start = new SectionCondition.Perpendicular() }).IsSuccess);
+        Assert.True(SurfaceLoft([Arc(20, 0), Arc(10, 20)], new ModelLoftOptions { Start = new SectionCondition.Perpendicular() }).IsSuccess);
         Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Refused([Circle(10, 0), ShapeFactory.VertexAt(P(0, 0, 20))], new ModelLoftOptions { End = taper }).Code);
-        Assert.True(ControlledLoft([Circle(10, 0), ShapeFactory.VertexAt(P(0, 0, 20))], new ModelLoftOptions { End = new SectionCondition.Perpendicular() }).IsSuccess);
+        Assert.True(Loft([Circle(10, 0), ShapeFactory.VertexAt(P(0, 0, 20))], new ModelLoftOptions { End = new SectionCondition.Perpendicular() }).IsSuccess);
         // A section that isn't planar has no normal to lean off
         var bent = ShapeFactory.FromEdgesInAnyOrder([new Spline([P(10, 0, 0), P(0, 10, 1), P(-10, 0, 0), P(0, -10, 1)], periodic: true).Edge]).Value;
         Assert.Equal(ModelingDiagnostics.NotPlanar, Refused([bent, Circle(8, 20)], new ModelLoftOptions { Start = taper }).Code);

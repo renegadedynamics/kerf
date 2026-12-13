@@ -96,7 +96,8 @@ public class WarningsReachObjectsTests(ITestOutputHelper output)
     // Whether the member makes an object: one, or a result of one, or a result of a sweep of one (Swept<T>)
     private static bool MakesObject(Type returned) =>
         IsObject(returned) || returned.IsGenericType && returned.GetGenericTypeDefinition() == typeof(Result<>) && returned.GetGenericArguments()[0] is var made
-        && (IsObject(made) || made.IsGenericType && made.GetGenericTypeDefinition() == typeof(Swept<>) && IsObject(made.GetGenericArguments()[0]));
+        && (IsObject(made) || made.IsGenericType && made.GetGenericTypeDefinition() == typeof(Swept<>) && IsObject(made.GetGenericArguments()[0])
+            || made == typeof(LoftedPart) || made == typeof(LoftedSurface));
 
     // Whether a warned object (or a list of one) can be given for the parameter
     private static bool TakesObject(Type parameter, ModelShape given) =>
@@ -263,7 +264,9 @@ public class WarningsReachObjectsTests(ITestOutputHelper output)
             }
             var value = type.GetProperty("Value")!.GetValue(made);
             shape = value as ModelShape ?? (value?.GetType() is { IsGenericType: true } swept && swept.GetGenericTypeDefinition() == typeof(Swept<>)
-                ? swept.GetProperty("Shape")!.GetValue(value) as ModelShape : null);
+                ? swept.GetProperty("Shape")!.GetValue(value) as ModelShape
+                // a loft's part or surface, beside its report (decision 90103)
+                : value is LoftedPart lofted ? lofted.Part : value is LoftedSurface surface ? surface.Surface : null);
         }
         if (shape is null)
             return (Outcome.Failed, "made no object");

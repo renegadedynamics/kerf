@@ -86,9 +86,9 @@ public class WarningsCarriedTests
         });
         // Decision 3051 (FOLDPROOF) on ERR's model: by arc length throughout, the first try a trial whose warnings are the
         // loft's only where it is kept; five ellipses and the review's D among ellipses fall back, a D before an ellipse doesn't
-        yield return ("loft five ellipses evenly (falls back)", () => Ops.ControlledLoft(Fixture<List<Wire>>(typeof(ControlledLoftTests), "FiveEllipses").Select(w => (Shape)w), Throughout));
-        yield return ("loft Ds among ellipses evenly (falls back)", () => Ops.ControlledLoft(new[] { D(0, 2), E(10, 30, 10, 5), D(20, 3), E(30, 90, 12, 4), E(40, 120, 8, 3) }.Select(w => (Shape)w), Throughout));
-        yield return ("loft a D to an ellipse evenly (kept)", () => Ops.ControlledLoft(new[] { D(0, 2), E(20, 30, 10, 5) }.Select(w => (Shape)w), Throughout));
+        yield return ("loft five ellipses evenly (falls back)", () => Ops.Loft(Fixture<List<Wire>>(typeof(ControlledLoftTests), "FiveEllipses").Select(w => (Shape)w), Throughout));
+        yield return ("loft Ds among ellipses evenly (falls back)", () => Ops.Loft(new[] { D(0, 2), E(10, 30, 10, 5), D(20, 3), E(30, 90, 12, 4), E(40, 120, 8, 3) }.Select(w => (Shape)w), Throughout));
+        yield return ("loft a D to an ellipse evenly (kept)", () => Ops.Loft(new[] { D(0, 2), E(20, 30, 10, 5) }.Select(w => (Shape)w), Throughout));
         yield return ("split the thread by a plane", () => { var (p, _) = Thread(); return Ops.Split(new Part(p), Frame3D.At(new Point3D(0, 0, 10), zDirection: new Vector3D(0, 0, 1)), Keep.Both); });
     }
 
@@ -209,7 +209,7 @@ public class WarningsCarriedTests
                       o => Ops.Mirror(Ops.Extrude(o, 2).Value, Frame3D.XZ));
         // A swept disc warned that it fell back on the Frenet frame; the sweep now uses the frame asked or fails (kernel
         // decision 86003), so a loft that falls back is the first step that warns
-        yield return ("fallen-back loft, mirrored, moved", () => Ops.ControlledLoft(Fixture<List<Wire>>(typeof(ControlledLoftTests), "FiveEllipses").Select(w => (Shape)w), Throughout).Value.Part,
+        yield return ("fallen-back loft, mirrored, moved", () => Ops.Loft(Fixture<List<Wire>>(typeof(ControlledLoftTests), "FiveEllipses").Select(w => (Shape)w), Throughout).Value.Part,
                       s => Ops.Mirror([s], Frame3D.XZ).Moved(Placement.Translation(0, 0, 1)));
         // Review 2's B1: Project read its objects before its step, so its projection lost their warnings
         yield return ("offset squares, raised, projected", () => Ops.Offset(new Rectangle(10, 10) + Placement.Translation(20, 0, 0) * new Rectangle(2, 2), -1.5).Value,

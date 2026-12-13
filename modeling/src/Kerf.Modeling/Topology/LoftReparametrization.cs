@@ -1,8 +1,9 @@
 namespace Kerf.Modeling;
 
-// Reparametrizing a curve by composition (decision 3075): C(φ(u)) for a strictly increasing cubic φ on [0, 1], made
-// exactly as a B-spline of three times C's degree, so a set of curves can be brought to one common fraction (arc length
-// or any other) without moving them. The controlled loft pairs its sections by it; a loft's rails can use it alike.
+// Reparametrizing a curve (decisions 3075 and 90101): C(φ(u)) for a strictly increasing cubic φ on [0, 1], so a set of
+// curves can be brought to one common fraction (arc length or any other) without moving them. The loft pairs
+// its sections by it. Decision 3075 made C∘φ exactly, a B-spline of three times C's degree; decision 90101 fits it at the
+// column's degree instead, within a tolerance proved span by span against that exact composition.
 
 /// <summary>
 /// A strictly increasing cubic B-spline map of [0, 1] onto itself, interpolating given values at given nodes (not-a-knot:
@@ -101,150 +102,71 @@ internal sealed class LoftMap
     }
 }
 
+
 /// <summary>
-/// A curve composed with a <see cref="LoftMap"/>, exactly: on each span (the map's knots and the preimages of the curve's)
-/// the curve's Bézier piece of degree p, composed with the map's cubic, is a Bézier of degree 3p, found by de Casteljau's
-/// algorithm over polynomials (products of Bernstein polynomials, convex combinations of the poles); the B-spline's
-/// poles are their blossoms at the knots, each inner knot as many times as the continuity it carries asks: 3p − 2 at
-/// the map's (C2), 3p − (p − m) at a knot of the curve of multiplicity m. With the map's ends 0 and 1 it keeps the
-/// curve's ends exactly.
+/// A curve composed with a <see cref="LoftMap"/>, C(φ(u)), read span by span exactly (decision 90101): on any span of u
+/// within one span of the map and one of the curve's preimages, the curve's Bézier piece of degree p, composed with the
+/// map's cubic, is a Bézier of degree 3p, found by de Casteljau's algorithm over polynomials (products of Bernstein
+/// polynomials, convex combinations of the poles). It is no longer the loft's curve (decision 3075 made it so, at degree
+/// 3p): it is what a fit at the curve's own degree is measured against, coefficient by coefficient, so the fit's distance
+/// from C(φ(u)) is bounded, not sampled. Held about the curve's start, so the rounding goes with the curve's size and not
+/// its distance from the origin.
 /// </summary>
-internal static class LoftComposition
+internal sealed class LoftComposition
 {
-    /// <summary>
-    /// The composed curve and a bound on how far it may lie from C(φ(u)) (its Bézier pieces compared coefficient by
-    /// coefficient with those composed directly); null where a piece's weights aren't all positive, so no bound holds.
-    /// </summary>
-    public static (HCurve Curve, double Bound)? Compose(HCurve curve, LoftMap map)
+    private readonly HCurve _bezier;
+    private readonly double[] _values;
+    private readonly int[] _multiplicities;
+
+    public LoftComposition(HCurve curve, LoftMap map)
     {
-        var p = curve.Degree;
-        var n = 3 * p;
-        // Composed about the curve's start, so the rounding goes with the curve's size and not its distance from the
-        // origin, and moved back after
-        var origin = curve.Poles[0].Point - new Point3D(0, 0, 0);
-        H4 Shift(H4 h, double sign) => new(h.X + sign * h.W * origin.X, h.Y + sign * h.W * origin.Y, h.Z + sign * h.W * origin.Z, h.W);
+        Curve = curve;
+        Map = map;
+        Origin = curve.Poles[0].Point - new Point3D(0, 0, 0);
+        (_values, _multiplicities) = LoftBasis.DistinctKnots(curve.Knots);
         // The curve as Bézier pieces, every inner knot raised to the degree
-        var (values, multiplicities) = LoftBasis.DistinctKnots(curve.Knots);
-        var bezier = new HCurve(p, [.. curve.Knots], [.. curve.Poles.Select(h => Shift(h, -1))]);
+        _bezier = new HCurve(curve.Degree, [.. curve.Knots], [.. curve.Poles.Select(h => Shifted(h, -1))]);
         var inner = new List<double>();
-        for (int i = 1; i + 1 < values.Length; i++)
-            for (int m = multiplicities[i]; m < p; m++)
-                inner.Add(values[i]);
-        bezier.InsertKnots(inner);
+        for (int i = 1; i + 1 < _values.Length; i++)
+            for (int m = _multiplicities[i]; m < curve.Degree; m++)
+                inner.Add(_values[i]);
+        _bezier.InsertKnots(inner);
+    }
 
-        // The breaks in u: the map's inner knots (C2), and where the map reaches each of the curve's inner knots (C^(p−m));
-        // one within 1e-12 of another is that one, carrying the lesser continuity
-        var breaks = new List<(double U, int Continuity)>();
-        var (mapValues, _) = LoftBasis.DistinctKnots(map.Knots);
-        for (int i = 1; i + 1 < mapValues.Length; i++)
-            breaks.Add((mapValues[i], 2));
-        for (int i = 1; i + 1 < values.Length; i++)
-        {
-            var u = map.Inverse(values[i]);
-            var continuity = p - multiplicities[i];
-            var at = breaks.FindIndex(x => Math.Abs(x.U - u) <= 1e-12);
-            if (at >= 0)
-                breaks[at] = (breaks[at].U, Math.Min(breaks[at].Continuity, continuity));
-            else if (u > 1e-12 && u < 1 - 1e-12)
-                breaks.Add((u, continuity));
-        }
-        breaks.Sort((x, y) => x.U.CompareTo(y.U));
-        var ends = new List<double> { 0 };
-        ends.AddRange(breaks.Select(x => x.U));
-        ends.Add(1);
+    public HCurve Curve { get; }
 
-        // Each span's composed Bézier
-        var pieces = new H4[ends.Count - 1][];
-        for (int j = 0; j + 1 < ends.Count; j++)
-        {
-            var (a, b) = (ends[j], ends[j + 1]);
-            var middle = map.At((a + b) / 2);
-            var k = 0;
-            while (k + 2 < values.Length && middle >= values[k + 1])
-                k++;
-            var (k0, k1) = (values[k], values[k + 1]);
-            var (f0, f1, f2, f3) = map.Bezier(a, b);
-            double[] sigma = [(f0 - k0) / (k1 - k0), (f1 - k0) / (k1 - k0), (f2 - k0) / (k1 - k0), (f3 - k0) / (k1 - k0)];
-            pieces[j] = Composed(bezier.Poles.AsSpan(k * p, p + 1), sigma);
-        }
+    public LoftMap Map { get; }
 
-        // The knots, and the poles as blossoms
-        var knots = new List<double>();
-        for (int i = 0; i <= n; i++)
-            knots.Add(0);
-        foreach (var (u, continuity) in breaks)
-            for (int m = Math.Clamp(n - continuity, 1, n); m > 0; m--)
-                knots.Add(u);
-        for (int i = 0; i <= n; i++)
-            knots.Add(1);
-        var count = knots.Count - n - 1;
-        var poles = new H4[count];
-        Span<double> args = stackalloc double[n];
-        for (int i = 0; i < count; i++)
-        {
-            for (int a = 0; a < n; a++)
-                args[a] = knots[i + 1 + a];
-            // Of the spans the pole bears on, the one its knots lie least outside, so the blossom extrapolates least
-            int best = -1;
-            double least = double.PositiveInfinity;
-            for (int j = 0; j + 1 < ends.Count; j++)
-            {
-                var (a, b) = (ends[j], ends[j + 1]);
-                if (a < knots[i] || b > knots[i + n + 1])
-                    continue;
-                double outside = 0;
-                foreach (var x in args)
-                    outside = Math.Max(outside, Math.Max(a - x, x - b) / (b - a));
-                if (outside < least)
-                    (least, best) = (outside, j);
-            }
-            poles[i] = Blossom(pieces[best], ends[best], ends[best + 1], args);
-        }
-        // A polynomial curve stays one: its weights are 1, not 1 to roundoff
-        if (!curve.IsRational && curve.Poles[0].W == 1)
-            for (int i = 0; i < count; i++)
-                poles[i] = H4.Of(poles[i].Point, 1);
-        // The bound is on the curve about its start: the check below
-        var check = new HCurve(n, [.. knots], [.. poles]);
-        var placed = poles.Select(h => Shift(h, 1)).ToArray();
-        // The ends are the curve's, exactly
-        placed[0] = curve.Poles[0];
-        placed[^1] = curve.Poles[^1];
-        var composed = new HCurve(n, [.. knots], placed);
+    /// <summary>The curve's start, about which it is composed.</summary>
+    public Vector3D Origin { get; }
 
-        // The bound: the composed B-spline's own Bézier pieces against those composed directly
-        var raised = new List<double>();
-        foreach (var (u, continuity) in breaks)
-            for (int m = Math.Clamp(n - continuity, 1, n); m < n; m++)
-                raised.Add(u);
-        check.InsertKnots(raised);
-        double bound = 0;
-        for (int j = 0; j < pieces.Length; j++)
-        {
-            double dPoint = 0, dWeight = 0, reach = 0, least = double.PositiveInfinity, size = 0, heaviest = 0;
-            for (int i = 0; i <= n; i++)
-            {
-                var (made, direct) = (check.Poles[j * n + i], pieces[j][i]);
-                var d = made - direct;
-                dPoint = Math.Max(dPoint, d.Spatial.Magnitude);
-                dWeight = Math.Max(dWeight, Math.Abs(d.W));
-                least = Math.Min(least, direct.W);
-                if (direct.W > 0)
-                    reach = Math.Max(reach, (direct.Point - new Point3D(0, 0, 0)).Magnitude);
-                size = Math.Max(size, direct.Spatial.Magnitude);
-                heaviest = Math.Max(heaviest, Math.Abs(direct.W));
-            }
-            // The direct pieces' own rounding: each coefficient is a sum of convex combinations, p levels of products, so
-            // each part rounds by a few units of its own size's last bit
-            dPoint += 4 * n * p * 1.2e-16 * size;
-            dWeight += 4 * n * p * 1.2e-16 * heaviest;
-            if (!(least - dWeight > 0))
-                return null;
-            bound = Math.Max(bound, (dPoint + reach * dWeight) / (least - dWeight));
-        }
-        // Moving back rounds each coordinate once, by its size's last bit
-        bound += 2.3e-16 * (origin.Magnitude + 1);
-        return (composed, bound);
+    public H4 Shifted(H4 h, double sign) => new(h.X + sign * h.W * Origin.X, h.Y + sign * h.W * Origin.Y, h.Z + sign * h.W * Origin.Z, h.W);
+
+    /// <summary>
+    /// Where C(φ(u)) may be less smooth than the map: the u where the map reaches each of the curve's inner knots, and the
+    /// continuity there (C^(p − m) at a knot of multiplicity m).
+    /// </summary>
+    public IEnumerable<(double U, int Continuity)> Breaks()
+    {
+        for (int i = 1; i + 1 < _values.Length; i++)
+            yield return (Map.Inverse(_values[i]), Curve.Degree - _multiplicities[i]);
+    }
+
+    /// <summary>C(φ(u)) about the curve's start, homogeneous.</summary>
+    public H4 At(double u) => _bezier.Evaluate(Map.At(u));
+
+    /// <summary>C(φ(u)) on [a, b], about the curve's start, as a Bézier of degree 3p: exact where [a, b] lies within one span of the map and one piece of the curve.</summary>
+    public H4[] Span(double a, double b)
+    {
+        var p = Curve.Degree;
+        var middle = Map.At((a + b) / 2);
+        var k = 0;
+        while (k + 2 < _values.Length && middle >= _values[k + 1])
+            k++;
+        var (k0, k1) = (_values[k], _values[k + 1]);
+        var (f0, f1, f2, f3) = Map.Bezier(a, b);
+        double[] sigma = [(f0 - k0) / (k1 - k0), (f1 - k0) / (k1 - k0), (f2 - k0) / (k1 - k0), (f3 - k0) / (k1 - k0)];
+        return Composed(_bezier.Poles.AsSpan(k * p, p + 1), sigma);
     }
 
     /// <summary>The Bézier of degree 3p of a Bézier of degree p (its poles) at a cubic σ (its Bernstein coefficients).</summary>
@@ -285,25 +207,275 @@ internal static class LoftComposition
         return result;
     }
 
-    // The blossom of a Bézier on [a, b] at the given arguments: de Casteljau's algorithm, a different argument at each level
-    private static H4 Blossom(H4[] piece, double a, double b, ReadOnlySpan<double> args)
-    {
-        var work = (H4[])piece.Clone();
-        var n = piece.Length - 1;
-        for (int level = 0; level < n; level++)
-        {
-            var t = (args[level] - a) / (b - a);
-            for (int i = 0; i < n - level; i++)
-                work[i] = (1 - t) * work[i] + t * work[i + 1];
-        }
-        return work[0];
-    }
-
-    private static double Binomial(int n, int k)
+    internal static double Binomial(int n, int k)
     {
         double r = 1;
         for (int i = 1; i <= k; i++)
             r = r * (n - k + i) / i;
         return r;
+    }
+
+    /// <summary>A Bézier raised to a degree, exactly (each step's poles convex combinations of the last's).</summary>
+    public static H4[] Raised(H4[] poles, int degree)
+    {
+        var current = poles;
+        for (int d = poles.Length - 1; d < degree; d++)
+        {
+            var next = new H4[d + 2];
+            next[0] = current[0];
+            next[d + 1] = current[d];
+            for (int i = 1; i <= d; i++)
+            {
+                var a = (double)i / (d + 1);
+                next[i] = a * current[i - 1] + (1 - a) * current[i];
+            }
+            current = next;
+        }
+        return current;
+    }
+}
+
+/// <summary>
+/// The fitted reparametrization (decision 90101, replacing 3075's exact composition): curves C_s(φ_s(u)) fitted, on one
+/// knot vector for them all, by B-splines of a given degree (the column's, which the curves are raised to anyway),
+/// interpolating at Greville's abscissae, and, where asked, refined, each span halved where any curve's fit isn't proved
+/// within its tolerance. The proof is the composition's (<see cref="LoftComposition"/>): on each span of the fit both it and C(φ(u))
+/// are polynomials, so the difference of their Bézier coefficients, both raised to one degree, bounds the distance
+/// between the curves there. The fit's knots start from the map's (where φ is C2) and from where the map reaches each
+/// curve's knots (where C(φ(u)) is only as smooth as the curve there), each as many times as that continuity asks, so a
+/// corner stays a corner; the halvings add single knots. Its ends are the curves' ends exactly, and a polynomial curve's
+/// fit is polynomial (weights exactly 1).
+/// </summary>
+internal static class LoftFit
+{
+    /// <summary>
+    /// The fitted curves, each within its tolerance of C(φ(u)) (proved), and the largest bound of each; null where the fit
+    /// would need more than <paramref name="mostPoles"/> poles, or is singular, or a curve's weights can't be bounded
+    /// positive, or, unless <paramref name="finer"/>, where it would need any span cut finer than the breaks of the
+    /// curves and maps.
+    /// </summary>
+    public static (HCurve[] Curves, double[] Bounds)? Fit(IReadOnlyList<LoftComposition> targets, int degree, IReadOnlyList<double> tolerances, int mostPoles, bool finer)
+    {
+        var q = degree;
+        // The breaks, each with the continuity C(φ(u)) has there; within 1e-12 of another, that one, with the lesser
+        var breaks = new List<(double U, int Continuity)>();
+        void Add(double u, int continuity)
+        {
+            if (!(u > 1e-12 && u < 1 - 1e-12))
+                return;
+            var at = breaks.FindIndex(x => Math.Abs(x.U - u) <= 1e-12);
+            if (at >= 0)
+                breaks[at] = (breaks[at].U, Math.Min(breaks[at].Continuity, continuity));
+            else
+                breaks.Add((u, continuity));
+        }
+        foreach (var target in targets)
+        {
+            var (mapValues, _) = LoftBasis.DistinctKnots(target.Map.Knots);
+            for (int i = 1; i + 1 < mapValues.Length; i++)
+                Add(mapValues[i], 2);
+            foreach (var (u, continuity) in target.Breaks())
+                Add(u, continuity);
+        }
+        breaks.Sort((x, y) => x.U.CompareTo(y.U));
+
+        int Poles() => q + 1 + breaks.Sum(x => Math.Clamp(q - x.Continuity, 1, q));
+        if (Poles() > mostPoles)
+            return null;
+        for (int round = 0; ; round++)
+        {
+            var knots = new List<double>();
+            for (int i = 0; i <= q; i++)
+                knots.Add(0);
+            foreach (var (u, continuity) in breaks)
+                for (int m = Math.Clamp(q - continuity, 1, q); m > 0; m--)
+                    knots.Add(u);
+            for (int i = 0; i <= q; i++)
+                knots.Add(1);
+            var basis = new LoftBasis(q, [.. knots]);
+            var nodes = basis.Greville();
+            if (Band.Of(basis, nodes) is not { } band)
+                return null;
+            var ends = new List<double> { 0 };
+            ends.AddRange(breaks.Select(x => x.U));
+            ends.Add(1);
+            var spans = ends.Count - 1;
+
+            var curves = new HCurve[targets.Count];
+            var bounds = new double[targets.Count];
+            var marked = new bool[spans];
+            for (int t = 0; t < targets.Count; t++)
+            {
+                var target = targets[t];
+                var poles = band.Solve([.. nodes.Select(target.At)]);
+                // The ends are the curve's, exactly (about its start)
+                (poles[0], poles[^1]) = (target.Shifted(target.Curve.Poles[0], -1), target.Shifted(target.Curve.Poles[^1], -1));
+                // A polynomial curve's fit stays one: its weights are 1, not 1 to roundoff
+                var polynomial = target.Curve.Poles.All(h => h.W == 1);
+                if (polynomial)
+                    for (int i = 0; i < poles.Length; i++)
+                        poles[i] = H4.Of(poles[i].Point, 1);
+                var fitted = new HCurve(q, [.. knots], poles);
+                // Its Bézier pieces, every inner knot raised to the degree
+                var pieces = new HCurve(q, [.. knots], [.. poles]);
+                var raise = new List<double>();
+                foreach (var (u, continuity) in breaks)
+                    for (int m = Math.Clamp(q - continuity, 1, q); m < q; m++)
+                        raise.Add(u);
+                pieces.InsertKnots(raise);
+                double largest = 0;
+                for (int j = 0; j < spans; j++)
+                {
+                    var bound = Apart(pieces.Poles.AsSpan(j * q, q + 1), target.Span(ends[j], ends[j + 1]), target.Curve.Degree);
+                    if (bound is not { } b)
+                        return null;
+                    largest = Math.Max(largest, b);
+                    if (!(b <= tolerances[t]))
+                        marked[j] = true;
+                }
+                // Moving back rounds each coordinate once, by its size's last bit
+                bounds[t] = largest + 2.3e-16 * (target.Origin.Magnitude + 1);
+                var placed = fitted.Poles.Select(h => target.Shifted(h, 1)).ToArray();
+                (placed[0], placed[^1]) = (target.Curve.Poles[0], target.Curve.Poles[^1]);
+                if (polynomial)
+                    for (int i = 1; i + 1 < placed.Length; i++)
+                        placed[i] = H4.Of(placed[i].Point, 1);
+                curves[t] = new HCurve(q, [.. knots], placed);
+            }
+            if (!marked.Any(x => x))
+                return (curves, bounds);
+            if (!finer)
+                return null;
+            for (int j = spans - 1; j >= 0; j--)
+                if (marked[j])
+                    breaks.Insert(j, ((ends[j] + ends[j + 1]) / 2, q - 1));
+            if (Poles() > mostPoles)
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// A bound on the distance between two rational Bézier pieces on one span, the fit's and the target's (of degree 3p),
+    /// from their coefficients raised to one degree: where the weights' difference is under the target's least weight,
+    /// |P − Q| ≤ (largest point difference + reach · largest weight difference) / (least weight − largest weight
+    /// difference), with each coefficient's rounding added; null where the weights can't be bounded positive.
+    /// </summary>
+    private static double? Apart(ReadOnlySpan<H4> fit, H4[] target, int p)
+    {
+        var n = Math.Max(fit.Length - 1, target.Length - 1);
+        var made = LoftComposition.Raised(fit.ToArray(), n);
+        var direct = LoftComposition.Raised(target, n);
+        double dPoint = 0, dWeight = 0, reach = 0, least = double.PositiveInfinity, size = 0, heaviest = 0;
+        for (int i = 0; i <= n; i++)
+        {
+            var d = made[i] - direct[i];
+            dPoint = Math.Max(dPoint, d.Spatial.Magnitude);
+            dWeight = Math.Max(dWeight, Math.Abs(d.W));
+            least = Math.Min(least, direct[i].W);
+            if (direct[i].W > 0)
+                reach = Math.Max(reach, (direct[i].Point - new Point3D(0, 0, 0)).Magnitude);
+            size = Math.Max(size, Math.Max(direct[i].Spatial.Magnitude, made[i].Spatial.Magnitude));
+            heaviest = Math.Max(heaviest, Math.Max(Math.Abs(direct[i].W), Math.Abs(made[i].W)));
+        }
+        // Each coefficient's own rounding: the direct one is a sum of convex combinations, p levels of products, and the
+        // raised ones a few more, so each part rounds by a few units of its own size's last bit
+        dPoint += 4 * (n + 1) * (p + 1) * 1.2e-16 * size;
+        dWeight += 4 * (n + 1) * (p + 1) * 1.2e-16 * heaviest;
+        if (!(least - dWeight > 0))
+            return null;
+        return (dPoint + reach * dWeight) / (least - dWeight);
+    }
+
+    /// <summary>
+    /// The interpolation's matrix at Greville's abscissae, banded (each row's q + 1 values lie within q of its diagonal) and
+    /// factored without pivoting: a B-spline collocation matrix at its Greville abscissae is totally positive, for which
+    /// Gaussian elimination without pivoting is stable (de Boor). Solved with one step of iterative refinement, as
+    /// <see cref="LoftLu"/> is: at a high degree the collocation matrix's condition costs digits a fit within 1e-8 mm of
+    /// a curve far from the origin needs.
+    /// </summary>
+    private sealed class Band
+    {
+        private readonly double[,] _a;
+        private readonly double[,] _given;
+        private readonly int _n;
+        private readonly int _q;
+
+        private Band(double[,] a, double[,] given, int n, int q) => (_a, _given, _n, _q) = (a, given, n, q);
+
+        public static Band? Of(LoftBasis basis, double[] nodes)
+        {
+            var (n, q) = (basis.PoleCount, basis.Degree);
+            if (nodes.Length != n)
+                return null;
+            // a[i, j − i + q], |j − i| ≤ q
+            var a = new double[n, 2 * q + 1];
+            for (int i = 0; i < n; i++)
+            {
+                var span = basis.Span(nodes[i]);
+                var values = basis.Derivatives(span, nodes[i], 0);
+                for (int j = 0; j <= q; j++)
+                {
+                    var column = span - q + j;
+                    if (values[0, j] == 0)
+                        continue;
+                    if (Math.Abs(column - i) > q)
+                        return null;
+                    a[i, column - i + q] = values[0, j];
+                }
+            }
+            var given = (double[,])a.Clone();
+            for (int k = 0; k < n; k++)
+            {
+                var pivot = a[k, q];
+                if (!(Math.Abs(pivot) >= 1e-14))
+                    return null;
+                for (int i = k + 1; i <= Math.Min(n - 1, k + q); i++)
+                {
+                    var below = a[i, k - i + q];
+                    if (below == 0)
+                        continue;
+                    var factor = below / pivot;
+                    a[i, k - i + q] = factor;
+                    for (int j = k + 1; j <= Math.Min(n - 1, k + q); j++)
+                        a[i, j - i + q] -= factor * a[k, j - k + q];
+                }
+            }
+            return new Band(a, given, n, q);
+        }
+
+        public H4[] Solve(H4[] rhs)
+        {
+            var x = SolveOnce(rhs);
+            var residual = new H4[_n];
+            for (int i = 0; i < _n; i++)
+            {
+                var r = rhs[i];
+                for (int j = Math.Max(0, i - _q); j <= Math.Min(_n - 1, i + _q); j++)
+                    if (_given[i, j - i + _q] != 0)
+                        r -= _given[i, j - i + _q] * x[j];
+                residual[i] = r;
+            }
+            var correction = SolveOnce(residual);
+            for (int i = 0; i < _n; i++)
+                x[i] += correction[i];
+            return x;
+        }
+
+        private H4[] SolveOnce(H4[] rhs)
+        {
+            var x = (H4[])rhs.Clone();
+            for (int i = 0; i < _n; i++)
+                for (int j = Math.Max(0, i - _q); j < i; j++)
+                    if (_a[i, j - i + _q] != 0)
+                        x[i] -= _a[i, j - i + _q] * x[j];
+            for (int i = _n - 1; i >= 0; i--)
+            {
+                for (int j = i + 1; j <= Math.Min(_n - 1, i + _q); j++)
+                    if (_a[i, j - i + _q] != 0)
+                        x[i] -= _a[i, j - i + _q] * x[j];
+                x[i] = (1 / _a[i, _q]) * x[i];
+            }
+            return x;
+        }
     }
 }

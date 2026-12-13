@@ -3,7 +3,7 @@ using System.Collections.Immutable;
 
 namespace Kerf.Modeling;
 
-/// <summary>How <see cref="ControlledLoft"/> joins its sections and leaves its ends.</summary>
+/// <summary>How <see cref="Operations.Loft(IEnumerable{Shape}, ModelLoftOptions?)"/> joins its sections and leaves its ends.</summary>
 public sealed record ModelLoftOptions
 {
     /// <summary>The defaults: an open, smooth loft, seams and connectors chosen, paired by arc length, free at both ends.</summary>
@@ -61,6 +61,18 @@ public sealed record ModelLoftOptions
     /// throughout each face too (<see cref="LoftPairing.ArcLengthThroughout"/>, at a cost).
     /// </summary>
     public LoftPairing Pairing { get; init; } = LoftPairing.ArcLength;
+
+    /// <summary>
+    /// How corners are joined where neither <see cref="Seams"/> nor <see cref="Connectors"/> say: matched by shape (the
+    /// default) or as drawn (decision 90104).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value isn't one of <see cref="Modeling.CornerPairing"/>'s.</exception>
+    public CornerPairing CornerPairing
+    {
+        get;
+        init => field = Enum.IsDefined(value) ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "The corner pairing must be Matched or DrawingOrder.");
+    } = CornerPairing.Matched;
 
     /// <summary>
     /// How the loft leaves its first section: free (the default), square to it, along a direction, or tangent to faces.
@@ -136,8 +148,8 @@ public sealed record ModelLoftOptions
 
     /// <summary>
     /// A curve the loft is held square to (decision 89801), an edge or a wire, smooth (G1); null (the default) for none.
-    /// Each section must be planar and square to it where it passes through the section's plane (within 1e-7 rad), though
-    /// it need not pass through the section itself, and the sections must lie along it in their order (either way along
+    /// Each section must be planar, and sits where it passes through the section's plane (nearest the section's center),
+    /// though it need not pass through the section itself; the sections must lie along it in their order (either way along
     /// an open one; along a closed one, its way from the first section, through its start where they lie past it, or
     /// against its way where only that holds three or more in order). Between them the loft's sections lie in the planes square to it, in its rotation-minimizing frame (the frame
     /// <see cref="CurveFrameMode.MinimalTwist"/> places sections in, as a sweep's): each section is carried along it as it
@@ -145,16 +157,22 @@ public sealed record ModelLoftOptions
     /// them; along any other curve fitted to within 1e-9 of the loft's size (at least 5e-8 mm, so at small sizes square
     /// only to within 5e-8 mm), measured at eight points a span (<see cref="LoftReport.CenterlineReport.Deviation"/>).
     /// The loft's rule runs by the centerline's length, but within an arc by its rational form (within 7% of its length). The loft's faces are cut where the centerline's curvature
-    /// jumps (a line meeting an arc) and on arcs past a third of a turn. A centerline takes no rails, no
-    /// <see cref="SectionCondition.Curvature"/> end, and its end conditions no weight but 1 (the centerline sets how fast
-    /// the loft leaves its ends):
+    /// jumps (a line meeting an arc) and on arcs past a third of a turn. A section tilted from square (past 1e-7 rad) has
+    /// its tilt blended out over the spans beside it, every section of the loft there in a plane through the centerline,
+    /// the rest square (decision 89812); refused only where the loft would run back along the centerline
+    /// (<see cref="ModelingDiagnostics.LoftSectionNotSquare"/>) or its crossing is ambiguous; Perpendicular there is square
+    /// to the section. <see cref="Rails"/> are followed where they cross the planes square to the centerline, so the loft
+    /// stays square to it (decision 89810); a rail that crosses such a plane twice fails with
+    /// <see cref="ModelingDiagnostics.LoftRailCrossesTwice"/>. A centerline takes no
+    /// <see cref="SectionCondition.Curvature"/> end, its end conditions no weight but 1 (the centerline sets how fast
+    /// the loft leaves its ends), and rails no tilted section:
     /// <see cref="ModelingDiagnostics.LoftOptionsConflict"/>. <see cref="LoftReport.Centerline"/> says how it was met.
     /// </summary>
     public Curve? Centerline { get; init; }
 }
 
 /// <summary>
-/// A rail of a controlled loft (<see cref="ModelLoftOptions.Rails"/>; decision 89502): a curve the loft's surface follows
+/// A rail of a loft (<see cref="ModelLoftOptions.Rails"/>; decision 89502): a curve the loft's surface follows
 /// exactly. It must cross each section once; it may run past the first and last sections, and is trimmed there.
 /// </summary>
 public sealed record LoftRail
@@ -185,6 +203,15 @@ public sealed record LoftRail
 
 public static partial class Operations
 {
+    // The sections an object gives: each of its faces where it holds several and no solid (a sketch of faces on planes
+    // apart), else itself (a part is refused as a section, not lofted face by face)
+    private static IEnumerable<Shape> Sections(Shape shape)
+    {
+        if (!shape.IsDefault && shape.Type == ShapeKind.Compound && shape.Solids().Count == 0 && shape.Faces() is { Count: > 1 } faces)
+            return faces.Select(f => (Shape)f);
+        return [LoftSection(shape)];
+    }
+
     // A section given as an object holding one face or one wire (a sketch of one region, a curve), that face or wire, so
     // a tagged object can be given as it is (decision 89501)
     private static Shape LoftSection(Shape shape)
@@ -203,8 +230,8 @@ public static partial class Operations
     /// connectors between consecutive sections, paired by arc length or parameter between them, shaped between them by one
     /// rule (<see cref="ModelLoftOptions.Interpolation"/>: smooth, straight, or without overshoot), and its ends free,
     /// square to their sections, along a direction or tangent (G1) to faces, each with a weight (decisions 2711 to 2717,
-    /// 85001 to 85008, 88001 and 88002). Beside
-    /// <see cref="Loft(IEnumerable{IShape}, bool, bool)"/>, which stays the default. The result's report says what was
+    /// 85001 to 85008, 88001 and 88002); Kerf.Modeling's one loft (decision 90103), where 0.11's <c>Loft(sections, ruled,
+    /// clean)</c> lofted by the kernel's <c>Sweeps.Loft</c> (ruled is <see cref="LoftInterpolation.Straight"/> here). The result's report says what was
     /// joined, chosen or given, how far each pair twists, how the ends were met, and how far it strays past its sections.
     /// </summary>
     /// <remarks>
@@ -265,7 +292,7 @@ public static partial class Operations
     /// <see cref="SectionCondition.Tangent"/> at a point, a ring
     /// with a point, and a connector to a point fail with <see cref="ModelingDiagnostics.LoftOptionsConflict"/>; a face with
     /// holes against a point with <see cref="ConstructionDiagnostics.LoftSectionsDiffer"/>. Open sections loft into a
-    /// surface by <see cref="ControlledSurfaceLoft(IEnumerable{Shape}, ModelLoftOptions?)"/>: here an open wire fails with
+    /// surface by <see cref="SurfaceLoft(IEnumerable{Shape}, ModelLoftOptions?)"/>: here an open wire fails with
     /// <see cref="ModelingDiagnostics.LoopNotClosed"/>.
     /// </para>
     /// <para>Not yet: conditions on middle sections, a rule for each span, and G2 ends.</para>
@@ -274,19 +301,29 @@ public static partial class Operations
     /// <param name="options">How to join them; null for <see cref="ModelLoftOptions.Default"/>.</param>
     /// <exception cref="ArgumentException">Fewer than two sections (three for a ring), one that isn't a wire, face or
     /// point, a point not first or last, only points, or seams not one per section.</exception>
-    public static Result<LoftedPart> ControlledLoft(IEnumerable<Shape> sections, ModelLoftOptions? options = null) => ControlledLoft<Shape>(sections, options);
+    public static Result<LoftedPart> Loft(IEnumerable<Shape> sections, ModelLoftOptions? options = null) => Loft<Shape>(sections, options);
+
+    /// <summary>The loft through objects of any kinds together (a rectangle to a circle), each bringing its record.</summary>
+    /// <inheritdoc cref="Loft(IEnumerable{Shape}, ModelLoftOptions?)"/>
+    public static Result<LoftedPart> Loft(IEnumerable<IShape> sections, ModelLoftOptions? options = null) => Loft<IShape>(sections, options);
 
     /// <summary>
-    /// The loft through objects or shapes of one kind (<see cref="ControlledLoft(IEnumerable{Shape}, ModelLoftOptions?)"/>): an
+    /// The loft through objects or shapes of one kind (<see cref="Loft(IEnumerable{Shape}, ModelLoftOptions?)"/>): an
     /// object given brings its record, so what each of the loft's faces and edges was derived from is known (decision 2759).
     /// </summary>
-    /// <inheritdoc cref="ControlledLoft(IEnumerable{Shape}, ModelLoftOptions?)"/>
-    public static Result<LoftedPart> ControlledLoft<T>(IEnumerable<T> sections, ModelLoftOptions? options = null) where T : IShape
+    /// <inheritdoc cref="Loft(IEnumerable{Shape}, ModelLoftOptions?)"/>
+    public static Result<LoftedPart> Loft<T>(IEnumerable<T> sections, ModelLoftOptions? options = null) where T : IShape
     {
         ArgumentNullException.ThrowIfNull(sections);
         options ??= ModelLoftOptions.Default;
         var given = sections.ToList();
-        var list = given.Select(s => s is null ? default : LoftSection(s.AsShape())).ToList();
+        // An object holding several faces (a sketch of faces on planes apart), given alone, gives each as a section, in its
+        // order, as build123d's loft of a sketch does; among other sections it is refused, not lofted face after face where
+        // 0.11's loft lofted its faces side by side (review of 90103)
+        if (given.Count > 1 && given.FindIndex(s => s is not null && Sections(s.AsShape()).Count() > 1) is var several and >= 0)
+            throw new ArgumentException($"Section {several + 1} holds {Sections(given[several].AsShape()).Count()} faces: give each face's sections a loft "
+                + "of their own, or the object alone to loft through its faces in order.", nameof(sections));
+        var list = given.SelectMany(s => s is null ? [default] : Sections(s.AsShape())).ToList();
         if (list.Count < (options.Closed ? 3 : 2))
             throw new ArgumentException(options.Closed ? "A closed loft needs three sections or more." : "A loft needs two sections or more.", nameof(sections));
         if (list.Any(s => s.IsDefault))
@@ -296,10 +333,19 @@ public static partial class Operations
         CheckPoints(list, options);
         return Failures.Try(() =>
         {
+            // An object that is something but has nothing to loft a solid through (points, an open curve) is refused as
+            // having no faces, as 0.11's loft did (decision 90103), not read as a section of no kind (a wire given as itself
+            // goes on, an open one refused as open, pointing to SurfaceLoft)
+            for (int i = 0; i < given.Count; i++)
+                if (given[i].AsShape() is { Type: ShapeKind.Compound } held && held.Faces().Count == 0
+                    && !(held.Wires() is { Count: 1 } wires && wires[0].IsClosed))
+                    throw Failures.NoFaces("loft through", [held], $"section {i + 1} of {given.Count} has no faces");
             // The objects given, so what each face and edge of the loft was derived from is known (decision 2759)
             using var log = HistoryLog.Open();
             log.Bring(given);
-            return Kerf.Modeling.ControlledLoft.Build(list, options, [.. given.Select(x => (IShape)x)]);
+            // (one for each section: an object giving several faces stands for each, so a tag or rail on a later section is
+            // looked up on its own object; review of 90103, S2)
+            return Kerf.Modeling.ControlledLoft.Build(list, options, [.. given.SelectMany(x => Sections(x.AsShape()).Select(_ => (IShape)x))]);
         });
     }
 
@@ -307,7 +353,7 @@ public static partial class Operations
     /// A surface lofted through sections (decision 88003): open wires, which make a sheet, or closed wires, which make an
     /// uncapped tube; a point (<c>ShapeFactory.VertexAt(p)</c>) may be the first or last section, closing it to a tip (a
     /// fan, from an open section). It is one shell, as a <see cref="Sketch"/>, joined, paired and shaped by the same options
-    /// and rules as <see cref="ControlledLoft(IEnumerable{Shape}, ModelLoftOptions?)"/>, which proves it free of folds and
+    /// and rules as <see cref="Loft(IEnumerable{Shape}, ModelLoftOptions?)"/>, which proves it free of folds and
     /// crossings alike. No caps, so no section need be planar.
     /// </summary>
     /// <remarks>
@@ -333,11 +379,11 @@ public static partial class Operations
     /// <param name="options">How to join them; null for <see cref="ModelLoftOptions.Default"/>.</param>
     /// <exception cref="ArgumentException">Fewer than two sections (three for a ring), one that isn't a wire or a point, a
     /// point not first or last, only points, or seams not one per section.</exception>
-    public static Result<LoftedSurface> ControlledSurfaceLoft(IEnumerable<Shape> sections, ModelLoftOptions? options = null) => ControlledSurfaceLoft<Shape>(sections, options);
+    public static Result<LoftedSurface> SurfaceLoft(IEnumerable<Shape> sections, ModelLoftOptions? options = null) => SurfaceLoft<Shape>(sections, options);
 
-    /// <summary>The surface loft through objects or shapes of one kind (<see cref="ControlledSurfaceLoft(IEnumerable{Shape}, ModelLoftOptions?)"/>).</summary>
-    /// <inheritdoc cref="ControlledSurfaceLoft(IEnumerable{Shape}, ModelLoftOptions?)"/>
-    public static Result<LoftedSurface> ControlledSurfaceLoft<T>(IEnumerable<T> sections, ModelLoftOptions? options = null) where T : IShape
+    /// <summary>The surface loft through objects or shapes of one kind (<see cref="SurfaceLoft(IEnumerable{Shape}, ModelLoftOptions?)"/>).</summary>
+    /// <inheritdoc cref="SurfaceLoft(IEnumerable{Shape}, ModelLoftOptions?)"/>
+    public static Result<LoftedSurface> SurfaceLoft<T>(IEnumerable<T> sections, ModelLoftOptions? options = null) where T : IShape
     {
         ArgumentNullException.ThrowIfNull(sections);
         options ??= ModelLoftOptions.Default;

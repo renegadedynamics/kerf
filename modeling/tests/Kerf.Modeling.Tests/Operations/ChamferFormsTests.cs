@@ -28,7 +28,7 @@ public class ChamferFormsTests
         yield return ("box", box, box.Edges().GroupBy(Axis3D.ZAxis).Last());
         var cylinder = new Cylinder(5, 10);
         yield return ("cylinder", cylinder, cylinder.Edges().GroupBy(Axis3D.ZAxis).Last());
-        var loft = Loft([new Rectangle(10, 10), Placement.Translation(0, 0, 10) * new Circle(4)]).Value;
+        var loft = Loft([new Rectangle(10, 10), Placement.Translation(0, 0, 10) * new Circle(4)]).Value.Part;
         yield return ("loft", loft, loft.Edges().GroupBy(Axis3D.ZAxis).First());
     }
 
