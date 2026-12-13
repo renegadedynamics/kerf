@@ -17,6 +17,9 @@ internal static partial class ControlledLoft
     // before it is given up (and the face warned of)
     private const int MostEvenPoles = 4096;
 
+    // The kernel's highest B-spline degree
+    private const int MostDegree = 25;
+
     /// <summary>
     /// A section's curve across a column in a form whose parameter is known in closed form: u ↦ the section's parameter,
     /// and back. A line or a B-spline as made (its parameter mapped linearly), a conic as its exact rational quadratic.
@@ -159,8 +162,10 @@ internal static partial class ControlledLoft
         var own = Math.Max(least, Enumerable.Range(0, k).Max(s => pick.Changed.Contains(s) ? bases[s]!.Curve.Degree : curves[s].Degree));
         var top = composed.Max(c => 3 * c.Curve.Degree);
         (HCurve[] Curves, double[] Bounds)? fit = null;
-        for (int degree = own; fit is null && degree <= Math.Max(own, top); degree++)
-            fit = LoftFit.Fit(composed, degree, tolerances, MostEvenPoles, finer: degree >= top);
+        // (up to the kernel's degree 25, where spans are halved if 3p is past it: review of 90101, S1)
+        var most = Math.Min(MostDegree, Math.Max(own, top));
+        for (int degree = own; fit is null && degree <= most; degree++)
+            fit = LoftFit.Fit(composed, degree, tolerances, MostEvenPoles, finer: degree >= Math.Min(top, MostDegree));
         if (fit is null)
             return false;
         for (int i = 0; i < pick.Changed.Count; i++)

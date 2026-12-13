@@ -940,6 +940,27 @@ public class LoftGuidesTests
     }
 
     [Fact]
+    public void Matched_corners_are_the_same_at_every_scale_where_a_sections_vertices_are_in_line()
+    {
+        // A D (a diameter and an arc) has its two vertices in line with its centroid, so which way it runs, and so which
+        // corners are reflex, is read from points along its edges, not from its vertices (review of 90104, M1: by its
+        // vertices it was rounding, and the D to a D turned 150° lost a join at the 1e-3 scale, 15% of its volume)
+        static Wire Dee(double z, double turn, double scale)
+        {
+            Point3D At(double x, double y) => new(scale * (x * Math.Cos(turn * Math.PI / 180) - y * Math.Sin(turn * Math.PI / 180)),
+                scale * (x * Math.Sin(turn * Math.PI / 180) + y * Math.Cos(turn * Math.PI / 180)), scale * z);
+            return ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(At(-10, 0), At(10, 0)).Value, new ThreePointArc(At(10, 0), At(0, 10), At(-10, 0)).Edge]).Value;
+        }
+        var volumes = new[] { 1e-3, 1, 1e4 }.Select(scale =>
+        {
+            var made = Built([Dee(0, 0, scale), Dee(10, 150, scale)], new ModelLoftOptions());
+            Assert.Equal(2, made.Report.Connectors.Count(c => c.Section == 0));
+            return made.Part.Solids().Single().Volume / (scale * scale * scale);
+        }).ToList();
+        Assert.All(volumes, v => Assert.Equal(volumes[1], v, volumes[1] * 1e-9));
+    }
+
+    [Fact]
     public void Drawing_order_joins_vertex_to_vertex_from_where_each_outline_is_drawn()
     {
         var options = new ModelLoftOptions { CornerPairing = CornerPairing.DrawingOrder };

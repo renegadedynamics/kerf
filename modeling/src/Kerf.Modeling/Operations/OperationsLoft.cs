@@ -203,10 +203,11 @@ public sealed record LoftRail
 
 public static partial class Operations
 {
-    // The sections an object gives: each of its faces where it holds several (a sketch of faces on planes apart), else itself
+    // The sections an object gives: each of its faces where it holds several and no solid (a sketch of faces on planes
+    // apart), else itself (a part is refused as a section, not lofted face by face)
     private static IEnumerable<Shape> Sections(Shape shape)
     {
-        if (!shape.IsDefault && shape.Type == ShapeKind.Compound && shape.Faces() is { Count: > 1 } faces)
+        if (!shape.IsDefault && shape.Type == ShapeKind.Compound && shape.Solids().Count == 0 && shape.Faces() is { Count: > 1 } faces)
             return faces.Select(f => (Shape)f);
         return [LoftSection(shape)];
     }
@@ -330,7 +331,9 @@ public static partial class Operations
             // The objects given, so what each face and edge of the loft was derived from is known (decision 2759)
             using var log = HistoryLog.Open();
             log.Bring(given);
-            return Kerf.Modeling.ControlledLoft.Build(list, options, [.. given.Select(x => (IShape)x)]);
+            // (one for each section: an object giving several faces stands for each, so a tag or rail on a later section is
+            // looked up on its own object; review of 90103, S2)
+            return Kerf.Modeling.ControlledLoft.Build(list, options, [.. given.SelectMany(x => Sections(x.AsShape()).Select(_ => (IShape)x))]);
         });
     }
 

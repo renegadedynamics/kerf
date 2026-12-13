@@ -13,7 +13,7 @@
   corner joins between consecutive sections with as many corners were made in order from the seams, so the loft could
   change with where an outline was drawn from or with mirroring; they are now matched as where the counts differ, over
   every rotation, each corner to the nearest in place and in how sharply it turns, and a reflex corner's join to a
-  convex one left out. Some lofts between differently shaped sections change their twist (an L to a stretched hexagon
+  convex one left out (exact mirror-image ties, a square to a square turned 45°, still go by the drawing). Some lofts between differently shaped sections change their twist (an L to a stretched hexagon
   15°, was 13°; a U to an octagon gains 0.6% of its volume), and a 2:1 rectangle to itself turned 120° now twists
   as its mirror image turned 60° does (30°, was −60°); most others are unchanged. The new
   `ModelLoftOptions.CornerPairing = CornerPairing.DrawingOrder` joins as drawn instead: each section's seam at its
@@ -23,6 +23,8 @@
   (decision 90101). `LoftPairing.ArcLengthThroughout` still pairs within 1e-5 of a face, but a section's curve run
   evenly is now a B-spline fitted within a proved 1e-8 mm of it, at the face's own degree where that serves, rather
   than the exact composition at three times the curve's degree (9 or 12 across a conic). Such lofts have new poles:
-  a quarter to nine tenths as many, often of a lower degree, the surfaces within 1e-8 mm of before. Lofts that fell
+  a quarter to nine tenths as many, often of a lower degree, the surfaces within 1e-8 mm of before (so, on a part a
+  thousandth of a millimeter across, up to about a millionth of its size; NoOvershoot lofts move by up to 6e-6 of
+  their volume, as their limiter acts on the poles). Lofts that fell
   back to uneven pairing because the composition passed degree 25 (Bézier sections of degree 9) or wasn't shown free
   of folds far from the origin now pair evenly.

@@ -302,8 +302,9 @@ public enum CornerPairing
     /// loft and in how sharply it turns, over every way round, ties going to the least twist. Between sections with as
     /// many corners every corner is joined but a reflex one to a convex one; where the counts differ, a reflex corner only
     /// to a reflex corner and no join moving more than 0.15 of a turn in place. The same loft however the sections are
-    /// turned, mirrored or drawn (from whichever vertex); corners not joined land within the other section's edges, by arc
-    /// length.
+    /// turned, mirrored or drawn (from whichever vertex), but where two ways tie exactly as mirror images (a square to a
+    /// square turned 45°, twisting 45° either way), which goes by the drawing; corners not joined land within the other
+    /// section's edges, by arc length.
     /// </summary>
     Matched,
 

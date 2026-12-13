@@ -780,13 +780,7 @@ internal static partial class ControlledLoft
         var any = Math.Abs(axis.X) < 0.9 ? new Vector3D(1, 0, 0) : new Vector3D(0, 1, 0);
         var e1 = (any - axis * any.Dot(axis)).Normalized();
         var e2 = axis.Cross(e1);
-        var turning = 0.0;
-        for (int i = 0; i < a.Pieces.Count; i++)
-        {
-            var piece = a.Pieces[i];
-            var (p, q) = (piece.At(piece.T0) - a.Centroid, piece.At(piece.T1) - a.Centroid);
-            turning += axis.Dot(p.Cross(q));
-        }
+        var turning = Running(a, axis);
         var sign = turning < 0 ? -1.0 : 1.0;
         if (turning < 0)
             e2 = -e2;
@@ -999,6 +993,29 @@ internal static partial class ControlledLoft
         || (a.Cost <= b.Cost + CornerTie && (a.Twist < b.Twist - CornerTie || (a.Twist <= b.Twist + CornerTie && a.Spread < b.Spread - CornerTie)));
 
     /// <summary>
+    /// The way a section runs round its centroid about <paramref name="axis"/>: twice the area its outline sweeps, signed,
+    /// from points along each piece (review of 90104, M1: from the pieces' ends alone, a D's two ends or a one-piece loop's
+    /// one are in line with the centroid, the sum is rounding, and its sign, which says which corners are reflex, went with
+    /// the scale).
+    /// </summary>
+    private static double Running(Section s, Vector3D axis)
+    {
+        const int steps = 16;
+        var running = 0.0;
+        foreach (var piece in s.Pieces)
+        {
+            var before = piece.At(piece.T0) - s.Centroid;
+            for (int k = 1; k <= steps; k++)
+            {
+                var next = piece.At(piece.T0 + (piece.T1 - piece.T0) * k / steps) - s.Centroid;
+                running += axis.Dot(before.Cross(next));
+                before = next;
+            }
+        }
+        return running;
+    }
+
+    /// <summary>
     /// A section's corners in order round it from its seam: each one's coordinate, its fraction round, and how far it turns
     /// (radians), negative where it is reflex, turning against the way the section runs round (review 4).
     /// </summary>
@@ -1008,9 +1025,7 @@ internal static partial class ControlledLoft
         var coordinates = s.VertexCoordinates(pairing);
         var list = new List<(double, double, double)>();
         // The way the section runs round its centroid, about its normal
-        var running = 0.0;
-        foreach (var piece in s.Pieces)
-            running += s.Normal.Dot((piece.At(piece.T0) - s.Centroid).Cross(piece.At(piece.T1) - s.Centroid));
+        var running = Running(s, s.Normal);
         for (int i = 0; i < flags.Length; i++)
         {
             if (!flags[i])

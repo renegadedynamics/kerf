@@ -128,7 +128,7 @@ over the kernel's `Sweeps.Loft`, is gone: `ruled` is `Interpolation = LoftInterp
 point of the next (`SectionPoint.Vertex(i)`, counted in the wire's own order, or `SectionPoint.Near(point)`), and
 `Seams` say where each section's first face starts; what you don't give is chosen, and the report says which. Chosen
 corners are matched by shape (`CornerPairing.Matched`, the default): the same loft however the sections are turned,
-mirrored or drawn, each corner to the nearest, a reflex corner joined only to a reflex corner (an L to a hexagon leaves
+mirrored or drawn (but for exact mirror-image ties, a square to a square turned 45°, which go by the drawing), each corner to the nearest, a reflex corner joined only to a reflex corner (an L to a hexagon leaves
 the L's notch to land within a hexagon edge), and where the sections' corners differ in number, none moved more than
 0.15 of a turn in place. `CornerPairing = CornerPairing.DrawingOrder` joins them
 as drawn instead, each section from its first vertex and, between sections with as many vertices, vertex to vertex in
