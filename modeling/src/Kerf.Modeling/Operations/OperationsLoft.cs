@@ -63,6 +63,18 @@ public sealed record ModelLoftOptions
     public LoftPairing Pairing { get; init; } = LoftPairing.ArcLength;
 
     /// <summary>
+    /// How corners are joined where neither <see cref="Seams"/> nor <see cref="Connectors"/> say: matched by shape (the
+    /// default) or as drawn (decision 90104).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value isn't one of <see cref="Modeling.CornerPairing"/>'s.</exception>
+    public CornerPairing CornerPairing
+    {
+        get;
+        init => field = Enum.IsDefined(value) ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "The corner pairing must be Matched or DrawingOrder.");
+    } = CornerPairing.Matched;
+
+    /// <summary>
     /// How the loft leaves its first section: free (the default), square to it, along a direction, or tangent to faces.
     /// A <see cref="LoftInterpolation.Straight"/> loft takes none (<see cref="ModelingDiagnostics.LoftOptionsConflict"/>).
     /// </summary>

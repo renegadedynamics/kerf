@@ -804,8 +804,10 @@ public class ControlledLoftTests
         Assert.Equal(5272.159975168117, byLength.Part.Solids().Single().Volume, 1e-6);
         Assert.Equal(5273.816744994884, byParameter.Part.Solids().Single().Volume, 1e-6);
         Assert.Equal(5249.05566807618, throughout.Part.Solids().Single().Volume, 1e-6);
-        foreach (var made in new[] { byLength, byParameter, throughout })
+        foreach (var made in new[] { byLength, byParameter })
             Assert.InRange(FacesOffEnds(made.Part.Solids().Single(), [blob, Circle(8, 25)]), 0, 1e-11);
+        // Reparametrized, the section's curve is a fit within 1e-8 mm (decision 90101)
+        Assert.InRange(FacesOffEnds(throughout.Part.Solids().Single(), [blob, Circle(8, 25)]), 0, 1e-8);
     }
 
     [Fact]

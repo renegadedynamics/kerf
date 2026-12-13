@@ -126,7 +126,13 @@ points in every section, at `i / (m - 1)` for m points.
 over the kernel's `Sweeps.Loft`, is gone: `ruled` is `Interpolation = LoftInterpolation.Straight`, and the result is a
 `LoftedPart`, whose `Part` is the solid) joins the points you name and leaves its ends as you ask. `ModelLoftOptions.Connectors` join a point of one section to a
 point of the next (`SectionPoint.Vertex(i)`, counted in the wire's own order, or `SectionPoint.Near(point)`), and
-`Seams` say where each section's first face starts; what you don't give is chosen, and the report says which. Between the
+`Seams` say where each section's first face starts; what you don't give is chosen, and the report says which. Chosen
+corners are matched by shape (`CornerPairing.Matched`, the default): the same loft however the sections are turned,
+mirrored or drawn, each corner to the nearest, a reflex corner joined only to a reflex corner (an L to a hexagon leaves
+the L's notch to land within a hexagon edge), and where the sections' corners differ in number, none moved more than
+0.15 of a turn in place. `CornerPairing = CornerPairing.DrawingOrder` joins them
+as drawn instead, each section from its first vertex and, between sections with as many vertices, vertex to vertex in
+order (smooth joins too, as build123d's loft does: two slots stay slots between). Between the
 joined points the sections are paired by arc length (`LoftPairing.ArcLength`) or by each edge's parameter. `Start` and
 `End` are `SectionCondition.Free`, `SectionCondition.Perpendicular(weight, taper)` (square to the section, or leaning
 off square all round by a take-off or draft angle, `taper`, with an extrusion's sign: positive narrows the loft away

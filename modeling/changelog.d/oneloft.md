@@ -6,7 +6,19 @@
   `Report` what was joined and how. A null or empty section is refused with an `ArgumentException`, where the old loft
   built nothing from it. Faces with holes, points at the ends and open sections (by `SurfaceLoft`) are all lofted.
   Messages and documentation say "loft", not "controlled loft". A new overload, `Loft(IEnumerable<IShape>, options)`,
-  takes objects of different kinds together (a rectangle to a circle).
+  takes objects of different kinds together (a rectangle to a circle). Sections without corners (slots, ellipses) are
+  paired by arc length from their seams, not edge for edge: `CornerPairing.DrawingOrder` (below) joins them as the old
+  loft did.
+- **Breaking: corners matched by shape between sections with as many corners** (decision 90104). The loft's chosen
+  corner joins between consecutive sections with as many corners were made in order from the seams, so the loft could
+  change with where an outline was drawn from or with mirroring; they are now matched as where the counts differ, over
+  every rotation, each corner to the nearest in place and in how sharply it turns, and a reflex corner's join to a
+  convex one left out. Some lofts between differently shaped sections change their twist (an L to a stretched hexagon
+  15°, was 13°; a U to an octagon gains 0.6% of its volume), and a 2:1 rectangle to itself turned 120° now twists
+  as its mirror image turned 60° does (30°, was −60°); most others are unchanged. The new
+  `ModelLoftOptions.CornerPairing = CornerPairing.DrawingOrder` joins as drawn instead: each section's seam at its
+  first vertex and, between sections with as many vertices, vertex to vertex in order, smooth joins included, as
+  build123d's loft does.
 - **Breaking: by arc length throughout, reparametrized sections are fitted within 1e-8 mm, not composed exactly**
   (decision 90101). `LoftPairing.ArcLengthThroughout` still pairs within 1e-5 of a face, but a section's curve run
   evenly is now a B-spline fitted within a proved 1e-8 mm of it, at the face's own degree where that serves, rather

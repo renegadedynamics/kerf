@@ -189,6 +189,9 @@ public enum Kerf.Modeling.Convexity
   Concave = 1
   Smooth = 2
   Saddle = 3
+public enum Kerf.Modeling.CornerPairing
+  Matched = 0
+  DrawingOrder = 1
 public class Kerf.Modeling.CounterBoreHole : BaseHole, IEquatable<ModelShape>, IShape, IShape3D
   public CounterBoreHole(double radius, double counterBoreRadius, double counterBoreDepth, double depth)
   public double CounterBoreDepth { get; }
@@ -761,6 +764,7 @@ public sealed class Kerf.Modeling.ModelHistory
   public static ModelHistory? Of<T>(IEnumerable<T> shapes) where T : IShape
 public sealed record Kerf.Modeling.ModelLoftOptions : IEquatable<ModelLoftOptions>
   public ModelLoftOptions()
+  public CornerPairing CornerPairing { get; init; }
   public Curve? Centerline { get; init; }
   public ImmutableArray<LoftConnector> Connectors { get; init; }
   public ImmutableArray<LoftRail> Rails { get; init; }

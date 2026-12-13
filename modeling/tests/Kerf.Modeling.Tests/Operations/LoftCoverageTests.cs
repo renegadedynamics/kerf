@@ -33,7 +33,7 @@ public class LoftCoverageTests
         return face;
     }
 
-    private static Result<LoftedPart> Loft(IEnumerable<Shape> sections, ModelLoftOptions? options = null) => Loft(sections, options);
+    private static Result<LoftedPart> Loft(IEnumerable<Shape> sections, ModelLoftOptions? options = null) => Kerf.Modeling.Operations.Loft(sections, options);
 
     private static LoftedPart Built(IEnumerable<Shape> sections, ModelLoftOptions? options = null)
     {
@@ -417,14 +417,16 @@ public class LoftCoverageTests
         Assert.Contains("rounded nose", low.Error!.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("weight", low.Error.Values.Select(v => v.Name).Aggregate("", (a, b) => a + b), StringComparison.Ordinal);
         Assert.DoesNotContain("lower the weight", low.Error.Message, StringComparison.Ordinal);
-        // A body that dips under its first cap, or twists too far, under a centred nose: the body's advice (review 2b)
-        foreach (var sections in new Shape[][]
+        // A body that dips under its first cap, or twists too far, under a centred nose: the body's advice (review 2b). The
+        // rectangles joined as drawn, so turned 120° (matched by shape, their nearest corners join and the loft doesn't
+        // twist, decision 90104)
+        foreach (var (sections, options) in new (Shape[], ModelLoftOptions)[]
         {
-            [Circle(10, 0), Circle(4, 0.3), Circle(4, 10), Tip(0, 0, 20)],
-            [Rectangle(20, 10, Level(0)), Rectangle(20, 10, Level(10, 0, 0, 120)), Tip(0, 0, 20)],
+            ([Circle(10, 0), Circle(4, 0.3), Circle(4, 10), Tip(0, 0, 20)], nose),
+            ([Rectangle(20, 10, Level(0)), Rectangle(20, 10, Level(10, 0, 0, 120)), Tip(0, 0, 20)], nose with { CornerPairing = CornerPairing.DrawingOrder }),
         })
         {
-            var made = Loft(sections, nose);
+            var made = Loft(sections, options);
             Assert.False(made.IsSuccess);
             Assert.DoesNotContain("rounded nose", made.Error!.Message, StringComparison.Ordinal);
         }

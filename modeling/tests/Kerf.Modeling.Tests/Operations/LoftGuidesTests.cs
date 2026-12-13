@@ -520,7 +520,7 @@ public class LoftGuidesTests
     }
 
     [Fact]
-    public void A_reflex_corner_joins_a_reflex_corner_or_none_and_no_join_turns_past_54_degrees()
+    public void A_reflex_corner_joins_a_reflex_corner_or_none_and_no_join_moves_past_0_15_of_a_turn_in_place()
     {
         // Review 4, SHOULD 1. A reflex corner (turning back a quarter) joins the reflex one, though a convex one is nearer
         Assert.Equal([1], Kerf.Modeling.ControlledLoft.MatchCorners([(0.5, -Math.PI / 2)], [(0.45, Math.PI / 2), (0.9, -Math.PI / 2)]));
@@ -529,8 +529,8 @@ public class LoftGuidesTests
         var t = Built([Polygon(0, (10, 10), (-10, 10), (-10, 4), (-3, 4), (-3, -10), (3, -10), (3, 4), (10, 4)), Square(20)], new ModelLoftOptions());
         Assert.Equal(6088.395061728395, t.Part.Solids().Single().Volume, 1e-6);
         Assert.InRange(Math.Abs(t.Report.Twists.Single().Degrees), 0, 1e-6);
-        // A long L and a Z to a triangle: no connector turns past 54° about the sections' centroids (they turned 68° and
-        // 154°): a join that far is left out, its corner landing within the other's edge
+        // A long L and a Z to a triangle: no join moves past 0.15 of a turn in place (their connectors turned 68° and 154°
+        // about the sections' centroids): a join that far is left out, its corner landing within the other's edge
         static (double X, double Y) Centroid((double X, double Y)[] q)
         {
             double a = 0, x = 0, y = 0;
@@ -898,6 +898,76 @@ public class LoftGuidesTests
         // Fewer corners each to a distinct one of the more, in order, the nearer in place and turn
         Assert.Equal([0, 2], Kerf.Modeling.ControlledLoft.MatchCorners([(0.25, Math.PI / 2), (0.75, Math.PI / 2)], [(0.2, Math.PI / 2), (0.5, Math.PI / 2), (0.8, Math.PI / 2)]));
         Assert.Equal([1], Kerf.Modeling.ControlledLoft.MatchCorners([(0.5, 1.0)], [(0.1, 1.0), (0.45, 1.0), (0.9, 1.0)]));
+    }
+
+    // ---- Corner pairing (decision 90104) ----
+
+    // An L (five convex corners and a reflex one) and a hexagon: as many corners, so the loft zipped them in order from
+    // the seams (before decision 90104), the L's reflex corner to a convex one; matched, the reflex corner joins none (and
+    // lands, by arc length between its neighbors' joins, where the zip put it)
+    private static readonly (double X, double Y)[] Ell = [(-8, -10), (12, -10), (12, -2), (0, -2), (0, 10), (-8, 10)];
+
+    private static (double X, double Y)[] Hexagon(double turn) =>
+        [.. Enumerable.Range(0, 6).Select(i => (12 * Math.Cos((60 * i + turn) * Math.PI / 180), 12 * Math.Sin((60 * i + turn) * Math.PI / 180)))];
+
+    // The outline drawn from its start-th vertex, mirrored (x to -x, the order reversed so it runs the same way round) and
+    // turned about z
+    private static (double X, double Y)[] Drawn((double X, double Y)[] c, int start, bool mirrored = false, double turn = 0)
+    {
+        var round = Enumerable.Range(0, c.Length).Select(i => c[(i + start) % c.Length]);
+        if (mirrored)
+            round = round.Select(p => (-p.X, p.Y)).Reverse();
+        var (cos, sin) = (Math.Cos(turn * Math.PI / 180), Math.Sin(turn * Math.PI / 180));
+        return [.. round.Select(p => (p.X * cos - p.Y * sin, p.X * sin + p.Y * cos))];
+    }
+
+    [Fact]
+    public void Matched_corners_make_one_loft_however_the_outlines_are_drawn_turned_or_mirrored()
+    {
+        var options = new ModelLoftOptions();
+        LoftedPart Made(int startA, int startB, bool mirrored = false, double turn = 0) =>
+            Built([Polygon(0, Drawn(Ell, startA, mirrored, turn)), Polygon(20, Drawn(Hexagon(10), startB, mirrored, turn))], options);
+        var reference = Made(0, 0);
+        var volume = reference.Part.Solids().Single().Volume;
+        // The reflex corner joins none: one fewer chosen connector than corners
+        Assert.Equal(5, reference.Report.Connectors.Count(c => c.Section == 0));
+        foreach (var (a, b, mirrored, turn) in new[] { (1, 0, false, 0.0), (3, 4, false, 0.0), (5, 2, false, 0.0), (0, 0, true, 0.0), (2, 5, true, 0.0), (0, 0, false, 37.0), (4, 1, true, 123.0) })
+        {
+            var made = Made(a, b, mirrored, turn);
+            Assert.Equal(volume, made.Part.Solids().Single().Volume, volume * 1e-9);
+            Assert.Equal(Math.Abs(reference.Report.Twists.Single().Degrees), Math.Abs(made.Report.Twists.Single().Degrees), 1e-6);
+        }
+    }
+
+    [Fact]
+    public void Drawing_order_joins_vertex_to_vertex_from_where_each_outline_is_drawn()
+    {
+        var options = new ModelLoftOptions { CornerPairing = CornerPairing.DrawingOrder };
+        LoftedPart Made(int startB) => Built([Polygon(0, Drawn(Ell, 0)), Polygon(20, Drawn(Hexagon(10), startB))], options);
+        // Every vertex joined to the one as far round: six joins, the seams' included, so the loft follows the drawing. The
+        // hexagon drawn from its fifth vertex (250°) starts near the L's start (231°); drawn from its first (10°), the loft
+        // twists two fifths of a turn and runs into itself, refused, not built otherwise
+        var made = Made(4);
+        Assert.Equal(6, made.Report.Connectors.Count(c => c.Section == 0));
+        var twisted = Loft([Polygon(0, Drawn(Ell, 0)), Polygon(20, Drawn(Hexagon(10), 0))], options);
+        Assert.False(twisted.IsSuccess);
+        // A 20 by 10 rectangle to itself turned 60°: as drawn, each corner to its own, a rigid twist, its middle section the
+        // rectangle scaled by cos 30°, so 20/6 (200 + 4 · 150 + 200); matched, each corner to the nearest in place, two
+        // moving 6.9° and two 66.9° the other way (decision 90104), the same as the mirror image turned 120°
+        (double X, double Y)[] rectangle = [(10, 5), (-10, 5), (-10, -5), (10, -5)];
+        var rigid = Built([Polygon(0, rectangle), Polygon(20, Drawn(rectangle, 0, turn: 60))], options);
+        Assert.Equal(20.0 / 6 * (200 + 4 * 150 + 200), rigid.Part.Solids().Single().Volume, 1e-9);
+        var matched = Built([Polygon(0, rectangle), Polygon(20, Drawn(rectangle, 0, turn: 60))], new ModelLoftOptions());
+        Assert.Equal(4, matched.Report.Connectors.Count(c => c.Section == 0));
+        Assert.Equal(Built([Polygon(0, rectangle), Polygon(20, Drawn(rectangle, 0, turn: 120))], new ModelLoftOptions()).Part.Solids().Single().Volume, matched.Part.Solids().Single().Volume, 1e-9);
+        Assert.NotEqual(rigid.Part.Solids().Single().Volume, matched.Part.Solids().Single().Volume, 1);
+        // Each section's seam at its drawn start
+        Assert.Equal(0, made.Report.Connectors.Single(c => c.Section == 0 && c.IsSeam).From.DistanceTo(P(-8, -10, 0)), 1e-9);
+        // Unequal counts: the seams alone, arc length between them
+        var square = Built([Polygon(0, Drawn(Ell, 0)), Polygon(20, (-10, -10), (10, -10), (10, 10), (-10, 10))], options);
+        Assert.Single(square.Report.Connectors, c => c.Section == 0);
+        // An undefined value is refused at once
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ModelLoftOptions { CornerPairing = (CornerPairing)7 });
     }
 
     // ---- Lofts without tags or rails: the same poles as before, but those corner matching changes ----

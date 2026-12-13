@@ -3424,6 +3424,9 @@ Kerf.Modeling.Convexity.Concave		concave	enum-member	b123d derived (verify)
 Kerf.Modeling.Convexity.Convex		convex	enum-member	b123d derived (verify)
 Kerf.Modeling.Convexity.Saddle		saddle	enum-member	b123d derived (verify)
 Kerf.Modeling.Convexity.Smooth		smooth	enum-member	b123d derived (verify)
+Kerf.Modeling.CornerPairing			enum	new in 0.12.0 (decision 90104)
+Kerf.Modeling.CornerPairing.DrawingOrder			enum-member	new in 0.12.0 (decision 90104)
+Kerf.Modeling.CornerPairing.Matched			enum-member	new in 0.12.0 (decision 90104)
 Kerf.Modeling.CounterBoreHole			type	
 Kerf.Modeling.CounterBoreHole.CounterBoreDepth		counter_bore_depth	member	b123d derived (verify)
 Kerf.Modeling.CounterBoreHole.CounterBoreRadius		counter_bore_radius	member	b123d derived (verify)
@@ -3933,6 +3936,7 @@ Kerf.Modeling.ModelLoftOptions			type	was Kerf.Modeling.Operations.LoftOptions (
 Kerf.Modeling.ModelLoftOptions.Centerline			member	to fill
 Kerf.Modeling.ModelLoftOptions.Closed		closed	member	b123d derived (verify); was Kerf.Modeling.Operations.LoftOptions.Closed
 Kerf.Modeling.ModelLoftOptions.Connectors		connectors	member	b123d derived (verify); was Kerf.Modeling.Operations.LoftOptions.Connectors
+Kerf.Modeling.ModelLoftOptions.CornerPairing			member	new in 0.12.0 (decision 90104)
 Kerf.Modeling.ModelLoftOptions.Default		default	member	b123d derived (verify); was Kerf.Modeling.Operations.LoftOptions.Default
 Kerf.Modeling.ModelLoftOptions.End		end	member	b123d derived (verify); was Kerf.Modeling.Operations.LoftOptions.End
 Kerf.Modeling.ModelLoftOptions.Equals			member	to fill

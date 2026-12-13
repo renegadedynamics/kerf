@@ -291,6 +291,30 @@ public abstract record SectionCondition
     }
 }
 
+/// <summary>
+/// How a loft joins the corners of one section to the next's where neither seams nor connectors are given (decision
+/// 90104).
+/// </summary>
+public enum CornerPairing
+{
+    /// <summary>
+    /// The default: corners matched by shape (decisions 89505, 89509 and 90104), each to the nearest in place round the
+    /// loft and in how sharply it turns, over every way round, ties going to the least twist. Between sections with as
+    /// many corners every corner is joined but a reflex one to a convex one; where the counts differ, a reflex corner only
+    /// to a reflex corner and no join moving more than 0.15 of a turn in place. The same loft however the sections are
+    /// turned, mirrored or drawn (from whichever vertex); corners not joined land within the other section's edges, by arc
+    /// length.
+    /// </summary>
+    Matched,
+
+    /// <summary>
+    /// As drawn: each section's seam at the vertex its outline is drawn from, and, where neighboring sections have as many
+    /// vertices, each vertex joined to the one as far round from the start (corners and smooth joins alike, as the
+    /// kernel's loft joins them); otherwise the rest paired by arc length from the seams.
+    /// </summary>
+    DrawingOrder,
+}
+
 /// <summary>How a loft pairs the points of one section with the next's between the points it joins.</summary>
 public enum LoftPairing
 {

@@ -174,6 +174,7 @@ internal static partial class ControlledLoft
         var seams = new double[k];
         var known = new bool[k];
         var seamsGiven = !options.Seams.IsDefaultOrEmpty;
+        var drawn = options.CornerPairing == CornerPairing.DrawingOrder;
         // An open section's seam is its start, its direction chosen or given before (decision 88003)
         if (sections[0].Open)
             Array.Fill(known, true);
@@ -181,6 +182,12 @@ internal static partial class ControlledLoft
         {
             for (int i = 0; i < k; i++)
                 (seams[i], known[i]) = (Resolve(sections[i], options.Seams[i], pairing), true);
+        }
+        else if (drawn && given.All(g => g.Count == 0))
+        {
+            // As drawn (decision 90104): each seam at the vertex its outline is drawn from
+            for (int i = 0; i < k; i++)
+                (seams[i], known[i]) = (sections[i].Vertices.Count > 0 ? sections[i].Project(sections[i].Vertices[0].Point, pairing).Coordinate : 0, true);
         }
         else
         {
@@ -218,7 +225,7 @@ internal static partial class ControlledLoft
             {
                 seams[target] = given[pair].Count > 0
                     ? Carried(sections[from], sections[target], given[pair], seams[from], forward, pairing)
-                    : CornerSeam(sections[target], sections[from], seams[from], ChosenSeam(sections[target], sections[from], seams[from], pairing), pairing);
+                    : CornerSeam(sections[target], sections[from], seams[from], ChosenSeam(sections[target], sections[from], seams[from], pairing), pairing, drawn);
                 known[target] = true;
             }
         }
@@ -237,7 +244,7 @@ internal static partial class ControlledLoft
             var chosen = given[p].Count == 0 && !seamsGiven;
             var seamAt = reported.Count;
             reported.Add(new LoftReport.Connector(p, a.AtFraction(0, pairing), b.AtFraction(0, pairing), IsSeam: true, IsChosen: !seamsGiven));
-            var joins = given[p].Count > 0 ? given[p] : chosen ? ChosenConnectors(a, b, pairing) : [];
+            var joins = given[p].Count > 0 ? given[p] : chosen ? (drawn ? DrawnConnectors(a, b, pairing) : ChosenConnectors(a, b, pairing)) : [];
             for (int j = 0; j < joins.Count; j++)
             {
                 var (from, to) = joins[j];
@@ -534,8 +541,8 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// The connectors chosen for a pair with none given: its corners joined in order from the seams, where both sections
-    /// have as many and both seams are corners; where they have different numbers of corners (decision 89505), the fewer
+    /// The connectors chosen for a pair with none given: open sections' corners joined in order from their starts, where
+    /// both have as many and both starts are corners; closed sections' (decisions 89505, 90104: as many or not), the fewer
     /// matched each to a distinct one of the more, in order round from the seams, by dynamic programming over the
     /// difference of their places round the sections and of how sharply they turn (Cohen, Elber and Bar-Yehuda); the
     /// corners left over pair by arc length between, so they land within the other section's edges. Otherwise none (the
@@ -545,7 +552,8 @@ internal static partial class ControlledLoft
     {
         var ca = CornerCoordinates(a, pairing);
         var cb = CornerCoordinates(b, pairing);
-        if (ca.Count == cb.Count)
+        // Open sections with as many corners: in order from their starts (an open section has no turn to match round)
+        if (ca.Count == cb.Count && (a.Open || b.Open))
         {
             if (ca.Count < 2 || !Near(a.FractionOf(ca[0], pairing), 0) || !Near(b.FractionOf(cb[0], pairing), 0))
                 return [];
@@ -580,9 +588,9 @@ internal static partial class ControlledLoft
             foreach (var match in TiedMatches(fewPlaces, manyPlaces))
                 if (MatchKey(fewPlaces, manyPlaces, match) is var key && Better(key, bestKey))
                     (matched, bestKey) = (match, key);
-            // A join past the farthest left out (its corner then lands within the other's edge)
+            // A join not kept left out (its corner then lands within the other's edge)
             for (int i = 0; i < few.Count; i++)
-                if (Math.Abs(fewPlaces[i].Fraction - manyPlaces[matched[i]].Fraction) > FarthestCornerJoin)
+                if (!Kept(fewPlaces[i], manyPlaces[matched[i]], few.Count == many.Count))
                     matched[i] = -1;
         }
         var joins = new List<(double From, double To)>();
@@ -594,6 +602,22 @@ internal static partial class ControlledLoft
             joins.Add(swap ? (m, f) : (f, m));
         }
         return joins;
+    }
+
+    /// <summary>
+    /// A pair's joins as drawn (decision 90104): where the two sections have as many vertices, each to the one as far round
+    /// from the seams (each section's drawn start), corners and smooth joins alike; otherwise none, the seams alone, and
+    /// the rest by arc length between them.
+    /// </summary>
+    private static List<(double From, double To)> DrawnConnectors(Section a, Section b, LoftPairing pairing)
+    {
+        var (va, vb) = (Round(a), Round(b));
+        if (va.Count != vb.Count || va.Count < 2)
+            return [];
+        return [.. va.Skip(1).Zip(vb.Skip(1))];
+
+        // The section's vertices' coordinates in order round from its seam, the seam's first
+        List<double> Round(Section s) => [.. s.VertexCoordinates(pairing).OrderBy(c => Near(s.FractionOf(c, pairing), 1) ? 0 : s.FractionOf(c, pairing))];
     }
 
     /// <summary>A pair's corner joins as chosen with its seams: the partner, and each join's point on it and on the section holding this (one object, published by one write).</summary>
@@ -613,11 +637,34 @@ internal static partial class ControlledLoft
         // Each join's ends are corners: their own coordinates, not the projections' rounding
         static double Corner(double at, List<double> corners, double total) =>
             corners.Count > 0 && corners.MinBy(c => Math.Abs(c - at)) is var c && Math.Abs(c - at) <= 1e-9 * total ? c : at;
+        // Found first among the corners' own points, a projection (which walks every piece) only where none is there:
+        // equal counts make a join per corner (decision 90104), and a 256-gon's 256 projections cost more than its loft
+        static List<(Point3D Start, Point3D End, double Coordinate)> CornerPoints(Section s, LoftPairing pairing)
+        {
+            var (flags, coordinates, n) = (s.Corners(), s.VertexCoordinates(pairing), s.Pieces.Count);
+            var list = new List<(Point3D, Point3D, double)>();
+            for (int i = 0; i < n; i++)
+                if (flags[i])
+                {
+                    var before = s.Pieces[(i + n - 1) % n];
+                    list.Add((s.Pieces[i].At(s.Pieces[i].T0), before.At(before.T1), coordinates[i]));
+                }
+            return list;
+        }
+        static double At(Section s, Point3D p, List<(Point3D Start, Point3D End, double Coordinate)> points, List<double> corners, LoftPairing pairing)
+        {
+            var within = 1e-9 * Math.Max(1, s.Size);
+            foreach (var (start, end, coordinate) in points)
+                if (start.DistanceTo(p) <= within || end.DistanceTo(p) <= within)
+                    return Corner(coordinate, corners, s.Length(pairing));
+            return Corner(s.Project(p, pairing).Coordinate, corners, s.Length(pairing));
+        }
+        var (pointsA, pointsB) = (CornerPoints(a, pairing), CornerPoints(b, pairing));
         var kept = new List<(double From, double To)>();
         foreach (var (onPartner, onThis) in j.Joins)
         {
             var (pa, pb) = partnerFirst ? (onPartner, onThis) : (onThis, onPartner);
-            var (ka, kb) = (Corner(a.Project(pa, pairing).Coordinate, ca, a.Length(pairing)), Corner(b.Project(pb, pairing).Coordinate, cb, b.Length(pairing)));
+            var (ka, kb) = (At(a, pa, pointsA, ca, pairing), At(b, pb, pointsB, cb, pairing));
             if (Near(a.FractionOf(ka, pairing), 0) || Near(b.FractionOf(kb, pairing), 0) || Near(a.FractionOf(ka, pairing), 1) || Near(b.FractionOf(kb, pairing), 1))
                 continue;
             kept.Add((ka, kb));
@@ -626,17 +673,18 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// The seam chosen on <paramref name="target"/> where its corners and <paramref name="from"/>'s are unequal in number
-    /// (decision 89505; review 1, S5): the corners matched round the closed sections, over every rotation of the more's (so
+    /// The seam chosen on <paramref name="target"/> where both it and <paramref name="from"/> have corners (decision 89505;
+    /// review 1, S5; decision 90104: as many or not): the corners matched round the closed sections, over every rotation of the more's (so
     /// the seam chosen by shape alone doesn't anchor the match), and the seam placed where the from section's seam falls
     /// between the matched pairs, so the corners match without crossing the seams. Elsewhere the shape's seam as chosen.
     /// </summary>
-    private static double CornerSeam(Section target, Section from, double fromSeam, double chosen, LoftPairing pairing)
+    private static double CornerSeam(Section target, Section from, double fromSeam, double chosen, LoftPairing pairing, bool drawn = false)
     {
         if (target.Open || from.Open)
             return chosen;
         var (na, nb) = (from.CornerCount(), target.CornerCount());
-        if (na == nb || na == 0 || nb == 0)
+        // As drawn, the seams are chosen by shape only where connectors are given (decision 90104)
+        if (drawn || na == 0 || nb == 0)
             return chosen;
         from.Seam = fromSeam;
         target.Seam = chosen;
@@ -677,8 +725,8 @@ internal static partial class ControlledLoft
                         continue;
                     var pairs = new List<(double, double)>();
                     for (int i = 0; i < few.Count; i++)
-                        // (a join past the farthest is left out, so it places nothing)
-                        if (Math.Abs(rotated[match[i]].Fraction - fewAngles[i]) <= FarthestCornerJoin)
+                        // (a join not kept is left out, so it places nothing)
+                        if (Kept(fewPlaces[i], rotated[match[i]], few.Count == n))
                             pairs.Add(fromFew ? (few[i].Fraction, fractions[match[i]]) : (fractions[match[i]], few[i].Fraction));
                     (bestKey, best) = (key, (key.Cost, pairs));
                 }
@@ -773,18 +821,31 @@ internal static partial class ControlledLoft
     /// The cost of joining two corners: their difference of place, and of how sharply they turn (signed: negative is a
     /// reflex corner, which turns against the way its section runs round). A convex corner joined to a reflex one costs a
     /// whole turn more, a full mismatch, so reflex corners join reflex ones, or none (review 4, SHOULD 1: a T's reflex
-    /// corner joined to a square's corner turned 65°).
+    /// corner joined to a square's corner turned 65°). Between sections with as many corners (<paramref name="asMany"/>,
+    /// decision 90104) there is no spare corner to turn to, so the mismatch costs nothing more and the join is left out
+    /// instead (<see cref="Kept"/>): the cost would otherwise twist the whole loft to bring reflex corners together (an L
+    /// to a rectangle notched in its top edge, 73°).
     /// </summary>
-    internal static double PairCost((double Fraction, double Turn) a, (double Fraction, double Turn) b) =>
+    internal static double PairCost((double Fraction, double Turn) a, (double Fraction, double Turn) b, bool asMany = false) =>
         Math.Abs(a.Fraction - b.Fraction) + CornerTurnWeight * Math.Abs(Math.Abs(a.Turn) - Math.Abs(b.Turn)) / Math.PI
-        + (a.Turn < 0 != b.Turn < 0 ? 1 : 0);
+        + (!asMany && a.Turn < 0 != b.Turn < 0 ? 1 : 0);
 
-    // Past this (54° about the loft; a regular polygon's corners are never more than 45° from the nearest of another's) a
-    // corner join twists the faces more than it helps: it is left out, the corner landing within the other's edge by arc
+    // Past this, 0.15 of a turn in place (each corner's place its fraction round its section from its seam plus its
+    // section's turn; a regular polygon's corners are never more than 0.125 from the nearest of another's), a corner join
+    // twists the faces more than it helps: it is left out, the corner landing within the other's edge by arc
     // length between the joins kept (review 4, SHOULD 1: a long L to a triangle joined across 68°, a Z across 154°). Left
     // out, not the whole match given up for pairing from the seams, so the choice still doesn't hang on how the sections
     // are drawn or turned
     private const double FarthestCornerJoin = 0.15;
+
+    /// <summary>
+    /// Whether a corner join of a match is kept: between sections with as many corners (decision 90104), every join but a
+    /// reflex corner's to a convex one, however far, so a section joined to itself turned (a 2:1 rectangle turned 60°)
+    /// keeps all its corners joined, as the loft joined them before, rather than leaving two to slide along edges; between
+    /// sections whose counts differ, a join within <see cref="FarthestCornerJoin"/> in place.
+    /// </summary>
+    private static bool Kept((double Fraction, double Turn) few, (double Fraction, double Turn) many, bool asMany) =>
+        asMany ? few.Turn < 0 == many.Turn < 0 : Math.Abs(few.Fraction - many.Fraction) <= FarthestCornerJoin;
 
     // Costs, twists and spreads within this (in turns: 0.036°) are a tie, decided by the next key and then by order round
     // from the seams, not by rounding or by the sections' turns, which are sampled means good to about 1e-5 (review 4,
@@ -837,6 +898,17 @@ internal static partial class ControlledLoft
         var found = new List<int[]>();
         if (m > n)
             return found;
+        // As many each side: the one match, each to each in order, its cost summed as the table below would (decision
+        // 90104: equal counts are matched too, so a 256-gon's rotations each cost n, not n²)
+        if (m == n)
+        {
+            var sum = 0.0;
+            for (int i = 0; i < m; i++)
+                sum += PairCost(few[i], many[i], asMany: true);
+            if (sum <= above)
+                found.Add([.. Enumerable.Range(0, m)]);
+            return found;
+        }
         // best[i, j]: the least cost of matching the first i of the fewer among the first j of the more
         var best = new double[m + 1, n + 1];
         for (int i = 1; i <= m; i++)
@@ -875,7 +947,7 @@ internal static partial class ControlledLoft
     /// <summary>
     /// How a closed match is judged (review 4, SHOULD 2), by places in one reference for both sections: its cost; its
     /// twist, the mean difference of place over the joins, unsigned; and its spread, the sum of squares of the difference
-    /// of place over every connector it makes: the joins kept (within <see cref="FarthestCornerJoin"/>) and each corner
+    /// of place over every connector it makes: the joins kept (<see cref="Kept"/>) and each corner
     /// left over, landing on the other section by its place between the joins either side (as arc length places it).
     /// All three are the same whichever way the loft is turned or mirrored and wherever its sections start.
     /// </summary>
@@ -887,9 +959,9 @@ internal static partial class ControlledLoft
         for (int i = 0; i < few.Count; i++)
         {
             var (f, g) = (few[i].Fraction, many[match[i]].Fraction);
-            cost += PairCost(few[i], many[match[i]]);
+            cost += PairCost(few[i], many[match[i]], few.Count == many.Count);
             twist += (g - f) / few.Count;
-            if (Math.Abs(g - f) <= FarthestCornerJoin)
+            if (Kept(few[i], many[match[i]], few.Count == many.Count))
             {
                 kept.Add((f, g));
                 joined[match[i]] = true;
@@ -916,7 +988,7 @@ internal static partial class ControlledLoft
             if (!joined[j])
                 spread += Math.Pow(many[j].Fraction - Land(many[j].Fraction, true), 2);
         for (int i = 0; i < few.Count; i++)
-            if (Math.Abs(many[match[i]].Fraction - few[i].Fraction) > FarthestCornerJoin)
+            if (!Kept(few[i], many[match[i]], few.Count == many.Count))
                 spread += Math.Pow(few[i].Fraction - Land(few[i].Fraction, false), 2);
         return (cost, Math.Abs(twist), spread);
     }
