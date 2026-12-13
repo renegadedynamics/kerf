@@ -1297,52 +1297,71 @@ public class LoftEndsTests
     }
 
     [Theory]
-    // The same faces with B tilted 1e-3 rad against the flat face: built on B since review 10 (decision 89729), the flat
-    // passed over as under the loft. Two faces holding the section that disagree past the end's tolerance are refused now,
-    // whichever side each was judged to lie (decision 89732): for eleven reviews each way of choosing between them was
-    // beaten by a new arrangement of faces
+    // The same faces with B tilted 1e-3 rad against the flat face: built on B since review 10 (decision 89729), refused by
+    // round 11's backstop (decision 89732) though right. Each face's side is read now off its own edge along the section,
+    // the edge they share (decision 89733): B lies beyond, the flat under the loft, so the loft carries on B, and the flat
+    // is passed over and named
     [InlineData("under", true, true, 1.0)]
     [InlineData("under", false, true, 1e-3)]
     [InlineData("underbez", true, true, 1e4)]
     [InlineData("under", false, false, 1e4)]
     [InlineData("underbez", true, false, 1e-3)]
     [InlineData("underbez", false, false, 1.0)]
-    public void An_end_on_faces_creased_either_side_of_its_section_is_refused(string flat, bool flatFirst, bool tangent, double s)
+    public void An_end_on_faces_creased_either_side_of_its_section_follows_the_one_beyond_it(string flat, bool flatFirst, bool tangent, double s)
     {
-        var (faces, _, _, section, top) = Sliver(flat, 10, s, rel: 0, tilt: 1e-3);
+        var (faces, b, flats, section, top) = Sliver(flat, 10, s, rel: 0, tilt: 1e-3);
         if (!flatFirst)
             faces.Reverse();
         var made = SurfaceLoft([section, top], new ModelLoftOptions { Start = tangent ? new SectionCondition.Tangent(faces) : new SectionCondition.Curvature(faces) });
-        Assert.False(made.IsSuccess);
-        Assert.Equal(ModelingDiagnostics.LoftFacesDisagree, made.Error!.Code);
-        Assert.InRange(Value(made.Error, "angle"), 0.99e-3, 1.01e-3);
-        Assert.Equal(0, Value(made.Error, "section"));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var at = Enumerable.Range(0, 401).Select(i => (P(10 * s * i / 400, 0, 0), new Vector3D(1, 0, 0))).ToList();
+        var onB = Across(made.Value.Surface, [b], section, new Vector3D(0, 1, 0), 5 * s, at: at);
+        Assert.InRange(onB.Angle, 0, 1e-7);
+        if (!tangent)
+            Assert.InRange(onB.Curvature, 0, 1e-6);
+        Assert.True(Across(made.Value.Surface, flats, section, new Vector3D(0, 1, 0), 5 * s, at: at).Angle > 0.9e-3, "built flat");
+        Assert.Equal(flatFirst ? 0 : 1, Value(Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftFaceUnderLoft), "face"));
+        var run = Assert.Single(made.Value.Report.Start!.Runs);
+        Assert.Equal(flatFirst ? 1 : 0, run.Face);
+        Assert.Equal(LoftRunFound.Edge, run.How);
+        Assert.Equal(flatFirst ? 0 : 1, Assert.Single(run.Passed));
     }
 
     [Theory]
     // Review 11's S1: a strip under the loft narrower than the side test's smallest step (three hold distances, 1e-6 of the
     // section's size 5 s at least) beside B tilted 1e-3 rad built flat, reading nought. Review 12's S1: told by its nearest
     // edge, with the section inside the strip nearer its far edge (`holdsIn` hold distances in) the far edge said it lay
-    // beyond, and it was taken: built flat again, 1e-3 rad off B, silently. Whatever the side test says now, two faces
-    // holding the section whose normals disagree are refused (decision 89732)
+    // beyond, and it was taken: built flat again, 1e-3 rad off B, silently. Round 11 refused them all as disagreeing.
+    // Matched now by their edges along the section (decision 89733): B beyond by its edge within the hold distance, the
+    // strip under by its edge B meets, or, with both its edges within the hold distance, narrower than the tolerance and
+    // part of the section: the loft carries on B, and the strip is passed over and named
     [InlineData("under", 1.0, 0.0, 1.0, true, true)]
     [InlineData("under", 2.9, 0.0, 1e-3, false, true)]
     [InlineData("underbez", 1.0, 0.6, 1e-3, true, false)]
     [InlineData("under", 0.5, 0.3, 1.0, false, true)]
     [InlineData("underbez", 1.0, 0.6, 1e4, false, true)]
     [InlineData("under", 1.0, -0.5, 1.0, true, false)]
-    public void An_end_beside_a_strip_under_the_loft_creased_against_the_face_beyond_is_refused(string flat, double holdsWide, double holdsIn, double s, bool flatFirst, bool tangent)
+    public void An_end_beside_a_strip_under_the_loft_creased_against_the_face_beyond_follows_the_face_beyond(string flat, double holdsWide, double holdsIn, double s, bool flatFirst, bool tangent)
     {
         var holds = 1e-6 * Math.Max(1, 5 * s);
-        var (faces, _, _, _, top) = Sliver(flat, 10, s, rel: 0, tilt: 1e-3, under: holdsWide * holds / s);
+        var (faces, b, flats, _, top) = Sliver(flat, 10, s, rel: 0, tilt: 1e-3, under: holdsWide * holds / s);
         if (!flatFirst)
             faces.Reverse();
         var y = -holdsIn * holds;
         var section = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(P(0, y, 0), P(10 * s, y, 0)).Value]).Value;
         var made = SurfaceLoft([section, top], new ModelLoftOptions { Start = tangent ? new SectionCondition.Tangent(faces) : new SectionCondition.Curvature(faces) });
-        Assert.False(made.IsSuccess);
-        Assert.Equal(ModelingDiagnostics.LoftFacesDisagree, made.Error!.Code);
-        Assert.InRange(Value(made.Error, "angle"), 0.99e-3, 1.01e-3);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        // Angles only, so measured with B and the strip held within a millionth of 5 mm at least (B lies up to a hold
+        // distance off the section)
+        var at = Enumerable.Range(0, 401).Select(i => (P(10 * s * i / 400, y, 0), new Vector3D(1, 0, 0))).ToList();
+        Assert.InRange(Across(made.Value.Surface, [b], section, new Vector3D(0, 1, 0), Math.Max(5 * s, 5), at: at).Angle, 0, 1e-7);
+        Assert.True(Across(made.Value.Surface, flats, section, new Vector3D(0, 1, 0), Math.Max(5 * s, 5), at: at).Angle > 0.9e-3, "built flat");
+        // The strip named, as under the loft or, with both its edges within the hold distance, a sliver (at exactly one hold
+        // distance wide, either along the section, as rounding has it)
+        var named = made.Diagnostics.Where(d => d.Code == ModelingDiagnostics.LoftFaceUnderLoft || d.Code == ModelingDiagnostics.LoftFaceSliver).ToList();
+        Assert.NotEmpty(named);
+        Assert.All(named, d => Assert.Equal(flatFirst ? 0 : 1, Value(d, "face")));
+        Assert.All(made.Value.Report.Start!.Runs, run => Assert.Equal(flatFirst ? 1 : 0, run.Face));
     }
 
     [Theory]
@@ -1377,27 +1396,39 @@ public class LoftEndsTests
             Assert.True(report >= 0.98 * curvature);
             Assert.True(Across(made.Value.Surface, flats, onEdge, new Vector3D(0, 1, 0), 5 * s, at: at).Curvature > 2e-6, "built flat");
         }
-        if (flatFirst)
-            Assert.Equal(0, Value(Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftFaceUnderLoft), "face"));
+        // The strip passed over and named: under the loft, or, with both its edges within the hold distance of the section,
+        // narrower than the tolerance (decision 89733)
+        var named = made.Diagnostics.Where(d => d.Code == ModelingDiagnostics.LoftFaceUnderLoft || d.Code == ModelingDiagnostics.LoftFaceSliver).ToList();
+        Assert.NotEmpty(named);
+        Assert.All(named, d => Assert.Equal(flatFirst ? 0 : 1, Value(d, "face")));
     }
 
     [Theory]
-    // Round 11: the section inside a strip under the loft exactly a hold distance from B, B bending otherwise. B holds the
+    // Round 11: the section inside a strip under the loft exactly a hold distance from B, B bending otherwise. B held the
     // section at some of its points and not at others, so the loft followed B, then the strip, then B, and the G2 search
-    // split its span at every change of face, down to a millionth of it: it ran for hours (the same section beside a
-    // plane with a slot in it did on 17d4162b5 too). Faces taking turns so often are refused (at scale 1; at 1e-3 the
-    // same lofts are refused for their bending, at 1e4 they build on B)
+    // split its span at every change of face, down to a millionth of it: it ran for hours (on 17d4162b5 too); round 11
+    // refused it after 16 + 4 changes per face. Each run is decided once now (decision 89733), so faces can't take turns,
+    // but whether B's edge, exactly a hold distance off, is matched is decided by rounding: where it isn't, the strip (by
+    // its far edge) lies beyond and B's edge between one and two hold distances away, and the two disagree, so the run is
+    // refused (the band); where it is, the strip is a sliver and the loft carries on B
     [InlineData("under", 1.0)]
     [InlineData("underbez", 1.0)]
-    public void An_end_whose_faces_take_turns_along_its_section_is_refused(string flat, double s)
+    public void An_end_whose_section_lies_a_hold_distance_from_the_face_beyond_is_refused_or_follows_it(string flat, double s)
     {
         var holds = 1e-6 * Math.Max(1, 5 * s);
-        var (faces, _, _, _, top) = Sliver(flat, 10, s, rel: 3e-6, under: 1.9 * holds / s);
+        var (faces, b, _, _, top) = Sliver(flat, 10, s, rel: 3e-6, under: 1.9 * holds / s);
         var section = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(P(0, -holds, 0), P(10 * s, -holds, 0)).Value]).Value;
         var made = SurfaceLoft([section, top], new ModelLoftOptions { Start = new SectionCondition.Curvature(faces) });
-        Assert.False(made.IsSuccess);
-        Assert.Equal(ModelingDiagnostics.LoftInexact, made.Error!.Code);
-        Assert.Contains("take turns", made.Error.Message);
+        if (!made.IsSuccess)
+        {
+            Assert.Equal(ModelingDiagnostics.LoftFacesDisagree, made.Error!.Code);
+            Assert.Contains("between one and two of its tolerance", made.Error.Message);
+            Assert.Contains("FacePick", made.Error.Message);
+            return;
+        }
+        Assert.All(made.Value.Report.Start!.Runs, run => Assert.Equal(1, run.Face));
+        var at = Enumerable.Range(0, 401).Select(i => (P(10 * s * i / 400, -holds, 0), new Vector3D(1, 0, 0))).ToList();
+        Assert.InRange(Across(made.Value.Surface, [b], section, new Vector3D(0, 1, 0), 5 * s, at: at).Curvature, 0, 1e-6);
     }
 
     [Theory]

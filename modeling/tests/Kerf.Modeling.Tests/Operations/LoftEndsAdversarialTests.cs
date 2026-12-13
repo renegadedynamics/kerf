@@ -122,7 +122,11 @@ public class LoftEndsAdversarialTests
         Assert.InRange(angle, 0, 1e-7);
         if (curvature)
             Assert.InRange(bending, 0, 1e-6);
-        Assert.Equal(!all, made.Diagnostics.Any(d => d.Code == ModelingDiagnostics.LoftFaceUnderLoft));
+        // The fillet named either way: followed alone, or passed over beside the wall (decision 89733: every face is read
+        // along each run, where round 11 named it only where its order put it first)
+        var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftFaceUnderLoft);
+        Assert.Contains(all ? "passed over" : "continues", warning.Message);
+        Assert.All(made.Value.Report.Start!.Runs, run => Assert.Equal(all ? LoftRunFound.Edge : LoftRunFound.UnderLoft, run.How));
     }
 
     [Theory]
@@ -178,6 +182,14 @@ public class LoftEndsAdversarialTests
 
     // Bending against B and against `under`, at points of the section y (each face within the independent measure's 1e-6
     // of the size of them, so at s >= 1 where the section is a hold distance off B)
+    // The angle off B and off `under`, at points of the section y (each held within a millionth of 5 mm at least: B lies up
+    // to a hold distance off the section)
+    private static (double B, double Under) Turns(Shape loft, Face b, Face under, double y, double s)
+    {
+        var at = Enumerable.Range(0, 401).Select(i => (P(10 * s * i / 400, y, 0), X)).ToList();
+        return (Across(loft, [b], Line(y, s), Y, Math.Max(5 * s, 5), at: at).Angle, Across(loft, [under], Line(y, s), Y, Math.Max(5 * s, 5), at: at).Angle);
+    }
+
     private static (double B, double Under) Bends(Shape loft, Face b, Face under, double y, double s)
     {
         var at = Enumerable.Range(0, 401).Select(i => (P(10 * s * i / 400, y, 0), X)).ToList();
@@ -188,8 +200,10 @@ public class LoftEndsAdversarialTests
     // Review 12's narrow neck, by reading, confirmed on 17d4162b5: F, a plane under the loft (y in [-5 s, 0]) with a slot
     // whose near edge runs along the section `neck` hold distances in, the section `inside` hold distances in (deeper
     // than half the neck, B still holding it), B beyond. No step of the side test held, F's nearest edge was the slot's,
-    // which said F lay beyond: F was taken and the loft bent as F, 3e-6 off B (16 lofts). F's side is told now by its
-    // edge that B borders (decision 89732): bending alone, the loft bends as B; tilted, the two are refused
+    // which said F lay beyond: F was taken and the loft bent as F, 3e-6 off B (16 lofts). Round 11 told F's side by its
+    // edge B borders and refused the tilted ones. Now B's edge within the hold distance says B lies beyond, F's (with its
+    // slot's edge within it too, a sliver, or alone, under the loft) that it is passed over: the loft carries on B,
+    // bending or tilted (decision 89733)
     [InlineData(1.5, 0.9, 1.0, false, true)]
     [InlineData(1.0, 0.6, 1.0, false, false)]
     [InlineData(1.5, 0.9, 1e4, false, false)]
@@ -205,14 +219,14 @@ public class LoftEndsAdversarialTests
         var f = ShapeFactory.FromWires(outer, [slot]).Value;
         var y = -inside * holds;
         var made = SurfaceLoft([Line(y, s), Line(-8 * s, s)], new ModelLoftOptions { Start = new SectionCondition.Curvature(fFirst ? [f, b] : [b, f]) });
+        Assert.True(made.IsSuccess, made.Error?.Message);
         if (tilted)
         {
-            Assert.False(made.IsSuccess);
-            Assert.Equal(ModelingDiagnostics.LoftFacesDisagree, made.Error!.Code);
-            Assert.InRange(Value(made.Error, "angle"), 0.99e-3, 1.01e-3);
+            var (toB, toF) = Turns(made.Value.Surface, b, f, y, s);
+            Assert.InRange(toB, 0, 1e-7);
+            Assert.True(toF > 0.9e-3, $"built as F ({toF:G3} rad off it)");
             return;
         }
-        Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.InRange(made.Value.Report.Start!.CurvatureFromRequested!.Value, 0, 1e-6);
         var (onB, onF) = Bends(made.Value.Surface, b, f, y, s);
         Assert.InRange(onB, 0, 1e-6);
@@ -221,8 +235,9 @@ public class LoftEndsAdversarialTests
 
     [Theory]
     // Review 12's orientation check: the strip under the loft (a hold distance wide, the section 0.6 of one in) reversed,
-    // wound clockwise, or both. Its edge's side is read through the face's orientation and the edge's: bending alone, the
-    // loft bends as B; tilted, the two are refused, whichever way the strip is made
+    // wound clockwise, or both. Its edges' sides are read through the face's orientation and the edges': both within the
+    // hold distance, it is narrower than the tolerance, passed over, and the loft carries on B, bending or tilted
+    // (decision 89733; round 11 refused the tilted ones), whichever way the strip is made
     [InlineData("reversed", false)]
     [InlineData("clockwise", false)]
     [InlineData("both", false)]
@@ -243,13 +258,15 @@ public class LoftEndsAdversarialTests
             strip = (Face)strip.Reversed();
         var y = -0.6 * holds;
         var made = SurfaceLoft([Line(y, s), Line(-8, s)], new ModelLoftOptions { Start = new SectionCondition.Curvature([strip, b]) });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(0, Value(Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftFaceSliver), "face"));
         if (tilted)
         {
-            Assert.False(made.IsSuccess);
-            Assert.Equal(ModelingDiagnostics.LoftFacesDisagree, made.Error!.Code);
+            var (toB, toStrip) = Turns(made.Value.Surface, b, strip, y, s);
+            Assert.InRange(toB, 0, 1e-7);
+            Assert.True(toStrip > 0.9e-3, $"built as the strip ({toStrip:G3} rad off it)");
             return;
         }
-        Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.InRange(made.Value.Report.Start!.CurvatureFromRequested!.Value, 0, 1e-6);
         var (onB, onStrip) = Bends(made.Value.Surface, b, strip, y, s);
         Assert.InRange(onB, 0, 1e-6);

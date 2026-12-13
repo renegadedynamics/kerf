@@ -158,6 +158,16 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftFaceUnderLoft { get; } = new("modeling.loft-face-under-loft");
 
     /// <summary>
+    /// A warning: a face given to a loft's Tangent or Curvature end is narrower across the section than the section's
+    /// tolerance (a millionth of its size) along some of it, its edges either side both within that of the section, so it
+    /// is taken as part of the section (decision 89733): where a face beyond holds the same points it is passed over there,
+    /// and where none does the loft continues it, and the message says which way the loft leaves the section:
+    /// <c>modeling.loft-face-sliver</c>, its values <c>section</c> and <c>face</c> (its place among those given, from 0),
+    /// the section and the face its shapes.
+    /// </summary>
+    public static DiagnosticCode LoftFaceSliver { get; } = new("modeling.loft-face-sliver");
+
+    /// <summary>
     /// Two faces a loft should be curvature-continuous to (<see cref="SectionCondition.Curvature"/>) meet smoothly
     /// at a point of its section but bend differently across the section there, so no surface leaving the point can follow
     /// both: <c>modeling.loft-faces-curvature-differ</c>, its values <c>section</c>, the point (<c>x</c>, <c>y</c>,

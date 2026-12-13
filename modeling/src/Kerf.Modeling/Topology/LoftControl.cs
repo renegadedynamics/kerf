@@ -83,6 +83,54 @@ public enum LoftInterpolation
 }
 
 /// <summary>
+/// A face pinned to a stretch of a <see cref="SectionCondition.Tangent"/> or <see cref="SectionCondition.Curvature"/> end's
+/// section (<see cref="SectionCondition.Tangent.Picks"/>, decision 89733): the loft carries <see cref="Face"/> on along the
+/// stretch of the section nearest <see cref="At"/> (a run: a stretch of one of the section's edges along which the same
+/// faces lie the same ways), or, with no point, wherever the face holds the section. The face must be one of those the end
+/// is given, and hold the section there.
+/// </summary>
+public sealed record FacePick
+{
+    /// <summary>A pick of <paramref name="face"/>.</summary>
+    /// <exception cref="ArgumentException">The face is null.</exception>
+    public FacePick(Face face) => Face = face;
+
+    /// <summary>The face carried on.</summary>
+    /// <exception cref="ArgumentException">The face is null.</exception>
+    public Face Face
+    {
+        get;
+        init => field = value.IsDefault ? throw new ArgumentException("A pick's face can't be null.", nameof(value)) : value;
+    }
+
+    /// <summary>A point on the stretch of the section the face is pinned to (within a thousandth of the section's size of
+    /// it); null, the default, for wherever the face holds the section.</summary>
+    public Point3D? At { get; init; }
+}
+
+/// <summary>How a <see cref="SectionCondition.Tangent"/> or <see cref="SectionCondition.Curvature"/> end found the face it
+/// carries on along a stretch of its section (<see cref="LoftReport.EndRun"/>, decision 89733).</summary>
+public enum LoftRunFound
+{
+    /// <summary>An edge of the face runs along the section there, and the face lies beyond it.</summary>
+    Edge,
+
+    /// <summary>The section runs inside the face there.</summary>
+    Inside,
+
+    /// <summary>Only faces under the loft, on its own side of the section, hold it there: the loft continues the face, over
+    /// it (<see cref="ModelingDiagnostics.LoftFaceUnderLoft"/>).</summary>
+    UnderLoft,
+
+    /// <summary>Only faces narrower than the section's tolerance across it hold it there: the loft continues the face
+    /// (<see cref="ModelingDiagnostics.LoftFaceSliver"/>).</summary>
+    Sliver,
+
+    /// <summary>Picked (<see cref="SectionCondition.Tangent.Picks"/>).</summary>
+    Picked,
+}
+
+/// <summary>
 /// How a loft leaves its first section, or arrives at its last (<see cref="ModelLoftOptions.Start"/>,
 /// <see cref="ModelLoftOptions.End"/>). Each condition's weight says how far the loft carries on as asked before it turns:
 /// 1 leaves the section at the loft's mean speed, which, as the loft is parametrized by the distance between its sections'
@@ -183,6 +231,24 @@ public abstract record SectionCondition
                 : value;
         }
 
+        /// <summary>
+        /// Faces pinned to stretches of the section (decision 89733): each pick's face is carried on along the stretch of the
+        /// section nearest its <see cref="FacePick.At"/>, or, without a point, wherever it holds the section, in place of
+        /// the face the loft would choose there. Where faces given that lie the same way along a stretch disagree, the loft is
+        /// refused, <see cref="ModelingDiagnostics.LoftFacesDisagree"/>, and the message says how to pick one. A pick whose
+        /// face isn't among <see cref="Faces"/> fails with <see cref="ModelingDiagnostics.LoftOptionsConflict"/>; one whose
+        /// face doesn't hold the section at its point, or anywhere, with <see cref="ModelingDiagnostics.LoftFaceOffSection"/>.
+        /// Empty, the default: the loft chooses.
+        /// </summary>
+        /// <exception cref="ArgumentException">A pick is null.</exception>
+        public ImmutableArray<FacePick> Picks
+        {
+            get;
+            init => field = value.IsDefault ? [] : value.Any(p => p is null)
+                ? throw new ArgumentException("A loft end's picks can't be null.", nameof(value))
+                : value;
+        } = [];
+
         /// <summary>How far the loft carries on along the faces: 1 is its mean speed.</summary>
         /// <exception cref="ArgumentOutOfRangeException">The weight isn't positive and finite.</exception>
         public double Weight
@@ -247,6 +313,24 @@ public abstract record SectionCondition
                 ? throw new ArgumentException("A curvature condition needs one face or more, none of them null.", nameof(value))
                 : value;
         }
+
+        /// <summary>
+        /// Faces pinned to stretches of the section (decision 89733): each pick's face is carried on along the stretch of the
+        /// section nearest its <see cref="FacePick.At"/>, or, without a point, wherever it holds the section, in place of
+        /// the face the loft would choose there. Where faces given that lie the same way along a stretch disagree, the loft is
+        /// refused, <see cref="ModelingDiagnostics.LoftFacesDisagree"/>, and the message says how to pick one. A pick whose
+        /// face isn't among <see cref="Faces"/> fails with <see cref="ModelingDiagnostics.LoftOptionsConflict"/>; one whose
+        /// face doesn't hold the section at its point, or anywhere, with <see cref="ModelingDiagnostics.LoftFaceOffSection"/>.
+        /// Empty, the default: the loft chooses.
+        /// </summary>
+        /// <exception cref="ArgumentException">A pick is null.</exception>
+        public ImmutableArray<FacePick> Picks
+        {
+            get;
+            init => field = value.IsDefault ? [] : value.Any(p => p is null)
+                ? throw new ArgumentException("A loft end's picks can't be null.", nameof(value))
+                : value;
+        } = [];
 
         /// <summary>How far the loft carries on along the faces: 1 is its mean speed.</summary>
         /// <exception cref="ArgumentOutOfRangeException">The weight isn't positive and finite.</exception>
@@ -470,7 +554,25 @@ public sealed record LoftReport
 
         /// <summary>Where <see cref="CurvatureAlongSection"/> is largest; null where that is null.</summary>
         public Point3D? CurvatureAlongSectionAt { get; init; }
+
+        /// <summary>
+        /// For <see cref="SectionCondition.Tangent"/> and <see cref="SectionCondition.Curvature"/>, the face the loft carries
+        /// on along each stretch of the section (decision 89733), in order round each loop (the outer's first, then each
+        /// hole's); empty for the other conditions.
+        /// </summary>
+        public ImmutableArray<EndRun> Runs { get; init; } = [];
     }
+
+    /// <summary>A stretch of a Tangent or Curvature end's section and the face the loft carries on along it (decision
+    /// 89733).</summary>
+    /// <param name="Edge">Which edge of its loop the stretch lies on, from 0, in the order the loft runs round the loop.</param>
+    /// <param name="From">Where the stretch starts, the way the loft runs round the loop.</param>
+    /// <param name="To">Where it ends.</param>
+    /// <param name="Face">The face carried on: its place among those the end is given, from 0.</param>
+    /// <param name="How">How that face was found.</param>
+    /// <param name="Passed">The faces given passed over along it (under the loft, or narrower than the tolerance across
+    /// the section), by their places among those given.</param>
+    public sealed record EndRun(int Edge, Point3D From, Point3D To, int Face, LoftRunFound How, ImmutableArray<int> Passed);
 
     /// <summary>
     /// A hole the loft carries through its sections (decision 88001): one hole of each face, matched section to section,
