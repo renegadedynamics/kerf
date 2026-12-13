@@ -162,7 +162,10 @@
     refused, `modeling.loft-faces-disagree`, naming them and saying how to pick one. Each run's face is reported:
     `LoftReport.EndReport.Runs` (`LoftReport.EndRun`, with its loop and edge, `LoftRunFound`). A face's edge that comes
     near the section between the points where the faces are read, with no corner on it, is read where it comes
-    nearest.
+    nearest. Known limit: that search filters a face's edge by the section's point spacing, not the edge's own chord,
+    and assumes one dip between two of the edge's neighboring points, its sagitta an estimate, not a bound; so a face
+    beyond touching the section on a long edge whose points lie far off it, or beside a shallower dip of the same
+    edge, can be missed, and the loft built off it with no warning about it (as before this change).
   - Behavior change: a face under the loft creased against the face beyond, refused in round 11, is passed over again
     with the `modeling.loft-face-under-loft` warning, and the loft carries on the face beyond (faces creased either side
     of the section, a strip under the loft beside the face beyond, review 12's neck tilted).
@@ -174,7 +177,8 @@
     `modeling.loft-face-sliver`.
   - New `SectionCondition.Tangent.Picks` and `SectionCondition.Curvature.Picks` (`FacePick`): a face pinned to the run
     a point lies on (at a joint of two runs, those its face holds), or wherever it holds the section. Each end's picks
-    are its own, where both ends are given one list of faces too. A pick is never ignored: one of a face not given, two
+    are its own, where both ends are given one list of faces too. Picks naming one face twice are each used. A pick
+    is never ignored: one of a face not given, two
     on one run naming different faces, and one without a point overruled on every run its face holds, fail with
     `modeling.loft-options-conflict`; one whose face doesn't hold the section there, or whose point is off it, with
     `modeling.loft-face-off-section`.

@@ -56,8 +56,8 @@ internal static partial class ControlledLoft
     /// A Curvature end's G2 measured across a span [lo, hi] of a column of u degree <paramref name="degree"/> (decision
     /// 89725): <paramref name="measure"/> at max(21, 2(degree + 1) + 1) Chebyshev–Lobatto points, which gather toward the
     /// span's ends as an interpolant's error does, the span's ends among them; then, about every sample larger than both
-    /// its neighbours and past <see cref="SearchFloor"/>, a golden-section search for the largest between those
-    /// neighbours. The measure keeps its own largest and where; this only chooses where it looks. It is a search, not a
+    /// its neighbors and past <see cref="SearchFloor"/>, a golden-section search for the largest between those
+    /// neighbors. The measure keeps its own largest and where; this only chooses where it looks. It is a search, not a
     /// bound: a bump narrower than the points' spacing that raises no sample can still pass unseen, which is why a span is
     /// first broken at its faces' knot lines (<see cref="PiecesSearched"/>, decision 89726).
     /// </summary>
@@ -82,8 +82,8 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// About every sample of <paramref name="values"/> (at the rising points <paramref name="at"/>) larger than both its
-    /// neighbours and past <paramref name="floor"/>, a golden-section search of <see cref="SearchSteps"/> steps for the
-    /// largest of <paramref name="measure"/> between those neighbours (one side alone at the ends).
+    /// neighbors and past <paramref name="floor"/>, a golden-section search of <see cref="SearchSteps"/> steps for the
+    /// largest of <paramref name="measure"/> between those neighbors (one side alone at the ends).
     /// </summary>
     private static void Searched(double[] at, double[] values, double floor, Func<double, double> measure)
     {
@@ -93,7 +93,7 @@ internal static partial class ControlledLoft
             var v = values[j];
             if (!(v >= floor) || !double.IsFinite(v) || j > 0 && !(v >= values[j - 1]) || j + 1 < n && !(v >= values[j + 1]))
                 continue;
-            // Golden-section search for the largest between the neighbours (one side alone at the span's ends)
+            // Golden-section search for the largest between the neighbors (one side alone at the span's ends)
             var (a, b) = (at[Math.Max(0, j - 1)], at[Math.Min(n - 1, j + 1)]);
             const double g = 0.6180339887498949;
             var (c, d) = (b - g * (b - a), a + g * (b - a));
@@ -254,7 +254,7 @@ internal static partial class ControlledLoft
         // A graze (review 8's S1): the section can cross a knot line and come back between two points, which adds no break
         // above. Across a knot where the face is C2 what it sees past the line grows as the cube of the distance, so only
         // those where it is C1 or C0 are looked for (review 9's S2). The parameter is read at each gap's quarter points
-        // too; at each of these points where it runs farthest toward a soft knot line, nearer than both its neighbours, the
+        // too; at each of these points where it runs farthest toward a soft knot line, nearer than both its neighbors, the
         // farthest it reaches between them is found by golden section, to GrazeNarrowing of their distance apart (or until
         // past the line), and where that is past the line, both crossings of every knot line it passes
         foreach (var inU in new[] { true, false })
@@ -332,7 +332,7 @@ internal static partial class ControlledLoft
             }
         }
         breaks.Sort();
-        // Pieces narrower than a millionth of the span are taken with their neighbours: their ends are sampled anyway
+        // Pieces narrower than a millionth of the span are taken with their neighbors: their ends are sampled anyway
         var merge = 1e-6 * (hi - lo);
         var (pieces, changes) = (0, 0);
         var start = lo;
@@ -2095,7 +2095,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>The nearest point of a boundary edge to p: its distance and the edge's parameter there (golden section on
-    /// the curve over the nearest chord of its 65 points and their neighbours).</summary>
+    /// the curve over the nearest chord of its 65 points and their neighbors).</summary>
     private static (double Distance, double T) Nearest(Bounded.Side edge, Point3D p)
     {
         var (nearest, i) = (double.PositiveInfinity, 0);
@@ -2545,7 +2545,7 @@ internal static partial class ControlledLoft
     /// <summary>
     /// As <see cref="FaceNormal"/>, and how far p's foot lies past the face's boundary (nought where the face holds it
     /// inside, or on its boundary): the gap is at least that. A plane, a cylinder, a cone and any other surface reach past
-    /// the face on them, so a point of a neighbouring face along the section is held by the face only within its boundary
+    /// the face on them, so a point of a neighboring face along the section is held by the face only within its boundary
     /// (review 9 of L5: a plane held every point of its plane, so took over the bending face between it and the next).
     /// </summary>
     /// <remarks>With <paramref name="resolve"/> false, a face whose boundary would have to be classified to say (one bounded
@@ -2645,7 +2645,7 @@ internal static partial class ControlledLoft
             {
                 if (ToSegment(p, e.Points[i], e.Points[i + 1]) > nearest + 2 * e.Sagitta)
                     continue;
-                // Golden section on the curve over the segment and its neighbours
+                // Golden section on the curve over the segment and its neighbors
                 const double g = 0.6180339887498949;
                 var (a, b) = (e.Ts[Math.Max(0, i - 1)], e.Ts[Math.Min(e.Ts.Length - 1, i + 2)]);
                 var (c, d) = (b - g * (b - a), a + g * (b - a));

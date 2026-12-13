@@ -590,6 +590,9 @@ internal static partial class ControlledLoft
         // ones its face holds, else the first, where it is refused (review 13's N3: placed on both, it was refused for the
         // one its face doesn't hold)
         Dictionary<Stretch, List<FaceCache.Picking>>? placed = null;
+        // Those whose face holds none of the runs their point lies on, with those runs, so the refusal names the faces
+        // holding the section there on each of them (review 14's N2: at a corner it named only the first run's)
+        Dictionary<FaceCache.Picking, List<Stretch>>? off = null;
         foreach (var picking in picks)
             if (picking.Pick.At is { } point)
             {
@@ -597,6 +600,8 @@ internal static partial class ControlledLoft
                 if (on.Count == 0)
                     continue;
                 var held = on.Where(r => r.Looks[picking.Index].Lying is not (Lying.None or Lying.Cap)).ToList();
+                if (held.Count == 0)
+                    (off ??= new(ReferenceEqualityComparer.Instance))[picking] = on;
                 foreach (var r in held.Count > 0 ? held : [on[0]])
                 {
                     placed ??= new(ReferenceEqualityComparer.Instance);
@@ -631,8 +636,11 @@ internal static partial class ControlledLoft
                         if (!holding.Contains(picking.Index))
                         {
                             var point = picking.Pick.At!.Value;
+                            List<int> there = off?.GetValueOrDefault(picking) is { Count: > 1 } meeting
+                                ? [.. Enumerable.Range(0, faces.Length).Where(k => meeting.Any(r => r.Looks[k].Lying is not (Lying.None or Lying.Cap)))]
+                                : holding;
                             throw Refusal(ModelingDiagnostics.LoftFaceOffSection, string.Create(CultureInfo.InvariantCulture,
-                                $"Face {picking.Index + 1} of those given to section {section.Index + 1}'s end is picked at ({point.X:G6}, {point.Y:G6}, {point.Z:G6}), but doesn't hold the section there: {Holding(faces, holding)}."),
+                                $"Face {picking.Index + 1} of those given to section {section.Index + 1}'s end is picked at ({point.X:G6}, {point.Y:G6}, {point.Z:G6}), but doesn't hold the section there: {Holding(faces, there)}."),
                                 [("section", section.Index), ("face", picking.Index), ("pick", picking.Place), ("x", point.X), ("y", point.Y), ("z", point.Z)], [section.Given, (Shape)faces[picking.Index]]);
                         }
                     }
@@ -641,10 +649,16 @@ internal static partial class ControlledLoft
                     if (here.FirstOrDefault(other => !SameFace(faces[other.Index], faces[here[0].Index])) is { } second)
                         throw Conflicting(runs, run, here[0], second, false);
                     picked = here[0].Index;
-                    // Picks with no point of other faces holding the run are overruled here
+                    // Picks with no point of other faces holding the run are overruled here; those of the same face agree
+                    // with it, so are used (review 14's S1: neither, they were refused as holding none of the section)
                     foreach (var picking in picks)
-                        if (picking.Pick.At is null && holding.Contains(picking.Index) && !SameFace(faces[picking.Index], faces[here[0].Index]))
-                            picking.Overruled ??= here[0];
+                        if (picking.Pick.At is null && holding.Contains(picking.Index))
+                        {
+                            if (SameFace(faces[picking.Index], faces[here[0].Index]))
+                                picking.Used = true;
+                            else
+                                picking.Overruled ??= here[0];
+                        }
                 }
                 else
                 {
@@ -658,7 +672,9 @@ internal static partial class ControlledLoft
                                 picking.Used = true;
                                 picked = picking.Index;
                             }
-                            else if (!SameFace(faces[picking.Index], faces[first.Index]))
+                            else if (SameFace(faces[picking.Index], faces[first.Index]))
+                                picking.Used = true; // the same face picked again agrees with the first (review 14's S1)
+                            else
                             {
                                 // Two picks with no point whose faces both hold the run, beyond a joint across it (where
                                 // each holds the section only within the hold distance past the other): one would be ignored

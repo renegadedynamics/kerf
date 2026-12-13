@@ -1090,7 +1090,7 @@ public class LoftEndsTests
     // Review 9 of L5: a narrow Bezier face B (degree 6 by 2) along a straight section from (0, 0, 0) to (10, 0, 0), tangent to
     // z = 0 along it and G2 to z = 0 across its own sides, bending across the section by rel of 1/5 at its middle (x0),
     // between two planes ("plane"), a plane and a flat Bezier patch ("mixed"), or filling a notch in one plane ("notch");
-    // tilted by `tilt` rad about the section, it meets its neighbours at that angle. Scaled by s about the origin
+    // tilted by `tilt` rad about the section, it meets its neighbors at that angle. Scaled by s about the origin
     internal static (List<Face> Faces, Face B, List<Face> Flat, Wire Section, Wire Top) Sliver(string flat, double w, double s, double rel = 3e-6, double tilt = 0, double x0 = 5, double under = 5)
     {
         const double length = 10, h = 5;
@@ -1151,7 +1151,7 @@ public class LoftEndsTests
         }
         Assert.True(builds, "built where B is too narrow to follow");
         Assert.True(made.Value.Surface.IsValid);
-        // Independently: against B over its own width, against its neighbours elsewhere, each the only face measured
+        // Independently: against B over its own width, against its neighbors elsewhere, each the only face measured
         var (xl, xr) = ((5 - w / 2) * s, (5 + w / 2) * s);
         var onB = Enumerable.Range(0, 401).Select(i => (P(xl + (xr - xl) * i / 400, 0, 0), new Vector3D(1, 0, 0)));
         var beside = Enumerable.Range(0, 2001).Select(i => 10 * s * i / 2000).Where(x => x < xl || x > xr).Select(x => (P(x, 0, 0), new Vector3D(1, 0, 0)));
@@ -1166,7 +1166,7 @@ public class LoftEndsTests
 
     [Theory]
     // Built on 0f61ca495 reading an angle of nought, 1e-3 rad off B: a Tangent end onto B tilted 1e-3 rad about the
-    // section, so creased against its neighbours. Refused, however narrow B is: its corners on the section are looked at
+    // section, so creased against its neighbors. Refused, however narrow B is: its corners on the section are looked at
     [InlineData("plane", 0.1)]
     [InlineData("mixed", 0.1)]
     [InlineData("notch", 0.1)]
@@ -1718,6 +1718,128 @@ public class LoftEndsTests
             Assert.Equal(ModelingDiagnostics.LoftFacesDisagree, made.Error!.Code);
             Assert.Contains($"face {faces.IndexOf(e) + 1} of those given", made.Error.Message);
             Assert.InRange(Value(made.Error, "x"), a0 - 0.01, a0 + len + 0.01);
+        }
+    }
+
+    [Fact]
+    // Review 14's S1: a pick with no point naming the same face as the pick settling the run was neither used nor
+    // overruled, so refused loft-face-off-section, "holds none of the section", though its face held all of it. Each is
+    // used: the loft builds on the face, the run picked
+    public void Picks_naming_the_same_face_twice_are_each_used()
+    {
+        var (w1, w2) = (PickWall(0, 1, 0.3), PickWall(0, 1, -0.3));
+        List<Face> faces = [w1, w2];
+        var once = new FacePick(w1);
+        var line = Enumerable.Range(0, 101).Select(i => (P(i / 10.0, 0, 0), new Vector3D(1, 0, 0))).ToList();
+        foreach (var picks in new FacePick[][]
+        {
+            [new FacePick(w1), new FacePick(w1)],
+            [new FacePick(w1) { At = P(5, 0, 0) }, new FacePick(w1)],
+            [new FacePick(w1), new FacePick(w1) { At = P(5, 0, 0) }],
+            [once, once],
+        })
+            foreach (var tangent in new[] { true, false })
+            {
+                SectionCondition end = tangent ? new SectionCondition.Tangent(faces) : new SectionCondition.Curvature(faces);
+                var made = SurfaceLoft([PickLine(0), PickLine(-8)], new ModelLoftOptions { Start = WithPicks(end, picks) });
+                Assert.True(made.IsSuccess, made.Error?.Message);
+                var run = Assert.Single(made.Value.Report.Start!.Runs);
+                Assert.Equal((0, LoftRunFound.Picked), (run.Face, run.How));
+                Assert.InRange(Across(made.Value.Surface, [w1], PickLine(0), new Vector3D(0, -1, 0), 5, at: line).Angle, 0, 1e-7);
+            }
+    }
+
+    [Fact]
+    // Review 14's N2: a pick at a corner of the section its face doesn't touch named the faces holding only the first run
+    // meeting there; it names those of both
+    public void A_pick_at_a_corner_its_face_does_not_touch_names_both_runs_holders()
+    {
+        // A square's walls, alternately tilted +-0.2 outward from upright, the section the square's top; wall 3 picked at
+        // the corner of walls 1 and 2
+        Wire Square(double h, double r) => ShapeFactory.Polygon([P(r, -r, h), P(r, r, h), P(-r, r, h), P(-r, -r, h)], closed: true).Value;
+        Point3D[] corners = [P(5, -5, 0), P(5, 5, 0), P(-5, 5, 0), P(-5, -5, 0)];
+        var walls = new List<Face>();
+        for (int i = 0; i < 4; i++)
+        {
+            var (a, b) = (corners[i], corners[(i + 1) % 4]);
+            var out1 = new Vector3D(a.X + b.X, a.Y + b.Y, 0).Normalized() * (5 * Math.Sin(i % 2 == 0 ? 0.2 : -0.2));
+            var down = new Vector3D(0, 0, -5 * Math.Cos(0.2));
+            walls.Add(ShapeFactory.FromSurface(new BezierSurface(new Grid<Point3D>(new[] { a, a + down - out1, b, b + down - out1 }, 2, 2)), null, null, null, true).Value);
+        }
+        var refused = Loft([Square(0, 5), Square(10, 4)], new ModelLoftOptions { Start = new SectionCondition.Tangent(walls) { Picks = [new FacePick(walls[2]) { At = P(5, 5, 0) }] } }).Error!;
+        Assert.Equal(ModelingDiagnostics.LoftFaceOffSection, refused.Code);
+        Assert.Contains("faces 1, 2 hold it there", refused.Message);
+    }
+
+    // Review 14's S2 (pre-existing; integration builds these too, with no warning): a face beyond, E (a plane tilted 0.2 rad
+    // about the section's line), whose bottom edge, a degree-1 B-spline with its kinks as knots, touches the section over
+    // [4.99, 5.01], with U under the loft or beyond (tilted -0.1) along the whole section. "longedge": the edge's points
+    // nearest the section lie farther apart than the section is long, so none falls in the box the nearest-approach search
+    // filters by (the section's point spacing, not the edge's chord); "onedip": the same, shorter; "twodip": a second,
+    // shallower dip 0.05 off the section between the same two points draws the search, which assumes one dip there
+    private static (Face E, Face U) Dipped(string kind, bool under)
+    {
+        const double alpha = 0.2;
+        Point3D E(double x, double y) => P(x, y * Math.Cos(alpha), y * Math.Sin(alpha));
+        (double X, double Y, double T)[] pts = kind switch
+        {
+            "longedge" => [(-500, 2, 0), (4.99, 0, 1.3), (5.01, 0, 1.3001), (510, 2, 2)],
+            "onedip" => [(-300, 1, -30), (-1, 1, 0), (4.99, 0, 0.1), (5.01, 0, 0.1001), (12, 1, 1), (330, 1, 34)],
+            _ => [(-300, 1, -30), (-1, 1, 0), (4.99, 0, 0.1), (5.01, 0, 0.1001), (7, 0.6, 0.3), (9, 0.05, 0.6), (9.5, 0.05, 0.7), (12, 1, 1), (330, 1, 34)],
+        };
+        var curve = new BSplineCurve3D([.. pts.Select(p => E(p.X, p.Y))], [.. pts.Select(p => p.T)], [.. Enumerable.Range(0, pts.Length).Select(i => i == 0 || i == pts.Length - 1 ? 2 : 1)], 1);
+        var (x0, x1) = (pts[0].X, pts[^1].X);
+        var top = ShapeFactory.Polygon([E(x1, pts[^1].Y), E(x1, 4), E(x0, 4), E(x0, pts[0].Y)]).Value;
+        var wire = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(curve).Value, .. top.Edges()]).Value;
+        var e = ShapeFactory.FromPlane(new Plane3D(P(0, 0, 0), new Direction3D(0, -Math.Sin(alpha), Math.Cos(alpha))), wire).Value;
+        var u = under
+            ? ShapeFactory.FromPlane(new Plane3D(P(0, 0, 0), new Direction3D(0, 0, 1)), ShapeFactory.Polygon([P(0, -5, 0), P(10, -5, 0), P(10, 0, 0), P(0, 0, 0)], closed: true).Value).Value
+            : ShapeFactory.FromPlane(new Plane3D(P(0, 0, 0), new Direction3D(0, Math.Sin(0.1), Math.Cos(0.1))), ShapeFactory.Polygon([P(0, 0, 0), P(10, 0, 0), P(10, 5 * Math.Cos(0.1), -5 * Math.Sin(0.1)), P(0, 5 * Math.Cos(0.1), -5 * Math.Sin(0.1))], closed: true).Value).Value;
+        return (e, u);
+    }
+
+    [Theory]
+    // Known limit (decision 89733's clause 9): today E is missed and the loft carries U on, off E on its 20 µm. Pinned so a
+    // change is seen; the strict test below is what a sound search must pass
+    [InlineData("longedge")]
+    [InlineData("onedip")]
+    [InlineData("twodip")]
+    public void Known_limit_a_face_beyond_touching_the_section_where_the_nearest_approach_search_misses_it_is_not_seen(string kind)
+    {
+        foreach (var under in new[] { true, false })
+        {
+            var (e, u) = Dipped(kind, under);
+            foreach (var faces in new List<Face>[] { [u, e], [e, u] })
+                foreach (var tangent in new[] { true, false })
+                {
+                    SectionCondition start = tangent ? new SectionCondition.Tangent(faces) : new SectionCondition.Curvature(faces);
+                    var made = SurfaceLoft([PickLine(0), PickLine(-8)], new ModelLoftOptions { Start = start });
+                    Assert.True(made.IsSuccess, made.Error?.Message);
+                    var run = Assert.Single(made.Value.Report.Start!.Runs);
+                    Assert.Equal((faces.IndexOf(u), under ? LoftRunFound.UnderLoft : LoftRunFound.Edge), (run.Face, run.How));
+                }
+        }
+    }
+
+    [Theory(Skip = "known limit, decision 89733's clause 9: the nearest-approach search filters by the section's point spacing and assumes one dip between two edge points (review 14's S2; for 0.13.0)")]
+    [InlineData("longedge")]
+    [InlineData("onedip")]
+    [InlineData("twodip")]
+    public void A_face_beyond_touching_the_section_where_its_edge_points_lie_far_off_it_or_beside_a_shallower_dip_is_found(string kind)
+    {
+        foreach (var under in new[] { true, false })
+        {
+            var (e, u) = Dipped(kind, under);
+            foreach (var faces in new List<Face>[] { [u, e], [e, u] })
+                foreach (var tangent in new[] { true, false })
+                {
+                    SectionCondition start = tangent ? new SectionCondition.Tangent(faces) : new SectionCondition.Curvature(faces);
+                    var made = SurfaceLoft([PickLine(0), PickLine(-8)], new ModelLoftOptions { Start = start });
+                    if (made.IsSuccess)
+                        Assert.Contains(made.Value.Report.Start!.Runs, r => r.Face == faces.IndexOf(e));
+                    else
+                        Assert.Equal(ModelingDiagnostics.LoftFacesDisagree, made.Error!.Code);
+                }
         }
     }
 

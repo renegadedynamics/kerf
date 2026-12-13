@@ -233,7 +233,7 @@ internal static partial class ControlledLoft
     /// <summary>
     /// Where along <paramref name="curve"/> the corners (vertices) of the faces lie, those within
     /// <paramref name="holds"/> of it: each the curve's parameter nearest it, from the nearest of 64 even points by golden
-    /// section between their neighbours. A face's extent along a section is bounded by its corners there, which a few even
+    /// section between their neighbors. A face's extent along a section is bounded by its corners there, which a few even
     /// points can step over (review 9 of L5).
     /// </summary>
     private static List<double> FaceCorners(ImmutableArray<Face> faces, HCurve curve, double holds, FaceCache cache)
