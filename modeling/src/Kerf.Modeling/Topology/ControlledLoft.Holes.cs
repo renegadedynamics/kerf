@@ -73,7 +73,7 @@ internal static partial class ControlledLoft
         for (int s = 1; s < k; s++)
             if (holes[s].Count != n)
                 throw Failures.Failed([Diagnostic.Error(ConstructionDiagnostics.LoftSectionsDiffer, string.Create(CultureInfo.InvariantCulture,
-                    $"The loft's sections have different numbers of holes: section 1 has {n} and section {s + 1} has {holes[s].Count}, and a controlled loft carries each hole through every section."))
+                    $"The loft's sections have different numbers of holes: section 1 has {n} and section {s + 1} has {holes[s].Count}, and a loft carries each hole through every section."))
                     .WithValue("section", s).WithValue("holes", holes[s].Count).WithValue("first-holes", n).WithShapes(outer[0].Given, outer[s].Given)]);
         if (n == 0)
             return [];

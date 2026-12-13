@@ -189,6 +189,9 @@ public enum Kerf.Modeling.Convexity
   Concave = 1
   Smooth = 2
   Saddle = 3
+public enum Kerf.Modeling.CornerPairing
+  Matched = 0
+  DrawingOrder = 1
 public class Kerf.Modeling.CounterBoreHole : BaseHole, IEquatable<ModelShape>, IShape, IShape3D
   public CounterBoreHole(double radius, double counterBoreRadius, double counterBoreDepth, double depth)
   public double CounterBoreDepth { get; }
@@ -761,6 +764,7 @@ public sealed class Kerf.Modeling.ModelHistory
   public static ModelHistory? Of<T>(IEnumerable<T> shapes) where T : IShape
 public sealed record Kerf.Modeling.ModelLoftOptions : IEquatable<ModelLoftOptions>
   public ModelLoftOptions()
+  public CornerPairing CornerPairing { get; init; }
   public Curve? Centerline { get; init; }
   public ImmutableArray<LoftConnector> Connectors { get; init; }
   public ImmutableArray<LoftRail> Rails { get; init; }
@@ -1103,10 +1107,11 @@ public static class Kerf.Modeling.Operations
   public static Result<Curve> Split(IEnumerable<Curve> shapes, IShape2D tool, Keep keep = Keep.Top)
   public static Result<ImmutableArray<MeshSolid>> MeshToSolids(IShape mesh, MeshSolidOptions? options = default)
   public static Result<Line> Interpolate(Edge first, Edge second, double fraction = 0.5)
-  public static Result<LoftedPart> ControlledLoft(IEnumerable<Shape> sections, ModelLoftOptions? options = default)
-  public static Result<LoftedPart> ControlledLoft<T>(IEnumerable<T> sections, ModelLoftOptions? options = default) where T : IShape
-  public static Result<LoftedSurface> ControlledSurfaceLoft(IEnumerable<Shape> sections, ModelLoftOptions? options = default)
-  public static Result<LoftedSurface> ControlledSurfaceLoft<T>(IEnumerable<T> sections, ModelLoftOptions? options = default) where T : IShape
+  public static Result<LoftedPart> Loft(IEnumerable<IShape> sections, ModelLoftOptions? options = default)
+  public static Result<LoftedPart> Loft(IEnumerable<Shape> sections, ModelLoftOptions? options = default)
+  public static Result<LoftedPart> Loft<T>(IEnumerable<T> sections, ModelLoftOptions? options = default) where T : IShape
+  public static Result<LoftedSurface> SurfaceLoft(IEnumerable<Shape> sections, ModelLoftOptions? options = default)
+  public static Result<LoftedSurface> SurfaceLoft<T>(IEnumerable<T> sections, ModelLoftOptions? options = default) where T : IShape
   public static Result<ModelShape> BoundingBox(IEnumerable<IShape> shapes)
   public static Result<ModelShape> BoundingBox(IShape shape)
   public static Result<ModelShape> BoundingBox(Sketch shape)
@@ -1146,8 +1151,6 @@ public static class Kerf.Modeling.Operations
   public static Result<Part> Extrude<T>(IEnumerable<T> faces, double amount, ModelExtrudeOptions? options = default) where T : struct, IShape
   public static Result<Part> Fillet(IShape target, IEnumerable<Edge> edges, double radius)
   public static Result<Part> Hollow(Part target, double thickness, ModelOffsetOptions? options = default)
-  public static Result<Part> Loft(IEnumerable<IShape> sections, bool ruled = false, bool clean = true)
-  public static Result<Part> Loft<T>(IEnumerable<T> sections, bool ruled = false, bool clean = true) where T : IShape
   public static Result<Part> MeshToSolid(IShape mesh, MeshSolidOptions? options = default)
   public static Result<Part> Offset(IEnumerable<Part> shapes, double amount, ModelOffsetOptions? options = default)
   public static Result<Part> Offset(Part shape, double amount, ModelOffsetOptions? options = default)

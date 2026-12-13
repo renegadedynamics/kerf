@@ -183,7 +183,7 @@ public class FaceIsInsideTests
         "cone" => (new Cone(10 * s, 5 * s, 20 * s), sh => sh.Faces().First(f => f.GeometryKind == GeometryKind.Cone), [(0.3, 0.4), (0.0, 0.4), (0.3, 0.0)]),
         "sphere" => (new Sphere(10 * s), sh => sh.Faces().First(), [(0.3, 0.4), (0.0, 0.4), (0.3, 1e-5)]),
         "torus" => (new Torus(10 * s, 3 * s), sh => sh.Faces().First(), [(0.3, 0.4), (0.0, 0.4), (0.3, 0.0)]),
-        "bspline" => (Operations.Loft(new IShape[] { new Circle(10 * s), new Ellipse(12 * s, 8 * s).Moved(Placement.Translation(0, 0, 20 * s)) }).Value,
+        "bspline" => (Operations.Loft(new IShape[] { new Circle(10 * s), new Ellipse(12 * s, 8 * s).Moved(Placement.Translation(0, 0, 20 * s)) }).Value.Part,
                       sh => sh.Faces().First(f => f.GeometryKind == GeometryKind.BSpline), [(0.3, 0.4), (0.0, 0.4), (0.3, 0.0)]),
         "holed plane" => (new Box(10 * s, 10 * s, 10 * s) - new Cylinder(2 * s, 20 * s),
                           sh => sh.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).OrderBy(f => f.Center().Z).Last(), [(0.25, 0.25), (0.5, 0.5)]),
@@ -400,7 +400,7 @@ public class FaceIsInsideTests
                 var n = new Vector3D(0.3, 0.1, 1);
                 n = n / n.Magnitude;
                 var c = new Point3D(0, 0, 10 * s);
-                var loft = Operations.Loft(new IShape[] { new Circle(10 * s), new Ellipse(12 * s, 8 * s).Moved(Placement.Translation(0, 0, 20 * s)) }).Value;
+                var loft = Operations.Loft(new IShape[] { new Circle(10 * s), new Ellipse(12 * s, 8 * s).Moved(Placement.Translation(0, 0, 20 * s)) }).Value.Part;
                 var f = Operations.Split(loft, new Frame3D(c, new Direction3D(n.X, n.Y, n.Z)), Keep.Bottom).Value.Faces().First(x => x.GeometryKind == GeometryKind.BSpline);
                 return (f, q => (q.X - c.X) * n.X + (q.Y - c.Y) * n.Y + (q.Z - c.Z) * n.Z <= 0);
             }

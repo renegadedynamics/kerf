@@ -252,8 +252,9 @@ public class OperationsPartTests
             ShapeFactory.FromWire(ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(2, 0, 0), new Point3D(2, 1, 0), new Point3D(0, 1, 0)], closed: true).Value).Value,
             Placement.Translation(0, 0, 1) * ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(1, 0.5, 0))))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value,
         ];
-        Assert.Equal(6, Loft(sections).Value.Faces().Count);
-        Assert.Equal(7, Loft(sections, clean: false).Value.Faces().Count);
+        // The loft (decision 90103) keeps a face for each pair of neighboring vertices, the collinear one's too, and merges
+        // nothing after: 7 faces, where the old loft's clean merged the two coplanar ones into 6
+        Assert.Equal(7, Loft(sections).Value.Part.Faces().Count);
     }
 
     [Fact]
@@ -262,7 +263,7 @@ public class OperationsPartTests
         const int sliceCount = 10;
         var sections = Enumerable.Range(0, sliceCount + 1).Select(i =>
             (Shape)ShapeFactory.FromWire(ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 10 * Math.Sin(i * Math.PI / sliceCount) + 5)).Value.Moved(Placement.At(new Point3D(0, 0, i * 3)))]).Value).Value);
-        var test = Loft(sections).Value;
+        var test = Loft(sections).Value.Part;
         Assert.True(test.Volume < 225 * Math.PI * 30);
         Assert.True(test.Volume > 25 * Math.PI * 30);
         Assert.NotNull(test.History);
@@ -271,14 +272,14 @@ public class OperationsPartTests
     [Fact]
     public void LoftVertex()
     {
-        Check.AlmostEqual(1, Loft([new Rectangle(1, 1), ShapeFactory.VertexAt(new Point3D(0, 0, 3))], ruled: true).Value.Volume, 5);
-        Check.AlmostEqual(1, Loft([new Rectangle(1, 1).SingleFace(), ShapeFactory.VertexAt(new Point3D(0, 0, 3))], ruled: true).Value.Volume, 5);
+        Check.AlmostEqual(1, Loft([new Rectangle(1, 1), ShapeFactory.VertexAt(new Point3D(0, 0, 3))], new ModelLoftOptions { Interpolation = LoftInterpolation.Straight }).Value.Part.Volume, 5);
+        Check.AlmostEqual(1, Loft([new Rectangle(1, 1).SingleFace(), ShapeFactory.VertexAt(new Point3D(0, 0, 3))], new ModelLoftOptions { Interpolation = LoftInterpolation.Straight }).Value.Part.Volume, 5);
     }
 
     [Fact]
     public void LoftVertices()
     {
-        var test = Loft([ShapeFactory.VertexAt(new Point3D(0, 0, -3)), new Rectangle(1, 1), ShapeFactory.VertexAt(new Point3D(0, 0, 3))], ruled: true).Value;
+        var test = Loft([ShapeFactory.VertexAt(new Point3D(0, 0, -3)), new Rectangle(1, 1), ShapeFactory.VertexAt(new Point3D(0, 0, 3))], new ModelLoftOptions { Interpolation = LoftInterpolation.Straight }).Value.Part;
         Check.AlmostEqual(2, test.Volume, 5);
     }
 
@@ -294,13 +295,14 @@ public class OperationsPartTests
     public void LoftNoSections()
     {
         Assert.ThrowsAny<ArgumentException>(() => Loft([(ModelShape)null!]));
-        Assert.Throws<ArgumentException>(() => Loft([]));
+        Assert.Throws<ArgumentException>(() => Loft(Array.Empty<Shape>()));
     }
 
     [Fact]
     public void LoftNothing()
     {
-        Assert.True(Loft([default(Face)]).Value.IsEmpty);
+        // The loft refuses a null section, where the kernel's loft (0.11's Loft) built nothing from it
+        Assert.Throws<ArgumentException>(() => Loft([default(Face)]));
     }
 
     [Fact]
@@ -314,7 +316,7 @@ public class OperationsPartTests
     {
         var lowerSection = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value - ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-8 * 0.5, 8 * 0.5), new Interval(-8 * 0.5, 8 * 0.5)), checkResult: true).Value;
         var upperSection = Placement.Translation(0, 0, 5) * lowerSection;
-        Check.AlmostEqual(10 * 10 * 5 - 8 * 8 * 5, Loft([lowerSection, upperSection]).Value.Volume, 5);
+        Check.AlmostEqual(10 * 10 * 5 - 8 * 8 * 5, Loft([lowerSection, upperSection]).Value.Part.Volume, 5);
     }
 
     [Fact]
@@ -323,7 +325,7 @@ public class OperationsPartTests
         var lowerSection = new Rectangle(10, 10) - Placement.Translation(-2.5) * new Circle(1) - Placement.Translation(2.5) * new Circle(1.5);
         // The holes swap places in the order of the upper section's inner wires, which matching undoes
         var upperSection = Placement.Translation(0, 0, 5) * (new Rectangle(10, 10) - Placement.Translation(2.5) * new Circle(1.5) - Placement.Translation(-2.5) * new Circle(1));
-        var test = Loft([lowerSection, upperSection]).Value;
+        var test = Loft([lowerSection, upperSection]).Value.Part;
         Assert.True(test.IsValid);
         Check.AlmostEqual(5 * (100 - Math.PI * (1 + 1.5 * 1.5)), test.Volume, 3);
     }

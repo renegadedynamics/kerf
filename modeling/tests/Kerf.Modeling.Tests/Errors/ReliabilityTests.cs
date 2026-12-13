@@ -94,7 +94,7 @@ public class ReliabilityTests
     }
 
     private static Kerf.Topology.Shape Loft() =>
-        Ops.Loft([(Kerf.Topology.Shape)(Frame3D.XY * new Rectangle(10, 10)), (Kerf.Topology.Shape)(Frame3D.XY.Offset(10) * new Circle(4))]).Value;
+        KernelLoft.Of([Frame3D.XY * new Rectangle(10, 10), Frame3D.XY.Offset(10) * new Circle(4)]);
 
     [Theory]
     [InlineData(2_000_000_000)]

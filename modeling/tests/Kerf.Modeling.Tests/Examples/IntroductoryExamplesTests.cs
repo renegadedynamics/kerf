@@ -48,7 +48,8 @@ public class IntroductoryExamplesTests
         [21] = (9091.444627430465, 5),
         [22] = (46778.13736363046, 10),
         [23] = (88619.09277001217, 7),
-        [24] = (102969.87958520795, 12),
+        // Kerf's one loft (decision 90103), not the kernel's ThruSections that build123d's loft is: build123d made 102969.880
+        [24] = (102987.05532342188, 12),
         [25] = (24387.59273282052, 26),
         [26] = (13952, 11),
         [27] = (20465.708264711477, 8),
@@ -328,7 +329,7 @@ public class IntroductoryExamplesTests
         Shape ex24 = new Box(Length, Length, Thickness);
         var plane = Frame3D.Of(ex24.Faces().OrderBy(Axis3D.ZAxis).Last());
         var faces = new Sketch().Add([plane * new Circle(Length / 3), plane.Offset(Length / 2) * new Rectangle(Length / 6, Width / 6)]).Value;
-        ex24 += Loft([faces]).Value;
+        ex24 += Loft([faces]).Value.Part;
         return ex24;
     }
 

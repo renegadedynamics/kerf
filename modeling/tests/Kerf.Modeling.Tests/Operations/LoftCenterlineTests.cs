@@ -1,4 +1,4 @@
-// The controlled loft held square to a centerline (decisions 89801 to 89806): a constant section's volume its area times
+// The loft held square to a centerline (decisions 89801 to 89806): a constant section's volume its area times
 // the centerline's length (Pappus) on lines, arcs, line-arc chains, helices and splines, exact where they are lines and
 // arcs; every iso-section measured square to the centerline; sections that change, holes, point ends, end conditions,
 // scales; every refusal by its code; and lofts without a centerline the same poles to the bit as before.
@@ -33,7 +33,7 @@ public class LoftCenterlineTests
     private static Face Section(IShape1D path, double at, Sketch shape) => (path.PlacementAt(at) * shape).Faces()[0];
 
     private static Result<LoftedPart> Loft(IShape1D path, IEnumerable<Shape> sections, ModelLoftOptions? options = null) =>
-        ControlledLoft(sections, (options ?? new ModelLoftOptions()) with { Centerline = (Curve)path });
+        Kerf.Modeling.Operations.Loft(sections, (options ?? new ModelLoftOptions()) with { Centerline = (Curve)path });
 
     private static double Length(IShape1D path) => path.AsShape().Edges().Sum(e => e.Length);
 
@@ -385,7 +385,7 @@ public class LoftCenterlineTests
                 var place = Placement.FromFrame(Frame3D.At(e.At, new Vector3D(t.Y, -t.X, 0), t));
                 return (Shape)(place * (Placement.Translation(offset * scale, 0, 0) * new Circle(radius * scale))).Faces()[0];
             }).ToList();
-            var made = ControlledLoft(sections, new ModelLoftOptions { Centerline = path });
+            var made = Kerf.Modeling.Operations.Loft(sections, new ModelLoftOptions { Centerline = path });
             if (!builds)
             {
                 Assert.Equal(ModelingDiagnostics.LoftCenterlineTooTight, made.Error!.Code);
@@ -418,7 +418,7 @@ public class LoftCenterlineTests
             return (Shape)Section(path, f, Placement.Translation(2 * x, 2 * y, 0) * new Circle(1));
         }).ToList();
         var watch = Stopwatch.StartNew();
-        var made = ControlledLoft(sections, new ModelLoftOptions { Centerline = path });
+        var made = Kerf.Modeling.Operations.Loft(sections, new ModelLoftOptions { Centerline = path });
         Console.WriteLine($"degree-25 Bézier: {watch.Elapsed.TotalSeconds:F2} s, {made.Error?.Message}");
         Assert.Equal(ModelingDiagnostics.LoftInexact, made.Error!.Code);
         Assert.Contains("work", made.Error.Message);
@@ -499,7 +499,7 @@ public class LoftCenterlineTests
         if (name == "line")
         {
             var weight = 1 / Math.Cos(degrees * Math.PI / 180);
-            var plain = ControlledLoft(sections, new ModelLoftOptions { Start = new SectionCondition.Perpendicular(weight, Kerf.Geometry.Angle.FromDegrees(degrees)) });
+            var plain = Kerf.Modeling.Operations.Loft(sections, new ModelLoftOptions { Start = new SectionCondition.Perpendicular(weight, Kerf.Geometry.Angle.FromDegrees(degrees)) });
             Assert.True(plain.IsSuccess, plain.Error?.Message);
             Assert.Equal(plain.Value.Part.Volume, made.Value.Part.Volume, 1e-9 * plain.Value.Part.Volume);
         }
@@ -647,7 +647,8 @@ public class LoftCenterlineTests
         ["nose"] = "EAEF2E8FDA3F3422",
         ["ring of circles"] = "EE6F0C1EAE3D4510",
         ["by parameter"] = "DFAA96E58CC8B8DA",
-        ["arc length throughout"] = "254A7F7607EB469C",
+        // Fitted within 1e-8 mm, not composed exactly (decision 90101; it was 254A7F7607EB469C)
+        ["arc length throughout"] = "1DF68C3932B954B0",
         ["connector"] = "814EB82BF973C671",
         ["seams"] = "8CD43AABCFAC8BB4",
     };

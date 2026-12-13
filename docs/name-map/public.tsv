@@ -3424,6 +3424,9 @@ Kerf.Modeling.Convexity.Concave		concave	enum-member	b123d derived (verify)
 Kerf.Modeling.Convexity.Convex		convex	enum-member	b123d derived (verify)
 Kerf.Modeling.Convexity.Saddle		saddle	enum-member	b123d derived (verify)
 Kerf.Modeling.Convexity.Smooth		smooth	enum-member	b123d derived (verify)
+Kerf.Modeling.CornerPairing			enum	new in 0.12.0 (decision 90104)
+Kerf.Modeling.CornerPairing.DrawingOrder			enum-member	new in 0.12.0 (decision 90104)
+Kerf.Modeling.CornerPairing.Matched			enum-member	new in 0.12.0 (decision 90104)
 Kerf.Modeling.CounterBoreHole			type	
 Kerf.Modeling.CounterBoreHole.CounterBoreDepth		counter_bore_depth	member	b123d derived (verify)
 Kerf.Modeling.CounterBoreHole.CounterBoreRadius		counter_bore_radius	member	b123d derived (verify)
@@ -3933,6 +3936,7 @@ Kerf.Modeling.ModelLoftOptions			type	was Kerf.Modeling.Operations.LoftOptions (
 Kerf.Modeling.ModelLoftOptions.Centerline			member	to fill
 Kerf.Modeling.ModelLoftOptions.Closed		closed	member	b123d derived (verify); was Kerf.Modeling.Operations.LoftOptions.Closed
 Kerf.Modeling.ModelLoftOptions.Connectors		connectors	member	b123d derived (verify); was Kerf.Modeling.Operations.LoftOptions.Connectors
+Kerf.Modeling.ModelLoftOptions.CornerPairing			member	new in 0.12.0 (decision 90104)
 Kerf.Modeling.ModelLoftOptions.Default		default	member	b123d derived (verify); was Kerf.Modeling.Operations.LoftOptions.Default
 Kerf.Modeling.ModelLoftOptions.End		end	member	b123d derived (verify); was Kerf.Modeling.Operations.LoftOptions.End
 Kerf.Modeling.ModelLoftOptions.Equals			member	to fill
@@ -4197,8 +4201,6 @@ Kerf.Modeling.Operations			type
 Kerf.Modeling.Operations.BoundingBox		BoundBox	member	b123d name-map.md
 Kerf.Modeling.Operations.Chamfer		chamfer	member	b123d derived (verify)
 Kerf.Modeling.Operations.ConnectEdges		Wire.combine	member	decision 52004; was Wire.Combine
-Kerf.Modeling.Operations.ControlledLoft		controlled_loft	member	b123d derived (verify)
-Kerf.Modeling.Operations.ControlledSurfaceLoft			member	to fill
 Kerf.Modeling.Operations.ConvexHull		make_hull	member	decision 52005; was MakeHull
 Kerf.Modeling.Operations.CutCounterBoreHole		cut_counter_bore_hole	member	b123d derived (verify)
 Kerf.Modeling.Operations.CutCounterSinkHole		cut_counter_sink_hole	member	b123d derived (verify)
@@ -4212,7 +4214,7 @@ Kerf.Modeling.Operations.FindRegions			member	decision 52005; was MakeRegions (K
 Kerf.Modeling.Operations.FullRound		full_round	member	b123d name-map.md
 Kerf.Modeling.Operations.Hollow		hollow	member	b123d derived (verify)
 Kerf.Modeling.Operations.Interpolate			member	decision 52009; was Edge.MakeMidWay
-Kerf.Modeling.Operations.Loft		loft	member	b123d derived (verify)
+Kerf.Modeling.Operations.Loft		loft	member	b123d derived (verify); was Kerf.Modeling.Operations.ControlledLoft (decision 90103); the old Loft(sections, ruled, clean), over the kernel's Sweeps.Loft, removed
 Kerf.Modeling.Operations.MeshToSolid		mesh_to_solid	member	b123d derived (verify)
 Kerf.Modeling.Operations.MeshToSolids			member	decision 52005; was MakeMeshSolids
 Kerf.Modeling.Operations.Mirror		fix	member	b123d name-map.md
@@ -4225,6 +4227,7 @@ Kerf.Modeling.Operations.Scale		rotate	member	b123d name-map.md
 Kerf.Modeling.Operations.Section		section	member	b123d derived (verify)
 Kerf.Modeling.Operations.Sew			member	decision 52009; was Shell.MakeSheet
 Kerf.Modeling.Operations.Split		split	member	b123d name-map.md
+Kerf.Modeling.Operations.SurfaceLoft			member	was Kerf.Modeling.Operations.ControlledSurfaceLoft (decision 90103)
 Kerf.Modeling.Operations.Sweep		sweep	member	b123d name-map.md
 Kerf.Modeling.Operations.Thicken		thicken	member	b123d name-map.md
 Kerf.Modeling.Operations.Trace		trace	member	b123d derived (verify)

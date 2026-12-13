@@ -4,9 +4,21 @@ internal static partial class ControlledLoft
 {
     // How finely a face's reparametrization may be cut before it is given up (and the face warned of)
     private const int MostMapSpans = 256;
-    // How far a reparametrized curve may lie from its section, at most, by the composition's bound: a tenth of the
-    // edges' tolerance, so the checks after it still hold the section to 1e-7
-    private const double CompositionBound = EdgeTolerance / 10;
+    // How far a reparametrized curve may lie from the section's curve at its mapped parameter, at most, proved span by span
+    // (decision 90101): a tenth of the edges' tolerance, so the checks after it still hold the section to 1e-7
+    private const double FitTolerance = EdgeTolerance / 10;
+    // Far from the origin, the fit's tolerance is at least this share of the curve's furthest pole from it: there 1e-8 mm
+    // is within the rounding of the coordinates and of the bound that proves the fit (at 4e5 mm, 1e-8 is 450 units of the
+    // last place, and the bound adds a few such units for every coefficient), which no degree can beat. At a high degree
+    // the bound's own rounding allowance, 4 (3p + 1)(p + 1) units for each coefficient, is more, and twice that is the floor
+    private const double FitRounding = 1e-13;
+
+    // How many poles a column's fit at the exact composition's degree may take, its spans cut finer where rounding asks,
+    // before it is given up (and the face warned of)
+    private const int MostEvenPoles = 4096;
+
+    // The kernel's highest B-spline degree
+    private const int MostDegree = 25;
 
     /// <summary>
     /// A section's curve across a column in a form whose parameter is known in closed form: u ↦ the section's parameter,
@@ -18,11 +30,14 @@ internal static partial class ControlledLoft
     /// Brings a column's sections to pair within <see cref="PairingTolerance"/> (decision 3075), where as made they don't:
     /// one section (the reference) is kept as it is, and each other whose fraction strays from the reference's by more
     /// than half the tolerance is reparametrized, C(φ(u)) with φ a strictly increasing cubic spline fitted so that its
-    /// fraction at u is the reference's within a quarter of the tolerance. The composition is exact (the same curve,
-    /// bounded within <see cref="CompositionBound"/>). Where any step can't be done the column is left as made, and the
-    /// departure measured after says so. Returns whether it changed any section's curve.
+    /// fraction at u is the reference's within a quarter of the tolerance. C(φ(u)) is then fitted at the column's degree
+    /// (the largest of its sections' and <paramref name="least"/>, which they are raised to anyway), or the least degree
+    /// above it that serves, up to three times the curve's, on one knot vector for every changed section, proved within <see cref="FitTolerance"/> of C(φ(u)) and within a quarter of the pairing's
+    /// tolerance of its length (decision 90101; decision 3075 composed it exactly, at three times its degree). Where any
+    /// step can't be done the column is left as made, and the departure measured after says so. Returns whether it
+    /// changed any section's curve.
     /// </summary>
-    private static bool Evened(List<Section> sections, Column column, LoftPairing pairing, bool closed, bool[] approximated)
+    private static bool Evened(List<Section> sections, Column column, LoftPairing pairing, bool closed, bool[] approximated, int least)
     {
         var k = sections.Count;
         var curves = column.Curves;
@@ -58,10 +73,9 @@ internal static partial class ControlledLoft
             }
             if (changed.Any(s => bases[s] is null))
                 continue;
+            // Chosen as when the changed curves were composed exactly, at three times their degree (decision 3075), so the
+            // loft is that loft within the fit's tolerance (decision 90101); no longer held to the kernel's degree 25
             var degree = Enumerable.Range(0, k).Max(s => changed.Contains(s) ? 3 * bases[s]!.Curve.Degree : curves[s].Degree);
-            // The kernel's B-splines go to degree 25
-            if (degree > 25)
-                continue;
             if (chosen is not { } c || degree < c.Degree || (degree == c.Degree && changed.Count < c.Changed.Count))
                 chosen = (r, changed, degree);
         }
@@ -136,21 +150,52 @@ internal static partial class ControlledLoft
                     nodes.Insert(j + 1, (nodes[j] + nodes[j + 1]) / 2);
         }
 
-        // Composed, every changed section or none
-        var composed = new Dictionary<int, HCurve>();
-        foreach (var s in pick.Changed)
+        // Fitted, every changed section or none (decision 90101), each within the fit's tolerance of C(φ(u)) and, so the
+        // pairing keeps within its tolerance, within a quarter of it times the curve's length (at least its 32-chord
+        // polygon's): at the column's degree, or the least above it that comes within the tolerance on the exact
+        // composition's own spans, so on no more faces than the composition's (cutting spans finer to reach 1e-8 mm at a
+        // low degree makes many thin faces, which the fold proof can't part far from the origin); at the composition's
+        // degree, three times the curve's, the fit's space holds the composition itself, so it comes within it to
+        // rounding, its spans cut finer only where rounding asks
+        var composed = pick.Changed.Select(s => new LoftComposition(bases[s]!.Curve, maps[s])).ToList();
+        var tolerances = pick.Changed.Select(s => Math.Min(Math.Max(FitTolerance, RoundingShare(bases[s]!.Curve.Degree) * Reach(bases[s]!.Curve)), PairingTolerance / 4 * Chords(bases[s]!.Curve))).ToList();
+        var own = Math.Max(least, Enumerable.Range(0, k).Max(s => pick.Changed.Contains(s) ? bases[s]!.Curve.Degree : curves[s].Degree));
+        var top = composed.Max(c => 3 * c.Curve.Degree);
+        (HCurve[] Curves, double[] Bounds)? fit = null;
+        // (up to the kernel's degree 25, where spans are halved if 3p is past it: review of 90101, S1)
+        var most = Math.Min(MostDegree, Math.Max(own, top));
+        for (int degree = own; fit is null && degree <= most; degree++)
+            fit = LoftFit.Fit(composed, degree, tolerances, MostEvenPoles, finer: degree >= Math.Min(top, MostDegree));
+        if (fit is null)
+            return false;
+        for (int i = 0; i < pick.Changed.Count; i++)
         {
-            if (LoftComposition.Compose(bases[s]!.Curve, maps[s]) is not { } result || !(result.Bound <= CompositionBound))
-                return false;
-            composed[s] = result.Curve;
-        }
-        foreach (var (s, curve) in composed)
-        {
-            curves[s] = curve;
+            var s = pick.Changed[i];
+            curves[s] = fit.Value.Curves[i];
             var (map, t) = (maps[s], bases[s]!.T);
             column.Guess[s] = u => t(map.At(u));
         }
         return true;
+    }
+
+    /// <summary>The share of a curve's reach below which its fit, at degree <paramref name="p"/>, can't be told from rounding.</summary>
+    private static double RoundingShare(int p) => Math.Max(FitRounding, 2 * 4 * (3 * p + 1) * (p + 1) * 1.2e-16);
+
+    /// <summary>A curve's furthest pole from the origin.</summary>
+    private static double Reach(HCurve curve) => curve.Poles.Max(h => (h.Point - new Point3D(0, 0, 0)).Magnitude);
+
+    /// <summary>A curve's length along a polygon of 32 chords: no more than its arc length.</summary>
+    private static double Chords(HCurve curve)
+    {
+        double sum = 0;
+        var last = curve.PointAt(0);
+        for (int i = 1; i <= 32; i++)
+        {
+            var next = curve.PointAt(i / 32.0);
+            sum += next.DistanceTo(last);
+            last = next;
+        }
+        return sum;
     }
 
     /// <summary>

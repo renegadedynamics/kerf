@@ -89,7 +89,7 @@ Result<Part> ring = Revolve(profile.Moved(Placement.Translation(10, 0, 0)), Axis
 // which can't be capped (modeling.not-planar)
 Sketch bottom = new Rectangle(20, 20);
 Sketch top = Placement.Translation(0, 0, 30) * new Circle(6);
-Result<Part> loft = Loft([bottom, top]);
+Result<LoftedPart> loft = Loft([bottom, top]);   // .Value.Part is the solid, .Value.Report what it did
 
 // The convex hull of points: one face for each flat side (points closer than 1e-6 count as one)
 Part hull = new ConvexPolyhedron(points);
@@ -122,10 +122,17 @@ Sketch Section(IReadOnlyList<Point3D> points)
 A section of several edges (an outline with corners) does the same edge by edge: each edge through the same number of
 points in every section, at `i / (m - 1)` for m points.
 
-**A loft you control: `ControlledLoft`.** Beside `Loft`, which stays the default, `ControlledLoft(sections, options)`
-joins the points you name and leaves its ends as you ask. `ModelLoftOptions.Connectors` join a point of one section to a
+**One loft: `Loft`.** `Loft(sections, options)` (`ControlledLoft` before 0.12; 0.11's `Loft(sections, ruled, clean)`,
+over the kernel's `Sweeps.Loft`, is gone: `ruled` is `Interpolation = LoftInterpolation.Straight`, and the result is a
+`LoftedPart`, whose `Part` is the solid) joins the points you name and leaves its ends as you ask. `ModelLoftOptions.Connectors` join a point of one section to a
 point of the next (`SectionPoint.Vertex(i)`, counted in the wire's own order, or `SectionPoint.Near(point)`), and
-`Seams` say where each section's first face starts; what you don't give is chosen, and the report says which. Between the
+`Seams` say where each section's first face starts; what you don't give is chosen, and the report says which. Chosen
+corners are matched by shape (`CornerPairing.Matched`, the default): the same loft however the sections are turned,
+mirrored or drawn (but for exact mirror-image ties, a square to a square turned 45°, which go by the drawing), each corner to the nearest, a reflex corner joined only to a reflex corner (an L to a hexagon leaves
+the L's notch to land within a hexagon edge), and where the sections' corners differ in number, none moved more than
+0.15 of a turn in place. `CornerPairing = CornerPairing.DrawingOrder` joins them
+as drawn instead, each section from its first vertex and, between sections with as many vertices, vertex to vertex in
+order (smooth joins too, as build123d's loft does: two slots stay slots between). Between the
 joined points the sections are paired by arc length (`LoftPairing.ArcLength`) or by each edge's parameter. `Start` and
 `End` are `SectionCondition.Free`, `SectionCondition.Perpendicular(weight, taper)` (square to the section, or leaning
 off square all round by a take-off or draft angle, `taper`, with an extrusion's sign: positive narrows the loft away
@@ -186,13 +193,13 @@ from 1. A Straight loft's creases are proved not to cross; creases that come ver
 can't always be proved, and are refused as `modeling.loft-not-proved`.
 
 ```csharp
-var duct = ControlledLoft([circle, square], new ModelLoftOptions
+var duct = Loft([circle, square], new ModelLoftOptions
 {
     Connectors = [new LoftConnector(0, new SectionPoint.Near(circlePoint), new SectionPoint.Vertex(0))],
     Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular(1.5),
 });
 LoftReport report = duct.Value.Report;   // seams, connectors (chosen or given), twist per pair, how each end was met
-var vase = ControlledLoft([small, wide, wide, small], new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot });
+var vase = Loft([small, wide, wide, small], new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot });
 ```
 
 The sections are kept exactly (lines, arcs, ellipses and B-splines as themselves), every vertex and connector is an
@@ -205,9 +212,9 @@ a section meeting only along it); one that does fails with
 exact curve pairs more than a thousandth of a face away from equal arc length, the result warns with
 `modeling.loft-pairing-approximate`, and the report's `PairingDeviation` says how far. Asked for,
 `LoftPairing.ArcLengthThroughout` pairs by arc length within each face too, to 1e-5 of a face: such curves are
-reparametrized (the same curves, of degree 9 or 12 across a conic), at roughly 4 to 36 times the loft's time and memory and up
-to 75 times as long for later Booleans on it; where that can't be done, the faces are as by arc length and past 1e-5 the
-result warns. Connectors that cross fail with `modeling.loft-connectors-cross`, a
+reparametrized (fitted within 1e-8 mm of the same curves run evenly, at the face's own degree where that serves), at
+roughly 7 to 25 times the poles and 1 to 6 times the time of the loft by arc length, and longer for later Booleans on
+it; where that can't be done, the faces are as by arc length and past 1e-5 the result warns. Connectors that cross fail with `modeling.loft-connectors-cross`, a
 vertex an edit took away with `modeling.loft-no-such-vertex`, a ring whose connectors don't come round with
 `modeling.loft-ring-twisted`.
 
@@ -221,7 +228,7 @@ and a connector between points of the two holes says which is which. `LoftReport
 inner wire in each face, its seams, connectors and face count.
 
 ```csharp
-var tube = ControlledLoft([plate.Faces().First(), flange.Faces().First()]);   // faces with matching holes
+var tube = Loft([plate.Faces().First(), flange.Faces().First()]);   // faces with matching holes
 LoftReport.HoleChain bore = tube.Value.Report.Holes[0];
 ```
 
@@ -239,12 +246,12 @@ points, is an `ArgumentException`; a ring, a `Tangent` end or a connector at a p
 `modeling.loft-options-conflict`; a seam given for a point that isn't the point warns, `modeling.loft-seam-ignored`.
 
 ```csharp
-var cone = ControlledLoft([circle, ShapeFactory.VertexAt(new Point3D(0, 0, 10))]);
-var dome = ControlledLoft([circle, ShapeFactory.VertexAt(new Point3D(0, 0, 10))],
+var cone = Loft([circle, ShapeFactory.VertexAt(new Point3D(0, 0, 10))]);
+var dome = Loft([circle, ShapeFactory.VertexAt(new Point3D(0, 0, 10))],
     new ModelLoftOptions { End = new SectionCondition.Perpendicular(1) });
 ```
 
-**A lofted surface: `ControlledSurfaceLoft`.** Takes the same options and wires that may be open (an arc, a polyline),
+**A lofted surface: `SurfaceLoft`.** Takes the same options and wires that may be open (an arc, a polyline),
 or closed for a tube with no caps, and points at either end, and returns `Result<LoftedSurface>`: one shell, as a
 `Sketch`, and the report. Open and closed together fail with `construction.loft-sections-differ` (value `open`). An
 open section runs from start to end or end to start, whichever pairs nearer with the one before; where neither is
@@ -252,7 +259,7 @@ nearer by twice, the loft fails with `modeling.loft-direction-ambiguous`, and a 
 says which. A straight open section has no plane, so `Perpendicular` on it fails with `modeling.not-planar`.
 
 ```csharp
-var hood = ControlledSurfaceLoft([lowArc, highArc]);         // two open arcs, one face
+var hood = SurfaceLoft([lowArc, highArc]);         // two open arcs, one face
 Sketch skin = hood.Value.Surface;
 ```
 
@@ -318,7 +325,7 @@ stray past their crossings isn't counted as the loft's overshoot.
 ```csharp
 // Four rails alike round two circles: a body of revolution, circles all the way
 var rails = new[] { 0.0, 90, 180, 270 }.Select(a => new LoftRail(new Spline(ProfileAt(a)))).ToList();
-var bulb = ControlledLoft([lowCircle, highCircle], new ModelLoftOptions { Rails = [.. rails] });
+var bulb = Loft([lowCircle, highCircle], new ModelLoftOptions { Rails = [.. rails] });
 double strayed = bulb.Value.Report.Rails.Max(r => r.Deviation);   // to rounding
 ```
 
@@ -387,7 +394,7 @@ takes only square sections in this release (`modeling.loft-options-conflict`).
 // A duct along lines and arcs: circle, rounded square, circle, exactly square to the path all the way
 var path = new FilletPolyline([P(0, 0), P(30, 0), P(30, 30, 10), P(0, 30, 20)], 5);
 Face At(double f, Sketch s) => (path.PlacementAt(f) * s).Faces()[0];
-var duct = ControlledLoft([At(0, new Circle(4)), At(0.5, new RectangleRounded(7, 7, 1)), At(1, new Circle(4))],
+var duct = Loft([At(0, new Circle(4)), At(0.5, new RectangleRounded(7, 7, 1)), At(1, new Circle(4))],
                           new ModelLoftOptions { Centerline = path });
 var how = duct.Value.Report.Centerline!;   // Fitted false; LargestTilt and Deviation to rounding
 ```
@@ -1328,7 +1335,7 @@ refused with an `ArgumentOutOfRangeException`.
 ```csharp
 Sketch square = new Rectangle(10, 10);
 Sketch circle = Placement.Translation(0, 0, 10) * new Circle(4);
-Part loft = Loft([square, circle]).Value;
+Part loft = Loft([square, circle]).Value.Part;
 var slow = Chamfer(loft, loft.Edges(), 0.05, options: new ChamferOptions { Timeout = TimeSpan.FromMinutes(2) });
 var unbounded = Chamfer(loft, loft.Edges(), 0.05, options: new ChamferOptions { Timeout = Timeout.InfiniteTimeSpan });
 ```

@@ -3,7 +3,7 @@ using Kerf.Construction;
 
 namespace Kerf.Modeling;
 
-// A controlled loft's rails (decisions 89502 to 89504, 89508): where each crosses the sections, how the loft's v runs along
+// A loft's rails (decisions 89502 to 89504, 89508): where each crosses the sections, how the loft's v runs along
 // it, and the loft's faces beside it made from the loft without rails by each rail's map, a complex multiplier about the
 // sections' centers in the plane square to the loft's axis (a swung surface, exactly: no fitting).
 internal static partial class ControlledLoft

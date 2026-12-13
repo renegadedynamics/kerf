@@ -49,7 +49,7 @@ public class LoftCenterlineRailsTests
     }
 
     private static Result<LoftedPart> Loft(IShape1D path, IEnumerable<Shape> sections, ModelLoftOptions options) =>
-        ControlledLoft(sections, options with { Centerline = (Curve)path });
+        Kerf.Modeling.Operations.Loft(sections, options with { Centerline = (Curve)path });
 
     // A point's foot on the path, from 4001 samples, then by secant
     private static double Foot(IShape1D path, (Point3D C, Vector3D T)[] samples, Point3D p)
