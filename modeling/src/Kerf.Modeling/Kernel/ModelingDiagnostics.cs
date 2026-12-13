@@ -167,6 +167,20 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftFacesCurvatureDiffer { get; } = new("modeling.loft-faces-curvature-differ");
 
     /// <summary>
+    /// Two or more faces given to a loft's Tangent or Curvature end hold the same points of its section, carry on across it
+    /// and say different things there: their normals differ by more than the end's tolerance (1e-7 rad), or, for a Curvature
+    /// end, their bending across the section by more than its (1e-6, over the larger of the face's curvature and one over the
+    /// section's size), so no surface leaving the point follows both and which the loft should carry on can't be told
+    /// safely: <c>modeling.loft-faces-disagree</c>, its values <c>section</c>, the point (<c>x</c>, <c>y</c>, <c>z</c>),
+    /// <c>face</c> (the face the loft would carry on there, its place among those given, from 0), and the largest
+    /// <c>angle</c> (radians) and <c>bending</c> any other is off it, the section and the faces its shapes. Faces meeting at
+    /// a joint across the section, or at its corner, aren't compared; nor is the bending of a face beyond the section with
+    /// that of one under the loft where each is told by itself or by its edge the other meets (a fillet face meets its wall
+    /// G1, not G2).
+    /// </summary>
+    public static DiagnosticCode LoftFacesDisagree { get; } = new("modeling.loft-faces-disagree");
+
+    /// <summary>
     /// A loft's surface couldn't be made within its tolerance: a section's curve that has no exact B-spline
     /// form, or the direction a tangent end asks, couldn't be followed closely enough: <c>modeling.loft-inexact</c>, its
     /// values <c>largest</c> and <c>tolerance</c> (mm, or radians for a direction).

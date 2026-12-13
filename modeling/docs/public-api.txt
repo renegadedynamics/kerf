@@ -971,6 +971,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode LoftFaceOffSection { get; }
   public static DiagnosticCode LoftFaceUnderLoft { get; }
   public static DiagnosticCode LoftFacesCurvatureDiffer { get; }
+  public static DiagnosticCode LoftFacesDisagree { get; }
   public static DiagnosticCode LoftFailed { get; }
   public static DiagnosticCode LoftHolesAmbiguous { get; }
   public static DiagnosticCode LoftInexact { get; }

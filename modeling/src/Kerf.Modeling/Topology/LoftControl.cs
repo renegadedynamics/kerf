@@ -155,7 +155,9 @@ public abstract record SectionCondition
     /// the section's size) fails with <see cref="ModelingDiagnostics.LoftFaceOffSection"/>. The faces are those of the part
     /// beyond the section, the loft carrying on from them: a face that runs on under the loft, on its own side of the section,
     /// is passed over where a face beyond holds the same points, and where none does the loft continues it, over it (a cover
-    /// rising over a dome's cap), each with a warning, <see cref="ModelingDiagnostics.LoftFaceUnderLoft"/>. At a corner of the section the
+    /// rising over a dome's cap), each with a warning, <see cref="ModelingDiagnostics.LoftFaceUnderLoft"/>. Where two or more faces
+    /// carrying on hold the same points of the section their normals must agree there within 1e-7 rad, whichever side of the
+    /// section each lies, or the loft fails with <see cref="ModelingDiagnostics.LoftFacesDisagree"/> naming them. At a corner of the section the
     /// loft runs along the line both faces' tangent planes share there, so it is tangent to both. Met within 1e-7 rad,
     /// measured (<see cref="LoftReport.EndReport.AngleFromRequested"/>).
     /// </summary>
@@ -200,7 +202,11 @@ public abstract record SectionCondition
     /// (<see cref="LoftReport.EndReport.AngleFromRequested"/>, <see cref="LoftReport.EndReport.CurvatureFromRequested"/>); where
     /// the curvature can't be, the loft is refused with <see cref="ModelingDiagnostics.LoftInexact"/>, naming the section
     /// and the place. Two faces that meet smoothly at a point of the section but bend differently across it there fail with
-    /// <see cref="ModelingDiagnostics.LoftFacesCurvatureDiffer"/>, as no surface can follow both. With rails the loft is
+    /// <see cref="ModelingDiagnostics.LoftFacesCurvatureDiffer"/>, as no surface can follow both. Faces holding the same
+    /// points of the section must agree in their bending across it too, or fail with
+    /// <see cref="ModelingDiagnostics.LoftFacesDisagree"/>, but for a face beyond the section and one under the loft,
+    /// each told by how it lies from the section or from their joint (a fillet face meets its wall G1 only): the loft bends
+    /// as the one beyond. With rails the loft is
     /// the rail at each rail, so each rail must bend across the faces as they do there, or the loft is refused with
     /// <see cref="ModelingDiagnostics.LoftRailAgainstEnd"/> before anything is built, naming the rail and how far it is off
     /// (as it is for a rail fitted to the loft's spacing, as <see cref="ModelLoftOptions.RailsByHeight"/> fits every rail and

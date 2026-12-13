@@ -136,6 +136,9 @@ internal static partial class ControlledLoft
     private const int MostPieceDepth = 6;
     // How many pieces a span may be searched in for its faces' speeds and turns, its knot lines' pieces among them
     private const int MostSpeedPieces = 256;
+    // How many changes of face a span may hold past four for each face given before the end is refused: faces meet along
+    // a section a few times, but one at the edge of the hold distance can be taken and passed over at alternate points
+    private const int MostFaceChanges = 16;
     // How narrow, of the distance between the two points read either side of the one nearest a soft knot line, the golden
     // section looking for a graze brackets the parameter's farthest toward it (review 9's S2, decision 89727)
     private const double GrazeNarrowing = 1e-4;
@@ -331,7 +334,7 @@ internal static partial class ControlledLoft
         breaks.Sort();
         // Pieces narrower than a millionth of the span are taken with their neighbours: their ends are sampled anyway
         var merge = 1e-6 * (hi - lo);
-        var pieces = 0;
+        var (pieces, changes) = (0, 0);
         var start = lo;
         foreach (var x in breaks)
         {
@@ -382,6 +385,16 @@ internal static partial class ControlledLoft
                 {
                     Plain();
                     return;
+                }
+                // Faces taking turns far more often than a span's faces can meet in it (one holding the section only at
+                // the edge of the hold distance, taken at some points and not at others, review 12's round): refused, not
+                // split down to a millionth of the span (it ran for hours)
+                if (++changes > MostFaceChanges + 4 * faces.Length)
+                {
+                    var (_, q) = on(at[change]);
+                    throw Refusal(ModelingDiagnostics.LoftInexact, string.Create(CultureInfo.InvariantCulture,
+                        $"The faces an end carries on take turns along its section near ({q.X:G6}, {q.Y:G6}, {q.Z:G6}), more than {MostFaceChanges + 4 * faces.Length} times in one span: the section lies at the edge of the distance within which a face holds it (a millionth of its size), so which face the loft follows there can't be told. Move the section onto the faces, or clear of the one it grazes."),
+                        [("x", q.X), ("y", q.Y), ("z", q.Z)], [.. faces.Select(f => (Shape)f)]);
                 }
                 var (l, r) = (at[change], at[change + 1]);
                 while (r - l > 1e-7 * (hi - lo))
@@ -928,12 +941,13 @@ internal static partial class ControlledLoft
         var ends = closed ? [] : new[] { (Section: 0, End: options.Start), (Section: count - 1, End: options.End) };
         // Which way the loft lies from each end's section, along its normal (the loft's way): on at the first, back at the
         // last; the faces an end carries on lie the other way (decision 89729)
-        foreach (var (s, _) in ends)
+        foreach (var (s, end) in ends)
             if (!IsTip(s))
             {
                 sections[s - first].Side = s == 0 ? 1 : -1;
+                sections[s - first].Bending = end is SectionCondition.Curvature;
                 foreach (var hole in holes[s - first])
-                    hole.Side = s == 0 ? 1 : -1;
+                    (hole.Side, hole.Bending) = (s == 0 ? 1 : -1, end is SectionCondition.Curvature);
             }
         foreach (var (s, end) in ends)
             if (!IsTip(s) && end is SectionCondition.Perpendicular && !sections[s - first].Planar)
@@ -1942,7 +1956,9 @@ internal static partial class ControlledLoft
     {
         var holds = 1e-6 * Math.Max(1, section.Size);
         cache.Given(faces);
-        if (hint is { } preferred && !cache.Followed(section, preferred))
+        // Not a face followed under the loft, nor one whose side couldn't be told: their points are each found afresh
+        // (review 12's N1)
+        if (hint is { } preferred && !cache.Followed(section, preferred) && !cache.Untold(section, preferred))
         {
             // Only where it holds p within its boundary: one that holds it just past its boundary gives way to a face that
             // holds it inside (review 9 of L5)
@@ -1950,6 +1966,9 @@ internal static partial class ControlledLoft
             var a = n.Cross(tangent);
             if (gap <= holds && beside == 0 && a.Magnitude >= 1e-9 && Math.Abs(a.Normalized().Dot(section.Normal)) >= 1e-3)
             {
+                // Wherever another face given could hold p too, what each says there is compared (decision 89732)
+                if (cache.Crowded(preferred, p, holds))
+                    Agreed(section, faces, p, tangent, preferred, n, cache, holds);
                 a = a.Normalized();
                 return ((a.Dot(section.Normal) < 0 ? -a : a, n), preferred);
             }
@@ -1999,7 +2018,7 @@ internal static partial class ControlledLoft
                     $"The faces section {section.Index + 1} should be tangent to carry on across it within its own plane, so the loft would leave it sideways.",
                     [("section", section.Index)], [section.Given, .. faces.Select(f => (Shape)f)]);
             }
-            var lies = Lies(section, chosen.Face, p, chosen.N, chosen.Uv, tangent, cache, holds);
+            var lies = Lies(section, chosen.Face, p, chosen.N, chosen.Uv, tangent, cache, holds, faces);
             if (lies == Lie.Under)
             {
                 (under ??= []).Add(chosen);
@@ -2010,9 +2029,15 @@ internal static partial class ControlledLoft
                 throw Refusal(ModelingDiagnostics.LoftFaceUnderLoft, string.Create(CultureInfo.InvariantCulture,
                     $"At ({p.X:G6}, {p.Y:G6}, {p.Z:G6}) section {section.Index + 1} lies on face {IndexOf(faces, chosen.Face) + 1} of those given, whose side of the section can't be told there (its surface is singular, or the face is narrower than its tolerance), and on others that carry on: {Leaves(section)} Give only the faces beyond the section there, or add a section that sets the loft's way."),
                     [("section", section.Index), ("x", p.X), ("y", p.Y), ("z", p.Z)], [section.Given, .. faces.Select(f => (Shape)f)]);
+            // The faces holding p compared, the one taken against each other carrying on there (decision 89732)
+            if (held.Count + (under?.Count ?? 0) > 1)
+                Agreed(section, faces, p, tangent, chosen.Face, chosen.N, cache, holds);
             if (under is not null)
                 foreach (var passed in under)
                     cache.PassedUnder(section, faces, passed.Face);
+            // A face whose side can't be told, taken alone, with a warning (review 12's N2)
+            if (lies == Lie.Unknown)
+                cache.TakenUntold(section, faces, chosen.Face, p);
             var across = chosen.A.Normalized();
             return ((across.Dot(section.Normal) < 0 ? -across : across, chosen.N), chosen.Face);
         }
@@ -2021,6 +2046,8 @@ internal static partial class ControlledLoft
             // Only faces on the loft's own side hold p: the loft continues the first of them, as before decision 89729 (a
             // cover over a dome's cap, a blend rising over a fillet face, a canopy over a deck from its edge)
             var first = under[0];
+            if (under.Count > 1)
+                Agreed(section, faces, p, tangent, first.Face, first.N, cache, holds);
             cache.FollowedUnder(section, faces, first.Face);
             var along = first.A.Normalized();
             return ((along.Dot(section.Normal) < 0 ? -along : along, first.N), first.Face);
@@ -2088,20 +2115,30 @@ internal static partial class ControlledLoft
     /// loft where it holds the step toward the loft and not the one away, across where it holds the one away, at 100, 10 or
     /// 3 hold distances (the first at which it holds either), from p and from as far either way along the section (at a
     /// corner of the face). Where neither step is held at any of them (a face narrower than three hold distances about p), by
-    /// the face's own boundary: of its edges within four hold distances of p that run
-    /// along the section (the direction into the face there within 60° of square to it), the nearest, and which side of it
-    /// the face lies, by the direction into the face (its normal across the edge's tangent as the face walks it), exact at
-    /// any width (review 11's S1). A section with no side (not an end) is across; a surface singular at p's foot, or a face
-    /// with no edge near p running along the section, isn't told.
+    /// the face's own boundary: of its edges within four hold distances of p that run along the section (the direction into
+    /// the face there within 60° of square to it), the one another of <paramref name="faces"/> carrying on borders (the
+    /// nearest to it), else the nearest to p, and which side of it the face lies, by the direction into the face (its normal
+    /// across the edge's tangent as the face walks it) (review 11's S1, review 12's S1). That is the face's side where the
+    /// section runs along the edge another face meets it, or along the face's own edge; with the section inside a narrow
+    /// face and no other face beside it, it is the side of the nearer edge. A section with no side (not an end) is across; a
+    /// surface singular at p's foot, or a face with no edge near p running along the section, isn't told. Whatever this
+    /// says, the faces holding p are compared (decision 89732): where they disagree the loft is refused.
     /// </summary>
-    private static Lie Lies(Section section, Face face, Point3D p, Vector3D normal, (double U, double V)? at, Vector3D tangent, FaceCache cache, double holds)
+    private static Lie Lies(Section section, Face face, Point3D p, Vector3D normal, (double U, double V)? at, Vector3D tangent, FaceCache cache, double holds,
+                            ImmutableArray<Face> faces) =>
+        Sided(section, face, p, normal, at, tangent, cache, holds, faces).Lie;
+
+    /// <summary>As <see cref="Lies"/>, and how it was told: by the steps, or by the face's edge that another face given
+    /// meets (that face), or neither (by its nearest edge, or not told).</summary>
+    private static (Lie Lie, bool Stepped, Face? Border) Sided(Section section, Face face, Point3D p, Vector3D normal, (double U, double V)? at, Vector3D tangent, FaceCache cache,
+                                                 double holds, ImmutableArray<Face> faces)
     {
         if (section.Side == 0)
-            return Lie.Across;
+            return (Lie.Across, false, null);
         var way = section.Side * section.Normal;
         var a = normal.Cross(tangent);
         if (!(a.Magnitude >= 1e-9))
-            return Lie.Unknown;
+            return (Lie.Unknown, false, null);
         a = a.Normalized();
         var toward = a.Dot(way) >= 0 ? a : -a;
         var surface = cache.Surface(face);
@@ -2115,13 +2152,13 @@ internal static partial class ControlledLoft
         else if (at is { } found)
             uv = found;
         else
-            return Lie.Unknown;
+            return (Lie.Unknown, false, null);
         var d = surface.Derivatives(uv.U, uv.V, 1);
         var (su, sv) = (d.DerivativeU, d.DerivativeV);
         var (e, f, g) = (su.Dot(su), su.Dot(sv), sv.Dot(sv));
         var det = e * g - f * f;
         if (!(det > 1e-24 * e * g))
-            return Lie.Unknown;
+            return (Lie.Unknown, false, null);
         (double U, double V) Into(Vector3D step)
         {
             var (ru, rv) = (su.Dot(step), sv.Dot(step));
@@ -2142,14 +2179,16 @@ internal static partial class ControlledLoft
                 near |= Inside(face, (u0 + du, v0 + dv), cache);
             }
             if (far)
-                return Lie.Across;
+                return (Lie.Across, true, null);
             if (near)
-                return Lie.Under;
+                return (Lie.Under, true, null);
         }
         // Narrower than the steps: the side of the face's own edge along the section at p. Its normal, as the face's
-        // orientation has it, across the edge's tangent as the face walks it points into the face
+        // orientation has it, across the edge's tangent as the face walks it points into the face. Of the edges near p, the
+        // one another face carrying on meets: with the section inside a strip under the loft, nearer the strip's far edge
+        // than the one it shares with the face beyond, the far edge said the strip lay beyond (review 12's S1)
         var n = face.Orientation == Orientation.Reversed ? -su.Cross(sv) : su.Cross(sv);
-        var inward = (Distance: double.PositiveInfinity, Side: 0.0);
+        var inward = (Borders: false, Gap: double.PositiveInfinity, Distance: double.PositiveInfinity, Side: 0.0, By: (Face?)null);
         foreach (var edge in cache.Rim(face))
         {
             var (distance, t) = Nearest(edge, p);
@@ -2161,10 +2200,132 @@ internal static partial class ControlledLoft
                 continue;
             var side = into.Normalized().Dot(toward);
             // An edge across the section (the face's corner on it) says nothing of which side the face lies
-            if (Math.Abs(side) >= 0.5 && distance < inward.Distance)
-                inward = (distance, side);
+            if (Math.Abs(side) < 0.5)
+                continue;
+            // How near another face given, carrying on across the section, comes to the edge there
+            var q = edge.Curve.Evaluate(t);
+            var (gap, by) = (double.PositiveInfinity, (Face?)null);
+            if (!faces.IsDefault)
+                foreach (var other in faces)
+                {
+                    if (SameFace(other, face))
+                        continue;
+                    var (on, off, _, _) = Quietly(other, q, cache, holds);
+                    var carries = on.Cross(tangent);
+                    if (off < gap && carries.Magnitude >= 1e-9 && Math.Abs(carries.Normalized().Dot(section.Normal)) >= 1e-3)
+                        (gap, by) = (off, other);
+                }
+            var borders = gap <= 4 * holds;
+            if (borders != inward.Borders ? borders : borders ? gap < inward.Gap || gap == inward.Gap && distance < inward.Distance : distance < inward.Distance)
+                inward = (borders, gap, distance, side, borders ? by : null);
         }
-        return inward.Side > 0 ? Lie.Under : inward.Side < 0 ? Lie.Across : Lie.Unknown;
+        return (inward.Side > 0 ? Lie.Under : inward.Side < 0 ? Lie.Across : Lie.Unknown, false, inward.By);
+    }
+
+    /// <summary>
+    /// <see cref="FaceHeld"/>, leaving where the face was last asked about as it was: the questions asked only to compare
+    /// faces don't move the next point's start (so a loft builds the same poles as without them).
+    /// </summary>
+    private static (Vector3D Normal, double Gap, (double U, double V)? Uv, double Beside) Quietly(Face face, Point3D p, FaceCache cache, double holds)
+    {
+        var had = cache.Last.TryGetValue(face, out var last);
+        var held = FaceHeld(face, p, cache, holds);
+        if (had)
+            cache.Last[face] = last;
+        else
+            cache.Last.Remove(face);
+        return held;
+    }
+
+    /// <summary>As <see cref="FormOf"/>, leaving where the face was last asked about as it was (<see cref="Quietly"/>).</summary>
+    private static Form QuietForm(Face face, Point3D p, Section section, FaceCache cache)
+    {
+        var had = cache.Last.TryGetValue(face, out var last);
+        var form = FormOf(face, p, section, cache);
+        if (had)
+            cache.Last[face] = last;
+        else
+            cache.Last.Remove(face);
+        return form;
+    }
+
+    /// <summary>
+    /// The backstop under every choice of the face an end carries on at p (decision 89732): every other face given that
+    /// holds p and carries on across the section (not a cap), along the same side of p on the section as
+    /// <paramref name="taken"/> (not a face met at a joint across the section, or at the section's corner), is compared
+    /// with it: their normals, and for a Curvature end their bending (<see cref="Compared"/>). Where any is off by more than
+    /// the end's tolerance, whichever side of the section each was judged to lie, no choice between them is safe, so the
+    /// loft is refused, <see cref="ModelingDiagnostics.LoftFacesDisagree"/>. Only bending is let differ, between two faces
+    /// <see cref="Lies"/> told apart, one beyond the section and one under the loft, each by itself (the steps) or by its
+    /// edge the other meets (a narrow strip beside the face beyond): from their joint each lies the way it was told, so
+    /// the loft carries on the one beyond, as a fillet face meets its wall G1, not G2. Where they agree within the
+    /// tolerance, any choice is right.
+    /// </summary>
+    private static void Agreed(Section section, ImmutableArray<Face> faces, Point3D p, Vector3D tangent, Face taken, Vector3D normal, FaceCache cache, double holds)
+    {
+        List<(Face Face, double Angle, double Bending)>? off = null;
+        Form? own = null;
+        (Lie Lie, bool Stepped, Face? Border)? ownSide = null;
+        foreach (var other in faces)
+        {
+            if (SameFace(other, taken))
+                continue;
+            var (n, gap, uv, _) = Quietly(other, p, cache, holds);
+            if (!(gap <= holds))
+                continue;
+            var a = n.Cross(tangent);
+            if (!(a.Magnitude >= 1e-9) || !(Math.Abs(a.Normalized().Dot(section.Normal)) >= 1e-3))
+                continue;
+            var angle = Math.Atan2(normal.Cross(n).Magnitude, Math.Abs(normal.Dot(n)));
+            var bending = double.NaN;
+            if (angle <= AngularTolerance)
+            {
+                if (!section.Bending)
+                    continue;
+                own ??= QuietForm(taken, p, section, cache);
+                bending = Compared(own.Value, QuietForm(other, p, section, cache), tangent, section.Size).Worst;
+                if (bending <= CurvatureTolerance)
+                    continue;
+            }
+            if (!Shared(taken, other, p, tangent, cache, holds))
+                continue;
+            if (angle <= AngularTolerance)
+            {
+                ownSide ??= Sided(section, taken, p, normal, Quietly(taken, p, cache, holds).Uv, tangent, cache, holds, faces);
+                var otherSide = Sided(section, other, p, n, uv, tangent, cache, holds, faces);
+                // Each told by itself (the steps) or by its edge the other meets, so each lies from their joint the way
+                // it was told
+                if (ownSide.Value.Lie != otherSide.Lie && ownSide.Value.Lie != Lie.Unknown && otherSide.Lie != Lie.Unknown
+                    && (ownSide.Value.Stepped || ownSide.Value.Border is { } b1 && SameFace(b1, other))
+                    && (otherSide.Stepped || otherSide.Border is { } b2 && SameFace(b2, taken)))
+                    continue;
+            }
+            (off ??= []).Add((other, angle, bending));
+        }
+        if (off is null)
+            return;
+        var said = string.Join("; ", off.Select(o => string.Create(CultureInfo.InvariantCulture,
+            $"face {IndexOf(faces, o.Face) + 1} is {o.Angle:G3} rad off it{(double.IsNaN(o.Bending) ? "" : $" and bends {o.Bending:G3} off it (over the larger of its curvature and one over the section's size)")}")));
+        var (angleOff, bendingOff) = (off.Max(o => o.Angle), off.Max(o => double.IsNaN(o.Bending) ? 0 : o.Bending));
+        throw Refusal(ModelingDiagnostics.LoftFacesDisagree, string.Create(CultureInfo.InvariantCulture,
+            $"At ({p.X:G6}, {p.Y:G6}, {p.Z:G6}) section {section.Index + 1} lies on faces given that disagree, past the end's tolerance (1e-7 rad{(section.Bending ? ", and 1e-6 in bending" : "")}): the loft would carry on face {IndexOf(faces, taken) + 1} there, and {said}. No surface leaving the point follows both, and which of them the loft should carry on can't be told safely: give only the faces the loft carries on there."),
+            [("section", section.Index), ("x", p.X), ("y", p.Y), ("z", p.Z), ("face", IndexOf(faces, taken)), ("angle", angleOff), ("bending", bendingOff)],
+            [section.Given, (Shape)taken, .. off.Select(o => (Shape)o.Face)]);
+    }
+
+    /// <summary>Whether two faces holding p both hold the section's line a little way on from p the same way (three hold
+    /// distances along its tangent, either way): two faces either side of a joint across the section, or of its corner, only
+    /// meet at p.</summary>
+    private static bool Shared(Face one, Face other, Point3D p, Vector3D tangent, FaceCache cache, double holds)
+    {
+        var step = 3 * holds * tangent.Normalized();
+        for (int sign = -1; sign <= 1; sign += 2)
+        {
+            var q = p + sign * step;
+            if (Quietly(one, q, cache, holds).Gap <= holds && Quietly(other, q, cache, holds).Gap <= holds)
+                return true;
+        }
+        return false;
     }
 
     /// <summary>The nearest point of a boundary edge to p: its distance and the edge's parameter there (golden section on
@@ -2283,6 +2444,23 @@ internal static partial class ControlledLoft
             if (!_rims.TryGetValue(face, out var rim))
                 _rims[face] = rim = Bounded.Sides(face);
             return rim;
+        }
+
+        // The faces taken alone at each end's section whose side couldn't be told (review 12's N2): their column hint isn't
+        // taken (N1)
+        private readonly HashSet<(Section, Shape)> _untold = [];
+
+        /// <summary>Whether <paramref name="face"/> was taken at some point of the section with its side not told.</summary>
+        public bool Untold(Section section, Face face) => _untold.Count > 0 && _untold.Contains((section, (Shape)face));
+
+        public void TakenUntold(Section section, ImmutableArray<Face> faces, Face face, Point3D p)
+        {
+            if (!_untold.Add((section, (Shape)face)))
+                return;
+            var index = IndexOf(faces, face);
+            WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.LoftFaceUnderLoft, string.Create(CultureInfo.InvariantCulture,
+                    $"At ({p.X:G6}, {p.Y:G6}, {p.Z:G6}) section {section.Index + 1}'s end lies only on face {index + 1} of those given, whose side of the section can't be told there (its surface is singular, or no edge of it near the point runs along the section): the loft carries it on there, whether it lies beyond the section or under the loft. {Leaves(section)}"))
+                .WithValue("section", section.Index).WithValue("face", index).WithShapes(section.Given, (Shape)face));
         }
 
         public void PassedUnder(Section section, ImmutableArray<Face> faces, Face face)
@@ -3095,7 +3273,7 @@ internal static partial class ControlledLoft
                     // Not a face under the loft, which the loft doesn't carry on (decision 89729), where it would read less, while a
                     // face beyond carries on across the section there; where none does, the loft follows the faces under it
                     // (review 11's S2)
-                    if (gap <= holds && faces.Length > 1 && Lies(Own(column), face, p, faceNormal, uv, su, cache, holds) == Lie.Under)
+                    if (gap <= holds && faces.Length > 1 && Lies(Own(column), face, p, faceNormal, uv, su, cache, holds, faces) == Lie.Under)
                     {
                         under = Math.Min(under, turned);
                         continue;

@@ -138,3 +138,17 @@
   - A graze of a soft knot line is measured against the face's own parameter range, not its surface's.
   - Lofts without a Tangent or Curvature end cost what they did; Curvature ends allocate at most 1.014 times what
     they did.
+- **`Loft`, a Tangent or Curvature end on faces that disagree where they hold the same points, after review 12**
+  (decision 89732).
+  - Where two or more faces given hold the same points of an end's section and carry on across it, what each says
+    there is compared: their normals, and for a Curvature end their bending across the section. Where they disagree
+    past the end's tolerance the loft is refused, `modeling.loft-faces-disagree`, naming the point, the section and
+    each face with how far off it is, whichever side of the section each lies. Each new way of choosing between them
+    had been beaten by a new arrangement of faces: a strip under the loft with the section inside it built flat,
+    1e-3 rad off the face beyond, and two walls under the loft 0.58 rad apart built along the first given.
+  - Faces meeting smoothly along the section still build: a fillet face and its wall, a sphere and a torus either
+    side of an equator (G1, bending as the face beyond), a cover over a dome's cap.
+  - Behavior change: a face under the loft creased against the face beyond (by more than 1e-7 rad), passed over with a
+    warning since review 10, is refused now; give only the faces the loft carries on.
+  - A narrow face's side is told by its edge that another face meets; a face whose side can't be told, taken alone,
+    gets the `modeling.loft-face-under-loft` warning.

@@ -603,7 +603,7 @@ internal static partial class ControlledLoft
                 if (knot || !(edge <= 1e-6))
                     foreach (var other in faces)
                         if (!SameFace(other, face) && FaceNormal(other, p, cache, alongHolds) is { Gap: var gap, Normal: var n, Uv: var uv } && gap <= alongHolds
-                            && (followed || Lies(section, other, p, n, uv, su, cache, holds) != Lie.Under))
+                            && (followed || Lies(section, other, p, n, uv, su, cache, holds, faces) != Lie.Under))
                             edge = Math.Min(edge, Math.Abs(Compared(loft, FormOf(other, p, section, cache), su, section.Size).Along));
                 if (!(edge <= along))
                     (along, alongAt) = (double.IsFinite(edge) ? edge : double.PositiveInfinity, p);

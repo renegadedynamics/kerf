@@ -142,6 +142,9 @@ internal static partial class ControlledLoft
         /// (decision 89729).
         /// </summary>
         public int Side { get; set; }
+        /// <summary>Whether this is a Curvature end's section: the faces holding a point of it must agree in their bending
+        /// across it as well as in their normals (decision 89732).</summary>
+        public bool Bending { get; set; }
         public required double Flatness { get; init; }
         public required double Size { get; init; }
         /// <summary>Which of its face's holes this is (its inner wire, from 0); -1 for a section's outer wire.</summary>
