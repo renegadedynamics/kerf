@@ -1955,7 +1955,8 @@ internal static partial class ControlledLoft
     /// <summary>
     /// As <see cref="Across(Section, ImmutableArray{Face}, Point3D, Vector3D, FaceCache)"/>: the face of the run p lies on
     /// (decision 89733), or, within the hold distance of its joint with the next run, <paramref name="hint"/> (the face
-    /// found for the column's middle) where that is the next run's, so a column's points at a joint are its own face's.
+    /// found for the column's middle) where that is the next run's and holds p inside its own boundary, so a column's
+    /// points at a joint are its own face's up to the joint itself.
     /// Where the run's face doesn't hold p (past its joint), the next run's. On a run where other faces lying the same way
     /// agreed with the one taken, each is compared with it again at p, and the loft refused where one disagrees.
     /// </summary>
@@ -1966,19 +1967,23 @@ internal static partial class ControlledLoft
         var runs = cache.Runs(section, faces);
         Face face;
         Stretch? run = null, beside = null;
+        (Vector3D Normal, double Gap, (double U, double V)? Uv, double Beside)? hinted = null;
+        bool Carries(Vector3D normal, double off, Vector3D across) =>
+            off <= holds && across.Magnitude >= 1e-9 && Math.Abs(across.Normalized().Dot(section.Normal)) >= 1e-3;
         if (runs.Single is { } only)
             face = only;
         else
         {
             (run, beside) = runs.At(p, holds, tangent);
             face = run.Face;
-            if (hint is { } preferred && !SameFace(preferred, face) && beside is not null && SameFace(beside.Face, preferred))
-                (face, run, beside) = (preferred, beside, run);
+            // The hint where it holds p inside its own boundary: points past it, within the hold distance of the joint,
+            // are the next face's (so the G2 search splits a span at the joint itself, as before)
+            if (hint is { } preferred && !SameFace(preferred, face) && beside is not null && SameFace(beside.Face, preferred)
+                && FaceHeld(preferred, p, cache, holds) is { Beside: 0 } held && Carries(held.Normal, held.Gap, held.Normal.Cross(tangent)))
+                (face, run, beside, hinted) = (preferred, beside, run, held);
         }
-        var (n, gap, at, _) = FaceHeld(face, p, cache, holds);
+        var (n, gap, at, _) = hinted ?? FaceHeld(face, p, cache, holds);
         var a = n.Cross(tangent);
-        bool Carries(Vector3D normal, double off, Vector3D across) =>
-            off <= holds && across.Magnitude >= 1e-9 && Math.Abs(across.Normalized().Dot(section.Normal)) >= 1e-3;
         if (!Carries(n, gap, a) && beside is not null && !SameFace(beside.Face, face))
         {
             var other = FaceHeld(beside.Face, p, cache, holds);
@@ -2053,6 +2058,8 @@ internal static partial class ControlledLoft
         if (cache.Quiet.TryGetValue(face, out var quiet) && quiet.At.DistanceTo(p) <= 1e4 * holds)
             cache.Last[face] = quiet.Uv;
         var held = FaceHeld(face, p, cache, holds, resolve);
+        if (cache.Last.TryGetValue(face, out var seed))
+            cache.Seeds[face] = seed;
         if (held.Gap <= holds && cache.Last.TryGetValue(face, out var now))
             cache.Quiet[face] = (p, now);
         if (had)
@@ -2118,6 +2125,10 @@ internal static partial class ControlledLoft
 
         // Where the questions asked only to compare faces (Quietly) last found each face holding a point, and the point
         public Dictionary<Shape, (Point3D At, (double U, double V) Uv)> Quiet { get; } = new(ShapeComparer.Same);
+
+        // Where the questions asked quietly last found each face's foot, inside its boundary or not: the start for
+        // PastBox's Newton steps
+        public Dictionary<Shape, (double U, double V)> Seeds { get; } = new(ShapeComparer.Same);
 
         public Dictionary<Shape, BoundingBox> Boxes { get; } = new(ShapeComparer.Same);
 

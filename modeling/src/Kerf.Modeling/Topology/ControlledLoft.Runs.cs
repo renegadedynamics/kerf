@@ -227,7 +227,7 @@ internal static partial class ControlledLoft
                     band |= lie == Lying.Beyond;
             }
             var lying = beyond && under ? Lying.Sliver : beyond ? Lying.Beyond : under ? Lying.Under : cap ? Lying.Cap : untold ? Lying.Untold : Lying.None;
-            if (lying == Lying.None)
+            if (lying == Lying.None && !PastBox(face, p, cache, holds))
             {
                 var (n, gap, _, beside) = Quietly(face, p, cache, holds);
                 if (gap <= holds && beside == 0)
@@ -241,6 +241,44 @@ internal static partial class ControlledLoft
             looks[i] = new(lying, band && lying == Lying.None);
         }
         return looks;
+    }
+
+    /// <summary>
+    /// Whether p's foot on a face's surface, within the hold distance of p, lies past the face's parameter box (so the face
+    /// doesn't hold p inside its boundary), found by Newton's method from where the face was last found quietly, leaving
+    /// the cache as it was but for that start. False where it can't be told so cheaply: no start, no convergence, a foot
+    /// further off, inside the box, or a plane. Asked before projecting a point onto a face it most likely misses (the
+    /// bisections for the runs' changes, beside a joint, ask many).
+    /// </summary>
+    private static bool PastBox(Face face, Point3D p, FaceCache cache, double holds)
+    {
+        var surface = cache.Surface(face);
+        if (surface.TryGetPlane(out _) || !cache.Seeds.TryGetValue(face, out var seed))
+            return false;
+        var (u, v) = seed;
+        var (ub, vb) = cache.UvBounds(face);
+        var converged = false;
+        for (int iteration = 0; iteration < 12 && !converged; iteration++)
+        {
+            var d = surface.Derivatives(u, v, 1);
+            var r = p - d.Point;
+            var (a, b, c) = (d.DerivativeU.Dot(d.DerivativeU), d.DerivativeU.Dot(d.DerivativeV), d.DerivativeV.Dot(d.DerivativeV));
+            var det = a * c - b * b;
+            if (!(Math.Abs(det) > 0))
+                return false;
+            var (ru, rv) = (d.DerivativeU.Dot(r), d.DerivativeV.Dot(r));
+            var (du, dv) = ((c * ru - b * rv) / det, (a * rv - b * ru) / det);
+            (u, v) = (u + du, v + dv);
+            converged = Math.Abs(du) <= 1e-14 * Math.Max(1, ub.Length) && Math.Abs(dv) <= 1e-14 * Math.Max(1, vb.Length);
+        }
+        if (!converged || !(surface.Evaluate(u, v).DistanceTo(p) <= holds))
+            return false;
+        var (wu, wv) = cache.Wrapped(face, (u, v));
+        const double slack = 1e-9;
+        var past = wu < ub.Minimum - slack * ub.Length || wu > ub.Maximum + slack * ub.Length || wv < vb.Minimum - slack * vb.Length || wv > vb.Maximum + slack * vb.Length;
+        if (past)
+            cache.Seeds[face] = (u, v);
+        return past;
     }
 
     /// <summary>Which side of the section a face lies by its edge along it, at the edge's parameter t (decision 89731's
