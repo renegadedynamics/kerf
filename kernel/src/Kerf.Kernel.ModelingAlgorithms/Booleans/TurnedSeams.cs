@@ -25,8 +25,10 @@ namespace Kerf.Booleans;
 /// Any surface periodic in u or v: a cylinder, cone, sphere, torus, surface of revolution or periodic B-spline; first the
 /// seams along u (the iso-line of u where the face closes), then along v (a torus's outer equator, a revolved closed
 /// profile's start). The surface isn't changed, only the face's domain in it: the same surface, its edges' curves on it
-/// moved by whole periods, the edges crossing the new seam split there, the old seam removed, and a new one made along the
-/// iso-line chosen. So the face's points and the surface's parameters are exactly what they were.
+/// moved by whole periods, the edges crossing the new seam split there, the old seam replaced by a new one along the
+/// iso-line chosen, its image in the history. So the face's points and the surface's parameters are exactly what they were.
+/// Single-face periodic bodies only: two periodic faces sharing an edge, both remade, don't share it after, and the shape
+/// isn't valid, so nothing is moved (decision 90321's known limit).
 /// </remarks>
 internal static class TurnedSeams
 {

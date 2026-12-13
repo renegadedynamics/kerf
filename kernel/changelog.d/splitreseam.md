@@ -1,6 +1,6 @@
 - Results change: splits near a seam are made right. `BooleanOperations.Split` first moves each periodic face's seam
   that runs within a hundred tolerances of the other side (and doesn't cross it) away from it: the face on the same
-  surface, its seam elsewhere, the old seam removed in the history. A cylinder, cone, sphere, torus or surface of
+  surface, its seam elsewhere, the new seam the old one's image in the history. A cylinder, cone, sphere, torus or surface of
   revolution is turned about its axis; a periodic B-spline's origin is moved; a torus's outer equator (its v seam)
   and a revolved periodic profile's start are moved along v; a sphere whose poles lie on the other side is turned,
   poles and seam both away (decision 2820's turning). The splits that decisions 90301 to 90305 made fail (a plane
@@ -10,6 +10,10 @@
   A split where no seam comes near the tools is made as before. The pieces of a face given a new seam are its
   images in the history, through the new face; edges the new seam crosses come back split there, and a closed edge
   it crosses (a circle) comes back one edge starting there (decisions 90303 and 90321 to 90324, placeholders).
+  Single-face periodic bodies only: where two periodic faces sharing an edge both have their seam near the tools (a
+  cylinder with a filleted or chamfered rim, a stepped shaft revolved from a profile), nothing is moved, and the split
+  is made as before: at scale 1e-3, 1e-4 rad from the seams, its pieces still come out a part in 1e5 off their halves,
+  a success (decision 90321's known limit).
 - Results change: `BooleanOperations.Cut`, `Intersect` and `Fuse` move a seam that runs within a hundred tolerances along a
   plane face of the other inputs away from it first, as the split does. A torus, half torus, cone or revolved spline at
   scale 1e-3 cut, commoned or fused with a box whose face passes through its axis 1e-4 rad from its seam lost the sliver
