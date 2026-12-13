@@ -414,20 +414,25 @@ public static class BooleanOperations
 
     /// <summary>
     /// The error if <paramref name="split"/>, a split of <paramref name="arguments"/> by <paramref name="tools"/>, isn't the
-    /// solids divided (decisions 90301, 90304 and 90305, placeholders); null otherwise. It fails where:
+    /// solids divided (decisions 90301, 90304, 90305 and 90306, placeholders); null otherwise. It fails where:
     /// <list type="bullet">
-    /// <item>a solid's pieces, by the split's history and as they lie in the result, don't sum to its volume, to 2e-6 of it,
-    /// or one is inside out;</item>
-    /// <item>a solid of the result is no piece of a solid given;</item>
+    /// <item>a solid's pieces, by the split's history and as they lie in the result, don't close where the split changed them
+    /// (a piece missing a face), don't sum to its volume, to 2e-6 of it, or one is inside out;</item>
+    /// <item>a solid of the result is no piece of a solid given, or the result holds a solid twice;</item>
     /// <item>a piece lies on both sides of a plane face of the tools that covers it, more than ten times its tolerance past the
     /// plane: two or more pieces left as one. A face covers the piece where it is a plane with no bounds, or a face of a plane
     /// (or a B-spline or other surface flat within its tolerance) of any outline that holds the piece's box seen along its
-    /// normal, with no edge of it in that shadow.</item>
+    /// normal, with no edge of it in that shadow. The piece's boundary is sampled (its vertices, fifteen points inside each
+    /// edge, six by six of each face), so a small cap past the plane between the samples isn't seen;</item>
+    /// <item>any other face of the tools (curved, or a plane face that doesn't cover the piece) passes through a piece uncut:
+    /// the piece holds it inside as an internal face where no edge of the face comes into the piece's box, or, the piece
+    /// having no internal face, points either side of the face are both inside the piece where it is nearest the middle of
+    /// the piece's box or the eight points halfway from there to its corners.</item>
     /// </list>
-    /// Not judged: arguments that are meshes and solids whose volume isn't positive have no rule of volume; a curved face of
-    /// the tools, and a plane face that doesn't cover the piece (a small square inside a box, a ring round it), have no rule
-    /// of sides, as a piece may rightly pass round the face's edge or through its hole, so only the volumes judge a split by
-    /// them, and a piece lost to under 2e-6 of its solid isn't seen. <see cref="Split"/> checks this itself unless
+    /// Not judged: arguments that are meshes and solids whose volume isn't positive have no rule of volume; a face that isn't
+    /// a covering plane is sampled at those nine points only, and a face whose edge comes into the piece's box may rightly
+    /// end inside it, so a piece such a face passes through elsewhere is judged by the volumes only, and a piece lost to
+    /// under 2e-6 of its solid isn't seen. <see cref="Split"/> checks this itself unless
     /// <see cref="BooleanOptions.CheckResult"/> is off; this is for a caller that makes its own split, as Kerf.Modeling does. It
     /// isn't part of <see cref="BooleanVolumes"/>' check, as that is by <see cref="BooleanKind"/>, which has no split, and
     /// takes no history.

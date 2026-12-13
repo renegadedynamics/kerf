@@ -1,8 +1,10 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Globalization;
+using Kerf.Engine;
 using Kerf.Engine.Booleans.Tools;
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Geometry.Api;
 using Kerf.Engine.Geometry.Bounds;
 using Kerf.Engine.Geometry.Library;
 using Kerf.Engine.Intersection.Tools;
@@ -36,8 +38,9 @@ internal static class SplitPieces
     private const double FacePrecision = 1e-6;
 
     /// <summary>The error if <paramref name="split"/>, a split of <paramref name="arguments"/>, has a solid's pieces that aren't
-    /// all of it, or one inside out, a solid that is no argument's piece, or a piece across a plane face of the tools that covers
-    /// it; null otherwise. Arguments that are meshes, and solids whose volume isn't positive, have no rule of volume.</summary>
+    /// all of it, don't close, or one inside out, a solid that is no argument's piece or is held twice, a piece across a plane
+    /// face of the tools that covers it, or another face of the tools passing through a piece uncut; null otherwise. Arguments
+    /// that are meshes, and solids whose volume isn't positive, have no rule of volume.</summary>
     internal static Diagnostic? Check(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, ShapeWithHistory<Shape> split)
     {
         // The result's solids as they lie in it, oriented and placed as its own: the history's images carry the orientation of the
@@ -46,7 +49,12 @@ internal static class SplitPieces
         var inResult = new Dictionary<Shape, Shape>(ShapeHasher.Instance);
         for (var solids = new Explorer(split.Shape, ShapeKind.Solid); solids.More(); solids.Next())
         {
-            inResult.TryAdd(solids.Current(), solids.Current());
+            // A solid held twice is counted twice in the result, but measured once as a piece (decision 90306, placeholder)
+            if (!inResult.TryAdd(solids.Current(), solids.Current()))
+            {
+                return Diagnostic.Error(DiagnosticCode.InvalidResult,
+                    "The split holds a solid twice, so the pieces are more than the solids divided.").WithShapes(solids.Current());
+            }
         }
         var explained = new HashSet<Shape>(ShapeHasher.Instance);
         foreach (Shape argument in arguments)
@@ -84,8 +92,9 @@ internal static class SplitPieces
             }
         }
         // A piece across a plane face of the tools, which reaches past it all round, lies on both sides of the plane there, so the
-        // face passes through it: it is two pieces or more left as one
-        if (Across(tools, split.Shape) is { } across)
+        // face passes through it: it is two pieces or more left as one; and so is a piece another face of the tools passes
+        // through uncut (decision 90306, placeholder)
+        if (Across(tools, split) is { } across)
         {
             return across;
         }
@@ -134,7 +143,21 @@ internal static class SplitPieces
                     "A piece of the split is inside out, so the pieces aren't the solid split.").WithShapes(solid, piece);
             }
         }
-        double sum = whole + Difference(solid, pieces);
+        // The faces the split made or divided must close, as the pieces' and the solid's own do: a piece missing a face (an open
+        // shell) leaves the measure below depending on the point it's taken about, and a face whose plane holds that point
+        // adds nothing to it (decision 90306, placeholder)
+        (Dictionary<Shape, int> made, Dictionary<Shape, int> had) = Changed(solid, pieces);
+        BoundingBox box = solid.BoundsOrThrow(optimal: false);
+        Point3D about = box.IsEmpty ? Point3D.Origin : box.Minimum + 0.5 * (box.Maximum - box.Minimum);
+        double reach = box.IsEmpty ? 0 : (box.Maximum - box.Minimum).Magnitude;
+        double hole = Hole(made, had, about);
+        if (hole * reach / 3 > Whole * whole)
+        {
+            return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
+                $"The split's {pieces.Count} {(pieces.Count == 1 ? "piece" : "pieces")} of a solid aren't closed: the faces the split made or divided leave a hole of {hole:G3} in area, so they aren't the solid divided."))
+                .WithShapes(solid);
+        }
+        double sum = whole + Difference(made, had, about);
         return Math.Abs(sum - whole) <= Whole * whole
             ? null
             : Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
@@ -142,11 +165,10 @@ internal static class SplitPieces
                 .WithShapes(solid);
     }
 
-    // The pieces' volume less the solid's: the parts, about one point, of the faces the pieces have and the solid hasn't, less
-    // those of the faces it has and they haven't. A face the pieces keep as the solid had it, placed and turned alike, is the same
-    // part of both and isn't integrated, nor is a face two pieces share, one each way; so only the faces the split made or
-    // divided are (decision 90304, placeholder)
-    private static double Difference(Shape solid, List<Shape> pieces)
+    // The faces the pieces have and the solid hasn't (made), and those it has and they haven't (had), each with how many times.
+    // A face the pieces keep as the solid had it, placed and turned alike, is in neither, nor is a face two pieces share, one
+    // each way; so only the faces the split made or divided are (decision 90304, placeholder)
+    private static (Dictionary<Shape, int> Made, Dictionary<Shape, int> Had) Changed(Shape solid, List<Shape> pieces)
     {
         var had = new Dictionary<Shape, int>(ShapeComparer.Equal);
         for (var faces = new Explorer(solid, ShapeKind.Face); faces.More(); faces.Next())
@@ -182,8 +204,12 @@ internal static class SplitPieces
                 made[face] = made.GetValueOrDefault(face) + 1;
             }
         }
-        BoundingBox box = solid.BoundsOrThrow(optimal: false);
-        Point3D about = box.IsEmpty ? Point3D.Origin : box.Minimum + 0.5 * (box.Maximum - box.Minimum);
+        return (made, had);
+    }
+
+    // The parts, about the point, of the faces made less those had: the pieces' volume less the solid's, where they close
+    private static double Difference(Dictionary<Shape, int> made, Dictionary<Shape, int> had, in Point3D about)
+    {
         double difference = 0;
         foreach ((Shape face, int count) in made)
         {
@@ -202,6 +228,80 @@ internal static class SplitPieces
         return difference;
     }
 
+    // The size of the area vector (the sum of n dA) of the faces made less those had. Faces that close have none, and the
+    // pieces' and the solid's faces each close, so these do; a piece missing a face doesn't, by that face's area vector
+    // (decision 90306, placeholder). By Stokes, a face's area vector is half the integral of x × dx round its boundary, so
+    // it is the boundary's: each edge's uses are counted, with their orientation, and only edges whose uses don't cancel (a
+    // closed chain of faces has none) are integrated
+    private static double Hole(Dictionary<Shape, int> made, Dictionary<Shape, int> had, in Point3D about)
+    {
+        var uses = new Dictionary<Shape, int>(ShapeHasher.Instance);
+        void Count(Dictionary<Shape, int> faces, int sign)
+        {
+            foreach ((Shape face, int count) in faces)
+            {
+                if (count <= 0)
+                {
+                    continue;
+                }
+                for (var edges = new Explorer(face, ShapeKind.Edge); edges.More(); edges.Next())
+                {
+                    Shape edge = edges.Current();
+                    int way = edge.Orientation switch { Orientation.Forward => 1, Orientation.Reversed => -1, _ => 0 };
+                    if (way != 0 && !Tool.Degenerated(ShapeCasts.Edge(edge)))
+                    {
+                        uses[edge] = uses.GetValueOrDefault(edge) + sign * way * count;
+                    }
+                }
+            }
+        }
+        Count(made, 1);
+        Count(had, -1);
+        Vector3D area = new(0, 0, 0);
+        foreach ((Shape edge, int net) in uses)
+        {
+            if (net != 0)
+            {
+                area += net * HalfMoment(ShapeCasts.Edge(edge), about);
+            }
+        }
+        return area.Magnitude;
+    }
+
+    // Gauss-Legendre points and weights on [-1, 1], eight of them
+    private static readonly double[] GaussPoints =
+        [-0.9602898564975363, -0.7966664774136267, -0.5255324099163290, -0.1834346424956498,
+         0.1834346424956498, 0.5255324099163290, 0.7966664774136267, 0.9602898564975363];
+    private static readonly double[] GaussWeights =
+        [0.1012285362903763, 0.2223810344533745, 0.3137066458778873, 0.3626837833783620,
+         0.3626837833783620, 0.3137066458778873, 0.2223810344533745, 0.1012285362903763];
+
+    // Half the integral of (x - about) × dx along the edge's curve, over its range as its parameter runs, the edge's
+    // orientation aside: each span of its continuity in four, by eight points of Gauss each
+    private static Vector3D HalfMoment(Edge edge, in Point3D about)
+    {
+        var curve = new EdgeCurveAdaptor(edge);
+        int spans = Math.Max(1, curve.NbIntervals(Continuity.C2));
+        var knots = new NCollection_Array1<double>(1, spans + 1);
+        curve.Intervals(knots, Continuity.C2);
+        Vector3D sum = new(0, 0, 0);
+        for (int span = 1; span <= spans; span++)
+        {
+            double a = knots[span], b = knots[span + 1];
+            for (int quarter = 0; quarter < 4; quarter++)
+            {
+                double low = a + (b - a) * quarter / 4, high = a + (b - a) * (quarter + 1) / 4;
+                double half = 0.5 * (high - low), middle = 0.5 * (high + low);
+                for (int i = 0; i < GaussPoints.Length; i++)
+                {
+                    Curve3D.ResD1 d1 = curve.EvalD1(middle + half * GaussPoints[i]);
+                    sum += GaussWeights[i] * half * (d1.Point - about).Cross(d1.D1);
+                }
+            }
+        }
+        return 0.5 * sum;
+    }
+
     // A face's part of a volume about the point: a planar face bounded by lines, circles and ellipses, trimmed or not, in closed
     // form, as the pieces' faces cut by a plane are (decision 90304, placeholder); any other integrated to FacePrecision
     private static double Part(Shape face, in Point3D about) =>
@@ -218,26 +318,29 @@ internal static class SplitPieces
     // The error if a solid of the result lies on both sides of a tool's plane face, past ten times its own and the face's largest
     // tolerances, where the face covers all of the solid's box seen along the plane's normal (a plane with no bounds, or a face
     // of any outline that holds the box's shadow and has no edge in it), so that it would have cut the solid wherever it lies on
-    // both sides; null otherwise
-    private static Diagnostic? Across(IReadOnlyList<Shape> tools, Shape result)
+    // both sides; or, for any other face of the tools, where it passes through the solid uncut (Through); null otherwise
+    private static Diagnostic? Across(IReadOnlyList<Shape> tools, ShapeWithHistory<Shape> split)
     {
-        List<PlaneFace>? planes = null;
+        // Each face of the tools once, with its plane where it has one
+        var faces = new List<(Face Face, PlaneFace? Plane)>();
+        var seen = new HashSet<Shape>(ShapeHasher.Instance);
         foreach (Shape tool in tools)
         {
-            for (var faces = new Explorer(tool, ShapeKind.Face); faces.More(); faces.Next())
+            for (var each = new Explorer(tool, ShapeKind.Face); each.More(); each.Next())
             {
-                if (Planar(ShapeCasts.Face(faces.Current())) is { } plane)
+                if (seen.Add(each.Current()))
                 {
-                    (planes ??= []).Add(plane);
+                    Face face = ShapeCasts.Face(each.Current());
+                    faces.Add((face, Planar(face)));
                 }
             }
         }
-        if (planes is null)
+        if (faces.Count == 0)
         {
             return null;
         }
         IntersectionContext? context = null;
-        for (var solids = new Explorer(result, ShapeKind.Solid); solids.More(); solids.Next())
+        for (var solids = new Explorer(split.Shape, ShapeKind.Solid); solids.More(); solids.Next())
         {
             Shape solid = solids.Current();
             BoundingBox box = Boundary(solid, optimal: false);
@@ -250,24 +353,189 @@ internal static class SplitPieces
             // planar B-spline square came back one valid solid of it, its vertices and an edge grown to 8 (decision 90305,
             // placeholder); a vertex's own point is still judged by its own tolerance
             double own = Math.Min(Validity.LargestTolerance(solid), Grown * (box.Maximum - box.Minimum).Magnitude);
-            foreach (PlaneFace plane in planes)
+            double? faceTolerance = null;
+            foreach ((Face face, PlaneFace? plane) in faces)
             {
-                double margin = Tolerances * Math.Max(Math.Max(own, plane.Tolerance), Kerf.Geometry.Tolerances.Linear);
+                double margin = Tolerances * Math.Max(Math.Max(own, plane?.Tolerance ?? Math.Max(Tool.Tolerance(face), Kerf.Geometry.Tolerances.Linear)),
+                                                      Kerf.Geometry.Tolerances.Linear);
                 context ??= new IntersectionContext();
-                // A trimmed B-spline face's quick box can reach to its surface's: the sphere split by a planar B-spline square 1e-3
-                // rad from its seam kept a wedge past the plane, its box the square's; so where the quick box isn't covered, the
-                // tight one is asked
-                bool covers = plane.Unbounded || Covers(context, plane, box, margin)
-                              || Covers(context, plane, tight ??= Boundary(solid, optimal: true), margin);
-                if (covers && BothSides(context, solid, plane.Origin, plane.Normal, margin))
+                if (plane is not null)
                 {
-                    return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
-                        $"A piece of the split lies on both sides of a plane face of the tools, more than {margin:G3} past it, where the face covers it, so the face passes through it and it is two or more pieces left as one."))
-                        .WithShapes(solid, plane.Face);
+                    // A trimmed B-spline face's quick box can reach to its surface's: the sphere split by a planar B-spline square 1e-3
+                    // rad from its seam kept a wedge past the plane, its box the square's; so where the quick box isn't covered, the
+                    // tight one is asked
+                    bool covers = plane.Unbounded || Covers(context, plane, box, margin)
+                                  || Covers(context, plane, tight ??= Boundary(solid, optimal: true), margin);
+                    if (covers)
+                    {
+                        if (BothSides(context, solid, plane.Origin, plane.Normal, margin))
+                        {
+                            return Diagnostic.Error(DiagnosticCode.InvalidResult, string.Create(CultureInfo.InvariantCulture,
+                                $"A piece of the split lies on both sides of a plane face of the tools, more than {margin:G3} past it, where the face covers it, so the face passes through it and it is two or more pieces left as one."))
+                                .WithShapes(solid, plane.Face);
+                        }
+                        continue;
+                    }
+                }
+                // The rule of passing through measures off the faces only: a classifier's point is judged against them, and edges
+                // grown past a hundredth of the solid (the sphere left whole by a large cylinder's side 1e-7 rad from its seam had
+                // edges of 5.2 on a radius of 10) would take every point of it as on its boundary
+                faceTolerance ??= LargestFaceTolerance(solid);
+                double near = Tolerances * Math.Max(Math.Max(faceTolerance.Value, Tool.Tolerance(face)), Kerf.Geometry.Tolerances.Linear);
+                if (Through(context, face, solid, box, margin, near, split.History) is { } through)
+                {
+                    return through;
                 }
             }
         }
         return null;
+    }
+
+    // The error if a face of the tools that rule 3 doesn't judge for the solid (curved, or a plane that doesn't cover it)
+    // passes through it uncut (decision 90306, placeholder): the solid holds the face, or a piece of it, inside as an internal
+    // face where no edge of the face comes into the solid's box, so the face, reaching past the box all round, divides the box
+    // and the solid with it; or the solid has no internal face and the point of the face nearest the middle of its box lies
+    // inside it, both sides of the face there, where a split would have left a face. A large cylinder's side
+    // through a torus's or a sphere's axis near its seam left the solid whole, a success. Null otherwise
+    private static Diagnostic? Through(IntersectionContext context, Face face, Shape solid, BoundingBox box, double margin, double near,
+                                        ShapeHistory history)
+    {
+        BoundingBox reach = face.BoundsOrThrow(optimal: false);
+        BoundingBox grown = box.Enlarged(margin);
+        if (!reach.IsEmpty && !reach.Intersects(grown))
+        {
+            return null;
+        }
+        HashSet<Shape>? images = null;
+        bool inside = false;
+        for (var each = new Explorer(solid, ShapeKind.Face); each.More(); each.Next())
+        {
+            Shape internalFace = each.Current();
+            if (internalFace.Orientation is Orientation.Forward or Orientation.Reversed)
+            {
+                continue;
+            }
+            inside = true;
+            if (images is null)
+            {
+                images = new HashSet<Shape>(ShapeHasher.Instance) { face };
+                foreach (Shape image in history.Modified(face))
+                {
+                    for (var part = new Explorer(image, ShapeKind.Face); part.More(); part.Next())
+                    {
+                        images.Add(part.Current());
+                    }
+                }
+            }
+            if (images.Contains(internalFace) && !EdgeComesInto(face, grown))
+            {
+                return Diagnostic.Error(DiagnosticCode.InvalidResult,
+                    "A piece of the split holds a face of the tools inside it, uncut, where the face reaches past the piece all round, so the face passes through it and it is two or more pieces left as one.")
+                    .WithShapes(solid, face);
+            }
+        }
+        if (inside)
+        {
+            return null;
+        }
+        // The face's points nearest the box's middle and the points halfway from it to the corners
+        Solid piece = ShapeCasts.Solid(solid);
+        Vector3D half = 0.5 * (box.Maximum - box.Minimum);
+        Point3D middle = box.Minimum + half;
+        for (int i = -1; i < 8; i++)
+        {
+            Point3D from = i < 0 ? middle
+                : middle + 0.5 * new Vector3D((i & 1) == 0 ? -half.X : half.X, (i & 2) == 0 ? -half.Y : half.Y, (i & 4) == 0 ? -half.Z : half.Z);
+            if (PassesThrough(context, face, piece, from, grown, near))
+            {
+                return Diagnostic.Error(DiagnosticCode.InvalidResult,
+                    "A face of the tools passes through a piece of the split, points either side of it inside the piece, so it is two or more pieces left as one.")
+                    .WithShapes(solid, face);
+            }
+        }
+        return null;
+    }
+
+    // Whether the face's point nearest the point given is in the box and the face, and points either side of the face there,
+    // twice the margin off it, are both inside the piece: in a right split the face is the piece's boundary there, so one of
+    // them is outside it; the point on the face itself, on the boundary, is no question for the classifier
+    private static bool PassesThrough(IntersectionContext context, Face face, Solid piece, in Point3D from, BoundingBox box, double margin)
+    {
+        ProjectPointOnSurface projection = context.ProjPS(face);
+        projection.Perform(from);
+        if (!projection.IsDone || projection.NbPoints() == 0)
+        {
+            return false;
+        }
+        projection.LowerDistanceParameters(out double u, out double v);
+        Point3D foot = projection.NearestPoint();
+        if (!box.Contains(foot) || !context.IsPointInFace(face, new Point2D(u, v)))
+        {
+            return false;
+        }
+        context.SurfaceAdaptor(face).D1(u, v, out _, out Vector3D du, out Vector3D dv);
+        Vector3D normal = du.Cross(dv);
+        if (!(normal.Magnitude > 1e-12))
+        {
+            return false;
+        }
+        Vector3D off = 2 * margin / normal.Magnitude * normal;
+        return AlgoTools.ComputeState(foot + off, piece, margin, context) == Containment.In
+               && AlgoTools.ComputeState(foot - off, piece, margin, context) == Containment.In;
+    }
+
+    // The largest tolerance of the solid's faces
+    private static double LargestFaceTolerance(Shape solid)
+    {
+        double largest = 0;
+        for (var each = new Explorer(solid, ShapeKind.Face); each.More(); each.Next())
+        {
+            largest = Math.Max(largest, Tool.Tolerance(ShapeCasts.Face(each.Current())));
+        }
+        return largest;
+    }
+
+    // Whether an edge of the face may come into the box
+    private static bool EdgeComesInto(Face face, BoundingBox box)
+    {
+        for (var each = new Explorer(face, ShapeKind.Edge); each.More(); each.Next())
+        {
+            Edge edge = ShapeCasts.Edge(each.Current());
+            if (Tool.Degenerated(edge))
+            {
+                continue;
+            }
+            var curve = new EdgeCurveAdaptor(edge);
+            if (ComesInto(curve, curve.FirstParameter(), curve.LastParameter(), Math.Max(Tool.Tolerance(edge), Kerf.Geometry.Tolerances.Linear), box, 0))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Whether the arc [first, last] of the edge may come into the box: its own box meets it, and a point of it is in it or, halved
+    // as often as allowed, an arc's box still meets it
+    private static bool ComesInto(EdgeCurveAdaptor curve, double first, double last, double tolerance, BoundingBox box, int depth)
+    {
+        var bounds = new Box();
+        Add3dCurve.Add(curve, first, last, tolerance, ref bounds);
+        if (bounds.IsVoid || bounds.IsOpen)
+        {
+            return true;
+        }
+        if (!new BoundingBox(bounds.CornerMin(), bounds.CornerMax()).Intersects(box))
+        {
+            return false;
+        }
+        double middle = 0.5 * (first + last);
+        if (box.Contains(curve.Value(middle)))
+        {
+            return true;
+        }
+        return depth >= Halvings
+               || ComesInto(curve, first, middle, tolerance, box, depth + 1)
+               || ComesInto(curve, middle, last, tolerance, box, depth + 1);
     }
 
     // The box of the solid's boundary: of its faces that bound it, not those inside it, which a tool's face left in a piece is;
