@@ -142,6 +142,35 @@ public class LoftEndsAdversarialTests
         Assert.Contains("along (0, 0, -1)", warning.Message);
     }
 
+    [Theory]
+    // Review 10's ring, slanted: a sphere's lower half cut by two planes tilted 30° about the radial, 0.01° apart about
+    // 90°, so its piece B along the equator (radius 10 s) is 1.7e-6 mm wide at scale 1e-3, under two hold distances,
+    // between the rest of a cylinder or a torus (tube 0.4 R) straddling the equator. B's cut edges cross the section at
+    // 30°, and the other face meets them: read by them, round 11's first chooser judged B under the loft and the loft
+    // bent as the cylinder, 1 (the torus 1.5) off B. Its edge along the equator decides: refused, as on 17d4162b5
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_slanted_sliver_on_a_ring_is_judged_by_its_edge_along_the_section(bool cylinder)
+    {
+        const double s = 1e-3;
+        var r = 10 * s;
+        var level = Frame3D.At(P(0, 0, 0), X, Up);
+        Frame3D Cut(double phi)
+        {
+            var (radial, t, beta) = (new Vector3D(Math.Cos(phi), Math.Sin(phi), 0), new Vector3D(-Math.Sin(phi), Math.Cos(phi), 0), Math.PI / 6);
+            return Frame3D.At(P(r * Math.Cos(phi), r * Math.Sin(phi), 0), radial, t * Math.Cos(beta) + Up * Math.Sin(beta));
+        }
+        var (p1, p2) = ((90 - 0.005) * Math.PI / 180, (90 + 0.005) * Math.PI / 180);
+        var b = Curved(Split(Split(Split(new Sphere(r), level, Keep.Bottom).Value, Cut(p1), Keep.Top).Value, Cut(p2), Keep.Bottom).Value);
+        IShape neighbor = cylinder
+            ? new Cylinder(r, 3 * s, placement: Placement.FromFrame(Frame3D.At(P(0, 0, -1.5 * s), X, Up)))
+            : Split(new Torus(0.6 * r, 0.4 * r), level, Keep.Bottom).Value;
+        List<Face> n = [.. Curved(Split(neighbor, Cut(p1), Keep.Bottom).Value), .. Curved(Split(neighbor, Cut(p2), Keep.Top).Value)];
+        var made = Loft([Circle(r, 0), Circle(0.7 * r, 10 * s)], new ModelLoftOptions { Start = new SectionCondition.Curvature([.. n, .. b]) });
+        Assert.False(made.IsSuccess, "built bending as the neighbor over B");
+        Assert.Contains(made.Error!.Code, new[] { ModelingDiagnostics.LoftInexact, ModelingDiagnostics.LoftFacesDisagree });
+    }
+
     // B beyond the section y = 0 (y in [0, 5 s]), tilted 1e-3 rad or bending 3e-6 of 1/size, as LoftEndsTests' Sliver
     private static Face Beyond(double s, bool tilted) => Sliver("under", 10, s, rel: tilted ? 0 : 3e-6, tilt: tilted ? 1e-3 : 0).B;
 
