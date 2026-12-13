@@ -146,6 +146,16 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftFaceInSection { get; } = new("modeling.loft-face-in-section");
 
     /// <summary>
+    /// A face given to a loft's Tangent or Curvature end lies on the loft's own side of the section (the loft runs on over
+    /// it) rather than across it, so the loft can't carry it on. As a warning the face is passed over there:
+    /// <c>modeling.loft-face-under-loft</c>, its values <c>section</c> and <c>face</c> (its place among those given,
+    /// from 0), the section and the face its shapes. As a failure no face given carries on across the section at a point:
+    /// its values <c>section</c> and the point (<c>x</c>, <c>y</c>, <c>z</c>), the section and the faces under the loft
+    /// its shapes.
+    /// </summary>
+    public static DiagnosticCode LoftFaceUnderLoft { get; } = new("modeling.loft-face-under-loft");
+
+    /// <summary>
     /// Two faces a loft should be curvature-continuous to (<see cref="SectionCondition.Curvature"/>) meet smoothly
     /// at a point of its section but bend differently across the section there, so no surface leaving the point can follow
     /// both: <c>modeling.loft-faces-curvature-differ</c>, its values <c>section</c>, the point (<c>x</c>, <c>y</c>,

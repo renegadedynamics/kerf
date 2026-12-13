@@ -136,6 +136,12 @@ internal static partial class ControlledLoft
         public required List<Vertex> Vertices { get; init; }
         public required Point3D Centroid { get; init; }
         public required Vector3D Normal { get; set; }
+        /// <summary>
+        /// Which way along <see cref="Normal"/> the loft lies from an end's section: +1 at the first (the loft runs on from
+        /// it), −1 at the last (it arrives), 0 elsewhere. The faces a Tangent or Curvature end carries on lie the other way
+        /// (decision 89729).
+        /// </summary>
+        public int Side { get; set; }
         public required double Flatness { get; init; }
         public required double Size { get; init; }
         /// <summary>Which of its face's holes this is (its inner wire, from 0); -1 for a section's outer wire.</summary>

@@ -152,10 +152,11 @@ internal static partial class ControlledLoft
         // The 64 points, and either side of each corner of the faces on the curve: a face narrower than the points' spacing
         // lies between two of them, and its corners on the section say where (review 9 of L5)
         var samples = Enumerable.Range(0, points).Select(i => (i + 0.5) / points).ToList();
-        foreach (var at in FaceCorners(faces, curve, holds, cache))
-            if (at > 1e-6 && at < 1 - 1e-6)
+        var corners = FaceCorners(faces, curve, holds, cache);
+        for (int c = 0; c < corners.Count; c++)
+            if (corners[c] > 1e-6 && corners[c] < 1 - 1e-6)
             {
-                var (before, after) = CornerSides(curve, at, holds);
+                var (before, after) = CornerSides(curve, corners, c, holds);
                 samples.AddRange([before, after]);
             }
         samples.Sort();
@@ -166,9 +167,11 @@ internal static partial class ControlledLoft
             var next = Across(section, faces, curve.PointAt(u), curve.TangentAt(u), face, cache).Face;
             if (SameFace(next, face))
                 continue;
-            // Not a joint where the face after holds the point before too: the face before only carried on tangent to
-            // it there, within the hold distance (an arc leaving a line, on a small part)
-            if (FaceNormal(next, curve.PointAt(samples[i - 1]), cache, holds).Gap <= holds)
+            // Not a joint where the face after holds the point before too, inside its boundary: the face before only
+            // carried on tangent to it there, within the hold distance (an arc leaving a line, on a small part). One that
+            // holds it only past its boundary meets it there: a face narrower than the hold distance between two others
+            // is a joint either side (review 10's S1)
+            if (FaceHeld(next, curve.PointAt(samples[i - 1]), cache, holds) is { Gap: var gap, Beside: 0 } && gap <= holds)
             {
                 face = next;
                 continue;
@@ -200,14 +203,19 @@ internal static partial class ControlledLoft
     private const double CornerStep = 1e-6;
 
     /// <summary>
-    /// Either side of a corner at <paramref name="at"/> on the curve: <see cref="CornerStep"/> away in its parameter, or four
-    /// hold distances in space if that is more, so a face that ends there holds neither side's point but its own.
+    /// Either side of corner <paramref name="i"/> of <paramref name="corners"/> (in order along the curve) on the curve:
+    /// <see cref="CornerStep"/> away in its parameter, or four hold distances in space if that is more, so a face that ends
+    /// there holds neither side's point but its own; but never past half the way to the next corner either side, or to the
+    /// curve's end, so a face narrower than two steps along the section is looked at in its middle, not over (review 10's
+    /// S1: a face a hold distance wide was its neighbors' at both of its corners' points).
     /// </summary>
-    private static (double Before, double After) CornerSides(HCurve curve, double at, double holds)
+    private static (double Before, double After) CornerSides(HCurve curve, IReadOnlyList<double> corners, int i, double holds)
     {
+        var at = corners[i];
         var speed = curve.Evaluate(at, 1).Spatial.Magnitude / Math.Max(Math.Abs(curve.Evaluate(at).W), double.Epsilon);
         var step = Math.Min(1e-3, Math.Max(CornerStep, speed > 0 ? 4 * holds / speed : CornerStep));
-        return (Math.Max(0, at - step), Math.Min(1, at + step));
+        var (below, above) = (i > 0 ? corners[i - 1] : 0, i + 1 < corners.Count ? corners[i + 1] : 1);
+        return (Math.Max(0, at - Math.Min(step, (at - below) / 2)), Math.Min(1, at + Math.Min(step, (above - at) / 2)));
     }
 
     /// <summary>
@@ -261,7 +269,13 @@ internal static partial class ControlledLoft
                 if (curve.PointAt(at).DistanceTo(p) <= holds)
                     found.Add(at);
             }
-        return found;
+        // In order along the curve, corners of faces not sewn together (two vertices at one point) taken once
+        found.Sort();
+        var distinct = new List<double>(found.Count);
+        foreach (var at in found)
+            if (distinct.Count == 0 || curve.PointAt(at).DistanceTo(curve.PointAt(distinct[^1])) > 1e-3 * holds)
+                distinct.Add(at);
+        return distinct;
     }
 
     /// <summary>
@@ -586,7 +600,8 @@ internal static partial class ControlledLoft
                 // inside a span, where either face holds the point: review 6 of L5)
                 if (knot || !(edge <= 1e-6))
                     foreach (var other in faces)
-                        if (!SameFace(other, face) && FaceNormal(other, p, cache, alongHolds).Gap <= alongHolds)
+                        if (!SameFace(other, face) && FaceNormal(other, p, cache, alongHolds) is { Gap: var gap, Normal: var n, Uv: var uv } && gap <= alongHolds
+                            && !Under(section, other, p, n, uv, su, cache, holds))
                             edge = Math.Min(edge, Math.Abs(Compared(loft, FormOf(other, p, section, cache), su, section.Size).Along));
                 if (!(edge <= along))
                     (along, alongAt) = (double.IsFinite(edge) ? edge : double.PositiveInfinity, p);

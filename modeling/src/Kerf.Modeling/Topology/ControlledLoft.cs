@@ -208,6 +208,11 @@ internal static partial class ControlledLoft
             }
             return t;
         }
+        double Exact(Face face, bool inU)
+        {
+            var (ub, vb) = cache.UvBounds(face);
+            return 1e-9 * (inU ? ub.Length : vb.Length);
+        }
         var breaks = new List<double> { lo, hi };
         for (int j = 0; j + 1 < n; j++)
         {
@@ -225,7 +230,9 @@ internal static partial class ControlledLoft
                 // (review 8's N1: a closed face not flagged periodic counted every knot crossed there)
                 if ((inU ? patches.UWraps : patches.VWraps) && Math.Abs(xb - xa) > range / 2)
                     continue;
-                var exact = 1e-9 * range;
+                // Within a billionth of the face's own parameter range (not the surface's knots', which can run far past a
+                // trimmed face: review 10's S3) the parameter is on the knot
+                var exact = Exact(held[j], inU);
                 var rising = xb > xa;
                 var crossed = knots.Where(k => k > Math.Min(xa, xb) + exact && k < Math.Max(xa, xb) - exact);
                 var (l, xl) = (ts[j], xa);
@@ -278,7 +285,7 @@ internal static partial class ControlledLoft
                 if (soft1.Length == 0 || knots.Length < 3)
                     continue;
                 var range = knots[^1] - knots[0];
-                var exact = 1e-9 * range;
+                var exact = Exact(face, inU);
                 // Across a seam the parameter jumps: no graze read there
                 if ((inU ? patches.UWraps : patches.VWraps) && (Math.Abs(here.X - before.X) > range / 2 || Math.Abs(after.X - here.X) > range / 2))
                     continue;
@@ -919,6 +926,15 @@ internal static partial class ControlledLoft
         var rule = options.Interpolation;
         // The ends along the loft, and each end's section (with edges) among `sections`
         var ends = closed ? [] : new[] { (Section: 0, End: options.Start), (Section: count - 1, End: options.End) };
+        // Which way the loft lies from each end's section, along its normal (the loft's way): on at the first, back at the
+        // last; the faces an end carries on lie the other way (decision 89729)
+        foreach (var (s, _) in ends)
+            if (!IsTip(s))
+            {
+                sections[s - first].Side = s == 0 ? 1 : -1;
+                foreach (var hole in holes[s - first])
+                    hole.Side = s == 0 ? 1 : -1;
+            }
         foreach (var (s, end) in ends)
             if (!IsTip(s) && end is SectionCondition.Perpendicular && !sections[s - first].Planar)
                 throw Refusal(ModelingDiagnostics.NotPlanar, sections[s - first].Straight ? $"Section {s + 1} is straight, so it has no plane, and no normal for the loft to leave it along."
@@ -1938,44 +1954,170 @@ internal static partial class ControlledLoft
                 return ((a.Dot(section.Normal) < 0 ? -a : a, n), preferred);
             }
         }
-        double nearest = double.PositiveInfinity, best = -1, bestBeside = 0;
-        var (across, normal) = (new Vector3D(0, 0, 0), new Vector3D(0, 0, 0));
-        var chosen = faces[0];
+        double nearest = double.PositiveInfinity;
+        // The faces holding p: each its normal, its direction across the section, how far it carries on along the loft's
+        // way, and how far past its boundary it holds p (NaN where not yet classified)
+        var held = new List<Held>(faces.Length);
         foreach (var face in faces)
         {
-            var (n, gap, _, beside) = FaceHeld(face, p, cache, holds, resolve: false);
+            var (n, gap, uv, beside) = FaceHeld(face, p, cache, holds, resolve: false);
             if (!double.IsNaN(beside) || !(gap <= holds))
                 nearest = Math.Min(nearest, gap);
             if (!(gap <= holds))
                 continue;
             var a = n.Cross(tangent);
-            var along = a.Magnitude < 1e-9 ? 0 : Math.Abs(a.Normalized().Dot(section.Normal));
-            // The one carrying on most along the loft's way; on a tie (faces tangent at their joint), one holding p inside
-            // its boundary before one holding it only within the hold distance past it (review 9 of L5)
-            bool Taken(double by) => best >= 0 && Math.Abs(along - best) <= 1e-12 && (bestBeside > 0) != (by > 0) ? by == 0 : along > best;
-            // Its boundary classified only where it could be taken
-            if (double.IsNaN(beside))
-            {
-                if (!Taken(0) && !Taken(1))
-                    continue;
-                (n, gap, _, beside) = FaceHeld(face, p, cache, holds);
-                nearest = Math.Min(nearest, gap);
-                if (!(gap <= holds))
-                    continue;
-            }
-            if (Taken(beside))
-                (best, across, normal, chosen, bestBeside) = (along, a, n, face, beside);
+            held.Add(new(face, n, a, a.Magnitude < 1e-9 ? 0 : Math.Abs(a.Normalized().Dot(section.Normal)), beside, uv));
         }
-        if (best < 0)
-            throw Refusal(ModelingDiagnostics.LoftFaceOffSection, string.Create(CultureInfo.InvariantCulture,
-                $"Section {section.Index + 1} isn't on the faces it should be tangent to: it is {nearest:G3} mm from the nearest."),
-                [("section", section.Index), ("distance", nearest)], [section.Given, .. faces.Select(f => (Shape)f)]);
-        if (best < 1e-3)
-            throw Refusal(ModelingDiagnostics.LoftFaceInSection,
-                $"The faces section {section.Index + 1} should be tangent to carry on across it within its own plane, so the loft would leave it sideways.",
-                [("section", section.Index)], [section.Given, .. faces.Select(f => (Shape)f)]);
-        across = across.Normalized();
-        return ((across.Dot(section.Normal) < 0 ? -across : across, normal), chosen);
+        // The one taken: of those carrying on across the section, one holding p inside its boundary before one holding it
+        // only within the hold distance past it (a face narrower than two hold distances is its own, not its neighbors':
+        // review 10's S1), then the one carrying on most along the loft's way, the first given on a tie; its boundary
+        // classified only where it would be taken. A face lying on the loft's own side of the section is passed over
+        // (decision 89729)
+        List<Face>? under = null;
+        while (held.Count > 0)
+        {
+            var best = 0;
+            for (int i = 1; i < held.Count; i++)
+                if (Before(held[i], held[best]))
+                    best = i;
+            var chosen = held[best];
+            if (double.IsNaN(chosen.Beside))
+            {
+                var (_, gap, uv, beside) = FaceHeld(chosen.Face, p, cache, holds);
+                nearest = Math.Min(nearest, gap);
+                if (gap <= holds)
+                    held[best] = chosen with { Beside = beside, Uv = uv };
+                else
+                    held.RemoveAt(best);
+                continue;
+            }
+            if (chosen.Along >= 1e-3 && Under(section, chosen.Face, p, chosen.N, chosen.Uv, tangent, cache, holds))
+            {
+                (under ??= []).Add(chosen.Face);
+                cache.PassedUnder(section, faces, chosen.Face);
+                held.RemoveAt(best);
+                continue;
+            }
+            if (chosen.Along < 1e-3)
+            {
+                if (under is not null)
+                    break;
+                throw Refusal(ModelingDiagnostics.LoftFaceInSection,
+                    $"The faces section {section.Index + 1} should be tangent to carry on across it within its own plane, so the loft would leave it sideways.",
+                    [("section", section.Index)], [section.Given, .. faces.Select(f => (Shape)f)]);
+            }
+            var across = chosen.A.Normalized();
+            return ((across.Dot(section.Normal) < 0 ? -across : across, chosen.N), chosen.Face);
+        }
+        if (under is not null)
+            throw Refusal(ModelingDiagnostics.LoftFaceUnderLoft, string.Create(CultureInfo.InvariantCulture,
+                $"At ({p.X:G6}, {p.Y:G6}, {p.Z:G6}) section {section.Index + 1} lies only on faces that run on under the loft, on its own side of the section ({string.Join(", ", under.Select(f => $"face {IndexOf(faces, f) + 1}"))} of those given), and on none that carries on across it, so the loft has nothing there to carry on: give the faces of the part the loft grows from, beyond the section."),
+                [("section", section.Index), ("x", p.X), ("y", p.Y), ("z", p.Z)], [section.Given, .. under.Select(f => (Shape)f)]);
+        throw Refusal(ModelingDiagnostics.LoftFaceOffSection, string.Create(CultureInfo.InvariantCulture,
+            $"Section {section.Index + 1} isn't on the faces it should be tangent to: it is {nearest:G3} mm from the nearest."),
+            [("section", section.Index), ("distance", nearest)], [section.Given, .. faces.Select(f => (Shape)f)]);
+
+        // Whether x is taken before y: carrying on across the section first (a cap, within its plane, last), then held inside
+        // its boundary (or not yet known to be held past it), then carrying on farther, by more than 1e-12
+        static bool Before(Held x, Held y)
+        {
+            var (xc, yc) = (x.Along >= 1e-3, y.Along >= 1e-3);
+            if (xc != yc)
+                return xc;
+            var (xi, yi) = (!(x.Beside > 0), !(y.Beside > 0));
+            if (xc && xi != yi)
+                return xi;
+            return x.Along > y.Along;
+        }
+    }
+
+    /// <summary>A face holding a point of an end's section (<see cref="Across(Section, ImmutableArray{Face}, Point3D, Vector3D, Face?, FaceCache)"/>).</summary>
+    private readonly record struct Held(Face Face, Vector3D N, Vector3D A, double Along, double Beside, (double U, double V)? Uv);
+
+    private static int IndexOf(ImmutableArray<Face> faces, Face face)
+    {
+        for (int i = 0; i < faces.Length; i++)
+            if (SameFace(faces[i], face))
+                return i;
+        return -1;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="face"/>, holding p of an end's section, lies there only on the loft's own side of the section
+    /// (under the loft, which runs on over it) rather than across it (decision 89729): the face carried on leaves the section
+    /// away from the loft. Judged by the face itself, not its normal (a face carried on G1 and one under the loft along the
+    /// same edge have the same normal): a step in the face's tangent plane square to the section, toward the loft and away
+    /// from it, from p's foot, carried into the face's parameters, and whether the face holds the point there (its parameter
+    /// box, and its wires where it is bounded otherwise). Under the loft where it holds the step toward the loft and not the
+    /// one away, at 100, 10 or 3 hold distances (the first at which it holds either), from p and from as far either way
+    /// along the section (at a corner of the face). Not judged (false) at a section with no side (not an end), where the
+    /// face's parameters at p aren't found, or where its surface is singular there.
+    /// </summary>
+    private static bool Under(Section section, Face face, Point3D p, Vector3D normal, (double U, double V)? at, Vector3D tangent, FaceCache cache, double holds)
+    {
+        if (section.Side == 0)
+            return false;
+        var way = section.Side * section.Normal;
+        var a = normal.Cross(tangent);
+        if (!(a.Magnitude >= 1e-9))
+            return false;
+        a = a.Normalized();
+        var toward = a.Dot(way) >= 0 ? a : -a;
+        var surface = cache.Surface(face);
+        (double U, double V) uv;
+        if (surface.TryGetPlane(out var plane))
+        {
+            var o = p - plane.Origin;
+            var (x, y) = (plane.XAxis.Direction, plane.YAxis.Direction);
+            uv = (o.Dot(new Vector3D(x.X, x.Y, x.Z)), o.Dot(new Vector3D(y.X, y.Y, y.Z)));
+        }
+        else if (at is { } found)
+            uv = found;
+        else
+            return false;
+        var d = surface.Derivatives(uv.U, uv.V, 1);
+        var (su, sv) = (d.DerivativeU, d.DerivativeV);
+        var (e, f, g) = (su.Dot(su), su.Dot(sv), sv.Dot(sv));
+        var det = e * g - f * f;
+        if (!(det > 1e-24 * e * g))
+            return false;
+        (double U, double V) Into(Vector3D step)
+        {
+            var (ru, rv) = (su.Dot(step), sv.Dot(step));
+            return ((g * ru - f * rv) / det, (e * rv - f * ru) / det);
+        }
+        var along = tangent.Magnitude > 0 ? tangent.Normalized() : tangent;
+        foreach (var times in new[] { 100.0, 10, 3 })
+        {
+            // At p, and as far either way along the section (at a corner of the face, where it holds the section only on
+            // one side of p)
+            var (du, dv) = Into(times * holds * toward);
+            var (lu, lv) = Into(times * holds * along);
+            bool near = false, far = false;
+            foreach (var side in new[] { 0, 1, -1 })
+            {
+                var (u0, v0) = (uv.U + side * lu, uv.V + side * lv);
+                far |= Inside(face, (u0 - du, v0 - dv), cache);
+                near |= Inside(face, (u0 + du, v0 + dv), cache);
+            }
+            if (far)
+                return false;
+            if (near)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>Whether the face holds the point of its surface at <paramref name="uv"/> inside its boundary: its parameter
+    /// box (brought into it by whole periods), and its wires where it is bounded otherwise.</summary>
+    private static bool Inside(Face face, (double U, double V) uv, FaceCache cache)
+    {
+        var (u, v) = cache.Wrapped(face, uv);
+        var (ub, vb) = cache.UvBounds(face);
+        if (!(u > ub.Minimum && u < ub.Maximum && v > vb.Minimum && v < vb.Maximum))
+            return false;
+        return cache.Boundary(face) is not { } boundary
+               || boundary.Classifier.Classify(new Point2D(u, v)).TryGetValue(out var where) && where == Containment.In;
     }
 
     /// <summary>
@@ -2020,16 +2162,32 @@ internal static partial class ControlledLoft
 
         // The faces the ends were given, each list once: a face's boundary is asked about only where another could hold
         // the point too (review 9 of L5)
+        // Every face of every list of two or more (review 10's M1: a list whose first and last faces another end had given
+        // already was skipped, so its other faces never crowded a point), each list looked at once
         private readonly List<Face> _given = [];
         private readonly HashSet<Shape> _known = new(ShapeComparer.Same);
+        private readonly HashSet<ImmutableArray<Face>> _lists = [];
 
         public void Given(ImmutableArray<Face> faces)
         {
-            if (faces.Length < 2 || _known.Contains(faces[0]) && _known.Contains(faces[^1]))
+            if (faces.Length < 2 || !_lists.Add(faces))
                 return;
             foreach (var face in faces)
                 if (_known.Add(face))
                     _given.Add(face);
+        }
+
+        // The faces passed over at each end's section as lying under the loft, each warned of once (decision 89729)
+        private readonly HashSet<(Section, Shape)> _under = [];
+
+        public void PassedUnder(Section section, ImmutableArray<Face> faces, Face face)
+        {
+            if (!_under.Add((section, (Shape)face)))
+                return;
+            var index = IndexOf(faces, face);
+            WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.LoftFaceUnderLoft,
+                    $"Face {index + 1} of those given to section {section.Index + 1}'s end runs on under the loft, on its own side of the section, rather than across it, so it is passed over there: the loft carries on the faces beyond the section.")
+                .WithValue("section", section.Index).WithValue("face", index).WithShapes(section.Given, (Shape)face));
         }
 
         /// <summary>Whether another face given than <paramref name="face"/> has p in its box, within <paramref name="holds"/>.</summary>
@@ -2131,10 +2289,16 @@ internal static partial class ControlledLoft
             var size = Kerf.Measurement.MeasureOperations.Bounds(((Shape)face), optimal: false).ValueOrFailure() is var b ? b.Maximum.DistanceTo(b.Minimum) : 1;
             var tolerance = 1e-6 * Math.Max(1, size) / Math.Max(fastest, double.Epsilon);
             var bounds = new List<Side>();
+            // A seam is an edge the face uses twice. One used once that has two curves on the surface (a boundary lying on
+            // the seam's line: a half torus's outer equator, as a Boolean or a fillet leaves it) bounds the face like any
+            // other (review 10's S2)
+            var times = new Dictionary<Shape, int>(ShapeComparer.Same);
+            foreach (var e in edges)
+                times[e] = times.GetValueOrDefault(e) + 1;
             foreach (var e in edges)
             {
                 // A seam isn't a boundary; a degenerate edge has no curve
-                if (e.IsDegenerate || e.IsSeam(face))
+                if (e.IsDegenerate || times[e] >= 2 && e.IsSeam(face))
                     continue;
                 var curve = e.ToCurve();
                 var range = curve.Range;
@@ -2393,10 +2557,10 @@ internal static partial class ControlledLoft
                 // Either side of each corner of the faces on the section inside it: a face narrower than the points'
                 // spacing has its corners there (review 9 of L5)
                 if (corners is not null)
-                    foreach (var c in corners)
-                        if (c > lo && c < hi)
+                    for (int c = 0; c < corners.Count; c++)
+                        if (corners[c] > lo && corners[c] < hi)
                         {
-                            var (before, after) = CornerSides(curve, c, 1e-6 * Math.Max(1, section.Size));
+                            var (before, after) = CornerSides(curve, corners, c, 1e-6 * Math.Max(1, section.Size));
                             Visit(Math.Max(lo, before));
                             Visit(Math.Min(hi, after));
                         }
@@ -2780,9 +2944,9 @@ internal static partial class ControlledLoft
             // Either side of each corner of the faces on the section, as the field was checked (review 9 of L5)
             var row = column.Curves[v == 0 ? 0 : column.Curves.Length - 1];
             if (InnerCorners(Own(column), faces, row, cache) is { } corners)
-                foreach (var c in corners)
+                for (int c = 0; c < corners.Count; c++)
                 {
-                    var (before, after) = CornerSides(row, c, holds);
+                    var (before, after) = CornerSides(row, corners, c, holds);
                     offAsked = Math.Max(offAsked, Math.Max(Visit(column, leaning, before), Visit(column, leaning, after)));
                 }
         }
@@ -2809,11 +2973,14 @@ internal static partial class ControlledLoft
                 double best = double.PositiveInfinity, nearest = double.PositiveInfinity, nearestAngle = 0;
                 foreach (var face in faces)
                 {
-                    var (faceNormal, gap, _, beside) = FaceHeld(face, p, cache, holds, resolve: false);
+                    var (faceNormal, gap, uv, beside) = FaceHeld(face, p, cache, holds, resolve: false);
                     var turned = Math.Atan2(normal.Cross(faceNormal).Magnitude, Math.Abs(normal.Dot(faceNormal)));
                     // Its boundary classified only where it would be the nearest in angle (review 9 of L5)
                     if (double.IsNaN(beside) && (gap <= holds && turned < best || gap < nearest))
-                        (faceNormal, gap, _, _) = FaceHeld(face, p, cache, holds);
+                        (faceNormal, gap, uv, _) = FaceHeld(face, p, cache, holds);
+                    // Not a face under the loft, which the loft doesn't carry on (decision 89729), where it would read less
+                    if (gap <= holds && turned < best && faces.Length > 1 && Under(Own(column), face, p, faceNormal, uv, su, cache, holds))
+                        continue;
                     if (gap <= holds)
                         best = Math.Min(best, turned);
                     if (gap < nearest)

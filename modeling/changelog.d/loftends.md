@@ -117,3 +117,19 @@
     sampled where both run; past the search's limit on splitting, a piece keeps its points in the face's parameter.
   - Nothing costs more; Curvature ends on B-spline faces allocate 0.34 to 0.93 times what they did. Four lofts on
     B-spline faces build slightly different poles, now reporting what is measured.
+- **`Loft`, a Tangent or Curvature end on faces either side of its section, after review 10** (decisions 89729 and 89730).
+  - An end carries on the faces beyond its section. A face given that runs on under the loft, on its own side of the
+    section (the faces "at this edge" of a part split along it), was taken over the face beyond when they tied or were
+    creased: the loft built flat along it, 3e-6 or 1e-3 rad off the face beyond. It is now passed over with a warning,
+    `modeling.loft-face-under-loft`, and a point held only by such faces is refused with that code: give the faces of
+    the part the loft grows from. Lofts given such faces alone (a dome's cap above the rim the loft rises from) were
+    built along them and are now refused.
+  - Every face of every end is known when deciding which faces lie near a point: two ends sharing their first and last
+    faces no longer lose the second end's others (a notch's face built flat, 3e-6 off).
+  - A face as narrow as the hold distance along the section is looked at, so one creased against its neighbors is
+    refused rather than built 1e-3 rad off.
+  - An edge lying on a torus's seam line that the face uses once is part of its boundary: a fillet's torus face cut by a
+    tilted plane builds again rather than being refused.
+  - A graze of a soft knot line is measured against the face's own parameter range, not its surface's.
+  - Lofts without a Tangent or Curvature end cost what they did; Curvature ends allocate at most 1.014 times what
+    they did.
