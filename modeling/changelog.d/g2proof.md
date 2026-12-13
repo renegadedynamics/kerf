@@ -1,4 +1,4 @@
-- **`ControlledLoft`: a Curvature end is proved, not only searched** (decisions 90201 to 90204; the guide's "A loft you
+- **`Loft`: a Curvature end is proved, not only searched** (decisions 90201 to 90204; the guide's "A loft you
   control").
   - Once the search finds the end within 1e-6, every span of every column is bounded against its face over its whole
     length (Taylor models, roundings included), cut into pieces until each piece's bound is within the tolerance. The

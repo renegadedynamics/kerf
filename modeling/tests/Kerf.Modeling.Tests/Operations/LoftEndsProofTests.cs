@@ -167,7 +167,7 @@ public class LoftEndsProofTests
         };
         var (faces, section) = Cut(part, origin, normal);
         var size = SizeOf(section);
-        var made = ControlledLoft([section, top], new ModelLoftOptions { Start = new SectionCondition.Curvature(faces) });
+        var made = Loft([section, top], new ModelLoftOptions { Start = new SectionCondition.Curvature(faces) });
         Assert.True(made.IsSuccess, made.Error?.Message);
         Proved(made.Value, faces, section, size);
     }
@@ -176,7 +176,7 @@ public class LoftEndsProofTests
     public void An_end_without_a_curvature_condition_reports_no_proof()
     {
         var (faces, section) = Cut(new Sphere(10), P(0, 0, 6), Up);
-        var made = ControlledLoft([section, CircleAt(P(0, 0, 20), 4)], new ModelLoftOptions { Start = new SectionCondition.Tangent(faces) });
+        var made = Loft([section, CircleAt(P(0, 0, 20), 4)], new ModelLoftOptions { Start = new SectionCondition.Tangent(faces) });
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Null(made.Value.Report.Start!.Proved);
         Assert.Null(made.Value.Report.Start!.CurvatureFromRequestedBound);
