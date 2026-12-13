@@ -403,7 +403,29 @@ public static class BooleanOperations
         KernelArgumentNullException.ThrowIfNull(tools);
         var splitter = new SplitterOperation();
         splitter.SetTools(List(tools, nameof(tools)));
-        return Run(splitter, arguments, Unsimplified(options), progress, cancellationToken);
+        Result<ShapeWithHistory<Shape>> result = Run(splitter, arguments, Unsimplified(options), progress, cancellationToken);
+        // A checked split's pieces of each solid are all of it, and none is two pieces left as one (decision 90301, placeholder)
+        if (options is not { CheckResult: false } && result.TryGetValue(out ShapeWithHistory<Shape>? built) && CheckSplit(arguments, tools, built) is { } wrong)
+        {
+            return Result<ShapeWithHistory<Shape>>.Invalid(built, wrong, result.Diagnostics);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// The error if <paramref name="split"/>, a split of <paramref name="arguments"/>, isn't the solids divided: a solid's pieces
+    /// whose volumes don't sum to its, to a part in a hundred thousand, or one inside out; or a piece that faces of the tools
+    /// inside it (internal faces) divide, which is two or more pieces left as one. Null otherwise, and for arguments that are
+    /// meshes or solids whose volume isn't positive (decision 90301, placeholder). <see cref="Split"/> checks this itself unless
+    /// <see cref="BooleanOptions.CheckResult"/> is off; this is for a caller that makes its own split, as Kerf.Modeling does.
+    /// </summary>
+    public static Diagnostic? CheckSplit(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, ShapeWithHistory<Shape> split)
+    {
+        KernelArgumentNullException.ThrowIfNull(arguments);
+        KernelArgumentNullException.ThrowIfNull(tools);
+        KernelArgumentNullException.ThrowIfNull(split);
+        // An expected failure on the way (a volume that couldn't be confirmed) is the verdict, an error (decision 3008)
+        return ExpectedFailures.Verdict((arguments, tools, split), static a => SplitPieces.Check(a.arguments, a.tools, a.split));
     }
 
     // Split and Partition keep their pieces apart: OCCT's SimplifyResult unifies same-domain faces and edges, which joins the

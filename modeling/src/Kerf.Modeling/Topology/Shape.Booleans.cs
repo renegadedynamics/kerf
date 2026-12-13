@@ -383,6 +383,7 @@ public static partial class ShapeExtensions
             if (keep is Keep.Inside or Keep.Outside)
                 throw new ArgumentException($"{keep} is invalid: a split keeps Top, Bottom, Both or All.", nameof(keep));
             var sorted = self.SplitSorted(tool, sort: keep != Keep.All);
+            sorted.ThrowIfWrong();
             if (keep == Keep.All)
                 return (sorted.Pieces, [], []);
             // A piece with no side isn't put on one (decision 82004, placeholder)
@@ -424,6 +425,13 @@ public static partial class ShapeExtensions
             // A mesh is split as the solid it bounds (the kernel's decision 2808)
             var whole = Meshes.AsSolid(self.AsShape());
             var split = Failures.Get(TopoUtil.Boolean(BooleanKind.Split, [whole], [trimTool]), () => TopoUtil.BooleanName(BooleanKind.Split));
+            // The pieces are proved the solids divided, whatever is kept: a solid's pieces summing to its volume, none inside out,
+            // and none across a plane face of the splitter that covers it, two pieces left as one, which a plane within a few
+            // tolerances of a seam made, a success (kernel decision 90301, placeholder). A plane's split fails here; a face's or
+            // shell's carries the error, for Operations.Split to give after its own proof of the pieces (decision 82002)
+            var wrong = BooleanOperations.CheckSplit([whole], [trimTool], split);
+            if (wrong is not null && tool is Frame3D)
+                throw Failures.Wrong(split.Shape, wrong);
             var splitResult = TopoUtil.Downcast(split.Shape);
             if (splitResult.IsCompound())
                 splitResult = TopoUtil.UnwrapCompound((Compound)splitResult);
@@ -437,7 +445,7 @@ public static partial class ShapeExtensions
             }
             var all = new ShapeList<Shape>(pieces);
             if (!sort)
-                return new SortedSplit(all, [], [], []);
+                return new SortedSplit(all, [], [], [], wrong);
 
             var tops = new List<Shape>();
             var bottoms = new List<Shape>();
@@ -448,7 +456,7 @@ public static partial class ShapeExtensions
                 // need not: that of a curved face is the middle of its surface, trimmed away or not.
                 foreach (var part in pieces)
                     (plane.ToLocalCoordinates(ShapeExtensions.CentreOfMass(part)).Z >= 0 ? tops : bottoms).Add(part);
-                return new SortedSplit(all, new(tops), new(bottoms), unsided);
+                return new SortedSplit(all, new(tops), new(bottoms), unsided, wrong);
             }
 
             var sides = new SplitSides(trimTool, split.History);
@@ -470,16 +478,25 @@ public static partial class ShapeExtensions
                     default: unsided.Add(new UnsidedPiece(part, against, side)); break;
                 }
             }
-            return new SortedSplit(all, new(tops), new(bottoms), unsided);
+            return new SortedSplit(all, new(tops), new(bottoms), unsided, wrong);
         }
     }
 
     /// <summary>
     /// The pieces of a split: every one in the kernel's order; and, where sorted, those on top of the tool, those beneath it,
-    /// and those on neither side.
+    /// and those on neither side; and, for a split by a face or shell, the error if the pieces aren't the solids divided
+    /// (kernel decision 90301, placeholder), raised by whoever returns them.
     /// </summary>
     internal readonly record struct SortedSplit(ShapeList<Shape> Pieces, ShapeList<Shape> Top, ShapeList<Shape> Bottom,
-                                                IReadOnlyList<UnsidedPiece> Unsided);
+                                                IReadOnlyList<UnsidedPiece> Unsided, Diagnostic? Wrong = null)
+    {
+        /// <summary>Throws <see cref="Wrong"/>, carrying the pieces, if there is one.</summary>
+        internal void ThrowIfWrong()
+        {
+            if (Wrong is { } wrong)
+                throw Failures.Wrong((Shape)TopoUtil.MakeCompound(Pieces), wrong);
+        }
+    }
 
     /// <summary>
     /// A piece of a split with no side, the splitter faces it lies against (none where the splitter didn't reach it), and
