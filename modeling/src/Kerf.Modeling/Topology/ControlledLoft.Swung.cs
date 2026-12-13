@@ -651,7 +651,11 @@ internal static partial class ControlledLoft
                         for (int a = 0; a < spans; a++)
                         {
                             var span = a;
-                            SpanSearched(values[a], values[a + 1], column.Basis.Degree, u => Visit(span, u));
+                            PiecesSearched(values[a], values[a + 1], column.Basis.Degree, end.Faces, bending.Cache, 1e-6 * Math.Max(1, end.Section.Size), u =>
+                            {
+                                var (p, su, _, _, _, _) = Evaluate2(made, uSpace, vSpace, u, end.X);
+                                return (Across(end.Section, end.Faces, p, su, hint, bending.Cache).Face, p);
+                            }, u => Visit(span, u));
                         }
                     for (int a = 0; a < spans; a++)
                     {

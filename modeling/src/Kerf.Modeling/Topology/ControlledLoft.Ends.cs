@@ -277,7 +277,8 @@ internal static partial class ControlledLoft
                 for (int a = 0; a < spans; a++)
                 {
                     (span, spanTwist, spanWhere) = (offs[a], twists[a], wheres[a]);
-                    SpanSearched(values[a], values[a + 1], basis.Degree, Visit);
+                    PiecesSearched(values[a], values[a + 1], basis.Degree, curvature.Faces, cache, 1e-6 * Math.Max(1, section.Size),
+                        u => (Across(section, curvature.Faces, curve.PointAt(u), curve.TangentAt(u), hint, cache).Face, curve.PointAt(u)), Visit);
                     (offs[a], twists[a], wheres[a]) = (span, spanTwist, spanWhere);
                 }
             double worst = 0;
@@ -484,6 +485,10 @@ internal static partial class ControlledLoft
             var middle = Evaluate2(column.Grid, column.Basis, column.VBasis, 0.5, v);
             var hint = Across(section, faces, middle.S, middle.Su, null, cache).Face;
             var holds = 1e-6 * Math.Max(1, section.Size);
+            // Another face holds the point, for the along term, within a millionth of the section's size: relative, as the
+            // far-origin gate is (review 7's NIT), but never under the edges' own tolerance, within which every face beside
+            // a section's edge holds it
+            var alongHolds = Math.Max(1e-6 * section.Size, EdgeTolerance);
             // At a knot the loft is taken from one side and the section's curve may break there (a C1 joint of its own,
             // where its curvature along itself jumps), so the along term is taken against whichever face holding the
             // point agrees best: the one on the loft's side (review 3 of L5). The difference across and oblique to the
@@ -502,7 +507,7 @@ internal static partial class ControlledLoft
                 // inside a span, where either face holds the point: review 6 of L5)
                 if (knot || !(edge <= 1e-6))
                     foreach (var other in faces)
-                        if (!SameFace(other, face) && FaceNormal(other, p, cache, holds).Gap <= holds)
+                        if (!SameFace(other, face) && FaceNormal(other, p, cache, alongHolds).Gap <= alongHolds)
                             edge = Math.Min(edge, Math.Abs(Compared(loft, FormOf(other, p, section, cache), su, section.Size).Along));
                 if (!(edge <= along))
                     (along, alongAt) = (double.IsFinite(edge) ? edge : double.PositiveInfinity, p);
@@ -515,7 +520,11 @@ internal static partial class ControlledLoft
                 var (lo, hi) = (knots[a], knots[a + 1]);
                 // Searched across every span, whatever a few points read: the measure is the loft's last word on the end,
                 // and between evenly spaced points it was found up to six times larger (reviews 5 and 6 of L5, decision 89725)
-                SpanSearched(lo, hi, column.Basis.Degree, u => Visit(u, knot: u == lo || u == hi));
+                PiecesSearched(lo, hi, column.Basis.Degree, faces, cache, holds, u =>
+                {
+                    var (p, su, _, _, _, _) = Evaluate2(column.Grid, column.Basis, column.VBasis, u, v);
+                    return (Across(section, faces, p, su, hint, cache).Face, p);
+                }, u => Visit(u, knot: u == lo || u == hi));
                 if (!(span <= largest))
                     (largest, at) = (span, spanAt);
             }

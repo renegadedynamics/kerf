@@ -58,7 +58,10 @@
     split at 1e-3 of it) still jumps the speed there and is refused, loudly. Only a rail fitted to the loft's spacing is refused there, and the message now says why it was fitted.
   - Each rail's derivatives at the end are exact (analytic, through its map), and far from the origin the swung surface
     is held about the loft's own origin: of 52 attack lofts that build at the origin, 27 build at an offset of 1e5 (5 to
-    7 before), and the others are refused. Lofts within ten sizes of the origin build the same poles.
+    7 before), and the others are refused. Lofts within ten sizes of the origin build the same poles. The test is
+    relative (ten of the loft's sizes), so railed lofts smaller than a millimetre that lie between ten of their sizes and
+    10 mm from the origin are now swung about their own origin too, whatever their ends, and their poles change: their
+    rails are followed as closely or more (a cylinder to a square at scale 0.01, 5 mm out: 8.17e-13 to 8.02e-13).
   - A loft whose faces' shared edge parts by more than 1e-7 mm because it is very large (1e-11 of its coordinates is
     more than that) says so, and to build it smaller and scale it after, instead of only "unorientable shape".
   - NoOvershoot's weight hint builds again only while it helps: not where the loft strays furthest away from a curvature
@@ -72,7 +75,20 @@
     release at 1.22e-6) reporting under 1e-6; it is a search, not a proof. More than ten of the section's sizes from the
     origin, where the coordinates' rounding moves the curvature, a loft is held to 5e-7 and refused past it with
     `modeling.loft-inexact`, saying how far from the origin it lies (decision 89725). Curvature ends allocate up to a
-    quarter more; nothing else changes.
+    quarter more; nothing else changes but the small railed lofts above.
   - A rail ending on a section's plane far from the origin is found to cross it (the plane test allows the coordinates'
     rounding); a rail that comes within the section's tolerance without crossing its plane no longer says it "misses" it
     by that distance.
+- **`ControlledLoft`, a Curvature end on B-spline faces, after review 7** (decision 89726).
+  - A Curvature end's G2 is searched patch by patch of the faces it lies on: each span is broken wherever the section
+    crosses one of the face's knot lines, and each piece searched with points for the loft's degree and the face's. A
+    B-spline face whose bending varied between the search's points (a bump four of its 400 knot spans wide) built
+    reporting 2e-16 and was 8.5e-6 off; such lofts are now refused with `modeling.loft-inexact`, or built within 1e-6 and
+    reporting it. The knots are read from B-spline and Bézier faces and from trimmed, offset and swept faces over them;
+    a face whose structure isn't read (a swept surface on an offset curve, or one known only by evaluating it) is
+    searched as before, and a feature narrower than the points' spacing can still pass unseen there.
+  - The search about local largest values starts at 0.17 of the tolerance (from the points' Lebesgue constant), not a
+    quarter: 97 of 162 lofts across a narrow bump read under a quarter and were up to 16 times that.
+  - Cost: none on analytic faces (the same poles); on B-spline faces of a few knots the same poles, allocating 20–40% more
+    in up to 1.8 times the time; on faces of many knot spans along the section more, as each patch is searched: 400
+    under a straight section about five times, and under a degree-20 section 57 about five and 400 about twenty. Lofts without a Curvature end are unchanged.
