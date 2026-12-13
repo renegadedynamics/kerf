@@ -12,13 +12,13 @@ using Kerf.Modeling;
 
 public class LoftEndsTests
 {
-    private static Point3D P(double x, double y, double z) => new(x, y, z);
+    internal static Point3D P(double x, double y, double z) => new(x, y, z);
 
-    private static readonly Vector3D Up = new(0, 0, 1);
+    internal static readonly Vector3D Up = new(0, 0, 1);
 
-    private static Frame3D Level(double z) => Frame3D.At(P(0, 0, z), new Vector3D(1, 0, 0), Up);
+    internal static Frame3D Level(double z) => Frame3D.At(P(0, 0, z), new Vector3D(1, 0, 0), Up);
 
-    private static Wire Circle(double r, double z) => ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Level(z), r)).Value]).Value;
+    internal static Wire Circle(double r, double z) => ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Level(z), r)).Value]).Value;
 
     private static Wire Rect(double w, double h, double z) =>
         ShapeFactory.Polygon([P(w / 2, h / 2, z), P(-w / 2, h / 2, z), P(-w / 2, -h / 2, z), P(w / 2, -h / 2, z)], closed: true).Value;
@@ -45,11 +45,11 @@ public class LoftEndsTests
         return made.Error!;
     }
 
-    private static double Value(Diagnostic d, string name) => d.Values.Single(x => x.Name == name).Value;
+    internal static double Value(Diagnostic d, string name) => d.Values.Single(x => x.Name == name).Value;
 
     // A part cut by a plane: the part above it (or below, with `below`), and the cut face's outer wire (a section lying on
     // the part's faces)
-    private static (Part Above, Wire Cut) Cut(Part part, Point3D origin, Vector3D normal, bool below = false)
+    internal static (Part Above, Wire Cut) Cut(Part part, Point3D origin, Vector3D normal, bool below = false)
     {
         var above = Split(part, Frame3D.At(origin, normal.Cross(new Vector3D(0, 1, 0)).Magnitude > 1e-9 ? normal.Cross(new Vector3D(0, 1, 0)) : new Vector3D(1, 0, 0), normal), below ? Keep.Bottom : Keep.Top).Value;
         var n = normal.Normalized();
@@ -67,7 +67,7 @@ public class LoftEndsTests
     /// over the larger of the face's largest principal curvature and one over <paramref name="size"/>, and the largest
     /// angle between their tangent planes.
     /// </summary>
-    private static (double Curvature, double Angle) Across(Shape loft, IEnumerable<Face> faces, Wire section, Vector3D planeNormal, double size, int points = 40,
+    internal static (double Curvature, double Angle) Across(Shape loft, IEnumerable<Face> faces, Wire section, Vector3D planeNormal, double size, int points = 40,
         IEnumerable<(Point3D At, Vector3D Tangent)>? at = null)
     {
         double worst = 0, angle = 0;
@@ -145,7 +145,7 @@ public class LoftEndsTests
         return (part.Faces().ToList(), rim);
     }
 
-    private static Wire Scaled(double r, double z, double s) => Circle(r * s, z * s);
+    internal static Wire Scaled(double r, double z, double s) => Circle(r * s, z * s);
 
     // ---- Curvature ----
 
@@ -1091,7 +1091,7 @@ public class LoftEndsTests
     // z = 0 along it and G2 to z = 0 across its own sides, bending across the section by rel of 1/5 at its middle (x0),
     // between two planes ("plane"), a plane and a flat Bezier patch ("mixed"), or filling a notch in one plane ("notch");
     // tilted by `tilt` rad about the section, it meets its neighbours at that angle. Scaled by s about the origin
-    private static (List<Face> Faces, Face B, List<Face> Flat, Wire Section, Wire Top) Sliver(string flat, double w, double s, double rel = 3e-6, double tilt = 0, double x0 = 5, double under = 5)
+    internal static (List<Face> Faces, Face B, List<Face> Flat, Wire Section, Wire Top) Sliver(string flat, double w, double s, double rel = 3e-6, double tilt = 0, double x0 = 5, double under = 5)
     {
         const double length = 10, h = 5;
         Point3D Q(double x, double y, double z) => P(x * s, y * s, z * s);
