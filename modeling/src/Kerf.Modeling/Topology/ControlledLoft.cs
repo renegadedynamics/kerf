@@ -356,7 +356,7 @@ internal static partial class ControlledLoft
             column.Guess = new Func<double, double>?[k];
             // Where the curves as made pair further apart than the tolerance, some are reparametrized (decision 3075)
             if (even && !column.Collapsed.Any(x => x))
-                evened |= Evened(sections, column, pairing, closed, approximated);
+                evened |= Evened(sections, column, pairing, closed, approximated, least);
             Compatible(curves, least);
             // A point's curve takes its neighbor's weights, so the loft's rulings to it are its iso-lines (as a tip's)
             for (int s = 0; s < k; s++)

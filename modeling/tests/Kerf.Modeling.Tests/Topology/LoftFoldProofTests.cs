@@ -53,7 +53,7 @@ public class LoftFoldProofTests
 
     private static HCurve Composed(HCurve curve, LoftMap map)
     {
-        var (composed, _) = LoftComposition.Compose(curve, map)!.Value;
+        var composed = LoftReparametrizationTests.Exact(curve, map);
         Assert.Equal(3 * curve.Degree, composed.Degree);
         return composed;
     }

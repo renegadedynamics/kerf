@@ -1,5 +1,7 @@
 // ITEM24 (decision 3075): a curve composed with a strictly increasing cubic map is the same curve, of three times its
-// degree, with the continuity its knots carry, and its ends kept exactly; the map is proved increasing from its poles.
+// degree; the map is proved increasing from its poles. ONELOFT (decision 90101): the loft's curve is that composition
+// fitted, at a lower degree where it can be, within a proved 1e-8 mm, with the continuity the knots carry and its ends
+// kept exactly.
 namespace Kerf.Modeling.Tests.Topology;
 
 using Kerf.Modeling;
@@ -30,6 +32,31 @@ public class LoftReparametrizationTests
         _ => throw new ArgumentException(name),
     };
 
+    /// <summary>
+    /// The exact composition C(φ(u)), of degree 3p (decision 3075's loft curve, now the measure a fit is proved against,
+    /// decision 90101): its Bézier pieces between the map's knots and where the map reaches the curve's, joined C0.
+    /// </summary>
+    internal static HCurve Exact(HCurve curve, LoftMap map)
+    {
+        var composition = new LoftComposition(curve, map);
+        var ends = map.Knots.Skip(1).SkipLast(1).Concat(composition.Breaks().Select(b => b.U)).Where(u => u > 1e-12 && u < 1 - 1e-12)
+            .Order().Aggregate(new List<double> { 0 }, (list, u) => { if (u - list[^1] > 1e-12) list.Add(u); return list; });
+        ends.Add(1);
+        var n = 3 * curve.Degree;
+        var knots = new List<double>();
+        var poles = new List<H4>();
+        for (int j = 0; j + 1 < ends.Count; j++)
+        {
+            var piece = composition.Span(ends[j], ends[j + 1]).Select(h => composition.Shifted(h, 1)).ToArray();
+            poles.AddRange(j == 0 ? piece : piece.Skip(1));
+            for (int m = 0; m < (j == 0 ? n + 1 : n); m++)
+                knots.Add(ends[j]);
+        }
+        for (int m = 0; m <= n; m++)
+            knots.Add(1);
+        return new HCurve(n, [.. knots], [.. poles]);
+    }
+
     [Theory]
     [MemberData(nameof(Curves))]
     public void A_composed_curve_is_the_curve_at_the_mapped_parameter(string name)
@@ -37,35 +64,80 @@ public class LoftReparametrizationTests
         var curve = Curve(name);
         var map = Bent();
         Assert.True(map.Increasing);
-        var (composed, bound) = LoftComposition.Compose(curve, map)!.Value;
+        var composed = Exact(curve, map);
         Assert.Equal(3 * curve.Degree, composed.Degree);
-        Assert.InRange(bound, 0, 1e-12);
-        // Its ends exactly, and every point within the bound (and roundoff) of the curve's at the mapped parameter
-        Assert.Equal(curve.Poles[0], composed.Poles[0]);
-        Assert.Equal(curve.Poles[^1], composed.Poles[^1]);
         for (int i = 0; i <= 2000; i++)
         {
             var u = i / 2000.0;
             Assert.InRange(composed.PointAt(u).DistanceTo(curve.PointAt(map.At(u))), 0, 1e-12);
         }
+    }
+
+    // ONELOFT (decision 90101): the loft's curve is a fit at the column's degree, raised only where that can't come within
+    // 1e-8 mm on the composition's own spans; at 3p, whose space holds the composition, it always can
+    public static TheoryData<string, int> Fits => new()
+    {
+        { "line", 1 }, { "cubic spline", 3 }, { "cubic spline", 9 }, { "spline with a corner", 2 }, { "spline with a corner", 6 },
+        { "rational quadratic", 2 }, { "rational quadratic", 6 }, { "rational quartic", 12 }, { "rational spline", 9 }, { "reversed spline", 9 },
+    };
+
+    [Theory]
+    [MemberData(nameof(Fits))]
+    public void A_fit_is_within_its_proved_bound_of_the_curve_at_the_mapped_parameter(string name, int degree)
+    {
+        var curve = Curve(name);
+        var map = Bent();
+        var finer = degree >= 3 * curve.Degree;
+        var fitted = LoftFit.Fit([new LoftComposition(curve, map)], degree, [1e-8], 4096, finer);
+        if (fitted is not { } fit)
+        {
+            // Only below the composition's degree may a fit on its spans fail
+            Assert.False(finer);
+            return;
+        }
+        var (made, bound) = (fit.Curves[0], fit.Bounds[0]);
+        Assert.Equal(degree, made.Degree);
+        Assert.InRange(bound, 0, 1e-8);
+        // Its ends exactly, and every point within the bound of the curve's at the mapped parameter
+        Assert.Equal(curve.Poles[0], made.Poles[0]);
+        Assert.Equal(curve.Poles[^1], made.Poles[^1]);
+        for (int i = 0; i <= 2000; i++)
+        {
+            var u = i / 2000.0;
+            Assert.InRange(made.PointAt(u).DistanceTo(curve.PointAt(map.At(u))), 0, bound + 1e-14);
+        }
         // Polynomial in, polynomial out: weights of exactly 1
         if (!curve.IsRational)
-            Assert.All(composed.Poles, h => Assert.Equal(1, h.W));
+            Assert.All(made.Poles, h => Assert.Equal(1, h.W));
+        // No more poles than the exact composition's, below its degree
+        if (!finer)
+            Assert.True(made.Poles.Length <= Exact(curve, map).Poles.Length);
     }
 
     [Fact]
-    public void The_composed_knots_carry_the_continuity_of_the_map_and_the_curve()
+    public void A_fit_far_from_the_origin_is_proved_as_near()
+    {
+        // The same cubic 4e5 mm out: the bound is held about the curve's start, so its rounding is the curve's size's
+        var curve = Curve("cubic spline");
+        var far = new HCurve(curve.Degree, curve.Knots, [.. curve.Poles.Select(h => H4.Of(h.Point + new Vector3D(4e5, -3e5, 2e5), 1))]);
+        var fit = LoftFit.Fit([new LoftComposition(far, Bent())], 9, [1e-8], 4096, true);
+        Assert.NotNull(fit);
+        Assert.InRange(fit.Value.Bounds[0], 0, 1e-8);
+    }
+
+    [Fact]
+    public void The_fitted_knots_carry_the_continuity_of_the_map_and_the_curve()
     {
         var map = Bent();
-        // At the map's knots C2 (9 − 2 = 7 times for a cubic's 9); where the map reaches the curve's corner, C0 (6 times
-        // for a quadratic's 6)
-        var smooth = LoftComposition.Compose(Curve("cubic spline"), map)!.Value.Curve;
-        foreach (var (_, times) in smooth.InnerKnots())
-            Assert.Equal(7, times);
-        var corner = LoftComposition.Compose(Curve("spline with a corner"), map)!.Value.Curve;
+        // At the map's knots C2 (a cubic's knots there once); where the map reaches the curve's corner, C0 (a quadratic's
+        // twice)
+        var smooth = LoftFit.Fit([new LoftComposition(Curve("cubic spline"), map)], 3, [1e-8], 4096, true)!.Value.Curves[0];
+        foreach (var u in map.Knots.Skip(4).SkipLast(4))
+            Assert.Contains(smooth.InnerKnots(), k => Math.Abs(k.U - u) < 1e-12);
+        var corner = LoftFit.Fit([new LoftComposition(Curve("spline with a corner"), map)], 6, [1e-8], 4096, true)!.Value.Curves[0];
         var at = map.Inverse(0.4);
         Assert.Contains(corner.InnerKnots(), k => Math.Abs(k.U - at) < 1e-12 && k.Times == 6);
-        // Across the corner the composed curve still turns: its tangents either side are the curve's
+        // Across the corner the fitted curve still turns: its tangents either side are the curve's
         var (before, after) = (corner.TangentAt(at - 1e-9), corner.TangentAt(at + 1e-9));
         Assert.True(before.Dot(after) < 0.99);
     }

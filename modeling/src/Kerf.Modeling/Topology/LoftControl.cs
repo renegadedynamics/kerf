@@ -309,10 +309,11 @@ public enum LoftPairing
     /// <summary>
     /// By arc length throughout, asked for: as <see cref="ArcLength"/> between the joined points, and within each face too,
     /// to 1e-5 of the face's width. Where the sections' own exact curves don't run evenly together (an ellipse, a
-    /// B-spline), some are reparametrized: the same curves, of a higher degree (9 or 12 across a conic) and with more
-    /// knots. That costs: roughly 4 to 36 times the time and memory of the same loft by <see cref="ArcLength"/>, and later
-    /// Booleans on the result up to 75 times as long. Where it can't be done (a composed degree past 25, a curve approximated, or the loft
-    /// so made refused, most often as not shown free of folds), the faces are as by <see cref="ArcLength"/>, and past 1e-5
+    /// B-spline), some are reparametrized: fitted within 1e-8 mm of the same curves run evenly, with more knots, at the
+    /// face's own degree where that serves and higher where it doesn't (up to three times the curve's). That costs:
+    /// roughly 7 to 25 times the poles and 1 to 6 times the time of the same loft by <see cref="ArcLength"/>, and later
+    /// Booleans on the result take longer too. Where it can't be done (a curve approximated, a fit past 4096 poles, or the
+    /// loft so made refused, most often as not shown free of folds), the faces are as by <see cref="ArcLength"/>, and past 1e-5
     /// the loft warns with <see cref="ModelingDiagnostics.LoftPairingApproximate"/>, its value <c>fell-back</c> 1 where the
     /// loft so made was refused.
     /// </summary>

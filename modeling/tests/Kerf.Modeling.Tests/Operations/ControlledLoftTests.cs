@@ -464,9 +464,9 @@ public class ControlledLoftTests
         Assert.InRange(made.Report.PairingDeviation, 0, 1e-5);
         Assert.InRange(SurfacePairing(solid), 0, 1e-5);
         Assert.Equal(before, SurfacePairing(Built(Make(sections, new ModelLoftOptions { Pairing = LoftPairing.Parameter })).Part.Solids().Single()), 1e-3);
-        // The sections are kept exactly: the faces' ends lie on them to roundoff (the far pair, 2.2e5 from the origin, to its
-        // last bits)
-        Assert.InRange(FacesOffEnds(solid, sections), 0, name.EndsWith("origin", StringComparison.Ordinal) ? 1e-9 : 1e-12);
+        // The sections are kept: the faces' ends lie within the fit's 1e-8 mm of them (decision 90101; the far pair, 2.2e5
+        // from the origin, within its rounding floor, 1e-13 of that)
+        Assert.InRange(FacesOffEnds(solid, sections), 0, name.EndsWith("origin", StringComparison.Ordinal) ? 3e-8 : 1e-8);
         var figures = LoftMeasure.Measure(solid, sections, false, new Dictionary<int, EndCondition>(), []);
         Assert.True(figures.Valid);
         Assert.Null(figures.SelfIntersection);
@@ -513,7 +513,7 @@ public class ControlledLoftTests
             Assert.True(solid.IsValid);
             Assert.Equal(volume, solid.Volume, volume * 1e-8);
             Assert.InRange(result.Value.Report.PairingDeviation, 0, 1e-5);
-            Assert.InRange(FacesOffEnds(solid, vase), 0, 1e-11);
+            Assert.InRange(FacesOffEnds(solid, vase), 0, 1e-8);
             if (options.Start is SectionCondition.Perpendicular)
                 Assert.InRange(result.Value.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-9);
         }
@@ -527,7 +527,7 @@ public class ControlledLoftTests
             Assert.True(solid.IsValid);
             Assert.Equal(volume, solid.Volume, volume * 1e-8);
             Assert.InRange(made.Report.PairingDeviation, 0, 1e-5);
-            Assert.InRange(FacesOffEnds(solid, c.Sections), 0, 1e-11);
+            Assert.InRange(FacesOffEnds(solid, c.Sections), 0, 1e-8);
             if (c.Options.Start is SectionCondition.Tangent)
                 Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-9);
         }
@@ -536,19 +536,21 @@ public class ControlledLoftTests
     [Fact]
     public void Where_the_tolerance_can_t_be_met_the_loft_is_built_as_its_curves_were_made_and_warned_of()
     {
-        // Two closed Béziers of degree 9: reparametrized either would be of degree 27, past the kernel's 25
+        // Two closed Béziers of degree 9: composed exactly either was of degree 27, past the kernel's 25, and fell back
+        // (0.035 of a face); fitted (decision 90101), they pair evenly at degree 9, within 1e-8 mm of the curves run evenly
         Wire Loop(double z, double turn)
         {
             var points = Enumerable.Range(0, 9).Select(i => OnCircle(8 + 3 * Math.Cos(3 * i * 40 * Math.PI / 180), i * 40 + turn, z)).Append(OnCircle(11, turn, z)).ToArray();
             return ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(new BezierCurve3D(points)).Value]).Value;
         }
-        var result = ControlledLoft([Loop(0, 0), Loop(20, 25)], Throughout);
+        List<Wire> loops = [Loop(0, 0), Loop(20, 25)];
+        var result = ControlledLoft(loops.Select(w => (Shape)w), Throughout);
         Assert.True(result.IsSuccess, result.Error?.Message);
-        var warning = Assert.Single(result.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
-        Assert.True(result.Value.Report.PairingDeviation > 1e-5);
-        Assert.Equal(result.Value.Report.PairingDeviation, warning.Values.Single(x => x.Name == "largest").Value);
-        Assert.Equal(0, warning.Values.Single(x => x.Name == "section").Value);
-        Assert.InRange(warning.Values.Single(x => x.Name == "face").Value, 0, result.Value.Report.LateralFaceCount - 1);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate);
+        Assert.InRange(result.Value.Report.PairingDeviation, 0, 1e-5);
+        Assert.InRange(SurfacePairing(result.Value.Part.Solids().Single()), 0, 1e-5);
+        Assert.Equal(9, result.Value.Report.LargestDegree.U);
+        Assert.InRange(FacesOffEnds(result.Value.Part.Solids().Single(), loops), 0, 1e-8);
 
         // A ring of ellipses whose reparametrized loft can't be shown not to run into itself: the loft as made, as before
         // this change (its volume then), warned of

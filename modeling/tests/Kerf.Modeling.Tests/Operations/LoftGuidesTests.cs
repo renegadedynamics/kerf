@@ -956,7 +956,8 @@ public class LoftGuidesTests
         ["nose"] = "EAEF2E8FDA3F3422",
         ["ring of circles"] = "EE6F0C1EAE3D4510",
         ["by parameter"] = "DFAA96E58CC8B8DA",
-        ["arc length throughout"] = "254A7F7607EB469C",
+        // Fitted within 1e-8 mm, not composed exactly (decision 90101; it was 254A7F7607EB469C)
+        ["arc length throughout"] = "1DF68C3932B954B0",
         ["connector"] = "814EB82BF973C671",
         ["seams"] = "8CD43AABCFAC8BB4",
         ["tangent to a cylinder Smooth"] = "397D06D951B3763B",

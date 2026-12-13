@@ -205,9 +205,9 @@ a section meeting only along it); one that does fails with
 exact curve pairs more than a thousandth of a face away from equal arc length, the result warns with
 `modeling.loft-pairing-approximate`, and the report's `PairingDeviation` says how far. Asked for,
 `LoftPairing.ArcLengthThroughout` pairs by arc length within each face too, to 1e-5 of a face: such curves are
-reparametrized (the same curves, of degree 9 or 12 across a conic), at roughly 4 to 36 times the loft's time and memory and up
-to 75 times as long for later Booleans on it; where that can't be done, the faces are as by arc length and past 1e-5 the
-result warns. Connectors that cross fail with `modeling.loft-connectors-cross`, a
+reparametrized (fitted within 1e-8 mm of the same curves run evenly, at the face's own degree where that serves), at
+roughly 7 to 25 times the poles and 1 to 6 times the time of the loft by arc length, and longer for later Booleans on
+it; where that can't be done, the faces are as by arc length and past 1e-5 the result warns. Connectors that cross fail with `modeling.loft-connectors-cross`, a
 vertex an edit took away with `modeling.loft-no-such-vertex`, a ring whose connectors don't come round with
 `modeling.loft-ring-twisted`.
 
