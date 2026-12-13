@@ -92,3 +92,16 @@
   - Cost: none on analytic faces (the same poles); on B-spline faces of a few knots the same poles, allocating 20–40% more
     in up to 1.8 times the time; on faces of many knot spans along the section more, as each patch is searched: 400
     under a straight section about five times, and under a degree-20 section 57 about five and 400 about twenty. Lofts without a Curvature end are unchanged.
+- **`ControlledLoft`, a Curvature end on faces whose parameter runs unevenly, after review 8** (decision 89727).
+  - Each piece of the search is sampled in the face's own parameter as well as the loft's, and split where the face's
+    parameter turns, the section changes face, or the parameter's speed varies more than twofold. A single Bézier face
+    whose parameter bunched about a point of its edge packed a bump of its bending into a few hundredths of a millimetre:
+    a loft onto it built reporting 1.0e-7 and was 1.5e-6 to 1.8e-6 off (42 of 228 variants); such lofts are now refused
+    with `modeling.loft-inexact`, or built within 1e-6 and reporting it.
+  - A section that crosses a knot line where the face is only C1 or C0 and comes back between two of the search's
+    points is now looked for; a closed face not flagged periodic no longer counts every knot as crossed at its seam.
+  - A Curvature end on the faces of a square-to-circle loft split at the circle's seam inside a square's edge, refused
+    before as not proved, is now refused first for its bending 1.4e-5 mm from that joint (1.48e-6).
+  - Cost: none on analytic faces and lofts without a Curvature end (the same poles); on B-spline faces the same poles,
+    allocating 1.3 to 3.7 times as much in 1.3 to 2.9 times the time on a few knots (most where the section changes face
+    or crosses the face's parameters unevenly), and 2.2 to 3.2 times in 2.8 to 3.8 times on 60 to 400 knot spans.

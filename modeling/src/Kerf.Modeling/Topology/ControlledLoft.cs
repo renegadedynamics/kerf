@@ -64,14 +64,30 @@ internal static partial class ControlledLoft
     private static void SpanSearched(double lo, double hi, int degree, Func<double, double> measure)
     {
         var n = Math.Max(SpanPoints, 2 * (degree + 1) + 1);
-        var at = new double[n];
+        var at = Lobatto(lo, hi, n);
         var values = new double[n];
         for (int j = 0; j < n; j++)
-        {
-            at[j] = j == 0 ? lo : j == n - 1 ? hi : (lo + hi) / 2 - (hi - lo) / 2 * Math.Cos(Math.PI * j / (n - 1));
             values[j] = measure(at[j]);
-        }
-        var floor = SearchFloor(n);
+        Searched(at, values, SearchFloor(n), measure);
+    }
+
+    /// <summary>n Chebyshev–Lobatto points across [lo, hi], its ends among them.</summary>
+    private static double[] Lobatto(double lo, double hi, int n)
+    {
+        var at = new double[n];
+        for (int j = 0; j < n; j++)
+            at[j] = j == 0 ? lo : j == n - 1 ? hi : (lo + hi) / 2 - (hi - lo) / 2 * Math.Cos(Math.PI * j / (n - 1));
+        return at;
+    }
+
+    /// <summary>
+    /// About every sample of <paramref name="values"/> (at the rising points <paramref name="at"/>) larger than both its
+    /// neighbours and past <paramref name="floor"/>, a golden-section search of <see cref="SearchSteps"/> steps for the
+    /// largest of <paramref name="measure"/> between those neighbours (one side alone at the ends).
+    /// </summary>
+    private static void Searched(double[] at, double[] values, double floor, Func<double, double> measure)
+    {
+        var n = at.Length;
         for (int j = 0; j < n; j++)
         {
             var v = values[j];
@@ -101,22 +117,36 @@ internal static partial class ControlledLoft
     /// <summary>
     /// The value below which a local maximum of <paramref name="n"/> Chebyshev–Lobatto samples isn't searched about
     /// (decision 89726): the tolerance over 2Λ, Λ = (2/π) ln(n − 1) + 1 the points' Lebesgue constant. Where the
-    /// difference forms' across and twist entries are polynomials of degree under n on the piece, neither exceeds Λ times
-    /// its largest sample anywhere between, and the measure is at most their sum, at most twice its own largest sample:
-    /// so a piece whose every sample is under this can't reach the tolerance. Across a piece of one face patch
-    /// (<see cref="PiecesSearched"/>) that is the regime the points are counted for; it is not a proof, as the measure is
-    /// only near such a polynomial.
+    /// difference forms' across and twist entries are polynomials of degree under n in the parameter the points are spread
+    /// over, neither exceeds Λ times its largest sample anywhere between, and the measure is at most their sum, at most
+    /// twice its own largest sample: so a piece whose every sample is under this can't reach the tolerance. Across a piece
+    /// of one face patch (<see cref="PiecesSearched"/>) the loft's side is near such a polynomial in the loft's parameter
+    /// and the face's in the face's own, which is why a piece is sampled in both (decision 89727); it is not a proof, as
+    /// their difference is only near such a polynomial in either.
     /// </summary>
     private static double SearchFloor(int n) => CurvatureTolerance / (2 * (2 / Math.PI * Math.Log(n - 1) + 1));
 
+    // A piece whose face parameter's speed along the section varies by more than this factor (or turns) is split where it
+    // does (decision 89727): with speeds within a factor ρ, the face's parameter strays from proportional to the loft's by
+    // at most (√ρ − 1)/(√ρ + 1) of its travel across the piece, a sixth at 2
+    private const double MostSpeedRatio = 2;
+    // How many times a piece may be split for its speed, a turn or a change of face; past it the piece is searched whole
+    private const int MostPieceDepth = 6;
+    // How many pieces a span may be searched in for its faces' speeds and changes, beyond its knot lines' pieces
+    private const int MostSpeedPieces = 256;
+
     /// <summary>
-    /// A Curvature end's G2 across a span [lo, hi] of a column of u degree <paramref name="degree"/> (decision 89726): the
-    /// span broken wherever the section, mapped onto the face it lies on (<paramref name="on"/>: that face and the point at
-    /// u), crosses one of the face's knot lines in u or v, and each piece searched (<see cref="SpanSearched"/>) with points
-    /// for the loft's degree and the face's degrees together. Between knot lines a face is one polynomial patch, so the
-    /// comparison is smooth there; a bump in a face's bending narrower than the span's points would otherwise pass between
-    /// them (review 7 of L5). Faces without knot structure (<see cref="Patches"/>: planes, quadrics, tori, and surfaces
-    /// known only through another of none) cost nothing here: the span is searched whole, as before.
+    /// A Curvature end's G2 across a span [lo, hi] of a column of u degree <paramref name="degree"/> (decisions 89726 and
+    /// 89727): the span broken wherever the section, mapped onto the face it lies on (<paramref name="on"/>: that face and
+    /// the point at u), crosses one of the face's knot lines in u or v, or grazes one across which the face is only C1 or
+    /// C0 between two of its points; each piece searched with points for the loft's degree and the face's degrees
+    /// together, Chebyshev–Lobatto in the loft's parameter and again in the face's own across the piece (each side is a
+    /// polynomial in its own parameter, not in the other's: a face whose parameter runs unevenly along the section packs
+    /// a broad bump of its patch into a narrow stretch of the section, review 8 of L5), the piece split further where the
+    /// face's parameter turns, changes face, or runs at speeds varying by more than <see cref="MostSpeedRatio"/>, and the
+    /// floor and search run over both sets of points together. Faces without knot structure (<see cref="Patches"/>:
+    /// planes, quadrics, tori, and surfaces known only through another of none) cost nothing here: the span is searched
+    /// whole, as before.
     /// </summary>
     private static void PiecesSearched(double lo, double hi, int degree, ImmutableArray<Face> faces, FaceCache cache, double holds, Func<double, (Face Face, Point3D At)> on, Func<double, double> measure)
     {
@@ -127,13 +157,12 @@ internal static partial class ControlledLoft
         }
         // The face and its parameters at the span's own points (its ends among them)
         var n = Math.Max(SpanPoints, 2 * (degree + 1) + 1);
-        var ts = new double[n];
+        var ts = Lobatto(lo, hi, n);
         var held = new Face[n];
         var uvs = new (double U, double V)?[n];
         var extra = 0;
         for (int j = 0; j < n; j++)
         {
-            ts[j] = j == 0 ? lo : j == n - 1 ? hi : (lo + hi) / 2 - (hi - lo) / 2 * Math.Cos(Math.PI * j / (n - 1));
             var (face, p) = on(ts[j]);
             held[j] = face;
             if (cache.PatchesOf(face) is { } patches)
@@ -150,6 +179,26 @@ internal static partial class ControlledLoft
                 return double.NaN;
             return inU ? uv.U : uv.V;
         }
+        // Where the parameter crosses knot k between l and r (xl and xr there, either side of it): regula falsi, four steps
+        // at most, to exact
+        double Crossing(double l, double xl, double r, double xr, double k, Face face, bool inU, double exact)
+        {
+            double t = double.NaN;
+            for (int step = 0; step < 4; step++)
+            {
+                if (!(Math.Abs(xr - xl) > 0))
+                    break;
+                t = Math.Clamp(l + (k - xl) / (xr - xl) * (r - l), Math.Min(l, r), Math.Max(l, r));
+                var x = ParameterAt(t, face, inU);
+                if (!double.IsFinite(x) || Math.Abs(x - k) <= exact)
+                    break;
+                if ((x - k > 0) == (xl - k > 0))
+                    (l, xl) = (t, x);
+                else
+                    (r, xr) = (t, x);
+            }
+            return t;
+        }
         var breaks = new List<double> { lo, hi };
         for (int j = 0; j + 1 < n; j++)
         {
@@ -163,8 +212,9 @@ internal static partial class ControlledLoft
                     continue;
                 var (xa, xb) = inU ? (a.U, b.U) : (a.V, b.V);
                 var range = knots[^1] - knots[0];
-                // Across a periodic surface's seam the parameter jumps by its period: no knot is crossed between
-                if ((inU ? patches.UPeriodic : patches.VPeriodic) && Math.Abs(xb - xa) > range / 2)
+                // Across a periodic or closed surface's seam the parameter jumps by its range: no knot is crossed between
+                // (review 8's N1: a closed face not flagged periodic counted every knot crossed there)
+                if ((inU ? patches.UWraps : patches.VWraps) && Math.Abs(xb - xa) > range / 2)
                     continue;
                 var exact = 1e-9 * range;
                 var rising = xb > xa;
@@ -173,32 +223,59 @@ internal static partial class ControlledLoft
                 foreach (var k in rising ? crossed : crossed.Reverse())
                 {
                     // Regula falsi on the parameter's crossing of the knot, from the last crossing found
-                    var (r, xr) = (ts[j + 1], xb);
-                    double t = double.NaN;
-                    for (int step = 0; step < 4; step++)
-                    {
-                        if (!(Math.Abs(xr - xl) > 0))
-                            break;
-                        t = Math.Clamp(l + (k - xl) / (xr - xl) * (r - l), Math.Min(l, r), Math.Max(l, r));
-                        var x = ParameterAt(t, held[j], inU);
-                        if (!double.IsFinite(x) || Math.Abs(x - k) <= exact)
-                            break;
-                        if ((x - k > 0) == (xl - k > 0))
-                            (l, xl) = (t, x);
-                        else
-                            (r, xr) = (t, x);
-                    }
+                    var t = Crossing(l, xl, ts[j + 1], xb, k, held[j], inU, exact);
                     if (double.IsFinite(t))
                     {
                         breaks.Add(t);
                         (l, xl) = (t, k);
                     }
                 }
+                // A graze (review 8's S1): the section can cross a knot line and come back between two points, which adds
+                // no break above. Across a knot where the face is C2 what it sees past the line grows as the cube of the
+                // distance, so only those where it is C1 or C0 are looked for: within a gap's travel of the points either
+                // side, the parameter's farthest toward the knot between them, by golden section, and where that is past
+                // the knot both crossings
+                var soft = inU ? patches.USoft : patches.VSoft;
+                if (soft.Length == 0)
+                    continue;
+                double Travel(int gap) => gap >= 0 && gap + 1 < n && uvs[gap] is { } here && uvs[gap + 1] is { } next && SameFace(held[gap], held[gap + 1])
+                    && Math.Abs(inU ? next.U - here.U : next.V - here.V) is var moved && moved < range / 2 ? moved : 0;
+                var travel = Math.Max(Travel(j), Math.Max(Travel(j - 1), Travel(j + 1)));
+                foreach (var k in soft)
+                {
+                    var toward = k > Math.Max(xa, xb) + exact ? 1 : k < Math.Min(xa, xb) - exact ? -1 : 0;
+                    if (toward == 0 || (toward > 0 ? k - Math.Max(xa, xb) : Math.Min(xa, xb) - k) > travel)
+                        continue;
+                    const double g = 0.6180339887498949;
+                    var (ga, gb) = (ts[j], ts[j + 1]);
+                    var (c, d) = (gb - g * (gb - ga), ga + g * (gb - ga));
+                    var (fc, fd) = (toward * ParameterAt(c, held[j], inU), toward * ParameterAt(d, held[j], inU));
+                    for (int step = 2; step < 10 && double.IsFinite(fc) && double.IsFinite(fd); step++)
+                        if (fc >= fd)
+                        {
+                            (gb, d, fd) = (d, c, fc);
+                            c = gb - g * (gb - ga);
+                            fc = toward * ParameterAt(c, held[j], inU);
+                        }
+                        else
+                        {
+                            (ga, c, fc) = (c, d, fd);
+                            d = ga + g * (gb - ga);
+                            fd = toward * ParameterAt(d, held[j], inU);
+                        }
+                    var (tm, xm) = fc >= fd ? (c, toward * fc) : (d, toward * fd);
+                    if (!double.IsFinite(xm) || !(toward * (xm - k) > exact))
+                        continue;
+                    foreach (var t in new[] { Crossing(ts[j], xa, tm, xm, k, held[j], inU, exact), Crossing(tm, xm, ts[j + 1], xb, k, held[j], inU, exact) })
+                        if (double.IsFinite(t))
+                            breaks.Add(t);
+                }
             }
         }
         breaks.Sort();
         // Pieces narrower than a millionth of the span are taken with their neighbours: their ends are sampled anyway
         var merge = 1e-6 * (hi - lo);
+        var pieces = 0;
         var start = lo;
         foreach (var x in breaks)
         {
@@ -206,39 +283,283 @@ internal static partial class ControlledLoft
             if (end - start <= merge && end < hi)
                 continue;
             if (end > start)
-                SpanSearched(start, end, degree + extra, measure);
+                PieceSearched(start, end, 0);
             start = end;
             if (end >= hi)
                 break;
         }
+
+        // A piece searched at points in the loft's parameter and in its face's, split where the face's parameter turns,
+        // the face changes, or its speed varies by more than MostSpeedRatio (decision 89727)
+        void PieceSearched(double from, double to, int depth)
+        {
+            pieces++;
+            var m = Math.Max(SpanPoints, 2 * (degree + extra + 1) + 1);
+            var floor = SearchFloor(m);
+            var at = Lobatto(from, to, m);
+            var on1 = new Face[m];
+            var uv = new (double U, double V)?[m];
+            for (int j = 0; j < m; j++)
+            {
+                var (face, p) = on(at[j]);
+                on1[j] = face;
+                uv[j] = cache.PatchesOf(face) is not null ? FaceNormal(face, p, cache, holds).Uv : null;
+            }
+            var splits = depth < MostPieceDepth && pieces < MostSpeedPieces;
+            void Plain()
+            {
+                var values = new double[m];
+                for (int j = 0; j < m; j++)
+                    values[j] = measure(at[j]);
+                Searched(at, values, floor, measure);
+            }
+            // A change of face inside: split there, found by bisection to a ten-millionth of the span
+            var change = -1;
+            for (int j = 0; j + 1 < m && change < 0; j++)
+                if (!SameFace(on1[j], on1[j + 1]))
+                    change = j;
+            if (change >= 0)
+            {
+                if (!splits || uv.All(x => x is null))
+                {
+                    Plain();
+                    return;
+                }
+                var (l, r) = (at[change], at[change + 1]);
+                while (r - l > 1e-7 * (hi - lo))
+                {
+                    var mid = (l + r) / 2;
+                    if (SameFace(on(mid).Face, on1[change]))
+                        l = mid;
+                    else
+                        r = mid;
+                }
+                foreach (var (a, b) in new[] { (from, l), (r, to) })
+                    if (b - a > merge)
+                        PieceSearched(a, b, depth + 1);
+                    else
+                    {
+                        measure(a);
+                        measure(b);
+                    }
+                return;
+            }
+            var patches = cache.PatchesOf(on1[0]);
+            if (patches is null || uv.Any(x => x is null))
+            {
+                Plain();
+                return;
+            }
+            // The face's parameter that runs farthest across the piece, against the face's own range, unwrapped across a
+            // seam
+            var (ub, vb) = cache.UvBounds(on1[0]);
+            double[] Run(bool inU)
+            {
+                var xs = new double[m];
+                var period = inU ? patches.UPeriod : patches.VPeriod;
+                for (int j = 0; j < m; j++)
+                {
+                    var x = inU ? uv[j]!.Value.U : uv[j]!.Value.V;
+                    xs[j] = j > 0 && period > 0 ? Unwrap(x, xs[j - 1], period) : x;
+                }
+                return xs;
+            }
+            static double Unwrap(double x, double near, double period) => x + period * Math.Round((near - x) / period);
+            static double Variation(double[] xs) { var s = 0.0; for (int j = 0; j + 1 < xs.Length; j++) s += Math.Abs(xs[j + 1] - xs[j]); return s; }
+            var (us, vs) = (Run(true), Run(false));
+            var (tu, tv) = (Variation(us) / Math.Max(ub.Length, double.Epsilon), Variation(vs) / Math.Max(vb.Length, double.Epsilon));
+            var inU1 = tu >= tv;
+            var xs1 = inU1 ? us : vs;
+            var width = inU1 ? ub.Length : vb.Length;
+            if (!(Math.Max(tu, tv) > 1e-9))
+            {
+                Plain();
+                return;
+            }
+            var still = 1e-12 * width;
+            // A turn: split at the run's extreme inside the piece, so each side runs one way
+            if (splits)
+            {
+                var sense = xs1[^1] >= xs1[0] ? 1 : -1;
+                var turns = false;
+                for (int j = 0; j + 1 < m; j++)
+                    turns |= (xs1[j + 1] - xs1[j]) * sense < -still;
+                if (turns)
+                {
+                    var (most, least) = (0, 0);
+                    for (int j = 1; j < m; j++)
+                    {
+                        if (xs1[j] > xs1[most])
+                            most = j;
+                        if (xs1[j] < xs1[least])
+                            least = j;
+                    }
+                    var turn = most > 0 && most < m - 1 ? most : least;
+                    if (turn > 0 && turn < m - 1)
+                    {
+                        PieceSearched(from, at[turn], depth + 1);
+                        PieceSearched(at[turn], to, depth + 1);
+                        return;
+                    }
+                }
+            }
+            // Points at Chebyshev–Lobatto points of the face's parameter across the piece, carried back to the loft's by
+            // Illinois-modified regula falsi between the points known either side, to a tenth of their spacing
+            var known = new List<(double T, double X)>(3 * m);
+            for (int j = 0; j < m; j++)
+                known.Add((at[j], xs1[j]));
+            // The points measured: the loft's set and, for each of the face's, the nearest found to it
+            var chosen = new List<double>(2 * m);
+            chosen.AddRange(at);
+            var targets = Lobatto(xs1[0], xs1[^1], m);
+            var period1 = inU1 ? patches.UPeriod : patches.VPeriod;
+            for (int j = 1; j + 1 < m; j++)
+            {
+                var target = targets[j];
+                var spacing = Math.Min(Math.Abs(targets[j] - targets[j - 1]), Math.Abs(targets[j + 1] - targets[j]));
+                var i = 0;
+                while (i + 1 < known.Count && !((known[i].X - target) * (known[i + 1].X - target) <= 0))
+                    i++;
+                if (i + 1 >= known.Count)
+                    continue;
+                var ((l, fl), (r, fr)) = (known[i], known[i + 1]);
+                (fl, fr) = (fl - target, fr - target);
+                var kept = 0;
+                var (best, off) = (double.NaN, double.PositiveInfinity);
+                for (int step = 0; step < 8 && Math.Abs(fr - fl) > 0; step++)
+                {
+                    var t = Math.Clamp((l * fr - r * fl) / (fr - fl), l, r);
+                    if (!(t > l && t < r))
+                        break;
+                    var raw = ParameterAt(t, on1[0], inU1);
+                    if (!double.IsFinite(raw))
+                        break;
+                    var x = period1 > 0 ? Unwrap(raw, target, period1) : raw;
+                    var k = known.FindIndex(i, e => e.T > t);
+                    known.Insert(k < 0 ? known.Count : k, (t, x));
+                    var f = x - target;
+                    if (Math.Abs(f) < off)
+                        (best, off) = (t, Math.Abs(f));
+                    if (Math.Abs(f) <= spacing / 10)
+                        break;
+                    // Illinois: an end kept twice running has its value halved
+                    if (f > 0 == fl > 0)
+                    {
+                        (l, fl) = (t, f);
+                        if (kept == 1)
+                            fr /= 2;
+                        kept = 1;
+                    }
+                    else
+                    {
+                        (r, fr) = (t, f);
+                        if (kept == -1)
+                            fl /= 2;
+                        kept = -1;
+                    }
+                }
+                if (double.IsFinite(best))
+                    chosen.Add(best);
+            }
+            // Speeds between all the points: split where they vary by more than MostSpeedRatio, or turn
+            if (splits)
+            {
+                var cuts = new List<double>();
+                var (slow, fast, sense) = (double.PositiveInfinity, 0.0, 0);
+                for (int k = 0; k + 1 < known.Count; k++)
+                {
+                    var dt = known[k + 1].T - known[k].T;
+                    if (!(dt > 1e-9 * (to - from)))
+                        continue;
+                    var dx = known[k + 1].X - known[k].X;
+                    var speed = Math.Abs(dx) <= still ? 0 : Math.Abs(dx) / dt;
+                    var s = Math.Abs(dx) <= still ? 0 : Math.Sign(dx);
+                    var (lower, upper) = (Math.Min(slow, speed), Math.Max(fast, speed));
+                    if (sense != 0 && s != 0 && s != sense || upper > MostSpeedRatio * lower)
+                    {
+                        if (known[k].T - (cuts.Count > 0 ? cuts[^1] : from) > merge)
+                            cuts.Add(known[k].T);
+                        (slow, fast, sense) = (speed, speed, s);
+                    }
+                    else
+                        (slow, fast, sense) = (lower, upper, sense != 0 ? sense : s);
+                }
+                if (cuts.Count > 0 && !(to - cuts[^1] > merge))
+                    cuts.RemoveAt(cuts.Count - 1);
+                if (cuts.Count > 0)
+                {
+                    var a = from;
+                    foreach (var c in cuts.Append(to))
+                    {
+                        PieceSearched(a, c, depth + 1);
+                        a = c;
+                    }
+                    return;
+                }
+            }
+            // The floor and the search over both sets together
+            chosen.Sort();
+            var points = new List<double>(chosen.Count);
+            foreach (var t in chosen)
+                if (points.Count == 0 || t - points[^1] > 1e-14 * (to - from))
+                    points.Add(t);
+            var all = points.ToArray();
+            var measured = new double[all.Length];
+            for (int j = 0; j < all.Length; j++)
+                measured[j] = measure(all[j]);
+            Searched(all, measured, floor, measure);
+        }
     }
 
     /// <summary>
-    /// A face's knot structure for <see cref="PiecesSearched"/> (decision 89726): its surface's distinct knots in u and in v,
-    /// whether each is periodic, and the degree its patches add (u's and v's together); a trimmed surface's and an offset's
-    /// from the surface under them, a swept one's from its curve. Null where there is none: elementary surfaces, and any
-    /// other known only through projection.
+    /// A face's knot structure for <see cref="PiecesSearched"/> (decisions 89726 and 89727): its surface's distinct knots in
+    /// u and in v, whether each direction closes on itself (periodic, or closed, its ends meeting) and its period there
+    /// (else 0), the interior knots across which the face is only C1 or C0 (a graze of which is looked for), and the degree
+    /// its patches add (u's and v's together); a trimmed surface's and an offset's from the surface under them (an offset
+    /// a degree less smooth), a swept one's from its curve. Null where there is none: elementary surfaces, and any other
+    /// known only through projection.
     /// </summary>
-    private sealed record Patches(double[] U, double[] V, bool UPeriodic, bool VPeriodic, int Degree)
+    private sealed record Patches(double[] U, double[] V, bool UWraps, bool VWraps, double UPeriod, double VPeriod, double[] USoft, double[] VSoft, int Degree)
     {
-        public static Patches? Of(Surface? surface) => surface switch
+        public static Patches? Of(Surface? surface) => Of(surface, 0);
+
+        // lost: the orders of smoothness the face's normal loses against the surface it is read from (an offset's one)
+        private static Patches? Of(Surface? surface, int lost) => surface switch
         {
-            TrimmedSurface t => Of(t.BasisSurface),
+            TrimmedSurface t => Of(t.BasisSurface, lost),
             // An offset's normal is its basis's, which takes the basis's derivatives: one degree more each way
-            OffsetSurface o => Of(o.BasisSurface) is { } b ? b with { Degree = b.Degree + 2 } : null,
-            BSplineSurface b => new([.. b.UKnots.Distinct().Order()], [.. b.VKnots.Distinct().Order()], b.IsUPeriodic, b.IsVPeriodic, b.UDegree + b.VDegree),
-            BezierSurface z => new([], [], false, false, z.UDegree + z.VDegree),
+            OffsetSurface o => Of(o.BasisSurface, lost + 1) is { } b ? b with { Degree = b.Degree + 2 } : null,
+            BSplineSurface b => new([.. b.UKnots.Distinct().Order()], [.. b.VKnots.Distinct().Order()], Wraps(b, true), Wraps(b, false),
+                Period(b, true), Period(b, false), Soft(b.UKnots, b.UMultiplicities, b.UDegree, lost), Soft(b.VKnots, b.VMultiplicities, b.VDegree, lost),
+                b.UDegree + b.VDegree),
+            BezierSurface z => new([], [], Wraps(z, true), Wraps(z, false), Period(z, true), Period(z, false), [], [], z.UDegree + z.VDegree),
             // A linear extrusion: u its curve's, v straight; a revolution: u the angle (two for the circle), v its curve's
-            ExtrusionSurface e => Knots(e.BasisCurve) is { } c ? new(c.Knots, [], c.Periodic, false, c.Degree + 1) : null,
-            RevolutionSurface r => Knots(r.BasisCurve) is { } c ? new([], c.Knots, true, c.Periodic, c.Degree + 2) : null,
+            ExtrusionSurface e => Knots(e.BasisCurve, lost) is { } c ? new(c.Knots, [], c.Wraps, false, c.Period, 0, c.Soft, [], c.Degree + 1) : null,
+            RevolutionSurface r => Knots(r.BasisCurve, lost) is { } c ? new([], c.Knots, true, c.Wraps, 2 * Math.PI, c.Period, [], c.Soft, c.Degree + 2) : null,
             _ => null,
         };
 
-        private static (double[] Knots, bool Periodic, int Degree)? Knots(Curve3D curve) => curve switch
+        private static bool Wraps(Surface s, bool inU) => inU ? s.IsUPeriodic || s.IsUClosed : s.IsVPeriodic || s.IsVClosed;
+
+        private static double Period(Surface s, bool inU)
         {
-            TrimmedCurve3D t => Knots(t.BasisCurve),
-            BSplineCurve3D b => ([.. b.Knots.Distinct().Order()], b.IsPeriodic, b.Degree),
-            BezierCurve3D z => ([], false, z.Degree),
+            if (!Wraps(s, inU))
+                return 0;
+            var (u, v) = s.Bounds;
+            var length = inU ? u.Length : v.Length;
+            return double.IsFinite(length) && length > 0 ? length : 0;
+        }
+
+        // The interior knots of multiplicity at least degree − 1 − lost: C1 or less there
+        private static double[] Soft(IReadOnlyList<double> knots, IReadOnlyList<int> counts, int degree, int lost) =>
+            [.. Enumerable.Range(1, Math.Max(0, knots.Count - 2)).Where(i => counts[i] >= degree - 1 - lost).Select(i => knots[i])];
+
+        private static (double[] Knots, bool Wraps, double Period, double[] Soft, int Degree)? Knots(Curve3D curve, int lost) => curve switch
+        {
+            TrimmedCurve3D t => Knots(t.BasisCurve, lost),
+            BSplineCurve3D b => ([.. b.Knots.Distinct().Order()], b.IsPeriodic || b.IsClosed, b.IsPeriodic || b.IsClosed ? b.LastParameter - b.FirstParameter : 0,
+                Soft(b.Knots, b.Multiplicities, b.Degree, lost), b.Degree),
+            BezierCurve3D z => ([], z.IsClosed, z.IsClosed ? z.LastParameter - z.FirstParameter : 0, [], z.Degree),
             _ => null,
         };
     }
@@ -1542,6 +1863,16 @@ internal static partial class ControlledLoft
 
         // Each face's knot structure (decision 89726), found once
         private readonly Dictionary<Shape, Patches?> _patches = new(ShapeComparer.Same);
+
+        // Each face's own parameter bounds, found once
+        private readonly Dictionary<Shape, (Interval U, Interval V)> _uvBounds = new(ShapeComparer.Same);
+
+        public (Interval U, Interval V) UvBounds(Face face)
+        {
+            if (!_uvBounds.TryGetValue(face, out var bounds))
+                _uvBounds[face] = bounds = face.UVBounds().ValueOrFailure();
+            return bounds;
+        }
 
         public Patches? PatchesOf(Face face)
         {
