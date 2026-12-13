@@ -156,21 +156,25 @@
     the distance within which a face holds it), is refused `modeling.loft-inexact` in about a second; it ran for hours.
 - **`Loft`, a Tangent or Curvature end's faces decided per run of its section, and picks, after review 12's round
   11** (decision 89733).
-  - Each end's section is cut into runs, stretches of its edges along which the same given faces lie the same ways,
+  - Each end's section is cut into runs, parts of its edges along which the same given faces lie the same ways,
     each face's way told by its edge along the section; each run is decided once: the face beyond (faces beyond that
     agree, the first given), else the faces under the loft, followed with the warning. Faces beyond that disagree are
     refused, `modeling.loft-faces-disagree`, naming them and saying how to pick one. Each run's face is reported:
-    `LoftReport.EndReport.Runs` (`LoftReport.EndRun`, `LoftRunFound`).
+    `LoftReport.EndReport.Runs` (`LoftReport.EndRun`, with its loop and edge, `LoftRunFound`). A face's edge that comes
+    near the section between the points where the faces are read, with no corner on it, is read where it comes
+    nearest.
   - Behavior change: a face under the loft creased against the face beyond, refused in round 11, is passed over again
     with the `modeling.loft-face-under-loft` warning, and the loft carries on the face beyond (faces creased either side
     of the section, a strip under the loft beside the face beyond, review 12's neck tilted).
   - Behavior change: a section lying between one and two of its tolerances from the edge of a face beyond that
     disagrees with the one taken is refused (`modeling.loft-faces-disagree`): whether the section is on that face is
     decided by rounding there.
-  - A face narrower across the section than its tolerance, its edges either side both on the section, is taken as part
-    of the section: passed over where a face beyond holds the run, followed where none does, each with the new warning
+  - A sliver, a face lying within the section's tolerance of it across its whole width (its edges either side both
+    within the tolerance of the section, so at most twice it wide), is taken as part of the section: passed over where a face beyond holds the run, followed where none does, each with the new warning
     `modeling.loft-face-sliver`.
   - New `SectionCondition.Tangent.Picks` and `SectionCondition.Curvature.Picks` (`FacePick`): a face pinned to the run
-    nearest a point, or wherever it holds the section. A pick of a face not given fails with
+    a point lies on (at a joint of two runs, those its face holds), or wherever it holds the section. Each end's picks
+    are its own, where both ends are given one list of faces too. A pick is never ignored: one of a face not given, two
+    on one run naming different faces, and one without a point overruled on every run its face holds, fail with
     `modeling.loft-options-conflict`; one whose face doesn't hold the section there, or whose point is off it, with
     `modeling.loft-face-off-section`.

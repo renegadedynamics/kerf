@@ -1689,6 +1689,39 @@ public class LoftEndsTests
     }
 
     [Theory]
+    // Review 13's S1: a face beyond (E, a plane tilted 0.2 rad about the section's line) whose edge, one B-spline with its
+    // corners 2 off the section, touches the section smoothly over about 8 µm between two of the 64 middles where the
+    // faces are read, with a face under the loft (or one beyond, tilted -0.1) along the whole section. E was never seen:
+    // the loft built 0.2 (or 0.3) rad off E there, warning only of the other face (integration too, with no warning).
+    // Each face edge's nearest approach to the section is read now: E's edge comes to the section through the band (one
+    // to two tolerances off it), where it disagrees with the face taken, so the run is refused
+    [InlineData(4.96, true, true)]
+    [InlineData(4.96, false, false)]
+    [InlineData(4.90, true, false)]
+    [InlineData(4.90, false, true)]
+    public void A_face_beyond_touching_the_section_between_two_sample_points_without_a_corner_on_it_is_found(double a0, bool under, bool tangent)
+    {
+        const double alpha = 0.2, len = 0.08;
+        Point3D E(double x, double y) => P(x, y * Math.Cos(alpha), y * Math.Sin(alpha));
+        var curve = new BSplineCurve3D([E(a0 - 1.5, 2), E(a0 - 0.6, 0.6), E(a0 - 0.05, 0), E(a0 + len / 2, 0), E(a0 + len + 0.05, 0), E(a0 + len + 0.6, 0.6), E(a0 + len + 1.5, 2)], [0, 1, 2, 3, 4], [4, 1, 1, 1, 4], 3);
+        var top = ShapeFactory.Polygon([E(a0 + len + 1.5, 2), E(a0 + len + 1.5, 4), E(a0 - 1.5, 4), E(a0 - 1.5, 2)]).Value;
+        var wire = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(curve).Value, .. top.Edges()]).Value;
+        var e = ShapeFactory.FromPlane(new Plane3D(P(0, 0, 0), new Direction3D(0, -Math.Sin(alpha), Math.Cos(alpha))), wire).Value;
+        var u = under
+            ? ShapeFactory.FromPlane(new Plane3D(P(0, 0, 0), new Direction3D(0, 0, 1)), ShapeFactory.Polygon([P(0, -5, 0), P(10, -5, 0), P(10, 0, 0), P(0, 0, 0)], closed: true).Value).Value
+            : ShapeFactory.FromPlane(new Plane3D(P(0, 0, 0), new Direction3D(0, Math.Sin(0.1), Math.Cos(0.1))), ShapeFactory.Polygon([P(0, 0, 0), P(10, 0, 0), P(10, 5 * Math.Cos(0.1), -5 * Math.Sin(0.1)), P(0, 5 * Math.Cos(0.1), -5 * Math.Sin(0.1))], closed: true).Value).Value;
+        foreach (var faces in new List<Face>[] { [u, e], [e, u] })
+        {
+            SectionCondition start = tangent ? new SectionCondition.Tangent(faces) : new SectionCondition.Curvature(faces);
+            var made = SurfaceLoft([PickLine(0), PickLine(-8)], new ModelLoftOptions { Start = start });
+            Assert.False(made.IsSuccess, "built, E unseen");
+            Assert.Equal(ModelingDiagnostics.LoftFacesDisagree, made.Error!.Code);
+            Assert.Contains($"face {faces.IndexOf(e) + 1} of those given", made.Error.Message);
+            Assert.InRange(Value(made.Error, "x"), a0 - 0.01, a0 + len + 0.01);
+        }
+    }
+
+    [Theory]
     // A face under the loft alone, or with another face under it: refused after review 10 (decision 89729), though built
     // right before; since review 11's S2 the loft follows it, as before, with a warning naming it and the way the loft
     // leaves the section

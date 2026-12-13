@@ -387,6 +387,29 @@ internal static partial class ControlledLoft
                 if (distance <= holds && f > 1e-12 && f < 1 - 1e-12)
                     at.Add(f);
             }
+            // Where a face's boundary edge comes within two hold distances of this edge between the even points with no
+            // corner on it (a feature narrower than their spacing, its edge touching the section smoothly: review 13's
+            // S1), its nearest approach is looked at itself, between two breaks either side of it
+            List<double>? touches = null;
+            var (lo, hi) = (points[i][0], points[i][0]);
+            foreach (var q in points[i])
+                (lo, hi) = (new Point3D(Math.Min(lo.X, q.X), Math.Min(lo.Y, q.Y), Math.Min(lo.Z, q.Z)), new Point3D(Math.Max(hi.X, q.X), Math.Max(hi.Y, q.Y), Math.Max(hi.Z, q.Z)));
+            var sides = new HashSet<Shape>(ShapeComparer.Same);
+            foreach (var face in faces)
+                foreach (var side in cache.Rim(face))
+                    if (sides.Add(side.Curve.Edge))
+                        Approaches(piece, points[i], lo, hi, spacing, side, holds, ref touches);
+            var length = 0.0;
+            for (int k = 0; k < RunPoints; k++)
+                length += points[i][k].DistanceTo(points[i][k + 1]);
+            var aside = Math.Max(1e-10, 1e-3 * holds / Math.Max(length, double.Epsilon));
+            if (touches is not null)
+                foreach (var f in touches)
+                    if (f - aside > 1e-12 && f + aside < 1 - 1e-12 && !at.Any(c => Math.Abs(c - f) * length <= 2 * holds))
+                    {
+                        at.Add(f - aside);
+                        at.Add(f + aside);
+                    }
             var breaks = even.Concat(at).Order().ToList();
             var distinct = new List<double> { breaks[0] };
             foreach (var b in breaks.Skip(1))
@@ -460,6 +483,93 @@ internal static partial class ControlledLoft
         var made = new EndRuns { Section = section, Faces = faces, Pieces = lists, Points = points };
         Decided(made, cache, holds);
         return made;
+    }
+
+    /// <summary>
+    /// Where a face's boundary edge comes within two hold distances of an edge of the section other than along it or at a
+    /// corner (review 13's S1), as fractions of the section's edge: the edge's 65 points are each placed on the section's
+    /// edge; a group of them within two hold distances spanning less than two of the even points' gaps gives its nearest;
+    /// between two further off, where the edge could dip that near (their nearer distance, less half the chord and the
+    /// edge's sagitta), the nearest approach between them is found by golden-section search.
+    /// </summary>
+    private static void Approaches(Piece piece, Point3D[] even, Point3D lo, Point3D hi, double spacing, Bounded.Side side, double holds, ref List<double>? found)
+    {
+        var points = side.Points;
+        var reach = spacing + side.Sagitta + 2 * holds;
+        var inBox = false;
+        foreach (var q in points)
+            if (q.X >= lo.X - reach && q.X <= hi.X + reach && q.Y >= lo.Y - reach && q.Y <= hi.Y + reach && q.Z >= lo.Z - reach && q.Z <= hi.Z + reach)
+            {
+                inBox = true;
+                break;
+            }
+        if (!inBox)
+            return;
+        var n = points.Length;
+        Span<double> d = stackalloc double[n];
+        Span<double> foot = stackalloc double[n];
+        for (int k = 0; k < n; k++)
+        {
+            var (j, nearest) = (0, double.PositiveInfinity);
+            for (int m = 0; m < even.Length; m++)
+                if (even[m].DistanceSquaredTo(points[k]) is var e && e < nearest)
+                    (j, nearest) = (m, e);
+            var (t, distance, _) = OnPiece(piece, Fraction(piece, j / (double)(even.Length - 1)), points[k]);
+            (d[k], foot[k]) = (distance, t);
+        }
+        var near = 2 * holds;
+        var gap = 2.0 / (even.Length - 1);
+        double FractionOf(double t) => piece.T1 == piece.T0 ? 0 : (t - piece.T0) / (piece.T1 - piece.T0);
+        // Groups of points near the section
+        for (int k = 0; k < n;)
+        {
+            if (!(d[k] <= near))
+            {
+                k++;
+                continue;
+            }
+            var first = k;
+            var best = k;
+            while (k + 1 < n && d[k + 1] <= near)
+                if (d[++k] < d[best])
+                    best = k;
+            if (Math.Abs(FractionOf(foot[k]) - FractionOf(foot[first])) < gap)
+                (found ??= []).Add(Math.Clamp(FractionOf(foot[best]), 0, 1));
+            k++;
+        }
+        // Dips between two points further off
+        for (int k = 0; k + 1 < n; k++)
+        {
+            var nearer = Math.Min(d[k], d[k + 1]);
+            if (nearer <= near || nearer - (points[k].DistanceTo(points[k + 1]) / 2 + side.Sagitta) > near)
+                continue;
+            var (a, b) = (side.Ts[k], side.Ts[k + 1]);
+            var start = d[k] <= d[k + 1] ? foot[k] : foot[k + 1];
+            (double Distance, double T) At(double s)
+            {
+                var (t, distance, _) = OnPiece(piece, start, side.Curve.Evaluate(s));
+                return (distance, t);
+            }
+            const double golden = 0.6180339887498949;
+            var (x1, x2) = (b - golden * (b - a), a + golden * (b - a));
+            var (f1, f2) = (At(x1), At(x2));
+            for (int step = 0; step < 80 && side.Curve.Evaluate(a).DistanceTo(side.Curve.Evaluate(b)) > 1e-2 * holds; step++)
+                if (f1.Distance <= f2.Distance)
+                {
+                    (b, x2, f2) = (x2, x1, f1);
+                    x1 = b - golden * (b - a);
+                    f1 = At(x1);
+                }
+                else
+                {
+                    (a, x1, f1) = (x1, x2, f2);
+                    x2 = a + golden * (b - a);
+                    f2 = At(x2);
+                }
+            var lowest = f1.Distance <= f2.Distance ? f1 : f2;
+            if (lowest.Distance <= near)
+                (found ??= []).Add(Math.Clamp(FractionOf(lowest.T), 0, 1));
+        }
     }
 
     /// <summary>
