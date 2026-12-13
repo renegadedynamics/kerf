@@ -150,5 +150,7 @@
     side of an equator (G1, bending as the face beyond), a cover over a dome's cap.
   - Behavior change: a face under the loft creased against the face beyond (by more than 1e-7 rad), passed over with a
     warning since review 10, is refused now; give only the faces the loft carries on.
-  - A narrow face's side is told by its edge that another face meets; a face whose side can't be told, taken alone,
-    gets the `modeling.loft-face-under-loft` warning.
+  - A narrow face's side is told by its edge that another face meets, among its edges running along the section; a
+    face whose side can't be told, taken alone, gets the `modeling.loft-face-under-loft` warning.
+  - An end whose faces take turns holding its section, many times in one stretch (the section lying at the edge of
+    the distance within which a face holds it), is refused `modeling.loft-inexact` in about a second; it ran for hours.
