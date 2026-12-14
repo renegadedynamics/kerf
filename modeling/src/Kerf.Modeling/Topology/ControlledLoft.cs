@@ -2665,8 +2665,10 @@ internal static partial class ControlledLoft
         // parameters (decision 90211): on a face whose parameter runs very unevenly (a degree-9 bunched Bézier at 1e-3, a
         // section 4e-7 off it) the projection stopped 3.2e-6 off a point 4e-7 from the face, and the 12 free steps above,
         // from a foot far along, overshoot the box. The gap taken is a distance to a point of the face's surface either
-        // way, so never less than the true one; the lesser is kept
-        if (!(projected <= holds) && Polished(surface, p, (pu, pv), cache.UvBounds(face)) is { } polished && polished.Gap < projected)
+        // way, so never less than the true one. Taken only where it brings p within the hold and the surface is regular
+        // there (a rational face far out was polished onto its singular edge, whose normal is undefined: the projection's
+        // refusal stands then, as before)
+        if (!(projected <= holds) && Polished(surface, p, (pu, pv), cache.UvBounds(face)) is { } polished && polished.Gap <= holds)
             (pu, pv, projected) = (polished.U, polished.V, polished.Gap);
         cache.Last[face] = (pu, pv);
         var found = surface.Normal(pu, pv);
@@ -2678,7 +2680,8 @@ internal static partial class ControlledLoft
     /// p's foot on <paramref name="surface"/> from <paramref name="start"/> by Newton's method, each step kept within the
     /// face's parameters (<paramref name="bounds"/>), at most 60 steps (decision 90211): where a free step overshoots the
     /// box on a face whose parameter runs very unevenly, the clamped one comes back from its edge. The foot's parameters
-    /// and p's distance from the surface's point there; null where a step can't be taken at the start.
+    /// and p's distance from the surface's point there; null where a step can't be taken at the start, or the surface
+    /// isn't regular where it ends.
     /// </summary>
     private static (double U, double V, double Gap)? Polished(FaceSurface surface, Point3D p, (double U, double V) start, (Interval U, Interval V) bounds)
     {
@@ -2703,8 +2706,12 @@ internal static partial class ControlledLoft
             if (Math.Abs(du) <= 1e-14 * Math.Max(1, ub.Length) && Math.Abs(dv) <= 1e-14 * Math.Max(1, vb.Length))
                 break;
         }
-        var gap = surface.Evaluate(u, v).DistanceTo(p);
-        return double.IsFinite(gap) ? (u, v, gap) : null;
+        var at = surface.Derivatives(u, v, 1);
+        var gap = at.Point.DistanceTo(p);
+        var (su, sv) = (at.DerivativeU, at.DerivativeV);
+        // Regular there: the tangents' cross product clear of their rounding
+        var regular = su.Cross(sv).Magnitude > 1e-9 * su.Magnitude * sv.Magnitude;
+        return double.IsFinite(gap) && regular ? (u, v, gap) : null;
     }
 
     /// <summary>
