@@ -26,6 +26,9 @@ internal class Cache : Transient
     // Poles and weights of the cache, (Degree + 1) rows of x y [z] [w]
     // (for 2D curves: no z component; for non-rational curves: no weight)
     private readonly NCollection_Array2<double> _polesWeights;
+    // Kerf (decision 90221): above BSplCLib.StableDegreeGate, the span's 2 * Degree knots on the local parameter;
+    // _polesWeights then holds the span's de Boor poles (homogeneous for a rational curve), not Taylor coefficients
+    private readonly double[]? _localKnots;
 
     /// <summary>
     /// Prepares the cache for a 2D curve of the given degree and flat knots (knots with repetitions); the poles
@@ -39,6 +42,7 @@ internal class Cache : Transient
         _params = new CacheParams(degree, periodic, flatKnots);
         _rowLength = _isRational ? 3 : 2;
         _polesWeights = new NCollection_Array2<double>(1, _params.Degree + 1, 1, _rowLength);
+        _localKnots = degree > global::Kerf.Engine.Geometry.Splines.BSplCLib.StableDegreeGate ? new double[2 * degree] : null;
     }
 
     /// <summary>
@@ -53,6 +57,7 @@ internal class Cache : Transient
         _params = new CacheParams(degree, periodic, flatKnots);
         _rowLength = _isRational ? 4 : 3;
         _polesWeights = new NCollection_Array2<double>(1, _params.Degree + 1, 1, _rowLength);
+        _localKnots = degree > global::Kerf.Engine.Geometry.Splines.BSplCLib.StableDegreeGate ? new double[2 * degree] : null;
     }
 
     /// <summary>True if the cached span is the one for the parameter (a flat-knot parameter).</summary>
@@ -78,7 +83,8 @@ internal class Cache : Transient
                             flatKnots,
                             poles2d,
                             weights,
-                            _polesWeights);
+                            _polesWeights,
+                            _localKnots);
     }
 
     /// <summary>Recomputes the cache for the span of <paramref name="parameter"/> of a 3D curve, without checking whether it is valid.</summary>
@@ -98,7 +104,8 @@ internal class Cache : Transient
                             flatKnots,
                             poles,
                             weights,
-                            _polesWeights);
+                            _polesWeights,
+                            _localKnots);
     }
 
     /// <summary>
@@ -140,12 +147,19 @@ internal class Cache : Transient
             }
         }
 
-        global::Kerf.Engine.Numerics.Polynomials.PLib.EvalPolynomial(localParam,
-                            aDerivative,
-                            _params.Degree,
-                            dimension,
-                            _polesWeights.AsSpan(),
-                            pntDeriv);
+        if (_localKnots is not null)
+        {
+            DeBoorDerivatives(localParam, aDerivative, pntDeriv);
+        }
+        else
+        {
+            global::Kerf.Engine.Numerics.Polynomials.PLib.EvalPolynomial(localParam,
+                                aDerivative,
+                                _params.Degree,
+                                dimension,
+                                _polesWeights.AsSpan(),
+                                pntDeriv);
+        }
 
         // Unnormalize derivatives since those are computed normalized
         // Use division by SpanLength instead of multiplication by precomputed inverse
@@ -168,6 +182,20 @@ internal class Cache : Transient
                                     pntDeriv,
                                     derivArray);
         }
+    }
+
+    /// <summary>
+    /// Kerf (decision 90221): the value and the derivatives up to <paramref name="derivative"/> (at most the degree)
+    /// of the cached de Boor form at the local parameter, row after row of the cache's width, into
+    /// <paramref name="result"/>, as PLib.EvalPolynomial gives them from the Taylor form.
+    /// </summary>
+    private void DeBoorDerivatives(double localParam, int derivative, Span<double> result)
+    {
+        int size = (_params.Degree + 1) * _rowLength;
+        Span<double> poles = stackalloc double[size];
+        _polesWeights.AsSpan()[..size].CopyTo(poles);
+        global::Kerf.Engine.Geometry.Splines.BSplCLib.BohmStable(localParam, _params.Degree, derivative, _localKnots, _rowLength, poles);
+        poles[..((derivative + 1) * _rowLength)].CopyTo(result);
     }
 
     /// <summary>The point of the 2D curve at the parameter.</summary>
@@ -195,12 +223,19 @@ internal class Cache : Transient
         // theLocalParam is already computed as (param - SpanStart) / SpanLength
         Span<double> aPoint = stackalloc double[4];
 
-        global::Kerf.Engine.Numerics.Polynomials.PLib.NoDerivativeEvalPolynomial(localParam,
-                                        _params.Degree,
-                                        _rowLength,
-                                        _params.Degree * _rowLength,
-                                        _polesWeights.AsSpan(),
-                                        aPoint);
+        if (_localKnots is not null)
+        {
+            DeBoorDerivatives(localParam, 0, aPoint);
+        }
+        else
+        {
+            global::Kerf.Engine.Numerics.Polynomials.PLib.NoDerivativeEvalPolynomial(localParam,
+                                            _params.Degree,
+                                            _rowLength,
+                                            _params.Degree * _rowLength,
+                                            _polesWeights.AsSpan(),
+                                            aPoint);
+        }
 
         point = new Point3D(aPoint[0], aPoint[1], aPoint[2]);
         if (_isRational)
@@ -307,12 +342,19 @@ internal class Cache : Transient
     {
         Span<double> aPoint = stackalloc double[4];
 
-        global::Kerf.Engine.Numerics.Polynomials.PLib.NoDerivativeEvalPolynomial(localParam,
-                                        _params.Degree,
-                                        _rowLength,
-                                        _params.Degree * _rowLength,
-                                        _polesWeights.AsSpan(),
-                                        aPoint);
+        if (_localKnots is not null)
+        {
+            DeBoorDerivatives(localParam, 0, aPoint);
+        }
+        else
+        {
+            global::Kerf.Engine.Numerics.Polynomials.PLib.NoDerivativeEvalPolynomial(localParam,
+                                            _params.Degree,
+                                            _rowLength,
+                                            _params.Degree * _rowLength,
+                                            _polesWeights.AsSpan(),
+                                            aPoint);
+        }
 
         point = new Point2D(aPoint[0], aPoint[1]);
         if (_isRational)

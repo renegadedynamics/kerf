@@ -1149,6 +1149,13 @@ internal static partial class BSplCLib
     /// </summary>
     public static void Bohm(double u, int degree, int n, ReadOnlySpan<double> knots, int dimension, Span<double> poles)
     {
+        // Kerf (decision 90220): above the gate the power-form second phase loses about 3^degree of the rounding
+        // (1e-8 at degree 20, more with spread weights); the stable path gives the same values from de Boor
+        if (degree > StableDegreeGate)
+        {
+            BohmStable(u, degree, n, knots, dimension, poles);
+            return;
+        }
         // First phase independent of U, compute the poles of the derivatives
         int i, j, iDim, min, dmi, dDmi, jDmi, degm1;
         ReadOnlySpan<double> knot = knots;
@@ -1504,6 +1511,66 @@ internal static partial class BSplCLib
                     }
                     break;
                 }
+        }
+    }
+
+    /// <summary>
+    /// Kerf (decision 90220): the highest span degree evaluated by OCCT's algorithms, to the bit. Above it
+    /// <see cref="Bohm"/> takes <see cref="BohmStable"/>, and the curve and surface caches hold the span's de Boor
+    /// poles instead of its Taylor coefficients (decision 90221). At degree 5 and under Bohm's power form stays at
+    /// the rounding level (3e-15 non-rational, 3e-13 for weights spread by 100); at 6 a spread of 10 already costs 1e-12.
+    /// </summary>
+    public const int StableDegreeGate = 5;
+
+    /// <summary>
+    /// Kerf (decision 90220): <see cref="Bohm"/>'s contract, computed stably: the value and the derivatives up to
+    /// min(<paramref name="n"/>, <paramref name="degree"/>) at <paramref name="u"/> of the local B-spline, in place in
+    /// <paramref name="poles"/> (each <paramref name="dimension"/> values; the values past them are left as they are).
+    /// The divided differences of the poles (Bohm's first phase) are the poles of each derivative; each order's are
+    /// evaluated by de Boor (<see cref="Eval(double, int, ReadOnlySpan{double}, int, Span{double})"/>) on the knots of its degree, instead of Bohm's Taylor expansion at
+    /// the span's start, whose terms cancel at high degree. Cost: (n + 1) de Boor schemes, O((n + 1) degree^2).
+    /// </summary>
+    public static void BohmStable(double u, int degree, int n, ReadOnlySpan<double> knots, int dimension, Span<double> poles)
+    {
+        int min = n < degree ? n : degree;
+        int size = (degree + 1) * dimension;
+        double[]? rented = null;
+        Span<double> work = 2 * size <= 512
+            ? stackalloc double[2 * size]
+            : (rented = System.Buffers.ArrayPool<double>.Shared.Rent(2 * size));
+        Span<double> diff = work[..size];
+        Span<double> eval = work.Slice(size, size);
+        poles[..size].CopyTo(diff);
+        double factor = 1.0;
+        for (int r = 0; ; r++)
+        {
+            int m = degree - r;
+            // the order-r derivative's poles, degree m, on the local knots knots[r .. r + 2m - 1]
+            diff[..((m + 1) * dimension)].CopyTo(eval);
+            Eval(u, m, knots[r..], dimension, eval);
+            for (int k = 0; k < dimension; k++)
+            {
+                poles[r * dimension + k] = eval[k] * factor;
+            }
+            if (r == min)
+            {
+                break;
+            }
+            factor *= m;
+            for (int i = 0; i < m; i++)
+            {
+                double span = knots[i + degree] - knots[r + i];
+                int at = i * dimension;
+                for (int k = 0; k < dimension; k++)
+                {
+                    // as Bohm: a difference over an empty span is 0
+                    diff[at + k] = span == 0.0 ? 0.0 : (diff[at + dimension + k] - diff[at + k]) / span;
+                }
+            }
+        }
+        if (rented is not null)
+        {
+            System.Buffers.ArrayPool<double>.Shared.Return(rented);
         }
     }
 

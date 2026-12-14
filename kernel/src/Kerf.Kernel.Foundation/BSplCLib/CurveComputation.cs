@@ -1512,7 +1512,8 @@ internal static class CurveComputation
                                                                    NCollection_Array1<double> flatKnots,
                                                                    NCollection_Array1<Point> poles,
                                                                    NCollection_Array1<double>? weights,
-                                                                   NCollection_Array2<double> cacheArray)
+                                                                   NCollection_Array2<double> cacheArray,
+                                                                   Span<double> localKnots = default)
         where Point : struct
         where Vector : struct
         where Traits : struct, ICurveTraits<Point, Vector>
@@ -1539,6 +1540,30 @@ internal static class CurveComputation
                                              dc_knots);
 
         int cacheShift = (weights != null && !isRational) ? dimension + 1 : dimension;
+
+        if (degree > global::Kerf.Engine.Geometry.Splines.BSplCLib.StableDegreeGate && !localKnots.IsEmpty)
+        {
+            // Kerf (decision 90221): above the gate the cache holds the span's de Boor form, its (homogeneous) poles
+            // and its 2 * degree knots on the local parameter (u - parameter) / spanDomain; a power basis loses up to
+            // 3^degree times the rounding there however its coefficients are computed
+            Span<double> rows = cacheArray.AsSpan();
+            for (int i = 0; i <= degree; i++)
+            {
+                for (int j = 0; j < dimension; j++)
+                {
+                    rows[i * cacheShift + j] = dc_poles[i * dimension + j];
+                }
+                if (cacheShift > dimension)
+                {
+                    rows[i * cacheShift + dimension] = 1.0;
+                }
+            }
+            for (int i = 0; i < 2 * degree; i++)
+            {
+                localKnots[i] = (dc_knots[i] - param) / spanDomain;
+            }
+            return;
+        }
 
         global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(param, degree, degree, dc_knots, dimension, dc_poles);
 

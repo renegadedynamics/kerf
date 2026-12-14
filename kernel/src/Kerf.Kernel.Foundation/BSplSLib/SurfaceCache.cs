@@ -31,6 +31,9 @@ internal class SurfaceCache : Transient
     // for non-rational surfaces there is no weight;
     // size of array: (max(myDegree)+1) * A*(min(myDegree)+1), where A = 4 or 3
     private readonly NCollection_Array2<double> _polesWeights;
+    // Kerf (decision 90221): above BSplCLib.StableDegreeGate (the larger degree), each direction's 2 * degree knots on
+    // its local parameter; _polesWeights then holds the patch's de Boor poles in the same layout, not Taylor coefficients
+    private readonly double[]? _knotsMin, _knotsMax;
 
     /// <summary>
     /// Prepares the cache of a surface of the given degrees, periodicity and flat knots (knots with repetitions)
@@ -51,6 +54,11 @@ internal class SurfaceCache : Transient
         int maxDegree = Max(degreeU, degreeV);
         int pwColNumber = (_isRational ? 4 : 3);
         _polesWeights = new NCollection_Array2<double>(1, maxDegree + 1, 1, pwColNumber * (minDegree + 1));
+        if (maxDegree > global::Kerf.Engine.Geometry.Splines.BSplCLib.StableDegreeGate)
+        {
+            _knotsMin = new double[2 * minDegree];
+            _knotsMax = new double[2 * maxDegree];
+        }
     }
 
     /// <summary>True if the cached span is the one of the point (<paramref name="parameterU"/>, <paramref name="parameterV"/>).</summary>
@@ -110,7 +118,9 @@ internal class SurfaceCache : Transient
                             flatKnotsV,
                             poles,
                             weights,
-                            _polesWeights);
+                            _polesWeights,
+                            _knotsMin,
+                            _knotsMax);
     }
 
     /// <summary>The point of the surface at (<paramref name="u"/>, <paramref name="v"/>).</summary>
@@ -139,21 +149,41 @@ internal class SurfaceCache : Transient
         // Array for intermediate results (at most 4 * 26 = 104 values)
         Span<double> transientCoeffs = stackalloc double[cacheCols];
 
-        // Calculate intermediate value of cached polynomial along variable with maximal degree
-        global::Kerf.Engine.Numerics.Polynomials.PLib.NoDerivativeEvalPolynomial(maxParam,
-                                        maxDegree,
-                                        cacheCols,
-                                        maxDegree * cacheCols,
-                                        polesArray,
-                                        transientCoeffs);
+        if (_knotsMax is not null)
+        {
+            // Kerf (decision 90221): de Boor along the larger degree, then across the row it leaves
+            int size = (maxDegree + 1) * cacheCols;
+            double[]? rented = null;
+            Span<double> work = size <= 1024
+                ? stackalloc double[size]
+                : (rented = System.Buffers.ArrayPool<double>.Shared.Rent(size));
+            polesArray[..size].CopyTo(work);
+            global::Kerf.Engine.Geometry.Splines.BSplCLib.Eval(maxParam, maxDegree, _knotsMax, cacheCols, work);
+            global::Kerf.Engine.Geometry.Splines.BSplCLib.Eval(minParam, minDegree, _knotsMin, dimension, work);
+            work[..dimension].CopyTo(aPoint);
+            if (rented is not null)
+            {
+                System.Buffers.ArrayPool<double>.Shared.Return(rented);
+            }
+        }
+        else
+        {
+            // Calculate intermediate value of cached polynomial along variable with maximal degree
+            global::Kerf.Engine.Numerics.Polynomials.PLib.NoDerivativeEvalPolynomial(maxParam,
+                                            maxDegree,
+                                            cacheCols,
+                                            maxDegree * cacheCols,
+                                            polesArray,
+                                            transientCoeffs);
 
-        // Calculate total value along variable with minimal degree
-        global::Kerf.Engine.Numerics.Polynomials.PLib.NoDerivativeEvalPolynomial(minParam,
-                                        minDegree,
-                                        dimension,
-                                        dimension * minDegree,
-                                        transientCoeffs,
-                                        aPoint);
+            // Calculate total value along variable with minimal degree
+            global::Kerf.Engine.Numerics.Polynomials.PLib.NoDerivativeEvalPolynomial(minParam,
+                                            minDegree,
+                                            dimension,
+                                            dimension * minDegree,
+                                            transientCoeffs,
+                                            aPoint);
+        }
 
         point = new Point3D(aPoint[0], aPoint[1], aPoint[2]);
         if (_isRational)
@@ -175,7 +205,9 @@ internal class SurfaceCache : Transient
                             localV,
                             1,
                             1,
-                            pntDeriv);
+                            pntDeriv,
+                            _knotsMin,
+                            _knotsMax);
 
         // After RationalDerivative (for rational surfaces), the output dimension is 3 (not 4)
         // because weights have been processed out
@@ -230,7 +262,9 @@ internal class SurfaceCache : Transient
                             localV,
                             2,
                             2,
-                            pntDeriv);
+                            pntDeriv,
+                            _knotsMin,
+                            _knotsMax);
 
         // After RationalDerivative (for rational surfaces), the output dimension is 3 (not 4)
         // because weights have been processed out
@@ -297,7 +331,9 @@ internal class SurfaceCache : Transient
                             localV,
                             1,
                             1,
-                            pntDeriv);
+                            pntDeriv,
+                            _knotsMin,
+                            _knotsMax);
 
         const int dimension = 3;
         point = new Point3D(pntDeriv[0], pntDeriv[1], pntDeriv[2]);
@@ -346,7 +382,9 @@ internal class SurfaceCache : Transient
                             localV,
                             2,
                             2,
-                            pntDeriv);
+                            pntDeriv,
+                            _knotsMin,
+                            _knotsMax);
 
         const int dimension = 3;
         const int shift = dimension;
@@ -380,6 +418,52 @@ internal class SurfaceCache : Transient
         curvatureU = curvatureU.Multiplied(invU * invU);
         curvatureV = curvatureV.Multiplied(invV * invV);
         curvatureUV = curvatureUV.Multiplied(invU * invV);
+    }
+
+    /// <summary>
+    /// Kerf (decision 90221): the de Boor form's values and derivatives, (maxDeriv + 1) rows of (minDeriv + 1)
+    /// points of <paramref name="dimension"/> values, in the layout the Taylor form's evaluation gives
+    /// (derivatives past a degree are 0).
+    /// </summary>
+    private static void DeBoorPolynomials(ReadOnlySpan<double> polesArray,
+                                          int cacheCols,
+                                          int dimension,
+                                          int maxDegree,
+                                          int minDegree,
+                                          double maxParam,
+                                          double minParam,
+                                          int maxDeriv,
+                                          int minDeriv,
+                                          ReadOnlySpan<double> knotsMax,
+                                          ReadOnlySpan<double> knotsMin,
+                                          Span<double> resultArray)
+    {
+        int size = (maxDegree + 1) * cacheCols;
+        double[]? rented = null;
+        Span<double> work = size <= 1024
+            ? stackalloc double[size]
+            : (rented = System.Buffers.ArrayPool<double>.Shared.Rent(size));
+        polesArray[..size].CopyTo(work);
+        global::Kerf.Engine.Geometry.Splines.BSplCLib.BohmStable(maxParam, maxDegree, maxDeriv, knotsMax, cacheCols, work);
+        int rowStride = (minDeriv + 1) * dimension;
+        for (int k = 0; k <= maxDeriv; k++)
+        {
+            Span<double> result = resultArray.Slice(k * rowStride, rowStride);
+            if (k > maxDegree)
+            {
+                result.Clear();
+                continue;
+            }
+            Span<double> row = work.Slice(k * cacheCols, cacheCols);
+            global::Kerf.Engine.Geometry.Splines.BSplCLib.BohmStable(minParam, minDegree, minDeriv, knotsMin, dimension, row);
+            int computed = (Min(minDeriv, minDegree) + 1) * dimension;
+            row[..computed].CopyTo(result);
+            result[computed..].Clear();
+        }
+        if (rented is not null)
+        {
+            System.Buffers.ArrayPool<double>.Shared.Return(rented);
+        }
     }
 
     //=================================================================================================
@@ -434,7 +518,9 @@ internal class SurfaceCache : Transient
                                             double localV,
                                             int uDerivMax,
                                             int vDerivMax,
-                                            Span<double> resultArray)
+                                            Span<double> resultArray,
+                                            double[]? knotsMin = null,
+                                            double[]? knotsMax = null)
     {
         ReadOnlySpan<double> polesArray = polesWeights.AsSpan();
         int dimension = isRational ? 4 : 3;
@@ -451,89 +537,108 @@ internal class SurfaceCache : Transient
         // For full grid (required by RationalDerivative), stride is (aMinDeriv + 1) points.
         int rowStride = (minDeriv + 1) * dimension;
 
-        // Transient coefficients array size:
-        // (aMaxDeriv + 1) * CacheCols  for the first evaluation (along max degree parameter)
-        // (aMinDeriv + 1) * Dimension for the second evaluation (along min degree parameter)
-        int transientSize = Max((maxDeriv + 1) * cacheCols, (minDeriv + 1) * dimension);
-        Span<double> transientCoeffs = transientSize <= 128 ? stackalloc double[128] : new double[transientSize];
-
-        // Calculate intermediate values and derivatives of bivariate polynomial along variable with
-        // maximal degree
-        global::Kerf.Engine.Numerics.Polynomials.PLib.EvalPolynomial(maxParam,
-                            maxDeriv,
-                            isMaxU ? paramsU.Degree : paramsV.Degree,
-                            cacheCols,
-                            polesArray,
-                            transientCoeffs);
-
-        // Block 0: Evaluate derivatives along variable with minimal degree for D0_max
-        // Produces (0,0), (0,1)...(0, aMinDeriv)
-        // Writes to offset 0
-        global::Kerf.Engine.Numerics.Polynomials.PLib.EvalPolynomial(minParam,
-                            minDeriv,
-                            isMaxU ? paramsV.Degree : paramsU.Degree,
-                            dimension,
-                            transientCoeffs,
-                            resultArray);
-
-        if (maxDeriv > 0)
+        if (knotsMax is not null)
         {
-            // Block 1: Evaluate derivatives along variable with minimal degree for D1_max
-            // Writes to offset aRowStride (start of second row)
-            // If Rational, we need full row (up to aMinDeriv).
-            // If Not Rational, we can optimize: we strictly need (1,0) and (1,1).
-            // D1Local calls with (1,1) -> aMinDeriv=1. We need up to 1.
-            // D2Local calls with (2,2) -> aMinDeriv=2. We need up to 1 for mixed D2.
-            // So usually min(aMinDeriv, 1) is sufficient for non-rational.
-            int deriv = isRational ? minDeriv : Min(minDeriv, 1);
+            // Kerf (decision 90221): the de Boor form, along the larger degree, then across each row
+            DeBoorPolynomials(polesArray,
+                              cacheCols,
+                              dimension,
+                              isMaxU ? paramsU.Degree : paramsV.Degree,
+                              isMaxU ? paramsV.Degree : paramsU.Degree,
+                              maxParam,
+                              minParam,
+                              maxDeriv,
+                              minDeriv,
+                              knotsMax,
+                              knotsMin!,
+                              resultArray);
+        }
+        else
+        {
+            // Transient coefficients array size:
+            // (aMaxDeriv + 1) * CacheCols  for the first evaluation (along max degree parameter)
+            // (aMinDeriv + 1) * Dimension for the second evaluation (along min degree parameter)
+            int transientSize = Max((maxDeriv + 1) * cacheCols, (minDeriv + 1) * dimension);
+            Span<double> transientCoeffs = transientSize <= 128 ? stackalloc double[128] : new double[transientSize];
 
-            if (uDerivMax == 1 && vDerivMax == 1)
-            {
-                // Kerf (decision 3089): the first derivatives alone never read the mixed (1,1) derivative, so this row's value
-                // is all D1 needs; the value is the same recurrence, to the bit, with or without the derivative beside it
-                global::Kerf.Engine.Numerics.Polynomials.PLib.NoDerivativeEvalPolynomial(minParam,
-                                                isMaxU ? paramsV.Degree : paramsU.Degree,
-                                                dimension,
-                                                (isMaxU ? paramsV.Degree : paramsU.Degree) * dimension,
-                                                transientCoeffs[cacheCols..],
-                                                resultArray[rowStride..]);
-            }
-            else
-            {
-                global::Kerf.Engine.Numerics.Polynomials.PLib.EvalPolynomial(minParam,
-                                    deriv,
-                                    isMaxU ? paramsV.Degree : paramsU.Degree,
-                                    dimension,
-                                    transientCoeffs[cacheCols..],
-                                    resultArray[rowStride..]);
-            }
+            // Calculate intermediate values and derivatives of bivariate polynomial along variable with
+            // maximal degree
+            global::Kerf.Engine.Numerics.Polynomials.PLib.EvalPolynomial(maxParam,
+                                maxDeriv,
+                                isMaxU ? paramsU.Degree : paramsV.Degree,
+                                cacheCols,
+                                polesArray,
+                                transientCoeffs);
 
-            if (maxDeriv > 1)
-            {
-                // Block 2: Evaluate derivatives along variable with minimal degree for D2_max
-                // Writes to offset 2 * aRowStride (start of third row)
-                // If Rational, full row.
-                // If Not Rational, we only need (2,0) for standard D2.
-                int deriv2 = isRational ? minDeriv : 0;
+            // Block 0: Evaluate derivatives along variable with minimal degree for D0_max
+            // Produces (0,0), (0,1)...(0, aMinDeriv)
+            // Writes to offset 0
+            global::Kerf.Engine.Numerics.Polynomials.PLib.EvalPolynomial(minParam,
+                                minDeriv,
+                                isMaxU ? paramsV.Degree : paramsU.Degree,
+                                dimension,
+                                transientCoeffs,
+                                resultArray);
 
-                if (deriv2 == 0)
+            if (maxDeriv > 0)
+            {
+                // Block 1: Evaluate derivatives along variable with minimal degree for D1_max
+                // Writes to offset aRowStride (start of second row)
+                // If Rational, we need full row (up to aMinDeriv).
+                // If Not Rational, we can optimize: we strictly need (1,0) and (1,1).
+                // D1Local calls with (1,1) -> aMinDeriv=1. We need up to 1.
+                // D2Local calls with (2,2) -> aMinDeriv=2. We need up to 1 for mixed D2.
+                // So usually min(aMinDeriv, 1) is sufficient for non-rational.
+                int deriv = isRational ? minDeriv : Min(minDeriv, 1);
+
+                if (uDerivMax == 1 && vDerivMax == 1)
                 {
+                    // Kerf (decision 3089): the first derivatives alone never read the mixed (1,1) derivative, so this row's value
+                    // is all D1 needs; the value is the same recurrence, to the bit, with or without the derivative beside it
                     global::Kerf.Engine.Numerics.Polynomials.PLib.NoDerivativeEvalPolynomial(minParam,
                                                     isMaxU ? paramsV.Degree : paramsU.Degree,
                                                     dimension,
-                                                    (isMaxU ? paramsV.Degree : paramsU.Degree)
-                                                      * dimension,
-                                                    transientCoeffs[(cacheCols << 1)..],
-                                                    resultArray[(rowStride << 1)..]);
+                                                    (isMaxU ? paramsV.Degree : paramsU.Degree) * dimension,
+                                                    transientCoeffs[cacheCols..],
+                                                    resultArray[rowStride..]);
                 }
                 else
                 {
                     global::Kerf.Engine.Numerics.Polynomials.PLib.EvalPolynomial(minParam,
-                                        deriv2,
+                                        deriv,
                                         isMaxU ? paramsV.Degree : paramsU.Degree,
                                         dimension,
-                                        transientCoeffs[(cacheCols << 1)..],
-                                        resultArray[(rowStride << 1)..]);
+                                        transientCoeffs[cacheCols..],
+                                        resultArray[rowStride..]);
+                }
+
+                if (maxDeriv > 1)
+                {
+                    // Block 2: Evaluate derivatives along variable with minimal degree for D2_max
+                    // Writes to offset 2 * aRowStride (start of third row)
+                    // If Rational, full row.
+                    // If Not Rational, we only need (2,0) for standard D2.
+                    int deriv2 = isRational ? minDeriv : 0;
+
+                    if (deriv2 == 0)
+                    {
+                        global::Kerf.Engine.Numerics.Polynomials.PLib.NoDerivativeEvalPolynomial(minParam,
+                                                        isMaxU ? paramsV.Degree : paramsU.Degree,
+                                                        dimension,
+                                                        (isMaxU ? paramsV.Degree : paramsU.Degree)
+                                                          * dimension,
+                                                        transientCoeffs[(cacheCols << 1)..],
+                                                        resultArray[(rowStride << 1)..]);
+                    }
+                    else
+                    {
+                        global::Kerf.Engine.Numerics.Polynomials.PLib.EvalPolynomial(minParam,
+                                            deriv2,
+                                            isMaxU ? paramsV.Degree : paramsU.Degree,
+                                            dimension,
+                                            transientCoeffs[(cacheCols << 1)..],
+                                            resultArray[(rowStride << 1)..]);
+                    }
                 }
             }
         }

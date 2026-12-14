@@ -2639,7 +2639,9 @@ internal static partial class SurfaceBSplSLib
                                   NCollection_Array1<double> vFlatKnots,
                                   NCollection_Array2<Point3D> poles,
                                   NCollection_Array2<double>? weights,
-                                  NCollection_Array2<double> cacheArray)
+                                  NCollection_Array2<double> cacheArray,
+                                  Span<double> localKnotsMin = default,
+                                  Span<double> localKnotsMax = default)
     {
         bool flag_u_or_v;
         int d1, d2;
@@ -2693,6 +2695,40 @@ internal static partial class SurfaceBSplSLib
         {
             domains[0] = vSpanDomain;
             domains[1] = uSpanDomain;
+        }
+
+        if (d2 > global::Kerf.Engine.Geometry.Splines.BSplCLib.StableDegreeGate && !localKnotsMax.IsEmpty)
+        {
+            // Kerf (decision 90221): above the gate the cache holds the patch's de Boor form: its (homogeneous) poles
+            // in the Taylor form's layout (a row per pole along the larger degree, (min degree + 1) poles across), and
+            // each direction's 2 * degree knots on its local parameter (t - middle) / half span
+            Span<double> rows = cacheArray.AsSpan();
+            int at = 0;
+            for (int pr = 0; pr <= d2; pr++)
+            {
+                for (int pc = 0; pc <= d1; pc++)
+                {
+                    ReadOnlySpan<double> pole = dc.poles[((pc * d2p1 + pr) * dimension)..];
+                    for (int c = 0; c < dimension; c++)
+                    {
+                        rows[at + c] = pole[c];
+                    }
+                    if (cacheShift > dimension)
+                    {
+                        rows[at + dimension] = 1.0;
+                    }
+                    at += cacheShift;
+                }
+            }
+            for (int k = 0; k < 2 * d1; k++)
+            {
+                localKnotsMin[k] = (dc.knots1[k] - u1) / domains[0];
+            }
+            for (int k = 0; k < 2 * d2; k++)
+            {
+                localKnotsMax[k] = (dc.knots2[k] - u2) / domains[1];
+            }
+            return;
         }
 
         global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, d1, dc.knots1, dimension * d2p1, dc.poles);

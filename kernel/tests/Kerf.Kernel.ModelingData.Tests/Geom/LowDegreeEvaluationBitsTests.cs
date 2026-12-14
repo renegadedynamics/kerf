@@ -1,0 +1,191 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using System.Runtime.InteropServices;
+
+using Kerf.Engine.Foundation;
+using Kerf.Engine.Geometry.Adaptors;
+using Kerf.Geometry;
+
+namespace Kerf.Kernel.ModelingData.Tests;
+
+/// <summary>
+/// Decision 90222: below the gate (span degree 5 and under) the evaluation of Bezier and B-spline curves and surfaces
+/// is OCCT's, to the bit. Every value of D0 .. D3 and DN, by the geometry and by its adaptor (whose cache is OCCT's
+/// power basis there), on random spans of degree 1 to 5, rational and not, one span and several, is folded into one
+/// hash; the expected hash was taken on integration aa9183011, before the stable path existed. A change to any bit of
+/// any value changes it.
+/// </summary>
+public class LowDegreeEvaluationBitsTests
+{
+    private ulong _hash = 14695981039346656037UL;
+    private ulong _state = 0x9E3779B97F4A7C15UL;
+
+    private double Next()
+    {
+        _state ^= _state << 13;
+        _state ^= _state >> 7;
+        _state ^= _state << 17;
+        return (_state >> 11) * (1.0 / (1UL << 53));
+    }
+
+    private void Mix<T>(T value) where T : unmanaged
+    {
+        foreach (byte b in MemoryMarshal.AsBytes(MemoryMarshal.CreateReadOnlySpan(ref value, 1)))
+        {
+            _hash = (_hash ^ b) * 1099511628211UL;
+        }
+    }
+
+    private (NCollection_Array1<double> Knots, NCollection_Array1<int> Mults) Knots(int degree, int spans)
+    {
+        var knots = new NCollection_Array1<double>(1, spans + 1);
+        var mults = new NCollection_Array1<int>(1, spans + 1);
+        double t = -0.3 + Next();
+        for (int i = 1; i <= spans + 1; i++)
+        {
+            knots[i] = t;
+            t += 0.2 + Next();
+            mults[i] = i == 1 || i == spans + 1 ? degree + 1 : (Next() < 0.3 ? Math.Max(1, degree - 1) : 1);
+        }
+        return (knots, mults);
+    }
+
+    private static int PoleCount(NCollection_Array1<int> mults, int degree)
+    {
+        int n = 0;
+        for (int i = mults.Lower(); i <= mults.Upper(); i++) n += mults[i];
+        return n - degree - 1;
+    }
+
+    private Point3D P() => new(20 * Next() - 10, 20 * Next() - 10, 20 * Next() - 10);
+
+    private double W(double spread) => Math.Pow(10, spread * Next());
+
+    private IEnumerable<double> Params(double first, double last)
+    {
+        yield return first;
+        yield return last;
+        for (int i = 0; i < 9; i++) yield return first + (last - first) * Next();
+        yield return first + 1e-9 * (last - first);
+        yield return last - 1e-9 * (last - first);
+    }
+
+    private void Curve(Curve3D c)
+    {
+        var a = new CurveAdaptor(c);
+        foreach (double u in Params(c.FirstParameter, c.LastParameter))
+        {
+            Mix(c.EvalD0(u)); Mix(c.EvalD1(u)); Mix(c.EvalD2(u)); Mix(c.EvalD3(u));
+            for (int n = 1; n <= 6; n++) Mix(c.EvalDN(u, n));
+            Mix(a.EvalD0(u)); Mix(a.EvalD1(u)); Mix(a.EvalD2(u)); Mix(a.EvalD3(u));
+            for (int n = 1; n <= 4; n++) Mix(a.EvalDN(u, n));
+        }
+    }
+
+    private void Curve(Curve2D c)
+    {
+        var a = new CurveAdaptor2D(c);
+        foreach (double u in Params(c.FirstParameter, c.LastParameter))
+        {
+            Mix(c.EvalD0(u)); Mix(c.EvalD1(u)); Mix(c.EvalD2(u)); Mix(c.EvalD3(u));
+            for (int n = 1; n <= 6; n++) Mix(c.EvalDN(u, n));
+            Mix(a.EvalD0(u)); Mix(a.EvalD1(u)); Mix(a.EvalD2(u)); Mix(a.EvalD3(u));
+            for (int n = 1; n <= 4; n++) Mix(a.EvalDN(u, n));
+        }
+    }
+
+    private void Surface(Surface s)
+    {
+        var a = new SurfaceAdaptor(s);
+        s.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
+        var us = Params(u1, u2).ToArray();
+        var vs = Params(v1, v2).ToArray();
+        for (int i = 0; i < us.Length; i++)
+        {
+            foreach (double v in new[] { vs[i], vs[(i + 5) % vs.Length] })
+            {
+                double u = us[i];
+                Mix(s.EvalD0(u, v)); Mix(s.EvalD1(u, v)); Mix(s.EvalD2(u, v)); Mix(s.EvalD3(u, v));
+                for (int nu = 0; nu <= 3; nu++)
+                    for (int nv = 0; nv <= 3; nv++)
+                        if (nu + nv > 0) Mix(s.EvalDN(u, v, nu, nv));
+                Mix(a.EvalD0(u, v)); Mix(a.EvalD1(u, v)); Mix(a.EvalD2(u, v)); Mix(a.EvalD3(u, v));
+                Mix(a.EvalDN(u, v, 1, 2));
+            }
+        }
+    }
+
+    private ulong Run()
+    {
+        for (int degree = 1; degree <= 5; degree++)
+        {
+            foreach (double spread in new[] { -1.0, 0.3, 2.0 }) // -1: not rational
+            {
+                bool rational = spread >= 0;
+                // Bezier curves, 3D and 2D
+                var poles = new NCollection_Array1<Point3D>(1, degree + 1);
+                var weights = new NCollection_Array1<double>(1, degree + 1);
+                var poles2 = new NCollection_Array1<Point2D>(1, degree + 1);
+                for (int i = 1; i <= degree + 1; i++)
+                {
+                    poles[i] = P(); weights[i] = W(spread); poles2[i] = new Point2D(poles[i].X, poles[i].Y);
+                }
+                Curve(rational ? new BezierCurve3D(poles, weights) : new BezierCurve3D(poles));
+                Curve(rational ? new BezierCurve2D(poles2, weights) : new BezierCurve2D(poles2));
+
+                // B-spline curves, one span and several
+                foreach (int spans in new[] { 1, 4 })
+                {
+                    var (knots, mults) = Knots(degree, spans);
+                    int n = PoleCount(mults, degree);
+                    var bp = new NCollection_Array1<Point3D>(1, n);
+                    var bw = new NCollection_Array1<double>(1, n);
+                    var bp2 = new NCollection_Array1<Point2D>(1, n);
+                    for (int i = 1; i <= n; i++)
+                    {
+                        bp[i] = P(); bw[i] = W(spread); bp2[i] = new Point2D(bp[i].Z, bp[i].X);
+                    }
+                    Curve(rational ? new BSplineCurve3D(bp, bw, knots, mults, degree) : new BSplineCurve3D(bp, knots, mults, degree));
+                    Curve(rational ? new BSplineCurve2D(bp2, bw, knots, mults, degree) : new BSplineCurve2D(bp2, knots, mults, degree));
+                }
+
+                // surfaces: the other direction's degree from 1 to 5
+                foreach (int vDegree in new[] { 1, 3, 5 })
+                {
+                    var sp = new NCollection_Array2<Point3D>(1, degree + 1, 1, vDegree + 1);
+                    var sw = new NCollection_Array2<double>(1, degree + 1, 1, vDegree + 1);
+                    for (int i = 1; i <= degree + 1; i++)
+                        for (int j = 1; j <= vDegree + 1; j++)
+                        {
+                            sp[i, j] = P(); sw[i, j] = W(spread);
+                        }
+                    Surface(rational ? new BezierSurface(sp, sw) : new BezierSurface(sp));
+
+                    var (uk, um) = Knots(degree, 3);
+                    var (vk, vm) = Knots(vDegree, 2);
+                    int nu = PoleCount(um, degree), nv = PoleCount(vm, vDegree);
+                    var bsp = new NCollection_Array2<Point3D>(1, nu, 1, nv);
+                    var bsw = new NCollection_Array2<double>(1, nu, 1, nv);
+                    for (int i = 1; i <= nu; i++)
+                        for (int j = 1; j <= nv; j++)
+                        {
+                            bsp[i, j] = P(); bsw[i, j] = W(spread);
+                        }
+                    Surface(rational ? new BSplineSurface(bsp, bsw, uk, vk, um, vm, degree, vDegree)
+                                     : new BSplineSurface(bsp, uk, vk, um, vm, degree, vDegree));
+                }
+            }
+        }
+        return _hash;
+    }
+
+    /// <summary>The hash of every value on integration aa9183011, before the stable path.</summary>
+    private const ulong Expected = 0xA14C467D1BAED7DEUL;
+
+    [Fact]
+    public void Low_degree_values_are_OCCTs_to_the_bit()
+    {
+        ulong hash = Run();
+        Assert.True(hash == Expected, $"hash 0x{hash:X16}, expected 0x{Expected:X16}");
+    }
+}

@@ -562,7 +562,8 @@ internal static partial class BSplCLib
                                   NCollection_Array1<double> flatKnots,
                                   NCollection_Array1<Point3D> poles,
                                   NCollection_Array1<double>? weights,
-                                  NCollection_Array2<double> cacheArray)
+                                  NCollection_Array2<double> cacheArray,
+                                  Span<double> localKnots = default)
     {
         BSplCLib_BuildCache<Point3D, Vector3D, CurveTraits3d>(parameter,
                                                                     spanDomain,
@@ -572,7 +573,8 @@ internal static partial class BSplCLib
                                                                     flatKnots,
                                                                     poles,
                                                                     weights,
-                                                                    cacheArray);
+                                                                    cacheArray,
+                                                                    localKnots);
     }
 
     /// <summary>
