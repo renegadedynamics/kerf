@@ -398,10 +398,37 @@ public class LoftCenterlineTests
         }
     }
 
-    // Review 3: a degree-25 Bézier quarter arc with a bump, whose fit along it won't settle within the tolerance, is
-    // refused as inexact by the fit's work limit within seconds (it took a minute)
+    // Review 3: a fit that won't settle within the tolerance is refused as inexact by the fit's work limit within seconds
+    // (it took a minute). Review 3's centerline here was a degree-25 Bézier quarter arc with a bump, which only wouldn't
+    // settle because its derivatives were evaluated wrongly (the next test); this one is a long, wound degree-25 B-spline
+    // (200 poles, about nine and a half turns of radius 6 at a pitch of 42 mm), one band, whose fit is still closing in
+    // when its next round would pass the limit (traced: past 256 spans the failing spans' share falls from 57 of 256 to
+    // 104 of 518 and the bound from 1e8 to 1.6e6 mm, against 4e-7, at 1.1e9 of the 1.2e9 units). Refused the same way
+    // on integration aa9183011, before the derivatives were right, and on the branch
     [Fact]
     public void A_fit_that_will_not_settle_is_refused_by_its_work_limit()
+    {
+        const int Degree = 25, Count = 200;
+        var poles = Enumerable.Range(0, Count).Select(i => P(2.0 * i, 6 * Math.Sin(i * 0.3), 6 * Math.Cos(i * 0.3))).ToArray();
+        var spans = Count - Degree;
+        var knots = Enumerable.Range(0, spans + 1).Select(i => (double)i / spans).ToArray();
+        var multiplicities = Enumerable.Range(0, spans + 1).Select(i => i == 0 || i == spans ? Degree + 1 : 1).ToArray();
+        IShape1D wound = new Curve([ShapeFactory.FromCurve(new BSplineCurve3D(poles, knots, multiplicities, Degree)).Value]);
+        var watch = Stopwatch.StartNew();
+        var made = Loft(wound, new[] { 0.0, 1.0 }.Select(f => (Shape)Section(wound, f, new Circle(1))));
+        Console.WriteLine($"wound degree-25 B-spline: {watch.Elapsed.TotalSeconds:F2} s, {made.Error?.Message}");
+        Assert.Equal(ModelingDiagnostics.LoftInexact, made.Error!.Code);
+        Assert.Contains("work", made.Error.Message);
+        Assert.True(watch.Elapsed.TotalSeconds < 30, $"{watch.Elapsed.TotalSeconds} s");
+    }
+
+    // High-degree derivatives lane, round 3 (decision 90226): review 3's degree-25 Bézier quarter arc with a bump, which
+    // the test above once took for a fit that won't settle. It settles: OCCT's Bohm evaluated its derivatives about 1e-7
+    // off at degree 25, above the fit's tolerance (5e-8 mm here), so no fit could meet them; evaluated right, it lofts in
+    // under a second. And it is right: a circle carried square along it holds π r² times the arc's length (Pappus), the
+    // length taken here independently of the kernel, by Gauss-Legendre on the Bézier's derivative by de Casteljau
+    [Fact]
+    public void The_degree_25_Bezier_centerline_once_refused_now_lofts_and_holds_its_area_times_its_length()
     {
         const int Degree = 25;
         var poles = new Point3D[Degree + 1];
@@ -411,19 +438,37 @@ public class LoftCenterlineTests
             poles[i] = P(r * Math.Cos(a), r * Math.Sin(a));
         }
         var path = new Curve([ShapeFactory.FromCurve(new BezierCurve3D(poles)).Value]);
-        var sections = new[] { 0.0, 1.0 }.Select(f =>
-        {
-            var (place, at) = (path.PlacementAt(f), path.PositionAt(f));
-            var outward = (at - P(0, 0)).Normalized();
-            var (x, y) = ((place.Frame.FromLocalCoordinates(P(1, 0)) - at).Dot(outward), (place.Frame.FromLocalCoordinates(P(0, 1)) - at).Dot(outward));
-            return (Shape)Section(path, f, Placement.Translation(2 * x, 2 * y, 0) * new Circle(1));
-        }).ToList();
         var watch = Stopwatch.StartNew();
-        var made = Kerf.Modeling.Operations.Loft(sections, new ModelLoftOptions { Centerline = path });
-        Console.WriteLine($"degree-25 Bézier: {watch.Elapsed.TotalSeconds:F2} s, {made.Error?.Message}");
-        Assert.Equal(ModelingDiagnostics.LoftInexact, made.Error!.Code);
-        Assert.Contains("work", made.Error.Message);
-        Assert.True(watch.Elapsed.TotalSeconds < 30, $"{watch.Elapsed.TotalSeconds} s");
+        var made = Loft(path, new[] { 0.0, 1.0 }.Select(f => (Shape)Section(path, f, new Circle(1))));
+        Console.WriteLine($"degree-25 Bézier: {watch.Elapsed.TotalSeconds:F2} s");
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var part = made.Value.Part;
+        Assert.True(part.IsValid);
+        var report = made.Value.Report.Centerline!;
+        Assert.True(report.Fitted);
+        Assert.True(report.Deviation <= 1e-7, $"deviation {report.Deviation}");
+
+        // The length: the derivative 25 Σ (P[i+1] − P[i]) B(24, i) by de Casteljau, 5-point Gauss-Legendre on 400 pieces
+        double Speed(double t)
+        {
+            var d = new Vector3D[Degree];
+            for (int i = 0; i < Degree; i++)
+                d[i] = (poles[i + 1] - poles[i]) * Degree;
+            for (int level = 1; level < Degree; level++)
+                for (int i = 0; i < Degree - level; i++)
+                    d[i] = d[i] * (1 - t) + d[i + 1] * t;
+            return d[0].Magnitude;
+        }
+        double[] nodes = [0, -0.5384693101056831, 0.5384693101056831, -0.9061798459386640, 0.9061798459386640];
+        double[] gauss = [0.5688888888888889, 0.4786286704993665, 0.4786286704993665, 0.2369268850561891, 0.2369268850561891];
+        var length = 0.0;
+        const int Pieces = 400;
+        for (int k = 0; k < Pieces; k++)
+            for (int j = 0; j < nodes.Length; j++)
+                length += gauss[j] * Speed((k + 0.5 + 0.5 * nodes[j]) / Pieces) * 0.5 / Pieces;
+        var expected = Math.PI * length;
+        Assert.True(Math.Abs(part.Volume - expected) <= 1e-6 * expected, $"{part.Volume} against {expected}");
+        Assert.True(LargestOffPlane(made.Value, path) <= 1e-6, $"off plane {LargestOffPlane(made.Value, path)}");
     }
 
     // Review 3b, S9: the work limit is each band's own, and weighs the centerline's derivatives as they cost, so long or
