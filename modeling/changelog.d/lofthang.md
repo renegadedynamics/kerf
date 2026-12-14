@@ -13,3 +13,7 @@
   them and was refused with a made-up figure ("strays 0.368 mm"). It now builds, or, if it truly can't find its place,
   fails as `modeling.loft-failed` saying by how much it missed. Lofts through sections and along rails are unchanged by
   this, and so are lofts along centerlines other than where the knots crowd (decision 90246).
+  Where the curve's own parameter can't tell points that close apart (knots a few units in the last place apart, or
+  far from zero), the loft now fails loudly wherever it misses, not only where it happened to look; and a loft along
+  a straight-segment centerline of more than 4096 segments is refused, as before, without telling you to report a
+  bug (decision 90247).
