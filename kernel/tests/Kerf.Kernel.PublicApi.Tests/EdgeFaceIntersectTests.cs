@@ -1650,6 +1650,76 @@ public class EdgeFaceIntersectTests
         return answer;
     }
 
+    // Review 10's S1, a stated limit of decision 89608: lines the lane's base 58a96641d answered and the continuity check
+    // of a piece read by its ends (review 7's M1, review 8's M1) now refuses at the work limit. On the cubic-semicircle
+    // sphere's 0.51 inward offset, 2° from its pole, the crossing's piece at the resolution is read by its ends with
+    // 24,000 units of 201,800 left, and showing the cells near it one piece (NearJoined) quarters the pole's fan down to
+    // twice its 1e-13 reach and spends them. Not the bound of round 10: these were refused at review 8's build too, and with
+    // the old bound restored. This documents that they are loud (never wrong); the strict test below is the target
+    [Fact]
+    public void Known_limit_lines_near_an_inward_offset_spheres_pole_are_refused_at_the_work_limit_never_wrong()
+    {
+        int refused = 0;
+        foreach (var (tolerance, p, dir, crossings) in SemicircleSphereLines())
+        {
+            var result = SemicircleSphereMeetings(tolerance, p, dir);
+            if (!result.IsSuccess)
+            {
+                Assert.Equal(MeasurementDiagnostics.IntersectionUnsettled, result.Diagnostics[0].Code);
+                refused++;
+                continue;
+            }
+
+            Assert.Equal(crossings, result.Value.Count(m => m.Kind == MeetingKind.Crossing));
+        }
+
+        Assert.True(refused > 0, "the stated limit no longer refuses: flip this to the skipped test below");
+    }
+
+    [Fact(Skip = "Known limit (decision 89608, review 10's S1): refused at the work limit near an inward offset sphere's pole; listed for 0.13.0")]
+    public void Lines_near_an_inward_offset_spheres_pole_cross_it_as_many_times_as_they_do()
+    {
+        foreach (var (tolerance, p, dir, crossings) in SemicircleSphereLines())
+        {
+            var result = SemicircleSphereMeetings(tolerance, p, dir);
+            Assert.True(result.IsSuccess, string.Join("; ", result.Diagnostics.Select(x => $"{x.Code}: {x.Message}")));
+            Assert.Equal(crossings, result.Value.Count(m => m.Kind == MeetingKind.Crossing));
+        }
+    }
+
+    // Review 10's A1 lines (seed 41): T, start, direction, crossings (length 0.612)
+    private static IEnumerable<(double T, Point3D P, Vector3D Dir, int Crossings)> SemicircleSphereLines()
+    {
+        var p0 = new Point3D(0.039739347794695457, -0.31626469632225757, -0.17864151877124446);
+        var d0 = new Vector3D(0.1396110688837579, 0.3700617822223976, -0.918456872576779);
+        yield return (1e-6, p0, d0, 1);
+        yield return (1e-7, p0, d0, 1);
+        yield return (1e-7, new Point3D(0.3499747359382487, -0.37470759964375105, -0.39081664137658434), new Vector3D(-0.82785178363484, 0.5138122860587732, -0.22507411896455715), 2);
+    }
+
+    // The unit sphere about (0.1, −0.2, 0.05) made of the 9-pole quadratic circle round and one rational cubic semicircle
+    // along ((0, −1), (2, −1), (2, 1), (0, 1), weights 1, 1/3, 1/3, 1), offset by −0.49
+    private static Result<ImmutableArray<EdgeFaceMeeting>> SemicircleSphereMeetings(double tolerance, Point3D p, Vector3D dir)
+    {
+        double h = Math.Sqrt(0.5);
+        double[] cx = [1, 1, 0, -1, -1, -1, 0, 1, 1], cy = [0, 1, 1, 1, 0, -1, -1, -1, 0], wu = [1, h, 1, h, 1, h, 1, h, 1];
+        double[] mr = [0, 2, 2, 0], mz = [-1, -1, 1, 1], mw = [1, 1.0 / 3, 1.0 / 3, 1];
+        var poles = new Point3D[36];
+        var weights = new double[36];
+        for (int i = 0; i < 9; i++)
+        {
+            for (int j = 0; j < 4; j++)
+            {
+                poles[(i * 4) + j] = new Point3D(0.1 + (cx[i] * mr[j]), -0.2 + (cy[i] * mr[j]), 0.05 + mz[j]);
+                weights[(i * 4) + j] = wu[i] * mw[j];
+            }
+        }
+
+        var basis = new BSplineSurface(new Grid<Point3D>(poles, 9, 4), [0, 0.25, 0.5, 0.75, 1], [0, 1], [3, 2, 2, 2, 3], [4, 4], 2, 3, false, false, new Grid<double>(weights, 9, 4));
+        Face face = ShapeFactory.FromSurface(new OffsetSurface(basis, -0.49), ((Interval, Interval)?)null, null).Value;
+        return EdgeOf(new LineCurve3D(p, new Direction3D(dir.X, dir.Y, dir.Z)), new Interval(0, 0.612)).FindMeetings(face, new MeetingOptions { Tolerance = tolerance });
+    }
+
     // Review 5's M2: with a cell compared counted as a glance, a curve lying along a bumpy face of 120 × 120 bicubic patches
     // ran 209 s within its default limit; its supports, past the boxes, are now counted a unit, and every patch's box a
     // foot compares a quarter of a glance, so the call answers or is refused at the limit within seconds
