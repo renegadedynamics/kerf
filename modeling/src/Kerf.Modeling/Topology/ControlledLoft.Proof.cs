@@ -44,6 +44,11 @@ internal static partial class ControlledLoft
         public Point3D? Unresolved;
         public double UnresolvedBound;
         public string UnresolvedWhy = "";
+        // Where pieces were left unresolved, for refinement (decision 90205): each column's end, loop and place in its
+        // loop, and the piece's middle in the column's parameter; and whether every unresolved piece's bound was finite (so
+        // a finer field there brings it down), not "no face holds it" or a normal that turns, which refining doesn't mend
+        public readonly List<ProofPlace> Places = [];
+        public bool Refinable = true;
         public readonly Dictionary<Shape, ProofFace> Faces = new(ShapeComparer.Same);
         public readonly Dictionary<Shape, (double S, double T)> Feet = new(ShapeComparer.Same);
 
@@ -56,6 +61,62 @@ internal static partial class ControlledLoft
             return model;
         }
     }
+
+    /// <summary>A place a Curvature end's proof left unresolved (decision 90205): the end (false the start), the loop
+    /// (<see cref="Section.Hole"/>, -1 the outer) and the column's place in it, and the piece's middle in the column's
+    /// parameter.</summary>
+    private readonly record struct ProofPlace(bool End, int Hole, int Column, double U);
+
+    // How many times a loft whose Curvature proof left pieces unresolved is built again, refined there, before it is
+    // refused (decision 90205): each halves the spans holding the places once more, so a field's difference there falls by
+    // about 2^(p+1) each time; the loft's cost is then at most this many builds more
+    private const int MostProofRetries = 3;
+
+    /// <summary>Thrown by a Curvature end's gate where its proof left pieces unresolved and the loft may be built again
+    /// refined there (decision 90205); caught where the loft is built, never seen outside it.</summary>
+    private sealed class ProofUnresolved(List<ProofPlace> places) : Exception("A curvature end's proof left pieces unresolved.")
+    {
+        public List<ProofPlace> Places { get; } = places;
+    }
+
+    /// <summary>
+    /// The places earlier builds of a loft left unresolved (decision 90205), each column's with how many builds left a
+    /// place there (a span holding one is halved that many times), and whether this build is the last try.
+    /// </summary>
+    private sealed class ProofRefinement
+    {
+        private readonly Dictionary<(bool End, int Hole, int Column), List<(double U, int Times)>> _places = [];
+
+        public bool Last { get; private init; }
+
+        public static ProofRefinement Of(ProofRefinement? earlier, bool last)
+        {
+            var made = new ProofRefinement { Last = last };
+            if (earlier is not null)
+                foreach (var (key, list) in earlier._places)
+                    made._places[key] = [.. list];
+            return made;
+        }
+
+        public static ProofRefinement With(ProofRefinement? earlier, List<ProofPlace> places, int times)
+        {
+            var made = Of(earlier, false);
+            foreach (var place in places)
+            {
+                var key = (place.End, place.Hole, place.Column);
+                if (!made._places.TryGetValue(key, out var list))
+                    made._places[key] = list = [];
+                list.Add((place.U, times));
+            }
+            return made;
+        }
+
+        /// <summary>The places in one column of one end's loop, or null for none.</summary>
+        public List<(double U, int Times)>? At(bool end, int hole, int column) => _places.GetValueOrDefault((end, hole, column));
+    }
+
+    // How many unresolved places one end's proof records for refinement before it stops looking
+    private const int MostProofPlaces = 64;
 
     private enum ProofKind { Unread, Plane, Sphere, Cylinder, Cone, Torus, Patch }
 
@@ -396,8 +457,12 @@ internal static partial class ControlledLoft
     private static bool ProofDecides(ImmutableArray<Face> faces, FaceCache cache)
     {
         foreach (var face in faces)
-            if (ProofFace.Of(face, cache, default).Kind == ProofKind.Unread)
+        {
+            if (!cache.ProofRead.TryGetValue(face, out var read))
+                cache.ProofRead[face] = read = ProofFace.Of(face, cache, default).Kind != ProofKind.Unread;
+            if (!read)
                 return false;
+        }
         return true;
     }
 
@@ -551,9 +616,10 @@ internal static partial class ControlledLoft
     private static void ColumnsProved(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache, EndProof proof)
     {
         var holds = 1e-6 * Math.Max(1, section.Size);
-        foreach (var column in columns)
+        for (int index = 0; index < columns.Length; index++)
         {
-            if (proof.Exceeded || proof.Unresolved is not null)
+            var column = columns[index];
+            if (proof.Exceeded || proof.Places.Count >= MostProofPlaces || proof.Pieces > MostProofPieces)
                 return;
             if (column.Collapsed.Length > 0 && column.Collapsed[v == 0 ? 0 : ^1])
                 continue;
@@ -576,6 +642,7 @@ internal static partial class ControlledLoft
                     if (++proof.Pieces > MostProofPieces)
                     {
                         (proof.Unresolved, proof.UnresolvedWhy) = (p, $"bounding it took more than {MostProofPieces} pieces");
+                        proof.Places.Add(new(v != 0, section.Hole, index, (a + b) / 2));
                         return;
                     }
                     var (worst, why, unread, twist, across) = PieceProved(row, column, v, a, b, runs, proof, cache, section.Size, holds);
@@ -603,17 +670,26 @@ internal static partial class ControlledLoft
                         if (sample > CurvatureTolerance)
                         {
                             proof.Exceeded = true;
+                            proof.Places.Add(new(v != 0, section.Hole, index, u));
                             return;
                         }
                     }
                     var mid = (a + b) / 2;
                     if (depth >= MostProofDepth || !(mid > a && mid < b))
                     {
-                        (proof.Unresolved, proof.UnresolvedBound) = (p, worst);
-                        proof.UnresolvedWhy = double.IsFinite(worst)
-                            ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"its bound there, {worst:G3}, couldn't be brought within it")
-                            : $"{(why == "" ? "it couldn't be bounded there" : why)}, however finely it was cut";
-                        return;
+                        // Recorded, and the next piece taken: each unresolved place is one for refinement (decision 90205)
+                        if (proof.Unresolved is null)
+                        {
+                            (proof.Unresolved, proof.UnresolvedBound) = (p, worst);
+                            proof.UnresolvedWhy = double.IsFinite(worst)
+                                ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"its bound there, {worst:G3}, couldn't be brought within it")
+                                : $"{(why == "" ? "it couldn't be bounded there" : why)}, however finely it was cut";
+                        }
+                        proof.Refinable &= double.IsFinite(worst);
+                        proof.Places.Add(new(v != 0, section.Hole, index, mid));
+                        if (proof.Places.Count >= MostProofPlaces)
+                            return;
+                        continue;
                     }
                     pieces.Push((mid, b, depth + 1));
                     pieces.Push((a, mid, depth + 1));

@@ -849,7 +849,38 @@ internal static partial class ControlledLoft
         return Build(given, options, surface, false, ref unused, objects, refused!.Error.Code);
     }
 
+    /// <summary>
+    /// The loft built (<see cref="BuildOnce"/>), and built again where a Curvature end's proof left pieces unresolved that a
+    /// finer field would settle: their places refined, at most <see cref="MostProofRetries"/> times, the last refusing
+    /// with loft-not-proved (decision 90205). A try built again drops its warnings; the try kept, or refused, keeps its own.
+    /// </summary>
     private static (ModelShape Made, LoftReport Report) Build(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, bool even, ref bool evened, IReadOnlyList<IShape>? objects, DiagnosticCode? fellBack = null)
+    {
+        ProofRefinement? refine = null;
+        for (int retry = 0; ; retry++)
+        {
+            var last = retry >= MostProofRetries;
+            using var trial = WarningLog.Trying();
+            try
+            {
+                var built = BuildOnce(given, options, surface, even, ref evened, objects, fellBack, ProofRefinement.Of(refine, last));
+                trial.Stands();
+                return built;
+            }
+            catch (ProofUnresolved unresolved) when (!last)
+            {
+                refine = ProofRefinement.With(refine, unresolved.Places, retry + 1);
+            }
+            catch
+            {
+                // A refusal is the step's, with the warnings raised on the way to it
+                trial.Stands();
+                throw;
+            }
+        }
+    }
+
+    private static (ModelShape Made, LoftReport Report) BuildOnce(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, bool even, ref bool evened, IReadOnlyList<IShape>? objects, DiagnosticCode? fellBack, ProofRefinement refine)
     {
         var closed = options.Closed;
         // By arc length throughout is by arc length between the joined points; within the faces it differs only in what
@@ -1122,7 +1153,7 @@ internal static partial class ControlledLoft
         if (tipped)
             foreach (var column in columns)
                 WithTips(column, startTip, endTip);
-        var faces = new FaceCache();
+        var faces = new FaceCache { Refine = refine };
         // Each end's picks, checked to name its faces (decision 89733)
         foreach (var (s, end) in ends)
             faces.Picked(s, end, given[s]);
@@ -2121,6 +2152,13 @@ internal static partial class ControlledLoft
     /// </summary>
     private sealed class FaceCache
     {
+        // Where earlier builds' Curvature proofs left pieces unresolved, to refine there, and whether this is the last try
+        // (decision 90205)
+        public ProofRefinement? Refine { get; init; }
+
+        // Whether the proof reads each face's surface (ProofDecides)
+        public Dictionary<Shape, bool> ProofRead { get; } = new(ShapeComparer.Same);
+
         public Dictionary<Shape, (double U, double V)> Last { get; } = new(ShapeComparer.Same);
 
         // Where the questions asked only to compare faces (Quietly) last found each face holding a point, and the point

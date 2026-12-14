@@ -17,3 +17,5 @@
     section, the place, the largest value read and the best bound.
   - The proof is held about the section's centre, so lofts far from the origin are proved as near it (a loft 8e-3 across
     and 1e5 out within 4.4e-7).
+  - Where the proof leaves pieces unresolved (or finds a point past 1e-6 the search missed), the loft is refined there and
+    built again, at most three times, before it is refused (decision 90205).
