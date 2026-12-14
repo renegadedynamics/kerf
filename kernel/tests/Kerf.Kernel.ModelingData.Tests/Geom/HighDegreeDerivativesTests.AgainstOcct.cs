@@ -283,22 +283,48 @@ public partial class HighDegreeDerivativesTests
                 foreach (double spread in new[] { 0.0, 2.0 })
                 {
                     if (degree <= 14 && spread == 0) continue;
-                    var (knots, mults) = Alternating(degree, degree + 5, ratio);
-                    int n = mults.Sum() - degree - 1;
-                    var poles = Enumerable.Range(0, n).Select(_ => new Point3D(Coarse(10), Coarse(10), Coarse(10))).ToArray();
-                    double[]? w = spread == 0 ? null : SpreadWeights(n, degree, spread);
-                    double[] flat = knots.SelectMany((k, i) => Enumerable.Repeat(k, mults[i])).ToArray();
-                    Curve3D Make() => w is null
-                        ? new BSplineCurve3D(A(poles), A(knots), A(mults), degree)
-                        : new BSplineCurve3D(A(poles), A(w), A(knots), A(mults), degree);
-                    // six spans in the middle, three short and three long
-                    var pars = Enumerable.Range((knots.Length - 1) / 2 - 3, 6)
-                        .SelectMany(i => new[] { 0.13, 0.5, 0.91 }.Select(f => knots[i] + f * (knots[i + 1] - knots[i])))
-                        .Select(u => (u, u, false));
-                    var r = Compare(Make, flat, Homogeneous(poles, w), degree, pars);
-                    Judge($"unequal degree {degree} ratio {ratio} spread 1e{spread}", r, UnequalBounds, bad);
+                    UnequalCurve(degree, ratio, spread, "unequal", bad);
                 }
         Conclude(bad);
+    }
+
+    [Fact]
+    public void Either_side_of_the_exact_construction_threshold_derivatives_are_never_worse_than_OCCTs()
+    {
+        // decision 90231: the caches build a span's derivative poles from the exact de Boor poles only where a local
+        // knot interval is more than 3 times the span (BernsteinForm.ExactSpanRatio), else by differences of its Bezier
+        // poles (round 5's cheaper way): spans 2.9 and 3.1 times shorter than their neighbors take one way each
+        _state = ReviewSeed;
+        var bad = new List<string>();
+        foreach (int degree in new[] { 6, 12, 20 })
+            foreach (double ratio in new[] { 2.9, 3.1 })
+                foreach (double spread in new[] { 0.0, 2.0 })
+                {
+                    if (degree <= 14 && spread == 0) continue;
+                    UnequalCurve(degree, ratio, spread, "threshold", bad);
+                }
+        foreach (var (du, dv, spread) in new (int, int, double)[] { (20, 3, 0), (10, 10, 2), (3, 20, 2) })
+            foreach (double ratio in new[] { 2.9, 3.1 })
+                UnequalSurface(du, dv, ratio, spread, "threshold-surface", bad);
+        Conclude(bad);
+    }
+
+    private void UnequalCurve(int degree, double ratio, double spread, string tag, List<string> bad)
+    {
+        var (knots, mults) = Alternating(degree, degree + 5, ratio);
+        int n = mults.Sum() - degree - 1;
+        var poles = Enumerable.Range(0, n).Select(_ => new Point3D(Coarse(10), Coarse(10), Coarse(10))).ToArray();
+        double[]? w = spread == 0 ? null : SpreadWeights(n, degree, spread);
+        double[] flat = knots.SelectMany((k, i) => Enumerable.Repeat(k, mults[i])).ToArray();
+        Curve3D Make() => w is null
+            ? new BSplineCurve3D(A(poles), A(knots), A(mults), degree)
+            : new BSplineCurve3D(A(poles), A(w), A(knots), A(mults), degree);
+        // six spans in the middle, three short and three long
+        var pars = Enumerable.Range((knots.Length - 1) / 2 - 3, 6)
+            .SelectMany(i => new[] { 0.13, 0.5, 0.91 }.Select(f => knots[i] + f * (knots[i + 1] - knots[i])))
+            .Select(u => (u, u, false));
+        var r = Compare(Make, flat, Homogeneous(poles, w), degree, pars);
+        Judge($"{tag} degree {degree} ratio {ratio} spread 1e{spread}", r, UnequalBounds, bad);
     }
 
     /// <summary>Unequal spans, curves, per path (decision 90231): measured 4.9e-12, 3.3e-12, 4.9e-12 (round 5's cache:
@@ -315,36 +341,39 @@ public partial class HighDegreeDerivativesTests
         (int, int, double)[] shapes = [(20, 3, 0), (3, 20, 2), (15, 16, 0), (8, 3, 1), (10, 10, 2)];
         foreach (var (du, dv, spread) in shapes)
             foreach (double ratio in new[] { 10.0, 1000.0 })
-            {
-                const int spans = 5;
-                var (uk, um) = Alternating(du, spans, ratio);
-                var (vk, vm) = Alternating(dv, spans, ratio);
-                int nu = um.Sum() - du - 1, nv = vm.Sum() - dv - 1;
-                var poles = new Point3D[nu, nv];
-                for (int i = 0; i < nu; i++)
-                    for (int j = 0; j < nv; j++)
-                        poles[i, j] = new Point3D(Coarse(10), Coarse(10), Coarse(10));
-                double[,]? weights = null;
-                if (spread > 0)
-                {
-                    double[] flat = SpreadWeights(nu * nv, Math.Max(du, dv), spread);
-                    weights = new double[nu, nv];
-                    for (int i = 0; i < nu; i++)
-                        for (int j = 0; j < nv; j++)
-                            weights[i, j] = flat[i * nv + j];
-                }
-                string name = $"unequal-surface {du}x{dv} ratio {ratio} spread 1e{spread}";
-                var c = new SurfaceCase(name, du, dv, uk, um, vk, vm, poles, weights);
-                var pars = new List<(double, double)>();
-                for (int i = 0; i < spans; i++)
-                {
-                    int j = (2 * i + 1) % spans;
-                    foreach (var (f, g) in new[] { (0.13, 0.91), (0.91, 0.13) })
-                        pars.Add((uk[i] + f * (uk[i + 1] - uk[i]), vk[j] + g * (vk[j + 1] - vk[j])));
-                }
-                Judge(name, CompareSurface(c, pars), UnequalSurfaceBounds, bad, SurfacePaths);
-            }
+                UnequalSurface(du, dv, ratio, spread, "unequal-surface", bad);
         Conclude(bad);
+    }
+
+    private void UnequalSurface(int du, int dv, double ratio, double spread, string tag, List<string> bad)
+    {
+        const int spans = 5;
+        var (uk, um) = Alternating(du, spans, ratio);
+        var (vk, vm) = Alternating(dv, spans, ratio);
+        int nu = um.Sum() - du - 1, nv = vm.Sum() - dv - 1;
+        var poles = new Point3D[nu, nv];
+        for (int i = 0; i < nu; i++)
+            for (int j = 0; j < nv; j++)
+                poles[i, j] = new Point3D(Coarse(10), Coarse(10), Coarse(10));
+        double[,]? weights = null;
+        if (spread > 0)
+        {
+            double[] flat = SpreadWeights(nu * nv, Math.Max(du, dv), spread);
+            weights = new double[nu, nv];
+            for (int i = 0; i < nu; i++)
+                for (int j = 0; j < nv; j++)
+                    weights[i, j] = flat[i * nv + j];
+        }
+        string name = $"{tag} {du}x{dv} ratio {ratio} spread 1e{spread}";
+        var c = new SurfaceCase(name, du, dv, uk, um, vk, vm, poles, weights);
+        var pars = new List<(double, double)>();
+        for (int i = 0; i < spans; i++)
+        {
+            int j = (2 * i + 1) % spans;
+            foreach (var (f, g) in new[] { (0.13, 0.91), (0.91, 0.13) })
+                pars.Add((uk[i] + f * (uk[i + 1] - uk[i]), vk[j] + g * (vk[j + 1] - vk[j])));
+        }
+        Judge(name, CompareSurface(c, pars), UnequalSurfaceBounds, bad, SurfacePaths);
     }
 
     /// <summary>

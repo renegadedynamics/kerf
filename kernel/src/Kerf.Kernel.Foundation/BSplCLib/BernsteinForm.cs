@@ -286,6 +286,32 @@ internal static class BernsteinForm
     }
 
     /// <summary>
+    /// Kerf (decision 90231): the ratio of a local knot interval to the span past which the caches take the span's
+    /// derivative poles from the exact de Boor poles (<see cref="DerivativeFromDeBoor"/>): at or under it, differencing
+    /// the span's Bezier poles (round 5's cheaper way) measured within twice OCCT's error.
+    /// </summary>
+    public const double ExactSpanRatio = 3.0;
+
+    /// <summary>
+    /// Kerf (decision 90231): true if some local knot interval of the span (its 2 · <paramref name="degree"/> local
+    /// <paramref name="knots"/>) is more than <see cref="ExactSpanRatio"/> times the span: a span much shorter than its
+    /// neighbors, whose Bezier poles lie close together at the size of the longer spans' geometry, so differencing them
+    /// amplifies the conversion's rounding by about (degree / h)^order.
+    /// </summary>
+    public static bool NeedsExactDerivatives(int degree, ReadOnlySpan<double> knots)
+    {
+        double limit = ExactSpanRatio * (knots[degree] - knots[degree - 1]);
+        for (int i = 0; i < 2 * degree - 1; i++)
+        {
+            if (knots[i + 1] - knots[i] > limit)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
     /// Kerf (decision 90231): true if the span's <paramref name="degree"/> local knots on each side are equal (a Bezier
     /// span): its de Boor poles are its Bezier poles, and differencing them loses nothing more than the direct path.
     /// </summary>

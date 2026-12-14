@@ -38,6 +38,7 @@ internal class Cache : Transient
     // the span's conversion coefficients (BernsteinForm.ConversionCoefficients), computed with order 1, shared by all
     private readonly double[]? _coefficients;
     private int _orders;
+    private bool _coefficientsReady;
     private bool _bezier;
 
     /// <summary>
@@ -222,12 +223,41 @@ internal class Cache : Transient
 
     /// <summary>
     /// Kerf (decisions 90221, 90231): a span just cached in Bezier form: its poles times their binomials, for
-    /// BernsteinForm.Evaluate; no derivative poles yet (<see cref="EnsureDerivativePoles"/>).
+    /// BernsteinForm.Evaluate. Where no local knot interval is more than 3 times the span (most spans: uniform knots,
+    /// Bezier spans), the first and second derivatives' poles at once by differences of the Bezier poles, as round 5;
+    /// the third there, and every order elsewhere, are built from the exact poles when first needed
+    /// (<see cref="EnsureDerivativePoles"/>).
     /// </summary>
     private void StartBernstein()
     {
-        global::Kerf.Engine.Geometry.Splines.BernsteinForm.ScaleByBinomials(_polesWeights.AsSpan(), _params.Degree + 1, _rowLength);
+        int degree = _params.Degree;
         _orders = 0;
+        _coefficientsReady = false;
+        if (!global::Kerf.Engine.Geometry.Splines.BernsteinForm.NeedsExactDerivatives(degree, _exact.AsSpan((degree + 1) * _rowLength, 2 * degree)))
+        {
+            // Kerf (decision 90231): no local interval more than 3 times the span: the first and second derivatives'
+            // poles by differences of the Bezier poles, at once (round 5's way, O(degree) per order), before the
+            // binomials; the third, whose (degree / h)^3 measured up to 2.9 times OCCT's at a ratio of 2.9, from the
+            // exact poles when first asked
+            ReadOnlySpan<double> source = _polesWeights.AsSpan();
+            Span<double> target = _derivativePoles;
+            for (int r = 1; r <= Math.Min(2, degree); r++)
+            {
+                int count = degree + 2 - r; // the poles of order r - 1
+                global::Kerf.Engine.Geometry.Splines.BernsteinForm.Differences(source, count, _rowLength, count - 1, target);
+                source = target;
+                target = target[((count - 1) * _rowLength)..];
+            }
+            int offset = 0;
+            for (int r = 1; r <= Math.Min(2, degree); r++)
+            {
+                int count = degree + 1 - r;
+                global::Kerf.Engine.Geometry.Splines.BernsteinForm.ScaleByBinomials(_derivativePoles.AsSpan(offset), count, _rowLength);
+                offset += count * _rowLength;
+            }
+            _orders = 2;
+        }
+        global::Kerf.Engine.Geometry.Splines.BernsteinForm.ScaleByBinomials(_polesWeights.AsSpan(), degree + 1, _rowLength);
     }
 
     /// <summary>
@@ -248,9 +278,10 @@ internal class Cache : Transient
         }
         ReadOnlySpan<double> exact = _exact;
         ReadOnlySpan<double> knots = exact.Slice((degree + 1) * _rowLength, 2 * degree);
-        if (_orders == 0)
+        if (!_coefficientsReady)
         {
             global::Kerf.Engine.Geometry.Splines.BernsteinForm.ConversionCoefficients(degree, knots, _coefficients);
+            _coefficientsReady = true;
         }
         int size = (degree + 1) * _rowLength;
         int offset = 0;

@@ -49,6 +49,9 @@ internal class SurfaceCache : Transient
     private readonly double[]? _coefficients;
     private int _orders;
     private bool _acrossBezier;
+    // Kerf (decision 90231): the derivatives across by differences of the row (no blocks with l > 0): a Bezier span
+    // across, or one with no local interval more than 3 times the span (BernsteinForm.NeedsExactDerivatives)
+    private bool _acrossByRows;
     // Kerf (decision 90231): the cache's local parameter s is taken about the span's middle as rounded
     // (SpanStart + SpanLength / 2), the Bernstein form is on the exact span: the rounded middle's offset from the
     // exact one, in units of s (along the larger degree, then across), added to s before the Bernstein parameter
@@ -174,14 +177,43 @@ internal class SurfaceCache : Transient
             // BernsteinForm.Evaluate; the derivative blocks are built when first needed (EnsureBlocks)
             int maxDegree = Max(_paramsU.Degree, _paramsV.Degree);
             int minDegree = Min(_paramsU.Degree, _paramsV.Degree);
-            global::Kerf.Engine.Geometry.Splines.BernsteinForm.ScaleByBinomials(_polesWeights.AsSpan(), maxDegree + 1, _polesWeights.RowLength());
             ReadOnlySpan<double> knotsMin = _exact.AsSpan((maxDegree + 1) * _polesWeights.RowLength(), 2 * minDegree);
             _acrossBezier = minDegree < 1 || global::Kerf.Engine.Geometry.Splines.BernsteinForm.IsBezierSpan(minDegree, knotsMin);
+            _acrossByRows = _acrossBezier || !global::Kerf.Engine.Geometry.Splines.BernsteinForm.NeedsExactDerivatives(minDegree, knotsMin);
+            ReadOnlySpan<double> knotsMax = _exact.AsSpan((maxDegree + 1) * _polesWeights.RowLength() + 2 * minDegree, 2 * maxDegree);
             double shiftU = (spanStartU - _paramsU.SpanStart - spanLengthU) / spanLengthU;
             double shiftV = (spanStartV - _paramsV.SpanStart - spanLengthV) / spanLengthV;
             bool isMaxU = _paramsU.Degree > _paramsV.Degree;
             (_maxShift, _minShift) = isMaxU ? (shiftU, shiftV) : (shiftV, shiftU);
             _orders = 0;
+            if (_acrossByRows && !global::Kerf.Engine.Geometry.Splines.BernsteinForm.NeedsExactDerivatives(maxDegree, knotsMax))
+            {
+                // Kerf (decision 90231): neither direction has a local interval more than 3 times the span: the blocks
+                // (1, 0) and (2, 0) by differences of the Bezier poles along, at once (round 5's way, O(degree) per
+                // order), before the poles take their binomials
+                BuildBlocksByDifferences(maxDegree);
+                _orders = 2;
+            }
+            global::Kerf.Engine.Geometry.Splines.BernsteinForm.ScaleByBinomials(_polesWeights.AsSpan(), maxDegree + 1, _polesWeights.RowLength());
+        }
+    }
+
+    // Kerf (decision 90231): blocks (1, 0) and (2, 0) as round 5 took them: differences of the patch's Bezier poles along
+    // the larger degree (before their binomials), each order's then scaled by its binomials
+    private void BuildBlocksByDifferences(int maxDegree)
+    {
+        int width = _polesWeights.RowLength();
+        ReadOnlySpan<double> source = _polesWeights.AsSpan();
+        for (int k = 1; k <= Min(2, maxDegree); k++)
+        {
+            int count = maxDegree + 2 - k;
+            Span<double> target = _blocks.AsSpan(_blockAt![3 * k], (count - 1) * width);
+            global::Kerf.Engine.Geometry.Splines.BernsteinForm.Differences(source, count, width, 0.5 * (count - 1), target);
+            source = target;
+        }
+        for (int k = 1; k <= Min(2, maxDegree); k++)
+        {
+            global::Kerf.Engine.Geometry.Splines.BernsteinForm.ScaleByBinomials(_blocks.AsSpan(_blockAt![3 * k]), maxDegree + 1 - k, width);
         }
     }
 
@@ -227,7 +259,7 @@ internal class SurfaceCache : Transient
         Span<double> row = _scratch.AsSpan(2 * (maxDegree + 1) * cols, cols);
         for (int l = 0; l <= Min(top, minDegree); l++)
         {
-            if (l > 0 && _acrossBezier)
+            if (l > 0 && _acrossByRows)
             {
                 break;
             }
@@ -243,7 +275,7 @@ internal class SurfaceCache : Transient
                 ReadOnlySpan<double> source = exact.Slice(pr * cols, cols);
                 if (_acrossBezier)
                 {
-                    // l = 0 here: across, the de Boor poles are the Bezier poles
+                    // l = 0 here: across, the de Boor poles are the Bezier poles (otherwise converted below, order 0)
                     source.CopyTo(across[(pr * width)..]);
                     continue;
                 }
@@ -590,7 +622,7 @@ internal class SurfaceCache : Transient
                     point.Clear();
                     continue;
                 }
-                if (_acrossBezier)
+                if (_acrossByRows)
                 {
                     if (l == 0)
                     {
