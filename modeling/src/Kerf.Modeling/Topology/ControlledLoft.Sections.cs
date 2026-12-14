@@ -10,6 +10,8 @@ internal static partial class ControlledLoft
     private sealed class Piece
     {
         private const int Cells = 32;
+        // The most cells a centerline's table cut at its knots takes (decision 90241): past it, this many even cells
+        private const int MostCells = 4096;
         private static readonly double[] GaussX = [-0.9602898564975363, -0.7966664774136267, -0.5255324099163290, -0.1834346424956498, 0.1834346424956498, 0.5255324099163290, 0.7966664774136267, 0.9602898564975363];
         private static readonly double[] GaussW = [0.1012285362903763, 0.2223810344533745, 0.3137066458778873, 0.3626837833783620, 0.3626837833783620, 0.3137066458778873, 0.2223810344533745, 0.1012285362903763];
 
@@ -24,13 +26,26 @@ internal static partial class ControlledLoft
         public double ParameterLength => Math.Abs(T1 - T0);
         // A line's and a circle's speed is constant, so its arc length is its parameter's, scaled
         private bool EvenSpeed => Kind == PieceKind.Line || Curve.Kind == CurveKind.Circle;
+        /// <summary>
+        /// Whether its arc length is tabulated on cells cut at its B-spline's knots and halved to rounding (decision 90241): a
+        /// centerline's, whose length is the loft's λ. Else (a section's, a rail's) on 32 even cells, as before.
+        /// </summary>
+        public bool ByKnots { get; init; }
         private double[]? _arc;
+        // The cells' ends, the way the loft runs, where the table is cut at knots and halved; null for 32 even cells
+        private double[]? _cuts;
 
         public Piece Measured()
         {
             if (EvenSpeed)
             {
                 ArcLength = Math.Abs(T1 - T0) * Speed(T0);
+                return this;
+            }
+            if (ByKnots && KnotCuts() is { } cuts)
+            {
+                (_cuts, _arc) = Tabulated(cuts);
+                ArcLength = _arc[^1];
                 return this;
             }
             _arc = new double[Cells + 1];
@@ -40,7 +55,75 @@ internal static partial class ControlledLoft
             return this;
         }
 
-        public Piece Reversed() => new Piece { Edge = Edge, Curve = Curve, Basis = Basis, Kind = Kind, T0 = T1, T1 = T0 }.Measured();
+        // A B-spline's cells for its table (decision 90241), before they are halved: the 32 even cells cut again at every
+        // knot between its ends, so that no rule runs across a knot, where the curve may be only C1 or C2. Past MostCells,
+        // MostCells even cells. Null for any other curve.
+        private double[]? KnotCuts()
+        {
+            var basis = Basis is TrimmedCurve3D trimmed ? trimmed.BasisCurve : Basis;
+            if (basis is not BSplineCurve3D spline)
+                return null;
+            var (lo, hi) = (Math.Min(T0, T1), Math.Max(T0, T1));
+            var near = 1e-12 * Math.Max(hi - lo, Math.Max(Math.Abs(lo), Math.Abs(hi)));
+            var inner = new List<double>();
+            for (int k = 0; k < spline.KnotCount; k++)
+                if (spline.Knots[k] > lo + near && spline.Knots[k] < hi - near)
+                    inner.Add(spline.Knots[k]);
+            if (inner.Count + Cells > MostCells)
+                return [.. Enumerable.Range(0, MostCells + 1).Select(c => T(c / (double)MostCells))];
+            // The even cuts and the knots in the loft's order, a knot within rounding of an even cut taken as it
+            var cuts = new List<double>(inner.Count + Cells + 1);
+            foreach (var t in Enumerable.Range(0, Cells + 1).Select(c => T(c / (double)Cells)).Concat(inner).OrderBy(t => (t - T0) * Math.Sign(T1 - T0)))
+                if (cuts.Count == 0 || Math.Abs(t - cuts[^1]) > near)
+                    cuts.Add(t);
+                else if (t == T1)
+                    cuts[^1] = T1;
+            return [.. cuts];
+        }
+
+        // The table on cells cut at the knots, each halved until Gauss's rule over it agrees with the rule over its halves to
+        // 1e-14 of the piece's length (and the halves kept), at most 12 times, and once each past MostCells (decision 90241).
+        // The table is then the arc length to rounding, and, more to the point, so is the coordinate between its cuts, one
+        // rule over part of a cell: the loft's λ is smooth in t. On 32 even cells it wasn't, at a high degree: the rule's
+        // error, different in each cell, put a kink in λ at every cut, so in the loft as defined along λ, and the fit, which
+        // halves its spans to settle a smooth target, couldn't (a degree-25 centerline of 400 poles: its bound 1.9e-3 mm with
+        // 261 poles of the fit and 517 alike; 1e-7 mm on the cells halved).
+        private (double[] Cuts, double[] Arc) Tabulated(double[] cuts)
+        {
+            var (atCuts, arc) = (new List<double>(cuts.Length) { cuts[0] }, new List<double>(cuts.Length) { 0 });
+            var rules = new double[cuts.Length - 1];
+            for (int c = 0; c < rules.Length; c++)
+                rules[c] = Integrate(cuts[c], cuts[c + 1]);
+            // (MostCells even cells, past as many knots, are taken as they are)
+            if (rules.Length >= MostCells)
+            {
+                var sums = new double[cuts.Length];
+                for (int c = 0; c < rules.Length; c++)
+                    sums[c + 1] = sums[c] + rules[c];
+                return (cuts, sums);
+            }
+            var near = 1e-14 * rules.Sum();
+            void Cell(double a, double b, double rule, int depth)
+            {
+                var middle = (a + b) / 2;
+                var (first, second) = (Integrate(a, middle), Integrate(middle, b));
+                if (depth < 12 && atCuts.Count < MostCells && Math.Abs(first + second - rule) > near)
+                {
+                    Cell(a, middle, first, depth + 1);
+                    Cell(middle, b, second, depth + 1);
+                    return;
+                }
+                atCuts.Add(middle);
+                arc.Add(arc[^1] + first);
+                atCuts.Add(b);
+                arc.Add(arc[^1] + second);
+            }
+            for (int c = 0; c < rules.Length; c++)
+                Cell(cuts[c], cuts[c + 1], rules[c], 0);
+            return ([.. atCuts], [.. arc]);
+        }
+
+        public Piece Reversed() => new Piece { Edge = Edge, Curve = Curve, Basis = Basis, Kind = Kind, T0 = T1, T1 = T0, ByKnots = ByKnots }.Measured();
 
         private double T(double fraction) => T0 + (T1 - T0) * fraction;
 
@@ -62,7 +145,11 @@ internal static partial class ControlledLoft
             return Math.Abs(sum * half);
         }
 
-        public Point3D At(double t) => Curve.Evaluate(t);
+        public Point3D At(double t)
+        {
+            OnPiece(t, T0, T1, "a point");
+            return Curve.Evaluate(t);
+        }
 
         // The kernel's MinimalTwist law on the piece's curve, carried along it once (review 1 of decision 89802: a centerline
         // asks for its frames many times)
@@ -77,7 +164,10 @@ internal static partial class ControlledLoft
         /// <summary>The unit tangent the way the loft runs round the section.</summary>
         public Vector3D Tangent(double t) => Curve.Derivative(t, 1).Normalized() * Math.Sign(T1 - T0);
 
-        /// <summary>The parameter at a coordinate (arc length or parameter) from where the loft enters the edge.</summary>
+        /// <summary>
+        /// The parameter at a coordinate (arc length or parameter) from where the loft enters the edge: within the cell of
+        /// the table that holds the coordinate, always (decision 90240).
+        /// </summary>
         public double TAt(double coordinate, LoftPairing pairing)
         {
             var length = pairing == LoftPairing.ArcLength ? ArcLength : ParameterLength;
@@ -87,7 +177,7 @@ internal static partial class ControlledLoft
                 return T1;
             if (pairing == LoftPairing.Parameter || EvenSpeed)
                 return T0 + (T1 - T0) * coordinate / length;
-            int lo = 0, hi = Cells;
+            int lo = 0, hi = _arc!.Length - 1;
             while (hi - lo > 1)
             {
                 var middle = (lo + hi) / 2;
@@ -96,18 +186,34 @@ internal static partial class ControlledLoft
                 else
                     hi = middle;
             }
-            // Newton's method within the cell from a straight guess: the speed is smooth there, so a few steps settle it
-            var (ta, tb) = (T(lo / (double)Cells), T(hi / (double)Cells));
+            // Newton's method within the cell from a straight guess, safeguarded (decision 90240): the cell brackets the
+            // parameter (its start falls short of the coordinate, its end reaches it), each step narrows the bracket by the
+            // sign of its miss, and a step that would leave it bisects it instead. Unguarded, a step from a cell where the
+            // speed varies much (a long high-degree B-spline's clamped end, over 32 even cells) left the curve, and Newton
+            // then walked away on the curve extrapolated, the miss growing 2.7 times a step
+            var (ta, tb) = _cuts is { } cuts ? (cuts[lo], cuts[hi]) : (T(lo / (double)Cells), T(hi / (double)Cells));
             var t = ta + (tb - ta) * (coordinate - _arc![lo]) / (_arc[hi] - _arc[lo]);
-            for (int i = 0; i < 20; i++)
+            var (shortOf, past) = (ta, tb);
+            for (int i = 0; i < 60; i++)
             {
                 var miss = _arc[lo] + Integrate(ta, t) - coordinate;
-                var step = miss / Speed(t) * Math.Sign(T1 - T0);
-                t -= step;
-                if (Math.Abs(step) < 1e-15 * Math.Max(1, Math.Abs(t)))
+                if (miss == 0)
                     break;
+                if (miss < 0)
+                    shortOf = t;
+                else
+                    past = t;
+                // (Newton's step, and its test of convergence, as before: where no step leaves the cell, t is as it was)
+                var step = miss / Speed(t) * Math.Sign(T1 - T0);
+                var next = t - step;
+                if (Math.Abs(step) < 1e-15 * Math.Max(1, Math.Abs(next)))
+                {
+                    t = next;
+                    break;
+                }
+                t = next > Math.Min(shortOf, past) && next < Math.Max(shortOf, past) ? next : (shortOf + past) / 2;
             }
-            return t;
+            return Math.Clamp(t, Math.Min(ta, tb), Math.Max(ta, tb));
         }
 
         /// <summary>The coordinate (arc length or parameter) of the parameter t from where the loft enters the edge.</summary>
@@ -117,10 +223,40 @@ internal static partial class ControlledLoft
                 return Math.Abs(t - T0);
             if (EvenSpeed)
                 return ArcLength * (t - T0) / (T1 - T0);
+            if (_cuts is { } cuts)
+            {
+                // The last cell starting at or before t, the way the loft runs
+                int lo = 0, hi = cuts.Length - 1;
+                while (hi - lo > 1)
+                {
+                    var middle = (lo + hi) / 2;
+                    if ((t - cuts[middle]) * (T1 - T0) >= 0)
+                        lo = middle;
+                    else
+                        hi = middle;
+                }
+                return _arc![lo] + Integrate(cuts[lo], t);
+            }
             var fraction = (t - T0) / (T1 - T0);
             var cell = Math.Clamp((int)Math.Floor(fraction * Cells), 0, Cells - 1);
             return _arc![cell] + Integrate(T(cell / (double)Cells), t);
         }
+    }
+
+    /// <summary>
+    /// Fails, as an internal error, where a parameter the loft asks of a curve lies off its stretch [t0, t1] by more than
+    /// rounding (decision 90242): a curve evaluated there is the curve extrapolated, and what the loft builds or measures on
+    /// it isn't the loft's. This is how a wrong inversion of the arc length reached the frame law and hung it.
+    /// </summary>
+    private static void OnPiece(double t, double t0, double t1, string what)
+    {
+        var (lo, hi) = (Math.Min(t0, t1), Math.Max(t0, t1));
+        var slack = 1e-9 * (hi - lo) + 1e-15 * Math.Max(Math.Abs(lo), Math.Abs(hi));
+        if (t >= lo - slack && t <= hi + slack)
+            return;
+        throw Refusal(ModelingDiagnostics.LoftFailed, string.Create(CultureInfo.InvariantCulture,
+            $"The loft asked for {what} at parameter {t:G17} of a curve it runs along between {lo:G17} and {hi:G17}: off the curve, so the loft would be built on it extrapolated. This is the loft's own error; please report it."),
+            [("parameter", t), ("from", lo), ("to", hi)]);
     }
 
     /// <summary>
@@ -362,7 +498,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>A wire of a section as the loft reads it: its edges chained in order, closed, with its centre and normal.</summary>
-    private static Section ReadWire(Wire wire, Shape given, int index, int hole, bool open = false)
+    private static Section ReadWire(Wire wire, Shape given, int index, int hole, bool open = false, bool byKnots = false)
     {
         var edges = wire.OrderedEdges().ValueOrFailure().Where(e => !e.IsDegenerate).ToList();
         if (edges.Count == 0)
@@ -383,7 +519,7 @@ internal static partial class ControlledLoft
                 CurveKind.BSplineCurve or CurveKind.BezierCurve => PieceKind.Spline,
                 _ => PieceKind.Other,
             };
-            pieces.Add(new Piece { Edge = edge, Curve = curve, Basis = basis, Kind = kind, T0 = forward ? a : b, T1 = forward ? b : a }.Measured());
+            pieces.Add(new Piece { Edge = edge, Curve = curve, Basis = basis, Kind = kind, T0 = forward ? a : b, T1 = forward ? b : a, ByKnots = byKnots }.Measured());
             vertices.Add(forward ? edge.FirstVertex : edge.LastVertex);
         }
         // Closed: each edge ends where the next begins. A surface loft takes an open section too (decision 88003): its last

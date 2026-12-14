@@ -591,6 +591,9 @@ internal class CorrectedFrenet : TrihedronLaw
     }
 
     // The angle law at Param, corrected where the interpolated law strays from the local angle (OCC78).
+    // Total, where OCCT's isn't (decision 90243): a parameter before the first sample is corrected against the first, as
+    // one past the last is against the last, and the bisection stops after 64 halvings. OCCT's bisection never ends for a
+    // parameter before the first sample (it shrinks to the first and stays there), which hung a loft along a centerline.
     private double GetAngleAT(double param)
     {
         // Search index of low margin from poles of TLaw by bisection method
@@ -603,9 +606,13 @@ internal class CorrectedFrenet : TrihedronLaw
         {
             iC = iE;
         }
-        if (iC < iE)
+        else if (!(param >= _hArrPoles.Value(iB)))
         {
-            while (_hArrPoles.Value(iC) > param || param > _hArrPoles.Value(iC + 1))
+            iC = iB;
+        }
+        else if (iC < iE)
+        {
+            for (int halvings = 0; halvings < 64 && (_hArrPoles.Value(iC) > param || param > _hArrPoles.Value(iC + 1)); halvings++)
             {
                 if (_hArrPoles.Value(iC) < param)
                 {
