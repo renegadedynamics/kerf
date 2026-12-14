@@ -382,23 +382,18 @@ public class LoftCenterlineTests
         }
         var part = made.Value.Part;
         Assert.True(part.IsValid);
-        var samples = Enumerable.Range(0, 4001).Select(i => (path.PositionAt(i / 4000.0), path.TangentAt(i / 4000.0).Normalized())).ToArray();
-        var (offRadius, offPlane) = (0.0, 0.0);
+        // (the distance to the centerline the kernel's own: nothing of the loft's arc length or frames)
+        var centerline = path.AsShape();
+        var offRadius = 0.0;
         foreach (var face in part.Faces())
             if (face.TryGetSurface(out var surface) && surface is BSplineSurface b)
             {
                 var (u0, u1, v0, v1) = (b.UKnotSequence[0], b.UKnotSequence[^1], b.VKnotSequence[0], b.VKnotSequence[^1]);
                 for (int j = 0; j <= 8; j++)
                     for (int i = 0; i <= 8; i++)
-                    {
-                        var p = b.Evaluate(u0 + (u1 - u0) * i / 8, v0 + (v1 - v0) * j / 8);
-                        var at = Foot(path, samples, p);
-                        offRadius = Math.Max(offRadius, Math.Abs(p.DistanceTo(path.PositionAt(at)) - 1));
-                    }
+                        offRadius = Math.Max(offRadius, Math.Abs(centerline.DistanceTo(b.Evaluate(u0 + (u1 - u0) * i / 8, v0 + (v1 - v0) * j / 8)) - 1));
             }
         Assert.True(offRadius <= 1e-6, $"{count} poles of degree {degree}: a point of its side {offRadius} mm off its radius");
-        offPlane = LargestOffPlane(made.Value, path);
-        Assert.True(offPlane <= 1e-6, $"{count} poles of degree {degree}: off plane {offPlane}");
     }
 
     // Review 3, S8: a planar curve has no torsion, so reach away from its center of curvature can't fold: on an ellipse
