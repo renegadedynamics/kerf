@@ -555,22 +555,32 @@ internal static partial class ControlledLoft
                 }
             }
             cuts.Add(tb);
-            // Where the curve stops at a knot (its speed vanishes, decision 90301), it may leave the place in another
-            // direction than it came: a corner, refused as one between curves is. Elsewhere a knot below C3 that is cut is
-            // C1 or better, with one tangent
-            for (int c = 1; c + 1 < cuts.Count; c++)
+            // Where the curve stops (its speed vanishes: coincident poles, decision 90301) at its ends or at a knot between, cut
+            // or not: where it leaves in another direction than it came, a corner, refused as one between curves is; where
+            // it goes on the same way, refused as a stop, as the kernel's MinimalTwist frames, which the loft's are carried
+            // from, can't be taken there (both threw before, "vector has zero norm"). A stop between knots isn't looked for:
+            // a fault met there is the safety net's (decision 90303)
+            if (piece.Basis is BSplineCurve3D or TrimmedCurve3D { BasisCurve: BSplineCurve3D } && kind == BandKind.Other)
             {
+                var spline = (piece.Basis as BSplineCurve3D) ?? (BSplineCurve3D)((TrimmedCurve3D)piece.Basis).BasisCurve;
+                var (lo, hi) = (Math.Min(ta, tb), Math.Max(ta, tb));
                 var mean = piece.ArcLength / Math.Max(piece.ParameterLength, double.Epsilon);
-                if (piece.Curve.Derivative(cuts[c], 1).Magnitude > 1e-12 * mean)
-                    continue;
-                var (into, outOf) = (piece.Leaving(cuts[c], -Math.Sign(tb - ta)), piece.Leaving(cuts[c], Math.Sign(tb - ta)));
-                var turn = Math.Atan2(into.Cross(outOf).Magnitude, into.Dot(outOf));
-                if (turn > AngularTolerance)
+                IEnumerable<double> sites = [ta, .. Enumerable.Range(0, spline.KnotCount).Select(k => spline.Knots[k]).Where(k => k > lo && k < hi), tb];
+                foreach (var at in sites)
                 {
-                    var p = piece.At(cuts[c]);
-                    throw Refusal(ModelingDiagnostics.LoftCenterlineCorner, string.Create(CultureInfo.InvariantCulture,
-                        $"The centerline stops and turns a corner of {turn:G3} rad at ({p.X:G6}, {p.Y:G6}, {p.Z:G6}), between the loft's sections, where the planes square to it jump: join its curves smoothly there."),
-                        [("angle", turn), ("x", p.X), ("y", p.Y), ("z", p.Z)], path.Given);
+                    if (piece.Curve.Derivative(at, 1).Magnitude > 1e-12 * mean)
+                        continue;
+                    var p = piece.At(at);
+                    var inner = at != ta && at != tb;
+                    var (into, outOf) = inner ? (piece.Leaving(at, -Math.Sign(tb - ta)), piece.Leaving(at, Math.Sign(tb - ta))) : (default, default);
+                    var turn = inner ? Math.Atan2(into.Cross(outOf).Magnitude, into.Dot(outOf)) : 0;
+                    if (turn > AngularTolerance)
+                        throw Refusal(ModelingDiagnostics.LoftCenterlineCorner, string.Create(CultureInfo.InvariantCulture,
+                            $"The centerline stops and turns a corner of {turn:G3} rad at ({p.X:G6}, {p.Y:G6}, {p.Z:G6}), between the loft's sections, where the planes square to it jump: join its curves smoothly there."),
+                            [("angle", turn), ("x", p.X), ("y", p.Y), ("z", p.Z)], path.Given);
+                    throw Refusal(ModelingDiagnostics.LoftCenterlineAmbiguous, string.Create(CultureInfo.InvariantCulture,
+                        $"The centerline stops at ({p.X:G6}, {p.Y:G6}, {p.Z:G6}) (its speed is zero there: poles at one place), where the loft can't carry its frames: remove the repeated poles."),
+                        [("x", p.X), ("y", p.Y), ("z", p.Z)], path.Given);
                 }
             }
             for (int c = 0; c + 1 < cuts.Count; c++)

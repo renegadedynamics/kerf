@@ -197,7 +197,7 @@ internal static partial class ControlledLoft
         /// The unit tangent the way the loft runs, as the limit from one side of <paramref name="t"/> (<paramref name="side"/>
         /// +1: greater parameters; −1: smaller) (decision 90301). Where the speed is more than 1e-12 of the piece's mean speed,
         /// the first derivative, as before. Where it is less (the curve stops), the first derivative of the curve that doesn't
-        /// vanish there, from that side (evaluated a few ulps in: where a B-spline's top derivative jumps at a knot), turned
+        /// vanish there (its reach over the piece more than 1e-6 of the largest's), from that side (evaluated a few ulps in: where a B-spline's top derivative jumps at a knot), turned
         /// the way the curve moves there: C(t + h) − C(t) ≈ Dⁿ hⁿ / n!, so moving forward in the parameter the curve runs
         /// along Dⁿ·sideⁿ⁻¹. A B-spline span that doesn't move at all (all its poles at one place) is passed over to the next
         /// knot on that side. A piece that doesn't move anywhere is refused.
@@ -225,12 +225,20 @@ internal static partial class ControlledLoft
                         break;
                     inside = next;
                 }
+                // Each derivative's reach over the piece's parameter, |Dⁿ|·Δⁿ: the first that is more than 1e-6 of the
+                // largest (and not negligible against the piece's length). A few ulps in, a derivative that vanishes at
+                // the place is the next one's times those ulps, far below that, never taken for the direction
+                var ds = new Vector3D[most + 1];
+                var reach = new double[most + 1];
                 for (int n = 2; n <= most; n++)
                 {
-                    var d = Curve.Derivative(inside, n);
-                    if (d.Magnitude * Math.Pow(ParameterLength, n) > 1e-12 * ArcLength)
-                        return d.Normalized() * ((n - 1) % 2 == 0 || side > 0 ? 1 : -1) * way;
+                    ds[n] = Curve.Derivative(inside, n);
+                    reach[n] = ds[n].Magnitude * Math.Pow(ParameterLength, n);
                 }
+                var largest = reach.Max();
+                for (int n = 2; n <= most; n++)
+                    if (reach[n] > 1e-6 * largest && reach[n] > 1e-12 * ArcLength)
+                        return ds[n].Normalized() * ((n - 1) % 2 == 0 || side > 0 ? 1 : -1) * way;
                 // The span on that side doesn't move: from the next knot on that side
                 if (spline is null)
                     break;
@@ -315,8 +323,29 @@ internal static partial class ControlledLoft
                 t = next > Math.Min(shortOf, past) && next < Math.Max(shortOf, past) ? next : (shortOf + past) / 2;
             }
             t = Math.Clamp(t, Math.Min(ta, tb), Math.Max(ta, tb));
-            if (!settled && _bySpans)
-                Missed(coordinate, length, _arc[lo] + Integrate(ta, t) - coordinate);
+            if (!settled)
+            {
+                // Unsettled, on any table (decision 90304; before it, a section's or a rail's even cells were never
+                // checked, decision 90247): where the miss is more than 1e-9 of the length, bisection on the bracket Newton
+                // left, which the arc's monotonicity makes converge (a degree-1 rail's corner inside an even cell, where
+                // Newton's steps bounce from one side's speed to the other's, missed by 0.052 mm after 60 steps), to 1e-9
+                // of the length or until the bracket can't be halved; a miss left after it fails loudly (Missed)
+                var miss = _arc[lo] + Integrate(ta, t) - coordinate;
+                for (int i = 0; i < 200 && Math.Abs(miss) > 1e-9 * length; i++)
+                {
+                    var middle = (shortOf + past) / 2;
+                    if (middle == shortOf || middle == past)
+                        break;
+                    var there = _arc[lo] + Integrate(ta, middle) - coordinate;
+                    if (there < 0)
+                        shortOf = middle;
+                    else
+                        past = middle;
+                    if (Math.Abs(there) < Math.Abs(miss))
+                        (t, miss) = (middle, there);
+                }
+                Missed(coordinate, length, miss);
+            }
             return t;
         }
 
@@ -325,10 +354,9 @@ internal static partial class ControlledLoft
         // by more than 1e-9 of the length (review 1 of decision 90240, S1): a parameter so far off would make the loft
         // something else than what was asked, and its bounds measured on it a figure not about the user's loft. Where it
         // settled, the miss is the last step's, under rounding, so it isn't measured again (no cost on any ordinary loft).
-        // Only on a centerline's knot-cut table, where each cell is one span (decisions 90246, 90247), not on the MostCells
-        // even cells past MostCells knots: on those, as on the 32 even cells of a
-        // section or a rail a cell may run across a degree-1 rail's corner, where the inversion has long given a t without
-        // settling (a rail of LoftEndsTests misses by 0.05 mm there, and is refused for its uneven crossings first)
+        // On every table since decision 90304 (before it, only on a centerline's knot-cut table, decisions 90246 and 90247),
+        // after bisection on what Newton left: a section's or a rail's even cell may run across a degree-1 rail's corner,
+        // where Newton gave a t without settling (a rail of LoftEndsTests missed by 0.05 mm there with no error)
         private void Missed(double coordinate, double length, double miss)
         {
             if (Math.Abs(miss) <= 1e-9 * length)
