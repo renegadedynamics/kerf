@@ -3827,11 +3827,15 @@ Kerf.Modeling.LoftReport.EndReport.CurvatureAlongSection			member	to fill
 Kerf.Modeling.LoftReport.EndReport.CurvatureAlongSectionAt			member	to fill
 Kerf.Modeling.LoftReport.EndReport.CurvatureFromRequested			member	to fill
 Kerf.Modeling.LoftReport.EndReport.CurvatureFromRequestedAt			member	to fill
+Kerf.Modeling.LoftReport.EndReport.CurvatureFromRequestedBound			member	new (decision 90201)
 Kerf.Modeling.LoftReport.EndReport.Deconstruct			member	to fill
 Kerf.Modeling.LoftReport.EndReport.Equals			member	to fill
 Kerf.Modeling.LoftReport.EndReport.GetHashCode			member	to fill
+Kerf.Modeling.LoftReport.EndReport.Proved			member	new (decision 90201)
 Kerf.Modeling.LoftReport.EndReport.Requested		asked	member	b123d derived (verify); was Kerf.Modeling.LoftReport.EndReport.Asked
 Kerf.Modeling.LoftReport.EndReport.Runs			member	new (decision 89733)
+Kerf.Modeling.LoftReport.EndReport.SectionMoved			member	new (decision 90215)
+Kerf.Modeling.LoftReport.EndReport.SectionMovedAt			member	new (decision 90215)
 Kerf.Modeling.LoftReport.EndReport.ToString			member	to fill
 Kerf.Modeling.LoftReport.EndRun			type	new (decision 89733)
 Kerf.Modeling.LoftReport.EndRun.Deconstruct			member	to fill
@@ -3974,6 +3978,7 @@ Kerf.Modeling.ModelLoftOptions.RailsByHeight			member	to fill
 Kerf.Modeling.ModelLoftOptions.Seams		seams	member	b123d derived (verify); was Kerf.Modeling.Operations.LoftOptions.Seams
 Kerf.Modeling.ModelLoftOptions.Start		start	member	b123d derived (verify); was Kerf.Modeling.Operations.LoftOptions.Start
 Kerf.Modeling.ModelLoftOptions.Tags			member	to fill
+Kerf.Modeling.ModelLoftOptions.TimeLimit			member	new in 0.12.0 (decision 90211)
 Kerf.Modeling.ModelLoftOptions.ToString			member	to fill
 Kerf.Modeling.ModelOffsetOptions			type	was Kerf.Modeling.Operations.OffsetOptions (rename spec)
 Kerf.Modeling.ModelOffsetOptions.Closed		closed	member	b123d derived (verify); was Kerf.Modeling.Operations.OffsetOptions.Closed

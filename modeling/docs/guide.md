@@ -323,6 +323,23 @@ coordinates' rounding moves the curvature, the end is held to 5e-7, and a loft p
 nearer the origin and move the part after (decision 89725). Where the end's faces meet along the section (a flat face
 beside a blend, a plate round an insert), each holds a point only within its own boundary, so a plane doesn't take over
 its neighbour's bending, and each face's corners on the section are looked at however narrow the face (decision 89728).
+Once the search finds an end within 1e-6 it is proved: each span is bounded against its face over its whole length, in
+pieces, against the face its run of the section carries on (and, within the hold distance of a joint, either run's face),
+and `EndReport.Proved` and `CurvatureFromRequestedBound` say so (decisions 90201, 90202 and 90204). Planes, spheres,
+cylinders, cones, tori and B-spline and Bézier faces are proved; on a face Kerf can't read the end keeps the search and
+reports `Proved` false. A loft whose end can't be bounded within the tolerance (in 4,096 pieces) is refused with
+`modeling.loft-not-proved`, naming the place (decision 90203); so is one whose proof runs past
+`ModelLoftOptions.TimeLimit` (20 s by default; decision 90211). A section lying off a B-spline or Bézier face it carries
+on, within the hold distance (1e-6 · max(1, the section's size)) but further than a ten-thousandth of it, is brought onto
+the face before the loft is built (decision 90215): moved within its plane where it is planar (so a solid's cap stays
+flat), else to its nearest points on the face, at its own parameters, never further than the hold distance, and refitted
+there; the faces it carries on are chosen first, on the section as given. A loft with rails is left as given (its rails
+are drawn through the section given and must meet it within half the edges' tolerance). `EndReport.SectionMoved` says how far it moved
+(0 where nothing did) and `SectionMovedAt` where. This lets the end be proved where the face's parameter runs very
+unevenly (high-degree faces bunched to a near stop, small faces far out), where before it was refused
+`modeling.loft-not-proved` though right (decision 90213). Sections off planes, spheres, cylinders, cones and tori aren't
+moved: they are proved wherever they lie within the hold distance. A section further off than the hold distance is
+refused `modeling.loft-face-off-section`, as before.
 `RailsByHeight` fits every rail so its height along the loft follows the loft's, so rails of one shape drawn with
 different spacing shape it alike; it costs poles along the loft (in a case measured, about four times the rails' own),
 which `LoftReport.PoleCount` shows, so it doesn't lighten a loft whose rails differ (ellipse to circle: 3892 poles

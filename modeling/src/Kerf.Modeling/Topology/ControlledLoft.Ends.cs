@@ -114,7 +114,7 @@ internal static partial class ControlledLoft
         for (int j = 0; j < count; j++)
         {
             var column = j;
-            CurvatureField(section, s, curvature, columns[j], atBreak[j], atBreak[open ? j + 1 : (j + 1) % count], cache, () => remake(column));
+            CurvatureField(section, s, curvature, columns[j], j, atBreak[j], atBreak[open ? j + 1 : (j + 1) % count], cache, () => remake(column));
         }
     }
 
@@ -123,6 +123,13 @@ internal static partial class ControlledLoft
     // rounds may not halve them; one whose curvature jumps or turns sharply inside a column doesn't, and would only end
     // after every round, at great cost
     private const int Stalls = 2;
+
+    // Whether a Curvature end's searches (the gate's and the fields') take each span's own points alone where the proof
+    // decides the end, sparing L5 round 7's points in the faces' parameters and its splits (decision 90206): on, by the
+    // owner's ruling (decision 90211). The search alone then under-reads a face whose parameter runs unevenly by up to 17
+    // times, so where it was spared the report's CurvatureFromRequested is the larger of what it read and the proof's
+    // bound (SearchSpared), never below the true difference
+    private const bool SpareSearch = true;
 
     /// <summary>
     /// How many rounds in a row have stalled, with this round's largest difference against the last's (decision 89709): a
@@ -288,9 +295,13 @@ internal static partial class ControlledLoft
     /// afresh (<paramref name="remake"/>) on the finer spans before this field; refused once refining
     /// <see cref="Stalls"/>, or after the most rounds.
     /// </summary>
-    private static void CurvatureField(Section section, int s, SectionCondition.Curvature curvature, Column column, Vector3D start, Vector3D finish, FaceCache cache, Action remake)
+    private static void CurvatureField(Section section, int s, SectionCondition.Curvature curvature, Column column, int index, Vector3D start, Vector3D finish, FaceCache cache, Action remake)
     {
         var (before, stalled) = (double.PositiveInfinity, 0);
+        // Where the proof left pieces unresolved in an earlier build of this loft (decision 90205): the spans holding them
+        // halved once for each build that left one there, as the search's failing spans are
+        var forced = cache.Refine?.At(s != 0, section.Hole, index);
+        var forcedRound = 0;
         for (int round = 0; ; round++)
         {
             var curve = column.Curves[s];
@@ -370,8 +381,11 @@ internal static partial class ControlledLoft
                 for (int a = 0; a < spans; a++)
                 {
                     (span, spanTwist, spanWhere) = (offs[a], twists[a], wheres[a]);
-                    PiecesSearched(values[a], values[a + 1], basis.Degree, curvature.Faces, cache, 1e-6 * Math.Max(1, section.Size),
-                        u => (Across(section, curvature.Faces, curve.PointAt(u), curve.TangentAt(u), hint, cache).Face, curve.PointAt(u)), Visit);
+                    if (SpareSearch && ProofDecides(curvature.Faces, cache))
+                        SpanSearched(values[a], values[a + 1], basis.Degree, Visit);
+                    else
+                        PiecesSearched(values[a], values[a + 1], basis.Degree, curvature.Faces, cache, 1e-6 * Math.Max(1, section.Size),
+                            u => (Across(section, curvature.Faces, curve.PointAt(u), curve.TangentAt(u), hint, cache).Face, curve.PointAt(u)), Visit);
                     (offs[a], twists[a], wheres[a]) = (span, spanTwist, spanWhere);
                 }
             double worst = 0;
@@ -382,8 +396,20 @@ internal static partial class ControlledLoft
             var failing = offs.Select(x => !(x <= NearLimit * CurvatureTolerance)).ToList();
             if (worst <= CurvatureRefined)
             {
-                column.SecondDerivatives[s] = poles;
-                return;
+                var pushed = forced is null ? null
+                    : Enumerable.Range(0, spans).Select(a => forced.Any(f => f.Times > forcedRound && f.U >= values[a] && f.U <= values[a + 1])).ToList();
+                if (pushed is null || !pushed.Contains(true))
+                {
+                    column.SecondDerivatives[s] = poles;
+                    return;
+                }
+                // A round the field passed: not counted against its rounds or stalls; the first derivative made afresh on
+                // the finer spans too, as the twist may be what the proof couldn't settle
+                forcedRound++;
+                round--;
+                Inserted(column, Failing(values, pushed), s, keepFirst: false);
+                remake();
+                continue;
             }
             stalled = Stalled(worst, before, stalled);
             if (round >= MostRefinements || stalled >= Stalls)
@@ -541,24 +567,59 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// <see cref="CurvatureFromRequested(Section, ImmutableArray{Face}, Column[], double, FaceCache)"/> over every loop, each
+    /// <see cref="CurvatureFromRequested(Section, ImmutableArray{Face}, Column[], double, FaceCache, EndProof)"/> over every loop, each
     /// loop's columns against its own section (<paramref name="loopSection"/>; null for one loop).
     /// </summary>
-    private static (double Largest, Point3D At, double Along, Point3D AlongAt) CurvatureFromRequested(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache, Func<Column, Section>? loopSection)
+    /// <remarks>
+    /// Then proved (decision 90201, <see cref="ColumnsProved"/>): the largest of the proof's samples joins the search's;
+    /// where the proof couldn't settle a piece and nothing measured is past the tolerance, the loft is refused with
+    /// loft-not-proved, naming the place. Proved is false where a face isn't read (its pieces are searched only).
+    /// </remarks>
+    private static (double Largest, Point3D At, double Along, Point3D AlongAt, bool Proved, double Bound) CurvatureFromRequested(Section section, ImmutableArray<Face> faces, Column[] columns, double v, double band, FaceCache cache, Func<Column, Section>? loopSection)
     {
-        if (loopSection is null)
-            return CurvatureFromRequested(section, faces, columns, v, cache);
+        var proof = new EndProof { Origin = new Vector3D(section.Centroid.X, section.Centroid.Y, section.Centroid.Z), Band = band };
         var (largest, at, along, alongAt) = (0.0, section.Centroid, 0.0, section.Centroid);
-        foreach (var group in columns.GroupBy(loopSection))
+        IEnumerable<Grouped> groups = loopSection is null ? [new Grouped(section, columns)] : columns.GroupBy(loopSection).Select(g => new Grouped(g.Key, [.. g]));
+        foreach (var group in groups)
         {
-            var here = CurvatureFromRequested(group.Key, faces, [.. group], v, cache);
+            var here = CurvatureFromRequested(group.Section, faces, group.Columns, v, cache, proof);
             if (!(here.Largest <= largest))
                 (largest, at) = (here.Largest, here.At);
             if (!(here.Along <= along))
                 (along, alongAt) = (here.Along, here.AlongAt);
         }
-        return (largest, at, along, alongAt);
+        // Unresolved where a finer field would bring the bound down, or a point found past the tolerance that the search
+        // missed: the places refined and the loft built again, a bounded number of times (decision 90205), before it is
+        // refused (loft-not-proved, or loft-inexact)
+        if ((proof.Exceeded || proof.Unresolved is not null && proof.Refinable) && cache.Refine is { Last: false } && proof.Places.Count > 0)
+            throw new ProofUnresolved(proof.Places);
+        // Out of the loft's time for its proofs (decision 90211): refused, saying the limit and how to raise it
+        if (proof is { OutOfTime: true, Unresolved: { } late } && largest <= CurvatureTolerance && cache.Refine?.Clock is { } clock)
+            throw Refusal(ModelingDiagnostics.LoftNotProved, string.Create(CultureInfo.InvariantCulture,
+                $"Section {section.Index + 1}'s curvature end couldn't be proved to bend as its faces do within {CurvatureTolerance:G1}: the proof reached the loft's time limit of {clock.Limit.TotalSeconds:0.###} s near ({late.X:G6}, {late.Y:G6}, {late.Z:G6}) before it finished. No point measured strays past the tolerance (the largest {largest:G3}), but the loft can't be shown to follow its faces in that time, so it is refused. Raise ModelLoftOptions.TimeLimit (Timeout.InfiniteTimeSpan for none) to let the proof finish."),
+                [("section", section.Index), ("x", late.X), ("y", late.Y), ("z", late.Z), ("largest", largest), ("tolerance", CurvatureTolerance), ("time-limit", clock.Limit.TotalSeconds), ("pieces", proof.Pieces)], section.Given);
+        if (proof.Unresolved is { } place && largest <= CurvatureTolerance)
+            throw Refusal(ModelingDiagnostics.LoftNotProved, string.Create(CultureInfo.InvariantCulture,
+                $"Section {section.Index + 1}'s curvature end couldn't be proved to bend as its faces do within {CurvatureTolerance:G1} near ({place.X:G6}, {place.Y:G6}, {place.Z:G6}): {proof.UnresolvedWhy}. No point measured strays past the tolerance (the largest {largest:G3}), but the loft can't be shown to follow its faces there, so it is refused.{FootAdvice(proof)}"),
+                [("section", section.Index), ("x", place.X), ("y", place.Y), ("z", place.Z), ("largest", largest), ("tolerance", CurvatureTolerance), ("bound", proof.UnresolvedBound), ("pieces", proof.Pieces)], section.Given);
+        return (largest, at, along, alongAt, proof.Proved && largest <= CurvatureTolerance, proof.Bound);
     }
+
+    private readonly record struct Grouped(Section Section, Column[] Columns);
+
+    /// <summary>
+    /// What the user can do where loft-not-proved's first unresolved piece is one whose foot on the face couldn't be
+    /// placed (<see cref="FootUnplaced"/>; decision 90213's class): the section off a face whose parameter runs very
+    /// unevenly there (a near stop of its stretch). Since decision 90215 a section within the hold of a B-spline or Bézier
+    /// face is brought onto it (within 1e-4 of the hold, where the proof places the foot: stage 9 measured 1e-3 of the hold
+    /// proved on the hardest faces), so this is reached only where the section wasn't moved there: a piece whose runs
+    /// aren't all on such faces, or whose fit onto the face didn't settle. No measured refusal carries it (round 11: the G2
+    /// probe's 64, the parabolic, lift and sizing sweeps, the seam and rational families, M1); pieces still meet
+    /// <see cref="FootUnplaced"/> inside the proof (383 in the families) and are halved and proved.
+    /// </summary>
+    private static string FootAdvice(EndProof proof) => proof.UnresolvedWhy.StartsWith(FootUnplaced, StringComparison.Ordinal)
+        ? " This typically comes of the section lying off the face, on a stretch where the face's parameter runs very unevenly, where the proof can't place the face's nearest points closely enough; the loft brings a section within its tolerance onto a B-spline or Bézier face, but couldn't here. Putting the section on the face, or giving a face whose parameter runs more evenly there, may let it be proved."
+        : "";
 
     /// <summary>
     /// How closely a Curvature end's surfaces bend as its faces do, searched across every span of each column
@@ -567,10 +628,13 @@ internal static partial class ControlledLoft
     /// (<see cref="Compared"/>). The largest, and
     /// where; and the largest difference along the section's edge, which the loft doesn't set, and where.
     /// </summary>
-    private static (double Largest, Point3D At, double Along, Point3D AlongAt) CurvatureFromRequested(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache)
+    private static (double Largest, Point3D At, double Along, Point3D AlongAt) CurvatureFromRequested(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache, EndProof proof)
     {
         double largest = 0, along = 0, span = 0;
         var (at, alongAt, spanAt) = (section.Centroid, section.Centroid, section.Centroid);
+        var decides = SpareSearch && ProofDecides(faces, cache);
+        if (decides)
+            cache.SearchSpared[v == 0 ? 0 : 1] = true;
         foreach (var column in columns)
         {
             if (column.Collapsed.Length > 0 && column.Collapsed[v == 0 ? 0 : ^1])
@@ -613,14 +677,27 @@ internal static partial class ControlledLoft
                 var (lo, hi) = (knots[a], knots[a + 1]);
                 // Searched across every span, whatever a few points read: the measure is the loft's last word on the end,
                 // and between evenly spaced points it was found up to six times larger (reviews 5 and 6 of L5, decision 89725)
-                PiecesSearched(lo, hi, column.Basis.Degree, faces, cache, holds, u =>
-                {
-                    var (p, su, _, _, _, _) = Evaluate2(column.Grid, column.Basis, column.VBasis, u, v);
-                    return (Across(section, faces, p, su, hint, cache).Face, p);
-                }, u => Visit(u, knot: u == lo || u == hi));
+                // Where the search is spared and the proof decides the end (every face read), the span's own points: the proof
+                // bounds every point after, and refuses a point past the tolerance the search would have found (decision 90206)
+                if (decides)
+                    SpanSearched(lo, hi, column.Basis.Degree, u => Visit(u, knot: u == lo || u == hi));
+                else
+                    PiecesSearched(lo, hi, column.Basis.Degree, faces, cache, holds, u =>
+                    {
+                        var (p, su, _, _, _, _) = Evaluate2(column.Grid, column.Basis, column.VBasis, u, v);
+                        return (Across(section, faces, p, su, hint, cache).Face, p);
+                    }, u => Visit(u, knot: u == lo || u == hi));
                 if (!(span <= largest))
                     (largest, at) = (span, spanAt);
             }
+        }
+        // The final word (decision 90201): proved at every point, where the search found nothing past the tolerance; a
+        // point the proof measured past it is the largest
+        if (largest <= CurvatureTolerance)
+        {
+            ColumnsProved(section, faces, columns, v, cache, proof);
+            if (proof.Exceeded && !(proof.Sampled <= largest))
+                (largest, at) = (proof.Sampled, proof.SampledAt);
         }
         return (largest, at, along, alongAt);
     }

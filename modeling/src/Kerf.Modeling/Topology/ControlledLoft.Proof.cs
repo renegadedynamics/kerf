@@ -1,0 +1,882 @@
+using System.Collections.Immutable;
+using System.Diagnostics;
+
+namespace Kerf.Modeling;
+
+// A Curvature end's proof (decisions 90201 to 90203): the loft's bending against its faces' bounded at every point of
+// the end, not only where it was searched. Each span of each column at the end is cut into pieces, and on each piece the
+// difference forms' twist and across entries are Taylor models in the piece's parameter (TaylorModel): the loft's end
+// row exactly (its homogeneous derivatives are polynomials there), the face's at the true foot point of each loft
+// point, in closed form for planes, spheres, cylinders, cones and tori, and for B-spline and Bézier patches composed
+// exactly over a fitted path in the face's parameters, widened by how far the true foot can be from it. Where a piece's
+// bound is within the tolerance it is proved; where it isn't, the piece is sampled where its difference is largest, and
+// a sample past the tolerance is the loft's to refuse (loft-inexact); else it is halved. A piece budget spent leaves the
+// end unproved, refused with loft-not-proved naming the place. Faces whose surface isn't read keep the search alone.
+internal static partial class ControlledLoft
+{
+    // How many pieces an end's proof may bound before it is refused as not proved: provisional (decision 90203), until
+    // the owner rules on the budget for faces whose parametrization is flat along the section (review 8 of L5)
+    private const int MostProofPieces = 4096;
+
+    // How often a piece may be halved: past this its width is at the rounding of its parameter
+    private const int MostProofDepth = 48;
+
+    /// <summary>
+    /// What a Curvature end's proof found, over every loop of the end. Everything is proved in a frame moved to
+    /// <see cref="Origin"/> (the end's section's centre): curvature doesn't change, and far from the origin the poles'
+    /// coordinates, made small by fused multiply-adds (each rounding then of the small result alone), no longer carry their
+    /// size's rounding into the bound (decision 90201).
+    /// </summary>
+    private sealed class EndProof
+    {
+        public required Vector3D Origin { get; init; }
+        /// <summary>The far end of the band of faces at the end along the loft (the next row in a banded loft, else the other end).</summary>
+        public required double Band { get; init; }
+        public int Pieces;
+        // A face whose surface isn't read: its pieces are searched only (decision 90203)
+        public bool Unread;
+        // The largest bound proved
+        public double Bound;
+        // The largest sampled, and where: a sample past the tolerance ends the proof
+        public double Sampled;
+        public Point3D SampledAt;
+        public bool Exceeded;
+        // Where a piece couldn't be proved within the budget or the depth, and its bound there
+        public Point3D? Unresolved;
+        public double UnresolvedBound;
+        public string UnresolvedWhy = "";
+        // Unresolved as the loft's time for its proofs ran out (decision 90211): refused, never refined
+        public bool OutOfTime;
+        // Where pieces were left unresolved, for refinement (decision 90205): each column's end, loop and place in its
+        // loop, and the piece's middle in the column's parameter; and whether every unresolved piece's bound was finite (so
+        // a finer field there brings it down), not "no face holds it" or a normal that turns, which refining doesn't mend
+        public readonly List<ProofPlace> Places = [];
+        public bool Refinable = true;
+        public readonly Dictionary<Shape, ProofFace> Faces = new(ShapeComparer.Same);
+        public readonly Dictionary<Shape, (double S, double T)> Feet = new(ShapeComparer.Same);
+
+        public bool Proved => !Unread && Unresolved is null && !Exceeded;
+
+        public ProofFace Of(Face face, FaceCache cache)
+        {
+            if (!Faces.TryGetValue(face, out var model))
+                Faces[face] = model = ProofFace.Of(face, cache, Origin);
+            return model;
+        }
+    }
+
+    /// <summary>
+    /// A test seam (decision 90205's retry): how often a piece may be halved in this flow, in place of
+    /// <see cref="MostProofDepth"/>, so that a test can leave pieces unresolved with a finite bound on a loft's first
+    /// build and see it refined and built again until proved. Null (always, outside tests) for the constant.
+    /// </summary>
+    internal static readonly AsyncLocal<int?> ProofDepthForTests = new();
+
+    /// <summary>A place a Curvature end's proof left unresolved (decision 90205): the end (false the start), the loop
+    /// (<see cref="Section.Hole"/>, -1 the outer) and the column's place in it, and the piece's middle in the column's
+    /// parameter.</summary>
+    private readonly record struct ProofPlace(bool End, int Hole, int Column, double U);
+
+    // How many times a loft whose Curvature proof left pieces unresolved is built again, refined there, before it is
+    // refused (decision 90205): each halves the spans holding the places once more, so a field's difference there falls by
+    // about 2^(p+1) each time; the loft's cost is then at most this many builds more
+    private const int MostProofRetries = 3;
+
+    /// <summary>Thrown by a Curvature end's gate where its proof left pieces unresolved and the loft may be built again
+    /// refined there (decision 90205); caught where the loft is built, never seen outside it.</summary>
+    private sealed class ProofUnresolved(List<ProofPlace> places) : Exception("A curvature end's proof left pieces unresolved.")
+    {
+        public List<ProofPlace> Places { get; } = places;
+    }
+
+    /// <summary>
+    /// The places earlier builds of a loft left unresolved (decision 90205), each column's with how many builds left a
+    /// place there (a span holding one is halved that many times), whether this build is the last try, and the loft's
+    /// clock for the proof (<see cref="ProofClock"/>, decision 90211), shared by every try.
+    /// </summary>
+    private sealed class ProofRefinement
+    {
+        private readonly Dictionary<(bool End, int Hole, int Column), List<(double U, int Times)>> _places = [];
+
+        public bool Last { get; private init; }
+
+        public ProofClock? Clock { get; private init; }
+
+        public static ProofRefinement Of(ProofRefinement? earlier, bool last, ProofClock? clock = null)
+        {
+            var made = new ProofRefinement { Last = last, Clock = clock };
+            if (earlier is not null)
+                foreach (var (key, list) in earlier._places)
+                    made._places[key] = [.. list];
+            return made;
+        }
+
+        public static ProofRefinement With(ProofRefinement? earlier, List<ProofPlace> places, int times)
+        {
+            var made = Of(earlier, false);
+            foreach (var place in places)
+            {
+                var key = (place.End, place.Hole, place.Column);
+                if (!made._places.TryGetValue(key, out var list))
+                    made._places[key] = list = [];
+                list.Add((place.U, times));
+            }
+            return made;
+        }
+
+        /// <summary>The places in one column of one end's loop, or null for none.</summary>
+        public List<(double U, int Times)>? At(bool end, int hole, int column) => _places.GetValueOrDefault((end, hole, column));
+    }
+
+    /// <summary>
+    /// The time a loft's Curvature proofs have taken, against <see cref="ModelLoftOptions.TimeLimit"/> (decision 90211):
+    /// one for the whole loft, every end and every try (the evened loft's and the one built in its place too), counting
+    /// only the time spent proving, so a loft is refused once its proofs together pass the limit.
+    /// </summary>
+    private sealed class ProofClock(TimeSpan limit)
+    {
+        private TimeSpan _spent;
+
+        public TimeSpan Limit => limit;
+
+        /// <summary>Whether the time spent, with this proof's since <paramref name="since"/> (a <see cref="Stopwatch"/> timestamp), is past the limit.</summary>
+        public bool Over(long since) => limit != Timeout.InfiniteTimeSpan && _spent + Stopwatch.GetElapsedTime(since) > limit;
+
+        /// <summary>This proof's time, since <paramref name="since"/>, added to the time spent.</summary>
+        public void Add(long since) => _spent += Stopwatch.GetElapsedTime(since);
+    }
+
+    // How many unresolved places one end's proof records for refinement before it stops looking
+    private const int MostProofPlaces = 64;
+
+    private enum ProofKind { Unread, Plane, Sphere, Cylinder, Cone, Torus, Patch }
+
+    /// <summary>
+    /// A face as the proof reads it: an elementary surface's placement and sizes (the foot point and the form are
+    /// closed forms of the loft's point), or its B-spline or Bézier patches; Unread for any other.
+    /// </summary>
+    private sealed class ProofFace
+    {
+        public ProofKind Kind;
+        public Vector3D Origin;
+        // A plane's normal; a cylinder's, cone's or torus's axis (unit)
+        public Vector3D Axis;
+        // A sphere's, cylinder's or torus's (major) radius; a torus's minor; a cone's half-angle's sine and cosine
+        public double Radius, Minor, Sin, Cos;
+        public PatchFace? Patch;
+
+        public static ProofFace Of(Face face, FaceCache cache, Vector3D origin)
+        {
+            var surface = cache.Surface(face);
+            Vector3D V(Point3D p) => new(p.X - origin.X, p.Y - origin.Y, p.Z - origin.Z);
+            static Vector3D D(Direction3D d) => new(d.X, d.Y, d.Z);
+            if (surface.TryGetPlane(out var plane))
+                return new() { Kind = ProofKind.Plane, Origin = V(plane.Origin), Axis = D(plane.Axis.Direction) };
+            if (surface.TryGetSphere(out var sphere))
+                return new() { Kind = ProofKind.Sphere, Origin = V(sphere.Origin), Radius = sphere.Radius };
+            if (surface.TryGetCylinder(out var cylinder))
+                return new() { Kind = ProofKind.Cylinder, Origin = V(cylinder.Axis.Origin), Axis = D(cylinder.Axis.Direction), Radius = cylinder.Radius };
+            if (surface.TryGetCone(out var cone))
+            {
+                var angle = Math.Abs(cone.SemiAngle.Radians);
+                return new() { Kind = ProofKind.Cone, Origin = V(cone.Apex), Axis = D(cone.Axis.Direction), Sin = Math.Sin(angle), Cos = Math.Cos(angle) };
+            }
+            if (surface.TryGetTorus(out var torus))
+                return new() { Kind = ProofKind.Torus, Origin = V(torus.Axis.Origin), Axis = D(torus.Axis.Direction), Radius = torus.MajorRadius, Minor = torus.MinorRadius };
+            if (face.TryGetSurface(out var basis) && PatchFace.Of(basis, origin) is { } patch)
+                return new() { Kind = ProofKind.Patch, Patch = patch };
+            return new() { Kind = ProofKind.Unread };
+        }
+    }
+
+    /// <summary>
+    /// A column's end row for the proof: its homogeneous derivatives across the loft (orders 0 to 2) as curves in u, the
+    /// u basis's poles each a sum over the v basis's (exact but for rounding), and the largest of each's poles' sizes,
+    /// coordinates and weights apart (for the rounding of what is made from them: a weight's is its own, so far from the
+    /// origin the coordinates' size doesn't reach it).
+    /// </summary>
+    private sealed class ProofRow
+    {
+        public required LoftBasis Basis { get; init; }
+        public required H4[][] Rows { get; init; }
+        public required double[] Most { get; init; }
+        public required double[] MostWeight { get; init; }
+        // The rows as balls holding the exact ones (the poles in the proof's frame and the v basis's derivatives in
+        // double-double ball arithmetic, decision 90202); null where they couldn't be formed
+        public required (DdBall X, DdBall Y, DdBall Z, DdBall W)[][]? Exact { get; init; }
+        // Whether any weight differs from 1 (where none does, the weight is 1 everywhere: nothing is divided by it)
+        public required bool Rational { get; init; }
+
+        /// <summary>
+        /// The row at v of the column's face as it is made (decision 90201): the kernel's surface of its poles
+        /// (<see cref="SurfaceOf"/>) and, where the face is a piece of it (a banded loft of more than two sections, or a column
+        /// cut along the loft), that piece cut from it as the faces are (<see cref="Assemble"/>), so the poles proved are the
+        /// stored ones, not the poles before their division by the weights and the knots' insertion rounded them.
+        /// </summary>
+        public static ProofRow Of(Column column, double v, double band, Vector3D origin)
+        {
+            var whole = SurfaceOf(column.Grid, column.Basis, column.VBasis);
+            var (lo, hi) = v == 0 ? (0.0, band) : (band, 1.0);
+            foreach (var cut in column.Cuts)
+                if (cut > lo && cut < hi)
+                    (lo, hi) = v == 0 ? (lo, Math.Min(hi, cut)) : (Math.Max(lo, cut), hi);
+            if (!(lo < hi))
+                throw new InvalidOperationException("A curvature end's face lies in no band of the loft.");
+            var surface = lo == 0 && hi == 1 ? whole : whole.Segmented(0, 1, lo, hi, 1e-15, 1e-15);
+            var points = surface.ControlPoints;
+            Grid<double>? weights = surface.IsURational || surface.IsVRational ? surface.Weights : null;
+            var ub = new LoftBasis(surface.UDegree, [.. surface.UKnotSequence]);
+            var vb = new LoftBasis(surface.VDegree, [.. surface.VKnotSequence]);
+            var vs = vb.Span(v);
+            var dv = vb.Derivatives(vs, v, 2);
+            var rows = new H4[3][];
+            var most = new double[3];
+            var mostWeight = new double[3];
+            var dvExact = BasisBalls(vb, vs, v);
+            var exact = dvExact is null ? null : new (DdBall X, DdBall Y, DdBall Z, DdBall W)[3][];
+            var rational = false;
+            for (int l = 0; l <= 2; l++)
+            {
+                rows[l] = new H4[ub.PoleCount];
+                if (exact is not null)
+                    exact[l] = new (DdBall X, DdBall Y, DdBall Z, DdBall W)[ub.PoleCount];
+                for (int a = 0; a < ub.PoleCount; a++)
+                {
+                    H4 h = default;
+                    double size = 0, weight = 0;
+                    (DdBall X, DdBall Y, DdBall Z, DdBall W) e = default;
+                    for (int b = 0; b <= vb.Degree; b++)
+                    {
+                        var at = points[a, vs - vb.Degree + b];
+                        var wb = weights is { } w ? w[a, vs - vb.Degree + b] : 1.0;
+                        rational |= wb != 1;
+                        var pole = H4.Of(new Point3D(at.X - origin.X, at.Y - origin.Y, at.Z - origin.Z), wb);
+                        var c = l <= vb.Degree ? dv[l, b] : 0;
+                        h += c * pole;
+                        size += Math.Abs(c) * Math.Max(Math.Max(Math.Abs(pole.X), Math.Abs(pole.Y)), Math.Abs(pole.Z));
+                        weight += Math.Abs(c) * Math.Abs(pole.W);
+                        if (dvExact is not null && l <= vb.Degree)
+                        {
+                            var ce = dvExact[l, b];
+                            e = (e.X + ce * Pole(Weighted(at.X, origin.X, wb), wb), e.Y + ce * Pole(Weighted(at.Y, origin.Y, wb), wb),
+                                e.Z + ce * Pole(Weighted(at.Z, origin.Z, wb), wb), e.W + ce * DdBall.Exact(wb));
+                        }
+                    }
+                    rows[l][a] = h;
+                    if (exact is not null)
+                        exact[l][a] = e;
+                    most[l] = Math.Max(most[l], size);
+                    mostWeight[l] = Math.Max(mostWeight[l], weight);
+                }
+            }
+            return new() { Basis = ub, Rows = rows, Most = most, MostWeight = mostWeight, Exact = exact, Rational = rational };
+        }
+    }
+
+    // The homogeneous derivatives the proof takes, (k across, l along the loft)
+    private static readonly (int K, int L)[] ProofOrders = [(0, 0), (1, 0), (0, 1), (2, 0), (1, 1), (0, 2)];
+
+    /// <summary>The loft at its end on a piece, as Taylor models in λ (u = centre + half·λ).</summary>
+    private readonly struct LoftOnPiece
+    {
+        public required TaylorVector S { get; init; }
+        public required TaylorVector Su { get; init; }
+        public required TaylorVector N { get; init; }
+        public required TaylorVector T { get; init; }
+        public required TaylorVector X { get; init; }
+        // II_L(t, x) and II_L(x, x) against the loft's unit normal
+        public required TaylorModel Twist { get; init; }
+        public required TaylorModel Across { get; init; }
+    }
+
+    /// <summary>
+    /// The loft's end row on [a, b] as Taylor models: its homogeneous derivatives are polynomials of the span's degree in u
+    /// there, their Taylor coefficients at the centre the de Boor derivatives (in double-double balls, each rounded once and its
+    /// radius in the remainder; decision 90202), then the
+    /// rational surface's (The NURBS Book, eq. 4.20), its unit tangent t along the edge, x = n × t, and its form's twist
+    /// II(t, x) = (S_uv·N − F·S_uu·N/E)/|N|² and across II(x, x) = (F²·S_uu·N/E − 2F·S_uv·N + E·S_vv·N)/|N|³ (t is S_u's
+    /// direction, so its parameters are (1/|S_u|, 0)). Null where a power can't be bounded on the piece.
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
+    private static LoftOnPiece? LoftModel(ProofRow row, double a, double b)
+    {
+        var basis = row.Basis;
+        var p = basis.Degree;
+        var (centre, half) = ((a + b) / 2, (b - a) / 2);
+        var span = basis.Span(centre);
+        // The basis's derivatives at the centre, the rows and the sums as balls holding the exact values (decision 90202):
+        // each Taylor coefficient D^(j+k)·half^j/j! rounded to a double, its radius (|λ^j| ≤ 1) into the remainder
+        if (row.Exact is not { } exact || BasisBalls(basis, span, centre) is not { } du)
+            return null;
+        Span<TaylorModel> h = stackalloc TaylorModel[24];
+        Span<double> cx = stackalloc double[p + 1], cy = stackalloc double[p + 1], cz = stackalloc double[p + 1], cw = stackalloc double[p + 1];
+        var halfBall = DdBall.Exact(half);
+        for (int q = 0; q < ProofOrders.Length; q++)
+        {
+            var (k, l) = ProofOrders[q];
+            var rows = exact[l];
+            double rx = 0, ry = 0, rz = 0, rw = 0;
+            var scaled = DdBall.Exact(1);
+            var n = p - k + 1;
+            for (int j = 0; j < n; j++)
+            {
+                if (j > 0 && DdBall.Quotient(scaled * halfBall, DdBall.Exact(j)) is { } next)
+                    scaled = next;
+                else if (j > 0)
+                    return null;
+                (DdBall X, DdBall Y, DdBall Z, DdBall W) sum = default;
+                for (int i = 0; i <= p; i++)
+                {
+                    var c = du[j + k, i];
+                    var pole = rows[span - p + i];
+                    sum = (sum.X + c * pole.X, sum.Y + c * pole.Y, sum.Z + c * pole.Z, sum.W + c * pole.W);
+                }
+                double r;
+                (cx[j], r) = (sum.X * scaled).Rounded;
+                rx += r;
+                (cy[j], r) = (sum.Y * scaled).Rounded;
+                ry += r;
+                (cz[j], r) = (sum.Z * scaled).Rounded;
+                rz += r;
+                (cw[j], r) = (sum.W * scaled).Rounded;
+                rw += r;
+            }
+            // the radii's own sums, of at most p + 1 nonnegative terms, raised past their rounding
+            var raise = 1 + TaylorModel.Gamma(p + 3);
+            h[4 * q] = TaylorModel.Polynomial(cx[..n], rx * raise);
+            h[4 * q + 1] = TaylorModel.Polynomial(cy[..n], ry * raise);
+            h[4 * q + 2] = TaylorModel.Polynomial(cz[..n], rz * raise);
+            h[4 * q + 3] = TaylorModel.Polynomial(cw[..n], rw * raise);
+        }
+        TaylorVector A(int q, Span<TaylorModel> m) => new(m[4 * q], m[4 * q + 1], m[4 * q + 2]);
+        TaylorVector s0, su, sv, suu, suv, svv;
+        if (!row.Rational)
+        {
+            // Not rational: the weight is 1 everywhere, the surface and its derivatives the homogeneous ones'
+            (s0, su, sv, suu, suv, svv) = (A(0, h), A(1, h), A(2, h), A(3, h), A(4, h), A(5, h));
+        }
+        else
+        {
+            if (!TaylorModel.TryPow(h[3], -1, out var iw))
+                return null;
+            s0 = iw * A(0, h);
+            su = iw * (A(1, h) - h[7] * s0);
+            sv = iw * (A(2, h) - h[11] * s0);
+            suu = iw * (A(3, h) - 2 * (h[7] * su) - h[15] * s0);
+            suv = iw * (A(4, h) - h[7] * sv - h[11] * su - h[19] * s0);
+            svv = iw * (A(5, h) - 2 * (h[11] * sv) - h[23] * s0);
+        }
+        var normal = su.Cross(sv);
+        var (e, f, d) = (su.Dot(su), su.Dot(sv), normal.Dot(normal));
+        if (!TaylorModel.TryPow(e, -0.5, out var ie) || !TaylorModel.TryPow(d, -0.5, out var inn))
+            return null;
+        var (ie2, id) = (ie * ie, inn * inn);
+        var (sa, sb, sc) = (suu.Dot(normal), suv.Dot(normal), svv.Dot(normal));
+        var twist = (sb - f * sa * ie2) * id;
+        var across = (f * f * sa * ie2 - 2 * (f * sb) + e * sc) * id * inn;
+        return new LoftOnPiece
+        {
+            S = s0,
+            Su = su,
+            N = normal,
+            T = ie * su,
+            X = (inn * ie) * normal.Cross(su),
+            Twist = twist,
+            Across = across,
+        };
+    }
+
+    /// <summary>A face's form on a piece in the loft's frame: II(t, t), II(t, x), II(x, x), and n_F·N_L for the unit n_F (its sign, and the angle between them).</summary>
+    private readonly record struct FaceOnPiece(TaylorModel Along, TaylorModel Twist, TaylorModel Across, TaylorModel Facing);
+
+    /// <summary>
+    /// An elementary face's form on a piece, from the loft's point in closed form (decision 90202): the foot's outward
+    /// normal and principal directions are those at the loft's point's own meridian, so the face's form at the true foot
+    /// is an algebraic function of the loft's polynomial, with no projection; and how far the loft's point is from it
+    /// (signed: that the face holds the piece, or holds none of it). Against the outward normal: a sphere's II(a, b) = −(a_T·b_T)/R, a cylinder's
+    /// −(a·c)(b·c)/R, a cone's −(a·c)(b·c)·cos α/ρ_foot, a torus's −[(a·m)(b·m)/r + (a·c)(b·c)·cos θ/(R + r cos θ)], c the
+    /// circumferential and m the meridian unit. Null where a power can't be bounded (the piece is too wide, or near an
+    /// axis), for the caller to halve.
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
+    private static (FaceOnPiece Form, TaylorModel Gap)? ElementaryModel(ProofFace face, in LoftOnPiece loft)
+    {
+        var (t, x) = (loft.T, loft.X);
+        // the face's origin moved into the proof's frame by one rounded difference each (ProofFace.Of)
+        var origin = new TaylorVector(TaylorModel.Constant(face.Origin.X).Widened(TaylorModel.Unit * Math.Abs(face.Origin.X)),
+            TaylorModel.Constant(face.Origin.Y).Widened(TaylorModel.Unit * Math.Abs(face.Origin.Y)),
+            TaylorModel.Constant(face.Origin.Z).Widened(TaylorModel.Unit * Math.Abs(face.Origin.Z)));
+        var q = loft.S - origin;
+        var zero = TaylorModel.Constant(0);
+        switch (face.Kind)
+        {
+            case ProofKind.Plane:
+                {
+                    var facing = loft.N.Dot(face.Axis);
+                    return (new(zero, zero, zero, facing), q.Dot(face.Axis));
+                }
+            case ProofKind.Sphere:
+                {
+                    var rr = q.Dot(q);
+                    if (!TaylorModel.TryPow(rr, -0.5, out var ir))
+                        return null;
+                    var (tn, xn) = (t.Dot(q) * ir, x.Dot(q) * ir);
+                    var k = -1 / face.Radius;
+                    // t·t = x·x = 1 and t·x = 0, exactly
+                    var form = new FaceOnPiece(k * (1 - tn * tn), -k * (tn * xn), k * (1 - xn * xn), loft.N.Dot(q) * ir);
+                    return (form, rr * ir - face.Radius);
+                }
+            case ProofKind.Cylinder:
+            case ProofKind.Cone:
+            case ProofKind.Torus:
+                {
+                    var axis = face.Axis;
+                    var height = q.Dot(axis);
+                    var radial = q - height * TaylorVector.Constant(axis.X, axis.Y, axis.Z);
+                    var rr = radial.Dot(radial);
+                    if (!TaylorModel.TryPow(rr, -0.5, out var ir))
+                        return null;
+                    var rho = rr * ir;
+                    var er = ir * radial;
+                    // The circumferential unit c = A × e_r
+                    var c = new TaylorVector(er.Z * axis.Y - er.Y * axis.Z, er.X * axis.Z - er.Z * axis.X, er.Y * axis.X - er.X * axis.Y);
+                    var (tc, xc) = (t.Dot(c), x.Dot(c));
+                    if (face.Kind == ProofKind.Cylinder)
+                    {
+                        var k = -1 / face.Radius;
+                        return (new(k * (tc * tc), k * (tc * xc), k * (xc * xc), loft.N.Dot(er)), rho - face.Radius);
+                    }
+                    if (face.Kind == ProofKind.Cone)
+                    {
+                        // The nappe the point is on: its height's sign, one over the piece
+                        var (hlo, hhi) = height.Range();
+                        if (!(hlo > 0 || hhi < 0))
+                            return null;
+                        var side = hlo > 0 ? 1.0 : -1.0;
+                        // Along the generator g = sin α e_r + side cos α A: the foot's distance from the apex, and its radius
+                        var along = face.Sin * rho + side * face.Cos * height;
+                        if (!TaylorModel.TryPow(along, -1, out var ia))
+                            return null;
+                        var k = (-face.Cos / face.Sin) * ia;
+                        // The outward normal cos α e_r − side sin α A
+                        var normal = face.Cos * er - TaylorVector.Constant(side * face.Sin * axis.X, side * face.Sin * axis.Y, side * face.Sin * axis.Z);
+                        var gap = face.Cos * rho - side * face.Sin * height;
+                        return (new(k * (tc * tc), k * (tc * xc), k * (xc * xc), loft.N.Dot(normal)), gap);
+                    }
+                    {
+                        // A torus: the point less the nearest point of its core circle, (ρ − R) e_r + h A
+                        var off = rho - face.Radius;
+                        var dd = off * off + height * height;
+                        if (!TaylorModel.TryPow(dd, -0.5, out var id))
+                            return null;
+                        var normal = id * (off * er + height * TaylorVector.Constant(axis.X, axis.Y, axis.Z));
+                        var cos = off * id;
+                        if (!TaylorModel.TryPow(face.Minor * cos + face.Radius, -1, out var ip))
+                            return null;
+                        var m = normal.Cross(c);
+                        var (tm, xm) = (t.Dot(m), x.Dot(m));
+                        var km = -1 / face.Minor;
+                        var kc = -1 * (cos * ip);
+                        var form = new FaceOnPiece(km * (tm * tm) + kc * (tc * tc), km * (tm * xm) + kc * (tc * xc), km * (xm * xm) + kc * (xc * xc), loft.N.Dot(normal));
+                        return (form, dd * id - face.Minor);
+                    }
+                }
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The proof's bound on a piece from the loft's and the face's forms (Compared's Worst, decision 89706, bounded): the
+    /// face's form turned to the loft's normal (the sign of n_F·N_L, one over the piece, else none), the twist and across
+    /// differences' largest sizes TA and XA, over the least the scale can be, max(1/size, |a| + √(b² + c²)) for the face's
+    /// form's mean a, half-difference b and twist c (its largest principal curvature, at least); (XA/2 + √(XA²/4 + TA²))
+    /// over that. Infinite where the sign isn't one. And the measure itself at the piece's middle, from the models'
+    /// polynomial parts there in plain floating point (the rounding as the search's): a piece of no width is a point
+    /// measured, at its true foot.
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
+    private static (double Worst, TaylorModel Twist, TaylorModel Across, double Value) FormsBounded(in LoftOnPiece loft, in FaceOnPiece face, double size)
+    {
+        var value = double.PositiveInfinity;
+        if (face.Facing.C[0] != 0)
+        {
+            var s0 = face.Facing.C[0] > 0 ? 1.0 : -1.0;
+            var (tw0, ac0) = (loft.Twist.C[0] - s0 * face.Twist.C[0], loft.Across.C[0] - s0 * face.Across.C[0]);
+            var (m0, h0, c0) = ((face.Along.C[0] + face.Across.C[0]) / 2, (face.Along.C[0] - face.Across.C[0]) / 2, face.Twist.C[0]);
+            var scale0 = Math.Max(1 / size, Math.Abs(m0) + Math.Sqrt(h0 * h0 + c0 * c0));
+            value = (Math.Abs(ac0) / 2 + Math.Sqrt(ac0 * ac0 / 4 + tw0 * tw0)) / scale0;
+        }
+        var (flo, fhi) = face.Facing.Range();
+        if (!(flo > 0 || fhi < 0))
+            return (double.PositiveInfinity, loft.Twist, loft.Across, value);
+        var sign = flo > 0 ? 1.0 : -1.0;
+        var twist = loft.Twist - sign * face.Twist;
+        var across = loft.Across - sign * face.Across;
+        var mean = 0.5 * (face.Along + face.Across);
+        var half = 0.5 * (face.Along - face.Across);
+        var spread = half * half + face.Twist * face.Twist;
+        // The ranges are enclosures; what follows them is a few double operations (a square root, sums, products and a
+        // quotient, each within u = 1.1e-16 of its exact value, so the lot within 10u). The factors (1 ∓ 1e-14), some 90u,
+        // put the scale below and the bound above what exact arithmetic gives from the same ranges
+        var principal = mean.LeastAbs() + Math.Sqrt(Math.Max(0, spread.Range().Lo));
+        var scale = Math.Max(1 / size, principal * (1 - 1e-14));
+        var (ta, xa) = (twist.MostAbs(), across.MostAbs());
+        var worst = (xa / 2 + Math.Sqrt(xa * xa / 4 + ta * ta)) / scale * (1 + 1e-14);
+        return (double.IsFinite(worst) ? worst : double.PositiveInfinity, twist, across, value);
+    }
+
+    /// <summary>
+    /// Whether the proof decides a Curvature end on these faces: every one of them read (elementary, or a B-spline or
+    /// Bézier patch), so no piece is left to the search. Where it does, the search only guides refinement and needn't
+    /// catch every narrow feature itself (its extra points can be spared, the proof refusing what they would have found).
+    /// </summary>
+    private static bool ProofDecides(ImmutableArray<Face> faces, FaceCache cache)
+    {
+        foreach (var face in faces)
+        {
+            if (!cache.ProofRead.TryGetValue(face, out var read))
+                cache.ProofRead[face] = read = ProofFace.Of(face, cache, default).Kind != ProofKind.Unread;
+            if (!read)
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// The outcome of bounding one piece against one face: its bound, its difference models (to sample where they're
+    /// largest), why it couldn't be bounded, and the measure at its middle; whether the face is shown to hold none of the
+    /// piece (<see cref="Off"/>) or all of it (<see cref="Holds"/>).
+    /// </summary>
+    private readonly record struct PieceOutcome(double Worst, TaylorModel Twist, TaylorModel Across, string Why, double Value = double.PositiveInfinity,
+        bool Off = false, bool Holds = false);
+
+    /// <summary>
+    /// A piece [a, b] of a column's end row bounded against <paramref name="face"/> (a = b: the measure at that point,
+    /// at the true foot). The face must hold the whole piece within <paramref name="holds"/>, or it is no bound; where
+    /// it is shown to be further than that from every point of the piece, it is off the piece.
+    /// </summary>
+    private static PieceOutcome PieceBounded(ProofRow row, Column column, double v, double a, double b, in LoftOnPiece loft, ProofFace face, Face faceShape, EndProof proof, FaceCache cache, double size, double holds)
+    {
+        var none = new PieceOutcome(double.PositiveInfinity, default, default, "");
+        if (face.Kind == ProofKind.Patch)
+            return PatchBounded(row, column, v, a, b, loft, face.Patch!, faceShape, proof, cache, size, holds);
+        if (ElementaryModel(face, loft) is not { } model)
+            return none with { Why = "the face's normal varies too much across it" };
+        if (model.Gap.LeastAbs() > holds)
+            return none with { Off = true, Why = "no face holds it" };
+        if (!(model.Gap.MostAbs() <= holds))
+            return none with { Why = "the face doesn't hold all of it" };
+        var (worst, twist, across, value) = FormsBounded(loft, model.Form, size);
+        return new(worst, twist, across, double.IsFinite(worst) ? "" : "the loft's normal turns from the face's across it", value, false, true);
+    }
+
+    /// <summary>The box a piece of the loft's end row lies in, in the proof's frame.</summary>
+    private static (Vector3D Lo, Vector3D Hi) BoxOf(in LoftOnPiece loft)
+    {
+        var (x, y, z) = (loft.S.X.Range(), loft.S.Y.Range(), loft.S.Z.Range());
+        return (new(x.Lo, y.Lo, z.Lo), new(x.Hi, y.Hi, z.Hi));
+    }
+
+    /// <summary>
+    /// The faces a piece of a column's end row is proved against (decision 90204, as amended by 89733's runs): the face
+    /// each run of the section the piece lies along carries on, and no other. <see cref="ProofFaces.Joint"/> is set where
+    /// every point of the piece lies within the hold distance of one joint of two runs (or of a corner of the section):
+    /// there a point lies on the runs either side (89733 (4), (5)), and the measure takes either run's face, so the piece
+    /// is proved against either (the least of their bounds, each holding all of it). Elsewhere it is proved against
+    /// every face listed (the largest), each of which must hold all of it or be shown off it, else it is halved.
+    /// A face that only agreed with a run's along it (<c>Stretch.Agreeing</c>) is never proved against: the run carries on
+    /// its own face, the one reported (<c>EndRun.Face</c>, the first of them given), and the others are compared with it
+    /// point by point as the search asks (89733 (5)).
+    /// </summary>
+    private readonly record struct ProofFaces(List<Face> Faces, bool Joint);
+
+    private static ProofFaces FacesOf(EndRuns runs, Point3D from, Point3D middle, Point3D to, (Vector3D Lo, Vector3D Hi) box, Vector3D origin, double holds)
+    {
+        if (runs.Single is { } only)
+            return new([only], false);
+        var faces = new List<Face>(2);
+        void Add(Face face)
+        {
+            foreach (var f in faces)
+                if (SameFace(f, face))
+                    return;
+            faces.Add(face);
+        }
+        // Every run between the piece's ends' places along the section: on one edge, those between; across a corner of
+        // the section, the rest of the first edge and the start of the next (and, where they are further apart, both
+        // edges' runs whole)
+        var (pa, ta) = runs.Locate(from);
+        var (pm, _) = runs.Locate(middle);
+        var (pb, tb) = runs.Locate(to);
+        double FractionOf(int piece, double t)
+        {
+            var edge = runs.Section.Pieces[piece];
+            return edge.T1 == edge.T0 ? 0 : Math.Clamp((t - edge.T0) / (edge.T1 - edge.T0), 0, 1);
+        }
+        var (fa, fb) = (FractionOf(pa, ta), FractionOf(pb, tb));
+        var n = runs.Pieces.Length;
+        if (pa == pb && pm == pa)
+        {
+            var (lo, hi) = (Math.Min(fa, fb), Math.Max(fa, fb));
+            foreach (var run in runs.Pieces[pa])
+                if (run.To >= lo && run.From <= hi)
+                    Add(run.Face);
+        }
+        else if (pa != pb && pm == pa && (pa + 1) % n == pb)
+        {
+            foreach (var run in runs.Pieces[pa])
+                if (run.To >= fa)
+                    Add(run.Face);
+            foreach (var run in runs.Pieces[pb])
+                if (run.From <= fb)
+                    Add(run.Face);
+        }
+        else if (pa != pb && pm == pb && (pb + 1) % n == pa)
+        {
+            foreach (var run in runs.Pieces[pb])
+                if (run.To >= fb)
+                    Add(run.Face);
+            foreach (var run in runs.Pieces[pa])
+                if (run.From <= fa)
+                    Add(run.Face);
+        }
+        else
+            foreach (var piece in new[] { pa, pm, pb }.Distinct())
+                foreach (var run in runs.Pieces[piece])
+                    Add(run.Face);
+        // Within the hold distance of a joint all over: the piece's box (the loft's enclosure) within it of the joint
+        var (run0, beside) = runs.At(middle, holds);
+        if (beside is not null)
+        {
+            var edge = runs.Section.Pieces[run0.Piece];
+            // On one edge the run after starts where this one ends, the run before ends where it starts
+            var near = beside.Piece != run0.Piece ? Corner(runs, run0, beside)
+                : edge.At(Fraction(edge, beside.From >= run0.To ? run0.To : run0.From));
+            var joint = new Vector3D(near.X - origin.X, near.Y - origin.Y, near.Z - origin.Z);
+            double far = 0;
+            foreach (var x in new[] { box.Lo.X, box.Hi.X })
+                foreach (var y in new[] { box.Lo.Y, box.Hi.Y })
+                    foreach (var z in new[] { box.Lo.Z, box.Hi.Z })
+                        far = Math.Max(far, (new Vector3D(x, y, z) - joint).Magnitude);
+            if (far <= holds)
+            {
+                Add(run0.Face);
+                Add(beside.Face);
+                return new(faces, faces.Count > 1);
+            }
+        }
+        return new(faces, false);
+    }
+
+    /// <summary>Where two runs on neighboring edges of the section meet: the corner nearer between the first's ends and the
+    /// second's.</summary>
+    private static Point3D Corner(EndRuns runs, Stretch run, Stretch beside)
+    {
+        var (a, b) = (runs.Section.Pieces[run.Piece], runs.Section.Pieces[beside.Piece]);
+        var ends = new[] { a.At(Fraction(a, run.From)), a.At(Fraction(a, run.To)) };
+        var others = new[] { b.At(Fraction(b, beside.From)), b.At(Fraction(b, beside.To)) };
+        var (best, at) = (double.PositiveInfinity, ends[0]);
+        foreach (var e in ends)
+            foreach (var o in others)
+                if (e.DistanceTo(o) < best)
+                    (best, at) = (e.DistanceTo(o), e);
+        return at;
+    }
+
+    /// <summary>
+    /// A Curvature end's columns proved against their faces (decisions 90201 and 90204): each span of each column cut
+    /// into pieces, each bounded against the face its run of the section carries on (decision 89733; either run's within
+    /// the hold distance of a joint, <see cref="FacesOf"/>), halved until proved, or a sample shows a point past the
+    /// tolerance against every face it may lie on, or the budget or depth is spent. A piece that a face whose surface isn't read may hold is left to the search.
+    /// </summary>
+    private static void ColumnsProved(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache, EndProof proof)
+    {
+        // Timed against the loft's limit (decision 90211), checked before each piece and each span's breaks
+        var clock = cache.Refine?.Clock;
+        var since = Stopwatch.GetTimestamp();
+        try
+        {
+            ColumnsProvedWithin(section, faces, columns, v, cache, proof, clock, since);
+        }
+        finally
+        {
+            clock?.Add(since);
+        }
+    }
+
+    private static void ColumnsProvedWithin(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache, EndProof proof, ProofClock? clock, long since)
+    {
+        bool OutOfTime(Point3D p)
+        {
+            if (clock is null || !clock.Over(since))
+                return false;
+            (proof.Unresolved, proof.UnresolvedBound, proof.OutOfTime, proof.Refinable) = (p, double.PositiveInfinity, true, false);
+            return true;
+        }
+        var holds = 1e-6 * Math.Max(1, section.Size);
+        // Which of a piece's samples were measured against elementary faces alone
+        Span<bool> plain = stackalloc bool[5];
+        for (int index = 0; index < columns.Length; index++)
+        {
+            var column = columns[index];
+            if (proof.Exceeded || proof.OutOfTime || proof.Places.Count >= MostProofPlaces || proof.Pieces > MostProofPieces)
+                return;
+            if (column.Collapsed.Length > 0 && column.Collapsed[v == 0 ? 0 : ^1])
+                continue;
+            var middle = Evaluate2(column.Grid, column.Basis, column.VBasis, 0.5, v);
+            var hint = Across(section, faces, middle.S, middle.Su, null, cache).Face;
+            var runs = cache.Runs(section, faces);
+            var row = ProofRow.Of(column, v, proof.Band, proof.Origin);
+            // the spans of the face as made (its knots across are the column's)
+            var (knots, _) = LoftBasis.DistinctKnots(row.Basis.Knots);
+            for (int s = 0; s + 1 < knots.Length; s++)
+            {
+                var pieces = new Stack<(double A, double B, int Depth)>();
+                if (OutOfTime(Evaluate(column.Grid, column.Basis, column.VBasis, knots[s], v).S))
+                    return;
+                var starts = ProofBreaks(section, faces, column, v, knots[s], knots[s + 1], hint, cache, proof, holds);
+                for (int i = starts.Count - 2; i >= 0; i--)
+                    pieces.Push((starts[i], starts[i + 1], 0));
+                while (pieces.Count > 0)
+                {
+                    var (a, b, depth) = pieces.Pop();
+                    var p = Evaluate(column.Grid, column.Basis, column.VBasis, (a + b) / 2, v).S;
+                    if (OutOfTime(p))
+                        return;
+                    if (++proof.Pieces > MostProofPieces)
+                    {
+                        (proof.Unresolved, proof.UnresolvedWhy) = (p, $"bounding it took more than {MostProofPieces} pieces");
+                        // Not refined: the pieces a face of flat parametrization takes are the face's, not the field's
+                        // (review 8's degree-25 faces at powers 21 and 29 spent the budget again in each of three more
+                        // builds, 30 to 43 s, and were refused all the same)
+                        proof.Refinable = false;
+                        return;
+                    }
+                    var (worst, why, unread, twist, across) = PieceProved(row, column, v, a, b, runs, proof, cache, section.Size, holds);
+                    if (unread)
+                    {
+                        proof.Unread = true;
+                        continue;
+                    }
+                    if (worst <= CurvatureTolerance)
+                    {
+                        proof.Bound = Math.Max(proof.Bound, worst);
+                        continue;
+                    }
+                    // Not proved: sampled where its differences are largest, at its middle and its quarters
+                    Span<double> at = [double.IsFinite(worst) ? twist.LargestAt() : 0, double.IsFinite(worst) ? across.LargestAt() : 0.5, 0, -0.5, 0.5];
+                    // A point sampled again against elementary faces alone measures what it did (and leaves nothing behind,
+                    // as a patch's feet are), so it isn't sampled twice
+                    plain.Clear();
+                    for (int k = 0; k < at.Length; k++)
+                    {
+                        var lambda = at[k];
+                        var again = false;
+                        for (int j = 0; j < k && !again; j++)
+                            again = plain[j] && at[j] == lambda;
+                        if (again)
+                            continue;
+                        var u = (a + b) / 2 + (b - a) / 2 * lambda;
+                        var sample = Sampled(row, column, v, u, runs, proof, cache, section.Size, holds, out var patched);
+                        plain[k] = !patched;
+                        if (!double.IsFinite(sample))
+                            continue;
+                        var where = Evaluate(column.Grid, column.Basis, column.VBasis, u, v).S;
+                        if (sample > proof.Sampled)
+                            (proof.Sampled, proof.SampledAt) = (sample, where);
+                        if (sample > CurvatureTolerance)
+                        {
+                            proof.Exceeded = true;
+                            proof.Places.Add(new(v != 0, section.Hole, index, u));
+                            return;
+                        }
+                    }
+                    var mid = (a + b) / 2;
+                    if (depth >= (ProofDepthForTests.Value ?? MostProofDepth) || !(mid > a && mid < b))
+                    {
+                        // Recorded, and the next piece taken: each unresolved place is one for refinement (decision 90205)
+                        if (proof.Unresolved is null)
+                        {
+                            (proof.Unresolved, proof.UnresolvedBound) = (p, worst);
+                            proof.UnresolvedWhy = double.IsFinite(worst)
+                                ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"its bound there, {worst:G3}, couldn't be brought within it")
+                                : $"{(why == "" ? "it couldn't be bounded there" : why)}, however finely it was cut";
+                        }
+                        proof.Refinable &= double.IsFinite(worst);
+                        proof.Places.Add(new(v != 0, section.Hole, index, mid));
+                        if (proof.Places.Count >= MostProofPlaces)
+                            return;
+                        continue;
+                    }
+                    pieces.Push((mid, b, depth + 1));
+                    pieces.Push((a, mid, depth + 1));
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// One piece bounded against the faces its runs carry on (<see cref="FacesOf"/>): the largest bound over them, each
+    /// holding all of the piece or shown off it (one that holds only part of it leaves the piece to be halved), or within
+    /// the hold distance of a joint the least over those holding all of it; why it is none; whether a face whose surface
+    /// isn't read is among them; and the differences' models of the face bounded (to sample where they're largest).
+    /// </summary>
+    private static (double Worst, string Why, bool Unread, TaylorModel Twist, TaylorModel Across) PieceProved(ProofRow row, Column column, double v, double a, double b,
+        EndRuns runs, EndProof proof, FaceCache cache, double size, double holds)
+    {
+        if (LoftModel(row, a, b) is not { } loft)
+            return (double.PositiveInfinity, "the loft's normal or weight varies too much across it", false, default, default);
+        var (from, middle, to) = (Evaluate(column.Grid, column.Basis, column.VBasis, a, v).S, Evaluate(column.Grid, column.Basis, column.VBasis, (a + b) / 2, v).S, Evaluate(column.Grid, column.Basis, column.VBasis, b, v).S);
+        var (faces, joint) = FacesOf(runs, from, middle, to, BoxOf(loft), proof.Origin, holds);
+        PieceOutcome? chosen = null;
+        var held = false;
+        foreach (var faceShape in faces)
+        {
+            var face = proof.Of(faceShape, cache);
+            if (face.Kind == ProofKind.Unread)
+                return (double.PositiveInfinity, "", true, default, default);
+            var outcome = PieceBounded(row, column, v, a, b, loft, face, faceShape, proof, cache, size, holds);
+            if (outcome.Off)
+                continue;
+            if (!outcome.Holds)
+            {
+                if (joint)
+                    continue;
+                // Its run's face holds only part of the piece: halved until each part lies along one run
+                return (double.PositiveInfinity, outcome.Why == "" ? "its face doesn't hold all of it" : outcome.Why, false, default, default);
+            }
+            held = true;
+            if (chosen is not { } c || (joint ? outcome.Worst < c.Worst : !(outcome.Worst <= c.Worst)))
+                chosen = outcome;
+        }
+        if (!held || chosen is not { } worst)
+            return (double.PositiveInfinity, "no face the section carries on there holds it", false, default, default);
+        return (worst.Worst, worst.Why, false, worst.Twist, worst.Across);
+    }
+
+    /// <summary>
+    /// The measure at one point of a column's end row, against the faces its run carries on there (either run's within the
+    /// hold distance of a joint), each holding the point: the least over them, so a point is past the tolerance only where
+    /// it is past it against every face it may lie on. Infinite where no face is known to hold it. Whether a patch face
+    /// was among them (whose feet the measure leaves for the next).
+    /// </summary>
+    private static double Sampled(ProofRow row, Column column, double v, double u, EndRuns runs, EndProof proof, FaceCache cache, double size, double holds, out bool patched)
+    {
+        patched = false;
+        if (LoftModel(row, u, u) is not { } loft)
+            return double.PositiveInfinity;
+        var p = Evaluate(column.Grid, column.Basis, column.VBasis, u, v).S;
+        var least = double.PositiveInfinity;
+        foreach (var faceShape in FacesOf(runs, p, p, p, BoxOf(loft), proof.Origin, holds).Faces)
+        {
+            var face = proof.Of(faceShape, cache);
+            if (face.Kind == ProofKind.Unread)
+                return double.PositiveInfinity;
+            patched |= face.Kind == ProofKind.Patch;
+            var outcome = PieceBounded(row, column, v, u, u, loft, face, faceShape, proof, cache, size, holds);
+            if (outcome.Holds)
+                least = Math.Min(least, outcome.Value);
+        }
+        return least;
+    }
+}

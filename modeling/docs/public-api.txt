@@ -686,9 +686,13 @@ public sealed record Kerf.Modeling.LoftReport.EndReport : IEquatable<LoftReport.
   public ImmutableArray<LoftReport.EndRun> Runs { get; init; }
   public Point3D? CurvatureAlongSectionAt { get; init; }
   public Point3D? CurvatureFromRequestedAt { get; init; }
+  public Point3D? SectionMovedAt { get; init; }
   public SectionCondition Requested { get; init; }
+  public bool? Proved { get; init; }
   public double? CurvatureAlongSection { get; init; }
   public double? CurvatureFromRequested { get; init; }
+  public double? CurvatureFromRequestedBound { get; init; }
+  public double? SectionMoved { get; init; }
 public sealed record Kerf.Modeling.LoftReport.EndRun : IEquatable<LoftReport.EndRun>
   public EndRun(int Loop, int Edge, Point3D From, Point3D To, int Face, LoftRunFound How, ImmutableArray<int> Passed)
   public ImmutableArray<int> Passed { get; init; }
@@ -794,6 +798,7 @@ public sealed record Kerf.Modeling.ModelLoftOptions : IEquatable<ModelLoftOption
   public LoftPairing Pairing { get; init; }
   public SectionCondition End { get; init; }
   public SectionCondition Start { get; init; }
+  public TimeSpan TimeLimit { get; init; }
   public bool Closed { get; init; }
   public bool RailsByHeight { get; init; }
   public static ModelLoftOptions Default { get; }
