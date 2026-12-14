@@ -588,6 +588,30 @@ public class LoftEndsProofTests
     }
 
     [Fact]
+    public void Curvature_onto_a_degree_25_face_bunched_to_a_near_stop_with_its_section_well_off_it_is_refused_saying_what_to_do()
+    {
+        // One of the 20 the owner accepted for 0.12.0 as a known, loud refusal (decision 90213): the section 0.4 of the
+        // hold off a degree-25 face bunched by the power 29, where 90202's existence box for the face's foot can't be
+        // closed. Integration builds it right; here it is refused loft-not-proved, its message saying what the user can
+        // do, its values as before. The time limit is lifted so a loaded machine refuses it for the same reason
+        var face = Bunched(29, 0.37, 0, degree: 25);
+        var section = Line(P(0, 0, 0.4e-6 * 5), P(10, 0, 0.4e-6 * 5));
+        var made = SurfaceLoft([section, Line(P(0, -8, 64 / 25.0), P(10, -8, 64 / 25.0))],
+            new ModelLoftOptions { Start = new SectionCondition.Curvature([face]), TimeLimit = Timeout.InfiniteTimeSpan });
+        Assert.False(made.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.LoftNotProved, made.Error!.Code);
+        Assert.Contains("the face's foot can't be placed closely enough across it", made.Error.Message);
+        Assert.Contains("Putting the section on the face (within about a tenth of its tolerance, 5E-07 mm)", made.Error.Message);
+        Assert.Equal(["section", "x", "y", "z", "largest", "tolerance", "bound", "pieces"], made.Error.Values.Select(x => x.Name));
+        // On the face, the same loft is built and proved
+        var on = Line(P(0, 0, 0), P(10, 0, 0));
+        var built = SurfaceLoft([on, Line(P(0, -8, 64 / 25.0), P(10, -8, 64 / 25.0))],
+            new ModelLoftOptions { Start = new SectionCondition.Curvature([face]), TimeLimit = Timeout.InfiniteTimeSpan });
+        Assert.True(built.IsSuccess, built.Error?.Message);
+        Proved(built.Value.Surface, built.Value.Report, [face], on, 5, exact: ClosedForm.Parabolic(P(0, 0, 0), 1));
+    }
+
+    [Fact]
     public void Curvature_onto_a_degree_25_face_bunched_at_its_bump_is_proved()
     {
         // L5 r16's bez25: a degree-25 Bézier face bunched by the power 21 about its bump (stretch 3.5e-4 there). The

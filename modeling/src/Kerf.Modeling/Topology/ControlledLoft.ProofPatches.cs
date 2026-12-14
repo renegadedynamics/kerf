@@ -26,6 +26,10 @@ internal static partial class ControlledLoft
     // How many times a foot's box is widened again from the least stretch of the cells it met (PatchBounded)
     private const int MostFootWidenings = 3;
 
+    // Why a piece is unresolved where its foot's box can't be closed (90202's existence box; the known class of decision
+    // 90213); loft-not-proved's message adds what the user can do where the first unresolved piece is this one
+    internal const string FootUnplaced = "the face's foot can't be placed closely enough across it";
+
     /// <summary>
     /// A face's B-spline or Bézier patches as the proof reads them: homogeneous poles, flat knots, and whether each
     /// direction wraps (a periodic surface, read as its non-periodic copy, or a closed one: its seam is a knot line
@@ -904,7 +908,7 @@ internal static partial class ControlledLoft
             }
             var wider = 2.2 * gap / firm;
             if (widening >= MostFootWidenings || !(firm > 0) || !(wider > e))
-                return none with { Why = "the face's foot can't be placed closely enough across it" };
+                return none with { Why = FootUnplaced };
             e = wider;
             (ds, dt) = (pathS.Widened(e), pathT.Widened(e));
             cells = Cells(patch, s0, t0, ds, dt);

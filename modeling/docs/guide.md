@@ -328,7 +328,13 @@ pieces, against the face its run of the section carries on (and, within the hold
 and `EndReport.Proved` and `CurvatureFromRequestedBound` say so (decisions 90201, 90202 and 90204). Planes, spheres,
 cylinders, cones, tori and B-spline and Bézier faces are proved; on a face Kerf can't read the end keeps the search and
 reports `Proved` false. A loft whose end can't be bounded within the tolerance (in 4,096 pieces) is refused with
-`modeling.loft-not-proved`, naming the place (decision 90203).
+`modeling.loft-not-proved`, naming the place (decision 90203); so is one whose proof runs past
+`ModelLoftOptions.TimeLimit` (20 s by default; decision 90211). One class of lofts is refused that way though they would be
+right (decision 90213): a section lying well off a B-spline or Bézier face (0.4 of the hold distance or more where measured;
+a tenth on a degree-25 face 1e-2 wide 1e4 from the origin) where the face's parameter runs very unevenly (high-degree
+faces bunched to a near stop), or where the face is small against its distance from the origin. The message then says the face's foot can't be placed closely enough and suggests putting the
+section on the face (within about a tenth of the hold distance near the origin, closer still on a small face far from
+it), or giving a face whose parameter runs more evenly.
 `RailsByHeight` fits every rail so its height along the loft follows the loft's, so rails of one shape drawn with
 different spacing shape it alike; it costs poles along the loft (in a case measured, about four times the rails' own),
 which `LoftReport.PoleCount` shows, so it doesn't lighten a loft whose rails differ (ellipse to circle: 3892 poles

@@ -600,12 +600,25 @@ internal static partial class ControlledLoft
                 [("section", section.Index), ("x", late.X), ("y", late.Y), ("z", late.Z), ("largest", largest), ("tolerance", CurvatureTolerance), ("time-limit", clock.Limit.TotalSeconds), ("pieces", proof.Pieces)], section.Given);
         if (proof.Unresolved is { } place && largest <= CurvatureTolerance)
             throw Refusal(ModelingDiagnostics.LoftNotProved, string.Create(CultureInfo.InvariantCulture,
-                $"Section {section.Index + 1}'s curvature end couldn't be proved to bend as its faces do within {CurvatureTolerance:G1} near ({place.X:G6}, {place.Y:G6}, {place.Z:G6}): {proof.UnresolvedWhy}. No point measured strays past the tolerance (the largest {largest:G3}), but the loft can't be shown to follow its faces there, so it is refused."),
+                $"Section {section.Index + 1}'s curvature end couldn't be proved to bend as its faces do within {CurvatureTolerance:G1} near ({place.X:G6}, {place.Y:G6}, {place.Z:G6}): {proof.UnresolvedWhy}. No point measured strays past the tolerance (the largest {largest:G3}), but the loft can't be shown to follow its faces there, so it is refused.{FootAdvice(proof, section)}"),
                 [("section", section.Index), ("x", place.X), ("y", place.Y), ("z", place.Z), ("largest", largest), ("tolerance", CurvatureTolerance), ("bound", proof.UnresolvedBound), ("pieces", proof.Pieces)], section.Given);
         return (largest, at, along, alongAt, proof.Proved && largest <= CurvatureTolerance, proof.Bound);
     }
 
     private readonly record struct Grouped(Section Section, Column[] Columns);
+
+    /// <summary>
+    /// What the user can do where loft-not-proved's first unresolved piece is one whose foot on the face couldn't be
+    /// placed (<see cref="FootUnplaced"/>; the known class of decision 90213): the section well off a face whose parameter
+    /// runs very unevenly there (a near stop of its stretch), or off a face small against its distance from the origin.
+    /// The proof needs the section close to the face against that stretch. Measured (stage 8, the parabolic faces of
+    /// 90211's 32 at lifts 0.1 and 0.2 of the hold): a tenth of the hold off is proved near the origin (faces 10 and 1e4
+    /// wide, bunched by the powers 9 to 29) and far out for the powers 9 and 13; degree-25 faces 1e-2 wide at 1e4 out stay
+    /// refused at a tenth and a fifth, and are proved with the section on the face. So the advice is hedged ("may").
+    /// </summary>
+    private static string FootAdvice(EndProof proof, Section section) => proof.UnresolvedWhy.StartsWith(FootUnplaced, StringComparison.Ordinal)
+        ? string.Create(CultureInfo.InvariantCulture, $" This typically comes of the section lying off the face, on a stretch where the face's parameter runs very unevenly or on a face small against its distance from the origin, where the proof can't place the face's nearest points closely enough. Putting the section on the face (within about a tenth of its tolerance, {0.1 * 1e-6 * Math.Max(1, section.Size):G2} mm, near the origin; closer still on a face small against its distance from the origin), or giving a face whose parameter runs more evenly there, may let it be proved.")
+        : "";
 
     /// <summary>
     /// How closely a Curvature end's surfaces bend as its faces do, searched across every span of each column

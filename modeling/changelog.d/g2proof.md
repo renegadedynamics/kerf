@@ -36,3 +36,10 @@
   - A Curvature end whose section lies 0.4 to 0.9 of the hold off a patch face bunched to a near stop (degree 9 at 1e-2 mm
     far from the origin, degree 25) is now proved, its foot placed by interval Newton, where it was refused
     `modeling.loft-not-proved` (decision 90212).
+  - **Known limitation:** a Curvature end whose section lies well off a B-spline or Bézier face where the face's
+    parameter runs very unevenly (high-degree faces bunched to a near stop), or off a face small against its distance
+    from the origin, may be refused `modeling.loft-not-proved` though the loft would be right ("the face's foot can't be
+    placed closely enough across it"; 20 of the measured parabolic cases, sections 0.4 to 0.9 of the hold off). The
+    message now says what to do: put the section on the face (within about a tenth of the hold near the origin, closer
+    still on a small face far from it) or give a face whose parameter runs more evenly. Raising
+    `ModelLoftOptions.TimeLimit` doesn't help (decision 90213).
