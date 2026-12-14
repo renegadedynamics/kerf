@@ -240,19 +240,24 @@ public class LoftEndsProofTests
 
     // Review 8's bezface: a degree-20 Bézier face whose parameter is bunched (by a power) about a narrow bump in its
     // bending across a straight section
-    private static Face Bunched(double power, double middle, double bump)
+    // (L5 r16's rational-w faces: weights 10^(w(1 − |2i/n − 1|)), 1 at the ends and 10^w in the middle)
+    private static Face Bunched(double power, double middle, double bump, double weight = 0)
     {
         int degree = 20;
         double length = 10, width = 5;
         var points = new Point3D[(degree + 1) * 3];
+        var weights = new double[(degree + 1) * 3];
         for (int i = 0; i <= degree; i++)
         {
             var sg = 2.0 * i / degree - 1;
             var x = sg < 0 ? length * middle * (1 - Math.Pow(-sg, power)) : length * middle + length * (1 - middle) * Math.Pow(sg, power);
             var c = 1 + bump * Math.Exp(-0.5 * Math.Pow((i - degree / 2.0) / 0.7, 2));
             (points[i * 3], points[i * 3 + 1], points[i * 3 + 2]) = (P(x, 0, 0), P(x, width / 2, 0), P(x, width, c));
+            for (int j = 0; j < 3; j++)
+                weights[i * 3 + j] = Math.Pow(10, weight * (1 - Math.Abs(sg)));
         }
-        return ShapeFactory.FromSurface(new BezierSurface(new Grid<Point3D>(points, degree + 1, 3)), null, null, null, true).Value;
+        var surface = weight == 0 ? new BezierSurface(new Grid<Point3D>(points, degree + 1, 3)) : new BezierSurface(new Grid<Point3D>(points, degree + 1, 3), new Grid<double>(weights, degree + 1, 3));
+        return ShapeFactory.FromSurface(surface, null, null, null, true).Value;
     }
 
     [Theory]
@@ -393,5 +398,20 @@ public class LoftEndsProofTests
         var made = Loft([section, CircleAt(P(0, 0, 10), radius)], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
         Assert.True(made.IsSuccess, made.Error?.Message);
         Proved(made.Value, [face], section, radius);
+    }
+
+    [Theory]
+    [InlineData(2, 1, 0.37, 5e-6)]
+    [InlineData(2, 5, 0.5, 0)]
+    public void Curvature_onto_a_rational_Bezier_face_is_proved_from_its_corner(double weight, double power, double middle, double bump)
+    {
+        // L5 r16's rational-w2: the section starts at the face's corner. Past its edge the face's surface runs on, and there,
+        // where its weights fall, it loops back within 3e-8 of the corner (u = −0.159): a foot found from the last piece's
+        // (elsewhere along the section) settled there and was kept, the face then shown off the piece (decision 90202)
+        var face = Bunched(power, middle, bump, weight);
+        var section = Line(P(0, 0, 0), P(10, 0, 0));
+        var made = SurfaceLoft([section, Line(P(0, -8, 64 / 25.0), P(10, -8, 64 / 25.0))], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Proved(made.Value.Surface, made.Value.Report, [face], section, 5);
     }
 }

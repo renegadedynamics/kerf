@@ -159,6 +159,9 @@ internal static partial class ControlledLoft
 
         public double Period(bool inU) => inU ? U1 - U0 : V1 - V0;
 
+        /// <summary>Whether a foot lies beyond the face's edge in a direction that doesn't wrap (on its surface run on).</summary>
+        public bool Beyond((double S, double T) foot) => !WrapU && (foot.S < U0 || foot.S > U1) || !WrapV && (foot.T < V0 || foot.T > V1);
+
         /// <summary>
         /// The homogeneous partial derivatives of one cell's polynomial at (s, t) (the cell's own polynomial, wherever
         /// (s, t) is), orders up to (du, dv), and for each the bound Σ|N_u^(a)|·Σ|N_v^(b)| its rounding is taken from (times
@@ -459,8 +462,21 @@ internal static partial class ControlledLoft
         if (proof.Feet.TryGetValue(faceShape, out var last))
         {
             var foot = patch.Foot(q, last);
-            if ((patch.Evaluate2(foot.S, foot.T).S - q).Magnitude <= 10 * holds)
+            var distance = (patch.Evaluate2(foot.S, foot.T).S - q).Magnitude;
+            if (distance <= 10 * holds)
             {
+                // A foot beyond the face's edge, on its surface run on, may be a far loop of that surface passing near the
+                // point (a rational face's run-on, where its weights fall), the point's foot on the face itself nearer:
+                // the face's own projection's is taken where it is nearer
+                if (patch.Beyond(foot) && FaceNormal(faceShape, p, cache, holds).Uv is { } on)
+                {
+                    var other = patch.Foot(q, (on.U, on.V));
+                    if ((patch.Evaluate2(other.S, other.T).S - q).Magnitude < distance)
+                    {
+                        found = other;
+                        return (on.U, on.V);
+                    }
+                }
                 found = foot;
                 return last;
             }
