@@ -187,7 +187,8 @@ internal static partial class ControlledLoft
             wire = wires[0];
         else
             throw Refusal(ConstructionDiagnostics.WireNotConnected, "The loft's centerline isn't one connected curve, so the loft can't follow it.", [], shape);
-        var read = ReadWire(wire, shape, -1, -1, open: true);
+        // Its arc length, the loft's λ, tabulated between its knots (decision 90241)
+        var read = ReadWire(wire, shape, -1, -1, open: true, byKnots: true);
         return new CenterlinePath { Given = shape, Pieces = read.Pieces, Closed = !read.Open };
     }
 
@@ -624,6 +625,10 @@ internal static partial class ControlledLoft
 
     private static Frame[] KernelFrames(Piece piece, ReadOnlySpan<double> ts)
     {
+        // The kernel's law extrapolates off the curve, or (CorrectedFrenet before decision 90243) never returns: a
+        // parameter off the piece fails here, loudly (decision 90242)
+        foreach (var t in ts)
+            OnPiece(t, piece.T0, piece.T1, "a frame");
         var frames = piece.MinimalTwistFrames(ts);
         var backwards = piece.T1 < piece.T0;
         var result = new Frame[frames.Length];
@@ -679,7 +684,10 @@ internal static partial class ControlledLoft
             {
                 var ts = new double[lambdas.Length];
                 for (int i = 0; i < ts.Length; i++)
+                {
                     ts[i] = band.TOf(lambdas[i]);
+                    OnPiece(ts[i], band.T0, band.T1, "a frame on its centerline");
+                }
                 var kernel = KernelFrames(band.Piece, ts);
                 for (int i = 0; i < ts.Length; i++)
                 {
