@@ -42,7 +42,7 @@ internal class Cache : Transient
         _params = new CacheParams(degree, periodic, flatKnots);
         _rowLength = _isRational ? 3 : 2;
         _polesWeights = new NCollection_Array2<double>(1, _params.Degree + 1, 1, _rowLength);
-        _localKnots = degree > global::Kerf.Engine.Geometry.Splines.BSplCLib.StableDegreeGate ? new double[2 * degree] : null;
+        _localKnots = global::Kerf.Engine.Geometry.Splines.BSplCLib.IsStableDegree(degree) ? new double[2 * degree] : null;
     }
 
     /// <summary>
@@ -57,7 +57,7 @@ internal class Cache : Transient
         _params = new CacheParams(degree, periodic, flatKnots);
         _rowLength = _isRational ? 4 : 3;
         _polesWeights = new NCollection_Array2<double>(1, _params.Degree + 1, 1, _rowLength);
-        _localKnots = degree > global::Kerf.Engine.Geometry.Splines.BSplCLib.StableDegreeGate ? new double[2 * degree] : null;
+        _localKnots = global::Kerf.Engine.Geometry.Splines.BSplCLib.IsStableDegree(degree) ? new double[2 * degree] : null;
     }
 
     /// <summary>True if the cached span is the one for the parameter (a flat-knot parameter).</summary>

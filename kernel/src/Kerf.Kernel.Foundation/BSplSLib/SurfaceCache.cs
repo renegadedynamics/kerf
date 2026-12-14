@@ -54,7 +54,7 @@ internal class SurfaceCache : Transient
         int maxDegree = Max(degreeU, degreeV);
         int pwColNumber = (_isRational ? 4 : 3);
         _polesWeights = new NCollection_Array2<double>(1, maxDegree + 1, 1, pwColNumber * (minDegree + 1));
-        if (maxDegree > global::Kerf.Engine.Geometry.Splines.BSplCLib.StableDegreeGate)
+        if (global::Kerf.Engine.Geometry.Splines.BSplCLib.IsStableDegree(maxDegree))
         {
             _knotsMin = new double[2 * minDegree];
             _knotsMax = new double[2 * maxDegree];

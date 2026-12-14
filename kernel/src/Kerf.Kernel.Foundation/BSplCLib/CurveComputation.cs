@@ -1541,7 +1541,7 @@ internal static class CurveComputation
 
         int cacheShift = (weights != null && !isRational) ? dimension + 1 : dimension;
 
-        if (degree > global::Kerf.Engine.Geometry.Splines.BSplCLib.StableDegreeGate && !localKnots.IsEmpty)
+        if (!localKnots.IsEmpty && global::Kerf.Engine.Geometry.Splines.BSplCLib.IsStableDegree(degree))
         {
             // Kerf (decision 90221): above the gate the cache holds the span's de Boor form, its (homogeneous) poles
             // and its 2 * degree knots on the local parameter (u - parameter) / spanDomain; a power basis loses up to

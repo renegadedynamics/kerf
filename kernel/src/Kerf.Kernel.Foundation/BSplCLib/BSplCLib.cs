@@ -1151,7 +1151,7 @@ internal static partial class BSplCLib
     {
         // Kerf (decision 90220): above the gate the power-form second phase loses about 3^degree of the rounding
         // (1e-8 at degree 20, 1e-3 with weights spread by 10^4); the stable path gives the same values from de Boor
-        if (degree > StableDegreeGate)
+        if (IsStableDegree(degree))
         {
             BohmStable(u, degree, n, knots, dimension, poles);
             return;
@@ -1522,16 +1522,20 @@ internal static partial class BSplCLib
     /// native recording of OCCT's approximations (degrees 6 to 14) to the bit; at degree 6 to 14 with weights spread
     /// by 100 or more Bohm's error stays (up to 3e-9 at 12, 7e-7 at a spread of 10^4), left to the owner.
     /// </summary>
-    public static int StableDegreeGate => s_stableDegreeGate;
+    public const int StableDegreeGate = 14;
 
-    private static int s_stableDegreeGate = 14;
+    // Kerf (decision 90223): set for the oracle tests only; read only above the gate, so the low degrees pay nothing
+    private static bool s_occtAtEveryDegree;
+
+    /// <summary>True where the stable path applies: above the gate, unless the oracle tests asked for OCCT's.</summary>
+    internal static bool IsStableDegree(int degree) => degree > StableDegreeGate && !s_occtAtEveryDegree;
 
     /// <summary>
     /// Kerf (decision 90223): OCCT's algorithms at every degree, for the oracle tests only, set once before any
     /// evaluation: native OCCT is the reference for OCCT's algorithm, which the port keeps, and not for the stable
     /// path above the gate, which the exact tests judge.
     /// </summary>
-    internal static void FollowOcctAtEveryDegree() => s_stableDegreeGate = int.MaxValue;
+    internal static void FollowOcctAtEveryDegree() => s_occtAtEveryDegree = true;
 
     /// <summary>
     /// Kerf (decision 90220): <see cref="Bohm"/>'s contract, computed stably: the value and the derivatives up to

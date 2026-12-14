@@ -2697,7 +2697,7 @@ internal static partial class SurfaceBSplSLib
             domains[1] = uSpanDomain;
         }
 
-        if (d2 > global::Kerf.Engine.Geometry.Splines.BSplCLib.StableDegreeGate && !localKnotsMax.IsEmpty)
+        if (!localKnotsMax.IsEmpty && global::Kerf.Engine.Geometry.Splines.BSplCLib.IsStableDegree(d2))
         {
             // Kerf (decision 90221): above the gate the cache holds the patch's de Boor form: its (homogeneous) poles
             // in the Taylor form's layout (a row per pole along the larger degree, (min degree + 1) poles across), and
