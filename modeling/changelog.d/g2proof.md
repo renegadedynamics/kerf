@@ -36,10 +36,14 @@
   - A Curvature end whose section lies 0.4 to 0.9 of the hold off a patch face bunched to a near stop (degree 9 at 1e-2 mm
     far from the origin, degree 25) is now proved, its foot placed by interval Newton, where it was refused
     `modeling.loft-not-proved` (decision 90212).
-  - **Known limitation:** a Curvature end whose section lies well off a B-spline or Bézier face where the face's
-    parameter runs very unevenly (high-degree faces bunched to a near stop), or off a face small against its distance
-    from the origin, may be refused `modeling.loft-not-proved` though the loft would be right ("the face's foot can't be
-    placed closely enough across it"; 20 of the measured parabolic cases, sections 0.4 to 0.9 of the hold off). The
-    message now says what to do: put the section on the face (within about a tenth of the hold near the origin, closer
-    still on a small face far from it) or give a face whose parameter runs more evenly. Raising
-    `ModelLoftOptions.TimeLimit` doesn't help (decision 90213).
+  - A Curvature end's section lying off a B-spline or Bézier face it carries on, within the hold distance but further than
+    a ten-thousandth of it (a cut or imported edge, a sketch snapped within tolerance), is now brought onto the face before
+    the loft is built: within its plane where it is planar (a solid's cap stays flat), else to its foot, at its own
+    parameters, never further than the hold; the faces carried on are chosen first on the section as given.
+    `LoftReport.EndReport.SectionMoved` (new) is the largest move, `SectionMovedAt` (new) where (decision 90215). Lofts
+    with their sections on their faces, and ends on planes, spheres, cylinders, cones and tori, are built exactly as
+    before. This proves the class refused `modeling.loft-not-proved` though right (decision 90213: sections a hundredth to
+    0.9 of the hold off faces bunched to a near stop, degree 9 to 25, 1e-2 mm and smaller, near and far from the origin),
+    in about 1.5 s where the refusals took up to 13 s.
+  - The proof's clearing of neighbor faces forms each patch cell's ranges once per face, not per piece; the outcomes are
+    the same to the bit (a loft's square end on B-spline sides: 1.26 to 1.01 times integration's time; decision 90214).

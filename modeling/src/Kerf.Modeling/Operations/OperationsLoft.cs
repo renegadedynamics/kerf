@@ -178,9 +178,9 @@ public sealed record ModelLoftOptions
     /// the limit was reached and how to raise it. Most ends are proved in milliseconds; faces whose parameter runs very
     /// unevenly along the section (bunched Bézier and B-spline faces of high degree) may take seconds or minutes. It's
     /// wall-clock time spent in the proof, so a loft close to it can build on a quiet machine and be refused on a busy one.
-    /// Raising it doesn't help a known class refused for another reason (decision 90213): a section well off a face whose
-    /// parameter runs very unevenly there, or off a face small against its distance from the origin, is refused because
-    /// the face's foot can't be placed closely enough; there the message suggests putting the section on the face.
+    /// Raising it doesn't help a loft refused for another reason: where the face's foot can't be placed closely enough (a
+    /// section off a face whose parameter runs very unevenly there, not brought onto it; decisions 90213 and 90215) the
+    /// message says so and suggests putting the section on the face.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException">The time is zero or negative, and not <see cref="Timeout.InfiniteTimeSpan"/>.</exception>
     public TimeSpan TimeLimit
