@@ -552,9 +552,12 @@ internal static partial class BSplCLib
     /// <summary>
     /// Stores the polynomial coefficients of the span <paramref name="spanIndex"/> into
     /// <paramref name="cacheArray"/>, one row per coefficient: the coordinates, then the weight for a rational
-    /// curve (0 except the first, 1, when the weights are all equal).
+    /// curve (0 except the first, 1, when the weights are all equal). Kerf (decision 90221): with
+    /// <paramref name="mayBeStable"/>, a span on the stable path (above <see cref="StableDegreeGate"/>, or of degree 6
+    /// to 14 with spread weights) is stored instead as its Bezier (Bernstein) poles on the span, homogeneous for a
+    /// rational curve, one row per pole in the same layout; the result says which form was stored.
     /// </summary>
-    public static void BuildCache(double parameter,
+    public static bool BuildCache(double parameter,
                                   double spanDomain,
                                   bool periodicFlag,
                                   int degree,
@@ -563,9 +566,9 @@ internal static partial class BSplCLib
                                   NCollection_Array1<Point3D> poles,
                                   NCollection_Array1<double>? weights,
                                   NCollection_Array2<double> cacheArray,
-                                  Span<double> localKnots = default)
+                                  bool mayBeStable = false)
     {
-        BSplCLib_BuildCache<Point3D, Vector3D, CurveTraits3d>(parameter,
+        return BSplCLib_BuildCache<Point3D, Vector3D, CurveTraits3d>(parameter,
                                                                     spanDomain,
                                                                     periodicFlag,
                                                                     degree,
@@ -574,7 +577,7 @@ internal static partial class BSplCLib
                                                                     poles,
                                                                     weights,
                                                                     cacheArray,
-                                                                    localKnots);
+                                                                    mayBeStable);
     }
 
     /// <summary>

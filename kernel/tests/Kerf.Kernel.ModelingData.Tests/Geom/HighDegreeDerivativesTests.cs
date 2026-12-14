@@ -15,6 +15,7 @@ namespace Kerf.Kernel.ModelingData.Tests;
 /// (D0 .. D3, DN) and by the adaptors (their cache), against exact rational arithmetic on the same poles, weights and
 /// knots (the textbook global de Boor scheme and derivative poles, then the quotient rule, in fractions); and a
 /// degree-elevated circle against its closed form. Degrees above the gate (15) up to 25, one surface with a low-degree direction (5),
+/// and (decision 90224) rational spans of degree 6 to 14 whose weights spread past the weight gate (by 100 and 10^4),
 /// rational with weights spread by 10^4 and not, one span and several (a double interior knot among them), at each
 /// span's ends and just inside them.
 /// </summary>
@@ -164,7 +165,9 @@ public class HighDegreeDerivativesTests(ITestOutputHelper output)
 
     private IEnumerable<CurveCase> CurveCases()
     {
-        foreach (int degree in new[] { 15, 16, 20, 25 })
+        // degree 6 to 14: rational spans with weights spread past the weight gate only (decision 90224); the rest there is
+        // OCCT's, to the bit (LowDegreeEvaluationBitsTests)
+        foreach (int degree in new[] { 6, 9, 12, 14, 15, 16, 20, 25 })
         {
             foreach (bool multi in new[] { false, true })
             {
@@ -173,7 +176,14 @@ public class HighDegreeDerivativesTests(ITestOutputHelper output)
                 int n = mults.Sum() - degree - 1;
                 var poles = Enumerable.Range(0, n).Select(_ => new Point3D(Coarse(10), Coarse(10), Coarse(10))).ToArray();
                 string shape = multi ? "3 spans" : "Bezier";
-                yield return new CurveCase($"degree {degree} {shape} non-rational", degree, knots, mults, poles, null);
+                if (degree > 14)
+                {
+                    yield return new CurveCase($"degree {degree} {shape} non-rational", degree, knots, mults, poles, null);
+                }
+                else
+                {
+                    yield return new CurveCase($"degree {degree} {shape} weights 1..100..1", degree, knots, mults, poles, Tent(n, 2));
+                }
                 yield return new CurveCase($"degree {degree} {shape} weights 1..1e4..1", degree, knots, mults, poles, Tent(n, 4));
             }
         }
@@ -361,6 +371,9 @@ public class HighDegreeDerivativesTests(ITestOutputHelper output)
             (15, 16, true, false),  // multi-span, non-rational, both above the gate
             (20, 2, true, true),    // multi-span, rational
             (15, 5, true, true),    // one direction above the gate, one a typical low degree
+            (8, 3, false, true),    // degree 6 to 14 with spread weights (decision 90224): Bezier
+            (3, 10, true, true),    // the same transposed, multi-span
+            (14, 6, true, true),    // both directions past the weight gate's degree
         ];
         foreach (var (du, dv, multi, rational) in shapes)
         {
@@ -503,6 +516,71 @@ public class HighDegreeDerivativesTests(ITestOutputHelper output)
             }
         }
         Report();
+    }
+
+    // ---- Segment (decision 90225) ----
+
+    [Fact]
+    public void Segments_of_high_degree_and_weighted_Beziers_evaluate_as_the_original()
+    {
+        double worst = 0;
+        string worstWhat = "";
+        foreach (int degree in new[] { 8, 14, 20, 25 })
+        {
+            foreach (bool rational in new[] { false, true })
+            {
+                if (!rational && degree <= 14)
+                {
+                    continue; // OCCT's Segment, to the bit
+                }
+                var poles = new NCollection_Array1<Point3D>(1, degree + 1);
+                var weights = new NCollection_Array1<double>(1, degree + 1);
+                double[] tent = Tent(degree + 1, 4);
+                for (int i = 1; i <= degree + 1; i++)
+                {
+                    poles[i] = new Point3D(Coarse(10), Coarse(10), Coarse(10));
+                    weights[i] = tent[i - 1];
+                }
+                foreach (var (u1, u2) in new[] { (0.3, 0.9), (0.9, 0.2), (-0.05, 1.02) })
+                {
+                    var original = rational ? new BezierCurve3D(poles, weights) : new BezierCurve3D(poles);
+                    var piece = rational ? new BezierCurve3D(poles, weights) : new BezierCurve3D(poles);
+                    piece.Segment(u1, u2);
+                    for (int i = 0; i <= 20; i++)
+                    {
+                        double s = i / 20.0;
+                        double err = original.EvalD0(u1 + s * (u2 - u1)).DistanceTo(piece.EvalD0(s)) / 10;
+                        if (err > worst) { worst = err; worstWhat = $"curve degree {degree} {(rational ? "1..1e4..1" : "non-rational")} [{u1}, {u2}] at {s}"; }
+                    }
+                }
+            }
+        }
+        foreach (var (du, dv) in new[] { (8, 3), (20, 3), (3, 16) })
+        {
+            var poles = new NCollection_Array2<Point3D>(1, du + 1, 1, dv + 1);
+            var weights = new NCollection_Array2<double>(1, du + 1, 1, dv + 1);
+            double[] tu = Tent(du + 1, du >= dv ? 4 : 1), tv = Tent(dv + 1, du >= dv ? 1 : 4);
+            for (int i = 1; i <= du + 1; i++)
+                for (int j = 1; j <= dv + 1; j++)
+                {
+                    poles[i, j] = new Point3D(Coarse(10), Coarse(10), Coarse(10));
+                    weights[i, j] = tu[i - 1] * tv[j - 1];
+                }
+            var original = new BezierSurface(poles, weights);
+            var piece = new BezierSurface(poles, weights);
+            piece.Segment(0.2, 0.95, 0.9, 0.1);
+            for (int i = 0; i <= 10; i++)
+                for (int j = 0; j <= 10; j++)
+                {
+                    double s = i / 10.0, t = j / 10.0;
+                    double err = original.EvalD0(0.2 + s * 0.75, 0.9 - t * 0.8).DistanceTo(piece.EvalD0(s, t)) / 10;
+                    if (err > worst) { worst = err; worstWhat = $"surface {du}x{dv} at ({s}, {t})"; }
+                }
+        }
+        output.WriteLine($"worst relative error {worst:E2} ({worstWhat})");
+        // 1.7e-12 at the worst, on the piece reaching outside [0, 1] (extrapolation is not a convex combination);
+        // OCCT's power-basis Segment (aa9183011): see decision 90225
+        Assert.True(worst < 1e-11, $"worst relative error {worst:E2} ({worstWhat})");
     }
 
     // ---- closed form ----

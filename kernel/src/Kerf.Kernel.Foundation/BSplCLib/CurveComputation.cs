@@ -888,7 +888,8 @@ internal static class CurveComputation
                                              mults,
                                              dc_poles,
                                              dc_knots);
-        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u, degree, 1, dc_knots, dim, dc_poles);
+        bool spread = global::Kerf.Engine.Geometry.Splines.BSplCLib.HasSpreadWeights(degree, rational, dc_poles, degree + 1, dim);
+        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u, degree, 1, dc_knots, dim, dc_poles, spread);
         ReadOnlySpan<double> result = dc_poles;
         if (rational)
         {
@@ -936,7 +937,8 @@ internal static class CurveComputation
                                              mults,
                                              dc_poles,
                                              dc_knots);
-        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u, degree, 2, dc_knots, dim, dc_poles);
+        bool spread = global::Kerf.Engine.Geometry.Splines.BSplCLib.HasSpreadWeights(degree, rational, dc_poles, degree + 1, dim);
+        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u, degree, 2, dc_knots, dim, dc_poles, spread);
         ReadOnlySpan<double> result = dc_poles;
         if (rational)
         {
@@ -993,7 +995,8 @@ internal static class CurveComputation
                                              mults,
                                              dc_poles,
                                              dc_knots);
-        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u, degree, 3, dc_knots, dim, dc_poles);
+        bool spread = global::Kerf.Engine.Geometry.Splines.BSplCLib.HasSpreadWeights(degree, rational, dc_poles, degree + 1, dim);
+        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u, degree, 3, dc_knots, dim, dc_poles, spread);
         ReadOnlySpan<double> result = dc_poles;
         if (rational)
         {
@@ -1055,7 +1058,8 @@ internal static class CurveComputation
                                              mults,
                                              dc_poles,
                                              dc_knots);
-        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u, degree, n, dc_knots, dim, dc_poles);
+        bool spread = global::Kerf.Engine.Geometry.Splines.BSplCLib.HasSpreadWeights(degree, rational, dc_poles, degree + 1, dim);
+        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u, degree, n, dc_knots, dim, dc_poles, spread);
 
         if (rational)
         {
@@ -1456,8 +1460,9 @@ internal static class CurveComputation
                                              (global::Kerf.Engine.Geometry.Splines.BSplCLib.NoMults()),
                                              dc_poles,
                                              dc_knots);
+        bool spread = global::Kerf.Engine.Geometry.Splines.BSplCLib.HasSpreadWeights(degree, rational, dc_poles, degree + 1, localDimension);
 
-        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u, degree, degree, dc_knots, localDimension, dc_poles);
+        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u, degree, degree, dc_knots, localDimension, dc_poles, spread);
 
         localValue = 1.0e0;
         localIndex = 0;
@@ -1504,7 +1509,7 @@ internal static class CurveComputation
 
     // Builds cache for efficient B-spline evaluation (Array2 version)
     // @param[out] theCacheArray - 2D cache array
-    internal static void BSplCLib_BuildCache<Point, Vector, Traits>(double parameter,
+    internal static bool BSplCLib_BuildCache<Point, Vector, Traits>(double parameter,
                                                                    double spanDomain,
                                                                    bool periodicFlag,
                                                                    int degree,
@@ -1513,7 +1518,7 @@ internal static class CurveComputation
                                                                    NCollection_Array1<Point> poles,
                                                                    NCollection_Array1<double>? weights,
                                                                    NCollection_Array2<double> cacheArray,
-                                                                   Span<double> localKnots = default)
+                                                                   bool mayBeStable = false)
         where Point : struct
         where Vector : struct
         where Traits : struct, ICurveTraits<Point, Vector>
@@ -1541,11 +1546,15 @@ internal static class CurveComputation
 
         int cacheShift = (weights != null && !isRational) ? dimension + 1 : dimension;
 
-        if (!localKnots.IsEmpty && global::Kerf.Engine.Geometry.Splines.BSplCLib.IsStableDegree(degree))
+        if (mayBeStable
+            && (global::Kerf.Engine.Geometry.Splines.BSplCLib.IsStableDegree(degree)
+                || global::Kerf.Engine.Geometry.Splines.BSplCLib.HasSpreadWeights(degree, isRational, dc_poles, degree + 1, dimension)))
         {
-            // Kerf (decision 90221): above the gate the cache holds the span's de Boor form, its (homogeneous) poles
-            // and its 2 * degree knots on the local parameter (u - parameter) / spanDomain; a power basis loses up to
-            // 3^degree times the rounding there however its coefficients are computed
+            // Kerf (decisions 90221, 90224): on the stable path the cache holds the span's Bezier poles (its de Boor
+            // poles with both span ends inserted to multiplicity degree, convex combinations only), homogeneous for a
+            // rational curve; a power basis loses up to 3^degree times the rounding there however its coefficients
+            // are computed
+            global::Kerf.Engine.Geometry.Splines.BernsteinForm.FromDeBoor(degree, dc_knots, dimension, dimension, dc_poles);
             Span<double> rows = cacheArray.AsSpan();
             for (int i = 0; i <= degree; i++)
             {
@@ -1558,11 +1567,7 @@ internal static class CurveComputation
                     rows[i * cacheShift + dimension] = 1.0;
                 }
             }
-            for (int i = 0; i < 2 * degree; i++)
-            {
-                localKnots[i] = (dc_knots[i] - param) / spanDomain;
-            }
-            return;
+            return true;
         }
 
         global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(param, degree, degree, dc_knots, dimension, dc_poles);
@@ -1595,6 +1600,7 @@ internal static class CurveComputation
                                    cacheArray.LowerCol() + cacheShift - 1,
                                    1.0);
         }
+        return false;
     }
 
     // Interpolates points to create a B-spline curve

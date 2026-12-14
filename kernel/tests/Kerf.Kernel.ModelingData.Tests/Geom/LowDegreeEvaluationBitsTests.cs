@@ -9,11 +9,12 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// Decision 90222: below the gate (span degree 14 and under) the evaluation of Bezier and B-spline curves and surfaces
-/// is OCCT's, to the bit. Every value of D0 .. D3 and DN, by the geometry and by its adaptor (whose cache is OCCT's
-/// power basis there), on random spans of degree 1 to 14, rational and not, one span and several, is folded into one
-/// hash; the expected hash was taken on integration aa9183011, before the stable path existed. A change to any bit of
-/// any value changes it.
+/// Decisions 90222, 90224: below the gate (span degree 14 and under, weights spread by less than
+/// <c>BSplCLib.WeightSpreadGate</c> from degree 6) the evaluation of Bezier and B-spline curves and surfaces is OCCT's,
+/// to the bit. Every value of D0 .. D3 and DN, by the geometry and by its adaptor (whose cache is OCCT's power basis
+/// there), on random spans of degree 1 to 14, non-rational and with weights spread up to 2 and 3.55 (and 100 at
+/// degree 5 and under), one span and several, is folded into one hash; the expected hash was taken on integration
+/// aa9183011, before the stable path existed. A change to any bit of any value changes it.
 /// </summary>
 public class LowDegreeEvaluationBitsTests
 {
@@ -119,7 +120,12 @@ public class LowDegreeEvaluationBitsTests
     {
         for (int degree = 1; degree <= 14; degree++)
         {
-            foreach (double spread in new[] { -1.0, 0.3, 2.0 }) // -1: not rational
+            // -1: not rational; weights 10^(spread * random): spread 0.55 keeps them within 10^0.55 = 3.55 of each
+            // other, under the weight gate (decision 90224), so OCCT's path at every degree here; spread 2 (weights
+            // across 100) only at degree 5 and under, which stay OCCT's whatever the weights
+            foreach (double spread in degree <= 5 // BSplCLib.WeightedDegreeGate
+                         ? new[] { -1.0, 0.3, 0.55, 2.0 }
+                         : new[] { -1.0, 0.3, 0.55 })
             {
                 bool rational = spread >= 0;
                 // Bezier curves, 3D and 2D
@@ -152,6 +158,10 @@ public class LowDegreeEvaluationBitsTests
                 // surfaces: the other direction's degree from 1 to 5
                 foreach (int vDegree in new[] { 1, 3, 14 })
                 {
+                    if (spread > 1 && vDegree > 5)
+                    {
+                        continue; // a patch of degree 6 or more with weights across 100 takes the stable path
+                    }
                     var sp = new NCollection_Array2<Point3D>(1, degree + 1, 1, vDegree + 1);
                     var sw = new NCollection_Array2<double>(1, degree + 1, 1, vDegree + 1);
                     for (int i = 1; i <= degree + 1; i++)
@@ -180,7 +190,7 @@ public class LowDegreeEvaluationBitsTests
     }
 
     /// <summary>The hash of every value on integration aa9183011, before the stable path.</summary>
-    private const ulong Expected = 0x3FFFC9FCE1D027A0UL;
+    private const ulong Expected = 0x708F31CB050DC99AUL;
 
     [Fact]
     public void Low_degree_values_are_OCCTs_to_the_bit()

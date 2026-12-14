@@ -31,9 +31,12 @@ internal class SurfaceCache : Transient
     // for non-rational surfaces there is no weight;
     // size of array: (max(myDegree)+1) * A*(min(myDegree)+1), where A = 4 or 3
     private readonly NCollection_Array2<double> _polesWeights;
-    // Kerf (decision 90221): above BSplCLib.StableDegreeGate (the larger degree), each direction's 2 * degree knots on
-    // its local parameter; _polesWeights then holds the patch's de Boor poles in the same layout, not Taylor coefficients
-    private readonly double[]? _knotsMin, _knotsMax;
+    // Kerf (decisions 90221, 90224): where a patch may take the stable path (BSplCLib.MayBeStable of the larger
+    // degree), the poles of its first and second derivatives along the larger degree in Bernstein form (order r:
+    // max degree + 1 - r rows of the cache's width, after order r - 1's), used while _bezier says the cached patch is
+    // in Bezier form (_polesWeights then holds its Bezier poles in the same layout, not Taylor coefficients)
+    private readonly double[]? _maxDerivativePoles;
+    private bool _bezier;
 
     /// <summary>
     /// Prepares the cache of a surface of the given degrees, periodicity and flat knots (knots with repetitions)
@@ -54,10 +57,9 @@ internal class SurfaceCache : Transient
         int maxDegree = Max(degreeU, degreeV);
         int pwColNumber = (_isRational ? 4 : 3);
         _polesWeights = new NCollection_Array2<double>(1, maxDegree + 1, 1, pwColNumber * (minDegree + 1));
-        if (global::Kerf.Engine.Geometry.Splines.BSplCLib.IsStableDegree(maxDegree))
+        if (global::Kerf.Engine.Geometry.Splines.BSplCLib.MayBeStable(maxDegree, _isRational))
         {
-            _knotsMin = new double[2 * minDegree];
-            _knotsMax = new double[2 * maxDegree];
+            _maxDerivativePoles = new double[2 * (maxDegree + 1) * pwColNumber * (minDegree + 1)];
         }
     }
 
@@ -104,7 +106,7 @@ internal class SurfaceCache : Transient
         double spanStartV = _paramsV.SpanStart + spanLengthV;
 
         // Calculate new cache data
-        SurfaceBSplSLib.BuildCache(spanStartU,
+        _bezier = SurfaceBSplSLib.BuildCache(spanStartU,
                             spanStartV,
                             spanLengthU,
                             spanLengthV,
@@ -119,8 +121,23 @@ internal class SurfaceCache : Transient
                             poles,
                             weights,
                             _polesWeights,
-                            _knotsMin,
-                            _knotsMax);
+                            _maxDerivativePoles is not null);
+        if (_bezier)
+        {
+            // Kerf (decision 90221): the derivative poles along the larger degree, once per patch; d/ds of the
+            // cache's local parameter s in [-1, 1] is half of d/dt on the Bernstein parameter t = (s + 1) / 2
+            int maxDegree = Max(_paramsU.Degree, _paramsV.Degree);
+            int width = _polesWeights.RowLength();
+            ReadOnlySpan<double> source = _polesWeights.AsSpan();
+            Span<double> target = _maxDerivativePoles;
+            for (int r = 1; r <= Min(2, maxDegree); r++)
+            {
+                int count = maxDegree + 2 - r;
+                global::Kerf.Engine.Geometry.Splines.BernsteinForm.Differences(source, count, width, 0.5 * (count - 1), target);
+                source = target;
+                target = target[((count - 1) * width)..];
+            }
+        }
     }
 
     /// <summary>The point of the surface at (<paramref name="u"/>, <paramref name="v"/>).</summary>
@@ -149,22 +166,19 @@ internal class SurfaceCache : Transient
         // Array for intermediate results (at most 4 * 26 = 104 values)
         Span<double> transientCoeffs = stackalloc double[cacheCols];
 
-        if (_knotsMax is not null)
+        if (_bezier)
         {
-            // Kerf (decision 90221): de Boor along the larger degree, then across the row it leaves
-            int size = (maxDegree + 1) * cacheCols;
-            double[]? rented = null;
-            Span<double> work = size <= 1024
-                ? stackalloc double[size]
-                : (rented = System.Buffers.ArrayPool<double>.Shared.Rent(size));
-            polesArray[..size].CopyTo(work);
-            global::Kerf.Engine.Geometry.Splines.BSplCLib.Eval(maxParam, maxDegree, _knotsMax, cacheCols, work);
-            global::Kerf.Engine.Geometry.Splines.BSplCLib.Eval(minParam, minDegree, _knotsMin, dimension, work);
-            work[..dimension].CopyTo(aPoint);
-            if (rented is not null)
-            {
-                System.Buffers.ArrayPool<double>.Shared.Return(rented);
-            }
+            // Kerf (decision 90221): the Bernstein basis along the larger degree, then across the row it leaves
+            int degree = maxDegree;
+            Span<double> tPowers = stackalloc double[degree + 1];
+            Span<double> qPowers = stackalloc double[degree + 1];
+            Span<double> basis = stackalloc double[degree + 1];
+            global::Kerf.Engine.Geometry.Splines.BernsteinForm.Powers(0.5 + 0.5 * maxParam, 0.5 - 0.5 * maxParam, maxDegree, tPowers, qPowers);
+            global::Kerf.Engine.Geometry.Splines.BernsteinForm.Basis(maxDegree, tPowers, qPowers, basis);
+            global::Kerf.Engine.Geometry.Splines.BernsteinForm.Combine(basis, maxDegree + 1, polesArray, cacheCols, transientCoeffs);
+            global::Kerf.Engine.Geometry.Splines.BernsteinForm.Powers(0.5 + 0.5 * minParam, 0.5 - 0.5 * minParam, minDegree, tPowers, qPowers);
+            global::Kerf.Engine.Geometry.Splines.BernsteinForm.Basis(minDegree, tPowers, qPowers, basis);
+            global::Kerf.Engine.Geometry.Splines.BernsteinForm.Combine(basis, minDegree + 1, transientCoeffs, dimension, aPoint);
         }
         else
         {
@@ -206,8 +220,7 @@ internal class SurfaceCache : Transient
                             1,
                             1,
                             pntDeriv,
-                            _knotsMin,
-                            _knotsMax);
+                            _bezier ? _maxDerivativePoles : null);
 
         // After RationalDerivative (for rational surfaces), the output dimension is 3 (not 4)
         // because weights have been processed out
@@ -263,8 +276,7 @@ internal class SurfaceCache : Transient
                             2,
                             2,
                             pntDeriv,
-                            _knotsMin,
-                            _knotsMax);
+                            _bezier ? _maxDerivativePoles : null);
 
         // After RationalDerivative (for rational surfaces), the output dimension is 3 (not 4)
         // because weights have been processed out
@@ -332,8 +344,7 @@ internal class SurfaceCache : Transient
                             1,
                             1,
                             pntDeriv,
-                            _knotsMin,
-                            _knotsMax);
+                            _bezier ? _maxDerivativePoles : null);
 
         const int dimension = 3;
         point = new Point3D(pntDeriv[0], pntDeriv[1], pntDeriv[2]);
@@ -383,8 +394,7 @@ internal class SurfaceCache : Transient
                             2,
                             2,
                             pntDeriv,
-                            _knotsMin,
-                            _knotsMax);
+                            _bezier ? _maxDerivativePoles : null);
 
         const int dimension = 3;
         const int shift = dimension;
@@ -421,31 +431,35 @@ internal class SurfaceCache : Transient
     }
 
     /// <summary>
-    /// Kerf (decision 90221): the de Boor form's values and derivatives, (maxDeriv + 1) rows of (minDeriv + 1)
-    /// points of <paramref name="dimension"/> values, in the layout the Taylor form's evaluation gives
-    /// (derivatives past a degree are 0).
+    /// Kerf (decision 90221): the Bezier form's values and derivatives, (maxDeriv + 1) rows of (minDeriv + 1) points
+    /// of <paramref name="dimension"/> values, in the layout the Taylor form's evaluation gives (derivatives past a
+    /// degree are 0; for a non-rational patch, as there, row k holds the orders across up to minDeriv - k only, the
+    /// rest 0). Along the larger degree from the cached poles and derivative poles; across, the row's own
+    /// differences. Derivatives are in the cache's local parameters s in [-1, 1].
     /// </summary>
-    private static void DeBoorPolynomials(ReadOnlySpan<double> polesArray,
+    private static void BezierPolynomials(ReadOnlySpan<double> polesArray,
+                                          ReadOnlySpan<double> derivativePoles,
                                           int cacheCols,
                                           int dimension,
+                                          bool isRational,
                                           int maxDegree,
                                           int minDegree,
                                           double maxParam,
                                           double minParam,
                                           int maxDeriv,
                                           int minDeriv,
-                                          ReadOnlySpan<double> knotsMax,
-                                          ReadOnlySpan<double> knotsMin,
                                           Span<double> resultArray)
     {
-        int size = (maxDegree + 1) * cacheCols;
-        double[]? rented = null;
-        Span<double> work = size <= 1024
-            ? stackalloc double[size]
-            : (rented = System.Buffers.ArrayPool<double>.Shared.Rent(size));
-        polesArray[..size].CopyTo(work);
-        global::Kerf.Engine.Geometry.Splines.BSplCLib.BohmStable(maxParam, maxDegree, maxDeriv, knotsMax, cacheCols, work);
+        Span<double> maxT = stackalloc double[maxDegree + 1];
+        Span<double> maxQ = stackalloc double[maxDegree + 1];
+        Span<double> minT = stackalloc double[minDegree + 1];
+        Span<double> minQ = stackalloc double[minDegree + 1];
+        Span<double> basis = stackalloc double[maxDegree + 1];
+        Span<double> row = stackalloc double[cacheCols];
+        global::Kerf.Engine.Geometry.Splines.BernsteinForm.Powers(0.5 + 0.5 * maxParam, 0.5 - 0.5 * maxParam, maxDegree, maxT, maxQ);
+        global::Kerf.Engine.Geometry.Splines.BernsteinForm.Powers(0.5 + 0.5 * minParam, 0.5 - 0.5 * minParam, minDegree, minT, minQ);
         int rowStride = (minDeriv + 1) * dimension;
+        int offset = 0;
         for (int k = 0; k <= maxDeriv; k++)
         {
             Span<double> result = resultArray.Slice(k * rowStride, rowStride);
@@ -454,15 +468,33 @@ internal class SurfaceCache : Transient
                 result.Clear();
                 continue;
             }
-            Span<double> row = work.Slice(k * cacheCols, cacheCols);
-            global::Kerf.Engine.Geometry.Splines.BSplCLib.BohmStable(minParam, minDegree, minDeriv, knotsMin, dimension, row);
-            int computed = (Min(minDeriv, minDegree) + 1) * dimension;
-            row[..computed].CopyTo(result);
-            result[computed..].Clear();
-        }
-        if (rented is not null)
-        {
-            System.Buffers.ArrayPool<double>.Shared.Return(rented);
+            int m = maxDegree - k;
+            ReadOnlySpan<double> source = k == 0 ? polesArray : derivativePoles[offset..];
+            if (k > 0)
+            {
+                offset += (m + 1) * cacheCols;
+            }
+            global::Kerf.Engine.Geometry.Splines.BernsteinForm.Basis(m, maxT, maxQ, basis);
+            global::Kerf.Engine.Geometry.Splines.BernsteinForm.Combine(basis, m + 1, source, cacheCols, row);
+            int across = isRational ? minDeriv : Max(0, minDeriv - k);
+            int count = minDegree + 1;
+            for (int l = 0; l <= minDeriv; l++)
+            {
+                Span<double> point = result.Slice(l * dimension, dimension);
+                if (l > across || l > minDegree)
+                {
+                    point.Clear();
+                    continue;
+                }
+                if (l > 0)
+                {
+                    // in place: each difference reads the pole after it, not yet overwritten
+                    global::Kerf.Engine.Geometry.Splines.BernsteinForm.Differences(row, count, dimension, 0.5 * (count - 1), row);
+                    count--;
+                }
+                global::Kerf.Engine.Geometry.Splines.BernsteinForm.Basis(count - 1, minT, minQ, basis);
+                global::Kerf.Engine.Geometry.Splines.BernsteinForm.Combine(basis, count, row, dimension, point);
+            }
         }
     }
 
@@ -519,8 +551,7 @@ internal class SurfaceCache : Transient
                                             int uDerivMax,
                                             int vDerivMax,
                                             Span<double> resultArray,
-                                            double[]? knotsMin = null,
-                                            double[]? knotsMax = null)
+                                            double[]? derivativePoles = null)
     {
         ReadOnlySpan<double> polesArray = polesWeights.AsSpan();
         int dimension = isRational ? 4 : 3;
@@ -537,20 +568,20 @@ internal class SurfaceCache : Transient
         // For full grid (required by RationalDerivative), stride is (aMinDeriv + 1) points.
         int rowStride = (minDeriv + 1) * dimension;
 
-        if (knotsMax is not null)
+        if (derivativePoles is not null)
         {
-            // Kerf (decision 90221): the de Boor form, along the larger degree, then across each row
-            DeBoorPolynomials(polesArray,
+            // Kerf (decision 90221): the Bezier form, along the larger degree, then across each row
+            BezierPolynomials(polesArray,
+                              derivativePoles,
                               cacheCols,
                               dimension,
+                              isRational,
                               isMaxU ? paramsU.Degree : paramsV.Degree,
                               isMaxU ? paramsV.Degree : paramsU.Degree,
                               maxParam,
                               minParam,
                               maxDeriv,
                               minDeriv,
-                              knotsMax,
-                              knotsMin!,
                               resultArray);
         }
         else

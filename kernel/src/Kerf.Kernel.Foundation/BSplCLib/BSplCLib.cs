@@ -1145,13 +1145,17 @@ internal static partial class BSplCLib
     /// <summary>
     /// Performs the Bohm algorithm at <paramref name="u"/>: computes the value and the derivatives up to
     /// <paramref name="n"/> of the local B-spline, in place in <paramref name="poles"/> (value, first derivative,
-    /// ..., each Dimension values). Derivatives above Degree are not computed.
+    /// ..., each Dimension values). Derivatives above Degree are not computed. Kerf: <paramref name="spreadWeights"/>
+    /// (decision 90224) says the span is rational with weights spread past <see cref="WeightSpreadGate"/>
+    /// (<see cref="HasSpreadWeights"/>, computed by the caller on the span's own weights before any Bohm).
     /// </summary>
-    public static void Bohm(double u, int degree, int n, ReadOnlySpan<double> knots, int dimension, Span<double> poles)
+    public static void Bohm(double u, int degree, int n, ReadOnlySpan<double> knots, int dimension, Span<double> poles,
+                            bool spreadWeights = false)
     {
-        // Kerf (decision 90220): above the gate the power-form second phase loses about 3^degree of the rounding
-        // (1e-8 at degree 20, 1e-3 with weights spread by 10^4); the stable path gives the same values from de Boor
-        if (IsStableDegree(degree))
+        // Kerf (decisions 90220, 90224): above the gate, or above degree 5 with spread weights, the power-form second
+        // phase loses about 3^degree of the rounding (1e-8 at degree 20, 1e-3 with weights spread by 10^4); the stable
+        // path gives the same values from de Boor
+        if (IsStableDegree(degree) || (spreadWeights && degree > WeightedDegreeGate))
         {
             BohmStable(u, degree, n, knots, dimension, poles);
             return;
@@ -1529,6 +1533,81 @@ internal static partial class BSplCLib
 
     /// <summary>True where the stable path applies: above the gate, unless the oracle tests asked for OCCT's.</summary>
     internal static bool IsStableDegree(int degree) => degree > StableDegreeGate && !s_occtAtEveryDegree;
+
+    /// <summary>
+    /// Kerf (decision 90224): true if a span of this degree may take the stable path: above the gate, or rational
+    /// and above <see cref="WeightedDegreeGate"/> (then decided per span, by <see cref="HasSpreadWeights"/>).
+    /// </summary>
+    internal static bool MayBeStable(int degree, bool rational)
+        => IsStableDegree(degree) || (rational && degree > WeightedDegreeGate && !s_occtAtEveryDegree);
+
+    /// <summary>
+    /// Kerf (decision 90224): the highest span degree whose rational spans stay on OCCT's path however their weights
+    /// spread. Above it (to <see cref="StableDegreeGate"/>) a rational span whose weights spread past
+    /// <see cref="WeightSpreadGate"/> takes the stable path: Bohm's error grows with both the degree and the spread
+    /// (<c>kerf-tools/work/derivatives/gate3/sweep4.py</c>).
+    /// </summary>
+    public const int WeightedDegreeGate = 5;
+
+    /// <summary>
+    /// Kerf (decision 90224): the weight spread (largest weight over smallest, in one span or patch) past which a
+    /// rational span of degree 6 to 14 takes the stable path.
+    /// </summary>
+    public const double WeightSpreadGate = 4.0;
+
+    /// <summary>
+    /// Kerf (decisions 90224, 90225): true if a Bezier of this degree and these weights (null: non-rational) takes
+    /// the stable path: above the gate, or above <see cref="WeightedDegreeGate"/> with weights spread past
+    /// <see cref="WeightSpreadGate"/>.
+    /// </summary>
+    internal static bool TakesStablePath(int degree, ReadOnlySpan<double> weights)
+    {
+        if (IsStableDegree(degree))
+        {
+            return true;
+        }
+        if (weights.IsEmpty || degree <= WeightedDegreeGate || s_occtAtEveryDegree)
+        {
+            return false;
+        }
+        double min = weights[0], max = min;
+        foreach (double w in weights)
+        {
+            min = Math.Min(min, w);
+            max = Math.Max(max, w);
+        }
+        return max > WeightSpreadGate * min;
+    }
+
+    /// <summary>
+    /// Kerf (decision 90224): true if the span is rational, of degree (the larger of a patch's two) above
+    /// <see cref="WeightedDegreeGate"/>, and its weights spread past <see cref="WeightSpreadGate"/>. The weights are
+    /// the last of each of the <paramref name="count"/> homogeneous poles of <paramref name="dimension"/> values, as
+    /// PrepareEval leaves them; degree 5 and under (and non-rational spans) return before reading any.
+    /// </summary>
+    internal static bool HasSpreadWeights(int degree, bool rational, ReadOnlySpan<double> poles, int count, int dimension)
+    {
+        if (!rational || degree <= WeightedDegreeGate || s_occtAtEveryDegree)
+        {
+            return false;
+        }
+        int at = dimension - 1;
+        double min = poles[at], max = min;
+        for (int k = 1; k < count; k++)
+        {
+            at += dimension;
+            double w = poles[at];
+            if (w < min)
+            {
+                min = w;
+            }
+            else if (w > max)
+            {
+                max = w;
+            }
+        }
+        return max > WeightSpreadGate * min;
+    }
 
     /// <summary>
     /// Kerf (decision 90223): OCCT's algorithms at every degree, for the oracle tests only, set once before any

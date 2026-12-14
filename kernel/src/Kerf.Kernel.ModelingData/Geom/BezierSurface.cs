@@ -914,6 +914,50 @@ public sealed partial class BezierSurface : BoundedSurface
         CheckMutable();
         bool rat = (_uRational || _vRational);
 
+        // Kerf (decision 90225): on the stable path (BSplCLib.TakesStablePath of the larger degree) the patch's poles by
+        // blossoming in each direction, not through OCCT's power basis (PLib.UTrimming/VTrimming)
+        if (global::Kerf.Engine.Geometry.Splines.BSplCLib.TakesStablePath(Math.Max(UDegree, VDegree), rat ? _weights.AsSpan() : default))
+        {
+            int nu = _poles.ColLength(), nv = _poles.RowLength();
+            var h = new double[nu * nv * 4];
+            for (int i = 0; i < nu; i++)
+            {
+                for (int j = 0; j < nv; j++)
+                {
+                    Point3D q = _poles[i + 1, j + 1];
+                    double w = rat ? _weights[i + 1, j + 1] : 1.0;
+                    int at = (i * nv + j) * 4;
+                    h[at] = q.X * w;
+                    h[at + 1] = q.Y * w;
+                    h[at + 2] = q.Z * w;
+                    h[at + 3] = w;
+                }
+            }
+            for (int j = 0; j < nv; j++)
+            {
+                global::Kerf.Engine.Geometry.Splines.BernsteinForm.Segment(nu - 1, u1, u2, 4, nv * 4, h.AsSpan(j * 4));
+            }
+            for (int i = 0; i < nu; i++)
+            {
+                global::Kerf.Engine.Geometry.Splines.BernsteinForm.Segment(nv - 1, v1, v2, 4, 4, h.AsSpan(i * nv * 4));
+            }
+            for (int i = 0; i < nu; i++)
+            {
+                for (int j = 0; j < nv; j++)
+                {
+                    int at = (i * nv + j) * 4;
+                    double w = rat ? h[at + 3] : 1.0;
+                    _poles[i + 1, j + 1] = new Point3D(h[at] / w, h[at + 1] / w, h[at + 2] / w);
+                    if (rat)
+                    {
+                        _weights[i + 1, j + 1] = w;
+                    }
+                }
+            }
+            _maxDerivInvOk = false;
+            return;
+        }
+
         int minDegree = UDegree <= VDegree ? UDegree : VDegree;
         int maxDegree = UDegree > VDegree ? UDegree : VDegree;
 

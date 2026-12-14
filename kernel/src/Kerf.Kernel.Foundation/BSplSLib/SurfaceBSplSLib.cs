@@ -939,7 +939,7 @@ internal static partial class SurfaceBSplSLib
                                         stackalloc double[DcKnotsSize(uDegree, vDegree)],
                                         stackalloc double[DcKnotsSize(uDegree, vDegree)],
                                         stackalloc double[DcDersSize]);
-        if (PrepareEval(u,
+        bool first = PrepareEval(u,
                         v,
                         uIndex,
                         vIndex,
@@ -960,14 +960,16 @@ internal static partial class SurfaceBSplSLib
                         out d1,
                         out d2,
                         out rational,
-                        dc))
+                        dc);
+        bool spread = global::Kerf.Engine.Geometry.Splines.BSplCLib.HasSpreadWeights(Math.Max(d1, d2), rational, dc.poles, (d1 + 1) * (d2 + 1), 4);
+        if (first)
         {
             if (rational)
             {
                 dim = 4;
                 dim2 = (d2 + 1) << 2;
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, 1, dc.knots1, dim2, dc.poles);
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 1, dc.knots2, dim, dc.poles);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, 1, dc.knots1, dim2, dc.poles, spread);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 1, dc.knots2, dim, dc.poles, spread);
                 global::Kerf.Engine.Geometry.Splines.BSplCLib.Eval(u2, d2, dc.knots2, dim, dc.poles[dim2..]);
                 SurfaceBSplSLib.RationalDerivative(d1, d2, 1, 1, dc.poles, dc.ders);
                 result = dc.ders;
@@ -979,8 +981,8 @@ internal static partial class SurfaceBSplSLib
                 dim = 3;
                 dim2 = d2 + 1;
                 dim2 = (dim2 << 1) + dim2;
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, 1, dc.knots1, dim2, dc.poles);
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 1, dc.knots2, dim, dc.poles);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, 1, dc.knots1, dim2, dc.poles, spread);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 1, dc.knots2, dim, dc.poles, spread);
                 global::Kerf.Engine.Geometry.Splines.BSplCLib.Eval(u2, d2, dc.knots2, dim, dc.poles[dim2..]);
                 result = dc.poles;
                 resVu = result[dim2..];
@@ -993,8 +995,8 @@ internal static partial class SurfaceBSplSLib
             {
                 dim = 4;
                 dim2 = (d2 + 1) << 2;
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, 1, dc.knots1, dim2, dc.poles);
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 1, dc.knots2, dim, dc.poles);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, 1, dc.knots1, dim2, dc.poles, spread);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 1, dc.knots2, dim, dc.poles, spread);
                 global::Kerf.Engine.Geometry.Splines.BSplCLib.Eval(u2, d2, dc.knots2, dim, dc.poles[dim2..]);
                 SurfaceBSplSLib.RationalDerivative(d1, d2, 1, 1, dc.poles, dc.ders);
                 result = dc.ders;
@@ -1006,8 +1008,8 @@ internal static partial class SurfaceBSplSLib
                 dim = 3;
                 dim2 = d2 + 1;
                 dim2 = (dim2 << 1) + dim2;
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, 1, dc.knots1, dim2, dc.poles);
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 1, dc.knots2, dim, dc.poles);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, 1, dc.knots1, dim2, dc.poles, spread);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 1, dc.knots2, dim, dc.poles, spread);
                 global::Kerf.Engine.Geometry.Splines.BSplCLib.Eval(u2, d2, dc.knots2, dim, dc.poles[dim2..]);
                 result = dc.poles;
                 resVu = result[3..];
@@ -1085,10 +1087,11 @@ internal static partial class SurfaceBSplSLib
                                   out d2,
                                   out rational,
                                   dc);
+        bool spread = global::Kerf.Engine.Geometry.Splines.BSplCLib.HasSpreadWeights(Math.Max(d1, d2), rational, dc.poles, (d1 + 1) * (d2 + 1), 4);
         dim = rational ? 4 : 3;
 
-        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, 1, dc.knots1, dim * (d2 + 1), dc.poles);
-        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 1, dc.knots2, dim, dc.poles);
+        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, 1, dc.knots1, dim * (d2 + 1), dc.poles, spread);
+        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 1, dc.knots2, dim, dc.poles, spread);
         global::Kerf.Engine.Geometry.Splines.BSplCLib.Eval(u2, d2, dc.knots2, dim, dc.poles[(dim * (d2 + 1))..]);
 
         scoped ReadOnlySpan<double> result, resVu, resVv;
@@ -1146,7 +1149,7 @@ internal static partial class SurfaceBSplSLib
                                         stackalloc double[DcKnotsSize(uDegree, vDegree)],
                                         stackalloc double[DcKnotsSize(uDegree, vDegree)],
                                         stackalloc double[DcDersSize]);
-        if (PrepareEval(u,
+        bool first = PrepareEval(u,
                         v,
                         uIndex,
                         vIndex,
@@ -1167,15 +1170,17 @@ internal static partial class SurfaceBSplSLib
                         out d1,
                         out d2,
                         out rational,
-                        dc))
+                        dc);
+        bool spread = global::Kerf.Engine.Geometry.Splines.BSplCLib.HasSpreadWeights(Math.Max(d1, d2), rational, dc.poles, (d1 + 1) * (d2 + 1), 4);
+        if (first)
         {
             if (rational)
             {
                 dim = 4;
                 dim2 = (d2 + 1) << 2;
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, 2, dc.knots1, dim2, dc.poles);
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 2, dc.knots2, dim, dc.poles);
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 1, dc.knots2, dim, dc.poles[dim2..]);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, 2, dc.knots1, dim2, dc.poles, spread);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 2, dc.knots2, dim, dc.poles, spread);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 1, dc.knots2, dim, dc.poles[dim2..], spread);
                 if (d1 > 1)
                 {
                     global::Kerf.Engine.Geometry.Splines.BSplCLib.Eval(u2, d2, dc.knots2, dim, dc.poles[(dim2 << 1)..]);
@@ -1193,9 +1198,9 @@ internal static partial class SurfaceBSplSLib
                 dim = 3;
                 dim2 = d2 + 1;
                 dim2 = (dim2 << 1) + dim2;
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, 2, dc.knots1, dim2, dc.poles);
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 2, dc.knots2, dim, dc.poles);
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 1, dc.knots2, dim, dc.poles[dim2..]);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, 2, dc.knots1, dim2, dc.poles, spread);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 2, dc.knots2, dim, dc.poles, spread);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 1, dc.knots2, dim, dc.poles[dim2..], spread);
                 if (d1 > 1)
                 {
                     global::Kerf.Engine.Geometry.Splines.BSplCLib.Eval(u2, d2, dc.knots2, dim, dc.poles[(dim2 << 1)..]);
@@ -1228,9 +1233,9 @@ internal static partial class SurfaceBSplSLib
             {
                 dim = 4;
                 dim2 = (d2 + 1) << 2;
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, 2, dc.knots1, dim2, dc.poles);
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 2, dc.knots2, dim, dc.poles);
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 1, dc.knots2, dim, dc.poles[dim2..]);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, 2, dc.knots1, dim2, dc.poles, spread);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 2, dc.knots2, dim, dc.poles, spread);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 1, dc.knots2, dim, dc.poles[dim2..], spread);
                 if (d1 > 1)
                 {
                     global::Kerf.Engine.Geometry.Splines.BSplCLib.Eval(u2, d2, dc.knots2, dim, dc.poles[(dim2 << 1)..]);
@@ -1248,9 +1253,9 @@ internal static partial class SurfaceBSplSLib
                 dim = 3;
                 dim2 = d2 + 1;
                 dim2 = (dim2 << 1) + dim2;
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, 2, dc.knots1, dim2, dc.poles);
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 2, dc.knots2, dim, dc.poles);
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 1, dc.knots2, dim, dc.poles[dim2..]);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, 2, dc.knots1, dim2, dc.poles, spread);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 2, dc.knots2, dim, dc.poles, spread);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 1, dc.knots2, dim, dc.poles[dim2..], spread);
                 if (d1 > 1)
                 {
                     global::Kerf.Engine.Geometry.Splines.BSplCLib.Eval(u2, d2, dc.knots2, dim, dc.poles[(dim2 << 1)..]);
@@ -1328,7 +1333,7 @@ internal static partial class SurfaceBSplSLib
                                         stackalloc double[DcKnotsSize(uDegree, vDegree)],
                                         stackalloc double[DcKnotsSize(uDegree, vDegree)],
                                         stackalloc double[DcDersSize]);
-        if (PrepareEval(u,
+        bool first = PrepareEval(u,
                         v,
                         uIndex,
                         vIndex,
@@ -1349,18 +1354,20 @@ internal static partial class SurfaceBSplSLib
                         out d1,
                         out d2,
                         out rational,
-                        dc))
+                        dc);
+        bool spread = global::Kerf.Engine.Geometry.Splines.BSplCLib.HasSpreadWeights(Math.Max(d1, d2), rational, dc.poles, (d1 + 1) * (d2 + 1), 4);
+        if (first)
         {
             if (rational)
             {
                 dim = 4;
                 dim2 = (d2 + 1) << 2;
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, 3, dc.knots1, dim2, dc.poles);
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 3, dc.knots2, dim, dc.poles);
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 2, dc.knots2, dim, dc.poles[dim2..]);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, 3, dc.knots1, dim2, dc.poles, spread);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 3, dc.knots2, dim, dc.poles, spread);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 2, dc.knots2, dim, dc.poles[dim2..], spread);
                 if (d1 > 1)
                 {
-                    global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 1, dc.knots2, dim, dc.poles[(dim2 << 1)..]);
+                    global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 1, dc.knots2, dim, dc.poles[(dim2 << 1)..], spread);
                 }
                 if (d1 > 2)
                 {
@@ -1383,12 +1390,12 @@ internal static partial class SurfaceBSplSLib
                 dim = 3;
                 dim2 = (d2 + 1);
                 dim2 = (dim2 << 1) + dim2;
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, 3, dc.knots1, dim2, dc.poles);
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 3, dc.knots2, dim, dc.poles);
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 2, dc.knots2, dim, dc.poles[dim2..]);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, 3, dc.knots1, dim2, dc.poles, spread);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 3, dc.knots2, dim, dc.poles, spread);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 2, dc.knots2, dim, dc.poles[dim2..], spread);
                 if (d1 > 1)
                 {
-                    global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 1, dc.knots2, dim, dc.poles[(dim2 << 1)..]);
+                    global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 1, dc.knots2, dim, dc.poles[(dim2 << 1)..], spread);
                 }
                 if (d1 > 2)
                 {
@@ -1442,12 +1449,12 @@ internal static partial class SurfaceBSplSLib
             {
                 dim = 4;
                 dim2 = (d2 + 1) << 2;
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, 3, dc.knots1, dim2, dc.poles);
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 3, dc.knots2, dim, dc.poles);
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 2, dc.knots2, dim, dc.poles[dim2..]);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, 3, dc.knots1, dim2, dc.poles, spread);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 3, dc.knots2, dim, dc.poles, spread);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 2, dc.knots2, dim, dc.poles[dim2..], spread);
                 if (d1 > 1)
                 {
-                    global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 1, dc.knots2, dim, dc.poles[(dim2 << 1)..]);
+                    global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 1, dc.knots2, dim, dc.poles[(dim2 << 1)..], spread);
                 }
                 if (d1 > 2)
                 {
@@ -1470,12 +1477,12 @@ internal static partial class SurfaceBSplSLib
                 dim = 3;
                 dim2 = (d2 + 1);
                 dim2 = (dim2 << 1) + dim2;
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, 3, dc.knots1, dim2, dc.poles);
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 3, dc.knots2, dim, dc.poles);
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 2, dc.knots2, dim, dc.poles[dim2..]);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, 3, dc.knots1, dim2, dc.poles, spread);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 3, dc.knots2, dim, dc.poles, spread);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 2, dc.knots2, dim, dc.poles[dim2..], spread);
                 if (d1 > 1)
                 {
-                    global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 1, dc.knots2, dim, dc.poles[(dim2 << 1)..]);
+                    global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, 1, dc.knots2, dim, dc.poles[(dim2 << 1)..], spread);
                 }
                 if (d1 > 2)
                 {
@@ -1591,6 +1598,7 @@ internal static partial class SurfaceBSplSLib
                                   out d2,
                                   out rational,
                                   dc);
+        bool spread = global::Kerf.Engine.Geometry.Splines.BSplCLib.HasSpreadWeights(Math.Max(d1, d2), rational, dc.poles, (d1 + 1) * (d2 + 1), 4);
         dim = rational ? 4 : 3;
 
         if (!rational)
@@ -1605,11 +1613,11 @@ internal static partial class SurfaceBSplSLib
         int n1 = ufirst ? nu : nv;
         int n2 = ufirst ? nv : nu;
 
-        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, n1, dc.knots1, dim * (d2 + 1), dc.poles);
+        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, n1, dc.knots1, dim * (d2 + 1), dc.poles, spread);
 
         for (k = 0; k <= Min(n1, d1); k++)
         {
-            global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, n2, dc.knots2, dim, dc.poles[(k * dim * (d2 + 1))..]);
+            global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, n2, dc.knots2, dim, dc.poles[(k * dim * (d2 + 1))..], spread);
         }
 
         scoped ReadOnlySpan<double> result;
@@ -2512,15 +2520,16 @@ internal static partial class SurfaceBSplSLib
                                   out d2,
                                   out rational,
                                   dc);
+        bool spread = global::Kerf.Engine.Geometry.Splines.BSplCLib.HasSpreadWeights(Math.Max(d1, d2), rational, dc.poles, (d1 + 1) * (d2 + 1), 4);
         d1p1 = d1 + 1;
         d2p1 = d2 + 1;
         if (rational)
         {
-            global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, d1, dc.knots1, 4 * d2p1, dc.poles);
+            global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, d1, dc.knots1, 4 * d2p1, dc.poles, spread);
 
             for (kk = 0; kk <= d1; kk++)
             {
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, d2, dc.knots2, 4, dc.poles[(kk * 4 * d2p1)..]);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, d2, dc.knots2, 4, dc.poles[(kk * 4 * d2p1)..], spread);
             }
             if (flag_u_or_v)
             {
@@ -2560,11 +2569,11 @@ internal static partial class SurfaceBSplSLib
         }
         else
         {
-            global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, d1, dc.knots1, 3 * d2p1, dc.poles);
+            global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, d1, dc.knots1, 3 * d2p1, dc.poles, spread);
 
             for (kk = 0; kk <= d1; kk++)
             {
-                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, d2, dc.knots2, 3, dc.poles[(kk * 3 * d2p1)..]);
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, d2, dc.knots2, 3, dc.poles[(kk * 3 * d2p1)..], spread);
             }
             if (flag_u_or_v)
             {
@@ -2623,9 +2632,12 @@ internal static partial class SurfaceBSplSLib
     /// <summary>
     /// Computes the Taylor expansion of the span of (theU, theV), normalized to [0, 1], into theCacheArray in the
     /// layout of <c>BSplSLib_Cache</c>: (max degree + 1) rows of (min degree + 1) coefficients of x, y, z (and w for a
-    /// rational surface).
+    /// rational surface). Kerf (decision 90221): with <paramref name="mayBeStable"/>, a patch on the stable path (its
+    /// larger degree above <see cref="Kerf.Engine.Geometry.Splines.BSplCLib.StableDegreeGate"/>, or above degree 5
+    /// with spread weights) is stored instead as its Bezier (Bernstein) poles, homogeneous for a rational surface, in
+    /// the same layout; the result says which form was stored.
     /// </summary>
-    public static void BuildCache(double u,
+    public static bool BuildCache(double u,
                                   double v,
                                   double uSpanDomain,
                                   double vSpanDomain,
@@ -2640,8 +2652,7 @@ internal static partial class SurfaceBSplSLib
                                   NCollection_Array2<Point3D> poles,
                                   NCollection_Array2<double>? weights,
                                   NCollection_Array2<double> cacheArray,
-                                  Span<double> localKnotsMin = default,
-                                  Span<double> localKnotsMax = default)
+                                  bool mayBeStable = false)
     {
         bool flag_u_or_v;
         int d1, d2;
@@ -2697,11 +2708,21 @@ internal static partial class SurfaceBSplSLib
             domains[1] = uSpanDomain;
         }
 
-        if (!localKnotsMax.IsEmpty && global::Kerf.Engine.Geometry.Splines.BSplCLib.IsStableDegree(d2))
+        if (mayBeStable
+            && (global::Kerf.Engine.Geometry.Splines.BSplCLib.IsStableDegree(d2)
+                || global::Kerf.Engine.Geometry.Splines.BSplCLib.HasSpreadWeights(d2, isRational, dc.poles, (d1 + 1) * d2p1, dimension)))
         {
-            // Kerf (decision 90221): above the gate the cache holds the patch's de Boor form: its (homogeneous) poles
-            // in the Taylor form's layout (a row per pole along the larger degree, (min degree + 1) poles across), and
-            // each direction's 2 * degree knots on its local parameter (t - middle) / half span
+            // Kerf (decisions 90221, 90224): on the stable path the cache holds the patch's Bezier poles: its de Boor
+            // poles with each direction's span ends inserted to multiplicity degree (convex combinations only), in the
+            // Taylor form's layout (a row per pole along the larger degree, (min degree + 1) poles across)
+            for (int pc = 0; pc <= d1; pc++)
+            {
+                global::Kerf.Engine.Geometry.Splines.BernsteinForm.FromDeBoor(d2, dc.knots2, dimension, dimension, dc.poles[(pc * d2p1 * dimension)..]);
+            }
+            for (int pr = 0; pr <= d2; pr++)
+            {
+                global::Kerf.Engine.Geometry.Splines.BernsteinForm.FromDeBoor(d1, dc.knots1, dimension, d2p1 * dimension, dc.poles[(pr * dimension)..]);
+            }
             Span<double> rows = cacheArray.AsSpan();
             int at = 0;
             for (int pr = 0; pr <= d2; pr++)
@@ -2720,15 +2741,7 @@ internal static partial class SurfaceBSplSLib
                     at += cacheShift;
                 }
             }
-            for (int k = 0; k < 2 * d1; k++)
-            {
-                localKnotsMin[k] = (dc.knots1[k] - u1) / domains[0];
-            }
-            for (int k = 0; k < 2 * d2; k++)
-            {
-                localKnotsMax[k] = (dc.knots2[k] - u2) / domains[1];
-            }
-            return;
+            return true;
         }
 
         global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, d1, dc.knots1, dimension * d2p1, dc.poles);
@@ -2781,6 +2794,7 @@ internal static partial class SurfaceBSplSLib
                                    cacheArray.LowerCol() + cacheShift - 1,
                                    1.0);
         }
+        return false;
     }
 
     //=======================================================================
