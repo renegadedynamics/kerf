@@ -576,8 +576,11 @@ public sealed record LoftReport
         public bool? Proved { get; init; }
 
         /// <summary>
-        /// The proved bound on <see cref="CurvatureFromRequested"/> over the whole section, at least what any point
-        /// measures, within the tolerance; null where <see cref="Proved"/> isn't true.
+        /// The proved bound on <see cref="CurvatureFromRequested"/> over the whole section, within the tolerance; null
+        /// where <see cref="Proved"/> isn't true. It bounds the true value at every point: a value measured in double
+        /// arithmetic, <see cref="CurvatureFromRequested"/> included, may read above it by that measure's own rounding
+        /// (a few hundred units in the last place of the curvatures compared, so at a loft matching its face to rounding,
+        /// a bound of 7e-29 beside a search's 1e-15).
         /// </summary>
         public double? CurvatureFromRequestedBound { get; init; }
 

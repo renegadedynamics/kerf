@@ -177,6 +177,11 @@ internal static partial class ControlledLoft
         public required H4[][] Rows { get; init; }
         public required double[] Most { get; init; }
         public required double[] MostWeight { get; init; }
+        // The rows as balls holding the exact ones (the poles in the proof's frame and the v basis's derivatives in
+        // double-double ball arithmetic, decision 90202); null where they couldn't be formed
+        public required (DdBall X, DdBall Y, DdBall Z, DdBall W)[][]? Exact { get; init; }
+        // Whether any weight differs from 1 (where none does, the weight is 1 everywhere: nothing is divided by it)
+        public required bool Rational { get; init; }
 
         /// <summary>
         /// The row at v of the column's face as it is made (decision 90201): the kernel's surface of its poles
@@ -203,28 +208,44 @@ internal static partial class ControlledLoft
             var rows = new H4[3][];
             var most = new double[3];
             var mostWeight = new double[3];
+            var dvExact = BasisBalls(vb, vs, v);
+            var exact = dvExact is null ? null : new (DdBall X, DdBall Y, DdBall Z, DdBall W)[3][];
+            var rational = false;
             for (int l = 0; l <= 2; l++)
             {
                 rows[l] = new H4[ub.PoleCount];
+                if (exact is not null)
+                    exact[l] = new (DdBall X, DdBall Y, DdBall Z, DdBall W)[ub.PoleCount];
                 for (int a = 0; a < ub.PoleCount; a++)
                 {
                     H4 h = default;
                     double size = 0, weight = 0;
+                    (DdBall X, DdBall Y, DdBall Z, DdBall W) e = default;
                     for (int b = 0; b <= vb.Degree; b++)
                     {
                         var at = points[a, vs - vb.Degree + b];
-                        var pole = H4.Of(new Point3D(at.X - origin.X, at.Y - origin.Y, at.Z - origin.Z), weights is { } w ? w[a, vs - vb.Degree + b] : 1.0);
+                        var wb = weights is { } w ? w[a, vs - vb.Degree + b] : 1.0;
+                        rational |= wb != 1;
+                        var pole = H4.Of(new Point3D(at.X - origin.X, at.Y - origin.Y, at.Z - origin.Z), wb);
                         var c = l <= vb.Degree ? dv[l, b] : 0;
                         h += c * pole;
                         size += Math.Abs(c) * Math.Max(Math.Max(Math.Abs(pole.X), Math.Abs(pole.Y)), Math.Abs(pole.Z));
                         weight += Math.Abs(c) * Math.Abs(pole.W);
+                        if (dvExact is not null && l <= vb.Degree)
+                        {
+                            var ce = dvExact[l, b];
+                            e = (e.X + ce * Pole(Weighted(at.X, origin.X, wb), wb), e.Y + ce * Pole(Weighted(at.Y, origin.Y, wb), wb),
+                                e.Z + ce * Pole(Weighted(at.Z, origin.Z, wb), wb), e.W + ce * DdBall.Exact(wb));
+                        }
                     }
                     rows[l][a] = h;
+                    if (exact is not null)
+                        exact[l][a] = e;
                     most[l] = Math.Max(most[l], size);
                     mostWeight[l] = Math.Max(mostWeight[l], weight);
                 }
             }
-            return new() { Basis = ub, Rows = rows, Most = most, MostWeight = mostWeight };
+            return new() { Basis = ub, Rows = rows, Most = most, MostWeight = mostWeight, Exact = exact, Rational = rational };
         }
     }
 
@@ -246,7 +267,8 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// The loft's end row on [a, b] as Taylor models: its homogeneous derivatives are polynomials of the span's degree in u
-    /// there, their Taylor coefficients at the centre the de Boor derivatives (rounding bounded a priori), then the
+    /// there, their Taylor coefficients at the centre the de Boor derivatives (in double-double balls, each rounded once and its
+    /// radius in the remainder; decision 90202), then the
     /// rational surface's (The NURBS Book, eq. 4.20), its unit tangent t along the edge, x = n × t, and its form's twist
     /// II(t, x) = (S_uv·N − F·S_uu·N/E)/|N|² and across II(x, x) = (F²·S_uu·N/E − 2F·S_uv·N + E·S_vv·N)/|N|³ (t is S_u's
     /// direction, so its parameters are (1/|S_u|, 0)). Null where a power can't be bounded on the piece.
@@ -258,59 +280,68 @@ internal static partial class ControlledLoft
         var p = basis.Degree;
         var (centre, half) = ((a + b) / 2, (b - a) / 2);
         var span = basis.Span(centre);
-        // the basis's derivatives (row k at k·(p + 1)), on the stack where the degree allows
-        Span<double> du = p <= 32 ? stackalloc double[(p + 1) * (p + 1)] : new double[(p + 1) * (p + 1)];
-        if (!basis.DerivativesInto(span, centre, p, du))
-        {
-            var allocated = basis.Derivatives(span, centre, p);
-            for (int k = 0; k <= p; k++)
-                for (int i = 0; i <= p; i++)
-                    du[k * (p + 1) + i] = allocated[k, i];
-        }
+        // The basis's derivatives at the centre, the rows and the sums as balls holding the exact values (decision 90202):
+        // each Taylor coefficient D^(j+k)·half^j/j! rounded to a double, its radius (|λ^j| ≤ 1) into the remainder
+        if (row.Exact is not { } exact || BasisBalls(basis, span, centre) is not { } du)
+            return null;
         Span<TaylorModel> h = stackalloc TaylorModel[24];
         Span<double> cx = stackalloc double[p + 1], cy = stackalloc double[p + 1], cz = stackalloc double[p + 1], cw = stackalloc double[p + 1];
-        // two more roundings than the sums take: each pole's move into the proof's frame and its weighting (ProofRow.Of)
-        var slackGamma = TaylorModel.Gamma(16 * p + 34);
+        var halfBall = DdBall.Exact(half);
         for (int q = 0; q < ProofOrders.Length; q++)
         {
             var (k, l) = ProofOrders[q];
-            var rows = row.Rows[l];
-            double slack = 0, power = 1, factorial = 1;
+            var rows = exact[l];
+            double rx = 0, ry = 0, rz = 0, rw = 0;
+            var scaled = DdBall.Exact(1);
             var n = p - k + 1;
             for (int j = 0; j < n; j++)
             {
-                if (j > 0)
-                {
-                    power *= half;
-                    factorial *= j;
-                }
-                H4 sum = default;
-                double size = 0;
+                if (j > 0 && DdBall.Quotient(scaled * halfBall, DdBall.Exact(j)) is { } next)
+                    scaled = next;
+                else if (j > 0)
+                    return null;
+                (DdBall X, DdBall Y, DdBall Z, DdBall W) sum = default;
                 for (int i = 0; i <= p; i++)
                 {
-                    var c = du[(j + k) * (p + 1) + i];
-                    sum += c * rows[span - p + i];
-                    size += Math.Abs(c);
+                    var c = du[j + k, i];
+                    var pole = rows[span - p + i];
+                    sum = (sum.X + c * pole.X, sum.Y + c * pole.Y, sum.Z + c * pole.Z, sum.W + c * pole.W);
                 }
-                var scaled = power / factorial;
-                (cx[j], cy[j], cz[j], cw[j]) = (sum.X * scaled, sum.Y * scaled, sum.Z * scaled, sum.W * scaled);
-                slack += size * scaled;
+                double r;
+                (cx[j], r) = (sum.X * scaled).Rounded;
+                rx += r;
+                (cy[j], r) = (sum.Y * scaled).Rounded;
+                ry += r;
+                (cz[j], r) = (sum.Z * scaled).Rounded;
+                rz += r;
+                (cw[j], r) = (sum.W * scaled).Rounded;
+                rw += r;
             }
-            slack *= slackGamma;
-            h[4 * q] = TaylorModel.Polynomial(cx[..n], slack * row.Most[l]);
-            h[4 * q + 1] = TaylorModel.Polynomial(cy[..n], slack * row.Most[l]);
-            h[4 * q + 2] = TaylorModel.Polynomial(cz[..n], slack * row.Most[l]);
-            h[4 * q + 3] = TaylorModel.Polynomial(cw[..n], slack * row.MostWeight[l]);
+            // the radii's own sums, of at most p + 1 nonnegative terms, raised past their rounding
+            var raise = 1 + TaylorModel.Gamma(p + 3);
+            h[4 * q] = TaylorModel.Polynomial(cx[..n], rx * raise);
+            h[4 * q + 1] = TaylorModel.Polynomial(cy[..n], ry * raise);
+            h[4 * q + 2] = TaylorModel.Polynomial(cz[..n], rz * raise);
+            h[4 * q + 3] = TaylorModel.Polynomial(cw[..n], rw * raise);
         }
         TaylorVector A(int q, Span<TaylorModel> m) => new(m[4 * q], m[4 * q + 1], m[4 * q + 2]);
-        if (!TaylorModel.TryPow(h[3], -1, out var iw))
-            return null;
-        var s0 = iw * A(0, h);
-        var su = iw * (A(1, h) - h[7] * s0);
-        var sv = iw * (A(2, h) - h[11] * s0);
-        var suu = iw * (A(3, h) - 2 * (h[7] * su) - h[15] * s0);
-        var suv = iw * (A(4, h) - h[7] * sv - h[11] * su - h[19] * s0);
-        var svv = iw * (A(5, h) - 2 * (h[11] * sv) - h[23] * s0);
+        TaylorVector s0, su, sv, suu, suv, svv;
+        if (!row.Rational)
+        {
+            // Not rational: the weight is 1 everywhere, the surface and its derivatives the homogeneous ones'
+            (s0, su, sv, suu, suv, svv) = (A(0, h), A(1, h), A(2, h), A(3, h), A(4, h), A(5, h));
+        }
+        else
+        {
+            if (!TaylorModel.TryPow(h[3], -1, out var iw))
+                return null;
+            s0 = iw * A(0, h);
+            su = iw * (A(1, h) - h[7] * s0);
+            sv = iw * (A(2, h) - h[11] * s0);
+            suu = iw * (A(3, h) - 2 * (h[7] * su) - h[15] * s0);
+            suv = iw * (A(4, h) - h[7] * sv - h[11] * su - h[19] * s0);
+            svv = iw * (A(5, h) - 2 * (h[11] * sv) - h[23] * s0);
+        }
         var normal = su.Cross(sv);
         var (e, f, d) = (su.Dot(su), su.Dot(sv), normal.Dot(normal));
         if (!TaylorModel.TryPow(e, -0.5, out var ie) || !TaylorModel.TryPow(d, -0.5, out var inn))

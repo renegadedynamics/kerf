@@ -1,7 +1,7 @@
 // A Curvature end proved at every point of its section, not only where it is searched (decisions 90201 to 90203): on
 // planes, spheres, cylinders, cones and tori in closed form, at scales 1e-3, 1 and 1e4, and 1e-3 and 1 at 1e5 from the origin, each
 // bound at least what an independent measure finds at 1,001 points of each edge (5,001 in the PR's runs) (the face's form at its own projected
-// foot, from the surfaces' own evaluators), and within the tolerance.
+// foot, from the surfaces' own evaluators) less that measure's own rounding allowance, and within the tolerance.
 using Kerf.Construction;
 using Kerf.Measurement;
 using static Kerf.Modeling.Operations;
@@ -49,10 +49,28 @@ public class LoftEndsProofTests
     /// own surface at its own projected foot, in the frame of the edge's tangent t and x = n × t; the larger eigenvalue's
     /// size of the twist and across differences' form (the along entry none, decision 89706) over the larger of the face's
     /// largest principal curvature and one over <paramref name="size"/>. With no runs (one face), that face.
+    /// Also the measure's own rounding allowance (decision 90208; the largest over the points measured): the proof bounds
+    /// the true value, and since 90208 can bound it closer than this double measure reads it (box ends 6.8e-29 against
+    /// 5.8e-17), so a bound is compared with a measured value plus this allowance. Derived from the measure's arithmetic:
+    /// each form entry is Σ x_a·y_b·(S_ab·n) with (x_1, x_2) from the metric's inverse, so its rounding is within a few
+    /// units in the last place of M = Σ |x_a||y_b||S_ab| (the derivatives' full size, not their normal part, which
+    /// cancels) times the metric's conditioning κ = (ac + b²)/(ac − b²); and the evaluator's S_ab are sums of poles of
+    /// the coordinates' size, so where they cancel (a flat face: S_ab·n about 0) their rounding is of that size over the
+    /// section's squared, (|p| + size)/size² in curvature (p the point in the measure's frame). The measured value is at
+    /// most |dxx| + |dtx|, so its rounding is within the four entries' (loft and face, across and twist) over the
+    /// denominator. <see cref="AllowanceUlps"/> units of that sum: a few hundred u of the curvatures involved, scaled
+    /// with them (about 1e-13 relative), not a flat absolute figure.
     /// </summary>
     internal static double Independent(Shape loft, IEnumerable<Face> faces, Wire section, double size, int points = 1000, IReadOnlyList<LoftReport.EndRun>? runs = null, Vector3D by = default)
+        => IndependentWithAllowance(loft, faces, section, size, points, runs, by).Worst;
+
+    /// <summary>The units in the last place, of the forms' magnitudes, allowed for the independent measure's rounding.</summary>
+    internal const double AllowanceUlps = 256;
+
+    /// <inheritdoc cref="Independent"/>
+    internal static (double Worst, double Allowance) IndependentWithAllowance(Shape loft, IEnumerable<Face> faces, Wire section, double size, int points = 1000, IReadOnlyList<LoftReport.EndRun>? runs = null, Vector3D by = default)
     {
-        double worst = 0;
+        double worst = 0, allowance = 0;
         var measured = 0;
         var sides = loft.Faces().Where(f => !f.ToSurface().Value.TryGetPlane(out _)).ToList();
         var targets = faces.ToList();
@@ -83,7 +101,7 @@ public class LoftEndsProofTests
             {
                 var p = samples[i];
                 var tangent = edge.TangentAt(i / (double)points);
-                (Func<Vector3D, Vector3D, double> Form, Vector3D Normal, double Gap) At(Face f)
+                (Func<Vector3D, Vector3D, double> Form, Vector3D Normal, double Gap, Func<Vector3D, Vector3D, double> Size) At(Face f)
                 {
                     var (uv, gap) = f.ParametersOf(p);
                     var surface = f.ToSurface().Value;
@@ -102,7 +120,15 @@ public class LoftEndsProofTests
                         var ((x1, x2), (y1, y2)) = (In(x), In(y));
                         return x1 * y1 * d.DerivativeUU.Dot(n) + (x1 * y2 + x2 * y1) * d.DerivativeUV.Dot(n) + x2 * y2 * d.DerivativeVV.Dot(n);
                     }
-                    return (Form, n, gap);
+                    // The size Form's rounding is taken from: Σ |x_a||y_b||S_ab| times the metric's conditioning
+                    double Size(Vector3D x, Vector3D y)
+                    {
+                        var ((x1, x2), (y1, y2)) = (In(x), In(y));
+                        var kappa = (a * c + b * b) / det;
+                        return kappa * (Math.Abs(x1 * y1) * d.DerivativeUU.Magnitude + (Math.Abs(x1 * y2) + Math.Abs(x2 * y1)) * d.DerivativeUV.Magnitude
+                            + Math.Abs(x2 * y2) * d.DerivativeVV.Magnitude);
+                    }
+                    return (Form, n, gap, Size);
                 }
                 foreach (var side in sides)
                 {
@@ -123,13 +149,16 @@ public class LoftEndsProofTests
                         continue;
                     var t = along.Normalized();
                     var x = l.Normal.Cross(t).Normalized();
-                    double Difference((Func<Vector3D, Vector3D, double> Form, Vector3D Normal, double Gap) face)
+                    double Difference((Func<Vector3D, Vector3D, double> Form, Vector3D Normal, double Gap, Func<Vector3D, Vector3D, double> Size) face)
                     {
                         var sign = Math.Sign(face.Normal.Dot(l.Normal));
                         var (ftt, ftx, fxx) = (sign * face.Form(t, t), sign * face.Form(t, x), sign * face.Form(x, x));
                         var (dtx, dxx) = (l.Form(t, x) - ftx, l.Form(x, x) - fxx);
                         var principal = Math.Abs(ftt + fxx) / 2 + Math.Sqrt((ftt - fxx) * (ftt - fxx) / 4 + ftx * ftx);
-                        return (Math.Abs(dxx) / 2 + Math.Sqrt(dxx * dxx / 4 + dtx * dtx)) / Math.Max(principal, 1 / size);
+                        var denominator = Math.Max(principal, 1 / size);
+                        var sizes = l.Size(t, x) + l.Size(x, x) + face.Size(t, x) + face.Size(x, x) + 4 * (new Vector3D(p.X, p.Y, p.Z).Magnitude + size) / (size * size);
+                        allowance = Math.Max(allowance, AllowanceUlps * 1.1102230246251565e-16 * sizes / denominator);
+                        return (Math.Abs(dxx) / 2 + Math.Sqrt(dxx * dxx / 4 + dtx * dtx)) / denominator;
                     }
                     worst = Math.Max(worst, held.Min(h => Difference(h.At)));
                     measured++;
@@ -137,10 +166,14 @@ public class LoftEndsProofTests
             }
         }
         Assert.True(measured >= points, $"only {measured} points measured");
-        return worst;
+        return (worst, allowance);
     }
 
-    /// <summary>A loft's Curvature start, proved: its bound within the tolerance, at least its own largest and the independent measure's.</summary>
+    /// <summary>
+    /// A loft's Curvature start, proved: its bound within the tolerance, and with the measures' rounding allowance (see
+    /// <see cref="Independent"/>) at least its own largest and the independent measure's. The bound is of the true value;
+    /// the search's largest is the same double arithmetic of the same forms, so it takes the same allowance.
+    /// </summary>
     internal static LoftReport.EndReport Proved(LoftedPart made, IEnumerable<Face> faces, Wire section, double size, int points = 1000)
     {
         Assert.True(made.Part.IsValid);
@@ -159,13 +192,13 @@ public class LoftEndsProofTests
         // difference from one near it is exact), else that rounding swamps it too
         var o = section.Edges().First().PositionAt(0);
         var far = new Vector3D(o.X, o.Y, o.Z).Magnitude > 10 * size;
-        if (!far)
-            Assert.True(bound >= start.CurvatureFromRequested!.Value, $"bound {bound:G3} under the largest measured {start.CurvatureFromRequested:G3}");
         var by = new Vector3D(-o.X, -o.Y, -o.Z);
-        var independent = far
-            ? Independent(made.Translated(by, true), faces.Select(f => f.Translated(by, true)).ToList(), section.Translated(by, true), size, points, NullIfEmpty(start.Runs), by)
-            : Independent(made, faces, section, size, points, NullIfEmpty(start.Runs));
-        Assert.True(bound >= independent, $"bound {bound:G3} under the independent measure {independent:G3}");
+        var (independent, allowance) = far
+            ? IndependentWithAllowance(made.Translated(by, true), faces.Select(f => f.Translated(by, true)).ToList(), section.Translated(by, true), size, points, NullIfEmpty(start.Runs), by)
+            : IndependentWithAllowance(made, faces, section, size, points, NullIfEmpty(start.Runs));
+        if (!far)
+            Assert.True(bound + allowance >= start.CurvatureFromRequested!.Value, $"bound {bound:G3} (+ rounding {allowance:G3}) under the largest measured {start.CurvatureFromRequested:G3}");
+        Assert.True(bound + allowance >= independent, $"bound {bound:G3} (+ rounding {allowance:G3}) under the independent measure {independent:G3}");
         return start;
     }
 
@@ -241,18 +274,17 @@ public class LoftEndsProofTests
     // Review 8's bezface: a degree-20 Bézier face whose parameter is bunched (by a power) about a narrow bump in its
     // bending across a straight section
     // (L5 r16's rational-w faces: weights 10^(w(1 − |2i/n − 1|)), 1 at the ends and 10^w in the middle)
-    private static Face Bunched(double power, double middle, double bump, double weight = 0)
+    private static Face Bunched(double power, double middle, double bump, double weight = 0, int degree = 20, double width = 0.7)
     {
-        int degree = 20;
-        double length = 10, width = 5;
+        double length = 10, across = 5;
         var points = new Point3D[(degree + 1) * 3];
         var weights = new double[(degree + 1) * 3];
         for (int i = 0; i <= degree; i++)
         {
             var sg = 2.0 * i / degree - 1;
             var x = sg < 0 ? length * middle * (1 - Math.Pow(-sg, power)) : length * middle + length * (1 - middle) * Math.Pow(sg, power);
-            var c = 1 + bump * Math.Exp(-0.5 * Math.Pow((i - degree / 2.0) / 0.7, 2));
-            (points[i * 3], points[i * 3 + 1], points[i * 3 + 2]) = (P(x, 0, 0), P(x, width / 2, 0), P(x, width, c));
+            var c = 1 + bump * Math.Exp(-0.5 * Math.Pow((i - degree / 2.0) / width, 2));
+            (points[i * 3], points[i * 3 + 1], points[i * 3 + 2]) = (P(x, 0, 0), P(x, across / 2, 0), P(x, across, c));
             for (int j = 0; j < 3; j++)
                 weights[i * 3 + j] = Math.Pow(10, weight * (1 - Math.Abs(sg)));
         }
@@ -409,6 +441,20 @@ public class LoftEndsProofTests
         // where its weights fall, it loops back within 3e-8 of the corner (u = −0.159): a foot found from the last piece's
         // (elsewhere along the section) settled there and was kept, the face then shown off the piece (decision 90202)
         var face = Bunched(power, middle, bump, weight);
+        var section = Line(P(0, 0, 0), P(10, 0, 0));
+        var made = SurfaceLoft([section, Line(P(0, -8, 64 / 25.0), P(10, -8, 64 / 25.0))], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Proved(made.Value.Surface, made.Value.Report, [face], section, 5);
+    }
+
+    [Fact]
+    public void Curvature_onto_a_degree_25_face_bunched_at_its_bump_is_proved()
+    {
+        // L5 r16's bez25: a degree-25 Bézier face bunched by the power 21 about its bump (stretch 3.5e-4 there). The
+        // a-priori rounding slack of the face's cell models (1.2e-12 in position) over that stretch put the foot 3e-9 apart
+        // in its parameter, and the bound had a floor at 1.0e-6 (true 7.6e-7): refused loft-not-proved at any budget. With
+        // the cell and loft models' coefficients formed in double-double balls (decision 90208) it is proved
+        var face = Bunched(21, 0.37, 1e-5, degree: 25, width: 0.5);
         var section = Line(P(0, 0, 0), P(10, 0, 0));
         var made = SurfaceLoft([section, Line(P(0, -8, 64 / 25.0), P(10, -8, 64 / 25.0))], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
         Assert.True(made.IsSuccess, made.Error?.Message);

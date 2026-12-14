@@ -31,6 +31,11 @@ internal static partial class ControlledLoft
         public required LoftBasis UBasis { get; init; }
         public required LoftBasis VBasis { get; init; }
         public required H4[,] Poles { get; init; }
+        // The homogeneous poles in the proof's frame as double-doubles: w·(x − origin) with the difference exact and the
+        // product within 4u² of it (decision 90202), the weight exact
+        public required (Dd X, Dd Y, Dd Z, double W)[,] Exact { get; init; }
+        // Whether any weight differs from 1: where none does, the weight is 1 everywhere and nothing is divided by it
+        public required bool Rational { get; init; }
         public required bool WrapU { get; init; }
         public required bool WrapV { get; init; }
         // The poles' largest coordinate and weight (for the rounding of what is made from them)
@@ -120,17 +125,69 @@ internal static partial class ControlledLoft
             if (u.Length != nu + p + 1 || v.Length != nv + q + 1)
                 return null;
             var poles = new H4[nu, nv];
+            var exact = new (Dd X, Dd Y, Dd Z, double W)[nu, nv];
             double most = 0, mostWeight = 0;
+            var rational = false;
             for (int i = 0; i < nu; i++)
                 for (int j = 0; j < nv; j++)
                 {
                     var w = weights is { } wg ? wg[i, j] : 1.0;
+                    rational |= w != 1;
                     var at = points[i, j];
                     poles[i, j] = H4.Of(new Point3D(at.X - origin.X, at.Y - origin.Y, at.Z - origin.Z), w);
+                    exact[i, j] = (Weighted(at.X, origin.X, w), Weighted(at.Y, origin.Y, w), Weighted(at.Z, origin.Z, w), w);
                     most = Math.Max(most, Math.Max(Math.Max(Math.Abs(poles[i, j].X), Math.Abs(poles[i, j].Y)), Math.Abs(poles[i, j].Z)));
                     mostWeight = Math.Max(mostWeight, Math.Abs(w));
                 }
-            return new() { UBasis = new LoftBasis(p, u), VBasis = new LoftBasis(q, v), Poles = poles, WrapU = wrapU, WrapV = wrapV, Most = most, MostWeight = mostWeight };
+            return new() { UBasis = new LoftBasis(p, u), VBasis = new LoftBasis(q, v), Poles = poles, Exact = exact, Rational = rational, WrapU = wrapU, WrapV = wrapV, Most = most, MostWeight = mostWeight };
+        }
+
+        /// <summary>
+        /// <see cref="Partials"/>'s derivatives to every order of the cell's polynomial (p, q) at (s, t), each a ball holding
+        /// the exact value (decision 90202): the basis functions' derivatives (The NURBS Book, A2.3) and the sums over the
+        /// poles, first along u for each row of poles, then along v, in double-double ball arithmetic from the exact knots,
+        /// parameters and poles. Null where a ball can't be formed (a knot difference's ball holding 0).
+        /// </summary>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
+        public (DdBall X, DdBall Y, DdBall Z, DdBall W)[,]? PartialsExact(int su, int sv, double s, double t)
+        {
+            var (p, q) = (P, Q);
+            if (BasisBalls(UBasis, su, s) is not { } nu || BasisBalls(VBasis, sv, t) is not { } nv)
+                return null;
+            // The poles' balls: their double-double values within 4u² of w·(x − origin) (Weighted's one rounding, the
+            // product's low part, at most u·|w·lo| ≤ u²|w·x| and the sum's)
+            var e = new (DdBall X, DdBall Y, DdBall Z, DdBall W)[p + 1, q + 1];
+            for (int a = 0; a <= p; a++)
+                for (int j = 0; j <= q; j++)
+                {
+                    DdBall x = default, y = default, z = default, w = default;
+                    for (int i = 0; i <= p; i++)
+                    {
+                        var n = nu[a, i];
+                        var pole = Exact[su - p + i, sv - q + j];
+                        x += n * Pole(pole.X, pole.W);
+                        y += n * Pole(pole.Y, pole.W);
+                        z += n * Pole(pole.Z, pole.W);
+                        w += n * DdBall.Exact(pole.W);
+                    }
+                    e[a, j] = (x, y, z, w);
+                }
+            var d = new (DdBall X, DdBall Y, DdBall Z, DdBall W)[p + 1, q + 1];
+            for (int a = 0; a <= p; a++)
+                for (int b = 0; b <= q; b++)
+                {
+                    DdBall x = default, y = default, z = default, w = default;
+                    for (int j = 0; j <= q; j++)
+                    {
+                        var m = nv[b, j];
+                        x += m * e[a, j].X;
+                        y += m * e[a, j].Y;
+                        z += m * e[a, j].Z;
+                        w += m * e[a, j].W;
+                    }
+                    d[a, b] = (x, y, z, w);
+                }
+            return d;
         }
 
         /// <summary>The cell holding parameter x in one direction: its span, and the periods taken off to reach it.</summary>
@@ -164,8 +221,8 @@ internal static partial class ControlledLoft
 
         /// <summary>
         /// The homogeneous partial derivatives of one cell's polynomial at (s, t) (the cell's own polynomial, wherever
-        /// (s, t) is), orders up to (du, dv), and for each the bound Σ|N_u^(a)|·Σ|N_v^(b)| its rounding is taken from (times
-        /// the poles' largest coordinate, or weight).
+        /// (s, t) is), orders up to (du, dv), and for each Σ|N_u^(a)|·Σ|N_v^(b)|: for the feet's Newton steps (Evaluate2);
+        /// the proof's models take <see cref="PartialsExact"/>.
         /// </summary>
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         public (H4[,] D, double[,] Size) Partials(int su, int sv, double s, double t, int du, int dv)
@@ -281,13 +338,18 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// Σ_ab coefficient_ab·model_ab, the coefficients' rounding (each within <paramref name="slack"/> of its exact
-    /// value's terms) and the sum's own in the remainder.
+    /// value's terms) and the sum's own in the remainder: each coefficient of the result a sum of n_j products that
+    /// aren't zero (zeros add nothing), so within γ_(n_j) of their magnitudes (Higham, the dot product's bound), |λ^j| ≤ 1.
     /// </summary>
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
     private static TaylorModel Combined(ReadOnlySpan<double> coefficients, ReadOnlySpan<TaylorModel> models, double slack)
     {
         var r = default(TaylorModel);
-        double remainder = 0, size = 0;
+        double remainder = 0;
+        Span<double> sizes = stackalloc double[TaylorModel.Count];
+        Span<int> terms = stackalloc int[TaylorModel.Count];
+        sizes.Clear();
+        terms.Clear();
         for (int i = 0; i < coefficients.Length; i++)
         {
             var co = coefficients[i];
@@ -295,13 +357,111 @@ internal static partial class ControlledLoft
                 continue;
             ref readonly var m = ref models[i];
             for (int j = 0; j <= TaylorModel.Order; j++)
-                r.C[j] += co * m.C[j];
-            var a = Math.Abs(co);
-            remainder += a * m.R;
-            size += a * m.Magnitude();
+            {
+                var c = m.C[j];
+                if (c == 0)
+                    continue;
+                var v = co * c;
+                r.C[j] += v;
+                sizes[j] += Math.Abs(v);
+                terms[j]++;
+            }
+            remainder += Math.Abs(co) * m.R;
         }
-        r.R = (remainder + TaylorModel.Gamma(2 * coefficients.Length + 2) * size + slack) * (1 + 128 * TaylorModel.Unit);
+        double rounding = 0;
+        for (int j = 0; j <= TaylorModel.Order; j++)
+            if (terms[j] > 0)
+                rounding += TaylorModel.Gamma(terms[j] + 1) * sizes[j];
+        r.R = (remainder + rounding + slack) * (1 + 128 * TaylorModel.Unit);
         return r;
+    }
+
+    // w·(x − o): the difference exact (TwoSum), the product's high part exact (TwoProd) and its low part rounded once
+    private static Dd Weighted(double x, double o, double w)
+    {
+        var d = Dd.TwoSum(x, -o);
+        return w == 1 ? d : Dd.Mul(d, Dd.Of(w));
+    }
+
+    private static DdBall Pole(Dd v, double w) => w == 1 ? DdBall.Exact(v) : new DdBall(v, 4 * TaylorModel.Unit * TaylorModel.Unit * Math.Abs(v.Hi) * (1 + 1e-10));
+
+    /// <summary>
+    /// The basis functions' derivatives at u of one span, to its degree (The NURBS Book, A2.3, the same steps as
+    /// <see cref="LoftBasis.Derivatives"/>), in double-double ball arithmetic: [k, i] holds N_i^(k)(u) exactly. The
+    /// recurrence is the span's polynomials wherever u is. Null where a knot difference's ball holds 0.
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
+    private static DdBall[,]? BasisBalls(LoftBasis basis, int span, double u)
+    {
+        int p = basis.Degree;
+        var knots = basis.Knots;
+        var ndu = new DdBall[p + 1, p + 1];
+        var left = new DdBall[p + 1];
+        var right = new DdBall[p + 1];
+        ndu[0, 0] = DdBall.Exact(1);
+        for (int j = 1; j <= p; j++)
+        {
+            left[j] = DdBall.Exact(Dd.TwoSum(u, -knots[span + 1 - j]));
+            right[j] = DdBall.Exact(Dd.TwoSum(knots[span + j], -u));
+            var saved = default(DdBall);
+            for (int r = 0; r < j; r++)
+            {
+                ndu[j, r] = right[r + 1] + left[j - r];
+                if (DdBall.Quotient(ndu[r, j - 1], ndu[j, r]) is not { } temp)
+                    return null;
+                ndu[r, j] = saved + right[r + 1] * temp;
+                saved = left[j - r] * temp;
+            }
+            ndu[j, j] = saved;
+        }
+        var ders = new DdBall[p + 1, p + 1];
+        for (int j = 0; j <= p; j++)
+            ders[0, j] = ndu[j, p];
+        var a = new DdBall[2, p + 1];
+        for (int r = 0; r <= p; r++)
+        {
+            int s1 = 0, s2 = 1;
+            a[0, 0] = DdBall.Exact(1);
+            for (int k = 1; k <= p; k++)
+            {
+                var d = default(DdBall);
+                int rk = r - k, pk = p - k;
+                if (r >= k)
+                {
+                    if (DdBall.Quotient(a[s1, 0], ndu[pk + 1, rk]) is not { } first)
+                        return null;
+                    a[s2, 0] = first;
+                    d = a[s2, 0] * ndu[rk, pk];
+                }
+                int j1 = rk >= -1 ? 1 : -rk;
+                int j2 = r - 1 <= pk ? k - 1 : p - r;
+                for (int j = j1; j <= j2; j++)
+                {
+                    if (DdBall.Quotient(a[s1, j] - a[s1, j - 1], ndu[pk + 1, rk + j]) is not { } next)
+                        return null;
+                    a[s2, j] = next;
+                    d += a[s2, j] * ndu[rk + j, pk];
+                }
+                if (r <= pk)
+                {
+                    if (DdBall.Quotient(-a[s1, k - 1], ndu[pk + 1, r]) is not { } last)
+                        return null;
+                    a[s2, k] = last;
+                    d += a[s2, k] * ndu[r, pk];
+                }
+                ders[k, r] = d;
+                (s1, s2) = (s2, s1);
+            }
+        }
+        // p!/(p − k)!, exact in double-double (under 2^106)
+        var factor = DdBall.Exact(p);
+        for (int k = 1; k <= p; k++)
+        {
+            for (int j = 0; j <= p; j++)
+                ders[k, j] = ders[k, j] * factor;
+            factor = factor * DdBall.Exact(p - k);
+        }
+        return ders;
     }
 
     /// <summary>One cell's surface over the box (s₀ + Δs, t₀ + Δt): its point and derivatives to second order.</summary>
@@ -318,7 +478,8 @@ internal static partial class ControlledLoft
     {
         var (p, q) = (patch.P, patch.Q);
         var (cs, ct) = (s0 - cu.Shift, t0 - cv.Shift);
-        var (d, size) = patch.Partials(cu.Span, cv.Span, cs, ct, p, q);
+        if (patch.PartialsExact(cu.Span, cv.Span, cs, ct) is not { } d)
+            return null;
         var count = (p + 1) * (q + 1);
         var powers = new TaylorModel[count];
         var su = new TaylorModel[p + 1];
@@ -332,36 +493,67 @@ internal static partial class ControlledLoft
         for (int a = 0; a <= p; a++)
             for (int b = 0; b <= q; b++)
                 powers[a * (q + 1) + b] = b == 0 ? su[a] : a == 0 ? tu[b] : su[a] * tu[b];
-        var factorial = new double[Math.Max(p, q) + 1];
-        factorial[0] = 1;
-        for (int i = 1; i < factorial.Length; i++)
-            factorial[i] = factorial[i - 1] * i;
-        // two more roundings than the sums take: each pole's move into the proof's frame and its weighting (PatchFace.Made)
-        var gamma = TaylorModel.Gamma(8 * (p + q) + 34);
+        // 1/(a!·b!) as balls (the factorials exact in double-double), and |Δs|^a·|Δt|^b over the box
+        var inverse = new DdBall[p + 1, q + 1];
+        var reach = new double[p + 1, q + 1];
+        {
+            var facS = new DdBall[p + 1];
+            var facT = new DdBall[q + 1];
+            (facS[0], facT[0]) = (DdBall.Exact(1), DdBall.Exact(1));
+            for (int a = 1; a <= p; a++)
+                facS[a] = facS[a - 1] * DdBall.Exact(a);
+            for (int b = 1; b <= q; b++)
+                facT[b] = facT[b - 1] * DdBall.Exact(b);
+            for (int a = 0; a <= p; a++)
+                for (int b = 0; b <= q; b++)
+                {
+                    if (DdBall.Quotient(DdBall.Exact(1), facS[a] * facT[b]) is not { } f)
+                        return null;
+                    inverse[a, b] = f;
+                    reach[a, b] = Math.Pow(sMost, a) * Math.Pow(tMost, b) * (1 + 64 * TaylorModel.Unit);
+                }
+        }
         var co = new double[4][];
         for (int c = 0; c < 4; c++)
             co[c] = new double[count];
+        // Each coefficient D_(a+k)(b+l)/(a!·b!) a ball rounded to a double: its radius times |Δs^a·Δt^b| over the box is
+        // how far the rounded coefficient's term can stray from the exact one's, summed into the slack (decision 90202)
         (TaylorVector Spatial, TaylorModel W) Quantity(int k, int l)
         {
-            double slack = 0;
+            Span<double> slack = stackalloc double[4];
             for (int c = 0; c < 4; c++)
                 Array.Clear(co[c]);
             for (int a = 0; a + k <= p; a++)
                 for (int b = 0; b + l <= q; b++)
                 {
                     var h = d[a + k, b + l];
-                    var f = 1 / (factorial[a] * factorial[b]);
+                    var f = inverse[a, b];
                     var i = a * (q + 1) + b;
-                    (co[0][i], co[1][i], co[2][i], co[3][i]) = (h.X * f, h.Y * f, h.Z * f, h.W * f);
-                    slack += size[a + k, b + l] * f * Math.Pow(sMost, a) * Math.Pow(tMost, b);
+                    var (x, rx) = (h.X * f).Rounded;
+                    var (y, ry) = (h.Y * f).Rounded;
+                    var (z, rz) = (h.Z * f).Rounded;
+                    var (w, rw) = (h.W * f).Rounded;
+                    (co[0][i], co[1][i], co[2][i], co[3][i]) = (x, y, z, w);
+                    slack[0] += rx * reach[a, b];
+                    slack[1] += ry * reach[a, b];
+                    slack[2] += rz * reach[a, b];
+                    slack[3] += rw * reach[a, b];
                 }
-            slack *= gamma;
-            var spatial = slack * patch.Most;
-            return (new TaylorVector(Combined(co[0], powers, spatial), Combined(co[1], powers, spatial), Combined(co[2], powers, spatial)), Combined(co[3], powers, slack * patch.MostWeight));
+            // the slack's own sums, of at most count nonnegative terms, raised past their rounding
+            var raise = 1 + TaylorModel.Gamma(count + 2);
+            return (new TaylorVector(Combined(co[0], powers, slack[0] * raise), Combined(co[1], powers, slack[1] * raise), Combined(co[2], powers, slack[2] * raise)), Combined(co[3], powers, slack[3] * raise));
         }
         var (a00, w00) = Quantity(0, 0);
         var (a10, w10) = Quantity(1, 0);
         var (a01, w01) = Quantity(0, 1);
+        // Not rational: the weight is 1 everywhere (each weight 1, the basis a partition of unity), so the surface and its
+        // derivatives are the homogeneous ones', nothing divided
+        if (!patch.Rational)
+        {
+            if (!second)
+                return new CellOnPiece(a00, a10, a01, default, default, default);
+            return new CellOnPiece(a00, a10, a01, Quantity(2, 0).Spatial, Quantity(1, 1).Spatial, Quantity(0, 2).Spatial);
+        }
         if (!TaylorModel.TryPow(w00, -1, out var iw))
             return null;
         var f0 = iw * a00;

@@ -2,7 +2,8 @@
   control").
   - Once the search finds the end within 1e-6, every span of every column is bounded against its face over its whole
     length (Taylor models, roundings included), cut into pieces until each piece's bound is within the tolerance. The
-    bound is of the same measure as `CurvatureFromRequested`, so it is never below the largest value at any point.
+    bound is of the same measure as `CurvatureFromRequested` and holds its true value at every point; a value measured
+    in double arithmetic (`CurvatureFromRequested` included) may read above it only by that measure's own rounding.
   - `LoftReport.EndReport.Proved` (new) is true where every piece is proved, and `CurvatureFromRequestedBound` (new) is
     then the largest bound; both are null at ends without a Curvature condition.
   - Each piece is bounded against the face its run of the section carries on (`EndReport.Runs`), and within the hold
