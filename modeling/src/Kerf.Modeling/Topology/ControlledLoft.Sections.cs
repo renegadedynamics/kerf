@@ -58,23 +58,32 @@ internal static partial class ControlledLoft
         // A B-spline's cells for its table (decision 90241), before they are halved: the 32 even cells cut again at every
         // knot between its ends, so that no rule runs across a knot, where the curve may be only C1 or C2. Past MostCells,
         // MostCells even cells. Null for any other curve.
+        // Two cuts are one only within a few units in the last place of the larger (an even cut computed with rounding on a
+        // knot), not within 1e-12 of the stretch as before (review 1 of decision 90241, S1): knots crowded at an end (k⁸ on
+        // 97 spans: the first three within 1e-12 of 0, the first span 1.3e-16 wide yet holding a quarter of a mm) were
+        // dropped, so one cell ran across several spans, where one rule over part of it isn't monotone and the inversion
+        // couldn't be right. A cell a few ulps wide, the only kind this adds on ordinary knots, is harmless.
         private double[]? KnotCuts()
         {
             var basis = Basis is TrimmedCurve3D trimmed ? trimmed.BasisCurve : Basis;
             if (basis is not BSplineCurve3D spline)
                 return null;
             var (lo, hi) = (Math.Min(T0, T1), Math.Max(T0, T1));
-            var near = 1e-12 * Math.Max(hi - lo, Math.Max(Math.Abs(lo), Math.Abs(hi)));
+            static bool Near(double a, double b)
+            {
+                var larger = Math.Max(Math.Abs(a), Math.Abs(b));
+                return Math.Abs(a - b) <= 4 * (Math.BitIncrement(larger) - larger);
+            }
             var inner = new List<double>();
             for (int k = 0; k < spline.KnotCount; k++)
-                if (spline.Knots[k] > lo + near && spline.Knots[k] < hi - near)
+                if (spline.Knots[k] > lo && spline.Knots[k] < hi && !Near(spline.Knots[k], lo) && !Near(spline.Knots[k], hi))
                     inner.Add(spline.Knots[k]);
             if (inner.Count + Cells > MostCells)
                 return [.. Enumerable.Range(0, MostCells + 1).Select(c => T(c / (double)MostCells))];
             // The even cuts and the knots in the loft's order, a knot within rounding of an even cut taken as it
             var cuts = new List<double>(inner.Count + Cells + 1);
             foreach (var t in Enumerable.Range(0, Cells + 1).Select(c => T(c / (double)Cells)).Concat(inner).OrderBy(t => (t - T0) * Math.Sign(T1 - T0)))
-                if (cuts.Count == 0 || Math.Abs(t - cuts[^1]) > near)
+                if (cuts.Count == 0 || !Near(t, cuts[^1]))
                     cuts.Add(t);
                 else if (t == T1)
                     cuts[^1] = T1;
@@ -87,7 +96,9 @@ internal static partial class ControlledLoft
         // rule over part of a cell: the loft's λ is smooth in t. On 32 even cells it wasn't, at a high degree: the rule's
         // error, different in each cell, put a kink in λ at every cut, so in the loft as defined along λ, and the fit, which
         // halves its spans to settle a smooth target, couldn't (a degree-25 centerline of 400 poles: its bound 1.9e-3 mm with
-        // 261 poles of the fit and 517 alike; 1e-7 mm on the cells halved).
+        // 261 poles of the fit and 517 alike; 1e-7 mm on the cells halved). The halving is depth-first, the cells in the loft's
+        // order sharing one budget of MostCells cuts, so where the early cells take it all the later ones stay as cut at the
+        // knots, not halved (each one span, so its rule still runs on a smooth speed): "to rounding" holds within the budget.
         private (double[] Cuts, double[] Arc) Tabulated(double[] cuts)
         {
             var (atCuts, arc) = (new List<double>(cuts.Length) { cuts[0] }, new List<double>(cuts.Length) { 0 });
@@ -194,26 +205,51 @@ internal static partial class ControlledLoft
             var (ta, tb) = _cuts is { } cuts ? (cuts[lo], cuts[hi]) : (T(lo / (double)Cells), T(hi / (double)Cells));
             var t = ta + (tb - ta) * (coordinate - _arc![lo]) / (_arc[hi] - _arc[lo]);
             var (shortOf, past) = (ta, tb);
+            var settled = false;
             for (int i = 0; i < 60; i++)
             {
                 var miss = _arc[lo] + Integrate(ta, t) - coordinate;
                 if (miss == 0)
+                {
+                    settled = true;
                     break;
+                }
                 if (miss < 0)
                     shortOf = t;
                 else
                     past = t;
-                // (Newton's step, and its test of convergence, as before: where no step leaves the cell, t is as it was)
+                // (Newton's step, and its test of convergence, as before: where no step leaves the cell, t is as it was.) The
+                // test is also relative to the cell (review 1 of 90240, S1): absolute alone, it took a first step under 1e-15
+                // as converged in a cell narrower than that (knots crowded at an end, a cell 8e-15 wide holding 0.17 mm), so
+                // gave the cell's start for every coordinate in it. On a cell wider than 1e-3 of the parameter's scale the
+                // second part follows from the first, so nothing there changes; a step that rounding can't take ends it too
                 var step = miss / Speed(t) * Math.Sign(T1 - T0);
                 var next = t - step;
-                if (Math.Abs(step) < 1e-15 * Math.Max(1, Math.Abs(next)))
+                if (Math.Abs(step) < 1e-15 * Math.Max(1, Math.Abs(next)) && (Math.Abs(step) <= 1e-12 * Math.Abs(tb - ta) || next == t))
                 {
                     t = next;
+                    settled = true;
                     break;
                 }
                 t = next > Math.Min(shortOf, past) && next < Math.Max(shortOf, past) ? next : (shortOf + past) / 2;
             }
-            return Math.Clamp(t, Math.Min(ta, tb), Math.Max(ta, tb));
+            t = Math.Clamp(t, Math.Min(ta, tb), Math.Max(ta, tb));
+            if (!settled)
+                Missed(coordinate, length, _arc[lo] + Integrate(ta, t) - coordinate);
+            return t;
+        }
+
+        // Fails, as `modeling.loft-failed`, where the inversion didn't settle (60 steps) and what it gives misses the coordinate
+        // by more than 1e-9 of the length (review 1 of decision 90240, S1): a parameter so far off would make the loft
+        // something else than what was asked, and its bounds measured on it a figure not about the user's loft. Where it
+        // settled, the miss is the last step's, under rounding, so it isn't measured again (no cost on any ordinary loft)
+        private void Missed(double coordinate, double length, double miss)
+        {
+            if (Math.Abs(miss) <= 1e-9 * length)
+                return;
+            throw Refusal(ModelingDiagnostics.LoftFailed, string.Create(CultureInfo.InvariantCulture,
+                $"The loft couldn't find where a curve it runs along reaches {coordinate:G6} of its length {length:G6}: the nearest it found misses by {Math.Abs(miss):G3}, more than 1e-9 of the length (its knots crowded closer than its arc length's table resolves?). This is the loft's own limit; please report it."),
+                [("coordinate", coordinate), ("length", length), ("miss", Math.Abs(miss))]);
         }
 
         /// <summary>The coordinate (arc length or parameter) of the parameter t from where the loft enters the edge.</summary>

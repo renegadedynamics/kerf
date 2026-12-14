@@ -8,3 +8,7 @@
   knots (a degree-3 spline of 1,000 poles cuts its side into about 2,000 faces) spent nearly all its time choosing
   each face's side edges, a cost that grew with the cube of the knots: 98 s or more at 1,000 poles, now about 8 s. The
   shape built is the same, bit for bit.
+- **A loft along a centerline whose knots crowd together finds its way along it** (decision 90245). Where a B-spline's
+  knots were very close (a spline whose first spans are 1e-16 wide), the loft lost its place along the curve near
+  them and was refused with a made-up figure ("strays 0.368 mm"). It now builds, or, if it truly can't find its place,
+  fails as `modeling.loft-failed` saying by how much it missed.
