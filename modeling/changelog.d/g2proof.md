@@ -18,5 +18,9 @@
     section, the place, the largest value read and the best bound.
   - The proof is held about the section's centre, its feet on a patch face sought there too, so lofts far from the
     origin are proved as near it (a loft 8e-3 across and 1e5 out within 4.4e-7; decision 90209).
+  - A section lying a fraction of the hold off a B-spline or Bézier face (a cut or imported edge, a sketch snapped
+    within tolerance) is proved: the face's foot is placed from how far the face's point is from being a foot, not from
+    the section's distance to the face, which halving the pieces can't shrink (decision 90210). Before, a section 5e-7
+    off a 10 mm face was refused `modeling.loft-not-proved` after up to 24 s.
   - Where the proof leaves pieces unresolved (or finds a point past 1e-6 the search missed), the loft is refined there and
     built again, at most three times, before it is refused (decision 90205).

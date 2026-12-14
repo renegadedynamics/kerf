@@ -1,7 +1,8 @@
 // A Curvature end proved at every point of its section, not only where it is searched (decisions 90201 to 90203): on
 // planes, spheres, cylinders, cones and tori in closed form, at scales 1e-3, 1 and 1e4, and 1e-3 and 1 at 1e5 from the origin, each
 // bound at least what an independent measure finds at 1,001 points of each edge (5,001 in the PR's runs) (the face's form at its own projected
-// foot, from the surfaces' own evaluators) less that measure's own rounding allowance, and within the tolerance.
+// foot, in closed form where the face's geometry is known (spheres, cylinders, cones, tori, the parabolic Bézier faces), else
+// from the surfaces' own evaluators) less that measure's own rounding allowance, and within the tolerance.
 using Kerf.Construction;
 using Kerf.Measurement;
 using static Kerf.Modeling.Operations;
@@ -61,15 +62,51 @@ public class LoftEndsProofTests
     /// denominator. <see cref="AllowanceUlps"/> units of that sum: a few hundred u of the curvatures involved, scaled
     /// with them (about 1e-13 relative), not a flat absolute figure.
     /// </summary>
-    internal static double Independent(Shape loft, IEnumerable<Face> faces, Wire section, double size, int points = 1000, IReadOnlyList<LoftReport.EndRun>? runs = null, Vector3D by = default)
-        => IndependentWithAllowance(loft, faces, section, size, points, runs, by).Worst;
+    internal static double Independent(Shape loft, IEnumerable<Face> faces, Wire section, double size, int points = 1000, IReadOnlyList<LoftReport.EndRun>? runs = null, Vector3D by = default, ClosedForm? exact = null)
+        => IndependentWithAllowance(loft, faces, section, size, points, runs, by, exact).Worst;
+
+    /// <summary>
+    /// A face's surface in closed form (review 1's S3): F(x) = 0 for x the point less <paramref name="Centre"/>, with F's
+    /// gradient and Hessian (<c>Hessian(x, a, b)</c> = aᵀ∇²F(x)b). Its normal is ∇F/|∇F| and its second fundamental form
+    /// on tangent vectors −aᵀ∇²F b/|∇F|, so the independent measure needn't read the face's own derivatives (the
+    /// evaluator, ill-conditioned on high-degree Bézier faces, that it should check rather than lean on).
+    /// </summary>
+    internal sealed record ClosedForm(Point3D Centre, Func<Vector3D, double> F, Func<Vector3D, Vector3D> Gradient, Func<Vector3D, Vector3D, Vector3D, double> Hessian)
+    {
+        public static ClosedForm Sphere(Point3D centre, double r) => new(centre, x => x.Dot(x) - r * r, x => x * 2, (x, a, b) => 2 * a.Dot(b));
+
+        /// <summary>About the z axis through the centre.</summary>
+        public static ClosedForm Cylinder(Point3D centre, double r) =>
+            new(centre, x => x.X * x.X + x.Y * x.Y - r * r, x => new Vector3D(2 * x.X, 2 * x.Y, 0), (x, a, b) => 2 * (a.X * b.X + a.Y * b.Y));
+
+        /// <summary>About the z axis through its apex, its radius <paramref name="k"/>·|z|.</summary>
+        public static ClosedForm Cone(Point3D apex, double k) =>
+            new(apex, x => x.X * x.X + x.Y * x.Y - k * k * x.Z * x.Z, x => new Vector3D(2 * x.X, 2 * x.Y, -2 * k * k * x.Z), (x, a, b) => 2 * (a.X * b.X + a.Y * b.Y - k * k * a.Z * b.Z));
+
+        /// <summary>About the z axis: (|x|² + R² − r²)² − 4R²(x² + y²).</summary>
+        public static ClosedForm Torus(Point3D centre, double major, double minor) => new(centre,
+            x => Math.Pow(x.Dot(x) + major * major - minor * minor, 2) - 4 * major * major * (x.X * x.X + x.Y * x.Y),
+            x => x * (4 * (x.Dot(x) + major * major - minor * minor)) - new Vector3D(x.X, x.Y, 0) * (8 * major * major),
+            (x, a, b) => 4 * (x.Dot(x) + major * major - minor * minor) * a.Dot(b) + 8 * a.Dot(x) * b.Dot(x) - 8 * major * major * (a.X * b.X + a.Y * b.Y));
+
+        /// <summary>z = y²/(25s): <see cref="Bunched"/>'s face with no bump, whatever its power and weights, at scale s.</summary>
+        public static ClosedForm Parabolic(Point3D centre, double s) =>
+            new(centre, x => x.Y * x.Y / (25 * s) - x.Z, x => new Vector3D(0, 2 * x.Y / (25 * s), -1), (x, a, b) => 2 / (25 * s) * a.Y * b.Y);
+    }
 
     /// <summary>The units in the last place, of the forms' magnitudes, allowed for the independent measure's rounding.</summary>
     internal const double AllowanceUlps = 256;
 
     /// <inheritdoc cref="Independent"/>
-    internal static (double Worst, double Allowance) IndependentWithAllowance(Shape loft, IEnumerable<Face> faces, Wire section, double size, int points = 1000, IReadOnlyList<LoftReport.EndRun>? runs = null, Vector3D by = default)
+    internal static (double Worst, double Allowance) IndependentWithAllowance(Shape loft, IEnumerable<Face> faces, Wire section, double size, int points = 1000, IReadOnlyList<LoftReport.EndRun>? runs = null, Vector3D by = default, ClosedForm? exact = null)
     {
+        // Feet found to 1e-10 of the size: ParametersOf's default (1e-7 mm) is 1e-4 of a 1e-3 section, which read 1.4e-7 at
+        // s = 1e-6 where the true value is 4e-13 (review 1's S3). Not 1e-12: far out (the box's sides at 1e-3, 1e5 out) the
+        // feet then follow the faces' stored rounding and read 3.9e-13 against a true 6e-16, past the rounding allowance
+        var footing = 1e-10 * size;
+        // The closed form's centre in the measure's frame (moved by `by` far from the origin; the sum exact where they are
+        // close, as there)
+        var centre = exact is null ? default : new Vector3D(exact.Centre.X + by.X, exact.Centre.Y + by.Y, exact.Centre.Z + by.Z);
         double worst = 0, allowance = 0;
         var measured = 0;
         var sides = loft.Faces().Where(f => !f.ToSurface().Value.TryGetPlane(out _)).ToList();
@@ -101,11 +138,31 @@ public class LoftEndsProofTests
             {
                 var p = samples[i];
                 var tangent = edge.TangentAt(i / (double)points);
-                (Func<Vector3D, Vector3D, double> Form, Vector3D Normal, double Gap, Func<Vector3D, Vector3D, double> Size) At(Face f)
+                (Func<Vector3D, Vector3D, double> Form, Vector3D Normal, double Gap, Func<Vector3D, Vector3D, double> Size) At(Face f, bool target = false)
                 {
-                    var (uv, gap) = f.ParametersOf(p);
+                    var (uv, gap) = f.ParametersOf(p, footing);
                     var surface = f.ToSurface().Value;
                     var d = surface.Derivatives(uv.X, uv.Y, 2);
+                    if (target && exact is not null && !surface.TryGetPlane(out _))
+                    {
+                        // The foot on the closed form: the face's own foot, two Newton steps onto F = 0; that it lies within
+                        // 1e-9 of the size of it checks the closed form is the face's
+                        var y0 = new Vector3D(d.Point.X, d.Point.Y, d.Point.Z) - centre;
+                        var y = y0;
+                        for (int k = 0; k < 2; k++)
+                        {
+                            var gk = exact.Gradient(y);
+                            y -= gk * (exact.F(y) / gk.Dot(gk));
+                        }
+                        Assert.True((y - y0).Magnitude <= 1e-9 * size, $"the closed form is {(y - y0).Magnitude:G3} off the face");
+                        var grad = exact.Gradient(y);
+                        var length = grad.Magnitude;
+                        var normal = grad * (1 / length);
+                        Vector3D Tangent(Vector3D a) => a - normal * a.Dot(normal);
+                        double Exact(Vector3D a, Vector3D b) => -exact.Hessian(y, Tangent(a), Tangent(b)) / length;
+                        double ExactSize(Vector3D a, Vector3D b) => (Math.Abs(exact.Hessian(y, Tangent(a), Tangent(a))) + Math.Abs(exact.Hessian(y, Tangent(b), Tangent(b))) + Math.Abs(exact.Hessian(y, Tangent(a), Tangent(b)))) / length;
+                        return (Exact, normal, gap, ExactSize);
+                    }
                     var nd = surface.Normal(uv.X, uv.Y);
                     var n = new Vector3D(nd.X, nd.Y, nd.Z);
                     var (a, b, c) = (d.DerivativeU.Dot(d.DerivativeU), d.DerivativeU.Dot(d.DerivativeV), d.DerivativeV.Dot(d.DerivativeV));
@@ -140,7 +197,7 @@ public class LoftEndsProofTests
                     var inside = onEdge.Where(r => i > r.Lo && i < r.Hi).Select(r => r.Face).Distinct().ToList();
                     var carried = runs is null ? Enumerable.Range(0, targets.Count).ToList()
                         : inside.Count > 0 ? inside : onEdge.Where(r => i >= r.Lo && i <= r.Hi).Select(r => r.Face).Distinct().ToList();
-                    var held = carried.Select(k => (Face: targets[k], At: At(targets[k]))).Where(t => t.At.Gap < hold).ToList();
+                    var held = carried.Select(k => (Face: targets[k], At: At(targets[k], true))).Where(t => t.At.Gap < hold).ToList();
                     if (held.Count == 0)
                         continue;
                     // At a corner the side beyond it holds the point too, the edge running square into it: not its edge
@@ -174,14 +231,14 @@ public class LoftEndsProofTests
     /// <see cref="Independent"/>) at least its own largest and the independent measure's. The bound is of the true value;
     /// the search's largest is the same double arithmetic of the same forms, so it takes the same allowance.
     /// </summary>
-    internal static LoftReport.EndReport Proved(LoftedPart made, IEnumerable<Face> faces, Wire section, double size, int points = 1000)
+    internal static LoftReport.EndReport Proved(LoftedPart made, IEnumerable<Face> faces, Wire section, double size, int points = 1000, ClosedForm? exact = null)
     {
         Assert.True(made.Part.IsValid);
-        return Proved(made.Part, made.Report, faces, section, size, points);
+        return Proved(made.Part, made.Report, faces, section, size, points, exact);
     }
 
     /// <summary>As <see cref="Proved(LoftedPart, IEnumerable{Face}, Wire, double, int)"/>, for any loft's shape and report.</summary>
-    internal static LoftReport.EndReport Proved(Shape made, LoftReport report, IEnumerable<Face> faces, Wire section, double size, int points = 1000)
+    internal static LoftReport.EndReport Proved(Shape made, LoftReport report, IEnumerable<Face> faces, Wire section, double size, int points = 1000, ClosedForm? exact = null)
     {
         var start = report.Start!;
         Assert.True(start.Proved, "not proved");
@@ -194,8 +251,8 @@ public class LoftEndsProofTests
         var far = new Vector3D(o.X, o.Y, o.Z).Magnitude > 10 * size;
         var by = new Vector3D(-o.X, -o.Y, -o.Z);
         var (independent, allowance) = far
-            ? IndependentWithAllowance(made.Translated(by, true), faces.Select(f => f.Translated(by, true)).ToList(), section.Translated(by, true), size, points, NullIfEmpty(start.Runs), by)
-            : IndependentWithAllowance(made, faces, section, size, points, NullIfEmpty(start.Runs));
+            ? IndependentWithAllowance(made.Translated(by, true), faces.Select(f => f.Translated(by, true)).ToList(), section.Translated(by, true), size, points, NullIfEmpty(start.Runs), by, exact)
+            : IndependentWithAllowance(made, faces, section, size, points, NullIfEmpty(start.Runs), exact: exact);
         if (!far)
             Assert.True(bound + allowance >= start.CurvatureFromRequested!.Value, $"bound {bound:G3} (+ rounding {allowance:G3}) under the largest measured {start.CurvatureFromRequested:G3}");
         Assert.True(bound + allowance >= independent, $"bound {bound:G3} (+ rounding {allowance:G3}) under the independent measure {independent:G3}");
@@ -237,7 +294,17 @@ public class LoftEndsProofTests
         var size = SizeOf(section);
         var made = Loft([section, top], new ModelLoftOptions { Start = new SectionCondition.Curvature(faces) });
         Assert.True(made.IsSuccess, made.Error?.Message);
-        Proved(made.Value, faces, section, size);
+        // The curved face in closed form (the parts centred: the cone's radius 7s − 0.3z, its apex at z = 70s/3). Not far
+        // from the origin: there the face is stored at its coordinates' rounding (2e-11 off the closed form at 1e5)
+        var exact = offset != 0 ? null : kind switch
+        {
+            "sphere" => ClosedForm.Sphere(Q(0, 0, 0), 10 * s),
+            "cylinder" => ClosedForm.Cylinder(Q(0, 0, 0), 10 * s),
+            "cone" => ClosedForm.Cone(Q(0, 0, 70 / 3.0), 0.3),
+            "torus" => ClosedForm.Torus(Q(0, 0, 0), 10 * s, 3 * s),
+            _ => null,
+        };
+        Proved(made.Value, faces, section, size, exact: exact);
     }
 
     [Fact]
@@ -445,7 +512,7 @@ public class LoftEndsProofTests
         var section = Line(P(0, 0, 0), P(10, 0, 0));
         var made = SurfaceLoft([section, Line(P(0, -8, 64 / 25.0), P(10, -8, 64 / 25.0))], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
         Assert.True(made.IsSuccess, made.Error?.Message);
-        Proved(made.Value.Surface, made.Value.Report, [face], section, 5);
+        Proved(made.Value.Surface, made.Value.Report, [face], section, 5, exact: bump == 0 ? ClosedForm.Parabolic(P(0, 0, 0), 1) : null);
     }
 
     [Theory]
@@ -464,7 +531,34 @@ public class LoftEndsProofTests
         var section = Line(Q(0, 0, 0), Q(10, 0, 0));
         var made = SurfaceLoft([section, Line(Q(0, -8, 64 / 25.0), Q(10, -8, 64 / 25.0))], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
         Assert.True(made.IsSuccess, made.Error?.Message);
-        Proved(made.Value.Surface, made.Value.Report, [face], section, 5 * scale);
+        Proved(made.Value.Surface, made.Value.Report, [face], section, 5 * scale, exact: ClosedForm.Parabolic(Q(0, 0, 0), scale));
+    }
+
+    [Theory]
+    [InlineData(0.03, 1, 0)]
+    [InlineData(0.1, 1, 0)]
+    [InlineData(0.4, 1, 0)]
+    [InlineData(0.9, 1, 0)]
+    [InlineData(0.4, 1e-3, 1e4)]
+    [InlineData(0.9, 1e-3, 1e4)]
+    public void Curvature_onto_a_patch_face_with_its_section_just_off_the_face_is_proved(double lift, double scale, double offset)
+    {
+        // Review 1's B1: z = y²/25 exactly, the section raised a fraction of the hold (1e-6 of the size, 5, and a micron at
+        // least) off it. Integration builds these, its independent measure 1e-16 against the closed form; the proof
+        // refused them loft-not-proved (lift 0.1 and over): the foot's box e = 2.2δ/σ took the section's offset from the face
+        // in δ and didn't narrow as the pieces were halved. The foot is now placed from the tangential residual too
+        // (decision 90210)
+        Point3D Q(double x, double y, double z) => new(offset + scale * x, scale * y, scale * z);
+        var face = Bunched(1, 0.37, 0, scale: scale, offset: offset);
+        var z = lift * 1e-6 * Math.Max(1, 5 * scale);
+        var section = Line(P(offset, 0, z), P(offset + 10 * scale, 0, z));
+        foreach (var rule in new[] { LoftInterpolation.Smooth, LoftInterpolation.NoOvershoot })
+        {
+            var made = SurfaceLoft([section, Line(Q(0, -8, 64 / 25.0), Q(10, -8, 64 / 25.0))],
+                new ModelLoftOptions { Interpolation = rule, Start = new SectionCondition.Curvature([face]) });
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Proved(made.Value.Surface, made.Value.Report, [face], section, 5 * scale, exact: ClosedForm.Parabolic(Q(0, 0, 0), scale));
+        }
     }
 
     [Fact]

@@ -491,6 +491,9 @@ internal static partial class ControlledLoft
         var mean = 0.5 * (face.Along + face.Across);
         var half = 0.5 * (face.Along - face.Across);
         var spread = half * half + face.Twist * face.Twist;
+        // The ranges are enclosures; what follows them is a few double operations (a square root, sums, products and a
+        // quotient, each within u = 1.1e-16 of its exact value, so the lot within 10u). The factors (1 ∓ 1e-14), some 90u,
+        // put the scale below and the bound above what exact arithmetic gives from the same ranges
         var principal = mean.LeastAbs() + Math.Sqrt(Math.Max(0, spread.Range().Lo));
         var scale = Math.Max(1 / size, principal * (1 - 1e-14));
         var (ta, xa) = (twist.MostAbs(), across.MostAbs());

@@ -274,24 +274,33 @@ internal struct TaylorModel
     // Monomial in λ on [−1, 1] to Bernstein of degree Order on s ∈ [0, 1] (λ = 2s − 1): b_k = Σ_i M[k, i]·c_i, and Σ_i |M[k, i]|
     private static readonly double[,] ToBernstein = BernsteinMatrix();
 
+    // The matrix taking a polynomial's power coefficients on [−1, 1] to its Bernstein coefficients, each entry rounded
+    // once from its exact value (decision 90210): the entries are sums of rationals over C(n, m), so the integers L·entry
+    // (L the binomials' least common multiple) are summed exactly in 64 bits, then divided by L in one rounding (within u
+    // of the entry). Summed in doubles they cancelled to 3e-15 of a column's largest entry, more than Range's γ allowed for
     private static double[,] BernsteinMatrix()
     {
         int n = Order;
-        double Binomial(int top, int k)
+        static long Binomial(int top, int k)
         {
-            double r = 1;
+            long r = 1;
             for (int t = 0; t < k; t++)
                 r = r * (top - t) / (t + 1);
             return r;
         }
+        static long Gcd(long a, long b) => b == 0 ? a : Gcd(b, a % b);
+        long lcm = 1;
+        for (int mm = 0; mm <= n; mm++)
+            lcm = lcm / Gcd(lcm, Binomial(n, mm)) * Binomial(n, mm);
         var m = new double[n + 1, n + 1];
-        for (int i = 0; i <= n; i++)
-            for (int mm = 0; mm <= i; mm++)
+        for (int k = 0; k <= n; k++)
+            for (int i = 0; i <= n; i++)
             {
                 // λ^i = Σ_mm C(i, mm)·2^mm·(−1)^(i−mm)·s^mm; s^mm = Σ_{k ≥ mm} C(k, mm)/C(n, mm)·B_k
-                var a = Binomial(i, mm) * Math.Pow(2, mm) * ((i - mm) % 2 == 0 ? 1 : -1);
-                for (int k = mm; k <= n; k++)
-                    m[k, i] += a * Binomial(k, mm) / Binomial(n, mm);
+                long sum = 0;
+                for (int mm = 0; mm <= Math.Min(i, k); mm++)
+                    sum += Binomial(i, mm) * (1L << mm) * ((i - mm) % 2 == 0 ? 1 : -1) * Binomial(k, mm) * (lcm / Binomial(n, mm));
+                m[k, i] = (double)sum / lcm;
             }
         return m;
     }

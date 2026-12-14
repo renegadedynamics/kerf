@@ -5,8 +5,13 @@ namespace Kerf.Modeling;
 // A Curvature end's proof on B-spline and Bézier faces, trimmed or not (decision 90202). The face's foot path along a
 // piece is fitted (its feet at the piece's Chebyshev–Lobatto points, interpolated in the piece's parameter): any path P
 // will do, as the face's form is a function of the foot alone. Where Φ(P(λ)) is within δ of the loft's point S(λ), the
-// true foot lies within e = 2δ/σ_min of P(λ) in the face's parameters (σ_min the face's least stretch over that box), so
-// the face's patch, composed exactly over P ± e in Taylor-model arithmetic, holds its form at the true foot. A piece
+// true foot lies within e of P(λ) in the face's parameters wherever σ_min·e > 2δ over the box P ± e (σ_min the least
+// stretch over a convex set of matrices holding the face's Jacobian across the box, which holds the chord's mean
+// Jacobian too, so that the surface's turning is counted; decision 90210); where that box is one cell's, the foot lies
+// within |g(P)|/(σ_min² − d·M) of P too, g = Jᵀ(Φ − S)
+// (near 0 at the fitted feet however far the section lies off the face), d and M the most |Φ − S| and second
+// derivatives over the box. The face's patch, composed exactly over the narrower box in Taylor-model arithmetic, holds
+// its form at the true foot. A piece
 // whose feet range over more than one cell of the patches (across a knot line, or a closed face's seam) is bounded
 // against each cell's polynomial over the whole box and the largest taken: at each point the true foot is in one of
 // them. Pieces are first cut where the feet cross knot lines (by bisection), so that is rare and narrow.
@@ -694,9 +699,10 @@ internal static partial class ControlledLoft
     private static Vector3D V(Point3D p) => new(p.X, p.Y, p.Z);
 
     /// <summary>
-    /// A piece [a, b] bounded against a patch face (decision 90202): the feet fitted, the gap δ and least stretch with the
-    /// path exact (e = 0), then everything over the path widened by e = 2.2δ/σ_min, checked to hold that e with its own
-    /// σ_min; each cell the box meets bounded, the largest taken. A point (a = b) is measured at its foot.
+    /// A piece [a, b] bounded against a patch face (decision 90202): the feet fitted, the gap δ, the residual |g| and
+    /// least stretch with the path exact (e = 0), then the path widened by e = 2.2δ/σ_min, checked to hold that e with its
+    /// own σ_min (across cells, of their hull; decision 90210); in one cell, the box narrowed to |g|/(σ² − d·M) (<see
+    /// cref="Narrower"/>); each cell the box meets bounded, the largest taken. A point (a = b) is measured at its foot.
     /// </summary>
     private static PieceOutcome PatchBounded(ProofRow row, Column column, double v, double a, double b, in LoftOnPiece loft, PatchFace patch, Face faceShape, EndProof proof, FaceCache cache, double size, double holds)
     {
@@ -765,8 +771,10 @@ internal static partial class ControlledLoft
         ss[0] = ts[0] = 0;
         var ds = TaylorModel.Polynomial(ss[..(half > 0 ? n + 1 : 1)]);
         var dt = TaylorModel.Polynomial(ts[..(half > 0 ? n + 1 : 1)]);
-        // The path exact: how far the face's point along it strays from the loft's, and the face's least stretch
-        double gap = 0, stretch = double.PositiveInfinity;
+        // The path exact: how far the face's point along it strays from the loft's (δ), how far it is from being a foot
+        // (|g|, g = Jᵀ(Φ − S): 0 at a true foot however far the section lies off the face; decision 90210), and the
+        // face's least stretch
+        double gap = 0, stretch = double.PositiveInfinity, tangential = 0;
         var cells = Cells(patch, s0, t0, ds, dt);
         if (cells is null)
             return Cleared() ? off : none with { Why = "its feet range over too many of the face's patches" };
@@ -774,7 +782,10 @@ internal static partial class ControlledLoft
         {
             if (CellModel(patch, cu, cv, s0, t0, ds, dt, second: false) is not { } first)
                 return Cleared() ? off : none with { Why = "the face's weight varies too much across it" };
-            gap = Math.Max(gap, (first.S - loft.S).MostLength());
+            var miss = first.S - loft.S;
+            gap = Math.Max(gap, miss.MostLength());
+            var (gs, gt) = (first.Ds.Dot(miss).MostAbs(), first.Dt.Dot(miss).MostAbs());
+            tangential = Math.Max(tangential, Math.Sqrt(gs * gs + gt * gt) * (1 + 4 * TaylorModel.Unit));
             var normal = first.Ds.Cross(first.Dt);
             var nn = normal.Dot(normal);
             stretch = Math.Min(stretch, LeastStretch(nn, first.Ds.Dot(first.Ds) + first.Dt.Dot(first.Dt)));
@@ -810,39 +821,69 @@ internal static partial class ControlledLoft
         }
         // Where the widened box meets a cell of smaller stretch than the path's (a closed face's tiny-arc cell beside the
         // path's), e is taken again from the least stretch of every cell the box met and the box widened from the path by
-        // it, at most MostFootWidenings times: the check below is the same however e was chosen (decision 90202)
+        // it, at most MostFootWidenings times: the check below is the same however e was chosen (decision 90202).
+        // The check (decision 90210): Φ(X) − Φ(P) = J̄(X − P), J̄ the mean of J along the segment, so it lies in any convex
+        // set holding J over the box: in one cell, the cell's model (per λ, each entry within its remainder of its
+        // polynomial: a box of matrices); across cells, their hull (HullStretch). The least stretch σ bounded over that set
+        // bounds J̄'s, |Φ(X) − Φ(P)| ≥ σ|X − P|, the surface's turning within the box counted; where σ·e > 2δ the nearest
+        // point of the box to the loft's (its Φ within 2δ of Φ(P)) is inside the disc of radius e about P, a foot (g = 0)
+        // and, as 90202 takes it, the true one
         for (int widening = 0; ; widening++)
         {
-            var outcome = none;
-            double worst = 0, least = double.PositiveInfinity;
-            var placed = true;
-            foreach (var (cu, cv) in cells)
+            var models = new CellOnPiece[cells.Count];
+            double least = double.PositiveInfinity;
+            for (int i = 0; i < cells.Count; i++)
             {
-                if (CellModel(patch, cu, cv, s0, t0, ds, dt, second: true) is not { } cell || CellForm(cell, loft) is not { } form)
+                var (cu, cv) = cells[i];
+                if (CellModel(patch, cu, cv, s0, t0, ds, dt, second: true) is not { } cell)
                     return none with { Why = "the face's normal varies too much across it" };
+                models[i] = cell;
                 // The cell's stretch over the whole box (its polynomial wherever the box is), else over the part of the box
                 // in the cell's own range, where its polynomial is the face's surface and a foot in the cell lies
-                var stretchHere = form.LeastStretch;
-                if (e > 0 && !(2 * gap <= e * stretchHere))
+                var normal = cell.Ds.Cross(cell.Dt);
+                var stretchHere = LeastStretch(normal.Dot(normal), cell.Ds.Dot(cell.Ds) + cell.Dt.Dot(cell.Dt));
+                if (e > 0 && cells.Count == 1 && !(2 * gap <= e * stretchHere))
                     stretchHere = Math.Max(stretchHere, StretchInCell(patch, cu, cv, s0, t0, ds, dt));
                 least = Math.Min(least, stretchHere);
-                if (e > 0 && !(2 * gap <= e * stretchHere))
-                {
-                    placed = false;
-                    continue;
-                }
-                var bounded = FormsBounded(loft, form.Form, size);
-                if (!(bounded.Worst <= worst))
-                {
-                    worst = bounded.Worst;
-                    outcome = new(bounded.Worst, bounded.Twist, bounded.Across, double.IsFinite(bounded.Worst) ? "" : "the loft's normal turns from the face's across it", bounded.Value);
-                }
             }
-            // The face holds the whole piece (its path within the hold); that it holds none of it isn't shown for a patch
-            if (placed)
+            // Across cells, the hull of their models (correlated in λ), else of their parts in each cell's own range
+            var firm = least;
+            if (e > 0 && cells.Count > 1)
+            {
+                firm = HullStretch(models);
+                if (!(2 * gap < e * firm))
+                    firm = Math.Max(firm, HullStretchInCells(patch, cells, s0, t0, ds, dt));
+            }
+            if (e == 0 || 2 * gap < e * firm)
+            {
+                // The foot placed in the box: where the box is one cell's (its polynomial, smooth, the face's surface over
+                // all of it), the foot is placed again from g, far closer where the section lies off the face (decision
+                // 90210), and the forms bounded over that narrower box
+                var forms = models;
+                if (e > 0 && cells.Count == 1 && Narrower(models[0], loft, least, tangential) is { } near && near < e)
+                {
+                    var (ns, nt) = (pathS.Widened(near), pathT.Widened(near));
+                    if (Cells(patch, s0, t0, ns, nt) is [var only] && CellModel(patch, only.U, only.V, s0, t0, ns, nt, second: true) is { } narrow)
+                        forms = [narrow];
+                }
+                var outcome = none;
+                double worst = 0;
+                foreach (var cell in forms)
+                {
+                    if (CellForm(cell, loft) is not { } form)
+                        return none with { Why = "the face's normal varies too much across it" };
+                    var bounded = FormsBounded(loft, form.Form, size);
+                    if (!(bounded.Worst <= worst))
+                    {
+                        worst = bounded.Worst;
+                        outcome = new(bounded.Worst, bounded.Twist, bounded.Across, double.IsFinite(bounded.Worst) ? "" : "the loft's normal turns from the face's across it", bounded.Value);
+                    }
+                }
+                // The face holds the whole piece (its path within the hold); that it holds none of it isn't shown for a patch
                 return outcome with { Holds = true };
-            var wider = 2.2 * gap / least;
-            if (widening >= MostFootWidenings || !(least > 0) || !(wider > e))
+            }
+            var wider = 2.2 * gap / firm;
+            if (widening >= MostFootWidenings || !(firm > 0) || !(wider > e))
                 return none with { Why = "the face's foot can't be placed closely enough across it" };
             e = wider;
             (ds, dt) = (pathS.Widened(e), pathT.Widened(e));
@@ -850,6 +891,112 @@ internal static partial class ControlledLoft
             if (cells is null)
                 return none with { Why = "its feet range over too many of the face's patches" };
         }
+    }
+
+    /// <summary>
+    /// The least stretch over the hull of several cells' first derivatives across a piece's box (decision 90210), per λ:
+    /// each entry of the first cell's model widened by how far every other cell's strays from it (the difference's
+    /// model's size, its remainders included), so that it holds each cell's value at each λ; the stretch over that
+    /// (convex) set bounds the mean J̄ along any segment in the box, whichever cells the segment crosses.
+    /// </summary>
+    private static double HullStretch(CellOnPiece[] models)
+    {
+        static TaylorModel Hull(CellOnPiece[] models, Func<CellOnPiece, TaylorModel> entry)
+        {
+            var first = entry(models[0]);
+            double most = 0;
+            for (int i = 1; i < models.Length; i++)
+                most = Math.Max(most, (entry(models[i]) - first).MostAbs());
+            return first.Widened(most);
+        }
+        var ds = new TaylorVector(Hull(models, m => m.Ds.X), Hull(models, m => m.Ds.Y), Hull(models, m => m.Ds.Z));
+        var dt = new TaylorVector(Hull(models, m => m.Dt.X), Hull(models, m => m.Dt.Y), Hull(models, m => m.Dt.Z));
+        return HulledStretch(ds, dt);
+    }
+
+    /// <summary>
+    /// The least stretch over a set of Jacobians [Φ_s Φ_t] enclosed entry by entry: the larger of det/(E + G) and, by
+    /// Gershgorin's discs on the metric [[E, F], [F, G]], min(E, G) − |F|. Across cells whose speeds differ (a closed
+    /// face's tiny arc beside a long one, the same direction at different speeds) E ranges widely and det/(E + G) reads
+    /// far below the least stretch; with the columns near square to each other the discs read it closely.
+    /// </summary>
+    private static double HulledStretch(in TaylorVector ds, in TaylorVector dt)
+    {
+        var normal = ds.Cross(dt);
+        var byDet = LeastStretch(normal.Dot(normal), ds.Dot(ds) + dt.Dot(dt));
+        // The discs from each entry's range alone (as intervals: a Taylor model's square doesn't know it is one, and with
+        // the hull's wide remainders reads below 0)
+        ReadOnlySpan<TaylorModel> s = [ds.X, ds.Y, ds.Z];
+        ReadOnlySpan<TaylorModel> t = [dt.X, dt.Y, dt.Z];
+        double e = 0, g = 0, f = 0;
+        for (int k = 0; k < 3; k++)
+        {
+            var (slo, shi) = s[k].Range();
+            var (tlo, thi) = t[k].Range();
+            static double LeastSquare(double lo, double hi) => lo > 0 ? lo * lo : hi < 0 ? hi * hi : 0;
+            e += LeastSquare(slo, shi);
+            g += LeastSquare(tlo, thi);
+            f += Math.Max(Math.Abs(slo), Math.Abs(shi)) * Math.Max(Math.Abs(tlo), Math.Abs(thi));
+        }
+        var discs = Math.Min(e, g) * (1 - 8 * TaylorModel.Unit) - f * (1 + 8 * TaylorModel.Unit);
+        return Math.Max(byDet, discs > 0 ? Math.Sqrt(discs) * (1 - 4 * TaylorModel.Unit) : 0);
+    }
+
+    /// <summary>
+    /// As <see cref="HullStretch"/>, of each cell's polynomial over only the part of the box in its own range (<see
+    /// cref="InCell"/>; a cell's run-on beyond it, which no foot reaches, left out): each entry's range over every λ
+    /// hulled across the cells, a constant enclosed. 0 where a cell can't be bounded.
+    /// </summary>
+    private static double HullStretchInCells(PatchFace patch, List<((int Span, double Shift) U, (int Span, double Shift) V)> cells, double s0, double t0, in TaylorModel ds, in TaylorModel dt)
+    {
+        var lo = new double[6];
+        var hi = new double[6];
+        Array.Fill(lo, double.PositiveInfinity);
+        Array.Fill(hi, double.NegativeInfinity);
+        foreach (var (cu, cv) in cells)
+        {
+            var (empty, cell) = InCell(patch, cu, cv, s0, t0, ds, dt);
+            if (empty)
+                continue;
+            if (cell is not { } c)
+                return 0;
+            ReadOnlySpan<TaylorModel> entries = [c.Ds.X, c.Ds.Y, c.Ds.Z, c.Dt.X, c.Dt.Y, c.Dt.Z];
+            for (int k = 0; k < 6; k++)
+            {
+                var (l, h) = entries[k].Range();
+                (lo[k], hi[k]) = (Math.Min(lo[k], l), Math.Max(hi[k], h));
+            }
+        }
+        if (!(lo[0] <= hi[0]))
+            return double.PositiveInfinity;
+        static TaylorModel Enclosed(double[] lo, double[] hi, int k)
+        {
+            var (mid, rad) = ((lo[k] + hi[k]) / 2, (hi[k] - lo[k]) / 2);
+            return TaylorModel.Constant(mid).Widened(rad + 4 * TaylorModel.Unit * Math.Max(Math.Abs(lo[k]), Math.Abs(hi[k])));
+        }
+        var hs = new TaylorVector(Enclosed(lo, hi, 0), Enclosed(lo, hi, 1), Enclosed(lo, hi, 2));
+        var ht = new TaylorVector(Enclosed(lo, hi, 3), Enclosed(lo, hi, 4), Enclosed(lo, hi, 5));
+        return HulledStretch(hs, ht);
+    }
+
+    /// <summary>
+    /// How close to the path the foot lies (decision 90210), where the foot is already placed in a box of one cell (its
+    /// polynomial smooth over all of it): g(X) = J(X)ᵀ(Φ(X) − S) has the derivative JᵀJ + Σₖ(Φ − S)ₖ·∇²Φₖ, at least
+    /// m = σ² − d·M times the unit over the box (σ its least stretch, d the most |Φ − S| over it, M = √(|Φ_ss|² +
+    /// 2|Φ_st|² + |Φ_tt|²) the most the second derivatives bend a unit step), so g is strongly monotone there; the foot F
+    /// in the box has g(F) = 0, hence m|F − P|² ≤ (g(F) − g(P))·(F − P) ≤ |g(P)||F − P| and |F − P| ≤ |g(P)|/m. At a
+    /// foot found by Newton g(P) is near 0 however far the section lies off the face, unlike the gap δ that sets the box.
+    /// Null where m isn't shown positive. The doubles' rounding is on the side of a larger answer.
+    /// </summary>
+    private static double? Narrower(in CellOnPiece cell, in LoftOnPiece loft, double stretch, double tangential)
+    {
+        var reach = (cell.S - loft.S).MostLength();
+        var (kss, kst, ktt) = (cell.Dss.MostLength(), cell.Dst.MostLength(), cell.Dtt.MostLength());
+        var bend = Math.Sqrt(kss * kss + 2 * kst * kst + ktt * ktt) * (1 + 4 * TaylorModel.Unit);
+        var monotone = stretch * stretch * (1 - 4 * TaylorModel.Unit) - reach * bend * (1 + 4 * TaylorModel.Unit);
+        if (!(monotone > 0) || !double.IsFinite(tangential))
+            return null;
+        return tangential / monotone * (1 + 8 * TaylorModel.Unit);
     }
 
 
@@ -861,6 +1008,21 @@ internal static partial class ControlledLoft
     /// can't be bounded.
     /// </summary>
     private static double StretchInCell(PatchFace patch, (int Span, double Shift) cu, (int Span, double Shift) cv, double s0, double t0, in TaylorModel ds, in TaylorModel dt)
+    {
+        var (empty, cell) = InCell(patch, cu, cv, s0, t0, ds, dt);
+        if (empty)
+            return double.PositiveInfinity;
+        if (cell is not { } c)
+            return 0;
+        var normal = c.Ds.Cross(c.Dt);
+        return LeastStretch(normal.Dot(normal), c.Ds.Dot(c.Ds) + c.Dt.Dot(c.Dt));
+    }
+
+    /// <summary>
+    /// A cell's polynomial to first order over the part of a piece's box in the cell's own range (<see
+    /// cref="StretchInCell"/>): empty where none of the box is, null where it can't be bounded.
+    /// </summary>
+    private static (bool Empty, CellOnPiece? Cell) InCell(PatchFace patch, (int Span, double Shift) cu, (int Span, double Shift) cv, double s0, double t0, in TaylorModel ds, in TaylorModel dt)
     {
         static (double Lo, double Hi) Cut(PatchFace patch, (int Span, double Shift) c, double x0, in TaylorModel d, bool inU)
         {
@@ -877,13 +1039,10 @@ internal static partial class ControlledLoft
         var (slo, shi) = Cut(patch, cu, s0, ds, true);
         var (tlo, thi) = Cut(patch, cv, t0, dt, false);
         if (!(slo <= shi && tlo <= thi))
-            return double.PositiveInfinity;
+            return (true, null);
         var (sc, tc) = ((slo + shi) / 2, (tlo + thi) / 2);
         var (hs, ht) = ((shi - slo) / 2 * (1 + 1e-12) + 4 * TaylorModel.Unit * Math.Abs(sc), (thi - tlo) / 2 * (1 + 1e-12) + 4 * TaylorModel.Unit * Math.Abs(tc));
-        if (CellModel(patch, cu, cv, sc, tc, TaylorModel.Affine(0, hs), TaylorModel.Constant(0).Widened(ht), second: false) is not { } cell)
-            return 0;
-        var normal = cell.Ds.Cross(cell.Dt);
-        return LeastStretch(normal.Dot(normal), cell.Ds.Dot(cell.Ds) + cell.Dt.Dot(cell.Dt));
+        return (false, CellModel(patch, cu, cv, sc, tc, TaylorModel.Affine(0, hs), TaylorModel.Constant(0).Widened(ht), second: false));
     }
 
     /// <summary>
