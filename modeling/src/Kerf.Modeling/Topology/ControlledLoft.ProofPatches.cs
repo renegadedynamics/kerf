@@ -984,16 +984,33 @@ internal static partial class ControlledLoft
     /// polynomial smooth over all of it): g(X) = J(X)ᵀ(Φ(X) − S) has the derivative JᵀJ + Σₖ(Φ − S)ₖ·∇²Φₖ, at least
     /// m = σ² − d·M times the unit over the box (σ its least stretch, d the most |Φ − S| over it, M = √(|Φ_ss|² +
     /// 2|Φ_st|² + |Φ_tt|²) the most the second derivatives bend a unit step), so g is strongly monotone there; the foot F
-    /// in the box has g(F) = 0, hence m|F − P|² ≤ (g(F) − g(P))·(F − P) ≤ |g(P)||F − P| and |F − P| ≤ |g(P)|/m. At a
+    /// in the box has g(F) = 0, hence m|F − P|² ≤ (g(F) − g(P))·(F − P) ≤ |g(P)||F − P| and |F − P| ≤ |g(P)|/m (m the
+    /// largest of σ² − d·M and the bounds on the derivative's least eigenvalue entry by entry, below). At a
     /// foot found by Newton g(P) is near 0 however far the section lies off the face, unlike the gap δ that sets the box.
     /// Null where m isn't shown positive. The doubles' rounding is on the side of a larger answer.
     /// </summary>
     private static double? Narrower(in CellOnPiece cell, in LoftOnPiece loft, double stretch, double tangential)
     {
-        var reach = (cell.S - loft.S).MostLength();
+        var miss = cell.S - loft.S;
+        var reach = miss.MostLength();
         var (kss, kst, ktt) = (cell.Dss.MostLength(), cell.Dst.MostLength(), cell.Dtt.MostLength());
         var bend = Math.Sqrt(kss * kss + 2 * kst * kst + ktt * ktt) * (1 + 4 * TaylorModel.Unit);
         var monotone = stretch * stretch * (1 - 4 * TaylorModel.Unit) - reach * bend * (1 + 4 * TaylorModel.Unit);
+        // The derivative itself entry by entry, A = [[E + r·Φ_ss, F + r·Φ_st], [F + r·Φ_st, G + r·Φ_tt]] (r = Φ − S), its
+        // least eigenvalue at least Gershgorin's min(A₁₁, A₂₂) − |A₁₂| and, where it is shown positive definite,
+        // det/trace: on a face bunched in one direction (stretch 1e-3 along it, 5 across) σ² − d·M takes the across
+        // bending against the along stretch, where r·Φ_ss (the offset normal to the face, Φ_ss along it) is near 0
+        var a11 = cell.Ds.Dot(cell.Ds) + miss.Dot(cell.Dss);
+        var a12 = cell.Ds.Dot(cell.Dt) + miss.Dot(cell.Dst);
+        var a22 = cell.Dt.Dot(cell.Dt) + miss.Dot(cell.Dtt);
+        var (lo11, lo22, most12) = (a11.Range().Lo, a22.Range().Lo, a12.MostAbs());
+        monotone = Math.Max(monotone, (Math.Min(lo11, lo22) - most12) * (1 - 8 * TaylorModel.Unit));
+        if (lo11 > 0 && lo22 > 0)
+        {
+            var (det, trace) = ((a11 * a22 - a12 * a12).Range().Lo, (a11 + a22).Range().Hi);
+            if (det > 0 && trace > 0)
+                monotone = Math.Max(monotone, det / trace * (1 - 4 * TaylorModel.Unit));
+        }
         if (!(monotone > 0) || !double.IsFinite(tangential))
             return null;
         return tangential / monotone * (1 + 8 * TaylorModel.Unit);
