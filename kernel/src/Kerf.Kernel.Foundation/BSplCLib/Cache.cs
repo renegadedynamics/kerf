@@ -266,7 +266,9 @@ internal class Cache : Transient
     /// the divided differences of the exact de Boor poles, then converted to Bezier form
     /// (<see cref="BernsteinForm.DerivativeFromDeBoor"/>). Differences of the cached Bezier poles lost up to
     /// (degree / h)^r times the rounding on a span of relative length h between longer spans (review 2, B1). A
-    /// D0-only use builds none; each order costs one conversion of degree − r.
+    /// D0-only use builds none; each order costs one conversion of degree − r. On a span with no local knot interval
+    /// past the threshold (<see cref="BernsteinForm.NeedsExactDerivatives"/>), orders 1 and 2 are already built at
+    /// cache time by differences of the Bezier poles, and only order 3 comes here.
     /// </summary>
     private void EnsureDerivativePoles(int order)
     {

@@ -327,6 +327,70 @@ public partial class HighDegreeDerivativesTests
         Judge($"{tag} degree {degree} ratio {ratio} spread 1e{spread}", r, UnequalBounds, bad);
     }
 
+    [Fact]
+    public void Unequal_spans_2D_curve_derivatives_are_bounded_and_never_worse_than_OCCTs()
+    {
+        // review 3, S3: the 2D adaptor's cache rows are 2 or 3 wide (ConvertNarrow at another width than 3D's)
+        _state = ReviewSeed ^ 5;
+        var bad = new List<string>();
+        foreach (var (degree, spread) in new[] { (12, 2.0), (20, 0.0), (20, 2.0) })
+            UnequalCurve2D(degree, 1000, spread, bad);
+        Conclude(bad);
+    }
+
+    private void UnequalCurve2D(int degree, double ratio, double spread, List<string> bad)
+    {
+        var (knots, mults) = Alternating(degree, degree + 5, ratio);
+        int n = mults.Sum() - degree - 1;
+        var poles = Enumerable.Range(0, n).Select(_ => new Point3D(Coarse(10), Coarse(10), 0)).ToArray();
+        double[]? w = spread == 0 ? null : SpreadWeights(n, degree, spread);
+        double[] flat = knots.SelectMany((k, i) => Enumerable.Repeat(k, mults[i])).ToArray();
+        Q[] fq = flat.Select(Q.Of).ToArray();
+        Q[][] h = Homogeneous(poles, w);
+        double[] us = Enumerable.Range((knots.Length - 1) / 2 - 3, 6)
+            .SelectMany(i => new[] { 0.13, 0.5, 0.91 }.Select(f => knots[i] + f * (knots[i + 1] - knots[i]))).ToArray();
+        var exact = us.Select(u => Quotient(DerivativesInSpan(h, fq, degree, Q.Of(u), 3, SpanIndex(flat, degree, u, false)))).ToArray();
+        var stable = new double[3];
+        var occt = new double[3];
+        static Vector3D V(Vector2D v) => new(v.X, v.Y, 0);
+        foreach (bool onOcct in new[] { false, true })
+        {
+            var worst = onOcct ? occt : stable;
+            global::Kerf.Engine.Geometry.Splines.BSplCLib.SetOcctAtEveryDegree(onOcct);
+            try
+            {
+                var p2 = poles.Select(p => new Point2D(p.X, p.Y)).ToArray();
+                var c = w is null ? new BSplineCurve2D(p2, knots, mults, degree) : new BSplineCurve2D(p2, knots, mults, degree, weights: w);
+                var a = new CurveAdaptor2D(c);
+                for (int i = 0; i < us.Length; i++)
+                {
+                    double[][] e = exact[i];
+                    double[] sc = Scales(e);
+                    var d3 = c.EvalD3(us[i]);
+                    worst[0] = new[]
+                    {
+                        worst[0], Err(e[0], new Vector3D(d3.Point.X, d3.Point.Y, 0), sc[0]), Err(e[1], V(d3.D1), sc[1]),
+                        Err(e[2], V(d3.D2), sc[2]), Err(e[3], V(d3.D3), sc[3]),
+                    }.Max();
+                    Point2D a0 = a.EvalD0(us[i]);
+                    var a3 = a.EvalD3(us[i]);
+                    worst[1] = new[]
+                    {
+                        worst[1], Err(e[0], new Vector3D(a0.X, a0.Y, 0), sc[0]),
+                        Err(e[0], new Vector3D(a3.Point.X, a3.Point.Y, 0), sc[0]), Err(e[1], V(a3.D1), sc[1]),
+                        Err(e[2], V(a3.D2), sc[2]),
+                    }.Max();
+                    worst[2] = Math.Max(worst[2], Err(e[3], V(a3.D3), sc[3]));
+                }
+            }
+            finally
+            {
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.SetOcctAtEveryDegree(false);
+            }
+        }
+        Judge($"unequal-2D degree {degree} ratio {ratio} spread 1e{spread}", (stable, occt), UnequalBounds, bad);
+    }
+
     /// <summary>Unequal spans, curves, per path (decision 90231): measured 4.9e-12, 3.3e-12, 4.9e-12 (round 5's cache:
     /// D3 up to 1.6e-4 on the review's grid).</summary>
     private static readonly double[] UnequalBounds = [1e-11, 1e-11, 1e-11];
@@ -342,14 +406,22 @@ public partial class HighDegreeDerivativesTests
         foreach (var (du, dv, spread) in shapes)
             foreach (double ratio in new[] { 10.0, 1000.0 })
                 UnequalSurface(du, dv, ratio, spread, "unequal-surface", bad);
+        // review 3, S3: one direction uniform, the other unequal, so the derivatives across are taken by rows while
+        // those along are exact, and the reverse (both orders of the degrees)
+        foreach (var (du, dv, spread) in new (int, int, double)[] { (20, 3, 0), (3, 20, 2) })
+            foreach (var (ru, rv) in new (double, double)[] { (1, 1000), (1000, 1) })
+                UnequalSurface(du, dv, ru, rv, spread, "mixed-surface", bad);
         Conclude(bad);
     }
 
     private void UnequalSurface(int du, int dv, double ratio, double spread, string tag, List<string> bad)
+        => UnequalSurface(du, dv, ratio, ratio, spread, tag, bad);
+
+    private void UnequalSurface(int du, int dv, double ratioU, double ratioV, double spread, string tag, List<string> bad)
     {
         const int spans = 5;
-        var (uk, um) = Alternating(du, spans, ratio);
-        var (vk, vm) = Alternating(dv, spans, ratio);
+        var (uk, um) = Alternating(du, spans, ratioU);
+        var (vk, vm) = Alternating(dv, spans, ratioV);
         int nu = um.Sum() - du - 1, nv = vm.Sum() - dv - 1;
         var poles = new Point3D[nu, nv];
         for (int i = 0; i < nu; i++)
@@ -364,7 +436,8 @@ public partial class HighDegreeDerivativesTests
                 for (int j = 0; j < nv; j++)
                     weights[i, j] = flat[i * nv + j];
         }
-        string name = $"{tag} {du}x{dv} ratio {ratio} spread 1e{spread}";
+        string name = ratioU == ratioV ? $"{tag} {du}x{dv} ratio {ratioU} spread 1e{spread}"
+                                       : $"{tag} {du}x{dv} ratios ({ratioU}, {ratioV}) spread 1e{spread}";
         var c = new SurfaceCase(name, du, dv, uk, um, vk, vm, poles, weights);
         var pars = new List<(double, double)>();
         for (int i = 0; i < spans; i++)
@@ -579,4 +652,66 @@ public partial class HighDegreeDerivativesTests
 
     /// <summary>A piece with weights of both signs, per path (measured worst, round 4: see decision 90227).</summary>
     private static readonly double[] SignChangeBounds = [2e-12, 2e-12, 2e-12];  // measured 5.2e-13, 2.6e-13, 5.1e-13
+
+    [Fact]
+    public void Grids_off_the_span_equal_the_geometry_bit_for_bit()
+    {
+        // review 3, S2 (its R3_D): the grid evaluators take the cache's Bernstein form only on its span
+        // (ExtrapolatesBernstein) and evaluate the geometry off it, outside the domain; parameters sorted, as the
+        // B-spline grids require
+        _state = ReviewSeed ^ 11;
+        var bad = new List<string>();
+        double[] us = [-0.3, -0.2, -0.1, -1e-9, 0.0, 0.1, 0.2, 0.3, 0.7, 0.9, 1.0, 1.0 + 1e-9, 1.1, 1.2, 1.3];
+        static bool Off(double x) => x < 0 || x > 1;
+        foreach (int degree in new[] { 8, 20 })
+        {
+            double[] knots = [0, 0.25, 0.5, 1];
+            int[] mults = [degree + 1, 1, 2, degree + 1];
+            int n = mults.Sum() - degree - 1;
+            var poles = Enumerable.Range(0, n).Select(_ => new Point3D(Coarse(10), Coarse(10), Coarse(10))).ToArray();
+            double[] w = SpreadWeights(n, degree, 2);
+            var c = new BSplineCurve3D(A(poles), A(w), A(knots), A(mults), degree);
+            var g = new global::Kerf.Engine.Geometry.Evaluation.Grid.BSplineCurveGrid(c).EvaluateGridD3(A(us));
+            var p2 = poles.Select(p => new Point2D(p.X, p.Y)).ToArray();
+            var c2 = new BSplineCurve2D(p2, knots, mults, degree, weights: w);
+            var g2 = new global::Kerf.Engine.Geometry.Evaluation.Grid.BSplineCurveGrid2D(c2).EvaluateGridD3(A(us));
+            var bp = Enumerable.Range(0, degree + 1).Select(_ => new Point3D(Coarse(10), Coarse(10), Coarse(10))).ToArray();
+            double[] bw = SpreadWeights(degree + 1, degree, 2);
+            var bz = new BezierCurve3D(A(bp), A(bw));
+            var gb = new global::Kerf.Engine.Geometry.Evaluation.Grid.BezierCurveGrid(bz).EvaluateGridD3(A(us));
+            var bz2 = new BezierCurve2D(bp.Select(p => new Point2D(p.X, p.Y)).ToArray(), bw);
+            var gb2 = new global::Kerf.Engine.Geometry.Evaluation.Grid.BezierCurveGrid2D(bz2).EvaluateGridD3(A(us));
+            for (int i = 0; i < us.Length; i++)
+            {
+                if (!Off(us[i])) continue;
+                if (!g[i + 1].Equals(c.EvalD3(us[i]))) bad.Add($"B-spline degree {degree} at {us[i]:R}");
+                if (!g2[i + 1].Equals(c2.EvalD3(us[i]))) bad.Add($"2D B-spline degree {degree} at {us[i]:R}");
+                if (!gb[i + 1].Equals(bz.EvalD3(us[i]))) bad.Add($"Bezier degree {degree} at {us[i]:R}");
+                if (!gb2[i + 1].Equals(bz2.EvalD3(us[i]))) bad.Add($"2D Bezier degree {degree} at {us[i]:R}");
+            }
+            // a rational B-spline surface, degree x 3 (weights to 100, so degree 8 is past the weight gate and on the
+            // stable path too; below it the grid extrapolates OCCT's cache, as OCCT): off in u only, in v only, in both
+            double[] sw = SpreadWeights(4 * n, degree, 2);
+            var sc = new SurfaceCase("grid", degree, 3, knots, mults, [0, 1], [4, 4], new Point3D[n, 4], new double[n, 4]);
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < 4; j++)
+                {
+                    sc.Poles[i, j] = new Point3D(Coarse(10), Coarse(10), Coarse(10));
+                    sc.Weights![i, j] = sw[4 * i + j];
+                }
+            var s = (BSplineSurface)Make(sc);
+            double[] vs = [-0.2, 0.3, 0.6, 1.2];
+            var gs = new global::Kerf.Engine.Geometry.Evaluation.Grid.BSplineSurfaceGrid(s).EvaluateGridD2(A(us), A(vs));
+            int offCount = 0;
+            for (int i = 0; i < us.Length; i++)
+                for (int j = 0; j < vs.Length; j++)
+                {
+                    if (!Off(us[i]) && !Off(vs[j])) continue;
+                    offCount++;
+                    if (!gs[i + 1, j + 1].Equals(s.EvalD2(us[i], vs[j]))) bad.Add($"surface degree {degree} at ({us[i]:R}, {vs[j]:R})");
+                }
+            Assert.Equal(us.Length * vs.Length - 7 * 2, offCount);
+        }
+        Assert.True(bad.Count == 0, $"{bad.Count} differ from the geometry: " + string.Join("; ", bad));
+    }
 }

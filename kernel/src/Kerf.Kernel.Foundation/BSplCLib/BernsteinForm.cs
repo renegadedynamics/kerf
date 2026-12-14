@@ -160,6 +160,7 @@ internal static class BernsteinForm
                 double span = knots[i + p] - knots[j - 1 + i];
                 // as Bohm: a difference over an empty span is 0 (never on a span's own support, whose knots straddle
                 // the span)
+                System.Diagnostics.Debug.Assert(span > 0.0, "a local knot interval of the span's support is empty");
                 double f = span == 0.0 ? 0.0 : m * (scale / span);
                 Difference(poles, i * width, width, f);
             }

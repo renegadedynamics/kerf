@@ -40,10 +40,15 @@ internal class SurfaceCache : Transient
     // _polesWeights' layout, then 2 min degree and 2 max degree knots). Where the patch is a Bezier span across
     // (_acrossBezier), the blocks with l > 0 are not built: the derivatives across are differences of the row, as
     // the direct path's (decision 90226).
-    private readonly double[]? _blocks;
+    // Kerf (review 3, N2): _blocks holds the blocks along, (1, 0) then (2, 0), until a patch needs the blocks across
+    // (not _acrossByRows), when it grows to _blocksSize; _scratch is allocated on the first exact build. Most
+    // patches (across by rows, no local interval past the threshold) so never allocate either, which at 25 x 25
+    // rational saves about 100 kB, on the large-object heap, per fresh adaptor.
+    private double[]? _blocks;
     private readonly int[]? _blockAt;
+    private readonly int _blocksSize;
     private readonly double[]? _exact;
-    private readonly double[]? _scratch;
+    private double[]? _scratch;
     // the patch's conversion coefficients (BernsteinForm.ConversionCoefficients) across, then along; computed with
     // order 1
     private readonly double[]? _coefficients;
@@ -82,20 +87,22 @@ internal class SurfaceCache : Transient
             int cols = pwColNumber * (minDegree + 1);
             _blockAt = new int[9];
             int size = 0;
-            for (int k = 0; k <= 2; k++)
+            // the blocks along first, (1, 0) and (2, 0), then the blocks across, (0, 1), (0, 2) and (1, 1)
+            foreach (int at in (ReadOnlySpan<int>)[3, 6, 1, 2, 4])
             {
-                for (int l = 0; k + l <= 2; l++)
+                int k = at / 3, l = at % 3;
+                _blockAt[at] = size;
+                if (k <= maxDegree && l <= minDegree)
                 {
-                    _blockAt[3 * k + l] = size;
-                    if (k + l > 0 && k <= maxDegree && l <= minDegree)
-                    {
-                        size += (maxDegree + 1 - k) * pwColNumber * (minDegree + 1 - l);
-                    }
+                    size += (maxDegree + 1 - k) * pwColNumber * (minDegree + 1 - l);
+                }
+                if (at == 6)
+                {
+                    _blocks = new double[size];
                 }
             }
-            _blocks = new double[size];
+            _blocksSize = size;
             _exact = new double[(maxDegree + 1) * cols + 2 * minDegree + 2 * maxDegree];
-            _scratch = new double[2 * (maxDegree + 1) * cols + cols];
             _coefficients = new double[global::Kerf.Engine.Geometry.Splines.BernsteinForm.ConversionCoefficientCount(minDegree)
                                        + global::Kerf.Engine.Geometry.Splines.BernsteinForm.ConversionCoefficientCount(maxDegree)];
         }
@@ -237,10 +244,16 @@ internal class SurfaceCache : Transient
         bool isMaxU = _paramsU.Degree > _paramsV.Degree;
         int maxDegree = Max(_paramsU.Degree, _paramsV.Degree);
         int minDegree = Min(_paramsU.Degree, _paramsV.Degree);
+        int cols = _polesWeights.RowLength();
+        // Kerf (review 3, N2): the blocks across and the scratch, allocated once per cache on the first patch to need them
+        if (!_acrossByRows && _blocks!.Length < _blocksSize)
+        {
+            Array.Resize(ref _blocks, _blocksSize);
+        }
+        _scratch ??= new double[2 * (maxDegree + 1) * cols + cols];
         double halfMax = 0.5 * (isMaxU ? _paramsU : _paramsV).SpanLength;
         double halfMin = 0.5 * (isMaxU ? _paramsV : _paramsU).SpanLength;
         int dimension = _isRational ? 4 : 3;
-        int cols = _polesWeights.RowLength();
         ReadOnlySpan<double> exact = _exact;
         ReadOnlySpan<double> knotsMin = exact.Slice((maxDegree + 1) * cols, 2 * minDegree);
         ReadOnlySpan<double> knotsMax = exact.Slice((maxDegree + 1) * cols + 2 * minDegree, 2 * maxDegree);
