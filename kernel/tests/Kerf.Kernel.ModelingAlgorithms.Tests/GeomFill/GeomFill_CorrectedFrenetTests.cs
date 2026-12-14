@@ -96,6 +96,22 @@ public class GeomFill_CorrectedFrenetTests
         Assert.Equal(Trihedron.IsCorrectedFrenet, aLaw.EvaluateBestMode());
     }
 
+    // Kerf decision 90243: a parameter before the angle law's first sample is corrected against that sample, as one past
+    // its last is against the last. OCCT's bisection (GetAngleAT) never ended there, which hung a loft along a centerline
+    // whose arc length's inversion stepped off the start of its curve
+    [Fact]
+    public async Task Before_the_first_sample_the_law_answers()
+    {
+        CorrectedFrenet aLaw = Law(Helix());
+        Assert.Equal(Trihedron.IsCorrectedFrenet, aLaw.EvaluateBestMode());
+        // (a TimeoutException where it doesn't return)
+        var (aJustBefore, aBefore, aAtStart) = await Task.Run(() => (D0(aLaw, -1.0e-7), D0(aLaw, -0.05), D0(aLaw, 0.0))).WaitAsync(TimeSpan.FromSeconds(20));
+        AssertOrthonormal(aBefore, 1.0e-9);
+        AssertOrthonormal(aJustBefore, 1.0e-9);
+        // the law runs on continuously across its start
+        AssertNear(aAtStart.N, aJustBefore.N, 1.0e-5, "normal just before the start");
+    }
+
     [Fact]
     public void Planar_SCurve_NormalStaysOnOneSide()
     {

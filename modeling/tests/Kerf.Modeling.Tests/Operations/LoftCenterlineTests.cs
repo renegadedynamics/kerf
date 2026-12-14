@@ -348,6 +348,130 @@ public class LoftCenterlineTests
         Assert.Equal(0.922, made.Value.Report.Centerline!.TightestRatio, 0.02);
     }
 
+    // A long clamped B-spline of high degree (decisions 90240 to 90243): its arc length's inversion stepped off the curve
+    // at its start, and the frame law then never returned (an infinite loop in CorrectedFrenet's bisection) or the fit
+    // chased the curve extrapolated and was refused straying 1e6 to 1e12 mm. Each now answers within seconds: built, and
+    // checked on its own (every point of its side a radius from the centerline, in the plane square to it there), or
+    // refused by its fit's work limit with a bound about this loft, a small fraction of its 1 mm radius. The poles are
+    // x = 0.25 i, z = a sin(f i), uniform knots; the cases are those that hung or were refused so on b733a0022
+    [Theory]
+    [InlineData(150, 25, 0.05, 1.25)]
+    [InlineData(200, 25, 0.05, 1.25)]
+    [InlineData(400, 25, 0.05, 1.25)]
+    [InlineData(800, 25, 0.05, 1.25)]
+    [InlineData(200, 15, 0.0, 0.0)]
+    [InlineData(200, 15, 0.5, 0.3)]
+    [InlineData(400, 11, 0.5, 0.3)]
+    public async Task A_long_high_degree_centerline_is_lofted_or_refused_promptly_with_a_true_bound(int count, int degree, double amplitude, double frequency)
+    {
+        var poles = Enumerable.Range(0, count).Select(i => P(0.25 * i, 0, amplitude * Math.Sin(frequency * i))).ToArray();
+        var spans = count - degree;
+        var knots = Enumerable.Range(0, spans + 1).Select(i => (double)i / spans).ToArray();
+        var multiplicities = Enumerable.Range(0, spans + 1).Select(i => i == 0 || i == spans ? degree + 1 : 1).ToArray();
+        IShape1D path = new Curve([ShapeFactory.FromCurve(new BSplineCurve3D(poles, knots, multiplicities, degree)).Value]);
+        var sections = new[] { 0.0, 1.0 }.Select(f => (Shape)Section(path, f, new Circle(1))).ToList();
+        // (a TimeoutException where it doesn't answer. The loft takes no cancellation, and .NET can't abort a thread, so on a
+        // regression the loft's thread spins on in the test host after the failure, a core for the rest of the run: accepted,
+        // as a hang here is a bug to fix at once)
+        var made = await Task.Run(() => Loft(path, sections)).WaitAsync(TimeSpan.FromSeconds(60));
+        if (!made.IsSuccess)
+        {
+            var error = made.Error!;
+            Assert.True(error.Code == ModelingDiagnostics.LoftInexact, error.Message);
+            Assert.True(error.TryGetValue("largest", out var largest) && error.TryGetValue("tolerance", out var tolerance) && largest > tolerance, error.Message);
+            Assert.True(largest < 1e-4, $"{count} poles of degree {degree}: bound {largest} mm");
+            return;
+        }
+        var part = made.Value.Part;
+        Assert.True(part.IsValid);
+        // (the distance to the centerline the kernel's own: nothing of the loft's arc length or frames)
+        // (DistanceTo rebuilds the centerline's bounds a call: a 1000-pole centerline's every face took over 400 s, so don't
+        // scale these cases up with this check)
+        var centerline = path.AsShape();
+        var offRadius = 0.0;
+        var checkedFaces = 0;
+        foreach (var face in part.Faces())
+            if (face.TryGetSurface(out var surface) && surface is BSplineSurface b)
+            {
+                checkedFaces++;
+                var (u0, u1, v0, v1) = (b.UKnotSequence[0], b.UKnotSequence[^1], b.VKnotSequence[0], b.VKnotSequence[^1]);
+                for (int j = 0; j <= 8; j++)
+                    for (int i = 0; i <= 8; i++)
+                        offRadius = Math.Max(offRadius, Math.Abs(centerline.DistanceTo(b.Evaluate(u0 + (u1 - u0) * i / 8, v0 + (v1 - v0) * j / 8)) - 1));
+            }
+        Assert.True(checkedFaces > 0, $"{count} poles of degree {degree}: no B-spline face to check");
+        Assert.True(offRadius <= 1e-6, $"{count} poles of degree {degree}: a point of its side {offRadius} mm off its radius");
+    }
+
+    // Review 1 of decisions 90240 and 90241 (S1): a clamped degree-3 spline of 100 poles with its knots crowded at the start
+    // (k⁸ on 97 spans: the first span 1.3e-16 wide holds a quarter of a mm). Its table's first cell ran across three spans
+    // (knots within 1e-12 of the start were dropped) and the inversion, its test of convergence absolute, gave t = 0 for
+    // every coordinate there: λ went back (t = 0 at 0.0265 mm, after larger t) and its round trip missed by 4.5e-3 of the
+    // length. Now the table is cut at every knot and the test is relative to the cell too: t rises with the coordinate and
+    // its coordinate comes back within 1e-9 of the length
+    private static BSplineCurve3D Crowded(int count, int degree)
+    {
+        var poles = Enumerable.Range(0, count).Select(i => P(0.25 * i, 0, 0.5 * Math.Sin(0.3 * i))).ToArray();
+        var spans = count - degree;
+        var knots = Enumerable.Range(0, spans + 1).Select(i => Math.Pow((double)i / spans, 8)).ToArray();
+        var multiplicities = Enumerable.Range(0, spans + 1).Select(i => i == 0 || i == spans ? degree + 1 : 1).ToArray();
+        return new BSplineCurve3D(poles, knots, multiplicities, degree);
+    }
+
+    [Theory]
+    [InlineData(100, 3)]
+    [InlineData(300, 9)]
+    public void A_centerline_with_crowded_knots_inverts_its_arc_length_monotonically(int count, int degree)
+    {
+        var wire = Wire.FromEdges([ShapeFactory.FromCurve(Crowded(count, degree)).Value]).Value;
+        var loft = typeof(Kerf.Modeling.Operations).Assembly.GetType("Kerf.Modeling.ControlledLoft")!;
+        var section = loft.GetMethod("ReadWire", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
+            .Invoke(null, [wire, (Shape)wire, -1, -1, true, true])!;
+        var piece = ((System.Collections.IList)section.GetType().GetProperty("Pieces")!.GetValue(section)!)[0]!;
+        var (tAt, coordinateOf) = (piece.GetType().GetMethod("TAt")!, piece.GetType().GetMethod("CoordinateOf")!);
+        var length = (double)piece.GetType().GetProperty("ArcLength")!.GetValue(piece)!;
+        double last = 0;
+        for (int i = 1; i < 2000; i++)
+        {
+            var c = length * i / 2000;
+            var t = (double)tAt.Invoke(piece, [c, LoftPairing.ArcLength])!;
+            Assert.True(t >= last, $"t falls back at {c}");
+            var back = (double)coordinateOf.Invoke(piece, [t, LoftPairing.ArcLength])!;
+            Assert.True(Math.Abs(back - c) <= 1e-9 * length, $"round trip at {c}: {back - c}");
+            last = t;
+        }
+    }
+
+    // The same, lofted: a circle of radius 0.005 at its ends, under the curve's least radius of curvature (0.0099 mm, near
+    // x = 0.25, where the crowded spans turn sharply; a radius of 1 is refused, rightly, as it may fold). Built, its side
+    // a radius from the centerline by the kernel's own distance (it was refused "straying 0.267 mm", a figure from the
+    // wrong λ), or refused with an honest figure: inexact by a bound under 1e-4 mm, or the inversion's own failure
+    [Fact]
+    public async Task A_loft_along_crowded_knots_builds_true_to_its_radius()
+    {
+        // (It builds since decision 90245, in about 3 s; review 2 of 90246, N2: a regression to a refusal must fail here)
+        IShape1D path = new Curve([ShapeFactory.FromCurve(Crowded(100, 3)).Value]);
+        const double Radius = 0.005;
+        var sections = new[] { 0.0, 1.0 }.Select(f => (Shape)Section(path, f, new Circle(Radius))).ToList();
+        var made = await Task.Run(() => Loft(path, sections)).WaitAsync(TimeSpan.FromSeconds(60));
+        Assert.True(made.IsSuccess, made.IsSuccess ? "" : made.Error!.Message);
+        var part = made.Value.Part;
+        Assert.True(part.IsValid);
+        var centerline = path.AsShape();
+        var (offRadius, checkedFaces) = (0.0, 0);
+        foreach (var face in part.Faces())
+            if (face.TryGetSurface(out var surface) && surface is BSplineSurface b)
+            {
+                checkedFaces++;
+                var (u0, u1, v0, v1) = (b.UKnotSequence[0], b.UKnotSequence[^1], b.VKnotSequence[0], b.VKnotSequence[^1]);
+                for (int j = 0; j <= 4; j++)
+                    for (int i = 0; i <= 4; i++)
+                        offRadius = Math.Max(offRadius, Math.Abs(centerline.DistanceTo(b.Evaluate(u0 + (u1 - u0) * i / 4, v0 + (v1 - v0) * j / 4)) - Radius));
+            }
+        Assert.True(checkedFaces > 0, "no B-spline face to check");
+        Assert.True(offRadius <= 1e-7, $"a point of its side {offRadius} mm off its radius");
+    }
+
     // Review 3, S8: a planar curve has no torsion, so reach away from its center of curvature can't fold: on an ellipse
     // 30 by 15 (its least radius of curvature 7.5) and on a rational quarter circle of radius 10 (as STEP carries arcs),
     // sections offset outward past that radius build; inward past it is found. Sections are placed by hand, square to the

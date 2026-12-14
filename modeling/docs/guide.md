@@ -809,8 +809,10 @@ foreach (CurveJoin join in joined.Joins().Value)
   gives them all, each with its extent along the edge, its side and flags (options that leave the tolerance unset keep
   1e-6). Nothing within 1e-6 of the face (its edges included) is missed, and nothing further than 1.1e-6 is given,
   except within an edge's own larger tolerance (flagged `OnBoundary`). A run along the face longer than 1e-3 is a
-  stretch, its side read at its ends; an exact tangency is one touch. Lines, conics, Bézier and B-spline edges against
-  planes, cylinders, spheres, cones and tori are certified, the face's own edges of those kinds too; other kinds fail
+  stretch, its side read at its ends; an exact tangency is one touch. Lines, conics, Bézier, B-spline and offset edges
+  against planes, cylinders, spheres, cones, tori, B-spline, Bézier, extruded, revolved and offset faces are certified,
+  the face's own edges of those kinds too; a curve lying along a freeform face is a stretch, or where shorter than
+  the stretch length a touch that may be two crossings, with a warning; other kinds fail
   `measurement.intersection-unsupported`, and work beyond the limits `measurement.intersection-unsettled`, never a
   partial answer.
 - **Cylindrical and spherical** points are about an axis, from a reference direction (made square to the axis),
