@@ -27,7 +27,9 @@ public sealed record MeetingOptions
     /// classifier's making, once a call, and its calls, each counting what it looked at, a wire's polygon by its points;
     /// the exact distance's, counting in proportion to the face's edges; and the meetings' own searches, counted over
     /// everything); null (the default) is 20,000 plus 200 for every piece of the edge's curve and every edge and vertex of
-    /// the face, at most 2,000,000 (a few seconds). Reaching it fails with
+    /// the face (on a freeform face 200,000 plus 200 more for every patch of its surface), at most 2,000,000 (a few
+    /// seconds). A limit of 2,000,000 set on a freeform face can take about 20 s (a curve beside a bicubic face far from
+    /// the origin), so a UI thread should keep the default. Reaching it fails with
     /// <see cref="MeasurementDiagnostics.IntersectionUnsettled"/>, never a partial answer, and raising it may let the call
     /// answer. A run of the edge inside a face of many holes costs a few dozen units however many holes: with the default,
     /// a 4,000-span wobble (2,001 runs) over a plate of 40,000 holes answers in about a second. Inside a face bounded by one
@@ -85,7 +87,11 @@ public enum MeetingFlags
     None = 0,
 
     /// <summary>No point of it was found within the tolerance: it lies between T and 1.1 T of the face (or, flagged
-    /// <see cref="OnBoundary"/>, within an edge's or vertex's own larger tolerance of it).</summary>
+    /// <see cref="OnBoundary"/>, within an edge's or vertex's own larger tolerance of it). Never on a
+    /// <see cref="MeetingKind.Crossing"/> away from the face's bounding edges and vertices, which meets the face. A
+    /// crossing within a bounding edge's or vertex's tube may carry it with that one's distance even where it truly meets
+    /// the face (by a pole bounded by edges, say), so a caller that drops meetings flagged so may drop real crossings
+    /// there.</summary>
     NearTolerance = 1,
 
     /// <summary>Part of it lies within reach of one of the face's edges or vertices that bound it (a seam, with the face on

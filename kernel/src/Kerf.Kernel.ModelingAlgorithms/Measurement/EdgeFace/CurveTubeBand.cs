@@ -328,7 +328,14 @@ internal sealed class CurveTubeBand : BandTest<CurveTubeBand.State>
                 break;
             }
 
-            best = Math.Min(best, Nearest(_edge[i], p).Distance);
+            var (s, d) = Nearest(_edge[i], p);
+            if (_edge[i].Approx > 0)
+            {
+                // An approximation's nearest point, taken on the curve itself (decision 89609)
+                d = (_edge[i].ExactAt(s) - _ref - p).Length;
+            }
+
+            best = Math.Min(best, d);
         }
 
         return best;

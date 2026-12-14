@@ -832,4 +832,920 @@ public class EdgeFaceIntersectTests
             KindReferee(curve, meetings, p => p.Z, p => PlaneDistance(p, 1));
         }
     }
+
+    // ---- Freeform faces and offset curves (decisions 89608 and 89609)
+
+    private static BSplineSurface Wave()
+    {
+        const int n = 9;
+        var points = new Point3D[n * n];
+        for (int i = 0; i < n; i++)
+        {
+            for (int j = 0; j < n; j++)
+            {
+                double x = -1 + (2.0 * i / (n - 1)), y = -1 + (2.0 * j / (n - 1));
+                points[(i * n) + j] = new Point3D(x, y, 0.3 * Math.Sin(1.3 * x) * Math.Cos(0.9 * y));
+            }
+        }
+
+        return GeometryOperations.Approximate(new Grid<Point3D>(points, n, n)).Value;
+    }
+
+    private static Face Natural(Surface surface, double? v0 = null, double? v1 = null)
+    {
+        var (u, v) = surface.Bounds;
+        return ShapeFactory.FromSurface(surface, (u, new Interval(v0 ?? v.Minimum, v1 ?? v.Maximum)), checkResult: true).Value;
+    }
+
+    // The surface's point, unit normal and unit u tangent at (u, v)
+    private static (Point3D P, Vector3D N, Vector3D U) Frame(Surface s, double u, double v)
+    {
+        var d = s.Derivatives(u, v, 1);
+        Vector3D n = d.DerivativeU.Cross(d.DerivativeV);
+        return (d.Point, n * (1 / n.Magnitude), d.DerivativeU * (1 / d.DerivativeU.Magnitude));
+    }
+
+    private static Edge Segment(Point3D a, Vector3D along, double from, double to) =>
+        EdgeOf(new LineCurve3D(a, new Direction3D(along.X, along.Y, along.Z)), new Interval(from * along.Magnitude, to * along.Magnitude));
+
+    [Fact]
+    public void A_line_crossing_a_spline_face_once_is_one_crossing_within_the_tolerance()
+    {
+        BSplineSurface wave = Wave();
+        Face face = Natural(wave);
+        var (u, v) = wave.Bounds;
+        var (p, n, t) = Frame(wave, u.Minimum + (0.37 * (u.Maximum - u.Minimum)), v.Minimum + (0.41 * (v.Maximum - v.Minimum)));
+        var meetings = Meet(Segment(p, (n * 0.6) + (t * 0.8), -0.5, 0.5), face);
+        var crossing = Assert.Single(meetings);
+        Assert.Equal(MeetingKind.Crossing, crossing.Kind);
+        Assert.True(crossing.Point.Distance <= T);
+        Assert.True(crossing.Point.Point.DistanceTo(p) < 1e-5);
+    }
+
+    // Review 4's S1: a curve lying within T of a tilted flat freeform face, out through its border, was refused at the
+    // depth limit (no direction parted the border's cell from the curve just past it, in its own plane)
+    [Fact]
+    public void A_line_lying_in_a_tilted_flat_spline_face_and_leaving_it_is_one_stretch()
+    {
+        var e1 = new Vector3D(1, 0, 0.2);
+        e1 *= 1 / e1.Magnitude;
+        Vector3D normal = e1.Cross(new Vector3D(0, 1, -0.3));
+        normal *= 1 / normal.Magnitude;
+        Vector3D e2 = normal.Cross(e1);
+        Point3D At(double x, double y, double z) => Point3D.Origin + (e1 * x) + (e2 * y) + (normal * z);
+        var poles = new Point3D[16];
+        for (int i = 0; i < 4; i++)
+        {
+            for (int j = 0; j < 4; j++)
+            {
+                poles[(i * 4) + j] = At(-1 + (2.0 * i / 3), -1 + (2.0 * j / 3), 0);
+            }
+        }
+
+        Face face = Natural(new BezierSurface(new Grid<Point3D>(poles, 4, 4)));
+        foreach (double z in new[] { 0, 0.5 * T, -0.99 * T })
+        {
+            Point3D start = At(-2, 0.1, z), end = At(2, 0.1, z);
+            var result = EdgeOf(new LineCurve3D(start, new Direction3D(end.X - start.X, end.Y - start.Y, end.Z - start.Z)), new Interval(0, 4)).FindMeetings(face, Options);
+            Assert.True(result.IsSuccess, string.Join("; ", result.Diagnostics.Select(d => d.Message)));
+            var stretch = Assert.Single(result.Value);
+            Assert.Equal(MeetingKind.Stretch, stretch.Kind);
+            Assert.Equal(1, stretch.Start.Parameter, 1e-3);
+            Assert.Equal(3, stretch.End.Parameter, 1e-3);
+        }
+    }
+
+    [Fact]
+    public void A_rational_Bezier_face_is_crossed_once_and_a_graze_beyond_the_tolerance_misses_it()
+    {
+        var poles = new Point3D[16];
+        var weights = new double[16];
+        for (int i = 0; i < 4; i++)
+        {
+            for (int j = 0; j < 4; j++)
+            {
+                double x = -1 + (2.0 * i / 3), y = -1 + (2.0 * j / 3);
+                poles[(i * 4) + j] = new Point3D(x, y, 0.4 * Math.Sin((1.7 * x) + 0.5) * Math.Cos(1.1 * y));
+                weights[(i * 4) + j] = 1 + (0.5 * Math.Sin(i + (2 * j)));
+            }
+        }
+
+        var patch = new BezierSurface(new Grid<Point3D>(poles, 4, 4), new Grid<double>(weights, 4, 4));
+        Face face = Natural(patch);
+        var (p, n, t) = Frame(patch, 0.37, 0.41);
+        var crossing = Assert.Single(Meet(Segment(p, (n * 0.6) + (t * 0.8), -0.5, 0.5), face));
+        Assert.Equal(MeetingKind.Crossing, crossing.Kind);
+        Assert.True(crossing.Point.Point.DistanceTo(p) < 1e-5);
+        // Along the tangent, 2T off on the side the surface bends away from: nothing
+        var d2 = patch.Derivatives(0.37, 0.41, 2);
+        Vector3D away = d2.DerivativeUU.Dot(n) > 0 ? n * -1 : n;
+        Assert.Empty(Meet(Segment(p + (away * (2 * T)), t, -0.3, 0.3), face));
+    }
+
+    [Theory]
+    [InlineData(0.5, true)]
+    [InlineData(0.99, true)]
+    [InlineData(1.2, false)]
+    [InlineData(2, false)]
+    public void A_line_along_an_extrusion_at_a_fraction_of_the_tolerance_is_a_stretch_or_nothing(double gap, bool met)
+    {
+        var profile = new Point3D[7];
+        for (int k = 0; k < 7; k++)
+        {
+            double x = -1 + (k / 3.0);
+            profile[k] = new Point3D(x, 0.3 * Math.Sin(2 * x), 0);
+        }
+
+        var surface = new ExtrusionSurface(GeometryOperations.Interpolate(profile).Value, Direction3D.UnitZ);
+        Face face = Natural(surface, 0, 2);
+        var (p, n, _) = Frame(surface, surface.Bounds.U.Minimum + (0.4 * surface.Bounds.U.Length), 1);
+        var meetings = Meet(Segment(p + (n * (gap * T)), Vector3D.UnitZ, -0.5, 0.5), face);
+        if (met)
+        {
+            var stretch = Assert.Single(meetings);
+            Assert.Equal(MeetingKind.Stretch, stretch.Kind);
+            Assert.Equal(gap * T, stretch.Point.Distance, 0.01 * T);
+        }
+        else
+        {
+            Assert.Empty(meetings);
+        }
+    }
+
+    [Fact]
+    public void A_chord_of_a_surface_of_revolution_across_its_seam_crosses_twice_and_its_pole_once()
+    {
+        var points = new Point3D[6];
+        for (int k = 0; k < 6; k++)
+        {
+            double z = -1 + (k / 2.5);
+            points[k] = new Point3D(1 + (0.3 * Math.Sin(2 * z)), 0, z);
+        }
+
+        var vase = new RevolutionSurface(GeometryOperations.Interpolate(points).Value, new Axis3D(Point3D.Origin, Direction3D.UnitZ));
+        var meetings = Meet(EdgeOf(new LineCurve3D(new Point3D(0.5, -3, 0.1), Direction3D.UnitY), new Interval(0, 6)), Natural(vase));
+        Assert.Equal(2, meetings.Length);
+        Assert.All(meetings, m => Assert.Equal(MeetingKind.Crossing, m.Kind));
+
+        var dome = new Point3D[6];
+        for (int k = 0; k < 6; k++)
+        {
+            double a = Math.PI / 2 * k / 5;
+            dome[k] = new Point3D(Math.Sin(a) * (1 + (0.1 * Math.Sin(3 * a))), 0, Math.Cos(a));
+        }
+
+        var cap = new RevolutionSurface(GeometryOperations.Interpolate(dome).Value, new Axis3D(Point3D.Origin, Direction3D.UnitZ));
+        var result = EdgeOf(new LineCurve3D(new Point3D(0, 0, 0.5), Direction3D.UnitZ), new Interval(0, 1)).FindMeetings(Natural(cap), Options);
+        Assert.True(result.IsSuccess, string.Join("; ", result.Diagnostics.Select(d => d.Message)));
+        var pole = Assert.Single(result.Value);
+        Assert.Equal(MeetingKind.Crossing, pole.Kind);
+        Assert.Empty(result.Diagnostics);
+    }
+
+    [Fact]
+    public void An_offset_face_is_crossed_where_its_basis_is_left_at_the_offset()
+    {
+        BSplineSurface wave = Wave();
+        var offset = new OffsetSurface(wave, 0.2);
+        var meetings = Meet(EdgeOf(new LineCurve3D(new Point3D(0.1, 0.2, -1), Direction3D.UnitZ), new Interval(0, 2)), Natural(offset));
+        var crossing = Assert.Single(meetings);
+        Assert.Equal(MeetingKind.Crossing, crossing.Kind);
+        // On the basis's normal 0.2 away: its distance from the basis is 0.2
+        var basis = EdgeOf(new LineCurve3D(new Point3D(0.1, 0.2, -1), Direction3D.UnitZ), new Interval(0, 2)).FindMeetings(Natural(wave), Options).Value;
+        Assert.True(crossing.Point.Point.Z > Assert.Single(basis).Point.Point.Z + 0.15);
+    }
+
+    [Fact]
+    public void A_trimmed_spline_face_is_met_inside_its_boundary_and_not_outside()
+    {
+        BSplineSurface wave = Wave();
+        var (u, v) = wave.Bounds;
+        double cu = (u.Minimum + u.Maximum) / 2, cv = (v.Minimum + v.Maximum) / 2, r = 0.3 * Math.Min(u.Length, v.Length);
+        Edge rim = ShapeFactory.FromCurve(new CircleCurve2D(new Axis2D(new Point2D(cu, cv), Direction2D.UnitX), r), wave).Value;
+        Face disk = ShapeFactory.FromSurface(wave, null, ShapeFactory.FromEdges([rim]).Value, null, checkResult: false).Value;
+        var (inside, ni, _) = Frame(wave, cu, cv);
+        Assert.Single(Meet(Segment(inside, ni, -0.3, 0.3), disk));
+        var (outside, no, _) = Frame(wave, cu + (1.4 * r), cv);
+        Assert.Empty(Meet(Segment(outside, no, -0.3, 0.3), disk));
+    }
+
+    // At 1e4 a short part's own poles would turn its offset's normal by their rounding times the offset (a crossing read
+    // as a touch, others missed): the normals come from the whole basis piece
+    [Theory]
+    [InlineData(1)]
+    [InlineData(1e4)]
+    public void An_offset_curve_crosses_a_plane_where_the_exact_offset_does(double scale)
+    {
+        // The offset of a wave in the xy plane, by 0.05 in the plane, against the plane x = 0.3 (all times the scale)
+        var points = new Point3D[7];
+        for (int k = 0; k < 7; k++)
+        {
+            double x = -1 + (k / 3.0);
+            points[k] = new Point3D(x * scale, 0.3 * Math.Sin(3 * x) * scale, 0);
+        }
+
+        BSplineCurve3D basis = GeometryOperations.Interpolate(points).Value;
+        var curve = new OffsetCurve3D(basis, 0.05 * scale, Direction3D.UnitZ);
+        double x0 = 0.3 * scale;
+        Face plane = ShapeFactory.FromSurface(new PlaneSurface(new Point3D(x0, 0, 0), Direction3D.UnitX), (new Interval(-2 * scale, 2 * scale), new Interval(-2 * scale, 2 * scale)), checkResult: true).Value;
+        var meetings = Meet(EdgeOf(curve, new Interval(basis.FirstParameter, basis.LastParameter)), plane);
+        var crossing = Assert.Single(meetings);
+        Assert.Equal(MeetingKind.Crossing, crossing.Kind);
+        Assert.True(Math.Abs(crossing.Point.Point.X - x0) <= T);
+        Assert.True(Math.Abs(curve.Evaluate(crossing.Point.Parameter).X - x0) <= T);
+    }
+
+    // A NURBS sphere: the tensor product of a circle (u) and a semicircle (v), its poles at v's ends
+    private static BSplineSurface NurbsSphere(Point3D c, double r)
+    {
+        double h = Math.Sqrt(0.5);
+        double[] cx = [1, 1, 0, -1, -1, -1, 0, 1, 1], cy = [0, 1, 1, 1, 0, -1, -1, -1, 0];
+        double[] rr = [0, 1, 1, 1, 0], zz = [-1, -1, 0, 1, 1], wv = [1, h, 1, h, 1];
+        var poles = new Point3D[9 * 5];
+        var weights = new double[9 * 5];
+        for (int i = 0; i < 9; i++)
+        {
+            for (int j = 0; j < 5; j++)
+            {
+                poles[(i * 5) + j] = new Point3D(c.X + (cx[i] * rr[j] * r), c.Y + (cy[i] * rr[j] * r), c.Z + (zz[j] * r));
+                weights[(i * 5) + j] = (i % 2 == 0 ? 1 : h) * wv[j];
+            }
+        }
+
+        return new BSplineSurface(new Grid<Point3D>(poles, 9, 5), [0, 0.25, 0.5, 0.75, 1], [0, 0.5, 1], [3, 2, 2, 2, 3], [3, 2, 3], 2, 2, false, false, new Grid<double>(weights, 9, 5));
+    }
+
+    // Review 5's M1: a line through a NURBS sphere's pole at 85° from its normal crosses once; every piece there was read by
+    // its ends alone, and those alike went unrecorded, so the walk's last sign stayed the first and the crossing came back
+    // as a touch that may be two, on the wrong side
+    [Fact]
+    public void A_steep_line_through_a_NURBS_sphere_s_pole_crosses_it_once()
+    {
+        const double r = 1e4;
+        BSplineSurface sphere = NurbsSphere(new Point3D(0.1 * r, -0.2 * r, 0.05 * r), r);
+        var (bu, bv) = sphere.Bounds;
+        double u = (bu.Minimum + bu.Maximum) / 2;
+        Point3D pole = sphere.Evaluate(u, bv.Maximum);
+        var d1 = sphere.Derivatives(u, bv.Maximum - (1e-4 * bv.Length), 1);
+        Vector3D a = d1.DerivativeU.Cross(d1.DerivativeV);
+        a *= 1 / a.Magnitude;
+        Vector3D q1 = (Math.Abs(a.X) < 0.9 ? Vector3D.UnitX : Vector3D.UnitY).Cross(a);
+        q1 *= 1 / q1.Magnitude;
+        Vector3D q2 = a.Cross(q1);
+        double th = 85 * Math.PI / 180, az = 10 * Math.PI / 180;
+        Vector3D d = (a * Math.Cos(th)) + (((q1 * Math.Cos(az)) + (q2 * Math.Sin(az))) * Math.Sin(th));
+        d *= 1 / d.Magnitude;
+        var result = EdgeOf(new LineCurve3D(pole + (d * -200), new Direction3D(d.X, d.Y, d.Z)), new Interval(0, 400)).FindMeetings(Natural(sphere), Options);
+        Assert.True(result.IsSuccess, string.Join("; ", result.Diagnostics.Select(x => x.Message)));
+        var crossing = Assert.Single(result.Value);
+        Assert.Equal(MeetingKind.Crossing, crossing.Kind);
+        Assert.False(crossing.Flags.HasFlag(MeetingFlags.MayBeTwoCrossings));
+        Assert.True(crossing.Point.Point.DistanceTo(pole) < 1e-3);
+    }
+
+    // Review 4's pole fix in Signed: down a dome's axis far from the origin, the normal at the pole is noise, and the
+    // crossing there was read as a touch
+    [Fact]
+    public void A_line_down_a_dome_s_axis_far_from_the_origin_crosses_it_once()
+    {
+        var o = new Point3D(1e5, 7e4, -4e4);
+        var dome = new Point3D[6];
+        for (int k = 0; k < 6; k++)
+        {
+            double a = Math.PI / 2 * k / 5;
+            dome[k] = new Point3D(o.X + (Math.Sin(a) * (1 + (0.1 * Math.Sin(3 * a)))), o.Y, o.Z + Math.Cos(a));
+        }
+
+        var cap = new RevolutionSurface(GeometryOperations.Interpolate(dome).Value, new Axis3D(o, Direction3D.UnitZ));
+        Point3D top = cap.Evaluate(0, cap.Bounds.V.Minimum);
+        var result = EdgeOf(new LineCurve3D(top + new Vector3D(0, 0, -0.5), Direction3D.UnitZ), new Interval(0, 1)).FindMeetings(Natural(cap), Options);
+        Assert.True(result.IsSuccess, string.Join("; ", result.Diagnostics.Select(x => x.Message)));
+        var crossing = Assert.Single(result.Value);
+        Assert.Equal(MeetingKind.Crossing, crossing.Kind);
+        Assert.True(crossing.Point.Point.DistanceTo(top) < 1e-5);
+    }
+
+    // A cubic profile that turns back on itself, extruded: two sheets about gap apart, joined at a tip near x = 0.5
+    private static BezierSurface Taco(double gap)
+    {
+        double e = gap * 4 / 3;
+        Point3D[] profile = [new(-1, 0, 0), new(1.2, 0, 0), new(1.2, 0, e), new(-1, 0, e)];
+        var poles = new Point3D[8];
+        for (int i = 0; i < 4; i++)
+        {
+            poles[i * 2] = profile[i] + new Vector3D(0, -1, 0);
+            poles[(i * 2) + 1] = profile[i] + new Vector3D(0, 1, 0);
+        }
+
+        return new BezierSurface(new Grid<Point3D>(poles, 4, 2));
+    }
+
+    // Review 4's S3: on a patch that folds back, a foot kept on the far sheet kept every witness out; it is searched part
+    // by part, each one sheet. A line through both sheets crosses each once; one between them, beyond T of both, meets none
+    [Theory]
+    [InlineData(30)]
+    [InlineData(1000)]
+    public void A_line_through_a_folded_patch_crosses_each_sheet_and_one_between_them_meets_neither(double gapT)
+    {
+        BezierSurface taco = Taco(gapT * T);
+        Face face = Natural(taco);
+        var d = new Vector3D(0.3, 0.05, 1);
+        d *= 1 / d.Magnitude;
+        var through = EdgeOf(new LineCurve3D(new Point3D(0.2, 0.1, 0.5 * gapT * T) + (d * -0.01), new Direction3D(d.X, d.Y, d.Z)), new Interval(0, 0.02)).FindMeetings(face, Options);
+        Assert.True(through.IsSuccess, string.Join("; ", through.Diagnostics.Select(x => x.Message)));
+        Assert.Equal(2, through.Value.Length);
+        Assert.All(through.Value, m => Assert.Equal(MeetingKind.Crossing, m.Kind));
+        Assert.NotEqual(through.Value[0].Side, through.Value[1].Side);
+
+        // Between the sheets (over x from −0.5 to 0, at least a third of the gap from each), along x away from the tip
+        var between = EdgeOf(new LineCurve3D(new Point3D(-0.5, 0.1, 0.5 * gapT * T), Direction3D.UnitX), new Interval(0, 0.5)).FindMeetings(face, Options);
+        Assert.True(between.IsSuccess, string.Join("; ", between.Diagnostics.Select(x => x.Message)));
+        Assert.Empty(between.Value);
+    }
+
+    // Review 5's M3: an asymmetric fold (a rational quartic profile, extruded), its tip off the parts' halving lines, so a
+    // part at the fourth halving held both sheets and the foot found in it lay on the far one: a line through both sheets
+    // near the tip read as one crossing on the wrong side. Parts are halved until one sheet (or smaller than T, when a
+    // foot there reads no side and the call is loud): two crossings on opposite sides, or a refusal, never a guess
+    // The third: one sheet by its normals' cone, a part near the tip still bends back until its two sides face each other,
+    // and a warm foot on the far side, 1419T off, was kept without searching the part again (a crossing read as a touch)
+    [Theory]
+    [InlineData(1.2862513181223774, 1.5660794956451651, 0.25709480226835923, 5, 1.1417403621276478, 0.4285390689508831, -0.011689358120050028, 1.174168650625888, 0.4272434612524772, 0.011692846775270169)]
+    [InlineData(1.2862513181223774, 1.5660794956451651, 0.25709480226835923, 5, 1.1863708305839917, -0.3309094716529743, -0.015695054329605083, 1.2111289840535262, -0.32969284910593205, 0.015698474722685405)]
+    [InlineData(1.6450353350700047, 1.2172278658567126, 0.3890106221609798, 30000, 0.9303472928862686, -0.21844248320834825, -0.00027911010825322144, 0.9303429818476732, -0.2185320643994537, 0.021179595370583226)]
+    public void A_line_through_both_sheets_near_an_asymmetric_fold_s_tip_crosses_twice_or_is_refused(double w2, double x2, double z2, double epsT, double x0, double y0, double z0, double x1, double y1, double z1)
+    {
+        double eps = epsT * T;
+        double[] px = [-1, x2, x2, 0.8 * x2, -1], pz = [0, 0, z2, 1, 1], pw = [1, w2, 1, 1, 1];
+        var poles = new Point3D[10];
+        var weights = new double[10];
+        for (int i = 0; i < 5; i++)
+        {
+            for (int j = 0; j < 2; j++)
+            {
+                poles[(i * 2) + j] = new Point3D(px[i], -1 + (2 * j), pz[i] * eps);
+                weights[(i * 2) + j] = pw[i];
+            }
+        }
+
+        Face face = Natural(new BezierSurface(new Grid<Point3D>(poles, 5, 2), new Grid<double>(weights, 5, 2)));
+        var a = new Point3D(x0, y0, z0);
+        var d = new Vector3D(x1 - x0, y1 - y0, z1 - z0);
+        var result = EdgeOf(new LineCurve3D(a, new Direction3D(d.X, d.Y, d.Z)), new Interval(0, d.Magnitude)).FindMeetings(face, Options);
+        if (result.IsSuccess)
+        {
+            Assert.Equal(2, result.Value.Length);
+            Assert.All(result.Value, m => Assert.Equal(MeetingKind.Crossing, m.Kind));
+            Assert.NotEqual(result.Value[0].Side, result.Value[1].Side);
+        }
+        else
+        {
+            Assert.Contains(result.Diagnostics, x => x.Code == MeasurementDiagnostics.IntersectionUnsettled || x.Code == MeasurementDiagnostics.IntersectionUndecided);
+        }
+    }
+
+    // Review 6's S1: a line along a sphere's pole normal, 1.05T or 3T beside the pole at size 1e-3 and T 1e-9, crosses the
+    // sphere; the foot stalled at the pole and read 1.6 to 3T there, so the crossing came back NearTolerance, beyond the
+    // reported set's 1.1T. A crossing away from the face's bounding edges meets the face: never NearTolerance, its
+    // distance within the tolerance
+    [Theory]
+    [InlineData(false, 1.05)]
+    [InlineData(false, 3)]
+    [InlineData(true, 1.05)]
+    [InlineData(true, 3)]
+    public void A_crossing_beside_a_NURBS_sphere_s_pole_is_never_near_the_tolerance(bool offset, double besideT)
+    {
+        const double size = 1e-3, t = 1e-9;
+        BSplineSurface sphere = NurbsSphere(new Point3D(0.1 * size, -0.2 * size, 0.05 * size), size);
+        Surface surface = offset ? new OffsetSurface(sphere, 0.2 * size) : sphere;
+        var (bu, bv) = surface.Bounds;
+        double u = (bu.Minimum + bu.Maximum) / 2;
+        Point3D pole = surface.Evaluate(u, bv.Maximum);
+        var d1 = surface.Derivatives(u, bv.Maximum - (1e-4 * bv.Length), 1);
+        Vector3D a = d1.DerivativeU.Cross(d1.DerivativeV);
+        a *= 1 / a.Magnitude;
+        Vector3D q1 = (Math.Abs(a.X) < 0.9 ? Vector3D.UnitX : Vector3D.UnitY).Cross(a);
+        q1 *= 1 / q1.Magnitude;
+        Vector3D q2 = a.Cross(q1);
+        Face face = Natural(surface);
+        var options = new MeetingOptions { Tolerance = t };
+        for (int k = 0; k < 12; k++)
+        {
+            double az = 2 * Math.PI * (k + 0.37) / 12;
+            Vector3D beside = (q1 * Math.Cos(az)) + (q2 * Math.Sin(az));
+            Point3D start = pole + (beside * (besideT * t)) + (a * (-0.3 * size));
+            var result = EdgeOf(new LineCurve3D(start, new Direction3D(a.X, a.Y, a.Z)), new Interval(0, 0.6 * size)).FindMeetings(face, options);
+            if (!result.IsSuccess)
+            {
+                continue;
+            }
+
+            Assert.All(result.Value.Where(m => m.Kind == MeetingKind.Crossing), m =>
+            {
+                if (m.Flags.HasFlag(MeetingFlags.OnBoundary))
+                {
+                    // By a bounding edge (the offset face's edges meet at its pole) the face may end, so the distance is
+                    // that edge's, within its own tolerance (1e-7 here), as the flag says
+                    Assert.True(m.Point.Distance <= 1e-7, $"azimuth {k}: {m.Point.Distance / t:G4}T");
+                    return;
+                }
+
+                Assert.False(m.Flags.HasFlag(MeetingFlags.NearTolerance), $"azimuth {k}: {m.Point.Distance / t:G4}T");
+                Assert.True(m.Point.Distance <= 1.1 * t, $"azimuth {k}: {m.Point.Distance / t:G4}T");
+            });
+        }
+    }
+
+    // A ramp wound 1.5 times round the z axis (one Bézier patch, degree 12 along the turn, linear across), rising pitch per
+    // radian: every normal within a right angle of the axis, yet it lies over itself
+    private static BezierSurface Ramp(double pitch, double inner = 1, double outer = 1.5)
+    {
+        const int n = 12, m = 400;
+        double turn = 3 * Math.PI;
+        double Bern(int i, double x)
+        {
+            double r = 1, c = 1;
+            for (int k = 0; k < i; k++)
+            {
+                r *= x;
+            }
+
+            for (int k = 0; k < n - i; k++)
+            {
+                r *= 1 - x;
+            }
+
+            for (int k = 1; k <= i; k++)
+            {
+                c = c * (n - i + k) / k;
+            }
+
+            return r * c;
+        }
+
+        // Least squares fit of the circle on [0, 3π]
+        double[] Fit(Func<double, double> f)
+        {
+            var a = new double[n + 1, n + 2];
+            for (int i = 0; i <= n; i++)
+            {
+                for (int k = 0; k < m; k++)
+                {
+                    double x = k / (m - 1.0), bi = Bern(i, x);
+                    for (int j = 0; j <= n; j++)
+                    {
+                        a[i, j] += bi * Bern(j, x);
+                    }
+
+                    a[i, n + 1] += bi * f(turn * x);
+                }
+            }
+
+            for (int col = 0; col <= n; col++)
+            {
+                int pivot = col;
+                for (int r = col + 1; r <= n; r++)
+                {
+                    pivot = Math.Abs(a[r, col]) > Math.Abs(a[pivot, col]) ? r : pivot;
+                }
+
+                for (int j = 0; j <= n + 1; j++)
+                {
+                    (a[col, j], a[pivot, j]) = (a[pivot, j], a[col, j]);
+                }
+
+                for (int r = 0; r <= n; r++)
+                {
+                    if (r != col)
+                    {
+                        double f2 = a[r, col] / a[col, col];
+                        for (int j = 0; j <= n + 1; j++)
+                        {
+                            a[r, j] -= f2 * a[col, j];
+                        }
+                    }
+                }
+            }
+
+            return [.. Enumerable.Range(0, n + 1).Select(i => a[i, n + 1] / a[i, i])];
+        }
+
+        double[] cx = Fit(Math.Cos), cy = Fit(Math.Sin);
+        var poles = new Point3D[(n + 1) * 2];
+        for (int i = 0; i <= n; i++)
+        {
+            double z = pitch * turn * i / n;
+            poles[i * 2] = new Point3D(inner * cx[i], inner * cy[i], z);
+            poles[(i * 2) + 1] = new Point3D(outer * cx[i], outer * cy[i], z);
+        }
+
+        return new BezierSurface(new Grid<Point3D>(poles, n + 1, 2));
+    }
+
+    // Review 6's S2: the ramp's turns 1.5T apart; a line along the top turn 0.5T under it lies 1T over the turn below, and
+    // the foot kept on that one (the patch one sheet by its normals' cone) read 1T on the wrong side. Over the plane square
+    // to the axis the ramp isn't one to one, so it is searched part by part: 0.5T on the side under the top turn (the other
+    // side from a line 0.5T over it), or refused
+    [Fact]
+    public void A_line_between_the_turns_of_a_ramp_lying_over_itself_reads_the_nearer_turn()
+    {
+        double pitch = 1.5 * T / (2 * Math.PI), th = 1.275 * 2 * Math.PI, rad = 1.25;
+        Face face = Natural(Ramp(pitch));
+        var at = new Point3D(rad * Math.Cos(th), rad * Math.Sin(th), pitch * th);
+        var tangent = new Vector3D(-Math.Sin(th) * rad, Math.Cos(th) * rad, pitch);
+        tangent *= 1 / tangent.Magnitude;
+        EdgeFaceMeeting? Along(double g)
+        {
+            Point3D start = at + new Vector3D(0, 0, g * T) + (tangent * -0.15);
+            var result = EdgeOf(new LineCurve3D(start, new Direction3D(tangent.X, tangent.Y, tangent.Z)), new Interval(0, 0.3)).FindMeetings(face, Options);
+            if (!result.IsSuccess)
+            {
+                Assert.Contains(result.Diagnostics, x => x.Code == MeasurementDiagnostics.IntersectionUndecided || x.Code == MeasurementDiagnostics.IntersectionUnsettled);
+                return null;
+            }
+
+            var meeting = Assert.Single(result.Value);
+            Assert.True(meeting.Point.Distance <= 0.55 * T, $"{g}T: {meeting.Point.Distance / T:G4}T");
+            return meeting;
+        }
+
+        var over = Along(0.5);
+        var under = Along(-0.5);
+        Assert.NotNull(over);
+        if (under is not null)
+        {
+            Assert.NotEqual(over.Side, under.Side);
+        }
+    }
+
+    // Review 7's M1: the natural ramp's turns 1.5T apart. A segment up the axis's direction crossing one turn and stopping
+    // 0.35 of the gap short of the next (or starting 0.35 of it past the one before) read the nearer turn all along, so the
+    // signed distance jumped between turns without passing nought; a piece judged monotone hid the jump, and the crossing
+    // came back a touch (one through both turns, one crossing). Now as many crossings as it crosses turns, or refused
+    [Theory]
+    [InlineData(-0.3, 0.65, 1)]
+    [InlineData(0.35, 1.4, 1)]
+    [InlineData(-0.3, 1.3, 2)]
+    public void A_segment_through_the_turns_of_a_ramp_lying_over_itself_crosses_each_turn_once_or_is_refused(double from, double to, int crossings)
+    {
+        double pitch = 1.5 * T / (2 * Math.PI), gap = 2 * Math.PI * pitch;
+        Face face = Natural(Ramp(pitch));
+        for (int k = 0; k < 8; k++)
+        {
+            // Turns with a turn over them: θ in [0.1, π − 0.1]
+            double th = 0.1 + ((Math.PI - 0.2) * (k + 0.5) / 8), rad = 1.1 + (0.3 * k / 7);
+            var at = new Point3D(rad * Math.Cos(th), rad * Math.Sin(th), pitch * th);
+            var result = EdgeOf(new LineCurve3D(at + new Vector3D(0, 0, from * gap), new Direction3D(0, 0, 1)), new Interval(0, (to - from) * gap)).FindMeetings(face, Options);
+            if (!result.IsSuccess)
+            {
+                Assert.Contains(result.Diagnostics, x => x.Code == MeasurementDiagnostics.IntersectionUndecided || x.Code == MeasurementDiagnostics.IntersectionUnsettled);
+                continue;
+            }
+
+            Assert.True(result.Value.Count(m => m.Kind == MeetingKind.Crossing) == crossings, $"#{k}: {string.Join(", ", result.Value.Select(m => $"{m.Kind} {m.Side} {m.Flags}"))}");
+        }
+    }
+
+    // Review 7's S1: a valley z = c·√(x² + ε²), 80° flanks, ε = 0.1T (its bottom 0.018T round), one exact rational conic
+    // patch extruded: one sheet over the plane, yet a warm foot within 1.03T on its far flank is not its nearest point. A line
+    // across it 0.5T over its bottom crosses both flanks; with the warm foot kept on the far flank it came back one crossing.
+    // The warm foot is kept only on a part that curves gently beside the band's reach: two crossings, or refused
+    [Fact]
+    public void A_line_across_a_valley_with_a_bottom_far_rounder_than_the_tolerance_crosses_both_flanks_or_is_refused()
+    {
+        double c = Math.Tan(80 * Math.PI / 180), eps = 0.1 * T, a = 1e-4, l = 0.5e-4;
+        double z2 = c * Math.Sqrt((a * a) + (eps * eps)), z1 = c * eps * eps / Math.Sqrt((a * a) + (eps * eps)), w1 = (z2 - (c * eps)) / ((c * eps) - z1);
+        Point3D[] poles = [new(-a, -l, z2), new(-a, l, z2), new(0, -l, z1), new(0, l, z1), new(a, -l, z2), new(a, l, z2)];
+        Face face = Natural(new BezierSurface(new Grid<Point3D>(poles, 3, 2), new Grid<double>(new double[] { 1, 1, w1, w1, 1, 1 }, 3, 2)));
+        foreach (double dz in new[] { 0.45, 0.5, 0.55 })
+        {
+            foreach (int way in new[] { 1, -1 })
+            {
+                var start = new Point3D(-3 * T * way, 0.1e-4, (c * eps) + (dz * T));
+                var result = EdgeOf(new LineCurve3D(start, new Direction3D(way, 0, 0)), new Interval(0, 8 * T)).FindMeetings(face, Options);
+                if (!result.IsSuccess)
+                {
+                    Assert.Contains(result.Diagnostics, x => x.Code == MeasurementDiagnostics.IntersectionUndecided || x.Code == MeasurementDiagnostics.IntersectionUnsettled);
+                    continue;
+                }
+
+                string got = string.Join(", ", result.Value.Select(m => $"{m.Kind} {m.Side} {m.Flags}"));
+                Assert.True(result.Value.Count(m => m.Kind == MeetingKind.Crossing) == 2 || result.Value.Any(m => m.Flags.HasFlag(MeetingFlags.MayBeTwoCrossings)), $"{dz}T, {way}: {got}");
+            }
+        }
+    }
+
+    // Review 8's M1: a polyline whose corners lie on the ramp ([from 0.3 of the gap under turn A up to it,] along a rule of A
+    // 100T, lying on it, so the walk spends its pieces; straight up to the point of turn B above; 0.3 of the gap on, through
+    // B). The piece from A up to B had both ends within rounding of nought, so its continuity went unchecked, and the jump
+    // between the turns half way up flipped the parity: one crossing came back a touch, two came back one crossing. Now
+    // as many crossings as it crosses turns, or refused
+    [Theory]
+    [InlineData(false, 1.0)]
+    [InlineData(false, 1.5)]
+    [InlineData(false, 2.0)]
+    [InlineData(true, 1.0)]
+    [InlineData(true, 1.5)]
+    [InlineData(true, 2.0)]
+    public void A_polyline_along_one_turn_of_a_ramp_and_up_through_the_next_crosses_each_turn_it_crosses_or_is_refused(bool fromBelow, double gapT)
+    {
+        double pitch = gapT * T / (2 * Math.PI), gap = gapT * T, turn = 3 * Math.PI;
+        BezierSurface ramp = Ramp(pitch);
+        Face face = Natural(ramp);
+        for (int k = 0; k < 8; k++)
+        {
+            double t0 = (0.1 + ((turn - (2 * Math.PI) - 0.2) * (0.1 + (0.8 * (k + 0.5) / 8)))) / turn, s1 = 0.15 + 2e-4;
+            Point3D p0 = ramp.Evaluate(t0, 0.15), p1 = ramp.Evaluate(t0, s1);
+            // The point of turn B over P1: Newton on its x and y
+            double tt = t0 + (2 * Math.PI / turn), ss = s1;
+            for (int it = 0; it < 60; it++)
+            {
+                var d = ramp.Derivatives(tt, ss, 1);
+                double fx = d.Point.X - p1.X, fy = d.Point.Y - p1.Y;
+                double det = (d.DerivativeU.X * d.DerivativeV.Y) - (d.DerivativeU.Y * d.DerivativeV.X);
+                tt -= ((fx * d.DerivativeV.Y) - (fy * d.DerivativeV.X)) / det;
+                ss -= ((d.DerivativeU.X * fy) - (d.DerivativeU.Y * fx)) / det;
+            }
+
+            Point3D p2 = ramp.Evaluate(tt, ss), p3 = p2 + new Vector3D(0, 0, 0.3 * gap);
+            List<Point3D> points = fromBelow ? [p0 + new Vector3D(0, 0, -0.3 * gap), p0, p1, p2, p3] : [p0, p1, p2, p3];
+            var knots = new List<double> { 0 };
+            for (int i = 1; i < points.Count; i++)
+            {
+                knots.Add(knots[^1] + points[i].DistanceTo(points[i - 1]));
+            }
+
+            int[] mults = [.. knots.Select((_, i) => i == 0 || i == knots.Count - 1 ? 2 : 1)];
+            var polyline = new BSplineCurve3D([.. points], [.. knots], mults, 1);
+            var result = EdgeOf(polyline, new Interval(0, knots[^1])).FindMeetings(face, Options);
+            if (!result.IsSuccess)
+            {
+                Assert.Contains(result.Diagnostics, x => x.Code == MeasurementDiagnostics.IntersectionUndecided || x.Code == MeasurementDiagnostics.IntersectionUnsettled);
+                continue;
+            }
+
+            Assert.True(result.Value.Count(m => m.Kind == MeetingKind.Crossing) == (fromBelow ? 2 : 1), $"#{k}: {string.Join(", ", result.Value.Select(m => $"{m.Kind} {m.Side} {m.Flags}"))}");
+        }
+    }
+
+    // Review 8's S1: ordinary lines crossing an offset NURBS sphere once, within about 26° of its pole, at up to 45° from
+    // its normal, were refused: the cut lemma's Hessian bound over the whole of D took D from cells of some 130T kept whole
+    // as flat, and S's movement over it from its speeds, which round a pole run the ring's length. Now with those cells
+    // quartered and the movement bounded by the box S lies in: each answered, one crossing
+    [Theory]
+    [InlineData(0.15)]
+    [InlineData(0.2)]
+    public void A_line_crossing_an_offset_NURBS_sphere_near_its_pole_crosses_it_once(double fromPole)
+    {
+        BSplineSurface sphere = NurbsSphere(new Point3D(0.1, -0.2, 0.05), 1);
+        var surface = new OffsetSurface(sphere, 0.2);
+        var (bu, bv) = surface.Bounds;
+        Face face = Natural(surface);
+        var random = new Random(5);
+        for (int k = 0; k < 8; k++)
+        {
+            bool low = k % 2 == 0;
+            double v = low ? bv.Minimum + (fromPole * bv.Length) : bv.Maximum - (fromPole * bv.Length);
+            double u = bu.Minimum + (random.NextDouble() * bu.Length);
+            var (p, n, _) = Frame(surface, u, v);
+            var a = new Vector3D(random.NextDouble() - 0.5, random.NextDouble() - 0.5, random.NextDouble() - 0.5);
+            Vector3D t = a - (n * a.Dot(n));
+            t *= 1 / t.Magnitude;
+            double angle = random.NextDouble() * Math.PI / 4;
+            Vector3D dir = (n * Math.Cos(angle)) + (t * Math.Sin(angle));
+            dir *= 1 / dir.Magnitude;
+            var result = EdgeOf(new LineCurve3D(p + (dir * -0.3), new Direction3D(dir.X, dir.Y, dir.Z)), new Interval(0, 0.6)).FindMeetings(face, Options);
+            Assert.True(result.IsSuccess, $"#{k}: {string.Join("; ", result.Diagnostics.Select(x => x.Message))}");
+            var crossing = Assert.Single(result.Value);
+            Assert.Equal(MeetingKind.Crossing, crossing.Kind);
+        }
+    }
+
+    // Review 9's S1′: lines crossing an offset NURBS sphere (radius 1, offset 0.2) 18–24° from its pole, at up to 45° from
+    // its normal, half length 0.3 of the offset's radius, each crossing once. Review 9's build refused these (26 of 540 at T
+    // 1e-7, T 1e-6 and offset 1e5), base answered them: the cut lemma's lower bound on the offset's cross product took
+    // |N_e| ≤ |D_e| / |D|, about twice the truth on the rational sphere's patches, and came to about a fortieth of the true
+    // cross product. Now from N × D_e, D's tangential part: each answered, one crossing. The rows are review 9's offprobe
+    // lines (seeds 21, 23 and 22, polar angles 18, 21 and 24°), its 0.3° line (#6 at 24°) in the fact below
+    [Theory]
+    [InlineData(1e-7, 0, 0.2910077772684849, -0.5178424028870137, 1.1912678195541841, -0.27040247742165513, -0.398377856504303, 0.8764574054974196)] // 18°, #6, 26.4° from the normal
+    [InlineData(1e-7, 0, 0.41575983436892316, -0.3944311987551073, 1.1912678195541841, 0.11796037402972621, -0.32562569518491363, 0.9381115375018628)] // 18°, #14, 12.6° from the normal
+    [InlineData(1e-7, 0, -0.22633280269248732, -0.37610981215396255, 1.1912678195541841, -0.07339691307474958, 0.013098458190794304, 0.9972167886393217)] // 18°, #18, 14.9° from the normal
+    [InlineData(1e-7, 0, 0.4118199757330321, -0.4006889802253453, 1.1912678195541841, 0.09362330999512045, -0.22827868229498066, 0.9690838555229495)] // 18°, #21, 10.2° from the normal
+    [InlineData(1e-7, 0, -0.07663298732606477, 0.12604992230992484, 1.1912678195541841, -0.16435140528982495, 0.6046721318551954, 0.7793331948126891)] // 18°, #36, 21.6° from the normal
+    [InlineData(1e-7, 0, 0.4178949842147378, -0.39092025314552004, 1.1912678195541841, 0.29216332243887566, 0.022829781792191726, 0.9560959125970566)] // 18°, #43, 10.6° from the normal
+    [InlineData(1e-7, 0, 0.28018867282793614, -0.5240984514534817, 1.1912678195541841, 0.14986180731169282, -0.2646560239366107, 0.9526272238936578)] // 18°, #44, 0.3° from the normal
+    [InlineData(1e-7, 0, -0.220218390827878, -0.38699718240027636, 1.1912678195541841, -0.4545475009454197, -0.7127960349031728, 0.5341426607289375)] // 18°, #48, 42.2° from the normal
+    [InlineData(1e-7, 0, -0.2262400065397904, -0.023718344167762778, 1.1912678195541841, 0.09492040376285286, 0.5237893519599217, 0.8465428705759103)] // 18°, #51, 31.1° from the normal
+    [InlineData(1e-7, 0, -0.3074970783127643, -0.33741126890774636, 1.1702965117966422, -0.34471740425045627, -0.7203418485238932, 0.6018949513594612)] // 21°, #10, 40.4° from the normal
+    [InlineData(1e-7, 0, 0.2347865322522083, -0.60837276645205, 1.1702965117966422, -0.2996399343559367, -0.5522879833081391, 0.7779420886110987)] // 21°, #21, 28.3° from the normal
+    [InlineData(1e-7, 0, -0.03282632136685601, 0.20901454009414477, -1.070296511796642, -0.1257401680461355, 0.2970055698122827, -0.9465606698147832)] // 21°, #23, 2.8° from the normal
+    [InlineData(1e-7, 0, 0.22783774676998114, -0.610601066921471, 1.1702965117966422, -0.18432220912442643, -0.7379254769600183, 0.6492236237821456)] // 21°, #39, 33.0° from the normal
+    [InlineData(1e-7, 0, 0.5126636099867423, -0.3210143406749216, 1.1702965117966422, 0.33062931339494717, -0.14858197026071587, 0.9319912313093024)] // 21°, #49, 2.8° from the normal
+    [InlineData(1e-7, 0, 0.16176133520148367, 0.28416061477132976, -1.046254549171121, 0.23143601910564707, 0.7496282505925747, -0.6200764912283379)] // 24°, #4, 28.3° from the normal
+    [InlineData(1e-7, 0, 0.5828632554722006, -0.2711971905092491, 1.1462545491711211, 0.5385307849760941, -0.18331954890312774, 0.8224223590242339)] // 24°, #17, 11.8° from the normal
+    [InlineData(1e-7, 0, 0.5850639465774431, -0.25421190969092905, 1.1462545491711211, 0.10852102531099685, 0.30848349261430835, 0.9450191118966473)] // 24°, #32, 26.7° from the normal
+    [InlineData(1e-6, 0, 0.27503920227887, 0.12690830781063772, 1.1912678195541841, -0.17531891460532228, -0.07244198362080541, 0.9818428780567158)] // 18°, #0, 27.3° from the normal
+    [InlineData(1e-6, 0, 0.2759757317199192, 0.12640512541269455, 1.1912678195541841, 0.07444534674179176, 0.2489208757966902, 0.965658473758245)] // 18°, #51, 4.4° from the normal
+    [InlineData(1e-6, 0, -0.08322004814546644, 0.12239444475302419, 1.1912678195541841, 0.41943215126185407, 0.5942305032828276, 0.6862701942064006)] // 18°, #55, 41.6° from the normal
+    [InlineData(1e-6, 0, -0.30782766482320023, -0.3364269821594379, 1.1702965117966422, -0.05931574515898139, 0.3792425174723554, 0.923394149492764)] // 21°, #48, 33.0° from the normal
+    [InlineData(1e-6, 0, 0.5837585239989584, -0.26483559115155203, -1.046254549171121, 0.38133158531253275, 0.08856718244009151, -0.9201858922183355)] // 24°, #30, 8.3° from the normal
+    [InlineData(1e-6, 1e5, 99999.92076578844, 69999.47537273458, -30001.091267819556, -0.31645221760083125, -0.2081246876349341, -0.9254956014873206)] // 18°, #0, 10.3° from the normal
+    [InlineData(1e-6, 1e5, 100000.42512419721, 69999.62166879006, -29998.808732180445, 0.7035475489822014, 0.3706121390345735, 0.6063559092821269)] // 18°, #33, 44.6° from the normal
+    [InlineData(1e-6, 1e5, 100000.51102020209, 69999.67351632859, -29998.829703488205, 0.06672673154187508, -0.47919757120507517, 0.875166973239333)] // 21°, #34, 27.1° from the normal
+    public void A_line_crossing_an_offset_NURBS_sphere_18_to_24_degrees_from_its_pole_crosses_it_once(double tolerance, double offset, double px, double py, double pz, double dx, double dy, double dz) =>
+        OffsetPolarBandLineCrossesOnce(tolerance, offset, new Point3D(px, py, pz), new Vector3D(dx, dy, dz));
+
+    // Review 9's repro: 0.3° from the normal, 24° from the pole, T 1e-7; undecided at 71be3f6a7, one crossing on base
+    [Fact]
+    public void A_line_0_3_degrees_from_the_normal_crossing_an_offset_NURBS_sphere_24_degrees_from_its_pole_crosses_it_once() =>
+        OffsetPolarBandLineCrossesOnce(1e-7, 0, new Point3D(0.5833289903029552, -0.2679635972734512, 1.1462545491711211), new Vector3D(0.400254630104229, -0.051941618782804344, 0.9149307620352202));
+
+    // The line through p along dir, 0.36 each way (0.3 of the offset sphere's radius 1.2), against the 0.2 offset of the unit
+    // NURBS sphere about (0.1, −0.2, 0.05) moved by (1, 0.7, −0.3)·offset: one crossing, on the offset sphere within T
+    private static void OffsetPolarBandLineCrossesOnce(double tolerance, double offset, Point3D p, Vector3D dir)
+    {
+        var c = new Point3D(offset + 0.1, (0.7 * offset) - 0.2, (-0.3 * offset) + 0.05);
+        var surface = new OffsetSurface(NurbsSphere(c, 1), 0.2, skipContinuityCheck: true);
+        Face face = ShapeFactory.FromSurface(surface, ((Interval, Interval)?)null, null).Value;
+        var line = new LineCurve3D(p + (dir * -0.36), new Direction3D(dir.X, dir.Y, dir.Z));
+        var result = EdgeOf(line, new Interval(0, 0.72)).FindMeetings(face, new MeetingOptions { Tolerance = tolerance });
+        Assert.True(result.IsSuccess, string.Join("; ", result.Diagnostics.Select(x => $"{x.Code}: {x.Message}")));
+        var crossing = Assert.Single(result.Value);
+        Assert.Equal(MeetingKind.Crossing, crossing.Kind);
+        Point3D q = crossing.Point.Point;
+        Assert.True(Math.Abs(Math.Sqrt(((q.X - c.X) * (q.X - c.X)) + ((q.Y - c.Y) * (q.Y - c.Y)) + ((q.Z - c.Z) * (q.Z - c.Z))) - 1.2) <= tolerance, $"{q}");
+    }
+
+    // Review 8's M2, a stated limit of decision 89608 (the owner's ruling: documented in 0.12.0, the sound fix in 0.13.0): a
+    // ramp wound round its axis within a few T of the curve (its turns 1.5T apart, its radius 0.05T to 6T) isn't excluded.
+    // The cells near a vertical segment a few T off the axis hold a whole turn and are joined, so a piece holding both a
+    // crossing and the jump between turns is read by its alike ends: a segment crossing one turn can come back a touch, one
+    // crossing two turns one crossing, unflagged and not refused. This documents that current behaviour; 0.13.0 flips it to
+    // the skipped test below
+    [Fact]
+    public void Known_limit_a_segment_through_a_ramp_wound_within_a_few_T_of_it_can_come_back_with_the_wrong_kind()
+    {
+        int wrong = 0;
+        foreach (var (rad, from, to, crossings) in TightRampSegments())
+        {
+            if (TightRampCrossings(rad, from, to) is { } got && got != crossings)
+            {
+                wrong++;
+            }
+        }
+
+        Assert.True(wrong > 0, "the stated limit no longer gives a wrong kind: flip this to the skipped test below (0.13.0)");
+    }
+
+    [Fact(Skip = "Known limit (decision 89608, review 8's M2): a ramp wound within a few T of the curve can give a wrong kind; the sound fix is in 0.13.0")]
+    public void A_segment_through_a_ramp_wound_within_a_few_T_of_it_crosses_each_turn_once_or_is_refused()
+    {
+        foreach (var (rad, from, to, crossings) in TightRampSegments())
+        {
+            if (TightRampCrossings(rad, from, to) is { } got)
+            {
+                Assert.True(got == crossings, $"radius {rad}T, {from} to {to} of the gap: {got} crossings for {crossings}");
+            }
+        }
+    }
+
+    // Vertical segments through the tight ramp: (radius in T, from and to in gaps from a point of a turn with a turn above,
+    // the crossings): through both turns (review 7's mode 7) and through the upper alone (mode 8)
+    private static IEnumerable<(double Rad, double From, double To, int Crossings)> TightRampSegments()
+    {
+        foreach (double rad in new[] { 1.34, 1.6, 2.0, 2.17, 2.2, 2.6, 3.0, 3.4 })
+        {
+            yield return (rad, -0.3, 1.3, 2);
+            yield return (rad, 0.35, 1.4, 1);
+        }
+    }
+
+    // The crossings of a vertical segment through the tight ramp at 9 places round it, or null where refused; the most
+    // wrong of them as the count where any differs
+    private static int? TightRampCrossings(double rad, double from, double to)
+    {
+        double pitch = 1.5 * T / (2 * Math.PI), gap = 1.5 * T, turn = 3 * Math.PI, inner = 0.05 * T, outer = 6 * T;
+        BezierSurface ramp = Ramp(pitch, inner, outer);
+        Face face = Natural(ramp);
+        int? answer = null;
+        for (int k = 0; k < 9; k++)
+        {
+            double t0 = (0.1 + ((turn - (2 * Math.PI) - 0.2) * (k + 0.5) / 9)) / turn;
+            Point3D at = ramp.Evaluate(t0, ((rad * T) - inner) / (outer - inner));
+            var result = EdgeOf(new LineCurve3D(at + new Vector3D(0, 0, from * gap), Direction3D.UnitZ), new Interval(0, (to - from) * gap)).FindMeetings(face, Options);
+            if (!result.IsSuccess)
+            {
+                continue;
+            }
+
+            int got = result.Value.Count(m => m.Kind == MeetingKind.Crossing && !m.Flags.HasFlag(MeetingFlags.OnBoundary));
+            int expected = from < 0 ? 2 : 1;
+            if (answer is null || (answer == expected && got != expected))
+            {
+                answer = got;
+            }
+        }
+
+        return answer;
+    }
+
+    // Review 10's S1, a stated limit of decision 89608: lines the lane's base 58a96641d answered and the continuity check
+    // of a piece read by its ends (review 7's M1, review 8's M1) now refuses at the work limit. On the cubic-semicircle
+    // sphere's 0.51 inward offset, 2° from its pole, the crossing's piece at the resolution is read by its ends with
+    // 24,000 units of 201,800 left, and showing the cells near it one piece (NearJoined) quarters the pole's fan down to
+    // twice its 1e-13 reach and spends them. Not the bound of round 10: these were refused at review 8's build too, and with
+    // the old bound restored. This documents that they are loud (never wrong); the strict test below is the target
+    [Fact]
+    public void Known_limit_lines_near_an_inward_offset_spheres_pole_are_refused_at_the_work_limit_never_wrong()
+    {
+        int refused = 0;
+        foreach (var (tolerance, p, dir, crossings) in SemicircleSphereLines())
+        {
+            var result = SemicircleSphereMeetings(tolerance, p, dir);
+            if (!result.IsSuccess)
+            {
+                Assert.Equal(MeasurementDiagnostics.IntersectionUnsettled, result.Diagnostics[0].Code);
+                refused++;
+                continue;
+            }
+
+            Assert.Equal(crossings, result.Value.Count(m => m.Kind == MeetingKind.Crossing));
+        }
+
+        Assert.True(refused > 0, "the stated limit no longer refuses: flip this to the skipped test below");
+    }
+
+    [Fact(Skip = "Known limit (decision 89608, review 10's S1): refused at the work limit near an inward offset sphere's pole; listed for 0.13.0")]
+    public void Lines_near_an_inward_offset_spheres_pole_cross_it_as_many_times_as_they_do()
+    {
+        foreach (var (tolerance, p, dir, crossings) in SemicircleSphereLines())
+        {
+            var result = SemicircleSphereMeetings(tolerance, p, dir);
+            Assert.True(result.IsSuccess, string.Join("; ", result.Diagnostics.Select(x => $"{x.Code}: {x.Message}")));
+            Assert.Equal(crossings, result.Value.Count(m => m.Kind == MeetingKind.Crossing));
+        }
+    }
+
+    // Review 10's A1 lines (seed 41): T, start, direction, crossings (length 0.612)
+    private static IEnumerable<(double T, Point3D P, Vector3D Dir, int Crossings)> SemicircleSphereLines()
+    {
+        var p0 = new Point3D(0.039739347794695457, -0.31626469632225757, -0.17864151877124446);
+        var d0 = new Vector3D(0.1396110688837579, 0.3700617822223976, -0.918456872576779);
+        yield return (1e-6, p0, d0, 1);
+        yield return (1e-7, p0, d0, 1);
+        yield return (1e-7, new Point3D(0.3499747359382487, -0.37470759964375105, -0.39081664137658434), new Vector3D(-0.82785178363484, 0.5138122860587732, -0.22507411896455715), 2);
+    }
+
+    // The unit sphere about (0.1, −0.2, 0.05) made of the 9-pole quadratic circle round and one rational cubic semicircle
+    // along ((0, −1), (2, −1), (2, 1), (0, 1), weights 1, 1/3, 1/3, 1), offset by −0.49
+    private static Result<ImmutableArray<EdgeFaceMeeting>> SemicircleSphereMeetings(double tolerance, Point3D p, Vector3D dir)
+    {
+        double h = Math.Sqrt(0.5);
+        double[] cx = [1, 1, 0, -1, -1, -1, 0, 1, 1], cy = [0, 1, 1, 1, 0, -1, -1, -1, 0], wu = [1, h, 1, h, 1, h, 1, h, 1];
+        double[] mr = [0, 2, 2, 0], mz = [-1, -1, 1, 1], mw = [1, 1.0 / 3, 1.0 / 3, 1];
+        var poles = new Point3D[36];
+        var weights = new double[36];
+        for (int i = 0; i < 9; i++)
+        {
+            for (int j = 0; j < 4; j++)
+            {
+                poles[(i * 4) + j] = new Point3D(0.1 + (cx[i] * mr[j]), -0.2 + (cy[i] * mr[j]), 0.05 + mz[j]);
+                weights[(i * 4) + j] = wu[i] * mw[j];
+            }
+        }
+
+        var basis = new BSplineSurface(new Grid<Point3D>(poles, 9, 4), [0, 0.25, 0.5, 0.75, 1], [0, 1], [3, 2, 2, 2, 3], [4, 4], 2, 3, false, false, new Grid<double>(weights, 9, 4));
+        Face face = ShapeFactory.FromSurface(new OffsetSurface(basis, -0.49), ((Interval, Interval)?)null, null).Value;
+        return EdgeOf(new LineCurve3D(p, new Direction3D(dir.X, dir.Y, dir.Z)), new Interval(0, 0.612)).FindMeetings(face, new MeetingOptions { Tolerance = tolerance });
+    }
+
+    // Review 5's M2: with a cell compared counted as a glance, a curve lying along a bumpy face of 120 × 120 bicubic patches
+    // ran 209 s within its default limit; its supports, past the boxes, are now counted a unit, and every patch's box a
+    // foot compares a quarter of a glance, so the call answers or is refused at the limit within seconds
+    [Fact]
+    public void A_curve_lying_along_a_face_of_many_bumpy_patches_ends_within_seconds()
+    {
+        const int np = 120, m = np + 3;
+        var points = new Point3D[m * m];
+        for (int i = 0; i < m; i++)
+        {
+            for (int j = 0; j < m; j++)
+            {
+                points[(i * m) + j] = new Point3D(i / (m - 1.0), j / (m - 1.0), 0.02 * Math.Sin(i * 1.3) * Math.Cos(j * 0.7));
+            }
+        }
+
+        double[] knots = [.. Enumerable.Range(0, np + 1).Select(k => (double)k / np)];
+        int[] mults = [.. knots.Select((_, k) => k == 0 || k == np ? 4 : 1)];
+        var surface = new BSplineSurface(new Grid<Point3D>(points, m, m), knots, knots, mults, mults, 3, 3);
+        Face face = ShapeFactory.FromSurface(surface, ((Interval, Interval)?)null, null).Value;
+        Point3D[] wiggle = [.. Enumerable.Range(0, 120).Select(k => surface.Evaluate(0.02 + (0.96 * k / 119.0), 0.5 + (0.4 * Math.Sin(k * 0.37))))];
+        BSplineCurve3D curve = GeometryOperations.Interpolate(wiggle).Value;
+        var clock = Stopwatch.StartNew();
+        var result = EdgeOf(curve, new Interval(curve.FirstParameter, curve.LastParameter)).FindMeetings(face, Options);
+        clock.Stop();
+        Assert.True(result.IsSuccess || result.Diagnostics[0].Code == MeasurementDiagnostics.IntersectionUnsettled);
+        Assert.True(clock.Elapsed.TotalSeconds < 30, $"{clock.Elapsed.TotalSeconds:F1} s");
+    }
 }

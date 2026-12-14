@@ -21,6 +21,12 @@ internal sealed class Work(long limit, int maxDepth)
     /// <inheritdoc cref="Coordinates"/>
     internal double Size { get; set; }
 
+    /// <summary>Whether the face is freeform (decision 89608), for the depth limit's message.</summary>
+    internal bool Freeform { get; set; }
+
+    /// <summary>The largest own tolerance of the face's edges and vertices near the curve (0 before they are read).</summary>
+    internal double EdgeOwn { get; set; }
+
     /// <summary>The piece parameter of the node at work, for steps counted inside a test.</summary>
     internal double At { get; set; }
 
@@ -161,6 +167,13 @@ internal sealed class Intervals
     {
         int i = LastStartingBy(g);
         return i >= 0 && g <= _list[i].B;
+    }
+
+    /// <summary>Whether one interval holds the whole of [a, b].</summary>
+    internal bool Covers(double a, double b)
+    {
+        int i = LastStartingBy(a);
+        return i >= 0 && _list[i].B >= b;
     }
 
     /// <summary>Whether some interval meets [a, b].</summary>
@@ -761,7 +774,19 @@ internal abstract class PolynomialBand : BandTest<Node>
 
     internal override Piece PieceOf(Node state) => state.Piece;
 
-    internal override Node Restrict(Node state, double a, double b) => new(this, state.Piece.Restricted(a, b), state.Lower, state.Upper);
+    // The levels again from the part's blur: an exact piece's parts keep its blur (so the same levels), an approximation's
+    // parts are made closer (decision 89609)
+    internal override Node Restrict(Node state, double a, double b)
+    {
+        Piece part = state.Piece.Restricted(a, b);
+        return part.Approx > 0 || state.Piece.Approx > 0
+            ? new(this, part, Lower + part.Blur, Upper - part.Blur)
+            : new(this, part, state.Lower, state.Upper);
+    }
+
+    /// <summary>Whether every point of the piece certainly lies further than <paramref name="level"/> from the band's
+    /// object (its lower formula false at that level).</summary>
+    internal bool Beyond(Piece piece, double level) => LowerFormula.Value(new Node(this, piece, level, level)) < 0;
 
     internal override Decision Decide(Node node, int depth)
     {
