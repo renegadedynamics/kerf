@@ -253,8 +253,10 @@ internal static partial class ControlledLoft
                     break;
                 at = then;
             }
+            var p = At(t);
             throw Refusal(ModelingDiagnostics.LoftCenterlineAmbiguous, string.Create(CultureInfo.InvariantCulture,
-                $"A curve of the loft doesn't move from parameter {t:G17}: it has no direction there."), [("t", t)]);
+                $"A curve of the loft doesn't move from parameter {t:G17}, at ({p.X:G6}, {p.Y:G6}, {p.Z:G6}): it has no direction there."),
+                [("t", t), ("x", p.X), ("y", p.Y), ("z", p.Z)]);
         }
 
         /// <summary>

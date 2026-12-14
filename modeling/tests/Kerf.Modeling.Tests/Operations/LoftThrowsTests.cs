@@ -70,6 +70,48 @@ public class LoftThrowsTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_centerline_that_stops_between_knots_is_refused_where_it_stops(bool turns)
+    {
+        // One cubic span. Straight: poles 0, 10, 0, 10 on the x axis, x′(t) = 30(1 − 2t)², so it stops at t = ½, at x = 5,
+        // and goes on the same way (the review's bezstop:3:4). Turning: hodograph poles (30, 0, 30), (−30, 0, 0), (30, 0, −30),
+        // so C′(½) = 0 and C″(½) = (0, 0, −60): a cusp, which comes in along +z and leaves along −z, a turn of π, at
+        // C(½) = (P0 + 3P1 + 3P2 + P3)/8 = (5, 0, 7.5). Before, the stop was met inside the loft and reported as an engine
+        // fault (decision 90303's net); now Bands finds it (decision 90301)
+        Point3D[] poles = turns ? [new(0, 0, 0), new(10, 0, 10), new(0, 0, 10), new(10, 0, 0)] : [new(0, 0, 0), new(10, 0, 0), new(0, 0, 0), new(10, 0, 0)];
+        var path = new Curve([ShapeFactory.FromCurve(new BSplineCurve3D(poles, [0.0, 1.0], [4, 4], 3)).Value]);
+        var made = Along(path, 0.5);
+        Assert.True(made.IsFailure);
+        var error = made.Error!;
+        Assert.Equal(turns ? ModelingDiagnostics.LoftCenterlineCorner : ModelingDiagnostics.LoftCenterlineAmbiguous, error.Code);
+        Assert.Equal(5, LoftEndsTests.Value(error, "x"), 1e-6);
+        Assert.Equal(turns ? 7.5 : 0, LoftEndsTests.Value(error, "z"), 1e-6);
+        if (turns)
+            Assert.Equal(Math.PI, LoftEndsTests.Value(error, "angle"), 1e-9);
+    }
+
+    [Fact]
+    public void A_degree_1_centerline_with_a_repeated_point_is_refused_with_the_point()
+    {
+        // Poles 0, 1, 1, 2 on the x axis, degree 1: the middle span is the point (1, 0, 0) and every derivative past the
+        // first is zero, so Piece.Leaving finds no direction there and refuses, now with the point as well as the parameter
+        // (review 1's N2; the review's dup2:1:30). The sections are placed from a plain line: PlacementAt on the stopping
+        // curve itself is another lane's (its frames recurse without end)
+        var path = new Curve([ShapeFactory.FromCurve(new BSplineCurve3D([new(0, 0, 0), new(1, 0, 0), new(1, 0, 0), new(2, 0, 0)], [0.0, 1.0 / 3, 2.0 / 3, 1.0], [2, 1, 1, 2], 1)).Value]);
+        var line = new Curve([ShapeFactory.FromCurve(new BSplineCurve3D([new(0, 0, 0), new(2, 0, 0)], [0.0, 1.0], [2, 2], 1)).Value]);
+        var made = Loft([.. new[] { 0.0, 1.0 }.Select(f => (Shape)(line.PlacementAt(f) * new Circle(0.25)).Faces()[0])], new ModelLoftOptions { Centerline = path });
+        Assert.True(made.IsFailure);
+        var error = made.Error!;
+        Assert.Equal(ModelingDiagnostics.LoftCenterlineAmbiguous, error.Code);
+        Assert.Contains("doesn't move", error.Message, StringComparison.Ordinal);
+        Assert.Equal(1, LoftEndsTests.Value(error, "x"), 1e-12);
+        Assert.Equal(0, LoftEndsTests.Value(error, "z"), 1e-12);
+        var t = LoftEndsTests.Value(error, "t");
+        Assert.True(Math.Abs(t - 1.0 / 3) < 1e-12 || Math.Abs(t - 2.0 / 3) < 1e-12, $"t = {t}");
+    }
+
     [Fact]
     public void A_degree_25_centerline_with_knots_five_ulps_apart_is_lofted()
     {
