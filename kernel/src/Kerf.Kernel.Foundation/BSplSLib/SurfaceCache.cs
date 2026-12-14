@@ -178,14 +178,10 @@ internal class SurfaceCache : Transient
 
         if (_bezier)
         {
-            // Kerf (decision 90221): the Bernstein basis along the larger degree, then across the row it leaves
-            Span<double> tPowers = stackalloc double[minDegree + 1];
-            Span<double> qPowers = stackalloc double[minDegree + 1];
-            Span<double> basis = stackalloc double[minDegree + 1];
+            // Kerf (decisions 90221, 90226): Horner in t / (1 - t) along the larger degree, then across the row it
+            // leaves (the binomials taken on the fly there, the row being new at every call)
             global::Kerf.Engine.Geometry.Splines.BernsteinForm.Evaluate(0.5 + 0.5 * maxParam, 0.5 - 0.5 * maxParam, maxDegree, polesArray, cacheCols, transientCoeffs);
-            global::Kerf.Engine.Geometry.Splines.BernsteinForm.Powers(0.5 + 0.5 * minParam, 0.5 - 0.5 * minParam, minDegree, tPowers, qPowers);
-            global::Kerf.Engine.Geometry.Splines.BernsteinForm.Basis(minDegree, tPowers, qPowers, basis);
-            global::Kerf.Engine.Geometry.Splines.BernsteinForm.Combine(basis, minDegree + 1, transientCoeffs, dimension, aPoint);
+            global::Kerf.Engine.Geometry.Splines.BernsteinForm.EvaluateWithBinomials(0.5 + 0.5 * minParam, 0.5 - 0.5 * minParam, minDegree, transientCoeffs, dimension, 1.0, aPoint);
         }
         else
         {
@@ -458,11 +454,8 @@ internal class SurfaceCache : Transient
                                           Span<double> resultArray)
     {
         double maxT = 0.5 + 0.5 * maxParam, maxQ = 0.5 - 0.5 * maxParam;
-        Span<double> minT = stackalloc double[minDegree + 1];
-        Span<double> minQ = stackalloc double[minDegree + 1];
-        Span<double> basis = stackalloc double[minDegree + 1];
+        double minT = 0.5 + 0.5 * minParam, minQ = 0.5 - 0.5 * minParam;
         Span<double> row = stackalloc double[cacheCols];
-        global::Kerf.Engine.Geometry.Splines.BernsteinForm.Powers(0.5 + 0.5 * minParam, 0.5 - 0.5 * minParam, minDegree, minT, minQ);
         int rowStride = (minDeriv + 1) * dimension;
         int offset = 0;
         for (int k = 0; k <= maxDeriv; k++)
@@ -496,8 +489,8 @@ internal class SurfaceCache : Transient
                     global::Kerf.Engine.Geometry.Splines.BernsteinForm.Differences(row, count, dimension, 0.5 * (count - 1), row);
                     count--;
                 }
-                global::Kerf.Engine.Geometry.Splines.BernsteinForm.Basis(count - 1, minT, minQ, basis);
-                global::Kerf.Engine.Geometry.Splines.BernsteinForm.Combine(basis, count, row, dimension, point);
+                // Kerf (decision 90226): Horner in t / (1 - t) across too, the binomials taken on the fly
+                global::Kerf.Engine.Geometry.Splines.BernsteinForm.EvaluateWithBinomials(minT, minQ, count - 1, row, dimension, 1.0, point);
             }
         }
     }

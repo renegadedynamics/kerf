@@ -9,8 +9,9 @@ namespace Kerf.Engine.Geometry.Splines;
 /// (<see cref="BSplCLib.StableDegreeGate"/>, decision 90224). The span's de Boor poles are converted once per span by
 /// inserting both span ends to multiplicity degree (convex combinations only), and evaluated in the Bernstein basis,
 /// C(m, i) t^i (1 - t)^(m - i), whose terms are all nonnegative on the span: no power basis, whose conditioning at
-/// high degree is about 3^degree. <see cref="Evaluate"/> (Horner's rule in t / (1 - t), at Horner's cost) for long
-/// rows; <see cref="Basis"/> and <see cref="Combine"/> (the basis by products) for short ones.
+/// high degree is about 3^degree. <see cref="Evaluate"/> (Horner's rule in t / (1 - t), at Horner's cost) on poles
+/// scaled once by their binomials; <see cref="EvaluateWithBinomials"/> on poles that change at every call (the surface
+/// cache's cross direction, the direct path's Bezier spans; decision 90226).
 /// </summary>
 internal static class BernsteinForm
 {
@@ -97,63 +98,6 @@ internal static class BernsteinForm
     }
 
     /// <summary>
-    /// The powers t^i and q^i, i = 0 .. <paramref name="degree"/>, by products, q being 1 − t on the span (given,
-    /// so that a caller with a better-rounded 1 − t can pass it).
-    /// </summary>
-    public static void Powers(double t, double q, int degree, Span<double> tPowers, Span<double> qPowers)
-    {
-        tPowers[0] = 1.0;
-        qPowers[0] = 1.0;
-        for (int i = 1; i <= degree; i++)
-        {
-            tPowers[i] = tPowers[i - 1] * t;
-            qPowers[i] = qPowers[i - 1] * q;
-        }
-    }
-
-    /// <summary>The Bernstein basis of degree <paramref name="m"/> from <see cref="Powers"/>' powers.</summary>
-    public static void Basis(int m, ReadOnlySpan<double> tPowers, ReadOnlySpan<double> qPowers, Span<double> basis)
-    {
-        int row = m * (MaxDegree + 1);
-        for (int i = 0; i <= m; i++)
-        {
-            basis[i] = s_binomial[row + i] * tPowers[i] * qPowers[m - i];
-        }
-    }
-
-    /// <summary>
-    /// <paramref name="result"/>[0 .. width) = Σ basis[i] · poles[i · width .. (i + 1) · width), i &lt;
-    /// <paramref name="count"/>.
-    /// </summary>
-    public static void Combine(ReadOnlySpan<double> basis, int count, ReadOnlySpan<double> poles, int width,
-                               Span<double> result)
-    {
-        int c = 0;
-        if (Vector.IsHardwareAccelerated && width >= Vector<double>.Count)
-        {
-            int vw = Vector<double>.Count;
-            for (; c <= width - vw; c += vw)
-            {
-                var sum = new Vector<double>(poles.Slice(c, vw)) * basis[0];
-                for (int i = 1; i < count; i++)
-                {
-                    sum += new Vector<double>(poles.Slice(i * width + c, vw)) * basis[i];
-                }
-                sum.CopyTo(result.Slice(c, vw));
-            }
-        }
-        for (; c < width; c++)
-        {
-            double sum = poles[c] * basis[0];
-            for (int i = 1; i < count; i++)
-            {
-                sum += poles[i * width + c] * basis[i];
-            }
-            result[c] = sum;
-        }
-    }
-
-    /// <summary>
     /// Multiplies, in place, pole i of <paramref name="count"/> poles (degree count − 1) of <paramref name="width"/>
     /// values by the binomial C(count − 1, i), for <see cref="Evaluate"/>.
     /// </summary>
@@ -176,7 +120,7 @@ internal static class BernsteinForm
     /// multiplied by their binomials (<see cref="ScaleByBinomials"/>), q being 1 − t: by Horner's rule in r = t / q
     /// times q^m where |t| ≤ |q|, else in r = q / t times t^m (the scheme of Schumaker and Volk). On the span r lies in
     /// [0, 1] and every term is of the sign of its pole, so the rounding is bounded by the degree times the sum of the
-    /// terms' sizes, as the basis by products and de Casteljau's scheme: the Bernstein form's own conditioning, at
+    /// terms' sizes, as de Casteljau's scheme: the Bernstein form's own conditioning, at
     /// Horner's cost.
     /// </summary>
     public static void Evaluate(double t, double q, int m, ReadOnlySpan<double> scaledPoles, int width, Span<double> result)
