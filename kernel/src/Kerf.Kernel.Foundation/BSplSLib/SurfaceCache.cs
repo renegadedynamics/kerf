@@ -49,6 +49,10 @@ internal class SurfaceCache : Transient
     private readonly double[]? _coefficients;
     private int _orders;
     private bool _acrossBezier;
+    // Kerf (decision 90231): the cache's local parameter s is taken about the span's middle as rounded
+    // (SpanStart + SpanLength / 2), the Bernstein form is on the exact span: the rounded middle's offset from the
+    // exact one, in units of s (along the larger degree, then across), added to s before the Bernstein parameter
+    private double _maxShift, _minShift;
     private bool _bezier;
 
     /// <summary>
@@ -173,6 +177,10 @@ internal class SurfaceCache : Transient
             global::Kerf.Engine.Geometry.Splines.BernsteinForm.ScaleByBinomials(_polesWeights.AsSpan(), maxDegree + 1, _polesWeights.RowLength());
             ReadOnlySpan<double> knotsMin = _exact.AsSpan((maxDegree + 1) * _polesWeights.RowLength(), 2 * minDegree);
             _acrossBezier = minDegree < 1 || global::Kerf.Engine.Geometry.Splines.BernsteinForm.IsBezierSpan(minDegree, knotsMin);
+            double shiftU = (spanStartU - _paramsU.SpanStart - spanLengthU) / spanLengthU;
+            double shiftV = (spanStartV - _paramsV.SpanStart - spanLengthV) / spanLengthV;
+            bool isMaxU = _paramsU.Degree > _paramsV.Degree;
+            (_maxShift, _minShift) = isMaxU ? (shiftU, shiftV) : (shiftV, shiftU);
             _orders = 0;
         }
     }
@@ -286,8 +294,9 @@ internal class SurfaceCache : Transient
         {
             // Kerf (decisions 90221, 90226): Horner in t / (1 - t) along the larger degree, then across the row it
             // leaves (the binomials taken on the fly there, the row being new at every call)
-            global::Kerf.Engine.Geometry.Splines.BernsteinForm.Evaluate(0.5 + 0.5 * maxParam, 0.5 - 0.5 * maxParam, maxDegree, polesArray, cacheCols, transientCoeffs);
-            global::Kerf.Engine.Geometry.Splines.BernsteinForm.EvaluateWithBinomials(0.5 + 0.5 * minParam, 0.5 - 0.5 * minParam, minDegree, transientCoeffs, dimension, 1.0, aPoint);
+            double maxS = maxParam + _maxShift, minS = minParam + _minShift;
+            global::Kerf.Engine.Geometry.Splines.BernsteinForm.Evaluate(0.5 + 0.5 * maxS, 0.5 - 0.5 * maxS, maxDegree, polesArray, cacheCols, transientCoeffs);
+            global::Kerf.Engine.Geometry.Splines.BernsteinForm.EvaluateWithBinomials(0.5 + 0.5 * minS, 0.5 - 0.5 * minS, minDegree, transientCoeffs, dimension, 1.0, aPoint);
         }
         else
         {
@@ -557,6 +566,8 @@ internal class SurfaceCache : Transient
         int minDegree = Min(_paramsU.Degree, _paramsV.Degree);
         int dimension = _isRational ? 4 : 3;
         int cacheCols = _polesWeights.RowLength();
+        maxParam += _maxShift;
+        minParam += _minShift;
         double maxT = 0.5 + 0.5 * maxParam, maxQ = 0.5 - 0.5 * maxParam;
         double minT = 0.5 + 0.5 * minParam, minQ = 0.5 - 0.5 * minParam;
         Span<double> row = stackalloc double[cacheCols];

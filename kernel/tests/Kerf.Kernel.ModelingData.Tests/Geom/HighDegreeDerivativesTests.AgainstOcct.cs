@@ -347,8 +347,12 @@ public partial class HighDegreeDerivativesTests
         Conclude(bad);
     }
 
-    /// <summary>Unequal spans, surfaces, per path (decision 90231): measured 2.4e-12, 7.0e-12, 1.2e-10.</summary>
-    private static readonly double[] UnequalSurfaceBounds = [1e-11, 2e-11, 3e-10];
+    /// <summary>
+    /// Unequal spans, surfaces, per path (decision 90231): measured 2.4e-12, 1.1e-12, 1.4e-12. Before the cache took its
+    /// local parameter's rounded span middle into account, the adaptor was 7.0e-12 (D0, D1) and 1.2e-10 (D2) on spans
+    /// near u or v = 2 (ulp(2) over a half span of 5e-4).
+    /// </summary>
+    private static readonly double[] UnequalSurfaceBounds = [5e-12, 5e-12, 5e-12];
 
 
     private void Conclude(List<string> bad)
