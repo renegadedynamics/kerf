@@ -33,3 +33,6 @@
     difference (decision 90211).
   - A section a fraction of the hold off a face whose parameter runs very unevenly, far from the origin, is no longer
     refused `modeling.loft-face-off-section` from a foot that hadn't settled (decision 90211).
+  - A Curvature end whose section lies 0.4 to 0.9 of the hold off a patch face bunched to a near stop (degree 9 at 1e-2 mm
+    far from the origin, degree 25) is now proved, its foot placed by interval Newton, where it was refused
+    `modeling.loft-not-proved` (decision 90212).
