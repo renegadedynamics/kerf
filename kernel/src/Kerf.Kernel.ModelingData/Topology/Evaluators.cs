@@ -339,18 +339,17 @@ internal static class CurveMeasures
 {
     // OCCT's forms without a tolerance use a few Gauss points over the whole range: 1.5% out on an ellipse of ten to one,
     // and a parameter at half the length that isn't halfway along a symmetric curve (decision 1768). What the public API
-    // promises is a length, so it halves the range until the answer settles: to one part in 1e9, or to 1e-9 where the length
-    // is under 1 (decision 90341; an absolute 1e-9 on a length of a million is never reached, and each integral ran all
-    // 13 halvings, at every step of the search for a point by length)
+    // promises is a length, so it halves the range until the answer settles (to 1e-9; a stiff spline's panels to one part
+    // in 1e9 where that is looser, decision 90341)
     private const double Settled = 1e-9;
 
     public static double Length(Engine.Geometry.Adaptors.CurveAdaptorBase curve) =>
         Breaks(curve) is { } breaks ? Sum(curve, breaks, curve.FirstParameter(), curve.LastParameter())
-                                    : Engine.Measurement.AbscissaPoint.Length(curve, Settled, relative: true);
+                                    : Engine.Measurement.AbscissaPoint.Length(curve, Settled);
 
     public static double Length(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double u1, double u2) =>
         Breaks(curve) is { } breaks ? Sum(curve, breaks, Math.Min(u1, u2), Math.Max(u1, u2))
-                                    : Engine.Measurement.AbscissaPoint.Length(curve, u1, u2, Settled, relative: true);
+                                    : Engine.Measurement.AbscissaPoint.Length(curve, u1, u2, Settled);
 
     public static double ParameterAtLength(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double length, double from)
     {
@@ -373,7 +372,7 @@ internal static class CurveMeasures
             // As OCCT's search: no length is the point itself, and one within the length's precision of the end is the end
             (u, ranOn) = Math.Abs(length) <= Engine.Foundation.Precision.Confusion()
                 ? (from, false)
-                : Walk(curve, panels, length, from, first, last, snapToEnd: true);
+                : Walk(curve, panels, length, from, first, last, stiff: true);
         }
         else
         {
@@ -403,7 +402,7 @@ internal static class CurveMeasures
 
     private static double Occt(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double length, double from)
     {
-        var abscissa = new Engine.Measurement.AbscissaPoint(Settled, curve, length, from, relative: true);
+        var abscissa = new Engine.Measurement.AbscissaPoint(Settled, curve, length, from);
         return abscissa.IsDone ? abscissa.Parameter() : throw new InvalidOperationException("The point at that length couldn't be found.");
     }
 
@@ -447,23 +446,40 @@ internal static class CurveMeasures
             return null;
         }
 
-        Engine.Measurement.Points.CurveAbscissaPoint.SettledLength(curve, first, last, Settled, out int n);
-        if (n < StiffSubintervals)
+        // Span by span, as OCCT measures a curve over its intervals of CN: a smooth curve's span settles on a few
+        // subintervals, and only a span whose speed varies by orders of magnitude needs hundreds
+        double[] spans = Engine.Measurement.IntegrationSpans.Of(curve);
+        var counts = new int[spans.Length - 1];
+        bool stiff = false;
+        for (int i = 0; i + 1 < spans.Length; i++)
+        {
+            if (spans[i + 1] > spans[i])
+            {
+                Engine.Measurement.Points.CurveAbscissaPoint.SettledLength(curve, spans[i], spans[i + 1], Settled, out counts[i]);
+                stiff |= counts[i] >= StiffSubintervals;
+            }
+        }
+
+        if (!stiff)
         {
             return null;
         }
 
-        var panels = new double[n + 1];
-        for (int i = 0; i <= n; i++)
+        var panels = new List<double> { spans[0] };
+        for (int i = 0; i + 1 < spans.Length; i++)
         {
-            panels[i] = i == n ? last : first + ((last - first) * i / n);
+            for (int k = 1; k <= counts[i]; k++)
+            {
+                panels.Add(k == counts[i] ? spans[i + 1] : spans[i] + ((spans[i + 1] - spans[i]) * k / counts[i]));
+            }
         }
 
-        return panels;
+        return [.. panels];
     }
 
-    private static double Piece(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double a, double b) =>
-        b > a ? Engine.Measurement.Points.CurveAbscissaPoint.Length(curve, a, b, Settled, relative: true) : 0;
+    // A stiff curve's panels settle to one part in 1e9 (decision 90341); the spans of other curves to 1e-9, as before
+    private static double Piece(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double a, double b, bool stiff = false) =>
+        b > a ? Engine.Measurement.Points.CurveAbscissaPoint.Length(curve, a, b, Settled, stiff) : 0;
 
     private static double Sum(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double[] breaks, double a, double b)
     {
@@ -483,7 +499,7 @@ internal static class CurveMeasures
     // The parameter length along from from (within the range), span by span, and within the span where it ends by bracketed
     // Newton steps; past the end, run on along the curve by OCCT's search, and said so
     private static (double U, bool RanOn) Walk(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double[] breaks, double length, double from,
-                                               double first, double last, bool snapToEnd = false)
+                                               double first, double last, bool stiff = false)
     {
         bool forward = length >= 0;
         double remaining = Math.Abs(length), u = Math.Clamp(from, first, last);
@@ -491,15 +507,15 @@ internal static class CurveMeasures
                             : breaks.Where(k => k < u && k > first).Append(first).Where(k => k < u).Distinct().OrderDescending().ToList();
         foreach (double stop in stops)
         {
-            double l = forward ? Piece(curve, u, stop) : Piece(curve, stop, u);
+            double l = forward ? Piece(curve, u, stop, stiff) : Piece(curve, stop, u, stiff);
             if (l >= remaining)
             {
-                if (snapToEnd && stop == (forward ? last : first) && l - remaining <= Settled * Math.Max(1, Math.Abs(length)))
+                if (stiff && stop == (forward ? last : first) && l - remaining <= Settled * Math.Max(1, Math.Abs(length)))
                 {
                     return (stop, false);
                 }
 
-                return (Solve(curve, u, stop, remaining, forward), false);
+                return (Solve(curve, u, stop, remaining, forward, stiff), false);
             }
 
             remaining -= l;
@@ -515,12 +531,12 @@ internal static class CurveMeasures
         return (Occt(curve, forward ? remaining : -remaining, u), true);
     }
 
-    private static double Solve(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double u, double stop, double target, bool forward)
+    private static double Solve(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double u, double stop, double target, bool forward, bool stiff = false)
     {
         double lo = Math.Min(u, stop), hi = Math.Max(u, stop), t = u + (stop - u) * 0.5;
         for (int i = 0; i < 100 && hi - lo > 1e-15 * Math.Max(1, Math.Abs(t)); i++)
         {
-            double g = (forward ? Piece(curve, u, t) : Piece(curve, t, u)) - target;
+            double g = (forward ? Piece(curve, u, t, stiff) : Piece(curve, t, u, stiff)) - target;
             if (Math.Abs(g) <= 1e-12 * Math.Max(1, target))
             {
                 return t;
