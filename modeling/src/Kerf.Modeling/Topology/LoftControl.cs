@@ -605,6 +605,15 @@ public sealed record LoftReport
 
         /// <summary>The point of the section given that moved furthest (<see cref="SectionMoved"/>); null where nothing moved.</summary>
         public Point3D? SectionMovedAt { get; init; }
+
+        /// <summary>
+        /// The weight the loft left the section with: the condition's own (<see cref="Requested"/>), but for a
+        /// <see cref="SectionCondition.Curvature"/> end of the default weight whose bend would carry the loft past its
+        /// sections by more than 5e-2 of its largest section's size, the shorter one it was built with, its tangent shortened
+        /// so the bend stays near the section (decision 90361; its curvature is the faces' all the same); null for conditions
+        /// without a weight.
+        /// </summary>
+        public double? Weight { get; init; }
     }
 
     /// <summary>A run of a Tangent or Curvature end's section, a part of one of its edges along which the same faces lie
