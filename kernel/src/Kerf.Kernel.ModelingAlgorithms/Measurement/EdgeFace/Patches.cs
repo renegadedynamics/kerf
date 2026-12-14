@@ -464,7 +464,7 @@ internal sealed class Patch
 
         Vec axis = sum * (1 / length);
         double cosMin = 1, dMin = double.MaxValue, largest = 0, dropped = 0;
-        bool zero = false;
+        bool zero = false, rounded = false;
         int counted = 0;
         foreach (Vec v in d)
         {
@@ -489,11 +489,12 @@ internal sealed class Patch
                 // nothing of the normals' directions (review 5's M3, where a pole's parts were otherwise never one sheet).
                 // How large beside the largest is kept, so the band can tell whether it could turn the normals by more than
                 // its tolerance allows (review 6's N1)
-                if (size > e)
-                {
-                    dropped = Math.Max(dropped, size / largest);
-                }
+                // Its true size is at most size + e (review 11's P2: one dropped by its own rounding was not counted)
+                dropped = Math.Max(dropped, (size + e) / largest);
 
+                // Not an exact nought: its true value (within e of this one) can point anywhere, and where it rules, near
+                // a corner, so can the normal: the cone doesn't hold there (review 11's P2)
+                rounded = true;
                 zero = true;
                 continue;
             }
@@ -566,7 +567,8 @@ internal sealed class Patch
         // 10's N1 and P1: D's derivatives were bounded by the computed steps alone, and exact arithmetic over a reweighted
         // sphere's tiny parts found |D_s| up to 1.2e-5 of itself above that; most of it was the steps of hh rounded beyond
         // eMax, now made so that they aren't (Steps), after which exact arithmetic over the same 1,800 parts finds every
-        // corner coefficient within 0.014·eMax)
+        // corner coefficient within 0.014·eMax; a second difference's own evaluation, rounded against the coefficients' sizes,
+        // adds under 3u·max mag, about 0.02·eMax, within γ's slack: review 11's N1)
         double rS = dS + (2 * eMax), rT = dT + (2 * eMax);
         // The tangential parts of D_s and D_t, |N × D_e| (review 9's S1′): N is within the cone, so |N − axis| ≤ √(2(1 − cos
         // half)), and axis × D_e is a polynomial whose coefficients are axis × D_e's, each a step of D's coefficients, each
@@ -580,6 +582,7 @@ internal sealed class Patch
             up * (dTT + (4 * eMax)) * dm * (dm - 1))
         {
             Dropped = dropped,
+            Held = !rounded,
             Ts = Math.Min(ts, ds),
             Tt = Math.Min(tt, dt),
         };
@@ -716,10 +719,8 @@ internal sealed class Patch
             double size = v.Length, e = gamma * net.Magnitude[k];
             if (size <= e || size <= 1e-10 * largest)
             {
-                if (size > e)
-                {
-                    dropped = Math.Max(dropped, size / largest);
-                }
+                // Its true size is at most size + e (review 11's P2: one dropped by its own rounding was not counted)
+                dropped = Math.Max(dropped, (size + e) / largest);
 
                 continue;
             }
@@ -886,9 +887,21 @@ internal sealed record NormalInfo(bool Valid, Vec Axis, double CosHalf, double D
     /// cone (review 6's N1).</summary>
     internal double Dropped { get; init; }
 
+    /// <summary>Whether the cone holds every normal of the part: no coefficient was taken as nought but exact noughts (an
+    /// exact nought adds nothing to D, a sum of the others with weights not negative, so the normal stays within their
+    /// cone). False where one was taken as nought within its rounding: its true value, within that rounding of the one
+    /// computed, may point anywhere, and so may the normal near the corner it rules (review 11's P2). Then its true size is
+    /// counted in <see cref="Dropped"/>, and the band reads the cone for a side (one sheet, `Monotone`) only where that
+    /// share of the part's size is under a hundredth of the tolerance (review 6's N1 rule); <see cref="DMin"/> is nought, so
+    /// <see cref="Ts"/> and <see cref="Tt"/> are not read. An offset's cell box still takes the cone (decision 89608: the
+    /// coordinator's ruling is asked). <see cref="Ds"/>, <see cref="Dt"/> and the second-derivative bounds take every
+    /// coefficient, dropped or not, and hold either way.</summary>
+    internal bool Held { get; init; }
+
     /// <summary>Bounds on the tangential parts of D's derivatives, |N × D_s| and |N × D_t| over the patch, N the unit normal
     /// (so |N_s| ≤ Ts / |D|, where Ds / |D| counts D's change of length too); at most Ds and Dt. All of these allow for each
-    /// coefficient's rounding.</summary>
+    /// coefficient's rounding. The cone, Ts and Tt hold only where <see cref="DMin"/> is above nought (exact arithmetic finds
+    /// Ts and Tt up to 10 times too small where it is nought, review 11's P2); see <see cref="Held"/>.</summary>
     internal double Ts { get; init; }
 
     internal double Tt { get; init; }
