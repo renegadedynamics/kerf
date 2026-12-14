@@ -5,6 +5,8 @@
   cached point 2.3e-6 off, so lofts built G2 to it, projections, meshes and normals read a wrongly evaluated face.
   Non-rational spans of degree 14 and under, and weights within 4, are OCCT's to the bit, as before (OCCT's error
   stays there: up to about 1e-10 non-rational at degree 14, 4e-9 with weights within 4). The adaptors' cache holds such
-  spans in Bernstein form: curves at about the old cost (×1.0–1.5), surfaces ×1.4–1.9.
+  spans in Bernstein form, and the geometry evaluates Bezier spans in it directly (decision 90226): by the geometry, Bezier
+  curves and faces of high degree take 0.1 to 0.3 of the old time and B-spline spans up to 1.33 times it; through an
+  adaptor, curves take 1.0 to 1.5 times the old time and surfaces 1.0 to 1.7 times it.
 - **Results change: were wrong. `Segment` of a Bezier curve or surface on the same spans is right** (decision 90225):
   OCCT's power basis put a degree-25 piece 0.41 off; blossoming keeps it to 1e-12.
