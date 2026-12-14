@@ -1,5 +1,8 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
+using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Brep;
 using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
@@ -47,6 +50,51 @@ internal sealed class PoleBounds
         Revolution,
         LineRevolution,
         Flat,
+        None,
+    }
+
+    // Kerf (decision 90342): what a frozen TShape's geometry makes (its Bézier patches, cut by knot insertion, the cost of a
+    // B-spline of many poles) is kept with it, by the bounds asked for; a PoleBounds is that placed as the shape is. The
+    // patches are the same whoever made them, so two threads that make them at once keep either; their bounds per patch
+    // are kept in a concurrent table. Nothing is kept inside a working overlay, nor for a shape that isn't frozen
+    private enum Asked
+    {
+        Curve,
+        Surface,
+        AnySurface,
+        OffsetBasis,
+    }
+
+    private sealed record Made(Patches? Patches, Kind Kind, Axis3D Axis = default, Axis3D Line = default);
+
+    private sealed class Slots
+    {
+        public readonly Made?[] Kept = new Made?[4];
+    }
+
+    private static readonly ConditionalWeakTable<TShape, Slots> KeptMade = new();
+
+    // Null where the geometry isn't bounded from poles; a Made with no patches only for the kinds that need none
+    private static Made? Kept(in Shape shape, Asked asked, Func<Made?> make)
+    {
+        if (shape.TShape() is not { IsFrozen: true } tShape || WorkingOverlay.Current is not null)
+        {
+            return make();
+        }
+
+        Slots slots = KeptMade.GetValue(tShape, static _ => new Slots());
+        if (Volatile.Read(ref slots.Kept[(int)asked]) is { } kept)
+        {
+            return kept.Kind == Kind.None ? null : kept;
+        }
+
+        Made made = make() ?? new Made(null, Kind.None);
+        Volatile.Write(ref slots.Kept[(int)asked], made);
+        return made.Kind == Kind.None ? null : made;
+    }
+
+    private PoleBounds(Made made, Transform3D placing, Face face) : this(made.Patches, made.Kind, placing, face, made.Axis, made.Line)
+    {
     }
 
     /// <summary>Bounds on a surface's derivatives' sizes over a box.</summary>
@@ -73,10 +121,8 @@ internal sealed class PoleBounds
                 return null;
             }
 
-            Curve3D plain = Plain(curve);
-            plain = Unperiodic(plain, true);
-
-            return Patches.Of(plain) is { } c ? new PoleBounds(c, Kind.Surface, location.Transform, default) : null;
+            return Kept(edge, Asked.Curve, () => Patches.Of(Unperiodic(Plain(curve), true)) is { } c ? new Made(c, Kind.Surface) : null)
+                is { } made ? new PoleBounds(made, location.Transform, default) : null;
         }
         catch (Exception e) when (Foundation.Refusal.IsFailure(e))
         {
@@ -93,17 +139,20 @@ internal sealed class PoleBounds
         try
         {
             Surface? surface = Tool.Surface(face, out Placement location);
-            Surface? basis = surface is TrimmedSurface trimmed ? trimmed.BasisSurface : surface;
-            if (basis is BSplineSurface spline && (spline.IsUPeriodic || spline.IsVPeriodic))
+            return Kept(face, Asked.AnySurface, () =>
             {
-                // Made non-periodic and cut to a period, which clamps its knots
-                spline.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
-                BSplineSurface flat = spline.IsUPeriodic ? spline.WithUNonPeriodic() : spline;
-                flat = flat.IsVPeriodic ? flat.WithVNonPeriodic() : flat;
-                basis = flat.Segmented(u1, u2, v1, v2);
-            }
+                Surface? basis = surface is TrimmedSurface trimmed ? trimmed.BasisSurface : surface;
+                if (basis is BSplineSurface spline && (spline.IsUPeriodic || spline.IsVPeriodic))
+                {
+                    // Made non-periodic and cut to a period, which clamps its knots
+                    spline.ParameterBounds(out double u1, out double u2, out double v1, out double v2);
+                    BSplineSurface flat = spline.IsUPeriodic ? spline.WithUNonPeriodic() : spline;
+                    flat = flat.IsVPeriodic ? flat.WithVNonPeriodic() : flat;
+                    basis = flat.Segmented(u1, u2, v1, v2);
+                }
 
-            return From(basis, location.Transform, face, unperiodic: true);
+                return From(basis, unperiodic: true);
+            }) is { } made ? new PoleBounds(made, location.Transform, face) : null;
         }
         catch (Exception e) when (Foundation.Refusal.IsFailure(e))
         {
@@ -118,7 +167,8 @@ internal sealed class PoleBounds
         {
             Surface? surface = Tool.Surface(face, out Placement location);
             // The mesher's surface is placed: a location's scale scales every derivative
-            return From(surface is TrimmedSurface trimmed ? trimmed.BasisSurface : surface, location.Transform, face);
+            return Kept(face, Asked.Surface, () => From(surface is TrimmedSurface trimmed ? trimmed.BasisSurface : surface))
+                is { } made ? new PoleBounds(made, location.Transform, face) : null;
         }
         catch (Exception e) when (Foundation.Refusal.IsFailure(e))
         {
@@ -141,7 +191,8 @@ internal sealed class PoleBounds
             }
 
             Surface basis = offset.BasisSurface is TrimmedSurface t ? t.BasisSurface : offset.BasisSurface;
-            return From(basis, location.Transform, face, unperiodic: true) is { } bounds ? (bounds, basis, offset.Offset) : null;
+            return Kept(face, Asked.OffsetBasis, () => From(basis, unperiodic: true)) is { } made
+                ? (new PoleBounds(made, location.Transform, face), basis, offset.Offset) : null;
         }
         catch (Exception e) when (Foundation.Refusal.IsFailure(e))
         {
@@ -151,21 +202,21 @@ internal sealed class PoleBounds
 
     // A periodic curve is bounded as its copy made non-periodic where unperiodic (the distance's search, decision 2719);
     // the mesher keeps periodic sweeps sampled
-    private static PoleBounds? From(Surface? basis, Transform3D placing, in Face bounds, bool unperiodic = false)
+    private static Made? From(Surface? basis, bool unperiodic = false)
     {
         switch (basis)
         {
             case BSplineSurface spline when !spline.IsUPeriodic && !spline.IsVPeriodic:
-                return Patches.Of(spline) is { } t ? new PoleBounds(t, Kind.Surface, placing, bounds) : null;
+                return Patches.Of(spline) is { } t ? new Made(t, Kind.Surface) : null;
             case BezierSurface bezier:
-                return Patches.Of(bezier) is { } b ? new PoleBounds(b, Kind.Surface, placing, bounds) : null;
+                return Patches.Of(bezier) is { } b ? new Made(b, Kind.Surface) : null;
             case ExtrusionSurface extrusion:
-                return Plain(extrusion.BasisCurve) is LineCurve3D ? new PoleBounds(null, Kind.Flat, placing, bounds)
-                    : Patches.Of(Unperiodic(extrusion.BasisCurve, unperiodic)) is { } c ? new PoleBounds(c, Kind.Extrusion, placing, bounds) : null;
+                return Plain(extrusion.BasisCurve) is LineCurve3D ? new Made(null, Kind.Flat)
+                    : Patches.Of(Unperiodic(extrusion.BasisCurve, unperiodic)) is { } c ? new Made(c, Kind.Extrusion) : null;
             case RevolutionSurface revolution:
                 return Plain(revolution.BasisCurve) is LineCurve3D line
-                    ? new PoleBounds(null, Kind.LineRevolution, placing, bounds, revolution.Axis, line.Axis)
-                    : Patches.Of(Unperiodic(revolution.BasisCurve, unperiodic)) is { } r ? new PoleBounds(r, Kind.Revolution, placing, bounds, revolution.Axis) : null;
+                    ? new Made(null, Kind.LineRevolution, revolution.Axis, line.Axis)
+                    : Patches.Of(Unperiodic(revolution.BasisCurve, unperiodic)) is { } r ? new Made(r, Kind.Revolution, revolution.Axis) : null;
             default:
                 return null;
         }
@@ -469,7 +520,9 @@ internal sealed class PoleBounds
         private readonly int _p, _q;
 
         // Each whole patch's bounds, once worked out
-        private readonly Dictionary<(int, int), (Sizes Sizes, double Rho)> _whole = [];
+        // (concurrent: a frozen shape's patches are kept and shared across threads, decision 90342; a patch's bounds are the
+        // same whoever works them out)
+        private readonly ConcurrentDictionary<(int, int), (Sizes Sizes, double Rho)> _whole = new();
 
         private Patches(double[,,] net, double[] u, double[] v, int p, int q) => (_net, _u, _v, _p, _q) = (net, u, v, p, q);
 
@@ -726,7 +779,7 @@ internal sealed class PoleBounds
                         if (!_whole.TryGetValue((a, b), out var kept))
                         {
                             kept.Sizes = Patch(a, b, _u[a], _u[a + 1], _v[b], _v[b + 1], out kept.Rho, fromAxis);
-                            _whole[(a, b)] = kept;
+                            _whole.TryAdd((a, b), kept);
                         }
 
                         (s, r) = kept;
