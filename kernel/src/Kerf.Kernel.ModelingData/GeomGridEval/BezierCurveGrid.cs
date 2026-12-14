@@ -52,7 +52,14 @@ internal sealed class BezierCurveGrid : GeomGridEvalGrid.ICurveEvaluator
 
         for (int i = theParams.Lower(); i <= theParams.Upper(); ++i)
         {
-            cache.D0(theParams.Value(i), out Point3D p);
+            double u = theParams.Value(i);
+            // Kerf (decision 90231): off [0, 1] the Bernstein form's terms alternate; a stable-path cache is not extrapolated (as the adaptors, decision 90230)
+            if (cache.ExtrapolatesBernstein(u))
+            {
+                result.SetValue(i - theParams.Lower() + 1, _geom.EvalD0(u));
+                continue;
+            }
+            cache.D0(u, out Point3D p);
             result.SetValue(i - theParams.Lower() + 1, p);
         }
         return result;
@@ -73,7 +80,13 @@ internal sealed class BezierCurveGrid : GeomGridEvalGrid.ICurveEvaluator
 
         for (int i = theParams.Lower(); i <= theParams.Upper(); ++i)
         {
-            cache.D1(theParams.Value(i), out Point3D p, out Vector3D d1);
+            double u = theParams.Value(i);
+            if (cache.ExtrapolatesBernstein(u))
+            {
+                result[i - theParams.Lower() + 1] = _geom.EvalD1(u);
+                continue;
+            }
+            cache.D1(u, out Point3D p, out Vector3D d1);
             result[i - theParams.Lower() + 1] = new Curve3D.ResD1 { Point = p, D1 = d1 };
         }
         return result;
@@ -94,7 +107,13 @@ internal sealed class BezierCurveGrid : GeomGridEvalGrid.ICurveEvaluator
 
         for (int i = theParams.Lower(); i <= theParams.Upper(); ++i)
         {
-            cache.D2(theParams.Value(i), out Point3D p, out Vector3D d1, out Vector3D d2);
+            double u = theParams.Value(i);
+            if (cache.ExtrapolatesBernstein(u))
+            {
+                result[i - theParams.Lower() + 1] = _geom.EvalD2(u);
+                continue;
+            }
+            cache.D2(u, out Point3D p, out Vector3D d1, out Vector3D d2);
             result[i - theParams.Lower() + 1] = new Curve3D.ResD2 { Point = p, D1 = d1, D2 = d2 };
         }
         return result;
@@ -115,7 +134,13 @@ internal sealed class BezierCurveGrid : GeomGridEvalGrid.ICurveEvaluator
 
         for (int i = theParams.Lower(); i <= theParams.Upper(); ++i)
         {
-            cache.D3(theParams.Value(i), out Point3D p, out Vector3D d1, out Vector3D d2, out Vector3D d3);
+            double u = theParams.Value(i);
+            if (cache.ExtrapolatesBernstein(u))
+            {
+                result[i - theParams.Lower() + 1] = _geom.EvalD3(u);
+                continue;
+            }
+            cache.D3(u, out Point3D p, out Vector3D d1, out Vector3D d2, out Vector3D d3);
             result[i - theParams.Lower() + 1] = new Curve3D.ResD3 { Point = p, D1 = d1, D2 = d2, D3 = d3 };
         }
         return result;

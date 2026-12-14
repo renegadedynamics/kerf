@@ -178,16 +178,178 @@ public partial class HighDegreeDerivativesTests
     /// where the stable path measured above OCCT's is the adaptor's D3 on a periodic non-rational degree-15 curve,
     /// 7.5e-12 against 6.1e-12 (the cache differences the span's rounded Bezier poles three times, decision 90228).
     /// </summary>
-    private void Judge(string name, (double[] Stable, double[] Occt) r, double[] bounds, List<string> bad)
+    private void Judge(string name, (double[] Stable, double[] Occt) r, double[] bounds, List<string> bad,
+                       string[]? paths = null, double floor = 1e-12)
     {
-        output.WriteLine($"{name}: " + string.Join("; ", Paths.Select((p, i) => $"{p} {r.Stable[i]:E1} (OCCT {r.Occt[i]:E1})")));
-        for (int i = 0; i < Paths.Length; i++)
+        paths ??= Paths;
+        output.WriteLine($"{name}: " + string.Join("; ", paths.Select((p, i) => $"{p} {r.Stable[i]:E1} (OCCT {r.Occt[i]:E1})")));
+        for (int i = 0; i < paths.Length; i++)
         {
-            Track($"{name.Split(' ')[0]} {Paths[i]}", r.Stable[i], name);
-            if (!(r.Stable[i] < bounds[i])) bad.Add($"{name}: {Paths[i]} {r.Stable[i]:E2} past {bounds[i]:E0}");
-            if (!(r.Stable[i] <= Math.Max(2 * r.Occt[i], 1e-12))) bad.Add($"{name}: {Paths[i]} {r.Stable[i]:E2} worse than twice OCCT's {r.Occt[i]:E2}");
+            Track($"{name.Split(' ')[0]} {paths[i]}", r.Stable[i], name);
+            if (!(r.Stable[i] < bounds[i])) bad.Add($"{name}: {paths[i]} {r.Stable[i]:E2} past {bounds[i]:E0}");
+            if (!(r.Stable[i] <= Math.Max(2 * r.Occt[i], floor))) bad.Add($"{name}: {paths[i]} {r.Stable[i]:E2} worse than twice OCCT's {r.Occt[i]:E2}");
         }
     }
+
+    /// <summary>The paths of a surface: the geometry (D0 .. D3), the adaptor's D0 and D1, its D2.</summary>
+    private static readonly string[] SurfacePaths = ["geometry", "adaptor D0-D1", "adaptor D2"];
+
+    /// <summary>
+    /// As <see cref="Compare"/>, for a surface (<see cref="SurfacePaths"/>), at points (u, v) inside the domain.
+    /// </summary>
+    private (double[] Stable, double[] Occt) CompareSurface(SurfaceCase c, IEnumerable<(double U, double V)> pars)
+    {
+        var stable = new double[3];
+        var occt = new double[3];
+        var at = pars.ToArray();
+        var exact = at.Select(x => Exact(c, x.U, x.V, false, false)).ToArray();
+        foreach (bool onOcct in new[] { false, true })
+        {
+            var worst = onOcct ? occt : stable;
+            global::Kerf.Engine.Geometry.Splines.BSplCLib.SetOcctAtEveryDegree(onOcct);
+            try
+            {
+                Surface s = Make(c);
+                var a = new SurfaceAdaptor(s);
+                for (int i = 0; i < at.Length; i++)
+                {
+                    var (u, v) = at[i];
+                    double[,][] e = exact[i];
+                    double[] sc = Scales(e);
+                    static Vector3D V(Point3D p) => new(p.X, p.Y, p.Z);
+                    var d3 = s.EvalD3(u, v);
+                    worst[0] = new[]
+                    {
+                        worst[0], Err(e[0, 0], V(s.EvalD0(u, v)), sc[0]), Err(e[0, 0], V(d3.Point), sc[0]),
+                        Err(e[1, 0], d3.D1U, sc[1]), Err(e[0, 1], d3.D1V, sc[1]), Err(e[2, 0], d3.D2U, sc[2]),
+                        Err(e[0, 2], d3.D2V, sc[2]), Err(e[1, 1], d3.D2UV, sc[2]), Err(e[3, 0], d3.D3U, sc[3]),
+                        Err(e[0, 3], d3.D3V, sc[3]), Err(e[2, 1], d3.D3UUV, sc[3]), Err(e[1, 2], d3.D3UVV, sc[3]),
+                    }.Max();
+                    var a1 = a.EvalD1(u, v);
+                    worst[1] = new[]
+                    {
+                        worst[1], Err(e[0, 0], V(a.EvalD0(u, v)), sc[0]), Err(e[0, 0], V(a1.Point), sc[0]),
+                        Err(e[1, 0], a1.D1U, sc[1]), Err(e[0, 1], a1.D1V, sc[1]),
+                    }.Max();
+                    var a2 = a.EvalD2(u, v);
+                    worst[2] = new[]
+                    {
+                        worst[2], Err(e[0, 0], V(a2.Point), sc[0]), Err(e[1, 0], a2.D1U, sc[1]), Err(e[0, 1], a2.D1V, sc[1]),
+                        Err(e[2, 0], a2.D2U, sc[2]), Err(e[0, 2], a2.D2V, sc[2]), Err(e[1, 1], a2.D2UV, sc[2]),
+                    }.Max();
+                }
+            }
+            finally
+            {
+                global::Kerf.Engine.Geometry.Splines.BSplCLib.SetOcctAtEveryDegree(false);
+            }
+        }
+        return (stable, occt);
+    }
+
+    /// <summary>
+    /// Simple knots alternating in length 1 and 1 / <paramref name="ratio"/> (review 2, B1), <paramref name="spans"/>
+    /// spans, clamped ends of multiplicity degree + 1.
+    /// </summary>
+    private static (double[] Knots, int[] Mults) Alternating(int degree, int spans, double ratio)
+    {
+        var knots = new double[spans + 1];
+        for (int i = 1; i <= spans; i++) knots[i] = knots[i - 1] + (i % 2 == 0 ? 1.0 : 1.0 / ratio);
+        int[] mults = Enumerable.Range(0, spans + 1).Select(i => i == 0 || i == spans ? degree + 1 : 1).ToArray();
+        return (knots, mults);
+    }
+
+    /// <summary>Random weights in [1, 10^spread] (sixteenths), spread past 4 at degree 6 to 14 (1 and 5 first).</summary>
+    private double[] SpreadWeights(int count, int degree, double spread)
+    {
+        double[] w = Enumerable.Range(0, count).Select(_ => Math.Round(Math.Pow(10, spread * Next()) * 16) / 16).ToArray();
+        if (degree <= 14 && w.Max() <= 4 * w.Min()) { w[0] = 1; w[1] = 5; }
+        return w;
+    }
+
+    [Fact]
+    public void Unequal_spans_curve_derivatives_are_bounded_and_never_worse_than_OCCTs()
+    {
+        // review 2, B1 (its R2_B and R2_E): neighboring spans 10 to 1000 times apart in length, inside the domain. The
+        // adaptors' cache took its derivative poles by differencing the span's Bezier poles, which a short span between
+        // long ones holds close together at the size of the long spans' geometry: up to 2e6 times OCCT's D3. It now
+        // differences the exact de Boor poles and converts each order (decision 90231)
+        _state = ReviewSeed;
+        var bad = new List<string>();
+        // (the review's grid, degrees 6 to 20, ratios 3 to 1000, weights to 10 and 100, measured all within twice OCCT's
+        // and under 6e-12; here a part of it, the exact reference being slow at high degree)
+        foreach (int degree in new[] { 6, 9, 12, 15, 20 })
+            foreach (double ratio in new[] { 10.0, 1000.0 })
+                foreach (double spread in new[] { 0.0, 2.0 })
+                {
+                    if (degree <= 14 && spread == 0) continue;
+                    var (knots, mults) = Alternating(degree, degree + 5, ratio);
+                    int n = mults.Sum() - degree - 1;
+                    var poles = Enumerable.Range(0, n).Select(_ => new Point3D(Coarse(10), Coarse(10), Coarse(10))).ToArray();
+                    double[]? w = spread == 0 ? null : SpreadWeights(n, degree, spread);
+                    double[] flat = knots.SelectMany((k, i) => Enumerable.Repeat(k, mults[i])).ToArray();
+                    Curve3D Make() => w is null
+                        ? new BSplineCurve3D(A(poles), A(knots), A(mults), degree)
+                        : new BSplineCurve3D(A(poles), A(w), A(knots), A(mults), degree);
+                    // six spans in the middle, three short and three long
+                    var pars = Enumerable.Range((knots.Length - 1) / 2 - 3, 6)
+                        .SelectMany(i => new[] { 0.13, 0.5, 0.91 }.Select(f => knots[i] + f * (knots[i + 1] - knots[i])))
+                        .Select(u => (u, u, false));
+                    var r = Compare(Make, flat, Homogeneous(poles, w), degree, pars);
+                    Judge($"unequal degree {degree} ratio {ratio} spread 1e{spread}", r, UnequalBounds, bad);
+                }
+        Conclude(bad);
+    }
+
+    /// <summary>Unequal spans, curves, per path (decision 90231): measured 4.9e-12, 3.3e-12, 4.9e-12 (round 5's cache:
+    /// D3 up to 1.6e-4 on the review's grid).</summary>
+    private static readonly double[] UnequalBounds = [1e-11, 1e-11, 1e-11];
+
+    [Fact]
+    public void Unequal_spans_surface_derivatives_are_bounded_and_never_worse_than_OCCTs()
+    {
+        // review 2, B1 on surfaces: spans alternating in length in both directions (ratio 10 to 1000); the cache's
+        // derivatives along the larger degree and across both difference exact de Boor poles now (decision 90231)
+        _state = ReviewSeed;
+        var bad = new List<string>();
+        (int, int, double)[] shapes = [(20, 3, 0), (3, 20, 2), (15, 16, 0), (8, 3, 1), (10, 10, 2)];
+        foreach (var (du, dv, spread) in shapes)
+            foreach (double ratio in new[] { 10.0, 1000.0 })
+            {
+                const int spans = 5;
+                var (uk, um) = Alternating(du, spans, ratio);
+                var (vk, vm) = Alternating(dv, spans, ratio);
+                int nu = um.Sum() - du - 1, nv = vm.Sum() - dv - 1;
+                var poles = new Point3D[nu, nv];
+                for (int i = 0; i < nu; i++)
+                    for (int j = 0; j < nv; j++)
+                        poles[i, j] = new Point3D(Coarse(10), Coarse(10), Coarse(10));
+                double[,]? weights = null;
+                if (spread > 0)
+                {
+                    double[] flat = SpreadWeights(nu * nv, Math.Max(du, dv), spread);
+                    weights = new double[nu, nv];
+                    for (int i = 0; i < nu; i++)
+                        for (int j = 0; j < nv; j++)
+                            weights[i, j] = flat[i * nv + j];
+                }
+                string name = $"unequal-surface {du}x{dv} ratio {ratio} spread 1e{spread}";
+                var c = new SurfaceCase(name, du, dv, uk, um, vk, vm, poles, weights);
+                var pars = new List<(double, double)>();
+                for (int i = 0; i < spans; i++)
+                {
+                    int j = (2 * i + 1) % spans;
+                    foreach (var (f, g) in new[] { (0.13, 0.91), (0.91, 0.13) })
+                        pars.Add((uk[i] + f * (uk[i + 1] - uk[i]), vk[j] + g * (vk[j + 1] - vk[j])));
+                }
+                Judge(name, CompareSurface(c, pars), UnequalSurfaceBounds, bad, SurfacePaths);
+            }
+        Conclude(bad);
+    }
+
+    /// <summary>Unequal spans, surfaces, per path (decision 90231): measured 2.4e-12, 7.0e-12, 1.2e-10.</summary>
+    private static readonly double[] UnequalSurfaceBounds = [1e-11, 2e-11, 3e-10];
+
 
     private void Conclude(List<string> bad)
     {
@@ -201,16 +363,22 @@ public partial class HighDegreeDerivativesTests
     {
         // review 1, P1: degree 8 to 25, Bezier and 3 spans, weights 1, 1 .. 100 .. 1 and 1 .. 10^4 .. 1, at u from
         // -0.3 to 1.3 (up to 1.2 span lengths out). Outside [0, 1] the Bernstein form's terms alternate in sign, so the
-        // adaptors evaluate the geometry there (decision 90230); OCCT's power form is far worse there
+        // adaptors evaluate the geometry there (decision 90230); OCCT's power form is far worse there. Review 2 (S1):
+        // also an end span that is a Bezier span (interior multiplicity = degree), which the geometry extrapolates by
+        // the Bernstein form (BohmBezier, as a Bezier curve): at the rounding's level, up to about 7e-12 where OCCT's
+        // is 2e-13 to 3e-12, so for that shape the factor of 2 applies above 1e-11 (decision 90231)
         _state = ReviewSeed;
         var bad = new List<string>();
         foreach (int degree in new[] { 8, 15, 20, 25 })
-            foreach (bool multi in new[] { false, true })
+            foreach (int shape in new[] { 0, 1, 2 })
                 foreach (double spread in new[] { 0.0, 2.0, 4.0 })
                 {
                     if (degree <= 14 && spread == 0) continue;
+                    bool multi = shape > 0;
                     double[] knots = multi ? [0, 0.25, 0.5, 1] : [0, 1];
-                    int[] mults = multi ? [degree + 1, 1, 2, degree + 1] : [degree + 1, degree + 1];
+                    int[] mults = shape == 0 ? [degree + 1, degree + 1]
+                        : shape == 1 ? [degree + 1, 1, 2, degree + 1]
+                        : [degree + 1, degree, 1, degree + 1];
                     int n = mults.Sum() - degree - 1;
                     var poles = Enumerable.Range(0, n).Select(_ => new Point3D(Coarse(10), Coarse(10), Coarse(10))).ToArray();
                     double[]? w = spread == 0 ? null : Tent(n, spread);
@@ -220,7 +388,8 @@ public partial class HighDegreeDerivativesTests
                         : (multi ? new BSplineCurve3D(A(poles), A(w), A(knots), A(mults), degree) : new BezierCurve3D(A(poles), A(w)));
                     var pars = new[] { -0.02, -0.1, -0.3, 1.02, 1.1, 1.3 }.Select(u => (u, u, false));
                     var r = Compare(Make, flat, Homogeneous(poles, w), degree, pars);
-                    Judge($"extrapolated degree {degree} {(multi ? "3 spans" : "Bezier")} spread 1e{spread}", r, ExtrapolatedBounds, bad);
+                    string kind = shape == 0 ? "Bezier" : shape == 1 ? "3 spans" : "3 spans, a Bezier end span";
+                    Judge($"extrapolated degree {degree} {kind} spread 1e{spread}", r, ExtrapolatedBounds, bad, floor: shape == 2 ? 1e-11 : 1e-12);
                 }
         Conclude(bad);
     }

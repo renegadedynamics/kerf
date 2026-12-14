@@ -1518,7 +1518,8 @@ internal static class CurveComputation
                                                                    NCollection_Array1<Point> poles,
                                                                    NCollection_Array1<double>? weights,
                                                                    NCollection_Array2<double> cacheArray,
-                                                                   bool mayBeStable = false)
+                                                                   bool mayBeStable = false,
+                                                                   Span<double> exact = default)
         where Point : struct
         where Vector : struct
         where Traits : struct, ICurveTraits<Point, Vector>
@@ -1554,6 +1555,24 @@ internal static class CurveComputation
             // poles with both span ends inserted to multiplicity degree, convex combinations only), homogeneous for a
             // rational curve; a power basis loses up to 3^degree times the rounding there however its coefficients
             // are computed
+            if (!exact.IsEmpty)
+            {
+                // Kerf (decision 90231): the exact local de Boor poles (in the cache's row layout, a weight column of 1
+                // where the weights are all equal) and the 2 · degree local knots, from which the cache takes its
+                // derivative poles by divided differences
+                for (int i = 0; i <= degree; i++)
+                {
+                    for (int j = 0; j < dimension; j++)
+                    {
+                        exact[i * cacheShift + j] = dc_poles[i * dimension + j];
+                    }
+                    if (cacheShift > dimension)
+                    {
+                        exact[i * cacheShift + dimension] = 1.0;
+                    }
+                }
+                dc_knots[..(2 * degree)].CopyTo(exact[((degree + 1) * cacheShift)..]);
+            }
             global::Kerf.Engine.Geometry.Splines.BernsteinForm.FromDeBoor(degree, dc_knots, dimension, dimension, dc_poles);
             Span<double> rows = cacheArray.AsSpan();
             for (int i = 0; i <= degree; i++)

@@ -566,7 +566,8 @@ internal static partial class BSplCLib
                                   NCollection_Array1<Point3D> poles,
                                   NCollection_Array1<double>? weights,
                                   NCollection_Array2<double> cacheArray,
-                                  bool mayBeStable = false)
+                                  bool mayBeStable = false,
+                                  Span<double> exact = default)
     {
         return BSplCLib_BuildCache<Point3D, Vector3D, CurveTraits3d>(parameter,
                                                                     spanDomain,
@@ -577,7 +578,8 @@ internal static partial class BSplCLib
                                                                     poles,
                                                                     weights,
                                                                     cacheArray,
-                                                                    mayBeStable);
+                                                                    mayBeStable,
+                                                                    exact);
     }
 
     /// <summary>

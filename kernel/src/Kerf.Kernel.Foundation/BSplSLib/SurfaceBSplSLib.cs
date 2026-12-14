@@ -2652,7 +2652,8 @@ internal static partial class SurfaceBSplSLib
                                   NCollection_Array2<Point3D> poles,
                                   NCollection_Array2<double>? weights,
                                   NCollection_Array2<double> cacheArray,
-                                  bool mayBeStable = false)
+                                  bool mayBeStable = false,
+                                  Span<double> exact = default)
     {
         bool flag_u_or_v;
         int d1, d2;
@@ -2715,6 +2716,31 @@ internal static partial class SurfaceBSplSLib
             // Kerf (decisions 90221, 90224): on the stable path the cache holds the patch's Bezier poles: its de Boor
             // poles with each direction's span ends inserted to multiplicity degree (convex combinations only), in the
             // Taylor form's layout (a row per pole along the larger degree, (min degree + 1) poles across)
+            if (!exact.IsEmpty)
+            {
+                // Kerf (decision 90231): the exact local de Boor poles in the same layout (a weight column of 1 where
+                // the weights are all equal), then the 2 · min degree and 2 · max degree local knots, from which the
+                // cache takes its derivative poles by divided differences
+                int to = 0;
+                for (int pr = 0; pr <= d2; pr++)
+                {
+                    for (int pc = 0; pc <= d1; pc++)
+                    {
+                        ReadOnlySpan<double> pole = dc.poles[((pc * d2p1 + pr) * dimension)..];
+                        for (int c = 0; c < dimension; c++)
+                        {
+                            exact[to + c] = pole[c];
+                        }
+                        if (cacheShift > dimension)
+                        {
+                            exact[to + dimension] = 1.0;
+                        }
+                        to += cacheShift;
+                    }
+                }
+                dc.knots1[..(2 * d1)].CopyTo(exact[to..]);
+                dc.knots2[..(2 * d2)].CopyTo(exact[(to + 2 * d1)..]);
+            }
             for (int pc = 0; pc <= d1; pc++)
             {
                 global::Kerf.Engine.Geometry.Splines.BernsteinForm.FromDeBoor(d2, dc.knots2, dimension, dimension, dc.poles[(pc * d2p1 * dimension)..]);

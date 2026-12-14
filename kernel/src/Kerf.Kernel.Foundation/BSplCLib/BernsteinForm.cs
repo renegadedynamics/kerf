@@ -98,6 +98,211 @@ internal static class BernsteinForm
     }
 
     /// <summary>
+    /// Kerf (decision 90231): the number of <see cref="ConversionCoefficients"/> of a span of degree
+    /// <paramref name="degree"/>.
+    /// </summary>
+    public static int ConversionCoefficientCount(int degree) => degree * (degree + 1) / 2 + degree;
+
+    /// <summary>
+    /// Kerf (decision 90231): the coefficients of <see cref="FromDeBoor(int, ReadOnlySpan{double}, int, int, Span{double})"/>
+    /// on the span's 2 · <paramref name="degree"/> local <paramref name="knots"/>, computed once and shared by the span's
+    /// derivatives (<see cref="DerivativeFromDeBoor"/>): the left end's level r entry i (the same expression as there,
+    /// (a − knots[i + r − 1]) / (knots[i + degree] − knots[i + r − 1])) at (r − 1)(2 degree − r + 2) / 2 + i, then the
+    /// right end's degree values (b − a) / (knots[degree + j] − a). The derivative of order s, of degree degree − s on
+    /// knots[s ..], uses the left end's levels s + 1 .. degree and the same right-end values (its knots differences are
+    /// the span's), so its conversion divides nothing.
+    /// </summary>
+    public static void ConversionCoefficients(int degree, ReadOnlySpan<double> knots, Span<double> coefficients)
+    {
+        int p = degree;
+        double a = knots[p - 1];
+        double b = knots[p];
+        int at = 0;
+        for (int r = 1; r <= p; r++)
+        {
+            for (int i = 0; i <= p - r; i++)
+            {
+                double lo = knots[i + r - 1];
+                double den = knots[i + p] - lo;
+                coefficients[at++] = den == 0.0 ? 0.0 : (a - lo) / den;
+            }
+        }
+        for (int j = 0; j < p; j++)
+        {
+            double den = knots[p + j] - a;
+            coefficients[at++] = den == 0.0 ? 1.0 : (b - a) / den;
+        }
+    }
+
+    /// <summary>
+    /// Kerf (decision 90231): the Bezier poles of the <paramref name="order"/>-th derivative of one span, in place, from
+    /// its exact local de Boor poles (<paramref name="degree"/> + 1 rows of <paramref name="width"/> values, row k at
+    /// k · width; the first degree + 1 − order rows on return), its 2 · degree local <paramref name="knots"/> and their
+    /// <see cref="ConversionCoefficients"/>: the divided differences of the poles over the knot differences of their
+    /// support (as <see cref="BSplCLib.BohmStableByOrders"/> and OCCT's Bohm take them), each order times its degree
+    /// and <paramref name="scale"/> (the span's length in the caller's local parameter), then the conversion to Bezier
+    /// form on the derivative's own knots (convex combinations only). Differencing the span's Bezier poles instead
+    /// (rounded at the size of the de Boor poles, but close together on a span much shorter than its neighbors)
+    /// amplifies their rounding by about (degree / the span's length relative to its neighbors)^order; here the
+    /// conversion's rounding stays at the size of each order's own poles. On a Bezier span the conversion is the
+    /// identity and the factor is degree · scale / span, exactly the degree where scale is the span (and exactly half
+    /// of it where scale is its half), so the poles are the plain differences' to the bit.
+    /// </summary>
+    public static void DerivativeFromDeBoor(int degree, int order, ReadOnlySpan<double> knots,
+                                            ReadOnlySpan<double> coefficients, double scale, int width, Span<double> poles)
+    {
+        int p = degree;
+        for (int j = 1; j <= order; j++)
+        {
+            int m = p - j + 1;
+            for (int i = 0; i < m; i++)
+            {
+                double span = knots[i + p] - knots[j - 1 + i];
+                // as Bohm: a difference over an empty span is 0 (never on a span's own support, whose knots straddle
+                // the span)
+                double f = span == 0.0 ? 0.0 : m * (scale / span);
+                Difference(poles, i * width, width, f);
+            }
+        }
+        int degreeOut = p - order;
+        if (width <= 4)
+        {
+            ConvertNarrow(p, order, coefficients, width, poles);
+            return;
+        }
+        // left end: the derivative's level rr is the span's level order + rr, entries 0 .. degreeOut - rr
+        for (int rr = 1; rr <= degreeOut; rr++)
+        {
+            int r = order + rr;
+            ReadOnlySpan<double> level = coefficients.Slice((r - 1) * (2 * p - r + 2) / 2, p - r + 1);
+            for (int i = 0; i <= p - r; i++)
+            {
+                double alpha = level[i];
+                if (alpha == 0.0)
+                {
+                    continue;
+                }
+                Blend(poles, i * width, i * width, (i + 1) * width, width, 1.0 - alpha, alpha);
+            }
+        }
+        // right end: entry i of level rr takes the right-end value i - rr
+        ReadOnlySpan<double> right = coefficients.Slice(p * (p + 1) / 2, p);
+        for (int rr = 1; rr <= degreeOut; rr++)
+        {
+            for (int i = degreeOut; i >= rr; i--)
+            {
+                double alpha = right[i - rr];
+                if (alpha == 1.0)
+                {
+                    continue;
+                }
+                Blend(poles, i * width, (i - 1) * width, i * width, width, 1.0 - alpha, alpha);
+            }
+        }
+    }
+
+    // DerivativeFromDeBoor's conversion for a curve's rows (2 to 4 values: x y [z] [w]), unrolled: the same arithmetic
+    // as Blend, without a call per combination
+    private static void ConvertNarrow(int p, int order, ReadOnlySpan<double> coefficients, int width, Span<double> poles)
+    {
+        int degreeOut = p - order;
+        for (int rr = 1; rr <= degreeOut; rr++)
+        {
+            int r = order + rr;
+            ReadOnlySpan<double> level = coefficients.Slice((r - 1) * (2 * p - r + 2) / 2, p - r + 1);
+            for (int i = 0; i <= p - r; i++)
+            {
+                double alpha = level[i];
+                if (alpha == 0.0)
+                {
+                    continue;
+                }
+                double beta = 1.0 - alpha;
+                Span<double> pole = poles.Slice(i * width, 2 * width);
+                for (int c = 0; c < width; c++)
+                {
+                    pole[c] = beta * pole[c] + alpha * pole[width + c];
+                }
+            }
+        }
+        ReadOnlySpan<double> right = coefficients.Slice(p * (p + 1) / 2, p);
+        for (int rr = 1; rr <= degreeOut; rr++)
+        {
+            for (int i = degreeOut; i >= rr; i--)
+            {
+                double alpha = right[i - rr];
+                if (alpha == 1.0)
+                {
+                    continue;
+                }
+                double beta = 1.0 - alpha;
+                Span<double> pole = poles.Slice((i - 1) * width, 2 * width);
+                for (int c = 0; c < width; c++)
+                {
+                    pole[width + c] = beta * pole[c] + alpha * pole[width + c];
+                }
+            }
+        }
+    }
+
+    // poles[to ..] = beta * poles[left ..] + alpha * poles[right ..], width values (FromDeBoor's arithmetic), vectorized
+    private static void Blend(Span<double> poles, int to, int left, int right, int width, double beta, double alpha)
+    {
+        int c = 0;
+        if (Vector.IsHardwareAccelerated && width >= Vector<double>.Count)
+        {
+            int vw = Vector<double>.Count;
+            for (; c <= width - vw; c += vw)
+            {
+                var l = new Vector<double>(poles.Slice(left + c, vw));
+                var r = new Vector<double>(poles.Slice(right + c, vw));
+                (l * beta + r * alpha).CopyTo(poles.Slice(to + c, vw));
+            }
+        }
+        for (; c < width; c++)
+        {
+            poles[to + c] = beta * poles[left + c] + alpha * poles[right + c];
+        }
+    }
+
+    // poles[at ..] = factor * (poles[at + width ..] - poles[at ..]), width values, vectorized
+    private static void Difference(Span<double> poles, int at, int width, double factor)
+    {
+        int c = 0;
+        if (Vector.IsHardwareAccelerated && width >= Vector<double>.Count)
+        {
+            int vw = Vector<double>.Count;
+            for (; c <= width - vw; c += vw)
+            {
+                var l = new Vector<double>(poles.Slice(at + c, vw));
+                var r = new Vector<double>(poles.Slice(at + width + c, vw));
+                ((r - l) * factor).CopyTo(poles.Slice(at + c, vw));
+            }
+        }
+        for (; c < width; c++)
+        {
+            poles[at + c] = factor * (poles[at + width + c] - poles[at + c]);
+        }
+    }
+
+    /// <summary>
+    /// Kerf (decision 90231): true if the span's <paramref name="degree"/> local knots on each side are equal (a Bezier
+    /// span): its de Boor poles are its Bezier poles, and differencing them loses nothing more than the direct path.
+    /// </summary>
+    public static bool IsBezierSpan(int degree, ReadOnlySpan<double> knots)
+    {
+        double a = knots[degree - 1], b = knots[degree];
+        for (int i = 0; i < degree - 1; i++)
+        {
+            if (knots[i] != a || knots[degree + 1 + i] != b)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>
     /// Multiplies, in place, pole i of <paramref name="count"/> poles (degree count − 1) of <paramref name="width"/>
     /// values by the binomial C(count − 1, i), for <see cref="Evaluate"/>.
     /// </summary>

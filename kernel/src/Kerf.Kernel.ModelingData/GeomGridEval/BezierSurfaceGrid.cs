@@ -114,7 +114,14 @@ internal sealed class BezierSurfaceGrid : GeomGridEvalGrid.ISurfaceEvaluator
             double u = uParams.Value(uParams.Lower() + i);
             for (int j = 0; j < nbV; ++j)
             {
-                cache.D0(u, vParams.Value(vParams.Lower() + j), out Point3D point);
+                double v = vParams.Value(vParams.Lower() + j);
+                // Kerf (decision 90231): off [0, 1] the Bernstein form's terms alternate; a stable-path cache is not extrapolated (as the adaptors, decision 90230)
+                if (cache.ExtrapolatesBernstein(u, v))
+                {
+                    result.SetValue(i + 1, j + 1, _geom.EvalD0(u, v));
+                    continue;
+                }
+                cache.D0(u, v, out Point3D point);
                 result.SetValue(i + 1, j + 1, point);
             }
         }
@@ -144,7 +151,13 @@ internal sealed class BezierSurfaceGrid : GeomGridEvalGrid.ISurfaceEvaluator
             double u = uParams.Value(uParams.Lower() + i);
             for (int j = 0; j < nbV; ++j)
             {
-                cache.D1(u, vParams.Value(vParams.Lower() + j), out Point3D point, out Vector3D d1U,
+                double v = vParams.Value(vParams.Lower() + j);
+                if (cache.ExtrapolatesBernstein(u, v))
+                {
+                    result[i + 1, j + 1] = _geom.EvalD1(u, v);
+                    continue;
+                }
+                cache.D1(u, v, out Point3D point, out Vector3D d1U,
                           out Vector3D d1V);
                 result[i + 1, j + 1] = new Surface.ResD1 { Point = point, D1U = d1U, D1V = d1V };
             }
@@ -175,7 +188,13 @@ internal sealed class BezierSurfaceGrid : GeomGridEvalGrid.ISurfaceEvaluator
             double u = uParams.Value(uParams.Lower() + i);
             for (int j = 0; j < nbV; ++j)
             {
-                cache.D2(u, vParams.Value(vParams.Lower() + j), out Point3D point, out Vector3D d1U,
+                double v = vParams.Value(vParams.Lower() + j);
+                if (cache.ExtrapolatesBernstein(u, v))
+                {
+                    result[i + 1, j + 1] = _geom.EvalD2(u, v);
+                    continue;
+                }
+                cache.D2(u, v, out Point3D point, out Vector3D d1U,
                           out Vector3D d1V, out Vector3D d2U, out Vector3D d2V, out Vector3D d2UV);
                 result[i + 1, j + 1] = new Surface.ResD2
                 {
