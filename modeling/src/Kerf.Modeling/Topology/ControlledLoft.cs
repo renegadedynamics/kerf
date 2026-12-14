@@ -1014,6 +1014,9 @@ internal static partial class ControlledLoft
                         $"The loft's {(s == 0 ? "first" : "last")} section is open, so it bounds no face for a taper to lean into or away from: leave it square, or give it a direction with Along.",
                         [("section", s)], sections[s - first].Given);
             }
+        // A Curvature end's section lying off its B-spline or Bézier faces, within the hold, is brought onto them, its faces
+        // chosen first on the section given (decision 90215): the cache that chose them is the loft's then
+        var snapped = Snapped(ends, IsTip, first, sections, holes, given, refine);
         // A rounded nose's axis at each point end with a condition, and the neighbor's reach from it (decision 88005)
         var noses = new (Vector3D Axis, double Reach)?[2];
         foreach (var (s, end) in ends)
@@ -1155,10 +1158,12 @@ internal static partial class ControlledLoft
         if (tipped)
             foreach (var column in columns)
                 WithTips(column, startTip, endTip);
-        var faces = new FaceCache { Refine = refine };
-        // Each end's picks, checked to name its faces (decision 89733)
-        foreach (var (s, end) in ends)
-            faces.Picked(s, end, given[s]);
+        var faces = snapped ?? new FaceCache { Refine = refine };
+        // Each end's picks, checked to name its faces (decision 89733); where the section was brought onto its faces, they
+        // were placed then
+        if (snapped is null)
+            foreach (var (s, end) in ends)
+                faces.Picked(s, end, given[s]);
         foreach (var (s, end) in ends)
             if (IsTip(s))
             {
@@ -2172,6 +2177,10 @@ internal static partial class ControlledLoft
         public bool[] SearchSpared { get; } = new bool[2];
 
         public Dictionary<Shape, (double U, double V)> Last { get; } = new(ShapeComparer.Same);
+
+        // Each Curvature end's largest move of its section onto its faces, by the end's section, and the point given that
+        // moved most (decision 90215); none where nothing moved
+        public Dictionary<int, (double Largest, Point3D At)> Moved { get; } = [];
 
         // Where the questions asked only to compare faces (Quietly) last found each face holding a point, and the point
         public Dictionary<Shape, (Point3D At, (double U, double V) Uv)> Quiet { get; } = new(ShapeComparer.Same);
@@ -3345,6 +3354,8 @@ internal static partial class ControlledLoft
         {
             var (largest, at, alongEdge, alongAt, proved, bound) = CurvatureFromRequested(section, faces, columns, v, band, cache, loopSection);
             report = report with { CurvatureFromRequested = largest, CurvatureFromRequestedAt = at, CurvatureAlongSection = alongEdge, CurvatureAlongSectionAt = alongAt, Proved = proved, CurvatureFromRequestedBound = proved ? bound : null };
+            // How far the section was brought onto its faces (decision 90215)
+            report = cache.Moved.TryGetValue(section.Index, out var moved) ? report with { SectionMoved = moved.Largest, SectionMovedAt = moved.At } : report with { SectionMoved = 0 };
         }
         return (report, fromAsked);
     }

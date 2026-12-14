@@ -590,6 +590,21 @@ public sealed record LoftReport
         /// hole's, as <see cref="EndRun.Loop"/> says); empty for the other conditions.
         /// </summary>
         public ImmutableArray<EndRun> Runs { get; init; } = [];
+
+        /// <summary>
+        /// For <see cref="SectionCondition.Curvature"/>, how far the loft moved the section's edge onto the faces, in mm:
+        /// where a piece of it lies off a B-spline or Bézier face it carries on by more than a ten-thousandth of the hold
+        /// distance (1e-6 · max(1, the section's size)) but within it, the loft is built from that piece brought onto the
+        /// face (within the section's plane where it is planar, so its cap stays flat; to within a ten-thousandth of the
+        /// hold, and never further than the hold from the edge given), so its curvature can be proved there (decision
+        /// 90215). The largest such move, over the section and its holes; 0 where nothing moved (a section on its faces,
+        /// or on planes, spheres, cylinders, cones and tori, which are proved wherever it lies within the hold); null for
+        /// the other conditions.
+        /// </summary>
+        public double? SectionMoved { get; init; }
+
+        /// <summary>The point of the section given that moved furthest (<see cref="SectionMoved"/>); null where nothing moved.</summary>
+        public Point3D? SectionMovedAt { get; init; }
     }
 
     /// <summary>A run of a Tangent or Curvature end's section, a part of one of its edges along which the same faces lie

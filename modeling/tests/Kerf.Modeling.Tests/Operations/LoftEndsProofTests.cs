@@ -138,9 +138,9 @@ public class LoftEndsProofTests
             {
                 var p = samples[i];
                 var tangent = edge.TangentAt(i / (double)points);
-                (Func<Vector3D, Vector3D, double> Form, Vector3D Normal, double Gap, Func<Vector3D, Vector3D, double> Size) At(Face f, bool target = false)
+                (Func<Vector3D, Vector3D, double> Form, Vector3D Normal, double Gap, Func<Vector3D, Vector3D, double> Size, Point3D Foot) At(Face f, Point3D q, bool target = false)
                 {
-                    var (uv, gap) = f.ParametersOf(p, footing);
+                    var (uv, gap) = f.ParametersOf(q, footing);
                     var surface = f.ToSurface().Value;
                     var d = surface.Derivatives(uv.X, uv.Y, 2);
                     if (target && exact is not null && !surface.TryGetPlane(out _))
@@ -161,7 +161,7 @@ public class LoftEndsProofTests
                         Vector3D Tangent(Vector3D a) => a - normal * a.Dot(normal);
                         double Exact(Vector3D a, Vector3D b) => -exact.Hessian(y, Tangent(a), Tangent(b)) / length;
                         double ExactSize(Vector3D a, Vector3D b) => (Math.Abs(exact.Hessian(y, Tangent(a), Tangent(a))) + Math.Abs(exact.Hessian(y, Tangent(b), Tangent(b))) + Math.Abs(exact.Hessian(y, Tangent(a), Tangent(b)))) / length;
-                        return (Exact, normal, gap, ExactSize);
+                        return (Exact, normal, gap, ExactSize, d.Point);
                     }
                     var nd = surface.Normal(uv.X, uv.Y);
                     var n = new Vector3D(nd.X, nd.Y, nd.Z);
@@ -185,19 +185,21 @@ public class LoftEndsProofTests
                         return kappa * (Math.Abs(x1 * y1) * d.DerivativeUU.Magnitude + (Math.Abs(x1 * y2) + Math.Abs(x2 * y1)) * d.DerivativeUV.Magnitude
                             + Math.Abs(x2 * y2) * d.DerivativeVV.Magnitude);
                     }
-                    return (Form, n, gap, Size);
+                    return (Form, n, gap, Size, d.Point);
                 }
                 foreach (var side in sides)
                 {
-                    var l = At(side);
-                    if (!(l.Gap < 1e-6 * size))
+                    // The loft's edge is within the hold of the section given: where the loft brought the section onto its
+                    // faces (decision 90215) it lies up to the hold off it, and is measured there, against the faces at its foot
+                    var l = At(side, p);
+                    if (!(l.Gap < hold))
                         continue;
                     // The run's face: strictly inside a run's stretch, its face alone; at a joint (a sample at a run's end), the
                     // faces of the runs either side
                     var inside = onEdge.Where(r => i > r.Lo && i < r.Hi).Select(r => r.Face).Distinct().ToList();
                     var carried = runs is null ? Enumerable.Range(0, targets.Count).ToList()
                         : inside.Count > 0 ? inside : onEdge.Where(r => i >= r.Lo && i <= r.Hi).Select(r => r.Face).Distinct().ToList();
-                    var held = carried.Select(k => (Face: targets[k], At: At(targets[k], true))).Where(t => t.At.Gap < hold).ToList();
+                    var held = carried.Select(k => (Face: targets[k], At: At(targets[k], l.Foot, true))).Where(t => t.At.Gap < hold).ToList();
                     if (held.Count == 0)
                         continue;
                     // At a corner the side beyond it holds the point too, the edge running square into it: not its edge
@@ -206,7 +208,7 @@ public class LoftEndsProofTests
                         continue;
                     var t = along.Normalized();
                     var x = l.Normal.Cross(t).Normalized();
-                    double Difference((Func<Vector3D, Vector3D, double> Form, Vector3D Normal, double Gap, Func<Vector3D, Vector3D, double> Size) face)
+                    double Difference((Func<Vector3D, Vector3D, double> Form, Vector3D Normal, double Gap, Func<Vector3D, Vector3D, double> Size, Point3D Foot) face)
                     {
                         var sign = Math.Sign(face.Normal.Dot(l.Normal));
                         var (ftt, ftx, fxx) = (sign * face.Form(t, t), sign * face.Form(t, x), sign * face.Form(x, x));
@@ -587,29 +589,106 @@ public class LoftEndsProofTests
         }
     }
 
-    [Fact]
-    public void Curvature_onto_a_degree_25_face_bunched_to_a_near_stop_with_its_section_well_off_it_is_refused_saying_what_to_do()
+    [Theory]
+    [InlineData(29, 25, 1, 0, 0.4, LoftInterpolation.Smooth)]
+    [InlineData(29, 25, 1e-3, 0, 0.01, LoftInterpolation.Smooth)]
+    [InlineData(29, 25, 1e-3, 0, 0.1, LoftInterpolation.NoOvershoot)]
+    [InlineData(29, 25, 1e-3, 0, 0.4, LoftInterpolation.Smooth)]
+    [InlineData(21, 25, 1e-4, 1e4, 0.1, LoftInterpolation.Smooth)]
+    [InlineData(13, 20, 1e-3, 1e4, 0.4, LoftInterpolation.Smooth)]
+    public void A_section_off_a_bunched_patch_face_is_brought_onto_it_and_proved(double power, int degree, double scale, double offset, double lift, LoftInterpolation rule)
     {
-        // One of the 20 the owner accepted for 0.12.0 as a known, loud refusal (decision 90213): the section 0.4 of the
-        // hold off a degree-25 face bunched by the power 29, where 90202's existence box for the face's foot can't be
-        // closed. Integration builds it right; here it is refused loft-not-proved, its message saying what the user can
-        // do, its values as before. The time limit is lifted so a loaded machine refuses it for the same reason
+        // The class 90213 refused (stage 8's sizing: a section a hundredth to 0.4 of the hold off a face bunched to a near
+        // stop, small or far out, where 90202's existence box for the face's foot can't be closed; integration builds them
+        // right). The section is now brought onto the face, within a ten-thousandth of the hold (decision 90215), the move
+        // reported, and the loft proved against the face's closed form
+        Point3D Q(double x, double y, double z) => new(offset + scale * x, scale * y, scale * z);
+        var face = Bunched(power, 0.37, 0, degree: degree, scale: scale, offset: offset);
+        var z = lift * 1e-6 * Math.Max(1, 5 * scale);
+        var section = Line(P(offset, 0, z), P(offset + 10 * scale, 0, z));
+        var made = SurfaceLoft([section, Line(Q(0, -8, 64 / 25.0), Q(10, -8, 64 / 25.0))],
+            new ModelLoftOptions { Interpolation = rule, Start = new SectionCondition.Curvature([face]), TimeLimit = Timeout.InfiniteTimeSpan });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var start = Proved(made.Value.Surface, made.Value.Report, [face], section, 5 * scale, exact: ClosedForm.Parabolic(Q(0, 0, 0), scale));
+        // The straight section is moved to its foot: straight down by the lift
+        Assert.InRange(start.SectionMoved!.Value, 0.99 * z, 1.01 * z);
+        Assert.NotNull(start.SectionMovedAt);
+        Assert.Equal(0, start.SectionMovedAt!.Value.Y, 1e-9);
+    }
+
+    [Fact]
+    public void A_section_on_its_patch_face_or_past_the_hold_from_it_is_not_moved()
+    {
+        // On the face (within a ten-thousandth of the hold) the section is left exactly as given and the report says 0;
+        // past the hold it is refused off its face as before: the loft never moves a section further than the hold
         var face = Bunched(29, 0.37, 0, degree: 25);
-        var section = Line(P(0, 0, 0.4e-6 * 5), P(10, 0, 0.4e-6 * 5));
-        var made = SurfaceLoft([section, Line(P(0, -8, 64 / 25.0), P(10, -8, 64 / 25.0))],
+        Result<LoftedSurface> Made(double z) => SurfaceLoft([Line(P(0, 0, z), P(10, 0, z)), Line(P(0, -8, 64 / 25.0), P(10, -8, 64 / 25.0))],
             new ModelLoftOptions { Start = new SectionCondition.Curvature([face]), TimeLimit = Timeout.InfiniteTimeSpan });
-        Assert.False(made.IsSuccess);
-        Assert.Equal(ModelingDiagnostics.LoftNotProved, made.Error!.Code);
-        Assert.Contains("the face's foot can't be placed closely enough across it", made.Error.Message);
-        Assert.Contains("Putting the section on the face (within about a tenth of its tolerance, 5E-07 mm, near the origin", made.Error.Message);
-        // Its values as before; the bound, infinite where the foot isn't placed, isn't carried
-        Assert.Equal(["section", "x", "y", "z", "largest", "tolerance", "pieces"], made.Error.Values.Select(x => x.Name));
-        // On the face, the same loft is built and proved
-        var on = Line(P(0, 0, 0), P(10, 0, 0));
-        var built = SurfaceLoft([on, Line(P(0, -8, 64 / 25.0), P(10, -8, 64 / 25.0))],
-            new ModelLoftOptions { Start = new SectionCondition.Curvature([face]), TimeLimit = Timeout.InfiniteTimeSpan });
-        Assert.True(built.IsSuccess, built.Error?.Message);
-        Proved(built.Value.Surface, built.Value.Report, [face], on, 5, exact: ClosedForm.Parabolic(P(0, 0, 0), 1));
+        var on = Made(0);
+        Assert.True(on.IsSuccess, on.Error?.Message);
+        Assert.Equal(0, on.Value.Report.Start!.SectionMoved);
+        Assert.Null(on.Value.Report.Start!.SectionMovedAt);
+        var off = Made(1.5 * 5e-6);
+        Assert.False(off.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.LoftFaceOffSection, off.Error!.Code);
+    }
+
+    [Theory]
+    [InlineData(0.01)]
+    [InlineData(0)]
+    public void A_square_section_off_its_patch_faces_is_brought_onto_them_corners_and_all_and_capped(double lift)
+    {
+        // LoftEndsTests' square end of a square-to-circle loft's B-spline sides, meeting square at its corners: the square
+        // drawn a fraction of the hold wider is brought back within its plane onto the sides (each corner onto both sides
+        // meeting there), so the solid's cap stays flat and the loft is valid and proved (decision 90215). On the faces (0) it is
+        // left as given. (From 0.03 of the hold the square's corner is refused off the faces when its runs are chosen, on the
+        // section given, as before: not moved)
+        var square = RectAt(P(0, 0, 0), 20, 20);
+        var sides = Loft([square, CircleAt(P(0, 0, 15), 9), CircleAt(P(0, 0, 20), 8)], new ModelLoftOptions()).Value.Part.Faces()
+            .Where(f => !f.ToSurface().Value.TryGetPlane(out _)).ToList();
+        var hold = 1e-6 * Math.Sqrt(200);
+        var wider = RectAt(P(0, 0, 0), 20 + 2 * lift * hold, 20 + 2 * lift * hold);
+        var made = Loft([wider, CircleAt(P(0, 0, -20), 7)], new ModelLoftOptions { Start = new SectionCondition.Curvature(sides) });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var start = Proved(made.Value, sides, wider, 20);
+        // Each side moved square to itself, the corners along their diagonals
+        Assert.InRange(start.SectionMoved!.Value, 0.99 * lift * hold, 1.01 * Math.Sqrt(2) * lift * hold);
+    }
+
+    [Theory]
+    [InlineData(0.4)]
+    public void A_closed_section_off_a_periodic_patch_face_is_brought_onto_it_and_capped(double lift)
+    {
+        // A periodic B-spline tube (8 poles round, oval), its rim at z = 0 the section, drawn moved a fraction of the hold
+        // across its plane: brought back onto the face within the plane, seam and all, the solid capped and proved. (Without the snap
+        // 19cf2dc75 refused it loft-not-proved after a minute. The rim given on the face itself, and 0.05 of the hold
+        // off, is refused before the proof, its oblique curvature not fitted near (−6.46, 6.30, 0): not this decision's)
+        var (face, tube) = PeriodicTube();
+        var rim = tube.VIsoCurve(1);
+        var given = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(rim).Value]).Value;
+        var hold = 1e-6 * 10;
+        var section = (Wire)given.Translated(new Vector3D(lift * hold, 0, 0), true);
+        var made = Loft([section, CircleAt(P(0, 0, 30), 10)], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var start = Proved(made.Value, [face], section, 10);
+        Assert.InRange(start.SectionMoved!.Value, 1e-3 * lift * hold, 1.01 * lift * hold);
+    }
+
+    // A periodic cubic B-spline tube round the z axis from z = −10 to 0, its 8 poles round at radii 10 ± 5%, narrowing down
+    private static (Face Face, BSplineSurface Surface) PeriodicTube()
+    {
+        const int round = 8;
+        var poles = new Point3D[round * 4];
+        for (int i = 0; i < round; i++)
+            for (int j = 0; j < 4; j++)
+            {
+                var angle = 2 * Math.PI * i / round;
+                var r = 10 * (1 + 0.05 * Math.Cos(2 * angle)) * (1 - 0.05 * (3 - j));
+                poles[i * 4 + j] = P(r * Math.Cos(angle), r * Math.Sin(angle), -10 + 10 * j / 3.0);
+            }
+        var surface = new BSplineSurface(new Grid<Point3D>(poles, round, 4), [.. Enumerable.Range(0, round + 1).Select(k => (double)k)], [0, 1],
+            [.. Enumerable.Repeat(1, round + 1)], [4, 4], 3, 3, uPeriodic: true);
+        return (ShapeFactory.FromSurface(surface, null, null, null, true).Value, surface);
     }
 
     [Fact]

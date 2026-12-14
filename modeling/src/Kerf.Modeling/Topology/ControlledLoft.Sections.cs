@@ -178,6 +178,14 @@ internal static partial class ControlledLoft
         // The lengths round it, each way of measuring, made once (running the other way round keeps them)
         private double _arcLength = -1, _parameterLength = -1;
 
+        /// <summary>The section's pieces replaced by the same pieces brought onto an end's faces (decision 90215): each at
+        /// its own parameters, within the hold of the one it replaces, so the centre, normal, flatness and size are kept.</summary>
+        public void Moved(List<Piece> pieces)
+        {
+            Pieces = pieces;
+            (_arcLength, _parameterLength) = (-1, -1);
+        }
+
         public double Length(LoftPairing pairing)
         {
             if (_arcLength < 0)
