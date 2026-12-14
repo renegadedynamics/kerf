@@ -39,10 +39,12 @@ internal struct TaylorModel
     public double R;
 
     /// <summary>γ_n = n·u / (1 − n·u): the relative error bound of n floating point operations in sequence.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static double Gamma(int n) => n * Unit / (1 - n * Unit);
 
     private static double Up(double x) => x * Inflate;
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static TaylorModel Constant(double value)
     {
         var t = default(TaylorModel);
@@ -51,6 +53,7 @@ internal struct TaylorModel
     }
 
     /// <summary>center + radius·λ, rounding none (both are the doubles given).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static TaylorModel Affine(double center, double radius)
     {
         var t = default(TaylorModel);
@@ -63,6 +66,7 @@ internal struct TaylorModel
     /// The polynomial Σ coefficients[j]·λʲ, terms past the order into the remainder, with <paramref name="remainder"/>
     /// (the caller's bound on how far its coefficients or its function stray) added.
     /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static TaylorModel Polynomial(ReadOnlySpan<double> coefficients, double remainder = 0)
     {
         var t = default(TaylorModel);
@@ -77,6 +81,7 @@ internal struct TaylorModel
     }
 
     /// <summary>Σ |c_j|: at least the polynomial part's size anywhere on [−1, 1].</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public readonly double Magnitude()
     {
         double s = 0;
@@ -86,6 +91,7 @@ internal struct TaylorModel
     }
 
     /// <summary>The polynomial part at λ (Horner).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public readonly double At(double lambda)
     {
         double s = C[Order];
@@ -95,6 +101,7 @@ internal struct TaylorModel
     }
 
     /// <summary>This model with <paramref name="more"/> added to its remainder (a function known only within that more).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public readonly TaylorModel Widened(double more)
     {
         var t = this;
@@ -102,6 +109,7 @@ internal struct TaylorModel
         return t;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static TaylorModel operator +(in TaylorModel a, in TaylorModel b)
     {
         var r = default(TaylorModel);
@@ -115,6 +123,7 @@ internal struct TaylorModel
         return r;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static TaylorModel operator -(in TaylorModel a, in TaylorModel b)
     {
         var r = default(TaylorModel);
@@ -128,6 +137,7 @@ internal struct TaylorModel
         return r;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static TaylorModel operator -(in TaylorModel a)
     {
         var r = default(TaylorModel);
@@ -137,6 +147,7 @@ internal struct TaylorModel
         return r;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static TaylorModel operator +(in TaylorModel a, double s)
     {
         var r = a;
@@ -145,12 +156,16 @@ internal struct TaylorModel
         return r;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static TaylorModel operator -(in TaylorModel a, double s) => a + -s;
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static TaylorModel operator +(double s, in TaylorModel a) => a + s;
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static TaylorModel operator -(double s, in TaylorModel a) => -a + s;
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static TaylorModel operator *(double s, in TaylorModel a)
     {
         var r = default(TaylorModel);
@@ -164,8 +179,10 @@ internal struct TaylorModel
         return r;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static TaylorModel operator *(in TaylorModel a, double s) => s * a;
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static TaylorModel operator *(in TaylorModel a, in TaylorModel b)
     {
         var r = default(TaylorModel);
@@ -175,12 +192,19 @@ internal struct TaylorModel
             ma += Math.Abs(a.C[i]);
             mb += Math.Abs(b.C[i]);
         }
-        for (int i = 0; i <= Order; i++)
+        // Only the coefficients up to each one's last that isn't zero: the products past it are zeros, which add nothing
+        // to a coefficient or the tail (a constant, a point's model, costs one product, not 81)
+        int na = Order, nb = Order;
+        while (na >= 0 && a.C[na] == 0)
+            na--;
+        while (nb >= 0 && b.C[nb] == 0)
+            nb--;
+        for (int i = 0; i <= na; i++)
         {
             var ai = a.C[i];
             if (ai == 0)
                 continue;
-            for (int j = 0; j <= Order; j++)
+            for (int j = 0; j <= nb; j++)
             {
                 var v = ai * b.C[j];
                 if (i + j <= Order)
@@ -201,6 +225,7 @@ internal struct TaylorModel
     /// false where q isn't under 0.9 (the argument strays too far from its centre over the piece, or comes near 0), for
     /// the caller to split the piece.
     /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static bool TryPow(in TaylorModel a, double alpha, out TaylorModel result)
     {
         result = default;
@@ -276,6 +301,7 @@ internal struct TaylorModel
     /// widened by their rounding (γ of a few times the order, of the sums' magnitudes) and the remainder; never wider
     /// than the constant ± the other coefficients' magnitudes.
     /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public readonly (double Lo, double Hi) Range()
     {
         double lo = double.PositiveInfinity, hi = double.NegativeInfinity, size = 0;
@@ -301,6 +327,7 @@ internal struct TaylorModel
     }
 
     /// <summary>The largest size the model takes on [−1, 1], from <see cref="Range"/>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public readonly double MostAbs()
     {
         var (lo, hi) = Range();
@@ -308,6 +335,7 @@ internal struct TaylorModel
     }
 
     /// <summary>The least size the model takes on [−1, 1] (none where its range holds 0), from <see cref="Range"/>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public readonly double LeastAbs()
     {
         var (lo, hi) = Range();
@@ -315,6 +343,7 @@ internal struct TaylorModel
     }
 
     /// <summary>Where on [−1, 1] the polynomial part's size is largest, among 33 even points: where a piece is sampled.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public readonly double LargestAt()
     {
         double best = -1, at = 0;
@@ -334,26 +363,36 @@ internal readonly struct TaylorVector(TaylorModel x, TaylorModel y, TaylorModel 
 {
     public readonly TaylorModel X = x, Y = y, Z = z;
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static TaylorVector Constant(double x, double y, double z) => new(TaylorModel.Constant(x), TaylorModel.Constant(y), TaylorModel.Constant(z));
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static TaylorVector operator +(in TaylorVector a, in TaylorVector b) => new(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static TaylorVector operator -(in TaylorVector a, in TaylorVector b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static TaylorVector operator *(in TaylorModel s, in TaylorVector a) => new(s * a.X, s * a.Y, s * a.Z);
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static TaylorVector operator *(double s, in TaylorVector a) => new(s * a.X, s * a.Y, s * a.Z);
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public TaylorModel Dot(in TaylorVector b) => X * b.X + Y * b.Y + Z * b.Z;
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public TaylorModel Dot(Vector3D b) => X * b.X + Y * b.Y + Z * b.Z;
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public TaylorVector Cross(in TaylorVector b) => new(Y * b.Z - Z * b.Y, Z * b.X - X * b.Z, X * b.Y - Y * b.X);
 
     /// <summary>The vector at λ (its polynomial parts).</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public Vector3D At(double lambda) => new(X.At(lambda), Y.At(lambda), Z.At(lambda));
 
     /// <summary>At least its length anywhere on [−1, 1].</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public double MostLength() => Math.Sqrt(Square(X.MostAbs()) + Square(Y.MostAbs()) + Square(Z.MostAbs())) * (1 + 8 * TaylorModel.Unit);
 
     private static double Square(double x) => x * x;

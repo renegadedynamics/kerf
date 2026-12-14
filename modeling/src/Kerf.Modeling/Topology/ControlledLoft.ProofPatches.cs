@@ -161,6 +161,7 @@ internal static partial class ControlledLoft
         /// (s, t) is), orders up to (du, dv), and for each the bound Σ|N_u^(a)|·Σ|N_v^(b)| its rounding is taken from (times
         /// the poles' largest coordinate, or weight).
         /// </summary>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         public (H4[,] D, double[,] Size) Partials(int su, int sv, double s, double t, int du, int dv)
         {
             var nu = UBasis.Derivatives(su, s, du);
@@ -191,25 +192,60 @@ internal static partial class ControlledLoft
         }
 
         /// <summary>The face's point and derivatives to second order at (s, t) (The NURBS Book, eq. 4.20).</summary>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         public (Vector3D S, Vector3D Su, Vector3D Sv, Vector3D Suu, Vector3D Suv, Vector3D Svv) Evaluate2(double s, double t)
         {
             var (su, shu) = Cell(s, true);
             var (sv, shv) = Cell(t, false);
-            var (h, _) = Partials(su, sv, s - shu, t - shv, 2, 2);
-            var w = h[0, 0].W;
-            var s0 = new Vector3D(h[0, 0].X / w, h[0, 0].Y / w, h[0, 0].Z / w);
-            var du = (h[1, 0].Spatial - h[1, 0].W * s0) / w;
-            var dv = (h[0, 1].Spatial - h[0, 1].W * s0) / w;
-            var duu = (h[2, 0].Spatial - 2 * h[1, 0].W * du - h[2, 0].W * s0) / w;
-            var duv = (h[1, 1].Spatial - h[1, 0].W * dv - h[0, 1].W * du - h[1, 1].W * s0) / w;
-            var dvv = (h[0, 2].Spatial - 2 * h[0, 1].W * dv - h[0, 2].W * s0) / w;
+            Span<H4> h = stackalloc H4[9];
+            if (!Partials2(su, sv, s - shu, t - shv, h))
+            {
+                var (d, _) = Partials(su, sv, s - shu, t - shv, 2, 2);
+                for (int a = 0; a <= 2; a++)
+                    for (int b = 0; b <= 2; b++)
+                        h[a * 3 + b] = d[a, b];
+            }
+            var w = h[0].W;
+            var s0 = new Vector3D(h[0].X / w, h[0].Y / w, h[0].Z / w);
+            var du = (h[3].Spatial - h[3].W * s0) / w;
+            var dv = (h[1].Spatial - h[1].W * s0) / w;
+            var duu = (h[6].Spatial - 2 * h[3].W * du - h[6].W * s0) / w;
+            var duv = (h[4].Spatial - h[3].W * dv - h[1].W * du - h[4].W * s0) / w;
+            var dvv = (h[2].Spatial - 2 * h[1].W * dv - h[2].W * s0) / w;
             return (s0, du, dv, duu, duv, dvv);
+        }
+
+        /// <summary>
+        /// <see cref="Partials"/>'s derivatives to (2, 2) into <paramref name="d"/> (row a·3 + b), the same arithmetic in
+        /// the same order, without allocating (each foot's Newton step); false where the degrees are too high or too low
+        /// for it (the caller takes <see cref="Partials"/>).
+        /// </summary>
+        private bool Partials2(int su, int sv, double s, double t, Span<H4> d)
+        {
+            var (p, q) = (P, Q);
+            if (p < 2 || q < 2 || p > 32 || q > 32)
+                return false;
+            Span<double> nu = stackalloc double[3 * (p + 1)];
+            Span<double> nv = stackalloc double[3 * (q + 1)];
+            if (!UBasis.DerivativesInto(su, s, 2, nu) || !VBasis.DerivativesInto(sv, t, 2, nv))
+                return false;
+            d[..9].Clear();
+            for (int i = 0; i <= p; i++)
+                for (int j = 0; j <= q; j++)
+                {
+                    var pole = Poles[su - p + i, sv - q + j];
+                    for (int a = 0; a <= 2; a++)
+                        for (int b = 0; b <= 2; b++)
+                            d[a * 3 + b] += (nu[a * (p + 1) + i] * nv[b * (q + 1) + j]) * pole;
+                }
+            return true;
         }
 
         /// <summary>
         /// The foot of p on the face from a start near it: Newton's method on the squared distance with its full Hessian
         /// (a Gauss–Newton step where that isn't positive), wrapped directions left unwrapped, others kept on the face.
         /// </summary>
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
         public (double S, double T) Foot(Vector3D p, (double S, double T) start)
         {
             var (s, t) = start;
@@ -241,6 +277,7 @@ internal static partial class ControlledLoft
     /// Σ_ab coefficient_ab·model_ab, the coefficients' rounding (each within <paramref name="slack"/> of its exact
     /// value's terms) and the sum's own in the remainder.
     /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
     private static TaylorModel Combined(ReadOnlySpan<double> coefficients, ReadOnlySpan<TaylorModel> models, double slack)
     {
         var r = default(TaylorModel);
@@ -270,6 +307,7 @@ internal static partial class ControlledLoft
     /// over them, then the rational surface's derivatives; to first order only where <paramref name="second"/> is false.
     /// Null where its weight can't be bounded.
     /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
     private static CellOnPiece? CellModel(PatchFace patch, (int Span, double Shift) cu, (int Span, double Shift) cv, double s0, double t0, in TaylorModel ds, in TaylorModel dt, bool second)
     {
         var (p, q) = (patch.P, patch.Q);
@@ -339,6 +377,7 @@ internal static partial class ControlledLoft
     /// (α₁, α₂) = adj(G)·(Φ_s·a, Φ_t·a), L = Φ_ss·N_F (N_F = Φ_s × Φ_t unnormalised) and det = |N_F|²; and its least
     /// stretch, σ_min² ≥ det/(E + G). Null where det can't be bounded below.
     /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
     private static (FaceOnPiece Form, double LeastStretch)? CellForm(in CellOnPiece cell, in LoftOnPiece loft)
     {
         var normal = cell.Ds.Cross(cell.Dt);
@@ -392,24 +431,36 @@ internal static partial class ControlledLoft
 
     /// <summary>The proof's start for a face's feet: the last foot found on it, else Kerf's own there, refined.</summary>
     private static (double S, double T) FootStart(PatchFace patch, Face faceShape, Point3D p, EndProof proof, FaceCache cache, double holds)
+        => FootStart(patch, faceShape, p, proof, cache, holds, out _);
+
+    /// <summary>The proof's start for a face's feet, and where the last foot found is the start, p's foot from it (found
+    /// on the way, so the caller needn't seek it again: FootNear).</summary>
+    private static (double S, double T) FootStart(PatchFace patch, Face faceShape, Point3D p, EndProof proof, FaceCache cache, double holds, out (double S, double T)? found)
     {
         // The last piece's foot where it leads to this point's, else the face's own projection (onto the face, its edge
         // the nearest where the point lies beside it)
+        found = null;
         var q = V(p) - proof.Origin;
         if (proof.Feet.TryGetValue(faceShape, out var last))
         {
             var foot = patch.Foot(q, last);
             if ((patch.Evaluate2(foot.S, foot.T).S - q).Magnitude <= 10 * holds)
+            {
+                found = foot;
                 return last;
+            }
         }
         var uv = FaceNormal(faceShape, p, cache, holds).Uv ?? ((patch.U0 + patch.U1) / 2, (patch.V0 + patch.V1) / 2);
         return (uv.U, uv.V);
     }
 
     /// <summary>The foot of p, its wrapped coordinates taken nearest <paramref name="near"/>.</summary>
-    private static (double S, double T) FootNear(PatchFace patch, Vector3D p, (double S, double T) near)
+    private static (double S, double T) FootNear(PatchFace patch, Vector3D p, (double S, double T) near) => FootNear(patch, patch.Foot(p, near), near);
+
+    /// <summary>A foot found from <paramref name="near"/>, its wrapped coordinates taken nearest it.</summary>
+    private static (double S, double T) FootNear(PatchFace patch, (double S, double T) foot, (double S, double T) near)
     {
-        var (s, t) = patch.Foot(p, near);
+        var (s, t) = foot;
         if (patch.WrapU)
             s -= Math.Round((s - near.S) / patch.Period(true)) * patch.Period(true);
         if (patch.WrapV)
@@ -427,32 +478,58 @@ internal static partial class ControlledLoft
     private static PieceOutcome PatchBounded(ProofRow row, Column column, double v, double a, double b, in LoftOnPiece loft, PatchFace patch, Face faceShape, EndProof proof, FaceCache cache, double size, double holds)
     {
         var none = new PieceOutcome(double.PositiveInfinity, default, default, "");
-        if (patch.Clear(BoxOf(loft), holds) || Clear(patch, BoxOf(loft), holds))
-            return none with { Off = true, Why = "no face holds it" };
+        var off = none with { Off = true, Why = "no face holds it" };
+        // Whether the box is shown clear of the face's surface (so the face holds none of the piece): asked only where the
+        // path's feet don't already show the face near it (ShownNear), as the answer is then no. Where it is yes, the feet
+        // this piece found are forgotten, as if they were never sought
+        var box = BoxOf(loft);
+        var hadFeet = proof.Feet.TryGetValue(faceShape, out var feetBefore);
+        bool? clear = null;
+        bool Cleared()
+        {
+            if (clear is null)
+            {
+                clear = patch.Clear(box, holds) || Clear(patch, box, holds);
+                if (clear.Value)
+                {
+                    if (hadFeet)
+                        proof.Feet[faceShape] = feetBefore;
+                    else
+                        proof.Feet.Remove(faceShape);
+                }
+            }
+            return clear.Value;
+        }
         const int n = TaylorModel.Order;
         var (centre, half) = ((a + b) / 2, (b - a) / 2);
         Span<double> ss = stackalloc double[n + 1];
+        // The feet found at the piece's middle and ends, before they are interpolated (FootShownNear)
+        Span<double> rawS = stackalloc double[3];
+        Span<double> rawT = stackalloc double[3];
         Span<double> ts = stackalloc double[n + 1];
         var start = Evaluate(column.Grid, column.Basis, column.VBasis, half > 0 ? a : centre, v).S;
-        var foot = FootStart(patch, faceShape, start, proof, cache, holds);
+        var foot = FootStart(patch, faceShape, start, proof, cache, holds, out var found);
         if (half > 0)
         {
             for (int i = 0; i <= n; i++)
             {
                 var u = centre - half * Math.Cos(Math.PI * i / n);
-                foot = FootNear(patch, V(Evaluate(column.Grid, column.Basis, column.VBasis, i == 0 ? a : i == n ? b : u, v).S) - proof.Origin, foot);
+                // The first point is the start's, whose foot from the start FootStart may have found already
+                foot = i == 0 && found is { } f0 ? FootNear(patch, f0, foot)
+                    : FootNear(patch, V(Evaluate(column.Grid, column.Basis, column.VBasis, i == 0 ? a : i == n ? b : u, v).S) - proof.Origin, foot);
                 // Across a seam the feet run on, unwrapped (a piece's end at the seam may find its foot either side)
                 if (i > 0)
                     foot = (Unwrapped(foot.S, ss[i - 1], patch.WrapU, patch.Period(true)), Unwrapped(foot.T, ts[i - 1], patch.WrapV, patch.Period(false)));
                 (ss[i], ts[i]) = foot;
             }
             proof.Feet[faceShape] = (ss[n / 2], ts[n / 2]);
+            (rawS[0], rawT[0], rawS[1], rawT[1], rawS[2], rawT[2]) = (ss[n / 2], ts[n / 2], ss[0], ts[0], ss[n], ts[n]);
             Interpolated(ss);
             Interpolated(ts);
         }
         else
         {
-            foot = FootNear(patch, V(start) - proof.Origin, foot);
+            foot = found is { } f0 ? FootNear(patch, f0, foot) : FootNear(patch, V(start) - proof.Origin, foot);
             proof.Feet[faceShape] = foot;
             (ss[0], ts[0]) = foot;
         }
@@ -464,16 +541,18 @@ internal static partial class ControlledLoft
         double gap = 0, stretch = double.PositiveInfinity;
         var cells = Cells(patch, s0, t0, ds, dt);
         if (cells is null)
-            return none with { Why = "its feet range over too many of the face's patches" };
+            return Cleared() ? off : none with { Why = "its feet range over too many of the face's patches" };
         foreach (var (cu, cv) in cells)
         {
             if (CellModel(patch, cu, cv, s0, t0, ds, dt, second: false) is not { } first)
-                return none with { Why = "the face's weight varies too much across it" };
+                return Cleared() ? off : none with { Why = "the face's weight varies too much across it" };
             gap = Math.Max(gap, (first.S - loft.S).MostLength());
             var normal = first.Ds.Cross(first.Dt);
             var nn = normal.Dot(normal);
             stretch = Math.Min(stretch, LeastStretch(nn, first.Ds.Dot(first.Ds) + first.Dt.Dot(first.Dt)));
         }
+        if (!ShownNear(patch, s0, t0, ds, dt, cells, gap, box, holds) && !(half > 0 && FootShownNear(row, patch, a, b, rawS, rawT, box, holds)) && Cleared())
+            return off;
         if (!(gap <= holds))
         {
             return none with { Why = "the face doesn't hold all of it" };
@@ -519,6 +598,87 @@ internal static partial class ControlledLoft
         return outcome with { Holds = true };
     }
 
+
+    /// <summary>
+    /// Whether a piece's path is shown to come within half the hold of the face's surface (decision 90207), so that neither
+    /// <see cref="PatchFace.Clear"/> nor <see cref="Clear"/> can show its box further than the hold from it and they needn't
+    /// be asked: each cell's polynomial over the path is within <paramref name="gap"/> of the loft's point, and where the
+    /// path runs past the face's edge (feet on its surface run on) by δ in its parameters, the point at the edge (on the
+    /// face, so in a cell's hull and in a box <see cref="Clear"/> keeps) is within δ times the cell's largest stretch over
+    /// the path's box of that. Half the hold leaves the clear tests' rounding (of coordinates under 10¹² holds) far below
+    /// the rest.
+    /// </summary>
+    private static bool ShownNear(PatchFace patch, double s0, double t0, in TaylorModel ds, in TaylorModel dt, List<((int Span, double Shift) U, (int Span, double Shift) V)> cells, double gap, (Vector3D Lo, Vector3D Hi) box, double holds)
+    {
+        if (!(gap <= holds / 2))
+            return false;
+        var far = Math.Max(Math.Max(Math.Max(Math.Abs(box.Lo.X), Math.Abs(box.Hi.X)), Math.Max(Math.Abs(box.Lo.Y), Math.Abs(box.Hi.Y))), Math.Max(Math.Abs(box.Lo.Z), Math.Abs(box.Hi.Z)));
+        if (!(far <= 1e12 * holds))
+            return false;
+        var (dslo, dshi) = ds.Range();
+        var (dtlo, dthi) = dt.Range();
+        // The path's parameters' box, widened by the sums' rounding
+        var (slo, shi) = (s0 + dslo, s0 + dshi);
+        var (tlo, thi) = (t0 + dtlo, t0 + dthi);
+        var (ws, wt) = (4 * TaylorModel.Unit * (Math.Abs(s0) + Math.Abs(dslo) + Math.Abs(dshi)), 4 * TaylorModel.Unit * (Math.Abs(t0) + Math.Abs(dtlo) + Math.Abs(dthi)));
+        (slo, shi, tlo, thi) = (slo - ws, shi + ws, tlo - wt, thi + wt);
+        // How far past the face's edge each way (none where it wraps); the box must meet the face
+        double Past(bool wrap, double lo, double hi, double l, double h)
+        {
+            if (wrap)
+                return 0;
+            if (!(lo <= h && hi >= l))
+                return double.PositiveInfinity;
+            return Math.Max(0, Math.Max(l - lo, hi - h)) * (1 + 1e-12);
+        }
+        var (ps, pt) = (Past(patch.WrapU, slo, shi, patch.U0, patch.U1), Past(patch.WrapV, tlo, thi, patch.V0, patch.V1));
+        if (!double.IsFinite(ps) || !double.IsFinite(pt))
+            return false;
+        if (ps == 0 && pt == 0)
+            return true;
+        // Each cell's stretch over the path's box (its polynomial wherever the box is), as Clear encloses a cell
+        var (sc, tc) = ((slo + shi) / 2, (tlo + thi) / 2);
+        var (hs, ht) = ((shi - slo) / 2 * (1 + 1e-12) + 4 * TaylorModel.Unit * Math.Abs(sc), (thi - tlo) / 2 * (1 + 1e-12) + 4 * TaylorModel.Unit * Math.Abs(tc));
+        var (bs, bt) = (TaylorModel.Affine(0, hs), TaylorModel.Constant(0).Widened(ht));
+        double extra = 0;
+        foreach (var (cu, cv) in cells)
+        {
+            if (CellModel(patch, cu, cv, sc, tc, bs, bt, second: false) is not { } cell)
+                return false;
+            extra = Math.Max(extra, cell.Ds.MostLength() * ps + cell.Dt.MostLength() * pt);
+        }
+        return gap + extra * (1 + 1e-12) <= holds / 2;
+    }
+
+    /// <summary>
+    /// Whether one of a piece's feet (its middle's, else an end's) is shown within half the hold of the loft's point there
+    /// (decision 90207): the loft's row at that point and the face's cells at the foot each a point's model, and
+    /// <see cref="ShownNear"/> of that one point. Where the path fitted through the feet strays too far to show it
+    /// (a wide piece, before it is halved), a foot still shows the face near the piece, so that it isn't clear of it.
+    /// </summary>
+    private static bool FootShownNear(ProofRow row, PatchFace patch, double a, double b, ReadOnlySpan<double> s, ReadOnlySpan<double> t, (Vector3D Lo, Vector3D Hi) box, double holds)
+    {
+        var zero = TaylorModel.Constant(0);
+        for (int k = 0; k < 3; k++)
+        {
+            var u = k == 0 ? (a + b) / 2 : k == 1 ? a : b;
+            if (LoftModel(row, u, u) is not { } loft || Cells(patch, s[k], t[k], zero, zero) is not { } cells)
+                continue;
+            double gap = 0;
+            foreach (var (cu, cv) in cells)
+            {
+                if (CellModel(patch, cu, cv, s[k], t[k], zero, zero, second: false) is not { } cell)
+                {
+                    gap = double.PositiveInfinity;
+                    break;
+                }
+                gap = Math.Max(gap, (cell.S - loft.S).MostLength());
+            }
+            if (ShownNear(patch, s[k], t[k], zero, zero, cells, gap, box, holds))
+                return true;
+        }
+        return false;
+    }
 
     /// <summary>
     /// Whether a box (in the proof's frame) is further than the hold from every point of the face's surface, found by

@@ -3298,17 +3298,36 @@ internal static partial class ControlledLoft
     private static (Point3D S, Vector3D Su, Vector3D Sv) Evaluate(H4[,] grid, LoftBasis uBasis, LoftBasis vBasis, double u, double v)
     {
         var (us, vs) = (uBasis.Span(u), vBasis.Span(v));
-        var du = uBasis.Derivatives(us, u, 1);
-        var dv = vBasis.Derivatives(vs, v, 1);
+        var (p, q) = (uBasis.Degree, vBasis.Degree);
         H4 h = default, hu = default, hv = default;
-        for (int a = 0; a <= uBasis.Degree; a++)
-            for (int b = 0; b <= vBasis.Degree; b++)
-            {
-                var pole = grid[us - uBasis.Degree + a, vs - vBasis.Degree + b];
-                h += (du[0, a] * dv[0, b]) * pole;
-                hu += (du[1, a] * dv[0, b]) * pole;
-                hv += (du[0, a] * dv[1, b]) * pole;
-            }
+        // The basis's derivatives on the stack where the degrees allow (the same values: the proof evaluates columns at
+        // many points), else allocated
+        Span<double> nu = p <= 32 ? stackalloc double[2 * (p + 1)] : default;
+        Span<double> nv = q <= 32 ? stackalloc double[2 * (q + 1)] : default;
+        if (p <= 32 && q <= 32 && uBasis.DerivativesInto(us, u, 1, nu) && vBasis.DerivativesInto(vs, v, 1, nv))
+        {
+            for (int a = 0; a <= p; a++)
+                for (int b = 0; b <= q; b++)
+                {
+                    var pole = grid[us - p + a, vs - q + b];
+                    h += (nu[a] * nv[b]) * pole;
+                    hu += (nu[p + 1 + a] * nv[b]) * pole;
+                    hv += (nu[a] * nv[q + 1 + b]) * pole;
+                }
+        }
+        else
+        {
+            var du = uBasis.Derivatives(us, u, 1);
+            var dv = vBasis.Derivatives(vs, v, 1);
+            for (int a = 0; a <= p; a++)
+                for (int b = 0; b <= q; b++)
+                {
+                    var pole = grid[us - p + a, vs - q + b];
+                    h += (du[0, a] * dv[0, b]) * pole;
+                    hu += (du[1, a] * dv[0, b]) * pole;
+                    hv += (du[0, a] * dv[1, b]) * pole;
+                }
+        }
         var point = h.Point;
         Vector3D Of(H4 d) => new((d.X - point.X * d.W) / h.W, (d.Y - point.Y * d.W) / h.W, (d.Z - point.Z * d.W) / h.W);
         return (point, Of(hu), Of(hv));

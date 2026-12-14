@@ -80,6 +80,82 @@ internal sealed class LoftBasis
         return row;
     }
 
+    /// <summary>
+    /// <see cref="Derivatives(int, double, int)"/>'s rows 0 to <paramref name="n"/> (n at most the degree) into
+    /// <paramref name="into"/>, row k at k·(p + 1), the same arithmetic in the same order (so the same values), without
+    /// allocating: for the proof's many feet and points. False where the degree is too high for its scratch on the stack.
+    /// </summary>
+    public bool DerivativesInto(int span, double u, int n, Span<double> into)
+    {
+        int p = Degree;
+        if (p > 32 || n > p || into.Length < (n + 1) * (p + 1))
+            return false;
+        int w = p + 1;
+        Span<double> ndu = stackalloc double[w * w];
+        Span<double> left = stackalloc double[w];
+        Span<double> right = stackalloc double[w];
+        ndu.Clear();
+        left.Clear();
+        right.Clear();
+        ndu[0] = 1;
+        for (int j = 1; j <= p; j++)
+        {
+            left[j] = u - Knots[span + 1 - j];
+            right[j] = Knots[span + j] - u;
+            double saved = 0;
+            for (int r = 0; r < j; r++)
+            {
+                ndu[j * w + r] = right[r + 1] + left[j - r];
+                var temp = ndu[r * w + j - 1] / ndu[j * w + r];
+                ndu[r * w + j] = saved + right[r + 1] * temp;
+                saved = left[j - r] * temp;
+            }
+            ndu[j * w + j] = saved;
+        }
+        into[..((n + 1) * w)].Clear();
+        for (int j = 0; j <= p; j++)
+            into[j] = ndu[j * w + p];
+        Span<double> a = stackalloc double[2 * w];
+        a.Clear();
+        for (int r = 0; r <= p; r++)
+        {
+            int s1 = 0, s2 = 1;
+            a[0] = 1;
+            for (int k = 1; k <= n; k++)
+            {
+                double d = 0;
+                int rk = r - k, pk = p - k;
+                if (r >= k)
+                {
+                    a[s2 * w] = a[s1 * w] / ndu[(pk + 1) * w + rk];
+                    d = a[s2 * w] * ndu[rk * w + pk];
+                }
+                int j1 = rk >= -1 ? 1 : -rk;
+                int j2 = r - 1 <= pk ? k - 1 : p - r;
+                for (int j = j1; j <= j2; j++)
+                {
+                    a[s2 * w + j] = (a[s1 * w + j] - a[s1 * w + j - 1]) / ndu[(pk + 1) * w + rk + j];
+                    d += a[s2 * w + j] * ndu[(rk + j) * w + pk];
+                }
+                if (r <= pk)
+                {
+                    a[s2 * w + k] = -a[s1 * w + k - 1] / ndu[(pk + 1) * w + r];
+                    d += a[s2 * w + k] * ndu[r * w + pk];
+                }
+                into[k * w + r] = d;
+                (s1, s2) = (s2, s1);
+            }
+        }
+        double factor = p;
+        for (int k = 1; k <= n; k++)
+        {
+            for (int j = 0; j <= p; j++)
+                into[k * w + j] *= factor;
+            factor *= p - k;
+        }
+        return true;
+    }
+
     public double[,] Derivatives(int span, double u, int n)
     {
         int p = Degree;

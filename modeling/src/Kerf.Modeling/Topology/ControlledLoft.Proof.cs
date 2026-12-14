@@ -244,6 +244,7 @@ internal static partial class ControlledLoft
     /// II(t, x) = (S_uv·N − F·S_uu·N/E)/|N|² and across II(x, x) = (F²·S_uu·N/E − 2F·S_uv·N + E·S_vv·N)/|N|³ (t is S_u's
     /// direction, so its parameters are (1/|S_u|, 0)). Null where a power can't be bounded on the piece.
     /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
     private static LoftOnPiece? LoftModel(ProofRow row, double a, double b)
     {
         var basis = row.Basis;
@@ -327,6 +328,7 @@ internal static partial class ControlledLoft
     /// circumferential and m the meridian unit. Null where a power can't be bounded (the piece is too wide, or near an
     /// axis), for the caller to halve.
     /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
     private static (FaceOnPiece Form, TaylorModel Gap)? ElementaryModel(ProofFace face, in LoftOnPiece loft)
     {
         var (t, x) = (loft.T, loft.X);
@@ -422,6 +424,7 @@ internal static partial class ControlledLoft
     /// polynomial parts there in plain floating point (the rounding as the search's): a piece of no width is a point
     /// measured, at its true foot.
     /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
     private static (double Worst, TaylorModel Twist, TaylorModel Across, double Value) FormsBounded(in LoftOnPiece loft, in FaceOnPiece face, double size)
     {
         var value = double.PositiveInfinity;
