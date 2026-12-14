@@ -351,7 +351,14 @@ internal class CorrectedFrenet : TrihedronLaw
         {
             nbStep = Math.Max((int)((t[i + 1] - t[i]) / avStep), 3);
             step = (t[i + 1] - t[i]) / nbStep;
-            if (!InitInterval(t[i], t[i + 1], step, ref startAng, ref tangent, ref normal, ref _at, ref _an, ref func,
+            if (StandsStill(t[i], t[i + 1]))
+            {
+                // A span where the curve doesn't move (a repeated polyline point) has no tangent to follow: the angle law
+                // holds its value across it, as if the span weren't there (decision 90323)
+                func = new Constant();
+                ((Constant)func).Set(startAng, t[i], t[i + 1]);
+            }
+            else if (!InitInterval(t[i], t[i + 1], step, ref startAng, ref tangent, ref normal, ref _at, ref _an, ref func,
                               seqPoles, seqAngle, seqTangent, seqNormal))
             {
                 if (_isFrenet)
@@ -383,6 +390,21 @@ internal class CorrectedFrenet : TrihedronLaw
                 _hArrNormal[i] = seqNormal[i];
             }
         }
+    }
+
+    /// <summary>Whether the curve stays within confusion of its start at five points of [first, last] (decision 90323).</summary>
+    private bool StandsStill(double first, double last)
+    {
+        _curve!.D0(first, out Point3D p0);
+        for (int k = 1; k <= 4; k++)
+        {
+            _curve.D0(first + (last - first) * k / 4, out Point3D p);
+            if (p.DistanceTo(p0) > global::Kerf.Engine.Foundation.Precision.Confusion())
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     // Computes the angle law on a span.

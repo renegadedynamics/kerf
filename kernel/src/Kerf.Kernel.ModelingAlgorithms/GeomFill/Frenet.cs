@@ -354,6 +354,66 @@ internal class Frenet : TrihedronLaw
     /// <summary>
     /// Revolves the trihedron (Tangent, Normal, BiNormal) so that Tangent coincides with NewTangent.
     /// </summary>
+    /// <summary>
+    /// The trihedron at the nearest point, in steps of <paramref name="dPar"/>, where the curve moves: backward, or
+    /// forward within <paramref name="dPar"/> of the start, then the other way. Where the curve stands still on all of its
+    /// range it looks on the whole curve, and where that stands still too there is none, and it throws (decision 90323).
+    /// </summary>
+    private bool StillD0(double param, double dPar, ref Vector3D tangent, ref Vector3D normal, ref Vector3D biNormal, int depth)
+    {
+        double first = _trimmed!.FirstParameter(), last = _trimmed.LastParameter();
+        double tol = Constants.Resolution();
+        double dir = param - first < dPar ? 1 : -1;
+        for (int pass = 0; pass < 2; pass++, dir = -dir)
+        {
+            double q = param;
+            while (dir < 0 ? q > first : q < last)
+            {
+                q = dir < 0 ? Max(q - dPar, first) : Min(q + dPar, last);
+                _trimmed.D1(q, out _, out Vector3D d1);
+                if (d1.Magnitude > tol)
+                {
+                    Point3D pt = _p;
+                    bool done = D0(q, ref tangent, ref normal, ref biNormal, depth + 1);
+                    _p = pt;
+                    return done;
+                }
+            }
+        }
+        // The whole trimmed range stands still (a sweep's piece on the repeated point): the same search on the whole curve,
+        // in steps of a hundredth of it, with the trihedron of its regular branch there
+        double cFirst = _curve!.FirstParameter(), cLast = _curve.LastParameter(), cStep = (cLast - cFirst) / 100;
+        dir = param - cFirst < cStep ? 1 : -1;
+        for (int pass = 0; pass < 2; pass++, dir = -dir)
+        {
+            double q = dir < 0 ? first : last;
+            while (dir < 0 ? q > cFirst : q < cLast)
+            {
+                q = dir < 0 ? Max(q - cStep, cFirst) : Min(q + cStep, cLast);
+                _curve.D2(q, out _, out Vector3D d1, out Vector3D d2);
+                double n1 = d1.Magnitude;
+                if (n1 > tol)
+                {
+                    tangent = d1 / n1;
+                    biNormal = tangent.Cross(d2);
+                    if (biNormal.Magnitude <= Constants.Resolution())
+                    {
+                        Frame3D axe = new Frame3D(new Point3D(0, 0, 0), SnapsTangent ? Snapped(tangent) : new Direction3D(tangent));
+                        biNormal = biNormal.WithXYZ(axe.YDirection.XYZ());
+                    }
+                    else
+                    {
+                        biNormal = biNormal.Normalized();
+                    }
+                    normal = biNormal.Cross(tangent);
+                    return true;
+                }
+            }
+        }
+        throw new InvalidOperationException(
+            $"GeomFill_Frenet: the curve stands still on all of [{cFirst}, {cLast}] (at parameter {param}), so it has no tangent");
+    }
+
     private bool RotateTrihedron(ref Vector3D tangent, ref Vector3D normal, ref Vector3D biNormal, in Vector3D newTangent)
     {
         double infCOS = Math.Cos(global::Kerf.Engine.Foundation.Precision.Angular()); // 0.99999995
@@ -417,8 +477,23 @@ internal class Frenet : TrihedronLaw
         return CosAngle(tangent, newTangent) >= infCOS;
     }
 
+    /// <summary>
+    /// The deepest D0 looks for the trihedron at a nearby point where the curve stops (decision 90323). OCCT's recursion
+    /// had no bound: where the curve stands still around the point, it stepped back and forth for ever and overflowed the
+    /// stack, which no caller can catch.
+    /// </summary>
+    internal const int MaxNearbyDepth = 64;
+
     public override bool D0(double param, ref Vector3D tangent, ref Vector3D normal, ref Vector3D biNormal)
+        => D0(param, ref tangent, ref normal, ref biNormal, 0);
+
+    private bool D0(double param, ref Vector3D tangent, ref Vector3D normal, ref Vector3D biNormal, int depth)
     {
+        if (depth > MaxNearbyDepth)
+        {
+            throw new InvalidOperationException(
+                $"GeomFill_Frenet: no point near parameter {param} where the curve moves was found within {MaxNearbyDepth} steps");
+        }
         double tol = Constants.Resolution();
 
         double norm;
@@ -516,18 +591,24 @@ internal class Frenet : TrihedronLaw
             Point3D pt = _p;
 
             double dPar = 10.0 * delta;
+            if (ndu <= tol)
+            {
+                // The curve stands still around the point (a repeated pole of a polyline): it has no direction here, so
+                // its trihedron is the one where it last moved, or near the start where it first moves (decision 90323)
+                return StillD0(param, dPar, ref tangent, ref normal, ref biNormal, depth);
+            }
             // Recursive calling is used for determine of trihedron for
             // point, which is near to given.
             if (param - uinfium < dPar)
             {
-                if (!D0(aParam + dPar, ref tangent, ref normal, ref biNormal))
+                if (!D0(aParam + dPar, ref tangent, ref normal, ref biNormal, depth + 1))
                 {
                     return false;
                 }
             }
             else
             {
-                if (!D0(aParam - dPar, ref tangent, ref normal, ref biNormal))
+                if (!D0(aParam - dPar, ref tangent, ref normal, ref biNormal, depth + 1))
                 {
                     return false;
                 }
