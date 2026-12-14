@@ -410,9 +410,7 @@ internal sealed class Patch
                 hh[k] = (Poles[k] - p0) * Weights[k];
             }
 
-            var hs = new Vec[n * cols];
             var ws = new double[n * cols];
-            var ht = new Vec[(n + 1) * m];
             var wt = new double[(n + 1) * m];
             double wMax = 0;
             for (int i = 0; i <= n; i++)
@@ -423,19 +421,17 @@ internal sealed class Patch
                     wMax = Math.Max(wMax, Weights[k]);
                     if (i < n)
                     {
-                        hs[(i * cols) + j] = (hh[k + cols] - hh[k]) * n;
                         ws[(i * cols) + j] = (Weights[k + cols] - Weights[k]) * n;
                     }
 
                     if (j < m)
                     {
-                        ht[(i * m) + j] = (hh[k + 1] - hh[k]) * m;
                         wt[(i * m) + j] = (Weights[k + 1] - Weights[k]) * m;
                     }
                 }
             }
 
-            var (hsm, htm) = StepSizes(hh, n, m);
+            var (hs, hsm, ht, htm) = Steps(p0, n, m);
             var (a, am) = Times(Weights, n, m, Cross(hs, hsm, n - 1, m, ht, htm, n, m - 1), (2 * n) - 1, (2 * m) - 1);
             var (b, bm) = Times(wt, n, m - 1, Cross(hh, Sizes(hh), n, m, hs, hsm, n - 1, m), (2 * n) - 1, 2 * m);
             var (c, cm) = Times(ws, n - 1, m, Cross(ht, htm, n, m - 1, hh, Sizes(hh), n, m), 2 * n, (2 * m) - 1);
@@ -569,8 +565,8 @@ internal sealed class Patch
         // computed one, and a second difference (three coefficients, weights 1, 2, 1; or four, a twist) within 4·eMax (review
         // 10's N1 and P1: D's derivatives were bounded by the computed steps alone, and exact arithmetic over a reweighted
         // sphere's tiny parts found |D_s| up to 1.2e-5 of itself above that; most of it was the steps of hh rounded beyond
-        // eMax, now counted by StepSizes, after which exact arithmetic over the same 1,800 parts finds every coefficient
-        // within a thousandth of eMax)
+        // eMax, now made so that they aren't (Steps), after which exact arithmetic over the same 1,800 parts finds every
+        // corner coefficient within 0.014·eMax)
         double rS = dS + (2 * eMax), rT = dT + (2 * eMax);
         // The tangential parts of D_s and D_t, |N × D_e| (review 9's S1′): N is within the cone, so |N − axis| ≤ √(2(1 − cos
         // half)), and axis × D_e is a polynomial whose coefficients are axis × D_e's, each a step of D's coefficients, each
@@ -649,9 +645,7 @@ internal sealed class Patch
                 hh[k] = (Poles[k] - p0) * Weights[k];
             }
 
-            var hs = new Vec[n * cols];
             var ws = new double[n * cols];
-            var ht = new Vec[(n + 1) * m];
             var wt = new double[(n + 1) * m];
             for (int i = 0; i <= n; i++)
             {
@@ -660,19 +654,17 @@ internal sealed class Patch
                     int k = (i * cols) + j;
                     if (i < n)
                     {
-                        hs[(i * cols) + j] = (hh[k + cols] - hh[k]) * n;
                         ws[(i * cols) + j] = (Weights[k + cols] - Weights[k]) * n;
                     }
 
                     if (j < m)
                     {
-                        ht[(i * m) + j] = (hh[k + 1] - hh[k]) * m;
                         wt[(i * m) + j] = (Weights[k + 1] - Weights[k]) * m;
                     }
                 }
             }
 
-            var (hsm, htm) = StepSizes(hh, n, m);
+            var (hs, hsm, ht, htm) = Steps(p0, n, m);
             su = Less(Times(Weights, n, m, (hs, hsm), n - 1, m), Times(ws, n - 1, m, (hh, Sizes(hh)), n, m));
             sv = Less(Times(Weights, n, m, (ht, htm), n, m - 1), Times(wt, n, m - 1, (hh, Sizes(hh)), n, m));
             (sn, sm, tn, tm) = ((2 * n) - 1, 2 * m, 2 * n, (2 * m) - 1);
@@ -767,33 +759,44 @@ internal sealed class Patch
 
     private static double[] Sizes(Vec[] v) => [.. v.Select(x => x.Length)];
 
-    // The magnitudes the steps of the weighted poles hh (along s, then t, times the degree) are rounded against: their two
-    // ends' (each hh is a product, rounded against its own size, and a step's difference keeps that rounding however small the
-    // step comes out: review 10's P1, where on a sphere's thin parts, measured against their size, the steps' rounding came
-    // to some hundreds of times the coefficients' allowance and D's derivatives were bounded too low)
-    private static (double[] S, double[] T) StepSizes(Vec[] hh, int n, int m)
+    // The steps of the weighted poles hh = (P − p0)·w, along s then t, times the degree, and the magnitudes they are rounded
+    // against. Each is w₁(P₁ − P₀) + (w₁ − w₀)(P₀ − p0), not hh₁ − hh₀: that difference keeps hh's own rounding, against
+    // its size, however small the step comes out (review 10's P1: on a sphere's thin parts the steps' rounding, against
+    // their size, came to some hundreds of times the coefficients' allowance, and D's derivatives were bounded too low;
+    // counted against hh's size instead, thin parts of a degree-7 sphere with weights 1/√2 to 64 were all refused at
+    // scale 1e4)
+    private (Vec[] S, double[] SM, Vec[] T, double[] TM) Steps(Vec p0, int n, int m)
     {
         int cols = m + 1;
-        var s = new double[n * cols];
-        var t = new double[(n + 1) * m];
+        var s = new Vec[n * cols];
+        var sm = new double[s.Length];
+        var t = new Vec[(n + 1) * m];
+        var tm = new double[t.Length];
         for (int i = 0; i <= n; i++)
         {
             for (int j = 0; j <= m; j++)
             {
                 int k = (i * cols) + j;
+                Vec from = Poles[k] - p0;
                 if (i < n)
                 {
-                    s[(i * cols) + j] = (hh[k + cols].Length + hh[k].Length) * n;
+                    Vec step = Poles[k + cols] - Poles[k];
+                    double dw = Weights[k + cols] - Weights[k];
+                    s[(i * cols) + j] = ((step * Weights[k + cols]) + (from * dw)) * n;
+                    sm[(i * cols) + j] = ((step.Length * Weights[k + cols]) + (from.Length * Math.Abs(dw))) * n;
                 }
 
                 if (j < m)
                 {
-                    t[(i * m) + j] = (hh[k + 1].Length + hh[k].Length) * m;
+                    Vec step = Poles[k + 1] - Poles[k];
+                    double dw = Weights[k + 1] - Weights[k];
+                    t[(i * m) + j] = ((step * Weights[k + 1]) + (from * dw)) * m;
+                    tm[(i * m) + j] = ((step.Length * Weights[k + 1]) + (from.Length * Math.Abs(dw))) * m;
                 }
             }
         }
 
-        return (s, t);
+        return (s, sm, t, tm);
     }
 
     // The product net of two vector nets by the cross product, and the net of the products of their magnitudes
