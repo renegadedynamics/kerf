@@ -18,6 +18,9 @@ internal static partial class ControlledLoft
     // How many points of a span are footed to find where it crosses a face's knot lines
     private const int ProofCrossingPoints = 33;
 
+    // How many times a foot's box is widened again from the least stretch of the cells it met (PatchBounded)
+    private const int MostFootWidenings = 3;
+
     /// <summary>
     /// A face's B-spline or Bézier patches as the proof reads them: homogeneous poles, flat knots, and whether each
     /// direction wraps (a periodic surface, read as its non-periodic copy, or a closed one: its seam is a knot line
@@ -415,16 +418,28 @@ internal static partial class ControlledLoft
     {
         var cells = new List<(int Span, double Shift)>();
         var basis = inU ? patch.UBasis : patch.VBasis;
-        var x = lo;
+        var wrap = inU ? patch.WrapU : patch.WrapV;
+        var cell = patch.Cell(lo, inU);
         for (int guard = 0; guard <= MostProofCells; guard++)
         {
-            var cell = patch.Cell(x, inU);
             cells.Add(cell);
             var end = basis.Knots[cell.Span + 1] + cell.Shift;
-            var last = !(inU ? patch.WrapU : patch.WrapV) && cell.Span == basis.PoleCount - 1;
-            if (!(end <= hi) || last)
+            if (!(end <= hi))
                 return cells;
-            x = end;
+            // The next cell by its index (not found again at the knot line, which the period's rounding can put back in
+            // this cell), across a wrapped direction's seam the first again, the period on
+            var (span, shift) = (cell.Span + 1, cell.Shift);
+            while (span < basis.PoleCount && !(basis.Knots[span + 1] > basis.Knots[span]))
+                span++;
+            if (span >= basis.PoleCount)
+            {
+                if (!wrap)
+                    return cells;
+                (span, shift) = (basis.Degree, shift + patch.Period(inU));
+                while (span < basis.PoleCount && !(basis.Knots[span + 1] > basis.Knots[span]))
+                    span++;
+            }
+            cell = (span, shift);
         }
         return null;
     }
@@ -561,6 +576,7 @@ internal static partial class ControlledLoft
             return none with { Why = "the face's parameters are singular across it" };
         // A point is measured at its foot; a piece over the path widened by e
         var e = half > 0 ? 2.2 * gap / stretch : 0;
+        var (pathS, pathT) = (ds, dt);
         if (e > 0)
         {
             (ds, dt) = (ds.Widened(e), dt.Widened(e));
@@ -579,25 +595,83 @@ internal static partial class ControlledLoft
             if (!patch.WrapU && (shi < patch.U0 - margin || slo > patch.U1 + margin) || !patch.WrapV && (thi < patch.V0 - margin || tlo > patch.V1 + margin))
                 return none with { Off = true, Why = "no face holds it" };
         }
-        var outcome = none;
-        double worst = 0;
-        foreach (var (cu, cv) in cells)
+        // Where the widened box meets a cell of smaller stretch than the path's (a closed face's tiny-arc cell beside the
+        // path's), e is taken again from the least stretch of every cell the box met and the box widened from the path by
+        // it, at most MostFootWidenings times: the check below is the same however e was chosen (decision 90202)
+        for (int widening = 0; ; widening++)
         {
-            if (CellModel(patch, cu, cv, s0, t0, ds, dt, second: true) is not { } cell || CellForm(cell, loft) is not { } form)
-                return none with { Why = "the face's normal varies too much across it" };
-            if (e > 0 && !(2 * gap <= e * form.LeastStretch))
-                return none with { Why = "the face's foot can't be placed closely enough across it" };
-            var bounded = FormsBounded(loft, form.Form, size);
-            if (!(bounded.Worst <= worst))
+            var outcome = none;
+            double worst = 0, least = double.PositiveInfinity;
+            var placed = true;
+            foreach (var (cu, cv) in cells)
             {
-                worst = bounded.Worst;
-                outcome = new(bounded.Worst, bounded.Twist, bounded.Across, double.IsFinite(bounded.Worst) ? "" : "the loft's normal turns from the face's across it", bounded.Value);
+                if (CellModel(patch, cu, cv, s0, t0, ds, dt, second: true) is not { } cell || CellForm(cell, loft) is not { } form)
+                    return none with { Why = "the face's normal varies too much across it" };
+                // The cell's stretch over the whole box (its polynomial wherever the box is), else over the part of the box
+                // in the cell's own range, where its polynomial is the face's surface and a foot in the cell lies
+                var stretchHere = form.LeastStretch;
+                if (e > 0 && !(2 * gap <= e * stretchHere))
+                    stretchHere = Math.Max(stretchHere, StretchInCell(patch, cu, cv, s0, t0, ds, dt));
+                least = Math.Min(least, stretchHere);
+                if (e > 0 && !(2 * gap <= e * stretchHere))
+                {
+                    placed = false;
+                    continue;
+                }
+                var bounded = FormsBounded(loft, form.Form, size);
+                if (!(bounded.Worst <= worst))
+                {
+                    worst = bounded.Worst;
+                    outcome = new(bounded.Worst, bounded.Twist, bounded.Across, double.IsFinite(bounded.Worst) ? "" : "the loft's normal turns from the face's across it", bounded.Value);
+                }
             }
+            // The face holds the whole piece (its path within the hold); that it holds none of it isn't shown for a patch
+            if (placed)
+                return outcome with { Holds = true };
+            var wider = 2.2 * gap / least;
+            if (widening >= MostFootWidenings || !(least > 0) || !(wider > e))
+                return none with { Why = "the face's foot can't be placed closely enough across it" };
+            e = wider;
+            (ds, dt) = (pathS.Widened(e), pathT.Widened(e));
+            cells = Cells(patch, s0, t0, ds, dt);
+            if (cells is null)
+                return none with { Why = "its feet range over too many of the face's patches" };
         }
-        // The face holds the whole piece (its path within the hold); that it holds none of it isn't shown for a patch
-        return outcome with { Holds = true };
     }
 
+
+    /// <summary>
+    /// A cell's least stretch over the part of a piece's box (s₀ + Δs, t₀ + Δt) in the cell's own parameter range, where
+    /// its polynomial is the face's surface (decision 90202): the box's parameter ranges (widened by the sums' rounding)
+    /// cut to the cell's knots (widened by theirs; a face's end cell runs on past its edge, as the surface does), the
+    /// cell's polynomial enclosed over what is left. Infinite where none is left (no foot lies in the cell), 0 where it
+    /// can't be bounded.
+    /// </summary>
+    private static double StretchInCell(PatchFace patch, (int Span, double Shift) cu, (int Span, double Shift) cv, double s0, double t0, in TaylorModel ds, in TaylorModel dt)
+    {
+        static (double Lo, double Hi) Cut(PatchFace patch, (int Span, double Shift) c, double x0, in TaylorModel d, bool inU)
+        {
+            var (dlo, dhi) = d.Range();
+            var w = 4 * TaylorModel.Unit * (Math.Abs(x0) + Math.Abs(dlo) + Math.Abs(dhi));
+            var (lo, hi) = (x0 + dlo - w, x0 + dhi + w);
+            var (basis, wrap) = inU ? (patch.UBasis, patch.WrapU) : (patch.VBasis, patch.WrapV);
+            var (k0, k1) = (basis.Knots[c.Span] + c.Shift, basis.Knots[c.Span + 1] + c.Shift);
+            var (w0, w1) = (4 * TaylorModel.Unit * Math.Abs(k0), 4 * TaylorModel.Unit * Math.Abs(k1));
+            var first = !wrap && c.Span == basis.Degree;
+            var last = !wrap && c.Span == basis.PoleCount - 1;
+            return (first ? lo : Math.Max(lo, k0 - w0), last ? hi : Math.Min(hi, k1 + w1));
+        }
+        var (slo, shi) = Cut(patch, cu, s0, ds, true);
+        var (tlo, thi) = Cut(patch, cv, t0, dt, false);
+        if (!(slo <= shi && tlo <= thi))
+            return double.PositiveInfinity;
+        var (sc, tc) = ((slo + shi) / 2, (tlo + thi) / 2);
+        var (hs, ht) = ((shi - slo) / 2 * (1 + 1e-12) + 4 * TaylorModel.Unit * Math.Abs(sc), (thi - tlo) / 2 * (1 + 1e-12) + 4 * TaylorModel.Unit * Math.Abs(tc));
+        if (CellModel(patch, cu, cv, sc, tc, TaylorModel.Affine(0, hs), TaylorModel.Constant(0).Widened(ht), second: false) is not { } cell)
+            return 0;
+        var normal = cell.Ds.Cross(cell.Dt);
+        return LeastStretch(normal.Dot(normal), cell.Ds.Dot(cell.Ds) + cell.Dt.Dot(cell.Dt));
+    }
 
     /// <summary>
     /// Whether a piece's path is shown to come within half the hold of the face's surface (decision 90207), so that neither

@@ -344,4 +344,54 @@ public class LoftEndsProofTests
         var start = Proved(made.Value.Surface, made.Value.Report, faces, section, length / 2);
         Assert.Contains(start.Runs, run => run.Face == 1 && Math.Abs(run.From.X - xl) < 1e-6 && Math.Abs(run.To.X - xr) < 1e-6);
     }
+
+    [Theory]
+    [InlineData(5.0)]
+    [InlineData(114.5)]
+    public void Curvature_onto_a_closed_face_with_a_tiny_arc_cell_is_proved(double at)
+    {
+        // L5 r16's seam-small: a closed (not periodic) rational B-spline tube round the circle of radius 5, its arcs C0
+        // rational quadratics, one of them 0.2 degrees long at `at` but 0.6 of the face's parameter, its least stretch 0.029
+        // against 3.7 in the cells beside it; the tiny arc's middle pole column bent out 4e-6 at its foot. Stage 4's proof
+        // refused it (decision 90202): a foot's box widened by the path's stretch reached the tiny cell, whose stretch
+        // couldn't place the foot within it; and past the seam (at 114.5) the next cell was found again at the knot line
+        // shifted by the period, so the box seemed to meet too many cells
+        double radius = 5, depth = 5, arc = 0.2;
+        var cuts = new List<double> { 0 };
+        for (var a = 90.0; a < at - 1e-9; a += 90)
+            cuts.Add(a);
+        cuts.Add(at);
+        cuts.Add(at + arc);
+        for (var a = at + arc + 90; a < 360 - 1e-9; a += 90)
+            cuts.Add(a);
+        cuts.Add(360);
+        cuts = [.. cuts.Distinct().Order()];
+        var arcs = cuts.Count - 1;
+        var tiny = cuts.IndexOf(at);
+        var knots = new List<double> { 0 };
+        for (int k = 0; k < arcs; k++)
+            knots.Add(knots[^1] + (k == tiny ? 0.6 : 0.4 / (arcs - 1)));
+        knots[^1] = 1;
+        var count = 2 * arcs + 1;
+        var points = new Point3D[count * 3];
+        var weights = new double[count * 3];
+        for (int i = 0; i < count; i++)
+        {
+            var k = Math.Min(i / 2, arcs - 1);
+            var (a0, a1) = (cuts[k] * Math.PI / 180, cuts[k + 1] * Math.PI / 180);
+            var (angle, r, w) = i == count - 1 ? (0.0, radius, 1.0) : i % 2 == 0 ? (a0, radius, 1.0) : ((a0 + a1) / 2, radius / Math.Cos((a1 - a0) / 2), Math.Cos((a1 - a0) / 2));
+            for (int j = 0; j < 3; j++)
+            {
+                var f = 1 + (j == 2 && i == 2 * tiny + 1 ? 4e-6 : 0) / radius;
+                points[i * 3 + j] = P(r * f * Math.Cos(angle), r * f * Math.Sin(angle), -depth * j / 2);
+                weights[i * 3 + j] = w;
+            }
+        }
+        var surface = new BSplineSurface(new Grid<Point3D>(points, count, 3), [.. knots], [0.0, 1.0], [3, .. Enumerable.Repeat(2, arcs - 1), 3], [3, 3], 2, 2, false, false, new Grid<double>(weights, count, 3));
+        var face = ShapeFactory.FromSurface(surface, null, null, null, true).Value;
+        var section = CircleAt(P(0, 0, 0), radius);
+        var made = Loft([section, CircleAt(P(0, 0, 10), radius)], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Proved(made.Value, [face], section, radius);
+    }
 }
