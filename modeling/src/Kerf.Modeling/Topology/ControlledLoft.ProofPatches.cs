@@ -60,6 +60,38 @@ internal static partial class ControlledLoft
 
         private List<(Vector3D Lo, Vector3D Hi)>? _cellBoxes;
 
+        // The subdivided Clear's work that doesn't depend on the box it clears (decision 90214): each cell's parameter
+        // box (its depth 0, in the order it pushes them) and the surface's coordinate ranges over each parameter box it
+        // has enclosed (null where the cell's model couldn't be formed), so each is formed once per face, not per piece
+        private (double S0, double S1, double T0, double T1)[]? _cells;
+        private Dictionary<(double S0, double S1, double T0, double T1), ((double Lo, double Hi) X, (double Lo, double Hi) Y, (double Lo, double Hi) Z)?>? _ranges;
+
+        /// <summary>Each cell's parameter box, in the order the subdivided Clear pushes them.</summary>
+        public (double S0, double S1, double T0, double T1)[] CellBoxes()
+        {
+            if (_cells is null)
+            {
+                var cells = new List<(double, double, double, double)>();
+                var (us, _) = LoftBasis.DistinctKnots(UBasis.Knots);
+                var (vs, _) = LoftBasis.DistinctKnots(VBasis.Knots);
+                for (int i = 0; i + 1 < us.Length; i++)
+                    for (int j = 0; j + 1 < vs.Length; j++)
+                        if (us[i] >= U0 && us[i + 1] <= U1 && vs[j] >= V0 && vs[j + 1] <= V1)
+                            cells.Add((us[i], us[i + 1], vs[j], vs[j + 1]));
+                _cells = [.. cells];
+            }
+            return _cells;
+        }
+
+        /// <summary>The surface's coordinate ranges over a parameter box, formed by <paramref name="form"/> once.</summary>
+        public ((double Lo, double Hi) X, (double Lo, double Hi) Y, (double Lo, double Hi) Z)? RangesOver((double S0, double S1, double T0, double T1) cell, Func<PatchFace, (double S0, double S1, double T0, double T1), ((double Lo, double Hi) X, (double Lo, double Hi) Y, (double Lo, double Hi) Z)?> form)
+        {
+            _ranges ??= [];
+            if (!_ranges.TryGetValue(cell, out var ranges))
+                _ranges[cell] = ranges = form(this, cell);
+            return ranges;
+        }
+
         /// <summary>
         /// Whether a box (in the proof's frame) is further than <paramref name="holds"/> from every point of the surface:
         /// each cell lies in its poles' hull (the weights positive), so in their box, here widened by the division's
@@ -1351,35 +1383,42 @@ internal static partial class ControlledLoft
     {
         const int most = 10;
         var boxes = new Stack<(double S0, double S1, double T0, double T1, int Depth)>();
-        var (us, _) = LoftBasis.DistinctKnots(patch.UBasis.Knots);
-        var (vs, _) = LoftBasis.DistinctKnots(patch.VBasis.Knots);
-        for (int i = 0; i + 1 < us.Length; i++)
-            for (int j = 0; j + 1 < vs.Length; j++)
-                if (us[i] >= patch.U0 && us[i + 1] <= patch.U1 && vs[j] >= patch.V0 && vs[j + 1] <= patch.V1)
-                    boxes.Push((us[i], us[i + 1], vs[j], vs[j + 1], 0));
+        foreach (var (s0, s1, t0, t1) in patch.CellBoxes())
+            boxes.Push((s0, s1, t0, t1, 0));
         var budget = 4096;
         while (boxes.Count > 0)
         {
             var (s0, s1, t0, t1, depth) = boxes.Pop();
             if (--budget < 0)
                 return false;
-            var (sc, tc) = ((s0 + s1) / 2, (t0 + t1) / 2);
-            var ds = TaylorModel.Affine(0, (s1 - s0) / 2);
-            var dt = TaylorModel.Constant(0).Widened((t1 - t0) / 2);
-            if (CellModel(patch, patch.Cell(sc, true), patch.Cell(tc, false), sc, tc, ds, dt, second: false) is not { } cell)
+            if (patch.RangesOver((s0, s1, t0, t1), RangesOf) is not { } ranges)
                 return false;
-            var (x, y, z) = (cell.S.X.Range(), cell.S.Y.Range(), cell.S.Z.Range());
+            var (x, y, z) = ranges;
             if (x.Lo - holds > box.Hi.X || x.Hi + holds < box.Lo.X || y.Lo - holds > box.Hi.Y || y.Hi + holds < box.Lo.Y || z.Lo - holds > box.Hi.Z || z.Hi + holds < box.Lo.Z)
                 continue;
             if (depth >= most)
                 return false;
-            var (sm, tm) = (sc, tc);
+            var (sm, tm) = ((s0 + s1) / 2, (t0 + t1) / 2);
             boxes.Push((s0, sm, t0, tm, depth + 1));
             boxes.Push((sm, s1, t0, tm, depth + 1));
             boxes.Push((s0, sm, tm, t1, depth + 1));
             boxes.Push((sm, s1, tm, t1, depth + 1));
         }
         return true;
+    }
+
+    /// <summary>
+    /// The surface's coordinate ranges over a parameter box as <see cref="Clear"/> encloses it: the cell's Taylor model
+    /// over s, t its remainder; null where the model can't be formed.
+    /// </summary>
+    private static ((double Lo, double Hi) X, (double Lo, double Hi) Y, (double Lo, double Hi) Z)? RangesOf(PatchFace patch, (double S0, double S1, double T0, double T1) cell)
+    {
+        var (sc, tc) = ((cell.S0 + cell.S1) / 2, (cell.T0 + cell.T1) / 2);
+        var ds = TaylorModel.Affine(0, (cell.S1 - cell.S0) / 2);
+        var dt = TaylorModel.Constant(0).Widened((cell.T1 - cell.T0) / 2);
+        if (CellModel(patch, patch.Cell(sc, true), patch.Cell(tc, false), sc, tc, ds, dt, second: false) is not { } model)
+            return null;
+        return (model.S.X.Range(), model.S.Y.Range(), model.S.Z.Range());
     }
 
     /// <summary>A wrapped parameter moved by whole periods to lie within half a period of <paramref name="near"/>.</summary>
