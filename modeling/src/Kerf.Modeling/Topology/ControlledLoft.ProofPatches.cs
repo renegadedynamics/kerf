@@ -641,16 +641,16 @@ internal static partial class ControlledLoft
 
     /// <summary>The proof's start for a face's feet: the last foot found on it, else Kerf's own there, refined.</summary>
     private static (double S, double T) FootStart(PatchFace patch, Face faceShape, Point3D p, EndProof proof, FaceCache cache, double holds)
-        => FootStart(patch, faceShape, p, proof, cache, holds, out _);
+        => FootStart(patch, faceShape, p, V(p) - proof.Origin, proof, cache, holds, out _);
 
     /// <summary>The proof's start for a face's feet, and where the last foot found is the start, p's foot from it (found
-    /// on the way, so the caller needn't seek it again: FootNear).</summary>
-    private static (double S, double T) FootStart(PatchFace patch, Face faceShape, Point3D p, EndProof proof, FaceCache cache, double holds, out (double S, double T)? found)
+    /// on the way, so the caller needn't seek it again: FootNear). <paramref name="q"/> is p in the proof's frame, the
+    /// face's feet sought from it (the face's own projection from p).</summary>
+    private static (double S, double T) FootStart(PatchFace patch, Face faceShape, Point3D p, Vector3D q, EndProof proof, FaceCache cache, double holds, out (double S, double T)? found)
     {
         // The last piece's foot where it leads to this point's, else the face's own projection (onto the face, its edge
         // the nearest where the point lies beside it)
         found = null;
-        var q = V(p) - proof.Origin;
         if (proof.Feet.TryGetValue(faceShape, out var last))
         {
             var foot = patch.Foot(q, last);
@@ -730,8 +730,13 @@ internal static partial class ControlledLoft
         Span<double> rawS = stackalloc double[3];
         Span<double> rawT = stackalloc double[3];
         Span<double> ts = stackalloc double[n + 1];
+        // The loft's points whose feet are sought, in the proof's frame from the row's poles there: far from the origin
+        // the surface's own evaluation rounds at the coordinates' size (1e-11 at 1e5), and feet fitted to that noise
+        // across a tiny piece swing the path off the loft by as much, the gap and so e and the bound with it (decision
+        // 90209). Any path is sound (the gap is measured from it); this one is the loft's, to its rounding in the frame
+        Vector3D InFrame(double u) => V(row.Basis.Evaluate(row.Rows[0], u).Point);
         var start = Evaluate(column.Grid, column.Basis, column.VBasis, half > 0 ? a : centre, v).S;
-        var foot = FootStart(patch, faceShape, start, proof, cache, holds, out var found);
+        var foot = FootStart(patch, faceShape, start, InFrame(half > 0 ? a : centre), proof, cache, holds, out var found);
         if (half > 0)
         {
             for (int i = 0; i <= n; i++)
@@ -739,7 +744,7 @@ internal static partial class ControlledLoft
                 var u = centre - half * Math.Cos(Math.PI * i / n);
                 // The first point is the start's, whose foot from the start FootStart may have found already
                 foot = i == 0 && found is { } f0 ? FootNear(patch, f0, foot)
-                    : FootNear(patch, V(Evaluate(column.Grid, column.Basis, column.VBasis, i == 0 ? a : i == n ? b : u, v).S) - proof.Origin, foot);
+                    : FootNear(patch, InFrame(i == 0 ? a : i == n ? b : u), foot);
                 // Across a seam the feet run on, unwrapped (a piece's end at the seam may find its foot either side)
                 if (i > 0)
                     foot = (Unwrapped(foot.S, ss[i - 1], patch.WrapU, patch.Period(true)), Unwrapped(foot.T, ts[i - 1], patch.WrapV, patch.Period(false)));
@@ -752,7 +757,7 @@ internal static partial class ControlledLoft
         }
         else
         {
-            foot = found is { } f0 ? FootNear(patch, f0, foot) : FootNear(patch, V(start) - proof.Origin, foot);
+            foot = found is { } f0 ? FootNear(patch, f0, foot) : FootNear(patch, InFrame(centre), foot);
             proof.Feet[faceShape] = foot;
             (ss[0], ts[0]) = foot;
         }

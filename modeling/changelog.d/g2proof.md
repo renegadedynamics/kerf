@@ -16,7 +16,7 @@
     Where a piece can't be bounded within the tolerance in 48 halvings, or the end takes more than 4,096 pieces (a
     provisional budget), a loft the search finds within 1e-6 is refused with `modeling.loft-not-proved`, naming the
     section, the place, the largest value read and the best bound.
-  - The proof is held about the section's centre, so lofts far from the origin are proved as near it (a loft 8e-3 across
-    and 1e5 out within 4.4e-7).
+  - The proof is held about the section's centre, its feet on a patch face sought there too, so lofts far from the
+    origin are proved as near it (a loft 8e-3 across and 1e5 out within 4.4e-7; decision 90209).
   - Where the proof leaves pieces unresolved (or finds a point past 1e-6 the search missed), the loft is refined there and
     built again, at most three times, before it is refused (decision 90205).

@@ -274,8 +274,9 @@ public class LoftEndsProofTests
     // Review 8's bezface: a degree-20 Bézier face whose parameter is bunched (by a power) about a narrow bump in its
     // bending across a straight section
     // (L5 r16's rational-w faces: weights 10^(w(1 − |2i/n − 1|)), 1 at the ends and 10^w in the middle)
-    private static Face Bunched(double power, double middle, double bump, double weight = 0, int degree = 20, double width = 0.7)
+    private static Face Bunched(double power, double middle, double bump, double weight = 0, int degree = 20, double width = 0.7, double scale = 1, double offset = 0)
     {
+        Point3D P(double x, double y, double z) => new(offset + scale * x, scale * y, scale * z);
         double length = 10, across = 5;
         var points = new Point3D[(degree + 1) * 3];
         var weights = new double[(degree + 1) * 3];
@@ -445,6 +446,25 @@ public class LoftEndsProofTests
         var made = SurfaceLoft([section, Line(P(0, -8, 64 / 25.0), P(10, -8, 64 / 25.0))], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
         Assert.True(made.IsSuccess, made.Error?.Message);
         Proved(made.Value.Surface, made.Value.Report, [face], section, 5);
+    }
+
+    [Theory]
+    [InlineData(1, 0.5, 1e-3, 1e5)]
+    [InlineData(1, 0.5, 1e-3, 1e3)]
+    [InlineData(5, 0.37, 1, 1e5)]
+    public void Curvature_onto_a_rational_Bezier_face_far_from_the_origin_is_proved(double power, double middle, double scale, double offset)
+    {
+        // Stage 4d's FAM sweep, rational-w2 far out: the feet were sought from the loft's points as the surface evaluates
+        // them, rounded at the coordinates' size (1e-11 at 1e5); across a tiny piece the path fitted through those feet
+        // swung off the loft by as much, and e = 2.2·gap/σ with it, the bound stuck at 4.22e-5 (1e5 out at 1e-3; 1.3e-6 at
+        // 1e3) and 2.15e-6 (1e5 out at 1): refused loft-not-proved where it is 1.6e-7 and 9.2e-7 at the origin. The feet
+        // are now sought from the row's points in the proof's frame (decision 90209)
+        Point3D Q(double x, double y, double z) => new(offset + scale * x, scale * y, scale * z);
+        var face = Bunched(power, middle, 0, 2, scale: scale, offset: offset);
+        var section = Line(Q(0, 0, 0), Q(10, 0, 0));
+        var made = SurfaceLoft([section, Line(Q(0, -8, 64 / 25.0), Q(10, -8, 64 / 25.0))], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Proved(made.Value.Surface, made.Value.Report, [face], section, 5 * scale);
     }
 
     [Fact]
