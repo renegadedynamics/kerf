@@ -62,6 +62,13 @@ internal static partial class ControlledLoft
         }
     }
 
+    /// <summary>
+    /// A test seam (decision 90205's retry): how often a piece may be halved in this flow, in place of
+    /// <see cref="MostProofDepth"/>, so that a test can leave pieces unresolved with a finite bound on a loft's first
+    /// build and see it refined and built again until proved. Null (always, outside tests) for the constant.
+    /// </summary>
+    internal static readonly AsyncLocal<int?> ProofDepthForTests = new();
+
     /// <summary>A place a Curvature end's proof left unresolved (decision 90205): the end (false the start), the loop
     /// (<see cref="Section.Hole"/>, -1 the outer) and the column's place in it, and the piece's middle in the column's
     /// parameter.</summary>
@@ -251,7 +258,15 @@ internal static partial class ControlledLoft
         var p = basis.Degree;
         var (centre, half) = ((a + b) / 2, (b - a) / 2);
         var span = basis.Span(centre);
-        var du = basis.Derivatives(span, centre, p);
+        // the basis's derivatives (row k at k·(p + 1)), on the stack where the degree allows
+        Span<double> du = p <= 32 ? stackalloc double[(p + 1) * (p + 1)] : new double[(p + 1) * (p + 1)];
+        if (!basis.DerivativesInto(span, centre, p, du))
+        {
+            var allocated = basis.Derivatives(span, centre, p);
+            for (int k = 0; k <= p; k++)
+                for (int i = 0; i <= p; i++)
+                    du[k * (p + 1) + i] = allocated[k, i];
+        }
         Span<TaylorModel> h = stackalloc TaylorModel[24];
         Span<double> cx = stackalloc double[p + 1], cy = stackalloc double[p + 1], cz = stackalloc double[p + 1], cw = stackalloc double[p + 1];
         // two more roundings than the sums take: each pole's move into the proof's frame and its weighting (ProofRow.Of)
@@ -273,7 +288,7 @@ internal static partial class ControlledLoft
                 double size = 0;
                 for (int i = 0; i <= p; i++)
                 {
-                    var c = du[j + k, i];
+                    var c = du[(j + k) * (p + 1) + i];
                     sum += c * rows[span - p + i];
                     size += Math.Abs(c);
                 }
@@ -619,6 +634,8 @@ internal static partial class ControlledLoft
     private static void ColumnsProved(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache, EndProof proof)
     {
         var holds = 1e-6 * Math.Max(1, section.Size);
+        // Which of a piece's samples were measured against elementary faces alone
+        Span<bool> plain = stackalloc bool[5];
         for (int index = 0; index < columns.Length; index++)
         {
             var column = columns[index];
@@ -664,10 +681,20 @@ internal static partial class ControlledLoft
                     }
                     // Not proved: sampled where its differences are largest, at its middle and its quarters
                     Span<double> at = [double.IsFinite(worst) ? twist.LargestAt() : 0, double.IsFinite(worst) ? across.LargestAt() : 0.5, 0, -0.5, 0.5];
-                    foreach (var lambda in at)
+                    // A point sampled again against elementary faces alone measures what it did (and leaves nothing behind,
+                    // as a patch's feet are), so it isn't sampled twice
+                    plain.Clear();
+                    for (int k = 0; k < at.Length; k++)
                     {
+                        var lambda = at[k];
+                        var again = false;
+                        for (int j = 0; j < k && !again; j++)
+                            again = plain[j] && at[j] == lambda;
+                        if (again)
+                            continue;
                         var u = (a + b) / 2 + (b - a) / 2 * lambda;
-                        var sample = Sampled(row, column, v, u, runs, proof, cache, section.Size, holds);
+                        var sample = Sampled(row, column, v, u, runs, proof, cache, section.Size, holds, out var patched);
+                        plain[k] = !patched;
                         if (!double.IsFinite(sample))
                             continue;
                         var where = Evaluate(column.Grid, column.Basis, column.VBasis, u, v).S;
@@ -681,7 +708,7 @@ internal static partial class ControlledLoft
                         }
                     }
                     var mid = (a + b) / 2;
-                    if (depth >= MostProofDepth || !(mid > a && mid < b))
+                    if (depth >= (ProofDepthForTests.Value ?? MostProofDepth) || !(mid > a && mid < b))
                     {
                         // Recorded, and the next piece taken: each unresolved place is one for refinement (decision 90205)
                         if (proof.Unresolved is null)
@@ -746,10 +773,12 @@ internal static partial class ControlledLoft
     /// <summary>
     /// The measure at one point of a column's end row, against the faces its run carries on there (either run's within the
     /// hold distance of a joint), each holding the point: the least over them, so a point is past the tolerance only where
-    /// it is past it against every face it may lie on. Infinite where no face is known to hold it.
+    /// it is past it against every face it may lie on. Infinite where no face is known to hold it. Whether a patch face
+    /// was among them (whose feet the measure leaves for the next).
     /// </summary>
-    private static double Sampled(ProofRow row, Column column, double v, double u, EndRuns runs, EndProof proof, FaceCache cache, double size, double holds)
+    private static double Sampled(ProofRow row, Column column, double v, double u, EndRuns runs, EndProof proof, FaceCache cache, double size, double holds, out bool patched)
     {
+        patched = false;
         if (LoftModel(row, u, u) is not { } loft)
             return double.PositiveInfinity;
         var p = Evaluate(column.Grid, column.Basis, column.VBasis, u, v).S;
@@ -759,6 +788,7 @@ internal static partial class ControlledLoft
             var face = proof.Of(faceShape, cache);
             if (face.Kind == ProofKind.Unread)
                 return double.PositiveInfinity;
+            patched |= face.Kind == ProofKind.Patch;
             var outcome = PieceBounded(row, column, v, u, u, loft, face, faceShape, proof, cache, size, holds);
             if (outcome.Holds)
                 least = Math.Min(least, outcome.Value);

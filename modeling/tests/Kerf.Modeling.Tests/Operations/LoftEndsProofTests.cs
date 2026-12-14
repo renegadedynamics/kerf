@@ -277,6 +277,35 @@ public class LoftEndsProofTests
         Proved(made.Value.Surface, made.Value.Report, [face], section, 5);
     }
 
+    [Fact]
+    public void A_proof_left_unresolved_is_refined_and_the_loft_built_again_until_proved()
+    {
+        // Decision 90205: where a Curvature end's proof leaves pieces unresolved with a finite bound, the loft is built
+        // again, the Curvature field refined where they were, and proved. No loft of the families is unresolved that way
+        // at its first build, so a test seam stops the halving at once (depth 0): the unbunched Bézier face's first build
+        // then leaves its pieces unresolved, bounds finite, and the field refined there brings them within the tolerance
+        var face = Bunched(1, 0.5, 1.5e-5);
+        var section = Line(P(0, 0, 0), P(10, 0, 0));
+        Result<LoftedSurface> Made() => SurfaceLoft([section, Line(P(0, -8, 64 / 25.0), P(10, -8, 64 / 25.0))], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
+        var first = Made();
+        Assert.True(first.IsSuccess, first.Error?.Message);
+        Result<LoftedSurface> again;
+        ControlledLoft.ProofDepthForTests.Value = 0;
+        try
+        {
+            again = Made();
+        }
+        finally
+        {
+            ControlledLoft.ProofDepthForTests.Value = null;
+        }
+        Assert.True(again.IsSuccess, again.Error?.Message);
+        Proved(again.Value.Surface, again.Value.Report, [face], section, 5);
+        // Built again refined: more poles, and closer to the face than the loft proved at its first build
+        Assert.True(again.Value.Report.PoleCount > first.Value.Report.PoleCount, $"{again.Value.Report.PoleCount} poles, {first.Value.Report.PoleCount} at once");
+        Assert.True(again.Value.Report.Start!.CurvatureFromRequested < first.Value.Report.Start!.CurvatureFromRequested);
+    }
+
     [Theory]
     [InlineData("plane")]
     [InlineData("mixed")]

@@ -304,6 +304,18 @@ internal struct TaylorModel
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public readonly (double Lo, double Hi) Range()
     {
+        // A constant's (a point's model): every Bernstein coefficient is the constant (the matrix's first column is 1s), so
+        // the same sums without the zeros (which add nothing)
+        var constant = true;
+        for (int j = 1; j <= Order && constant; j++)
+            constant = C[j] == 0;
+        if (constant)
+        {
+            var b0 = 0.0 + C[0];
+            var slack0 = Up(R + Gamma(4 * Order + 8) * Math.Abs(b0));
+            var crude0 = Up(0.0 + R + Unit * (Math.Abs(C[0]) + 0.0));
+            return (Math.Max(b0 - slack0, C[0] - crude0), Math.Min(b0 + slack0, C[0] + crude0));
+        }
         double lo = double.PositiveInfinity, hi = double.NegativeInfinity, size = 0;
         for (int k = 0; k <= Order; k++)
         {
