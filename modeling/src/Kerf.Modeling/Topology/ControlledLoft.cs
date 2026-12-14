@@ -2621,7 +2621,7 @@ internal static partial class ControlledLoft
             var beside = Beside(face, surface, (o.Dot(new Vector3D(x.X, x.Y, x.Z)), o.Dot(new Vector3D(y.X, y.Y, y.Z))), p, cache, holds, resolve);
             return (n, double.IsNaN(beside) ? Math.Abs(o.Dot(n)) : Math.Max(Math.Abs(o.Dot(n)), beside), null, beside);
         }
-        if (cache.Last.TryGetValue(face, out var start))
+            if (cache.Last.TryGetValue(face, out var start))
         {
             var (u, v) = start;
             var (ub, vb) = cache.UvBounds(face);
@@ -2646,13 +2646,16 @@ internal static partial class ControlledLoft
             var slack = 1e-9;
             var at = surface.Derivatives(u, v, 1);
             var gap = at.Point.DistanceTo(p);
-            // Steps that didn't settle are taken only where they hold p (decision 90211): far from the origin the gap
-            // allowed, 1e-9 of p's distance from it, passes the hold (1e-5 at 1e4 out), and on a face whose parameter runs
-            // very unevenly 12 steps from the last foot can stop 3.2e-6 off a point 4e-7 from the face (a degree-9 bunched
-            // Bézier at 1e-3, 1e4 out), refusing the section as off its face; such a point is projected instead
+            // Steps that didn't settle and leave p past the hold are polished on (decision 90211): far from the origin the
+            // gap allowed, 1e-9 of p's distance from it, passes the hold (1e-5 at 1e4 out), and on a face whose parameter
+            // runs very unevenly 12 steps from the last foot stopped 3.2e-6 off a point 4e-7 from the face (a degree-9
+            // bunched Bézier at 1e-3, 1e4 out), refusing the section as off its face. The polished foot is taken only
+            // where it holds p and the face is regular there; else the steps' foot stands, as before
             if (u >= ub.Minimum - slack * ub.Length && u <= ub.Maximum + slack * ub.Length && v >= vb.Minimum - slack * vb.Length && v <= vb.Maximum + slack * vb.Length
-                && gap <= 1e-9 * Math.Max(1, p.DistanceTo(new Point3D(0, 0, 0))) && (settled || gap <= holds))
+                && gap <= 1e-9 * Math.Max(1, p.DistanceTo(new Point3D(0, 0, 0))))
             {
+                if (!settled && !(gap <= holds) && Polished(surface, p, (u, v), (ub, vb)) is { } better && better.Gap <= holds)
+                    (u, v, gap) = (better.U, better.V, better.Gap);
                 cache.Last[face] = (u, v);
                 var normal = surface.Normal(u, v);
                 var beside = Beside(face, surface, (u, v), p, cache, holds, resolve);
@@ -2706,12 +2709,16 @@ internal static partial class ControlledLoft
             if (Math.Abs(du) <= 1e-14 * Math.Max(1, ub.Length) && Math.Abs(dv) <= 1e-14 * Math.Max(1, vb.Length))
                 break;
         }
-        var at = surface.Derivatives(u, v, 1);
-        var gap = at.Point.DistanceTo(p);
-        var (su, sv) = (at.DerivativeU, at.DerivativeV);
-        // Regular there: the tangents' cross product clear of their rounding
-        var regular = su.Cross(sv).Magnitude > 1e-9 * su.Magnitude * sv.Magnitude;
-        return double.IsFinite(gap) && regular ? (u, v, gap) : null;
+        var gap = surface.Evaluate(u, v).DistanceTo(p);
+        return double.IsFinite(gap) && Regular(surface, u, v) ? (u, v, gap) : null;
+    }
+
+    // Whether the surface is regular at (u, v): its tangents' cross product clear of their rounding (decision 90211)
+    private static bool Regular(FaceSurface surface, double u, double v)
+    {
+        var d = surface.Derivatives(u, v, 1);
+        var (su, sv) = (d.DerivativeU, d.DerivativeV);
+        return su.Cross(sv).Magnitude > 1e-9 * su.Magnitude * sv.Magnitude;
     }
 
     /// <summary>
