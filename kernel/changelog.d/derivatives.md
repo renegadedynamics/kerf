@@ -16,3 +16,11 @@
   90227).
 - **Results change: were wrong. `Segment` of a Bezier curve or surface on the same spans is right** (decision 90225):
   OCCT's power basis put a degree-25 piece 0.41 off; blossoming keeps it to 1e-12.
+- **Results change: were wrong. Through an adaptor or a grid evaluator, the second and third derivatives of high-degree
+  and steeply weighted B-splines on spans much shorter than their neighbors are right** (decision 90231). The cache
+  differenced the span's Bezier poles, which a short span holds close together: up to 1.6e-4 off (D3, degree 12, spans
+  1000 times apart), where OCCT's own path was right. It now takes each order from the exact poles, within about 5e-12.
+  The surface cache's points near a large parameter on a short span were up to 1.2e-10 off in D2 (the span's middle
+  rounded); now within 1.4e-12. Off the domain, grid evaluators evaluate such spans by the geometry, as the adaptors do.
+  Only spans with a knot interval more than 3 times their length take the exact poles (their cache builds cost up to about
+  3 times more); a curve's third derivative always does. Elsewhere evaluation costs what it did.
