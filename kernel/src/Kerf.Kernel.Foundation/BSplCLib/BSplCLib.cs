@@ -1147,10 +1147,11 @@ internal static partial class BSplCLib
     /// <paramref name="n"/> of the local B-spline, in place in <paramref name="poles"/> (value, first derivative,
     /// ..., each Dimension values). Derivatives above Degree are not computed. Kerf: <paramref name="spreadWeights"/>
     /// (decision 90224) says the span is rational with weights spread past <see cref="WeightSpreadGate"/>
-    /// (<see cref="HasSpreadWeights"/>, computed by the caller on the span's own weights before any Bohm).
+    /// (<see cref="HasSpreadWeights"/>, computed by the caller on the span's own weights before any Bohm). It has no
+    /// default (decision 90227): a caller that forgot it would keep OCCT's error on weighted spans of degree 6 to 14.
     /// </summary>
     public static void Bohm(double u, int degree, int n, ReadOnlySpan<double> knots, int dimension, Span<double> poles,
-                            bool spreadWeights = false)
+                            bool spreadWeights)
     {
         // Kerf (decisions 90220, 90224): above the gate, or above degree 5 with spread weights, the power-form second
         // phase loses about 3^degree of the rounding (1e-8 at degree 20, 1e-3 with weights spread by 10^4); the stable
@@ -1523,8 +1524,9 @@ internal static partial class BSplCLib
     /// <see cref="Bohm"/> takes <see cref="BohmStable"/>, and the curve and surface caches hold the span's de Boor
     /// poles instead of its Taylor coefficients (decision 90221). Bohm's power form loses about 3^degree of the
     /// rounding: up to 1e-10 non-rational at degree 14, 1e-8 at 20, far more with spread weights. 14 keeps every
-    /// native recording of OCCT's approximations (degrees 6 to 14) to the bit; at degree 6 to 14 with weights spread
-    /// by 100 or more Bohm's error stays (up to 3e-9 at 12, 7e-7 at a spread of 10^4), left to the owner.
+    /// native recording of OCCT's approximations (degrees 6 to 14) to the bit. Rational spans of degree 6 to 14 take
+    /// the stable path too if their weights spread past <see cref="WeightSpreadGate"/> or reach zero or below
+    /// (decisions 90224, 90227; <see cref="HasSpreadWeights"/>).
     /// </summary>
     public const int StableDegreeGate = 14;
 
@@ -1556,9 +1558,9 @@ internal static partial class BSplCLib
     public const double WeightSpreadGate = 4.0;
 
     /// <summary>
-    /// Kerf (decisions 90224, 90225): true if a Bezier of this degree and these weights (null: non-rational) takes
-    /// the stable path: above the gate, or above <see cref="WeightedDegreeGate"/> with weights spread past
-    /// <see cref="WeightSpreadGate"/>.
+    /// Kerf (decisions 90224, 90225, 90227): true if a Bezier of this degree and these weights (null: non-rational)
+    /// takes the stable path: above the gate, or above <see cref="WeightedDegreeGate"/> with weights spread past
+    /// <see cref="WeightSpreadGate"/> or any weight at zero or below (<see cref="SpreadOrNotPositive"/>).
     /// </summary>
     internal static bool TakesStablePath(int degree, ReadOnlySpan<double> weights)
     {
@@ -1576,12 +1578,24 @@ internal static partial class BSplCLib
             min = Math.Min(min, w);
             max = Math.Max(max, w);
         }
-        return max > WeightSpreadGate * min;
+        return SpreadOrNotPositive(min, max);
     }
 
     /// <summary>
-    /// Kerf (decision 90224): true if the span is rational, of degree (the larger of a patch's two) above
-    /// <see cref="WeightedDegreeGate"/>, and its weights spread past <see cref="WeightSpreadGate"/>. The weights are
+    /// Kerf (decisions 90224, 90227): the weight test of a span or patch of degree 6 to 14, from its smallest and
+    /// largest weight. Any weight at zero or below takes the stable path, by rule and not as a side effect of the ratio:
+    /// OCCT refuses such weights at construction, but <c>Segment</c> on a range reaching past a pole of the curve
+    /// makes them, the curve has a pole there, and Bohm's power form is then worst conditioned (owner's ruling, 14 Dec:
+    /// correctness over OCCT's bits). Otherwise the span is stable if the largest weight is more than
+    /// <see cref="WeightSpreadGate"/> times the smallest (a spread of exactly 4 stays OCCT's).
+    /// </summary>
+    private static bool SpreadOrNotPositive(double min, double max)
+        => min <= 0.0 || max > WeightSpreadGate * min;
+
+    /// <summary>
+    /// Kerf (decisions 90224, 90227): true if the span is rational, of degree (the larger of a patch's two) above
+    /// <see cref="WeightedDegreeGate"/>, and its weights spread past <see cref="WeightSpreadGate"/> or any is zero or
+    /// below (<see cref="SpreadOrNotPositive"/>). The weights are
     /// the last of each of the <paramref name="count"/> homogeneous poles of <paramref name="dimension"/> values, as
     /// PrepareEval leaves them; degree 5 and under (and non-rational spans) return before reading any.
     /// </summary>
@@ -1606,7 +1620,7 @@ internal static partial class BSplCLib
                 max = w;
             }
         }
-        return max > WeightSpreadGate * min;
+        return SpreadOrNotPositive(min, max);
     }
 
     /// <summary>
@@ -1615,6 +1629,13 @@ internal static partial class BSplCLib
     /// path above the gate, which the exact tests judge.
     /// </summary>
     internal static void FollowOcctAtEveryDegree() => s_occtAtEveryDegree = true;
+
+    /// <summary>
+    /// Kerf (decision 90228): switches OCCT's algorithms at every degree on or off, for tests that compare the stable
+    /// path's error with OCCT's in one process. They must run alone (a non-parallel test collection): the switch is
+    /// process-wide.
+    /// </summary>
+    internal static void SetOcctAtEveryDegree(bool on) => s_occtAtEveryDegree = on;
 
     /// <summary>
     /// Kerf (decisions 90220, 90226): <see cref="Bohm"/>'s contract, computed stably: the value and the derivatives up

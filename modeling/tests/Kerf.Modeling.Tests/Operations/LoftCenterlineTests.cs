@@ -426,7 +426,10 @@ public class LoftCenterlineTests
     // the test above once took for a fit that won't settle. It settles: OCCT's Bohm evaluated its derivatives about 1e-7
     // off at degree 25, above the fit's tolerance (5e-8 mm here), so no fit could meet them; evaluated right, it lofts in
     // under a second. And it is right: a circle carried square along it holds π r² times the arc's length (Pappus), the
-    // length taken here independently of the kernel, by Gauss-Legendre on the Bézier's derivative by de Casteljau
+    // length taken here independently of the kernel, by Gauss-Legendre on the Bézier's derivative by de Casteljau.
+    // What it proves is that the centerline now lofts and the loft is consistent with it; its 1e-6 tolerance could not
+    // see derivative errors of the old size (about 1e-7), so it is no test of the derivatives' accuracy: the exact
+    // tests (Kerf.Kernel.ModelingData.Tests, HighDegreeDerivativesTests) are
     [Fact]
     public void The_degree_25_Bezier_centerline_once_refused_now_lofts_and_holds_its_area_times_its_length()
     {

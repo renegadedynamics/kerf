@@ -1570,7 +1570,9 @@ internal static class CurveComputation
             return true;
         }
 
-        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(param, degree, degree, dc_knots, dimension, dc_poles);
+        // spreadWeights false: a span past the weight gate returned above (mayBeStable), or the caller (Segment below the
+        // gate, the osculating surface) keeps OCCT's Taylor form on purpose (decisions 90225, 90227)
+        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(param, degree, degree, dc_knots, dimension, dc_poles, spreadWeights: false);
 
         double coeff = 1.0;
         // the cache array's storage from (LowerRow, LowerCol), row after row

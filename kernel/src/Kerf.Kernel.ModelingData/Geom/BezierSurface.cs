@@ -946,11 +946,15 @@ public sealed partial class BezierSurface : BoundedSurface
                 for (int j = 0; j < nv; j++)
                 {
                     int at = (i * nv + j) * 4;
-                    double w = rat ? h[at + 3] : 1.0;
-                    _poles[i + 1, j + 1] = new Point3D(h[at] / w, h[at + 1] / w, h[at + 2] / w);
                     if (rat)
                     {
+                        double w = h[at + 3];
+                        _poles[i + 1, j + 1] = new Point3D(h[at] / w, h[at + 1] / w, h[at + 2] / w);
                         _weights[i + 1, j + 1] = w;
+                    }
+                    else
+                    {
+                        _poles[i + 1, j + 1] = new Point3D(h[at], h[at + 1], h[at + 2]);
                     }
                 }
             }

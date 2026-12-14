@@ -121,7 +121,8 @@ internal static class BernsteinForm
     /// times q^m where |t| ≤ |q|, else in r = q / t times t^m (the scheme of Schumaker and Volk). On the span r lies in
     /// [0, 1] and every term is of the sign of its pole, so the rounding is bounded by the degree times the sum of the
     /// terms' sizes, as de Casteljau's scheme: the Bernstein form's own conditioning, at
-    /// Horner's cost.
+    /// Horner's cost. t and q are never both 0 (q = 1 − t). Off the span (extrapolation) the terms alternate in sign,
+    /// and past |t| of about 1e12 at high degree the power overflows, as OCCT's power form did.
     /// </summary>
     public static void Evaluate(double t, double q, int m, ReadOnlySpan<double> scaledPoles, int width, Span<double> result)
     {

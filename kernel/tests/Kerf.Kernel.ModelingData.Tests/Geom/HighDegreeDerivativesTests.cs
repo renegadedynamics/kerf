@@ -17,11 +17,33 @@ namespace Kerf.Kernel.ModelingData.Tests;
 /// degree-elevated circle against its closed form. Degrees above the gate (15) up to 25, one surface with a low-degree direction (5),
 /// and (decision 90224) rational spans of degree 6 to 14 whose weights spread past the weight gate (by 100 and 10^4),
 /// rational with weights spread by 10^4 and not, one span and several (a double interior knot among them), at each
-/// span's ends and just inside them.
+/// span's ends and just inside them. Each path has its own bound, near its measured worst (decision 90228), so that a
+/// stable path that lost accuracy would fail. The class runs alone (<see cref="OcctPathSwitch"/>): its tests against
+/// OCCT's path switch the process-wide flag.
 /// </summary>
-public class HighDegreeDerivativesTests(ITestOutputHelper output)
+[Collection(OcctPathSwitch.Name)]
+public partial class HighDegreeDerivativesTests(ITestOutputHelper output)
 {
-    private const double Tol = 1e-10;
+    /// <summary>
+    /// Decision 90228: the bound per path, relative to the largest derivative of the same or lower order, inside the
+    /// domain. Measured worst (round 4): the geometry (D0 .. D3, DN, every span kind) 1.19e-12; the adaptors' D0 .. D2
+    /// 1.18e-12; the adaptors' D3 1.05e-12 here (these cases have clamped-heavy local knots; on uniform and periodic
+    /// knots it reaches 1e-11, see <see cref="AdaptorD3Tol"/>). About 4× the measured worst, so a regression to 5e-11
+    /// fails.
+    /// </summary>
+    private const double GeomTol = 5e-12;
+    private const double AdaptorTol = 5e-12;
+
+    /// <summary>
+    /// The adaptors' third derivative: the cache differences the span's Bezier poles three times, which amplifies the
+    /// conversion's rounding by about (p / h)^3; measured up to 9.7e-12 inside the domain (periodic degree 20,
+    /// uniform degree 18 to 25) and 1.1e-10 on a periodic degree-20 curve with weights to 100 (bounded separately in
+    /// the <c>…AgainstOcct</c> tests, where each case is also compared with OCCT's error on the same curve).
+    /// </summary>
+    private const double AdaptorD3Tol = 2e-11;
+
+    private static double Tolerance(string what, int order)
+        => !what.Contains("adaptor") ? GeomTol : order >= 3 ? AdaptorD3Tol : AdaptorTol;
 
     // ---- exact arithmetic ----
 
@@ -236,6 +258,7 @@ public class HighDegreeDerivativesTests(ITestOutputHelper output)
     private void Report()
     {
         output.WriteLine($"worst relative error {_worst:E2} ({_worstWhat})");
+        foreach (var (path, (err, what)) in _worstByPath) output.WriteLine($"  {path}: worst {err:E2} ({what})");
         foreach (string f in _failures.Take(40)) output.WriteLine(f);
         Assert.True(_failures.Count == 0, $"{_failures.Count} values off; the first: {_failures.FirstOrDefault()}");
     }
@@ -266,6 +289,12 @@ public class HighDegreeDerivativesTests(ITestOutputHelper output)
 
     private double _worst;
     private string _worstWhat = "";
+    private readonly SortedDictionary<string, (double Err, string What)> _worstByPath = [];
+
+    private void Track(string path, double err, string what)
+    {
+        if (!_worstByPath.TryGetValue(path, out var w) || err > w.Err) _worstByPath[path] = (err, what);
+    }
 
     /// <summary>The error relative to the largest derivative of order up to <paramref name="order"/> (and 1).</summary>
     private void Near(double[] exact, double[] scales, Vector3D actual, string what, int order)
@@ -273,7 +302,9 @@ public class HighDegreeDerivativesTests(ITestOutputHelper output)
         double s = scales[order];
         double err = Math.Sqrt(Math.Pow(actual.X - exact[0], 2) + Math.Pow(actual.Y - exact[1], 2) + Math.Pow(actual.Z - exact[2], 2)) / s;
         if (err > _worst) { _worst = err; _worstWhat = what; }
-        if (!(err < Tol)) _failures.Add($"{what}: {actual} against exact ({exact[0]:R}, {exact[1]:R}, {exact[2]:R}), relative error {err:E2}");
+        double tol = Tolerance(what, order);
+        Track(!what.Contains("adaptor") ? "geometry" : order >= 3 ? "adaptor D3" : "adaptor D0-D2", err, what);
+        if (!(err < tol)) _failures.Add($"{what}: {actual} against exact ({exact[0]:R}, {exact[1]:R}, {exact[2]:R}), relative error {err:E2} (bound {tol:E0})");
     }
 
     [Fact]
@@ -580,7 +611,7 @@ public class HighDegreeDerivativesTests(ITestOutputHelper output)
         output.WriteLine($"worst relative error {worst:E2} ({worstWhat})");
         // 1.7e-12 at the worst, on the piece reaching outside [0, 1] (extrapolation is not a convex combination);
         // OCCT's power-basis Segment (aa9183011): see decision 90225
-        Assert.True(worst < 1e-11, $"worst relative error {worst:E2} ({worstWhat})");
+        Assert.True(worst < 5e-12, $"worst relative error {worst:E2} ({worstWhat})");
     }
 
     // ---- closed form ----

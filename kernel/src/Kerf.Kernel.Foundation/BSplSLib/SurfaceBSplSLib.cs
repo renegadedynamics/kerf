@@ -2744,10 +2744,12 @@ internal static partial class SurfaceBSplSLib
             return true;
         }
 
-        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, d1, dc.knots1, dimension * d2p1, dc.poles);
+        // spreadWeights false: a patch past the weight gate returned above (mayBeStable), or the caller (Segment below the
+        // gate, the osculating surface) keeps OCCT's Taylor form on purpose (decisions 90225, 90227)
+        global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, d1, dc.knots1, dimension * d2p1, dc.poles, spreadWeights: false);
         for (int kk = 0; kk <= d1; kk++)
         {
-            global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, d2, dc.knots2, dimension, dc.poles[(kk * dimension * d2p1)..]);
+            global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u2, d2, d2, dc.knots2, dimension, dc.poles[(kk * dimension * d2p1)..], spreadWeights: false);
         }
 
         // theCacheArray(theCacheArray.LowerRow(), theCacheArray.LowerCol()) on
