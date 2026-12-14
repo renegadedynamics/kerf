@@ -613,7 +613,9 @@ internal static partial class ControlledLoft
     /// unevenly there (a near stop of its stretch). Since decision 90215 a section within the hold of a B-spline or Bézier
     /// face is brought onto it (within 1e-4 of the hold, where the proof places the foot: stage 9 measured 1e-3 of the hold
     /// proved on the hardest faces), so this is reached only where the section wasn't moved there: a piece whose runs
-    /// aren't all on such faces, or whose fit onto the face didn't settle. None of the measured cases reaches it (stage 10).
+    /// aren't all on such faces, or whose fit onto the face didn't settle. No measured refusal carries it (round 11: the G2
+    /// probe's 64, the parabolic, lift and sizing sweeps, the seam and rational families, M1); pieces still meet
+    /// <see cref="FootUnplaced"/> inside the proof (383 in the families) and are halved and proved.
     /// </summary>
     private static string FootAdvice(EndProof proof) => proof.UnresolvedWhy.StartsWith(FootUnplaced, StringComparison.Ordinal)
         ? " This typically comes of the section lying off the face, on a stretch where the face's parameter runs very unevenly, where the proof can't place the face's nearest points closely enough; the loft brings a section within its tolerance onto a B-spline or Bézier face, but couldn't here. Putting the section on the face, or giving a face whose parameter runs more evenly there, may let it be proved."
