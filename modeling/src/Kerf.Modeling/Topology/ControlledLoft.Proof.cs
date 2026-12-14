@@ -642,7 +642,10 @@ internal static partial class ControlledLoft
                     if (++proof.Pieces > MostProofPieces)
                     {
                         (proof.Unresolved, proof.UnresolvedWhy) = (p, $"bounding it took more than {MostProofPieces} pieces");
-                        proof.Places.Add(new(v != 0, section.Hole, index, (a + b) / 2));
+                        // Not refined: the pieces a face of flat parametrization takes are the face's, not the field's
+                        // (review 8's degree-25 faces at powers 21 and 29 spent the budget again in each of three more
+                        // builds, 30 to 43 s, and were refused all the same)
+                        proof.Refinable = false;
                         return;
                     }
                     var (worst, why, unread, twist, across) = PieceProved(row, column, v, a, b, runs, proof, cache, section.Size, holds);
