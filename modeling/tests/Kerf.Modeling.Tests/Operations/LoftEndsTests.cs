@@ -312,7 +312,9 @@ public class LoftEndsTests
             var made = Built(sections, start);
             Assert.Equal(5, made.Report.LargestDegree.V);
             Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Radians, 0, 1e-12);
-            Assert.InRange(made.Report.Start.CurvatureFromRequested!.Value, 0, 1e-12);
+            // The figure reported is the proof's bound where the search is spared (decision 90211): within the tolerance
+            // and at least the bound; the loft's own bending, measured independently, is exact to rounding
+            Assert.InRange(made.Report.Start.CurvatureFromRequested!.Value, made.Report.Start.CurvatureFromRequestedBound!.Value, 1e-6);
             var (curvature, angle) = Across(made.Part, dome, rim, Up, 8 * s);
             Assert.InRange(curvature, 0, 1e-12);
             Assert.InRange(angle, 0, 1e-12);
@@ -332,7 +334,8 @@ public class LoftEndsTests
             Assert.Equal(5, made.Value.Report.LargestDegree.V);
             Assert.InRange(Across(made.Value.Part, dome, rim, Up, 8 * s).Curvature, 0, 1e-12);
             Assert.InRange(Across(made.Value.Part, cap, top, Up, 4 * s).Curvature, 0, 1e-12);
-            Assert.InRange(made.Value.Report.End!.CurvatureFromRequested!.Value, 0, 1e-12);
+            // The proof's bound where the search is spared (decision 90211); the loft's bending itself is exact, above
+            Assert.InRange(made.Value.Report.End!.CurvatureFromRequested!.Value, made.Value.Report.End.CurvatureFromRequestedBound!.Value, 1e-6);
             Assert.False(made.Value.Report.Overshoot.Proved);
             Assert.True(made.Value.Report.Overshoot.Largest > 0.1);
             var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);

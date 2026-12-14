@@ -3976,6 +3976,7 @@ Kerf.Modeling.ModelLoftOptions.RailsByHeight			member	to fill
 Kerf.Modeling.ModelLoftOptions.Seams		seams	member	b123d derived (verify); was Kerf.Modeling.Operations.LoftOptions.Seams
 Kerf.Modeling.ModelLoftOptions.Start		start	member	b123d derived (verify); was Kerf.Modeling.Operations.LoftOptions.Start
 Kerf.Modeling.ModelLoftOptions.Tags			member	to fill
+Kerf.Modeling.ModelLoftOptions.TimeLimit			member	new in 0.12.0 (decision 90211)
 Kerf.Modeling.ModelLoftOptions.ToString			member	to fill
 Kerf.Modeling.ModelOffsetOptions			type	was Kerf.Modeling.Operations.OffsetOptions (rename spec)
 Kerf.Modeling.ModelOffsetOptions.Closed		closed	member	b123d derived (verify); was Kerf.Modeling.Operations.OffsetOptions.Closed

@@ -574,4 +574,71 @@ public class LoftEndsProofTests
         Assert.True(made.IsSuccess, made.Error?.Message);
         Proved(made.Value.Surface, made.Value.Report, [face], section, 5);
     }
+
+    [Fact]
+    public void A_proof_past_its_time_limit_is_refused_saying_so_and_proved_given_time()
+    {
+        // Decision 90211 (the owner): the proof's time is limited, ModelLoftOptions.TimeLimit (20 s by default), so a loft
+        // whose proof would run on is refused loft-not-proved, the message naming the limit and how to raise it. The
+        // degree-20 face bunched by the power 13 takes its proof a few hundred milliseconds; a millisecond refuses it, and
+        // the default proves it
+        var face = Bunched(13, 0.37, 0);
+        var section = Line(P(0, 0, 0), P(10, 0, 0));
+        Result<LoftedSurface> Made(TimeSpan limit) => SurfaceLoft([section, Line(P(0, -8, 64 / 25.0), P(10, -8, 64 / 25.0))],
+            new ModelLoftOptions { Start = new SectionCondition.Curvature([face]), TimeLimit = limit });
+        var late = Made(TimeSpan.FromMilliseconds(1));
+        Assert.False(late.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.LoftNotProved, late.Error!.Code);
+        Assert.Contains("time limit of 0.001 s", late.Error.Message);
+        Assert.Contains("Raise ModelLoftOptions.TimeLimit", late.Error.Message);
+        Assert.Equal(0.001, late.Error.Values.Single(x => x.Name == "time-limit").Value);
+        Assert.Equal(TimeSpan.FromSeconds(20), new ModelLoftOptions().TimeLimit);
+        var given = Made(new ModelLoftOptions().TimeLimit);
+        Assert.True(given.IsSuccess, given.Error?.Message);
+        Proved(given.Value.Surface, given.Value.Report, [face], section, 5, exact: ClosedForm.Parabolic(P(0, 0, 0), 1));
+        var unlimited = Made(Timeout.InfiniteTimeSpan);
+        Assert.True(unlimited.IsSuccess, unlimited.Error?.Message);
+    }
+
+    [Fact]
+    public void A_time_limit_must_be_positive_or_infinite()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ModelLoftOptions { TimeLimit = TimeSpan.Zero });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ModelLoftOptions { TimeLimit = TimeSpan.FromSeconds(-1) });
+        Assert.Equal(Timeout.InfiniteTimeSpan, new ModelLoftOptions { TimeLimit = Timeout.InfiniteTimeSpan }.TimeLimit);
+    }
+
+    [Fact]
+    public void Where_the_search_is_spared_the_figure_reported_is_never_below_the_proved_bound()
+    {
+        // Decision 90211 (the owner): where every face is read the proof decides the end and the search is spared (its
+        // points in the faces' parameters and its splits); the figure reported, CurvatureFromRequested, is then the larger
+        // of the search's and the bound, so never below the true difference. The degree-20 face bunched by the power 13:
+        // the search alone reads 4e-16, the bound 9.6e-7
+        var face = Bunched(13, 0.37, 0);
+        var section = Line(P(0, 0, 0), P(10, 0, 0));
+        var made = SurfaceLoft([section, Line(P(0, -8, 64 / 25.0), P(10, -8, 64 / 25.0))], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var start = Proved(made.Value.Surface, made.Value.Report, [face], section, 5, exact: ClosedForm.Parabolic(P(0, 0, 0), 1));
+        Assert.True(start.CurvatureFromRequested >= start.CurvatureFromRequestedBound, $"reported {start.CurvatureFromRequested:G3} under the bound {start.CurvatureFromRequestedBound:G3}");
+    }
+
+    [Theory]
+    [InlineData(9.0, 0.4)]
+    [InlineData(13.0, 0.9)]
+    public void A_section_just_off_an_unevenly_bunched_face_far_out_is_found_on_it(double power, double lift)
+    {
+        // Integration builds these (closed-form independent measure 1e-14); the branch refused them
+        // loft-face-off-section, "3.17e-6 mm from face 1" for a section 4e-7 off it: a refined build's field search met a
+        // point whose 12 Newton steps from the last foot hadn't settled on the face's flat stretch, and far from the origin
+        // the gap allowed for a foot (1e-9 of the distance, 1e-5 at 1e4 out) let that unsettled foot stand (decision 90211).
+        // The proof still can't settle these (loft-not-proved: the section's offset is 8e-5 of this small face, against
+        // the flat stretch of its parameter), a known limit, so only the false off-the-face finding is checked here
+        Point3D Q(double x, double y, double z) => new(1e4 + 1e-3 * x, 1e-3 * y, 1e-3 * z);
+        var face = Bunched(power, 0.37, 0, scale: 1e-3, offset: 1e4);
+        var z = lift * 1e-6;
+        var section = Line(P(1e4, 0, z), P(1e4 + 1e-2, 0, z));
+        var made = SurfaceLoft([section, Line(Q(0, -8, 64 / 25.0), Q(10, -8, 64 / 25.0))], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
+        Assert.NotEqual(ModelingDiagnostics.LoftFaceOffSection, made.Error?.Code);
+    }
 }

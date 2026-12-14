@@ -796,6 +796,7 @@ public sealed record Kerf.Modeling.ModelLoftOptions : IEquatable<ModelLoftOption
   public LoftPairing Pairing { get; init; }
   public SectionCondition End { get; init; }
   public SectionCondition Start { get; init; }
+  public TimeSpan TimeLimit { get; init; }
   public bool Closed { get; init; }
   public bool RailsByHeight { get; init; }
   public static ModelLoftOptions Default { get; }

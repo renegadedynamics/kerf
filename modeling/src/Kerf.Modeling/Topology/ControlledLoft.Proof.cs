@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 
 namespace Kerf.Modeling;
 
@@ -44,6 +45,8 @@ internal static partial class ControlledLoft
         public Point3D? Unresolved;
         public double UnresolvedBound;
         public string UnresolvedWhy = "";
+        // Unresolved as the loft's time for its proofs ran out (decision 90211): refused, never refined
+        public bool OutOfTime;
         // Where pieces were left unresolved, for refinement (decision 90205): each column's end, loop and place in its
         // loop, and the piece's middle in the column's parameter; and whether every unresolved piece's bound was finite (so
         // a finer field there brings it down), not "no face holds it" or a normal that turns, which refining doesn't mend
@@ -88,7 +91,8 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// The places earlier builds of a loft left unresolved (decision 90205), each column's with how many builds left a
-    /// place there (a span holding one is halved that many times), and whether this build is the last try.
+    /// place there (a span holding one is halved that many times), whether this build is the last try, and the loft's
+    /// clock for the proof (<see cref="ProofClock"/>, decision 90211), shared by every try.
     /// </summary>
     private sealed class ProofRefinement
     {
@@ -96,9 +100,11 @@ internal static partial class ControlledLoft
 
         public bool Last { get; private init; }
 
-        public static ProofRefinement Of(ProofRefinement? earlier, bool last)
+        public ProofClock? Clock { get; private init; }
+
+        public static ProofRefinement Of(ProofRefinement? earlier, bool last, ProofClock? clock = null)
         {
-            var made = new ProofRefinement { Last = last };
+            var made = new ProofRefinement { Last = last, Clock = clock };
             if (earlier is not null)
                 foreach (var (key, list) in earlier._places)
                     made._places[key] = [.. list];
@@ -120,6 +126,24 @@ internal static partial class ControlledLoft
 
         /// <summary>The places in one column of one end's loop, or null for none.</summary>
         public List<(double U, int Times)>? At(bool end, int hole, int column) => _places.GetValueOrDefault((end, hole, column));
+    }
+
+    /// <summary>
+    /// The time a loft's Curvature proofs have taken, against <see cref="ModelLoftOptions.TimeLimit"/> (decision 90211):
+    /// one for the whole loft, every end and every try (the evened loft's and the one built in its place too), counting
+    /// only the time spent proving, so a loft is refused once its proofs together pass the limit.
+    /// </summary>
+    private sealed class ProofClock(TimeSpan limit)
+    {
+        private TimeSpan _spent;
+
+        public TimeSpan Limit => limit;
+
+        /// <summary>Whether the time spent, with this proof's since <paramref name="since"/> (a <see cref="Stopwatch"/> timestamp), is past the limit.</summary>
+        public bool Over(long since) => limit != Timeout.InfiniteTimeSpan && _spent + Stopwatch.GetElapsedTime(since) > limit;
+
+        /// <summary>This proof's time, since <paramref name="since"/>, added to the time spent.</summary>
+        public void Add(long since) => _spent += Stopwatch.GetElapsedTime(since);
     }
 
     // How many unresolved places one end's proof records for refinement before it stops looking
@@ -667,13 +691,35 @@ internal static partial class ControlledLoft
     /// </summary>
     private static void ColumnsProved(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache, EndProof proof)
     {
+        // Timed against the loft's limit (decision 90211), checked before each piece and each span's breaks
+        var clock = cache.Refine?.Clock;
+        var since = Stopwatch.GetTimestamp();
+        try
+        {
+            ColumnsProvedWithin(section, faces, columns, v, cache, proof, clock, since);
+        }
+        finally
+        {
+            clock?.Add(since);
+        }
+    }
+
+    private static void ColumnsProvedWithin(Section section, ImmutableArray<Face> faces, Column[] columns, double v, FaceCache cache, EndProof proof, ProofClock? clock, long since)
+    {
+        bool OutOfTime(Point3D p)
+        {
+            if (clock is null || !clock.Over(since))
+                return false;
+            (proof.Unresolved, proof.UnresolvedBound, proof.OutOfTime, proof.Refinable) = (p, double.PositiveInfinity, true, false);
+            return true;
+        }
         var holds = 1e-6 * Math.Max(1, section.Size);
         // Which of a piece's samples were measured against elementary faces alone
         Span<bool> plain = stackalloc bool[5];
         for (int index = 0; index < columns.Length; index++)
         {
             var column = columns[index];
-            if (proof.Exceeded || proof.Places.Count >= MostProofPlaces || proof.Pieces > MostProofPieces)
+            if (proof.Exceeded || proof.OutOfTime || proof.Places.Count >= MostProofPlaces || proof.Pieces > MostProofPieces)
                 return;
             if (column.Collapsed.Length > 0 && column.Collapsed[v == 0 ? 0 : ^1])
                 continue;
@@ -686,6 +732,8 @@ internal static partial class ControlledLoft
             for (int s = 0; s + 1 < knots.Length; s++)
             {
                 var pieces = new Stack<(double A, double B, int Depth)>();
+                if (OutOfTime(Evaluate(column.Grid, column.Basis, column.VBasis, knots[s], v).S))
+                    return;
                 var starts = ProofBreaks(section, faces, column, v, knots[s], knots[s + 1], hint, cache, proof, holds);
                 for (int i = starts.Count - 2; i >= 0; i--)
                     pieces.Push((starts[i], starts[i + 1], 0));
@@ -693,6 +741,8 @@ internal static partial class ControlledLoft
                 {
                     var (a, b, depth) = pieces.Pop();
                     var p = Evaluate(column.Grid, column.Basis, column.VBasis, (a + b) / 2, v).S;
+                    if (OutOfTime(p))
+                        return;
                     if (++proof.Pieces > MostProofPieces)
                     {
                         (proof.Unresolved, proof.UnresolvedWhy) = (p, $"bounding it took more than {MostProofPieces} pieces");

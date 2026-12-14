@@ -169,6 +169,23 @@ public sealed record ModelLoftOptions
     /// <see cref="ModelingDiagnostics.LoftOptionsConflict"/>. <see cref="LoftReport.Centerline"/> says how it was met.
     /// </summary>
     public Curve? Centerline { get; init; }
+
+    /// <summary>
+    /// How long the proof of <see cref="SectionCondition.Curvature"/> ends may take, over the whole loft and every time it
+    /// is built again to settle the proof (decision 90211): 20 s by default; any positive time, or
+    /// <see cref="Timeout.InfiniteTimeSpan"/> for no limit. Past it the loft is refused with
+    /// <see cref="ModelingDiagnostics.LoftNotProved"/>, its value <c>time-limit</c> the limit in seconds, the message saying
+    /// the limit was reached and how to raise it. Most ends are proved in milliseconds; faces whose parameter runs very
+    /// unevenly along the section (bunched Bézier and B-spline faces of high degree) may take seconds or minutes. It's
+    /// wall-clock time spent in the proof, so a loft close to it can build on a quiet machine and be refused on a busy one.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The time is zero or negative, and not <see cref="Timeout.InfiniteTimeSpan"/>.</exception>
+    public TimeSpan TimeLimit
+    {
+        get;
+        init => field = value == Timeout.InfiniteTimeSpan || value > TimeSpan.Zero ? value
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "A loft's time limit must be positive, or Timeout.InfiniteTimeSpan for none.");
+    } = TimeSpan.FromSeconds(20);
 }
 
 /// <summary>

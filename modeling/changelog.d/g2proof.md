@@ -24,3 +24,12 @@
     off a 10 mm face was refused `modeling.loft-not-proved` after up to 24 s.
   - Where the proof leaves pieces unresolved (or finds a point past 1e-6 the search missed), the loft is refined there and
     built again, at most three times, before it is refused (decision 90205).
+  - `ModelLoftOptions.TimeLimit` (20 s by default, `Timeout.InfiniteTimeSpan` for none) limits the time a loft spends proving its
+    Curvature ends; past it the loft is refused with `modeling.loft-not-proved`, the message naming the limit and how to
+    raise it, so an end whose proof would run for minutes (bunched high-degree faces) never holds the caller longer
+    (decision 90211).
+  - Where every face of a Curvature end is one the proof reads, the search is spared its extra points, and the report's
+    `CurvatureFromRequested` is the larger of what it read and the proved bound: an upper bound, never below the true
+    difference (decision 90211).
+  - A section a fraction of the hold off a face whose parameter runs very unevenly, far from the origin, is no longer
+    refused `modeling.loft-face-off-section` from a foot that hadn't settled (decision 90211).

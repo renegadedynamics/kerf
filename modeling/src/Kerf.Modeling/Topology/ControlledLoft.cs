@@ -815,14 +815,16 @@ internal static partial class ControlledLoft
         return new LoftedSurface((Sketch)made, report);
     }
 
-    private static (ModelShape Made, LoftReport Report) Run(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, IReadOnlyList<IShape>? objects)
+    private static (ModelShape Made, LoftReport Report) Run(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, IReadOnlyList<IShape>? objects, ProofClock? clock = null)
     {
         Conflicts(options);
         CenterlineConflicts(options);
         var evened = false;
+        // One clock for every proof the loft's builds run, its weight hint's trials' too (decision 90211)
+        clock ??= new ProofClock(options.TimeLimit);
         // By arc length or parameter, each face's sections' curves as made, paired by their parameters (decision 3050)
         if (options.Pairing != LoftPairing.ArcLengthThroughout)
-            return Build(given, options, surface, false, ref evened, objects);
+            return Build(given, options, surface, false, ref evened, objects, clock);
         // By arc length throughout, paired evenly where the sections' curves don't run evenly together (decision 3075).
         // Where that loft is refused for any reason, most often that it can't be shown free of folds and crossings (a
         // reparametrized section's weights, against its neighbors', can bend the surface between them more sharply), the
@@ -835,7 +837,7 @@ internal static partial class ControlledLoft
         {
             try
             {
-                built = Build(given, options, surface, true, ref evened, objects);
+                built = Build(given, options, surface, true, ref evened, objects, clock);
                 first.Stands();
             }
             catch (ModelingException e) when (evened)
@@ -846,7 +848,7 @@ internal static partial class ControlledLoft
         if (built is { } kept)
             return kept;
         var unused = false;
-        return Build(given, options, surface, false, ref unused, objects, refused!.Error.Code);
+        return Build(given, options, surface, false, ref unused, objects, clock, refused!.Error.Code);
     }
 
     /// <summary>
@@ -854,7 +856,7 @@ internal static partial class ControlledLoft
     /// finer field would settle: their places refined, at most <see cref="MostProofRetries"/> times, the last refusing
     /// with loft-not-proved (decision 90205). A try built again drops its warnings; the try kept, or refused, keeps its own.
     /// </summary>
-    private static (ModelShape Made, LoftReport Report) Build(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, bool even, ref bool evened, IReadOnlyList<IShape>? objects, DiagnosticCode? fellBack = null)
+    private static (ModelShape Made, LoftReport Report) Build(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, bool even, ref bool evened, IReadOnlyList<IShape>? objects, ProofClock clock, DiagnosticCode? fellBack = null)
     {
         ProofRefinement? refine = null;
         for (int retry = 0; ; retry++)
@@ -863,7 +865,7 @@ internal static partial class ControlledLoft
             using var trial = WarningLog.Trying();
             try
             {
-                var built = BuildOnce(given, options, surface, even, ref evened, objects, fellBack, ProofRefinement.Of(refine, last));
+                var built = BuildOnce(given, options, surface, even, ref evened, objects, fellBack, ProofRefinement.Of(refine, last, clock));
                 trial.Stands();
                 return built;
             }
@@ -1495,6 +1497,13 @@ internal static partial class ControlledLoft
                     $"The loft bends across section {s + 1} unlike its faces near ({at.X:G6}, {at.Y:G6}, {at.Z:G6}): its curvature there differs from theirs by {bent:G3} of theirs, beyond {holds:G1}.{why}"),
                     [("section", s), ("largest", bent), ("tolerance", holds), ("x", at.X), ("y", at.Y), ("z", at.Z)], given[s]);
             }
+        // Where an end's search was spared, the proof deciding it, the figure reported is the larger of the search's and the
+        // proof's bound (decision 90211): the spared search may read far under the true difference (17 times on a face
+        // whose parameter runs unevenly), the bound never does. Judged above on the search's figure, as before: the bound
+        // is within the tolerance wherever the loft is built, and far from the origin the gate's half tolerance is for the
+        // search's rounding, which the proof (about the section's centre) doesn't take
+        startReport = SparedReport(startReport, faces.SearchSpared[0]);
+        endReport = SparedReport(endReport, faces.SearchSpared[1]);
 
         // How far the loft strays past its sections between them, proved or measured, and warned of past its rule's share
         // A pair with a tip doesn't twist
@@ -1526,7 +1535,7 @@ internal static partial class ControlledLoft
                     try
                     {
                         Hinting.Value = true;
-                        var trial = Run(given, options with { Start = Scaled(options.Start), End = Scaled(options.End) }, surface, objects).Report.Overshoot;
+                        var trial = Run(given, options with { Start = Scaled(options.Start), End = Scaled(options.End) }, surface, objects, refine.Clock).Report.Overshoot;
                         return (trial.Proved, trial.Largest);
                     }
                     catch (Exception e) when (e is not OutOfMemoryException and not OperationCanceledException)
@@ -2159,6 +2168,9 @@ internal static partial class ControlledLoft
         // Whether the proof reads each face's surface (ProofDecides)
         public Dictionary<Shape, bool> ProofRead { get; } = new(ShapeComparer.Same);
 
+        // Whether the start's and the end's curvature searches were spared, the proof deciding them (decision 90211)
+        public bool[] SearchSpared { get; } = new bool[2];
+
         public Dictionary<Shape, (double U, double V)> Last { get; } = new(ShapeComparer.Same);
 
         // Where the questions asked only to compare faces (Quietly) last found each face holding a point, and the point
@@ -2613,6 +2625,7 @@ internal static partial class ControlledLoft
         {
             var (u, v) = start;
             var (ub, vb) = cache.UvBounds(face);
+            var settled = false;
             for (int iteration = 0; iteration < 12; iteration++)
             {
                 var d = surface.Derivatives(u, v, 1);
@@ -2625,13 +2638,20 @@ internal static partial class ControlledLoft
                 var (du, dv) = ((c * ru - b * rv) / det, (a * rv - b * ru) / det);
                 (u, v) = (u + du, v + dv);
                 if (Math.Abs(du) <= 1e-14 * Math.Max(1, ub.Length) && Math.Abs(dv) <= 1e-14 * Math.Max(1, vb.Length))
+                {
+                    settled = true;
                     break;
+                }
             }
             var slack = 1e-9;
             var at = surface.Derivatives(u, v, 1);
             var gap = at.Point.DistanceTo(p);
+            // Steps that didn't settle are taken only where they hold p (decision 90211): far from the origin the gap
+            // allowed, 1e-9 of p's distance from it, passes the hold (1e-5 at 1e4 out), and on a face whose parameter runs
+            // very unevenly 12 steps from the last foot can stop 3.2e-6 off a point 4e-7 from the face (a degree-9 bunched
+            // Bézier at 1e-3, 1e4 out), refusing the section as off its face; such a point is projected instead
             if (u >= ub.Minimum - slack * ub.Length && u <= ub.Maximum + slack * ub.Length && v >= vb.Minimum - slack * vb.Length && v <= vb.Maximum + slack * vb.Length
-                && gap <= 1e-9 * Math.Max(1, p.DistanceTo(new Point3D(0, 0, 0))))
+                && gap <= 1e-9 * Math.Max(1, p.DistanceTo(new Point3D(0, 0, 0))) && (settled || gap <= holds))
             {
                 cache.Last[face] = (u, v);
                 var normal = surface.Normal(u, v);
@@ -2641,10 +2661,50 @@ internal static partial class ControlledLoft
         }
         var (uv, projected) = face.ParametersOf(p);
         var (pu, pv) = cache.Wrapped(face, (uv.X, uv.Y));
+        // Where the projection leaves p further than the hold, its foot polished by Newton's method kept within the face's
+        // parameters (decision 90211): on a face whose parameter runs very unevenly (a degree-9 bunched Bézier at 1e-3, a
+        // section 4e-7 off it) the projection stopped 3.2e-6 off a point 4e-7 from the face, and the 12 free steps above,
+        // from a foot far along, overshoot the box. The gap taken is a distance to a point of the face's surface either
+        // way, so never less than the true one; the lesser is kept
+        if (!(projected <= holds) && Polished(surface, p, (pu, pv), cache.UvBounds(face)) is { } polished && polished.Gap < projected)
+            (pu, pv, projected) = (polished.U, polished.V, polished.Gap);
         cache.Last[face] = (pu, pv);
         var found = surface.Normal(pu, pv);
         var off = Beside(face, surface, (pu, pv), p, cache, holds, resolve);
         return (new Vector3D(found.X, found.Y, found.Z), double.IsNaN(off) ? projected : Math.Max(projected, off), off > holds ? null : (pu, pv), off);
+    }
+
+    /// <summary>
+    /// p's foot on <paramref name="surface"/> from <paramref name="start"/> by Newton's method, each step kept within the
+    /// face's parameters (<paramref name="bounds"/>), at most 60 steps (decision 90211): where a free step overshoots the
+    /// box on a face whose parameter runs very unevenly, the clamped one comes back from its edge. The foot's parameters
+    /// and p's distance from the surface's point there; null where a step can't be taken at the start.
+    /// </summary>
+    private static (double U, double V, double Gap)? Polished(FaceSurface surface, Point3D p, (double U, double V) start, (Interval U, Interval V) bounds)
+    {
+        var (ub, vb) = bounds;
+        var (u, v) = (Math.Clamp(start.U, ub.Minimum, ub.Maximum), Math.Clamp(start.V, vb.Minimum, vb.Maximum));
+        for (int iteration = 0; iteration < 60; iteration++)
+        {
+            var d = surface.Derivatives(u, v, 1);
+            var r = p - d.Point;
+            var (a, b, c) = (d.DerivativeU.Dot(d.DerivativeU), d.DerivativeU.Dot(d.DerivativeV), d.DerivativeV.Dot(d.DerivativeV));
+            var det = a * c - b * b;
+            if (!(Math.Abs(det) > 0))
+            {
+                if (iteration == 0)
+                    return null;
+                break;
+            }
+            var (ru, rv) = (d.DerivativeU.Dot(r), d.DerivativeV.Dot(r));
+            var (nu, nv) = (Math.Clamp(u + (c * ru - b * rv) / det, ub.Minimum, ub.Maximum), Math.Clamp(v + (a * rv - b * ru) / det, vb.Minimum, vb.Maximum));
+            var (du, dv) = (nu - u, nv - v);
+            (u, v) = (nu, nv);
+            if (Math.Abs(du) <= 1e-14 * Math.Max(1, ub.Length) && Math.Abs(dv) <= 1e-14 * Math.Max(1, vb.Length))
+                break;
+        }
+        var gap = surface.Evaluate(u, v).DistanceTo(p);
+        return double.IsFinite(gap) ? (u, v, gap) : null;
     }
 
     /// <summary>
@@ -3274,6 +3334,15 @@ internal static partial class ControlledLoft
         }
         return (report, fromAsked);
     }
+
+    /// <summary>
+    /// A Curvature end's report where its search was spared (decision 90211): <see cref="LoftReport.EndReport.CurvatureFromRequested"/>
+    /// raised to the proved bound where that is larger (its place stays the search's largest); unchanged otherwise.
+    /// </summary>
+    private static LoftReport.EndReport? SparedReport(LoftReport.EndReport? report, bool spared) =>
+        spared && report is { Proved: true, CurvatureFromRequested: { } read, CurvatureFromRequestedBound: { } bound } && bound > read
+            ? report with { CurvatureFromRequested = bound }
+            : report;
 
     /// <summary>
     /// The refusal for rails whose loft, as made, leaves a section with a condition off it. Where the rails leave at
