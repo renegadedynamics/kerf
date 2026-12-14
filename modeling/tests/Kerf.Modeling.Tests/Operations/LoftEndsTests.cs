@@ -871,7 +871,9 @@ public class LoftEndsTests
         var independent = Math.Max(Across(made.Value.Surface, [face], section, new Vector3D(0, 1, 0), 5, at: inFace).Curvature,
             Across(made.Value.Surface, [face], section, new Vector3D(0, 1, 0), 5, points: 2000).Curvature);
         Assert.InRange(independent, 0, 1e-6);
-        Assert.True(own >= 0.98 * independent, $"own {own:G3} reads under the independent {independent:G3}");
+        // Under 1e-12 both readings are rounding (eps 0 reads about 1e-15 on either), whose last bits the high-degree
+        // cache moved (decision 90231): the 0.98 check means an under-read only above that
+        Assert.True(own >= 0.98 * independent || independent < 1e-12, $"own {own:G3} reads under the independent {independent:G3}");
     }
 
     // The sphere of radius 10 kept below z = 6 and its rim, scaled by s about q (review 6's and 7's attack set)

@@ -26,6 +26,20 @@ internal class Cache : Transient
     // Poles and weights of the cache, (Degree + 1) rows of x y [z] [w]
     // (for 2D curves: no z component; for non-rational curves: no weight)
     private readonly NCollection_Array2<double> _polesWeights;
+    // Kerf (decisions 90221, 90224): where a span may take the stable path (BSplCLib.MayBeStable), the poles of its
+    // first to third derivatives in Bernstein form (order r: Degree + 1 - r rows of _rowLength, after order r - 1's),
+    // used while _bezier says the cached span is in Bezier form (_polesWeights then holds its Bezier poles,
+    // homogeneous for a rational curve, not Taylor coefficients)
+    private readonly double[]? _derivativePoles;
+    // Kerf (decision 90231): the span's exact local de Boor poles (Degree + 1 rows of _rowLength) and its 2 · Degree
+    // local knots, from which order r's poles are built on the first evaluation that needs them (_orders: the orders
+    // built since the span was cached)
+    private readonly double[]? _exact;
+    // the span's conversion coefficients (BernsteinForm.ConversionCoefficients), computed with order 1, shared by all
+    private readonly double[]? _coefficients;
+    private int _orders;
+    private bool _coefficientsReady;
+    private bool _bezier;
 
     /// <summary>
     /// Prepares the cache for a 2D curve of the given degree and flat knots (knots with repetitions); the poles
@@ -39,6 +53,9 @@ internal class Cache : Transient
         _params = new CacheParams(degree, periodic, flatKnots);
         _rowLength = _isRational ? 3 : 2;
         _polesWeights = new NCollection_Array2<double>(1, _params.Degree + 1, 1, _rowLength);
+        _derivativePoles = global::Kerf.Engine.Geometry.Splines.BSplCLib.MayBeStable(degree, _isRational) ? new double[3 * (degree + 1) * _rowLength] : null;
+        _exact = _derivativePoles is not null ? new double[(degree + 1) * _rowLength + 2 * degree] : null;
+        _coefficients = _derivativePoles is not null ? new double[global::Kerf.Engine.Geometry.Splines.BernsteinForm.ConversionCoefficientCount(degree)] : null;
     }
 
     /// <summary>
@@ -53,12 +70,26 @@ internal class Cache : Transient
         _params = new CacheParams(degree, periodic, flatKnots);
         _rowLength = _isRational ? 4 : 3;
         _polesWeights = new NCollection_Array2<double>(1, _params.Degree + 1, 1, _rowLength);
+        _derivativePoles = global::Kerf.Engine.Geometry.Splines.BSplCLib.MayBeStable(degree, _isRational) ? new double[3 * (degree + 1) * _rowLength] : null;
+        _exact = _derivativePoles is not null ? new double[(degree + 1) * _rowLength + 2 * degree] : null;
+        _coefficients = _derivativePoles is not null ? new double[global::Kerf.Engine.Geometry.Splines.BernsteinForm.ConversionCoefficientCount(degree)] : null;
     }
 
     /// <summary>True if the cached span is the one for the parameter (a flat-knot parameter).</summary>
     public bool IsCacheValid(double parameter)
     {
         return _params.IsCacheValid(parameter);
+    }
+
+    /// <summary>
+    /// Kerf (decision 90230): true if the cached span is in Bernstein form (the stable path) and the parameter lies
+    /// outside it. Outside [0, 1] the Bernstein form's terms alternate in sign and lose up to 30 times OCCT's Taylor
+    /// form there, so the adaptors evaluate such a parameter by the curve itself (its stable direct path). False at
+    /// once on OCCT's path (the Taylor form, which extrapolates smoothly).
+    /// </summary>
+    public bool ExtrapolatesBernstein(double parameter)
+    {
+        return _bezier && _params.IsOffSpan(parameter);
     }
 
     /// <summary>Recomputes the cache for the span of <paramref name="parameter"/> of a 2D curve, without checking whether it is valid.</summary>
@@ -70,7 +101,7 @@ internal class Cache : Transient
         _params.LocateParameter(ref newParam, flatKnots);
 
         // Calculate new cache data
-        global::Kerf.Engine.Geometry.Splines.BSplCLib.BuildCache(_params.SpanStart,
+        _bezier = global::Kerf.Engine.Geometry.Splines.BSplCLib.BuildCache(_params.SpanStart,
                             _params.SpanLength,
                             _params.IsPeriodic,
                             _params.Degree,
@@ -78,7 +109,13 @@ internal class Cache : Transient
                             flatKnots,
                             poles2d,
                             weights,
-                            _polesWeights);
+                            _polesWeights,
+                            _derivativePoles is not null,
+                            _exact);
+        if (_bezier)
+        {
+            StartBernstein();
+        }
     }
 
     /// <summary>Recomputes the cache for the span of <paramref name="parameter"/> of a 3D curve, without checking whether it is valid.</summary>
@@ -90,7 +127,7 @@ internal class Cache : Transient
         _params.LocateParameter(ref newParam, flatKnots);
 
         // Calculate new cache data
-        global::Kerf.Engine.Geometry.Splines.BSplCLib.BuildCache(_params.SpanStart,
+        _bezier = global::Kerf.Engine.Geometry.Splines.BSplCLib.BuildCache(_params.SpanStart,
                             _params.SpanLength,
                             _params.IsPeriodic,
                             _params.Degree,
@@ -98,7 +135,13 @@ internal class Cache : Transient
                             flatKnots,
                             poles,
                             weights,
-                            _polesWeights);
+                            _polesWeights,
+                            _derivativePoles is not null,
+                            _exact);
+        if (_bezier)
+        {
+            StartBernstein();
+        }
     }
 
     /// <summary>
@@ -140,12 +183,20 @@ internal class Cache : Transient
             }
         }
 
-        global::Kerf.Engine.Numerics.Polynomials.PLib.EvalPolynomial(localParam,
-                            aDerivative,
-                            _params.Degree,
-                            dimension,
-                            _polesWeights.AsSpan(),
-                            pntDeriv);
+        if (_bezier)
+        {
+            EnsureDerivativePoles(aDerivative);
+            BezierDerivatives(localParam, aDerivative, pntDeriv);
+        }
+        else
+        {
+            global::Kerf.Engine.Numerics.Polynomials.PLib.EvalPolynomial(localParam,
+                                aDerivative,
+                                _params.Degree,
+                                dimension,
+                                _polesWeights.AsSpan(),
+                                pntDeriv);
+        }
 
         // Unnormalize derivatives since those are computed normalized
         // Use division by SpanLength instead of multiplication by precomputed inverse
@@ -167,6 +218,117 @@ internal class Cache : Transient
                                     dimension - 1,
                                     pntDeriv,
                                     derivArray);
+        }
+    }
+
+    /// <summary>
+    /// Kerf (decisions 90221, 90231): a span just cached in Bezier form: its poles times their binomials, for
+    /// BernsteinForm.Evaluate. Where no local knot interval is more than 3 times the span (most spans: uniform knots,
+    /// Bezier spans), the first and second derivatives' poles at once by differences of the Bezier poles, as round 5;
+    /// the third there, and every order elsewhere, are built from the exact poles when first needed
+    /// (<see cref="EnsureDerivativePoles"/>).
+    /// </summary>
+    private void StartBernstein()
+    {
+        int degree = _params.Degree;
+        _orders = 0;
+        _coefficientsReady = false;
+        if (!global::Kerf.Engine.Geometry.Splines.BernsteinForm.NeedsExactDerivatives(degree, _exact.AsSpan((degree + 1) * _rowLength, 2 * degree)))
+        {
+            // Kerf (decision 90231): no local interval more than 3 times the span: the first and second derivatives'
+            // poles by differences of the Bezier poles, at once (round 5's way, O(degree) per order), before the
+            // binomials; the third, whose (degree / h)^3 measured up to 2.9 times OCCT's at a ratio of 2.9, from the
+            // exact poles when first asked
+            ReadOnlySpan<double> source = _polesWeights.AsSpan();
+            Span<double> target = _derivativePoles;
+            for (int r = 1; r <= Math.Min(2, degree); r++)
+            {
+                int count = degree + 2 - r; // the poles of order r - 1
+                global::Kerf.Engine.Geometry.Splines.BernsteinForm.Differences(source, count, _rowLength, count - 1, target);
+                source = target;
+                target = target[((count - 1) * _rowLength)..];
+            }
+            int offset = 0;
+            for (int r = 1; r <= Math.Min(2, degree); r++)
+            {
+                int count = degree + 1 - r;
+                global::Kerf.Engine.Geometry.Splines.BernsteinForm.ScaleByBinomials(_derivativePoles.AsSpan(offset), count, _rowLength);
+                offset += count * _rowLength;
+            }
+            _orders = 2;
+        }
+        global::Kerf.Engine.Geometry.Splines.BernsteinForm.ScaleByBinomials(_polesWeights.AsSpan(), degree + 1, _rowLength);
+    }
+
+    /// <summary>
+    /// Kerf (decision 90231): the poles of the Bezier form's derivatives up to <paramref name="order"/> (at most 3 and
+    /// the degree), in the local parameter, built once per span on the first evaluation that needs them: order r from
+    /// the divided differences of the exact de Boor poles, then converted to Bezier form
+    /// (<see cref="BernsteinForm.DerivativeFromDeBoor"/>). Differences of the cached Bezier poles lost up to
+    /// (degree / h)^r times the rounding on a span of relative length h between longer spans (review 2, B1). A
+    /// D0-only use builds none; each order costs one conversion of degree − r. On a span with no local knot interval
+    /// past the threshold (<see cref="BernsteinForm.NeedsExactDerivatives"/>), orders 1 and 2 are already built at
+    /// cache time by differences of the Bezier poles, and only order 3 comes here.
+    /// </summary>
+    private void EnsureDerivativePoles(int order)
+    {
+        int degree = _params.Degree;
+        int top = Math.Min(Math.Min(order, 3), degree);
+        if (_orders >= top)
+        {
+            return;
+        }
+        ReadOnlySpan<double> exact = _exact;
+        ReadOnlySpan<double> knots = exact.Slice((degree + 1) * _rowLength, 2 * degree);
+        if (!_coefficientsReady)
+        {
+            global::Kerf.Engine.Geometry.Splines.BernsteinForm.ConversionCoefficients(degree, knots, _coefficients);
+            _coefficientsReady = true;
+        }
+        int size = (degree + 1) * _rowLength;
+        int offset = 0;
+        for (int r = 1; r <= top; r++)
+        {
+            int count = degree + 1 - r;
+            if (r > _orders)
+            {
+                // the slot holds degree + 1 rows while it is worked on: the later orders' slots, not built yet, are
+                // overwritten (the buffer holds 3 (degree + 1) rows, and order 3's slot starts after 2 degree - 1)
+                Span<double> slot = _derivativePoles.AsSpan(offset, size);
+                exact[..size].CopyTo(slot);
+                global::Kerf.Engine.Geometry.Splines.BernsteinForm.DerivativeFromDeBoor(degree, r, knots, _coefficients, _params.SpanLength, _rowLength, slot);
+                global::Kerf.Engine.Geometry.Splines.BernsteinForm.ScaleByBinomials(slot, count, _rowLength);
+            }
+            offset += count * _rowLength;
+        }
+        _orders = top;
+    }
+
+    /// <summary>
+    /// Kerf (decision 90221): the value and the derivatives up to <paramref name="derivative"/> of the cached Bezier
+    /// form at the local parameter, row after row of the cache's width, into <paramref name="result"/>, as
+    /// PLib.EvalPolynomial gives them from the Taylor form (0 past the degree).
+    /// </summary>
+    private void BezierDerivatives(double localParam, int derivative, Span<double> result)
+    {
+        int degree = _params.Degree;
+        double q = 1.0 - localParam;
+        int offset = 0;
+        for (int r = 0; r <= derivative; r++)
+        {
+            Span<double> row = result.Slice(r * _rowLength, _rowLength);
+            if (r > degree)
+            {
+                row.Clear();
+                continue;
+            }
+            int m = degree - r;
+            ReadOnlySpan<double> poles = r == 0 ? _polesWeights.AsSpan() : _derivativePoles.AsSpan(offset);
+            if (r > 0)
+            {
+                offset += (m + 1) * _rowLength;
+            }
+            global::Kerf.Engine.Geometry.Splines.BernsteinForm.Evaluate(localParam, q, m, poles, _rowLength, row);
         }
     }
 
@@ -195,12 +357,19 @@ internal class Cache : Transient
         // theLocalParam is already computed as (param - SpanStart) / SpanLength
         Span<double> aPoint = stackalloc double[4];
 
-        global::Kerf.Engine.Numerics.Polynomials.PLib.NoDerivativeEvalPolynomial(localParam,
-                                        _params.Degree,
-                                        _rowLength,
-                                        _params.Degree * _rowLength,
-                                        _polesWeights.AsSpan(),
-                                        aPoint);
+        if (_bezier)
+        {
+            BezierDerivatives(localParam, 0, aPoint);
+        }
+        else
+        {
+            global::Kerf.Engine.Numerics.Polynomials.PLib.NoDerivativeEvalPolynomial(localParam,
+                                            _params.Degree,
+                                            _rowLength,
+                                            _params.Degree * _rowLength,
+                                            _polesWeights.AsSpan(),
+                                            aPoint);
+        }
 
         point = new Point3D(aPoint[0], aPoint[1], aPoint[2]);
         if (_isRational)
@@ -307,12 +476,19 @@ internal class Cache : Transient
     {
         Span<double> aPoint = stackalloc double[4];
 
-        global::Kerf.Engine.Numerics.Polynomials.PLib.NoDerivativeEvalPolynomial(localParam,
-                                        _params.Degree,
-                                        _rowLength,
-                                        _params.Degree * _rowLength,
-                                        _polesWeights.AsSpan(),
-                                        aPoint);
+        if (_bezier)
+        {
+            BezierDerivatives(localParam, 0, aPoint);
+        }
+        else
+        {
+            global::Kerf.Engine.Numerics.Polynomials.PLib.NoDerivativeEvalPolynomial(localParam,
+                                            _params.Degree,
+                                            _rowLength,
+                                            _params.Degree * _rowLength,
+                                            _polesWeights.AsSpan(),
+                                            aPoint);
+        }
 
         point = new Point2D(aPoint[0], aPoint[1]);
         if (_isRational)

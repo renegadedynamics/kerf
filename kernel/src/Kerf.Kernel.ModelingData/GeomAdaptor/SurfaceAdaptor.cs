@@ -1161,6 +1161,11 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
                 {
                     RebuildCache(U, V);
                 }
+                // Kerf (decision 90230): off the span on the stable path, by the surface itself
+                if (bezData.Cache!.ExtrapolatesBernstein(U, V))
+                {
+                    return _surface!.EvalD0(U, V);
+                }
                 bezData.Cache!.D0(U, V, out p);
                 return p;
             }
@@ -1174,6 +1179,11 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
                 if (bSplData.Cache is null || !bSplData.Cache.IsCacheValid(U, V))
                 {
                     RebuildCache(U, V);
+                }
+                // Kerf (decision 90230): off the span on the stable path, by the surface itself
+                if (bSplData.Cache!.ExtrapolatesBernstein(U, V))
+                {
+                    return _surface!.EvalD0(U, V);
                 }
                 bSplData.Cache!.D0(U, V, out p);
                 return p;
@@ -1292,6 +1302,11 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
                 {
                     RebuildCache(U, V);
                 }
+                // Kerf (decision 90230): off the span on the stable path, by the surface itself
+                if (bezData.Cache!.ExtrapolatesBernstein(U, V))
+                {
+                    return _surface!.EvalD1(U, V);
+                }
                 bezData.Cache!.D1(U, V, out result.Point, out result.D1U, out result.D1V);
                 return result;
             }
@@ -1331,6 +1346,11 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
                     if (bSplData.Cache is null || !bSplData.Cache.IsCacheValid(U, V))
                     {
                         RebuildCache(U, V);
+                    }
+                    // Kerf (decision 90230): off the span on the stable path, by the surface itself
+                    if (bSplData.Cache!.ExtrapolatesBernstein(U, V))
+                    {
+                        return _surface!.EvalD1(U, V);
                     }
                     bSplData.Cache!.D1(U, V, out result.Point, out result.D1U, out result.D1V);
                 }
@@ -1468,6 +1488,11 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
                 {
                     RebuildCache(U, V);
                 }
+                // Kerf (decision 90230): off the span on the stable path, by the surface itself
+                if (bezData.Cache!.ExtrapolatesBernstein(U, V))
+                {
+                    return _surface!.EvalD2(U, V);
+                }
                 bezData.Cache!.D2(U,
                                    V,
                                    out result.Point,
@@ -1507,6 +1532,11 @@ internal class SurfaceAdaptor : SurfaceAdaptorBase
                     if (bSplData.Cache is null || !bSplData.Cache.IsCacheValid(U, V))
                     {
                         RebuildCache(U, V);
+                    }
+                    // Kerf (decision 90230): off the span on the stable path, by the surface itself
+                    if (bSplData.Cache!.ExtrapolatesBernstein(U, V))
+                    {
+                        return _surface!.EvalD2(U, V);
                     }
                     bSplData.Cache!.D2(U,
                                         V,

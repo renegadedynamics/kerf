@@ -371,6 +371,36 @@ public sealed partial class BezierCurve2D : BoundedCurve2D
         CheckMutable();
         _closed = (Math.Abs(Value(u1).DistanceTo(Value(u2))) <= Constants.Resolution());
 
+        // Kerf (decision 90225): on the stable path (BSplCLib.TakesStablePath) the piece's poles by blossoming, not
+        // through OCCT's power basis (PLib.Trimming), which loses up to 3^degree of the rounding there
+        if (global::Kerf.Engine.Geometry.Splines.BSplCLib.TakesStablePath(Degree, IsRational ? _weights!.AsSpan() : default))
+        {
+            int n = _poles.Length(), width = 2 + 1;
+            var h = new double[n * width];
+            for (int i = 0; i < n; i++)
+            {
+                Point2D q = _poles[i + 1];
+                double w = IsRational ? _weights![i + 1] : 1.0;
+                int at = i * width;
+                h[at + 0] = q.X * w;
+                h[at + 1] = q.Y * w;
+                h[at + 2] = w;
+            }
+            global::Kerf.Engine.Geometry.Splines.BernsteinForm.Segment(n - 1, u1, u2, width, width, h);
+            for (int i = 0; i < n; i++)
+            {
+                int at = i * width;
+                double w = h[at + 2];
+                _poles[i + 1] = IsRational ? new Point2D(h[at + 0] / w, h[at + 1] / w) : new Point2D(h[at + 0], h[at + 1]);
+                if (IsRational)
+                {
+                    _weights![i + 1] = w;
+                }
+            }
+            _maxDerivInvOk = false;
+            return;
+        }
+
         NCollection_Array1<Point2D> coeffs = new NCollection_Array1<Point2D>(1, _poles.Length());
         if (IsRational)
         {

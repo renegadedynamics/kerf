@@ -395,6 +395,37 @@ public sealed partial class BezierCurve3D : BoundedCurve3D
         _closed = (Math.Abs(Value(u1).DistanceTo(Value(u2))) <= global::Kerf.Engine.Foundation.Precision.Confusion());
 
         int deg = _poles.Length() - 1;
+        // Kerf (decision 90225): on the stable path (BSplCLib.TakesStablePath) the piece's poles by blossoming, not
+        // through OCCT's power basis (PLib.Trimming), which loses up to 3^degree of the rounding there
+        if (global::Kerf.Engine.Geometry.Splines.BSplCLib.TakesStablePath(_poles.Length() - 1, IsRational ? _weights!.AsSpan() : default))
+        {
+            int n = _poles.Length(), width = 3 + 1;
+            var h = new double[n * width];
+            for (int i = 0; i < n; i++)
+            {
+                Point3D q = _poles[i + 1];
+                double w = IsRational ? _weights![i + 1] : 1.0;
+                int at = i * width;
+                h[at + 0] = q.X * w;
+                h[at + 1] = q.Y * w;
+                h[at + 2] = q.Z * w;
+                h[at + 3] = w;
+            }
+            global::Kerf.Engine.Geometry.Splines.BernsteinForm.Segment(n - 1, u1, u2, width, width, h);
+            for (int i = 0; i < n; i++)
+            {
+                int at = i * width;
+                double w = h[at + 3];
+                _poles[i + 1] = IsRational ? new Point3D(h[at + 0] / w, h[at + 1] / w, h[at + 2] / w) : new Point3D(h[at + 0], h[at + 1], h[at + 2]);
+                if (IsRational)
+                {
+                    _weights![i + 1] = w;
+                }
+            }
+            _maxDerivInvOk = false;
+            return;
+        }
+
         NCollection_Array1<Point3D> coeffs = new NCollection_Array1<Point3D>(1, _poles.Length());
         if (IsRational)
         {

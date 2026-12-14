@@ -1145,10 +1145,22 @@ internal static partial class BSplCLib
     /// <summary>
     /// Performs the Bohm algorithm at <paramref name="u"/>: computes the value and the derivatives up to
     /// <paramref name="n"/> of the local B-spline, in place in <paramref name="poles"/> (value, first derivative,
-    /// ..., each Dimension values). Derivatives above Degree are not computed.
+    /// ..., each Dimension values). Derivatives above Degree are not computed. Kerf: <paramref name="spreadWeights"/>
+    /// (decision 90224) says the span is rational with weights spread past <see cref="WeightSpreadGate"/>
+    /// (<see cref="HasSpreadWeights"/>, computed by the caller on the span's own weights before any Bohm). It has no
+    /// default (decision 90227): a caller that forgot it would keep OCCT's error on weighted spans of degree 6 to 14.
     /// </summary>
-    public static void Bohm(double u, int degree, int n, ReadOnlySpan<double> knots, int dimension, Span<double> poles)
+    public static void Bohm(double u, int degree, int n, ReadOnlySpan<double> knots, int dimension, Span<double> poles,
+                            bool spreadWeights)
     {
+        // Kerf (decisions 90220, 90224): above the gate, or above degree 5 with spread weights, the power-form second
+        // phase loses about 3^degree of the rounding (1e-8 at degree 20, 1e-3 with weights spread by 10^4); the stable
+        // path gives the same values from de Boor
+        if (IsStableDegree(degree) || (spreadWeights && degree > WeightedDegreeGate))
+        {
+            BohmStable(u, degree, n, knots, dimension, poles);
+            return;
+        }
         // First phase independent of U, compute the poles of the derivatives
         int i, j, iDim, min, dmi, dDmi, jDmi, degm1;
         ReadOnlySpan<double> knot = knots;
@@ -1504,6 +1516,324 @@ internal static partial class BSplCLib
                     }
                     break;
                 }
+        }
+    }
+
+    /// <summary>
+    /// Kerf (decision 90220): the highest span degree evaluated by OCCT's algorithms, to the bit. Above it
+    /// <see cref="Bohm"/> takes <see cref="BohmStable"/>, and the curve and surface caches hold the span's de Boor
+    /// poles instead of its Taylor coefficients (decision 90221). Bohm's power form loses about 3^degree of the
+    /// rounding: up to 1e-10 non-rational at degree 14, 1e-8 at 20, far more with spread weights. 14 keeps every
+    /// native recording of OCCT's approximations (degrees 6 to 14) to the bit. Rational spans of degree 6 to 14 take
+    /// the stable path too if their weights spread past <see cref="WeightSpreadGate"/> or reach zero or below
+    /// (decisions 90224, 90227; <see cref="HasSpreadWeights"/>).
+    /// </summary>
+    public const int StableDegreeGate = 14;
+
+    // Kerf (decision 90223): set for the oracle tests only; read only above the gate, so the low degrees pay nothing
+    private static bool s_occtAtEveryDegree;
+
+    /// <summary>True where the stable path applies: above the gate, unless the oracle tests asked for OCCT's.</summary>
+    internal static bool IsStableDegree(int degree) => degree > StableDegreeGate && !s_occtAtEveryDegree;
+
+    /// <summary>
+    /// Kerf (decision 90224): true if a span of this degree may take the stable path: above the gate, or rational
+    /// and above <see cref="WeightedDegreeGate"/> (then decided per span, by <see cref="HasSpreadWeights"/>).
+    /// </summary>
+    internal static bool MayBeStable(int degree, bool rational)
+        => IsStableDegree(degree) || (rational && degree > WeightedDegreeGate && !s_occtAtEveryDegree);
+
+    /// <summary>
+    /// Kerf (decision 90224): the highest span degree whose rational spans stay on OCCT's path however their weights
+    /// spread. Above it (to <see cref="StableDegreeGate"/>) a rational span whose weights spread past
+    /// <see cref="WeightSpreadGate"/> takes the stable path: Bohm's error grows with both the degree and the spread
+    /// (<c>kerf-tools/work/derivatives/gate3/sweep4.py</c>).
+    /// </summary>
+    public const int WeightedDegreeGate = 5;
+
+    /// <summary>
+    /// Kerf (decision 90224): the weight spread (largest weight over smallest, in one span or patch) past which a
+    /// rational span of degree 6 to 14 takes the stable path.
+    /// </summary>
+    public const double WeightSpreadGate = 4.0;
+
+    /// <summary>
+    /// Kerf (decisions 90224, 90225, 90227): true if a Bezier of this degree and these weights (null: non-rational)
+    /// takes the stable path: above the gate, or above <see cref="WeightedDegreeGate"/> with weights spread past
+    /// <see cref="WeightSpreadGate"/> or any weight at zero or below (<see cref="SpreadOrNotPositive"/>).
+    /// </summary>
+    internal static bool TakesStablePath(int degree, ReadOnlySpan<double> weights)
+    {
+        if (IsStableDegree(degree))
+        {
+            return true;
+        }
+        if (weights.IsEmpty || degree <= WeightedDegreeGate || s_occtAtEveryDegree)
+        {
+            return false;
+        }
+        double min = weights[0], max = min;
+        foreach (double w in weights)
+        {
+            min = Math.Min(min, w);
+            max = Math.Max(max, w);
+        }
+        return SpreadOrNotPositive(min, max);
+    }
+
+    /// <summary>
+    /// Kerf (decisions 90224, 90227): the weight test of a span or patch of degree 6 to 14, from its smallest and
+    /// largest weight. Any weight at zero or below takes the stable path, by rule and not as a side effect of the ratio:
+    /// OCCT refuses such weights at construction, but <c>Segment</c> on a range reaching past a pole of the curve
+    /// makes them, the curve has a pole there, and Bohm's power form is then worst conditioned (owner's ruling, 14 Dec:
+    /// correctness over OCCT's bits). Otherwise the span is stable if the largest weight is more than
+    /// <see cref="WeightSpreadGate"/> times the smallest (a spread of exactly 4 stays OCCT's).
+    /// </summary>
+    private static bool SpreadOrNotPositive(double min, double max)
+        => min <= 0.0 || max > WeightSpreadGate * min;
+
+    /// <summary>
+    /// Kerf (decisions 90224, 90227): true if the span is rational, of degree (the larger of a patch's two) above
+    /// <see cref="WeightedDegreeGate"/>, and its weights spread past <see cref="WeightSpreadGate"/> or any is zero or
+    /// below (<see cref="SpreadOrNotPositive"/>). The weights are
+    /// the last of each of the <paramref name="count"/> homogeneous poles of <paramref name="dimension"/> values, as
+    /// PrepareEval leaves them; degree 5 and under (and non-rational spans) return before reading any.
+    /// </summary>
+    internal static bool HasSpreadWeights(int degree, bool rational, ReadOnlySpan<double> poles, int count, int dimension)
+    {
+        if (!rational || degree <= WeightedDegreeGate || s_occtAtEveryDegree)
+        {
+            return false;
+        }
+        int at = dimension - 1;
+        double min = poles[at], max = min;
+        for (int k = 1; k < count; k++)
+        {
+            at += dimension;
+            double w = poles[at];
+            if (w < min)
+            {
+                min = w;
+            }
+            else if (w > max)
+            {
+                max = w;
+            }
+        }
+        return SpreadOrNotPositive(min, max);
+    }
+
+    /// <summary>
+    /// Kerf (decision 90223): OCCT's algorithms at every degree, for the oracle tests only, set once before any
+    /// evaluation: native OCCT is the reference for OCCT's algorithm, which the port keeps, and not for the stable
+    /// path above the gate, which the exact tests judge.
+    /// </summary>
+    internal static void FollowOcctAtEveryDegree() => s_occtAtEveryDegree = true;
+
+    /// <summary>
+    /// Kerf (decision 90228): switches OCCT's algorithms at every degree on or off, for tests that compare the stable
+    /// path's error with OCCT's in one process. They must run alone (a non-parallel test collection): the switch is
+    /// process-wide.
+    /// </summary>
+    internal static void SetOcctAtEveryDegree(bool on) => s_occtAtEveryDegree = on;
+
+    /// <summary>
+    /// Kerf (decisions 90220, 90226): <see cref="Bohm"/>'s contract, computed stably: the value and the derivatives up
+    /// to min(<paramref name="n"/>, <paramref name="degree"/>) at <paramref name="u"/> of the local B-spline, in place
+    /// in <paramref name="poles"/> (each <paramref name="dimension"/> values; the poles past them are overwritten, as
+    /// by Bohm). Instead of Bohm's Taylor expansion at the span's start, whose terms cancel at high degree, each order's
+    /// poles are differences of the poles (exact data, so the differences carry no earlier rounding), evaluated:
+    /// <list type="bullet">
+    /// <item>on a Bezier span (its degree local knots on each side equal), where the poles are the Bernstein poles, by
+    /// Horner's rule in t / (1 - t) (Schumaker and Volk, <see cref="BernsteinForm.EvaluateWithBinomials"/>),
+    /// O((n + 1) degree) in all;</item>
+    /// <item>on any other span by de Boor's scheme on the knots of the order's degree
+    /// (<see cref="BohmStableByOrders"/>), O((n + 1) degree^2 / 2), vectorized across wide rows.</item>
+    /// </list>
+    /// Converting a B-spline span to Bezier form first (as the caches do, once per span) or running de Boor's scheme
+    /// for degree - n levels and differencing the few points left both cost less, but they difference rounded values
+    /// over the span's own length: on the exact tests' 3-span degree-25 curve with weights to 10^4 the fourth derivative
+    /// came out 6.6e-12 (conversion) and 5.6e-12 (partial de Boor) off, against 1.0e-12 here (decision 90226).
+    /// </summary>
+    public static void BohmStable(double u, int degree, int n, ReadOnlySpan<double> knots, int dimension, Span<double> poles)
+    {
+        int min = n < degree ? n : degree;
+        if (IsBezierSpan(degree, knots))
+        {
+            BohmBezier(u, degree, min, knots[degree - 1], knots[degree], dimension, poles);
+            return;
+        }
+        BohmStableByOrders(u, degree, min, knots, dimension, poles);
+    }
+
+    // Kerf (decision 90226): a span whose degree local knots on each side are equal (a Bezier curve, or a span between
+    // knots of full multiplicity): its local poles are its Bernstein poles on [knots[degree - 1], knots[degree]]
+    private static bool IsBezierSpan(int degree, ReadOnlySpan<double> knots)
+    {
+        double a = knots[degree - 1], b = knots[degree];
+        for (int i = 0; i < degree - 1; i++)
+        {
+            if (knots[i] != a || knots[degree + 1 + i] != b)
+            {
+                return false;
+            }
+        }
+        return b > a;
+    }
+
+    // Kerf (decision 90226): Bohm's contract on a Bezier span [a, b] by the Bernstein form: order r's poles are the
+    // r-th differences of the poles times degree!/(degree - r)! / (b - a)^r, each evaluated by Schumaker-Volk Horner
+    private static void BohmBezier(double u, int degree, int min, double a, double b, int dimension, Span<double> poles)
+    {
+        int size = (degree + 1) * dimension;
+        double[]? rented = null;
+        Span<double> work = size <= 512 ? stackalloc double[size] : (rented = System.Buffers.ArrayPool<double>.Shared.Rent(size));
+        poles[..size].CopyTo(work);
+        double h = b - a;
+        double t = (u - a) / h;
+        double q = (b - u) / h;
+        double factor = 1.0;
+        for (int r = 0; ; r++)
+        {
+            int m = degree - r;
+            BernsteinForm.EvaluateWithBinomials(t, q, m, work, dimension, factor, poles.Slice(r * dimension, dimension));
+            if (r == min)
+            {
+                break;
+            }
+            int count = m * dimension;
+            for (int k = 0; k < count; k++)
+            {
+                work[k] = work[k + dimension] - work[k];
+            }
+            factor *= m / h;
+        }
+        if (rented is not null)
+        {
+            System.Buffers.ArrayPool<double>.Shared.Return(rented);
+        }
+    }
+
+    /// <summary>
+    /// Kerf (decisions 90220, 90226): the stable Bohm on a span that is not Bezier: the divided differences of the
+    /// poles (Bohm's first phase) are the poles of each derivative; each order's are evaluated by de Boor's scheme
+    /// (<see cref="Eval(double, int, ReadOnlySpan{double}, int, Span{double})"/>'s arithmetic) on the knots of its
+    /// degree. Order r's level l uses the same coefficient as order 0's level l + r (both (knots[degree + i] - u) /
+    /// (knots[degree + i] - knots[r + l - 1 + i])), so the coefficients are computed once, and the combinations are
+    /// vectorized across wide rows (a surface's row of poles). Cost: (n + 1) de Boor schemes, O((n + 1) degree^2 / 2).
+    /// </summary>
+    internal static void BohmStableByOrders(double u, int degree, int n, ReadOnlySpan<double> knots, int dimension,
+                                            Span<double> poles)
+    {
+        int min = n < degree ? n : degree;
+        int size = (degree + 1) * dimension;
+        int triangle = degree * (degree + 1) / 2;
+        int need = 2 * size + triangle;
+        double[]? rented = null;
+        Span<double> work = need <= 768
+            ? stackalloc double[need]
+            : (rented = System.Buffers.ArrayPool<double>.Shared.Rent(need));
+        Span<double> diff = work[..size];
+        Span<double> eval = work.Slice(size, size);
+        // level l (1 .. degree), point i (0 .. degree - l) at (l - 1)(2 degree - l + 2) / 2 + i
+        Span<double> xs = work.Slice(2 * size, triangle);
+        for (int l = 1, at = 0; l <= degree; l++)
+        {
+            for (int i = 0; i <= degree - l; i++)
+            {
+                double hi = knots[degree + i];
+                xs[at++] = (hi - u) / (hi - knots[l - 1 + i]);
+            }
+        }
+        poles[..size].CopyTo(diff);
+        double factor = 1.0;
+        for (int r = 0; ; r++)
+        {
+            int m = degree - r;
+            // the order-r derivative's poles, degree m, on the local knots knots[r .. r + 2m - 1], by de Boor
+            diff[..((m + 1) * dimension)].CopyTo(eval);
+            DeBoorLevels(degree, r, xs, dimension, eval);
+            for (int k = 0; k < dimension; k++)
+            {
+                poles[r * dimension + k] = eval[k] * factor;
+            }
+            if (r == min)
+            {
+                break;
+            }
+            factor *= m;
+            for (int i = 0; i < m; i++)
+            {
+                double span = knots[i + degree] - knots[r + i];
+                int at = i * dimension;
+                int k = 0;
+                if (span != 0.0 && System.Numerics.Vector.IsHardwareAccelerated && dimension >= System.Numerics.Vector<double>.Count)
+                {
+                    int vw = System.Numerics.Vector<double>.Count;
+                    var vspan = new System.Numerics.Vector<double>(span);
+                    for (; k <= dimension - vw; k += vw)
+                    {
+                        var left = new System.Numerics.Vector<double>(diff.Slice(at + k, vw));
+                        var right = new System.Numerics.Vector<double>(diff.Slice(at + dimension + k, vw));
+                        ((right - left) / vspan).CopyTo(diff.Slice(at + k, vw));
+                    }
+                }
+                for (; k < dimension; k++)
+                {
+                    // as Bohm: a difference over an empty span is 0
+                    diff[at + k] = span == 0.0 ? 0.0 : (diff[at + dimension + k] - diff[at + k]) / span;
+                }
+            }
+        }
+        if (rented is not null)
+        {
+            System.Buffers.ArrayPool<double>.Shared.Return(rented);
+        }
+    }
+
+    // Kerf (decision 90226): de Boor's scheme for the order-r poles (degree - r of them, plus one), in place, with
+    // order 0's coefficients xs from level r + 1 on: Eval's arithmetic (P_i x + (1 - x) P_(i+1)), vectorized across
+    // the dimension
+    private static void DeBoorLevels(int degree, int r, ReadOnlySpan<double> xs, int dimension, Span<double> poles)
+    {
+        int vw = System.Numerics.Vector<double>.Count;
+        bool vector = System.Numerics.Vector.IsHardwareAccelerated && dimension >= vw;
+        for (int level = r + 1; level <= degree; level++)
+        {
+            int count = degree - level + 1;
+            ReadOnlySpan<double> row = xs.Slice((level - 1) * (2 * degree - level + 2) / 2, count);
+            if (dimension == 3)
+            {
+                for (int i = 0, at = 0; i < count; i++, at += 3)
+                {
+                    double x = row[i];
+                    double y = 1 - x;
+                    poles[at] = poles[at] * x + y * poles[at + 3];
+                    poles[at + 1] = poles[at + 1] * x + y * poles[at + 4];
+                    poles[at + 2] = poles[at + 2] * x + y * poles[at + 5];
+                }
+                continue;
+            }
+            for (int i = 0; i < count; i++)
+            {
+                double x = row[i];
+                double y = 1 - x;
+                Span<double> pole = poles.Slice(i * dimension, 2 * dimension);
+                int c = 0;
+                if (vector)
+                {
+                    for (; c <= dimension - vw; c += vw)
+                    {
+                        var left = new System.Numerics.Vector<double>(pole.Slice(c, vw));
+                        var right = new System.Numerics.Vector<double>(pole.Slice(dimension + c, vw));
+                        (left * x + right * y).CopyTo(pole.Slice(c, vw));
+                    }
+                }
+                for (; c < dimension; c++)
+                {
+                    pole[c] = pole[c] * x + y * pole[dimension + c];
+                }
+            }
         }
     }
 

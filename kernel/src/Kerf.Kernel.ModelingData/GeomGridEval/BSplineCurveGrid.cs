@@ -219,7 +219,8 @@ internal sealed class BSplineCurveGrid : GeomGridEvalGrid.ICurveEvaluator
             }
 
             ref TResult result = ref results.ChangeValue(i + 1);
-            if (useCache)
+            // Kerf (decision 90231): a parameter off the domain is not extrapolated on a stable-path (Bernstein) cache (as the adaptors, decision 90230)
+            if (useCache && !cache.ExtrapolatesBernstein(adjParam))
             {
                 // Curve cache uses [0,1] local parameter range
                 double localParam = (spanLen > 0.0) ? (adjParam - spanStart) / spanLen : 0.0;
