@@ -34,6 +34,10 @@ internal static partial class ControlledLoft
         private double[]? _arc;
         // The cells' ends, the way the loft runs, where the table is cut at knots and halved; null for 32 even cells
         private double[]? _cuts;
+        // Whether each cell of _cuts lies within one span (cut at the knots; decision 90247): only there do the inversion's
+        // relative stop and its loud check apply. Not on the MostCells even cells past MostCells knots, which run across
+        // knots as a rail's 32 do (on a degree-1 centerline of more than 4096 spans, across corners), so stay as before 90245
+        private bool _bySpans;
 
         public Piece Measured()
         {
@@ -42,9 +46,10 @@ internal static partial class ControlledLoft
                 ArcLength = Math.Abs(T1 - T0) * Speed(T0);
                 return this;
             }
-            if (ByKnots && KnotCuts() is { } cuts)
+            if (ByKnots && KnotCuts() is { } knotCuts)
             {
-                (_cuts, _arc) = Tabulated(cuts);
+                (_cuts, _arc) = Tabulated(knotCuts.Cuts);
+                _bySpans = knotCuts.BySpans;
                 ArcLength = _arc[^1];
                 return this;
             }
@@ -57,13 +62,13 @@ internal static partial class ControlledLoft
 
         // A B-spline's cells for its table (decision 90241), before they are halved: the 32 even cells cut again at every
         // knot between its ends, so that no rule runs across a knot, where the curve may be only C1 or C2. Past MostCells,
-        // MostCells even cells. Null for any other curve.
+        // MostCells even cells (BySpans false: those run across knots). Null for any other curve.
         // Two cuts are one only within a few units in the last place of the larger (an even cut computed with rounding on a
         // knot), not within 1e-12 of the stretch as before (review 1 of decision 90241, S1): knots crowded at an end (k⁸ on
         // 97 spans: the first three within 1e-12 of 0, the first span 1.3e-16 wide yet holding a quarter of a mm) were
         // dropped, so one cell ran across several spans, where one rule over part of it isn't monotone and the inversion
         // couldn't be right. A cell a few ulps wide, the only kind this adds on ordinary knots, is harmless.
-        private double[]? KnotCuts()
+        private (double[] Cuts, bool BySpans)? KnotCuts()
         {
             var basis = Basis is TrimmedCurve3D trimmed ? trimmed.BasisCurve : Basis;
             if (basis is not BSplineCurve3D spline)
@@ -79,7 +84,7 @@ internal static partial class ControlledLoft
                 if (spline.Knots[k] > lo && spline.Knots[k] < hi && !Near(spline.Knots[k], lo) && !Near(spline.Knots[k], hi))
                     inner.Add(spline.Knots[k]);
             if (inner.Count + Cells > MostCells)
-                return [.. Enumerable.Range(0, MostCells + 1).Select(c => T(c / (double)MostCells))];
+                return ([.. Enumerable.Range(0, MostCells + 1).Select(c => T(c / (double)MostCells))], false);
             // The even cuts and the knots in the loft's order, a knot within rounding of an even cut taken as it
             var cuts = new List<double>(inner.Count + Cells + 1);
             foreach (var t in Enumerable.Range(0, Cells + 1).Select(c => T(c / (double)Cells)).Concat(inner).OrderBy(t => (t - T0) * Math.Sign(T1 - T0)))
@@ -87,7 +92,7 @@ internal static partial class ControlledLoft
                     cuts.Add(t);
                 else if (t == T1)
                     cuts[^1] = T1;
-            return [.. cuts];
+            return ([.. cuts], true);
         }
 
         // The table on cells cut at the knots, each halved until Gauss's rule over it agrees with the rule over its halves to
@@ -117,6 +122,15 @@ internal static partial class ControlledLoft
             void Cell(double a, double b, double rule, int depth)
             {
                 var middle = (a + b) / 2;
+                // A cell a unit in the last place wide can't be halved (its middle rounds to an end): it is kept whole, so the
+                // cuts stay strictly in order (review 2 of decision 90246, N1: halving on made duplicate cuts, zero-width
+                // cells, on knots a few ulps apart; harmless, but not what 90241 says). Its arc is the rule over it, as before
+                if (middle == a || middle == b)
+                {
+                    atCuts.Add(b);
+                    arc.Add(arc[^1] + rule);
+                    return;
+                }
                 var (first, second) = (Integrate(a, middle), Integrate(middle, b));
                 if (depth < 12 && atCuts.Count < MostCells && Math.Abs(first + second - rule) > near)
                 {
@@ -225,28 +239,34 @@ internal static partial class ControlledLoft
                 // of the cell, so on a cell wider than 1e-9 of the parameter's scale it follows from the absolute one and
                 // nothing changes (decision 90246: at 1e-12 it moved deep degree-25 cells' t by rounding, and a marginal loft
                 // that built at 7.47e-8 against 7.48e-8 was refused at 3.03e-7); a step that rounding can't take ends it too.
-                // Sections and rails (even cells, no knot cuts) keep the absolute test alone, as before 90245
+                // Sections and rails (even cells, no knot cuts), and a centerline past MostCells knots (even cells too), keep the
+                // absolute test alone, as before 90245 (decision 90247). Where the loop ends only because rounding can't take the
+                // step, t didn't converge but ran out of digits: one ulp of t may hold more than 1e-9 of the length (knots
+                // 1e6 + 1e-5·k: 0.37 mm), so the miss is measured as where the loop ran out of steps (review 2 of 90246, S2)
                 var step = miss / Speed(t) * Math.Sign(T1 - T0);
                 var next = t - step;
-                if (Math.Abs(step) < 1e-15 * Math.Max(1, Math.Abs(next)) && (_cuts is null || Math.Abs(step) <= 1e-6 * Math.Abs(tb - ta) || next == t))
+                var resolved = Math.Abs(step) <= 1e-6 * Math.Abs(tb - ta);
+                if (Math.Abs(step) < 1e-15 * Math.Max(1, Math.Abs(next)) && (!_bySpans || resolved || next == t))
                 {
                     t = next;
-                    settled = true;
+                    settled = !_bySpans || resolved;
                     break;
                 }
                 t = next > Math.Min(shortOf, past) && next < Math.Max(shortOf, past) ? next : (shortOf + past) / 2;
             }
             t = Math.Clamp(t, Math.Min(ta, tb), Math.Max(ta, tb));
-            if (!settled && _cuts is not null)
+            if (!settled && _bySpans)
                 Missed(coordinate, length, _arc[lo] + Integrate(ta, t) - coordinate);
             return t;
         }
 
-        // Fails, as `modeling.loft-failed`, where the inversion didn't settle (60 steps) and what it gives misses the coordinate
+        // Fails, as `modeling.loft-failed`, where the inversion didn't settle (60 steps, or a step rounding can't take in a cell it
+        // can't resolve; decision 90247) and what it gives misses the coordinate
         // by more than 1e-9 of the length (review 1 of decision 90240, S1): a parameter so far off would make the loft
         // something else than what was asked, and its bounds measured on it a figure not about the user's loft. Where it
         // settled, the miss is the last step's, under rounding, so it isn't measured again (no cost on any ordinary loft).
-        // Only on a centerline's knot-cut table, where each cell is one span (decision 90246): on the 32 even cells of a
+        // Only on a centerline's knot-cut table, where each cell is one span (decisions 90246, 90247), not on the MostCells
+        // even cells past MostCells knots: on those, as on the 32 even cells of a
         // section or a rail a cell may run across a degree-1 rail's corner, where the inversion has long given a t without
         // settling (a rail of LoftEndsTests misses by 0.05 mm there, and is refused for its uneven crossings first)
         private void Missed(double coordinate, double length, double miss)
@@ -254,7 +274,7 @@ internal static partial class ControlledLoft
             if (Math.Abs(miss) <= 1e-9 * length)
                 return;
             throw Refusal(ModelingDiagnostics.LoftFailed, string.Create(CultureInfo.InvariantCulture,
-                $"The loft couldn't find where a curve it runs along reaches {coordinate:G6} of its length {length:G6}: the nearest it found misses by {Math.Abs(miss):G3}, more than 1e-9 of the length (its knots crowded closer than its arc length's table resolves?). This is the loft's own limit; please report it."),
+                $"The loft couldn't find where a curve it runs along reaches {coordinate:G6} of its length {length:G6}: the nearest it found misses by {Math.Abs(miss):G3}, more than 1e-9 of the length: the curve's parameter can't resolve its arc length there that finely. This is the loft's own limit."),
                 [("coordinate", coordinate), ("length", length), ("miss", Math.Abs(miss))]);
         }
 

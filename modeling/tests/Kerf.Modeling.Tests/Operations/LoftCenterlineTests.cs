@@ -447,20 +447,14 @@ public class LoftCenterlineTests
     // a radius from the centerline by the kernel's own distance (it was refused "straying 0.267 mm", a figure from the
     // wrong λ), or refused with an honest figure: inexact by a bound under 1e-4 mm, or the inversion's own failure
     [Fact]
-    public async Task A_loft_along_crowded_knots_builds_or_is_refused_honestly()
+    public async Task A_loft_along_crowded_knots_builds_true_to_its_radius()
     {
+        // (It builds since decision 90245, in about 3 s; review 2 of 90246, N2: a regression to a refusal must fail here)
         IShape1D path = new Curve([ShapeFactory.FromCurve(Crowded(100, 3)).Value]);
         const double Radius = 0.005;
         var sections = new[] { 0.0, 1.0 }.Select(f => (Shape)Section(path, f, new Circle(Radius))).ToList();
         var made = await Task.Run(() => Loft(path, sections)).WaitAsync(TimeSpan.FromSeconds(60));
-        if (!made.IsSuccess)
-        {
-            var error = made.Error!;
-            Assert.True(error.Code == ModelingDiagnostics.LoftInexact || error.Code == ModelingDiagnostics.LoftFailed, error.Message);
-            if (error.Code == ModelingDiagnostics.LoftInexact)
-                Assert.True(error.TryGetValue("largest", out var largest) && largest < 1e-4, error.Message);
-            return;
-        }
+        Assert.True(made.IsSuccess, made.IsSuccess ? "" : made.Error!.Message);
         var part = made.Value.Part;
         Assert.True(part.IsValid);
         var centerline = path.AsShape();
