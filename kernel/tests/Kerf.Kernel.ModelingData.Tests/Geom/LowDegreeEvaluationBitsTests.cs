@@ -9,9 +9,9 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// Decision 90222: below the gate (span degree 5 and under) the evaluation of Bezier and B-spline curves and surfaces
+/// Decision 90222: below the gate (span degree 14 and under) the evaluation of Bezier and B-spline curves and surfaces
 /// is OCCT's, to the bit. Every value of D0 .. D3 and DN, by the geometry and by its adaptor (whose cache is OCCT's
-/// power basis there), on random spans of degree 1 to 5, rational and not, one span and several, is folded into one
+/// power basis there), on random spans of degree 1 to 14, rational and not, one span and several, is folded into one
 /// hash; the expected hash was taken on integration aa9183011, before the stable path existed. A change to any bit of
 /// any value changes it.
 /// </summary>
@@ -117,7 +117,7 @@ public class LowDegreeEvaluationBitsTests
 
     private ulong Run()
     {
-        for (int degree = 1; degree <= 5; degree++)
+        for (int degree = 1; degree <= 14; degree++)
         {
             foreach (double spread in new[] { -1.0, 0.3, 2.0 }) // -1: not rational
             {
@@ -150,7 +150,7 @@ public class LowDegreeEvaluationBitsTests
                 }
 
                 // surfaces: the other direction's degree from 1 to 5
-                foreach (int vDegree in new[] { 1, 3, 5 })
+                foreach (int vDegree in new[] { 1, 3, 14 })
                 {
                     var sp = new NCollection_Array2<Point3D>(1, degree + 1, 1, vDegree + 1);
                     var sw = new NCollection_Array2<double>(1, degree + 1, 1, vDegree + 1);
@@ -180,7 +180,7 @@ public class LowDegreeEvaluationBitsTests
     }
 
     /// <summary>The hash of every value on integration aa9183011, before the stable path.</summary>
-    private const ulong Expected = 0xA14C467D1BAED7DEUL;
+    private const ulong Expected = 0x3FFFC9FCE1D027A0UL;
 
     [Fact]
     public void Low_degree_values_are_OCCTs_to_the_bit()

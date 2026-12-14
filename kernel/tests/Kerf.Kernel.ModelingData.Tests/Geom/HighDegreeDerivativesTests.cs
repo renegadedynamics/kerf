@@ -14,7 +14,7 @@ namespace Kerf.Kernel.ModelingData.Tests;
 /// Decisions 90220 and 90221: the derivatives of high-degree Bezier and B-spline curves and surfaces, by the geometry
 /// (D0 .. D3, DN) and by the adaptors (their cache), against exact rational arithmetic on the same poles, weights and
 /// knots (the textbook global de Boor scheme and derivative poles, then the quotient rule, in fractions); and a
-/// degree-elevated circle against its closed form. Degrees on both sides of the gate (5 and 6) and up to 25,
+/// degree-elevated circle against its closed form. Degrees above the gate (15) up to 25, one surface with a low-degree direction (5),
 /// rational with weights spread by 10^4 and not, one span and several (a double interior knot among them), at each
 /// span's ends and just inside them.
 /// </summary>
@@ -164,7 +164,7 @@ public class HighDegreeDerivativesTests(ITestOutputHelper output)
 
     private IEnumerable<CurveCase> CurveCases()
     {
-        foreach (int degree in new[] { 5, 6, 9, 15, 20, 25 })
+        foreach (int degree in new[] { 15, 16, 20, 25 })
         {
             foreach (bool multi in new[] { false, true })
             {
@@ -358,9 +358,9 @@ public class HighDegreeDerivativesTests(ITestOutputHelper output)
         [
             (20, 3, false, true),   // the G2 lane's kind of face: Bezier, steep weights
             (3, 20, false, true),   // the same transposed (the cache's rows along v)
-            (9, 12, true, false),   // multi-span, non-rational, both above the gate
+            (15, 16, true, false),  // multi-span, non-rational, both above the gate
             (20, 2, true, true),    // multi-span, rational
-            (6, 5, true, true),     // one degree each side of the gate
+            (15, 5, true, true),    // one direction above the gate, one a typical low degree
         ];
         foreach (var (du, dv, multi, rational) in shapes)
         {

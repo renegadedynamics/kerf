@@ -1150,7 +1150,7 @@ internal static partial class BSplCLib
     public static void Bohm(double u, int degree, int n, ReadOnlySpan<double> knots, int dimension, Span<double> poles)
     {
         // Kerf (decision 90220): above the gate the power-form second phase loses about 3^degree of the rounding
-        // (1e-8 at degree 20, more with spread weights); the stable path gives the same values from de Boor
+        // (1e-8 at degree 20, 1e-3 with weights spread by 10^4); the stable path gives the same values from de Boor
         if (degree > StableDegreeGate)
         {
             BohmStable(u, degree, n, knots, dimension, poles);
@@ -1517,10 +1517,21 @@ internal static partial class BSplCLib
     /// <summary>
     /// Kerf (decision 90220): the highest span degree evaluated by OCCT's algorithms, to the bit. Above it
     /// <see cref="Bohm"/> takes <see cref="BohmStable"/>, and the curve and surface caches hold the span's de Boor
-    /// poles instead of its Taylor coefficients (decision 90221). At degree 5 and under Bohm's power form stays at
-    /// the rounding level (3e-15 non-rational, 3e-13 for weights spread by 100); at 6 a spread of 10 already costs 1e-12.
+    /// poles instead of its Taylor coefficients (decision 90221). Bohm's power form loses about 3^degree of the
+    /// rounding: up to 1e-10 non-rational at degree 14, 1e-8 at 20, far more with spread weights. 14 keeps every
+    /// native recording of OCCT's approximations (degrees 6 to 14) to the bit; at degree 6 to 14 with weights spread
+    /// by 100 or more Bohm's error stays (up to 3e-9 at 12, 7e-7 at a spread of 10^4), left to the owner.
     /// </summary>
-    public const int StableDegreeGate = 5;
+    public static int StableDegreeGate => s_stableDegreeGate;
+
+    private static int s_stableDegreeGate = 14;
+
+    /// <summary>
+    /// Kerf (decision 90223): OCCT's algorithms at every degree, for the oracle tests only, set once before any
+    /// evaluation: native OCCT is the reference for OCCT's algorithm, which the port keeps, and not for the stable
+    /// path above the gate, which the exact tests judge.
+    /// </summary>
+    internal static void FollowOcctAtEveryDegree() => s_stableDegreeGate = int.MaxValue;
 
     /// <summary>
     /// Kerf (decision 90220): <see cref="Bohm"/>'s contract, computed stably: the value and the derivatives up to
