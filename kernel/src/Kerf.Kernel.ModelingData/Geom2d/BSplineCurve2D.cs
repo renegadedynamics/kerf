@@ -367,10 +367,11 @@ public sealed partial class BSplineCurve2D : BoundedCurve2D
         k[1] = _knots.Value(index);
         NCollection_Array1<int> m = new NCollection_Array1<int>(1, 1);
         m[1] = M - _mults.Value(index);
-        InsertKnots(k, m, Epsilon(1.0), true);
+        InsertKnots(k, m, 0.0, true);
     }
 
     /// <summary>Raises the multiplicities of the knots of indexes I1 to I2 to M.</summary>
+    /// <remarks>Kerf: with no tolerance beyond a unit in the last place, as BSplineCurve3D (decision 90302).</remarks>
     internal void IncreaseMultiplicity(int i1, int i2, int M)
     {
         CheckMutable();
@@ -381,7 +382,7 @@ public sealed partial class BSplineCurve2D : BoundedCurve2D
         {
             m[i] = M - _mults.Value(i);
         }
-        InsertKnots(k, m, Epsilon(1.0), true);
+        InsertKnots(k, m, 0.0, true);
     }
 
     /// <summary>Increments the multiplicities of the knots of indexes I1 to I2 by M.</summary>

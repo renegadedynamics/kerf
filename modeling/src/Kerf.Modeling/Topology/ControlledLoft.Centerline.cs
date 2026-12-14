@@ -555,6 +555,24 @@ internal static partial class ControlledLoft
                 }
             }
             cuts.Add(tb);
+            // Where the curve stops at a knot (its speed vanishes, decision 90301), it may leave the place in another
+            // direction than it came: a corner, refused as one between curves is. Elsewhere a knot below C3 that is cut is
+            // C1 or better, with one tangent
+            for (int c = 1; c + 1 < cuts.Count; c++)
+            {
+                var mean = piece.ArcLength / Math.Max(piece.ParameterLength, double.Epsilon);
+                if (piece.Curve.Derivative(cuts[c], 1).Magnitude > 1e-12 * mean)
+                    continue;
+                var (into, outOf) = (piece.Leaving(cuts[c], -Math.Sign(tb - ta)), piece.Leaving(cuts[c], Math.Sign(tb - ta)));
+                var turn = Math.Atan2(into.Cross(outOf).Magnitude, into.Dot(outOf));
+                if (turn > AngularTolerance)
+                {
+                    var p = piece.At(cuts[c]);
+                    throw Refusal(ModelingDiagnostics.LoftCenterlineCorner, string.Create(CultureInfo.InvariantCulture,
+                        $"The centerline stops and turns a corner of {turn:G3} rad at ({p.X:G6}, {p.Y:G6}, {p.Z:G6}), between the loft's sections, where the planes square to it jump: join its curves smoothly there."),
+                        [("angle", turn), ("x", p.X), ("y", p.Y), ("z", p.Z)], path.Given);
+                }
+            }
             for (int c = 0; c + 1 < cuts.Count; c++)
             {
                 var band = new CenterBand { Kind = kind, Index = path.Bands.Count, Piece = piece, PieceIndex = i, T0 = cuts[c], T1 = cuts[c + 1] };

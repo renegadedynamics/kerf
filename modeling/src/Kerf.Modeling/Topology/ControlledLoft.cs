@@ -804,14 +804,57 @@ internal static partial class ControlledLoft
 
     internal static LoftedPart Build(IReadOnlyList<Shape> given, ModelLoftOptions options, IReadOnlyList<IShape>? objects = null)
     {
-        var (made, report) = Run(given, options, false, objects);
+        var (made, report) = Netted(() => Run(given, options, false, objects));
         return new LoftedPart((Part)made, report);
+    }
+
+    /// <summary>
+    /// The loft's safety net (decision 90303): an exception the loft didn't mean to let out, met on legitimate input, is a
+    /// failure of the loft, <c>kerf.engine-fault</c> (as a fault in the port is where the kernel's operations, the Booleans
+    /// among them, meet one), never a crash of the application calling a method that returns a result. Caught: one of the
+    /// kernel's own failures, a geometry it couldn't make or an index it refused (as the kernel's <c>Refusal.IsFailure</c>: "vector has zero
+    /// norm" from a tangent taken where a curve stops, decision 90301; Geom_BSplineCurve::Pole, decision 90302), and an
+    /// exception of a bug's kind (as the kernel's <c>Refusal.IsBugKind</c>: a null reference, a bad cast, an index out of range, a division
+    /// by zero), but .NET's own ArgumentOutOfRangeException, which the layer throws as misuse itself (IsFault). Not caught: the layer's own
+    /// argument exceptions (a section of no kind a loft takes, a point not near its section; the caller's broken
+    /// precondition, decision 3034), the loft's own failures (ModelingExceptions, its time limit's among them: the net
+    /// changes nothing about how long a loft may run), cancellation, and anything else.
+    /// </summary>
+    internal static T Netted<T>(Func<T> build)
+    {
+        try
+        {
+            return build();
+        }
+        catch (Exception e) when (IsFault(e))
+        {
+            throw Failures.Failed([Diagnostic.Error(DiagnosticCode.EngineFault,
+                $"The loft met a fault in Kerf, a bug, and built nothing: {e.GetType().Name}: {e.Message}")], e);
+        }
+    }
+
+    // The kernel's own failure (Diagnostic.Whose: one of its failures, or one it marked as its bug), or a refusal of the
+    // kernel's holding one (as the kernel's Refusal.IsFailure, internal to it), or any argument exception of the kernel's
+    // own types (Failures.IsKernelRefusal: the loft gives the kernel its arguments itself, so one refused is the loft's
+    // bug); or an exception of a bug's kind (as the kernel's Refusal.IsBugKind) but .NET's ArgumentOutOfRangeException,
+    // which the layer throws as misuse itself (a LoftInterpolation not one of its values) and can't be told from a list's
+    // index out of range there. Never a failure the layer said, nor cancellation
+    static bool IsFault(Exception e)
+    {
+        if (e is ModelingException or OperationCanceledException)
+            return false;
+        if (Diagnostic.Whose(e) == Whose.Bug)
+            return true;
+        if (e is ArgumentException or InvalidOperationException or NotSupportedException && e.InnerException is { } inner
+            && inner is not ModelingException && Diagnostic.Whose(inner) == Whose.Bug)
+            return true;
+        return Failures.IsKernelRefusal(e) || e is NullReferenceException or InvalidCastException or IndexOutOfRangeException or DivideByZeroException;
     }
 
     /// <summary>The surface loft (decision 88003): open or closed wires, and points at its ends, lofted into one shell, uncapped.</summary>
     internal static LoftedSurface BuildSurface(IReadOnlyList<Shape> given, ModelLoftOptions options, IReadOnlyList<IShape>? objects = null)
     {
-        var (made, report) = Run(given, options, true, objects);
+        var (made, report) = Netted(() => Run(given, options, true, objects));
         return new LoftedSurface((Sketch)made, report);
     }
 
