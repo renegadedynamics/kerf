@@ -522,15 +522,21 @@ public class LoftCenterlineTests
         }
     }
 
-    // Review 3: a fit that won't settle within the tolerance is refused as inexact by the fit's work limit within seconds
-    // (it took a minute). Review 3's centerline here was a degree-25 Bézier quarter arc with a bump, which only wouldn't
-    // settle because its derivatives were evaluated wrongly (the next test); this one is a long, wound degree-25 B-spline
-    // (200 poles, about nine and a half turns of radius 6 at a pitch of 42 mm), one band, whose fit is still closing in
-    // when its next round would pass the limit (traced: past 256 spans the failing spans' share falls from 57 of 256 to
-    // 104 of 518 and the bound from 1e8 to 1.6e6 mm, against 4e-7, at 1.1e9 of the 1.2e9 units). Refused the same way
-    // on integration aa9183011, before the derivatives were right, and on the branch
+    // Review 3's work-limit case, the second: a long, wound degree-25 B-spline (200 poles, about nine and a half turns of
+    // radius 6 at a pitch of 42 mm), one band, once refused by the fit's work limit as a fit still closing in (on
+    // integration aa9183011 and on the derivatives branch: "strays 1.61e6 mm ... with 523 poles"). That was no fit
+    // closing in: a stray of 1e6 mm is the long-centerline arc-length inversion stepping off the curve, mended by the loft
+    // hang lane (decisions 90240 to 90247); with that lane's four files taken back to the branch's it is refused so again,
+    // and with only the derivatives lane's kernel files taken back it builds the same loft (volume equal to 7e-12). So a
+    // false refusal, removed, and the loft is right: checked independently of the loft and the kernel's evaluation, by
+    // de Boor on the poles and their differences. Its tightest bend (13.37 mm) is wider than the 1 mm radius and its
+    // turns 42 mm apart, so the tube doesn't overlap itself and Pappus holds: the volume is π r² times the length. The
+    // length by 5-point Gauss-Legendre on 8 pieces a span agrees with 4 a span to 1.6e-8, so its own error is far below
+    // the check's. The fit's tolerance (4e-7 mm) on the 1 mm radius moves the section's area by at most 8e-7 of it, so
+    // 1e-6 is the bound (seen: 6.2e-9). Each end a unit disk centered on the centerline's end and square to it (seen
+    // 4e-12 off, 1e-13 tilted). It builds in about 2.4 s. A fit that is still closing in at the limit: the next test
     [Fact]
-    public void A_fit_that_will_not_settle_is_refused_by_its_work_limit()
+    public void A_wound_degree_25_B_spline_once_refused_by_its_work_limit_now_lofts_and_holds_its_area_times_its_length()
     {
         const int Degree = 25, Count = 200;
         var poles = Enumerable.Range(0, Count).Select(i => P(2.0 * i, 6 * Math.Sin(i * 0.3), 6 * Math.Cos(i * 0.3))).ToArray();
@@ -538,11 +544,101 @@ public class LoftCenterlineTests
         var knots = Enumerable.Range(0, spans + 1).Select(i => (double)i / spans).ToArray();
         var multiplicities = Enumerable.Range(0, spans + 1).Select(i => i == 0 || i == spans ? Degree + 1 : 1).ToArray();
         IShape1D wound = new Curve([ShapeFactory.FromCurve(new BSplineCurve3D(poles, knots, multiplicities, Degree)).Value]);
+
+        // The centerline on its own, by de Boor on its poles and their differences (nothing of the kernel's evaluation)
+        double[] flat = [.. Enumerable.Repeat(0.0, Degree + 1), .. knots[1..^1], .. Enumerable.Repeat(1.0, Degree + 1)];
+        static Vector3D[] Differenced(Vector3D[] q, double[] u, int p) =>
+            [.. Enumerable.Range(0, q.Length - 1).Select(i => (q[i + 1] - q[i]) * (p / (u[i + p + 1] - u[i + 1])))];
+        static Vector3D DeBoor(Vector3D[] q, double[] u, int p, double t)
+        {
+            var k = Math.Clamp(Array.FindLastIndex(u, x => x <= t), p, q.Length - 1);
+            var d = Enumerable.Range(0, p + 1).Select(j => q[j + k - p]).ToArray();
+            for (int r = 1; r <= p; r++)
+                for (int j = p; j >= r; j--)
+                {
+                    var i = j + k - p;
+                    var a = (t - u[i]) / (u[i + p + 1 - r] - u[i]);
+                    d[j] = d[j - 1] * (1 - a) + d[j] * a;
+                }
+            return d[p];
+        }
+        var q0 = poles.Select(p => p.ToVector()).ToArray();
+        var q1 = Differenced(q0, flat, Degree);
+        var u1 = flat[1..^1];
+        var q2 = Differenced(q1, u1, Degree - 1);
+        var u2 = u1[1..^1];
+        // Its tightest bend, on 20 samples a span: the tube of radius 1 can't overlap itself where every bend is wider
+        var tightest = double.MaxValue;
+        for (int i = 0; i <= 20 * spans; i++)
+        {
+            var t = (double)i / (20 * spans);
+            var (d1, d2) = (DeBoor(q1, u1, Degree - 1, t), DeBoor(q2, u2, Degree - 2, t));
+            tightest = Math.Min(tightest, Math.Pow(d1.Magnitude, 3) / d1.Cross(d2).Magnitude);
+        }
+        // Its length: 5-point Gauss-Legendre on 8 pieces a span
+        double[] nodes = [0, -0.5384693101056831, 0.5384693101056831, -0.9061798459386640, 0.9061798459386640];
+        double[] gauss = [0.5688888888888889, 0.4786286704993665, 0.4786286704993665, 0.2369268850561891, 0.2369268850561891];
+        double LengthBy(int pieces)
+        {
+            var sum = 0.0;
+            for (int k = 0; k < pieces; k++)
+                for (int j = 0; j < nodes.Length; j++)
+                    sum += gauss[j] * DeBoor(q1, u1, Degree - 1, (k + 0.5 + 0.5 * nodes[j]) / pieces).Magnitude * 0.5 / pieces;
+            return sum;
+        }
+        var length = LengthBy(8 * spans);
+
         var watch = Stopwatch.StartNew();
         var made = Loft(wound, new[] { 0.0, 1.0 }.Select(f => (Shape)Section(wound, f, new Circle(1))));
-        Console.WriteLine($"wound degree-25 B-spline: {watch.Elapsed.TotalSeconds:F2} s, {made.Error?.Message}");
-        Assert.Equal(ModelingDiagnostics.LoftInexact, made.Error!.Code);
-        Assert.Contains("work", made.Error.Message);
+        var seconds = watch.Elapsed.TotalSeconds;
+        Console.WriteLine($"wound: {seconds:F2} s, tightest bend {tightest:G6}, length {length:R} (by 4 a span {LengthBy(4 * spans):R}), {made.Error?.Message}");
+        Assert.True(tightest > 1, $"tightest bend {tightest}");
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(seconds < 30, $"{seconds} s");
+        var part = made.Value.Part;
+        var report = made.Value.Report;
+        Console.WriteLine($"volume {part.Volume:R} against {Math.PI * length:R} ({(part.Volume - Math.PI * length) / (Math.PI * length):G3}), valid {part.IsValid}, fitted {report.Centerline!.Fitted}, deviation {report.Centerline.Deviation:G3}, poles {report.PoleCount}, tightest {report.Centerline.TightestRadius:G6}");
+        Assert.True(part.IsValid);
+        Assert.True(report.Centerline.Fitted);
+        Assert.True(report.Centerline.Deviation <= 4e-7, $"deviation {report.Centerline.Deviation}");
+        var expected = Math.PI * length;
+        Assert.True(Math.Abs(part.Volume - expected) <= 1e-6 * expected, $"{part.Volume} against {expected}");
+        // The ends: each a unit disk centered on the centerline's end, square to it there
+        foreach (var t in new[] { 0.0, 1.0 })
+        {
+            var (c, d) = (DeBoor(q0, flat, Degree, t), DeBoor(q1, u1, Degree - 1, t).Normalized());
+            var end = part.Faces().Where(f => !(f.TryGetSurface(out var s) && s is BSplineSurface)).OrderBy(f => (f.Center(CenterOf.Mass)!.Value.ToVector() - c).Magnitude).First();
+            var off = (end.Center(CenterOf.Mass)!.Value.ToVector() - c).Magnitude;
+            var tilt = end.NormalAt().Cross(d).Magnitude;
+            Console.WriteLine($"end {t}: center off {off:G3}, tilt {tilt:G3}, area {end.Area:R}");
+            Assert.True(off <= 1e-9 && tilt <= 1e-9 && Math.Abs(end.Area - Math.PI) <= 1e-9, $"end {t}: center off {off}, tilt {tilt}, area {end.Area}");
+        }
+    }
+
+    // The fit's work limit, reached by a fit still closing in: the 400-pole degree-25 case of
+    // A_long_high_degree_centerline_is_lofted_or_refused_promptly_with_a_true_bound (which takes either outcome), pinned
+    // here as refused. At the limit it strays 1.04e-7 mm against 9.98e-8 with 1057 poles, in about 2 s: within a hair of
+    // the tolerance, so a genuine fit closing in, not a wrong target (the 1e6 mm strays the case above once gave). (So is
+    // its 800-pole case: 3.4e-6 against 2e-7.) Should the fit get cheaper and this build, check the loft as above and find
+    // another case, rather than drop the limit's cover
+    [Fact]
+    public void A_fit_still_closing_in_at_its_work_limit_is_refused_with_a_true_bound()
+    {
+        const int Count = 400, Degree = 25;
+        var poles = Enumerable.Range(0, Count).Select(i => P(0.25 * i, 0, 0.05 * Math.Sin(1.25 * i))).ToArray();
+        var spans = Count - Degree;
+        var knots = Enumerable.Range(0, spans + 1).Select(i => (double)i / spans).ToArray();
+        var multiplicities = Enumerable.Range(0, spans + 1).Select(i => i == 0 || i == spans ? Degree + 1 : 1).ToArray();
+        IShape1D path = new Curve([ShapeFactory.FromCurve(new BSplineCurve3D(poles, knots, multiplicities, Degree)).Value]);
+        var watch = Stopwatch.StartNew();
+        var made = Loft(path, new[] { 0.0, 1.0 }.Select(f => (Shape)Section(path, f, new Circle(1))));
+        Console.WriteLine($"400 poles of degree 25: {watch.Elapsed.TotalSeconds:F2} s, {made.Error?.Message}");
+        Assert.False(made.IsSuccess);
+        var error = made.Error!;
+        Assert.Equal(ModelingDiagnostics.LoftInexact, error.Code);
+        Assert.Contains("more work than the fit is allowed", error.Message);
+        Assert.True(error.TryGetValue("largest", out var largest) && error.TryGetValue("tolerance", out var tolerance) && largest > tolerance, error.Message);
+        Assert.True(largest < 1e-4, $"bound {largest} mm");
         Assert.True(watch.Elapsed.TotalSeconds < 30, $"{watch.Elapsed.TotalSeconds} s");
     }
 
