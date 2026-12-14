@@ -137,6 +137,16 @@ internal class SurfaceCache : Transient
                 source = target;
                 target = target[((count - 1) * width)..];
             }
+            // along the larger degree, each order's poles times their binomials, for BernsteinForm.Evaluate (after the
+            // differences, which need them plain)
+            global::Kerf.Engine.Geometry.Splines.BernsteinForm.ScaleByBinomials(_polesWeights.AsSpan(), maxDegree + 1, width);
+            int offset = 0;
+            for (int r = 1; r <= Min(2, maxDegree); r++)
+            {
+                int count = maxDegree + 1 - r;
+                global::Kerf.Engine.Geometry.Splines.BernsteinForm.ScaleByBinomials(_maxDerivativePoles.AsSpan(offset), count, width);
+                offset += count * width;
+            }
         }
     }
 
@@ -169,13 +179,10 @@ internal class SurfaceCache : Transient
         if (_bezier)
         {
             // Kerf (decision 90221): the Bernstein basis along the larger degree, then across the row it leaves
-            int degree = maxDegree;
-            Span<double> tPowers = stackalloc double[degree + 1];
-            Span<double> qPowers = stackalloc double[degree + 1];
-            Span<double> basis = stackalloc double[degree + 1];
-            global::Kerf.Engine.Geometry.Splines.BernsteinForm.Powers(0.5 + 0.5 * maxParam, 0.5 - 0.5 * maxParam, maxDegree, tPowers, qPowers);
-            global::Kerf.Engine.Geometry.Splines.BernsteinForm.Basis(maxDegree, tPowers, qPowers, basis);
-            global::Kerf.Engine.Geometry.Splines.BernsteinForm.Combine(basis, maxDegree + 1, polesArray, cacheCols, transientCoeffs);
+            Span<double> tPowers = stackalloc double[minDegree + 1];
+            Span<double> qPowers = stackalloc double[minDegree + 1];
+            Span<double> basis = stackalloc double[minDegree + 1];
+            global::Kerf.Engine.Geometry.Splines.BernsteinForm.Evaluate(0.5 + 0.5 * maxParam, 0.5 - 0.5 * maxParam, maxDegree, polesArray, cacheCols, transientCoeffs);
             global::Kerf.Engine.Geometry.Splines.BernsteinForm.Powers(0.5 + 0.5 * minParam, 0.5 - 0.5 * minParam, minDegree, tPowers, qPowers);
             global::Kerf.Engine.Geometry.Splines.BernsteinForm.Basis(minDegree, tPowers, qPowers, basis);
             global::Kerf.Engine.Geometry.Splines.BernsteinForm.Combine(basis, minDegree + 1, transientCoeffs, dimension, aPoint);
@@ -450,13 +457,11 @@ internal class SurfaceCache : Transient
                                           int minDeriv,
                                           Span<double> resultArray)
     {
-        Span<double> maxT = stackalloc double[maxDegree + 1];
-        Span<double> maxQ = stackalloc double[maxDegree + 1];
+        double maxT = 0.5 + 0.5 * maxParam, maxQ = 0.5 - 0.5 * maxParam;
         Span<double> minT = stackalloc double[minDegree + 1];
         Span<double> minQ = stackalloc double[minDegree + 1];
-        Span<double> basis = stackalloc double[maxDegree + 1];
+        Span<double> basis = stackalloc double[minDegree + 1];
         Span<double> row = stackalloc double[cacheCols];
-        global::Kerf.Engine.Geometry.Splines.BernsteinForm.Powers(0.5 + 0.5 * maxParam, 0.5 - 0.5 * maxParam, maxDegree, maxT, maxQ);
         global::Kerf.Engine.Geometry.Splines.BernsteinForm.Powers(0.5 + 0.5 * minParam, 0.5 - 0.5 * minParam, minDegree, minT, minQ);
         int rowStride = (minDeriv + 1) * dimension;
         int offset = 0;
@@ -474,8 +479,7 @@ internal class SurfaceCache : Transient
             {
                 offset += (m + 1) * cacheCols;
             }
-            global::Kerf.Engine.Geometry.Splines.BernsteinForm.Basis(m, maxT, maxQ, basis);
-            global::Kerf.Engine.Geometry.Splines.BernsteinForm.Combine(basis, m + 1, source, cacheCols, row);
+            global::Kerf.Engine.Geometry.Splines.BernsteinForm.Evaluate(maxT, maxQ, m, source, cacheCols, row);
             int across = isRational ? minDeriv : Max(0, minDeriv - k);
             int count = minDegree + 1;
             for (int l = 0; l <= minDeriv; l++)

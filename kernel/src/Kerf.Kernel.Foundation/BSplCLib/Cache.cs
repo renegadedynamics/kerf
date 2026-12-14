@@ -211,6 +211,16 @@ internal class Cache : Transient
             source = target;
             target = target[((count - 1) * _rowLength)..];
         }
+        // each order's poles times their binomials, for BernsteinForm.Evaluate (after the differences, which need them
+        // plain)
+        global::Kerf.Engine.Geometry.Splines.BernsteinForm.ScaleByBinomials(_polesWeights.AsSpan(), degree + 1, _rowLength);
+        int offset = 0;
+        for (int r = 1; r <= Math.Min(3, degree); r++)
+        {
+            int count = degree + 1 - r;
+            global::Kerf.Engine.Geometry.Splines.BernsteinForm.ScaleByBinomials(_derivativePoles.AsSpan(offset), count, _rowLength);
+            offset += count * _rowLength;
+        }
     }
 
     /// <summary>
@@ -221,10 +231,7 @@ internal class Cache : Transient
     private void BezierDerivatives(double localParam, int derivative, Span<double> result)
     {
         int degree = _params.Degree;
-        Span<double> tPowers = stackalloc double[degree + 1];
-        Span<double> qPowers = stackalloc double[degree + 1];
-        Span<double> basis = stackalloc double[degree + 1];
-        global::Kerf.Engine.Geometry.Splines.BernsteinForm.Powers(localParam, 1.0 - localParam, degree, tPowers, qPowers);
+        double q = 1.0 - localParam;
         int offset = 0;
         for (int r = 0; r <= derivative; r++)
         {
@@ -240,8 +247,7 @@ internal class Cache : Transient
             {
                 offset += (m + 1) * _rowLength;
             }
-            global::Kerf.Engine.Geometry.Splines.BernsteinForm.Basis(m, tPowers, qPowers, basis);
-            global::Kerf.Engine.Geometry.Splines.BernsteinForm.Combine(basis, m + 1, poles, _rowLength, row);
+            global::Kerf.Engine.Geometry.Splines.BernsteinForm.Evaluate(localParam, q, m, poles, _rowLength, row);
         }
     }
 

@@ -7,10 +7,10 @@ namespace Kerf.Engine.Geometry.Splines;
 /// <summary>
 /// Kerf (decision 90221): a span's Bezier (Bernstein) form, for the curve and surface caches on the stable path
 /// (<see cref="BSplCLib.StableDegreeGate"/>, decision 90224). The span's de Boor poles are converted once per span by
-/// inserting both span ends to multiplicity degree (convex combinations only), and evaluated with the Bernstein basis
-/// computed by products, C(m, i) t^i (1 - t)^(m - i), whose terms are all nonnegative on the span: no power basis,
-/// whose conditioning at high degree is about 3^degree, and about Horner's cost per order (one multiply-add per pole
-/// and coordinate, plus 2 (m + 1) multiplies for the basis).
+/// inserting both span ends to multiplicity degree (convex combinations only), and evaluated in the Bernstein basis,
+/// C(m, i) t^i (1 - t)^(m - i), whose terms are all nonnegative on the span: no power basis, whose conditioning at
+/// high degree is about 3^degree. <see cref="Evaluate"/> (Horner's rule in t / (1 - t), at Horner's cost) for long
+/// rows; <see cref="Basis"/> and <see cref="Combine"/> (the basis by products) for short ones.
 /// </summary>
 internal static class BernsteinForm
 {
@@ -151,6 +151,115 @@ internal static class BernsteinForm
             }
             result[c] = sum;
         }
+    }
+
+    /// <summary>
+    /// Multiplies, in place, pole i of <paramref name="count"/> poles (degree count − 1) of <paramref name="width"/>
+    /// values by the binomial C(count − 1, i), for <see cref="Evaluate"/>.
+    /// </summary>
+    public static void ScaleByBinomials(Span<double> poles, int count, int width)
+    {
+        int row = (count - 1) * (MaxDegree + 1);
+        for (int i = 0; i < count; i++)
+        {
+            double c = s_binomial[row + i];
+            Span<double> pole = poles.Slice(i * width, width);
+            for (int k = 0; k < width; k++)
+            {
+                pole[k] *= c;
+            }
+        }
+    }
+
+    /// <summary>
+    /// <paramref name="result"/>[0 .. width) = Σ C(m, i) t^i q^(m − i) · pole i, i = 0 .. m, from poles already
+    /// multiplied by their binomials (<see cref="ScaleByBinomials"/>), q being 1 − t: by Horner's rule in r = t / q
+    /// times q^m where |t| ≤ |q|, else in r = q / t times t^m (the scheme of Schumaker and Volk). On the span r lies in
+    /// [0, 1] and every term is of the sign of its pole, so the rounding is bounded by the degree times the sum of the
+    /// terms' sizes, as the basis by products and de Casteljau's scheme: the Bernstein form's own conditioning, at
+    /// Horner's cost.
+    /// </summary>
+    public static void Evaluate(double t, double q, int m, ReadOnlySpan<double> scaledPoles, int width, Span<double> result)
+    {
+        bool fromTop = Math.Abs(t) <= Math.Abs(q);
+        double r, scale;
+        if (m == 0)
+        {
+            r = 0.0;
+            scale = 1.0;
+        }
+        else if (fromTop)
+        {
+            r = t / q;
+            scale = IntPower(q, m);
+        }
+        else
+        {
+            r = q / t;
+            scale = IntPower(t, m);
+        }
+        // fromTop: rows m, m - 1, .. 0; else rows 0, 1, .. m
+        int first = fromTop ? m * width : 0;
+        int step = fromTop ? -width : width;
+        int c = 0;
+        if (Vector.IsHardwareAccelerated && width >= Vector<double>.Count)
+        {
+            int vw = Vector<double>.Count;
+            var vr = new Vector<double>(r);
+            for (; c <= width - vw; c += vw)
+            {
+                int at = first + c;
+                var sum = new Vector<double>(scaledPoles.Slice(at, vw));
+                for (int i = 1; i <= m; i++)
+                {
+                    at += step;
+                    sum = sum * vr + new Vector<double>(scaledPoles.Slice(at, vw));
+                }
+                (sum * scale).CopyTo(result.Slice(c, vw));
+            }
+        }
+        if (width - c == 3)
+        {
+            int at = first + c;
+            double s0 = scaledPoles[at], s1 = scaledPoles[at + 1], s2 = scaledPoles[at + 2];
+            for (int i = 1; i <= m; i++)
+            {
+                at += step;
+                s0 = s0 * r + scaledPoles[at];
+                s1 = s1 * r + scaledPoles[at + 1];
+                s2 = s2 * r + scaledPoles[at + 2];
+            }
+            result[c] = s0 * scale;
+            result[c + 1] = s1 * scale;
+            result[c + 2] = s2 * scale;
+            return;
+        }
+        for (; c < width; c++)
+        {
+            int at = first + c;
+            double sum = scaledPoles[at];
+            for (int i = 1; i <= m; i++)
+            {
+                at += step;
+                sum = sum * r + scaledPoles[at];
+            }
+            result[c] = sum * scale;
+        }
+    }
+
+    private static double IntPower(double x, int n)
+    {
+        double result = 1.0;
+        while (n > 0)
+        {
+            if ((n & 1) != 0)
+            {
+                result *= x;
+            }
+            x *= x;
+            n >>= 1;
+        }
+        return result;
     }
 
     /// <summary>
