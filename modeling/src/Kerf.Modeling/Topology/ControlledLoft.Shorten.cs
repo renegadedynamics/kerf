@@ -8,6 +8,10 @@ internal static partial class ControlledLoft
     // How many shortened builds a loft that strays from a long curvature end tries, at most
     private const int MostShortenings = 4;
 
+    // Past this share of its largest section's size a loft strays so far from its sections that, where shortening its
+    // curvature end brings it closer, no try keeping within SmoothOvershoot refuses it (decision 90361)
+    private const double GrossOvershoot = 1;
+
     // Set while a loft is built with its curvature ends shortened, so that build doesn't shorten in turn (decision 90361)
     private static readonly AsyncLocal<bool> Shortening = new();
 
@@ -46,10 +50,12 @@ internal static partial class ControlledLoft
             Start = atStart ? ((SectionCondition.Curvature)options.Start) with { Weight = f } : options.Start,
             End = atEnd ? ((SectionCondition.Curvature)options.End) with { Weight = f } : options.End,
         };
-        // The bend goes as the factor's square: each try aims at half the share, and at least halves the factor, rounded
-        // down to three figures so the weight reported reads plainly
-        static double Step(double largest) => Math.Min(0.5, Math.Sqrt(0.5 * SmoothOvershoot / largest));
-        var f = Down(Step(overshoot.Largest));
+        // A balloon's bend (past its size) goes as the factor's square: each try aims at a quarter of the share by that,
+        // and at least halves the factor. Under its size the bend is the faces' and sections' together and goes more
+        // nearly as the factor itself (the balloon at w = 1: 0.125, 0.080 and 0.045 at 1, a half and a quarter), and only
+        // one try is made, so it aims at a quarter by that. Rounded down to three figures so the weight reads plainly
+        static double Step(double largest) => Math.Min(0.5, Math.Sqrt(0.25 * SmoothOvershoot / largest));
+        var f = Down(overshoot.Largest > GrossOvershoot ? Step(overshoot.Largest) : Math.Min(0.5, 0.25 * SmoothOvershoot / overshoot.Largest));
         var before = overshoot.Largest;
         var tried = f;
         string? refused = null;
@@ -90,8 +96,10 @@ internal static partial class ControlledLoft
                 };
                 throw new Shortened((built.Made, report), warnings);
             }
-            // The first try no closer by a tenth: the length isn't the cause, and the loft built stands
-            if (i == 0 && !(largest < 0.9 * before))
+            // The first try no closer by a tenth: the length isn't the cause, and the loft built stands. Nor where the loft
+            // strays less than its own size and the first try doesn't keep within: a bend that size is the sections' and
+            // faces' together (a dome to a smaller circle, 0.14 to 0.35), not a balloon, and it builds, warned of, as it did
+            if (i == 0 && (!(largest < 0.9 * before) || !(overshoot.Largest > GrossOvershoot)))
                 return;
             before = largest;
             f = Down(f * Step(largest));
@@ -110,11 +118,16 @@ internal static partial class ControlledLoft
         {
             if (!asked)
                 continue;
-            var curvature = Needed(columns, start);
-            needed = Math.Max(needed, curvature);
+            // With rails the columns aren't the surface made (it is swung through the rails' maps after), so no figure
+            var curvature = options.Rails.IsDefaultOrEmpty ? Needed(columns, start) : double.NaN;
+            if (double.IsFinite(curvature))
+                needed = Math.Max(needed, curvature);
             var faces = ((SectionCondition.Curvature)(start ? options.Start : options.End)).Faces;
+            var needs = double.IsFinite(curvature) && curvature > 0
+                ? string.Create(CultureInfo.InvariantCulture, $", which needs a curvature up to {curvature:G3} /mm across the section (a radius of {1 / curvature:G3} mm)")
+                : "";
             ends.Add(string.Create(CultureInfo.InvariantCulture,
-                $"the {(start ? "start" : "end")} (section {(start ? 1 : k)}) on {(faces.Length == 1 ? "its face" : $"its {faces.Length} faces")}, which needs a curvature up to {curvature:G3} /mm across the section (a radius of {1 / curvature:G3} mm)"));
+                $"the {(start ? "start" : "end")} (section {(start ? 1 : k)}) on {(faces.Length == 1 ? "its face" : $"its {faces.Length} faces")}{needs}"));
             shapes.Add(start ? sections[0].Given : sections[^1].Given);
             shapes.AddRange(faces.Select(x => (Shape)x));
         }

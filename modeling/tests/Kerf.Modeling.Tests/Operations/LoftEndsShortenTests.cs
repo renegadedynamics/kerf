@@ -3,6 +3,8 @@
 // w = 1e-3). At the default length the loft rose to z = 418,096 for sections 10 mm across, warned only; now the end is
 // shortened until the loft keeps within 5e-2 of its size, with the same curvature, checked here against the face's
 // closed form, independently of the loft's own measure.
+using Kerf.Construction;
+using Kerf.Measurement;
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests;
@@ -16,22 +18,25 @@ public class LoftEndsShortenTests
     private static Wire Line(Point3D a, Point3D b) => ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(a, b).Value]).Value;
 
     // z = y²/25 at w = 1: poles (·, 0, 0), (·, 5, 0), (·, 10, 4) in v, weights 1, w, 1; curvature 0.08/w² across y = 0
-    private static Face Rational(double w)
+    // (turned half a turn about the line x = 5, y = -4, z = 1.28 where sign is -1: the face at the far section)
+    private static Face Rational(double w, int sign = 1)
     {
+        var (y0, z0) = sign > 0 ? (0.0, 0.0) : (-8.0, 2.56);
         var poles = new Point3D[6];
         for (int i = 0; i < 2; i++)
-            (poles[i * 3], poles[i * 3 + 1], poles[i * 3 + 2]) = (P(10 * i, 0, 0), P(10 * i, 5, 0), P(10 * i, 10, 4));
+            (poles[i * 3], poles[i * 3 + 1], poles[i * 3 + 2]) = (P(10 * i, y0, z0), P(10 * i, y0 + 5 * sign, z0), P(10 * i, y0 + 10 * sign, z0 + 4 * sign));
         var surface = new BSplineSurface(new Grid<Point3D>(poles, 2, 3), [0, 1], [0, 1], [2, 2], [3, 3], 1, 2,
-            weights: new Grid<double>([1, w, 1, 1, w, 1], 2, 3));
+            weights: new Grid<double>(new double[] { 1, w, 1, 1, w, 1 }, 2, 3));
         return ShapeFactory.FromSurface(surface, null, null, null, true).Value;
     }
 
-    // The same profile turned about z, the rim the circle of radius 8 at z = 0 (an exact NURBS: a rational circle across)
+    // The same profile standing (leaving the rim downward, bending out) turned about z, the rim the circle of radius 8 at
+    // z = 0 (an exact NURBS: a rational circle across); the loft leaving it upward flares out as it bends
     private static Face Turned(double w)
     {
         var s = Math.Sqrt(0.5);
         (double X, double Y, double W)[] round = [(1, 0, 1), (1, 1, s), (0, 1, 1), (-1, 1, s), (-1, 0, 1), (-1, -1, s), (0, -1, 1), (1, -1, s), (1, 0, 1)];
-        (double R, double Z, double W)[] profile = [(8, 0, 1), (13, 0, w), (18, 4, 1)];
+        (double R, double Z, double W)[] profile = [(8, 0, 1), (8, -5, w), (12, -10, 1)];
         var poles = new Point3D[27];
         var weights = new double[27];
         for (int i = 0; i < 9; i++)
@@ -70,24 +75,25 @@ public class LoftEndsShortenTests
     // The loft's curvature across its edge at p, against the face's closed form 0.08/w², relative
     private static double Strays(Shape loft, Point3D p, Vector3D across, double w)
     {
-        var face = loft.Faces().Where(f => !f.ToSurface().Value.TryGetPlane(out _)).Single(f => f.ParametersOf(p).Distance < 1e-6);
+        var face = loft.Faces().Where(f => !f.ToSurface().Value.TryGetPlane(out _)).Single(f => f.ParametersOf(p).Item2 < 1e-6);
         var wanted = 0.08 / (w * w);
         return Math.Abs(NormalCurvature(face, p, across) - wanted) / wanted;
     }
 
-    private static void Shortened(LoftReport.EndReport end, double[] bounds, BoundingBox box)
+    private static void Shortened(LoftReport.EndReport end, double[] bounds, BoundingBox box, double room = 0.35)
     {
         Assert.True(end.Proved);
         Assert.InRange(end.CurvatureFromRequestedBound!.Value, 0, 1e-6);
         Assert.Equal(1, ((SectionCondition.Curvature)end.Requested).Weight);
-        Assert.InRange(end.Weight!.Value, 1e-5, 0.5);
+        // Shortened where the default length strays (at w = 0.5 with both ends it doesn't, so the default stands)
+        Assert.InRange(end.Weight!.Value, 1e-5, 1);
         // Near the inputs: within 5e-2 of the sections' size (about 6.5) of the box they span
-        Assert.InRange(box.Minimum.X, bounds[0] - 0.35, bounds[0] + 1e-6);
-        Assert.InRange(box.Minimum.Y, bounds[1] - 0.35, bounds[1] + 1e-6);
-        Assert.InRange(box.Minimum.Z, bounds[2] - 0.35, bounds[2] + 1e-6);
-        Assert.InRange(box.Maximum.X, bounds[3] - 1e-6, bounds[3] + 0.35);
-        Assert.InRange(box.Maximum.Y, bounds[4] - 1e-6, bounds[4] + 0.35);
-        Assert.InRange(box.Maximum.Z, bounds[5] - 1e-6, bounds[5] + 0.35);
+        Assert.InRange(box.Minimum.X, bounds[0] - room, bounds[0] + 1e-6);
+        Assert.InRange(box.Minimum.Y, bounds[1] - room, bounds[1] + 1e-6);
+        Assert.InRange(box.Minimum.Z, bounds[2] - room, bounds[2] + 1e-6);
+        Assert.InRange(box.Maximum.X, bounds[3] - 1e-6, bounds[3] + room);
+        Assert.InRange(box.Maximum.Y, bounds[4] - 1e-6, bounds[4] + room);
+        Assert.InRange(box.Maximum.Z, bounds[5] - 1e-6, bounds[5] + room);
     }
 
     public static TheoryData<double> Weights => [1, 0.5, 0.2, 0.1, 0.01, 1e-3];
@@ -124,11 +130,20 @@ public class LoftEndsShortenTests
     [MemberData(nameof(Weights))]
     public void Both_ends_on_sharp_faces_are_shortened(double w)
     {
-        // The start's face, and the same face turned end for end at y = -8, z = 2.56, leaving it the other way
+        // The start's face, and the same face turned half a turn onto the far section
         var start = Rational(w);
-        var end = (Face)((Shape)Rational(w)).Rotated(new Axis3D(P(5, 0, 0), new Vector3D(0, 0, 1)), Kerf.Geometry.Angle.FromDegrees(180)).Moved(new Vector3D(0, -8, 2.56));
+        var end = Rational(w, -1);
         var made = SurfaceLoft([Line(P(0, 0, 0), P(10, 0, 0)), Line(P(0, -8, 2.56), P(10, -8, 2.56))],
             new ModelLoftOptions { Start = new SectionCondition.Curvature([start]), End = new SectionCondition.Curvature([end]) });
+        if (w <= 0.01)
+        {
+            // Sharper, both ends' default lengths fold the loft, refused by the fold proof before its overshoot is measured
+            // (as before shortening; decision 90361 shortens only a loft built and warned of), naming weights that build
+            Assert.False(made.IsSuccess);
+            Assert.Equal(ModelingDiagnostics.LoftNotProved, made.Error!.Code);
+            Assert.Contains("end weights carry it too far", made.Error.Message);
+            return;
+        }
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
         var box = made.Value.Surface.Bounds().Value;
@@ -145,15 +160,24 @@ public class LoftEndsShortenTests
     [MemberData(nameof(Weights))]
     public void A_solid_loft_from_a_sharp_turned_face_is_shortened(double w)
     {
-        var made = Loft([Circle(8, 0), Circle(4, 2.56)], new ModelLoftOptions { Start = new SectionCondition.Curvature([Turned(w)]) });
+        var made = Loft([Circle(8, 0), Circle(10, 8)], new ModelLoftOptions { Start = new SectionCondition.Curvature([Turned(w)]) });
+        if (w <= 0.01)
+        {
+            // Sharper, the default length folds the solid: refused by the fold proof before its overshoot is measured, as
+            // before (decision 90361 shortens only a loft built and warned of), naming a weight that builds
+            Assert.False(made.IsSuccess);
+            Assert.Equal(ModelingDiagnostics.LoftNotProved, made.Error!.Code);
+            Assert.Contains("end weights carry it too far", made.Error.Message);
+            return;
+        }
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.True(made.Value.Part.IsValid);
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
-        Shortened(made.Value.Report.Start!, [-8, -8, 0, 8, 8, 2.56], made.Value.Part.Bounds().Value);
+        Shortened(made.Value.Report.Start!, [-10, -10, 0, 10, 10, 8], made.Value.Part.Bounds().Value, 0.55);
         foreach (var phi in new[] { 0.3, 2, 4 })
         {
             var (c, s) = (Math.Cos(phi), Math.Sin(phi));
-            Assert.InRange(Strays(made.Value.Part, P(8 * c, 8 * s, 0), new Vector3D(c, s, 0), w), 0, 1e-6);
+            Assert.InRange(Strays(made.Value.Part, P(8 * c, 8 * s, 0), new Vector3D(0, 0, 1), w), 0, 1e-6);
         }
     }
 

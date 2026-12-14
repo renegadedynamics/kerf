@@ -693,6 +693,7 @@ public sealed record Kerf.Modeling.LoftReport.EndReport : IEquatable<LoftReport.
   public double? CurvatureFromRequested { get; init; }
   public double? CurvatureFromRequestedBound { get; init; }
   public double? SectionMoved { get; init; }
+  public double? Weight { get; init; }
 public sealed record Kerf.Modeling.LoftReport.EndRun : IEquatable<LoftReport.EndRun>
   public EndRun(int Loop, int Edge, Point3D From, Point3D To, int Face, LoftRunFound How, ImmutableArray<int> Passed)
   public ImmutableArray<int> Passed { get; init; }

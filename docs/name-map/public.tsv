@@ -3836,6 +3836,7 @@ Kerf.Modeling.LoftReport.EndReport.Requested		asked	member	b123d derived (verify
 Kerf.Modeling.LoftReport.EndReport.Runs			member	new (decision 89733)
 Kerf.Modeling.LoftReport.EndReport.SectionMoved			member	new (decision 90215)
 Kerf.Modeling.LoftReport.EndReport.SectionMovedAt			member	new (decision 90215)
+Kerf.Modeling.LoftReport.EndReport.Weight			member	new (decision 90361)
 Kerf.Modeling.LoftReport.EndReport.ToString			member	to fill
 Kerf.Modeling.LoftReport.EndRun			type	new (decision 89733)
 Kerf.Modeling.LoftReport.EndRun.Deconstruct			member	to fill
