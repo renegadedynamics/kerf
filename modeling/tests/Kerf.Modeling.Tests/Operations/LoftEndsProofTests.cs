@@ -601,7 +601,7 @@ public class LoftEndsProofTests
         Assert.False(made.IsSuccess);
         Assert.Equal(ModelingDiagnostics.LoftNotProved, made.Error!.Code);
         Assert.Contains("the face's foot can't be placed closely enough across it", made.Error.Message);
-        Assert.Contains("Putting the section on the face (within about a tenth of its tolerance, 5E-07 mm)", made.Error.Message);
+        Assert.Contains("Putting the section on the face (within about a tenth of its tolerance, 5E-07 mm, near the origin", made.Error.Message);
         // Its values as before; the bound, infinite where the foot isn't placed, isn't carried
         Assert.Equal(["section", "x", "y", "z", "largest", "tolerance", "pieces"], made.Error.Values.Select(x => x.Name));
         // On the face, the same loft is built and proved
