@@ -634,6 +634,36 @@ public class LoftEndsProofTests
     }
 
     [Theory]
+    [InlineData(5e-8)]
+    [InlineData(1.5e-8)]
+    public void A_section_off_its_patch_face_with_rails_is_not_moved_and_is_built_and_proved_as_before(double lift)
+    {
+        // Review 3's B1: a planar section lifted off a biquadratic Bezier face z = x^2/100 + y^2/25, with rails drawn from
+        // its ends as given. Moving the section onto the face would leave the rails missing it (5e-8 is past RailMeets) or
+        // pinning the loft off the moved edge (1.5e-8: refused 0.0046 from the condition). Where rails are given the
+        // section is left as given (decision 90215), so the loft is built and proved as on integration
+        var poles = new Point3D[9];
+        double[] zx = [0, 0, 1], zy = [0, 0, 4];
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++)
+                poles[i * 3 + j] = P(5 * i, 5 * j, zx[i] + zy[j]);
+        var face = ShapeFactory.FromSurface(new BSplineSurface(new Grid<Point3D>(poles, 3, 3), [0, 1], [0, 1], [3, 3], [3, 3], 2, 2), null, null, null, true).Value;
+        static Wire Curve(params Point3D[] p) => ShapeFactory.FromEdgesInAnyOrder([new Bezier(p).Edges().First()]).Value;
+        var section = Curve(P(0, 0, lift), P(5, 0, lift), P(10, 0, 1 + lift));
+        var top = Curve(P(0, -8, 2.56), P(5, -8, 2.56), P(10, -8, 3.56));
+        var rails = new[] { 0.0, 10.0 }.Select(x => new LoftRail(new Bezier(P(x, 0, x * x / 100 + lift), P(x, -4, x * x / 100), P(x, -8, 2.56 + x * x / 100))));
+        var made = SurfaceLoft([section, top], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]), Rails = [.. rails] });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        var start = made.Value.Report.Start!;
+        Assert.Equal(0.0, start.SectionMoved);
+        Assert.Null(start.SectionMovedAt);
+        Assert.True(start.Proved, "not proved");
+        Assert.True(start.CurvatureFromRequested >= start.CurvatureFromRequestedBound, $"reported {start.CurvatureFromRequested:G3} under the bound {start.CurvatureFromRequestedBound:G3}");
+        // As integration measured: 2.4e-9 and 7.9e-9 from the condition
+        Assert.InRange(start.CurvatureFromRequested!.Value, 0, 1e-8);
+    }
+
+    [Theory]
     [InlineData(0.01)]
     [InlineData(0)]
     public void A_square_section_off_its_patch_faces_is_brought_onto_them_corners_and_all_and_capped(double lift)

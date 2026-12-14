@@ -179,7 +179,10 @@ internal static partial class ControlledLoft
         private double _arcLength = -1, _parameterLength = -1;
 
         /// <summary>The section's pieces replaced by the same pieces brought onto an end's faces (decision 90215): each at
-        /// its own parameters, within the hold of the one it replaces, so the centre, normal, flatness and size are kept.</summary>
+        /// its own parameters, within the hold of the one it replaces, so the centre, normal, flatness and size are kept.
+        /// <see cref="Vertices"/>, <see cref="Centroid"/> and <see cref="Straight"/> are left as given (review 3's N2): each is
+        /// within the hold of what the moved pieces would give (a vertex connector projects the given vertex onto the moved
+        /// section, landing within the vertex snap), so they are not refreshed.</summary>
         public void Moved(List<Piece> pieces)
         {
             Pieces = pieces;

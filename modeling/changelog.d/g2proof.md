@@ -39,8 +39,9 @@
   - A Curvature end's section lying off a B-spline or Bézier face it carries on, within the hold distance but further than
     a ten-thousandth of it (a cut or imported edge, a sketch snapped within tolerance), is now brought onto the face before
     the loft is built: within its plane where it is planar (a solid's cap stays flat), else to its foot, at its own
-    parameters, never further than the hold; the faces carried on are chosen first on the section as given.
-    `LoftReport.EndReport.SectionMoved` (new) is the largest move, `SectionMovedAt` (new) where (decision 90215). Lofts
+    parameters, never further than the hold; the faces carried on are chosen first on the section as given. Not
+    where the loft has rails (drawn through the section as given, they must meet it closer than any move): those lofts are
+    built as before. `LoftReport.EndReport.SectionMoved` (new) is the largest move, `SectionMovedAt` (new) where (decision 90215). Lofts
     with their sections on their faces, and ends on planes, spheres, cylinders, cones and tori, are built exactly as
     before. This proves the class refused `modeling.loft-not-proved` though right (decision 90213: sections a hundredth to
     0.9 of the hold off faces bunched to a near stop, degree 9 to 25, 1e-2 mm and smaller, near and far from the origin),

@@ -25,11 +25,18 @@ internal static partial class ControlledLoft
     /// curve, is left as given. Null where nothing is to move (no FaceCache made, so lofts on their faces are built as
     /// before); else the cache whose runs were decided, for the loft to carry on with, and each end's largest move in it.
     /// </summary>
+    /// <remarks>
+    /// <paramref name="asked"/> is the cache the on-face check asked its faces with: only what each face is (its surface,
+    /// box, parameter bounds and knot structure, made once and the same whoever asks) is passed on from it to the loft's
+    /// cache (review 3's S1), never where it last found a point, so the loft's answers are the same to the bit as from a
+    /// fresh cache. All or nothing (review 3's S2): where a later loop's runs are refused, the loops already moved are put
+    /// back as given before null is returned, so a section is never moved without its end's largest move in the cache.
+    /// </remarks>
     private static FaceCache? Snapped(IEnumerable<(int Section, SectionCondition End)> ends, Func<int, bool> isTip, int first, List<Section> sections,
-        List<List<Section>> holes, IReadOnlyList<Shape> given, ProofRefinement refine)
+        List<List<Section>> holes, IReadOnlyList<Shape> given, ProofRefinement refine, out FaceCache asked)
     {
         var wanted = new List<(int S, SectionCondition End, Section Loop)>();
-        var scratch = new FaceCache { Refine = refine };
+        var scratch = asked = new FaceCache { Refine = refine };
         foreach (var (s, end) in ends)
         {
             if (isTip(s) || end is not SectionCondition.Curvature curvature || !curvature.Faces.Any(f => Snaps(f, scratch)))
@@ -41,9 +48,12 @@ internal static partial class ControlledLoft
         if (wanted.Count == 0)
             return null;
         var cache = new FaceCache { Refine = refine };
+        cache.Share(scratch);
         foreach (var (s, end) in ends)
             cache.Picked(s, end, given[s]);
         var moved = false;
+        // Each loop moved so far and its pieces as given, to put back if a later loop is refused
+        var undo = new List<(Section Loop, List<Piece> Pieces)>();
         foreach (var (s, end, loop) in wanted)
         {
             var faces = ((SectionCondition.Curvature)end).Faces;
@@ -55,11 +65,15 @@ internal static partial class ControlledLoft
             }
             catch (ModelingException)
             {
-                // Refused on the section as given: the loft is left to refuse it where it did before
+                // Refused on the section as given: the loft is left to refuse it where it did before, every loop as given
+                foreach (var (moving, pieces) in undo)
+                    moving.Moved(pieces);
                 return null;
             }
+            var had0 = loop.Pieces;
             if (Snap(loop, runs, cache) is { } largest)
             {
+                undo.Add((loop, had0));
                 moved = true;
                 if (!cache.Moved.TryGetValue(s, out var had) || had.Largest < largest.Largest)
                     cache.Moved[s] = largest;
@@ -90,18 +104,29 @@ internal static partial class ControlledLoft
     private static bool OffPatch(Section loop, ImmutableArray<Face> faces, FaceCache scratch)
     {
         var holds = 1e-6 * Math.Max(1, loop.Size);
+        // The face that held the last point is asked first (review 3's S1: in face order, a point on the n-th face asked
+        // n faces). Whether a point is on its faces doesn't depend on the order: it stops at a face within SnapWithin of the
+        // hold, else asks them all and keeps the nearest
+        var last = -1;
         foreach (var piece in loop.Pieces)
             for (int k = 0; k <= SnapLooked; k++)
             {
                 var p = piece.At(Fraction(piece, k / (double)SnapLooked));
                 var (nearest, gap) = ((Face?)null, double.PositiveInfinity);
-                foreach (var face in faces)
+                for (int j = -1; j < faces.Length; j++)
                 {
+                    if (j == last || j < 0 && last < 0)
+                        continue;
+                    var at = j < 0 ? last : j;
+                    var face = faces[at];
                     var held = FaceHeld(face, p, scratch, holds, resolve: false).Gap;
                     if (held < gap)
                         (nearest, gap) = (face, held);
                     if (gap <= SnapWithin * holds)
+                    {
+                        last = at;
                         break;
+                    }
                 }
                 if (gap > SnapWithin * holds && gap <= holds && nearest is { } face0 && Snaps(face0, scratch))
                     return true;
@@ -434,6 +459,10 @@ internal static partial class ControlledLoft
                     if (!(apart <= holds) || !(gap <= SnapWithin * holds) && !NearJoint(s))
                         failing.Add(basis.Span(Math.Min(s, 1 - 1e-15)));
                 }
+            // The far end (its vertex) too, for the largest move (review 3's N1: where it moved most, the samples above
+            // stopped a quarter gap short of it and read about 1% under); it is the moved vertex itself, checked where moved
+            if (fit.PointAt(1).DistanceTo(piece.At(T(1))) is var far && far > largest.Largest)
+                largest = (far, piece.At(T(1)));
             if (failing.Count == 0)
             {
                 var curve = Unmapped(fit, lo, hi);

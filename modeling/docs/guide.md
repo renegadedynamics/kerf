@@ -333,7 +333,8 @@ reports `Proved` false. A loft whose end can't be bounded within the tolerance (
 on, within the hold distance (1e-6 · max(1, the section's size)) but further than a ten-thousandth of it, is brought onto
 the face before the loft is built (decision 90215): moved within its plane where it is planar (so a solid's cap stays
 flat), else to its nearest points on the face, at its own parameters, never further than the hold distance, and refitted
-there; the faces it carries on are chosen first, on the section as given. `EndReport.SectionMoved` says how far it moved
+there; the faces it carries on are chosen first, on the section as given. A loft with rails is left as given (its rails
+are drawn through the section given and must meet it within half the edges' tolerance). `EndReport.SectionMoved` says how far it moved
 (0 where nothing did) and `SectionMovedAt` where. This lets the end be proved where the face's parameter runs very
 unevenly (high-degree faces bunched to a near stop, small faces far out), where before it was refused
 `modeling.loft-not-proved` though right (decision 90213). Sections off planes, spheres, cylinders, cones and tori aren't

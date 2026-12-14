@@ -1016,7 +1016,11 @@ internal static partial class ControlledLoft
             }
         // A Curvature end's section lying off its B-spline or Bézier faces, within the hold, is brought onto them, its faces
         // chosen first on the section given (decision 90215): the cache that chose them is the loft's then
-        var snapped = Snapped(ends, IsTip, first, sections, holes, given, refine);
+        // Not where rails are given (review 3's B1): a rail is drawn through the section given, and must meet it within
+        // RailMeets, far less than a move; such a loft is built as before the snap
+        FaceCache? snapped = null, scratch = null;
+        if (options.Rails.IsEmpty)
+            snapped = Snapped(ends, IsTip, first, sections, holes, given, refine, out scratch);
         // A rounded nose's axis at each point end with a condition, and the neighbor's reach from it (decision 88005)
         var noses = new (Vector3D Axis, double Reach)?[2];
         foreach (var (s, end) in ends)
@@ -1159,6 +1163,8 @@ internal static partial class ControlledLoft
             foreach (var column in columns)
                 WithTips(column, startTip, endTip);
         var faces = snapped ?? new FaceCache { Refine = refine };
+        if (snapped is null && scratch is not null)
+            faces.Share(scratch);
         // Each end's picks, checked to name its faces (decision 89733); where the section was brought onto its faces, they
         // were placed then
         if (snapped is null)
@@ -2193,6 +2199,20 @@ internal static partial class ControlledLoft
 
         // Each face's surface, made once: making one builds its evaluator afresh
         private readonly Dictionary<Shape, FaceSurface> _surfaces = new(ShapeComparer.Same);
+
+        /// <summary>What each face is, made by another cache (its surface, box, parameter bounds and knot structure: the same
+        /// whoever made them), taken on; never where it last found a point (review 3's S1).</summary>
+        public void Share(FaceCache other)
+        {
+            foreach (var (face, surface) in other._surfaces)
+                _surfaces.TryAdd(face, surface);
+            foreach (var (face, box) in other.Boxes)
+                Boxes.TryAdd(face, box);
+            foreach (var (face, bounds) in other._uvBounds)
+                _uvBounds.TryAdd(face, bounds);
+            foreach (var (face, patches) in other._patches)
+                _patches.TryAdd(face, patches);
+        }
 
         public FaceSurface Surface(Face face)
         {
