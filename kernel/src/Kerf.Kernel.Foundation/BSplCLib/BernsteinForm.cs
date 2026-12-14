@@ -247,6 +247,82 @@ internal static class BernsteinForm
         }
     }
 
+    /// <summary>
+    /// Kerf (decision 90226): as <see cref="Evaluate"/>, on poles not scaled by their binomials (each term takes its
+    /// C(m, i) as it goes, so no copy is needed), times <paramref name="factor"/>: for the direct path's Bezier spans
+    /// (<see cref="BSplCLib.BohmStable"/>), whose poles change at every call.
+    /// </summary>
+    public static void EvaluateWithBinomials(double t, double q, int m, ReadOnlySpan<double> poles, int width,
+                                             double factor, Span<double> result)
+    {
+        bool fromTop = Math.Abs(t) <= Math.Abs(q);
+        double r, scale;
+        if (m == 0)
+        {
+            r = 0.0;
+            scale = factor;
+        }
+        else if (fromTop)
+        {
+            r = t / q;
+            scale = IntPower(q, m) * factor;
+        }
+        else
+        {
+            r = q / t;
+            scale = IntPower(t, m) * factor;
+        }
+        ReadOnlySpan<double> binomials = s_binomial.AsSpan(m * (MaxDegree + 1), m + 1);
+        // fromTop: poles m, m - 1, .. 0; else 0, 1, .. m (C(m, i) is symmetric, so either way the i-th binomial)
+        int first = fromTop ? m * width : 0;
+        int step = fromTop ? -width : width;
+        int c = 0;
+        if (Vector.IsHardwareAccelerated && width >= Vector<double>.Count)
+        {
+            int vw = Vector<double>.Count;
+            var vr = new Vector<double>(r);
+            for (; c <= width - vw; c += vw)
+            {
+                int at = first + c;
+                var sum = new Vector<double>(poles.Slice(at, vw));
+                for (int i = 1; i <= m; i++)
+                {
+                    at += step;
+                    sum = sum * vr + new Vector<double>(poles.Slice(at, vw)) * binomials[i];
+                }
+                (sum * scale).CopyTo(result.Slice(c, vw));
+            }
+        }
+        if (width - c == 3)
+        {
+            int at = first + c;
+            double s0 = poles[at], s1 = poles[at + 1], s2 = poles[at + 2];
+            for (int i = 1; i <= m; i++)
+            {
+                at += step;
+                double b = binomials[i];
+                s0 = s0 * r + poles[at] * b;
+                s1 = s1 * r + poles[at + 1] * b;
+                s2 = s2 * r + poles[at + 2] * b;
+            }
+            result[c] = s0 * scale;
+            result[c + 1] = s1 * scale;
+            result[c + 2] = s2 * scale;
+            return;
+        }
+        for (; c < width; c++)
+        {
+            int at = first + c;
+            double sum = poles[at];
+            for (int i = 1; i <= m; i++)
+            {
+                at += step;
+                sum = sum * r + poles[at] * binomials[i];
+            }
+            result[c] = sum * scale;
+        }
+    }
+
     private static double IntPower(double x, int n)
     {
         double result = 1.0;

@@ -1617,31 +1617,121 @@ internal static partial class BSplCLib
     internal static void FollowOcctAtEveryDegree() => s_occtAtEveryDegree = true;
 
     /// <summary>
-    /// Kerf (decision 90220): <see cref="Bohm"/>'s contract, computed stably: the value and the derivatives up to
-    /// min(<paramref name="n"/>, <paramref name="degree"/>) at <paramref name="u"/> of the local B-spline, in place in
-    /// <paramref name="poles"/> (each <paramref name="dimension"/> values; the values past them are left as they are).
-    /// The divided differences of the poles (Bohm's first phase) are the poles of each derivative; each order's are
-    /// evaluated by de Boor (<see cref="Eval(double, int, ReadOnlySpan{double}, int, Span{double})"/>) on the knots of its degree, instead of Bohm's Taylor expansion at
-    /// the span's start, whose terms cancel at high degree. Cost: (n + 1) de Boor schemes, O((n + 1) degree^2).
+    /// Kerf (decisions 90220, 90226): <see cref="Bohm"/>'s contract, computed stably: the value and the derivatives up
+    /// to min(<paramref name="n"/>, <paramref name="degree"/>) at <paramref name="u"/> of the local B-spline, in place
+    /// in <paramref name="poles"/> (each <paramref name="dimension"/> values; the poles past them are overwritten, as
+    /// by Bohm). Instead of Bohm's Taylor expansion at the span's start, whose terms cancel at high degree, each order's
+    /// poles are differences of the poles (exact data, so the differences carry no earlier rounding), evaluated:
+    /// <list type="bullet">
+    /// <item>on a Bezier span (its degree local knots on each side equal), where the poles are the Bernstein poles, by
+    /// Horner's rule in t / (1 - t) (Schumaker and Volk, <see cref="BernsteinForm.EvaluateWithBinomials"/>),
+    /// O((n + 1) degree) in all;</item>
+    /// <item>on any other span by de Boor's scheme on the knots of the order's degree
+    /// (<see cref="BohmStableByOrders"/>), O((n + 1) degree^2 / 2), vectorized across wide rows.</item>
+    /// </list>
+    /// Converting a B-spline span to Bezier form first (as the caches do, once per span) or running de Boor's scheme
+    /// for degree - n levels and differencing the few points left both cost less, but they difference rounded values
+    /// over the span's own length: on the exact tests' 3-span degree-25 curve with weights to 10^4 the fourth derivative
+    /// came out 6.6e-12 (conversion) and 5.6e-12 (partial de Boor) off, against 1.0e-12 here (decision 90226).
     /// </summary>
     public static void BohmStable(double u, int degree, int n, ReadOnlySpan<double> knots, int dimension, Span<double> poles)
     {
         int min = n < degree ? n : degree;
+        if (IsBezierSpan(degree, knots))
+        {
+            BohmBezier(u, degree, min, knots[degree - 1], knots[degree], dimension, poles);
+            return;
+        }
+        BohmStableByOrders(u, degree, min, knots, dimension, poles);
+    }
+
+    // Kerf (decision 90226): a span whose degree local knots on each side are equal (a Bezier curve, or a span between
+    // knots of full multiplicity): its local poles are its Bernstein poles on [knots[degree - 1], knots[degree]]
+    private static bool IsBezierSpan(int degree, ReadOnlySpan<double> knots)
+    {
+        double a = knots[degree - 1], b = knots[degree];
+        for (int i = 0; i < degree - 1; i++)
+        {
+            if (knots[i] != a || knots[degree + 1 + i] != b)
+            {
+                return false;
+            }
+        }
+        return b > a;
+    }
+
+    // Kerf (decision 90226): Bohm's contract on a Bezier span [a, b] by the Bernstein form: order r's poles are the
+    // r-th differences of the poles times degree!/(degree - r)! / (b - a)^r, each evaluated by Schumaker-Volk Horner
+    private static void BohmBezier(double u, int degree, int min, double a, double b, int dimension, Span<double> poles)
+    {
         int size = (degree + 1) * dimension;
         double[]? rented = null;
-        Span<double> work = 2 * size <= 512
-            ? stackalloc double[2 * size]
-            : (rented = System.Buffers.ArrayPool<double>.Shared.Rent(2 * size));
+        Span<double> work = size <= 512 ? stackalloc double[size] : (rented = System.Buffers.ArrayPool<double>.Shared.Rent(size));
+        poles[..size].CopyTo(work);
+        double h = b - a;
+        double t = (u - a) / h;
+        double q = (b - u) / h;
+        double factor = 1.0;
+        for (int r = 0; ; r++)
+        {
+            int m = degree - r;
+            BernsteinForm.EvaluateWithBinomials(t, q, m, work, dimension, factor, poles.Slice(r * dimension, dimension));
+            if (r == min)
+            {
+                break;
+            }
+            int count = m * dimension;
+            for (int k = 0; k < count; k++)
+            {
+                work[k] = work[k + dimension] - work[k];
+            }
+            factor *= m / h;
+        }
+        if (rented is not null)
+        {
+            System.Buffers.ArrayPool<double>.Shared.Return(rented);
+        }
+    }
+
+    /// <summary>
+    /// Kerf (decisions 90220, 90226): the stable Bohm on a span that is not Bezier: the divided differences of the
+    /// poles (Bohm's first phase) are the poles of each derivative; each order's are evaluated by de Boor's scheme
+    /// (<see cref="Eval(double, int, ReadOnlySpan{double}, int, Span{double})"/>'s arithmetic) on the knots of its
+    /// degree. Order r's level l uses the same coefficient as order 0's level l + r (both (knots[degree + i] - u) /
+    /// (knots[degree + i] - knots[r + l - 1 + i])), so the coefficients are computed once, and the combinations are
+    /// vectorized across wide rows (a surface's row of poles). Cost: (n + 1) de Boor schemes, O((n + 1) degree^2 / 2).
+    /// </summary>
+    internal static void BohmStableByOrders(double u, int degree, int n, ReadOnlySpan<double> knots, int dimension,
+                                            Span<double> poles)
+    {
+        int min = n < degree ? n : degree;
+        int size = (degree + 1) * dimension;
+        int triangle = degree * (degree + 1) / 2;
+        int need = 2 * size + triangle;
+        double[]? rented = null;
+        Span<double> work = need <= 768
+            ? stackalloc double[need]
+            : (rented = System.Buffers.ArrayPool<double>.Shared.Rent(need));
         Span<double> diff = work[..size];
         Span<double> eval = work.Slice(size, size);
+        // level l (1 .. degree), point i (0 .. degree - l) at (l - 1)(2 degree - l + 2) / 2 + i
+        Span<double> xs = work.Slice(2 * size, triangle);
+        for (int l = 1, at = 0; l <= degree; l++)
+        {
+            for (int i = 0; i <= degree - l; i++)
+            {
+                double hi = knots[degree + i];
+                xs[at++] = (hi - u) / (hi - knots[l - 1 + i]);
+            }
+        }
         poles[..size].CopyTo(diff);
         double factor = 1.0;
         for (int r = 0; ; r++)
         {
             int m = degree - r;
-            // the order-r derivative's poles, degree m, on the local knots knots[r .. r + 2m - 1]
+            // the order-r derivative's poles, degree m, on the local knots knots[r .. r + 2m - 1], by de Boor
             diff[..((m + 1) * dimension)].CopyTo(eval);
-            Eval(u, m, knots[r..], dimension, eval);
+            DeBoorLevels(degree, r, xs, dimension, eval);
             for (int k = 0; k < dimension; k++)
             {
                 poles[r * dimension + k] = eval[k] * factor;
@@ -1655,7 +1745,19 @@ internal static partial class BSplCLib
             {
                 double span = knots[i + degree] - knots[r + i];
                 int at = i * dimension;
-                for (int k = 0; k < dimension; k++)
+                int k = 0;
+                if (span != 0.0 && System.Numerics.Vector.IsHardwareAccelerated && dimension >= System.Numerics.Vector<double>.Count)
+                {
+                    int vw = System.Numerics.Vector<double>.Count;
+                    var vspan = new System.Numerics.Vector<double>(span);
+                    for (; k <= dimension - vw; k += vw)
+                    {
+                        var left = new System.Numerics.Vector<double>(diff.Slice(at + k, vw));
+                        var right = new System.Numerics.Vector<double>(diff.Slice(at + dimension + k, vw));
+                        ((right - left) / vspan).CopyTo(diff.Slice(at + k, vw));
+                    }
+                }
+                for (; k < dimension; k++)
                 {
                     // as Bohm: a difference over an empty span is 0
                     diff[at + k] = span == 0.0 ? 0.0 : (diff[at + dimension + k] - diff[at + k]) / span;
@@ -1665,6 +1767,52 @@ internal static partial class BSplCLib
         if (rented is not null)
         {
             System.Buffers.ArrayPool<double>.Shared.Return(rented);
+        }
+    }
+
+    // Kerf (decision 90226): de Boor's scheme for the order-r poles (degree - r of them, plus one), in place, with
+    // order 0's coefficients xs from level r + 1 on: Eval's arithmetic (P_i x + (1 - x) P_(i+1)), vectorized across
+    // the dimension
+    private static void DeBoorLevels(int degree, int r, ReadOnlySpan<double> xs, int dimension, Span<double> poles)
+    {
+        int vw = System.Numerics.Vector<double>.Count;
+        bool vector = System.Numerics.Vector.IsHardwareAccelerated && dimension >= vw;
+        for (int level = r + 1; level <= degree; level++)
+        {
+            int count = degree - level + 1;
+            ReadOnlySpan<double> row = xs.Slice((level - 1) * (2 * degree - level + 2) / 2, count);
+            if (dimension == 3)
+            {
+                for (int i = 0, at = 0; i < count; i++, at += 3)
+                {
+                    double x = row[i];
+                    double y = 1 - x;
+                    poles[at] = poles[at] * x + y * poles[at + 3];
+                    poles[at + 1] = poles[at + 1] * x + y * poles[at + 4];
+                    poles[at + 2] = poles[at + 2] * x + y * poles[at + 5];
+                }
+                continue;
+            }
+            for (int i = 0; i < count; i++)
+            {
+                double x = row[i];
+                double y = 1 - x;
+                Span<double> pole = poles.Slice(i * dimension, 2 * dimension);
+                int c = 0;
+                if (vector)
+                {
+                    for (; c <= dimension - vw; c += vw)
+                    {
+                        var left = new System.Numerics.Vector<double>(pole.Slice(c, vw));
+                        var right = new System.Numerics.Vector<double>(pole.Slice(dimension + c, vw));
+                        (left * x + right * y).CopyTo(pole.Slice(c, vw));
+                    }
+                }
+                for (; c < dimension; c++)
+                {
+                    pole[c] = pole[c] * x + y * pole[dimension + c];
+                }
+            }
         }
     }
 
