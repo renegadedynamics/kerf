@@ -11,4 +11,5 @@
 - **A loft along a centerline whose knots crowd together finds its way along it** (decision 90245). Where a B-spline's
   knots were very close (a spline whose first spans are 1e-16 wide), the loft lost its place along the curve near
   them and was refused with a made-up figure ("strays 0.368 mm"). It now builds, or, if it truly can't find its place,
-  fails as `modeling.loft-failed` saying by how much it missed.
+  fails as `modeling.loft-failed` saying by how much it missed. Lofts through sections and along rails are unchanged by
+  this, and so are lofts along centerlines other than where the knots crowd (decision 90246).

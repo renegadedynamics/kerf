@@ -219,13 +219,16 @@ internal static partial class ControlledLoft
                 else
                     past = t;
                 // (Newton's step, and its test of convergence, as before: where no step leaves the cell, t is as it was.) The
-                // test is also relative to the cell (review 1 of 90240, S1): absolute alone, it took a first step under 1e-15
-                // as converged in a cell narrower than that (knots crowded at an end, a cell 8e-15 wide holding 0.17 mm), so
-                // gave the cell's start for every coordinate in it. On a cell wider than 1e-3 of the parameter's scale the
-                // second part follows from the first, so nothing there changes; a step that rounding can't take ends it too
+                // test is also relative to the cell on a centerline's knot-cut table (review 1 of 90240, S1): absolute alone,
+                // it took a first step under 1e-15 as converged in a cell narrower than that (knots crowded at an end, a cell
+                // 8e-15 wide holding 0.17 mm), so gave the cell's start for every coordinate in it. The relative part is 1e-6
+                // of the cell, so on a cell wider than 1e-9 of the parameter's scale it follows from the absolute one and
+                // nothing changes (decision 90246: at 1e-12 it moved deep degree-25 cells' t by rounding, and a marginal loft
+                // that built at 7.47e-8 against 7.48e-8 was refused at 3.03e-7); a step that rounding can't take ends it too.
+                // Sections and rails (even cells, no knot cuts) keep the absolute test alone, as before 90245
                 var step = miss / Speed(t) * Math.Sign(T1 - T0);
                 var next = t - step;
-                if (Math.Abs(step) < 1e-15 * Math.Max(1, Math.Abs(next)) && (Math.Abs(step) <= 1e-12 * Math.Abs(tb - ta) || next == t))
+                if (Math.Abs(step) < 1e-15 * Math.Max(1, Math.Abs(next)) && (_cuts is null || Math.Abs(step) <= 1e-6 * Math.Abs(tb - ta) || next == t))
                 {
                     t = next;
                     settled = true;
@@ -234,7 +237,7 @@ internal static partial class ControlledLoft
                 t = next > Math.Min(shortOf, past) && next < Math.Max(shortOf, past) ? next : (shortOf + past) / 2;
             }
             t = Math.Clamp(t, Math.Min(ta, tb), Math.Max(ta, tb));
-            if (!settled)
+            if (!settled && _cuts is not null)
                 Missed(coordinate, length, _arc[lo] + Integrate(ta, t) - coordinate);
             return t;
         }
@@ -242,7 +245,10 @@ internal static partial class ControlledLoft
         // Fails, as `modeling.loft-failed`, where the inversion didn't settle (60 steps) and what it gives misses the coordinate
         // by more than 1e-9 of the length (review 1 of decision 90240, S1): a parameter so far off would make the loft
         // something else than what was asked, and its bounds measured on it a figure not about the user's loft. Where it
-        // settled, the miss is the last step's, under rounding, so it isn't measured again (no cost on any ordinary loft)
+        // settled, the miss is the last step's, under rounding, so it isn't measured again (no cost on any ordinary loft).
+        // Only on a centerline's knot-cut table, where each cell is one span (decision 90246): on the 32 even cells of a
+        // section or a rail a cell may run across a degree-1 rail's corner, where the inversion has long given a t without
+        // settling (a rail of LoftEndsTests misses by 0.05 mm there, and is refused for its uneven crossings first)
         private void Missed(double coordinate, double length, double miss)
         {
             if (Math.Abs(miss) <= 1e-9 * length)
