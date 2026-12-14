@@ -209,6 +209,8 @@ internal static partial class ControlledLoft
             // Each breakpoint's edges, a list per band: the iso-curve both columns either side share, on both, in a piece
             // between each two cuts of either
             var breakEdges = new List<Edge>[breaks, bands.Length];
+            // Each breakpoint's ends of its pieces in each band, ascending: its n-th edge runs from ends[n] to ends[n + 1]
+            var breakEnds = new double[breaks, bands.Length][];
             LoftBasis? lastBasis = null;
             (double[], int[]) lastDistinct = default;
             for (int j = 0; j < breaks; j++)
@@ -238,6 +240,7 @@ internal static partial class ControlledLoft
                 {
                     double[] ends = !cut ? [bands[b].V0, bands[b].V1]
                         : [bands[b].V0, .. (hasAfter ? cuts[j, b] : []).Concat(hasBefore ? cuts[before, b] : []).Distinct().Order(), bands[b].V1];
+                    breakEnds[j, b] = ends;
                     breakEdges[j, b] = [];
                     for (int i = 0; i + 1 < ends.Length; i++)
                     {
@@ -275,8 +278,8 @@ internal static partial class ControlledLoft
                             loop = [bottom, breakEdges[Next(j), b][0], top.Reversed(), breakEdges[j, b][0].Reversed()];
                         else
                         {
-                            var right = breakEdges[Next(j), b].Where((_, n) => Between(Next(j), b, n, a0, a1)).ToList();
-                            var left = breakEdges[j, b].Where((_, n) => Between(j, b, n, a0, a1)).Reverse().Select(e => e.Reversed()).ToList();
+                            var right = Between(Next(j), b, a0, a1).ToList();
+                            var left = Between(j, b, a0, a1).Reverse().Select(e => e.Reversed()).ToList();
                             loop = [bottom, .. right, top.Reversed(), .. left];
                         }
                         var wire = Failures.Get(Wire.FromEdges(loop), () => "a loft's face's wire");
@@ -287,14 +290,25 @@ internal static partial class ControlledLoft
                 }
             return (lateral, rowEdges, vertices, breakEdges);
 
-            // Whether a breakpoint's n-th piece in a band lies within [a0, a1]
-            bool Between(int j, int b, int n, double a0, double a1)
+            // A breakpoint's edges in a band that lie within [a0, a1], in order. Its ends ascend, so they are one run: from
+            // the first edge starting at or after a0, while each ends at or before a1. Found by bisection on the ends kept
+            // when the edges were made, not by remaking the ends for every edge of every face, which took a long
+            // centerline's cuts O(n³ log n) (decision 90244)
+            IEnumerable<Edge> Between(int j, int b, double a0, double a1)
             {
-                var hasAfter = j < count;
-                var hasBefore = !open || j > 0;
-                var at = (hasAfter ? cuts[j, b] : []).Concat(hasBefore ? cuts[Before(j), b] : []).Distinct().Order().ToList();
-                var ends = new[] { bands[b].V0 }.Concat(at).Append(bands[b].V1).ToArray();
-                return ends[n] >= a0 && ends[n + 1] <= a1;
+                var ends = breakEnds[j, b];
+                var edges = breakEdges[j, b];
+                int lo = 0, hi = edges.Count;
+                while (lo < hi)
+                {
+                    var mid = (lo + hi) / 2;
+                    if (ends[mid] >= a0)
+                        hi = mid;
+                    else
+                        lo = mid + 1;
+                }
+                for (int n = lo; n < edges.Count && ends[n + 1] <= a1; n++)
+                    yield return edges[n];
             }
         }
         // The caps, on the end sections' planes, bounded by the lateral faces' own edges (the first row's and the last's):

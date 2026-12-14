@@ -4,3 +4,7 @@
   curve, the centerline's arc length is tabulated to rounding (so lofts there that were refused near 1e-7 mm now build,
   and those still refused say an honest bound), and a parameter off a curve fails as `modeling.loft-failed` instead of
   being evaluated on the curve extrapolated.
+- **A loft along a long centerline builds in seconds, not minutes** (decision 90244). A loft whose centerline has many
+  knots (a degree-3 spline of 1,000 poles cuts its side into about 2,000 faces) spent nearly all its time choosing
+  each face's side edges, a cost that grew with the cube of the knots: 98 s or more at 1,000 poles, now about 8 s. The
+  shape built is the same, bit for bit.
