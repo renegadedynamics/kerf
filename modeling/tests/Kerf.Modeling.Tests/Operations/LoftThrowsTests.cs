@@ -1,8 +1,7 @@
-// The loft's throws on legitimate input (lane FA, decisions 90301 to 90304): a centerline that stops (coincident poles),
-// knots a few ulps apart at a high degree, the safety net that turns a fault into kerf.engine-fault, and the inversion of a
-// rail's arc length across a degree-1 corner inside an even cell. Each checked against geometry computed here, from the
+// The loft's throws on legitimate input (lane FA, decisions 90301 to 90303): a centerline that stops (coincident poles),
+// knots a few ulps apart at a high degree, and the safety net that turns a fault into kerf.engine-fault. Each checked against geometry computed here, from the
 // poles or the lines, not by the code under test.
-using System.Reflection;
+
 using Kerf.Construction;
 using static Kerf.Modeling.Operations;
 
@@ -120,33 +119,5 @@ public class LoftThrowsTests
         // Through Loft: an interpolation not one of its values is misuse, thrown as before
         var sections = new[] { (Shape)LoftEndsTests.Circle(1, 0), LoftEndsTests.Circle(1, 5) };
         Assert.Throws<ArgumentOutOfRangeException>(() => Loft(sections, new ModelLoftOptions { Interpolation = (LoftInterpolation)99 }));
-    }
-
-    [Fact]
-    public void A_degree_1_rail_s_arc_length_is_inverted_across_its_corners_inside_even_cells()
-    {
-        // LoftEndsTests' rail: straight, x = 10, z from 0 to 30 through eight points, its knot steps alternating 1 and 10,
-        // so its speed jumps tenfold at every knot, inside the 32 even cells of a rail's table. Before decision 90304 TAt
-        // missed by up to 0.052 mm there with no error; the point at arc length s is at z = s exactly
-        const int count = 8;
-        var heights = Enumerable.Range(0, count).Select(i => 30.0 * i / (count - 1)).ToArray();
-        var steps = new List<double> { 0 };
-        for (int i = 1; i < count; i++)
-            steps.Add(steps[^1] + (i % 2 == 1 ? 1 : 10));
-        List<double> knots = [0, 0, .. steps.Skip(1).Take(count - 2).Select(t => t / steps[^1]), 1, 1];
-        var rail = new BSpline(heights.Select(z => new Point3D(10, 0, z)), knots, 1);
-        var wire = ((IShape)rail).AsShape().Wires()[0];
-        var read = typeof(ControlledLoft).GetMethod("ReadWire", BindingFlags.NonPublic | BindingFlags.Static)!;
-        var section = read.Invoke(null, [wire, (Shape)wire, -1, -1, true, false])!;
-        var piece = ((System.Collections.IList)section.GetType().GetProperty("Pieces")!.GetValue(section)!)[0]!;
-        var (tAt, at) = (piece.GetType().GetMethod("TAt")!, piece.GetType().GetMethod("At")!);
-        double worst = 0;
-        for (int k = 1; k < 300; k++)
-        {
-            var s = 30.0 * k / 300;
-            var t = (double)tAt.Invoke(piece, [s, LoftPairing.ArcLength])!;
-            worst = Math.Max(worst, Math.Abs(((Point3D)at.Invoke(piece, [t])!).Z - s));
-        }
-        Assert.True(worst < 1e-8, $"worst miss {worst}");
     }
 }

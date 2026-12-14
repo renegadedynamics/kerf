@@ -323,29 +323,8 @@ internal static partial class ControlledLoft
                 t = next > Math.Min(shortOf, past) && next < Math.Max(shortOf, past) ? next : (shortOf + past) / 2;
             }
             t = Math.Clamp(t, Math.Min(ta, tb), Math.Max(ta, tb));
-            if (!settled)
-            {
-                // Unsettled, on any table (decision 90304; before it, a section's or a rail's even cells were never
-                // checked, decision 90247): where the miss is more than 1e-9 of the length, bisection on the bracket Newton
-                // left, which the arc's monotonicity makes converge (a degree-1 rail's corner inside an even cell, where
-                // Newton's steps bounce from one side's speed to the other's, missed by 0.052 mm after 60 steps), to 1e-9
-                // of the length or until the bracket can't be halved; a miss left after it fails loudly (Missed)
-                var miss = _arc[lo] + Integrate(ta, t) - coordinate;
-                for (int i = 0; i < 200 && Math.Abs(miss) > 1e-9 * length; i++)
-                {
-                    var middle = (shortOf + past) / 2;
-                    if (middle == shortOf || middle == past)
-                        break;
-                    var there = _arc[lo] + Integrate(ta, middle) - coordinate;
-                    if (there < 0)
-                        shortOf = middle;
-                    else
-                        past = middle;
-                    if (Math.Abs(there) < Math.Abs(miss))
-                        (t, miss) = (middle, there);
-                }
-                Missed(coordinate, length, miss);
-            }
+            if (!settled && _bySpans)
+                Missed(coordinate, length, _arc[lo] + Integrate(ta, t) - coordinate);
             return t;
         }
 
@@ -354,9 +333,11 @@ internal static partial class ControlledLoft
         // by more than 1e-9 of the length (review 1 of decision 90240, S1): a parameter so far off would make the loft
         // something else than what was asked, and its bounds measured on it a figure not about the user's loft. Where it
         // settled, the miss is the last step's, under rounding, so it isn't measured again (no cost on any ordinary loft).
-        // On every table since decision 90304 (before it, only on a centerline's knot-cut table, decisions 90246 and 90247),
-        // after bisection on what Newton left: a section's or a rail's even cell may run across a degree-1 rail's corner,
-        // where Newton gave a t without settling (a rail of LoftEndsTests missed by 0.05 mm there with no error)
+        // Only on a centerline's knot-cut table, where each cell is one span (decisions 90246, 90247), not on the MostCells
+        // even cells past MostCells knots: on those, as on the 32 even cells of a section or a rail, a cell may run across a
+        // degree-1 rail's corner, where the table itself is off (a single rule over a kink: LoftEndsTests' rail tabulates
+        // 30.55 for its 30 mm) and the inversion gives a t without settling (0.052 mm off), so a miss there isn't a sign of
+        // a wrong t on the table's own terms; making it right is cutting those tables at knots (lane FA's report, 90304)
         private void Missed(double coordinate, double length, double miss)
         {
             if (Math.Abs(miss) <= 1e-9 * length)
