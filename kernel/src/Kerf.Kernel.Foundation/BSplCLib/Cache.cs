@@ -69,6 +69,17 @@ internal class Cache : Transient
         return _params.IsCacheValid(parameter);
     }
 
+    /// <summary>
+    /// Kerf (decision 90230): true if the cached span is in Bernstein form (the stable path) and the parameter lies
+    /// outside it. Outside [0, 1] the Bernstein form's terms alternate in sign and lose up to 30 times OCCT's Taylor
+    /// form there, so the adaptors evaluate such a parameter by the curve itself (its stable direct path). False at
+    /// once on OCCT's path (the Taylor form, which extrapolates smoothly).
+    /// </summary>
+    public bool ExtrapolatesBernstein(double parameter)
+    {
+        return _bezier && _params.IsOffSpan(parameter);
+    }
+
     /// <summary>Recomputes the cache for the span of <paramref name="parameter"/> of a 2D curve, without checking whether it is valid.</summary>
     internal void BuildCache(double parameter, NCollection_Array1<double> flatKnots,
                              NCollection_Array1<Point2D> poles2d, NCollection_Array1<double>? weights)

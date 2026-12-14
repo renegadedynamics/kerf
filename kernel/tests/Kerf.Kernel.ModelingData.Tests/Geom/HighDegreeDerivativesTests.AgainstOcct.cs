@@ -178,15 +178,14 @@ public partial class HighDegreeDerivativesTests
     /// where the stable path measured above OCCT's is the adaptor's D3 on a periodic non-rational degree-15 curve,
     /// 7.5e-12 against 6.1e-12 (the cache differences the span's rounded Bezier poles three times, decision 90228).
     /// </summary>
-    private void Judge(string name, (double[] Stable, double[] Occt) r, double[] bounds, List<string> bad, double adaptorFactor = 2)
+    private void Judge(string name, (double[] Stable, double[] Occt) r, double[] bounds, List<string> bad)
     {
         output.WriteLine($"{name}: " + string.Join("; ", Paths.Select((p, i) => $"{p} {r.Stable[i]:E1} (OCCT {r.Occt[i]:E1})")));
         for (int i = 0; i < Paths.Length; i++)
         {
             Track($"{name.Split(' ')[0]} {Paths[i]}", r.Stable[i], name);
             if (!(r.Stable[i] < bounds[i])) bad.Add($"{name}: {Paths[i]} {r.Stable[i]:E2} past {bounds[i]:E0}");
-            double factor = i == 0 ? 2 : adaptorFactor;
-            if (!(r.Stable[i] <= Math.Max(factor * r.Occt[i], 1e-12))) bad.Add($"{name}: {Paths[i]} {r.Stable[i]:E2} worse than {factor} times OCCT's {r.Occt[i]:E2}");
+            if (!(r.Stable[i] <= Math.Max(2 * r.Occt[i], 1e-12))) bad.Add($"{name}: {Paths[i]} {r.Stable[i]:E2} worse than twice OCCT's {r.Occt[i]:E2}");
         }
     }
 
@@ -202,7 +201,7 @@ public partial class HighDegreeDerivativesTests
     {
         // review 1, P1: degree 8 to 25, Bezier and 3 spans, weights 1, 1 .. 100 .. 1 and 1 .. 10^4 .. 1, at u from
         // -0.3 to 1.3 (up to 1.2 span lengths out). Outside [0, 1] the Bernstein form's terms alternate in sign, so the
-        // adaptor's D3 (differences of the span's Bezier poles) loses most; OCCT's is far worse there
+        // adaptors evaluate the geometry there (decision 90230); OCCT's power form is far worse there
         _state = ReviewSeed;
         var bad = new List<string>();
         foreach (int degree in new[] { 8, 15, 20, 25 })
@@ -221,21 +220,19 @@ public partial class HighDegreeDerivativesTests
                         : (multi ? new BSplineCurve3D(A(poles), A(w), A(knots), A(mults), degree) : new BezierCurve3D(A(poles), A(w)));
                     var pars = new[] { -0.02, -0.1, -0.3, 1.02, 1.1, 1.3 }.Select(u => (u, u, false));
                     var r = Compare(Make, flat, Homogeneous(poles, w), degree, pars);
-                    // the adaptor against OCCT's adaptor: 40 times, the one measured exception (decision 90228)
-                    Judge($"extrapolated degree {degree} {(multi ? "3 spans" : "Bezier")} spread 1e{spread}", r, ExtrapolatedBounds, bad, adaptorFactor: 40);
+                    Judge($"extrapolated degree {degree} {(multi ? "3 spans" : "Bezier")} spread 1e{spread}", r, ExtrapolatedBounds, bad);
                 }
         Conclude(bad);
     }
 
     /// <summary>
-    /// Extrapolated, per path (decision 90228): measured worst 2.6e-11 (geometry), 2.4e-8 (adaptor D0 .. D2), 5.3e-8
-    /// (adaptor D3), all on the 3-span degree-25 curve with weights to 10^4 at u = -0.3. OCCT's geometry is 2e-5 to
-    /// 4e-3 off there, but OCCT's adaptor (a Taylor form about the end span's middle, which extrapolates smoothly) is
-    /// better than the Bernstein form outside [0, 1], whose terms alternate: with weights to 100 the stable adaptor is
-    /// 3.2e-9 / 9.3e-9 against OCCT's adaptor's 3.0e-10 / 3.2e-10 (up to 29 times worse). Hence the adaptor's factor of
-    /// 40 against OCCT in this test only, and inside the domain 2.
+    /// Extrapolated, per path (decisions 90228, 90230): measured worst 2.6e-11 (geometry), 2.0e-12 (adaptor D0 .. D2),
+    /// 7.5e-12 (adaptor D3), all on the 3-span degree-25 curve with weights to 10^4. OCCT's geometry is 2e-5 to 4e-3
+    /// off there, its adaptor 3e-10 to 7e-8. Round 4's adaptors extrapolated their span's Bernstein form, whose terms
+    /// alternate outside [0, 1] (2.4e-8 / 5.3e-8, up to 29 times OCCT's adaptor); off the span they now evaluate the
+    /// geometry (90230), so the factor against OCCT is the usual 2.
     /// </summary>
-    private static readonly double[] ExtrapolatedBounds = [1e-10, 1e-7, 2e-7];
+    private static readonly double[] ExtrapolatedBounds = [1e-10, 1e-11, 3e-11];
 
     [Fact]
     public void Periodic_curves_derivatives_are_bounded_and_never_worse_than_OCCTs()

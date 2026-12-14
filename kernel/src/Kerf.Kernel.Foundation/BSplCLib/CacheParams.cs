@@ -75,6 +75,17 @@ internal sealed class CacheParams
         return parameter;
     }
 
+    /// <summary>
+    /// Kerf (decision 90230): true if the parameter lies outside the cached span's [start, end], which, the cache being
+    /// valid for it, only an end span of a non-periodic B-spline or a Bezier asked for a parameter off its domain does
+    /// (a periodic parameter is brought into the period, so it is never off).
+    /// </summary>
+    public bool IsOffSpan(double parameter)
+    {
+        double delta = parameter - SpanStart;
+        return !IsPeriodic && (delta < 0.0 || delta > SpanLength);
+    }
+
     /// <summary>True if the cached span is the one for the parameter.</summary>
     public bool IsCacheValid(double parameter)
     {

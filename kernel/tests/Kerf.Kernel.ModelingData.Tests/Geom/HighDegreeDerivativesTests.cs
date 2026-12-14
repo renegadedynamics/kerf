@@ -549,6 +549,73 @@ public partial class HighDegreeDerivativesTests(ITestOutputHelper output)
         Report();
     }
 
+    [Fact]
+    public void Off_the_domain_the_adaptors_evaluate_a_stable_path_curve_or_surface_by_the_geometry()
+    {
+        // decision 90230: outside a stable-path span's [start, end] (an end span asked for a parameter off the domain)
+        // the adaptors' Bernstein cache would extrapolate with alternating terms (up to 30 times OCCT's adaptor), so
+        // they evaluate the geometry itself; the same values to the bit, in every direction a surface can leave by
+        foreach (SurfaceCase c in SurfaceCases())
+        {
+            Surface surface = Make(c);
+            var adaptor = new SurfaceAdaptor(surface);
+            double u0 = c.UKnots[0], u1 = c.UKnots[^1], v0 = c.VKnots[0], v1 = c.VKnots[^1];
+            double um = 0.37 * u0 + 0.63 * u1, vm = 0.41 * v0 + 0.59 * v1;
+            (double, double)[] off =
+            [
+                (u0 - 0.3 * (u1 - u0), vm), (u1 + 0.1 * (u1 - u0), vm), (um, v0 - 0.2 * (v1 - v0)), (um, v1 + 0.3 * (v1 - v0)),
+                (u0 - 0.1 * (u1 - u0), v1 + 0.1 * (v1 - v0)),
+            ];
+            foreach (var (u, v) in off)
+            {
+                // the cache first built inside, then asked off (the order the adaptors meet in practice)
+                adaptor.EvalD0(um, vm);
+                string at = $"{c.Name} at ({u:R}, {v:R})";
+                Assert.True(surface.EvalD0(u, v).Equals(adaptor.EvalD0(u, v)), $"{at}: D0");
+                Assert.True(surface.EvalD1(u, v).Equals(adaptor.EvalD1(u, v)), $"{at}: D1");
+                Assert.True(surface.EvalD2(u, v).Equals(adaptor.EvalD2(u, v)), $"{at}: D2");
+            }
+        }
+        foreach (bool multi in new[] { false, true })
+        {
+            const int degree = 20;
+            double[] knots = multi ? [0, 0.3, 1] : [0, 1];
+            int[] mults = multi ? [degree + 1, 2, degree + 1] : [degree + 1, degree + 1];
+            int n = mults.Sum() - degree - 1;
+            double[] weights = Tent(n, 3);
+            var p3 = new NCollection_Array1<Point3D>(1, n);
+            var p2 = new NCollection_Array1<Point2D>(1, n);
+            var w = new NCollection_Array1<double>(1, n);
+            for (int i = 0; i < n; i++)
+            {
+                p3[i + 1] = new Point3D(Coarse(10), Coarse(10), Coarse(10));
+                p2[i + 1] = new Point2D(p3[i + 1].X, p3[i + 1].Y);
+                w[i + 1] = weights[i];
+            }
+            var k = new NCollection_Array1<double>(1, knots.Length);
+            var m = new NCollection_Array1<int>(1, knots.Length);
+            for (int i = 0; i < knots.Length; i++) { k[i + 1] = knots[i]; m[i + 1] = mults[i]; }
+            Curve3D curve = multi ? new BSplineCurve3D(p3, w, k, m, degree) : new BezierCurve3D(p3, w);
+            Curve2D curve2d = multi ? new BSplineCurve2D(p2, w, k, m, degree) : new BezierCurve2D(p2, w);
+            var adaptor = new CurveAdaptor(curve);
+            var adaptor2d = new CurveAdaptor2D(curve2d);
+            foreach (double u in new[] { -0.3, -0.02, 1.02, 1.3 })
+            {
+                adaptor.EvalD0(0.5);
+                adaptor2d.EvalD0(0.5);
+                string at = $"{(multi ? "B-spline" : "Bezier")} degree 20 at {u:R}";
+                Assert.True(curve.EvalD0(u).Equals(adaptor.EvalD0(u)), $"{at}: D0");
+                Assert.True(curve.EvalD1(u).Equals(adaptor.EvalD1(u)), $"{at}: D1");
+                Assert.True(curve.EvalD2(u).Equals(adaptor.EvalD2(u)), $"{at}: D2");
+                Assert.True(curve.EvalD3(u).Equals(adaptor.EvalD3(u)), $"{at}: D3");
+                Assert.True(curve2d.EvalD0(u).Equals(adaptor2d.EvalD0(u)), $"{at}: 2D D0");
+                Assert.True(curve2d.EvalD1(u).Equals(adaptor2d.EvalD1(u)), $"{at}: 2D D1");
+                Assert.True(curve2d.EvalD2(u).Equals(adaptor2d.EvalD2(u)), $"{at}: 2D D2");
+                Assert.True(curve2d.EvalD3(u).Equals(adaptor2d.EvalD3(u)), $"{at}: 2D D3");
+            }
+        }
+    }
+
     // ---- Segment (decision 90225) ----
 
     [Fact]

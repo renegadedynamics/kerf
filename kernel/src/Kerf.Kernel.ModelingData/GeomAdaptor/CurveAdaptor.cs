@@ -765,6 +765,11 @@ internal class CurveAdaptor : CurveAdaptorBase
                 {
                     RebuildCache(U);
                 }
+                // Kerf (decision 90230): off the span on the stable path, by the curve itself
+                if (bezData.Cache!.ExtrapolatesBernstein(U))
+                {
+                    return _curve!.EvalD0(U);
+                }
                 bezData.Cache!.D0(U, out p);
                 return p;
             }
@@ -791,6 +796,11 @@ internal class CurveAdaptor : CurveAdaptorBase
                     if (bSplData.Cache is null || !bSplData.Cache.IsCacheValid(U))
                     {
                         RebuildCache(U);
+                    }
+                    // Kerf (decision 90230): off the span on the stable path, by the curve itself
+                    if (bSplData.Cache!.ExtrapolatesBernstein(U))
+                    {
+                        return _curve!.EvalD0(U);
                     }
                     bSplData.Cache!.D0(U, out p);
                 }
@@ -858,6 +868,11 @@ internal class CurveAdaptor : CurveAdaptorBase
                 {
                     RebuildCache(U);
                 }
+                // Kerf (decision 90230): off the span on the stable path, by the curve itself
+                if (bezData.Cache!.ExtrapolatesBernstein(U))
+                {
+                    return _curve!.EvalD1(U);
+                }
                 bezData.Cache!.D1(U, out result.Point, out result.D1);
                 return result;
             }
@@ -884,6 +899,11 @@ internal class CurveAdaptor : CurveAdaptorBase
                     if (bSplData.Cache is null || !bSplData.Cache.IsCacheValid(U))
                     {
                         RebuildCache(U);
+                    }
+                    // Kerf (decision 90230): off the span on the stable path, by the curve itself
+                    if (bSplData.Cache!.ExtrapolatesBernstein(U))
+                    {
+                        return _curve!.EvalD1(U);
                     }
                     bSplData.Cache!.D1(U, out result.Point, out result.D1);
                 }
@@ -953,6 +973,11 @@ internal class CurveAdaptor : CurveAdaptorBase
                 {
                     RebuildCache(U);
                 }
+                // Kerf (decision 90230): off the span on the stable path, by the curve itself
+                if (bezData.Cache!.ExtrapolatesBernstein(U))
+                {
+                    return _curve!.EvalD2(U);
+                }
                 bezData.Cache!.D2(U, out result.Point, out result.D1, out result.D2);
                 return result;
             }
@@ -979,6 +1004,11 @@ internal class CurveAdaptor : CurveAdaptorBase
                     if (bSplData.Cache is null || !bSplData.Cache.IsCacheValid(U))
                     {
                         RebuildCache(U);
+                    }
+                    // Kerf (decision 90230): off the span on the stable path, by the curve itself
+                    if (bSplData.Cache!.ExtrapolatesBernstein(U))
+                    {
+                        return _curve!.EvalD2(U);
                     }
                     bSplData.Cache!.D2(U, out result.Point, out result.D1, out result.D2);
                 }
@@ -1051,6 +1081,11 @@ internal class CurveAdaptor : CurveAdaptorBase
                 {
                     RebuildCache(U);
                 }
+                // Kerf (decision 90230): off the span on the stable path, by the curve itself
+                if (bezData.Cache!.ExtrapolatesBernstein(U))
+                {
+                    return _curve!.EvalD3(U);
+                }
                 bezData.Cache!.D3(U, out result.Point, out result.D1, out result.D2, out result.D3);
                 return result;
             }
@@ -1077,6 +1112,11 @@ internal class CurveAdaptor : CurveAdaptorBase
                     if (bSplData.Cache is null || !bSplData.Cache.IsCacheValid(U))
                     {
                         RebuildCache(U);
+                    }
+                    // Kerf (decision 90230): off the span on the stable path, by the curve itself
+                    if (bSplData.Cache!.ExtrapolatesBernstein(U))
+                    {
+                        return _curve!.EvalD3(U);
                     }
                     bSplData.Cache!.D3(U, out result.Point, out result.D1, out result.D2, out result.D3);
                 }

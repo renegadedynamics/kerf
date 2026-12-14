@@ -69,6 +69,16 @@ internal class SurfaceCache : Transient
         return _paramsU.IsCacheValid(parameterU) && _paramsV.IsCacheValid(parameterV);
     }
 
+    /// <summary>
+    /// Kerf (decision 90230): true if the cached patch is in Bernstein form (the stable path) and the point lies
+    /// outside it in either direction (see <see cref="Cache.ExtrapolatesBernstein"/>): the adaptor then evaluates the
+    /// surface itself. False at once on OCCT's path.
+    /// </summary>
+    public bool ExtrapolatesBernstein(double parameterU, double parameterV)
+    {
+        return _bezier && (_paramsU.IsOffSpan(parameterU) || _paramsV.IsOffSpan(parameterV));
+    }
+
     /// <summary>Kerf: the knot spans this cache was built for (decision 3069).</summary>
     internal (int U, int V) Spans => (_paramsU.SpanIndex, _paramsV.SpanIndex);
 

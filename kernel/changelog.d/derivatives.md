@@ -10,8 +10,9 @@
   adaptor, curves take 1.0 to 1.5 times the old time and surfaces 1.0 to 1.7 times it. Accuracy (decision 90228),
   relative to the largest derivative of the same or lower order: the geometry and the adaptors' D0 to D2 within about
   1e-12 inside the domain; the adaptors' third derivative up to about 1e-11 (1e-10 on periodic curves with spread
-  weights); extrapolated, the geometry about 3e-11 and the adaptors up to about 5e-8. Rational spans of degree 6 to
-  14 with any weight at zero or below (a `Segment` reaching past a pole of the curve makes them) take the stable path
-  too (decision 90227).
+  weights); extrapolated, the geometry about 3e-11 and the adaptors about 1e-11 (off a span held in Bernstein form,
+  an adaptor evaluates the curve or surface itself, decision 90230). Rational spans of degree 6 to 14 with any weight
+  at zero or below (a `Segment` reaching past a pole of the curve makes them) take the stable path too (decision
+  90227).
 - **Results change: were wrong. `Segment` of a Bezier curve or surface on the same spans is right** (decision 90225):
   OCCT's power basis put a degree-25 piece 0.41 off; blossoming keeps it to 1e-12.
