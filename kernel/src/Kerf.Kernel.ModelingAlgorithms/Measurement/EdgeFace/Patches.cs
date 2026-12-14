@@ -435,9 +435,10 @@ internal sealed class Patch
                 }
             }
 
-            var (a, am) = Times(Weights, n, m, Cross(hs, Sizes(hs), n - 1, m, ht, Sizes(ht), n, m - 1), (2 * n) - 1, (2 * m) - 1);
-            var (b, bm) = Times(wt, n, m - 1, Cross(hh, Sizes(hh), n, m, hs, Sizes(hs), n - 1, m), (2 * n) - 1, 2 * m);
-            var (c, cm) = Times(ws, n - 1, m, Cross(ht, Sizes(ht), n, m - 1, hh, Sizes(hh), n, m), 2 * n, (2 * m) - 1);
+            var (hsm, htm) = StepSizes(hh, n, m);
+            var (a, am) = Times(Weights, n, m, Cross(hs, hsm, n - 1, m, ht, htm, n, m - 1), (2 * n) - 1, (2 * m) - 1);
+            var (b, bm) = Times(wt, n, m - 1, Cross(hh, Sizes(hh), n, m, hs, hsm, n - 1, m), (2 * n) - 1, 2 * m);
+            var (c, cm) = Times(ws, n - 1, m, Cross(ht, htm, n, m - 1, hh, Sizes(hh), n, m), 2 * n, (2 * m) - 1);
             d = new Vec[a.Length];
             mag = new double[a.Length];
             for (int k = 0; k < a.Length; k++)
@@ -564,17 +565,27 @@ internal sealed class Patch
         const double up = 1 + 1e-12;
         // The cone a little wider for the rounding (the coefficients' own, against the smallest's size)
         double cosHalf = Math.Max(-1, cosMin - 1e-12);
+        // The true coefficients' steps: each coefficient is within eMax of the one computed, so a step within 2·eMax of its
+        // computed one, and a second difference (three coefficients, weights 1, 2, 1; or four, a twist) within 4·eMax (review
+        // 10's N1 and P1: D's derivatives were bounded by the computed steps alone, and exact arithmetic over a reweighted
+        // sphere's tiny parts found |D_s| up to 1.2e-5 of itself above that; most of it was the steps of hh rounded beyond
+        // eMax, now counted by StepSizes, after which exact arithmetic over the same 1,800 parts finds every coefficient
+        // within a thousandth of eMax)
+        double rS = dS + (2 * eMax), rT = dT + (2 * eMax);
         // The tangential parts of D_s and D_t, |N × D_e| (review 9's S1′): N is within the cone, so |N − axis| ≤ √(2(1 − cos
         // half)), and axis × D_e is a polynomial whose coefficients are axis × D_e's, each a step of D's coefficients, each
-        // within its rounding (so two roundings a step) and the cross product's own (a few units of the step's size)
+        // within its rounding (so two roundings a step) and the cross product's own (a few units of the step's size); the
+        // chord's term is taken on the true steps, rS and rT, and so is the cap, |D_e| itself
         double chord = Math.Sqrt(2 * (1 - cosHalf));
-        double ts = up * dn * (aS + (2 * eMax) + (8 * Bernstein.Unit * dS) + (chord * dS));
-        double tt = up * dm * (aT + (2 * eMax) + (8 * Bernstein.Unit * dT) + (chord * dT));
-        return new NormalInfo(true, axis, cosHalf, dMin, dMin / divisor, up * dS * dn, up * dT * dm, up * dSS * dn * (dn - 1), up * dST * dn * dm, up * dTT * dm * (dm - 1))
+        double ts = up * dn * (aS + (2 * eMax) + (8 * Bernstein.Unit * dS) + (chord * rS));
+        double tt = up * dm * (aT + (2 * eMax) + (8 * Bernstein.Unit * dT) + (chord * rT));
+        double ds = up * rS * dn, dt = up * rT * dm;
+        return new NormalInfo(true, axis, cosHalf, dMin, dMin / divisor, ds, dt, up * (dSS + (4 * eMax)) * dn * (dn - 1), up * (dST + (4 * eMax)) * dn * dm,
+            up * (dTT + (4 * eMax)) * dm * (dm - 1))
         {
             Dropped = dropped,
-            Ts = Math.Min(ts, up * dS * dn),
-            Tt = Math.Min(tt, up * dT * dm),
+            Ts = Math.Min(ts, ds),
+            Tt = Math.Min(tt, dt),
         };
     }
 
@@ -661,8 +672,9 @@ internal sealed class Patch
                 }
             }
 
-            su = Less(Times(Weights, n, m, (hs, Sizes(hs)), n - 1, m), Times(ws, n - 1, m, (hh, Sizes(hh)), n, m));
-            sv = Less(Times(Weights, n, m, (ht, Sizes(ht)), n, m - 1), Times(wt, n, m - 1, (hh, Sizes(hh)), n, m));
+            var (hsm, htm) = StepSizes(hh, n, m);
+            su = Less(Times(Weights, n, m, (hs, hsm), n - 1, m), Times(ws, n - 1, m, (hh, Sizes(hh)), n, m));
+            sv = Less(Times(Weights, n, m, (ht, htm), n, m - 1), Times(wt, n, m - 1, (hh, Sizes(hh)), n, m));
             (sn, sm, tn, tm) = ((2 * n) - 1, 2 * m, 2 * n, (2 * m) - 1);
         }
 
@@ -755,6 +767,35 @@ internal sealed class Patch
 
     private static double[] Sizes(Vec[] v) => [.. v.Select(x => x.Length)];
 
+    // The magnitudes the steps of the weighted poles hh (along s, then t, times the degree) are rounded against: their two
+    // ends' (each hh is a product, rounded against its own size, and a step's difference keeps that rounding however small the
+    // step comes out: review 10's P1, where on a sphere's thin parts, measured against their size, the steps' rounding came
+    // to some hundreds of times the coefficients' allowance and D's derivatives were bounded too low)
+    private static (double[] S, double[] T) StepSizes(Vec[] hh, int n, int m)
+    {
+        int cols = m + 1;
+        var s = new double[n * cols];
+        var t = new double[(n + 1) * m];
+        for (int i = 0; i <= n; i++)
+        {
+            for (int j = 0; j <= m; j++)
+            {
+                int k = (i * cols) + j;
+                if (i < n)
+                {
+                    s[(i * cols) + j] = (hh[k + cols].Length + hh[k].Length) * n;
+                }
+
+                if (j < m)
+                {
+                    t[(i * m) + j] = (hh[k + 1].Length + hh[k].Length) * m;
+                }
+            }
+        }
+
+        return (s, t);
+    }
+
     // The product net of two vector nets by the cross product, and the net of the products of their magnitudes
     private static (Vec[] Net, double[] Magnitude) Cross(Vec[] a, double[] ma, int an, int am, Vec[] b, double[] mb, int bn, int bm)
     {
@@ -843,7 +884,8 @@ internal sealed record NormalInfo(bool Valid, Vec Axis, double CosHalf, double D
     internal double Dropped { get; init; }
 
     /// <summary>Bounds on the tangential parts of D's derivatives, |N × D_s| and |N × D_t| over the patch, N the unit normal
-    /// (so |N_s| ≤ Ts / |D|, where Ds / |D| counts D's change of length too); at most Ds and Dt.</summary>
+    /// (so |N_s| ≤ Ts / |D|, where Ds / |D| counts D's change of length too); at most Ds and Dt. All of these allow for each
+    /// coefficient's rounding.</summary>
     internal double Ts { get; init; }
 
     internal double Tt { get; init; }
