@@ -828,6 +828,24 @@ internal static partial class ControlledLoft
         // bounds J̄'s, |Φ(X) − Φ(P)| ≥ σ|X − P|, the surface's turning within the box counted; where σ·e > 2δ the nearest
         // point of the box to the loft's (its Φ within 2δ of Φ(P)) is inside the disc of radius e about P, a foot (g = 0)
         // and, as 90202 takes it, the true one
+        // The forms bounded over each cell's model, the largest taken; null where a cell's normal can't be bounded
+        static PieceOutcome? Bounded(CellOnPiece[] forms, in LoftOnPiece loft, double size)
+        {
+            var outcome = new PieceOutcome(double.PositiveInfinity, default, default, "");
+            double worst = 0;
+            foreach (var cell in forms)
+            {
+                if (CellForm(cell, loft) is not { } form)
+                    return null;
+                var bounded = FormsBounded(loft, form.Form, size);
+                if (!(bounded.Worst <= worst))
+                {
+                    worst = bounded.Worst;
+                    outcome = new(bounded.Worst, bounded.Twist, bounded.Across, double.IsFinite(bounded.Worst) ? "" : "the loft's normal turns from the face's across it", bounded.Value);
+                }
+            }
+            return outcome;
+        }
         for (int widening = 0; ; widening++)
         {
             var models = new CellOnPiece[cells.Count];
@@ -860,27 +878,29 @@ internal static partial class ControlledLoft
                 // all of it), the foot is placed again from g, far closer where the section lies off the face (decision
                 // 90210), and the forms bounded over that narrower box
                 var forms = models;
+                var (box0, reach) = (models[0], e);
                 if (e > 0 && cells.Count == 1 && Narrower(models[0], loft, least, tangential) is { } near && near < e)
                 {
                     var (ns, nt) = (pathS.Widened(near), pathT.Widened(near));
-                    if (Cells(patch, s0, t0, ns, nt) is [var only] && CellModel(patch, only.U, only.V, s0, t0, ns, nt, second: true) is { } narrow)
-                        forms = [narrow];
+                    if (Cells(patch, s0, t0, ns, nt) is [var only] && only == cells[0] && CellModel(patch, only.U, only.V, s0, t0, ns, nt, second: true) is { } narrow)
+                        (forms, box0, reach) = ([narrow], narrow, near);
                 }
-                var outcome = none;
-                double worst = 0;
-                foreach (var cell in forms)
+                var outcome = Bounded(forms, loft, size);
+                // Where that leaves the piece past the tolerance (or unbounded), the foot is placed again by interval
+                // Newton (Krawczyk; decision 90212) from the box it is known to lie in, else from a small box about the
+                // path with the rest of the first box shown to hold no foot; the lesser bound taken (the foot lies in both)
+                if (e > 0 && cells.Count == 1 && !(outcome?.Worst <= CurvatureTolerance))
                 {
-                    if (CellForm(cell, loft) is not { } form)
-                        return none with { Why = "the face's normal varies too much across it" };
-                    var bounded = FormsBounded(loft, form.Form, size);
-                    if (!(bounded.Worst <= worst))
-                    {
-                        worst = bounded.Worst;
-                        outcome = new(bounded.Worst, bounded.Twist, bounded.Across, double.IsFinite(bounded.Worst) ? "" : "the loft's normal turns from the face's across it", bounded.Value);
-                    }
+                    var closer = Krawczyk(patch, cells[0], s0, t0, pathS, pathT, reach, reach, box0, loft);
+                    if (closer is null && reach == e)
+                        closer = KrawczykInflated(patch, cells[0], s0, t0, pathS, pathT, e, loft);
+                    if (closer is { } c && Bounded([c], loft, size) is { } better && (outcome is null || better.Worst < outcome.Value.Worst))
+                        outcome = better;
                 }
+                if (outcome is not { } result)
+                    return none with { Why = "the face's normal varies too much across it" };
                 // The face holds the whole piece (its path within the hold); that it holds none of it isn't shown for a patch
-                return outcome with { Holds = true };
+                return result with { Holds = true };
             }
             var wider = 2.2 * gap / firm;
             if (widening >= MostFootWidenings || !(firm > 0) || !(wider > e))
@@ -1014,6 +1034,180 @@ internal static partial class ControlledLoft
         if (!(monotone > 0) || !double.IsFinite(tangential))
             return null;
         return tangential / monotone * (1 + 8 * TaylorModel.Unit);
+    }
+
+    // How many times Krawczyk's operator is applied to the foot's box, each while it at least halves the box
+    private const int MostKrawczykSteps = 8;
+
+    /// <summary>
+    /// The foot's box narrowed by Krawczyk's operator (interval Newton; decision 90212), where the foot F(λ) is known to
+    /// lie in the box X(λ) = (Δs ± r, Δt ± r) about the path P (90202/90210: F the nearest point of X to the loft's S, so
+    /// g(F) = 0, g = Jᵀ(Φ − S)) and X lies in the one cell <paramref name="cell"/>, whose polynomial is the face's
+    /// surface, smooth, over all of it; <paramref name="model"/> is that cell's second-order model over X. Per λ,
+    /// K(X) = y − C·g(y) + (I − C·A(X))(X − y), y the box's centre (exact polynomials), A = g' = JᵀJ + Σₖ(Φ − S)ₖ∇²Φₖ (the
+    /// face's bending counted) enclosed over X by the model, C a constant matrix (A's middle inverted).
+    /// Any zero of g in X lies in K(X) whatever C is: x* − y = −C·g(y) + (I − C·J̄)(x* − y), J̄ the mean of A along the
+    /// segment y→x*, which lies in X (convex), so each entry of C·J̄ lies in the enclosure of C·A over X; so F ∈ K(X).
+    /// Krawczyk's test, K(X) inside X's interior at every λ, shows besides that g has exactly one zero in X (F); K is taken
+    /// only where it passes, else null (the caller's box stands). Repeated while the box at least halves. The Taylor
+    /// models' arithmetic counts its own rounding (outward), the doubles' here are rounded on the side of a larger box.
+    /// Returns the cell's model over the last box taken.
+    /// </summary>
+    private static CellOnPiece? Krawczyk(PatchFace patch, ((int Span, double Shift) U, (int Span, double Shift) V) cell, double s0, double t0, TaylorModel ys, TaylorModel yt, double rs, double rt, CellOnPiece model, in LoftOnPiece loft)
+    {
+        const double up = 1 + 16 * TaylorModel.Unit;
+        CellOnPiece? taken = null;
+        for (int step = 0; step < MostKrawczykSteps; step++)
+        {
+            // g at the centre (its exact polynomials: the cell's first-order model there)
+            if (CellModel(patch, cell.U, cell.V, s0, t0, ys, yt, second: false) is not { } at)
+                return taken;
+            var miss = at.S - loft.S;
+            var (gs, gt) = (at.Ds.Dot(miss), at.Dt.Dot(miss));
+            // A over the box (symmetric: ∂g_s/∂t = Φ_s·Φ_t + r·Φ_st = ∂g_t/∂s)
+            var r = model.S - loft.S;
+            var a11 = model.Ds.Dot(model.Ds) + r.Dot(model.Dss);
+            var a12 = model.Ds.Dot(model.Dt) + r.Dot(model.Dst);
+            var a22 = model.Dt.Dot(model.Dt) + r.Dot(model.Dtt);
+            var (m11, m12, m22) = (a11.At(0), a12.At(0), a22.At(0));
+            var det = m11 * m22 - m12 * m12;
+            if (!(Math.Abs(det) > 0) || !double.IsFinite(det))
+                return taken;
+            var (c11, c12, c22) = (m22 / det, -m12 / det, m11 / det);
+            if (!double.IsFinite(c11) || !double.IsFinite(c12) || !double.IsFinite(c22))
+                return taken;
+            // The Newton step −C·g(y) and I − C·A over the box
+            var (ns, nt) = (-(c11 * gs + c12 * gt), -(c12 * gs + c22 * gt));
+            var (k11, k12) = (1 - (c11 * a11 + c12 * a12), -(c11 * a12 + c12 * a22));
+            var (k21, k22) = (-(c12 * a11 + c22 * a12), 1 - (c12 * a12 + c22 * a22));
+            var ps = (k11.MostAbs() * rs + k12.MostAbs() * rt) * up;
+            var pt = (k21.MostAbs() * rs + k22.MostAbs() * rt) * up;
+            // Krawczyk's test, at every λ: |step| + radius < the box's radius about y
+            var (ws, wt) = ((ns.MostAbs() + ps) * up, (nt.MostAbs() + pt) * up);
+            if (!(ws < rs) || !(wt < rt))
+                return taken;
+            // The new box: centre y − C·g(y) (its polynomial), radius the step's remainder and the second-order part
+            var (ks, kt) = (ys + ns, yt + nt);
+            var (rks, rkt) = ((ks.R + ps) * up, (kt.R + pt) * up);
+            (ks.R, kt.R) = (0, 0);
+            var (xs, xt) = (ks.Widened(rks), kt.Widened(rkt));
+            if (Cells(patch, s0, t0, xs, xt) is not [var only] || only != cell || CellModel(patch, cell.U, cell.V, s0, t0, xs, xt, second: true) is not { } narrow)
+                return taken;
+            taken = model = narrow;
+            var halved = rks <= 0.5 * rs && rkt <= 0.5 * rt;
+            (ys, yt, rs, rt) = (ks, kt, rks, rkt);
+            if (!halved)
+                break;
+        }
+        return taken;
+    }
+
+    // How many times the small box about the path is grown (by 16) for Krawczyk's test and the exclusion around it
+    private const int MostKrawczykInflations = 4;
+
+    // How many boxes the exclusion around the small box may test (KrawczykInflated)
+    private const int MostExclusionBoxes = 256;
+
+    /// <summary>
+    /// The foot placed by Krawczyk's operator from a small box about the path, where its test fails on the first box
+    /// P ± e (decision 90212): there g's Jacobian can be near singular somewhere in the box (a face bunched to a near
+    /// stop, its stretch along 6e-5 against 5 across: (Φ − S)·Φ_ss as large as Φ_s² and of either sign), so no constant
+    /// C makes I − C·A small over it, though the foot is regular. The small box X = P ± ρ (ρ from the Newton step at the
+    /// path, grown by 16 up to <see cref="MostKrawczykInflations"/> times) passes the test: g has exactly one zero in X.
+    /// The foot F lies in the first box, g(F) = 0 (90210); the rest of that box, P ± e less X, is shown to hold no zero of
+    /// g: cut into shells about X (by 4 outwards, halved where needed, at most <see cref="MostExclusionBoxes"/> boxes),
+    /// each box's g_s or g_t enclosed by the cell's model over it and shown not to hold 0. So F lies in X, it is X's one
+    /// zero, and lies in K(X) and its narrowings (<see cref="Krawczyk"/>). Null where any of this isn't shown.
+    /// </summary>
+    private static CellOnPiece? KrawczykInflated(PatchFace patch, ((int Span, double Shift) U, (int Span, double Shift) V) cell, double s0, double t0, TaylorModel ys, TaylorModel yt, double e, in LoftOnPiece loft)
+    {
+        // The Newton step at the path, from g and A there
+        if (CellModel(patch, cell.U, cell.V, s0, t0, ys, yt, second: true) is not { } at)
+            return null;
+        var miss = at.S - loft.S;
+        var (gs, gt) = (at.Ds.Dot(miss), at.Dt.Dot(miss));
+        var (m11, m12, m22) = ((at.Ds.Dot(at.Ds) + miss.Dot(at.Dss)).At(0), (at.Ds.Dot(at.Dt) + miss.Dot(at.Dst)).At(0), (at.Dt.Dot(at.Dt) + miss.Dot(at.Dtt)).At(0));
+        var det = m11 * m22 - m12 * m12;
+        if (!(Math.Abs(det) > 0) || !double.IsFinite(det))
+            return null;
+        var (c11, c12, c22) = (m22 / det, -m12 / det, m11 / det);
+        var floor = Math.ScaleB(e, -40);
+        var rs = Math.Max(8 * (c11 * gs + c12 * gt).MostAbs(), floor);
+        var rt = Math.Max(8 * (c12 * gs + c22 * gt).MostAbs(), floor);
+        for (int grown = 0; grown <= MostKrawczykInflations && double.IsFinite(rs + rt); grown++, rs *= 16, rt *= 16)
+        {
+            if (!(rs < e / 4) || !(rt < e / 4))
+                return null;
+            var (xs, xt) = (ys.Widened(rs), yt.Widened(rt));
+            if (Cells(patch, s0, t0, xs, xt) is not [var only] || only != cell || CellModel(patch, cell.U, cell.V, s0, t0, xs, xt, second: true) is not { } model)
+                return null;
+            if (Krawczyk(patch, cell, s0, t0, ys, yt, rs, rt, model, loft) is not { } closer)
+                continue;
+            int boxes = 0;
+            if (NoFootAround(patch, cell, s0, t0, ys, yt, rs, rt, e, loft, ref boxes))
+                return closer;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Whether g = Jᵀ(Φ − S) is shown to have no zero in the box P ± e less P ± (rs, rt), per λ (<see
+    /// cref="KrawczykInflated"/>): shells about the inner box in t (s over all of ±e), then in s (t within ±rt), each
+    /// growing by 4 outwards, each halved (up to 3 times) where its enclosure of g holds 0, at most <see
+    /// cref="MostExclusionBoxes"/> boxes in all.
+    /// </summary>
+    private static bool NoFootAround(PatchFace patch, ((int Span, double Shift) U, (int Span, double Shift) V) cell, double s0, double t0, TaylorModel ys, TaylorModel yt, double rs, double rt, double e, in LoftOnPiece loft, ref int boxes)
+    {
+        for (int side = -1; side <= 1; side += 2)
+        {
+            for (double lo = rt; lo < e; lo *= 4)
+            {
+                var hi = Math.Min(4 * lo, e);
+                var (tl, th) = side > 0 ? (lo, hi) : (-hi, -lo);
+                if (!NoFootIn(patch, cell, s0, t0, ys, yt, (-e, e), (tl, th), loft, 3, ref boxes))
+                    return false;
+            }
+            for (double lo = rs; lo < e; lo *= 4)
+            {
+                var hi = Math.Min(4 * lo, e);
+                var (sl, sh) = side > 0 ? (lo, hi) : (-hi, -lo);
+                if (!NoFootIn(patch, cell, s0, t0, ys, yt, (sl, sh), (-rt, rt), loft, 3, ref boxes))
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Whether the box (P_s + [sl, sh], P_t + [tl, th]) is shown to hold no zero of g at any λ: the cell's first-order
+    /// model over it, g_s's or g_t's enclosure clear of 0; else its halves (along its longer side in the face's own
+    /// measure), down to <paramref name="depth"/> more times.
+    /// </summary>
+    private static bool NoFootIn(PatchFace patch, ((int Span, double Shift) U, (int Span, double Shift) V) cell, double s0, double t0, TaylorModel ys, TaylorModel yt, (double Lo, double Hi) s, (double Lo, double Hi) t, in LoftOnPiece loft, int depth, ref int boxes)
+    {
+        const double up = 1 + 16 * TaylorModel.Unit;
+        if (++boxes > MostExclusionBoxes)
+            return false;
+        var bs = (ys + (s.Lo + s.Hi) / 2).Widened((s.Hi - s.Lo) / 2 * up);
+        var bt = (yt + (t.Lo + t.Hi) / 2).Widened((t.Hi - t.Lo) / 2 * up);
+        if (Cells(patch, s0, t0, bs, bt) is not [var only] || only != cell || CellModel(patch, cell.U, cell.V, s0, t0, bs, bt, second: false) is not { } model)
+            return false;
+        var miss = model.S - loft.S;
+        var (gsLo, gsHi) = model.Ds.Dot(miss).Range();
+        var (gtLo, gtHi) = model.Dt.Dot(miss).Range();
+        if (gsLo > 0 || gsHi < 0 || gtLo > 0 || gtHi < 0)
+            return true;
+        if (depth == 0)
+            return false;
+        // Halved along the side the face stretches more across
+        var alongS = (s.Hi - s.Lo) * model.Ds.MostLength() >= (t.Hi - t.Lo) * model.Dt.MostLength();
+        if (alongS)
+        {
+            var mid = (s.Lo + s.Hi) / 2;
+            return NoFootIn(patch, cell, s0, t0, ys, yt, (s.Lo, mid), t, loft, depth - 1, ref boxes) && NoFootIn(patch, cell, s0, t0, ys, yt, (mid, s.Hi), t, loft, depth - 1, ref boxes);
+        }
+        var half = (t.Lo + t.Hi) / 2;
+        return NoFootIn(patch, cell, s0, t0, ys, yt, s, (t.Lo, half), loft, depth - 1, ref boxes) && NoFootIn(patch, cell, s0, t0, ys, yt, s, (half, t.Hi), loft, depth - 1, ref boxes);
     }
 
 

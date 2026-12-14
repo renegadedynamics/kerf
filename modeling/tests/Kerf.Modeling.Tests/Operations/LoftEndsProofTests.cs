@@ -561,6 +561,32 @@ public class LoftEndsProofTests
         }
     }
 
+    [Theory]
+    [InlineData(9, 20, 1e-3, 1e4, 0.4)]
+    [InlineData(9, 20, 1e-3, 1e4, 0.9)]
+    [InlineData(21, 25, 1, 0, 0.4)]
+    [InlineData(21, 25, 1, 0, 0.9)]
+    public void Curvature_onto_a_bunched_patch_face_with_its_section_well_off_the_face_is_proved(double power, int degree, double scale, double offset, double lift)
+    {
+        // Ruling 3's 32 (review 1's parabolic sweep): integration builds these right (closed form 1e-14 and under), the
+        // proof refused them loft-not-proved: the section 0.4-0.9 of the hold off a face bunched to a near stop (stretch
+        // 6e-5 along it at 1e-3, 1e4 out; degree 25 by the power 21), where g = Jᵀ(Φ − S) has a near-singular Jacobian
+        // within the foot's first box, so neither Narrower nor Krawczyk's test on that box places the foot. It is now
+        // placed by Krawczyk's operator from a small box about the path, the rest of the first box shown to hold no zero
+        // of g (decision 90212). The time limit is lifted so a loaded machine can't refuse them
+        Point3D Q(double x, double y, double z) => new(offset + scale * x, scale * y, scale * z);
+        var face = Bunched(power, 0.37, 0, degree: degree, scale: scale, offset: offset);
+        var z = lift * 1e-6 * Math.Max(1, 5 * scale);
+        var section = Line(P(offset, 0, z), P(offset + 10 * scale, 0, z));
+        foreach (var rule in new[] { LoftInterpolation.Smooth, LoftInterpolation.NoOvershoot })
+        {
+            var made = SurfaceLoft([section, Line(Q(0, -8, 64 / 25.0), Q(10, -8, 64 / 25.0))],
+                new ModelLoftOptions { Interpolation = rule, Start = new SectionCondition.Curvature([face]), TimeLimit = Timeout.InfiniteTimeSpan });
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Proved(made.Value.Surface, made.Value.Report, [face], section, 5 * scale, exact: ClosedForm.Parabolic(Q(0, 0, 0), scale));
+        }
+    }
+
     [Fact]
     public void Curvature_onto_a_degree_25_face_bunched_at_its_bump_is_proved()
     {
