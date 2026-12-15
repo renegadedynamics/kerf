@@ -78,6 +78,18 @@ internal static class SectionContacts
             return grid;
         }
 
+        // Each face cut into pieces with their hulls and normal cones (decision 91201: review 1's cut 2)
+        var pieces = new Dictionary<Shape, SectionPieces>(ShapeHasher.Instance);
+        SectionPieces PiecesOf(Face face)
+        {
+            if (!pieces.TryGetValue(face, out SectionPieces? cut))
+            {
+                cut = SectionPieces.Of(face, context);
+                pieces[face] = cut;
+            }
+            return cut;
+        }
+
         // Each face's box, as the Booleans bound it, so that faces far apart are never sampled
         var boxes = new Dictionary<Shape, Box>(ShapeHasher.Instance);
         Box BoxOf(Face face)
@@ -120,10 +132,10 @@ internal static class SectionContacts
                 {
                     continue;
                 }
-                // A plane against a B-spline or Bezier face: the spans that can't touch it tangentially need no starts, and
-                // where none can, the pair needs nothing at all (review 1, B2 cut 1)
-                SpanMask? m1 = SpanMask.Against(f1, f2, touching), m2 = SpanMask.Against(f2, f1, touching);
-                if (m1 is { None: true } || m2 is { None: true })
+                // The pieces of either face that may touch some piece of the other tangentially: where none may, the pair can't
+                // hold a contact and needs nothing more; elsewhere, starts only in or beside a piece that may
+                SectionPieces p1 = PiecesOf(f1), p2 = PiecesOf(f2);
+                if (SectionPieces.Live(p1, p2, touching) is not { } live)
                 {
                     continue;
                 }
@@ -132,6 +144,8 @@ internal static class SectionContacts
                 {
                     continue;
                 }
+                var m1 = new Mask(p1, live.First, g1);
+                var m2 = new Mask(p2, live.Second, g2);
                 double reach = Math.Max(Reach * Math.Min(g1.Size, g2.Size), 100 * touching);
                 foreach (Contact c in Contacts(g1, g2, m1, m2, touching))
                 {
@@ -167,7 +181,13 @@ internal static class SectionContacts
 
     // The points where the two faces' surfaces touch tangentially, within the touching distance, inside both faces, the
     // likeliest first
-    private static IEnumerable<Contact> Contacts(Grid g1, Grid g2, SpanMask? m1, SpanMask? m2, double touching)
+    // Which of a face's samples may start a search: those in or within a sample of its live pieces
+    private readonly record struct Mask(SectionPieces Pieces, List<SectionPieces.Piece> Live, Grid Grid)
+    {
+        internal bool Allows((double U, double V) at) => Pieces.Allows(Live, at.U, at.V, Grid.StepU, Grid.StepV);
+    }
+
+    private static IEnumerable<Contact> Contacts(Grid g1, Grid g2, Mask m1, Mask m2, double touching)
     {
         int n = Samples;
         // The nearest of the other grid's samples within the gate, by a hash of them (review 1, B2 cut 4): a sample farther
@@ -180,7 +200,7 @@ internal static class SectionContacts
         {
             (nearest[i], partner[i]) = hash.Nearest(g1.Points[i], gate);
         }
-        bool Usable(int i) => nearest[i] <= gate && (m1 is null || m1.Allows(g1.Uv(i))) && (m2 is null || m2.Allows(g2.Uv(partner[i])));
+        bool Usable(int i) => nearest[i] <= gate && m1.Allows(g1.Uv(i)) && m2.Allows(g2.Uv(partner[i]));
 
         // The grid's local minima of the distance, then the other samples near enough, spread over the grid: along a
         // tangential contact the distance is flat, its samples' minima only where the grid happens to fall nearest, often
@@ -679,148 +699,6 @@ internal static class SectionContacts
         }
     }
 
-    // Which of a B-spline or Bezier face's spans can touch a plane tangentially (review 1, B2 cut 1). Its height above the
-    // plane is itself a B-spline with the poles' heights as its control values (with the weights, rational): a span whose
-    // poles all lie beyond the touching distance on one side can't come within it, and on a non-rational surface a span whose
-    // heights rise strictly (or fall strictly) along u, or along v, has a height whose derivative that way is a B-spline of
-    // positive (or negative) control values, never zero, so its normal is never the plane's. Neither can hold a contact
-    private sealed class SpanMask
-    {
-        private readonly double[] _uKnots, _vKnots;
-        private readonly int _p, _q;
-        private readonly bool[,] _open;
-
-        // True where no span can hold a contact: the pair needs nothing
-        internal bool None { get; }
-
-        private SpanMask(double[] uKnots, double[] vKnots, int p, int q, bool[,] open)
-        {
-            (_uKnots, _vKnots, _p, _q, _open) = (uKnots, vKnots, p, q, open);
-            bool any = false;
-            foreach (bool o in open)
-            {
-                any |= o;
-            }
-            None = !any;
-        }
-
-        // The mask of face's spans against other, if face is a B-spline or Bezier and other a plane; otherwise null (all may)
-        internal static SpanMask? Against(Face face, Face other, double touching)
-        {
-            var plane = new FaceSurfaceAdaptor(other, false);
-            if (plane.GetType() != SurfaceKind.Plane)
-            {
-                return null;
-            }
-            Plane3D pl = plane.Plane();
-            Vector3D n = new(pl.Axis.Direction.X, pl.Axis.Direction.Y, pl.Axis.Direction.Z);
-            Point3D o = pl.Axis.Origin;
-            Surface? surface = Tool.Surface(face);
-            while (surface is TrimmedSurface trimmed)
-            {
-                surface = trimmed.BasisSurface;
-            }
-            Grid<Point3D> poles;
-            Grid<double> weights;
-            double[] uKnots, vKnots;
-            int p, q;
-            bool rational;
-            if (surface is BSplineSurface bs && !bs.IsUPeriodic && !bs.IsVPeriodic)
-            {
-                (poles, weights, p, q, rational) = (bs.ControlPoints, bs.Weights, bs.UDegree, bs.VDegree, bs.IsURational || bs.IsVRational);
-                (uKnots, vKnots) = ([.. bs.UKnotSequence], [.. bs.VKnotSequence]);
-            }
-            else if (surface is BezierSurface bz)
-            {
-                (poles, weights) = (bz.ControlPoints, bz.Weights);
-                (p, q) = (poles.RowCount - 1, poles.ColumnCount - 1);
-                rational = bz.IsURational || bz.IsVRational;
-                uKnots = [.. Enumerable.Repeat(0.0, p + 1), .. Enumerable.Repeat(1.0, p + 1)];
-                vKnots = [.. Enumerable.Repeat(0.0, q + 1), .. Enumerable.Repeat(1.0, q + 1)];
-            }
-            else
-            {
-                return null;
-            }
-            int nu = poles.RowCount, nv = poles.ColumnCount;
-            var h = new double[nu, nv];
-            for (int i = 0; i < nu; i++)
-            {
-                for (int j = 0; j < nv; j++)
-                {
-                    Point3D pt = poles[i, j];
-                    h[i, j] = (pt.X - o.X) * n.X + (pt.Y - o.Y) * n.Y + (pt.Z - o.Z) * n.Z;
-                    if (!double.IsFinite(h[i, j]) || !(weights[i, j] > 0))
-                    {
-                        return null;
-                    }
-                }
-            }
-            // Span (a, b) covers [U[a], U[a + 1]] with poles a - p..a and b - q..b
-            var open = new bool[nu, nv];
-            for (int a = p; a < nu; a++)
-            {
-                for (int b = q; b < nv; b++)
-                {
-                    if (!(uKnots[a + 1] > uKnots[a]) || !(vKnots[b + 1] > vKnots[b]))
-                    {
-                        continue;
-                    }
-                    bool above = true, below = true, upU = true, downU = true, upV = true, downV = true;
-                    for (int i = a - p; i <= a; i++)
-                    {
-                        for (int j = b - q; j <= b; j++)
-                        {
-                            above &= h[i, j] > touching;
-                            below &= h[i, j] < -touching;
-                            if (i < a)
-                            {
-                                upU &= h[i + 1, j] > h[i, j];
-                                downU &= h[i + 1, j] < h[i, j];
-                            }
-                            if (j < b)
-                            {
-                                upV &= h[i, j + 1] > h[i, j];
-                                downV &= h[i, j + 1] < h[i, j];
-                            }
-                        }
-                    }
-                    bool monotone = !rational && ((p > 0 && (upU || downU)) || (q > 0 && (upV || downV)));
-                    open[a, b] = !(above || below || monotone);
-                }
-            }
-            return new SpanMask(uKnots, vKnots, p, q, open);
-        }
-
-        // Whether a start at (u, v) may lead to a contact: some span within a span's width either way of it is open (a start
-        // only seeds the search, and the spans' samples are few)
-        internal bool Allows((double U, double V) at)
-        {
-            int a0 = Span(_uKnots, _p, _open.GetLength(0), at.U), b0 = Span(_vKnots, _q, _open.GetLength(1), at.V);
-            for (int a = Math.Max(_p, a0 - 1); a <= Math.Min(_open.GetLength(0) - 1, a0 + 1); a++)
-            {
-                for (int b = Math.Max(_q, b0 - 1); b <= Math.Min(_open.GetLength(1) - 1, b0 + 1); b++)
-                {
-                    if (_open[a, b])
-                    {
-                        return true;
-                    }
-                }
-            }
-            return false;
-        }
-
-        private static int Span(double[] knots, int degree, int poles, double t)
-        {
-            int span = degree;
-            while (span < poles - 1 && t >= knots[span + 1])
-            {
-                span++;
-            }
-            return span;
-        }
-    }
-
     // The nearest of a set of points within a distance, by a uniform hash of them in cells of a given size
     private sealed class SampleHash
     {
@@ -938,6 +816,10 @@ internal static class SectionContacts
             Empty = !double.IsFinite(Size) || !double.IsFinite(step);
             _scale = Size;
         }
+
+        // A step of the grid in each parameter
+        internal double StepU => (_u1 - _u0) / (Samples - 1);
+        internal double StepV => (_v1 - _v0) / (Samples - 1);
 
         internal (double U, double V) Uv(int index)
         {
