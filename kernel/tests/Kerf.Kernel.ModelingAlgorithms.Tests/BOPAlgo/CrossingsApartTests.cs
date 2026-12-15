@@ -1,4 +1,4 @@
-// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+﻿// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Booleans;
 using Kerf.Construction;
@@ -290,12 +290,13 @@ public class CrossingsApartTests
     // Decision 3088 (review 1, finding 1): a way made again is kept with gaps still in it, so it isn't exact. The cylinder of
     // radius 5000 cut at its top as above keeps 2 gaps of its own; a second tool whose axis lies in its bottom end plane makes
     // more, and the way kept closes some: leaving as many as its inputs had (along Y, 1e-10 off, a cut), more (along Y,
-    // 5e-10 off, a cut: 10), or fewer but not none (along X, 5e-10 off, a common: 1). Each says the way is the result, and
-    // exact 0, which it would say as 1 if the value asked only whether a way was kept
+    // 5e-10 off, a cut: 10). Each says the way is the result, and exact 0, which it would say as 1 if the value asked only
+    // whether a way was kept. Along X, 5e-10 off, a common left 1 until its glued edges took their chains' curves on their
+    // faces (decision 91102), and now leaves none, so it is exact
     [Theory]
     [InlineData(false, 1e-10, BooleanKind.Cut, 2)]
     [InlineData(false, 5e-10, BooleanKind.Cut, 10)]
-    [InlineData(true, 5e-10, BooleanKind.Intersect, 1)]
+    [InlineData(true, 5e-10, BooleanKind.Intersect, 0)]
     public void A_result_made_again_with_gaps_left_isnt_exact(bool alongX, double offset, BooleanKind kind, int left)
     {
         const double Radius = 5000;
@@ -314,7 +315,7 @@ public class CrossingsApartTests
         Diagnostic said = Assert.Single(made.Diagnostics, static d => d.Code == BooleanDiagnostics.MadeAgainClosed);
         Assert.Contains("and is the result", said.Message);
         (double exact, double gaps, double inputGaps, double gapsLeft) = Values(said);
-        Assert.Equal(0, exact);
+        Assert.Equal(left == 0 ? 1 : 0, exact);
         Assert.Equal(2, inputGaps);
         Assert.Equal(left, gapsLeft);
         Assert.True(gaps > gapsLeft);

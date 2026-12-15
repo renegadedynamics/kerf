@@ -61,6 +61,18 @@ internal partial class UnifySameDomain
         {
             return;
         }
+        // Kerf (decision 91101): each glued edge as it is now. The face fix that makes its curves on its faces copies it in
+        // the context (safe input mode), so the edge in the shape is no longer the one glued: looked up as glued, it was
+        // never covered, and a hole's sliver of wall kept a glued edge 5e-5 off its faces at a tolerance of 1e-7
+        var glued = new HashSet<Shape>(ShapeHasher.Instance);
+        foreach (Shape edge in _gluedEdges)
+        {
+            glued.Add(edge);
+            for (var now = new Explorer(_context.InternalApply(edge), ShapeKind.Edge); now.More(); now.Next())
+            {
+                glued.Add(now.Current());
+            }
+        }
         var builder = new BrepBuilder();
         for (var faces = new Explorer(_shape, ShapeKind.Face); faces.More(); faces.Next())
         {
@@ -68,7 +80,7 @@ internal partial class UnifySameDomain
             for (var edges = new Explorer(face, ShapeKind.Edge); edges.More(); edges.Next())
             {
                 Edge edge = ShapeCasts.Edge(edges.Current());
-                if (_gluedEdges.Contains(edge)
+                if (glued.Contains(edge)
                     && global::Kerf.Engine.Booleans.Tools.AlgoTools.ComputeTolerance(face, edge, out double off, out _)
                     && off * 1.00001 > Tool.Tolerance(edge))
                 {
@@ -76,6 +88,45 @@ internal partial class UnifySameDomain
                 }
             }
         }
+    }
+
+    // Kerf (decision 91102): OCCT glues a chain of spline edges into an edge with a curve in space only, and the face fix then
+    // projects that curve on each face: on the sliver of a hole's wall where it meets a bore tangentially, the projection was
+    // 5e-5 off its curve where the chain's own curves on the face were within 3e-8, and whether the result was valid hung on
+    // the last bit of a cosine (Swarf's request 77: macOS arm64 refused to clean what Windows x64 cleaned). The chain's curves
+    // on the faces joined are as good as the chain's; they are kept only where, made to run with the glued curve, each is
+    // within the chain's tolerance of it, so a join that comes out worse is the face fix's as before.
+    private Edge WithChainsCurvesOnFaces(NCollection_Sequence<Shape> chain, Edge glued, in Vertex first, in Vertex last)
+    {
+        double within = Tool.Tolerance(glued);
+        for (int i = 1; i <= chain.Length(); i++)
+        {
+            within = Max(within, Tool.Tolerance(ShapeCasts.Edge(chain.Value(i))));
+        }
+        Edge edge = glued;
+        UnionPCurves(chain, ref edge);
+        new BrepBuilder().SameParameter(edge, false);
+        BrepLibrary.SameParameter(edge, Tool.Tolerance(edge));
+        bool any = false;
+        for (var reps = new NCollection_List<Shape>.Iterator(_eFmap.GetValue(ShapeCasts.Edge(chain.Value(1)))); reps.More(); reps.Next())
+        {
+            Face face = ShapeCasts.Face(reps.Value());
+            if (_faceNewFace.ContainsKey(face))
+            {
+                face = ShapeCasts.Face(_faceNewFace.GetValue(face));
+            }
+            if (Tool.CurveOnSurface(edge, face, out _, out _) is null)
+            {
+                continue;
+            }
+            any = true;
+            if (!global::Kerf.Engine.Booleans.Tools.AlgoTools.ComputeTolerance(face, edge, out double off, out _) || off > within
+                || Tool.Tolerance(edge) > within)
+            {
+                return GlueEdgesWith3DCurves(chain, first, last);
+            }
+        }
+        return any ? edge : glued;
     }
 
     // Glues 3d curves of the sequence of edges
@@ -1122,6 +1173,10 @@ internal partial class UnifySameDomain
             if (needUnion)
             {
                 outEdge = GlueEdgesWith3DCurves(chain, vf, vl);
+                // Kerf (decision 91102): the glued edge takes its curves on its faces from its chain's, joined as a chain of
+                // lines or arcs is (UnionPCurves) and made to run with its new curve in space (SameParameter), where they come
+                // within the chain's tolerance of it; else it is left to the face fix as OCCT leaves it
+                outEdge = WithChainsCurvesOnFaces(chain, outEdge, vf, vl);
                 _gluedEdges.Add(outEdge);
                 return true;
             }
