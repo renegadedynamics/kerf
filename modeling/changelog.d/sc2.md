@@ -22,3 +22,6 @@
   faces beside them follow along their own surfaces, a round beside a moved face keeps its radius, and the rest stay
   where they were. A boss's wall moved out 1 takes the round at its foot with it (SolidCore's fixture 3468, 27863.065452,
   the closed form). What can't be built is refused, saying why; a face of another part is the selection's fault.
+- **Review fixes to the above (Kerf 0.13.0, lane SC2's review 1).** `OffsetFaces` on a part of several solids moves the
+  one the faces are on and keeps the others, where it threw; its distance must be more than 1e-7 from zero, as the
+  kernel's. A RollingBall chamfer honors `ChamferOptions.Timeout`, and its failures give limits as the ball's radius.

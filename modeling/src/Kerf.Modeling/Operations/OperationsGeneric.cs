@@ -1284,15 +1284,15 @@ public static partial class Operations
     /// <c>OffsetFaces</c> (decision 90704).
     /// </summary>
     /// <returns>
-    /// The part, or a failure: the kernel's <c>offset.failed</c>, saying why, where a face beside a moved one meets it
+    /// The part (its other solids, where it has several, as they were), or a failure: the kernel's <c>offset.failed</c>, saying
+    /// why, where the faces are on more than one of its solids, where a face beside a moved one meets it
     /// tangentially and isn't a round, a moved face closes up, the result isn't one valid solid or isn't what the moved faces
     /// account for, or a round no longer fits; <see cref="ModelingDiagnostics.ForeignSelection"/> where a face isn't the
     /// part's own, carrying it.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="faces"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">No faces are given, or <paramref name="distance"/> is zero or not a
-    /// number.</exception>
-    /// <exception cref="ArgumentException">The part isn't one solid.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No faces are given, or <paramref name="distance"/> is within 1e-7 of zero or
+    /// not a number.</exception>
     public static Result<Part> OffsetFaces(Part target, IEnumerable<Face> faces, double distance) =>
         Failures.Try(() => FacesOffsetOrThrow(target, faces, distance));
 
@@ -1300,8 +1300,9 @@ public static partial class Operations
     {
         ArgumentNullException.ThrowIfNull(target);
         var list = Selection(faces, nameof(faces), "face", "to offset");
-        if (!double.IsFinite(distance) || distance == 0)
-            throw new ArgumentOutOfRangeException(nameof(distance), distance, "The distance to offset faces by must be a non-zero number.");
+        // As the kernel's: a distance within 1e-7 of zero moves nothing
+        if (!double.IsFinite(distance) || !(Math.Abs(distance) > 1e-7))
+            throw new ArgumentOutOfRangeException(nameof(distance), distance, "The distance to offset faces by must be a number more than 1e-7 from zero.");
         target.NeedsGeometry("offset faces of");
         using var log = HistoryLog.Open();
         log.Bring(target);

@@ -23,16 +23,17 @@ public static partial class OffsetOperations
     extension<TShape>(TShape shape) where TShape : struct, IShape<TShape>
     {
         /// <summary>
-        /// The solid with <paramref name="faces"/> (its own) moved by <paramref name="distance"/> along their normals, out of the
+        /// The shape with <paramref name="faces"/> (its own, all on one of its solids) moved by <paramref name="distance"/> along their normals, out of the
         /// material when positive, into it when negative; the faces beside them extended or trimmed along their own surfaces to
         /// meet them, and the rest where they were. A round beside a moved face (a cylinder, torus or sphere tangent to it and to
         /// one other face) keeps its radius: it's taken off, the faces moved, and the edge left rounded again. A face that meets a
         /// moved one tangentially and isn't such a round is refused, as is a result that isn't one valid solid, a moved face that
         /// isn't at <paramref name="distance"/> from where it was, a volume the moved faces' areas don't account for, or a round
-        /// that no longer fits; each says which. Every face moves the same distance.
+        /// that no longer fits; each says which. Every face moves the same distance. The shape's other solids, where it has several,
+        /// are kept as they are, and faces on more than one of them are refused.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="faces"/> is null.</exception>
-        /// <exception cref="ArgumentException">The shape isn't one solid, no face is given, or a face isn't the solid's own.</exception>
+        /// <exception cref="ArgumentException">The shape has no solid, no face is given, or a face isn't the shape's own.</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="distance"/> is zero or not finite.</exception>
         public Result<ShapeWithHistory<Shape>> OffsetFaces(IEnumerable<Face> faces, double distance, IProgress<double>? progress = null,
                                                            CancellationToken cancellationToken = default)
@@ -41,9 +42,10 @@ public static partial class OffsetOperations
             Shape s = shape.AsShape();
             MakerOutcome.NotNull(s, nameof(shape));
             NonZero(distance, nameof(distance));
-            if (s.AllSolids().Length != 1)
+            Solid[] solids = [.. s.AllSolids()];
+            if (solids.Length == 0)
             {
-                throw new KernelArgumentException($"Faces are offset on one solid, not on a shape of {s.AllSolids().Length} solids.", nameof(shape));
+                throw new KernelArgumentException($"Faces are offset on a solid, and the shape (a {s.Type}) has none.", nameof(shape));
             }
             Face[] own = [.. s.AllFaces()];
             var moved = new List<Face>();
@@ -51,7 +53,7 @@ public static partial class OffsetOperations
             {
                 if (!own.Any(o => o.IsSame(face)))
                 {
-                    throw new KernelArgumentException("A face to offset isn't one of the solid's own.", nameof(faces));
+                    throw new KernelArgumentException("A face to offset isn't one of the shape's own.", nameof(faces));
                 }
                 if (!moved.Any(m => m.IsSame(face)))
                 {
@@ -62,7 +64,35 @@ public static partial class OffsetOperations
             {
                 throw new KernelArgumentException("Give at least one face to offset.", nameof(faces));
             }
-            return FacesOffset(s, [.. moved], distance, progress, cancellationToken);
+            if (solids.Length == 1)
+            {
+                return FacesOffset(solids[0], [.. moved], distance, progress, cancellationToken);
+            }
+
+            // A shape of several solids: the one the faces are on moved, the others kept
+            Solid[] holding = [.. solids.Where(o => moved.Any(f => o.AllFaces().Any(g => g.IsSame(f))))];
+            if (holding.Length != 1)
+            {
+                return Result<ShapeWithHistory<Shape>>.Failure([FacesRefused(distance, $"the faces are on {holding.Length} of the shape's solids; move the faces of one "
+                                                                                       + "solid at a time", moved.Select(static f => (Shape)f))]);
+            }
+            Result<ShapeWithHistory<Shape>> one = FacesOffset(holding[0], [.. moved], distance, progress, cancellationToken);
+            if (!one.TryGetValue(out ShapeWithHistory<Shape>? done))
+            {
+                return one;
+            }
+            var builder = new BrepBuilder();
+            var compound = new Compound();
+            builder.MakeCompound(ref compound);
+            builder.Add(compound, done.Shape);
+            foreach (Solid kept in solids.Where(o => !o.IsSame(holding[0])))
+            {
+                builder.Add(compound, kept);
+            }
+            Shape together = compound;
+            History history = done.History.ToEngine();
+            return EngineOperation.Run<Shape>(_ => new EngineOutcome(true, () => together, history, Valid: true),
+                                              FacesRefused(distance, "the offset failed", moved.Select(static f => (Shape)f)), progress, cancellationToken);
         }
     }
 
@@ -89,10 +119,7 @@ public static partial class OffsetOperations
         {
             if (RoundsBeside(solid, faces, rounds) is { } tangent)
             {
-                return new EngineOutcome(false, static () => default,
-                                         Failure: FacesRefused(distance, "a face beside a moved one meets it tangentially and isn't a round (a cylinder, torus "
-                                                                         + "or sphere tangent to it and to one other face), so what it should become isn't known",
-                                                               [tangent.Face, tangent.Other]));
+                return new EngineOutcome(false, static () => default, Failure: FacesRefused(distance, tangent.Why, [tangent.Face, tangent.Other]));
             }
             return MovedSharp(solid, faces, rounds, distance, range);
         }, FacesRefused(distance, "the offset failed", faces.Select(static f => (Shape)f)), progress, cancellationToken, FacesWhat);
@@ -105,6 +132,7 @@ public static partial class OffsetOperations
         History record = movedSharp.History.ToEngine();
         var after = new FilletLimits.Neighbours(movedSharp.Shape);
         var again = new List<EdgeFillet>();
+        var edgesOf = new List<(FaceRound Round, Edge[] Edges)>();
         foreach (FaceRound round in rounds)
         {
             IReadOnlyList<Shape> ones = Images(record, round.One), twos = Images(record, round.Two);
@@ -115,6 +143,7 @@ public static partial class OffsetOperations
                 return Refused($"the faces either side of the round of {round.Radius:G6} no longer meet once moved", [round.Face]);
             }
             again.AddRange(meeting.Select(e => new EdgeFillet(e, round.Radius)));
+            edgesOf.Add((round, meeting));
         }
         Result<ShapeWithHistory<Shape>> rounded = movedSharp.Shape.Fillet(again, FilletOptions.Default, progress, cancellationToken);
         if (!rounded.TryGetValue(out ShapeWithHistory<Shape>? done))
@@ -126,11 +155,12 @@ public static partial class OffsetOperations
         History history = new(record);
         History filleting = done.History.ToEngine();
         history.Merge(filleting);
-        foreach (FaceRound round in rounds)
+        // Each new round generated by the old round whose two faces meet at its edge, not by any other of its radius
+        foreach ((FaceRound round, Edge[] edges) in edgesOf)
         {
-            foreach (EdgeFillet fillet in again.Where(f => f.Radius == round.Radius))
+            foreach (Edge edge in edges)
             {
-                foreach (Shape made in filleting.Generated(fillet.Edge))
+                foreach (Shape made in filleting.Generated(edge))
                 {
                     if (made.Type == ShapeKind.Face)
                     {
@@ -145,7 +175,7 @@ public static partial class OffsetOperations
     }
 
     // The rounds beside the moved faces, into rounds; the moved face and its neighbour where one is tangent to it and isn't a round
-    private static (Face Face, Face Other)? RoundsBeside(Shape solid, Face[] faces, List<FaceRound> rounds)
+    private static (Face Face, Face Other, string Why)? RoundsBeside(Shape solid, Face[] faces, List<FaceRound> rounds)
     {
         var neighbours = new FilletLimits.Neighbours(solid);
         foreach (Face face in faces)
@@ -158,9 +188,13 @@ public static partial class OffsetOperations
                     {
                         continue;
                     }
-                    if (RoundBeside(neighbours, other, face) is not { } round)
+                    if (RoundBeside(neighbours, other, face, out bool chained) is not { } round)
                     {
-                        return (face, other);
+                        return (face, other, chained
+                            ? "a round beside a moved face runs on into other rounds (a chain of rounds, or a corner's blend, as where every edge "
+                              + "of a box is rounded), which moving faces doesn't build yet"
+                            : "a face beside a moved one meets it tangentially and isn't a round (a cylinder, torus or sphere tangent to it and to "
+                              + "one other face), so what it should become isn't known");
                     }
                     rounds.Add(round);
                 }
@@ -224,7 +258,7 @@ public static partial class OffsetOperations
         offset.MakeOffsetShape(range);
         if (!offset.IsDone)
         {
-            return Refused($"OCCT's offset failed ({StatusDiagnostics.ToDiagnostic(offset.Error())?.Message})", faces.Select(static f => (Shape)f));
+            return Refused($"OCCT's offset failed ({StatusDiagnostics.ToDiagnostic(offset.Error())?.Message.TrimEnd('.')})", faces.Select(static f => (Shape)f));
         }
         Shape skin = offset.Shape();
         Solid moved;
@@ -246,7 +280,7 @@ public static partial class OffsetOperations
         }
         if (Validity.Problem(moved, FacesWhat) is { } invalid)
         {
-            return Refused($"the result isn't valid: {invalid.Message}", faces.Select(static f => (Shape)f));
+            return Refused($"the result isn't valid: {invalid.Message.TrimEnd('.')}", faces.Select(static f => (Shape)f));
         }
         History offsetting = MakerOutcome.HistoryOf(new MovedFacesHistory(offset), [sharp]);
 
@@ -351,9 +385,13 @@ public static partial class OffsetOperations
         return true;
     }
 
+    private static bool IsRoundSurface(Face face) =>
+        new FaceSurfaceAdaptor(face).GetType() is SurfaceKind.Cylinder or SurfaceKind.Torus or SurfaceKind.Sphere;
+
     // The round a face is, beside the moved face: a cylinder, torus or sphere tangent to it and to one other face; null otherwise
-    private static FaceRound? RoundBeside(FilletLimits.Neighbours neighbours, Face face, Face moved)
+    private static FaceRound? RoundBeside(FilletLimits.Neighbours neighbours, Face face, Face moved, out bool chained)
     {
+        chained = false;
         var surface = new FaceSurfaceAdaptor(face);
         double radius = surface.GetType() switch
         {
@@ -377,6 +415,8 @@ public static partial class OffsetOperations
                 }
                 if (two is not null && !two.Value.IsSame(other))
                 {
+                    // Tangent to more than two faces: a round running on into others, where those are rounds too
+                    chained = IsRoundSurface(other) || IsRoundSurface(two.Value);
                     return null;
                 }
                 two = other;

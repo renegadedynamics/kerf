@@ -47,5 +47,19 @@ public class OffsetFacesTests
         Part box = new Box(10, 10, 10);
         Assert.Throws<ArgumentOutOfRangeException>(() => OffsetFaces(box, [], 1));
         Assert.Throws<ArgumentOutOfRangeException>(() => OffsetFaces(box, [box.Faces().First()], 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => OffsetFaces(box, [box.Faces().First()], 1e-8));
+    }
+
+    // A part of two solids (review 1, S3): the face's own solid is moved, the other kept, and nothing is thrown
+    [Fact]
+    public void On_a_part_of_two_solids_the_faces_solid_moves()
+    {
+        Part two = new Box(40, 30, 20, align: Align.Minimum) + new Box(10, 10, 10, align: Align.Minimum).Located(Placement.At(new Point3D(100, 0, 0)));
+        Assert.Equal(2, two.Solids().Count);
+        Face top = two.Faces().Single(f => Math.Abs(f.Center().Z - 20) < 1e-9);
+        Result<Part> made = OffsetFaces(two, [top], 2);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(2, made.Value.Solids().Count);
+        Assert.Equal(40 * 30 * 22 + 1000, made.Value.Volume, 1e-6);
     }
 }
