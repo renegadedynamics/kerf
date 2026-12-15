@@ -155,8 +155,8 @@ public class LoftThrowsTests
         Assert.Contains("vector has zero norm", zero.Diagnostics[0].Message);
         var nul = Assert.Throws<ModelingException>(() => ControlledLoft.Netted<int>(() => throw new NullReferenceException()));
         Assert.Equal(DiagnosticCode.EngineFault, nul.Diagnostics[0].Code);
-        Assert.Throws<ArgumentException>(() => ControlledLoft.Netted<int>(() => throw new ArgumentException("misuse")));
-        Assert.Throws<ArgumentOutOfRangeException>(() => ControlledLoft.Netted<int>(() => throw new ArgumentOutOfRangeException("misuse")));
+        Assert.Throws<ArgumentException>(() => ControlledLoft.Netted<int>(() => throw new ArgumentException("misuse")));  // .NET's own
+        Assert.Throws<ArgumentOutOfRangeException>(() => ControlledLoft.Netted<int>(() => throw new ArgumentOutOfRangeException("misuse")));  // .NET's own
         Assert.Throws<OperationCanceledException>(() => ControlledLoft.Netted<int>(() => throw new OperationCanceledException()));
         // Through Loft: an interpolation not one of its values is misuse, thrown as before
         var sections = new[] { (Shape)LoftEndsTests.Circle(1, 0), LoftEndsTests.Circle(1, 5) };

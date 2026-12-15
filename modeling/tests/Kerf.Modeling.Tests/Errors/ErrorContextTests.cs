@@ -50,7 +50,7 @@ public class ErrorContextTests
 
         // And the layer's own misuse, an argument exception of .NET's, passes through as it is
         var misuse = new ArgumentException("Locations doesn't accept type Int32");
-        Assert.Same(misuse, Assert.Throws<ArgumentException>(() => Failures.Try<int>(() => throw misuse)));
+        Assert.Same(misuse, Assert.Throws<ArgumentException>(() => Failures.Try<int>(() => throw misuse)));  // .NET's own
     }
 
     [Fact]
@@ -99,7 +99,7 @@ public class ErrorContextTests
     public void TheLayersOwnErrorsPassThrough()
     {
         // The modelling layer's own errors pass through unchanged
-        var e = Assert.Throws<ArgumentException>(() => Failures.Doing<int>(() => "outer", () => throw new ArgumentException("mine")));
+        var e = Assert.Throws<ArgumentException>(() => Failures.Doing<int>(() => "outer", () => throw new ArgumentException("mine")));  // .NET's own
         Assert.Equal("mine", e.Message);
     }
 

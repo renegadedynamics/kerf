@@ -12,6 +12,7 @@ Sources (modeling/src/Kerf.Modeling, sketching/src/Kerf.Sketching):
   new [System.]ArgumentNullException(          -> new LayerArgumentNullException(
   [System.]ArgumentNullException.ThrowIf…(     -> LayerArgumentNullException.ThrowIf…(
   [System.]ArgumentOutOfRangeException.ThrowIf…( -> LayerArgumentOutOfRangeException.ThrowIf…(
+  ArgumentException M() => new(               -> ArgumentException M() => new LayerArgumentException(
   (a catch, an `is`, a `when` filter, a cref: untouched; the new types derive from .NET's, so those still match)
 Tests (modeling/tests/Kerf.Modeling.Tests, sketching/tests/Kerf.Sketching.Tests):
   Assert.Throws<ArgumentException>(            -> KerfAssert.Throws<ArgumentException>(   (and the two kin)
@@ -30,6 +31,8 @@ SKIP_FILES = {"LayerArgumentErrors.cs"}
 
 # Not preceded by a word character or a dot (so LayerArgumentException and Foo.ArgumentException stay), optionally System.
 CREATION = re.compile(r"(?<![\w.])new(\s+)(?:global::)?(?:System\.)?Argument(OutOfRange|Null)?Exception(?=\s*\()")
+# A member declared as returning .NET's type that makes it target-typed: `ArgumentException NoVolume() => new(...)`
+TARGET_TYPED = re.compile(r"(?<![\w.])(?:System\.)?Argument(OutOfRange|Null)?Exception(\s+\w+\([^()]*\)\s*=>\s*)new\(")
 HELPER = re.compile(r"(?<![\w.])(?:global::)?(?:System\.)?Argument(OutOfRange|Null)Exception\.ThrowIf(\w+)(?=\s*\()")
 ASSERT = re.compile(r"(?<![\w.])Assert\.Throws<(?:System\.)?Argument(OutOfRange|Null)?Exception>(?=\s*\()")
 DOTNET_OWN = "// .NET's own"
@@ -37,6 +40,7 @@ DOTNET_OWN = "// .NET's own"
 
 def swap_source(text):
     text = CREATION.sub(lambda m: f"new{m.group(1)}LayerArgument{m.group(2) or ''}Exception", text)
+    text = TARGET_TYPED.sub(lambda m: f"Argument{m.group(1) or ''}Exception{m.group(2)}new LayerArgument{m.group(1) or ''}Exception(", text)
     return HELPER.sub(lambda m: f"LayerArgument{m.group(1)}Exception.ThrowIf{m.group(2)}", text)
 
 
