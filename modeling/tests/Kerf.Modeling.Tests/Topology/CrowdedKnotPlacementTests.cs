@@ -7,7 +7,7 @@ using Kerf.Geometry;
 using Kerf.Modeling;
 
 /// <summary>
-/// A curve's placements on a B-spline whose knots crowd at one place (decision 90321): the wire's parameter is found by
+/// A curve's placements on a B-spline whose knots crowd at one place (decision 90521): the wire's parameter is found by
 /// projection, which seeds from samples even in the parameter and missed most of such a curve.
 /// </summary>
 public class CrowdedKnotPlacementTests

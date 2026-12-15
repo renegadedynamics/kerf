@@ -354,7 +354,7 @@ internal class CorrectedFrenet : TrihedronLaw
             if (StandsStill(t[i], t[i + 1]))
             {
                 // A span where the curve doesn't move (a repeated polyline point) has no tangent to follow: the angle law
-                // holds its value across it, as if the span weren't there (decision 90323)
+                // holds its value across it, as if the span weren't there (decision 90523)
                 func = new Constant();
                 ((Constant)func).Set(startAng, t[i], t[i + 1]);
             }
@@ -392,7 +392,7 @@ internal class CorrectedFrenet : TrihedronLaw
         }
     }
 
-    /// <summary>Whether the curve stays within confusion of its start at five points of [first, last] (decision 90323).</summary>
+    /// <summary>Whether the curve stays within confusion of its start at five points of [first, last] (decision 90523).</summary>
     private bool StandsStill(double first, double last)
     {
         _curve!.D0(first, out Point3D p0);
@@ -419,7 +419,7 @@ internal class CorrectedFrenet : TrihedronLaw
 
     /// <summary>
     /// The most passes of InitInterval's loop on one interval, a sample taken or a step halved, before it fails loudly
-    /// (decision 90322). Each sample past <see cref="SampleBudget"/> moves on by at least the interval over the budget unless
+    /// (decision 90522). Each sample past <see cref="SampleBudget"/> moves on by at least the interval over the budget unless
     /// the turn halves the step, and a step halves at most about 1,100 times before it can't move the parameter; ordinary
     /// curves take a few thousand passes.
     /// </summary>
@@ -460,7 +460,7 @@ internal class CorrectedFrenet : TrihedronLaw
         double currParam = param;
         double dLast = last - global::Kerf.Engine.Foundation.Precision.PConfusion();
         // Where halving can no longer move the parameter, the next sample is taken one representable step on whatever
-        // the turn, and the loop is capped: OCCT's could accept a step of zero and repeat it for ever (decision 90322)
+        // the turn, and the loop is capped: OCCT's could accept a step of zero and repeat it for ever (decision 90522)
         bool takeNext = false;
         long passes = 0;
         double firstTry = step;
@@ -554,7 +554,7 @@ internal class CorrectedFrenet : TrihedronLaw
                 if (!(param + currStep > param))
                 {
                     // The tangent turns by a third of a turn or more within one unit in the last place: no step resolves
-                    // it, so the step first tried from here is taken as it is (decision 90322). Not one ulp: the angle
+                    // it, so the step first tried from here is taken as it is (decision 90522). Not one ulp: the angle
                     // law is interpolated through its samples, and two a unit apart make that interpolation fail.
                     currStep = Math.Max(firstTry, Math.BitIncrement(param) - param);
                     takeNext = true;

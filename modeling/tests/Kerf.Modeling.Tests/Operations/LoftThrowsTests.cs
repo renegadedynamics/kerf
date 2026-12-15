@@ -1,4 +1,4 @@
-// The loft's throws on legitimate input (lane FA, decisions 90301 to 90303): a centerline that stops (coincident poles),
+// The loft's throws on legitimate input (lane FA, decisions 90501 to 90503): a centerline that stops (coincident poles),
 // knots a few ulps apart at a high degree, and the safety net that turns a fault into kerf.engine-fault. Each checked against geometry computed here, from the
 // poles or the lines, not by the code under test.
 
@@ -32,7 +32,7 @@ public class LoftThrowsTests
     public void A_centerline_that_stops_and_turns_is_refused_as_a_corner_of_its_one_sided_tangents()
     {
         // stall:3:30: poles 15 to 18 at one place Q. The span before is P14 Q Q Q, a straight line into Q along Q − P14; the
-        // span after Q Q Q P19, straight out along P19 − Q; the span between is the point Q. Before decision 90301 it threw
+        // span after Q Q Q P19, straight out along P19 − Q; the span between is the point Q. Before decision 90501 it threw
         // "vector has zero norm" (Piece.Tangent at the knot)
         var (path, poles) = Stall(3, 30, 0.5);
         var made = Along(path, 1);
@@ -55,7 +55,7 @@ public class LoftThrowsTests
     {
         // A stop that goes on the same way (amp 0: all poles on the x axis) is refused as a stop, as the kernel's
         // MinimalTwist frames can't be taken there; at degree 5 the knot isn't one the loft's faces are cut at (C4), and a
-        // stop there threw from the frames too (decision 90301). With the wave, degree 5 turns the same corner as degree 3
+        // stop there threw from the frames too (decision 90501). With the wave, degree 5 turns the same corner as degree 3
         var (path, poles) = Stall(degree, 30, amp);
         var made = Along(path, 1);
         Assert.True(made.IsFailure);
@@ -79,7 +79,7 @@ public class LoftThrowsTests
         // and goes on the same way (the review's bezstop:3:4). Turning: hodograph poles (30, 0, 30), (−30, 0, 0), (30, 0, −30),
         // so C′(½) = 0 and C″(½) = (0, 0, −60): a cusp, which comes in along +z and leaves along −z, a turn of π, at
         // C(½) = (P0 + 3P1 + 3P2 + P3)/8 = (5, 0, 7.5). Before, the stop was met inside the loft and reported as an engine
-        // fault (decision 90303's net); now Bands finds it (decision 90301)
+        // fault (decision 90503's net); now Bands finds it (decision 90501)
         Point3D[] poles = turns ? [new(0, 0, 0), new(10, 0, 10), new(0, 0, 10), new(10, 0, 0)] : [new(0, 0, 0), new(10, 0, 0), new(0, 0, 0), new(10, 0, 0)];
         var path = new Curve([ShapeFactory.FromCurve(new BSplineCurve3D(poles, [0.0, 1.0], [4, 4], 3)).Value]);
         var made = Along(path, 0.5);
@@ -115,7 +115,7 @@ public class LoftThrowsTests
     [Fact]
     public void A_degree_25_centerline_with_knots_five_ulps_apart_is_lofted()
     {
-        // ulp5:25:60: every other interior knot moved to 5 ulps past the one before it. Before decision 90302 the Bézier
+        // ulp5:25:60: every other interior knot moved to 5 ulps past the one before it. Before decision 90502 the Bézier
         // conversion of the curvature bound read past the poles (Geom_BSplineCurve::Pole) and the loft threw. Its surface is
         // checked at a radius from the centerline measured here (DistanceTo the centerline's edge)
         const int degree = 25, count = 60;
@@ -148,7 +148,7 @@ public class LoftThrowsTests
     [Fact]
     public void A_fault_inside_the_loft_is_a_failure_and_misuse_still_throws()
     {
-        // The net (decision 90303): the kernel's own failure (a zero vector normalized), a kernel argument refusal and a
+        // The net (decision 90503): the kernel's own failure (a zero vector normalized), a kernel argument refusal and a
         // bug's kind become kerf.engine-fault; the layer's own failure passes as it is; misuse and cancellation still throw
         var zero = Assert.Throws<ModelingException>(() => ControlledLoft.Netted<int>(() => { _ = new Vector3D(0, 0, 0).Normalized(); return 0; }));
         Assert.Equal(DiagnosticCode.EngineFault, zero.Diagnostics[0].Code);

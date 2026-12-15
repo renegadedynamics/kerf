@@ -357,7 +357,7 @@ internal class Frenet : TrihedronLaw
     /// <summary>
     /// The trihedron at the nearest point, in steps of <paramref name="dPar"/>, where the curve moves: backward, or
     /// forward within <paramref name="dPar"/> of the start, then the other way. Where the curve stands still on all of its
-    /// range it looks on the whole curve, and where that stands still too there is none, and it throws (decision 90323).
+    /// range it looks on the whole curve, and where that stands still too there is none, and it throws (decision 90523).
     /// </summary>
     private bool StillD0(double param, double dPar, ref Vector3D tangent, ref Vector3D normal, ref Vector3D biNormal, int depth)
     {
@@ -478,7 +478,7 @@ internal class Frenet : TrihedronLaw
     }
 
     /// <summary>
-    /// The deepest D0 looks for the trihedron at a nearby point where the curve stops (decision 90323). OCCT's recursion
+    /// The deepest D0 looks for the trihedron at a nearby point where the curve stops (decision 90523). OCCT's recursion
     /// had no bound: where the curve stands still around the point, it stepped back and forth for ever and overflowed the
     /// stack, which no caller can catch.
     /// </summary>
@@ -594,7 +594,7 @@ internal class Frenet : TrihedronLaw
             if (ndu <= tol)
             {
                 // The curve stands still around the point (a repeated pole of a polyline): it has no direction here, so
-                // its trihedron is the one where it last moved, or near the start where it first moves (decision 90323)
+                // its trihedron is the one where it last moved, or near the start where it first moves (decision 90523)
                 return StillD0(param, dPar, ref tangent, ref normal, ref biNormal, depth);
             }
             // Recursive calling is used for determine of trihedron for
@@ -939,7 +939,7 @@ internal class Frenet : TrihedronLaw
         biNormal = biNormal.Normalized();
         k = i;
 
-        // The side probe that orients the trihedron (decision 90324). OCCT called the public D0 at u + h, which restarted
+        // The side probe that orients the trihedron (decision 90524). OCCT called the public D0 at u + h, which restarted
         // the nearby-point depth, and where h is below half an ulp of u (knots crowded near the end of the range) u + h
         // == u, so it probed the same singular point for ever and overflowed the stack. The probe now steps to the next
         // representable parameter out of the singular neighborhood, in h's direction (towards the middle of the

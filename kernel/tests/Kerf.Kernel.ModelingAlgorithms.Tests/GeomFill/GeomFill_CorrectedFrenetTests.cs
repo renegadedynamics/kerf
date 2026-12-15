@@ -315,7 +315,7 @@ public class GeomFill_CorrectedFrenetTests
         // On a thread, so a regression fails the test rather than hanging the run
         var setUp = Task.Run(() => law.SetCurve(curve));
         // Ends: a TimeoutException fails the test. Past the turn the law's samples crowd toward it in ulps, which its
-        // interpolation refuses: a loud failure (decision 90322), where OCCT never returned
+        // interpolation refuses: a loud failure (decision 90522), where OCCT never returned
         try
         {
             await setUp.WaitAsync(TimeSpan.FromSeconds(60));

@@ -501,7 +501,7 @@ internal static partial class ControlledLoft
     /// <summary>
     /// The places strictly inside the knot spans of <paramref name="spline"/> within [<paramref name="lo"/>,
     /// <paramref name="hi"/>] where the speed |C′| is at most <paramref name="limit"/>: where the curve stops between knots
-    /// (decision 90301). On a non-rational, non-periodic spline, C′ on a span is a convex combination of the span's p
+    /// (decision 90501). On a non-rational, non-periodic spline, C′ on a span is a convex combination of the span's p
     /// hodograph poles Qᵢ = p(Pᵢ₊₁ − Pᵢ)/(uᵢ₊ₚ₊₁ − uᵢ₊₁), so where some Qⱼ has a positive dot product with every one of them,
     /// C′ can't vanish there and the span isn't searched: an ordinary centerline costs p² dot products a span and no
     /// evaluation. The other spans (and every span of a rational or periodic spline) are sampled at 16 places, and from
@@ -621,7 +621,7 @@ internal static partial class ControlledLoft
                 }
             }
             cuts.Add(tb);
-            // Where the curve stops (its speed vanishes: coincident poles, decision 90301) at its ends or at a knot between, cut
+            // Where the curve stops (its speed vanishes: coincident poles, decision 90501) at its ends or at a knot between, cut
             // or not: where it leaves in another direction than it came, a corner, refused as one between curves is; where
             // it goes on the same way, refused as a stop, as the kernel's MinimalTwist frames, which the loft's are carried
             // from, can't be taken there (both threw before, "vector has zero norm"). A stop between knots is found by

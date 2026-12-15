@@ -325,7 +325,7 @@ public sealed partial class BSplineCurve3D : BoundedCurve3D
     /// <summary>Raises the multiplicities of the knots I1 to I2 to M.</summary>
     /// <remarks>
     /// Kerf: the knots go in with no tolerance beyond a unit in the last place (OCCT: Epsilon(1.0), 2.2e-16 whatever the
-    /// knot's size; decision 90302). They are the curve's own knots, so each matches itself exactly; with OCCT's tolerance
+    /// knot's size; decision 90502). They are the curve's own knots, so each matches itself exactly; with OCCT's tolerance
     /// two knots a few ulps apart below 0.25 matched as one, the one raised twice (capped at the degree) and the other
     /// left as it was, so a knot meant to be of multiplicity M wasn't, and BSplineCurveToBezierCurve, which takes every
     /// knot as of the degree, read past the poles (Geom_BSplineCurve::Pole).

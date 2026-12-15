@@ -7,7 +7,7 @@ using Kerf.Geometry;
 using Kerf.Modeling;
 
 /// <summary>
-/// Placements on a polyline (a degree-1 B-spline) with a repeated point (decision 90323): Frenet's search for a nearby
+/// Placements on a polyline (a degree-1 B-spline) with a repeated point (decision 90523): Frenet's search for a nearby
 /// point where the curve moves overflowed the stack there (FA review 1, N1).
 /// </summary>
 public class RepeatedPointPlacementTests

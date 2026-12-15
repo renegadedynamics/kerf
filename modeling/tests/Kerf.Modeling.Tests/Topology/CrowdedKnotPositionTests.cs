@@ -7,7 +7,7 @@ using Kerf.Geometry;
 using Kerf.Modeling;
 
 /// <summary>
-/// Positions and placements on B-splines whose knots crowd at the start, the middle or the end (decisions 90324, 90383),
+/// Positions and placements on B-splines whose knots crowd at the start, the middle or the end (decisions 90524, 90383),
 /// checked against the spline's own de Boor evaluation and arc length, computed here and not by the kernel.
 /// </summary>
 public class CrowdedKnotPositionTests

@@ -809,11 +809,11 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// The loft's safety net (decision 90303): an exception the loft didn't mean to let out, met on legitimate input, is a
+    /// The loft's safety net (decision 90503): an exception the loft didn't mean to let out, met on legitimate input, is a
     /// failure of the loft, <c>kerf.engine-fault</c> (as a fault in the port is where the kernel's operations, the Booleans
     /// among them, meet one), never a crash of the application calling a method that returns a result. Caught: one of the
     /// kernel's own failures, a geometry it couldn't make or an index it refused (as the kernel's <c>Refusal.IsFailure</c>: "vector has zero
-    /// norm" from a tangent taken where a curve stops, decision 90301; Geom_BSplineCurve::Pole, decision 90302), and an
+    /// norm" from a tangent taken where a curve stops, decision 90501; Geom_BSplineCurve::Pole, decision 90502), and an
     /// exception of a bug's kind (as the kernel's <c>Refusal.IsBugKind</c>: a null reference, a bad cast, an index out of range, a division
     /// by zero), but .NET's own ArgumentOutOfRangeException, which the layer throws as misuse itself (IsFault). Not caught: the layer's own
     /// argument exceptions (a section of no kind a loft takes, a point not near its section; the caller's broken

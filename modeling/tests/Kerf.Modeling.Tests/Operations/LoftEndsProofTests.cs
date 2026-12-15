@@ -95,7 +95,7 @@ public class LoftEndsProofTests
     }
 
     /// <summary>
-    /// A foot on a loft's face put on the face's edge where it lies beside it (decision 90401): each parameter within 1e-6
+    /// A foot on a loft's face put on the face's edge where it lies beside it (decision 90541): each parameter within 1e-6
     /// of its range from a finite bound of the face's parameter domain (its <c>Bounds</c>) is put on that bound. A foot found to 1e-10 of the size lies
     /// up to about 1e-9 of the parameter inside the face, and where a Curvature end's tangent is short (a small weight) the
     /// curvature across the section changes about as 1/w³ per unit distance from it: read there, the measure saw the face
@@ -165,7 +165,7 @@ public class LoftEndsProofTests
                     var (uv, gap) = f.ParametersOf(q, footing);
                     var surface = f.ToSurface().Value;
                     var (fu, fv) = (uv.X, uv.Y);
-                    // On the loft's edge, not beside it (decision 90401)
+                    // On the loft's edge, not beside it (decision 90541)
                     if (!target)
                         (fu, fv) = OnEdge(surface.Bounds, fu, fv);
                     var d = surface.Derivatives(fu, fv, 2);

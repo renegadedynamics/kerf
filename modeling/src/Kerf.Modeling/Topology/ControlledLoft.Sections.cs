@@ -188,14 +188,14 @@ internal static partial class ControlledLoft
 
         /// <summary>
         /// The unit tangent the way the loft runs round the section. Where the curve stops (its speed vanishes: coincident
-        /// poles, decision 90301), the tangent as the curve leaves the place, on the side the piece lies at its ends and the
+        /// poles, decision 90501), the tangent as the curve leaves the place, on the side the piece lies at its ends and the
         /// way the loft runs elsewhere (<see cref="Leaving"/>).
         /// </summary>
         public Vector3D Tangent(double t) => Leaving(t, t == T1 ? -Math.Sign(T1 - T0) : Math.Sign(T1 - T0));
 
         /// <summary>
         /// The unit tangent the way the loft runs, as the limit from one side of <paramref name="t"/> (<paramref name="side"/>
-        /// +1: greater parameters; −1: smaller) (decision 90301). Where the speed is more than 1e-12 of the piece's mean speed,
+        /// +1: greater parameters; −1: smaller) (decision 90501). Where the speed is more than 1e-12 of the piece's mean speed,
         /// the first derivative, as before. Where it is less (the curve stops), the first derivative of the curve that doesn't
         /// vanish there (its reach over the piece more than 1e-6 of the largest's), from that side (evaluated a few ulps in: where a B-spline's top derivative jumps at a knot), turned
         /// the way the curve moves there: C(t + h) − C(t) ≈ Dⁿ hⁿ / n!, so moving forward in the parameter the curve runs
@@ -339,7 +339,7 @@ internal static partial class ControlledLoft
         // even cells past MostCells knots: on those, as on the 32 even cells of a section or a rail, a cell may run across a
         // degree-1 rail's corner, where the table itself is off (a single rule over a kink: LoftEndsTests' rail tabulates
         // 30.55 for its 30 mm) and the inversion gives a t without settling (0.052 mm off), so a miss there isn't a sign of
-        // a wrong t on the table's own terms; making it right is cutting those tables at knots (lane FA's report, 90304)
+        // a wrong t on the table's own terms; making it right is cutting those tables at knots (lane FA's report, 90504)
         private void Missed(double coordinate, double length, double miss)
         {
             if (Math.Abs(miss) <= 1e-9 * length)

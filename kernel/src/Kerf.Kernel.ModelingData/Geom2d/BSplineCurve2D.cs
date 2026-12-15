@@ -371,7 +371,7 @@ public sealed partial class BSplineCurve2D : BoundedCurve2D
     }
 
     /// <summary>Raises the multiplicities of the knots of indexes I1 to I2 to M.</summary>
-    /// <remarks>Kerf: with no tolerance beyond a unit in the last place, as BSplineCurve3D (decision 90302).</remarks>
+    /// <remarks>Kerf: with no tolerance beyond a unit in the last place, as BSplineCurve3D (decision 90502).</remarks>
     internal void IncreaseMultiplicity(int i1, int i2, int M)
     {
         CheckMutable();

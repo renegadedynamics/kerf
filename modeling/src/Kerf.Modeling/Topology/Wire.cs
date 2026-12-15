@@ -83,7 +83,7 @@ public static partial class WireExtensions
 
         /// <summary>
         /// The wire curve's parameter at a position, by its own arc length, where the projection of the position's point
-        /// missed (decision 90321): the projection seeds from samples evenly spread in the parameter, and on knots crowded
+        /// missed (decision 90521): the projection seeds from samples evenly spread in the parameter, and on knots crowded
         /// at one place (k⁸ toward 0, or toward 0.5) most of the curve lies between two samples, so the search never reaches
         /// it. The parameter is kept only where it gives the point within tolerance.
         /// </summary>
