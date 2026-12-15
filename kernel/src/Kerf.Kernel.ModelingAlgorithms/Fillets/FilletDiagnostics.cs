@@ -42,6 +42,20 @@ public static class FilletDiagnostics
     /// </summary>
     public static DiagnosticCode SelfIntersecting { get; } = new("fillet.self-intersecting");
 
+    /// <summary>
+    /// An error: the algorithm's fillet isn't the edge's round, as its ball came to rest on the edge of something it ran into
+    /// beside the edge, such as a hole's rim in a face (lane FF; decision 90603, placeholder), and the round couldn't be cut
+    /// and checked in its place: <c>fillet.off-round</c>. The message names the edge.
+    /// </summary>
+    public static DiagnosticCode OffRound { get; } = new("fillet.off-round");
+
+    /// <summary>
+    /// A warning: the fillet or chamfer is wider than a wall of the part beside its edge, and cuts through it into the space
+    /// behind (lane FF; decision 90605, placeholder): <c>fillet.through-wall</c>. The result is the edge's round (or chamfer)
+    /// cut as if that space came after it; a smaller size keeps the wall closed. The message names the edges.
+    /// </summary>
+    public static DiagnosticCode ThroughWall { get; } = new("fillet.through-wall");
+
     /// <summary>An error: the size of a 2D fillet or chamfer at a corner couldn't be computed (no arc or line of that size
     /// touches both edges there): <c>fillet.size-not-computed</c>.</summary>
     public static DiagnosticCode SizeNotComputed { get; } = new("fillet.size-not-computed");

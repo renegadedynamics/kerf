@@ -402,6 +402,15 @@ public static class FilletOperations
                         outcome = outcome with { Warnings = [.. outcome.Warnings.IsDefault ? [] : outcome.Warnings, CornerWarning(strays)] };
                     }
 
+                    // Where a straight edge's round runs into something beside it, as a hole in a face, ChFi3d can rest its ball on
+                    // the thing's edge and keep material the round cuts: a face off the round, valid and wrong. The round cut in
+                    // its place, or a failure saying so (lane FF; decision 90603, placeholder). Only such edges are asked
+                    if (options.CheckResult && FilletLimits.OffRound(solid, specs, options, FilletFaces(fillet)))
+                    {
+                        return FilletLimits.RoundCut(solid, specs, options)
+                               ?? new EngineOutcome(false, static () => default, Failure: FilletLimits.OffRoundFailure(specs), MoreFailures: [FilletLimits.OffRoundFailure(specs)]);
+                    }
+
                     // Where a rim's arc ends on two concave edges and ChFi3d's faces there aren't tangent to one another, its result
                     // is wrong, though valid: the one made rim first, which is proved, in its place (unit 15T4). A caller who has
                     // left the check out has asked for what the algorithm makes
@@ -495,6 +504,18 @@ public static class FilletOperations
                 return fillet;
             }
 
+            // The faces ChFi3d built, on each of its surfaces
+            static IEnumerable<Shape> FilletFaces(MakeFillet fillet)
+            {
+                for (int i = 1; i <= fillet.SurfaceCount; i++)
+                {
+                    foreach (Shape face in fillet.NewFaces(i))
+                    {
+                        yield return face;
+                    }
+                }
+            }
+
             // ChFi3d on one edge alone, at the radius asked
             Shape? Alone(Edge edge)
             {
@@ -513,6 +534,21 @@ public static class FilletOperations
                 Validity.ToleranceProblem(made, ToleranceLimit(solid, specs.Max(s => Math.Max(s.Radius, s.EndRadius ?? 0.0))), "The fillet's result")
                 ?? EdgeCrossings.Problem(solid, made, "The fillet's result", FilletDiagnostics.SelfIntersecting)
                 ?? FilletLimits.VolumeChangeProblem(solid, made, filletReaches.Value, "The fillet's result", "a fillet of these radii");
+
+            // A face it made passes through another of the part, as a round wider than a wall beside its edge cuts into the space
+            // behind it: on a straight edge between planes, the round cut through, with a warning; otherwise the failure stands
+            // (lane FF; decision 90605, placeholder)
+            if (options.CheckResult && done.IsFailure && done.Error!.Code == FilletDiagnostics.SelfIntersecting
+                && FilletLimits.RoundCut(solid, specs, options) is { } through)
+            {
+                Diagnostic opened = FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius");
+                Result<ShapeWithHistory<Shape>> cut = EngineOperation.Run<Shape>(_ => through with { Warnings = [opened] }, Failure, progress, cancellationToken,
+                                                                                 "The fillet's result", Check);
+                if (cut.IsSuccess)
+                {
+                    return cut;
+                }
+            }
 
             // What ChFi3d made isn't valid: as much a failure of it as any (decision 1910). It costs nothing unless that happens
             if (done.TryGetInvalid(out _))
@@ -842,6 +878,22 @@ public static class FilletOperations
                 Validity.ToleranceProblem(made, ToleranceLimit(solid, specs.Max(s => Math.Max(s.Distance, s.SecondDistance ?? 0.0))), "The chamfer's result")
                 ?? EdgeCrossings.Problem(solid, made, "The chamfer's result", FilletDiagnostics.SelfIntersecting)
                 ?? FilletLimits.VolumeChangeProblem(solid, made, chamferReaches.Value, "The chamfer's result", "a chamfer of these lengths");
+
+            // A face it made passes through another of the part, as a chamfer wider than a wall beside its edge cuts into the space
+            // behind it: on a straight edge between planes, the chamfer cut through, with a warning, as a fillet's (lane FF;
+            // decision 90605, placeholder)
+            if (options.CheckResult && done.IsFailure && done.Error!.Code == FilletDiagnostics.SelfIntersecting
+                && FilletLimits.ChamferCut(solid, specs, faces, options) is { } through)
+            {
+                Diagnostic opened = FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)),
+                                                                     "chamfer", "length");
+                Result<ShapeWithHistory<Shape>> cut = EngineOperation.Run<Shape>(_ => through with { Warnings = [opened] }, ChamferFailureDefault, progress, cancellationToken,
+                                                                                 "The chamfer's result", Check);
+                if (cut.IsSuccess)
+                {
+                    return cut;
+                }
+            }
 
             // What ChFi3d made is broken at a corner: its faces carried on until they meet instead, if that's proved (units 15U,
             // 15V), within its time limit, under the caller's token. Not where what's broken is that construction's own, which

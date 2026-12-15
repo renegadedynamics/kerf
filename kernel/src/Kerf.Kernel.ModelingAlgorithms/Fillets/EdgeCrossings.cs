@@ -5,6 +5,7 @@ using Kerf.Engine.Booleans.Tools;
 using Kerf.Engine.Construction.Library;
 using Kerf.Engine.Foundation;
 using Kerf.Engine.Geometry.Adaptors;
+using Kerf.Engine.Geometry.Api;
 using Kerf.Engine.Geometry.Bounds;
 using Kerf.Engine.Geometry.Bounds.Computation;
 using Kerf.Engine.Intersection.Tools;
@@ -12,6 +13,7 @@ using Kerf.Engine.Measurement;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
+using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 
@@ -53,7 +55,8 @@ internal static class EdgeCrossings
         Crossing? found;
         try
         {
-            found = Find(input, result, null);
+            // Edges first, as before; then a made face that an edge passes through (decision 90601, placeholder)
+            found = Find(input, result, null) ?? ThroughFace(input, result);
         }
         catch (Exception e) when (Refusal.IsFailure(e))
         {
@@ -66,6 +69,11 @@ internal static class EdgeCrossings
         }
 
         Point3D p = crossing.Point;
+        if (!crossing.Face.IsDefault)
+        {
+            return Diagnostic.Error(code, FormattableString.Invariant(
+                $"{what} isn't reliable: a face it made passes through another part of it, crossing an edge at ({p.X:G6}, {p.Y:G6}, {p.Z:G6}).")).WithShapes(crossing.Face, crossing.Edge1);
+        }
         string where = crossing.Along
             ? "two of its edges run along each other"
             : FormattableString.Invariant($"two of its edges meet at ({p.X:G6}, {p.Y:G6}, {p.Z:G6})");
@@ -73,8 +81,11 @@ internal static class EdgeCrossings
     }
 
     /// <summary>Two edges that cross, where, and at what parameter of each (<paramref name="Parameter1"/>,
-    /// <paramref name="Parameter2"/>), or run along each other (<paramref name="Along"/>, with no parameters).</summary>
-    internal readonly record struct Crossing(Edge Edge1, Edge Edge2, Point3D Point, bool Along, double Parameter1 = double.NaN, double Parameter2 = double.NaN);
+    /// <paramref name="Parameter2"/>), or run along each other (<paramref name="Along"/>, with no parameters).
+    /// <paramref name="Face"/>, where it's set, is a face the operation made that <paramref name="Edge1"/> passes through
+    /// (<paramref name="Edge2"/> is then empty).</summary>
+    internal readonly record struct Crossing(Edge Edge1, Edge Edge2, Point3D Point, bool Along, double Parameter1 = double.NaN, double Parameter2 = double.NaN,
+                                             Face Face = default);
 
     /// <summary>Every crossing <see cref="Problem"/> would find, for tests and probes; the check itself stops at the first.</summary>
     internal static IReadOnlyList<Crossing> All(Shape input, Shape result)
@@ -95,6 +106,9 @@ internal static class EdgeCrossings
         public int Settled { get; set; }
 
         public int Intersections { get; set; }
+
+        /// <summary>Edges asked against a made face (decision 90601, placeholder).</summary>
+        public int FaceIntersections { get; set; }
     }
 
     // The counts of the Counting call running on this thread, if any: the check runs on its caller's thread, so a test's
@@ -736,6 +750,292 @@ internal static class EdgeCrossings
             }
         }
         return null;
+    }
+
+    /// <summary>
+    /// An edge of the result that passes through the inside of a face the operation made or trimmed, clear of both the edge's
+    /// ends (decision 90601, placeholder): a face that leaves the solid, or crosses into another part of it, as a fillet wider
+    /// than a wall does where it cuts into the space behind it. Where two faces cross, their curve of intersection ends on an
+    /// edge of one of them, unless it closes inside both: so this, with the edges' own check, finds every crossing but a loop
+    /// inside two faces. A pair is asked as the filler's edge-face level asks it (<c>IntTools_EdgeFace</c>), on the edge's
+    /// shrunk range: only a point counts, as a length in a face is an edge lying on it, which the validity check reads.
+    /// </summary>
+    private static Crossing? ThroughFace(Shape input, Shape result)
+    {
+        // The input's faces, and the surfaces they lie on, where they're placed; and its edges
+        var inputFaces = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
+        var inputSurfaces = new List<(Surface Surface, Placement Placement)>();
+        for (var faces = new Explorer(input, ShapeKind.Face); faces.More(); faces.Next())
+        {
+            if (faces.Current().TShape() is { } tShape && inputFaces.Add(tShape)
+                && Tool.Surface(ShapeCasts.Face(faces.Current()), out Placement placement) is { } surface)
+            {
+                inputSurfaces.Add((surface, placement));
+            }
+        }
+        // And its planes, as a face rebuilt on a copy of one (a chamfer's own construction, unit 13B) lies in it all the same
+        var inputPlanes = new List<Plane3D>();
+        foreach ((Surface surface, Placement placement) in inputSurfaces)
+        {
+            if (surface is PlaneSurface plane)
+            {
+                inputPlanes.Add(plane.Plane.Transformed(placement.Transform));
+            }
+        }
+        var inputEdges = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
+        for (var edges = new Explorer(input, ShapeKind.Edge); edges.More(); edges.Next())
+        {
+            if (edges.Current().TShape() is { } tEdge)
+            {
+                inputEdges.Add(tEdge);
+            }
+        }
+
+        // The faces made, each with its box and its own edges. A face trimmed from one of the input's, on its very surface, lies
+        // within it where its edges do (those the edge check asks): only an edge the operation made can have come to cross it.
+        // Asking the input's edges of it too costs a fillet on every edge of a box more than half again, and finds nothing
+        var made = new List<(Face Face, Box Box, HashSet<TShape> Own, bool Trimmed)>();
+        var reach = new Box();
+        for (var faces = new Explorer(result, ShapeKind.Face); faces.More(); faces.Next())
+        {
+            Face face = ShapeCasts.Face(faces.Current());
+            if (face.TShape() is { } tShape && inputFaces.Contains(tShape))
+            {
+                continue;
+            }
+            var own = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
+            for (var exp = new Explorer(face, ShapeKind.Edge); exp.More(); exp.Next())
+            {
+                if (exp.Current().TShape() is { } tEdge)
+                {
+                    own.Add(tEdge);
+                }
+            }
+            var box = new Box();
+            Bounds.Add(face, ref box, false);
+            if (box.IsVoid)
+            {
+                continue;
+            }
+            bool trimmed = Tool.Surface(face, out Placement at) is { } on
+                           && (inputSurfaces.Any(i => ReferenceEquals(i.Surface, on) && i.Placement.Equals(at)) || OnInputPlane(face, inputPlanes));
+            made.Add((face, box, own, trimmed));
+            reach = reach.Added(box);
+        }
+        if (made.Count == 0)
+        {
+            return null;
+        }
+
+        // Only where something else of the part is in reach (decision 90607, placeholder): an edge the operation left alone that
+        // isn't on the outer boundary of a face it changed (the faces beside the edges asked, whose own edges the edges' check
+        // already asks), its box meeting a made face's. A cavity's edge behind a wall and a hole's rim in a face beside the edge
+        // are such; on a box, every edge is on a face beside one rounded, and nothing more is asked. Where there's none, the
+        // pass costs two walks over the faces and edges
+        if (!InReach(input, result, made.Where(static m => !m.Trimmed).Select(static m => m.Box), inputEdges))
+        {
+            return null;
+        }
+
+        IntersectionContext? context = null;
+        var planes = new Dictionary<TShape, Plane3D?>(ReferenceEqualityComparer.Instance);
+        var seen = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
+        for (var edges = new Explorer(result, ShapeKind.Edge); edges.More(); edges.Next())
+        {
+            Edge edge = ShapeCasts.Edge(edges.Current());
+            if (edge.TShape() is not { } tEdge || !seen.Add(tEdge))
+            {
+                continue;
+            }
+            var c = new Checked(edge, false);
+            if (BoxOf(c) is not { } edgeBox || reach.IsOut(edgeBox))
+            {
+                continue;
+            }
+            bool edgeIsNew = !inputEdges.Contains(tEdge);
+            foreach ((Face face, Box faceBox, HashSet<TShape> own, bool trimmed) in made)
+            {
+                if (own.Contains(tEdge) || (trimmed && !edgeIsNew) || faceBox.IsOut(edgeBox))
+                {
+                    continue;
+                }
+                if (!Shrunk(c))
+                {
+                    break;
+                }
+                if (faceBox.IsOut(c.ShrunkBox))
+                {
+                    continue;
+                }
+                // A straight edge and a plane: it crosses only if its ends lie either side, which settles most pairs at no cost
+                // (an edge from a vertex of the face, or beside it); the intersector is asked only of the rest
+                if (OneSide(c, face, planes))
+                {
+                    continue;
+                }
+                if (s_counts is { } counts)
+                {
+                    counts.FaceIntersections++;
+                }
+                context ??= new IntersectionContext();
+                var edgeFace = new EdgeFace();
+                edgeFace.SetEdge(edge);
+                edgeFace.SetFace(face);
+                edgeFace.SetRange(c.ShrunkFirst, c.ShrunkLast);
+                edgeFace.SetContext(context);
+                edgeFace.Perform();
+                if (!edgeFace.IsDone)
+                {
+                    continue;
+                }
+                NCollection_Sequence<CommonPrt> parts = edgeFace.CommonParts();
+                for (int i = 1; i <= parts.Length(); i++)
+                {
+                    CommonPrt part = parts[i];
+                    if (part.Type() != ShapeKind.Vertex || OnPave(c, part.Range1()))
+                    {
+                        continue;
+                    }
+                    double t = part.VertexParameter1();
+                    if (!Passes(c, t, face, context))
+                    {
+                        continue;
+                    }
+                    return new Crossing(edge, default, c.Curve!.Value(t), false, t, Face: face);
+                }
+            }
+        }
+        return null;
+    }
+
+    // Whether an edge of the input that the result keeps, and that isn't on the outer wire of an input face the result changed,
+    // has a box meeting one of the boxes given
+    private static bool InReach(Shape input, Shape result, IEnumerable<Box> boxes, HashSet<TShape> inputEdges)
+    {
+        Box[] made = [.. boxes];
+        if (made.Length == 0)
+        {
+            return false;
+        }
+        var resultFaces = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
+        for (var faces = new Explorer(result, ShapeKind.Face); faces.More(); faces.Next())
+        {
+            if (faces.Current().TShape() is { } tFace)
+            {
+                resultFaces.Add(tFace);
+            }
+        }
+        var local = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
+        for (var faces = new Explorer(input, ShapeKind.Face); faces.More(); faces.Next())
+        {
+            Face face = ShapeCasts.Face(faces.Current());
+            if (face.TShape() is not { } tFace || resultFaces.Contains(tFace))
+            {
+                continue;
+            }
+            for (var exp = new Explorer(BrepTools.OuterWire(face), ShapeKind.Edge); exp.More(); exp.Next())
+            {
+                if (exp.Current().TShape() is { } tEdge)
+                {
+                    local.Add(tEdge);
+                }
+            }
+        }
+        var seen = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
+        for (var edges = new Explorer(result, ShapeKind.Edge); edges.More(); edges.Next())
+        {
+            Edge edge = ShapeCasts.Edge(edges.Current());
+            if (edge.TShape() is not { } tEdge || !inputEdges.Contains(tEdge) || local.Contains(tEdge) || !seen.Add(tEdge))
+            {
+                continue;
+            }
+            if (BoxOf(new Checked(edge, false)) is { } box && made.Any(m => !m.IsOut(box)))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Whether a straight edge's shrunk range lies on one side of a planar face's plane, or touches it only at an end: no crossing
+    private static bool OneSide(Checked c, Face face, Dictionary<TShape, Plane3D?> planes)
+    {
+        if (c.Curve is not { } curve || curve.GetType() != CurveKind.Line || face.TShape() is not { } tFace)
+        {
+            return false;
+        }
+        if (!planes.TryGetValue(tFace, out Plane3D? known))
+        {
+            var surface = new FaceSurfaceAdaptor(face);
+            known = surface.GetType() == SurfaceKind.Plane ? surface.Plane() : null;
+            planes[tFace] = known;
+        }
+        if (known is not { } plane)
+        {
+            return false;
+        }
+        double tolerance = c.Tolerance + Tool.Tolerance(face) + Precision.Confusion();
+        double a = plane.SignedDistanceTo(curve.Value(c.ShrunkFirst)), b = plane.SignedDistanceTo(curve.Value(c.ShrunkLast));
+        return (a >= -tolerance && b >= -tolerance) || (a <= tolerance && b <= tolerance);
+    }
+
+    // Whether a face made by the operation lies in one of the input's planes, to the confusion: same plane, either way round
+    private static bool OnInputPlane(Face face, List<Plane3D> planes)
+    {
+        if (planes.Count == 0)
+        {
+            return false;
+        }
+        var surface = new FaceSurfaceAdaptor(face);
+        if (surface.GetType() != SurfaceKind.Plane)
+        {
+            return false;
+        }
+        Plane3D plane = surface.Plane();
+        Direction3D normal = plane.CoordinateSystem.ZDirection;
+        foreach (Plane3D other in planes)
+        {
+            if (Math.Abs(Math.Abs(normal.Dot(other.CoordinateSystem.ZDirection)) - 1) <= 1e-12
+                && other.DistanceTo(plane.CoordinateSystem.Origin) <= Precision.Confusion())
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Whether the edge passes through the face's surface at t, from one side to the other, rather than touching it: the signed
+    // distances a thousandth of its shrunk range either side differ in sign. A contact line that just reaches a notch's edge
+    // touches it (decision 2131's pinch), which is no crossing. Where either side can't be projected, it's taken as one
+    private static bool Passes(Checked c, double t, Face face, IntersectionContext context)
+    {
+        double step = (c.ShrunkLast - c.ShrunkFirst) * 1e-3;
+        double before = Math.Max(c.ShrunkFirst, t - step), after = Math.Min(c.ShrunkLast, t + step);
+        if (!(before < t && t < after))
+        {
+            return true;
+        }
+        double? below = Side(c.Curve!.Value(before)), above = Side(c.Curve!.Value(after));
+        if (below is not { } b || above is not { } a)
+        {
+            return true;
+        }
+        return Math.Abs(b) > Precision.Confusion() && Math.Abs(a) > Precision.Confusion() && Math.Sign(a) != Math.Sign(b);
+
+        double? Side(Point3D p)
+        {
+            ProjectPointOnSurface projector = context.ProjPS(face);
+            projector.Perform(p);
+            if (!projector.IsDone || projector.NbPoints() == 0)
+            {
+                return null;
+            }
+            projector.LowerDistanceParameters(out double u, out double v);
+            context.SurfaceAdaptor(face).D1(u, v, out Point3D on, out Vector3D du, out Vector3D dv);
+            Vector3D n = du.Cross(dv);
+            double length = n.Magnitude;
+            return length < 1e-300 ? null : new Vector3D(on, p).Dot(n) / length;
+        }
     }
 
     // True if the common range reaches either end of the edge's shrunk range, as the filler's IsOnPave1 reads it

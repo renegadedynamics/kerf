@@ -566,7 +566,7 @@ internal static partial class FilletLimits
     // tolerance can move a face by over its area, which is the larger part only at the smallest sizes. Where it's known which faces the
     // answer kept, the shape's figures are those faces' and the ones it lost, and the answer's those kept and the new: the faces kept
     // are integrated once, not twice, and each face adds the same as in the whole (unit 13B)
-    private static EngineOutcome? Checked(Shape shape, Shape solid, History history, double volumeChange, double areaChange, (Shape Source, Func<Face, bool> IsNew)[] made, bool ownSize,
+    private static EngineOutcome? Checked(Shape shape, Shape solid, History history, double volumeChange, double? areaChange, (Shape Source, Func<Face, bool> IsNew)[] made, bool ownSize,
                                           FacesChanged? changed = null)
     {
         double before, after, areaBefore, areaAfter;
@@ -583,10 +583,12 @@ internal static partial class FilletLimits
             (after, areaAfter) = (Integral.Volume(solid), Integral.Area(solid));
         }
         double volume = before + volumeChange;
-        double area = areaBefore + areaChange;
-        double slack = ownSize ? Tolerance * area : 0;
+        // No area change (lane FF's cut through, decision 90604): what the cut takes away isn't known apart from the cut, so only
+        // the volume is held to it, by the shape's area before and after
+        double area = areaBefore + (areaChange ?? 0);
+        double slack = ownSize ? Tolerance * (areaChange is null ? Math.Max(area, areaAfter) : area) : 0;
         double perimeter = ownSize ? 10 * Tolerance * Math.Sqrt(area) : 0;
-        if (Math.Abs(after - volume) > Allowed(volume, ownSize) + slack || Math.Abs(areaAfter - area) > Allowed(area, ownSize) + perimeter
+        if (Math.Abs(after - volume) > Allowed(volume, ownSize) + slack || (areaChange is not null && Math.Abs(areaAfter - area) > Allowed(area, ownSize) + perimeter)
             || Validity.Problem(solid, "The fillet") is not null)
         {
             return null;
