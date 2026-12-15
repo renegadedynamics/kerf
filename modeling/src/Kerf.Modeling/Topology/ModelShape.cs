@@ -132,9 +132,11 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// <summary>
     /// The warnings of the step that made this object and of the steps before it, by the objects each took in, earlier
     /// steps' first, each once (<see cref="WarningHistory"/>): a Boolean retried with a fuzzy value, an offset that left a
-    /// face out, a font put in for one that isn't installed. Empty where none warned.
+    /// face out, a font put in for one that isn't installed, and any info, a diagnostic of <see cref="Severity.Info"/> that
+    /// needs no attention (a Boolean made again and closed exactly). Empty where none warned.
     /// </summary>
     /// <remarks>
+    /// Each warning is the same <see cref="Diagnostic"/> instance on every object that carries it (decision 91056).
     /// The warnings of the step that made it are the same, in the same order, as those of the result of that step, where
     /// it returned one (<c>Operations.Fillet(…).Diagnostics</c>): a caller reading both meets them twice, so it reads one.
     /// They don't affect equality: two objects of the same shape are equal whatever they warn of. A warning's

@@ -666,7 +666,7 @@ public class ShapeTests
         Assert.Throws<InvalidOperationException>(() => empty.DistanceTo(ShapeFactory.VertexAt(new Point3D(1, 1, 1))));
         Assert.Throws<InvalidOperationException>(() => empty.Distances(ShapeFactory.VertexAt(new Point3D(0, 0, 0)), ShapeFactory.VertexAt(new Point3D(1, 1, 1))).ToList());
         Assert.Throws<InvalidOperationException>(() => box.Distances(empty, ShapeFactory.VertexAt(new Point3D(1, 1, 1))).ToList());
-        Assert.Throws<InvalidOperationException>(() => empty.Tessellate(0.001).Value);
+        Assert.ThrowsAny<InvalidOperationException>(() => empty.Tessellate(0.001).Value);
         Assert.Throws<InvalidOperationException>(() => empty.ToSplines());
         var emptyWire = default(Wire);
         Assert.Throws<ArgumentException>(() => box.Vertices().GroupBy(emptyWire));

@@ -268,7 +268,7 @@ public class ResultTests
     {
         // Reading a failure's value is misuse, as reading a null Nullable's is: the message gives the first error
         var result = Result<int>.Failure(Bad, [Careful]);
-        var e = Assert.Throws<InvalidOperationException>(() => result.Value);
+        var e = Assert.ThrowsAny<InvalidOperationException>(() => result.Value);
         Assert.Contains("kerf.invalid-input: Bad input.", e.Message);
         Assert.Contains("Check IsSuccess", e.Message);
     }
@@ -289,7 +289,7 @@ public class ResultTests
         var other = Diagnostic.Error(new DiagnosticCode("boolean.self-interfering-shape"), "Self-interfering.");
         var result = Result<int>.Failure([Careful, Bad, other]);
         Assert.Same(Bad, result.Error);
-        var e = Assert.Throws<InvalidOperationException>(() => result.Value);
+        var e = Assert.ThrowsAny<InvalidOperationException>(() => result.Value);
         Assert.Contains("kerf.invalid-input: Bad input. (and 1 more error)", e.Message);
     }
 
@@ -300,7 +300,7 @@ public class ResultTests
         Assert.False(result.IsSuccess);
         Assert.Equal(DiagnosticCode.UninitializedResult, result.Error!.Code);
         Assert.Single(result.Diagnostics);
-        Assert.Contains("kerf.uninitialized-result", Assert.Throws<InvalidOperationException>(() => result.Value).Message);
+        Assert.Contains("kerf.uninitialized-result", Assert.ThrowsAny<InvalidOperationException>(() => result.Value).Message);
     }
 
     [Fact]
@@ -464,7 +464,7 @@ public class ResultCombinatorTests
         Assert.True(invalid.IsFailure);
         Assert.Same(Bad, invalid.Error);
         Assert.Equal<Diagnostic>([Careful, Bad], invalid.Diagnostics);
-        Assert.Throws<InvalidOperationException>(() => invalid.Value);
+        Assert.ThrowsAny<InvalidOperationException>(() => invalid.Value);
         Assert.False(invalid.TryGetValue(out int value));
         Assert.Equal(0, value);
         Assert.Equal(3, invalid.GetValueOrDefault(3));

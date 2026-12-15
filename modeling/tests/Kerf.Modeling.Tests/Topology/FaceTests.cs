@@ -409,8 +409,8 @@ public class FaceTests
         // An open outer wire, and wires in different planes: the factory refused them (ArgumentException, and
         // ModelingException NotPlanar); the kernel's face of them fails
         outer = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 10), Angle.FromDegrees(360), Angle.FromDegrees(180)).Value).Value]).Value;
-        Assert.Throws<InvalidOperationException>(() => ShapeFactory.FromWires(outer, inners, planarOnly: true, fix: true).Value);
-        Assert.Throws<InvalidOperationException>(() => ShapeFactory.FromWires(ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XZ, 10)).Value]).Value, inners, planarOnly: true, fix: true).Value);
+        Assert.ThrowsAny<InvalidOperationException>(() => ShapeFactory.FromWires(outer, inners, planarOnly: true, fix: true).Value);
+        Assert.ThrowsAny<InvalidOperationException>(() => ShapeFactory.FromWires(ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XZ, 10)).Value]).Value, inners, planarOnly: true, fix: true).Value);
 
         outer = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 10)).Value]).Value;
         inners =
@@ -418,7 +418,7 @@ public class FaceTests
             ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value.Located(Placement.At(new Point3D(-2, 2, 0))),
             ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 1), Angle.FromDegrees(360), Angle.FromDegrees(180)).Value).Value]).Value.Located(Placement.At(new Point3D(2, 2, 0))),
         ];
-        Assert.Throws<InvalidOperationException>(() => ShapeFactory.FromWires(outer, inners, planarOnly: true, fix: true).Value);
+        Assert.ThrowsAny<InvalidOperationException>(() => ShapeFactory.FromWires(outer, inners, planarOnly: true, fix: true).Value);
     }
 
     [Fact]
@@ -968,7 +968,7 @@ public class FaceTests
         ]).Edge;
         var l1 = ShapeFactory.Line(s1.PositionAt(1), s1.PositionAt(0)).Value;
         // The spline overshoots the line, so the face isn't valid: the checked face is refused, and this path takes one anyway
-        Assert.Throws<InvalidOperationException>(() => ShapeFactory.FromWire(ShapeFactory.FromEdgesInAnyOrder([s1, l1]).Value).Value);
+        Assert.ThrowsAny<InvalidOperationException>(() => ShapeFactory.FromWire(ShapeFactory.FromEdgesInAnyOrder([s1, l1]).Value).Value);
         Assert.Empty(TopoUtil.MakeFaceFromWires(ShapeFactory.FromEdgesInAnyOrder([s1, l1]).Value, checkResult: false).AxesOfSymmetry);
 
         // BuildLine + make_face
@@ -1132,8 +1132,8 @@ public class FaceTests
             ShapeFactory.Line(new Point3D(1, 0, 0), new Point3D(1, 1, 0)).Value,
             ShapeFactory.Line(new Point3D(1, 1, 0), new Point3D(0, 1, 0)).Value,
         ]).Value;
-        Assert.Throws<InvalidOperationException>(() => ShapeFactory.FromWire(perimeter).Value);
-        Assert.Throws<InvalidOperationException>(() => ShapeFactory.FromWires(ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 5)).Value]).Value, [perimeter], planarOnly: true, fix: true).Value);
+        Assert.ThrowsAny<InvalidOperationException>(() => ShapeFactory.FromWire(perimeter).Value);
+        Assert.ThrowsAny<InvalidOperationException>(() => ShapeFactory.FromWires(ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 5)).Value]).Value, [perimeter], planarOnly: true, fix: true).Value);
     }
 
     [Fact]

@@ -125,7 +125,7 @@ public class FailuresAsDataTests
         Assert.True(double.IsInteger(step));
         Assert.Equal(5, e.Shapes.Length);
         // Reading its value is the caller's choice, and throws as any failed result's does
-        Assert.Throws<InvalidOperationException>(() => applied.Value);
+        Assert.ThrowsAny<InvalidOperationException>(() => applied.Value);
 
         // Over the top face's edges, only the four straight ones can't be measured, not the hole's circle
         var topByRadius = new Selector(ShapeKind.Edge, [new Selector.GroupByAxis(Axis3D.ZAxis, -1), new Selector.GroupByKey(ShapeKey.Radius, 0)]);

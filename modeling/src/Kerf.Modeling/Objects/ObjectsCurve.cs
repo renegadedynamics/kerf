@@ -1337,7 +1337,7 @@ public class FilletPolyline : BaseWireObject
             points.RemoveAt(points.Count - 1);
         }
         if (points.Count < 2)
-            throw new ArgumentException("FilletPolyline requires two or more pts");
+            throw new ArgumentException("A filleted polyline needs at least two points.", nameof(points));
 
         var openEnds = close ? 0 : 1;
         if (radii is null)
@@ -1556,7 +1556,7 @@ public class Line : BaseEdgeObject
     private static (Point3D, Point3D) TwoPoints(IEnumerable<Point3D> points)
     {
         var list = points.ToList();
-        return list.Count == 2 ? (list[0], list[1]) : throw new ArgumentException("Line requires two pts");
+        return list.Count == 2 ? (list[0], list[1]) : throw new ArgumentException($"A line through points needs exactly two, not {list.Count}.", nameof(points));
     }
 }
 
@@ -1735,7 +1735,7 @@ public class Polyline : BaseWireObject
     private static Wire BuildShape(List<Point3D> points, bool close)
     {
         if (points.Count < 2)
-            throw new ArgumentException("Polyline requires two or more pts");
+            throw new ArgumentException("A polyline needs at least two points.", nameof(points));
         return Failures.Building(() => "polyline", () => Build(points, close));
     }
 

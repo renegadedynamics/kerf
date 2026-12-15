@@ -221,6 +221,9 @@ public class BooleanVolumeTests
         Diagnostic said = Assert.Single(subtracted.Diagnostics, w => w.Code == BooleanDiagnostics.MadeAgainClosed);
         Assert.True(said.TryGetValue("exact", out double saidExact));
         Assert.Equal(exact, saidExact);
+        // Decision 91055: an info where exact, carried on the part as a warning is; a warning otherwise
+        Assert.Equal(exact == 1 ? Severity.Info : Severity.Warning, said.Severity);
+        Assert.Contains(said, subtracted.Value.Warnings);
         Assert.True(said.TryGetValue("gaps", out double gaps) && gaps > 0);
         Assert.True(said.TryGetValue("input-gaps", out double inputGaps) && inputGaps == 0);
         Assert.True(said.TryGetValue("gaps-left", out double gapsLeft));

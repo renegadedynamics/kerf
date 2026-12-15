@@ -9,21 +9,31 @@ namespace Kerf;
 public enum Whose
 {
     /// <summary>
-    /// Not Kerf's: the caller's own, or one Kerf doesn't mark as its own. An argument exception Kerf threw is this: the
-    /// caller broke a precondition it could have checked (a null, a count, a value out of range), as is reading a failed
-    /// result's value, cancellation, and what a caller's callback threw inside Kerf.
+    /// Not one Kerf marks: the caller's own code, what a caller's callback threw inside Kerf (a selector's predicate),
+    /// cancellation, and an exception .NET's own code threw inside Kerf (a list indexed past its end), which Kerf doesn't yet
+    /// mark as its fault where it leaves it. A precondition Kerf itself checked is <see cref="Caller"/>.
     /// </summary>
     NotKerfs,
 
     /// <summary>
     /// Kerf refusing what it was asked, because the geometry can't be made as asked (a fillet too large, a Boolean that
-    /// failed, a shape that isn't valid): a failure, a <see cref="ResultFailureException"/> with the diagnostics a result
-    /// would carry. Not a bug: the words say what to change.
+    /// failed, a shape that isn't valid, a measure Kerf couldn't confirm): a failure with the diagnostics a result would
+    /// carry (a <see cref="ResultFailureException"/>), or one of the kernel's expected failures, which carries its error
+    /// (decision 91051). Not a bug: the words say what to change.
     /// </summary>
     Refusal,
 
     /// <summary>A bug in Kerf: one it met and said (<c>kerf.engine-fault</c>), or an exception it marked as its own fault.</summary>
     Bug,
+
+    /// <summary>
+    /// The caller's: an argument exception Kerf threw because the caller broke a precondition it could have checked without
+    /// the geometry (a null, a count, a size out of range, a NaN): <c>new Box(-1, 1, 1)</c>, <c>new Color(2, 0, 0)</c>,
+    /// a polyline of one point (decision 3034). The exception is .NET's <see cref="ArgumentException"/>,
+    /// <see cref="ArgumentOutOfRangeException"/> or <see cref="ArgumentNullException"/> to a caller catching it; this
+    /// tells it from the same types thrown by anyone else (decision 91052).
+    /// </summary>
+    Caller,
 }
 
 /// <summary>
@@ -53,6 +63,14 @@ public abstract class ResultFailureException : InvalidOperationException
     /// <summary>The error (or errors), and any warnings met before it, as a failed result's <see cref="Result{T}.Diagnostics"/>.</summary>
     public ImmutableArray<Diagnostic> Diagnostics { get; }
 }
+
+/// <summary>
+/// Reading a failed result's value (<see cref="Result{T}.Value"/>), a programmer's error: an
+/// <see cref="InvalidOperationException"/>, as it always was, carrying the result's diagnostics, so
+/// <see cref="Diagnostic.Whose(Exception)"/> reads it as its error says (decision 91054).
+/// </summary>
+internal sealed class FailedResultValueException(string message, ImmutableArray<Diagnostic> diagnostics)
+    : ResultFailureException(message, diagnostics, null);
 
 /// <summary>
 /// The mark Kerf puts on an exception of a bug's kind as it leaves Kerf (unit MOB places them), read by

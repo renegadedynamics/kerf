@@ -12,7 +12,8 @@ public static class BooleanDiagnostics
     public static DiagnosticCode Failed { get; } = new("boolean.failed");
 
     /// <summary>
-    /// A warning: the first result's faces had more gaps in their boundaries inside a vertex's tolerance than its inputs', so
+    /// An info where it closed them exactly (its value <c>exact</c> 1: <see cref="Severity.Info"/>, decision 91055), else a
+    /// warning: the first result's faces had more gaps in their boundaries inside a vertex's tolerance than its inputs', so
     /// it was made again with its crossings held apart, up to four ways, each checked and measured, which is slow; the message
     /// says how many gaps, and whether one of those ways closed them or the first result stands (decision 3022):
     /// <c>boolean.made-again-closed</c>. A face crossed almost tangentially, as a thin feature grazing a curved face, is the

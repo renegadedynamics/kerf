@@ -349,7 +349,7 @@ public class SolidTests
         // volume (kernel decision 86005); mitered, it holds the section's area times the path's length
         var failed = Operations.Sweep(section, path, new ModelSweepOptions { Clean = false });
         Assert.Equal(ModelingDiagnostics.SweepCorner, failed.Error!.Code);
-        Assert.Throws<InvalidOperationException>(() => failed.Value);
+        Assert.ThrowsAny<InvalidOperationException>(() => failed.Value);
         var mitered = Operations.Sweep(section, path, new ModelSweepOptions { Clean = false, Corners = SweepCorners.Mitered }).Value.Shape;
         Assert.True(mitered.IsValid);
         Check.AlmostEqual(100 * 40, mitered.Volume, 6);

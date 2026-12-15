@@ -813,10 +813,12 @@ public static class BooleanOperations
     /// <paramref name="gaps"/>, its inputs' (<paramref name="given"/>), the result's (<paramref name="left"/>), and whether a way
     /// was kept (<paramref name="remade"/>) or one that left fewer was turned away (<paramref name="refused"/>). Its values say
     /// what the words do, for a program (decision 3088): <c>exact</c> is 1 only where a way was kept and its faces have no
-    /// gap at all, as a count equal to the inputs' can't tell their gaps from new ones.
+    /// gap at all, as a count equal to the inputs' can't tell their gaps from new ones. Where <c>exact</c> is 1 it is an info
+    /// (<see cref="Severity.Info"/>, decision 91055): the result is as sure as one never made again, so nothing needs
+    /// attention but that it was slow; else a warning.
     /// </summary>
     internal static Diagnostic MadeAgainSaid(int gaps, int given, int left, bool remade, bool refused) =>
-        Diagnostic.Warning(BooleanDiagnostics.MadeAgainClosed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
+        (remade && left == 0 ? Diagnostic.Info : (Func<DiagnosticCode, string, Diagnostic>)Diagnostic.Warning)(BooleanDiagnostics.MadeAgainClosed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"The first result had {Count(gaps, "gap")} in its faces' boundaries inside a vertex's tolerance, where its inputs had {given}, so it was made again with its crossings held apart, up to four ways, each checked and measured, which is slow; {(remade ? $"one of those ways left {left}, was valid, passed the check and had the first's volume and area, and is the result" : refused ? "a way that left fewer wasn't valid, failed the check or hadn't the first's volume or area, so the first stands" : "none of those ways left fewer, so the first stands")}. A face crossed almost tangentially, as a thin feature grazing a curved face, is the usual cause."))
             .WithValue("exact", remade && left == 0 ? 1 : 0).WithValue("gaps", gaps).WithValue("input-gaps", given).WithValue("gaps-left", left);
 

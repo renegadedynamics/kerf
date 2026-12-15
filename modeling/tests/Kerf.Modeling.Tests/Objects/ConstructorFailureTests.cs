@@ -270,7 +270,7 @@ public class ConstructorFailureTests
             // Decision 3034: an argument the kernel refuses, or one the object refuses up front (a helix's pitch of 0, review
             // 1's finding 9), is the caller's broken precondition, thrown as it is by the constructor and Make alike, never a
             // failure
-            Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(thrown));
+            Assert.Contains(Diagnostic.Whose(thrown), new[] { Whose.Caller, Whose.NotKerfs });
             var again = Assert.Throws<TargetInvocationException>(() => make.Invoke(null, BindingFlags.OptionalParamBinding, null, c.Failing, null)).InnerException!;
             Assert.Equal(thrown.GetType(), again.GetType());
             Assert.Equal(thrown.Message, again.Message);

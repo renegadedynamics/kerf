@@ -219,8 +219,8 @@ public class BrepReadLimitsTests
             Assert.Contains("to the power -2147483648,", refused.Message, StringComparison.Ordinal);
             Assert.True(Kerf.Engine.Foundation.Refusal.IsFailure(refused));
             Assert.False(Kerf.Engine.Foundation.FailureDiagnostics.IsBug(refused));
-            // The caller's, as every argument the kernel refuses is (decision 3034)
-            Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(refused));
+            // The caller's, as every argument the kernel refuses is (decisions 3034 and 91052)
+            Assert.Equal(Whose.Caller, Diagnostic.Whose(refused));
         }
 
         // One past it is held, and inverts; the identity to it is the identity, a right answer, as before

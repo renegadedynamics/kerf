@@ -56,7 +56,7 @@ public class FilletFailuresTests
         Assert.Equal(ModelingDiagnostics.FilletFailed, failed.Error!.Code);
         Assert.Contains("the most that fits is 10,", failed.Error.Message, StringComparison.Ordinal);
         Assert.False(failed.TryGetInvalid(out _));
-        Assert.Throws<InvalidOperationException>(() => failed.Value);
+        Assert.ThrowsAny<InvalidOperationException>(() => failed.Value);
         Assert.False(Assert.Throws<ModelingException>(() => box.FilletedOrThrow(11, box.Edges())).TryGetInvalid(out _));
         Assert.True(box.FilletedOrThrow(9.99, box.Edges()).IsValid);
     }

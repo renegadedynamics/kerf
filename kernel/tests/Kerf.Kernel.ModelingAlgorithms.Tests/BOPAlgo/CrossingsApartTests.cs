@@ -341,6 +341,8 @@ public class CrossingsApartTests
             Diagnostic said = BooleanOperations.MadeAgainSaid(gaps, given, left, remade, refused);
             Assert.Equal(BooleanDiagnostics.MadeAgainClosed, said.Code);
             Assert.False(said.IsError);
+            // An info where exact, as sure as a Boolean never made again; a warning to act on otherwise (decision 91055)
+            Assert.Equal(exact == 1 ? Severity.Info : Severity.Warning, said.Severity);
             Assert.Contains(says, said.Message);
             Assert.Equal((exact, (double)gaps, (double)given, (double)left), Values(said));
         }

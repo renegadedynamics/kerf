@@ -20,7 +20,10 @@ public class ErrorContextTests
         // color's channel out of range is; the constructor and Make alike. Before unit ERR the layer made it a failure
         var thrown = Assert.ThrowsAny<ArgumentOutOfRangeException>(() => new Box(0, 1, 1));
         Assert.Contains("The value must be a positive number", thrown.Message, StringComparison.Ordinal);
-        Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(thrown));
+        // Swarf's request 80: told from a fault in Kerf, as the caller's (decision 91052)
+        Assert.Equal(Whose.Caller, Diagnostic.Whose(thrown));
+        foreach (Action call in new Action[] { () => _ = new Box(-1, 1, 1), () => _ = new Box(double.NaN, 1, 1), () => _ = new Cylinder(0, 5), () => _ = new Sphere(-1) })
+            Assert.Equal(Whose.Caller, Diagnostic.Whose(Assert.ThrowsAny<ArgumentOutOfRangeException>(call)));
         Assert.ThrowsAny<ArgumentOutOfRangeException>(() => Box.Make(0, 1, 1));
     }
 
@@ -42,7 +45,7 @@ public class ErrorContextTests
             Assert.Same(refusal, Assert.ThrowsAny<ArgumentException>(() => Failures.Try<int>(() => throw refusal)));
             Assert.Same(refusal, Assert.ThrowsAny<ArgumentException>(() => Failures.Building<int>(() => "box", () => throw refusal)));
             Assert.Same(refusal, Assert.ThrowsAny<ArgumentException>(() => Failures.Doing<int>(() => "extrude", () => throw refusal)));
-            Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(refusal));
+            Assert.Equal(Whose.Caller, Diagnostic.Whose(refusal));
         }
 
         // And the layer's own misuse, an argument exception of .NET's, passes through as it is
