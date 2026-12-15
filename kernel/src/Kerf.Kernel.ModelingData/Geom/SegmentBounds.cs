@@ -32,8 +32,9 @@ internal static class SegmentBounds
 
     /// <summary>
     /// OCCT's <paramref name="eps"/>, capped at half the gaps on each side of every knot within eps of
-    /// <paramref name="b1"/> or <paramref name="b2"/>, and under half a bound's distance to a knot within eps
-    /// of it when moving it there could change the geometry by 1e-7 or more: <paramref name="slope"/>(lo, hi) bounds the
+    /// <paramref name="b1"/> or <paramref name="b2"/>, and, where that cap lowered it (the knots about the bound are
+    /// crowded), under half a bound's distance to a knot within eps of it when moving it there could change the geometry by
+    /// 1e-7 or more (decision 90426): <paramref name="slope"/>(lo, hi) bounds the
     /// derivative's magnitude between two parameters of one span (in a periodic direction, over the whole curve; infinity
     /// if unknown).
     /// </summary>
@@ -80,6 +81,14 @@ internal static class SegmentBounds
         for (int k = i + 1; k <= hi && knots.Value(k) - b <= window; k++)
         {
             eps = Math.Min(eps, GapsAround(knots, k, periodic));
+        }
+
+        // Only where the knots about b are crowded (the gaps above lowered eps): elsewhere OCCT's merge stands as it is, which
+        // its parity on ordinary data needs (a line with |C'| = 837 whose bound is 2.06e-10 from its end knot: OCCT merges
+        // them, moving the end 1.7e-7; the full run's AIX.brep and Booleans with crossings 1e-10 apart, decision 90426)
+        if (eps >= window)
+        {
+            return eps;
         }
 
         foreach (double k in (ReadOnlySpan<double>)[knots.Value(i), knots.Value(i + 1)])

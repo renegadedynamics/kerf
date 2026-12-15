@@ -14,3 +14,4 @@
 - **Results change: were wrong. `Area`, `Volume` and the moments of a B-spline face whose knots crowd in V, or at both
   ends, are right** (decision 90425): -0.97% (area) and -0.33% (volume) on k⁸ V knots, and -1.0% with V knots crowded at
   both ends.
+- `Segment` of a B-spline curve, surface or law merges a bound with a knot within OCCT's tolerance as OCCT does, except where the knots about the bound are crowded (decision 90426). This restores parity with OCCT on ordinary files.
