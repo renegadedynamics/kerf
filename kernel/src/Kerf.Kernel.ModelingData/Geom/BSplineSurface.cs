@@ -536,7 +536,7 @@ public sealed partial class BSplineSurface : BoundedSurface
         k[1] = _uKnots.Value(uIndex);
         NCollection_Array1<int> m = new NCollection_Array1<int>(1, 1);
         m[1] = M - _uMults.Value(uIndex);
-        InsertUKnots(k, m, Epsilon(1.0), true);
+        InsertUKnots(k, m, 0.0, true);
     }
 
     /// <summary>Raises the multiplicities of the U knots FromI1 to ToI2 to M.</summary>
@@ -549,7 +549,7 @@ public sealed partial class BSplineSurface : BoundedSurface
         {
             m[i] = M - _uMults.Value(i);
         }
-        InsertUKnots(k, m, Epsilon(1.0), true);
+        InsertUKnots(k, m, 0.0, true);
     }
 
     /// <summary>Raises the multiplicity of the V knot VIndex to M.</summary>
@@ -560,7 +560,7 @@ public sealed partial class BSplineSurface : BoundedSurface
         k[1] = _vKnots.Value(vIndex);
         NCollection_Array1<int> m = new NCollection_Array1<int>(1, 1);
         m[1] = M - _vMults.Value(vIndex);
-        InsertVKnots(k, m, Epsilon(1.0), true);
+        InsertVKnots(k, m, 0.0, true);
     }
 
     /// <summary>Raises the multiplicities of the V knots FromI1 to ToI2 to M.</summary>
@@ -573,7 +573,7 @@ public sealed partial class BSplineSurface : BoundedSurface
         {
             m[i] = M - _vMults.Value(i);
         }
-        InsertVKnots(k, m, Epsilon(1.0), true);
+        InsertVKnots(k, m, 0.0, true);
     }
 
     /// <summary>The common part of <see cref="Segment"/> and <see cref="CheckAndSegment"/>.</summary>

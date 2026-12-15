@@ -338,7 +338,7 @@ internal sealed class BSpline : Transient
         NCollection_Array1<int> m = new NCollection_Array1<int>(1, 1);
         m[1] = M - _mults.Value(index);
         // OCCT 8.0.1 inserts with Add = false, as Geom's doesn't: the multiplicity came out Max(old, M - old) (decision 1813)
-        InsertKnots(k, m, Epsilon(1.0), true);
+        InsertKnots(k, m, 0.0, true);
     }
 
     /// <summary>Raises the multiplicities of the knots I1 to I2 to M.</summary>
@@ -353,7 +353,7 @@ internal sealed class BSpline : Transient
             m[i] = M - _mults.Value(i);
         }
         // OCCT 8.0.1 inserts with Add = false, as Geom's doesn't (decision 1813)
-        InsertKnots(k, m, Epsilon(1.0), true);
+        InsertKnots(k, m, 0.0, true);
     }
 
     /// <summary>Increments the multiplicities of the knots I1 to I2 by Step.</summary>

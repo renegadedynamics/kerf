@@ -50,4 +50,30 @@ public class BezierNearKnotsTests
                     $"arc {i} at {q / 2.0}");
         }
     }
+    [Theory]
+    [InlineData(3, 40, 3)]
+    [InlineData(9, 60, 2)]
+    public void A_surface_with_U_knots_a_few_ulps_apart_converts_to_patches_on_the_surface(int degree, int count, int ulps)
+    {
+        // Decision 90302 for surfaces (review 1's N3): IncreaseUMultiplicity and IncreaseVMultiplicity raise the surface's
+        // own knots, by index, with no tolerance beyond an ulp, as the curve's do. The surface's U knots are the curve's
+        // above, paired a few ulps apart below 0.25; V is a line, degree 1
+        var curve = Paired(degree, count, ulps);
+        var uKnots = Enumerable.Range(0, curve.KnotCount).Select(k => curve.Knots[k]).ToArray();
+        var uMults = Enumerable.Range(0, curve.KnotCount).Select(k => curve.Multiplicities[k]).ToArray();
+        var poles = curve.ControlPoints.SelectMany(p => new[] { p, p + new Vector3D(0, 1, 0) }).ToArray();
+        var surface = new BSplineSurface(new Grid<Point3D>(poles, count, 2), uKnots, [0.0, 1.0], uMults, [2, 2], degree, 1);
+        var converter = new BSplineSurfaceToBezierSurface(surface);
+        Assert.Equal(curve.KnotCount - 1, converter.UPatchCount);
+        var knots = new Kerf.Engine.NCollection_Array1<double>(1, converter.UPatchCount + 1);
+        converter.UKnots(knots);
+        for (int i = 1; i <= converter.UPatchCount; i++)
+        {
+            var patch = converter.Patch(i, 1);
+            for (int q = 0; q <= 2; q++)
+                for (int r = 0; r <= 1; r++)
+                    Assert.True(patch.Value(q / 2.0, r).DistanceTo(surface.Value(knots[i] + (knots[i + 1] - knots[i]) * q / 2, r)) < 1e-9,
+                        $"patch {i} at ({q / 2.0}, {r})");
+        }
+    }
 }
