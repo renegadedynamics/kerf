@@ -5,6 +5,7 @@
 // by Pappus on the wall's section (the Bézier's offset by Gauss–Legendre, its arc join in closed form), the arc side's shell
 // by Pappus on concentric arcs, the wedge under a tilted plane by integrating its depth over the floor.
 using Kerf.Modeling.Tests.Examples.Build123d;
+using Kerf.Healing;
 using Xunit.Abstractions;
 using static Kerf.Modeling.Operations;
 
@@ -361,5 +362,93 @@ public class OffsetShellBooleanTests(ITestOutputHelper output)
             return;
         }
         Assert.True(Largest(made.Value) <= 1e-2 || made.Diagnostics.Any(d => d.Code.Value == "offset.tolerance-grown"));
+    }
+
+    /// <summary>
+    /// The shell d thick outwards inside the box 100 × 100 × 62 centred on the origin, the bowl turned about Y (Swarf's request
+    /// 75): every slice y = const from the floor's bottom to the box's top face y = 50, the annulus between the outer and inner
+    /// walls clipped to |z| ≤ 31, π r² or 2 (c √(r² − c²) + r² asin(c / r)) for a disc of radius r over c, the inner disc from
+    /// y = 0 up, integrated along y by Gauss–Legendre in pieces cut where a wall's radius passes 31.
+    /// </summary>
+    internal static double ShellInCentredBox(double d)
+    {
+        const double c = 31, top = 50;
+        static double Clipped(double r) => r <= c ? Math.PI * r * r : 2 * (c * Math.Sqrt(r * r - c * c) + r * r * Math.Asin(c / r));
+        double joinTop = Leaning.Offset(0, -d).Y;
+        double Outer(double y) => y <= joinTop ? 20 + Math.Sqrt(Math.Max(0, d * d - y * y)) : Leaning.Offset(Leaning.WhereZ(-d, y), -d).X;
+        double Inner(double y) => y <= 0 ? 0 : Leaning.At(Leaning.WhereZ(0, y)).X;
+        // Where a wall passes r = 31, by bisection on y (each wall's radius rises there)
+        static double Cross(Func<double, double> r, double lo, double hi)
+        {
+            for (int i = 0; i < 200; i++)
+            {
+                double mid = (lo + hi) / 2;
+                (lo, hi) = r(mid) < c ? (mid, hi) : (lo, mid);
+            }
+            return (lo + hi) / 2;
+        }
+        double[] cuts = [.. new[] { -d, joinTop, 0, Cross(Outer, joinTop, top), Cross(Inner, 0, top), top }.Order()];
+        double sum = 0;
+        for (int i = 0; i + 1 < cuts.Length; i++)
+            sum += Independent.Integrate(y => Clipped(Outer(y)) - (y <= 0 ? 0 : Clipped(Inner(y))), cuts[i], cuts[i + 1], 256);
+        return sum;
+    }
+
+    // Swarf's request 75: the shell 0.5 outwards, the bowl turned about Y, intersected with a box 100 × 100 × 62 centred on the
+    // origin. It was made again for 4 gaps and left 2, each 1.03e-7 at a vertex of tolerance 1.01e-5 on the outer wall's seam,
+    // and said exact 0, its volume right. Kerf now vouches for it: the 2 gaps said within tolerance (kernel decision 91103);
+    // and the volume is the one worked out apart
+    [Fact]
+    public void A_box_across_the_shell_of_a_bowl_turned_about_Y_is_vouched_for()
+    {
+        const double d = 0.5;
+        static Point3D Q(double x, double y) => new(x, y, 0);
+        var outline = new Curve().Add([new Bezier(Q(20, 0), Q(35, 10), Q(30, 40), Q(40, 60)), new Polyline(Q(40, 60), Q(0, 60), Q(0, 0), Q(20, 0))]).Value;
+        var bowl = Revolve(FillOutline(outline).Value, Axis3D.YAxis, Angle.FromDegrees(360)).Value;
+        var top = bowl.Faces().Where(f => f.GeometryKind == GeometryKind.Plane).MaxBy(f => f.Center().Y)!;
+        var shell = Offset(bowl, d, new ModelOffsetOptions { Openings = [top] });
+        Assert.True(shell.IsSuccess, shell.Error?.Message);
+        var made = shell.Value.Intersect(new Box(100, 100, 62));
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        double expected = ShellInCentredBox(d), measured = RevolvedShellTests.Measured(made.Value);
+        output.WriteLine($"common {measured:F4}, worked out apart {expected:F4}; {string.Join("; ", made.Diagnostics)}");
+        Assert.Equal(expected, measured, 2e-3);
+        // Vouched for: no gap at all (exact), or every gap left within a tenth of its vertex's tolerance and the kept result
+        // valid to the exact check (decision 91103, review 1's finding 2)
+        foreach (var said in made.Diagnostics.Where(x => x.Code.Value == "boolean.made-again-closed"))
+            Assert.True(said.Values.Single(v => v.Name == "exact").Value == 1
+                        || said.Values.Single(v => v.Name == "gaps-left-within-tolerance").Value == said.Values.Single(v => v.Name == "gaps-left").Value,
+                        said.ToString());
+        Assert.DoesNotContain(made.Diagnostics, x => x.Severity == Severity.Warning && x.Code.Value != "boolean.made-again-closed");
+        Assert.True(((Shape)made.Value).AsShape().Validate(new Kerf.Healing.ValidationOptions { Exact = true }).IsValid);
+    }
+
+    // Review 1's finding 2, placement 5 of its sweep (new Random(11)): the shell about Z less a box 100 × 100 × 62 turned
+    // 54.1° about Z and moved by (2.81, 21.06, 22.53). The subtract is made again and keeps a way that leaves 2 gaps, each
+    // within a tenth of its vertex's tolerance, but the kept result fails the exact check (an edge 1.164 times its tolerance
+    // from its face, from the offset shell, which fails it too): round 1 vouched for it, and now the exact check turns
+    // gaps-left-within-tolerance off (kernel decision 91103). The intersect with the same box, which passes, is vouched for.
+    // The volumes are pinned by the shell's: the two pieces make it up
+    [Fact]
+    public void A_way_kept_with_gaps_within_tolerance_isnt_vouched_for_where_it_fails_the_exact_check()
+    {
+        var shell = Shell(false, 0.5);
+        Part box = ((Part)new Box(100, 100, 62)).Rotated(Axis3D.ZAxis, Angle.FromDegrees(54.116753197329466))
+            .Translated(new Vector3D(2.80532736927519, 21.057437356122513, 22.52579225810514));
+        var outside = shell.Subtract(box);
+        var inside = shell.Intersect(box);
+        Assert.True(outside.IsSuccess, outside.Error?.Message);
+        Assert.True(inside.IsSuccess, inside.Error?.Message);
+        double whole = shell.Volume;
+        Assert.Equal(whole, outside.Value.Volume + inside.Value.Volume, 1e-7 * whole);
+        Assert.Equal(1287.67187, outside.Value.Volume, 1e-3);
+        static int Value(Diagnostic said, string name) => (int)said.Values.Single(v => v.Name == name).Value;
+        var cut = Assert.Single(outside.Diagnostics, d => d.Code.Value == "boolean.made-again-closed");
+        Assert.True(Value(cut, "gaps-left") > 0, cut.ToString());
+        Assert.Equal(0, Value(cut, "exact"));
+        Assert.Equal(0, Value(cut, "gaps-left-within-tolerance"));
+        var common = Assert.Single(inside.Diagnostics, d => d.Code.Value == "boolean.made-again-closed");
+        Assert.True(Value(common, "gaps-left") > 0, common.ToString());
+        Assert.Equal(Value(common, "gaps-left"), Value(common, "gaps-left-within-tolerance"));
     }
 }

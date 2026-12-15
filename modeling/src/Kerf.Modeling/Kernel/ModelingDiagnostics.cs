@@ -129,7 +129,8 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A loft's section lies edge on to the loft's way there, so which way round it runs can't be told:
-    /// <c>modeling.loft-section-edge-on</c>, its value <c>section</c>, the section its shape.
+    /// <c>modeling.loft-section-edge-on</c>, its value <c>section</c> (its place among the sections given, a point among
+    /// them counted, from 0; the message counts from 1, as every loft message does), the section its shape.
     /// </summary>
     public static DiagnosticCode LoftSectionEdgeOn { get; } = new("modeling.loft-section-edge-on");
 
@@ -221,7 +222,9 @@ public static class ModelingDiagnostics
     /// <c>modeling.loft-pairing-approximate</c>, its values <c>largest</c> (the share of the face), <c>face</c> and
     /// <c>section</c> (the pair's first, from 0), and by arc length throughout <c>fell-back</c>, 1 where the loft with its
     /// curves made to run evenly was refused and the loft as made built in its place. The joined points (vertices,
-    /// connectors, seams) are exact.
+    /// connectors, seams) are exact. Also, with <c>fell-back</c> 1 alone, where <see cref="CornerPairing.Matched"/> joined
+    /// sections' smooth joins feature to feature and that loft was refused (as folding or unproved, named in the message),
+    /// so its sections are paired by arc length from their seams instead (decision 91001).
     /// </summary>
     public static DiagnosticCode LoftPairingApproximate { get; } = new("modeling.loft-pairing-approximate");
 

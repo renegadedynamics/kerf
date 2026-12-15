@@ -687,6 +687,89 @@ public static class Step
             .WithValue("count", count);
     }
 
+    /// <summary>
+    /// Kerf (decision 91152): the warning of a read whose shapes hold edges or vertices with tolerances above the read's
+    /// largest (<c>read.maxprecision.val</c>), which the read reaches only where the data's edges lie that far off its
+    /// surfaces (<see cref="ExchangeDiagnostics.ToleranceGrown"/>). One pass over each shape's edges and vertices, each
+    /// once, reading only their tolerances; null where none is past it.
+    /// </summary>
+    private static Diagnostic? TolerancesGrown(CafReader reader, ModelNode model)
+    {
+        // The read's own cap: the larger of the file's uncertainty and read.maxprecision.val (ActorRead's MaxTolerance3d for
+        // the healing), with a margin of a part in a thousand for the healing sitting at its cap (review 1)
+        double limit = reader.Reader().WS()?.Model() is StepModel stepModel ? stepModel.InternalParameters.ReadMaxPrecisionVal : 1.0;
+        if (reader.Reader().WS()?.TransferReader()?.Actor() is global::Kerf.Engine.Exchange.Step.ActorRead actor)
+        {
+            limit = Math.Max(limit, actor.LargestMaxTolerance);
+        }
+        if (!(limit > 0))
+        {
+            return null;
+        }
+        var seenNodes = new HashSet<ModelNode>(ReferenceEqualityComparer.Instance);
+        var seenShapes = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        var stack = new Stack<ModelNode>();
+        stack.Push(model);
+        int count = 0;
+        double largest = 0;
+        // Each part holding such a tolerance, by name, with its largest, in the order found
+        var parts = new List<(string Name, double Largest)>();
+        while (stack.Count > 0)
+        {
+            ModelNode node = stack.Pop();
+            if (!seenNodes.Add(node))
+            {
+                continue;
+            }
+            Cancellation.ThrowIfRequested();
+            if (node.Shape is { } shape)
+            {
+                double here = 0;
+                foreach (ShapeKind kind in new[] { ShapeKind.Edge, ShapeKind.Vertex })
+                {
+                    for (var ex = new Kerf.Engine.Topology.Explorer(shape, kind); ex.More(); ex.Next())
+                    {
+                        Shape sub = ex.Current();
+                        if (sub.TShape() is not { } t || !seenShapes.Add(t))
+                        {
+                            continue;
+                        }
+                        double tolerance = kind == ShapeKind.Edge
+                            ? Kerf.Engine.Topology.Brep.Tool.Tolerance(Kerf.Engine.Topology.ShapeCasts.Edge(sub))
+                            : Kerf.Engine.Topology.Brep.Tool.Tolerance(Kerf.Engine.Topology.ShapeCasts.Vertex(sub));
+                        if (tolerance > limit * 1.001)
+                        {
+                            count++;
+                            here = Math.Max(here, tolerance);
+                        }
+                    }
+                }
+                if (here > 0)
+                {
+                    // (Kerf's and OCCT's writers name a product they weren't given a name for 'Kerf STEP translator n' or
+                    // 'Open CASCADE STEP translator n': no name of the maker's, so said as unnamed)
+                    bool unnamed = string.IsNullOrEmpty(node.Name) || node.Name.Contains("STEP translator", StringComparison.Ordinal);
+                    parts.Add((unnamed ? "an unnamed part" : $"'{node.Name}'", here));
+                    largest = Math.Max(largest, here);
+                }
+            }
+            foreach (ModelNode child in node.Children)
+            {
+                stack.Push(child);
+            }
+        }
+        if (count == 0)
+        {
+            return null;
+        }
+        string which = count == 1 ? "1 edge or vertex" : FormattableString.Invariant($"{count} edges and vertices");
+        string named = string.Join(", ", parts.Take(8).Select(p => FormattableString.Invariant($"{p.Name} ({p.Largest:G6} mm)")))
+                       + (parts.Count > 8 ? FormattableString.Invariant($" and {parts.Count - 8} more") : "");
+        return Diagnostic.Warning(ExchangeDiagnostics.ToleranceGrown, FormattableString.Invariant(
+                $"{which} of the STEP data came out with tolerances above the read's largest, {limit:G6} mm, up to {largest:G6} mm, in {named}: the data's edges lie that far off its surfaces (a surface cut short of its face, or edges drawn elsewhere), and the read grew the tolerances to reach them. The shape checks as valid at those tolerances, but its volume, boxes and distances may be wrong by as much."))
+            .WithValue("count", count).WithValue("largest", largest).WithValue(DiagnosticValue.Limit, limit);
+    }
+
     private static Diagnostic? InvalidFaces(CafReader reader)
     {
         if (reader.Reader().WS() is not { } session || session.TransferReader()?.TransientProcess() is not { } process
@@ -806,7 +889,7 @@ public static class Step
             List<(string Part, string? Unit, double Millimetres)> declared = reader.Reader().GeometryLengthUnits();
             ImmutableArray<string> units = [.. declared.Select(d => d.Unit).OfType<string>().Distinct(StringComparer.Ordinal)];
             ImmutableArray<Diagnostic> warnings =
-                [.. new[] { SkippedEntities(reader, empty, refused), ExternUnread(reader), ExternFormatsNamed(reader), InvalidFaces(reader), BoundlessFaces(reader), ShortPieces(reader), UnitMissingWarning(declared) }.Concat(UnitUnnamedWarnings(declared)).Append(UnitsMixedWarning(units))
+                [.. new[] { SkippedEntities(reader, empty, refused), ExternUnread(reader), ExternFormatsNamed(reader), InvalidFaces(reader), BoundlessFaces(reader), ShortPieces(reader), UnitMissingWarning(declared), empty ? null : TolerancesGrown(reader, read!) }.Concat(UnitUnnamedWarnings(declared)).Append(UnitsMixedWarning(units))
                     .Append(global::Kerf.Engine.Foundation.EngineOperation.Inexact(fits.Recorded)).OfType<Diagnostic>()];
             if (empty)
             {
