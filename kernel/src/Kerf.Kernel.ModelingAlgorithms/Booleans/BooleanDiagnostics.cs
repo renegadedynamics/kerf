@@ -42,7 +42,7 @@ public static class BooleanDiagnostics
     /// or a point of the section is missing there.
     /// Kerf doesn't yet trace a tangential contact on such faces: a NURBS cylinder lying on a plane came back as the two ends
     /// of its line of contact, a paraboloid touching a plane at its apex as nothing. The message names the point; its value
-    /// <c>contacts</c> is how many such contacts were found.
+    /// <c>contacts</c> is how many pairs of faces were found to touch so.
     /// </summary>
     public static DiagnosticCode SectionContactMissed { get; } = new("boolean.section-contact-missed");
 
