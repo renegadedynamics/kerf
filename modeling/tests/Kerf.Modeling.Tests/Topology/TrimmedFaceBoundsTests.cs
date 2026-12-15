@@ -210,23 +210,51 @@ public class TrimmedFaceBoundsTests
         Assert.True(rim < 11.7);
     }
 
-    // A torus face that wraps round both its periods (a hole through its tube, or a box leaving its inner side whole) has no
-    // parameter a ray can run along without wrapping: its uncut sides aren't proved, so the box is said not to be known
-    // (measured from a mesh, or an enclosure), and still holds the part
+    // A torus face that wraps round both its periods (a hole through its tube, a box leaving its inner side whole) has no
+    // parameter a ray can run along without coming back: its points are classified from references beside its boundary
+    // (round 3), so its box is known and tight, not measured from a mesh (which cost 138 times the box)
     [Theory]
     [InlineData("torus - x hole")]
     [InlineData("torus & box")]
     [InlineData("tilted torus & box")]
-    public void A_torus_face_wrapping_both_ways_is_said_not_tight(string name)
+    [InlineData("torus - hole through tube")]
+    [InlineData("torus & half box")]
+    public void A_torus_face_wrapping_both_ways_is_known_and_tight(string name)
     {
-        Part part = Make(name);
+        Part part = name switch
+        {
+            "torus - hole through tube" => new Torus(20, 5) - Placement.Translation(20, 0, 0) * new Cylinder(2, 20),
+            "torus & half box" => new Torus(20, 5) & Placement.Translation(15, 0, 0) * new Box(30, 60, 20),
+            _ => Make(name),
+        };
         ShapeBox checkedBox = part.CheckedBounds();
-        Assert.NotEqual(ShapeBoxKind.Known, checkedBox.Kind);
-        double[] reference = Reference(part), sides = Sides(checkedBox.Enclosure);
+        Assert.Equal(ShapeBoxKind.Known, checkedBox.Kind);
+        double[] reference = Reference(part), sides = Sides(checkedBox.Box);
         for (int side = 0; side < 6; side++)
         {
             double over = side < 3 ? reference[side] - sides[side] : sides[side] - reference[side];
-            Assert.True(over >= -1e-9, $"{name} side {side}: {sides[side]} short of {reference[side]}");
+            Assert.True(over >= -1e-9 && over <= 2e-6 * Math.Max(1, Math.Abs(reference[side])), $"{name} side {side}: {sides[side]} against {reference[side]}");
+        }
+    }
+
+    // A sphere octant: the critical points of x and y are its corner vertices, on its boundary, so no point of the face is
+    // proved there; every critical point in the range proved not beyond the boundary's side, the side is the boundary's
+    // (round 3), known, not measured
+    [Fact]
+    public void A_sphere_octant_is_known_and_tight()
+    {
+        Part part = new Sphere(200) & Placement.Translation(100, 100, 100) * new Box(200, 200, 200);
+        Assert.Equal(ShapeBoxKind.Known, part.CheckedBounds().Kind);
+        foreach (Face f in part.Faces().Where(f => f.AsSurface() is SphericalSurface))
+        {
+            ShapeBox checkedBox = global::Kerf.Measurement.MeasureOperations.CheckedBounds(f);
+            Assert.Equal(ShapeBoxKind.Known, checkedBox.Kind);
+            double[] reference = FaceReference(f), sides = Sides(checkedBox.Box);
+            for (int side = 0; side < 6; side++)
+            {
+                double over = side < 3 ? reference[side] - sides[side] : sides[side] - reference[side];
+                Assert.True(over >= -1e-7 && over <= 1e-3, $"side {side}: {sides[side]} against {reference[side]}");
+            }
         }
     }
 

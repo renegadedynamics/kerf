@@ -8,6 +8,7 @@
   surface: `new Sphere(25) - Ry(new Cylinder(5, 60))` was ±25 in y where it is ±24.49. Faces on closed, non-periodic
   B-spline surfaces (common in STEP files) read their seam as boundary, so their boxes are never cut short. Every other
   box is the same to the bit.
+- **Results change: were measured. A torus face that wraps round both its periods** (a torus with a hole through its tube) **has a known, tight box** (decision 90651, round 3): it was reported and measured from a mesh, about 140 times slower. A sphere octant's box, whose extremes lie at its corners, is known too.
 - **Breaking: a torus whose minor arc doesn't run forward by more than nothing and at most a turn is refused** with an
   `ArgumentOutOfRangeException` (decision 90652). A start of 360° with the end left at 360° made an empty solid, silently;
   0° to 720° twice the torus.

@@ -163,4 +163,72 @@ public class TrimPointsTests
         Assert.Equal(RegionAnswer.In, trim.Classify(1.3, 8.9));
         Assert.Equal(RegionAnswer.Out, trim.Classify(11.3, 4.9));
     }
+
+    private static Shape Solid(Result<ShapeWithHistory<Solid>> made) => made.Value.Shape;
+
+    private static Frame3D At(double x, double y, double z, double dx, double dy, double dz) => new(new Point3D(x, y, z), new Direction3D(dx, dy, dz));
+
+    // Faces of tori that wrap round both periods (no ray decides them) and of spheres and partial tori (where rays do): the
+    // classification from references (ByReference, round 3) agrees with the face classifier wherever that is settled a
+    // thousandth round the point, and decides most points
+    public static TheoryData<string> ReferenceCases() => ["torus & half box", "torus & box", "tilted torus & box", "torus - hole through tube", "sphere & box", "sphere - y hole"];
+
+    private static Shape ReferencePart(string name)
+    {
+        Shape torus = Solid(Primitives.Torus(20, 5));
+        double tilt = 35 * Math.PI / 180;
+        return name switch
+        {
+            // Split at its seam into two faces: the seam edge has two pcurves on the torus but bounds each face on one side,
+            // so it is boundary, not glue
+            "torus & half box" => BooleanOperations.Intersect([torus], [Block(0, -30, -10, 30, 30, 10)]).Value.Shape,
+            "torus & box" => BooleanOperations.Intersect([torus], [Block(-22, -22, -10, 22, 22, 10)]).Value.Shape,
+            "tilted torus & box" => BooleanOperations.Intersect([Solid(Primitives.Torus(20, 5, At(0, 0, 0, 0, Math.Sin(tilt), Math.Cos(tilt))))], [Block(-22, -22, -10, 22, 22, 10)]).Value.Shape,
+            "torus - hole through tube" => BooleanOperations.Cut([torus], [Solid(Primitives.Cylinder(2, 20, At(20, 0, -10, 0, 0, 1)))]).Value.Shape,
+            "sphere & box" => BooleanOperations.Intersect([Solid(Primitives.Sphere(25))], [Block(-20, -20, -20, 20, 20, 20)]).Value.Shape,
+            _ => BooleanOperations.Cut([Solid(Primitives.Sphere(25))], [Solid(Primitives.Cylinder(5, 60, At(0, -30, 0, 0, 1, 0)))]).Value.Shape,
+        };
+    }
+
+    [Theory]
+    [MemberData(nameof(ReferenceCases))]
+    public void Classification_from_references_agrees_with_the_face_classifier(string name)
+    {
+        var random = new Random(90651);
+        int faces = 0;
+        for (var ex = new Explorer(ReferencePart(name), ShapeKind.Face); ex.More(); ex.Next())
+        {
+            Face face = ShapeCasts.Face(ex.Current());
+            Surface surface = Tool.Surface(face, out _)!;
+            if (surface is not (ToroidalSurface or SphericalSurface))
+            {
+                continue;
+            }
+            faces++;
+            TrimPoints trim = Assert.IsType<TrimPoints>(TrimPoints.Of(face, 2 * Math.PI, surface is ToroidalSurface ? 2 * Math.PI : 0));
+            int decided = 0, tried = 0;
+            for (int n = 0; n < 600; n++)
+            {
+                double u = 2 * Math.PI * random.NextDouble();
+                double v = surface is ToroidalSurface ? 2 * Math.PI * random.NextDouble() : Math.PI * (random.NextDouble() - 0.5) * 0.98;
+                tried++;
+                RegionAnswer answer = trim.ByReference(u, v);
+                if (answer == RegionAnswer.Undecided)
+                {
+                    continue;
+                }
+                decided++;
+                Containment state = Classifier(face, u, v);
+                const double h = 1e-3;
+                if (state == Containment.On
+                    || new[] { (h, 0.0), (-h, 0.0), (0.0, h), (0.0, -h) }.Any(d => Classifier(face, u + d.Item1, v + d.Item2) != state))
+                {
+                    continue;
+                }
+                Assert.True((answer == RegionAnswer.In) == (state == Containment.In), $"{name}: ({u}, {v}) references {answer}, classifier {state}");
+            }
+            Assert.True(decided > 0.8 * tried, $"{name}: {decided} of {tried} decided");
+        }
+        Assert.True(faces > 0);
+    }
 }

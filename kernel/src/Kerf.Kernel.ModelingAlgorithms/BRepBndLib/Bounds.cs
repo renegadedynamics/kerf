@@ -1373,7 +1373,8 @@ internal static partial class Bounds
                 {
                     // Kerf (decision 90651): a sphere's or torus's critical point in the range may yet lie out of the face (in a
                     // hole, or past a trim across the range), which the range alone can't tell: each is classified in the trim
-                    switch (TrimmedCut(bs.Face(), range, side, asked[side], ref trim, ref trimTried, out double to))
+                    TrimCut trimmed = TrimmedCut(bs.Face(), range, side, asked[side], ref trim, ref trimTried, out double to);
+                    switch (trimmed)
                     {
                         case TrimCut.Cut:
                             f[side] = to;
@@ -1385,6 +1386,7 @@ internal static partial class Bounds
                             BoxFallbacks.Report(TrimUndecided);
                             break;
                         case TrimCut.NotApplicable:
+                        case TrimCut.Bound:
                             // Any other surface (decision 90651): the side stays the surface's only where it is the face's to
                             // within TightSlack, by its boundary or a point proved in the face; else a free-form surface's
                             // critical points are proved out of the trim (the proved query, given the trim), or it is said
@@ -1396,6 +1398,14 @@ internal static partial class Bounds
                                         : RevolutionCut(bs.Face(), range, side, asked[side], region)) is double cutTo)
                                 {
                                     f[side] = cutTo;
+                                    isModified = true;
+                                }
+                                else if (trimmed == TrimCut.Bound)
+                                {
+                                    // A sphere or torus with no critical point beyond the bound in the range (round 3): the
+                                    // face's extreme is its boundary's, which may hold the critical value only on its edge
+                                    // or vertex (an octant's corner), where no point of it is proved in
+                                    f[side] = to;
                                     isModified = true;
                                 }
                                 else
@@ -1529,6 +1539,10 @@ internal static partial class Bounds
 
         // A critical point couldn't be classified: the side stays the surface's, not proved tight
         Undecided,
+
+        // A sphere or torus whose every critical point in the range is proved not beyond the bound: the side may be cut to
+        // it where no point proves the surface's side tight
+        Bound,
     }
 
     // Why a face's box side is the surface's over its range and not proved tight (decision 90651)
@@ -1556,12 +1570,16 @@ internal static partial class Bounds
         s = Untrimmed(s);
         int k = side % 3, sign = side < 3 ? -1 : 1;
         var points = new List<(double U, double V, double Value)>();
+        // Whether `points` takes every critical point of the coordinate in the range (not a sphere's pole, which is skipped,
+        // nor a torus's axis circles)
+        bool complete = true;
         double vPeriod;
         double scale;
         if (s is SphericalSurface sphere)
         {
             double radius = sphere.Radius;
-            if (!(radius > 0) || r.V1 < -Math.PI / 2 || r.V2 > Math.PI / 2)
+            // The range may pass the poles by rounding (a face's pcurves at v = ±π/2 to a few units in the last place)
+            if (!(radius > 0) || r.V1 < -Math.PI / 2 - 1e-9 || r.V2 > Math.PI / 2 + 1e-9)
             {
                 return TrimCut.NotApplicable;
             }
@@ -1574,7 +1592,11 @@ internal static partial class Bounds
             {
                 double value = centre + sg * radius * Math.Sqrt(a * a + b * b + c * c);
                 double v = Math.Asin(Math.Clamp(sg * c, -1, 1)), u = Math.Atan2(sg * b, sg * a);
-                if (!Harmless(value, bound, sign, scale) && Math.Sqrt(a * a + b * b) > 1e-12 && InRange(u, v, r, Math.PI * 2, 0))
+                if (!(Math.Sqrt(a * a + b * b) > 1e-12))
+                {
+                    complete = false;
+                }
+                else if (!Harmless(value, bound, sign, scale) && InRange(u, v, r, Math.PI * 2, 0))
                 {
                     points.Add((u, v, value));
                 }
@@ -1636,7 +1658,7 @@ internal static partial class Bounds
                         stack.Push((0.5 * (ua + ub), ub, depth + 1));
                     }
                 }
-                return beyond ? TrimCut.Cut : TrimCut.NotApplicable;
+                return beyond ? TrimCut.Cut : TrimCut.Bound;
             }
             double u0 = Math.Atan2(b, a);
             foreach (var (u, cs) in new[] { (u0, c), (u0 + Math.PI, -c) })
@@ -1658,7 +1680,7 @@ internal static partial class Bounds
         }
         if (points.Count == 0)
         {
-            return TrimCut.NotApplicable;
+            return complete ? TrimCut.Bound : TrimCut.NotApplicable;
         }
         if (!trimTried)
         {
