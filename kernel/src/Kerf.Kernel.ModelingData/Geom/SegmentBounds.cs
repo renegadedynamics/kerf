@@ -34,7 +34,8 @@ internal static class SegmentBounds
     /// OCCT's <paramref name="eps"/>, capped at half the gaps on each side of every knot within eps of
     /// <paramref name="b1"/> or <paramref name="b2"/>, and under half a bound's distance to a knot within eps
     /// of it when moving it there could change the geometry by 1e-7 or more: <paramref name="slope"/>(lo, hi) bounds the
-    /// derivative's magnitude between two parameters of one span (infinity if unknown).
+    /// derivative's magnitude between two parameters of one span (in a periodic direction, over the whole curve; infinity
+    /// if unknown).
     /// </summary>
     internal static double Eps(NCollection_Array1<double> knots, bool periodic, double eps, double b1, double b2,
                                Func<double, double, double> slope)
@@ -154,6 +155,37 @@ internal static class SegmentBounds
         }
 
         return m;
+    }
+
+    /// <summary>
+    /// A bound on the derivative's magnitude anywhere on a periodic B-spline of degree <paramref name="deg"/> with
+    /// <paramref name="nPoles"/> poles and flat knots <paramref name="flat"/>: deg × the largest wrapped pole step, where
+    /// <paramref name="step"/>(i) is |P(i mod n + 1) − P(i)| for i in 1..n (over every row of a surface), over the least
+    /// positive deg-wide knot gap flat[j + deg + 1] − flat[j + 1], times <paramref name="weightRatio"/>² (wmax/wmin over every
+    /// weight, 1 if polynomial). Every derivative pole is bounded by this, so it bounds the derivative of every span.
+    /// </summary>
+    internal static double PeriodicSlope(NCollection_Array1<double> flat, int deg, int nPoles, Func<int, double> step,
+                                         double weightRatio)
+    {
+        double maxStep = 0;
+        for (int i = 1; i <= nPoles; i++)
+        {
+            maxStep = Math.Max(maxStep, step(i));
+        }
+
+        double minDen = double.PositiveInfinity;
+        for (int j = flat.Lower(); j + deg + 1 <= flat.Upper(); j++)
+        {
+            double den = flat.Value(j + deg + 1) - flat.Value(j + 1);
+            if (den > 0)
+            {
+                minDen = Math.Min(minDen, den);
+            }
+        }
+
+        // No positive gap or a NaN: unknown, so never move a bound onto a knot
+        double m = deg * maxStep / minDen * weightRatio * weightRatio;
+        return double.IsNaN(m) || minDen == double.PositiveInfinity ? double.PositiveInfinity : m;
     }
 
     /// <summary>wmax/wmin over <paramref name="weights"/>[from..to].</summary>

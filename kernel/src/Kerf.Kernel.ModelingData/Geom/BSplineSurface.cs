@@ -861,14 +861,9 @@ public sealed partial class BSplineSurface : BoundedSurface
     }
 
     // A bound on the partial derivative in U (isU) or V between two parameters of one span, over every row of poles
-    // (decision 90424); unknown in a periodic direction
+    // (decision 90424); in a periodic direction, a bound over the whole surface from the wrapped rows
     private double SegmentSlope(bool isU, double lo, double hi)
     {
-        if (isU ? _uPeriodic : _vPeriodic)
-        {
-            return double.PositiveInfinity;
-        }
-
         int rLo = _poles.LowerRow(), rHi = _poles.UpperRow(), cLo = _poles.LowerCol(), cHi = _poles.UpperCol();
         bool rational = _uRational || _vRational;
         Func<int, double> step = isU
@@ -888,6 +883,16 @@ public sealed partial class BSplineSurface : BoundedSurface
 
             return wMin > 0 ? wMax / wMin : double.PositiveInfinity;
         };
+        if (isU ? _uPeriodic : _vPeriodic)
+        {
+            Func<int, double> wrapped = isU
+                ? i => { int r = rLo + i - 1, n = r == rHi ? rLo : r + 1; double m = 0; for (int j = cLo; j <= cHi; j++) { m = Max(m, _poles.Value(r, j).DistanceTo(_poles.Value(n, j))); } return m; }
+                : i => { int c = cLo + i - 1, n = c == cHi ? cLo : c + 1; double m = 0; for (int r = rLo; r <= rHi; r++) { m = Max(m, _poles.Value(r, c).DistanceTo(_poles.Value(r, n))); } return m; };
+            return SegmentBounds.PeriodicSlope(isU ? _uFlatKnots : _vFlatKnots, isU ? _uDeg : _vDeg,
+                                               isU ? rHi - rLo + 1 : cHi - cLo + 1, wrapped,
+                                               ratio is null ? 1 : (isU ? ratio(rLo, rHi) : ratio(cLo, cHi)));
+        }
+
         return SegmentBounds.Slope(isU ? _uFlatKnots : _vFlatKnots, isU ? _uDeg : _vDeg, lo, hi, step, ratio);
     }
 

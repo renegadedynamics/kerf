@@ -112,6 +112,82 @@ public class SegmentBoundsTests
         }
     }
 
+    // A closed cubic of radius 10 on 8 uniform spans, and its poles and flat knots unwrapped for de Boor: P1..P8 then P1..P3
+    // over the knots (j − 3) / 8
+    private static readonly Point3D[] RingPoles =
+        Enumerable.Range(0, 8).Select(i => new Point3D(10 * Math.Cos(i * Math.PI / 4), 10 * Math.Sin(i * Math.PI / 4), i % 2)).ToArray();
+    private static readonly double[] RingKnots = Enumerable.Range(0, 9).Select(i => i / 8.0).ToArray();
+    private static readonly int[] RingMults = Enumerable.Repeat(1, 9).ToArray();
+
+    private static Point3D Ring(IReadOnlyList<Point3D> poles, double u) =>
+        DeBoor(poles.Concat(poles.Take(3)).ToArray(), Enumerable.Range(0, 15).Select(j => (j - 3) / 8.0).ToArray(), 3, u);
+
+    // Review 2, S1: k3 − d with d from 1 ulp to 1e-10, where moving onto k3 changes the end by under 2e-9
+    public static TheoryData<double> PeriodicBounds => new() { 0.375 - Math.BitDecrement(0.375), 1e-14, 1e-12, 1e-10 };
+
+    private static void NoSliver(IReadOnlyList<double> flat)
+    {
+        var distinct = flat.Distinct().Order().ToArray();
+        for (int i = 1; i < distinct.Length; i++)
+            Assert.True(distinct[i] - distinct[i - 1] > 1e-7, $"a span of {distinct[i] - distinct[i - 1]:G3} at {distinct[i - 1]}");
+    }
+
+    [Theory]
+    [MemberData(nameof(PeriodicBounds))]
+    public void PeriodicCurveSegmentSnapsABoundAHairFromAKnot(double d)
+    {
+        // A periodic direction took its slope as infinite, so the bound was inserted and left a span of d
+        double u1 = 0.375 - d, u2 = 0.75;
+        Assert.True((Ring(RingPoles, 0.3) - new BSplineCurve3D(RingPoles, RingKnots, RingMults, 3, true).Evaluate(0.3)).Magnitude < 1e-12);
+        var c3 = new BSplineCurve3D(RingPoles, RingKnots, RingMults, 3, true);
+        var c2 = new BSplineCurve2D(RingPoles.Select(p => new Point2D(p.X, p.Y)).ToArray(), RingKnots, RingMults, 3, true);
+        c3.Segment(u1, u2, 1e-9);
+        c2.Segment(u1, u2, 1e-9);
+        NoSliver(c3.KnotSequence);
+        NoSliver(c2.KnotSequence);
+        Assert.True((c3.Evaluate(c3.FirstParameter) - Ring(RingPoles, u1)).Magnitude < 1e-7);
+        Assert.True((c3.Evaluate(c3.LastParameter) - Ring(RingPoles, u2)).Magnitude < 1e-7);
+        for (int i = 0; i <= 16; i++)
+        {
+            double u = c3.FirstParameter + i / 16.0 * (c3.LastParameter - c3.FirstParameter);
+            var r = Ring(RingPoles, u);
+            Assert.True((c3.Evaluate(u) - r).Magnitude < 1e-7, $"3D at {u}");
+            Assert.True((c2.Evaluate(u) - new Point2D(r.X, r.Y)).Magnitude < 1e-7, $"2D at {u}");
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(PeriodicBounds))]
+    public void PeriodicSurfaceSegmentSnapsABoundAHairFromAKnot(double d)
+    {
+        // Periodic in U over the ring, a quadratic Bezier in V: three rings, wider and higher
+        double u1 = 0.375 - d, u2 = 0.75;
+        var rows = Enumerable.Range(0, 3).Select(j => RingPoles.Select(p => new Point3D(p.X * (1 + 0.1 * j), p.Y * (1 + 0.1 * j), p.Z + 2 * j)).ToArray()).ToArray();
+        var poles = new Point3D[8 * 3];
+        for (int i = 0; i < 8; i++)
+            for (int j = 0; j < 3; j++)
+                poles[i * 3 + j] = rows[j][i];
+        var surface = new BSplineSurface(new Grid<Point3D>(poles, 8, 3), RingKnots, [0.0, 1.0], RingMults, [3, 3], 3, 2, uPeriodic: true);
+        Point3D Reference(double u, double v)
+        {
+            var q = rows.Select(r => Ring(r, u)).ToArray();
+            return DeBoor(q, [0, 0, 0, 1, 1, 1], 2, v);
+        }
+
+        Assert.True((surface.Evaluate(0.3, 0.4) - Reference(0.3, 0.4)).Magnitude < 1e-12);
+        surface.Segment(u1, u2, 0, 1, 1e-9, 1e-9);
+        NoSliver(surface.UKnotSequence);
+        foreach (double v in new[] { 0, 0.37, 1 })
+        {
+            Assert.True((surface.Evaluate(surface.UKnotSequence[0], v) - Reference(u1, v)).Magnitude < 1e-7);
+            for (int i = 0; i <= 16; i++)
+            {
+                double u = surface.UKnotSequence[0] + i / 16.0 * (surface.UKnotSequence[^1] - surface.UKnotSequence[0]);
+                Assert.True((surface.Evaluate(u, v) - Reference(u, v)).Magnitude < 1e-7, $"at ({u}, {v})");
+            }
+        }
+    }
+
     [Fact]
     public void BoundsFartherOutsideThanTheToleranceAreStillRefused()
     {

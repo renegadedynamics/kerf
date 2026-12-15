@@ -545,7 +545,9 @@ internal sealed class BSpline : Transient
         u1 = Kerf.Geometry.SegmentBounds.Clamp(u1, kFirst, kLast, eps, _periodic);
         u2 = Kerf.Geometry.SegmentBounds.Clamp(u2, kFirst, kLast, eps, _periodic);
         eps = Kerf.Geometry.SegmentBounds.Eps(lawKnots, _periodic, eps, u1, u2, (lo, hi) => _periodic
-            ? double.PositiveInfinity
+            ? Kerf.Geometry.SegmentBounds.PeriodicSlope(_flatknots.Array1(), _deg, _poles.Length(),
+                                                        i => Math.Abs(_poles.Value(i == _poles.Upper() ? _poles.Lower() : i + 1) - _poles.Value(i)),
+                                                        _rational ? Kerf.Geometry.SegmentBounds.Ratio(i => _weights!.Value(i), _weights!.Lower(), _weights!.Upper()) : 1)
             : Kerf.Geometry.SegmentBounds.Slope(_flatknots.Array1(), _deg, lo, hi, i => Math.Abs(_poles.Value(i + 1) - _poles.Value(i)),
                                                 _rational ? (a, b) => Kerf.Geometry.SegmentBounds.Ratio(i => _weights!.Value(i), a, b) : null));
 

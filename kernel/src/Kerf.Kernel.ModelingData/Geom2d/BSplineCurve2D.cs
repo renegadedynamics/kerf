@@ -790,9 +790,12 @@ public sealed partial class BSplineCurve2D : BoundedCurve2D
     // Precision::PConfusion() as a constant, for the default argument of Segment.
     private const double Precision_PConfusion = 1.0e-7 * 0.01;
 
-    // A bound on |C'| between two parameters of one span, for SegmentBounds (decision 90424); unknown on a periodic curve
+    // A bound on |C'| between two parameters of one span, for SegmentBounds (decision 90424); on a periodic curve,
+    // a bound over the whole curve from the wrapped poles
     private double SegmentSlope(double lo, double hi) => _periodic
-        ? double.PositiveInfinity
+        ? SegmentBounds.PeriodicSlope(_flatKnots, _deg, _poles.Length(),
+                                      i => _poles.Value(i).DistanceTo(_poles.Value(i == _poles.Upper() ? _poles.Lower() : i + 1)),
+                                      _rational ? SegmentBounds.Ratio(i => _weights.Value(i), _weights.Lower(), _weights.Upper()) : 1)
         : SegmentBounds.Slope(_flatKnots, _deg, lo, hi, i => _poles.Value(i).DistanceTo(_poles.Value(i + 1)),
                               _rational ? (a, b) => SegmentBounds.Ratio(i => _weights.Value(i), a, b) : null);
 
