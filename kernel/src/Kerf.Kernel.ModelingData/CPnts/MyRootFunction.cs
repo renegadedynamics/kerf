@@ -19,6 +19,7 @@ internal sealed class MyRootFunction : FunctionWithDerivative
     private double _l;
     private int _order;
     private double _tol;
+    private bool _relative;
 
     public MyRootFunction()
     {
@@ -41,14 +42,20 @@ internal sealed class MyRootFunction : FunctionWithDerivative
         _x0 = x0;
         _l = l;
         _tol = -1; // to suppress the tolerance
+        _relative = false;
     }
 
     /// <summary>Solves Integral(X0, X, F(X, D)) = L with the given tolerance.</summary>
-    public void Init(double x0, double l, double tol)
+    /// <param name="x0">The parameter the length is measured from.</param>
+    /// <param name="l">The length.</param>
+    /// <param name="tol">The tolerance.</param>
+    /// <param name="relative">Kerf: the tolerance is relative to the length where that is more than 1 (decision 90341).</param>
+    public void Init(double x0, double l, double tol, bool relative = false)
     {
         _x0 = x0;
         _l = l;
         _tol = tol;
+        _relative = relative;
     }
 
     /// <summary>Integral(X0, X, F(X, D)) - L.</summary>
@@ -62,7 +69,7 @@ internal sealed class MyRootFunction : FunctionWithDerivative
         }
         else
         {
-            length = new GaussSingleIntegration(_function, _x0, x, _order, _tol);
+            length = new GaussSingleIntegration(_function, _x0, x, _order, _tol, _relative);
         }
         if (length.IsDone)
         {
@@ -92,7 +99,7 @@ internal sealed class MyRootFunction : FunctionWithDerivative
         }
         else
         {
-            length = new GaussSingleIntegration(_function, _x0, x, _order, _tol);
+            length = new GaussSingleIntegration(_function, _x0, x, _order, _tol, _relative);
         }
         if (length.IsDone)
         {

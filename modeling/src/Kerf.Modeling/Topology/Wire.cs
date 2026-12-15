@@ -70,17 +70,35 @@ public static partial class WireExtensions
             var pnt = target;
             // The extrema of the distance, nearest first
             var extrema = curve.Project(pnt);
-            if (extrema.IsEmpty)
-                throw new InvalidOperationException("Failed to find point on curve");
+            if (extrema.IsEmpty || (extrema[0].Point - target).Magnitude > Constants.Tolerance)
+                return ParamAtByLengthOfWire(curve, position, target);
             var closest = extrema[0].Point;
-            if ((closest - target).Magnitude > Constants.Tolerance)
-                throw new InvalidOperationException("Failed to find point on curve");
             // A closed wire's start and end are one point, which the projection gives as the start: the end of the wire is
             // the last parameter, so a frame there has the tangent the wire ends with (decision 89301)
             var range = curve.Range;
             if (curve.IsClosed && position > 0.5 && Math.Abs(extrema[0].Parameter - range.Minimum) <= Tolerances.Parametric)
                 return range.Maximum;
             return extrema[0].Parameter;
+        }
+
+        /// <summary>
+        /// The wire curve's parameter at a position, by its own arc length, where the projection of the position's point
+        /// missed (decision 90521): the projection seeds from samples evenly spread in the parameter, and on knots crowded
+        /// at one place (k⁸ toward 0, or toward 0.5) most of the curve lies between two samples, so the search never reaches
+        /// it. The parameter is kept only where it gives the point within tolerance.
+        /// </summary>
+        /// <exception cref="InvalidOperationException">Neither the projection nor the arc length finds the point.</exception>
+        private static double ParamAtByLengthOfWire(WireCurve curve, double position, Point3D target)
+        {
+            var range = curve.Range;
+            double param = position <= 0 ? range.Minimum : position >= 1 ? range.Maximum : double.NaN;
+            if (double.IsNaN(param) && curve.ParameterAtLength(position * curve.Length, range.Minimum).TryKeep(out var found))
+                param = found;
+            if (double.IsFinite(param) && (curve.Evaluate(param) - target).Magnitude <= Constants.Tolerance)
+                return param;
+            throw new InvalidOperationException(
+                $"Failed to find point on curve: the point at position {position} ({target.Describe()}) could be found on the wire's " +
+                "curve neither by projection nor by arc length");
         }
 
         /// <inheritdoc/>

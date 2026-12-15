@@ -339,7 +339,8 @@ internal static class CurveMeasures
 {
     // OCCT's forms without a tolerance use a few Gauss points over the whole range: 1.5% out on an ellipse of ten to one,
     // and a parameter at half the length that isn't halfway along a symmetric curve (decision 1768). What the public API
-    // promises is a length, so it halves the range until the answer settles
+    // promises is a length, so it halves the range until the answer settles (to 1e-9; a stiff spline's panels to one part
+    // in 1e9 where that is looser, decision 90341)
     private const double Settled = 1e-9;
 
     public static double Length(Engine.Geometry.Adaptors.CurveAdaptorBase curve) =>
@@ -362,9 +363,15 @@ internal static class CurveMeasures
 
         bool forward = length >= 0, ranOn;
         double u;
-        if (Breaks(curve) is { } breaks)
+        if (Breaks(curve, out double[]? all, out double leastGap) is { } breaks)
         {
             (u, ranOn) = Walk(curve, breaks, length, from, first, last);
+        }
+        else if (KeptStiff(curve, first, last) is { } panels)
+        {
+            // No length is the point itself; any other is walked to, however small (review 1, N1: an absolute floor of
+            // Confusion here answered the start for lengths base measured). One within the length's precision of the end is the end
+            (u, ranOn) = length == 0 ? (from, false) : Walk(curve, panels, length, from, first, last, stiff: true);
         }
         else
         {
@@ -372,6 +379,13 @@ internal static class CurveMeasures
             // OCCT's search is right within a line's or conic's length and runs on along it exactly; a spline's run-on can
             // come back within the curve where its extension turns back, so whether the length runs past the end is measured
             ranOn = IsSpline(curve) && Math.Abs(length) > Length(curve, from, forward ? last : first) * (1 + Settled) + Engine.Foundation.Precision.Confusion();
+            // Kerf (decision 90383): on a spline with a span narrower than SuspectSpan of its range, OCCT's point is checked by
+            // the length from the start to it, and where that isn't the length asked for, the curve is walked span by span
+            if (all is not null && !ranOn && leastGap < SuspectSpan * (last - first) && u >= first && u <= last
+                && Math.Abs(Length(curve, Math.Min(from, u), Math.Max(from, u)) - Math.Abs(length)) > Settled * Math.Max(1, Math.Abs(length)))
+            {
+                (u, ranOn) = Walk(curve, all, length, from, first, last);
+            }
         }
 
         // Kerf (decisions 2986, 2988): a length within the curve gives a parameter within its range, and one past its end a
@@ -412,21 +426,152 @@ internal static class CurveMeasures
     // simple knot, which the adaptor calls CN; a cubic's 1e-3 span; an extreme weight), the length is integrated span by
     // span, which OCCT's GCPnts_AbscissaPoint misses by up to a fifth; null where those intervals already are the spans, so
     // such a curve's figures are OCCT's to the bit. OCCT's own algorithms keep GCPnts_AbscissaPoint as it is
-    private static double[]? Breaks(Engine.Geometry.Adaptors.CurveAdaptorBase curve)
+    private static double[]? Breaks(Engine.Geometry.Adaptors.CurveAdaptorBase curve) => Breaks(curve, out _, out _);
+
+    // As above, with every break of a spline (null otherwise) and the least gap between two of them (decision 90383)
+    private static double[]? Breaks(Engine.Geometry.Adaptors.CurveAdaptorBase curve, out double[]? all, out double leastGap)
+    {
+        all = null;
+        leastGap = double.PositiveInfinity;
+        if (!IsSpline(curve))
+        {
+            return null;
+        }
+
+        // Every distinct knot, however crowded (decision 90381): breaks merged at an absolute 1e-12 left nine spans of knots k⁸
+        // from 0 to one interval, its Gauss points straddling a tenth of the curve
+        double[] breaks;
+        if (curve is Engine.Topology.Adaptors.WireCurveAdaptor wire)
+        {
+            double[] own = wire.IntegrationBreaks();
+            breaks = Engine.Measurement.IntegrationSpans.Merge(own, [curve.FirstParameter(), curve.LastParameter()],
+                                                               Engine.Measurement.IntegrationSpans.ApartKeeping(own));
+        }
+        else
+        {
+            breaks = Engine.Measurement.IntegrationSpans.Of(curve, everyKnot: true);
+        }
+
+        // Knots closer than OCCT's parametric tolerance (decision 90381) are walked span by span too: OCCT's search settles the
+        // parameter to about that, and where 1e-15 of the parameter is a pole's width (knots k⁸ about 0.5) its point was 0.04
+        // along the curve from the length asked for
+        all = breaks;
+        leastGap = LeastGap(breaks);
+        return breaks.Length > curve.NbIntervals(Continuity.CN) + 1 || leastGap < Engine.Foundation.Precision.PConfusion() ? breaks : null;
+    }
+
+    // Kerf (decision 90341): a spline whose length settles only on many subintervals (a span whose speed has a kink or comes
+    // near zero, review 1, N2) is searched panel by panel over the subintervals its length settled on, as Walk searches
+    // spans: OCCT's search integrates from the start at each step, each integral ran to every halving, and the noise left
+    // kept its Newton steps from settling (P6: 80 steps, 0.35 s for one point). Below the threshold, OCCT's search as it was
+    private const int StiffSubintervals = 256;
+
+    // Kerf (decision 90343): the verdict, and a stiff curve's panels, are kept with a frozen curve, by the range and placement
+    // it is read over, as decision 90342 keeps pole bounds: the integral over every span cost an ordinary spline 12 to 21%
+    // on each point by length (review 1, S1). A verdict is the same whoever makes it, so two threads that make one at once
+    // keep either. Nothing is kept for a curve that isn't frozen, a curve on a surface, a wire, or inside a working overlay
+    private sealed record StiffVerdict(double First, double Last, bool Placed, Transform3D Placement, double[]? Panels);
+
+    private sealed class StiffVerdicts
+    {
+        public StiffVerdict[] Kept = [];
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Curve3D, StiffVerdicts> KeptVerdicts = new();
+
+    // A curve is read over a few ranges and placements at most; past this many, verdicts are made and not kept
+    private const int KeptPerCurve = 8;
+
+    private static double[]? KeptStiff(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double first, double last)
+    {
+        (Curve3D? geometry, bool placed, Transform3D placement) = curve switch
+        {
+            Engine.Geometry.Adaptors.TransformedCurve t when t.Is3DCurve() => (t.GeomCurve(), true, t.Trsf()),
+            Engine.Geometry.Adaptors.CurveAdaptor a when ((object)a).GetType() == typeof(Engine.Geometry.Adaptors.CurveAdaptor) => (a.Curve(), false, default(Transform3D)),
+            _ => (null, false, default(Transform3D)),
+        };
+        if (geometry is not { IsFrozen: true } || Engine.Topology.Tools.WorkingOverlay.Current is not null || !IsSpline(curve))
+        {
+            return Stiff(curve, first, last);
+        }
+
+        StiffVerdicts verdicts = KeptVerdicts.GetValue(geometry, static _ => new StiffVerdicts());
+        StiffVerdict[] kept = Volatile.Read(ref verdicts.Kept);
+        foreach (StiffVerdict v in kept)
+        {
+            if (v.First.Equals(first) && v.Last.Equals(last) && v.Placed == placed && v.Placement.Equals(placement))
+            {
+                return v.Panels;
+            }
+        }
+
+        double[]? panels = Stiff(curve, first, last);
+        if (kept.Length < KeptPerCurve)
+        {
+            // Copied on write: a reader sees the array before or after, whole; a verdict lost to a race is made again
+            Interlocked.CompareExchange(ref verdicts.Kept, [.. kept, new StiffVerdict(first, last, placed, placement, panels)], kept);
+        }
+
+        return panels;
+    }
+
+    private static double[]? Stiff(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double first, double last)
     {
         if (!IsSpline(curve))
         {
             return null;
         }
 
-        double[] breaks = curve is Engine.Topology.Adaptors.WireCurveAdaptor wire
-            ? Engine.Measurement.IntegrationSpans.Merge(wire.IntegrationBreaks(), [curve.FirstParameter(), curve.LastParameter()])
-            : Engine.Measurement.IntegrationSpans.Of(curve);
-        return breaks.Length > curve.NbIntervals(Continuity.CN) + 1 ? breaks : null;
+        // Span by span, as OCCT measures a curve over its intervals of CN: a smooth curve's span settles on a few
+        // subintervals, and only a span whose speed varies by orders of magnitude needs hundreds
+        double[] spans = Engine.Measurement.IntegrationSpans.Of(curve);
+        var counts = new int[spans.Length - 1];
+        bool stiff = false;
+        for (int i = 0; i + 1 < spans.Length; i++)
+        {
+            if (spans[i + 1] > spans[i])
+            {
+                Engine.Measurement.Points.CurveAbscissaPoint.SettledLength(curve, spans[i], spans[i + 1], Settled, out counts[i]);
+                stiff |= counts[i] >= StiffSubintervals;
+            }
+        }
+
+        if (!stiff)
+        {
+            return null;
+        }
+
+        var panels = new List<double> { spans[0] };
+        for (int i = 0; i + 1 < spans.Length; i++)
+        {
+            for (int k = 1; k <= counts[i]; k++)
+            {
+                panels.Add(k == counts[i] ? spans[i + 1] : spans[i] + ((spans[i + 1] - spans[i]) * k / counts[i]));
+            }
+        }
+
+        return [.. panels];
     }
 
-    private static double Piece(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double a, double b) =>
-        b > a ? Engine.Measurement.Points.CurveAbscissaPoint.Length(curve, a, b, Settled) : 0;
+    // A stiff curve's panels settle to one part in 1e9 (decision 90341); the spans of other curves to 1e-9, as before
+    private static double Piece(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double a, double b, bool stiff = false) =>
+        b > a ? Engine.Measurement.Points.CurveAbscissaPoint.Length(curve, a, b, Settled, stiff) : 0;
+
+    private static double LeastGap(double[] breaks)
+    {
+        double least = double.PositiveInfinity;
+        for (int i = 1; i < breaks.Length; i++)
+        {
+            least = Math.Min(least, breaks[i] - breaks[i - 1]);
+        }
+
+        return least;
+    }
+
+    // A spline whose least span is under this fraction of its range is suspect to OCCT's search (decision 90383): the search
+    // settles the parameter to about 1e-9, and where a span that narrow holds a pole's worth of the curve, its point can be
+    // far from the length asked for (knots k⁴ on 97 spans: least gap 1.1e-8, the point 4.3e-3 off)
+    private const double SuspectSpan = 1e-4;
 
     private static double Sum(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double[] breaks, double a, double b)
     {
@@ -446,18 +591,24 @@ internal static class CurveMeasures
     // The parameter length along from from (within the range), span by span, and within the span where it ends by bracketed
     // Newton steps; past the end, run on along the curve by OCCT's search, and said so
     private static (double U, bool RanOn) Walk(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double[] breaks, double length, double from,
-                                               double first, double last)
+                                               double first, double last, bool stiff = false)
     {
         bool forward = length >= 0;
         double remaining = Math.Abs(length), u = Math.Clamp(from, first, last);
-        var stops = forward ? breaks.Where(k => k > u && k < last).Append(last).Where(k => k > u).Distinct().Order().ToList()
-                            : breaks.Where(k => k < u && k > first).Append(first).Where(k => k < u).Distinct().OrderDescending().ToList();
+        IEnumerable<double> stops = stiff ? Stops(breaks, u, first, last, forward)
+            : forward ? breaks.Where(k => k > u && k < last).Append(last).Where(k => k > u).Distinct().Order().ToList()
+                      : breaks.Where(k => k < u && k > first).Append(first).Where(k => k < u).Distinct().OrderDescending().ToList();
         foreach (double stop in stops)
         {
-            double l = forward ? Piece(curve, u, stop) : Piece(curve, stop, u);
+            double l = forward ? Piece(curve, u, stop, stiff) : Piece(curve, stop, u, stiff);
             if (l >= remaining)
             {
-                return (Solve(curve, u, stop, remaining, forward), false);
+                if (stiff && stop == (forward ? last : first) && l - remaining <= Settled * Math.Max(1, Math.Abs(length)))
+                {
+                    return (stop, false);
+                }
+
+                return (Solve(curve, u, stop, remaining, forward, stiff), false);
             }
 
             remaining -= l;
@@ -473,12 +624,75 @@ internal static class CurveMeasures
         return (Occt(curve, forward ? remaining : -remaining, u), true);
     }
 
-    private static double Solve(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double u, double stop, double target, bool forward)
+    // A stiff curve's panels are in order already (decision 90343, review 1, N4): the stops Walk's sort makes of them, as
+    // they are reached, from the first past u, without building or sorting thousands of them on each call
+    private static IEnumerable<double> Stops(double[] panels, double u, double first, double last, bool forward)
+    {
+        if (forward)
+        {
+            int i = UpperBound(panels, u);
+            double previous = u;
+            for (; i < panels.Length && panels[i] < last; i++)
+            {
+                if (panels[i] > previous)
+                {
+                    yield return previous = panels[i];
+                }
+            }
+
+            if (last > u)
+            {
+                yield return last;
+            }
+        }
+        else
+        {
+            int i = UpperBound(panels, Math.BitDecrement(u)) - 1;
+            double previous = u;
+            for (; i >= 0 && panels[i] > first; i--)
+            {
+                if (panels[i] < previous)
+                {
+                    yield return previous = panels[i];
+                }
+            }
+
+            if (first < u)
+            {
+                yield return first;
+            }
+        }
+    }
+
+    // The index of the first value above x in values sorted ascending
+    private static int UpperBound(double[] values, double x)
+    {
+        int lo = 0, hi = values.Length;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) >>> 1;
+            if (values[mid] > x)
+            {
+                hi = mid;
+            }
+            else
+            {
+                lo = mid + 1;
+            }
+        }
+
+        return lo;
+    }
+
+    private static double Solve(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double u, double stop, double target, bool forward, bool stiff = false)
     {
         double lo = Math.Min(u, stop), hi = Math.Max(u, stop), t = u + (stop - u) * 0.5;
-        for (int i = 0; i < 100 && hi - lo > 1e-15 * Math.Max(1, Math.Abs(t)); i++)
+        // The bracket closes to 1e-15 of the parameter, or on a span narrower than 1e-9 to two units in the last place
+        // (decision 90381: a span of 1e-20 was given its middle, a pole's width from the point)
+        double settled = hi - lo < 1e-9 ? 2 * (Math.BitIncrement(Math.Abs(t)) - Math.Abs(t)) : 1e-15 * Math.Max(1, Math.Abs(t));
+        for (int i = 0; i < 100 && hi - lo > settled; i++)
         {
-            double g = (forward ? Piece(curve, u, t) : Piece(curve, t, u)) - target;
+            double g = (forward ? Piece(curve, u, t, stiff) : Piece(curve, t, u, stiff)) - target;
             if (Math.Abs(g) <= 1e-12 * Math.Max(1, target))
             {
                 return t;

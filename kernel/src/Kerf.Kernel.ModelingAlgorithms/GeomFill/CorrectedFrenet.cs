@@ -351,7 +351,14 @@ internal class CorrectedFrenet : TrihedronLaw
         {
             nbStep = Math.Max((int)((t[i + 1] - t[i]) / avStep), 3);
             step = (t[i + 1] - t[i]) / nbStep;
-            if (!InitInterval(t[i], t[i + 1], step, ref startAng, ref tangent, ref normal, ref _at, ref _an, ref func,
+            if (StandsStill(t[i], t[i + 1]))
+            {
+                // A span where the curve doesn't move (a repeated polyline point) has no tangent to follow: the angle law
+                // holds its value across it, as if the span weren't there (decision 90523)
+                func = new Constant();
+                ((Constant)func).Set(startAng, t[i], t[i + 1]);
+            }
+            else if (!InitInterval(t[i], t[i + 1], step, ref startAng, ref tangent, ref normal, ref _at, ref _an, ref func,
                               seqPoles, seqAngle, seqTangent, seqNormal))
             {
                 if (_isFrenet)
@@ -385,6 +392,21 @@ internal class CorrectedFrenet : TrihedronLaw
         }
     }
 
+    /// <summary>Whether the curve stays within confusion of its start at five points of [first, last] (decision 90523).</summary>
+    private bool StandsStill(double first, double last)
+    {
+        _curve!.D0(first, out Point3D p0);
+        for (int k = 1; k <= 4; k++)
+        {
+            _curve.D0(first + (last - first) * k / 4, out Point3D p);
+            if (p.DistanceTo(p0) > global::Kerf.Engine.Foundation.Precision.Confusion())
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     // Computes the angle law on a span.
     /// <summary>The number of points at which SetCurve sampled the curve (for tests; decision 1440).</summary>
     internal int SampleCount => _hArrPoles?.Length() ?? 0;
@@ -394,6 +416,14 @@ internal class CorrectedFrenet : TrihedronLaw
     /// length divided by this (decision 1440).
     /// </summary>
     internal const int SampleBudget = 2000;
+
+    /// <summary>
+    /// The most passes of InitInterval's loop on one interval, a sample taken or a step halved, before it fails loudly
+    /// (decision 90522). Each sample past <see cref="SampleBudget"/> moves on by at least the interval over the budget unless
+    /// the turn halves the step, and a step halves at most about 1,100 times before it can't move the parameter; ordinary
+    /// curves take a few thousand passes.
+    /// </summary>
+    internal const long MaxPasses = 1L << 22;
 
     private bool InitInterval(double first, double last, double step, ref double startAng, ref Vector3D prevTangent,
                               ref Vector3D prevNormal, ref Vector3D aT, ref Vector3D aN, ref LawsFunction? funcInt,
@@ -429,9 +459,19 @@ internal class CorrectedFrenet : TrihedronLaw
         int i = 1;
         double currParam = param;
         double dLast = last - global::Kerf.Engine.Foundation.Precision.PConfusion();
+        // Where halving can no longer move the parameter, the next sample is taken one representable step on whatever
+        // the turn, and the loop is capped: OCCT's could accept a step of zero and repeat it for ever (decision 90522)
+        bool takeNext = false;
+        long passes = 0;
+        double firstTry = step;
 
         while (param < last)
         {
+            if (++passes > MaxPasses)
+            {
+                throw new InvalidOperationException(
+                    $"GeomFill_CorrectedFrenet: the angle law on [{first}, {last}] took more than {MaxPasses} steps without reaching its end (at {param})");
+            }
             if (currParam > dLast)
             {
                 if (Math.Abs(dLast - param) < global::Kerf.Engine.Foundation.Precision.SquareConfusion())
@@ -448,8 +488,9 @@ internal class CorrectedFrenet : TrihedronLaw
             }
 
             _frenet.D0(currParam, ref tangent, ref normal, ref bn);
-            if (prevTangent.AngleRadiansTo(tangent) < M_PI / 3 || i == 1)
+            if (prevTangent.AngleRadiansTo(tangent) < M_PI / 3 || i == 1 || takeNext)
             {
+                takeNext = false;
                 parameters.Append(currParam);
                 // OCC78
                 seqPoles.Append(param);
@@ -505,10 +546,19 @@ internal class CorrectedFrenet : TrihedronLaw
                     // A turn too sharp still halves it.
                     currStep = (last - first) / SampleBudget;
                 }
+                firstTry = currStep;
             }
             else
             {
                 currStep /= 2; // Step too long !
+                if (!(param + currStep > param))
+                {
+                    // The tangent turns by a third of a turn or more within one unit in the last place: no step resolves
+                    // it, so the step first tried from here is taken as it is (decision 90522). Not one ulp: the angle
+                    // law is interpolated through its samples, and two a unit apart make that interpolation fail.
+                    currStep = Math.Max(firstTry, Math.BitIncrement(param) - param);
+                    takeNext = true;
+                }
             }
 
             currParam = param + currStep;
