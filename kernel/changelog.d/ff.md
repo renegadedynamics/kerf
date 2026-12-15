@@ -63,4 +63,10 @@
   pocket. Where ChFi3d fails, such a chamfer is cut in its place, as one by two lengths is.
 - **`fillet.past-face-end` gives `DiagnosticValue.Limit` only where it's what fits** (decision 90623): past a far edge
   that isn't straight along the edge, the least width found is in the message, not a limit.
+- **Results change: were wrong. A fillet or chamfer whose contact leaves its face only between the points checked is
+  seen** (decision 90623): where the contact line leaves its face is found exactly, and onto a tangent face the cut never
+  stands in (a chamfer by an angle onto a rounded notch's rim was built as if the face went on, silent); past a V notch's
+  tip it's warned `fillet.past-face-end`, past both faces refused.
+- **Results change: were wrong. A face away from the edges that the fillet or chamfer deleted, where its cut isn't known
+  (a curved, concave or unsquare-ended edge), fails `fillet.off-round`** (decision 90615), not taken as kept.
 

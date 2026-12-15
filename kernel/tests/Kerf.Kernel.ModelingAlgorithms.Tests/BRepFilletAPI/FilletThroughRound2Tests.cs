@@ -563,6 +563,60 @@ public class FilletThroughRound2Tests
         Assert.Equal(want, Built(block.Chamfer(Spec(block))), 1e-6);
     }
 
+    // Review 6's B1: a contact off its face only between the points round 7 asked. A block 40 x 4 x 10, its near top edge (y 0,
+    // z 10); a notch from the far side whose tip or floor is at x 18, between the points
+    private static Shape Prism(double z0, double height, params (double X, double Y)[] corners)
+    {
+        Point3D[] points = [.. corners.Select(c => new Point3D(c.X, c.Y, z0))];
+        return Face.FromWire(Wire.Polygon(points, closed: true).Value, planarOnly: true).Value.Extrude(new Vector3D(0, 0, height)).Value.Shape;
+    }
+
+    private static Shape VNotched() => Cut(Box(0, 0, 0, 40, 4, 10), Prism(-1, 12, (15.84, 4.5), (20.16, 4.5), (18, 1.5)));
+
+    [Fact]
+    public void A_round_past_a_V_notchs_tip_between_samples_is_warned()
+    {
+        // The contact at 2 is off the top for |x - 18| < 0.36: the round as if the top went on, exact, now with the warning
+        Shape plain = Box(0, 0, 0, 40, 4, 10);
+        Shape part = VNotched();
+        var made = part.Fillet(AlongX(part, 0, 10), 2);
+        double want = Cut(plain.Fillet(AlongX(plain, 0, 10), 2).Value.Shape, Prism(-1, 12, (15.84, 4.5), (20.16, 4.5), (18, 1.5))).IntegrateVolume().Value;
+        Assert.Equal(want, Built(made), 1e-6);
+        Assert.Single(made.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
+    }
+
+    [Fact]
+    public void A_chamfer_past_both_faces_between_samples_isnt_built()
+    {
+        // And a V in the front face too, through y, its tip at z 8.5: at x 18 the chamfer of 2 runs past both faces (refused, the
+        // owner's ruling); round 7 built it, silent
+        Point3D[] side = [new(15.84, -1, 10.5), new(20.16, -1, 10.5), new(18, -1, 8.5)];
+        Shape front = Face.FromWire(Wire.Polygon(side, closed: true).Value, planarOnly: true).Value.Extrude(new Vector3D(0, 6, 0)).Value.Shape;
+        Shape part = Cut(VNotched(), front);
+        var made = part.Chamfer(AlongX(part, 0, 10), 2);
+        Assert.False(made.IsSuccess && !made.Diagnostics.Any(d => d.Severity == Severity.Warning));
+        Assert.False(made.IsSuccess);
+    }
+
+    [Theory]
+    [InlineData(1.7, 45.0)]
+    [InlineData(1.4, 30.0)]
+    public void A_chamfer_by_an_angle_onto_a_rounded_notch_between_samples_is_refused(double d, double degrees)
+    {
+        // A slot from the far side, x 17.7 to 18.3, y from 1.5, its top rim rounded 0.2: the contact leaves the top onto the round only
+        // for x about 17.5 to 18.5. 90626 refuses it, and the cut doesn't stand in (round 8 built it as if the face went on, silent)
+        Shape slotted = Cut(Box(0, 0, 0, 40, 4, 10), Box(17.7, 1.5, -1, 0.6, 3, 12));
+        Edge[] rim = [.. slotted.AllEdges().Where(e => e.AllVertices() is { Length: 2 } v && v.All(p => Math.Abs(p.Point.Z - 10) < 1e-9)
+                                                     && v.All(p => Math.Abs(p.Point.X - 18) < 0.5) && v.Any(p => p.Point.Y > 1.4) && v.All(p => p.Point.Y < 3.9))];
+        Shape part = slotted.Fillet(rim, 0.2).Value.Shape;
+        Edge edge = AlongX(part, 0, 10)[0];
+        Face top = part.AllFaces().Where(f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane && f.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9))
+                       .First(f => f.AllEdges().Any(e => e.IsSame(edge)));
+        var made = part.Chamfer([EdgeChamfer.DistanceAngle(edge, d, Angle.FromDegrees(degrees), top)]);
+        Assert.False(made.IsSuccess);
+        Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
+    }
+
     // Review 3's N3: the least and most of mid + cosine cos t + sine sin t over an arc's range, however far from zero the range lies
     [Theory]
     [InlineData(12 * Math.PI + 0.5, 12 * Math.PI + 2.5, 0.3, 1.0, -0.4)]

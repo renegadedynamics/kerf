@@ -4,6 +4,7 @@ using Kerf.Engine.Measurement.Distance;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
+using Kerf.Engine.Topology.Tools;
 using Kerf.Geometry;
 using Kerf.Topology;
 
@@ -80,7 +81,8 @@ internal static partial class FilletLimits
     // other curves at 65 points. Such a piece counts where the contact on the way in through it, at its ends or middle, is off the
     // face: a length that spans a hole with a rounded rim lands on the face beyond it, measured from it as asked
     // Bound: only that a tangent edge comes this near the edge is known (a part of a circle, or another edge)
-    private static (double Width, bool Bound)? OffFaceWidth(Shape shape, Edge edge, Face face, double distance, ref Neighbours? neighbours)
+    // outerOnly: only the edges of the face's outer wire (the cut's question, where a hole within the face is the cut's own)
+    private static (double Width, bool Bound)? OffFaceWidth(Shape shape, Edge edge, Face face, double distance, ref Neighbours? neighbours, bool outerOnly = false)
     {
         var surface = new FaceSurfaceAdaptor(face);
         if (surface.GetType() != SurfaceKind.Plane)
@@ -90,7 +92,7 @@ internal static partial class FilletLimits
         neighbours ??= new Neighbours(shape);
         List<Edge>? tangent = null;
         var seen = new HashSet<Shape>(ShapeHasher.Instance);
-        foreach (Edge boundary in face.AllEdges())
+        foreach (Edge boundary in outerOnly ? BrepTools.OuterWire(face).AllEdges() : face.AllEdges())
         {
             if (boundary.IsSame(edge) || !seen.Add(boundary) || Tool.Degenerated(boundary))
             {

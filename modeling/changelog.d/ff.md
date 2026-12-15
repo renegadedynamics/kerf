@@ -28,4 +28,7 @@
   without a word; now the chamfer less the hole, warned.
 - **Results change: were wrong. `Chamfer` by a length and an angle over a blind pocket or hole beside the edge keeps
   it** (Kerf decision 90615): it was filled in, without a word (a block's 2 @ 45° over a blind slot 3920.0 for 3860.6).
+- **Results change: were wrong. `Fillet` and `Chamfer` whose contact leaves a face beside the edge only in a short stretch
+  (past a V notch's tip, onto a narrow notch's rounded rim) are warned or refused** (Kerf decision 90623), and one that
+  deletes a feature away from a curved or concave edge fails (Kerf decision 90615); both were silent.
 

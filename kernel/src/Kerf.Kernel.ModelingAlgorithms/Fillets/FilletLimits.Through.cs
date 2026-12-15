@@ -161,9 +161,12 @@ internal static partial class FilletLimits
         }
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
-            return false;
+            return true;
         }
-        return cuts is not null && lost.Any(face => !WhollyRemoved(face, cuts));
+        // No cut known (an edge not straight between planes, concave, without square ends, or an angle that doesn't close): what the
+        // chamfer or round takes isn't known, so a face away from the edges deleted is taken as lost, and fails (review 5's (b),
+        // review 6's S1), not as kept
+        return cuts is null || lost.Any(face => !WhollyRemoved(face, cuts));
     }
 
     // The fillet's cuts for LostBeside
@@ -625,11 +628,35 @@ internal static partial class FilletLimits
         double tolerance = Math.Max(Tolerance, Tool.Tolerance(face));
         Kerf.Engine.Classification.SolidClassifier? solid = null;
         Neighbours? neighbours = null;
-        // The ends too, just inside them (review 5's S3): a contact past the face's end only near an end is seen
-        double inset = Math.Min(cut.Corner.Length / 20, Math.Max(10 * tolerance, cut.Corner.Length * 1e-6));
-        for (int i = 0; i <= 10; i++)
+        double on = first ? cut.On1 : cut.On2;
+
+        // Onto a face tangent to this one across an edge of its outline, within the corner's reach where the contact is off the face,
+        // the face chain goes on and "as if the face went on" isn't the answer (90623), and a chamfer by an angle there is 90626's
+        // refusal: out, by 90626's own test, so the cut never stands in where that refuses (review 6's B1). A hole's rounded rim, an
+        // inner wire, is a hole within the face here, as 90620 has it
+        if (shape is not null && OffFaceWidth(shape.Value, cut.Corner.Edge, face, on, ref neighbours, outerOnly: true) is not null)
         {
-            Point3D along = cut.Corner.Start.Translated(new Vector3D(cut.Corner.Along) * Math.Clamp(cut.Corner.Length * i / 10, inset, cut.Corner.Length - inset));
+            return false;
+        }
+
+        // Where the contact line is off the outline, exactly (review 6's B1): the line, from just inside the edge's ends, against each
+        // outline edge's curve on the plane; each piece between where it crosses is in or off as its middle is. An off piece is asked
+        // at its middle and quarters
+        double inset = Math.Min(cut.Corner.Length / 20, Math.Max(10 * tolerance, cut.Corner.Length * 1e-6));
+        var asked = new List<double>();
+        foreach ((double a, double b) in ContactPieces(outer, surface.Plane(), cut, first, inset, tolerance))
+        {
+            Point3D middle = ContactAt(cut, first, (a + b) / 2);
+            if (new Kerf.Engine.Classification.FaceClassifier(outer, middle, tolerance).State() is not (Containment.In or Containment.On))
+            {
+                asked.Add(a + (b - a) / 4);
+                asked.Add((a + b) / 2);
+                asked.Add(b - (b - a) / 4);
+            }
+        }
+        foreach (double place in asked)
+        {
+            Point3D along = cut.Corner.Start.Translated(new Vector3D(cut.Corner.Along) * place);
             Point3D contact = first ? cut.Contact1(along) : cut.Contact2(along);
             var classifier = new Kerf.Engine.Classification.FaceClassifier(outer, contact, tolerance);
             if (classifier.State() is not (Containment.In or Containment.On))
@@ -693,6 +720,61 @@ internal static partial class FilletLimits
     private sealed class Blocked
     {
         public bool ByMaterial { get; set; }
+    }
+
+    private static Point3D ContactAt(in Cutter cut, bool first, double place)
+    {
+        Point3D along = cut.Corner.Start.Translated(new Vector3D(cut.Corner.Along) * place);
+        return first ? cut.Contact1(along) : cut.Contact2(along);
+    }
+
+    // The pieces of the contact line, from inset to the edge's length less it, between where it crosses the face's outline: exact,
+    // in the plane's parameters, as 90623's ray
+    private static List<(double A, double B)> ContactPieces(Face outer, in Plane3D plane, in Cutter cut, bool first, double inset, double tolerance)
+    {
+        double from = inset, to = cut.Corner.Length - inset;
+        var places = new List<double> { from, to };
+        if (to - from > tolerance)
+        {
+            ElSLib.Parameters(plane, ContactAt(cut, first, from), out double u, out double v);
+            CoordinateSystem frame = plane.CoordinateSystem;
+            var direction = new Direction2D(cut.Corner.Along.Dot(frame.XDirection), cut.Corner.Along.Dot(frame.YDirection));
+            var line = new TrimmedCurve2D(new LineCurve2D(new Point2D(u, v), direction), 0, to - from);
+            for (var edges = new Explorer(outer, ShapeKind.Edge); edges.More(); edges.Next())
+            {
+                Edge edge = ShapeCasts.Edge(edges.Current());
+                if (Tool.Degenerated(edge) || Tool.CurveOnSurface(edge, outer, out double f, out double l) is not { } curve)
+                {
+                    continue;
+                }
+                var meeting = new CurveCurveIntersection2D(line, new TrimmedCurve2D(curve, f, l), tolerance);
+                for (int k = 1; k <= meeting.NbPoints(); k++)
+                {
+                    Point2D p = meeting.Point(k);
+                    places.Add(from + (p.X - u) * direction.X + (p.Y - v) * direction.Y);
+                }
+                for (int k = 1; k <= meeting.NbSegments(); k++)
+                {
+                    meeting.Segment(k, out Curve2D onLine, out _);
+                    places.Add(from + onLine.FirstParameter);
+                    places.Add(from + onLine.LastParameter);
+                }
+            }
+        }
+        places = [.. places.Select(t => Math.Clamp(t, from, to)).Order()];
+        var pieces = new List<(double, double)>();
+        for (int k = 0; k + 1 < places.Count; k++)
+        {
+            if (places[k + 1] - places[k] > 1e-9 * Math.Max(1, cut.Corner.Length))
+            {
+                pieces.Add((places[k], places[k + 1]));
+            }
+        }
+        if (pieces.Count == 0)
+        {
+            pieces.Add((from, to));
+        }
+        return pieces;
     }
 
     // Whether the ray from a contact off the face's outline, on along the way from the edge to it, meets the outline again: a
