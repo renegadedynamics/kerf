@@ -1097,6 +1097,8 @@ public sealed class Kerf.Modeling.ModelingException : ResultFailureException, IS
 public enum Kerf.Modeling.NumberDisplay
   Decimal = 0
   Fraction = 1
+public static class Kerf.Modeling.OffsetShorthands
+  public static Part OffsetFaces(this Part part, IEnumerable<Face> faces, double distance)
 public static class Kerf.Modeling.Operations
   public static Curve Mirror(Curve shape, Frame3D about)
   public static Curve Mirror(IEnumerable<Curve> shapes, Frame3D about)
@@ -1184,6 +1186,7 @@ public static class Kerf.Modeling.Operations
   public static Result<Part> MeshToSolid(IShape mesh, MeshSolidOptions? options = default)
   public static Result<Part> Offset(IEnumerable<Part> shapes, double amount, ModelOffsetOptions? options = default)
   public static Result<Part> Offset(Part shape, double amount, ModelOffsetOptions? options = default)
+  public static Result<Part> OffsetFaces(Part target, IEnumerable<Face> faces, double distance)
   public static Result<Part> Revolve(IEnumerable<IShape> profiles, Axis3D axis, Angle? angle = default, ModelRevolveOptions? options = default)
   public static Result<Part> Revolve(IShape profile, Axis3D axis, Angle? angle = default, ModelRevolveOptions? options = default)
   public static Result<Part> Revolve<T>(IEnumerable<T> profiles, Axis3D axis, Angle? angle = default, ModelRevolveOptions? options = default) where T : struct, IShape

@@ -20,3 +20,10 @@
   section's arc replaced by its chord, and checked against the segments' volume, integrated. A second distance or an
   angle is refused; fillet faces that meet one another (a chain, a corner) fail, saying so, unless every edge converts
   in closed form.
+- **New: `shape.OffsetFaces(faces, distance)`, some of a solid's faces moved along their normals** (decision 90704). The
+  faces beside them extend or trim along their own surfaces to meet them; a round beside a moved face (a cylinder, torus
+  or sphere tangent to it and one other face) is taken off, and put back at its radius once the faces have moved. Each
+  moved face is checked at the distance from where it was, and the volume against the moved faces' areas; a tangent face
+  that isn't a round, a face moved through the solid, and a round that no longer fits are refused, saying which.
+  SolidCore's fixture 3468, a boss's wall moved out 1 with the round at its foot following, builds 27863.065452, the
+  closed form.

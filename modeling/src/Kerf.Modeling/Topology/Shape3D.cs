@@ -179,6 +179,25 @@ public static partial class Shape3DExtensions
         /// <see cref="ModelingDiagnostics.FilletFailed"/> and the kernel's diagnostics, or <see cref="ModelingDiagnostics.ForeignSelection"/>
         /// when an edge isn't this shape's own.
         /// </exception>
+        // Some of the solid's faces moved along their normals (the kernel's OffsetFaces, decision 90704): its failure thrown as it
+        // is, the kernel saying why
+        internal Shape FacesOffsetOrThrow(IEnumerable<Face> faces, double distance) =>
+            Failures.Uncarried(() =>
+            {
+                var faceItems = faces.ToList();
+                if (Failures.Foreign(self.Faces().Select(f => (Shape)f), faceItems, "face", "to offset") is { } foreign)
+                    throw foreign;
+                var solids = self.Solids();
+                if (solids.Count != 1)
+                    throw new ArgumentException($"Faces are offset on one solid, not on an object of {solids.Count}.");
+                var moved = ((Shape)solids[0]).OffsetFaces(faceItems, distance);
+                if (!moved.TryKeep(out var built))
+                    throw Failures.Failed(moved.Diagnostics);
+                var result = Shape3DExtensions.Make3DResult(built.Shape);
+                return result.MadeBy(ModelHistory.FromAlgorithm(s => built!.History.Modified(s), s => built!.History.Generated(s),
+                                                                 [self.AsShape()], result));
+            });
+
         internal Shape FilletedOrThrow(double radius, IEnumerable<Edge> edges) =>
             Failures.Uncarried(() =>
             {

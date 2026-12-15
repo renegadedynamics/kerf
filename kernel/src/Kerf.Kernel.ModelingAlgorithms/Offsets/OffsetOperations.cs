@@ -64,7 +64,7 @@ public sealed record Offset2DOptions
 /// extension members: <c>OffsetOperations.Hollow(box, [top], -2)</c> or <c>box.Hollow([top], -2)</c>. A failure is the
 /// engine's <c>BRepOffset_Error</c> as a diagnostic (<c>offset.c0-geometry</c>…).
 /// </summary>
-public static class OffsetOperations
+public static partial class OffsetOperations
 {
     private static readonly Diagnostic Failure = Diagnostic.Error(OffsetDiagnostics.Failed, "The offset couldn't be built.");
 

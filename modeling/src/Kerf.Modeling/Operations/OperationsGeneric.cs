@@ -1272,6 +1272,43 @@ public static partial class Operations
         return (Part)new Part(made).MadeBy(shellRecord, CreditRule.Carry, "Shell", madeFromGone);
     }
 
+    // ---- offset faces ----
+
+    /// <summary>
+    /// The part with <paramref name="faces"/> (its own) moved by <paramref name="distance"/> along their normals, out of the
+    /// material when positive, into it when negative (SolidCore's and other CAD systems' Offset Face, a push or pull): the
+    /// faces beside them are extended or trimmed along their own surfaces to meet them, and the rest stay where they were. A
+    /// round beside a moved face keeps its radius: a boss's wall moved out 1 takes the round at its foot with it, still of the
+    /// same radius. Where <c>Offset</c> moves every face of a part, this moves only those given. <c>part.OffsetFaces(faces,
+    /// distance)</c> is its shorthand, which throws the failure as a <see cref="ModelingException"/>. The kernel's
+    /// <c>OffsetFaces</c> (decision 90704).
+    /// </summary>
+    /// <returns>
+    /// The part, or a failure: the kernel's <c>offset.failed</c>, saying why, where a face beside a moved one meets it
+    /// tangentially and isn't a round, a moved face closes up, the result isn't one valid solid or isn't what the moved faces
+    /// account for, or a round no longer fits; <see cref="ModelingDiagnostics.ForeignSelection"/> where a face isn't the
+    /// part's own, carrying it.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="faces"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">No faces are given, or <paramref name="distance"/> is zero or not a
+    /// number.</exception>
+    /// <exception cref="ArgumentException">The part isn't one solid.</exception>
+    public static Result<Part> OffsetFaces(Part target, IEnumerable<Face> faces, double distance) =>
+        Failures.Try(() => FacesOffsetOrThrow(target, faces, distance));
+
+    internal static Part FacesOffsetOrThrow(Part target, IEnumerable<Face> faces, double distance)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        var list = Selection(faces, nameof(faces), "face", "to offset");
+        if (!double.IsFinite(distance) || distance == 0)
+            throw new ArgumentOutOfRangeException(nameof(distance), distance, "The distance to offset faces by must be a non-zero number.");
+        target.NeedsGeometry("offset faces of");
+        using var log = HistoryLog.Open();
+        log.Bring(target);
+        var made = TopoUtil.As3D(target.Shape).FacesOffsetOrThrow(list.Select(f => (Face)f), distance);
+        return (Part)new Part([made]).MadeBy(ModelHistory.Of([made]), CreditRule.Carry, "OffsetFaces");
+    }
+
     /// <summary>A 2D offset as a wire: a single-edge offset comes back as its edge.</summary>
     private static Wire AsWire(Shape offset) => offset.IsWire() ? (Wire)offset : WireExtensions.MakeWire([(Edge)offset]);
 

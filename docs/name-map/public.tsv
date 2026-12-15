@@ -4234,6 +4234,8 @@ Kerf.Modeling.ModelingException.TryGetInvalid		try_get_invalid	member	b123d deri
 Kerf.Modeling.NumberDisplay			enum	
 Kerf.Modeling.NumberDisplay.Decimal		decimal	enum-member	b123d derived (verify)
 Kerf.Modeling.NumberDisplay.Fraction		fraction	enum-member	b123d derived (verify)
+Kerf.Modeling.OffsetShorthands			type	decision 90704: the parts' offset shorthands
+Kerf.Modeling.OffsetShorthands.OffsetFaces			member	decision 90704
 Kerf.Modeling.Operations			type	
 Kerf.Modeling.Operations.BoundingBox		BoundBox	member	b123d name-map.md
 Kerf.Modeling.Operations.Chamfer		chamfer	member	b123d derived (verify)
@@ -4256,6 +4258,7 @@ Kerf.Modeling.Operations.MeshToSolid		mesh_to_solid	member	b123d derived (verify
 Kerf.Modeling.Operations.MeshToSolids			member	decision 52005; was MakeMeshSolids
 Kerf.Modeling.Operations.Mirror		fix	member	b123d name-map.md
 Kerf.Modeling.Operations.Offset		to_align_offset	member	b123d name-map.md
+Kerf.Modeling.Operations.OffsetFaces			member	decision 90704; SolidCore's Offset Face
 Kerf.Modeling.Operations.Project		project	member	b123d derived (verify)
 Kerf.Modeling.Operations.ProjectPoints		project	member	b123d name-map.md
 Kerf.Modeling.Operations.ProjectWorkplane		project_workplane	member	b123d derived (verify)
@@ -5076,6 +5079,7 @@ Kerf.Offsets.OffsetOperations			type
 Kerf.Offsets.OffsetOperations.Hollow			member	
 Kerf.Offsets.OffsetOperations.Offset			member	
 Kerf.Offsets.OffsetOperations.Offset2D			member	
+Kerf.Offsets.OffsetOperations.OffsetFaces			member	decision 90704
 Kerf.Offsets.OffsetOperations.ThickSolid			member	
 Kerf.Offsets.OffsetOperations.Thicken			member	
 Kerf.Offsets.OffsetOptions			type	

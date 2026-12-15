@@ -17,3 +17,8 @@
   edge: r · tan(θ / 2) on both faces between planes, two contacts at a knife edge, and on an edge whose angle changes
   along it, Kerf's fillet of r with each section's arc replaced by its chord. A second length or an angle is refused.
   The guide's chamfer section says how the two conventions relate.
+- **New: `OffsetFaces(part, faces, distance)` and its shorthand `part.OffsetFaces(faces, distance)`, some of a part's
+  faces moved along their normals** (Kerf 0.13.0, decision 90704). Other CAD systems' Offset Face, a push or pull: the
+  faces beside them follow along their own surfaces, a round beside a moved face keeps its radius, and the rest stay
+  where they were. A boss's wall moved out 1 takes the round at its foot with it (SolidCore's fixture 3468, 27863.065452,
+  the closed form). What can't be built is refused, saying why; a face of another part is the selection's fault.

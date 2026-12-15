@@ -1265,6 +1265,20 @@ Where two cylinders meet and turn tangent, as in a tee of equal cylinders, the f
 those points; Kerf builds it where OCCT's fails, and checks it by rolling the ball over it. A shell is `Offset` with `Openings`, negative to go inwards. 2D offsets of sketches and curves are `Offset`
 too, with `Join` (`JoinKind.Arc`, `JoinKind.Intersection`) and `Side` in `ModelOffsetOptions`.
 
+**Some faces moved.** `OffsetFaces(part, faces, distance)`, or `part.OffsetFaces(faces, distance)`, moves only the faces
+given along their normals, out of the material when positive (other CAD systems' Offset Face, a push or pull). The faces
+beside them extend or trim along their own surfaces to meet them, and the rest stay where they were. A round beside a
+moved face (a cylinder, torus or sphere tangent to it and to one other face) keeps its radius: Kerf takes it off, moves
+the faces, and rounds the edge again at that radius with its fillet's checks. Every moved face is checked to lie at the
+distance from where it was, and the volume against what the moved faces' areas, before and after, account for. A face
+that meets a moved one tangentially and isn't such a round (a slot's round end beside its flat side) is refused, as is
+a round that no longer fits or a face moved through the solid, each saying which:
+
+```csharp
+// A 60 x 40 x 10 box with a boss of radius 10 on it, its foot rounded 2: the boss's wall out 1, the round following
+Part grown = OffsetFaces(boss, [boss.Faces().Where(GeometryKind.Cylinder).Single()], 1).Value;   // 27863.0655 (Pappus)
+```
+
 **A curved face can't be thickened past the centre it curves about.** Thickening a cylinder's round face inwards by
 its radius or more would carry it through its axis, where it turns inside out, and OCCT (and build123d) quietly made a
 tube of the wrong size from that. `Thicken` refuses it at once, saying what fits (`modeling.thicken-failed`, with the

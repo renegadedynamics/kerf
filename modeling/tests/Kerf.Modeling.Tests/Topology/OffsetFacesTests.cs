@@ -1,0 +1,51 @@
+using Kerf.Modeling;
+using static Kerf.Modeling.Operations;
+
+namespace Kerf.Modeling.Tests.Topology;
+
+/// <summary>
+/// Some of a part's faces moved along their normals (<see cref="Operations.OffsetFaces(Part, IEnumerable{Face}, double)"/>,
+/// kernel decision 90704): SolidCore's fixture 3468, a boss's wall moved with the round at its foot following.
+/// </summary>
+public class OffsetFacesTests
+{
+    private static Part Boss()
+    {
+        Part body = new Box(60, 40, 10, align: Align.Minimum) + new Cylinder(10, 10, align: new Alignment(Align.Center, Align.Center, Align.Minimum)).Located(Placement.At(new Point3D(30, 20, 10)));
+        return Fillet(body, body.Edges().Where(GeometryKind.Circle).Where(e => Math.Abs(e.Center().Z - 10) < 1e-6), 2).Value;
+    }
+
+    [Theory]
+    [InlineData(1, 27863.06545197909)]
+    [InlineData(-1, 26595.641325690092)]
+    public void A_boss_wall_moves_and_its_round_follows(double distance, double expected)
+    {
+        // SolidCore's closed form: the box, the boss at 10 + d, the round's corner region carried round the axis by Pappus
+        Part boss = Boss();
+        Face wall = boss.Faces().Where(GeometryKind.Cylinder).Single();
+        Result<Part> made = OffsetFaces(boss, [wall], distance);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(expected, made.Value.Volume, 1e-6);
+        Assert.Equal(9, made.Value.Faces().Count);
+
+        // The shorthand gives the same
+        Assert.Equal(expected, boss.OffsetFaces([wall], distance).Volume, 1e-6);
+    }
+
+    [Fact]
+    public void A_face_of_another_part_is_the_selections_fault()
+    {
+        Part boss = Boss(), other = new Box(5, 5, 5);
+        Result<Part> made = OffsetFaces(boss, [other.Faces().First()], 1);
+        Assert.True(made.IsFailure);
+        Assert.Equal(ModelingDiagnostics.ForeignSelection, made.Error!.Code);
+    }
+
+    [Fact]
+    public void Misuse_throws()
+    {
+        Part box = new Box(10, 10, 10);
+        Assert.Throws<ArgumentOutOfRangeException>(() => OffsetFaces(box, [], 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => OffsetFaces(box, [box.Faces().First()], 0));
+    }
+}
