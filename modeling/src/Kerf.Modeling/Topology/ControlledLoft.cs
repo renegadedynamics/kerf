@@ -1546,7 +1546,7 @@ internal static partial class ControlledLoft
         {
             overshoot = Overshoot(stations, allColumns, v, closed, frame, along, size);
             // A curvature end whose default length carries the loft far past its sections is shortened (decision 90361)
-            Shorten(overshoot, stations.Count, given, options, surface, objects, refine.Clock, allColumns, sections);
+            Shorten(overshoot, stations.Count, given, options, surface, objects, refine.Clock, sections);
             // The weights a curvature end's warning offers (decision 89721): the loft built again with its curvature ends'
             // weights scaled, whose own warnings aren't this step's (a trial whose result only picks the hint): whether the
             // pole proof holds, and how far it strays (null where it isn't built). Any failure of a trial only leaves the
@@ -1554,7 +1554,7 @@ internal static partial class ControlledLoft
             // what a trial meets the caller meets asking that weight
             (bool Proved, double? Largest) ProvedAt(double factor)
             {
-                SectionCondition Scaled(SectionCondition end) => end is SectionCondition.Curvature c ? c with { Weight = c.Weight * factor } : end;
+                SectionCondition Scaled(SectionCondition end) => end is SectionCondition.Curvature c ? c with { Weight = (c.Weight ?? 1) * factor } : end;
                 using (WarningLog.Trying())
                     try
                     {

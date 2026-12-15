@@ -84,7 +84,7 @@ public class LoftEndsShortenTests
     {
         Assert.True(end.Proved);
         Assert.InRange(end.CurvatureFromRequestedBound!.Value, 0, 1e-6);
-        Assert.Equal(1, ((SectionCondition.Curvature)end.Requested).Weight);
+        Assert.Null(((SectionCondition.Curvature)end.Requested).Weight);
         // Shortened where the default length strays (at w = 0.5 with both ends it doesn't, so the default stands)
         Assert.InRange(end.Weight!.Value, 1e-5, 1);
         // Near the inputs: within 5e-2 of the sections' size (about 6.5) of the box they span
@@ -105,10 +105,17 @@ public class LoftEndsShortenTests
     {
         if (end.Weight == 1)
         {
-            Assert.InRange(report.Overshoot.Largest, 0, 1);
+            // Not a balloon by the trigger's measure: within the loft's size, the larger of its largest section's size and
+            // the span's length (S2 of review 1: both ends at w = 0.1 stray 1.61 of the section's size, 0.96 of the span's)
+            Assert.InRange(report.Overshoot.Largest, 0, Math.Max(1, report.Overshoot.Lengths.Max()));
+            Assert.DoesNotContain(diagnostics, d => d.Code == ModelingDiagnostics.LoftEndShortened);
             return;
         }
         Assert.DoesNotContain(diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
+        // Said, not only reported (N4 of review 1): the end, the weight used, and what the default strayed
+        var said = Assert.Single(diagnostics, d => d.Code == ModelingDiagnostics.LoftEndShortened && d.TryGetValue("section", out var section) && section == (end == report.Start ? 0 : 1));
+        Assert.True(said.TryGetValue("weight", out var weight) && weight == end.Weight!.Value);
+        Assert.True(said.TryGetValue("default-largest", out var was) && was > 1);
         Assert.InRange(report.Overshoot.Largest, 0, 5e-2);
         Shortened(end, bounds, box, room);
     }
@@ -124,7 +131,7 @@ public class LoftEndsShortenTests
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.True(((Shape)made.Value.Surface).IsValid);
         Followed(made.Diagnostics, made.Value.Report, made.Value.Report.Start!, [0, -8, 0, 10, 0, 2.56], made.Value.Surface.Bounds().Value);
-        foreach (var x in new[] { 1.0, 5, 9 })
+        foreach (var x in new[] { 0.25, 1, 2.5, 5, 7.5, 9, 9.75 })
             Assert.InRange(Strays(made.Value.Surface, P(x, 0, 0), new Vector3D(0, 1, 0), w), 0, 1e-6);
     }
 
@@ -136,7 +143,7 @@ public class LoftEndsShortenTests
             new ModelLoftOptions { End = new SectionCondition.Curvature([Rational(w)]) });
         Assert.True(made.IsSuccess, made.Error?.Message);
         Followed(made.Diagnostics, made.Value.Report, made.Value.Report.End!, [0, -8, 0, 10, 0, 2.56], made.Value.Surface.Bounds().Value);
-        foreach (var x in new[] { 1.0, 5, 9 })
+        foreach (var x in new[] { 0.25, 1, 2.5, 5, 7.5, 9, 9.75 })
             Assert.InRange(Strays(made.Value.Surface, P(x, 0, 0), new Vector3D(0, 1, 0), w), 0, 1e-6);
     }
 
@@ -162,7 +169,7 @@ public class LoftEndsShortenTests
         var box = made.Value.Surface.Bounds().Value;
         Followed(made.Diagnostics, made.Value.Report, made.Value.Report.Start!, [0, -8, 0, 10, 0, 2.56], box);
         Followed(made.Diagnostics, made.Value.Report, made.Value.Report.End!, [0, -8, 0, 10, 0, 2.56], box);
-        foreach (var x in new[] { 1.0, 5, 9 })
+        foreach (var x in new[] { 0.25, 1, 2.5, 5, 7.5, 9, 9.75 })
         {
             Assert.InRange(Strays(made.Value.Surface, P(x, 0, 0), new Vector3D(0, 1, 0), w), 0, 1e-6);
             Assert.InRange(Strays(made.Value.Surface, P(x, -8, 2.56), new Vector3D(0, 1, 0), w), 0, 1e-6);
@@ -193,14 +200,94 @@ public class LoftEndsShortenTests
         }
     }
 
-    [Fact]
-    public void An_explicit_weight_is_never_shortened()
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(0.999)]
+    public void An_explicit_weight_is_never_shortened(double weight)
     {
-        // The weight asked is the caller's choice (decision 90361): its bend stands, warned of as before
+        // The weight asked, 1 included (S3 of review 1), is the caller's choice (decision 90361): its bend stands, warned
+        // of as before
         var made = SurfaceLoft([Line(P(0, 0, 0), P(10, 0, 0)), Line(P(0, -8, 2.56), P(10, -8, 2.56))],
-            new ModelLoftOptions { Start = new SectionCondition.Curvature([Rational(1e-3)], 0.999) });
+            new ModelLoftOptions { Start = new SectionCondition.Curvature([Rational(1e-3)], weight) });
         Assert.True(made.IsSuccess, made.Error?.Message);
-        Assert.Equal(0.999, made.Value.Report.Start!.Weight);
+        Assert.Equal(weight, made.Value.Report.Start!.Weight);
+        Assert.True(made.Value.Report.Overshoot.Largest > 1e3);
+        Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftEndShortened);
+    }
+
+    [Theory]
+    [InlineData(1.0)]
+    [InlineData(0.5)]
+    public void Under_the_loft_s_size_the_default_weight_is_the_build_of_weight_one(double w)
+    {
+        // Bit for bit: no weight given builds as an explicit 1 where it isn't a balloon (N6 of review 1), the start's
+        // overshoot integration's (0.125 at w = 1)
+        Shape Made(double? weight)
+        {
+            var made = SurfaceLoft([Line(P(0, 0, 0), P(10, 0, 0)), Line(P(0, -8, 2.56), P(10, -8, 2.56))],
+                new ModelLoftOptions { Start = new SectionCondition.Curvature([Rational(w)], weight) });
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.Equal(1, made.Value.Report.Start!.Weight);
+            if (w == 1)
+                Assert.Equal(0.125, made.Value.Report.Overshoot.Largest, 3e-3);
+            return made.Value.Surface;
+        }
+        var (free, one) = (Made(null), Made(1));
+        var (a, b) = (free.Faces().Single(f => !f.ToSurface().Value.TryGetPlane(out _)).ToSurface().Value, one.Faces().Single(f => !f.ToSurface().Value.TryGetPlane(out _)).ToSurface().Value);
+        for (int i = 0; i <= 10; i++)
+            for (int j = 0; j <= 10; j++)
+                Assert.Equal(a.Derivatives(i / 10.0, j / 10.0, 2), b.Derivatives(i / 10.0, j / 10.0, 2));
+    }
+
+    [Fact]
+    public void A_start_whose_balloon_goes_is_kept_where_another_span_strays()
+    {
+        // S1 of review 1, A: a third section the loft strays past (0.068 with no end condition); the start's balloon is
+        // judged in its own span, so the shortened loft is kept, and the straying elsewhere is warned of, naming that span
+        var made = SurfaceLoft([Line(P(0, 0, 0), P(10, 0, 0)), Line(P(0, -8, 2.56), P(10, -8, 2.56)), Line(P(0, -12, 6), P(10, -12, 6))],
+            new ModelLoftOptions { Start = new SectionCondition.Curvature([Rational(0.1)]) });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.Report.Start!.Weight < 1);
+        Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftEndShortened && d.TryGetValue("section", out var section) && section == 0);
+        Assert.InRange(made.Value.Report.Overshoot.Largest, 0, 1);
+        foreach (var x in new[] { 0.5, 1, 3, 5, 7, 9, 9.5 })
+            Assert.InRange(Strays(made.Value.Surface, P(x, 0, 0), new Vector3D(0, 1, 0), 0.1), 0, 1e-6);
+    }
+
+    [Theory]
+    [InlineData(1.5)]
+    [InlineData(2.0)]
+    public void A_start_whose_balloon_goes_is_kept_where_the_explicit_end_strays(double endWeight)
+    {
+        // S1 of review 1, B: the end's explicit weight strays on its own (0.142 at 1.5); the start shortened is kept, and
+        // the end's straying warned of as before, not refused
+        var made = SurfaceLoft([Line(P(0, 0, 0), P(10, 0, 0)), Line(P(0, -8, 2.56), P(10, -8, 2.56))],
+            new ModelLoftOptions { Start = new SectionCondition.Curvature([Rational(0.1)]), End = new SectionCondition.Curvature([Rational(1, -1)], endWeight) });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.Report.Start!.Weight < 1);
+        Assert.Equal(endWeight, made.Value.Report.End!.Weight);
+        Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftEndShortened);
+        Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
+        foreach (var x in new[] { 0.5, 1, 3, 5, 7, 9, 9.5 })
+        {
+            Assert.InRange(Strays(made.Value.Surface, P(x, 0, 0), new Vector3D(0, 1, 0), 0.1), 0, 1e-6);
+            Assert.InRange(Strays(made.Value.Surface, P(x, -8, 2.56), new Vector3D(0, 1, 0), 1), 0, 1e-6);
+        }
+    }
+
+    [Theory]
+    [InlineData(10.0)]
+    [InlineData(20.0)]
+    public void A_slender_strip_on_a_mild_face_is_not_reshaped(double far)
+    {
+        // S2 of review 1, F2: a strip 1 wide and 10 or 20 long; past its section's size (1.18 of it at 10) but not past
+        // its own length, so the default stands, warned of as before
+        var made = SurfaceLoft([Line(P(0, 0, 0), P(1, 0, 0)), Line(P(0, -far, 0), P(1, -far, 0))],
+            new ModelLoftOptions { Start = new SectionCondition.Curvature([Rational(1)]) });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(1, made.Value.Report.Start!.Weight);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftEndShortened);
         Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
     }
 
@@ -228,7 +315,7 @@ public class LoftEndsShortenTests
         Assert.InRange(made.Value.Report.Overshoot.Largest, 0, 5e-2);
         // The closed form, in a frame moved to the section (exact differences), its curvature 0.08/(w² scale)
         var by = new Vector3D(-offset, 0, 0);
-        foreach (var x in new[] { 1.0, 5, 9 })
+        foreach (var x in new[] { 0.25, 1, 2.5, 5, 7.5, 9, 9.75 })
             Assert.InRange(Strays(((Shape)made.Value.Surface).Translated(by, true), P(scale * x, 0, 0), new Vector3D(0, 1, 0), w, scale), 0, 1e-6);
     }
 

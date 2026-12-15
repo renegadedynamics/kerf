@@ -148,7 +148,10 @@ end span then a quintic, proved to keep between its sections only where its pole
 bend across the faces as they do at the section and not be fitted there, and rails carrying circles about their centre
 must carry them as the faces bend (a surface of revolution's meridians, translates of one curve); measured, and refused
 where two of the faces meet smoothly but bend differently across the section); a weight of 1 carries the
-loft on at its mean speed, 0.5 half as fast (it turns sooner), 2 twice. The report's `EndReport` says how far the loft
+loft on at its mean speed, 0.5 half as fast (it turns sooner), 2 twice. A Curvature end given no weight builds as 1, but
+where that would carry its end span past the loft's own size (the larger of its largest section and the span's length)
+the loft shortens the tangent, warns `modeling.loft-end-shortened` and reports the weight used (`EndReport.Weight`); a
+weight given, 1 included, is kept (decision 90361). The report's `EndReport` says how far the loft
 meets each end from what was asked, and for a Curvature end how far its curvature at the section differs from the
 faces' in any direction (`CurvatureFromRequested`, within 1e-6).
 

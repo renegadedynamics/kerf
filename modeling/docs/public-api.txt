@@ -997,6 +997,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode LoftFaceOffSection { get; }
   public static DiagnosticCode LoftFaceSliver { get; }
   public static DiagnosticCode LoftFaceUnderLoft { get; }
+  public static DiagnosticCode LoftEndShortened { get; }
   public static DiagnosticCode LoftFacesCurvatureDiffer { get; }
   public static DiagnosticCode LoftFacesDisagree { get; }
   public static DiagnosticCode LoftFailed { get; }
@@ -1442,10 +1443,10 @@ public sealed record Kerf.Modeling.SectionCondition.Along : SectionCondition, IE
   public Vector3D Direction { get; init; }
   public double Weight { get; init; }
 public sealed record Kerf.Modeling.SectionCondition.Curvature : SectionCondition, IEquatable<SectionCondition.Curvature>, IEquatable<SectionCondition>
-  public Curvature(IEnumerable<Face> faces, double weight = 1)
+  public Curvature(IEnumerable<Face> faces, double? weight = default)
   public ImmutableArray<Face> Faces { get; init; }
   public ImmutableArray<FacePick> Picks { get; init; }
-  public double Weight { get; init; }
+  public double? Weight { get; init; }
 public sealed record Kerf.Modeling.SectionCondition.Free : SectionCondition, IEquatable<SectionCondition.Free>, IEquatable<SectionCondition>
   public Free()
 public sealed record Kerf.Modeling.SectionCondition.Perpendicular : SectionCondition, IEquatable<SectionCondition.Perpendicular>, IEquatable<SectionCondition>

@@ -287,7 +287,7 @@ internal static partial class ControlledLoft
         SectionCondition.Perpendicular p => p.Weight,
         SectionCondition.Along a => a.Weight,
         SectionCondition.Tangent t => t.Weight,
-        SectionCondition.Curvature c => c.Weight,
+        SectionCondition.Curvature c => c.Weight ?? 1,
         _ => null,
     };
 

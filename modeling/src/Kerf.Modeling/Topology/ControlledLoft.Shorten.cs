@@ -26,27 +26,36 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// Where the loft strays past its sections by more than a Smooth loft's share (5e-2 of its largest section's size) in
-    /// the end span of a Curvature end of the default weight, that end's tangent is shortened (its weight scaled by a
-    /// factor, the second-derivative row refitted to the faces for it, decision 89703), the loft built again, until it keeps
-    /// within the share (decision 90361). G2 needs κ = |C'×C''|/|C'|³, so a shorter tangent meets the same curvature with a
-    /// smaller C'' (as its square), and the bend stays near the section. Returns null where nothing is to be done, or where
-    /// the first shortened build comes no closer (the end's length isn't what carries the loft past: the loft built stands,
-    /// warned of as before); throws <see cref="Shortened"/> with the first shortened build that keeps within; and refuses
-    /// with <c>loft-overshoot</c> where shortening brings it closer but none tried keeps within, or a shorter one isn't built.
+    /// Where a Curvature end given no weight carries its end span past the loft's own size there (the larger of its
+    /// largest section's size and the span's length: <see cref="Gross"/> past 1, a balloon), that end's tangent is
+    /// shortened (its weight scaled by a factor, the second-derivative row refitted to the faces for it, decision 89703)
+    /// and the loft built again, aiming at 5e-2 of its largest section's size in that span (decision 90361). G2 needs
+    /// κ = |C'×C''|/|C'|³, so a shorter tangent meets the same curvature with a smaller C'' (as its square), and the bend
+    /// stays near the section. At most <see cref="MostShortenings"/> extra builds; the search stops when a try keeps its
+    /// span within 5e-2, or comes no closer by a tenth. Of the tries whose shortened spans are no longer a balloon, the
+    /// closest that the independent measure confirms (<see cref="CurvatureUnconfirmed"/>) is thrown as
+    /// <see cref="Shortened"/>, with a <c>loft-end-shortened</c> warning for each shortened end; straying elsewhere (another
+    /// span, or an explicit weight at the other end) is the kept try's own <c>loft-overshoot</c> warning. Where no try
+    /// qualifies, or the first comes no closer by a tenth (the length isn't the cause), returns: the default build
+    /// stands, warned of as before. Never refuses.
     /// </summary>
     private static void Shorten(LoftReport.OvershootReport overshoot, int k, IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface,
-                                IReadOnlyList<IShape>? objects, ProofClock? clock, Column[] columns, IReadOnlyList<Section> sections)
+                                IReadOnlyList<IShape>? objects, ProofClock? clock, IReadOnlyList<Section> sections)
     {
-        // Only a balloon: past the loft's own size (option C of round 2). Under it no new code runs, and the loft is the
-        // same to the bit, warned of as before
-        if (Shortening.Value || Hinting.Value || !(overshoot.Largest > GrossOvershoot))
+        if (Shortening.Value || Hinting.Value)
             return;
-        static bool Long(SectionCondition end) => end is SectionCondition.Curvature { Weight: 1 };
-        var atStart = overshoot.Span == 0 && Long(options.Start);
-        var atEnd = overshoot.Span == k - 2 && Long(options.End);
+        static bool Free(SectionCondition end) => end is SectionCondition.Curvature { Weight: null };
+        // Only a balloon: past the loft's own size (option C; S2 of review 1). Under it no new code runs, and the loft is the
+        // same to the bit, warned of as before
+        var atStart = Free(options.Start) && Gross(overshoot, 0) > GrossOvershoot;
+        var atEnd = Free(options.End) && Gross(overshoot, k - 2) > GrossOvershoot;
         if (!atStart && !atEnd)
             return;
+        int[] spans = atStart && atEnd ? (k == 2 ? [0] : [0, k - 2]) : atStart ? [0] : [k - 2];
+        // The shortened spans' own figures: as a share of the largest section's size (what the search aims at), and by the
+        // trigger's measure (what a kept try must be under)
+        double Own(LoftReport.OvershootReport o) => spans.Max(s => o.Spans.IsDefault ? o.Largest : o.Spans[s]);
+        double Balloon(LoftReport.OvershootReport o) => spans.Max(s => Gross(o, s));
         ModelLoftOptions Scaled(double f) => options with
         {
             Start = atStart ? ((SectionCondition.Curvature)options.Start) with { Weight = f } : options.Start,
@@ -55,13 +64,11 @@ internal static partial class ControlledLoft
         // A balloon's bend (past its size) goes as the factor's square: each try aims at a quarter of the share by that,
         // and at least halves the factor. Rounded down to three figures so the weight reads plainly
         static double Step(double largest) => Math.Min(0.5, Math.Sqrt(0.25 * SmoothOvershoot / largest));
-        var f = Down(Step(overshoot.Largest));
-        var before = overshoot.Largest;
-        var tried = f;
-        string? refused = null;
+        var before = Own(overshoot);
+        var f = Down(Step(before));
+        var kept = new List<(double F, (ModelShape Made, LoftReport Report) Built, IReadOnlyList<Diagnostic> Warnings)>();
         for (int i = 0; i < MostShortenings; i++)
         {
-            tried = f;
             (ModelShape Made, LoftReport Report) built;
             IReadOnlyList<Diagnostic> warnings;
             // A try's warnings are the step's only where it is kept, raised again in place of the loft it replaces
@@ -75,9 +82,6 @@ internal static partial class ControlledLoft
                 }
                 catch (Exception e) when (e is not OutOfMemoryException and not OperationCanceledException)
                 {
-                    if (i == 0)
-                        return;
-                    refused = e is ModelingException m ? m.Error.Message : e.Message;
                     break;
                 }
                 finally
@@ -85,89 +89,61 @@ internal static partial class ControlledLoft
                     Shortening.Value = false;
                 }
             }
-            var largest = built.Report.Overshoot.Largest;
-            if (largest <= SmoothOvershoot)
-            {
-                // The report gives the condition asked, and the weight the end was built with
-                var report = built.Report with
-                {
-                    Start = atStart && built.Report.Start is { } start ? start with { Requested = options.Start } : built.Report.Start,
-                    End = atEnd && built.Report.End is { } end ? end with { Requested = options.End } : built.Report.End,
-                };
-                // Its proof is not taken on trust (round 2's Task A: a short tangent leaves a small second derivative, and the
-                // poles' rounding against it was found past the Taylor-model bound with Proved = true): the built surface is
-                // measured independently at the section, and a try that measures past its bound is refused, never returned
-                foreach (var (asked, first) in new[] { (atStart, true), (atEnd, false) })
-                    if (asked && CurvatureUnconfirmed(built.Made, first ? built.Report.Start : built.Report.End, first ? options.Start : options.End,
-                            first ? sections[0] : sections[^1]) is { } off)
-                        throw ShortenedUnconfirmed(off, first, f, overshoot, first ? sections[0] : sections[^1], (SectionCondition.Curvature)(first ? options.Start : options.End));
-                throw new Shortened((built.Made, report), warnings);
-            }
-            // The first try no closer by a tenth: the length isn't the cause, and the loft built stands, after one extra build
-            if (i == 0 && !(largest < 0.9 * before))
+            var own = Own(built.Report.Overshoot);
+            // The first try no closer by a tenth: the length isn't the cause, and the default stands
+            if (i == 0 && !(own < 0.9 * before))
                 return;
-            before = largest;
-            f = Down(f * Step(largest));
+            if (Balloon(built.Report.Overshoot) <= GrossOvershoot)
+                kept.Add((f, built, warnings));
+            // Within the share, or no longer coming closer by a tenth: shortening further doesn't help
+            if (own <= SmoothOvershoot || !(own < 0.9 * before))
+                break;
+            before = own;
+            f = Down(f * Step(own));
         }
-        throw TooSharp(overshoot, before, tried, refused, atStart, atEnd, k, options, columns, sections);
-    }
-
-    /// <summary>The refusal of a curvature end no shortening keeps near its sections (decision 90361), naming what it needs.</summary>
-    private static ModelingException TooSharp(LoftReport.OvershootReport overshoot, double shortest, double f, string? refused, bool atStart, bool atEnd, int k,
-                                              ModelLoftOptions options, Column[] columns, IReadOnlyList<Section> sections)
-    {
-        var ends = new List<string>();
-        var needed = 0.0;
-        var shapes = new List<Shape>();
-        foreach (var (asked, start) in new[] { (atStart, true), (atEnd, false) })
+        // The closest kept try (each kept is closer than the one before) that the surface built confirms. Its proof is not
+        // taken on trust (round 2's Task A): one the measure doesn't confirm isn't kept, and the one before it is tried
+        for (int j = kept.Count - 1; j >= 0; j--)
         {
-            if (!asked)
+            var (factor, built, warnings) = kept[j];
+            if (atStart && CurvatureUnconfirmed(built.Made, built.Report.Start, options.Start, sections[0]) is not null
+                || atEnd && CurvatureUnconfirmed(built.Made, built.Report.End, options.End, sections[^1]) is not null)
                 continue;
-            // With rails the columns aren't the surface made (it is swung through the rails' maps after), so no figure
-            var curvature = options.Rails.IsDefaultOrEmpty ? Needed(columns, start) : double.NaN;
-            if (double.IsFinite(curvature))
-                needed = Math.Max(needed, curvature);
-            var faces = ((SectionCondition.Curvature)(start ? options.Start : options.End)).Faces;
-            var needs = double.IsFinite(curvature) && curvature > 0
-                ? string.Create(CultureInfo.InvariantCulture, $", which needs a curvature up to {curvature:G3} /mm across the section (a radius of {1 / curvature:G3} mm)")
-                : "";
-            ends.Add(string.Create(CultureInfo.InvariantCulture,
-                $"the {(start ? "start" : "end")} (section {(start ? 1 : k)}) on {(faces.Length == 1 ? "its face" : $"its {faces.Length} faces")}{needs}"));
-            shapes.Add(start ? sections[0].Given : sections[^1].Given);
-            shapes.AddRange(faces.Select(x => (Shape)x));
+            // The report gives the condition asked, and the weight the end was built with
+            var report = built.Report with
+            {
+                Start = atStart && built.Report.Start is { } start ? start with { Requested = options.Start } : built.Report.Start,
+                End = atEnd && built.Report.End is { } end ? end with { Requested = options.End } : built.Report.End,
+            };
+            var noted = new List<Diagnostic>(warnings);
+            foreach (var (asked, first) in new[] { (atStart, true), (atEnd, false) })
+                if (asked)
+                    noted.Add(EndShortened(first, first ? 0 : k - 2, k, factor, Gross(overshoot, first ? 0 : k - 2), Gross(built.Report.Overshoot, first ? 0 : k - 2),
+                        first ? sections[0] : sections[^1], (SectionCondition.Curvature)(first ? options.Start : options.End)));
+            throw new Shortened((built.Made, report), noted);
         }
-        var at = overshoot.At;
-        var tried = refused is null
-            ? string.Create(CultureInfo.InvariantCulture, $"shortened to {f:G3} of its length it still strays {shortest:G3}")
-            : string.Create(CultureInfo.InvariantCulture, $"shortened further it isn't built: {refused}");
-        return Refusal(ModelingDiagnostics.LoftOvershoot, string.Create(CultureInfo.InvariantCulture,
-            $"The curvature end at {string.Join(" and ", ends)} carries the loft far past its sections: with the tangent's default length it strays {overshoot.Largest:G3} of its largest section's size, near ({at.X:G6}, {at.Y:G6}, {at.Z:G6}), and {tried}, past {SmoothOvershoot:G1}. The faces bend too sharply at the section for the loft to follow them and stay near its sections. Start the loft where the faces bend less, ask a Tangent end, or give the end a weight of its own (its bend then is the weight's, warned of where it strays)."),
-            [("largest", overshoot.Largest), ("shortest", shortest), ("factor", f), ("curvature", needed), ("threshold", SmoothOvershoot), ("x", at.X), ("y", at.Y), ("z", at.Z)],
-            [.. shapes]);
     }
 
     /// <summary>
-    /// The largest curvature the loft takes across its first (or last) section, |S_v × S_vv| / |S_v|³ at nine points across
-    /// each column there: the faces' curvature across the section, which a Curvature end meets.
+    /// How far a span strays by the trigger's measure (decision 90361): its own figure over the loft's size there, the
+    /// larger of its largest section's size and the span's length, so a slender strip (a rib, a flange) measures against
+    /// its length, not its width. The whole loft's figure where it isn't measured span by span.
     /// </summary>
-    private static double Needed(Column[] columns, bool start)
+    private static double Gross(LoftReport.OvershootReport overshoot, int span) =>
+        overshoot.Spans.IsDefault || span < 0 || span >= overshoot.Spans.Length
+            ? overshoot.Largest
+            : overshoot.Spans[span] / Math.Max(1, overshoot.Lengths[span]);
+
+    /// <summary>The note of a Curvature end the loft shortened (decision 90361), naming the end, the weight and what it avoided.</summary>
+    private static Diagnostic EndShortened(bool start, int span, int k, double weight, double was, double now, Section section, SectionCondition.Curvature asked)
     {
-        var most = 0.0;
-        foreach (var column in columns)
-        {
-            var surface = SurfaceOf(column.Grid, column.Basis, column.VBasis);
-            var (u0, u1) = (column.Basis.Knots[0], column.Basis.Knots[^1]);
-            var v = start ? column.VBasis.Knots[0] : column.VBasis.Knots[^1];
-            for (int i = 0; i <= 8; i++)
-            {
-                var d = surface.Derivatives(u0 + (u1 - u0) * i / 8, v, 2);
-                var speed = d.DerivativeV.Magnitude;
-                if (speed > 0)
-                    most = Math.Max(most, d.DerivativeV.Cross(d.DerivativeVV).Magnitude / (speed * speed * speed));
-            }
-        }
-        return most;
+        var which = start ? "start (section 1)" : $"end (section {k})";
+        var diagnostic = Diagnostic.Warning(ModelingDiagnostics.LoftEndShortened, string.Create(CultureInfo.InvariantCulture,
+            $"The curvature end at the {which} was built with a weight of {weight:G3}, not the default 1: at 1 its bend carried the loft {was:G3} of its size past its sections between sections {span + 1} and {span + 2} (its size there the larger of its largest section's size and the span's length), and at {weight:G3} {now:G3}. It bends as its faces all the same. Give the end a weight of its own to keep it."))
+            .WithValue("section", start ? 0 : k - 1).WithValue("weight", weight).WithValue("default-largest", was).WithValue("largest", now);
+        return diagnostic.WithShapes([section.Given, .. asked.Faces.Select(x => (Shape)x)]);
     }
+
     /// <summary>
     /// A Curvature end measured independently of its proof (decision 90361; written for shortened ends, and meant for any
     /// end whose proof is in doubt: lane FG's explicit weights): at 200 points of each edge of the
@@ -184,7 +160,11 @@ internal static partial class ControlledLoft
         var bound = Math.Max(end.CurvatureFromRequestedBound ?? 0, end.CurvatureFromRequested ?? 0);
         var cache = new FaceCache();
         var hold = 1e-6 * Math.Max(1, section.Size);
-        var sides = made.Faces().Where(f => !cache.Surface(f).TryGetPlane(out _)).ToList();
+        // The lateral faces only (S4 of review 1): a cap holding the section (a solid's end whose section isn't planar) has
+        // every vertex on the section, and bends as the section's filling, not as the faces asked
+        var corners = section.Given.Vertices().Select(v => v.Point).ToList();
+        bool Cap(Face f) => f.Vertices().All(v => corners.Any(c => c.DistanceTo(v.Point) < hold));
+        var sides = made.Faces().Where(f => !cache.Surface(f).TryGetPlane(out _) && !Cap(f)).ToList();
         double worst = 0, allowance = 0;
         var at = section.Centroid;
         var measured = 0;
@@ -240,12 +220,4 @@ internal static partial class ControlledLoft
         var near = 1e-6 * (range.Maximum - range.Minimum);
         return Math.Abs(t - range.Minimum) <= near ? range.Minimum : Math.Abs(t - range.Maximum) <= near ? range.Maximum : t;
     }
-
-    /// <summary>The refusal of a shortened Curvature end its independent measure doesn't confirm (decision 90361).</summary>
-    private static ModelingException ShortenedUnconfirmed((double Worst, double Allowed, Point3D At) off, bool start, double f, LoftReport.OvershootReport overshoot,
-                                                 Section section, SectionCondition.Curvature asked) =>
-        Refusal(ModelingDiagnostics.LoftNotProved, string.Create(CultureInfo.InvariantCulture,
-            $"The curvature end at the {(start ? "start" : "end")} carries the loft far past its sections with the tangent's default length (it strays {overshoot.Largest:G3} of its largest section's size), and shortened to {f:G3} of its length it can't be shown to bend as its faces: measured on the surface built, its curvature near ({off.At.X:G6}, {off.At.Y:G6}, {off.At.Z:G6}) differs from theirs by {off.Worst:G3} of theirs, past the {off.Allowed:G3} its proof gives. The faces bend too sharply at the section for the loft to follow them and stay near its sections. Start the loft where the faces bend less, ask a Tangent end, or give the end a weight of its own (its bend then is the weight's, warned of where it strays)."),
-            [("largest", overshoot.Largest), ("factor", f), ("measured", off.Worst), ("allowed", off.Allowed), ("x", off.At.X), ("y", off.At.Y), ("z", off.At.Z)],
-            [section.Given, .. asked.Faces.Select(x => (Shape)x)]);
 }
