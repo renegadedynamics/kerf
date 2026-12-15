@@ -1366,7 +1366,7 @@ internal static partial class Bounds
                     f[side] = e[side];
                     isModified = true;
                 }
-                else if (!double.IsNaN(asked[side]))
+                else if (!double.IsNaN(asked[side]) && (side < 3 ? e[side] - f[side] : f[side] - e[side]) > TightSlack(f[side]))
                 {
                     // Kerf (decision 90651): a sphere's or torus's critical point in the range may yet lie out of the face (in a
                     // hole, or past a trim across the range), which the range alone can't tell: each is classified in the trim
@@ -1593,15 +1593,46 @@ internal static partial class Bounds
             double rho = Math.Sqrt(a * a + b * b);
             if (rho <= 1e-12)
             {
-                // Whole circles of critical points (the tube's top and bottom): not classified by points
+                // Whole circles of critical points (the tube's top and bottom, v = ±π/2, every u), each one value: its line
+                // across the range in u is in the face somewhere (a point of it proved in: the side is the face's, kept),
+                // or all of it proved out (refined in u), or undecided
+                bool beyond = false;
                 foreach (double v in new[] { Math.PI / 2, -Math.PI / 2 })
                 {
-                    if (!Harmless(Value(0, v), bound, sign, scale) && InRange(r.U1, v, r, 0, Math.PI * 2))
+                    if (Harmless(Value(0, v), bound, sign, scale) || !InRange(r.U1, v, r, 0, Math.PI * 2))
+                    {
+                        continue;
+                    }
+                    beyond = true;
+                    if (TrimOf(face, ref trim, ref trimTried) is not { } circleTrim)
                     {
                         return TrimCut.Undecided;
                     }
+                    var stack = new Stack<(double A, double B, int Depth)>();
+                    stack.Push((r.U1, r.U2, 0));
+                    while (stack.Count > 0)
+                    {
+                        var (ua, ub, depth) = stack.Pop();
+                        switch (circleTrim.Classify(ua, ub, v, v))
+                        {
+                            case RegionAnswer.Out:
+                                continue;
+                            case RegionAnswer.In:
+                                return TrimCut.Keep;
+                        }
+                        if (circleTrim.Classify(0.5 * (ua + ub), v) == RegionAnswer.In)
+                        {
+                            return TrimCut.Keep;
+                        }
+                        if (depth >= 24)
+                        {
+                            return TrimCut.Undecided;
+                        }
+                        stack.Push((ua, 0.5 * (ua + ub), depth + 1));
+                        stack.Push((0.5 * (ua + ub), ub, depth + 1));
+                    }
                 }
-                return TrimCut.NotApplicable;
+                return beyond ? TrimCut.Cut : TrimCut.NotApplicable;
             }
             double u0 = Math.Atan2(b, a);
             foreach (var (u, cs) in new[] { (u0, c), (u0 + Math.PI, -c) })

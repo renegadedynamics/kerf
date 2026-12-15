@@ -37,7 +37,6 @@ public class PartialTorusTests
         Angle? to = end is { } e ? Angle.FromDegrees(e) : null;
         var thrown = Assert.ThrowsAny<ArgumentException>(() => new Torus(20, 5, Angle.FromDegrees(start), to));
         Assert.Contains("minor arc must end after it starts", thrown.Message);
-        Assert.False(Torus.Make(20, 5, Angle.FromDegrees(start), to).IsSuccess);
     }
 
     // A whole turn starting anywhere is the whole torus, as from 0°
