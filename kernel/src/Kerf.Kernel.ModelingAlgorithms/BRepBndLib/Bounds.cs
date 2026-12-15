@@ -1357,12 +1357,31 @@ internal static partial class Bounds
         if (any && ProofRange(bs.Face(), umin, umax, vmin, vmax) is { } range)
         {
             bool[] proved = CutProved(bs.Face(), range, asked);
+            TrimPoints? trim = null;
+            bool trimTried = false;
             for (int side = 0; side < 6; side++)
             {
                 if (proved[side])
                 {
                     f[side] = e[side];
                     isModified = true;
+                }
+                else if (!double.IsNaN(asked[side]))
+                {
+                    // Kerf (decision 90651): a sphere's or torus's critical point in the range may yet lie out of the face (in a
+                    // hole, or past a trim across the range), which the range alone can't tell: each is classified in the trim
+                    switch (TrimmedCut(bs.Face(), range, side, asked[side], ref trim, ref trimTried, out double to))
+                    {
+                        case TrimCut.Cut:
+                            f[side] = to;
+                            isModified = true;
+                            break;
+                        case TrimCut.Undecided:
+                            // The side stays the surface's over the range, which holds the face but may be larger: said, never
+                            // given as tight
+                            BoxFallbacks.Report(TrimUndecided);
+                            break;
+                    }
                 }
             }
         }
@@ -1472,6 +1491,151 @@ internal static partial class Bounds
             }
         }
         return true;
+    }
+
+    private enum TrimCut
+    {
+        // Not a sphere or torus, or no critical point beyond the bound in the range: the side is as CutProved left it
+        NotApplicable,
+
+        // The side is the face's extreme: `to`
+        Cut,
+
+        // The highest critical point beyond the bound is in the face: the side stays the surface's, the face's own extreme
+        Keep,
+
+        // A critical point couldn't be classified: the side stays the surface's, not proved tight
+        Undecided,
+    }
+
+    // Why a face's box side is the surface's over its range and not proved tight (decision 90651)
+    internal const string TrimUndecided = "a trimmed sphere or torus whose extreme isn't proved in or out of the face";
+
+    // Kerf (decision 90651): for a sphere's or a ring torus's side that CutProved left uncut because a critical point of the
+    // coordinate beyond the bound lies in the range, each such point is classified in the face's trim (TrimPoints), highest
+    // first. The first in the face is the face's extreme that way (a real point of it, the boundary below it): where it is the
+    // highest the side is kept as it was (the surface's, to the bit), else cut to it; where all are out, the extreme is on
+    // the boundary and the side is cut to the boundary's. Any undecided leaves the side the surface's, said. Offsets of
+    // spheres and tori aren't classified (their parameters are the equivalent surface's only up to a reversed frame)
+    private static TrimCut TrimmedCut(in Face face, (double U1, double U2, double V1, double V2) r, int side, double bound,
+                                      ref TrimPoints? trim, ref bool trimTried, out double to)
+    {
+        to = bound;
+        Surface? s = Tool.Surface(face, out Placement placed);
+        if (s is null)
+        {
+            return TrimCut.NotApplicable;
+        }
+        if (!placed.IsIdentity)
+        {
+            s = (Surface)s.Transformed(placed.Transform);
+        }
+        s = Untrimmed(s);
+        int k = side % 3, sign = side < 3 ? -1 : 1;
+        var points = new List<(double U, double V, double Value)>();
+        double vPeriod;
+        double scale;
+        if (s is SphericalSurface sphere)
+        {
+            double radius = sphere.Radius;
+            if (!(radius > 0) || r.V1 < -Math.PI / 2 || r.V2 > Math.PI / 2)
+            {
+                return TrimCut.NotApplicable;
+            }
+            CoordinateSystem frame = sphere.CoordinateSystem;
+            double a = Coordinate(frame.XDirection, k), b = Coordinate(frame.YDirection, k), c = Coordinate(frame.ZDirection, k);
+            double centre = Coordinate(frame.Origin, k);
+            scale = radius + Math.Abs(centre);
+            vPeriod = 0;
+            foreach (int sg in new[] { -1, 1 })
+            {
+                double value = centre + sg * radius * Math.Sqrt(a * a + b * b + c * c);
+                double v = Math.Asin(Math.Clamp(sg * c, -1, 1)), u = Math.Atan2(sg * b, sg * a);
+                if (!Harmless(value, bound, sign, scale) && Math.Sqrt(a * a + b * b) > 1e-12 && InRange(u, v, r, Math.PI * 2, 0))
+                {
+                    points.Add((u, v, value));
+                }
+            }
+        }
+        else if (s is ToroidalSurface torus)
+        {
+            double major = torus.MajorRadius, minor = torus.MinorRadius;
+            if (!(minor > 0) || !(major > minor))
+            {
+                return TrimCut.NotApplicable;
+            }
+            CoordinateSystem frame = torus.CoordinateSystem;
+            double a = Coordinate(frame.XDirection, k), b = Coordinate(frame.YDirection, k), c = Coordinate(frame.ZDirection, k);
+            double centre = Coordinate(frame.Origin, k);
+            scale = major + minor + Math.Abs(centre);
+            vPeriod = Math.PI * 2;
+            double Value(double u, double v) => centre + (major + minor * Math.Cos(v)) * (Math.Cos(u) * a + Math.Sin(u) * b) + minor * Math.Sin(v) * c;
+            double rho = Math.Sqrt(a * a + b * b);
+            if (rho <= 1e-12)
+            {
+                // Whole circles of critical points (the tube's top and bottom): not classified by points
+                foreach (double v in new[] { Math.PI / 2, -Math.PI / 2 })
+                {
+                    if (!Harmless(Value(0, v), bound, sign, scale) && InRange(r.U1, v, r, 0, Math.PI * 2))
+                    {
+                        return TrimCut.Undecided;
+                    }
+                }
+                return TrimCut.NotApplicable;
+            }
+            double u0 = Math.Atan2(b, a);
+            foreach (var (u, cs) in new[] { (u0, c), (u0 + Math.PI, -c) })
+            {
+                double v0 = Math.Atan2(cs, rho);
+                foreach (double v in new[] { v0, v0 + Math.PI })
+                {
+                    double value = Value(u, v);
+                    if (!Harmless(value, bound, sign, scale) && InRange(u, v, r, Math.PI * 2, Math.PI * 2))
+                    {
+                        points.Add((u, v, value));
+                    }
+                }
+            }
+        }
+        else
+        {
+            return TrimCut.NotApplicable;
+        }
+        if (points.Count == 0)
+        {
+            return TrimCut.NotApplicable;
+        }
+        if (!trimTried)
+        {
+            trimTried = true;
+            trim = TrimPoints.Of(face, Math.PI * 2, vPeriod);
+        }
+        if (trim is null)
+        {
+            return TrimCut.Undecided;
+        }
+        points.Sort((p, q) => (sign * q.Value).CompareTo(sign * p.Value));
+        for (int i = 0; i < points.Count; i++)
+        {
+            switch (trim.Classify(points[i].U, points[i].V))
+            {
+                case RegionAnswer.In:
+                    if (i == 0)
+                    {
+                        return TrimCut.Keep;
+                    }
+                    // A real point of the face, grown past its rounding
+                    double ulp = Math.BitIncrement(Math.Max(1, scale)) - Math.Max(1, scale);
+                    double at = points[i].Value + sign * 64 * ulp;
+                    to = sign > 0 ? Math.Max(bound, at) : Math.Min(bound, at);
+                    return TrimCut.Cut;
+                case RegionAnswer.Out:
+                    continue;
+                default:
+                    return TrimCut.Undecided;
+            }
+        }
+        return TrimCut.Cut;
     }
 
     // A ring torus's coordinate k: (R + r cos v)(cos u a + sin u b) + r sin v c about its centre. With ρ = √(a² + b²), its

@@ -1,0 +1,314 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Engine.Geometry.Bounds.Computation;
+using Kerf.Engine.Topology;
+using Kerf.Engine.Topology.Brep;
+using Kerf.Geometry;
+using Kerf.Topology;
+
+namespace Kerf.Engine.Measurement;
+
+/// <summary>
+/// Whether a point of a face's parameters lies in the face's trim, proved (decision 90651): in, out, or undecided. For the
+/// cut of a trimmed sphere's or torus's box side back to its boundary, which needs its interior critical points proved out
+/// of the face, not only out of the range of parameters that holds it.
+/// </summary>
+/// <remarks>
+/// <para>
+/// The pcurves become 2D Bézier segments (<see cref="PcurveSegments"/>: their poles hold them, conics exactly), and a ray
+/// from the point, along one parameter t, counts its crossings with them. A segment's crossings with the ray's line are
+/// counted only where they are proved: no pole beyond the line (none), or the ends strictly either side with one sign
+/// change along the poles (exactly one, by the variation diminishing property, which holds for positive weights), its
+/// t then strictly on the ray's side; otherwise the segment is halved, up to a depth, and past it the ray is undecided.
+/// </para>
+/// <para>
+/// A seam's two pcurves aren't boundary: they glue the face across the period, so they are left out and the other
+/// parameter, s, is read modulo its period. The pcurves meet at vertices only to within their tolerance, so the ray must
+/// clear the box of each vertex's pcurve ends (lifted to one period), which holds the gap that closes the loop there; and
+/// each vertex must close an even number of ends, or the boundary isn't a cycle. The ray is run both ways along t: the
+/// two parities must agree (they differ where the boundary goes round the surface's period without bounding the face,
+/// a face missing its pole's degenerate edge). A ray through a vertex or along a tangency is undecided, so the ray is
+/// also slanted, by shearing s against t, a few ways in turn. t is a parameter the face doesn't wrap round: not
+/// periodic, or its pcurves' lifted range less than a period.
+/// </para>
+/// </remarks>
+internal sealed class TrimPoints
+{
+    private const int MaxDepth = 60;
+    private static readonly double[] Shears = [0.0, 0.3719, -0.6113, 1.4142, -2.2361];
+
+    // Each non-seam segment's homogeneous poles (u·w, v·w, w), and its box in (u, v)
+    private readonly List<(double[] Poles, double U0, double V0, double U1, double V1)> _segments = [];
+
+    // Each vertex's box of pcurve ends, lifted to the first end's period
+    private readonly List<(double U0, double V0, double U1, double V1)> _clusters = [];
+
+    private readonly double _uPeriod, _vPeriod, _margin;
+
+    // The lifted range of every pcurve, seams included
+    private double _uMin = double.PositiveInfinity, _uMax = double.NegativeInfinity;
+    private double _vMin = double.PositiveInfinity, _vMax = double.NegativeInfinity;
+
+    private TrimPoints(double uPeriod, double vPeriod, double margin)
+    {
+        _uPeriod = uPeriod;
+        _vPeriod = vPeriod;
+        _margin = margin;
+    }
+
+    /// <summary>The face's trim, or null where a pcurve is missing or can't be bounded, or the boundary isn't a cycle.</summary>
+    public static TrimPoints? Of(in Face face, double uPeriod, double vPeriod)
+    {
+        var segments = new List<(double[] Poles, double U0, double V0, double U1, double V1)>();
+        var ends = new List<(Vertex Vertex, double U, double V)>();
+        double uMin = double.PositiveInfinity, uMax = double.NegativeInfinity, vMin = double.PositiveInfinity, vMax = double.NegativeInfinity;
+        double size = Math.Max(1, Math.Max(uPeriod, vPeriod));
+        for (var ex = new Explorer(face, ShapeKind.Edge); ex.More(); ex.Next())
+        {
+            Edge e = ShapeCasts.Edge(ex.Current());
+            Curve2D? c = Tool.CurveOnSurface(e, face, out double t1, out double t2);
+            if (c is null || PcurveSegments.Of(c, t1, t2) is not { } pieces || pieces.Count == 0)
+            {
+                return null;
+            }
+            bool seam = Tool.IsClosed(e, face);
+            foreach (UvSegment piece in pieces)
+            {
+                if (piece.ObstacleOnly || !(double.IsFinite(piece.UMin + piece.UMax + piece.VMin + piece.VMax)))
+                {
+                    return null;
+                }
+                (uMin, uMax, vMin, vMax) = (Math.Min(uMin, piece.UMin), Math.Max(uMax, piece.UMax), Math.Min(vMin, piece.VMin), Math.Max(vMax, piece.VMax));
+                size = Math.Max(size, Math.Max(Math.Max(Math.Abs(piece.UMin), Math.Abs(piece.UMax)), Math.Max(Math.Abs(piece.VMin), Math.Abs(piece.VMax))));
+                if (!seam)
+                {
+                    segments.Add(((double[])piece.Poles.C.Clone(), piece.UMin, piece.VMin, piece.UMax, piece.VMax));
+                }
+            }
+            if (!seam)
+            {
+                Exploration.Vertices(e, out Vertex first, out Vertex last);
+                if (first.IsDefault || last.IsDefault)
+                {
+                    return null;
+                }
+                Point2D a = c.Value(t1), b = c.Value(t2);
+                ends.Add((first, a.X, a.Y));
+                ends.Add((last, b.X, b.Y));
+            }
+        }
+        if (segments.Count == 0)
+        {
+            return null;
+        }
+        // The poles are the pcurves' to rounding (a few units in the last place of the parameters' size); the margin stands
+        // well clear of that
+        var trim = new TrimPoints(uPeriod, vPeriod, 1e-9 * size);
+        trim._segments.AddRange(segments);
+        (trim._uMin, trim._uMax, trim._vMin, trim._vMax) = (uMin, uMax, vMin, vMax);
+        var done = new bool[ends.Count];
+        for (int i = 0; i < ends.Count; i++)
+        {
+            if (done[i])
+            {
+                continue;
+            }
+            int count = 0;
+            double u0 = ends[i].U, u1 = ends[i].U, v0 = ends[i].V, v1 = ends[i].V;
+            for (int j = i; j < ends.Count; j++)
+            {
+                if (done[j] || !((Shape)ends[j].Vertex).IsSame(ends[i].Vertex))
+                {
+                    continue;
+                }
+                done[j] = true;
+                count++;
+                double u = Nearest(ends[j].U, ends[i].U, uPeriod), v = Nearest(ends[j].V, ends[i].V, vPeriod);
+                (u0, u1, v0, v1) = (Math.Min(u0, u), Math.Max(u1, u), Math.Min(v0, v), Math.Max(v1, v));
+            }
+            if (count % 2 != 0)
+            {
+                return null;
+            }
+            trim._clusters.Add((u0, v0, u1, v1));
+        }
+        return trim;
+    }
+
+    /// <summary>In, out or undecided for the point (<paramref name="u"/>, <paramref name="v"/>) of the face's parameters.</summary>
+    public RegionAnswer Classify(double u, double v)
+    {
+        foreach (bool alongV in new[] { true, false })
+        {
+            // t: the parameter the ray runs along; the face mustn't wrap round it
+            double tPeriod = alongV ? _vPeriod : _uPeriod, tMin = alongV ? _vMin : _uMin, tMax = alongV ? _vMax : _uMax;
+            double t0 = alongV ? v : u, s0 = alongV ? u : v, sPeriod = alongV ? _uPeriod : _vPeriod;
+            if (tPeriod > 0)
+            {
+                if (!(tMax - tMin < tPeriod - 4 * _margin))
+                {
+                    continue;
+                }
+                t0 = Lift(t0, tMin, tPeriod);
+            }
+            foreach (double shear in Shears)
+            {
+                int up = Count(alongV, s0, t0, sPeriod, shear, 1), down = Count(alongV, s0, t0, sPeriod, shear, -1);
+                if (up >= 0 && down >= 0 && up % 2 == down % 2)
+                {
+                    return up % 2 == 1 ? RegionAnswer.In : RegionAnswer.Out;
+                }
+            }
+        }
+        return RegionAnswer.Undecided;
+    }
+
+    // The crossings of the ray from (s0, t0) along t (dir +1 or −1), slanted by the shear (s' = s − shear·(t − t0), so the
+    // ray is s' = s0), with the boundary; −1 where undecided
+    private int Count(bool alongV, double s0, double t0, double sPeriod, double shear, int dir)
+    {
+        double m = _margin;
+        foreach (var (u0, v0, u1, v1) in _clusters)
+        {
+            double sa = alongV ? u0 : v0, sb = alongV ? u1 : v1, ta = alongV ? v0 : u0, tb = alongV ? v1 : u1;
+            if (dir * (tb - t0) < -m && dir * (ta - t0) < -m)
+            {
+                continue;
+            }
+            // The sheared box's s-range, from its corners
+            double c1 = sa - shear * (ta - t0), c2 = sa - shear * (tb - t0), c3 = sb - shear * (ta - t0), c4 = sb - shear * (tb - t0);
+            double lo = Math.Min(Math.Min(c1, c2), Math.Min(c3, c4)), hi = Math.Max(Math.Max(c1, c2), Math.Max(c3, c4));
+            if (Lifts(s0, lo - m, hi + m, sPeriod).Any())
+            {
+                return -1;
+            }
+        }
+        int total = 0;
+        foreach (var (poles, u0, v0, u1, v1) in _segments)
+        {
+            int n = poles.Length / 3;
+            var p = new double[poles.Length];
+            for (int i = 0; i < n; i++)
+            {
+                double w = poles[3 * i + 2], sw = alongV ? poles[3 * i] : poles[3 * i + 1], tw = alongV ? poles[3 * i + 1] : poles[3 * i];
+                p[3 * i] = sw - shear * (tw - t0 * w);
+                p[3 * i + 1] = tw;
+                p[3 * i + 2] = w;
+            }
+            double sa = double.PositiveInfinity, sb = double.NegativeInfinity;
+            for (int i = 0; i < n; i++)
+            {
+                double s = p[3 * i] / p[3 * i + 2];
+                (sa, sb) = (Math.Min(sa, s), Math.Max(sb, s));
+            }
+            foreach (double s in Lifts(s0, sa - m, sb + m, sPeriod))
+            {
+                int c = Crossings(p, n, s, t0, dir, 0);
+                if (c < 0)
+                {
+                    return -1;
+                }
+                total += c;
+            }
+        }
+        return total;
+    }
+
+    // The crossings of a rational Bézier segment (homogeneous poles, s and t) with the ray s = s0, dir·(t − t0) ≥ 0; −1
+    // where not proved by the depth
+    private int Crossings(double[] p, int n, double s0, double t0, int dir, int depth)
+    {
+        double m = _margin, tLo = double.PositiveInfinity, tHi = double.NegativeInfinity;
+        int changes = 0, last = 0;
+        bool ambiguous = false;
+        for (int i = 0; i < n; i++)
+        {
+            double w = p[3 * i + 2], d = p[3 * i] / w - s0, t = dir * (p[3 * i + 1] / w - t0);
+            (tLo, tHi) = (Math.Min(tLo, t), Math.Max(tHi, t));
+            int sign = d > m ? 1 : d < -m ? -1 : 0;
+            if (sign == 0)
+            {
+                ambiguous = true;
+                continue;
+            }
+            if (last != 0 && sign != last)
+            {
+                changes++;
+            }
+            last = sign;
+        }
+        if (!ambiguous && changes == 0)
+        {
+            return 0;
+        }
+        if (tHi < -m)
+        {
+            return 0;
+        }
+        if (!ambiguous && changes == 1 && tLo > m)
+        {
+            return 1;
+        }
+        if (depth >= MaxDepth)
+        {
+            return -1;
+        }
+        // Halved at the middle (de Casteljau on the homogeneous poles)
+        int deg = n - 1;
+        var left = new double[p.Length];
+        var right = new double[p.Length];
+        var work = (double[])p.Clone();
+        for (int k = 0; k < 3; k++)
+        {
+            left[k] = work[k];
+            right[3 * deg + k] = work[3 * deg + k];
+        }
+        for (int level = 1; level <= deg; level++)
+        {
+            for (int i = 0; i <= deg - level; i++)
+            {
+                for (int k = 0; k < 3; k++)
+                {
+                    work[3 * i + k] = 0.5 * (work[3 * i + k] + work[3 * (i + 1) + k]);
+                }
+            }
+            for (int k = 0; k < 3; k++)
+            {
+                left[3 * level + k] = work[k];
+                right[3 * (deg - level) + k] = work[3 * (deg - level) + k];
+            }
+        }
+        int a = Crossings(left, n, s0, t0, dir, depth + 1);
+        if (a < 0)
+        {
+            return -1;
+        }
+        int b = Crossings(right, n, s0, t0, dir, depth + 1);
+        return b < 0 ? -1 : a + b;
+    }
+
+    // The values s0 + k·period (k whole) within [lo, hi]; s0 alone where not periodic and within
+    private static IEnumerable<double> Lifts(double s0, double lo, double hi, double period)
+    {
+        if (!(period > 0))
+        {
+            if (s0 >= lo && s0 <= hi)
+            {
+                yield return s0;
+            }
+            yield break;
+        }
+        for (double s = s0 + period * Math.Ceiling((lo - s0) / period); s <= hi; s += period)
+        {
+            yield return s;
+        }
+    }
+
+    // x moved by whole periods to lie nearest the reference
+    private static double Nearest(double x, double reference, double period) =>
+        period > 0 ? x - period * Math.Round((x - reference) / period) : x;
+
+    // x moved by whole periods to lie in [reference, reference + period)
+    private static double Lift(double x, double reference, double period) =>
+        period > 0 ? x - period * Math.Floor((x - reference) / period) : x;
+}
