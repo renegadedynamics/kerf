@@ -754,6 +754,19 @@ public static class FilletOperations
                     MakerOutcome.Positive(d2, nameof(edges));
                 }
                 faces[i] = spec.ReferenceFace ?? FirstFaceOf(solid, spec.Edge);
+
+                // Two lengths measured from a curved face beside a plane: the same chamfer measured from the plane, the lengths
+                // swapped. ChFi3d measured them off a knife edge's curved wall wrongly, valid and silent (SolidCore's 851: 5 on the
+                // wall and 62 on the flat gave 179.5 for 9411.9, the piece taken). From the plane it's built right, or fails, loud
+                // (lane FF round 3; decision 90622, placeholder)
+                if (options.Mode == ChamferMode.ByDistances && spec.SecondDistance is { } other && spec.Angle?.Radians is null
+                    && !faces[i].IsDefault && global::Kerf.Engine.Topology.Brep.Tool.Surface(faces[i], out _) is not (null or PlaneSurface)
+                    && solid.AllFaces().FirstOrDefault(f => !f.IsSame(faces[i]) && f.AllEdges().Any(e => e.IsSame(spec.Edge))) is { IsDefault: false } plane
+                    && global::Kerf.Engine.Topology.Brep.Tool.Surface(plane, out _) is PlaneSurface)
+                {
+                    given[i] = spec with { Distance = other, SecondDistance = spec.Distance, ReferenceFace = plane };
+                    faces[i] = plane;
+                }
             }
             ChamfMode mode = options.Mode switch
             {

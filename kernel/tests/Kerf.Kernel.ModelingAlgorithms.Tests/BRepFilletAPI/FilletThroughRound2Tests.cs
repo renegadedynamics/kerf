@@ -325,4 +325,54 @@ public class FilletThroughRound2Tests
         Diagnostic warned = Assert.Single(made.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
         Assert.True(warned.TryGetValue(DiagnosticValue.Limit, out _));
     }
+
+    // SolidCore's 851 knife: a plate 0..x0 by -21..0 by 10 less a cylinder r21 about (x0, -21), its flat top meeting the wall
+    // tangent at the edge x = x0, y = 0 (a knife edge)
+    private const double KnifeX = 62.166666666666664;
+
+    // What a chamfer d1 on the flat and d2 on the wall (a chord's length) takes of the section: the edge, the flat's contact, the
+    // chord to the wall's, and the arc back, by the shoelace over 20000 points of the arc (SC2 review's KnifeArea)
+    private static double KnifeArea(double d1, double d2)
+    {
+        double th = 2 * Math.Asin(d2 / 42);
+        var pts = new List<(double X, double Y)> { (KnifeX, 0), (KnifeX - d1, 0) };
+        const int N = 20000;
+        for (int i = N; i >= 0; i--)
+        {
+            double t = th * i / N;
+            pts.Add((KnifeX - 21 * Math.Sin(t), -21 + 21 * Math.Cos(t)));
+        }
+        double a = 0;
+        for (int i = 0; i < pts.Count; i++)
+        {
+            var p = pts[i];
+            var q = pts[(i + 1) % pts.Count];
+            a += p.X * q.Y - q.X * p.Y;
+        }
+        return Math.Abs(a) / 2;
+    }
+
+    [Theory]
+    [InlineData(5.0, 62.0)]
+    [InlineData(3.0, 40.0)]
+    [InlineData(8.0, 30.0)]
+    public void A_two_length_chamfer_measured_from_a_knife_edges_wall_is_the_one_measured_from_its_flat(double onWall, double onFlat)
+    {
+        // Measured from the curved wall, ChFi3d gave the piece taken instead of what's left (179.5 for 9411.9), valid and silent, on
+        // base too (SC2's review). It's measured from the flat now (decision 90622): built, it's right; here ChFi3d fails from the
+        // flat, which is loud (lane SC2's branch builds it right)
+        Shape knife = Cut(Box(0, -21, 0, KnifeX, 21, 10), CylinderZ(KnifeX, -21, 0, 21, 10));
+        Edge edge = Line(knife, p => Math.Abs(p.X - KnifeX) < 1e-9 && Math.Abs(p.Y) < 1e-9)[0];
+        Face wall = knife.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)) && new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Cylinder);
+        double whole = knife.IntegrateVolume().Value;
+        var made = knife.Chamfer([EdgeChamfer.Distances(edge, onWall, onFlat, wall)]);
+        if (made.IsSuccess)
+        {
+            Assert.Equal(whole - 10 * KnifeArea(onFlat, onWall), Built(made), 1e-6);
+        }
+        else
+        {
+            Assert.Equal(Severity.Error, made.Error!.Severity);
+        }
+    }
 }

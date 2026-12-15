@@ -971,9 +971,11 @@ internal static class EdgeCrossings
     }
 
     // Whether a straight edge's shrunk range lies on one side of a planar face's plane, or touches it only at an end: no crossing
+    // And a circle's or an ellipse's arc: its signed distance from the plane is A + B cos t + C sin t, found from three points,
+    // whose least and most on the arc are at its ends or where the derivative is nought (decision 90621, placeholder)
     private static bool OneSide(Checked c, Face face, Dictionary<TShape, Plane3D?> planes)
     {
-        if (c.Curve is not { } curve || curve.GetType() != CurveKind.Line || face.TShape() is not { } tFace)
+        if (c.Curve is not { } curve || curve.GetType() is not (CurveKind.Line or CurveKind.Circle or CurveKind.Ellipse) || face.TShape() is not { } tFace)
         {
             return false;
         }
@@ -989,7 +991,27 @@ internal static class EdgeCrossings
         }
         double tolerance = c.Tolerance + Tool.Tolerance(face) + Precision.Confusion();
         double a = plane.SignedDistanceTo(curve.Value(c.ShrunkFirst)), b = plane.SignedDistanceTo(curve.Value(c.ShrunkLast));
-        return (a >= -tolerance && b >= -tolerance) || (a <= tolerance && b <= tolerance);
+        if (curve.GetType() == CurveKind.Line)
+        {
+            return (a >= -tolerance && b >= -tolerance) || (a <= tolerance && b <= tolerance);
+        }
+        double d0 = plane.SignedDistanceTo(curve.Value(0)), dHalf = plane.SignedDistanceTo(curve.Value(Math.PI / 2)), dPi = plane.SignedDistanceTo(curve.Value(Math.PI));
+        double mid = (d0 + dPi) / 2, cosine = (d0 - dPi) / 2, sine = dHalf - mid;
+        double least = Math.Min(a, b), most = Math.Max(a, b);
+        double turn = Math.Atan2(sine, cosine);
+        for (int k = -4; k <= 4; k++)
+        {
+            double t = turn + k * Math.PI;
+            if (t > c.ShrunkFirst && t < c.ShrunkLast)
+            {
+                double d = mid + cosine * Math.Cos(t) + sine * Math.Sin(t);
+                least = Math.Min(least, d);
+                most = Math.Max(most, d);
+            }
+        }
+        // Rounding in the three points: a part in 1e-12 of their size
+        double slack = 1e-12 * (Math.Abs(mid) + Math.Abs(cosine) + Math.Abs(sine));
+        return least >= -tolerance + slack || most <= tolerance - slack;
     }
 
     // Whether a line's or a circle's shrunk range can't meet a face on an exact cylinder (review 2's cost): split into pieces, each
@@ -1036,6 +1058,24 @@ internal static class EdgeCrossings
         if (!(length > 0) || r <= 0)
         {
             return false;
+        }
+        // A line never inside the cylinder, nor never outside it, can't pass through it: its squared distance from the axis is a
+        // quadratic, its least on the range exact (a touch at a corner of the faces made, which is no crossing). Passing, as
+        // Passes asks it, needs a point either side of the surface by more than the confusion
+        double tight = Precision.Confusion();
+        if (kind == CurveKind.Line)
+        {
+            Point3D p1 = curve.Value(t1), p2 = curve.Value(t2);
+            Vector3D w1 = new(origin, p1), step = new(p1, p2);
+            Vector3D w1p = w1 - z * w1.Dot(z), stepP = step - z * step.Dot(z);
+            double qa = stepP.Dot(stepP), qb = 2 * w1p.Dot(stepP), qc = w1p.Dot(w1p);
+            double at = qa > 0 ? Math.Clamp(-qb / (2 * qa), 0, 1) : 0;
+            double least = qa * at * at + qb * at + qc, most = Math.Max(qc, qa + qb + qc);
+            double inner = Math.Max(0, r - tight), outer = r + tight;
+            if (least >= inner * inner * (1 + 1e-12) || most <= outer * outer * (1 - 1e-12))
+            {
+                return true;
+            }
         }
         int n = (int)Math.Min(4096, Math.Max(16, Math.Ceiling(length / (0.05 * r))));
         double h = (t2 - t1) / (2 * n), move = speed * h;
