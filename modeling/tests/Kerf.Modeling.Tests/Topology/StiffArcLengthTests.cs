@@ -74,7 +74,7 @@ public class StiffArcLengthTests
         var face = ShapeFactory.FromSurface(surface, null, null, null, true).Value;
         Wire Line(Point3D a, Point3D b) => ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(a, b).Value]).Value;
         var made = SurfaceLoft([Line(P(0, 0, 0), P(10, 0, 0)), Line(P(0, -8, 2.56), P(10, -8, 2.56))],
-                               new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
+                               new ModelLoftOptions { Start = new SectionCondition.Curvature([face], 1) });
         Assert.True(made.IsSuccess, made.IsSuccess ? "" : made.Error!.Message);
         return made.Value.Surface;
     }
