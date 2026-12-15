@@ -129,7 +129,8 @@ internal static class LooseFaces
         work = 0;
         if (double.IsNaN(tolerance))
         {
-            throw Kerf.Engine.Foundation.KernelFaults.Marked(new KernelArgumentException("The tolerance must be a number, not NaN.", nameof(tolerance)));
+            // The caller's: IsOnFace, ClassifyPoint and the layer's Face.IsInside pass their tolerance straight down (review 2)
+            throw new KernelArgumentException("The tolerance must be a number, not NaN.", nameof(tolerance));
         }
 
         if (double.IsPositiveInfinity(tolerance))

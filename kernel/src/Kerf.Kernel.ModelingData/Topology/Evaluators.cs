@@ -127,7 +127,11 @@ public sealed class EdgeCurve
     /// <exception cref="ArgumentNullException"><paramref name="other"/> is null.</exception>
     /// <remarks><paramref name="angularTolerance"/>: the angular tolerance of the tangency tests; null (the default) for <see cref="Tolerances.Angular"/>, 1e-12 radians (about 5.7e-11°).</remarks>
     public Continuity ContinuityWith(EdgeCurve other, double parameter, double otherU, double linearTolerance = Tolerances.Linear, Angle? angularTolerance = null)
-        => ContinuityWith(other, parameter, otherU, linearTolerance, angularTolerance?.Radians ?? Tolerances.AngularRadians);
+    {
+        // The caller's null, checked here; the internal overload's check is of Kerf's own edges (review 2)
+        Kerf.Engine.Foundation.KernelArgumentNullException.ThrowIfNull(other);
+        return ContinuityWith(other, parameter, otherU, linearTolerance, angularTolerance?.Radians ?? Tolerances.AngularRadians);
+    }
 
     /// <summary>
     /// How smoothly this edge meets <paramref name="other"/> where this one's parameter <paramref name="parameter"/> and the

@@ -90,7 +90,8 @@ public static partial class ShapeExtensions
     /// The shape equivalent of what <c>Intersect</c> was given: a shape itself, a vertex at a point or a placement's position,
     /// an edge along an axis, or a face on a plane (before D3 the public <c>ShapeOf</c>, decision 3039).
     /// </summary>
-        internal static Shape ShapeOfAny(object obj) => obj switch
+    /// <exception cref="LayerFaultException">It has no shape equivalent, which no caller can give (decision 91062).</exception>
+    internal static Shape ShapeOfAny(object obj) => obj switch
     {
         IShape s => s.AsShape(),
         Point3D v => Kerf.Construction.ShapeFactory.VertexAt(v),

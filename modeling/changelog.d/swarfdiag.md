@@ -17,8 +17,13 @@
   `Operations.BoundingBox` a shape with no extent along an axis or an empty box is `modeling.construction-failed`, and
   unbounded geometry `modeling.box-not-finite`; `Operations.Extrude` of a face that isn't planar, with no direction,
   `modeling.not-planar`; `Operations.Fillet` of a sketch or curve whose wire isn't planar, `modeling.not-planar`.
-- **A default `CurveExtent` is refused as the caller's** (decision 91061): `Edge.TrimToOther`, `PolarLine` and a
-  parabolic or hyperbolic arc given one threw a `NullReferenceException`; now an `ArgumentException`, `Whose.Caller`.
+- **A default `CurveExtent` is refused as the caller's** (decision 91061): `Edge.TrimToOther`, `PolarLine` and the
+  arcs with a limit (`CenterArc`, `EllipticalCenterArc`, `ParabolicCenterArc`, `HyperbolicCenterArc`,
+  `TangentRadiusArc`) checked it late (a `NullReferenceException`, or a failure of the build); now an
+  `ArgumentException`, `Whose.Caller`, from each constructor and its `Make` alike.
+- **A curve of loose edges can be filleted and chamfered**: `Operations.Fillet`/`Chamfer` of a `Curve` and
+  `Curve.Fillet2D` on a curve whose edges aren't in a wire threw .NET's `ArgumentOutOfRangeException` (out of a result
+  operation); the edges are now joined end to end into wires and edited as those.
 - **Clearer words** for two more argument errors: the chamfer's reference edge that doesn't meet a corner chamfered
   ("reference edge not in edges"), and `ConstrainedLines` of two points ("Internal error - 1st tangency can't be an Axis
   | point", now the caller's, documented on the constructor).
@@ -29,9 +34,10 @@ These threw an `ArgumentException` and now throw a `ModelingException` (an `Inva
 or return a failed result, so a `catch (ArgumentException)` round them no longer catches them (decision 91061):
 - `Operations.BoundingBox`, `Operations.Extrude` (a face that isn't planar, no direction) and `Operations.Fillet` (a
   sketch's or curve's wire that isn't planar): a failed result now, where the exception escaped the result before.
-- A face with holes whose outer or inner wire isn't closed, wherever a public member builds one from wires the caller
-  gave (`Shape3D.DraftPrism`'s bounds among them): `ModelingException`, `modeling.loop-not-closed`.
-- Faces that don't sew into one shell where a public member sews the caller's faces: `ModelingException`,
-  `modeling.sheet-failed`.
-- Constructors that build through the layer's own step (`FilletPolyline` of points not in a plane, the sketch objects)
-  threw a `ModelingException` (`modeling.construction-failed`) of these already; only the code is new.
+- `Curve.Fillet2D` and `Sketch.Fillet2D` of a wire that isn't planar: a `ModelingException`, `modeling.not-planar`,
+  `Whose.Refusal`.
+- Constructors that build through the layer's own step threw a `ModelingException` (`modeling.construction-failed`)
+  for these already; only the code is new where one is reached.
+
+The open-wire and unsewable-faces checks changed too, but internally: no public member's exception changes
+(`Shape3D.DraftPrism` and `Face.Make` check closure first, and adding sheets rethrows its own `ArgumentException`).

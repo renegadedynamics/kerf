@@ -624,7 +624,7 @@ public class CenterArc : BaseEdgeObject
     /// (<see cref="Make(Point3D, double, Angle, CurveExtent)"/> gives the same as a result).
     /// </exception>
     public CenterArc(Point3D center, double radius, Angle startAngle, CurveExtent arcExtent)
-        : base(() => Failures.Building(() => "arc", () => BuildShape(center, radius, startAngle.Degrees, arcExtent)))
+        : base(() => { arcExtent.Held("arcExtent"); return Failures.Building(() => "arc", () => BuildShape(center, radius, startAngle.Degrees, arcExtent)); })
     {
     }
 
@@ -986,7 +986,7 @@ public class EllipticalCenterArc : BaseEdgeObject
     /// as a result).
     /// </exception>
     public EllipticalCenterArc(Point3D center, double xRadius, double yRadius, Angle startAngle, CurveExtent arcExtent, Angle rotation = default)
-        : base(() => Failures.Building(() => "elliptical arc", () => BuildShape(center, xRadius, yRadius, startAngle.Degrees, arcExtent, rotation.Degrees)))
+        : base(() => { arcExtent.Held("arcExtent"); return Failures.Building(() => "elliptical arc", () => BuildShape(center, xRadius, yRadius, startAngle.Degrees, arcExtent, rotation.Degrees)); })
     {
     }
 
@@ -1136,7 +1136,7 @@ public class ParabolicCenterArc : BaseEdgeObject
     /// result).
     /// </exception>
     public ParabolicCenterArc(Point3D vertex, double focalLength, Angle startAngle, CurveExtent arcExtent, Angle rotation = default)
-        : base(() => Failures.Building(() => "arc of parabola", () => BuildShape(vertex, focalLength, startAngle.Degrees, arcExtent, rotation.Degrees)))
+        : base(() => { arcExtent.Held("arcExtent"); return Failures.Building(() => "arc of parabola", () => BuildShape(vertex, focalLength, startAngle.Degrees, arcExtent, rotation.Degrees)); })
     {
     }
 
@@ -1228,7 +1228,7 @@ public class HyperbolicCenterArc : BaseEdgeObject
     /// as a result).
     /// </exception>
     public HyperbolicCenterArc(Point3D center, double xRadius, double yRadius, Angle startAngle, CurveExtent arcExtent, Angle rotation = default)
-        : base(() => Failures.Building(() => "arc of hyperbola", () => BuildShape(center, xRadius, yRadius, startAngle.Degrees, arcExtent, rotation.Degrees)))
+        : base(() => { arcExtent.Held("arcExtent"); return Failures.Building(() => "arc of hyperbola", () => BuildShape(center, xRadius, yRadius, startAngle.Degrees, arcExtent, rotation.Degrees)); })
     {
     }
 
@@ -1469,7 +1469,7 @@ public class TangentRadiusArc : BaseEdgeObject
     /// (<see cref="Make(Point3D, Vector3D, double, CurveExtent)"/> gives the same as a result).
     /// </exception>
     public TangentRadiusArc(Point3D start, Vector3D tangent, double radius, CurveExtent arcExtent)
-        : this(start, () => Failures.Building(() => "arc", () => BuildShape(start, tangent, radius, 360, arcExtent)))
+        : this(start, () => { arcExtent.Held("arcExtent"); return Failures.Building(() => "arc", () => BuildShape(start, tangent, radius, 360, arcExtent)); })
     {
     }
 

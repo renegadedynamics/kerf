@@ -68,10 +68,10 @@ public static partial class Operations
     /// <param name="amount">The distance to extrude; its sign controls the direction.</param>
     /// <param name="options">The direction, both ways, a taper and the clean; null for the defaults.</param>
     /// <exception cref="ArgumentNullException"><paramref name="profile"/> is null.</exception>
-    /// <exception cref="ArgumentException">A face is non-planar and no direction is given.</exception>
     /// <returns>
     /// The part, or a failure: <see cref="ModelingDiagnostics.NoFaces"/> when <paramref name="profile"/> has no faces but
-    /// isn't empty (a sketch of points, a curve), carrying what it has. An empty one gives an empty part. A taper fails
+    /// isn't empty (a sketch of points, a curve), carrying what it has; <see cref="ModelingDiagnostics.NotPlanar"/> when a
+    /// face isn't planar and no direction is given, carrying those faces (decision 91061). An empty one gives an empty part. A taper fails
     /// rather than be wrong: <see cref="ModelingDiagnostics.TaperChangesShape"/> past the length at which a face's outline,
     /// moved by the taper, changes shape (that length its <see cref="DiagnosticValue.Bound"/>);
     /// <see cref="ModelingDiagnostics.TaperNotOffset"/> where the kernel can't offset the outline;
@@ -141,10 +141,9 @@ public static partial class Operations
     /// <param name="target">The object to extrude up to.</param>
     /// <param name="options">The direction, both ways and the clean; null for the defaults.</param>
     /// <exception cref="ArgumentNullException"><paramref name="profile"/> or <paramref name="target"/> is null.</exception>
-    /// <exception cref="ArgumentException">
-    /// A face is non-planar and no direction is given, the target is empty, or the extrusion doesn't reach it.
-    /// </exception>
-    /// <returns>The part, or a failure, <see cref="ModelingDiagnostics.NoFaces"/> as for the extrusion by an amount.</returns>
+    /// <exception cref="ArgumentException">The target is empty, or the extrusion doesn't reach it.</exception>
+    /// <returns>The part, or a failure, <see cref="ModelingDiagnostics.NoFaces"/> and <see cref="ModelingDiagnostics.NotPlanar"/>
+    /// as for the extrusion by an amount.</returns>
     public static Result<Part> Extrude(IShape profile, Until until, Shape target, ModelExtrudeOptions? options = null)
     {
         LayerArgumentNullException.ThrowIfNull(profile);

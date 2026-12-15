@@ -33,7 +33,8 @@ public static partial class Operations
     /// enclosure, larger than it by an amount not known; <see cref="ModelingDiagnostics.BoxNotFinite"/> where it fell back to
     /// the whole space. A valid shape can have either, so they are failures a caller should expect, not misuse (kernel
     /// decision 2977).
-    /// An object that needs a box but has no extent along an axis (a straight edge, or a planar face among solids) is a
+    /// A vertex needs no box and is skipped, alone too. An object that needs a box but has no extent along an axis (a
+    /// straight edge, or a planar face among solids) is a
     /// failure, <see cref="ModelingDiagnostics.ConstructionFailed"/>; one whose geometry is unbounded (a face on a whole
     /// plane), whose box is infinite by what it is, is <see cref="ModelingDiagnostics.BoxNotFinite"/> (decision 91061).
     /// </returns>
@@ -954,7 +955,14 @@ public static partial class Operations
     private static ModelShape EditCurve(string name, Shape target, List<Shape> vertices, Func<Wire, List<Vertex>, Wire> edit)
     {
         List<Wire> wires = target.IsWire() ? [(Wire)target] : [.. target.Wires()];
-        if (wires.Count <= 1)
+        // A curve of loose edges (a compound of them, no wire) is edited as the wires its edges join into end to end;
+        // it read wires[0] of none, .NET's index exception out of a result op (review 2)
+        if (wires.Count == 0)
+            wires = [.. OneD.EdgesToWires(target.Edges())];
+        if (wires.Count == 0)
+            throw Failures.Expected(name == "Fillet" ? ModelingDiagnostics.FilletFailed : ModelingDiagnostics.ChamferFailed,
+                                    $"The curve has no edges, so it has no corners to {name.ToLowerInvariant()}.");
+        if (wires.Count == 1)
         {
             var made = edit(wires[0], InnerVertices(wires[0], vertices));
             return new Curve((Shape)made).MadeBy(ModelHistory.Of([made]), CreditRule.Carry, name);

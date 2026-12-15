@@ -12,8 +12,9 @@ public static partial class WireExtensions
         /// that are already tangent-continuous are left as they are.
         /// </summary>
         /// <exception cref="InvalidOperationException">The wire is empty.</exception>
-        /// <exception cref="ArgumentException">The wire isn't planar, or a vertex isn't on it.</exception>
-        /// <exception cref="ModelingException"><see cref="ModelingDiagnostics.FilletFailed"/>: a corner can't be filleted with the
+        /// <exception cref="ArgumentException">A vertex isn't on it.</exception>
+        /// <exception cref="ModelingException"><see cref="ModelingDiagnostics.NotPlanar"/>: the wire isn't planar (decision
+        /// 91061); <see cref="ModelingDiagnostics.FilletFailed"/>: a corner can't be filleted with the
         /// radius, or the vertex isn't a corner between two edges.</exception>
         internal Wire Fillet2DOrThrow(double radius, IEnumerable<Vertex> vertices) =>
             Failures.Uncarried(() =>

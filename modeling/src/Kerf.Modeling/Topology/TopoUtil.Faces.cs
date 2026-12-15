@@ -104,7 +104,9 @@ internal static partial class TopoUtil
     internal static readonly ValidationOptions SerialCheck = new() { Parallel = false };
 
     /// <summary>One shell from faces: a single face held in a shell of its own, or several sewn together.</summary>
-    /// <exception cref="ArgumentException">No faces, or faces that don't sew into one shell.</exception>
+    /// <exception cref="ArgumentException">No faces.</exception>
+    /// <exception cref="ModelingException"><see cref="ModelingDiagnostics.SheetFailed"/>: the faces don't sew into one shell
+    /// (decision 91061).</exception>
     internal static Shell MakeShell(IEnumerable<Face> faces, double tolerance = Constants.Tolerance)
     {
         var list = faces.ToList();
@@ -296,7 +298,9 @@ internal static partial class TopoUtil
     }
 
     /// <summary>A planar face from an outer wire and holes.</summary>
-    /// <exception cref="ArgumentException">A wire isn't closed, the wires aren't coplanar, or OCCT can't build the face.</exception>
+    /// <exception cref="ModelingException"><see cref="ModelingDiagnostics.LoopNotClosed"/>: there are holes and a wire isn't
+    /// closed (decision 91061); <see cref="ModelingDiagnostics.NotPlanar"/>: the wires aren't coplanar; or OCCT can't build
+    /// the face.</exception>
     /// <param name="outerWire">The outer wire.</param>
     /// <param name="innerWires">The holes.</param>
     /// <param name="checkResult">Whether a face that isn't valid fails: not for a face only used to reach the wire's corners or
