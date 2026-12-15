@@ -674,18 +674,22 @@ public class FaceTests
         Assert.True(surface.IsValid);
         Assert.Equal(GeometryKind.BSpline, surface.GeometryKind);
         var bbox = surface.Bounds().Value;
-        // Kerf (decision 2977): the filling surface's own lowest point lies inside the hole. A side of the optimal box is
-        // cut back towards the face's edges only where it is proved that no critical point beyond them lies inside the
-        // face's range, which this one does (in the hole), so the box is the surface's over that range until the face
-        // oracle proves the hole out of the face. It holds the face either way. Since the plate's kernel is isotropic
-        // (decision 89005) the surface is another plate: its lowest point is -5.0916 (OCCT's, build123d's, -5.12766, with
-        // the face's lowest -5.11339), checked here against the surface sampled over the face's range, and the
-        // approximation leaves the face 8.1e-6 past the wire in x (6e-6 before), within the edges' tolerance
+        // Kerf (decision 2977, then 90651): the filling surface's own lowest point lies inside the hole. Since the plate's
+        // kernel is isotropic (decision 89005) that point is -5.0916 (OCCT's, build123d's, -5.12766, with the face's lowest
+        // -5.11339); the box was the surface's over the face's range until decision 90651 proved the hole's critical points
+        // out of the face. The face's lowest point is now its hole's rim: checked independently, the edges sampled 4,000
+        // times (-5.0248428) and the surface sampled 601 × 601 over its range kept where IsInside (no lower than -5.02334).
+        // The box reaches the edges' lowest and is never above the face's; the approximation leaves the face 8.1e-6 past
+        // the wire in x (6e-6 before), within the edges' tolerance
         Assert.InRange(bbox.Minimum.X, -50.5 - 1e-5, -50.5);
         Assert.Equal(-24.5, bbox.Minimum.Y, 5);
         double lowest = (from i in Enumerable.Range(0, 401) from j in Enumerable.Range(0, 401) select surface.PositionAt(i / 400.0, j / 400.0).Z).Min();
-        Assert.InRange(bbox.Minimum.Z, lowest - 1e-4, lowest + 1e-9);
-        Assert.InRange(bbox.Minimum.Z, -5.0916, -5.0915);
+        double rim = surface.Edges().SelectMany(e => Enumerable.Range(0, 4001).Select(i => e.PositionAt(i / 4000.0).Z)).Min();
+        double faceLowest = (from i in Enumerable.Range(0, 201) from j in Enumerable.Range(0, 201)
+                             let p = surface.PositionAt(i / 200.0, j / 200.0) where surface.IsInside(p, 1e-6) select p.Z).Min();
+        Assert.InRange(bbox.Minimum.Z, rim - 1e-6, Math.Min(rim, faceLowest));
+        Assert.InRange(bbox.Minimum.Z, -5.02485, -5.02484);
+        Assert.True(bbox.Minimum.Z > lowest + 0.05, "the hole's low point is out of the box");
         // Kerf (decision 2747): the face is its filling surface as its pcurves trim it, which the approximation leaves up
         // to 3.5e-4 above the wire (and 6e-6 past it in x), within the edges' tolerance (3.9e-4); build123d's box reads
         // the wire's 3D curves alone, (50.5, 24.5, 0), and below, (-50.5, -24.5, -3) with no surface point. The corners on
