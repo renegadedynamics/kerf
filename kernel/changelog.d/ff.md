@@ -68,7 +68,7 @@
   stands in (a chamfer by an angle onto a rounded notch's rim was built as if the face went on, silent); past a V notch's
   tip it's warned `fillet.past-face-end`, past both faces refused.
 - **Results change: were wrong. A face away from the edges that the fillet or chamfer deleted, where its cut isn't known
-  (a curved, concave or unsquare-ended edge), fails `fillet.off-round` unless it lies outside the result** (decision 90615),
+  (a curved, concave or unsquare-ended edge), fails `fillet.off-round` unless no part of it lies in the result** (decision 90615),
   not taken as kept; a shallow dimple wholly inside the round or chamfer is built as before.
 - **Results change: were wrong. A contact that is off its face partly over a notch and partly past the face's end is warned
   `fillet.past-face-end`, or refused where it runs past both faces' ends** (decision 90623); it was built silent.

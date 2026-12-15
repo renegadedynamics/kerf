@@ -134,4 +134,32 @@ public class FilletChamferPieceTests
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.True(SymmetricDifference(made.Value, Make(box).Value) < 1e-6);
     }
+
+    // Lane FF review 8, B1: the dimple turned 45° about its axis, so no vertex, edge middle or grid point of its faces lies toward +y.
+    // From y 0.65 its floor's corner pokes past the round (to y 0.946 at z 9.7), and a remnant of it must stay; round 10 asked points
+    // and built the plain round (3.6e-4 short at 0.72), silent. Asked as a whole face against the result, it's lost: refused, loud.
+    // Wholly inside (0.64) it's the plain round, at either turn
+    [Theory]
+    [InlineData(0.64, 0.0, true)]
+    [InlineData(0.64, 45.0, true)]
+    [InlineData(0.65, 45.0, false)]
+    [InlineData(0.68, 45.0, false)]
+    [InlineData(0.72, 45.0, false)]
+    public void A_dimple_partly_outside_the_round_on_a_loop_is_refused_wherever_its_seam_is(double y, double degrees, bool built)
+    {
+        Part box = BoxAt(0, 0, 0, 40, 10, 10);
+        List<Edge> Loop(Part p) => [.. p.Edges().Where(e => e.GeometryKind == GeometryKind.Line && Math.Abs(e.Center().Z - 10) < 1e-6 && e.Length > 9.99)];
+        Part pocket = Placement.Translation(20, y, 9.7) * (Placement.Rotation(z: Angle.FromDegrees(degrees)) * new Cylinder(0.3, 1, align: CenterCenterMin));
+        Part dimpled = box - pocket;
+        var made = Fillet(dimpled, Loop(dimpled), 2);
+        Assert.Equal(built, made.IsSuccess);
+        if (built)
+        {
+            Assert.True(SymmetricDifference(made.Value, Fillet(box, Loop(box), 2).Value - pocket) < 1e-7);
+        }
+        else
+        {
+            Assert.Contains("runs into a feature beside the edge", made.Error!.Message);
+        }
+    }
 }

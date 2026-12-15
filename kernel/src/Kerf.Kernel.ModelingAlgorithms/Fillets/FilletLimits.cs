@@ -554,40 +554,74 @@ internal static partial class FilletLimits
         return operation.Shape();
     }
 
-    // Whether nothing of the shape lies under a stretch of a contact line, from just under it to this depth along the face's inward
-    // normal, over the stretch's whole length (review 7's B2): the shape in common with that rectangle, in the plane through the
-    // contact line and the normal, kept a little inside the stretch's ends (where the contact line crosses the face's outline, its
-    // wall), has no area. A wall the rectangle only touches meets it in a line, of no area; material anywhere in it, a pocket's floor
-    // or a boss below the face, has. A Boolean that fails counts as material: out of the cut, or failed, never built
-    private static bool VoidUnderPiece(Shape shape, Cutter cut, bool first, double from, double to, double depth, double tolerance)
+    // Whether nothing of the shape lies under each stretch of a contact line, from just under it to this depth along the face's
+    // inward normal, over the stretch's whole length (review 7's B2): the shape in common with that rectangle, in the plane through
+    // the contact line and the normal, kept a little inside the stretch's ends (where the contact line crosses the face's outline,
+    // its wall), has no area. A wall the rectangle only touches meets it in a line, of no area; material anywhere in it, a pocket's
+    // floor or a boss below the face, has. All the stretches' rectangles are the tools of one Boolean (review 8's B2), apart from
+    // one another, so each face of what's in common lies in one of them and is charged to it by where its vertices lie along the
+    // edge (a face whose vertices span two is charged to both, to "not void"). A Boolean that fails counts as material for every
+    // stretch: out of the cut, or failed, never built
+    private static bool[] VoidUnderPieces(Shape shape, Cutter cut, bool first, IReadOnlyList<(double From, double To)> pieces, double depth,
+                                          double tolerance)
     {
+        var empty = new bool[pieces.Count];
         double top = Math.Max(10 * tolerance, depth * 1e-4);
-        double shrink = Math.Min((to - from) / 4, 10 * tolerance);
         Vector3D normal = new(first ? cut.Corner.One.Normal : cut.Corner.Two.Normal);
         Vector3D across = new(first ? cut.Corner.One.Inward : cut.Corner.Two.Inward);
+        Vector3D along = new(cut.Corner.Along);
+        Point3D start = cut.Corner.Start;
         Point3D At(double place, double down) =>
-            (first ? cut.Contact1(cut.Corner.Start.Translated(new Vector3D(cut.Corner.Along) * place))
-                   : cut.Contact2(cut.Corner.Start.Translated(new Vector3D(cut.Corner.Along) * place)))
-            .Translated(normal * -down);
-        Point3D p1 = At(from + shrink, top), p2 = At(to - shrink, top), p3 = At(to - shrink, depth), p4 = At(from + shrink, depth);
-        var wire = new MakeWire();
-        wire.Add(new MakeEdge(p1, p2).Edge());
-        wire.Add(new MakeEdge(p2, p3).Edge());
-        wire.Add(new MakeEdge(p3, p4).Edge());
-        wire.Add(new MakeEdge(p4, p1).Edge());
-        var face = new MakeFace(new Plane3D(p1, new Direction3D(across)), wire.Wire());
-        if (!face.IsDone)
+            (first ? cut.Contact1(start.Translated(along * place)) : cut.Contact2(start.Translated(along * place))).Translated(normal * -down);
+        var sheets = new List<Shape>();
+        var bounds = new (double From, double To, double Whole)[pieces.Count];
+        for (int k = 0; k < pieces.Count; k++)
         {
-            return false;
+            (double from, double to) = pieces[k];
+            double shrink = Math.Min((to - from) / 4, 10 * tolerance);
+            Point3D p1 = At(from + shrink, top), p2 = At(to - shrink, top), p3 = At(to - shrink, depth), p4 = At(from + shrink, depth);
+            var wire = new MakeWire();
+            wire.Add(new MakeEdge(p1, p2).Edge());
+            wire.Add(new MakeEdge(p2, p3).Edge());
+            wire.Add(new MakeEdge(p3, p4).Edge());
+            wire.Add(new MakeEdge(p4, p1).Edge());
+            var face = new MakeFace(new Plane3D(p1, new Direction3D(across)), wire.Wire());
+            if (!face.IsDone)
+            {
+                return empty;
+            }
+            sheets.Add(face.Face());
+            bounds[k] = (from + shrink, to - shrink, p2.DistanceTo(p1) * p3.DistanceTo(p2));
         }
-        Shape sheet = face.Face();
-        Shape? common = Boolean(new Common(), shape, [sheet], out _);
+        Shape? common = sheets.Count == 0 ? null : Boolean(new Common(), shape, sheets, out _);
         if (common is null)
         {
-            return false;
+            return empty;
         }
-        double whole = p2.DistanceTo(p1) * p3.DistanceTo(p2);
-        return common.Value.AllFaces().Length == 0 || Integral.Area(common.Value) <= 1e-9 * whole;
+        var area = new double[pieces.Count];
+        foreach (Face piece in common.Value.AllFaces())
+        {
+            double low = double.PositiveInfinity, high = double.NegativeInfinity;
+            foreach (Vertex vertex in piece.AllVertices())
+            {
+                double place = new Vector3D(start, Tool.Pnt(vertex)).Dot(along);
+                low = Math.Min(low, place);
+                high = Math.Max(high, place);
+            }
+            double faceArea = Integral.Area(piece);
+            for (int k = 0; k < pieces.Count; k++)
+            {
+                if (low > high || (low <= bounds[k].To + tolerance && high >= bounds[k].From - tolerance))
+                {
+                    area[k] += faceArea;
+                }
+            }
+        }
+        for (int k = 0; k < pieces.Count; k++)
+        {
+            empty[k] = area[k] <= 1e-9 * bounds[k].Whole;
+        }
+        return empty;
     }
 
     // Each cut's change by its own convexity: cut where convex, added where concave (unit 18E), the same figures as one sign for all

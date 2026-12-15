@@ -182,55 +182,21 @@ internal static partial class FilletLimits
         return cuts is null ? lost.Any(face => !OutsideResult(face, result)) : lost.Any(face => !WhollyRemoved(face, cuts));
     }
 
-    // Whether every point of the face asked lies outside the solid: its vertices, its edges' middles and a 5 x 5 grid of points inside
-    // it, each classified to twice the face's tolerance (On is inside). Sampled: a face partly inside the solid only between those
-    // points isn't seen (decision 90615, round 10)
+    // Whether no part of the face asked lies in the solid or on its boundary (review 8's B1): the solid in common with the face, as a
+    // sheet, has no area. Exact as the Boolean is; a Boolean that fails counts as inside, so the face is lost and the edge fails loud
+    // (decision 90615, round 11). Only where ChFi3d deleted a face and no cut is known
     private static bool OutsideResult(Face face, Shape result)
     {
         if (result.AllSolids().Length == 0)
         {
             return false;
         }
-        double tolerance = Math.Max(Tolerance, 2 * Tool.Tolerance(face));
-        var solid = new Kerf.Engine.Classification.SolidClassifier(result);
-        bool Out(in Point3D p)
+        Shape? common = Boolean(new EngineCommon(), result, [face], out _);
+        if (common is null)
         {
-            solid.Perform(p, tolerance);
-            return solid.State() == Containment.Out;
+            return false;
         }
-        foreach (Vertex vertex in face.AllVertices())
-        {
-            if (!Out(Tool.Pnt(vertex)))
-            {
-                return false;
-            }
-        }
-        foreach (Edge edge in face.AllEdges())
-        {
-            if (Tool.Degenerated(edge))
-            {
-                continue;
-            }
-            var curve = new EdgeCurveAdaptor(edge);
-            if (!Out(curve.Value((curve.FirstParameter() + curve.LastParameter()) / 2)))
-            {
-                return false;
-            }
-        }
-        BrepTools.UVBounds(face, out double u1, out double u2, out double v1, out double v2);
-        var surface = new FaceSurfaceAdaptor(face);
-        for (int i = 0; i <= 4; i++)
-        {
-            for (int j = 0; j <= 4; j++)
-            {
-                Point2D uv = new(u1 + (u2 - u1) * i / 4, v1 + (v2 - v1) * j / 4);
-                if (PointInFace(face, uv) && !Out(surface.Value(uv.X, uv.Y)))
-                {
-                    return false;
-                }
-            }
-        }
-        return true;
+        return common.Value.AllFaces().Length == 0 || Integral.Area(common.Value) <= 1e-9 * Integral.Area(face);
     }
 
     // The fillet's cuts for LostBeside
@@ -739,57 +705,78 @@ internal static partial class FilletLimits
             }
             asked.Add((lo, b));
         }
-        foreach ((double pieceFrom, double pieceTo) in asked)
+        // First what lies beyond each part (cheap), as far as the first part that would end the check without asking what's under
+        // it; then what's under those parts, all in one Boolean (review 8's B2); then each part as before, in order
+        if (asked.Count > 0 && shape is null)
         {
-            double place = (pieceFrom + pieceTo) / 2;
-            Point3D along = cut.Corner.Start.Translated(new Vector3D(cut.Corner.Along) * place);
-            Point3D contact = first ? cut.Contact1(along) : cut.Contact2(along);
-            var classifier = new Kerf.Engine.Classification.FaceClassifier(outer, contact, tolerance);
-            if (classifier.State() is not (Containment.In or Containment.On))
+            return false;
+        }
+        Direction3D inward = first ? cut.Corner.One.Inward : cut.Corner.Two.Inward;
+        var rays = asked.Count == 0 ? null : new Outline(outer, surface.Plane(), cut.Corner.Start, cut.Corner.Along);
+        var notches = new bool[asked.Count];
+        var exits = new List<Edge>();
+        int reached = asked.Count;
+        for (int k = 0; k < asked.Count; k++)
+        {
+            notches[k] = ReEnters(rays!, ContactAt(cut, first, (asked[k].A + asked[k].B) / 2), inward, tolerance);
+            if (!notches[k] && past is null)
             {
-                // Over a notch, the outline coming back round beyond the contact, or past the face's end, whatever its far edge's shape
-                // (review 3's B1, review 4's B2)
-                if (shape is null)
-                {
-                    return false;
-                }
-                Direction3D inward = first ? cut.Corner.One.Inward : cut.Corner.Two.Inward;
-                bool notch = ReEnters(outer, surface.Plane(), contact, inward, tolerance);
-                if (!notch && past is null)
-                {
-                    return false;
-                }
-                if (!VoidUnderPiece(shape.Value, cut, first, pieceFrom, pieceTo, Math.Max(cut.On1, cut.On2), tolerance))
-                {
-                    if (!notch)
-                    {
-                        // The next face of 1899, tangent, or a step within the corner's depth: out, as before
-                        return false;
-                    }
-                    // Something of the part under a notch the contact crosses, within the corner's depth: the cut can't say, and ChFi3d's
-                    // patch there isn't the round (review 3's S1): the caller fails off-round
-                    if (blocked is not null)
-                    {
-                        blocked.ByMaterial = true;
-                    }
-                    return false;
-                }
+                reached = k;
+                break;
+            }
+        }
+        bool[] voids = reached == 0 ? [] : VoidUnderPieces(shape!.Value, cut, first, asked.Take(reached).ToList(), Math.Max(cut.On1, cut.On2), tolerance);
+        for (int k = 0; k < asked.Count; k++)
+        {
+            bool notch = notches[k];
+            if (k == reached)
+            {
+                return false;
+            }
+            if (!voids[k])
+            {
                 if (!notch)
                 {
-                    // Where the way in leaves the face: across onto a face ChFi3d takes as tangent (1899), the face chain goes on, and a
-                    // chamfer's distance is measured along it (90625), not as if the face went on: out, as before
-                    if (FirstCrossing(outer, surface.Plane(), along, inward, tolerance, out Edge exit) is not { } width || exit.IsDefault)
-                    {
-                        return false;
-                    }
-                    neighbours ??= new Neighbours(shape.Value);
-                    Face[] beyond = [.. neighbours.Faces(exit).Where(f => !f.IsSame(face))];
-                    if (beyond.Length != 1 || Kerf.Engine.Fillets.ChFi3d.IsTangentFaces(exit, face, beyond[0]))
-                    {
-                        return false;
-                    }
-                    past!.Width = Math.Min(past.Width ?? double.PositiveInfinity, width);
+                    // The next face of 1899, tangent, or a step within the corner's depth: out, as before
+                    return false;
                 }
+                // Something of the part under a notch the contact crosses, within the corner's depth: the cut can't say, and ChFi3d's
+                // patch there isn't the round (review 3's S1): the caller fails off-round
+                if (blocked is not null)
+                {
+                    blocked.ByMaterial = true;
+                }
+                return false;
+            }
+            if (!notch)
+            {
+                // Where the way in leaves the face: across onto a face ChFi3d takes as tangent (1899), the face chain goes on, and a
+                // chamfer's distance is measured along it (90625), not as if the face went on: out, as before. The width is the least
+                // at the part's middle and just inside its ends: along a straight exit edge, which the part keeps (90623), the least
+                // over it (review 8's N1)
+                (double from, double to) = asked[k];
+                double end = Math.Min((to - from) / 4, 10 * tolerance);
+                double? least = null;
+                foreach (double place in new[] { (from + to) / 2, from + end, to - end })
+                {
+                    Point3D along = cut.Corner.Start.Translated(new Vector3D(cut.Corner.Along) * place);
+                    if (FirstCrossing(rays!, along, inward, tolerance, out Edge exit) is not { } width || exit.IsDefault)
+                    {
+                        return false;
+                    }
+                    if (!exits.Any(e => e.IsSame(exit)))
+                    {
+                        neighbours ??= new Neighbours(shape!.Value);
+                        Face[] beyond = [.. neighbours.Faces(exit).Where(f => !f.IsSame(face))];
+                        if (beyond.Length != 1 || Kerf.Engine.Fillets.ChFi3d.IsTangentFaces(exit, face, beyond[0]))
+                        {
+                            return false;
+                        }
+                        exits.Add(exit);
+                    }
+                    least = Math.Min(least ?? double.PositiveInfinity, width);
+                }
+                past!.Width = Math.Min(past.Width ?? double.PositiveInfinity, least!.Value);
             }
         }
         return true;
@@ -853,36 +840,197 @@ internal static partial class FilletLimits
                     }
                     break;
                 }
+                case CurveKind.BezierCurve or CurveKind.BSplineCurve when !curve.IsRational:
+                {
+                    // On each knot span the slope along the edge is a polynomial of the curve's degree less one: fitted exactly from as
+                    // many points, its sign changes are isolated between the roots of its derivatives, and each halved on the slope itself
+                    // (review 8's S1). A span the fit doesn't reproduce at its quarter points is sampled as other curves are
+                    double Slope(double t) => curve.DN(t, 1).Dot(a);
+                    int spans = Math.Max(1, curve.NbIntervals(Continuity.CN));
+                    var knots = new Kerf.Engine.NCollection_Array1<double>(1, spans + 1);
+                    curve.Intervals(knots, Continuity.CN);
+                    int degree = Math.Max(0, curve.Degree() - 1);
+                    for (int span = 1; span <= spans; span++)
+                    {
+                        double lo = Math.Max(t0, knots[span]), hi = Math.Min(t1, knots[span + 1]);
+                        if (hi <= lo)
+                        {
+                            continue;
+                        }
+                        if (SlopePolynomial(Slope, lo, hi, degree) is { } polynomial)
+                        {
+                            foreach ((double from, double to) in SignChanges(polynomial))
+                            {
+                                places.Add(Place(curve.Value(Halve(Slope, lo + (hi - lo) * from, lo + (hi - lo) * to))));
+                            }
+                        }
+                        else
+                        {
+                            SampledTurnings(Slope, lo, hi, 64, t => places.Add(Place(curve.Value(t))));
+                        }
+                    }
+                    break;
+                }
                 default:
                 {
-                    double Slope(double t) => curve.DN(t, 1).Dot(a);
-                    double previous = Slope(t0);
-                    for (int k = 1; k <= 64; k++)
-                    {
-                        double lo = t0 + (t1 - t0) * (k - 1) / 64, hi = t0 + (t1 - t0) * k / 64, next = Slope(hi);
-                        if (Math.Sign(previous) != Math.Sign(next) && previous != 0)
-                        {
-                            for (int n = 0; n < 60; n++)
-                            {
-                                double mid = (lo + hi) / 2;
-                                if (Math.Sign(Slope(mid)) == Math.Sign(previous))
-                                {
-                                    lo = mid;
-                                }
-                                else
-                                {
-                                    hi = mid;
-                                }
-                            }
-                            places.Add(Place(curve.Value((lo + hi) / 2)));
-                        }
-                        previous = next;
-                    }
+                    // Sampled: a turning pair closer than 1/64 of the range can be missed (90623)
+                    SampledTurnings(t => curve.DN(t, 1).Dot(a), t0, t1, 64, t => places.Add(Place(curve.Value(t))));
                     break;
                 }
             }
         }
         return places;
+    }
+
+    // The slope's sign changes found by sampling it at so many intervals, each halved to the change
+    private static void SampledTurnings(Func<double, double> slope, double t0, double t1, int count, Action<double> found)
+    {
+        double previous = slope(t0);
+        for (int k = 1; k <= count; k++)
+        {
+            double lo = t0 + (t1 - t0) * (k - 1) / count, hi = t0 + (t1 - t0) * k / count, next = slope(hi);
+            if (Math.Sign(previous) != Math.Sign(next) && previous != 0 && next != 0)
+            {
+                found(Halve(slope, lo, hi));
+            }
+            previous = next;
+        }
+    }
+
+    // Where the slope changes sign between two parameters it has opposite signs at, halved sixty times
+    private static double Halve(Func<double, double> slope, double lo, double hi)
+    {
+        int sign = Math.Sign(slope(lo));
+        for (int n = 0; n < 60; n++)
+        {
+            double mid = (lo + hi) / 2;
+            if (Math.Sign(slope(mid)) == sign)
+            {
+                lo = mid;
+            }
+            else
+            {
+                hi = mid;
+            }
+        }
+        return (lo + hi) / 2;
+    }
+
+    // The slope on a span as a polynomial in s from 0 to 1 (its coefficients, lowest first), fitted at Chebyshev points, or null where
+    // the fit misses the slope at the span's quarter points by more than a millionth of its size
+    private static double[]? SlopePolynomial(Func<double, double> slope, double lo, double hi, int degree)
+    {
+        int n = degree + 1;
+        var matrix = new double[n, n + 1];
+        double size = 0;
+        for (int i = 0; i < n; i++)
+        {
+            double s = n == 1 ? 0.5 : 0.5 - 0.5 * Math.Cos(Math.PI * (2 * i + 1) / (2 * n));
+            double value = slope(lo + (hi - lo) * s);
+            size = Math.Max(size, Math.Abs(value));
+            for (int j = 0; j < n; j++)
+            {
+                matrix[i, j] = Math.Pow(s, j);
+            }
+            matrix[i, n] = value;
+        }
+        for (int c = 0; c < n; c++)
+        {
+            int pivot = c;
+            for (int r = c + 1; r < n; r++)
+            {
+                if (Math.Abs(matrix[r, c]) > Math.Abs(matrix[pivot, c]))
+                {
+                    pivot = r;
+                }
+            }
+            if (Math.Abs(matrix[pivot, c]) < 1e-300)
+            {
+                return null;
+            }
+            for (int j = 0; j <= n; j++)
+            {
+                (matrix[c, j], matrix[pivot, j]) = (matrix[pivot, j], matrix[c, j]);
+            }
+            for (int r = 0; r < n; r++)
+            {
+                if (r != c)
+                {
+                    double factor = matrix[r, c] / matrix[c, c];
+                    for (int j = c; j <= n; j++)
+                    {
+                        matrix[r, j] -= factor * matrix[c, j];
+                    }
+                }
+            }
+        }
+        var coefficients = new double[n];
+        for (int i = 0; i < n; i++)
+        {
+            coefficients[i] = matrix[i, n] / matrix[i, i];
+        }
+        foreach (double s in new[] { 0.0, 0.25, 0.5, 0.75, 1.0 })
+        {
+            if (Math.Abs(Evaluate(coefficients, s) - slope(lo + (hi - lo) * s)) > 1e-6 * Math.Max(size, 1e-12))
+            {
+                return null;
+            }
+        }
+        return coefficients;
+    }
+
+    private static double Evaluate(double[] coefficients, double s)
+    {
+        double value = 0;
+        for (int i = coefficients.Length - 1; i >= 0; i--)
+        {
+            value = value * s + coefficients[i];
+        }
+        return value;
+    }
+
+    // The stretches of 0 to 1 over which a polynomial changes sign, each holding one change: between its derivative's roots it's
+    // monotone, so it changes sign at most once in each
+    private static List<(double From, double To)> SignChanges(double[] coefficients)
+    {
+        var changes = new List<(double, double)>();
+        var breaks = new List<double> { 0 };
+        if (coefficients.Length > 2)
+        {
+            double[] derivative = [.. Enumerable.Range(1, coefficients.Length - 1).Select(i => i * coefficients[i])];
+            foreach ((double from, double to) in SignChanges(derivative))
+            {
+                breaks.Add(HalvePolynomial(derivative, from, to));
+            }
+        }
+        breaks.Add(1);
+        for (int k = 0; k + 1 < breaks.Count; k++)
+        {
+            double a = Evaluate(coefficients, breaks[k]), b = Evaluate(coefficients, breaks[k + 1]);
+            if (a != 0 && b != 0 && Math.Sign(a) != Math.Sign(b))
+            {
+                changes.Add((breaks[k], breaks[k + 1]));
+            }
+        }
+        return changes;
+    }
+
+    private static double HalvePolynomial(double[] coefficients, double lo, double hi)
+    {
+        int sign = Math.Sign(Evaluate(coefficients, lo));
+        for (int n = 0; n < 60; n++)
+        {
+            double mid = (lo + hi) / 2;
+            if (Math.Sign(Evaluate(coefficients, mid)) == sign)
+            {
+                lo = mid;
+            }
+            else
+            {
+                hi = mid;
+            }
+        }
+        return (lo + hi) / 2;
     }
 
     private static Point3D ContactAt(in Cutter cut, bool first, double place)
@@ -940,38 +1088,95 @@ internal static partial class FilletLimits
         return pieces;
     }
 
-    // Whether the ray from a contact off the face's outline, on along the way from the edge to it, meets the outline again: a
-    // notch has a far side, a face's end doesn't (decision 90623)
-    private static bool ReEnters(Face outer, in Plane3D plane, in Point3D contact, Direction3D inward, double tolerance) =>
-        FirstCrossing(outer, plane, contact, inward, tolerance, out _) is not null;
+    // Over a notch: the ray on from the contact along the way in meets the outline again (a far side)
+    private static bool ReEnters(Outline outline, in Point3D contact, Direction3D inward, double tolerance) =>
+        FirstCrossing(outline, contact, inward, tolerance, out _) is not null;
+
+    // A face's outer wire for the rays of ReEnters and FirstCrossing, built once a check: its box, each edge's curve on the plane, and
+    // each edge's reach along the corner's edge (from its box's corners: a range that holds the edge's, so filtering by it drops only
+    // edges a ray square to the corner's edge can't meet; review 8's B2)
+    private sealed class Outline
+    {
+        public Outline(Face outer, in Plane3D plane, in Point3D origin, Direction3D along)
+        {
+            Plane = plane;
+            Origin = origin;
+            Along = along;
+            Bounds.Add(outer, ref _box, false);
+            for (var edges = new Explorer(outer, ShapeKind.Edge); edges.More(); edges.Next())
+            {
+                Edge edge = ShapeCasts.Edge(edges.Current());
+                if (Tool.Degenerated(edge) || Tool.CurveOnSurface(edge, outer, out double f, out double l) is not { } curve)
+                {
+                    continue;
+                }
+                var edgeBox = new Box();
+                Bounds.Add(edge, ref edgeBox, false);
+                double low = double.NegativeInfinity, high = double.PositiveInfinity;
+                if (!edgeBox.IsVoid)
+                {
+                    edgeBox.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
+                    low = double.PositiveInfinity;
+                    high = double.NegativeInfinity;
+                    foreach (double x in new[] { x0, x1 })
+                    {
+                        foreach (double y in new[] { y0, y1 })
+                        {
+                            foreach (double z in new[] { z0, z1 })
+                            {
+                                double place = new Vector3D(origin, new Point3D(x, y, z)).Dot(new Vector3D(along));
+                                low = Math.Min(low, place);
+                                high = Math.Max(high, place);
+                            }
+                        }
+                    }
+                }
+                Edges.Add((edge, new TrimmedCurve2D(curve, f, l), low, high));
+            }
+        }
+
+        private Box _box;
+
+        public Box Box => _box;
+
+        public Plane3D Plane { get; }
+
+        public Point3D Origin { get; }
+
+        public Direction3D Along { get; }
+
+        public List<(Edge Edge, TrimmedCurve2D Curve, double Low, double High)> Edges { get; } = [];
+    }
 
     // Where a ray in the face's plane first meets the face's outline past the tolerance from its start, and the outline's edge
     // there; null if it never does. Exact, in the plane's parameters: the ray, as far as the outline's box reaches, against each
-    // outline edge's curve on the plane
-    private static double? FirstCrossing(Face outer, in Plane3D plane, in Point3D from, Direction3D way, double tolerance, out Edge exit)
+    // outline edge's curve on the plane that can reach it
+    private static double? FirstCrossing(Outline outline, in Point3D from, Direction3D way, double tolerance, out Edge exit)
     {
         exit = default;
-        var box = new Box();
-        Bounds.Add(outer, ref box, false);
+        Box box = outline.Box;
         if (box.IsVoid)
         {
             return null;
         }
         double reach = Math.Sqrt(box.SquareExtent()) + box.Distance(new Box(from, from)) + 1;
+        Plane3D plane = outline.Plane;
         ElSLib.Parameters(plane, from, out double u, out double v);
         CoordinateSystem frame = plane.CoordinateSystem;
         var direction = new Direction2D(way.Dot(frame.XDirection), way.Dot(frame.YDirection));
         var start = new Point2D(u, v);
         var ray = new TrimmedCurve2D(new LineCurve2D(start, direction), 0, reach);
+        // A ray square to the corner's edge stays at one place along it
+        bool square = Math.Abs(way.Dot(outline.Along)) < 1e-12;
+        double at = new Vector3D(outline.Origin, from).Dot(new Vector3D(outline.Along));
         double? nearest = null;
-        for (var edges = new Explorer(outer, ShapeKind.Edge); edges.More(); edges.Next())
+        foreach ((Edge edge, TrimmedCurve2D curve, double low, double high) in outline.Edges)
         {
-            Edge edge = ShapeCasts.Edge(edges.Current());
-            if (Tool.Degenerated(edge) || Tool.CurveOnSurface(edge, outer, out double f, out double l) is not { } curve)
+            if (square && (at < low - 10 * tolerance || at > high + 10 * tolerance))
             {
                 continue;
             }
-            var meeting = new CurveCurveIntersection2D(ray, new TrimmedCurve2D(curve, f, l), tolerance);
+            var meeting = new CurveCurveIntersection2D(ray, curve, tolerance);
             for (int k = 1; k <= meeting.NbPoints(); k++)
             {
                 Point2D p = meeting.Point(k);

@@ -89,7 +89,7 @@ public static class FilletDiagnostics
 
     /// <summary>
     /// The size doesn't fit: more than the width of a face beside a straight or circular edge, or just that, where this case
-    /// can't yet be built: <c>fillet.too-large</c>. It names the edges that don't fit, and carries the most that fits as its
+    /// can't yet be built, or past the ends of both faces beside an edge somewhere along it: <c>fillet.too-large</c>. It names the edges that don't fit, and carries the most that fits as its
     /// <see cref="DiagnosticValue.Limit"/> value where the message gives it (a size above it can't fit; one at it may not
     /// be buildable either, as <c>FindMaximumFilletRadius</c> finds).
     /// </summary>
