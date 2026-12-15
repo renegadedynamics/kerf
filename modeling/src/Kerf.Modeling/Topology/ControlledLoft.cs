@@ -875,12 +875,22 @@ internal static partial class ControlledLoft
         try
         {
             using var trial = WarningLog.Trying();
-            var built = RunPaired(given, options, surface, objects, clock);
-            trial.Stands();
-            return built;
+            try
+            {
+                var built = RunPaired(given, options, surface, objects, clock);
+                trial.Stands();
+                return built;
+            }
+            catch (Exception e) when (!FallsBack(e))
+            {
+                // A refusal not built again is the step's, with the warnings raised on the way to it, as without the match
+                // (as Build's): dropping them lost the warning that says which way a loft leaves its tube, beside the fold
+                // it is refused for (LoftEndsAdversarialTests, full run of trial 05ac68a42)
+                trial.Stands();
+                throw;
+            }
         }
-        catch (ModelingException e) when (SmoothJoinsMatched.Value
-            && (e.Error.Code == ModelingDiagnostics.LoftNotProved || e.Error.Code == ConstructionDiagnostics.LoftFolds))
+        catch (ModelingException e) when (FallsBack(e))
         {
             System.Diagnostics.Trace.TraceInformation($"Loft: matched by smooth joins it was refused ({e.Error.Code}: {e.Error.Message}); built again paired as before (decision 91001).");
             SmoothJoinsOff.Value = true;
@@ -902,6 +912,12 @@ internal static partial class ControlledLoft
             SmoothJoinsMatched.Value = matched;
         }
     }
+
+    // Whether a refusal of the loft is built again paired as before: a pair was matched by its smooth joins, and the loft
+    // was refused as folding or unproved (decision 91001)
+    private static bool FallsBack(Exception e) =>
+        e is ModelingException m && SmoothJoinsMatched.Value
+        && (m.Error.Code == ModelingDiagnostics.LoftNotProved || m.Error.Code == ConstructionDiagnostics.LoftFolds);
 
     // Whether pairs are matched by their smooth joins in this build (off for the build again after a refusal), and whether
     // any was (decision 91001)
