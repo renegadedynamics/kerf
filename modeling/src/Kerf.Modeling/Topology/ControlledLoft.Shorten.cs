@@ -97,10 +97,10 @@ internal static partial class ControlledLoft
                 // Its proof is not taken on trust (round 2's Task A: a short tangent leaves a small second derivative, and the
                 // poles' rounding against it was found past the Taylor-model bound with Proved = true): the built surface is
                 // measured independently at the section, and a try that measures past its bound is refused, never returned
-                foreach (var (asked, start) in new[] { (atStart, true), (atEnd, false) })
-                    if (asked && Unconfirmed(built.Made, start ? built.Report.Start : built.Report.End, start ? options.Start : options.End,
-                            start ? sections[0] : sections[^1]) is { } off)
-                        throw Unconfirmed(off, start, f, overshoot, start ? sections[0] : sections[^1], (SectionCondition.Curvature)(start ? options.Start : options.End));
+                foreach (var (asked, first) in new[] { (atStart, true), (atEnd, false) })
+                    if (asked && CurvatureUnconfirmed(built.Made, first ? built.Report.Start : built.Report.End, first ? options.Start : options.End,
+                            first ? sections[0] : sections[^1]) is { } off)
+                        throw ShortenedUnconfirmed(off, first, f, overshoot, first ? sections[0] : sections[^1], (SectionCondition.Curvature)(first ? options.Start : options.End));
                 throw new Shortened((built.Made, report), warnings);
             }
             // The first try no closer by a tenth: the length isn't the cause, and the loft built stands, after one extra build
@@ -169,14 +169,15 @@ internal static partial class ControlledLoft
         return most;
     }
     /// <summary>
-    /// A shortened Curvature end measured independently of its proof (decision 90361): at 200 points of each edge of the
+    /// A Curvature end measured independently of its proof (decision 90361; written for shortened ends, and meant for any
+    /// end whose proof is in doubt: lane FG's explicit weights): at 200 points of each edge of the
     /// section, the built shape's own faces (their stored surfaces, evaluated by their own derivatives at each point's foot)
     /// against the faces asked (<see cref="FormOf"/>), compared as the search compares them (<see cref="Compared"/>). Null
     /// where every point measured keeps within the end's reported bound (the proof's, or the search's where larger) and
     /// the measure's own rounding allowance; else the worst, that bound with its allowance, and where. A section no point
     /// of which could be measured is unconfirmed too (worst infinite).
     /// </summary>
-    private static (double Worst, double Allowed, Point3D At)? Unconfirmed(ModelShape made, LoftReport.EndReport? end, SectionCondition asked, Section section)
+    private static (double Worst, double Allowed, Point3D At)? CurvatureUnconfirmed(ModelShape made, LoftReport.EndReport? end, SectionCondition asked, Section section)
     {
         if (end is null || asked is not SectionCondition.Curvature curvature)
             return null;
@@ -198,7 +199,12 @@ internal static partial class ControlledLoft
                     var (normal, gap, uv) = FaceNormal(side, p, cache, hold);
                     if (!(gap < hold) || uv is not { } where)
                         continue;
-                    var d = cache.Surface(side).Derivatives(where.U, where.V, 2);
+                    // On the end edge itself: the foot lands up to about 1e-9 in the across parameter inside the face, and
+                    // with a short tangent the across curvature changes as about 1/w³ per unit from the edge, so a foot
+                    // off it reads real off-edge geometry, not the end's (lane FG's exact referee). A parameter within
+                    // 1e-6 of its range of a bound of the face's domain is taken onto that bound (FG's rule)
+                    var (ub, vb) = cache.UvBounds(side);
+                    var d = cache.Surface(side).Derivatives(OntoBound(where.U, ub), OntoBound(where.V, vb), 2);
                     var n = d.DerivativeU.Cross(d.DerivativeV);
                     if (!(n.Magnitude > 0))
                         continue;
@@ -228,8 +234,15 @@ internal static partial class ControlledLoft
         return worst <= bound + allowance ? null : (worst, bound + allowance, at);
     }
 
+    /// <summary>A parameter within 1e-6 of its range of either end of a face's domain, taken onto that end (lane FG's rule).</summary>
+    private static double OntoBound(double t, Interval range)
+    {
+        var near = 1e-6 * (range.Maximum - range.Minimum);
+        return Math.Abs(t - range.Minimum) <= near ? range.Minimum : Math.Abs(t - range.Maximum) <= near ? range.Maximum : t;
+    }
+
     /// <summary>The refusal of a shortened Curvature end its independent measure doesn't confirm (decision 90361).</summary>
-    private static ModelingException Unconfirmed((double Worst, double Allowed, Point3D At) off, bool start, double f, LoftReport.OvershootReport overshoot,
+    private static ModelingException ShortenedUnconfirmed((double Worst, double Allowed, Point3D At) off, bool start, double f, LoftReport.OvershootReport overshoot,
                                                  Section section, SectionCondition.Curvature asked) =>
         Refusal(ModelingDiagnostics.LoftNotProved, string.Create(CultureInfo.InvariantCulture,
             $"The curvature end at the {(start ? "start" : "end")} carries the loft far past its sections with the tangent's default length (it strays {overshoot.Largest:G3} of its largest section's size), and shortened to {f:G3} of its length it can't be shown to bend as its faces: measured on the surface built, its curvature near ({off.At.X:G6}, {off.At.Y:G6}, {off.At.Z:G6}) differs from theirs by {off.Worst:G3} of theirs, past the {off.Allowed:G3} its proof gives. The faces bend too sharply at the section for the loft to follow them and stay near its sections. Start the loft where the faces bend less, ask a Tangent end, or give the end a weight of its own (its bend then is the weight's, warned of where it strays)."),

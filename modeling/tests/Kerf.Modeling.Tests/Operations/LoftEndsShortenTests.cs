@@ -56,10 +56,10 @@ public class LoftEndsShortenTests
     /// <summary>
     /// The normal curvature of a face at p in direction d (in its tangent plane), from its own derivatives, unsigned.
     /// </summary>
-    private static double NormalCurvature(Face face, Point3D p, Vector3D d)
+    private static double NormalCurvature(Face face, Point3D p, Vector3D d, double scale = 1)
     {
-        var (uv, gap) = face.ParametersOf(p);
-        Assert.True(gap < 1e-6, $"{p} is {gap} from the face");
+        var (uv, gap) = face.ParametersOf(p, 1e-10 * scale);
+        Assert.True(gap < 1e-6 * scale, $"{p} is {gap} from the face");
         var surface = face.ToSurface().Value;
         var x = surface.Derivatives(uv.X, uv.Y, 2);
         var nd = surface.Normal(uv.X, uv.Y);
@@ -73,11 +73,11 @@ public class LoftEndsShortenTests
     }
 
     // The loft's curvature across its edge at p, against the face's closed form 0.08/w², relative
-    private static double Strays(Shape loft, Point3D p, Vector3D across, double w)
+    private static double Strays(Shape loft, Point3D p, Vector3D across, double w, double scale = 1)
     {
-        var face = loft.Faces().Where(f => !f.ToSurface().Value.TryGetPlane(out _)).Single(f => f.ParametersOf(p).Item2 < 1e-6);
-        var wanted = 0.08 / (w * w);
-        return Math.Abs(NormalCurvature(face, p, across) - wanted) / wanted;
+        var face = loft.Faces().Where(f => !f.ToSurface().Value.TryGetPlane(out _)).Single(f => f.ParametersOf(p, 1e-10 * scale).Item2 < 1e-6 * scale);
+        var wanted = 0.08 / (w * w * scale);
+        return Math.Abs(NormalCurvature(face, p, across, scale) - wanted) / wanted;
     }
 
     private static void Shortened(LoftReport.EndReport end, double[] bounds, BoundingBox box, double room = 0.35)
@@ -96,6 +96,23 @@ public class LoftEndsShortenTests
         Assert.InRange(box.Maximum.Z, bounds[5] - 1e-6, bounds[5] + room);
     }
 
+    /// <summary>
+    /// Option C (decision 90361): a loft whose default build strays past its own size is shortened, and its kept try was
+    /// confirmed by the in-path independent measure (else refused); under its size it is integration's loft to the bit,
+    /// default weight, warned of. Either way the tests' own closed-form measure (Strays) is asserted by the caller.
+    /// </summary>
+    private static void Followed(IReadOnlyList<Diagnostic> diagnostics, LoftReport report, LoftReport.EndReport end, double[] bounds, BoundingBox box, double room = 0.35)
+    {
+        if (end.Weight == 1)
+        {
+            Assert.InRange(report.Overshoot.Largest, 0, 1);
+            return;
+        }
+        Assert.DoesNotContain(diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
+        Assert.InRange(report.Overshoot.Largest, 0, 5e-2);
+        Shortened(end, bounds, box, room);
+    }
+
     public static TheoryData<double> Weights => [1, 0.5, 0.2, 0.1, 0.01, 1e-3];
 
     [Theory]
@@ -106,9 +123,7 @@ public class LoftEndsShortenTests
             new ModelLoftOptions { Start = new SectionCondition.Curvature([Rational(w)]) });
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.True(((Shape)made.Value.Surface).IsValid);
-        Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
-        Assert.InRange(made.Value.Report.Overshoot.Largest, 0, 5e-2);
-        Shortened(made.Value.Report.Start!, [0, -8, 0, 10, 0, 2.56], made.Value.Surface.Bounds().Value);
+        Followed(made.Diagnostics, made.Value.Report, made.Value.Report.Start!, [0, -8, 0, 10, 0, 2.56], made.Value.Surface.Bounds().Value);
         foreach (var x in new[] { 1.0, 5, 9 })
             Assert.InRange(Strays(made.Value.Surface, P(x, 0, 0), new Vector3D(0, 1, 0), w), 0, 1e-6);
     }
@@ -120,8 +135,7 @@ public class LoftEndsShortenTests
         var made = SurfaceLoft([Line(P(0, -8, 2.56), P(10, -8, 2.56)), Line(P(0, 0, 0), P(10, 0, 0))],
             new ModelLoftOptions { End = new SectionCondition.Curvature([Rational(w)]) });
         Assert.True(made.IsSuccess, made.Error?.Message);
-        Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
-        Shortened(made.Value.Report.End!, [0, -8, 0, 10, 0, 2.56], made.Value.Surface.Bounds().Value);
+        Followed(made.Diagnostics, made.Value.Report, made.Value.Report.End!, [0, -8, 0, 10, 0, 2.56], made.Value.Surface.Bounds().Value);
         foreach (var x in new[] { 1.0, 5, 9 })
             Assert.InRange(Strays(made.Value.Surface, P(x, 0, 0), new Vector3D(0, 1, 0), w), 0, 1e-6);
     }
@@ -145,10 +159,9 @@ public class LoftEndsShortenTests
             return;
         }
         Assert.True(made.IsSuccess, made.Error?.Message);
-        Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
         var box = made.Value.Surface.Bounds().Value;
-        Shortened(made.Value.Report.Start!, [0, -8, 0, 10, 0, 2.56], box);
-        Shortened(made.Value.Report.End!, [0, -8, 0, 10, 0, 2.56], box);
+        Followed(made.Diagnostics, made.Value.Report, made.Value.Report.Start!, [0, -8, 0, 10, 0, 2.56], box);
+        Followed(made.Diagnostics, made.Value.Report, made.Value.Report.End!, [0, -8, 0, 10, 0, 2.56], box);
         foreach (var x in new[] { 1.0, 5, 9 })
         {
             Assert.InRange(Strays(made.Value.Surface, P(x, 0, 0), new Vector3D(0, 1, 0), w), 0, 1e-6);
@@ -172,8 +185,7 @@ public class LoftEndsShortenTests
         }
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.True(made.Value.Part.IsValid);
-        Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
-        Shortened(made.Value.Report.Start!, [-10, -10, 0, 10, 10, 8], made.Value.Part.Bounds().Value, 0.55);
+        Followed(made.Diagnostics, made.Value.Report, made.Value.Report.Start!, [-10, -10, 0, 10, 10, 8], made.Value.Part.Bounds().Value, 0.55);
         foreach (var phi in new[] { 0.3, 2, 4 })
         {
             var (c, s) = (Math.Cos(phi), Math.Sin(phi));
@@ -190,5 +202,33 @@ public class LoftEndsShortenTests
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(0.999, made.Value.Report.Start!.Weight);
         Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
+    }
+
+    [Theory]
+    // Far from the origin and small (the section 1e-2 across at 1e4 and 1e5 out): a shortened try is measured on the
+    // surface built, independently of its proof, before it is returned (decision 90361), on the end edge itself. Each is
+    // shortened, passes that measure, and is G2 by the closed form
+    [InlineData(0.1, 1e-3, 1e4)]
+    [InlineData(0.01, 1e-3, 1e4)]
+    [InlineData(0.1, 1e-3, 1e5)]
+    [InlineData(0.01, 1e-3, 1e5)]
+    [InlineData(0.01, 1, 1e5)]
+    public void A_shortened_end_far_from_the_origin_is_G2(double w, double scale, double offset)
+    {
+        Point3D Q(double x, double y, double z) => P(offset + scale * x, scale * y, scale * z);
+        var poles = new Point3D[6];
+        for (int i = 0; i < 2; i++)
+            (poles[i * 3], poles[i * 3 + 1], poles[i * 3 + 2]) = (Q(10 * i, 0, 0), Q(10 * i, 5, 0), Q(10 * i, 10, 4));
+        var face = ShapeFactory.FromSurface(new BSplineSurface(new Grid<Point3D>(poles, 2, 3), [0, 1], [0, 1], [2, 2], [3, 3], 1, 2,
+            weights: new Grid<double>(new double[] { 1, w, 1, 1, w, 1 }, 2, 3)), null, null, null, true).Value;
+        var made = SurfaceLoft([Line(Q(0, 0, 0), Q(10, 0, 0)), Line(Q(0, -8, 2.56), Q(10, -8, 2.56))],
+            new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(made.Value.Report.Start!.Weight < 1);
+        Assert.InRange(made.Value.Report.Overshoot.Largest, 0, 5e-2);
+        // The closed form, in a frame moved to the section (exact differences), its curvature 0.08/(w² scale)
+        var by = new Vector3D(-offset, 0, 0);
+        foreach (var x in new[] { 1.0, 5, 9 })
+            Assert.InRange(Strays(((Shape)made.Value.Surface).Translated(by, true), P(scale * x, 0, 0), new Vector3D(0, 1, 0), w, scale), 0, 1e-6);
     }
 }
