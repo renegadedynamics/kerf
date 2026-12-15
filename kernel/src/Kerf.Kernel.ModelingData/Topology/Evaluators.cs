@@ -432,8 +432,8 @@ internal static class CurveMeasures
         return breaks.Length > curve.NbIntervals(Continuity.CN) + 1 ? breaks : null;
     }
 
-    // Kerf (decision 90341): a spline whose length settles only on many subintervals (its speed varies by orders of magnitude,
-    // as by an extreme weight) is searched panel by panel over the subintervals its length settled on, as Walk searches
+    // Kerf (decision 90341): a spline whose length settles only on many subintervals (a span whose speed has a kink or comes
+    // near zero, review 1, N2) is searched panel by panel over the subintervals its length settled on, as Walk searches
     // spans: OCCT's search integrates from the start at each step, each integral ran to every halving, and the noise left
     // kept its Newton steps from settling (P6: 80 steps, 0.35 s for one point). Below the threshold, OCCT's search as it was
     private const int StiffSubintervals = 256;
