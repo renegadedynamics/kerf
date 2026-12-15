@@ -5,3 +5,12 @@
   (decision 90422). They dropped a span and were up to 0.29 off the surface.
 - **Results change: were wrong. The distance from a point to a B-spline curve is right where its knots crowd within
   1e-9 of the range's ends** (decision 90423). It was up to 0.042 too long on knots k⁸.
+- **Results change: were wrong or refused. `Segment` on B-spline curves (3D and 2D), surfaces and laws takes a bound a
+  hair outside the knot range as the end knot, and moves a bound onto a knot only where that moves the end by less than
+  1e-7** (decision 90424, replacing the least-gap caps of 90382 and 90422). Bounds ±1e-12 or ±1e-10 outside the range
+  threw "The geometry can't be constructed" once any two knots were closer than the tolerance (even 1e-13 apart in the
+  middle), and a bound within half a crowded gap of a knot started the segment up to 0.33 off. Segments whose bounds have
+  no knot within the tolerance but the one they stand on are the same to the bit.
+- **Results change: were wrong. `Area`, `Volume` and the moments of a B-spline face whose knots crowd in V, or at both
+  ends, are right** (decision 90425): -0.97% (area) and -0.33% (volume) on k⁸ V knots, and -1.0% with V knots crowded at
+  both ends.

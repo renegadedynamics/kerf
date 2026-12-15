@@ -124,6 +124,107 @@ public class CrowdedSurfaceMeasureTests
         Assert.Equal(25.5 * 3.5, prism.Volume, 1e-7);
     }
 
+    // Decision 90425. Knots k⁸ over 100 spans crowded at the start, the end, the middle or both ends; the crowd in U, or in
+    // V (the same surface with its directions swapped); polynomial or rational
+    private static double[] Pattern(string where) => Enumerable.Range(0, Spans + 1).Select(i => (double)i / Spans).Select(x => where switch
+    {
+        "start" => Math.Pow(x, 8),
+        "end" => 1 - Math.Pow(1 - x, 8),
+        "middle" => 0.5 + Math.Sign(x - 0.5) * Math.Pow(Math.Abs(2 * x - 1), 8) / 2,
+        _ => x < 0.5 ? 0.5 * Math.Pow(2 * x, 8) : 1 - 0.5 * Math.Pow(2 - 2 * x, 8),
+    }).ToArray();
+
+    private static BSplineSurface Surface(double[] ku, bool inV, bool rational)
+    {
+        int nu = ku.Length + 2;
+        var mu = ku.Select((_, i) => i == 0 || i == ku.Length - 1 ? 4 : 1).ToArray();
+        double[] kv = [0, 0.2, 0.4, 0.6, 0.8, 1.0];
+        int[] mv = [4, 1, 1, 1, 1, 4];
+        Point3D P(int i, int j) => new(0.25 * i, 0.5 * j, 0.5 * Math.Sin(0.3 * i) * Math.Cos(0.7 * j));
+        double W(int i, int j) => 1 + 0.5 * Math.Sin(i + 2 * j) * Math.Sin(i + 2 * j);
+        var poles = new Point3D[nu * Nv];
+        var weights = new double[nu * Nv];
+        for (int i = 0; i < nu; i++)
+            for (int j = 0; j < Nv; j++)
+            {
+                int k = inV ? j * nu + i : i * Nv + j;
+                poles[k] = P(i, j);
+                weights[k] = W(i, j);
+            }
+        return inV
+            ? new BSplineSurface(new Grid<Point3D>(poles, Nv, nu), kv, ku, mv, mu, 3, 3, weights: rational ? new Grid<double>(weights, Nv, nu) : default)
+            : new BSplineSurface(new Grid<Point3D>(poles, nu, Nv), ku, kv, mu, mv, 3, 3, weights: rational ? new Grid<double>(weights, nu, Nv) : default);
+    }
+
+    // The area over u in [u1, u2] and v in [v1, v2] of the polynomial surface on knots ku (crowd in U), from de Boor
+    private static double ReferenceArea(double[] ku, double u1, double u2, double v1, double v2)
+    {
+        int nu = ku.Length + 2;
+        var mu = ku.Select((_, i) => i == 0 || i == ku.Length - 1 ? 4 : 1).ToArray();
+        double[] kv = [0, 0.2, 0.4, 0.6, 0.8, 1.0];
+        double[] fu = Flat(ku, mu), fv = Flat(kv, [4, 1, 1, 1, 1, 4]);
+        var rows = Enumerable.Range(0, nu).Select(i => Enumerable.Range(0, Nv).Select(j => new Point3D(0.25 * i, 0.5 * j, 0.5 * Math.Sin(0.3 * i) * Math.Cos(0.7 * j))).ToArray()).ToArray();
+        var rowDerivatives = rows.Select(r => Derivative(r, fv, 3)).ToArray();
+        double Integrand(double u, double v)
+        {
+            var q = new Point3D[nu];
+            var qv = new Point3D[nu];
+            for (int i = 0; i < nu; i++)
+            {
+                q[i] = DeBoor(rows[i], fv, 3, v);
+                qv[i] = DeBoor(rowDerivatives[i].Item1, rowDerivatives[i].Item2, 2, v);
+            }
+            var (dq, dfu) = Derivative(q, fu, 3);
+            Point3D a = DeBoor(dq, dfu, 2, u), b = DeBoor(qv, fu, 3, u);
+            return new Vector3D(a.X, a.Y, a.Z).Cross(new Vector3D(b.X, b.Y, b.Z)).Magnitude;
+        }
+        var us = ku.Where(k => k > u1 && k < u2).Prepend(u1).Append(u2).ToArray();
+        var vs = kv.Where(k => k > v1 && k < v2).Prepend(v1).Append(v2).ToArray();
+        double area = 0;
+        for (int i = 0; i + 1 < us.Length; i++)
+            for (int j = 0; j + 1 < vs.Length; j++)
+                area += Adapt(u => Adapt(v => Integrand(u, v), vs[j], vs[j + 1], 1e-12), us[i], us[i + 1], 1e-11);
+        return area;
+    }
+
+    [Theory]
+    [InlineData("start")]
+    [InlineData("end")]
+    [InlineData("middle")]
+    [InlineData("both")]
+    public void AreaAndVolumeCountEveryCrowdInUAndInV(string where)
+    {
+        var ku = Pattern(where);
+        double area = ReferenceArea(ku, 0, 1, 0, 1);
+        foreach (bool inV in new[] { false, true })
+        {
+            var face = ShapeFactory.FromSurface(Surface(ku, inV, rational: false), checkResult: true).Value;
+            // In V at the start: was -0.97% (area) and -0.33% (volume); at both ends -1.0% on round 1 of this fix
+            Assert.True(Math.Abs(face.Area - area) <= area * 1e-8, $"{where} inV {inV}: area {face.Area} against {area}");
+            foreach (bool rational in new[] { false, true })
+            {
+                // A prism of height 1 under the face: exactly the projected rectangle, 25.5 x 3.5, rational or not
+                Shape prism = Sweeps.Extrude(ShapeFactory.FromSurface(Surface(ku, inV, rational), checkResult: true).Value, new Vector3D(0, 0, -1)).Value;
+                Assert.True(Math.Abs(prism.Volume - 25.5 * 3.5) <= 1e-7, $"{where} inV {inV} rational {rational}: volume {prism.Volume}");
+            }
+        }
+
+        // Rational: the crowd in V measures as the same crowd in U (each a parametrization of the same surface)
+        double rationalU = ShapeFactory.FromSurface(Surface(ku, false, true), checkResult: true).Value.Area;
+        double rationalV = ShapeFactory.FromSurface(Surface(ku, true, true), checkResult: true).Value.Area;
+        Assert.True(Math.Abs(rationalU - rationalV) <= rationalU * 1e-8, $"{where} rational: U {rationalU}, V {rationalV}");
+    }
+
+    [Fact]
+    public void TrimmedFaceCountsTheCrowdInV()
+    {
+        // Crowd in V at the start; the face trimmed to the crowd's half in V and [0.1, 0.9] in U
+        var ku = Pattern("start");
+        var face = ShapeFactory.FromSurface(Surface(ku, inV: true, rational: false), (new Interval(0.1, 0.9), new Interval(0, 0.5)), checkResult: true).Value;
+        double area = ReferenceArea(ku, 0, 0.5, 0.1, 0.9);
+        Assert.True(Math.Abs(face.Area - area) <= area * 1e-8, $"area {face.Area} against {area}");
+    }
+
     [Fact]
     public void DistanceToFindsTheNearestPointAmongCrowdedKnots()
     {
