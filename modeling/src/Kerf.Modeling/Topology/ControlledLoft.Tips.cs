@@ -175,7 +175,7 @@ internal static partial class ControlledLoft
     private static (LoftReport.EndReport Report, double? Asked) TipReport(SectionCondition asked, Column[] columns, double v, Point3D tip, Vector3D? axis)
     {
         if (axis is not { } d)
-            return (new LoftReport.EndReport(asked, null, null), null);
+            return (new LoftReport.EndReport(asked, null, null) { Weight = WeightOf(asked) }, null);
         double off = 0;
         foreach (var column in columns)
             for (int m = 0; m <= 8; m++)
@@ -186,7 +186,7 @@ internal static partial class ControlledLoft
             }
         var degrees = off * 180 / Math.PI;
         var at = double.IsFinite(degrees) ? Kerf.Geometry.Angle.FromDegrees(degrees) : (Kerf.Geometry.Angle?)null;
-        return (new LoftReport.EndReport(asked, at, at), degrees);
+        return (new LoftReport.EndReport(asked, at, at) { Weight = WeightOf(asked) }, degrees);
     }
 
     /// <summary>

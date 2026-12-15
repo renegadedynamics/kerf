@@ -141,6 +141,18 @@ public static class ModelingDiagnostics
     public static DiagnosticCode LoftFaceOffSection { get; } = new("modeling.loft-face-off-section");
 
     /// <summary>
+    /// A loft's <see cref="SectionCondition.Curvature"/> end given no weight, whose default tangent length would carry its
+    /// end span past the loft's own size, was built with a shorter tangent, so the bend stays near the section with the
+    /// faces' curvature all the same (decision 90361). A warning, as Kerf has no lighter severity: the shape differs from
+    /// the default weight's. <c>modeling.loft-end-shortened</c>, its values <c>section</c> (from 0), <c>weight</c> (the
+    /// weight used), <c>default-largest-of-loft</c> (how far the default weight strayed in that span, a share of the loft's
+    /// size there) and <c>largest-of-loft</c> (how far the shortened one strays there, the same measure); the section and the
+    /// faces its shapes. These are shares of the loft's size, unlike <see cref="LoftOvershoot"/>'s <c>largest</c>, a share of
+    /// the largest section's size. To build the default shape instead, give the end a weight of 1.
+    /// </summary>
+    public static DiagnosticCode LoftEndShortened { get; } = new("modeling.loft-end-shortened");
+
+    /// <summary>
     /// A face a loft should be tangent to carries on across its section within the section's plane (or along
     /// the section), so the loft would leave the section sideways: <c>modeling.loft-face-in-section</c>, its value
     /// <c>section</c>, the faces its shapes.

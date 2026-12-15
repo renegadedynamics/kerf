@@ -301,10 +301,13 @@ public abstract record SectionCondition
     /// </summary>
     public sealed record Curvature : SectionCondition
     {
-        /// <summary>A condition curvature-continuous to <paramref name="faces"/>, with <paramref name="weight"/>.</summary>
+        /// <summary>
+        /// A condition curvature-continuous to <paramref name="faces"/>, with <paramref name="weight"/>: null, the default,
+        /// for the loft's mean speed, which the loft may shorten (see <see cref="Weight"/>); a weight given is kept.
+        /// </summary>
         /// <exception cref="ArgumentException">No faces are given, or one is null.</exception>
         /// <exception cref="ArgumentOutOfRangeException">The weight isn't positive and finite.</exception>
-        public Curvature(IEnumerable<Face> faces, double weight = 1)
+        public Curvature(IEnumerable<Face> faces, double? weight = null)
         {
             ArgumentNullException.ThrowIfNull(faces);
             Faces = [.. faces];
@@ -342,12 +345,19 @@ public abstract record SectionCondition
                 : value;
         } = [];
 
-        /// <summary>How far the loft carries on along the faces: 1 is its mean speed.</summary>
+        /// <summary>
+        /// How far the loft carries on along the faces: 1 is its mean speed. Null, the default, builds as 1, except where
+        /// that would carry the loft's end span past the loft's own size (the larger of its largest section's size and the
+        /// span's length): there the loft shortens the tangent so the bend stays near the section, with the faces'
+        /// curvature all the same, says so with <see cref="ModelingDiagnostics.LoftEndShortened"/>, and reports the weight
+        /// used in <see cref="LoftReport.EndReport.Weight"/> (decision 90361). A weight given, 1 included, is never
+        /// shortened: where it carries the loft past its sections, <see cref="ModelingDiagnostics.LoftOvershoot"/> warns.
+        /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">The weight isn't positive and finite.</exception>
-        public double Weight
+        public double? Weight
         {
             get;
-            init => field = Weights.Checked(value);
+            init => field = value is { } w ? Weights.Checked(w) : null;
         }
     }
 
@@ -605,6 +615,13 @@ public sealed record LoftReport
 
         /// <summary>The point of the section given that moved furthest (<see cref="SectionMoved"/>); null where nothing moved.</summary>
         public Point3D? SectionMovedAt { get; init; }
+
+        /// <summary>
+        /// The weight the end was built with. Equal to the condition's own (1 where a <see cref="SectionCondition.Curvature"/>
+        /// end gives none), except for a Curvature end without a weight that the loft shortened (decision 90361), which
+        /// <see cref="ModelingDiagnostics.LoftEndShortened"/> also notes. Null for conditions without a weight.
+        /// </summary>
+        public double? Weight { get; init; }
     }
 
     /// <summary>A run of a Tangent or Curvature end's section, a part of one of its edges along which the same faces lie
@@ -659,6 +676,13 @@ public sealed record LoftReport
         /// cross), not proved.
         /// </summary>
         public required bool Proved { get; init; }
+
+        // Each span's own largest (decision 90361), as Largest is: the worst span's is Largest, the others' as sampled (refined
+        // along the loft, not across it). Default where not measured span by span (along a centerline)
+        internal ImmutableArray<double> Spans { get; init; }
+
+        // Each span's length, its two sections' centers apart, as a share of the largest section's size (decision 90361)
+        internal ImmutableArray<double> Lengths { get; init; }
     }
 
     /// <summary>The pairing used.</summary>

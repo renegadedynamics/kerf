@@ -902,7 +902,8 @@ internal static partial class ControlledLoft
     private static (ModelShape Made, LoftReport Report) Build(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, bool even, ref bool evened, IReadOnlyList<IShape>? objects, ProofClock clock, DiagnosticCode? fellBack = null)
     {
         ProofRefinement? refine = null;
-        for (int retry = 0; ; retry++)
+        Shortened? shortened = null;
+        for (int retry = 0; shortened is null; retry++)
         {
             var last = retry >= MostProofRetries;
             using var trial = WarningLog.Trying();
@@ -916,6 +917,13 @@ internal static partial class ControlledLoft
             {
                 refine = ProofRefinement.With(refine, unresolved.Places, retry + 1);
             }
+            catch (Shortened built)
+            {
+                // The loft built with its curvature ends shortened (decision 90361) stands in place of this try, whose
+                // warnings are dropped with it (the try isn't kept), and its own are the step's
+                shortened = built;
+                break;
+            }
             catch
             {
                 // A refusal is the step's, with the warnings raised on the way to it
@@ -923,6 +931,9 @@ internal static partial class ControlledLoft
                 throw;
             }
         }
+        foreach (var warning in shortened!.Warnings)
+            WarningLog.Raise(warning);
+        return shortened.Built;
     }
 
     private static (ModelShape Made, LoftReport Report) BuildOnce(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, bool even, ref bool evened, IReadOnlyList<IShape>? objects, DiagnosticCode? fellBack, ProofRefinement refine)
@@ -1577,6 +1588,8 @@ internal static partial class ControlledLoft
         if (centerline is null)
         {
             overshoot = Overshoot(stations, allColumns, v, closed, frame, along, size);
+            // A curvature end whose default length carries the loft far past its sections is shortened (decision 90361)
+            Shorten(overshoot, stations.Count, given, options, surface, objects, refine.Clock, sections);
             // The weights a curvature end's warning offers (decision 89721): the loft built again with its curvature ends'
             // weights scaled, whose own warnings aren't this step's (a trial whose result only picks the hint): whether the
             // pole proof holds, and how far it strays (null where it isn't built). Any failure of a trial only leaves the
@@ -1584,7 +1597,7 @@ internal static partial class ControlledLoft
             // what a trial meets the caller meets asking that weight
             (bool Proved, double? Largest) ProvedAt(double factor)
             {
-                SectionCondition Scaled(SectionCondition end) => end is SectionCondition.Curvature c ? c with { Weight = c.Weight * factor } : end;
+                SectionCondition Scaled(SectionCondition end) => end is SectionCondition.Curvature c ? c with { Weight = (c.Weight ?? 1) * factor } : end;
                 using (WarningLog.Trying())
                     try
                     {
@@ -1602,7 +1615,7 @@ internal static partial class ControlledLoft
                     }
             }
             // A trial offers no hint of its own: it would build again in turn
-            WarnOvershoot(overshoot, rule, twists, allColumns, v, frame, options, conditioned, stations, Hinting.Value ? null : ProvedAt);
+            WarnOvershoot(overshoot, rule, twists, allColumns, v, frame, options, conditioned, stations, Hinting.Value || Shortening.Value ? null : ProvedAt);
         }
         else
         {
@@ -2027,12 +2040,12 @@ internal static partial class ControlledLoft
                         if (Joints(section, faces, column.Curves[s], cache) is { Count: > 0 } joints)
                             Inserted(column, joints, s, keepFirst: false);
                 for (int j = 0; j < count; j++)
-                    TangentField(section, s, weight, leaving, faces.IsDefault ? "tapered" : "tangent", columns, j, atBreak[j], atBreak[open ? j + 1 : (j + 1) % count], length, twist, speed, InnerCorners(section, faces, columns[j].Curves[s], cache));
+                    TangentField(section, s, weight, leaving, faces.IsDefault ? "tapered" : end is SectionCondition.Curvature ? "curvature" : "tangent", columns, j, atBreak[j], atBreak[open ? j + 1 : (j + 1) % count], length, twist, speed, InnerCorners(section, faces, columns[j].Curves[s], cache));
                 // Its second derivative after, each column's first made afresh where the two together don't hold (decision
                 // 89710)
                 if (end is SectionCondition.Curvature curvature)
                     CurvatureFields(section, s, row, curvature, columns, points, cache,
-                        j => TangentField(section, s, weight, leaving, "tangent", columns, j, atBreak[j], atBreak[open ? j + 1 : (j + 1) % count], length, twist, speed, InnerCorners(section, faces, columns[j].Curves[s], cache)));
+                        j => TangentField(section, s, weight, leaving, "curvature", columns, j, atBreak[j], atBreak[open ? j + 1 : (j + 1) % count], length, twist, speed, InnerCorners(section, faces, columns[j].Curves[s], cache)));
                 break;
             }
         }
@@ -3395,7 +3408,7 @@ internal static partial class ControlledLoft
         // An angle that isn't a number (a section that isn't planar, or a measure that failed) is null in the report; the
         // caller judges the number itself
         var report = new LoftReport.EndReport(asked, double.IsFinite(off) ? Kerf.Geometry.Angle.FromDegrees(off) : null,
-            fromAsked is { } d && double.IsFinite(d) ? Kerf.Geometry.Angle.FromDegrees(d) : null);
+            fromAsked is { } d && double.IsFinite(d) ? Kerf.Geometry.Angle.FromDegrees(d) : null) { Weight = WeightOf(asked) };
         // The face carried on along each run of each loop's section (decision 89733)
         if (!faces.IsDefault)
         {

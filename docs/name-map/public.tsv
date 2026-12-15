@@ -3836,6 +3836,7 @@ Kerf.Modeling.LoftReport.EndReport.Requested		asked	member	b123d derived (verify
 Kerf.Modeling.LoftReport.EndReport.Runs			member	new (decision 89733)
 Kerf.Modeling.LoftReport.EndReport.SectionMoved			member	new (decision 90215)
 Kerf.Modeling.LoftReport.EndReport.SectionMovedAt			member	new (decision 90215)
+Kerf.Modeling.LoftReport.EndReport.Weight			member	new (decision 90361)
 Kerf.Modeling.LoftReport.EndReport.ToString			member	to fill
 Kerf.Modeling.LoftReport.EndRun			type	new (decision 89733)
 Kerf.Modeling.LoftReport.EndRun.Deconstruct			member	to fill
@@ -4131,6 +4132,7 @@ Kerf.Modeling.ModelingDiagnostics.LoftDirectionNotAlong			diagnostic	code modeli
 Kerf.Modeling.ModelingDiagnostics.LoftFaceInSection		loft_face_in_section	diagnostic	code modeling.loft-face-in-section; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftFaceOffSection		loft_face_off_section	diagnostic	code modeling.loft-face-off-section; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftFaceSliver			diagnostic	code modeling.loft-face-sliver; new (decision 89733)
+Kerf.Modeling.ModelingDiagnostics.LoftEndShortened			diagnostic	code modeling.loft-end-shortened; new (decision 90361)
 Kerf.Modeling.ModelingDiagnostics.LoftFaceUnderLoft			diagnostic	code modeling.loft-face-under-loft; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftFacesCurvatureDiffer			diagnostic	code modeling.loft-faces-curvature-differ; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftFacesDisagree			diagnostic	code modeling.loft-faces-disagree; to fill
