@@ -12,3 +12,8 @@
   chamfer, given in Kerf as the ball's two contacts) builds all nine of its values to 1e-6. Chamfers that built before
   are the same to the bit. The guide now says how a chamfer's distances are measured, and how a ball-radius chamfer
   converts (leg = r · tan(θ / 2) between planes; the two contacts at a knife edge).
+- **New: a chamfer by a ball's radius, `Chamfer(part, edges, r, new ChamferOptions { Mode = ChamferMode.RollingBall })`**
+  (Kerf 0.13.0, decision 90703). The chamfer's face goes through the contacts of a ball of radius r rolled along the
+  edge: r · tan(θ / 2) on both faces between planes, two contacts at a knife edge, and on an edge whose angle changes
+  along it, Kerf's fillet of r with each section's arc replaced by its chord. A second length or an angle is refused.
+  The guide's chamfer section says how the two conventions relate.

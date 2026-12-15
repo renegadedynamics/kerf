@@ -2269,6 +2269,7 @@ public enum Kerf.Fillets.ChamferMode
   ByDistances = 0
   ConstantThroat = 1
   ConstantThroatWithPenetration = 2
+  RollingBall = 3
 public sealed record Kerf.Fillets.ChamferOptions : IEquatable<ChamferOptions>
   public ChamferOptions()
   public ChamferMode Mode { get; init; }

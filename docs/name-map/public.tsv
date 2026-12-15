@@ -862,6 +862,7 @@ Kerf.Fillets.ChamferMode			enum
 Kerf.Fillets.ChamferMode.ByDistances			enum-member	was Kerf.Fillets.ChamferMode.Classic
 Kerf.Fillets.ChamferMode.ConstantThroat			enum-member	
 Kerf.Fillets.ChamferMode.ConstantThroatWithPenetration			enum-member	
+Kerf.Fillets.ChamferMode.RollingBall			enum-member	
 Kerf.Fillets.ChamferOptions			type	was Kerf.Modeling.Operations.ChamferOptions (rename spec)
 Kerf.Fillets.ChamferOptions.CheckResult			member	
 Kerf.Fillets.ChamferOptions.Default		default	member	b123d derived (verify); was Kerf.Modeling.Operations.ChamferOptions.Default

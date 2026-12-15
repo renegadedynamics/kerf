@@ -1177,17 +1177,23 @@ Result<Sketch> corners = Chamfer(plate, plate.Vertices(), 2);
 
 **A chamfer's distances are along its faces**, as OCCT's and build123d's are: on a plane from the edge, on a curved
 face the straight chord from the edge in the section square to it. Some CAD systems give a chamfer by the radius of a
-ball rolled between the faces instead, the chamfer through the ball's two contacts. Between two planes the two agree
-through leg = r · tan(θ / 2), θ the angle between the faces' normals: r on a right-angled edge, 0.577 r on a hexagonal
-prism's upright edge (θ = 60°). Where a round wall runs out tangent into a flat face (a knife edge, θ =
-180°), no single length is the ball's: give its two contacts as two lengths. A ball of r in the cusp between a flat
-and a wall of radius R touches the flat at √(4 R r) from the edge, and the wall where the line through the two centres
-meets it; that chamfer is built, as is any chamfer by distances on a straight edge between a plane and a cylinder along
-it:
+ball rolled between the faces instead, the chamfer through the ball's two contacts: that's `ChamferMode.RollingBall`,
+one distance on each edge (a second distance or an angle is refused). Between two planes the two agree through
+leg = r · tan(θ / 2), θ the angle between the faces' normals: r on a right-angled edge, 0.577 r on a hexagonal prism's
+upright edge (θ = 60°). Where a round wall runs out tangent into a flat face (a knife edge, θ = 180°), no single length
+is the ball's, but the ball still has two contacts: on the flat at √(4 R r) from the edge, R the wall's radius, and on
+the wall where the line through the two centres meets it. Where every section of the edge is the same (a straight edge
+between planes or a plane and a cylinder along it, a circle about the axis of the faces beside it), the contacts are
+found in closed form and it's the chamfer by those two distances; elsewhere (an ellipse where a slanted face cuts a
+wall, say) it's built from Kerf's fillet of that radius, each section's arc replaced by its chord, and checked against
+the volume between the arcs and the chords, integrated. Where the fillet's faces meet one another (a chain of edges, a
+corner) and the closed form doesn't take them, it fails, saying so:
 
 ```csharp
-// The knife edge where a wall of radius 21 meets the back face y = 0 tangentially at x = 62.1667, chamfered as the ball of 2 would
-Result<Part> knife = Chamfer(part, [edge], Math.Sqrt(84 * 2), 12.3851, reference: back);   // takes off 159.236 over 10 mm
+// The knife edge where a wall of radius 21 meets the back face y = 0 tangentially at x = 62.1667, chamfered by a ball of 2
+Result<Part> knife = Chamfer(part, [edge], 2, new ChamferOptions { Mode = ChamferMode.RollingBall });   // takes off 159.236 over 10 mm
+// The same as its two contacts, the chamfer by distances on a straight edge between a plane and a cylinder along it
+Result<Part> same = Chamfer(part, [edge], Math.Sqrt(84 * 2), 12.3851, reference: back);
 ```
 
 The objects have the same operations as shorthands, in the kernel's argument order (the selection, then the sizes),

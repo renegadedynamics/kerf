@@ -12,3 +12,11 @@
   chamfer, given in Kerf as the ball's two contacts) builds all nine of its values to 1e-6. Chamfers that built before
   are the same to the bit. The guide now says how a chamfer's distances are measured, and how a ball-radius chamfer
   converts (leg = r · tan(θ / 2) between planes; the two contacts at a knife edge).
+- **New: `ChamferMode.RollingBall`, a chamfer by the radius of a ball rolled along the edge** (decision 90703). The
+  chamfer's face goes through the ball's two contacts, as SolidCore's and some other CAD systems' chamfers do. Where
+  every section of the edge is the same (two planes, a rim about its faces' axis, a straight edge between a plane and a
+  cylinder along it) it's the chamfer by the contacts' distances, found in closed form: r · tan(θ / 2) on both faces
+  between planes, and the knife edge's two contacts. Elsewhere it's built from Kerf's fillet of that radius, each
+  section's arc replaced by its chord, and checked against the segments' volume, integrated. A second distance or an
+  angle is refused; fillet faces that meet one another (a chain, a corner) fail, saying so, unless every edge converts
+  in closed form.
