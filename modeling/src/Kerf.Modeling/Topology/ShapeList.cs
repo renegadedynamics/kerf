@@ -350,7 +350,7 @@ internal static class Measures
         ShapeKey.Distance => o.Center().ToVector().Magnitude,
         ShapeKey.Area => o.Area,
         ShapeKey.Volume => o.Volume,
-        _ => throw new LayerArgumentOutOfRangeException(nameof(measure)),
+        _ => throw new ArgumentOutOfRangeException(nameof(measure)),
     };
 
     /// <summary>The radius, or null where the shape hasn't one (a line, a plane).</summary>

@@ -148,23 +148,22 @@ public class ErrorContextTests
     {
         // Review 1's finding 9, the owner's ruling: each was a failure in the wrong words or the kernel's refusal; each is
         // the caller's argument error now, said before anything is built (decision 3034)
-        var pitch = KerfAssert.Throws<ArgumentOutOfRangeException>(() => new Helix(0, 10, 2));
+        var pitch = Assert.Throws<ArgumentOutOfRangeException>(() => new Helix(0, 10, 2));
         Assert.Equal("pitch", pitch.ParamName);
         Assert.Contains("A helix's pitch must be above 0", pitch.Message, StringComparison.Ordinal);
-        // The layer's own argument exception, the caller's as the kernel's are (decision 91052)
-        Assert.Equal(Whose.Caller, Diagnostic.Whose(pitch));
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Helix.Make(0, 10, 2));
-        Assert.Equal("height", KerfAssert.Throws<ArgumentOutOfRangeException>(() => new Helix(1, 0, 2)).ParamName);
-        Assert.Equal("radius", KerfAssert.Throws<ArgumentOutOfRangeException>(() => new Helix(1, 10, 0)).ParamName);
+        Assert.Equal(Whose.NotKerfs, Diagnostic.Whose(pitch));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Helix.Make(0, 10, 2));
+        Assert.Equal("height", Assert.Throws<ArgumentOutOfRangeException>(() => new Helix(1, 0, 2)).ParamName);
+        Assert.Equal("radius", Assert.Throws<ArgumentOutOfRangeException>(() => new Helix(1, 10, 0)).ParamName);
         // A cone grows from radius 0
         Assert.True(new Helix(1, 4, 0, coneAngle: Angle.FromDegrees(10)).IsValid);
 
-        var circle = KerfAssert.Throws<ArgumentOutOfRangeException>(() => new Circle(0));
+        var circle = Assert.Throws<ArgumentOutOfRangeException>(() => new Circle(0));
         Assert.Equal("radius", circle.ParamName);
         Assert.Contains("A circle's radius must be above 0", circle.Message, StringComparison.Ordinal);
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Circle.Make(double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Circle.Make(double.NaN));
 
-        var path = KerfAssert.Throws<ArgumentException>(() => Operations.Sweep(new List<Shape> { new Circle(1).Faces()[0] }, Array.Empty<Edge>()));
+        var path = Assert.Throws<ArgumentException>(() => Operations.Sweep(new List<Shape> { new Circle(1).Faces()[0] }, Array.Empty<Edge>()));
         Assert.Equal("path", path.ParamName);
         Assert.Contains("Can't sweep along an empty path", path.Message, StringComparison.Ordinal);
     }

@@ -26,7 +26,7 @@ public static partial class Shape2DExtensions
             if (self is not Shell && !self.AsShape().IsShell() && !summands.Any(s => s.IsShell()))
                 return ShapeAlgebra.AddPlain(self.AsShape(), null, other);
             if (summands.Any(s => s.Dim != 2))
-                throw new LayerArgumentException("Only shapes with the same dimension can be added");
+                throw new ArgumentException("Only shapes with the same dimension can be added");
             var faces = self.Faces().Concat(summands.SelectMany(s => s.Faces())).ToList();
             Shape sum;
             try
@@ -35,7 +35,7 @@ public static partial class Shape2DExtensions
             }
             catch (Exception e) when (Failures.IsFailure(e) || e is ArgumentException or InvalidOperationException)
             {
-                throw new LayerArgumentException(
+                throw new ArgumentException(
                     "Unable to sew faces into a single connected Shell - faces must meet along shared edges, "
                     + "with at most two faces on an edge", e);
             }
@@ -61,7 +61,7 @@ public static partial class Shape2DExtensions
         public Shape SplitByPerimeter(IShape1D perimeter, Keep keep)
         {
             if (keep is not (Keep.Inside or Keep.Outside))
-                throw new LayerArgumentException("keep must be one of Keep.INSIDE, Keep.OUTSIDE, or Keep.BOTH (use the overload without keep for both)");
+                throw new ArgumentException("keep must be one of Keep.INSIDE, Keep.OUTSIDE, or Keep.BOTH (use the overload without keep for both)");
             if (self.IsEmpty)
                 return default;
             var (inside, outside) = self.SplitByPerimeterCore(perimeter);
@@ -71,7 +71,7 @@ public static partial class Shape2DExtensions
         private (Shape Inside, Shape Outside) SplitByPerimeterCore(IShape1D perimeter)
         {
             if (!perimeter.IsClosed)
-                throw new LayerArgumentException("perimeter must be a closed Wire or Edge");
+                throw new ArgumentException("perimeter must be a closed Wire or Edge");
 
             Shape ProcessSides(List<Shape> sides)
             {

@@ -224,7 +224,7 @@ public class Shape3DTests
         var box = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape;
         var edge = box.Edges().OrderBy(Axis3D.ZAxis)[^1..];
         var face = box.Faces().OrderBy(Axis3D.ZAxis)[0];
-        KerfAssert.Throws<ArgumentException>(() => box.ChamferedOrThrow(0.1, null, null, edge, face: face));
+        Assert.Throws<ArgumentException>(() => box.ChamferedOrThrow(0.1, null, null, edge, face: face));
     }
 
     [Fact]
@@ -240,7 +240,7 @@ public class Shape3DTests
         shellBox = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Hollow([], thickness: 0.1, kind: JoinKind.Intersection);
         Check.AlmostEqual(Math.Pow(1.2, 3) - 1, shellBox.Volume, 5);
 
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Hollow([], thickness: 0.1, kind: JoinKind.Tangent));
+        Assert.Throws<ArgumentOutOfRangeException>(() => global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Hollow([], thickness: 0.1, kind: JoinKind.Tangent));
     }
 
     [Fact]

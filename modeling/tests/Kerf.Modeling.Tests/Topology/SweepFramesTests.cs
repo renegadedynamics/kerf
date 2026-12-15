@@ -78,7 +78,7 @@ public class SweepFramesTests
 
     [Fact]
     public void An_up_direction_needs_a_length() =>
-        KerfAssert.Throws<ArgumentException>(() => ModelSweepFrame.Up(new Vector3D(0, 0, 0)));
+        Assert.Throws<ArgumentException>(() => ModelSweepFrame.Up(new Vector3D(0, 0, 0)));
 
     [Fact]
     public void A_solid_of_no_volume_fails()

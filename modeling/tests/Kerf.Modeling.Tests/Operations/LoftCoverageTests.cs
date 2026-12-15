@@ -481,8 +481,8 @@ public class LoftCoverageTests
         Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Loft([Circle(10, 0), Circle(10, 10), Tip(0, 0, 20)], new ModelLoftOptions { Closed = true }).Error?.Code);
         Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Loft([Circle(10, 0), Tip(0, 0, 10)], new ModelLoftOptions { Connectors = [new LoftConnector(0, new SectionPoint.Vertex(0), new SectionPoint.Vertex(0))] }).Error?.Code);
         // A point in the middle, or only points
-        KerfAssert.Throws<ArgumentException>(() => Loft([Circle(10, 0), Tip(0, 0, 10), Circle(10, 20)]));
-        KerfAssert.Throws<ArgumentException>(() => Loft([Tip(0, 0, 0), Tip(0, 0, 10)]));
+        Assert.Throws<ArgumentException>(() => Loft([Circle(10, 0), Tip(0, 0, 10), Circle(10, 20)]));
+        Assert.Throws<ArgumentException>(() => Loft([Tip(0, 0, 0), Tip(0, 0, 10)]));
         // A face with holes to a point: the point has none
         Assert.Equal(ConstructionDiagnostics.LoftSectionsDiffer, Loft([Holed(Circle(10, 0), Circle(3, 0)), Tip(0, 0, 10)]).Error?.Code);
         // A tip in its neighbour's plane: the neighbour lies edge on to the loft's way
@@ -667,7 +667,7 @@ public class LoftCoverageTests
         Assert.Equal(ModelingDiagnostics.LoopNotClosed, solid.Error?.Code);
         Assert.Contains("SurfaceLoft", solid.Error!.Message, StringComparison.Ordinal);
         // A face isn't a surface loft's section
-        KerfAssert.Throws<ArgumentException>(() => SurfaceLoft([ShapeFactory.FromWires(Circle(10, 0), [], fix: true).Value, Circle(10, 10)]));
+        Assert.Throws<ArgumentException>(() => SurfaceLoft([ShapeFactory.FromWires(Circle(10, 0), [], fix: true).Value, Circle(10, 10)]));
     }
 
     [Fact]

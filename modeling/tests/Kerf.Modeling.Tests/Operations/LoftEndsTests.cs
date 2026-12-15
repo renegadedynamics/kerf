@@ -993,9 +993,9 @@ public class LoftEndsTests
         Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Refused([rim, ShapeFactory.VertexAt(P(0, 0, 20))], new ModelLoftOptions { End = curvature }).Code);
         // A face the section isn't on
         Assert.Equal(ModelingDiagnostics.LoftFaceOffSection, Refused([Circle(8, 7), Circle(4, 20)], new ModelLoftOptions { Start = curvature }).Code);
-        KerfAssert.Throws<ArgumentException>(() => new SectionCondition.Curvature([]));
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Curvature(dome, 0));
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Curvature(dome, double.NaN));
+        Assert.Throws<ArgumentException>(() => new SectionCondition.Curvature([]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Curvature(dome, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Curvature(dome, double.NaN));
     }
 
     // ---- Taper ----
@@ -1091,8 +1091,8 @@ public class LoftEndsTests
         var bent = ShapeFactory.FromEdgesInAnyOrder([new Spline([P(10, 0, 0), P(0, 10, 1), P(-10, 0, 0), P(0, -10, 1)], periodic: true).Edge]).Value;
         Assert.Equal(ModelingDiagnostics.NotPlanar, Refused([bent, Circle(8, 20)], new ModelLoftOptions { Start = taper }).Code);
         // Within 90° of square less 1e-3 rad
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Perpendicular(1, Degrees(90)));
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Perpendicular(1, Degrees(-89.99)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Perpendicular(1, Degrees(90)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Perpendicular(1, Degrees(-89.99)));
         Assert.Equal(-89.9, new SectionCondition.Perpendicular(1, Degrees(-89.9)).Taper.Degrees);
     }
 
@@ -1532,7 +1532,7 @@ public class LoftEndsTests
             Assert.Equal(ModelingDiagnostics.LoftFacesDisagree, refused.Code);
             Assert.Contains("none of the end's picks settles this run", refused.Message);
         }
-        KerfAssert.Throws<ArgumentException>(() => new SectionCondition.Tangent(faces) { Picks = [null!] });
+        Assert.Throws<ArgumentException>(() => new SectionCondition.Tangent(faces) { Picks = [null!] });
     }
 
     // Review 13's set-up: two straight sections, y = 0 and y = -8, x in [0, 10]; at the start walls beyond rising +-0.3 (or

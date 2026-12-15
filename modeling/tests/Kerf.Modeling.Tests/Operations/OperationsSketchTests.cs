@@ -49,7 +49,7 @@ public class OperationsSketchTests
     [Fact]
     public void MakeFaceErrors()
     {
-        KerfAssert.Throws<ArgumentNullException>(() => FillOutline((IEnumerable<Shape>)null!));
+        Assert.Throws<ArgumentNullException>(() => FillOutline((IEnumerable<Shape>)null!));
         Assert.True(FillOutline(Array.Empty<Shape>()).Value.IsEmpty);
     }
 
@@ -82,7 +82,7 @@ public class OperationsSketchTests
         // samples gave 577.8808343
         Check.AlmostEqual(577.880873469899, ConvexHull(circles.Edges()).Value.Area, 9);
 
-        KerfAssert.Throws<ArgumentNullException>(() => ConvexHull((IEnumerable<Edge>)null!));
+        Assert.Throws<ArgumentNullException>(() => ConvexHull((IEnumerable<Edge>)null!));
         // A hull of a single straight edge bounds no face: a failure, not a throw
         Assert.True(ConvexHull(global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value).IsFailure);
     }
@@ -94,7 +94,7 @@ public class OperationsSketchTests
         Assert.Single(test.Faces());
         Check.AlmostEqual(10, test.Area, 5);
 
-        KerfAssert.Throws<ArgumentNullException>(() => Trace((IEnumerable<Shape>)null!));
+        Assert.Throws<ArgumentNullException>(() => Trace((IEnumerable<Shape>)null!));
 
         var line = global::Kerf.Construction.ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(10, 10, 0), new Point3D(20, 10, 0)], closed: false).Value;
         Assert.Single(Trace(line, 4).Value.Faces());

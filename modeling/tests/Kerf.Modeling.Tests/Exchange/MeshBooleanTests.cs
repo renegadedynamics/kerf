@@ -125,7 +125,7 @@ public class MeshBooleanTests
     [Fact]
     public void A_shape_that_isn_t_a_mesh_is_refused_as_one()
     {
-        KerfAssert.Throws<ArgumentException>(() => Operations.MeshToSolid(new Box(1, 1, 1)));
+        Assert.Throws<ArgumentException>(() => Operations.MeshToSolid(new Box(1, 1, 1)));
     }
 
     [Fact]
@@ -145,7 +145,7 @@ public class MeshBooleanTests
     public void An_stl_isn_t_cut_by_the_sketch_algebra_but_pointed_to_a_part()
     {
         var sketch = Assert.IsType<Sketch>(BoxStl());
-        var refused = KerfAssert.Throws<ArgumentException>(() => sketch.Subtract(new Cylinder(2, 100)));
+        var refused = Assert.Throws<ArgumentException>(() => sketch.Subtract(new Cylinder(2, 100)));
         Assert.Contains("MeshToSolid", refused.Message);
     }
 

@@ -111,8 +111,8 @@ public class TaperCheckTests
         Assert.True(error.TryGetValue("largest", out var largest));
         Assert.InRange(largest, 1e-9, 1e-7);
         Assert.Equal(0.05, ModelExtrudeOptions.Default.MaxTaperDeviation);
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new ModelExtrudeOptions { MaxTaperDeviation = -1 });
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new ModelExtrudeOptions { MaxTaperDeviation = double.NaN });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ModelExtrudeOptions { MaxTaperDeviation = -1 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ModelExtrudeOptions { MaxTaperDeviation = double.NaN });
     }
 
     [Fact]

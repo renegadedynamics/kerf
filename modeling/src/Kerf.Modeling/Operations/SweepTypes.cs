@@ -32,13 +32,13 @@ public abstract record ModelSweepFrame
     public static ModelSweepFrame Up(Vector3D direction) =>
         direction.Magnitude > 0 && double.IsFinite(direction.Magnitude)
             ? new UpFrame(direction)
-            : throw new LayerArgumentException("An up direction needs a finite, non-zero length.", nameof(direction));
+            : throw new ArgumentException("An up direction needs a finite, non-zero length.", nameof(direction));
 
     /// <summary>The section turns to face a rail: each point of the path paired with the rail's point at the same fraction
     /// of its length, the section's normal towards it.</summary>
     /// <exception cref="ArgumentNullException"><paramref name="rail"/> is null.</exception>
     public static ModelSweepFrame Rail(IShape1D rail) =>
-        new RailFrame(rail ?? throw new LayerArgumentNullException(nameof(rail)));
+        new RailFrame(rail ?? throw new ArgumentNullException(nameof(rail)));
 
     internal sealed record MinimalTwistFrame : ModelSweepFrame
     {

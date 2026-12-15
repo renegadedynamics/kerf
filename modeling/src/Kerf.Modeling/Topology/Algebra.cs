@@ -97,7 +97,7 @@ public partial class Sketch
         // A mesh (ImportStl's sketch) is cut and joined as the solid it bounds, which a sketch can't hold: its algebra is
         // a part's (Swarf's request 38)
         if (Meshes.Of(Shape) is not null)
-            throw new LayerArgumentException("This sketch is a mesh, which is cut and joined as the solid it bounds: Operations.MeshToSolid gives that solid as a Part, whose Add, Subtract and Common these are.");
+            throw new ArgumentException("This sketch is a mesh, which is cut and joined as the solid it bounds: Operations.MeshToSolid gives that solid as a Part, whose Add, Subtract and Common these are.");
         return Failures.Step(() => Finish<Sketch>(operation, r => new Sketch(r), () => new Sketch(), given, rule, name));
     }
 
@@ -254,20 +254,20 @@ public abstract partial class ModelShape
     /// <summary>The operands of an algebra operation, as a list.</summary>
     private protected static List<Shape> Checked(IEnumerable<Shape> others)
     {
-        LayerArgumentNullException.ThrowIfNull(others);
+        ArgumentNullException.ThrowIfNull(others);
         return others.ToList();
     }
 
     /// <summary>The operands of an algebra operation, as a list of shapes, and those that are objects, whose lineage they bring.</summary>
     private protected static (List<Shape> Shapes, IReadOnlyList<ModelShape> Objects) Checked<T>(IEnumerable<T> others) where T : IShape
     {
-        LayerArgumentNullException.ThrowIfNull(others);
+        ArgumentNullException.ThrowIfNull(others);
         var shapes = new List<Shape>();
         var objects = new List<ModelShape>();
         foreach (var other in others)
         {
             if (other is null)
-                throw new LayerArgumentNullException(nameof(others), "An operand is null.");
+                throw new ArgumentNullException(nameof(others), "An operand is null.");
             shapes.Add(other.AsShape());
             if (other is ModelShape model)
                 objects.Add(model);
@@ -277,7 +277,7 @@ public abstract partial class ModelShape
 
     private protected static IEnumerable<IShape> Boxed<T>(IEnumerable<T> others) where T : IShape
     {
-        LayerArgumentNullException.ThrowIfNull(others);
+        ArgumentNullException.ThrowIfNull(others);
         return others.Select(o => (IShape)o);
     }
 
@@ -386,9 +386,9 @@ internal static class ShapeAlgebra
         // An empty shape with no dimension of its own adds nothing to anything
         var addendDim = selfEmpty ? summands[0].Dim : dim ?? self.Dim;
         if (addendDim is null)
-            throw new LayerArgumentException("Dimensions of objects to add to are inconsistent");
+            throw new ArgumentException("Dimensions of objects to add to are inconsistent");
         if (summands.Any(s => s.Dim != addendDim))
-            throw new LayerArgumentException("Only shapes with the same dimension can be added");
+            throw new ArgumentException("Only shapes with the same dimension can be added");
         if (selfEmpty)
             return summands.Count == 1 ? summands[0] : summands[0].Fuse(summands.Skip(1));
         return self.Fuse(summands);
@@ -438,10 +438,10 @@ internal static class ShapeAlgebra
             return default;
         var minuendDim = dim ?? self.Dim;
         if (minuendDim is null || subtrahends.Any(s => s.Dim is null))
-            throw new LayerArgumentException("Dimensions of objects to subtract from are inconsistent");
+            throw new ArgumentException("Dimensions of objects to subtract from are inconsistent");
         var dims = subtrahends.Select(s => s.Dim!.Value).ToList();
         if (dims.Any(d => d < minuendDim))
-            throw new LayerArgumentException(
+            throw new ArgumentException(
                 "Only shapes with equal or greater dimension can be subtracted: "
                 + $"not {TopoUtil.KindName(self)} ({minuendDim}D) and {TopoUtil.KindName(list[0])} ({dims.Min()}D)");
         return self.Cut(subtrahends);

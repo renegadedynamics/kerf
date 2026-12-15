@@ -68,7 +68,7 @@ public class DerivedPointTests
         Assert.False(asked.IsSuccess);
         Assert.Equal(SketchingDiagnostics.DerivedPointFailed, asked.Error!.Code);
         Assert.True(asked.Error.TryGetValue("distance", out double distance) && Math.Abs(distance - 5) < 1e-9);
-        KerfAssert.Throws<ArgumentException>(() => result.Value.DerivedPosition("l.start"));
+        Assert.Throws<ArgumentException>(() => result.Value.DerivedPosition("l.start"));
         var found = new ConstrainedSketch().Line("l", new(0, 0), new(10, 0)).PointAlong("m", "l", 0.25).Solve().Value.DerivedPosition("m");
         Assert.Equal(2.5, found.Value.X, 12);
     }
@@ -93,15 +93,15 @@ public class DerivedPointTests
         var plain = Rectangle().Horizontal("h", "bottom").Distance("w", "bottom.start", "bottom.end", 30);
         var with = plain.PointAlong("m", "bottom", 0.5).PointBetween("n", "right", "right.end", "right.start", 0.1);
         Assert.Equal(Bits(Solved(plain)), Bits(Solved(with)));
-        KerfAssert.Throws<ArgumentException>(() => with.Coincident("x", "m", "top.start"));
+        Assert.Throws<ArgumentException>(() => with.Coincident("x", "m", "top.start"));
     }
 
     [Fact]
     public void Removing_a_derived_point_takes_its_tags_and_what_it_names_can_t_go_first()
     {
         var sketch = Rectangle().PointAlong("m", "bottom", 0.5).Tag("M", "m").PointBetween("n", "bottom", "m", "bottom.end", 0.5);
-        KerfAssert.Throws<ArgumentException>(() => sketch.Remove("bottom"));
-        KerfAssert.Throws<ArgumentException>(() => sketch.Remove("m"));
+        Assert.Throws<ArgumentException>(() => sketch.Remove("bottom"));
+        Assert.Throws<ArgumentException>(() => sketch.Remove("m"));
         var without = sketch.Remove("n").Remove("m");
         Assert.Empty(without.DerivedPoints);
         Assert.Empty(without.Tags);
@@ -112,10 +112,10 @@ public class DerivedPointTests
     public void Arguments_wrong_on_their_own_are_the_caller_s_mistake()
     {
         var sketch = Rectangle();
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => sketch.PointAlong("m", "bottom", 1.5));
-        KerfAssert.Throws<ArgumentException>(() => sketch.PointAlong("m", "nothing", 0.5));
-        KerfAssert.Throws<ArgumentException>(() => sketch.PointAlong("bottom", "top", 0.5));   // the id is taken
-        KerfAssert.Throws<ArgumentException>(() => sketch.PointBetween("m", "bottom", "nowhere", "bottom.end", 0.5));
-        KerfAssert.Throws<ArgumentException>(() => new ConstrainedSketch().Point("p", new(0, 0)).PointAlong("m", "p", 0.5));
+        Assert.Throws<ArgumentOutOfRangeException>(() => sketch.PointAlong("m", "bottom", 1.5));
+        Assert.Throws<ArgumentException>(() => sketch.PointAlong("m", "nothing", 0.5));
+        Assert.Throws<ArgumentException>(() => sketch.PointAlong("bottom", "top", 0.5));   // the id is taken
+        Assert.Throws<ArgumentException>(() => sketch.PointBetween("m", "bottom", "nowhere", "bottom.end", 0.5));
+        Assert.Throws<ArgumentException>(() => new ConstrainedSketch().Point("p", new(0, 0)).PointAlong("m", "p", 0.5));
     }
 }

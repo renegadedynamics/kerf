@@ -95,7 +95,7 @@ public static partial class ShellExtensions
                         records.Add(record);
                 }
                 if (used.Count != planes.Distinct(ShapeComparer<Face>.Same).Count())
-                    throw new LayerArgumentException(
+                    throw new ArgumentException(
                         "A Face cutter must be coplanar with a planar sheet face - use a Solid to cut across bends or curved faces");
                 remaining = trimmed;
             }
@@ -106,9 +106,9 @@ public static partial class ShellExtensions
     internal static Shell MakeFromFaces(IReadOnlyList<Face> faces, double tolerance)
     {
         if (tolerance <= 0)
-            throw new LayerArgumentException("tolerance must be positive");
+            throw new ArgumentException("tolerance must be positive");
         if (faces.Count == 1 && faces[0].IsEmpty)
-            throw new LayerArgumentException("Can't create a Shell from empty Face");
+            throw new ArgumentException("Can't create a Shell from empty Face");
         return TopoUtil.MakeShell(faces.Select(f => f), tolerance);
     }
 

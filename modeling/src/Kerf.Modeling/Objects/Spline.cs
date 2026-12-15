@@ -28,7 +28,7 @@ public sealed record SplinePoint(Point3D Point)
     /// <exception cref="ArgumentNullException"><paramref name="tangent"/> is null.</exception>
     public SplinePoint With(SplineTangent tangent)
     {
-        LayerArgumentNullException.ThrowIfNull(tangent);
+        ArgumentNullException.ThrowIfNull(tangent);
         return this with { Tangents = (Tangents.IsDefault ? [] : Tangents).Add(tangent) };
     }
 
@@ -139,7 +139,7 @@ public class Spline : BaseEdgeObject
     /// <summary>A spline through the points, periodic (closed) if <paramref name="periodic"/>.</summary>
     /// <exception cref="ArgumentException">Fewer than two points (three if periodic), or a point that isn't finite.</exception>
     public Spline(IEnumerable<Point3D> points, bool periodic = false)
-        : this(Checked((points ?? throw new LayerArgumentNullException(nameof(points))).Select(p => new SplinePoint(p)), periodic), periodic)
+        : this(Checked((points ?? throw new ArgumentNullException(nameof(points))).Select(p => new SplinePoint(p)), periodic), periodic)
     {
     }
 
@@ -187,28 +187,28 @@ public class Spline : BaseEdgeObject
 
     private static ImmutableArray<SplinePoint> Checked(IEnumerable<SplinePoint> points, bool periodic)
     {
-        LayerArgumentNullException.ThrowIfNull(points);
+        ArgumentNullException.ThrowIfNull(points);
         var list = points.ToImmutableArray();
         int least = periodic ? 3 : 2;
         if (list.Length < least)
-            throw new LayerArgumentException($"A {(periodic ? "periodic " : "")}spline needs at least {least} points, not {list.Length}.", nameof(points));
+            throw new ArgumentException($"A {(periodic ? "periodic " : "")}spline needs at least {least} points, not {list.Length}.", nameof(points));
         for (int i = 0; i < list.Length; i++)
         {
-            var p = list[i] ?? throw new LayerArgumentException($"Point {i} is null.", nameof(points));
+            var p = list[i] ?? throw new ArgumentException($"Point {i} is null.", nameof(points));
             if (!double.IsFinite(p.Point.X) || !double.IsFinite(p.Point.Y) || !double.IsFinite(p.Point.Z))
-                throw new LayerArgumentException($"Point {i} isn't finite: {p.Point}.", nameof(points));
+                throw new ArgumentException($"Point {i} isn't finite: {p.Point}.", nameof(points));
             if (p.Weight is { } w && (!(w > 0) || !double.IsFinite(w)))
-                throw new LayerArgumentException($"Point {i}'s weight must be more than 0 and finite, not {w.ToString(CultureInfo.InvariantCulture)}.", nameof(points));
+                throw new ArgumentException($"Point {i}'s weight must be more than 0 and finite, not {w.ToString(CultureInfo.InvariantCulture)}.", nameof(points));
             foreach (var t in p.Tangents.IsDefault ? [] : p.Tangents)
             {
                 switch (t)
                 {
                     case null:
-                        throw new LayerArgumentException($"Point {i} has a null tangent condition.", nameof(points));
+                        throw new ArgumentException($"Point {i} has a null tangent condition.", nameof(points));
                     case SplineTangent.Along a when !(a.Direction.Magnitude > 0) || !double.IsFinite(a.Direction.Magnitude):
-                        throw new LayerArgumentException($"Point {i}'s Along direction must have a finite length more than 0.", nameof(points));
+                        throw new ArgumentException($"Point {i}'s Along direction must have a finite length more than 0.", nameof(points));
                     case SplineTangent.TangentToFace f when f.Face.IsDefault || f.Face.IsEmpty:
-                        throw new LayerArgumentException($"Point {i}'s TangentToFace has an empty face.", nameof(points));
+                        throw new ArgumentException($"Point {i}'s TangentToFace has an empty face.", nameof(points));
                 }
             }
         }

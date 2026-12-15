@@ -177,7 +177,7 @@ public class PublicRoutesTests
         Assert.Equal(2, merged.Faces().Count);
         Assert.Equal(300, merged.Faces().Sum(f => f.Area), 9);
 
-        KerfAssert.Throws<ArgumentNullException>(() => Kerf.Modeling.Operations.Sew(null!));
+        Assert.Throws<ArgumentNullException>(() => Kerf.Modeling.Operations.Sew(null!));
 
         // Refused as failures, never thrown (review 1): faces that don't meet, and a face neither planar nor cylindrical
         var far = ShapeFactory.FromWire(ShapeFactory.Polygon([P(50, 0), P(60, 0), P(60, 10), P(50, 10)], closed: true).Value, planarOnly: true).Value;
@@ -223,7 +223,7 @@ public class PublicRoutesTests
             Assert.Equal(9.5, ends[1], 5);
         }
 
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Kerf.Modeling.Operations.Interpolate(first, second, 1.5));
-        KerfAssert.Throws<ArgumentException>(() => Kerf.Modeling.Operations.Interpolate(default, second));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Kerf.Modeling.Operations.Interpolate(first, second, 1.5));
+        Assert.Throws<ArgumentException>(() => Kerf.Modeling.Operations.Interpolate(default, second));
     }
 }

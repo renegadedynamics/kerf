@@ -1092,12 +1092,12 @@ public class PatchTests(ITestOutputHelper output)
     [Fact]
     public void Arguments_wrong_on_their_own_throw()
     {
-        KerfAssert.Throws<ArgumentNullException>(() => new Patch(null!));
-        KerfAssert.Throws<ArgumentException>(() => new Patch([]));
-        KerfAssert.Throws<ArgumentException>(() => new Patch([new Box(1, 1, 1)]));
-        KerfAssert.Throws<ArgumentException>(() => new Patch(Square().Select(e => (IShape)e), new PatchOptions { Tolerance = 0 }));
-        KerfAssert.Throws<ArgumentException>(() => new Patch(Square().Select(e => (IShape)e), new PatchOptions { MaxDegree = 2 }));
-        KerfAssert.Throws<ArgumentException>(() => new Patch(Square().Select(e => (IShape)e), new PatchOptions { MaxSegments = 0 }));
+        Assert.Throws<ArgumentNullException>(() => new Patch(null!));
+        Assert.Throws<ArgumentException>(() => new Patch([]));
+        Assert.Throws<ArgumentException>(() => new Patch([new Box(1, 1, 1)]));
+        Assert.Throws<ArgumentException>(() => new Patch(Square().Select(e => (IShape)e), new PatchOptions { Tolerance = 0 }));
+        Assert.Throws<ArgumentException>(() => new Patch(Square().Select(e => (IShape)e), new PatchOptions { MaxDegree = 2 }));
+        Assert.Throws<ArgumentException>(() => new Patch(Square().Select(e => (IShape)e), new PatchOptions { MaxSegments = 0 }));
     }
 
     // ---- Scales, gaps, threads ----
@@ -1260,7 +1260,7 @@ public class PatchTests(ITestOutputHelper output)
     {
         var made = Enclose([Line(P(0, 0, 0), P(1, 0, 0))]);
         Assert.Equal(ModelingDiagnostics.NoFaces, made.Error!.Code);
-        KerfAssert.Throws<ArgumentNullException>(() => Enclose(null!));
+        Assert.Throws<ArgumentNullException>(() => Enclose(null!));
     }
 
     [Fact]
@@ -1298,14 +1298,14 @@ public class PatchTests(ITestOutputHelper output)
     [InlineData(-1.0)]
     public void A_time_limit_not_positive_is_refused(double seconds)
     {
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Patch.Make([.. Square().Select(e => (IShape)e)], new PatchOptions { Timeout = TimeSpan.FromSeconds(seconds) }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Patch.Make([.. Square().Select(e => (IShape)e)], new PatchOptions { Timeout = TimeSpan.FromSeconds(seconds) }));
     }
 
     [Fact]
     public void A_time_limit_past_the_longest_says_the_longest()
     {
         // Review 3 (N3): it said 49 days; the longest a cancellation source takes is 4294967294 ms, about 49.7
-        var refused = KerfAssert.Throws<ArgumentOutOfRangeException>(() => Patch.Make([.. Square().Select(e => (IShape)e)], new PatchOptions { Timeout = TimeSpan.FromDays(50) }));
+        var refused = Assert.Throws<ArgumentOutOfRangeException>(() => Patch.Make([.. Square().Select(e => (IShape)e)], new PatchOptions { Timeout = TimeSpan.FromDays(50) }));
         Assert.Contains("4294967294 ms", refused.Message);
         Patch.Make([.. Square().Select(e => (IShape)e)], new PatchOptions { Timeout = TimeSpan.FromMilliseconds(4294967294) });
     }

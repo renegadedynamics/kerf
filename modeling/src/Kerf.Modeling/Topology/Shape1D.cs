@@ -304,7 +304,7 @@ public static partial class Shape1DExtensions
         public IReadOnlyList<Placement> DistributePlacements(int count, double start = 0.0, double stop = 1.0, bool positionsOnly = false)
         {
             if (count < 2)
-                throw new LayerArgumentException("count must be two or greater", nameof(count));
+                throw new ArgumentException("count must be two or greater", nameof(count));
             var placements = self.Placements(Enumerable.Range(0, count).Select(i => start + i * (stop - start) / (count - 1)));
             return positionsOnly ? [.. placements.Select(l => l.WithEulerAngles(Angle.FromDegrees(0), Angle.FromDegrees(0), Angle.FromDegrees(0)))] : placements;
         }

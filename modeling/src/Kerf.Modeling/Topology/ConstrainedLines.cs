@@ -78,7 +78,7 @@ internal static class ConstrainedSolvers
     internal static GccArg EdgeToQualified2D(Edge edge, Tangency tangency)
     {
         if (!edge.TryGetCurve(out var curve3d, out var range))
-            throw new LayerArgumentException("Can't create a qualified curve from an edge without a 3D curve");
+            throw new ArgumentException("Can't create a qualified curve from an edge without a 3D curve");
         var h2d = Failures.Get(curve3d.ToCurve2D(PlnXY), () => "express the edge in Frame3D.XY");
         // The values match GccEnt_Position, as Kerf.Geometry.Tangency's do
         return new GccArg(TangentTarget2D.Tangent(h2d, range, (global::Kerf.Geometry.Tangency)(int)tangency), h2d, range.Minimum, range.Maximum);
@@ -89,7 +89,7 @@ internal static class ConstrainedSolvers
         if (t.Edge is { } edge)
         {
             if (edge.IsEmpty)
-                throw new LayerArgumentException("Can't create a qualified curve from empty edge");
+                throw new ArgumentException("Can't create a qualified curve from empty edge");
             return EdgeToQualified2D(edge, t.Tangency);
         }
         var p = t.Point!.Value;
@@ -210,7 +210,7 @@ internal static class ConstrainedSolvers
         var args = tangents.Select(AsGccArg).ToList();
         var on = AsGccArg(centerOn);
         if (!on.IsEdge)
-            throw new LayerArgumentException("The centre must lie on an edge (a line, circle or curve).");
+            throw new ArgumentException("The centre must lie on an edge (a line, circle or curve).");
         var circles = Solved(Tangents2D.CirclesCenteredOn(args[0].Target, args[1].Target, on.H2d!, new Interval(on.First, on.Last),
                                                          Constants.Tolerance),
                              "Unable to find a tangent arc with center_on constraint");
@@ -230,7 +230,7 @@ internal static class ConstrainedSolvers
     internal static ShapeList<Edge> ThreeTanArcs(List<Tangent> tangents, Sagitta sagitta)
     {
         if (tangents.Any(t => t.IsPoint))
-            throw new LayerArgumentException("Three tangency targets must all be curves");
+            throw new ArgumentException("Three tangency targets must all be curves");
         var args = tangents.Select(AsGccArg).ToList();
         var circles = Solved(Tangents2D.Circles(args[0].Target, args[1].Target, args[2].Target, Constants.Tolerance),
                              "Unable to find a circle tangent to all three objects");
@@ -283,7 +283,7 @@ internal static class ConstrainedSolvers
     {
         var arg = AsGccArg(tangent);
         if (centerOn.Edge is not { } onEdge)
-            throw new LayerArgumentException("The centre must lie on an edge (a line, circle or curve).");
+            throw new ArgumentException("The centre must lie on an edge (a line, circle or curve).");
         var on = EdgeToQualified2D(onEdge, Tangency.Any);
         var circles = Solved(Tangents2D.CirclesCenteredOn(arg.Target, on.H2d!, radius, new Interval(on.First, on.Last), Constants.Tolerance),
                              "Unable to find circle(s) for TanOnRad constraints");
@@ -325,7 +325,7 @@ internal static class ConstrainedSolvers
     internal static ShapeList<Edge> TanOrientedLines(Tangent tangent, Axis3D reference, double angle)
     {
         if (Math.Abs(Math.Abs(reference.Direction.Z) - 1) < Constants.Tolerance)
-            throw new LayerArgumentException("reference Axis can't be perpendicular to Frame3D.XY");
+            throw new ArgumentException("reference Axis can't be perpendicular to Frame3D.XY");
         var arg = AsGccArg(tangent);
         var thetaAbs = Math.Atan2(reference.Direction.Y, reference.Direction.X) + angle;
         var dir2d = new Direction2D(Math.Cos(thetaAbs), Math.Sin(thetaAbs));

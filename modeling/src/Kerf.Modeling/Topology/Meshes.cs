@@ -65,7 +65,7 @@ public static partial class Operations
     /// <exception cref="ArgumentException"><paramref name="mesh"/> isn't a mesh: it has a face with a surface, or edges.</exception>
     public static Result<Part> MeshToSolid(IShape mesh, MeshSolidOptions? options = null)
     {
-        LayerArgumentNullException.ThrowIfNull(mesh);
+        ArgumentNullException.ThrowIfNull(mesh);
         // One step: the mesh read and the part made inside it, so the part carries the step's warnings and the mesh's
         // earlier ones (decision 3032)
         return Failures.Try(() =>
@@ -86,7 +86,7 @@ public static partial class Operations
     /// <exception cref="ArgumentException"><paramref name="mesh"/> isn't a mesh: it has a face with a surface, or edges.</exception>
     public static Result<System.Collections.Immutable.ImmutableArray<MeshSolid>> MeshToSolids(IShape mesh, MeshSolidOptions? options = null)
     {
-        LayerArgumentNullException.ThrowIfNull(mesh);
+        ArgumentNullException.ThrowIfNull(mesh);
         return Failures.Try(() => SolidsOf(mesh, options));
     }
 
@@ -95,7 +95,7 @@ public static partial class Operations
     {
         var parts = Meshes.Parts(mesh.AsShape());
         if (parts is not { Meshes.Length: > 0, Remainder.IsDefault: true, Problem: null })
-            throw new LayerArgumentException("The shape isn't a mesh: only faces of triangles with no surface, as ImportStl gives, make a solid this way.", nameof(mesh));
+            throw new ArgumentException("The shape isn't a mesh: only faces of triangles with no surface, as ImportStl gives, make a solid this way.", nameof(mesh));
         // Each mesh its own solid, as in every other operation (the kernel's decisions 2809 and 2810)
         return [.. parts.Meshes.Select(m => Failures.Get(m.MakeSolid(options), () => "the mesh's solid"))];
     }

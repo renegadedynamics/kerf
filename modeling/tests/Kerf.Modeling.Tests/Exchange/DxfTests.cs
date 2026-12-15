@@ -345,7 +345,7 @@ public class DxfTests
         Item hidden = read.TableRecords("LTYPE").Single(t => t.Text(2) == "HIDDEN");
         Assert.Equal(3.75 * scale, hidden.Number(40), 1e-12);
         Assert.Equal([2.5 * scale, -1.25 * scale], hidden.Numbers(49));
-        KerfAssert.Throws<ArgumentException>(() => new ExportDxf(new DxfWriteOptions { Unit = (LengthUnit)999 }));
+        Assert.Throws<ArgumentException>(() => new ExportDxf(new DxfWriteOptions { Unit = (LengthUnit)999 }));
     }
 
     [Fact]
@@ -482,7 +482,7 @@ public class DxfTests
         Assert.Equal(4, new ExportDxf().WithShape(edges).EntityCount);
         Assert.Equal(5, new ExportDxf().WithShape(new IShape[] { new Rectangle(20, 10), new Circle(1) }).EntityCount);
         Assert.Equal(0, new ExportDxf().WithShape(default(Edge)).EntityCount);
-        KerfAssert.Throws<ArgumentNullException>(() => new ExportDxf().WithShape((IShape)null!));
+        Assert.Throws<ArgumentNullException>(() => new ExportDxf().WithShape((IShape)null!));
     }
 
     [Theory]
@@ -493,19 +493,19 @@ public class DxfTests
     [InlineData("line\nbreak")]
     [InlineData(" padded")]
     public void InvalidLayerNamesAreRefused(string name)
-        => KerfAssert.Throws<ArgumentException>(() => new ExportDxf().WithLayer(name));
+        => Assert.Throws<ArgumentException>(() => new ExportDxf().WithLayer(name));
 
     [Fact]
     public void LayersAreUniqueAndMustExist()
     {
         var exporter = new ExportDxf().WithLayer("Cut");
-        KerfAssert.Throws<ArgumentException>(() => exporter.WithLayer("cut"));
-        KerfAssert.Throws<ArgumentException>(() => exporter.WithLayer("0"));
-        KerfAssert.Throws<ArgumentException>(() => exporter.WithShape(new Circle(1), "engrave"));
+        Assert.Throws<ArgumentException>(() => exporter.WithLayer("cut"));
+        Assert.Throws<ArgumentException>(() => exporter.WithLayer("0"));
+        Assert.Throws<ArgumentException>(() => exporter.WithShape(new Circle(1), "engrave"));
         Assert.Equal("Cut", Read(exporter.WithShape(new Circle(1), "cut")).Entities.Single().Layer);
         Assert.Equal("0", Read(exporter.WithShape(new Circle(1))).Entities.Single().Layer);
         Assert.Equal("Gravür", Read(new ExportDxf().WithLayer("Gravür").WithShape(new Circle(1), "Gravür")).Entities.Single().Layer);
-        KerfAssert.Throws<ArgumentException>(() => new ExportDxf(new DxfWriteOptions { Version = DxfVersion.R12 }).WithLayer("Gravür"));
+        Assert.Throws<ArgumentException>(() => new ExportDxf(new DxfWriteOptions { Version = DxfVersion.R12 }).WithLayer("Gravür"));
     }
 
     [Fact]
@@ -513,9 +513,9 @@ public class DxfTests
     {
         Assert.Equal(25, (int)Read(new ExportDxf().WithLayer("a", lineWeight: 0.25)).LayerNamed("a")!.Number(370));
         Assert.Equal(211, (int)Read(new ExportDxf(new DxfWriteOptions { DefaultLayer = new DxfLayer("0", null, 2.11, null) })).LayerNamed("0")!.Number(370));
-        KerfAssert.Throws<ArgumentException>(() => new ExportDxf().WithLayer("a", lineWeight: 0.27));
-        KerfAssert.Throws<ArgumentException>(() => new ExportDxf(new DxfWriteOptions { DefaultLayer = new DxfLayer("0", null, -1, null) }));
-        KerfAssert.Throws<ArgumentException>(() => new ExportDxf(new DxfWriteOptions { Tolerance = 0 }));
+        Assert.Throws<ArgumentException>(() => new ExportDxf().WithLayer("a", lineWeight: 0.27));
+        Assert.Throws<ArgumentException>(() => new ExportDxf(new DxfWriteOptions { DefaultLayer = new DxfLayer("0", null, -1, null) }));
+        Assert.Throws<ArgumentException>(() => new ExportDxf(new DxfWriteOptions { Tolerance = 0 }));
     }
 
     [Fact]
@@ -732,17 +732,17 @@ public class DxfTests
         Assert.Equal(new ExportDxf().WithShape(circle).WriteToString(), new ExportDxf(DxfWriteOptions.Default).WithShape(circle).WriteToString());
         Assert.Equal(new ExportDxf().WithShape(circle).WriteToString(), new ExportDxf(new DxfWriteOptions()).WithShape(circle).WriteToString());
         // A file's default layer is "0" whatever it's called here, so another name is refused rather than ignored
-        var named = KerfAssert.Throws<ArgumentException>(() => new DxfWriteOptions { DefaultLayer = new DxfLayer("cut", ColorIndex.Red, null, null) });
+        var named = Assert.Throws<ArgumentException>(() => new DxfWriteOptions { DefaultLayer = new DxfLayer("cut", ColorIndex.Red, null, null) });
         Assert.Equal("DefaultLayer", named.ParamName);
-        KerfAssert.Throws<ArgumentNullException>(() => new DxfWriteOptions { DefaultLayer = null! });
+        Assert.Throws<ArgumentNullException>(() => new DxfWriteOptions { DefaultLayer = null! });
         // Each of the layer's refusals names the option, never a parameter of the code underneath (OPS-A review, N7)
-        Assert.Equal("DefaultLayer", KerfAssert.Throws<ArgumentException>(() => new DxfWriteOptions { DefaultLayer = new DxfLayer("0", (ColorIndex)999, null, null) }).ParamName);
+        Assert.Equal("DefaultLayer", Assert.Throws<ArgumentException>(() => new DxfWriteOptions { DefaultLayer = new DxfLayer("0", (ColorIndex)999, null, null) }).ParamName);
         Assert.Equal("DefaultLayer", Assert.ThrowsAny<ArgumentException>(() => new DxfWriteOptions { DefaultLayer = new DxfLayer("0", null, 0.33, null) }).ParamName);
         Assert.Equal("DefaultLayer", Assert.ThrowsAny<ArgumentException>(() => new DxfWriteOptions { DefaultLayer = new DxfLayer("0", null, null, (LineType)999) }).ParamName);
-        KerfAssert.Throws<ArgumentException>(() => new DxfWriteOptions { Version = (DxfVersion)5 });
-        KerfAssert.Throws<ArgumentException>(() => new DxfWriteOptions { Tolerance = 0 });
-        KerfAssert.Throws<ArgumentException>(() => new DxfWriteOptions { Tolerance = double.NaN });
-        KerfAssert.Throws<ArgumentException>(() => new DxfWriteOptions { Tolerance = double.PositiveInfinity });
+        Assert.Throws<ArgumentException>(() => new DxfWriteOptions { Version = (DxfVersion)5 });
+        Assert.Throws<ArgumentException>(() => new DxfWriteOptions { Tolerance = 0 });
+        Assert.Throws<ArgumentException>(() => new DxfWriteOptions { Tolerance = double.NaN });
+        Assert.Throws<ArgumentException>(() => new DxfWriteOptions { Tolerance = double.PositiveInfinity });
         // The default layer's settings reach the file's layer "0"
         var layer = new DxfWriteOptions { DefaultLayer = new DxfLayer("0", ColorIndex.Blue, 0.5, LineType.Center) };
         Assert.Equal(new DxfLayer("0", ColorIndex.Blue, 0.5, LineType.Center), new ExportDxf(layer).Layers[0]);

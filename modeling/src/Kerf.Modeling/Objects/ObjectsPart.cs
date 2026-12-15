@@ -310,7 +310,7 @@ public class Wedge : BasePartObject
     private static Solid BuildShape(double xsize, double ysize, double zsize, double xmin, double zmin, double xmax, double zmax)
     {
         if (xsize <= 0 || ysize <= 0 || zsize <= 0)
-            throw new LayerArgumentException("xsize, ysize & zsize must all be greater than zero");
+            throw new ArgumentException("xsize, ysize & zsize must all be greater than zero");
         return Failures.Building(() => "wedge", () => WedgeSolid(xsize, ysize, zsize, xmin, zmin, xmax, zmax));
     }
 
@@ -359,7 +359,7 @@ public class ConvexPolyhedron : BasePartObject
     /// <exception cref="ArgumentNullException"><paramref name="points"/> is null.</exception>
     public static Result<ConvexPolyhedron> Make(IEnumerable<Point3D> points, Placement? placement = null, Alignment? align = null)
     {
-        LayerArgumentNullException.ThrowIfNull(points);
+        ArgumentNullException.ThrowIfNull(points);
         // The constructor's failure, a ModelingException, is the result's (decision 2008)
         return Failures.Try(() => new ConvexPolyhedron(points, placement, align));
     }
@@ -372,7 +372,7 @@ public class ConvexPolyhedron : BasePartObject
     /// says which. <see cref="Make"/> gives the same as a result.
     /// </exception>
     public ConvexPolyhedron(IEnumerable<Point3D> points, Placement? placement = null, Alignment? align = null)
-        : base(() => BuildShape(points ?? throw new LayerArgumentNullException(nameof(points))), placement, align ?? Kerf.Modeling.Align.None)
+        : base(() => BuildShape(points ?? throw new ArgumentNullException(nameof(points))), placement, align ?? Kerf.Modeling.Align.None)
     {
     }
 

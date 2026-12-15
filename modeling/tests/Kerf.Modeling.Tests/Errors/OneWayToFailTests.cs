@@ -79,7 +79,7 @@ public class OneWayToFailTests
         Result<Sketch> section = Section(sphere, Frame3D.XY);
         Assert.Equal(100 * Math.PI, section.Value.Area, 5);
         Assert.True(Section(new Part(), Frame3D.XY).Value.IsEmpty);
-        KerfAssert.Throws<ArgumentNullException>(() => Section(sphere, (IEnumerable<Frame3D>)null!));
+        Assert.Throws<ArgumentNullException>(() => Section(sphere, (IEnumerable<Frame3D>)null!));
         Result<Sketch> traced = Trace(global::Kerf.Construction.ShapeFactory.Line(P(0, 0), P(10, 0)).Value, 1);
         Assert.Equal(10, traced.Value.Area, 5);
     }
@@ -102,7 +102,7 @@ public class OneWayToFailTests
         Assert.Equal(ModelingDiagnostics.ForeignSelection,
                      Hollow(box, -2, new ModelOffsetOptions { Openings = [copy.Faces().OrderBy(Axis3D.ZAxis).Last()] }).Error!.Code);
         // Misuse still throws
-        KerfAssert.Throws<ArgumentNullException>(() => Hollow(null!, -2));
+        Assert.Throws<ArgumentNullException>(() => Hollow(null!, -2));
     }
 
     [Fact]
@@ -214,12 +214,12 @@ public class OneWayToFailTests
     public void Misuse_throws_and_failures_are_results()
     {
         var box = new Box(20, 20, 20);
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Hollow(box, double.NaN));
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Hollow(box, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Hollow(box, double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Hollow(box, 0));
         Assert.Throws<InvalidOperationException>(() => Hollow(new Part(), -1));
         var line = global::Kerf.Construction.ShapeFactory.Line(P(0, 0), P(10, 0)).Value;
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Trace(line, 0));
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Trace(line, -1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Trace(line, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Trace(line, -1));
         // Another copy's edges are the selection's failure, as Fillet's are
         var copy = new Box(20, 20, 20);
         Assert.Equal(ModelingDiagnostics.ForeignSelection, Assert.Throws<ModelingException>(() => box.FilletRadiusBound(copy.Edges())).Error.Code);
@@ -301,16 +301,16 @@ public class OneWayToFailTests
     public void Quiet_results_are_loud()
     {
         var box = new Box(20, 20, 20);
-        KerfAssert.Throws<ArgumentException>(() => box.FindMaximumFilletRadius([]));
-        KerfAssert.Throws<ArgumentException>(() => box.FindMaximumChamferDistance([]));
+        Assert.Throws<ArgumentException>(() => box.FindMaximumFilletRadius([]));
+        Assert.Throws<ArgumentException>(() => box.FindMaximumChamferDistance([]));
         // A sphere of radius 5 hollowed by 6: the kernel's reason, with the most that fits
         var hollowed = Hollow(new Sphere(5), -6);
         Assert.Equal(OffsetDiagnostics.TooLarge, hollowed.Error!.Code);
         Assert.True(hollowed.Error.TryGetValue(DiagnosticValue.Limit, out double most));
         Assert.Equal(5, most, 6);
         Assert.Contains("to or past its centre", hollowed.Error.Message, StringComparison.Ordinal);
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Thicken(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-5 * 0.5, 5 * 0.5), new Interval(-5 * 0.5, 5 * 0.5)), checkResult: true).Value, 0));
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Operations.Thicken(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-5 * 0.5, 5 * 0.5), new Interval(-5 * 0.5, 5 * 0.5)), checkResult: true).Value, double.NaN).Value.Solids()[0]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => Thicken(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-5 * 0.5, 5 * 0.5), new Interval(-5 * 0.5, 5 * 0.5)), checkResult: true).Value, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Operations.Thicken(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-5 * 0.5, 5 * 0.5), new Interval(-5 * 0.5, 5 * 0.5)), checkResult: true).Value, double.NaN).Value.Solids()[0]);
     }
 
     [Fact]

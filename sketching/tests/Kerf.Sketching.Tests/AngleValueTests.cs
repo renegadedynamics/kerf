@@ -49,9 +49,9 @@ public class AngleValueTests
     public void A_number_for_an_angle_and_an_angle_for_a_distance_are_refused()
     {
         var sketch = Corner();
-        var number = KerfAssert.Throws<ArgumentException>(() => sketch.WithValue("ang", 45));
+        var number = Assert.Throws<ArgumentException>(() => sketch.WithValue("ang", 45));
         Assert.Contains("'ang' is an angle", number.Message, StringComparison.Ordinal);
-        var angle = KerfAssert.Throws<ArgumentException>(() => sketch.WithValue("la", Angle.FromDegrees(45)));
+        var angle = Assert.Throws<ArgumentException>(() => sketch.WithValue("la", Angle.FromDegrees(45)));
         Assert.Contains("'la'", angle.Message, StringComparison.Ordinal);
         Assert.Equal(45.0, sketch.WithValue("ang", Angle.FromDegrees(45)).Constraint("ang").Angle!.Value.Degrees);
     }
@@ -60,7 +60,7 @@ public class AngleValueTests
     public void A_sweep_outside_a_turn_is_refused_in_the_unit_given()
     {
         var arc = new ConstrainedSketch().Arc("c", new Point2D(0, 0), new Point2D(1, 0), new Point2D(0, 1));
-        var e = KerfAssert.Throws<ArgumentOutOfRangeException>(() => arc.SweepAngle("s", "c", Angle.FromRadians(7)));
+        var e = Assert.Throws<ArgumentOutOfRangeException>(() => arc.SweepAngle("s", "c", Angle.FromRadians(7)));
         Assert.Equal("angle", e.ParamName);
         Assert.Equal(90.0, ((SketchArc)arc.SweepAngle("s", "c", Angle.RightAngle).Solve().Value.Entity("c")).SweepAngle.Degrees, 9);
     }
@@ -72,9 +72,9 @@ public class AngleValueTests
             .Line("o", new Point2D(2, 0), new Point2D(5, 1))
             .Line("k", new Point2D(1, 2), new Point2D(3, 4))
             .Point("p", new Point2D(0, 0));
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => lines.Rotated("r", "k", "o", "p", Angle.FromDegrees(120), 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => lines.Rotated("r", "k", "o", "p", Angle.FromDegrees(120), 3));
         // 2π/3 radians is 120.00000000000001°: three of them are still a whole turn
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => lines.Rotated("r", "k", "o", "p", Angle.FromRadians(2 * Math.PI / 3), 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => lines.Rotated("r", "k", "o", "p", Angle.FromRadians(2 * Math.PI / 3), 3));
         Assert.Equal(1, lines.Rotated("r", "k", "o", "p", Angle.FromRadians(2 * Math.PI / 3), 1).Constraints.Count(c => c.Id == "r"));
     }
 }

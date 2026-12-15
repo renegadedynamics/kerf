@@ -44,18 +44,18 @@ public partial class Curve
     /// <exception cref="ArgumentException">No elements, a null or empty one, or a join index outside 0 to n − 1.</exception>
     public static Result<Curve> Join(IEnumerable<BaseEdgeObject> elements, IEnumerable<int>? smoothAt = null)
     {
-        LayerArgumentNullException.ThrowIfNull(elements);
+        ArgumentNullException.ThrowIfNull(elements);
         var list = elements.ToList();
         if (list.Count == 0)
-            throw new LayerArgumentException("A curve is joined from at least one element.", nameof(elements));
+            throw new ArgumentException("A curve is joined from at least one element.", nameof(elements));
         for (int i = 0; i < list.Count; i++)
             if (list[i] is null || list[i].IsEmpty)
-                throw new LayerArgumentException($"Element {i} is null or empty.", nameof(elements));
+                throw new ArgumentException($"Element {i} is null or empty.", nameof(elements));
         var smooth = new SortedSet<int>();
         foreach (int j in smoothAt ?? [])
         {
             if (j < 0 || j >= list.Count)
-                throw new LayerArgumentException($"Join {j} isn't one of the curve's: they are 0 to {list.Count - 1} (the last only where it closes).", nameof(smoothAt));
+                throw new ArgumentException($"Join {j} isn't one of the curve's: they are 0 to {list.Count - 1} (the last only where it closes).", nameof(smoothAt));
             smooth.Add(j);
         }
         return Failures.Try(() => new Curve(() => CurveJoiner.Join(list, smooth)));

@@ -169,7 +169,7 @@ public sealed partial class SketchSolution
     {
         var constraint = Sketch.Constraint(dimension);
         if (!constraint.IsDimension)
-            throw new LayerArgumentException($"'{dimension}' is a {constraint.Kind} constraint, not a dimension.", nameof(dimension));
+            throw new ArgumentException($"'{dimension}' is a {constraint.Kind} constraint, not a dimension.", nameof(dimension));
         return SketchMeasure.Of(constraint, Solving.Measures.Of(constraint, Sketch));
     }
 
@@ -210,7 +210,7 @@ public sealed partial class SketchSolution
     {
         var entity = Sketch.Entity(curve);
         if (entity is SketchPoint)
-            throw new LayerArgumentException($"'{curve}' is a point; a point has no edge (see GlobalPoint).", nameof(curve));
+            throw new ArgumentException($"'{curve}' is a point; a point has no edge (see GlobalPoint).", nameof(curve));
         if (Solving.SketchSolver.IsDegenerate(entity, out string why))
             throw new InvalidOperationException($"'{curve}' has collapsed ({why}), so no edge can be made of it.");
         return MakeEdge(entity);

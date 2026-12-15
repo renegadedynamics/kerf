@@ -44,7 +44,7 @@ public class PlacementList : IReadOnlyList<Placement>
 
     private static List<Placement> Each<T>(IEnumerable<T> items, Func<T, Placement> place)
     {
-        LayerArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(items);
         return [.. MoveToExisting(items.Select(place))];
     }
 
@@ -63,7 +63,7 @@ public class PlacementList : IReadOnlyList<Placement>
     private protected static void CheckCount(long count)
     {
         if (count > MaxCount)
-            throw new LayerArgumentException($"A pattern of {count} placements is more than the {MaxCount} allowed");
+            throw new ArgumentException($"A pattern of {count} placements is more than the {MaxCount} allowed");
     }
 
     /// <summary>The placements, in local construction coordinates.</summary>
@@ -133,7 +133,7 @@ public class GridPlacements : PlacementList
     private static List<Placement> Make(double xSpacing, double ySpacing, int xCount, int yCount, Alignment align, out Vector3D size, out Point3D min)
     {
         if (xCount < 1 || yCount < 1)
-            throw new LayerArgumentException($"At least 1 elements required, requested {xCount}, {yCount}");
+            throw new ArgumentException($"At least 1 elements required, requested {xCount}, {yCount}");
         CheckCount((long)xCount * yCount);
         size = new Vector3D(xSpacing * (xCount - 1), ySpacing * (yCount - 1), 0);
         var offset = align.Offset(Point3D.Origin, size.ToPoint());
@@ -165,7 +165,7 @@ public class PolarPlacements : PlacementList
     private static List<Placement> Make(double radius, int count, double startAngle, double angularRange, bool rotate, bool endpoint)
     {
         if (count < 1)
-            throw new LayerArgumentException($"At least 1 elements required, requested {count}");
+            throw new ArgumentException($"At least 1 elements required, requested {count}");
         CheckCount(count);
         var step = count == 1 ? 0.0 : angularRange / (count - (endpoint ? 1 : 0));
         var placements = new List<Placement>();
@@ -223,7 +223,7 @@ public class HexPlacements : PlacementList
         var xSpacing = 3 * diagonal / 4;
         var ySpacing = diagonal * Math.Sqrt(3) / 2;
         if (xSpacing <= 0 || ySpacing <= 0 || xCount < 1 || yCount < 1)
-            throw new LayerArgumentException("Spacing and count must be > 0 ");
+            throw new ArgumentException("Spacing and count must be > 0 ");
         CheckCount((long)xCount * yCount);
         // The raw coordinates from the bottom left
         var points = new List<Point3D>();

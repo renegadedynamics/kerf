@@ -160,6 +160,6 @@ public class LoftThrowsTests
         Assert.Throws<OperationCanceledException>(() => ControlledLoft.Netted<int>(() => throw new OperationCanceledException()));
         // Through Loft: an interpolation not one of its values is misuse, thrown as before
         var sections = new[] { (Shape)LoftEndsTests.Circle(1, 0), LoftEndsTests.Circle(1, 5) };
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Loft(sections, new ModelLoftOptions { Interpolation = (LoftInterpolation)99 }));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Loft(sections, new ModelLoftOptions { Interpolation = (LoftInterpolation)99 }));
     }
 }

@@ -46,7 +46,7 @@ public class TopologyDirectTests
         Part scaled = part.Scaled(new Vector3D(2, 3, 4), new Point3D(0, 0, 0));
         Assert.Equal(24, scaled.Volume, 6);
         Assert.Equal(1, part.Volume, 7);
-        KerfAssert.Throws<ArgumentException>(() => part.Scaled(new Vector3D(2, 0, 4)));
+        Assert.Throws<ArgumentException>(() => part.Scaled(new Vector3D(2, 0, 4)));
         // a flat sketch has nothing for a zero to collapse along its normal
         Sketch flat = new Rectangle(1, 2);
         Assert.Equal(4, ((Sketch)flat.Scaled(new Vector3D(2, 1, 0))).Area, 6);
@@ -297,7 +297,7 @@ public class TopologyDirectTests
         // a single location has no size
         var one = new GridPlacements(2, 3, 1, 1);
         Check.Near(new Vector3D(0, 0, 0), one.Size);
-        KerfAssert.Throws<ArgumentException>(() => new GridPlacements(2, 3, 0, 1));
+        Assert.Throws<ArgumentException>(() => new GridPlacements(2, 3, 0, 1));
     }
 
     [Fact]

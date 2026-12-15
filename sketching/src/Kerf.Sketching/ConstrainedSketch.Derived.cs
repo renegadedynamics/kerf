@@ -88,7 +88,7 @@ public sealed partial class ConstrainedSketch
     {
         string[] users = [.. _derived.Where(d => d.From == id || d.To == id).Select(d => d.Id)];
         if (users.Length > 0)
-            throw new LayerArgumentException($"'{id}' is named by {string.Join(", ", users.Select(u => $"'{u}'"))}; remove those first.", nameof(id));
+            throw new ArgumentException($"'{id}' is named by {string.Join(", ", users.Select(u => $"'{u}'"))}; remove those first.", nameof(id));
         return new(Frame, Entities, Constraints, _entityById, _constraintById, _structure, tags: WithoutTagsOn(id),
                    derived: _derived.RemoveAll(d => d.Id == id));
     }
@@ -97,12 +97,12 @@ public sealed partial class ConstrainedSketch
     {
         var entity = ResolveEntity(curve, parameter);
         if (entity is SketchPoint)
-            throw new LayerArgumentException($"'{curve}' is a point; a derived point is on a curve.", parameter);
+            throw new ArgumentException($"'{curve}' is a point; a derived point is on a curve.", parameter);
     }
 
     private void CheckDerivedEnd(string point, string parameter)
     {
-        LayerArgumentNullException.ThrowIfNull(point, parameter);
+        ArgumentNullException.ThrowIfNull(point, parameter);
         if (!IsDerived(point))
             ResolvePoint(point, parameter);
     }
@@ -110,7 +110,7 @@ public sealed partial class ConstrainedSketch
     private static void CheckDerivedFraction(double fraction)
     {
         if (!(fraction >= 0 && fraction <= 1))
-            throw new LayerArgumentOutOfRangeException(nameof(fraction), fraction, "A fraction is from 0 to 1.");
+            throw new ArgumentOutOfRangeException(nameof(fraction), fraction, "A fraction is from 0 to 1.");
     }
 }
 
@@ -228,9 +228,9 @@ public sealed partial class SketchSolution
     /// <see cref="ConstrainedSketch.DerivedPoints"/>).</exception>
     public Result<Point2D> DerivedPosition(string id)
     {
-        LayerArgumentNullException.ThrowIfNull(id);
+        ArgumentNullException.ThrowIfNull(id);
         if (!Sketch.IsDerived(id))
-            throw new LayerArgumentException($"'{id}' isn't a derived point of the sketch.", nameof(id));
+            throw new ArgumentException($"'{id}' isn't a derived point of the sketch.", nameof(id));
         if (Derived.TryGetValue(id, out var value) && value.Global is { } point)
             return Local(Frame, point);
         var why = value?.Failure is { } failure

@@ -193,7 +193,7 @@ public abstract partial class ModelShape
         ReferencePoints.CheckFraction(fraction, nameof(fraction));
         var sub = OwnSubShape(edge, paramName);
         if (sub.Type != ShapeKind.Edge)
-            throw new LayerArgumentException("A point at a fraction is put on an edge.", paramName);
+            throw new ArgumentException("A point at a fraction is put on an edge.", paramName);
         var table = _tags is { } own && own.AnswersFor(_shape) ? own : TagTable.Empty;
         var sources = _tagSources;
         if (_tags is { } stale && !stale.AnswersFor(_shape))
@@ -212,19 +212,19 @@ public abstract partial class ModelShape
     /// <summary>A vertex, edge or face of this object, as given; else the argument's misuse.</summary>
     private Shape OwnSubShape(IShape subShape, string paramName)
     {
-        LayerArgumentNullException.ThrowIfNull(subShape, paramName);
+        ArgumentNullException.ThrowIfNull(subShape, paramName);
         var sub = subShape.AsShape();
         if (sub.IsDefault || sub.Type is not (ShapeKind.Vertex or ShapeKind.Edge or ShapeKind.Face))
-            throw new LayerArgumentException($"A tag is put on a vertex, edge or face, not a {TopoUtil.KindName(sub).ToLowerInvariant()}.", paramName);
+            throw new ArgumentException($"A tag is put on a vertex, edge or face, not a {TopoUtil.KindName(sub).ToLowerInvariant()}.", paramName);
         if (this.IsEmpty || !TopoUtil.Entities(_shape, sub.Type).Any(s => s.IsSame(sub)))
-            throw new LayerArgumentException($"The {Kind(sub.Type)} isn't one of this {GetType().Name}'s (as it is now, where it is placed).", paramName);
+            throw new ArgumentException($"The {Kind(sub.Type)} isn't one of this {GetType().Name}'s (as it is now, where it is placed).", paramName);
         return sub;
     }
 
     /// <summary>A copy with the tags given added (each a tag and a vertex, edge or face of this object).</summary>
     internal ModelShape WithTagsCore(IEnumerable<(string Tag, IShape SubShape)> tags, string paramName)
     {
-        LayerArgumentNullException.ThrowIfNull(tags, paramName);
+        ArgumentNullException.ThrowIfNull(tags, paramName);
         var table = _tags is { } own && own.AnswersFor(_shape) ? own : TagTable.Empty;
         var sources = _tagSources;
         // A table this object no longer answers for is of what it was made from: not carried, as before
@@ -238,7 +238,7 @@ public abstract partial class ModelShape
             any = true;
         }
         if (!any)
-            throw new LayerArgumentException("Nothing was given to tag.", paramName);
+            throw new ArgumentException("Nothing was given to tag.", paramName);
         var copy = (ModelShape)MemberwiseClone();
         copy._tags = table;
         copy._tagSources = sources;

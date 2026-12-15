@@ -18,7 +18,7 @@ public static class PointExtensions
 
     /// <summary>A distance tolerance checked: zero or more, else <see cref="ArgumentOutOfRangeException"/> (NaN too).</summary>
     internal static double NearDistance(double tolerance, string name) =>
-        tolerance >= 0 ? tolerance : throw new LayerArgumentOutOfRangeException(name, tolerance, "A tolerance is a distance, zero or more.");
+        tolerance >= 0 ? tolerance : throw new ArgumentOutOfRangeException(name, tolerance, "A tolerance is a distance, zero or more.");
 
     static string Text(double x, double y, double z, string? format) =>
         $"({Formatting.Component(x, format)}, {Formatting.Component(y, format)}, {Formatting.Component(z, format)})";

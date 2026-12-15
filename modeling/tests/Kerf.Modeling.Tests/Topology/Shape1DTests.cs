@@ -457,7 +457,7 @@ public class Shape1DTests
         var arc = CurveObjects.CenterArc(new Point3D(0, 0, 0), 5, 0, 90);
         var outside = arc.Offset2D(8, side: Side.Right, closed: false);
         Check.AlmostEqual(13 * Math.PI / 2, outside.Length, 5);
-        var e = KerfAssert.Throws<ArgumentException>(() => arc.Offset2D(8, side: Side.Left, closed: false));
+        var e = Assert.Throws<ArgumentException>(() => arc.Offset2D(8, side: Side.Left, closed: false));
         Assert.Contains("LEFT side", e.Message);
     }
 
@@ -582,7 +582,7 @@ public class Shape1DTests
         var e = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value;
         var ePlus = e + Array.Empty<Shape>();
         Assert.True(e.IsSame(ePlus.Edges()[0]));
-        KerfAssert.Throws<ArgumentNullException>(() => e + (ModelShape)null!);
+        Assert.Throws<ArgumentNullException>(() => e + (ModelShape)null!);
     }
 
     [Fact]
@@ -597,7 +597,7 @@ public class Shape1DTests
         var (top, bottom) = default(Edge).SplitBoth(Frame3D.XZ.Offset(0.5));
         Assert.True(top.Count == 0 && bottom.Count == 0);
         Assert.Empty(default(Edge).Split(Frame3D.XZ.Offset(0.5), Keep.All));
-        var e = KerfAssert.Throws<ArgumentException>(() => global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value.Split(default(Face)));
+        var e = Assert.Throws<ArgumentException>(() => global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value.Split(default(Face)));
         Assert.Contains("empty tool", e.Message);
     }
 

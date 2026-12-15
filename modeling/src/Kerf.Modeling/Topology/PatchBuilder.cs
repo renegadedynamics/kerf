@@ -52,42 +52,42 @@ internal static partial class PatchBuilder
     /// <summary>The edges given and the options, checked as a caller could check them, without geometry.</summary>
     internal static Request Given(IEnumerable<IShape> boundary, PatchOptions options)
     {
-        LayerArgumentNullException.ThrowIfNull(boundary);
-        LayerArgumentNullException.ThrowIfNull(options);
+        ArgumentNullException.ThrowIfNull(boundary);
+        ArgumentNullException.ThrowIfNull(options);
         var edges = ImmutableArray.CreateBuilder<Edge>();
         foreach (var item in boundary)
         {
             if (item is null)
-                throw new LayerArgumentException("A shape given to a patch's boundary is null.", nameof(boundary));
+                throw new ArgumentException("A shape given to a patch's boundary is null.", nameof(boundary));
             var shape = item.AsShape();
             if (shape.IsDefault)
                 continue;
             if (shape.Type is not (ShapeKind.Edge or ShapeKind.Wire or ShapeKind.Compound))
-                throw new LayerArgumentException($"A patch's boundary is edges, wires or curves, not a {TopoUtil.KindName(shape)}.", nameof(boundary));
+                throw new ArgumentException($"A patch's boundary is edges, wires or curves, not a {TopoUtil.KindName(shape)}.", nameof(boundary));
             if (shape.Type == ShapeKind.Compound && shape.SubShapes<Face>().Any())
-                throw new LayerArgumentException("A patch's boundary is edges, wires or curves, not faces: give a face's edges or outer wire.", nameof(boundary));
+                throw new ArgumentException("A patch's boundary is edges, wires or curves, not faces: give a face's edges or outer wire.", nameof(boundary));
             foreach (var edge in shape.SubShapes<Edge>())
                 if (!edge.IsDegenerate)
                     edges.Add(edge);
         }
         if (edges.Count == 0)
-            throw new LayerArgumentException("A patch needs the edges of a closed loop, and none were given.", nameof(boundary));
+            throw new ArgumentException("A patch needs the edges of a closed loop, and none were given.", nameof(boundary));
         if (!(options.Tolerance > 0) || !double.IsFinite(options.Tolerance))
-            throw new LayerArgumentException($"A patch's tolerance must be positive and finite, not {options.Tolerance}.", nameof(options));
+            throw new ArgumentException($"A patch's tolerance must be positive and finite, not {options.Tolerance}.", nameof(options));
         if (!(options.AngularTolerance.Radians > 0) || !double.IsFinite(options.AngularTolerance.Radians))
-            throw new LayerArgumentException("A patch's angular tolerance must be positive and finite.", nameof(options));
+            throw new ArgumentException("A patch's angular tolerance must be positive and finite.", nameof(options));
         if (options.MaxDegree < 3)
-            throw new LayerArgumentException($"A patch's highest degree must be at least 3, not {options.MaxDegree}.", nameof(options));
+            throw new ArgumentException($"A patch's highest degree must be at least 3, not {options.MaxDegree}.", nameof(options));
         if (options.MaxSegments < 1)
-            throw new LayerArgumentException($"A patch's most segments must be at least 1, not {options.MaxSegments}.", nameof(options));
+            throw new ArgumentException($"A patch's most segments must be at least 1, not {options.MaxSegments}.", nameof(options));
         if (options.Timeout != Timeout.InfiniteTimeSpan && (options.Timeout <= TimeSpan.Zero || options.Timeout > LongestTimeout))
-            throw new LayerArgumentOutOfRangeException(nameof(options), options.Timeout, string.Create(CultureInfo.InvariantCulture, $"A patch's time limit must be positive and at most {LongestTimeout} ({LongestTimeout.TotalMilliseconds:F0} ms, about 49.7 days), or Timeout.InfiniteTimeSpan for none, not {options.Timeout}."));
+            throw new ArgumentOutOfRangeException(nameof(options), options.Timeout, string.Create(CultureInfo.InvariantCulture, $"A patch's time limit must be positive and at most {LongestTimeout} ({LongestTimeout.TotalMilliseconds:F0} ms, about 49.7 days), or Timeout.InfiniteTimeSpan for none, not {options.Timeout}."));
         if (options.TangentTo.IsDefault || options.Points.IsDefault)
-            throw new LayerArgumentException("A patch's TangentTo and Points must be arrays, empty for none.", nameof(options));
+            throw new ArgumentException("A patch's TangentTo and Points must be arrays, empty for none.", nameof(options));
         if (options.TangentTo.Any(f => f.IsDefault))
-            throw new LayerArgumentException("A face given to a patch's TangentTo is null.", nameof(options));
+            throw new ArgumentException("A face given to a patch's TangentTo is null.", nameof(options));
         if (options.Points.Any(p => !double.IsFinite(p.X) || !double.IsFinite(p.Y) || !double.IsFinite(p.Z)))
-            throw new LayerArgumentException("A point given to a patch's Points isn't finite.", nameof(options));
+            throw new ArgumentException("A point given to a patch's Points isn't finite.", nameof(options));
         return new Request(edges.ToImmutable(), options);
     }
 

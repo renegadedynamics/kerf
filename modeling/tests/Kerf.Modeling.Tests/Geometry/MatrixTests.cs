@@ -41,9 +41,9 @@ public class MatrixTests
         // 12 values: the fourth row is implied
         Assert.Equal(vals4x4, Values(GeneralTransform3D.FromValues(new double[,] { { 1, 0, 0, 1 }, { 0, 1, 0, 2 }, { 0, 0, 1, 3 } })));
 
-        KerfAssert.Throws<ArgumentException>(() =>
+        Assert.Throws<ArgumentException>(() =>
             GeneralTransform3D.FromValues(new double[,] { { 1, 0, 0, 1 }, { 0, 1, 0, 2 }, { 0, 0, 1, 3 }, { 1, 2, 3, 4 } }));
-        KerfAssert.Throws<ArgumentException>(() => GeneralTransform3D.FromValues(new double[,] { { 1, 2, 3 }, { 1, 2, 3 }, { 1, 2, 3 } }));
+        Assert.Throws<ArgumentException>(() => GeneralTransform3D.FromValues(new double[,] { { 1, 2, 3 }, { 1, 2, 3 }, { 1, 2, 3 } }));
 
         var m = new GeneralTransform3D();
         Assert.Throws<IndexOutOfRangeException>(() => m.At(0, 4));

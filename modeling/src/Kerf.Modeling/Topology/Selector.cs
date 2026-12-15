@@ -18,7 +18,7 @@ public sealed class Selector : IEquatable<Selector>
     public Selector(ShapeKind of, IEnumerable<Stage> steps)
     {
         if (of is not (ShapeKind.Face or ShapeKind.Edge or ShapeKind.Vertex))
-            throw new LayerArgumentException($"A selector selects faces, edges or vertices, not {of}", nameof(of));
+            throw new ArgumentException($"A selector selects faces, edges or vertices, not {of}", nameof(of));
         ShapeKind = of;
         Steps = [.. steps];
     }
@@ -43,7 +43,7 @@ public sealed class Selector : IEquatable<Selector>
     /// <exception cref="ArgumentNullException"><paramref name="shape"/> is null.</exception>
     public Result<ShapeList<Shape>> Apply(IShape shape)
     {
-        LayerArgumentNullException.ThrowIfNull(shape);
+        ArgumentNullException.ThrowIfNull(shape);
         return Failures.Carrying(() => ApplyCore(shape));
     }
 
@@ -594,26 +594,26 @@ public sealed class Selector : IEquatable<Selector>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="count"/> is less than 1, or <paramref name="maxSteps"/> is negative.</exception>
     public static IReadOnlyList<Selector> For(IShape shape, IEnumerable<Shape> picked, int count = 3, int maxSteps = 3)
     {
-        LayerArgumentNullException.ThrowIfNull(picked);
+        ArgumentNullException.ThrowIfNull(picked);
         return Find(shape, [.. picked], count, maxSteps);
     }
 
     private static List<Selector> Find(IShape shape, List<Shape> picked, int count, int maxSteps)
     {
-        LayerArgumentNullException.ThrowIfNull(shape);
+        ArgumentNullException.ThrowIfNull(shape);
         if (picked.Count == 0)
-            throw new LayerArgumentException("Nothing was picked", nameof(picked));
+            throw new ArgumentException("Nothing was picked", nameof(picked));
         foreach (var pick in picked)
             if (pick.IsDefault || pick.Type is not (ShapeKind.Face or ShapeKind.Edge or ShapeKind.Vertex))
-                throw new LayerArgumentException($"Only a face, edge or vertex can be picked, not a {TopoUtil.KindName(pick)}", nameof(picked));
+                throw new ArgumentException($"Only a face, edge or vertex can be picked, not a {TopoUtil.KindName(pick)}", nameof(picked));
         var of = picked[0].Type;
         int mixed = picked.FindIndex(p => p.Type != of);
         if (mixed >= 0)
-            throw new LayerArgumentException(
+            throw new ArgumentException(
                 $"The picks must be all faces, all edges or all vertices, not both a {of.ToString().ToLowerInvariant()} and a {picked[mixed].Type.ToString().ToLowerInvariant()}",
                 nameof(picked));
-        LayerArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
-        LayerArgumentOutOfRangeException.ThrowIfNegative(maxSteps);
+        ArgumentOutOfRangeException.ThrowIfLessThan(count, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxSteps);
 
         var all = new Selector(of, []).Apply(shape).Value;
         var index = new Dictionary<Shape, int>(all.Count, ShapeComparer.Same);
@@ -625,7 +625,7 @@ public sealed class Selector : IEquatable<Selector>
         foreach (var pick in wanted)
             targets[t++] = index.TryGetValue(pick, out int at)
                 ? at
-                : throw new LayerArgumentException($"The {of.ToString().ToLowerInvariant()} isn't one of the shape's", nameof(picked));
+                : throw new ArgumentException($"The {of.ToString().ToLowerInvariant()} isn't one of the shape's", nameof(picked));
         Array.Sort(targets);
 
         var found = new List<Selector>();

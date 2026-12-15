@@ -316,9 +316,9 @@ public static partial class Operations
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="tolerance"/> is negative, infinite or not a number.</exception>
     public static Result<ShapeList<Wire>> ConnectEdges(IEnumerable<IShape1D> curves, double tolerance = 1e-9)
     {
-        LayerArgumentNullException.ThrowIfNull(curves);
+        ArgumentNullException.ThrowIfNull(curves);
         if (!(tolerance >= 0 && double.IsFinite(tolerance)))
-            throw new LayerArgumentOutOfRangeException(nameof(tolerance), tolerance, "A tolerance must be a distance of zero or more.");
+            throw new ArgumentOutOfRangeException(nameof(tolerance), tolerance, "A tolerance must be a distance of zero or more.");
         var edges = curves.SelectMany(c => c.Edges()).ToList();
         return Failures.Try(() => OneD.EdgesToWires(edges, tolerance));
     }
@@ -329,7 +329,7 @@ public static partial class Operations
     /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
     public static Result<ShapeList<Wire>> ConnectEdges(IEnumerable<Edge> edges, double tolerance = 1e-9)
     {
-        LayerArgumentNullException.ThrowIfNull(edges);
+        ArgumentNullException.ThrowIfNull(edges);
         return ConnectEdges(edges.Select(e => (IShape1D)e), tolerance);
     }
 
@@ -353,9 +353,9 @@ public static partial class Operations
     public static Result<Line> Interpolate(Edge first, Edge second, double fraction = 0.5)
     {
         if (first.IsEmpty || second.IsEmpty)
-            throw new LayerArgumentException("An edge to interpolate between is empty.", first.IsEmpty ? nameof(first) : nameof(second));
+            throw new ArgumentException("An edge to interpolate between is empty.", first.IsEmpty ? nameof(first) : nameof(second));
         if (!(fraction >= 0 && fraction <= 1))
-            throw new LayerArgumentOutOfRangeException(nameof(fraction), fraction, "A fraction must be from 0 to 1.");
+            throw new ArgumentOutOfRangeException(nameof(fraction), fraction, "A fraction must be from 0 to 1.");
         return Failures.Try(() =>
         {
             // The ends are paired by the way each edge runs, which PositionAt follows
@@ -389,7 +389,7 @@ public static partial class Operations
 
     private static Result<Sketch> FillOutlineOf(IEnumerable<Shape> edges, List<IShape> given)
     {
-        LayerArgumentNullException.ThrowIfNull(edges);
+        ArgumentNullException.ThrowIfNull(edges);
         return Failures.Carrying(() =>
         {
             var warnings = ImmutableArray<Diagnostic>.Empty;
@@ -407,7 +407,7 @@ public static partial class Operations
             if (item.IsWire() || item.IsCompound())
                 outerEdges.AddRange(item.Edges());
             else
-                outerEdges.Add(item.IsEdge() ? (Edge)item : throw new LayerArgumentException($"Unable to make a face from a {TopoUtil.KindName(item)}"));
+                outerEdges.Add(item.IsEdge() ? (Edge)item : throw new ArgumentException($"Unable to make a face from a {TopoUtil.KindName(item)}"));
         }
         if (outerEdges.Count == 0)
             return new Sketch();   // a face of no edges is nothing
@@ -586,7 +586,7 @@ public static partial class Operations
     /// <exception cref="ArgumentNullException"><paramref name="edges"/> is null.</exception>
     public static Result<Sketch> ConvexHull(IEnumerable<Edge> edges)
     {
-        LayerArgumentNullException.ThrowIfNull(edges);
+        ArgumentNullException.ThrowIfNull(edges);
         return Failures.Try(() => MakeHullOrThrow(edges));
     }
 
@@ -656,10 +656,10 @@ public static partial class Operations
 
     private static Result<Sketch> TraceOf(IEnumerable<Shape> lines, double lineWidth)
     {
-        LayerArgumentNullException.ThrowIfNull(lines);
+        ArgumentNullException.ThrowIfNull(lines);
         // A width of nothing, or less, traces nothing a caller could mean: misuse, checked before any geometry
         if (!(lineWidth > 0) || double.IsInfinity(lineWidth))
-            throw new LayerArgumentOutOfRangeException(nameof(lineWidth), lineWidth, "A trace's line width must be a positive number.");
+            throw new ArgumentOutOfRangeException(nameof(lineWidth), lineWidth, "A trace's line width must be a positive number.");
         return Failures.Try(() => TraceOrThrow(lines, lineWidth));
     }
 

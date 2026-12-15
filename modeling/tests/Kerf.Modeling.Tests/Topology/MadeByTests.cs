@@ -345,8 +345,8 @@ public class MadeByTests
     [Fact]
     public void NoSelectionIsRefusedAndEveryOperatorHasItsObjectForm()
     {
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new Box(1, 1, 1).Faces(default(Select)));
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new Part(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape).Faces(default(Select)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Box(1, 1, 1).Faces(default(Select)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Part(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape).Faces(default(Select)));
         var cutter = Placement.Translation(20, 0, 0) * new Box(40, 10, 20);
         Assert.Equal(3, (Plate & (IEnumerable<ModelShape>)[cutter]).FacesMadeBy(cutter).Value.Count);
     }
@@ -428,8 +428,8 @@ public class MadeByTests
         var joined = Plate + boss;
         var rounded = Ops.Fillet(joined, joined.EdgesMadeBy(boss).Value.Where(e => Near(e.Center().Z, 13)), 1).Value;
         // Trace follows a vertex, edge or face: a solid holds what many steps made
-        KerfAssert.Throws<ArgumentException>(() => joined.Trace(joined.Solids()[0], Plate));
-        KerfAssert.Throws<ArgumentException>(() => rounded.Trace(rounded.Shells()[0], Plate));
+        Assert.Throws<ArgumentException>(() => joined.Trace(joined.Solids()[0], Plate));
+        Assert.Throws<ArgumentException>(() => rounded.Trace(rounded.Shells()[0], Plate));
         // What a step made of a solid no record names is unknown, never "none" nor the step's own
         var lineage = rounded.Lineage!;
         var credit = lineage.CreditOf(rounded.Solids()[0]);

@@ -34,13 +34,13 @@ public sealed partial class SketchSolution
     /// <exception cref="ArgumentException">An id names no entity, or a point.</exception>
     public Result<Curve> ToCurve(IEnumerable<string> curves)
     {
-        LayerArgumentNullException.ThrowIfNull(curves);
+        ArgumentNullException.ThrowIfNull(curves);
         var ids = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var id in curves)
         {
-            var entity = Sketch.Entity(id ?? throw new LayerArgumentNullException(nameof(curves), "An id is null."));
+            var entity = Sketch.Entity(id ?? throw new ArgumentNullException(nameof(curves), "An id is null."));
             if (entity is SketchPoint)
-                throw new LayerArgumentException($"'{id}' is a point; a curve is asked for.", nameof(curves));
+                throw new ArgumentException($"'{id}' is a point; a curve is asked for.", nameof(curves));
             ids.Add(id);
         }
         return _curves.GetOrAdd("\u0002" + string.Join('\u0002', ids), _ => new(() => CurveOf(Entities.Where(e => ids.Contains(e.Id))))).Value;

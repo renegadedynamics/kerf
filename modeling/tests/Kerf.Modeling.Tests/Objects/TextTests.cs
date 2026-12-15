@@ -96,13 +96,13 @@ public sealed class TextTests : IDisposable
     [Fact]
     public void Text_exceptions()
     {
-        KerfAssert.Throws<ArgumentException>(() => new Text("test", 2, new ModelTextOptions { HorizontalAlignment = TextAlign.Bottom, VerticalAlignment = TextAlign.Bottom }));
-        KerfAssert.Throws<ArgumentException>(() => new Text("test", 2, new ModelTextOptions { HorizontalAlignment = TextAlign.Left, VerticalAlignment = TextAlign.Left }));
+        Assert.Throws<ArgumentException>(() => new Text("test", 2, new ModelTextOptions { HorizontalAlignment = TextAlign.Bottom, VerticalAlignment = TextAlign.Bottom }));
+        Assert.Throws<ArgumentException>(() => new Text("test", 2, new ModelTextOptions { HorizontalAlignment = TextAlign.Left, VerticalAlignment = TextAlign.Left }));
         // The refusal names the option (OPS-A review, N6)
-        Assert.Equal("SingleLineWidth", KerfAssert.Throws<ArgumentException>(() => new Text("test", 10, new ModelTextOptions { SingleLineWidth = 0 })).ParamName);
-        Assert.Equal("HorizontalAlignment", KerfAssert.Throws<ArgumentException>(() => new Text("test", 10, new ModelTextOptions { HorizontalAlignment = Kerf.Fonts.TextAlign.Top })).ParamName);
-        KerfAssert.Throws<ArgumentNullException>(() => new Text(null!, 10));
-        KerfAssert.Throws<ArgumentNullException>(() => Kerf.Modeling.Text.Make("x", 10, new ModelTextOptions { Font = null! }));
+        Assert.Equal("SingleLineWidth", Assert.Throws<ArgumentException>(() => new Text("test", 10, new ModelTextOptions { SingleLineWidth = 0 })).ParamName);
+        Assert.Equal("HorizontalAlignment", Assert.Throws<ArgumentException>(() => new Text("test", 10, new ModelTextOptions { HorizontalAlignment = Kerf.Fonts.TextAlign.Top })).ParamName);
+        Assert.Throws<ArgumentNullException>(() => new Text(null!, 10));
+        Assert.Throws<ArgumentNullException>(() => Kerf.Modeling.Text.Make("x", 10, new ModelTextOptions { Font = null! }));
         Assert.Throws<FileNotFoundException>(() => new Text("test", 10, new ModelTextOptions { FontPath = Path.Combine(_folder, "missing.ttf") }));
     }
 
@@ -269,7 +269,7 @@ public sealed class TextTests : IDisposable
         Assert.Equal(named.Area, byDefault.Area, 12);
         Assert.Equal(ModelTextOptions.Default, new ModelTextOptions());
         Assert.Equal("Liberation Sans", ModelTextOptions.Default.Font);
-        KerfAssert.Throws<ArgumentNullException>(() => new ModelTextOptions { Font = null! });
+        Assert.Throws<ArgumentNullException>(() => new ModelTextOptions { Font = null! });
     }
 
     [Fact]

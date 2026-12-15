@@ -444,16 +444,16 @@ public class EmptyShapeOperationsTests
     public void AnEmptySectionIsNoSection()
     {
         // a loft through one real section and one empty one is refused as given a null section (decision 90103)
-        var e = KerfAssert.Throws<ArgumentException>(() => Ops.Loft([new Rectangle(1, 1), default(Face)]));
+        var e = Assert.Throws<ArgumentException>(() => Ops.Loft([new Rectangle(1, 1), default(Face)]));
         Assert.Contains("null shape", e.Message);
     }
 
     [Fact]
     public void OperationsThatNeedSomething()
     {
-        Assert.Contains("empty path", KerfAssert.Throws<ArgumentException>(() => Ops.Sweep(new Rectangle(1, 1), new Curve())).Message);
+        Assert.Contains("empty path", Assert.Throws<ArgumentException>(() => Ops.Sweep(new Rectangle(1, 1), new Curve())).Message);
         Assert.Contains("empty tool",
-                        KerfAssert.Throws<ArgumentException>(() => global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Split(default(Face))).Message);
+                        Assert.Throws<ArgumentException>(() => global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Split(default(Face))).Message);
     }
 
     [Fact]

@@ -100,7 +100,7 @@ public sealed record FacePick
     public Face Face
     {
         get;
-        init => field = value.IsDefault ? throw new LayerArgumentException("A pick's face can't be null.", nameof(value)) : value;
+        init => field = value.IsDefault ? throw new ArgumentException("A pick's face can't be null.", nameof(value)) : value;
     }
 
     /// <summary>A point on the run of the section the face is pinned to (within a thousandth of the section's size of it);
@@ -191,7 +191,7 @@ public abstract record SectionCondition
             get;
             init => field = double.IsFinite(value.Radians) && Math.Abs(value.Radians) <= Math.PI / 2 - 1e-3
                 ? value
-                : throw new LayerArgumentOutOfRangeException(nameof(value), value.Degrees, "A loft's taper must lie within 90° of square, less 1e-3 rad.");
+                : throw new ArgumentOutOfRangeException(nameof(value), value.Degrees, "A loft's taper must lie within 90° of square, less 1e-3 rad.");
         }
     }
 
@@ -221,7 +221,7 @@ public abstract record SectionCondition
         /// <exception cref="ArgumentOutOfRangeException">The weight isn't positive and finite.</exception>
         public Tangent(IEnumerable<Face> faces, double weight = 1)
         {
-            LayerArgumentNullException.ThrowIfNull(faces);
+            ArgumentNullException.ThrowIfNull(faces);
             Faces = [.. faces];
             Weight = weight;
         }
@@ -232,7 +232,7 @@ public abstract record SectionCondition
         {
             get;
             init => field = value.IsDefaultOrEmpty || value.Any(f => f.IsDefault)
-                ? throw new LayerArgumentException("A tangent condition needs one face or more, none of them null.", nameof(value))
+                ? throw new ArgumentException("A tangent condition needs one face or more, none of them null.", nameof(value))
                 : value;
         }
 
@@ -253,7 +253,7 @@ public abstract record SectionCondition
         {
             get;
             init => field = value.IsDefault ? [] : value.Any(p => p is null)
-                ? throw new LayerArgumentException("A loft end's picks can't be null.", nameof(value))
+                ? throw new ArgumentException("A loft end's picks can't be null.", nameof(value))
                 : value;
         } = [];
 
@@ -309,7 +309,7 @@ public abstract record SectionCondition
         /// <exception cref="ArgumentOutOfRangeException">The weight isn't positive and finite.</exception>
         public Curvature(IEnumerable<Face> faces, double? weight = null)
         {
-            LayerArgumentNullException.ThrowIfNull(faces);
+            ArgumentNullException.ThrowIfNull(faces);
             Faces = [.. faces];
             Weight = weight;
         }
@@ -320,7 +320,7 @@ public abstract record SectionCondition
         {
             get;
             init => field = value.IsDefaultOrEmpty || value.Any(f => f.IsDefault)
-                ? throw new LayerArgumentException("A curvature condition needs one face or more, none of them null.", nameof(value))
+                ? throw new ArgumentException("A curvature condition needs one face or more, none of them null.", nameof(value))
                 : value;
         }
 
@@ -341,7 +341,7 @@ public abstract record SectionCondition
         {
             get;
             init => field = value.IsDefault ? [] : value.Any(p => p is null)
-                ? throw new LayerArgumentException("A loft end's picks can't be null.", nameof(value))
+                ? throw new ArgumentException("A loft end's picks can't be null.", nameof(value))
                 : value;
         } = [];
 
@@ -384,7 +384,7 @@ public abstract record SectionCondition
             get;
             init => field = double.IsFinite(value.X) && double.IsFinite(value.Y) && double.IsFinite(value.Z) && value.Magnitude > 0
                 ? value
-                : throw new LayerArgumentException("A loft's direction must be finite and not zero.", nameof(value));
+                : throw new ArgumentException("A loft's direction must be finite and not zero.", nameof(value));
         }
 
         /// <summary>How far the loft carries on along the direction: 1 is its mean speed.</summary>
@@ -400,7 +400,7 @@ public abstract record SectionCondition
     {
         public static double Checked(double value) => double.IsFinite(value) && value > 0
             ? value
-            : throw new LayerArgumentOutOfRangeException(nameof(value), value, "A loft's end weight must be positive and finite.");
+            : throw new ArgumentOutOfRangeException(nameof(value), value, "A loft's end weight must be positive and finite.");
     }
 }
 

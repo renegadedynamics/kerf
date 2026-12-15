@@ -53,19 +53,19 @@ public class EllipseTests
     public void Misused_ellipses_throw()
     {
         var s = FixedEllipse().Circle("c", new(20, 0), 2).EllipseArc("ea", new(0, 0), new(10, 0), 4, new(10, 0), new(0, 4));
-        KerfAssert.Throws<ArgumentException>(() => s.Ellipse("bad", new(1, 1), new(1, 1), 2));
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => s.Ellipse("bad", new(0, 0), new(1, 1), 0));
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => s.EllipseArc("bad", new(0, 0), new(1, 1), double.NaN, new(1, 1), new(0, 1)));
-        KerfAssert.Throws<ArgumentException>(() => s.Point("p", new(1, 1)).On("on", "p", "e", withinEnds: true));
-        KerfAssert.Throws<ArgumentException>(() => s.Point("p", new(1, 1)).Midpoint("m", "p", "e"));
-        KerfAssert.Throws<ArgumentException>(() => s.Radius("r", "e", 3));
-        KerfAssert.Throws<ArgumentException>(() => s.Equal("q", "e", "c"));
-        KerfAssert.Throws<ArgumentException>(() => s.MajorRadius("r", "c", 3));
-        KerfAssert.Throws<ArgumentException>(() => s.MinorRadius("r", "c"));
-        KerfAssert.Throws<ArgumentException>(() => s.Line("l", new(0, 5), new(5, 5)).Tangent("t", "l.start", "ea.major"));
-        KerfAssert.Throws<ArgumentException>(() => s.WithMinorRadius("c", 2));
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => s.WithMinorRadius("e", -1));
-        KerfAssert.Throws<ArgumentException>(() => s.SweepAngle("sw", "ea", Angle.FromDegrees(90)));
+        Assert.Throws<ArgumentException>(() => s.Ellipse("bad", new(1, 1), new(1, 1), 2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => s.Ellipse("bad", new(0, 0), new(1, 1), 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => s.EllipseArc("bad", new(0, 0), new(1, 1), double.NaN, new(1, 1), new(0, 1)));
+        Assert.Throws<ArgumentException>(() => s.Point("p", new(1, 1)).On("on", "p", "e", withinEnds: true));
+        Assert.Throws<ArgumentException>(() => s.Point("p", new(1, 1)).Midpoint("m", "p", "e"));
+        Assert.Throws<ArgumentException>(() => s.Radius("r", "e", 3));
+        Assert.Throws<ArgumentException>(() => s.Equal("q", "e", "c"));
+        Assert.Throws<ArgumentException>(() => s.MajorRadius("r", "c", 3));
+        Assert.Throws<ArgumentException>(() => s.MinorRadius("r", "c"));
+        Assert.Throws<ArgumentException>(() => s.Line("l", new(0, 5), new(5, 5)).Tangent("t", "l.start", "ea.major"));
+        Assert.Throws<ArgumentException>(() => s.WithMinorRadius("c", 2));
+        Assert.Throws<ArgumentOutOfRangeException>(() => s.WithMinorRadius("e", -1));
+        Assert.Throws<ArgumentException>(() => s.SweepAngle("sw", "ea", Angle.FromDegrees(90)));
     }
 
     // ---- Freedoms ----
@@ -568,8 +568,8 @@ public class EllipseTests
         var sketch = new ConstrainedSketch().Ellipse("e", new(0, 0), new(10, 0), 4).Reference("e")
             .Point("p", new(6, 3.4)).On("on", "p", "e").MinorRadius("b", "e").MajorRadius("a", "e");
         Assert.True(sketch.Entity("e").IsReference);
-        KerfAssert.Throws<ArgumentException>(() => sketch.WithMinorRadius("e", 5));
-        KerfAssert.Throws<ArgumentException>(() => sketch.WithPoint("e.major", new(12, 0)));
+        Assert.Throws<ArgumentException>(() => sketch.WithMinorRadius("e", 5));
+        Assert.Throws<ArgumentException>(() => sketch.WithPoint("e.major", new(12, 0)));
         var s = Solved(sketch);
         Assert.Equal(1, s.DegreesOfFreedom);
         Assert.Equal("p", Assert.Single(s.FreeEntities).Id);

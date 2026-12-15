@@ -1264,8 +1264,8 @@ public class DerivationTests
         Assert.Equal(ModelingDiagnostics.ForeignSelection, rounded.FacesDerivedFrom([other.Edges()[0]], box).Error!.Code);
         Assert.Equal(ModelingDiagnostics.NotInHistory, rounded.FacesDerivedFrom([other.Edges()[0]], other).Error!.Code);
         Assert.Equal(ModelingDiagnostics.NoHistory, rounded.FacesDerivedFrom([box.Edges()[0]], new Part(box.Shape)).Error!.Code);
-        KerfAssert.Throws<ArgumentException>(() => rounded.FacesDerivedFrom(Array.Empty<Edge>(), box));
-        KerfAssert.Throws<ArgumentException>(() => rounded.FacesDerivedFrom(box.Solids(), box));
+        Assert.Throws<ArgumentException>(() => rounded.FacesDerivedFrom(Array.Empty<Edge>(), box));
+        Assert.Throws<ArgumentException>(() => rounded.FacesDerivedFrom(box.Solids(), box));
         Assert.Equal(ModelingDiagnostics.ForeignSelection, rounded.ParentsOf(other.Faces()[0], box).Error!.Code);
     }
 }

@@ -56,7 +56,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     public void FilletNonPlanar()
     {
         var wire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(1, 0, 0), new Point3D(1, 1, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(1, 1, 0), new Point3D(0, 0, 1)).Value]).Value;
-        var e = KerfAssert.Throws<ArgumentException>(() => wire.Fillet2DOrThrow(0.1, [wire.Vertices()[1]]));
+        var e = Assert.Throws<ArgumentException>(() => wire.Fillet2DOrThrow(0.1, [wire.Vertices()[1]]));
         Assert.Equal("The wire doesn't lie in a plane, and a 2D fillet rounds corners only within one.", e.Message);
     }
 
@@ -64,7 +64,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     public void BadVertex()
     {
         var rect = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value.SingleWire();
-        KerfAssert.Throws<ArgumentException>(() => rect.Fillet2DOrThrow(0.2, [global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 0))]));
+        Assert.Throws<ArgumentException>(() => rect.Fillet2DOrThrow(0.2, [global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(0, 0, 0))]));
     }
 
     [Fact]
@@ -83,14 +83,14 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     public void Fillet2DVertexNotOnWire()
     {
         var wire = global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2.0, 10 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / 2.0, 10 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2.0, 10 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(10 / -2.0, 10 / 2.0, 0))], closed: true).Value;
-        var e = KerfAssert.Throws<ArgumentException>(() => wire.Fillet2DOrThrow(1, [global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(100, 100, 0))]));
+        var e = Assert.Throws<ArgumentException>(() => wire.Fillet2DOrThrow(1, [global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(100, 100, 0))]));
         Assert.Equal("There is no vertex of the wire at (100, 100, 0), so there's no corner there to fillet.", e.Message);
     }
 
     [Fact]
     public void AnalyzeWireFilletCornerMissingVertex()
     {
-        var e = KerfAssert.Throws<ArgumentException>(() => WireFillet.Analyze(global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / 2.0, 0))], closed: true).Value, global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(10, 10, 0))));
+        var e = Assert.Throws<ArgumentException>(() => WireFillet.Analyze(global::Kerf.Construction.ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / 2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(1.0 / -2.0, 1.0 / 2.0, 0))], closed: true).Value, global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(10, 10, 0))));
         Assert.Equal("The vertex at (10, 10, 0) isn't one of the wire's, so there's no corner there to fillet.", e.Message);
     }
 

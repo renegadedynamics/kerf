@@ -23,7 +23,7 @@ public static class AxisExtensions
             }
             catch (Exception ex) when (Failures.IsFailure(ex) || ex is InvalidOperationException)
             {
-                throw new LayerArgumentException("Invalid Axis parameters", nameof(direction), ex);
+                throw new ArgumentException("Invalid Axis parameters", nameof(direction), ex);
             }
             return new Axis3D(origin, unit);
         }
@@ -38,7 +38,7 @@ public static class AxisExtensions
         public static Axis3D Of(Edge edge)
         {
             if (!edge.TryGetCurve(out var curve, out _))
-                throw new LayerArgumentException("The edge has no curve in space (it is degenerate, a point), so it gives no axis.");
+                throw new ArgumentException("The edge has no curve in space (it is degenerate, a point), so it gives no axis.");
             var start = curve.Derivatives(edge.Range.Minimum, 1);
             return Axis3D.Through(start.Point, start.FirstDerivative);
         }

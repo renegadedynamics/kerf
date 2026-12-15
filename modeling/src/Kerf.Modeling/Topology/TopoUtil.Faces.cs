@@ -109,11 +109,11 @@ internal static partial class TopoUtil
     {
         var list = faces.ToList();
         if (list.Count == 0)
-            throw new LayerArgumentException("a shell needs at least one face");
+            throw new ArgumentException("a shell needs at least one face");
         if (list.Count == 1)
             return Shell.Create([list[0]]);
         var sewn = SewFaces(list.Select(f => (Shape)f), tolerance);
-        return sewn.IsShell() ? (Shell)sewn : throw new LayerArgumentException("the faces do not sew into one connected shell");
+        return sewn.IsShell() ? (Shell)sewn : throw new ArgumentException("the faces do not sew into one connected shell");
     }
 
     /// <summary>
@@ -135,7 +135,7 @@ internal static partial class TopoUtil
                 occurrence = current;
         }
         if (occurrence is not { } found)
-            throw new LayerArgumentException("the edge is not an edge of the face");
+            throw new ArgumentException("the edge is not an edge of the face");
         var curve = found.ToCurve();
         var d = curve.Derivatives((curve.Range.Minimum + curve.Range.Maximum) / 2, 1);
         var tangent = d.FirstDerivative;
@@ -151,7 +151,7 @@ internal static partial class TopoUtil
     internal static Shape Extrude(Shape obj, Vector3D direction)
     {
         if (!(obj.IsVertex() || obj.IsEdge() || obj.IsWire() || obj.IsFace() || obj.IsShell()))
-            throw new LayerArgumentException($"extrude not supported for {TypeName(obj)}");
+            throw new ArgumentException($"extrude not supported for {TypeName(obj)}");
         var vec = direction;
         var built = Failures.Get(obj.Extrude(vec), () => "extrude");
         var extrusion = Downcast(built.Shape);
@@ -181,18 +181,18 @@ internal static partial class TopoUtil
         history = null;
         var list = objs.ToList();
         if (list.Count < 2)
-            throw new LayerArgumentException("More than one wire is required");
+            throw new ArgumentException("More than one wire is required");
         int vertexCount = list.Count(o => o.IsVertex());
         if (vertexCount > 2)
-            throw new LayerArgumentException("Only two vertices are allowed");
+            throw new ArgumentException("Only two vertices are allowed");
         if (vertexCount == 1 && !(list[0].IsVertex() || list[^1].IsVertex()))
-            throw new LayerArgumentException("The vertex must be either at the beginning or end of the list");
+            throw new ArgumentException("The vertex must be either at the beginning or end of the list");
         if (vertexCount == 2)
         {
             if (list.Count == 2)
-                throw new LayerArgumentException("You can't have only 2 vertices to loft; try adding some wires");
+                throw new ArgumentException("You can't have only 2 vertices to loft; try adding some wires");
             if (!(list[0].IsVertex() && list[^1].IsVertex()))
-                throw new LayerArgumentException("The vertices must be at the beginning and end of the list");
+                throw new ArgumentException("The vertices must be at the beginning and end of the list");
         }
         // The loft no longer writes pcurves into the sections' edges (the kernel's unit 10H3), so they aren't copied
         var sections = list.Where(o => o.IsVertex() || o.IsWire()).Select(o => o).ToList();
@@ -303,7 +303,7 @@ internal static partial class TopoUtil
     {
         var inner = innerWires?.ToList() ?? [];
         if (inner.Count > 0 && !outerWire.IsClosed)
-            throw new LayerArgumentException("Cannot build face(s): outer wire is not closed");
+            throw new ArgumentException("Cannot build face(s): outer wire is not closed");
         var verification = MakeCompound([outerWire, .. inner]);
         if (!verification.TryFindSurface(-1, out _, planarOnly: true))
             throw Failures.Expected(ModelingDiagnostics.NotPlanar, "The wires don't lie in one plane, so they bound no planar face.",
@@ -314,7 +314,7 @@ internal static partial class TopoUtil
         foreach (var innerWire in inner)
         {
             if (!innerWire.IsClosed)
-                throw new LayerArgumentException("Cannot build face(s): inner wire is not closed");
+                throw new ArgumentException("Cannot build face(s): inner wire is not closed");
             holes.Add((Wire)Fix(innerWire));
         }
         // The fix below checks the face
@@ -433,17 +433,17 @@ internal static partial class TopologyUtils
     {
         var sources = other.ToList();
         if (sources.Count == 0)
-            throw new LayerArgumentException("Cannot measure topological distance to an empty object");
+            throw new ArgumentException("Cannot measure topological distance to an empty object");
         var peerType = sources[0].Type;
         if (sources.Any(s => s.Type != peerType))
-            throw new LayerArgumentException("Topological distance requires shapes of the same type");
+            throw new ArgumentException("Topological distance requires shapes of the same type");
         ShapeKind? connector = peerType switch
         {
             ShapeKind.Vertex => null,
             ShapeKind.Edge or ShapeKind.Wire => ShapeKind.Vertex,
             ShapeKind.Face => ShapeKind.Edge,
             ShapeKind.Shell or ShapeKind.Solid => ShapeKind.Face,
-            _ => throw new LayerArgumentException($"Topological distance is not supported for {peerType}"),
+            _ => throw new ArgumentException($"Topological distance is not supported for {peerType}"),
         };
         IEnumerable<Shape> peers = peerType switch
         {
@@ -461,7 +461,7 @@ internal static partial class TopologyUtils
             lookup.TryAdd(p, p);
         var peerTopo = peerList.Select(p => p).ToList();
         if (sources.Any(s => !lookup.ContainsKey(s) && TopoUtil.FindSame(s, peerTopo) is null))
-            throw new LayerArgumentException("Topological distance needs shapes selected from the parent shape.");
+            throw new ArgumentException("Topological distance needs shapes selected from the parent shape.");
         Shape? PeerOf(Shape shape)
         {
             if (shape.IsEmpty)
@@ -523,9 +523,9 @@ internal static partial class TopologyUtils
         return obj =>
         {
             if (obj.Type != peerType)
-                throw new LayerArgumentException("Topological distance requires shapes of the same type");
+                throw new ArgumentException("Topological distance requires shapes of the same type");
             if (PeerOf(obj) is not { } peer)
-                throw new LayerArgumentException("Topological distance needs shapes selected from the parent shape.");
+                throw new ArgumentException("Topological distance needs shapes selected from the parent shape.");
             return distances.TryGetValue(peer, out var d) ? d : double.PositiveInfinity;
         };
     }

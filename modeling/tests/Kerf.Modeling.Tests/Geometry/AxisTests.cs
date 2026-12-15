@@ -23,7 +23,7 @@ public class AxisTests
         Check.AlmostEqual(new Point3D(1, 2, 3), axis.Origin, 5);
         Check.AlmostEqual(new Vector3D(1, 1, 0).Normalized(), axis.Direction, 5);
 
-        KerfAssert.Throws<ArgumentException>(() => Axis3D.FromPoints(new Point3D(1, 2, 3), new Point3D(1, 2, 3)));
+        Assert.Throws<ArgumentException>(() => Axis3D.FromPoints(new Point3D(1, 2, 3), new Point3D(1, 2, 3)));
     }
 
     [Fact]
@@ -200,7 +200,7 @@ public class AxisTests
         // A cone's apex is an edge with no curve in space; the message was the edge's own text, "EDGE FORWARD" (K-39)
         var apex = global::Kerf.Construction.Primitives.Cone(1, 0, 2).Value.Shape.SubShapes<Edge>().Where(edge => !edge.TryGetCurve(out _, out _)).ToList();
         Assert.NotEmpty(apex);
-        var e = KerfAssert.Throws<ArgumentException>(() => Axis3D.Of(apex[0]));
+        var e = Assert.Throws<ArgumentException>(() => Axis3D.Of(apex[0]));
         Assert.Equal("The edge has no curve in space (it is degenerate, a point), so it gives no axis.", e.Message);
     }
 }

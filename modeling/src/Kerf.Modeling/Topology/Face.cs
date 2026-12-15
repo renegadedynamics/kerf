@@ -442,7 +442,7 @@ public static partial class FaceExtensions
             if (self.IsEmpty)
                 throw new InvalidOperationException("Can't find derivative on empty face");
             if (uOrder < 0 || vOrder < 0 || uOrder + vOrder == 0)
-                throw new LayerArgumentException("orders must not be negative and must not both be zero");
+                throw new ArgumentException("orders must not be negative and must not both be zero");
             double scale = 1.0;
             if (normalize)
             {
@@ -468,7 +468,7 @@ public static partial class FaceExtensions
             var pnt = point;
             var (uv, separation) = self.ParametersOf(pnt, Constants.Tolerance);
             if (separation > Constants.Tolerance)
-                throw new LayerArgumentException($"point ({point.Describe()}) is {separation} from the face's surface");
+                throw new ArgumentException($"point ({point.Describe()}) is {separation} from the face's surface");
             double u = uv.X, v = uv.Y;
             var (uMin, uMax, vMin, vMax) = self.ParameterRange();
             if (surface.IsUPeriodic)
@@ -644,7 +644,7 @@ public static partial class FaceExtensions
         public ShapeList<IShape2D> ProjectToShape(Shape targetObject, Vector3D direction)
         {
             if (targetObject.TryAs<Vertex>(out _))
-                throw new LayerArgumentException("projection to a vertex is not supported");
+                throw new ArgumentException("projection to a vertex is not supported");
             var maxDimension = TopologyUtils.FindMaxDimension([self, targetObject]);
             var extruded = TopoUtil.Extrude(self, direction * maxDimension);
             var intersected = new List<IShape2D>();
@@ -669,11 +669,11 @@ public static partial class FaceExtensions
     {
         var inner = innerWires?.Select(w => w).ToList() ?? [];
         if (!outerWire.IsClosed || inner.Any(w => !w.IsClosed))
-            throw new LayerArgumentException("Face can only be created with closed wires");
+            throw new ArgumentException("Face can only be created with closed wires");
         if (surface is null)
             return TopoUtil.MakeFaceFromWires(outerWire, inner);
         if (surface.Value.IsEmpty)
-            throw new LayerArgumentException("Can't build a face on an empty surface");
+            throw new ArgumentException("Can't build a face on an empty surface");
         return TopoUtil.MakeFaceOnSurface(surface.Value, outerWire, inner);
     }
 

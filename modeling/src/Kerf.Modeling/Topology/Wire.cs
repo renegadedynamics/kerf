@@ -110,10 +110,10 @@ public static partial class WireExtensions
             var vertex = Vertex.VertexAt(point);
             var separation = self.DistanceTo(point);
             if (!TopologyUtils.IsCloseB(separation, 0, absTol: Constants.Tolerance))
-                throw new LayerArgumentException($"point ({point.Describe()}) is {separation} from wire");
+                throw new ArgumentException($"point ({point.Describe()}) is {separation} from wire");
             var distance = MeasureOperations.Distance(vertex, self);
             if (!distance.TryKeep(out var extrema) || extrema.Solutions.IsEmpty)
-                throw new LayerArgumentException("point is not on Wire");
+                throw new ArgumentException("point is not on Wire");
 
             Edge closestEdge;
             double closestParam;
@@ -133,7 +133,7 @@ public static partial class WireExtensions
                     break;
                 }
                 default:
-                    throw new LayerArgumentException("point is not on Wire");
+                    throw new ArgumentException("point is not on Wire");
             }
 
             double distanceAlongWire;
@@ -374,7 +374,7 @@ public static partial class WireExtensions
             else if (center is { } c && direction is null)
                 (directionVector, centerPoint) = (null, c);
             else
-                throw new LayerArgumentException("Provide exactly one of direction or center");
+                throw new ArgumentException("Provide exactly one of direction or center");
 
             var projection = directionVector is { } dv
                 ? ShapeProjections.Project(self, targetObject, dv.ToDirection())

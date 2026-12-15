@@ -98,7 +98,7 @@ public static partial class ShapeExtensions
         Placement l => Kerf.Construction.ShapeFactory.VertexAt(l.Origin),
         Axis3D a => ShapeBuilders.AxisEdge(a),
         Frame3D p => ShapeExtensions.MakePlaneFace(p),
-        _ => throw new LayerArgumentException($"{obj.GetType().Name} has no shape equivalent"),
+        _ => throw new ArgumentException($"{obj.GetType().Name} has no shape equivalent"),
     };
 
     /// <summary>A compound of the shapes, keeping the record they share.</summary>

@@ -246,16 +246,16 @@ public class OperationsGenericTests
     public void ChamferErrors()
     {
         var box = new Box(1, 1, 1);
-        KerfAssert.Throws<ArgumentException>(() => Chamfer(box, box.Vertices(), 1));
+        Assert.Throws<ArgumentException>(() => Chamfer(box, box.Vertices(), 1));
 
         var square = new Rectangle(1, 1);
-        KerfAssert.Throws<ArgumentException>(() => Chamfer(square, square.Edges(), 1));
+        Assert.Throws<ArgumentException>(() => Chamfer(square, square.Edges(), 1));
 
         var square10 = new Rectangle(10, 10);
         // A second distance and an angle together, or a reference face with one distance, can't be written since OPS-A (Q1)
-        KerfAssert.Throws<ArgumentNullException>(() => Chamfer(square10, (IEnumerable<Edge>)null!, 1));
+        Assert.Throws<ArgumentNullException>(() => Chamfer(square10, (IEnumerable<Edge>)null!, 1));
 
-        KerfAssert.Throws<ArgumentException>(() => Chamfer(Corner(), [Corner().Edges()[0]], 1));
+        Assert.Throws<ArgumentException>(() => Chamfer(Corner(), [Corner().Edges()[0]], 1));
     }
 
     [Fact]
@@ -264,7 +264,7 @@ public class OperationsGenericTests
         // The form without a target, which found it from where the edges were selected, is gone (decision 2835): a lone edge
         // given with itself as the target isn't a 3D object, which is misuse
         var line = ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value;
-        KerfAssert.Throws<ArgumentException>(() => Chamfer(line, [line], 0.1));
+        Assert.Throws<ArgumentException>(() => Chamfer(line, [line], 0.1));
     }
 
     [Fact]
@@ -324,29 +324,29 @@ public class OperationsGenericTests
     public void FilletErrors()
     {
         var box = new Box(1, 1, 1);
-        KerfAssert.Throws<ArgumentException>(() => Fillet(box, box.Vertices(), radius: 1));
+        Assert.Throws<ArgumentException>(() => Fillet(box, box.Vertices(), radius: 1));
         var square = new Rectangle(1, 1);
-        KerfAssert.Throws<ArgumentException>(() => Fillet(square, square.Edges(), radius: 1));
+        Assert.Throws<ArgumentException>(() => Fillet(square, square.Edges(), radius: 1));
     }
 
     [Fact]
     public void FilletNoObjects()
     {
-        KerfAssert.Throws<ArgumentNullException>(() => Fillet(new Rectangle(1, 1), (IEnumerable<Vertex>)null!, radius: 1));
+        Assert.Throws<ArgumentNullException>(() => Fillet(new Rectangle(1, 1), (IEnumerable<Vertex>)null!, radius: 1));
     }
 
     [Fact]
     public void AFilletTakesItsTarget()
     {
         var line = ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value;
-        KerfAssert.Throws<ArgumentException>(() => Fillet(line, [line], radius: 0.1));
+        Assert.Throws<ArgumentException>(() => Fillet(line, [line], radius: 0.1));
     }
 
     [Fact]
     public void Fillet1DRequiresVertices()
     {
         var line = ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(5, 0, 0), new Point3D(5, 5, 0)], closed: false).Value;
-        var e = KerfAssert.Throws<ArgumentException>(() => Fillet(line, line.Edges(), radius: 1));
+        var e = Assert.Throws<ArgumentException>(() => Fillet(line, line.Edges(), radius: 1));
         Assert.Contains("takes only Vertices", e.Message);
     }
 
@@ -429,7 +429,7 @@ public class OperationsGenericTests
     [Fact]
     public void MirrorNoObjects()
     {
-        var e = KerfAssert.Throws<ArgumentNullException>(() => Mirror((IEnumerable<Shape>)null!, Frame3D.XZ));
+        var e = Assert.Throws<ArgumentNullException>(() => Mirror((IEnumerable<Shape>)null!, Frame3D.XZ));
         Assert.Equal("shapes", e.ParamName);
     }
 
@@ -569,7 +569,7 @@ public class OperationsGenericTests
     [Fact]
     public void OffsetBadType()
     {
-        KerfAssert.Throws<ArgumentException>(() => Offset(ShapeFactory.VertexAt(new Point3D(0, 0, 0)), 1));
+        Assert.Throws<ArgumentException>(() => Offset(ShapeFactory.VertexAt(new Point3D(0, 0, 0)), 1));
     }
 
     [Fact]
@@ -603,7 +603,7 @@ public class OperationsGenericTests
     [Fact]
     public void OffsetNoObjects()
     {
-        var e = KerfAssert.Throws<ArgumentNullException>(() => Offset((IEnumerable<Shape>)null!, 1));
+        var e = Assert.Throws<ArgumentNullException>(() => Offset((IEnumerable<Shape>)null!, 1));
         Assert.Equal("shapes", e.ParamName);
     }
 
@@ -654,8 +654,8 @@ public class OperationsGenericTests
     [Fact]
     public void ProjectErrors()
     {
-        KerfAssert.Throws<ArgumentNullException>(() => Project((IEnumerable<Shape>)null!, Frame3D.XY));
-        KerfAssert.Throws<ArgumentException>(() => Project(ShapeFactory.VertexAt(new Point3D(1, 2, 3)), Frame3D.XY));
+        Assert.Throws<ArgumentNullException>(() => Project((IEnumerable<Shape>)null!, Frame3D.XY));
+        Assert.Throws<ArgumentException>(() => Project(ShapeFactory.VertexAt(new Point3D(1, 2, 3)), Frame3D.XY));
     }
 
     // ---- ScaleTests ----
@@ -711,7 +711,7 @@ public class OperationsGenericTests
     [Fact]
     public void ScaleNoObjects()
     {
-        KerfAssert.Throws<ArgumentNullException>(() => Scale((IEnumerable<Shape>)null!, 2));
+        Assert.Throws<ArgumentNullException>(() => Scale((IEnumerable<Shape>)null!, 2));
     }
 
     // ---- SplitReturnTypeTests ----
@@ -850,13 +850,13 @@ public class OperationsGenericTests
     [Fact]
     public void SweepNoPath()
     {
-        KerfAssert.Throws<ArgumentNullException>(() => Sweep(new PolarLine(new Point3D(1, 0, 0), 2, Angle.FromDegrees(135)), (IShape1D)null!));
+        Assert.Throws<ArgumentNullException>(() => Sweep(new PolarLine(new Point3D(1, 0, 0), 2, Angle.FromDegrees(135)), (IShape1D)null!));
     }
 
     [Fact]
     public void SweepNoSections()
     {
-        KerfAssert.Throws<ArgumentException>(() => Sweep([], new PolarLine(new Point3D(1, 0, 0), 2, Angle.FromDegrees(135))));
+        Assert.Throws<ArgumentException>(() => Sweep([], new PolarLine(new Point3D(1, 0, 0), 2, Angle.FromDegrees(135))));
     }
 
     [Fact]

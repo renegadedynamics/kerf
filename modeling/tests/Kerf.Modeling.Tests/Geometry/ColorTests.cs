@@ -111,7 +111,7 @@ public class ColorTests
     [InlineData("#fffff")]
     [InlineData("#fffffff")]
     [InlineData("#fffffffff")]
-    public void BadNamesThrow(string name) => KerfAssert.Throws<ArgumentException>(() => Color.Parse(name));
+    public void BadNamesThrow(string name) => Assert.Throws<ArgumentException>(() => Color.Parse(name));
 
     [Fact]
     public void ToOcct()
@@ -174,8 +174,8 @@ public class ColorTests
     [Fact]
     public void CategoricalSetHueOutOfRange()
     {
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Color.CategoricalSet(3, startingHue: 1.5));
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Color.CategoricalSet(3, startingHue: -0.1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Color.CategoricalSet(3, startingHue: 1.5));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Color.CategoricalSet(3, startingHue: -0.1));
     }
 
     [Fact]
@@ -189,7 +189,7 @@ public class ColorTests
         for (int i = 0; i < 3; i++)
             Assert.True(Math.Abs(colors[i].A - alphas[i]) <= 1e-6 * alphas[i]);
 
-        KerfAssert.Throws<ArgumentException>(() => Color.CategoricalSet(4, 0.0, [0.5, 0.7]));
+        Assert.Throws<ArgumentException>(() => Color.CategoricalSet(4, 0.0, [0.5, 0.7]));
     }
 
     [Fact]

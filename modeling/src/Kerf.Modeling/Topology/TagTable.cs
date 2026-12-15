@@ -208,14 +208,14 @@ internal sealed class TagTable
     /// <exception cref="ArgumentException">The tag breaks the rule.</exception>
     internal static string Checked(string tag, string paramName)
     {
-        LayerArgumentNullException.ThrowIfNull(tag, paramName);
+        ArgumentNullException.ThrowIfNull(tag, paramName);
         if (tag.Length is 0 or > MaxLength)
-            throw new LayerArgumentException($"A tag is 1 to {MaxLength} characters long, not {tag.Length}: \"{tag}\".", paramName);
+            throw new ArgumentException($"A tag is 1 to {MaxLength} characters long, not {tag.Length}: \"{tag}\".", paramName);
         if (!char.IsAsciiLetter(tag[0]))
-            throw new LayerArgumentException($"A tag starts with a letter: \"{tag}\".", paramName);
+            throw new ArgumentException($"A tag starts with a letter: \"{tag}\".", paramName);
         foreach (char c in tag)
             if (!(char.IsAsciiLetterOrDigit(c) || c is '-' or '_'))
-                throw new LayerArgumentException($"A tag holds only letters, digits, '-' and '_': \"{tag}\" holds '{c}'.", paramName);
+                throw new ArgumentException($"A tag holds only letters, digits, '-' and '_': \"{tag}\" holds '{c}'.", paramName);
         return tag;
     }
 }

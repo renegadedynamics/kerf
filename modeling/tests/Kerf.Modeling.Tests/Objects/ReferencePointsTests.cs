@@ -90,8 +90,8 @@ public class ReferencePointsTests
     public void A_fraction_outside_0_to_1_is_the_caller_s_mistake(double fraction)
     {
         var edge = Curve("line", 1);
-        KerfAssert.Throws<ArgumentException>(() => ReferencePoints.Along(edge, fraction));
-        KerfAssert.Throws<ArgumentException>(() => ReferencePoints.Between(edge, edge.StartPoint(), edge.EndPoint(), fraction));
+        Assert.Throws<ArgumentException>(() => ReferencePoints.Along(edge, fraction));
+        Assert.Throws<ArgumentException>(() => ReferencePoints.Between(edge, edge.StartPoint(), edge.EndPoint(), fraction));
     }
 
     [Theory]
@@ -165,7 +165,7 @@ public class ReferencePointsTests
         // A disc's box corners are outside it
         var disc = new Cylinder(5, 2).Faces().GroupBy(Axis3D.ZAxis).Last()[0];
         Assert.Equal(ModelingDiagnostics.PointOutsideFace, ReferencePoints.OnFace(disc, 0, 0).Error!.Code);
-        KerfAssert.Throws<ArgumentException>(() => ReferencePoints.OnFace(top, -0.1, 0.5));
+        Assert.Throws<ArgumentException>(() => ReferencePoints.OnFace(top, -0.1, 0.5));
     }
 
     // Inside a curved trimmed face is by the distance from the face, within 1e-6, not by the kernel's point classifier,
@@ -204,10 +204,10 @@ public class ReferencePointsTests
         Assert.Equal(P(6, 2, 3), ReferencePoints.Cylindrical(axis, new Vector3D(2, 0, 7), 5, Angle.Zero, 0));
         var p = ReferencePoints.Cylindrical(axis, x, 5, Angle.FromDegrees(30), 1);
         Assert.Equal(0, p.DistanceTo(P(1 + 5 * Math.Cos(Math.PI / 6), 2 + 5 * Math.Sin(Math.PI / 6), 4)), 12);
-        KerfAssert.Throws<ArgumentException>(() => ReferencePoints.Cylindrical(axis, new Vector3D(0, 0, 2), 5, Angle.Zero, 0));
-        KerfAssert.Throws<ArgumentException>(() => ReferencePoints.Cylindrical(axis, new Vector3D(0, 0, 0), 5, Angle.Zero, 0));
-        KerfAssert.Throws<ArgumentException>(() => ReferencePoints.Cylindrical(axis, x, -1, Angle.Zero, 0));
-        KerfAssert.Throws<ArgumentException>(() => ReferencePoints.Cylindrical(axis, x, 1, Angle.Zero, double.PositiveInfinity));
+        Assert.Throws<ArgumentException>(() => ReferencePoints.Cylindrical(axis, new Vector3D(0, 0, 2), 5, Angle.Zero, 0));
+        Assert.Throws<ArgumentException>(() => ReferencePoints.Cylindrical(axis, new Vector3D(0, 0, 0), 5, Angle.Zero, 0));
+        Assert.Throws<ArgumentException>(() => ReferencePoints.Cylindrical(axis, x, -1, Angle.Zero, 0));
+        Assert.Throws<ArgumentException>(() => ReferencePoints.Cylindrical(axis, x, 1, Angle.Zero, double.PositiveInfinity));
     }
 
     [Fact]
@@ -221,7 +221,7 @@ public class ReferencePointsTests
         var p = ReferencePoints.Spherical(axis, x, 2, Angle.FromDegrees(45), Angle.FromDegrees(30));
         Assert.Equal(2, p.DistanceTo(P(0, 0, 0)), 12);
         Assert.Equal(1, p.Z, 12);
-        KerfAssert.Throws<ArgumentException>(() => ReferencePoints.Spherical(axis, x, 5, Angle.Zero, Angle.FromDegrees(90.000001)));
+        Assert.Throws<ArgumentException>(() => ReferencePoints.Spherical(axis, x, 5, Angle.Zero, Angle.FromDegrees(90.000001)));
     }
 
     [Fact]

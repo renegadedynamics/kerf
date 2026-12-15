@@ -86,7 +86,7 @@ internal static partial class TopoUtil
         ShapeKind.Solid => ShapeKind.Solid,
         ShapeKind.CompositeSolid => ShapeKind.CompositeSolid,
         ShapeKind.Compound => ShapeKind.Compound,
-        _ => throw new LayerArgumentOutOfRangeException(nameof(type)),
+        _ => throw new ArgumentOutOfRangeException(nameof(type)),
     };
 
     internal static ShapeKind FromTopAbs(ShapeKind type) => type switch
@@ -99,14 +99,14 @@ internal static partial class TopoUtil
         ShapeKind.Solid => ShapeKind.Solid,
         ShapeKind.CompositeSolid => ShapeKind.CompositeSolid,
         ShapeKind.Compound => ShapeKind.Compound,
-        _ => throw new LayerArgumentException($"Unable to cast {type}"),
+        _ => throw new ArgumentException($"Unable to cast {type}"),
     };
 
     /// <summary>The shape's TopAbs type; a null shape has none.</summary>
     internal static ShapeKind ShapeTypeOf(Shape obj)
     {
         if (obj.IsDefault)
-            throw new LayerArgumentException("The shape is null");
+            throw new ArgumentException("The shape is null");
         return obj.Type;
     }
 
@@ -135,7 +135,7 @@ internal static partial class TopoUtil
         ShapeKind.Solid => [.. shape.SubShapes<Solid>(avoid).Select(s => s.AsShape())],
         ShapeKind.CompositeSolid => [.. shape.SubShapes<CompositeSolid>(avoid).Select(s => s.AsShape())],
         ShapeKind.Compound => [.. shape.SubShapes<Compound>(avoid).Select(s => s.AsShape())],
-        _ => throw new LayerArgumentOutOfRangeException(nameof(type)),
+        _ => throw new ArgumentOutOfRangeException(nameof(type)),
     };
 
     /// <summary>The distinct sub-shapes of a type (by <c>IsSame</c>), in the order exploration first reaches them.</summary>
@@ -401,7 +401,7 @@ internal static partial class TopoUtil
             BooleanKind.Common => BooleanOperations.Intersect(args, tools, o),
             BooleanKind.Section => BooleanOperations.Section(args, tools, o),
             BooleanKind.Split => BooleanOperations.Split(args, tools, o),
-            _ => throw new LayerArgumentOutOfRangeException(nameof(operation)),
+            _ => throw new ArgumentOutOfRangeException(nameof(operation)),
         };
         // A result that lost an edge where its inputs cross is made again as the kernel makes a wrong checked one, its first
         // attempt's warnings carried with the retry's, and fails with that error if none of those ways keeps it: every

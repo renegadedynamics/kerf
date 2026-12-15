@@ -66,7 +66,7 @@ public class SelectorTests
         Assert.NotEqual(Make(), new Selector(ShapeKind.Edge, [new Selector.ParallelTo(Axis3D.ZAxis)]));
         Assert.Equal("Edges().ParallelTo(Axis3D.ZAxis).GroupBy(ShapeKey.Length).First()", Make().ToString());
         Assert.Equal(Part.Edges().ParallelTo(Axis3D.ZAxis).GroupBy(ShapeKey.Length).First().AsShapes().ToList(), Make().Apply(Part).Value.ToList());
-        KerfAssert.Throws<ArgumentException>(() => new Selector(ShapeKind.Solid, []));
+        Assert.Throws<ArgumentException>(() => new Selector(ShapeKind.Solid, []));
     }
 
     [Fact]
@@ -133,8 +133,8 @@ public class SelectorTests
     [Fact]
     public void ThePickMustBelongToTheShape()
     {
-        KerfAssert.Throws<ArgumentException>(() => Selector.For(Part, new Box(1, 1, 1).Faces()[0]));
-        KerfAssert.Throws<ArgumentException>(() => Selector.For(Part, Part));
+        Assert.Throws<ArgumentException>(() => Selector.For(Part, new Box(1, 1, 1).Faces()[0]));
+        Assert.Throws<ArgumentException>(() => Selector.For(Part, Part));
     }
 
     [Fact]
@@ -268,13 +268,13 @@ public class SelectorTests
     public void ASetMustBeOfOneKindAndOfTheShape()
     {
         var box = new Box(20, 10, 5);
-        KerfAssert.Throws<ArgumentNullException>(() => Selector.For(box, (IEnumerable<Shape>)null!));
-        KerfAssert.Throws<ArgumentException>(() => Selector.For(box, Array.Empty<Shape>()));
-        KerfAssert.Throws<ArgumentException>(() => Selector.For(box, [box.Edges()[0], box.Faces()[0]]));
-        KerfAssert.Throws<ArgumentException>(() => Selector.For(box, [box.Edges()[0], new Box(1, 1, 1).Edges()[0]]));
-        KerfAssert.Throws<ArgumentException>(() => Selector.For(box, [box.Shape]));
-        KerfAssert.Throws<ArgumentException>(() => Selector.For(box, [default(Shape)]));
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Selector.For(box, box.Edges()[0], count: 0));
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Selector.For(box, [box.Edges()[0]], maxSteps: -1));
+        Assert.Throws<ArgumentNullException>(() => Selector.For(box, (IEnumerable<Shape>)null!));
+        Assert.Throws<ArgumentException>(() => Selector.For(box, Array.Empty<Shape>()));
+        Assert.Throws<ArgumentException>(() => Selector.For(box, [box.Edges()[0], box.Faces()[0]]));
+        Assert.Throws<ArgumentException>(() => Selector.For(box, [box.Edges()[0], new Box(1, 1, 1).Edges()[0]]));
+        Assert.Throws<ArgumentException>(() => Selector.For(box, [box.Shape]));
+        Assert.Throws<ArgumentException>(() => Selector.For(box, [default(Shape)]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Selector.For(box, box.Edges()[0], count: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Selector.For(box, [box.Edges()[0]], maxSteps: -1));
     }
 }

@@ -49,7 +49,7 @@ public class ProjectionTests
     {
         var sphere = global::Kerf.Construction.Primitives.Sphere(50).Value.Shape;
         var circle = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value;
-        KerfAssert.Throws<ArgumentException>(() => circle.ProjectToShape(sphere, center: null, direction: null));
+        Assert.Throws<ArgumentException>(() => circle.ProjectToShape(sphere, center: null, direction: null));
     }
 
     [Fact]

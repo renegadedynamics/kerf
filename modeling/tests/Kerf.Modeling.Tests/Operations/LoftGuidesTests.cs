@@ -653,7 +653,7 @@ public class LoftGuidesTests
     public void A_ring_takes_no_rails()
     {
         var ring = Enumerable.Range(0, 3).Select(i => (Shape)Circle(5, 0, 30 * i)).ToList();
-        KerfAssert.Throws<ArgumentException>(() => new ModelLoftOptions { Rails = [null!] });
+        Assert.Throws<ArgumentException>(() => new ModelLoftOptions { Rails = [null!] });
         var refused = Loft(ring, new ModelLoftOptions { Closed = true, Rails = [new LoftRail(Rail(0, z => 10))] });
         Assert.False(refused.IsSuccess);
     }
@@ -988,7 +988,7 @@ public class LoftGuidesTests
         var square = Built([Polygon(0, Drawn(Ell, 0)), Polygon(20, (-10, -10), (10, -10), (10, 10), (-10, 10))], options);
         Assert.Single(square.Report.Connectors, c => c.Section == 0);
         // An undefined value is refused at once
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new ModelLoftOptions { CornerPairing = (CornerPairing)7 });
+        Assert.Throws<ArgumentOutOfRangeException>(() => new ModelLoftOptions { CornerPairing = (CornerPairing)7 });
     }
 
     // ---- Lofts without tags or rails: the same poles as before, but those corner matching changes ----

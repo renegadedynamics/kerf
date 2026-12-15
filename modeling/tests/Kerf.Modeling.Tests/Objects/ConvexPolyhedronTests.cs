@@ -294,7 +294,7 @@ public class ConvexPolyhedronTests
         var error = flat.Diagnostics.First(d => d.IsError);
         Assert.Equal(ModelingDiagnostics.HullFailed, error.Code);
         Assert.Contains("in one plane", error.Message);
-        KerfAssert.Throws<ArgumentNullException>(() => ConvexPolyhedron.Make(null!));
+        Assert.Throws<ArgumentNullException>(() => ConvexPolyhedron.Make(null!));
     }
 
     // ---- No volume ----

@@ -18,7 +18,7 @@ public static partial class ModelShapeOperations
         public T WithTag(string tag, params IEnumerable<IShape> subShapes)
         {
             TagTable.Checked(tag, nameof(tag));
-            LayerArgumentNullException.ThrowIfNull(subShapes);
+            ArgumentNullException.ThrowIfNull(subShapes);
             return (T)shape.WithTagsCore(subShapes.Select(s => (tag, s)), nameof(subShapes));
         }
 
@@ -32,7 +32,7 @@ public static partial class ModelShapeOperations
         public T WithTag<TSub>(string tag, params IEnumerable<TSub> subShapes) where TSub : IShape
         {
             TagTable.Checked(tag, nameof(tag));
-            LayerArgumentNullException.ThrowIfNull(subShapes);
+            ArgumentNullException.ThrowIfNull(subShapes);
             return (T)shape.WithTagsCore(subShapes.Select(s => (tag, (IShape)s)), nameof(subShapes));
         }
 

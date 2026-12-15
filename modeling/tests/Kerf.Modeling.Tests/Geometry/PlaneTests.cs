@@ -81,7 +81,7 @@ public class PlaneTests
         Check.AlmostEqual(new Vector3D(-3, 3, 3).Normalized(), p.XDirection, 6);
         Check.AlmostEqual(new Vector3D(-3, 3, 3).Cross(new Vector3D(6, 6, -10)).Normalized(), p.ZDirection, 6);
 
-        KerfAssert.Throws<ArgumentException>(() => Frame3D.ThroughPoints(new Point3D(0, 0, 0), new Point3D(1, 1, 1), new Point3D(2, 2, 2)));
+        Assert.Throws<ArgumentException>(() => Frame3D.ThroughPoints(new Point3D(0, 0, 0), new Point3D(1, 1, 1), new Point3D(2, 2, 2)));
     }
 
     [Fact]
@@ -108,8 +108,8 @@ public class PlaneTests
         Check.Near(new Vector3D(1, 0, 0), plane.ZDirection);
         Assert.True(plane.ZDirection.ToVector().Cross(plane.XDirection).Dot(plane.YDirection) > 0.99);
 
-        KerfAssert.Throws<ArgumentException>(() => Frame3D.Of(Axis3D.Through(new Point3D(0, 0, 0), new Vector3D(0, 0, 1)), new Vector3D(0, 0, 0)));
-        var zero = KerfAssert.Throws<ArgumentException>(() => Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, 0)));
+        Assert.Throws<ArgumentException>(() => Frame3D.Of(Axis3D.Through(new Point3D(0, 0, 0), new Vector3D(0, 0, 1)), new Vector3D(0, 0, 0)));
+        var zero = Assert.Throws<ArgumentException>(() => Frame3D.At(new Point3D(0, 0, 0), zDirection: new Vector3D(0, 0, 0)));
         Assert.Equal("A plane's directions can't have zero length", zero.Message);
     }
 
@@ -234,15 +234,15 @@ public class PlaneTests
     {
         var plane = Frame3D.At(new Point3D(10, 20, 30), new Vector3D(0, 1, 0), new Vector3D(1, 0, 0));
         Check.Near(new Point3D(10, 1, 2), plane.ShiftOrigin(new Point3D(10, 1, 2)).Origin);
-        KerfAssert.Throws<ArgumentException>(() => plane.ShiftOrigin(new Point3D(1, 2, 0)));
-        KerfAssert.Throws<ArgumentException>(() => plane.ShiftOrigin(new Point3D(1, 2, 0)));
+        Assert.Throws<ArgumentException>(() => plane.ShiftOrigin(new Point3D(1, 2, 0)));
+        Assert.Throws<ArgumentException>(() => plane.ShiftOrigin(new Point3D(1, 2, 0)));
     }
 
     [Fact]
     public void ShiftOriginErrors()
     {
-        KerfAssert.Throws<ArgumentException>(() => Frame3D.XY.ShiftOrigin(new Point3D(1, 1, 1)));
-        KerfAssert.Throws<ArgumentException>(() => Frame3D.XY.ShiftOrigin(Axis3D.Through(new Point3D(0, 0, 1), new Vector3D(0, 1, 0))));
+        Assert.Throws<ArgumentException>(() => Frame3D.XY.ShiftOrigin(new Point3D(1, 1, 1)));
+        Assert.Throws<ArgumentException>(() => Frame3D.XY.ShiftOrigin(Axis3D.Through(new Point3D(0, 0, 1), new Vector3D(0, 1, 0))));
     }
 
     [Fact]
@@ -302,8 +302,8 @@ public class PlaneTests
     [Fact]
     public void InvalidPlanes()
     {
-        KerfAssert.Throws<ArgumentException>(() => Frame3D.At(new Point3D(0, 0, 0), new Vector3D(0, 0, 0), new Vector3D(0, 1, 1)));
-        KerfAssert.Throws<ArgumentException>(() => Frame3D.At(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 0)));
+        Assert.Throws<ArgumentException>(() => Frame3D.At(new Point3D(0, 0, 0), new Vector3D(0, 0, 0), new Vector3D(0, 1, 1)));
+        Assert.Throws<ArgumentException>(() => Frame3D.At(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 0)));
     }
 
     [Fact]
@@ -371,9 +371,9 @@ public class PlaneTests
         Check.AlmostEqual(p.XDirection.ToVector().Cross(p.YDirection).Normalized(), p.ZDirection, 6);
         Check.AlmostEqual(p.ZDirection.ToVector().Cross(p.XDirection).Normalized(), p.YDirection, 6);
 
-        KerfAssert.Throws<ArgumentException>(() => Frame3D.FromXAndYDirections(new Point3D(0, 0, 0), new Vector3D(0, 0, 0), new Vector3D(0, 1, 0)));
-        KerfAssert.Throws<ArgumentException>(() => Frame3D.FromXAndYDirections(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 0)));
-        KerfAssert.Throws<ArgumentException>(() => Frame3D.FromXAndYDirections(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(2, 0, 0)));
+        Assert.Throws<ArgumentException>(() => Frame3D.FromXAndYDirections(new Point3D(0, 0, 0), new Vector3D(0, 0, 0), new Vector3D(0, 1, 0)));
+        Assert.Throws<ArgumentException>(() => Frame3D.FromXAndYDirections(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 0, 0)));
+        Assert.Throws<ArgumentException>(() => Frame3D.FromXAndYDirections(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(2, 0, 0)));
     }
 
     [Fact]
@@ -389,7 +389,7 @@ public class PlaneTests
     public void AVertexOffThePlaneIsNamedByWhereItIs()
     {
         // The vertex's own text ("VERTEX FORWARD") was the message (K-39)
-        var e = KerfAssert.Throws<ArgumentException>(() => Frame3D.XY.ShiftOrigin(global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3))));
+        var e = Assert.Throws<ArgumentException>(() => Frame3D.XY.ShiftOrigin(global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3))));
         Assert.StartsWith("The vertex at (1, 2, 3) isn't in the plane, so the plane's origin can't be moved to it.", e.Message);
     }
 }

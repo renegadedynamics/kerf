@@ -166,8 +166,8 @@ public class CurvesLeftOutTests
     public void TheFailureIsAResultAndMisuseStillThrows()
     {
         Assert.Equal(ModelingDiagnostics.CurvesLeftOut, Failed(FillOutline([Frame, Tail])).Code);
-        KerfAssert.Throws<ArgumentNullException>(() => FillOutline((IEnumerable<Shape>)null!));
-        KerfAssert.Throws<ArgumentException>(() => FillOutline([global::Kerf.Construction.ShapeFactory.VertexAt(P(0, 0))]));
+        Assert.Throws<ArgumentNullException>(() => FillOutline((IEnumerable<Shape>)null!));
+        Assert.Throws<ArgumentException>(() => FillOutline([global::Kerf.Construction.ShapeFactory.VertexAt(P(0, 0))]));
     }
 
     // Every use of FillOutline in the tests (the introductory examples, the revolve and offset tests): the same face as

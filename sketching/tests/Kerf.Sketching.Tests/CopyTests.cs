@@ -479,28 +479,28 @@ public class CopyTests
             .Spline("s1", [new(0, 0), new(1, 1), new(2, 0), new(3, 1)]).Spline("s2", [new(0, 0), new(1, 1), new(2, 0), new(3, 1)], 2)
             .Ellipse("e1", new(0, 0), new(4, 0), 2).Ellipse("e2", new(0, 9), new(4, 9), 2).Point("p", new(0, 0)).Point("q", new(1, 0));
 
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => s.Translated("t", "b", "a", "step", 0));
-        Assert.Contains("itself", KerfAssert.Throws<ArgumentException>(() => s.Translated("t", "a", "a", "step", 1)).Message);
-        Assert.Contains("same kind", KerfAssert.Throws<ArgumentException>(() => s.Translated("t", "l", "a", "step", 1)).Message);
-        Assert.Contains("degrees", KerfAssert.Throws<ArgumentException>(() => s.Translated("t", "s2", "s1", "step", 1)).Message);
-        Assert.Contains("a line", KerfAssert.Throws<ArgumentException>(() => s.Translated("t", "b", "a", "a", 1)).Message);
-        KerfAssert.Throws<ArgumentException>(() => s.Rotated("r", "b", "a", "l", Angle.FromDegrees(90), 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => s.Translated("t", "b", "a", "step", 0));
+        Assert.Contains("itself", Assert.Throws<ArgumentException>(() => s.Translated("t", "a", "a", "step", 1)).Message);
+        Assert.Contains("same kind", Assert.Throws<ArgumentException>(() => s.Translated("t", "l", "a", "step", 1)).Message);
+        Assert.Contains("degrees", Assert.Throws<ArgumentException>(() => s.Translated("t", "s2", "s1", "step", 1)).Message);
+        Assert.Contains("a line", Assert.Throws<ArgumentException>(() => s.Translated("t", "b", "a", "a", 1)).Message);
+        Assert.Throws<ArgumentException>(() => s.Rotated("r", "b", "a", "l", Angle.FromDegrees(90), 1));
         Assert.ThrowsAny<ArgumentOutOfRangeException>(() => s.Rotated("r", "b", "a", "p", Angle.FromDegrees(double.NaN), 1));   // the Angle refuses it
-        Assert.Contains("whole number of turns", KerfAssert.Throws<ArgumentOutOfRangeException>(() => s.Rotated("r", "b", "a", "p", Angle.FromDegrees(360), 1)).Message);
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => s.Rotated("r", "b", "a", "p", Angle.FromDegrees(120), 3));
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => s.Rotated("r", "b", "a", "p", Angle.FromDegrees(90), 1).WithValue("r", Angle.FromDegrees(-360)));
-        Assert.Contains("neither", KerfAssert.Throws<ArgumentException>(() => s.Offset("o", "e2", "e1", 1)).Message);
-        KerfAssert.Throws<ArgumentException>(() => s.Offset("o", "q", "p", 1));
-        Assert.Contains("no ends", KerfAssert.Throws<ArgumentException>(() => s.Offset("o", "b", "a", 1, SketchOffsetEnds.BothMeet)).Message);
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => s.Offset("o", "b", "a", double.PositiveInfinity));
-        Assert.Contains("reference", KerfAssert.Throws<ArgumentException>(() => s.Reference("b").Translated("t", "b", "a", "step", 1)).Message);
+        Assert.Contains("whole number of turns", Assert.Throws<ArgumentOutOfRangeException>(() => s.Rotated("r", "b", "a", "p", Angle.FromDegrees(360), 1)).Message);
+        Assert.Throws<ArgumentOutOfRangeException>(() => s.Rotated("r", "b", "a", "p", Angle.FromDegrees(120), 3));
+        Assert.Throws<ArgumentOutOfRangeException>(() => s.Rotated("r", "b", "a", "p", Angle.FromDegrees(90), 1).WithValue("r", Angle.FromDegrees(-360)));
+        Assert.Contains("neither", Assert.Throws<ArgumentException>(() => s.Offset("o", "e2", "e1", 1)).Message);
+        Assert.Throws<ArgumentException>(() => s.Offset("o", "q", "p", 1));
+        Assert.Contains("no ends", Assert.Throws<ArgumentException>(() => s.Offset("o", "b", "a", 1, SketchOffsetEnds.BothMeet)).Message);
+        Assert.Throws<ArgumentOutOfRangeException>(() => s.Offset("o", "b", "a", double.PositiveInfinity));
+        Assert.Contains("reference", Assert.Throws<ArgumentException>(() => s.Reference("b").Translated("t", "b", "a", "step", 1)).Message);
 
         var copied = s.Translated("t", "b", "a", "step", 1);
-        Assert.Contains("already a copy", KerfAssert.Throws<ArgumentException>(() => copied.Translated("t2", "b", "a", "step", 2)).Message);
-        Assert.Contains("its own original", KerfAssert.Throws<ArgumentException>(() => copied.Translated("t2", "a", "b", "step", -1)).Message);
-        Assert.Contains("copy", KerfAssert.Throws<ArgumentException>(() => copied.Reference("b")).Message);
-        KerfAssert.Throws<ArgumentException>(() => copied.WithValue("t", 2));
-        KerfAssert.Throws<ArgumentException>(() => copied.Remove("step"));
+        Assert.Contains("already a copy", Assert.Throws<ArgumentException>(() => copied.Translated("t2", "b", "a", "step", 2)).Message);
+        Assert.Contains("its own original", Assert.Throws<ArgumentException>(() => copied.Translated("t2", "a", "b", "step", -1)).Message);
+        Assert.Contains("copy", Assert.Throws<ArgumentException>(() => copied.Reference("b")).Message);
+        Assert.Throws<ArgumentException>(() => copied.WithValue("t", 2));
+        Assert.Throws<ArgumentException>(() => copied.Remove("step"));
 
     }
 
@@ -511,14 +511,14 @@ public class CopyTests
             .Rotated("r", "b", "a", "p", Angle.FromDegrees(90), 1).Offset("o", "c", "a", -1);
         Assert.Equal(30, s.WithValue("r", Angle.FromDegrees(30)).Constraint("r").Angle!.Value.Degrees);
         Assert.Equal(-3, s.WithValue("o", -3).Constraint("o").Distance);
-        KerfAssert.Throws<ArgumentException>(() => s.AsDriven("r"));
-        KerfAssert.Throws<ArgumentException>(() => s.AsDriven("o"));
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => s.WithValue("o", double.NaN));
+        Assert.Throws<ArgumentException>(() => s.AsDriven("r"));
+        Assert.Throws<ArgumentException>(() => s.AsDriven("o"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => s.WithValue("o", double.NaN));
         Assert.False(s.Constraint("r").IsDimension);
         Assert.True(s.Constraint("r").IsCopy);
         Assert.Equal(1, s.Constraint("r").Multiplier);
         var solution = Solved(s);
-        KerfAssert.Throws<ArgumentException>(() => solution.Measure("o").Number());
+        Assert.Throws<ArgumentException>(() => solution.Measure("o").Number());
         Assert.Empty(solution.DrivenValues);
     }
 }

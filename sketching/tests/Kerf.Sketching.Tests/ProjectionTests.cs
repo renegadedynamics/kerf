@@ -157,7 +157,7 @@ public class ProjectionTests
         At(result.Value, "l.start", 40, 30, 1e-12);
 
         // Referred to as a line, it is refused: it is a point
-        KerfAssert.Throws<ArgumentException>(() => sketch.Horizontal("h", "post"));
+        Assert.Throws<ArgumentException>(() => sketch.Horizontal("h", "post"));
     }
 
     [Fact]
@@ -194,7 +194,7 @@ public class ProjectionTests
     public void A_spline_is_refused_loudly_and_a_circle_tilted_by_less_than_the_tolerance_is_a_circle()
     {
         var spline = new Spline([new Point3D(0, 0, 0), new Point3D(5, 3, 0), new Point3D(10, 0, 0)]).Edge;
-        var e = KerfAssert.Throws<ArgumentException>(() => new ConstrainedSketch(Frame3D.XY).Project("s", spline));
+        var e = Assert.Throws<ArgumentException>(() => new ConstrainedSketch(Frame3D.XY).Project("s", spline));
         Assert.StartsWith("'s' can't be projected: the edge is a B-spline, which Kerf.Sketching can't hold yet", e.Message);
 
         // A circle tilted by less than the tolerance allows is a circle
@@ -372,7 +372,7 @@ public class ProjectionTests
         Assert.Equal(SketchingDiagnostics.Conflicting, r.Error!.Code);
         Assert.True(r.TryGetInvalid(out var s));
         Assert.Equal(["b", "t"], s.Diagnostics[^1].Ids.ToArray());
-        KerfAssert.Throws<ArgumentException>(() => sketch.WithMinorRadius("t", 3));
+        Assert.Throws<ArgumentException>(() => sketch.WithMinorRadius("t", 3));
     }
 
     // ---- It doesn't move ----
@@ -414,8 +414,8 @@ public class ProjectionTests
     {
         var sketch = new ConstrainedSketch(Frame3D.XY).Project("p", new Point3D(3, 4, 5)).Project("c", global::Kerf.Construction.ShapeFactory.Circle(new Circle3D(Frame3D.XY, 2)).Value)
             .Line("l", new(3, 4), new(9, 5)).Coincident("k", "l.start", "p");
-        KerfAssert.Throws<ArgumentException>(() => sketch.WithPoint("p", new(1, 1)));
-        KerfAssert.Throws<ArgumentException>(() => sketch.WithRadius("c", 3));
+        Assert.Throws<ArgumentException>(() => sketch.WithPoint("p", new(1, 1)));
+        Assert.Throws<ArgumentException>(() => sketch.WithRadius("c", 3));
 
         var fixedToo = sketch.Fix("f", "p").Solve();
         Assert.True(fixedToo.IsSuccess);

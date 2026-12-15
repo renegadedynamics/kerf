@@ -637,7 +637,7 @@ internal static partial class ControlledLoft
             return (ReadWire(face.OuterWire().ValueOrFailure(), given, index, -1), holes);
         }
         if (!given.TryAs(out Wire wire))
-            throw new LayerArgumentException($"Section {index} is a {given.Type}, where a loft takes wires and faces.", "sections");
+            throw new ArgumentException($"Section {index} is a {given.Type}, where a loft takes wires and faces.", "sections");
         return (ReadWire(wire, given, index, -1, surface), []);
     }
 

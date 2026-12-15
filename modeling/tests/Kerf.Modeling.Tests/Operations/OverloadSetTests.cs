@@ -147,8 +147,8 @@ public class OverloadSetTests
         List<IShape> both = [square, Placement.Translation(10, 0, 0) * new Rectangle(1, 1)];
         Assert.Equal(18, Extrude(both, 2).Value.Volume, 9);
         // A thickness of nothing is refused before anything is built, in every form
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Thicken(faces, 0));
-        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Thicken(both, double.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Thicken(faces, 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => Thicken(both, double.NaN));
         // Something with no faces fails, as one shape does
         Assert.False(Extrude(new List<IShape> { new Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)) }, 1).IsSuccess);
     }
@@ -174,7 +174,7 @@ public class OverloadSetTests
         Assert.Equal(top.Select(e => (Shape)e), asShapes);
         Assert.Same(top.Origin, asShapes.Origin);
         Assert.Null(new List<Edge>(top).AsShapes().Origin);
-        KerfAssert.Throws<ArgumentNullException>(() => ((IEnumerable<Edge>)null!).AsShapes());
+        Assert.Throws<ArgumentNullException>(() => ((IEnumerable<Edge>)null!).AsShapes());
     }
 
     private static void AssertSame(ModelShape expected, ModelShape actual)
