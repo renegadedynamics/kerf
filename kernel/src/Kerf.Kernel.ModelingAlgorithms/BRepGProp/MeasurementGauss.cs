@@ -809,7 +809,8 @@ internal sealed class MeasurementGauss
             // Kerf (decision 90421): as narrowU, from the L spans
             double narrowL = IntegrationSpans.ApartKeeping(lKnots.AsSpan());
 
-            if (Math.Abs(l2 - l1) > EPS_PARAM)
+            // Kerf (decision 90425): the arc's whole range by the same rule as its intervals
+            if (Math.Abs(l2 - l1) > narrowL)
             {
                 iLSubEnd = FillIntervalBounds(l1, l2, lKnots, numSubs, ref upperL, ref inertiaL, ref L1, ref L2, ref errL, ref errUL);
                 (work.InertiaL, work.L1, work.L2, work.ErrL, work.ErrUL) = (inertiaL, L1, L2, errL, errUL!);
@@ -925,7 +926,8 @@ internal sealed class MeasurementGauss
                                     kUEnd = 1;
                                     ju = 0;
 
-                                    if (Math.Abs(u2 - u1) < EPS_PARAM)
+                                    // Kerf (decision 90425): a boundary point's U extent by the same rule as the U intervals
+                                    if (Math.Abs(u2 - u1) < narrowU)
                                     {
                                         continue;
                                     }

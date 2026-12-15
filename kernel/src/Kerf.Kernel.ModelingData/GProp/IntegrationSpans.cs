@@ -125,11 +125,38 @@ internal static class IntegrationSpans
     }
 
     /// <summary>The breaks of a 2D <paramref name="curve"/> (a pcurve) over [<paramref name="first"/>, <paramref name="last"/>].</summary>
-    public static double[] OfCurve(Curve2D? curve, double first, double last)
+    /// <remarks>With <paramref name="everyKnot"/>, every distinct knot is kept, as the 3D curve's (decision 90425).</remarks>
+    public static double[] OfCurve(Curve2D? curve, double first, double last, bool everyKnot = false)
     {
         var breaks = new List<double>();
         AddCurve(curve, first, last, breaks);
-        return Finish(breaks, first, last);
+        return Finish(breaks, first, last, everyKnot ? ApartKeeping(curve) : Apart);
+    }
+
+    /// <summary>As <see cref="ApartKeeping(Curve3D?)"/>, for a pcurve (decision 90425).</summary>
+    internal static double ApartKeeping(Curve2D? curve) => Math.Min(Apart, LeastKnotGap(curve) / 2);
+
+    private static double LeastKnotGap(Curve2D? curve)
+    {
+        switch (curve)
+        {
+            case BSplineCurve2D b:
+            {
+                double least = double.PositiveInfinity;
+                for (int i = 1; i < b.Knots.Count; i++)
+                {
+                    least = Math.Min(least, b.Knots[i] - b.Knots[i - 1]);
+                }
+
+                return least;
+            }
+            case TrimmedCurve2D t:
+                return LeastKnotGap(t.BasisCurve);
+            case OffsetCurve2D o:
+                return LeastKnotGap(o.BasisCurve);
+            default:
+                return double.PositiveInfinity;
+        }
     }
 
     /// <summary>The breaks of <paramref name="surface"/> in U (<paramref name="isU"/>) or V over [<paramref name="first"/>,

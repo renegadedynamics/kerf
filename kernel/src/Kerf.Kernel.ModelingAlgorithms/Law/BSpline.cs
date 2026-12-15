@@ -536,13 +536,18 @@ internal sealed class BSpline : Transient
         CheckMutable();
         Standard_DomainError_Raise_if(u2 < u1, "Law_BSpline::Segment");
         double eps = Epsilon(Max(Math.Abs(u1), Math.Abs(u2)));
-        // Kerf (decision 90422): never more than half the least gap between two knots, as the curve's (decision 90382):
-        // knots closer than Epsilon(|U|) (k⁸ from 0 has five within Epsilon(1.0)) merged the bound inserted at 0 with the
-        // last of them, and the segment lost their spans. Knots 2 Epsilon(|U|) or more apart see OCCT's eps.
-        for (int g = _knots.Lower() + 1; g <= _knots.Upper(); g++)
-        {
-            eps = Min(eps, (_knots.Value(g) - _knots.Value(g - 1)) / 2);
-        }
+        // Kerf (decision 90424, superseding 90422's least gap anywhere): as the curve's. A bound outside the knot range by no
+        // more than eps is the end knot; eps is at most half the gaps of the spans next to each bound (k⁸ from 0 has five
+        // knots within Epsilon(1.0), and the segment lost their spans); and a bound moves onto a knot only if the law's value
+        // there moves by less than 1e-7.
+        var lawKnots = _knots.Array1();
+        double kFirst = lawKnots.Value(lawKnots.Lower()), kLast = lawKnots.Value(lawKnots.Upper());
+        u1 = Kerf.Geometry.SegmentBounds.Clamp(u1, kFirst, kLast, eps, _periodic);
+        u2 = Kerf.Geometry.SegmentBounds.Clamp(u2, kFirst, kLast, eps, _periodic);
+        eps = Kerf.Geometry.SegmentBounds.Eps(lawKnots, _periodic, eps, u1, u2, (lo, hi) => _periodic
+            ? double.PositiveInfinity
+            : Kerf.Geometry.SegmentBounds.Slope(_flatknots.Array1(), _deg, lo, hi, i => Math.Abs(_poles.Value(i + 1) - _poles.Value(i)),
+                                                _rational ? (a, b) => Kerf.Geometry.SegmentBounds.Ratio(i => _weights!.Value(i), a, b) : null));
 
         double delta = u2 - u1;
 
