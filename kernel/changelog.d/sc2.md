@@ -5,3 +5,10 @@
   `TightCorners.Collapse`; past the radius the default still refuses, saying what fits. `FindMaximumChamferDistance` gives
   the limit itself there (1.7 for a prism with corners of 1.7, where it gave 1.6999998). Chamfers that built before are
   the same to the bit.
+- **Results change: were refused. A chamfer by distances on a straight edge between a plane and a cylinder along it
+  (or two such cylinders), its ends square, is built where OCCT's chamfer fails: above all the knife edge where a round
+  wall runs out tangent into a flat face** (decision 90702). OCCT's chamfer can't start there at any length, so Kerf
+  cuts the section's prism and checks it against the section's closed form. SolidCore's fixture 851 (a ball-radius
+  chamfer, given in Kerf as the ball's two contacts) builds all nine of its values to 1e-6. Chamfers that built before
+  are the same to the bit. The guide now says how a chamfer's distances are measured, and how a ball-radius chamfer
+  converts (leg = r · tan(θ / 2) between planes; the two contacts at a knife edge).

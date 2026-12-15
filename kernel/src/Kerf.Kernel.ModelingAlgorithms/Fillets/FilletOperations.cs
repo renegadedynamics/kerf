@@ -741,6 +741,13 @@ public static class FilletOperations
                     return atPoint;
                 }
 
+                // A straight edge between a plane and a cylinder along it, or two, ChFi3d has failed on (a knife edge, where a round wall
+                // runs out tangent into a flat): the section's prism cut, held to its closed form (lane SC2, decision 90702, placeholder)
+                if (!outcome.IsDone && options.CheckResult && FilletLimits.SectionChamfer(solid, specs, faces, options) is { IsDone: true } section)
+                {
+                    return section;
+                }
+
                 // What ChFi3d built along a guide it had smoothed off its edge, its contacts off the distance asked, isn't
                 // the chamfer asked (OCCT keeps such a guide to 1e-3 whatever the shape's size): ChFi3d again with its guides
                 // kept to their edges, and that in its place, built or failed; if that is off too, a failure (unit 15U4)
