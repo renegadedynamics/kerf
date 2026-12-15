@@ -280,7 +280,7 @@ internal static class ProvedBounds
     /// at which its extreme over a region inside the range could lie other than on the region's boundary: a critical point
     /// (both partials zero) or a crease (a knot line less than C¹). So over any region inside the range, the coordinate's
     /// extreme beyond the bound is on the region's boundary (decision 2977: the cut of a face's optimal box back to its
-    /// boundary, made sound). False where it isn't proved; see <see cref="NoInteriorExtremesBeyond(BSplineSurface, double, double, double, double, double[], double, ProvedBudget?)"/>.
+    /// boundary, made sound). False where it isn't proved; see <see cref="NoInteriorExtremesBeyond(BSplineSurface, double, double, double, double, double[], double, ProvedBudget?, IUvRegion?)"/>.
     /// </summary>
     public static bool NoInteriorExtremeBeyond(BSplineSurface surface, double u1, double u2, double v1, double v2, int k, int sign,
                                                double bound, double offset = 0, ProvedBudget? budget = null) =>
@@ -300,7 +300,7 @@ internal static class ProvedBounds
     /// is beyond, a piece reaches the floor or the budget runs out undecided, or the pieces can't be had: not proved.
     /// </summary>
     public static bool[] NoInteriorExtremesBeyond(BSplineSurface surface, double u1, double u2, double v1, double v2, double[] bounds,
-                                                  double offset = 0, ProvedBudget? budget = null)
+                                                  double offset = 0, ProvedBudget? budget = null, IUvRegion? region = null)
     {
         if (ProvedPieces.Of(surface, u1, u2, v1, v2) is not { } pieces || pieces.Count == 0)
         {
@@ -308,18 +308,18 @@ internal static class ProvedBounds
         }
         return NoInteriorExtremesBeyond(pieces, surface.IsUPeriodic ? surface.UPeriod : 0, surface.IsVPeriodic ? surface.VPeriod : 0,
                                         Creases(surface, alongU: true), Creases(surface, alongU: false), (u, v) => surface.Value(u, v),
-                                        u1, u2, v1, v2, bounds, offset, budget);
+                                        u1, u2, v1, v2, bounds, offset, budget, region);
     }
 
     /// <summary>As the B-spline's, for a Bézier surface (or its offset).</summary>
     public static bool[] NoInteriorExtremesBeyond(BezierSurface surface, double u1, double u2, double v1, double v2, double[] bounds,
-                                                  double offset = 0, ProvedBudget? budget = null)
+                                                  double offset = 0, ProvedBudget? budget = null, IUvRegion? region = null)
     {
         if (ProvedPieces.Of(surface, u1, u2, v1, v2) is not { } pieces || pieces.Count == 0)
         {
             return new bool[6];
         }
-        return NoInteriorExtremesBeyond(pieces, 0, 0, [], [], (u, v) => surface.Value(u, v), u1, u2, v1, v2, bounds, offset, budget);
+        return NoInteriorExtremesBeyond(pieces, 0, 0, [], [], (u, v) => surface.Value(u, v), u1, u2, v1, v2, bounds, offset, budget, region);
     }
 
     /// <summary>
@@ -344,7 +344,8 @@ internal static class ProvedBounds
 
     private static bool[] NoInteriorExtremesBeyond(List<ProvedPiece> pieces, double uPeriod, double vPeriod, HashSet<double> uCreases,
                                                    HashSet<double> vCreases, Func<double, double, Point3D> evaluate, double u1, double u2,
-                                                   double v1, double v2, double[] bounds, double offset, ProvedBudget? budget)
+                                                   double v1, double v2, double[] bounds, double offset, ProvedBudget? budget,
+                                                   IUvRegion? region = null)
     {
         budget ??= offset == 0 ? QueryBudget : OffsetQueryBudget;
         var proved = new bool[6];
@@ -394,7 +395,9 @@ internal static class ProvedBounds
             }
             int k = side % 3, sign = side < 3 ? -1 : 1;
             double target = sign * bounds[side];
-            if (corners.Exists(c => sign * c[k] + grow > target))
+            // Kerf (decision 90651): given a region (a face's trim), a corner or an item it proves out of the region holds no
+            // point of it, so none of its extremes
+            if (corners.Exists(c => sign * c[k] + grow > target && (region is null || region.Classify(c[3], c[3], c[4], c[4]) != RegionAnswer.Out)))
             {
                 continue;
             }
@@ -404,7 +407,8 @@ internal static class ProvedBounds
             while (stack.Count > 0)
             {
                 SearchItem item = stack.Pop();
-                if (item.Value(k, sign, context) + grow <= target || item.Drop(k, context))
+                if (item.Value(k, sign, context) + grow <= target || item.Drop(k, context)
+                    || (region is not null && region.Classify(item.U0, item.U1, item.V0, item.V1) == RegionAnswer.Out))
                 {
                     continue;
                 }

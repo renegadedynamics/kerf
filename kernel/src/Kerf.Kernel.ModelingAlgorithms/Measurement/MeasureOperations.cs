@@ -158,8 +158,10 @@ public static class MeasureOperations
 
         /// <summary>
         /// A box aligned with the axes containing the shape: tight by default (OCCT's <c>BRepBndLib::AddOptimal</c>), loose
-        /// and faster when <paramref name="optimal"/> is false (<c>BRepBndLib::Add</c>), enlarged by the shape's tolerances
-        /// either way. Before 0.11 the default was the loose box.
+        /// and faster when <paramref name="optimal"/> is false (<c>BRepBndLib::Add</c>), which is enlarged by the shape's
+        /// tolerances. The tight box isn't: it holds the faces' surfaces and the edges' 3D curves, so a face may pass it by up
+        /// to its edges' tolerance where its surface, over its pcurves, strays past their curves (kernel decision 90651).
+        /// Before 0.11 the default was the loose box.
         /// A stored mesh is used where a face or edge has one only with <paramref name="useTriangulation"/>, or where the
         /// shape has nothing else to bound (faces holding only triangles, as STL and glTF are read); a shape with nothing to
         /// bound gives the empty box.

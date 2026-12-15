@@ -809,9 +809,16 @@ public static class BooleanOperations
             }
         }
         // Kerf (decision 3022, the owner's perf decision 5): it says so, as this is slow, and its author may want to know why
-        return best.TryGetValue(out ShapeWithHistory<Shape>? kept) && kept is not null
-            ? Result<ShapeWithHistory<Shape>>.Success(kept, [.. best.Diagnostics, MadeAgainSaid(gaps, given, open, remade, refused)])
-            : best;
+        if (!best.TryGetValue(out ShapeWithHistory<Shape>? kept) || kept is null)
+        {
+            return best;
+        }
+        // A way kept whose gaps left are each within a tenth of its vertex's tolerance, and which is valid to the exact check, is
+        // vouched for (decision 91103): it has passed every check one with none passes, its measures close each gap (decision
+        // 2257), and no edge is further from its faces than its tolerance. Said by its own value; exact keeps decision 3088's
+        // meaning, no gap at all. The exact check runs only here, on a way kept with gaps all within tolerance
+        bool within = remade && open > 0 && GapsWithinTolerance(kept.Shape) && kept.Shape.Validate(ExactlyChecked).IsValid;
+        return Result<ShapeWithHistory<Shape>>.Success(kept, [.. best.Diagnostics, MadeAgainSaid(gaps, given, open, remade, refused, within)]);
     }
 
     /// <summary>
@@ -821,10 +828,49 @@ public static class BooleanOperations
     /// what the words do, for a program (decision 3088): <c>exact</c> is 1 only where a way was kept and its faces have no
     /// gap at all, as a count equal to the inputs' can't tell their gaps from new ones.
     /// </summary>
-    internal static Diagnostic MadeAgainSaid(int gaps, int given, int left, bool remade, bool refused) =>
+    internal static Diagnostic MadeAgainSaid(int gaps, int given, int left, bool remade, bool refused, bool within = false) =>
         Diagnostic.Warning(BooleanDiagnostics.MadeAgainClosed, string.Create(System.Globalization.CultureInfo.InvariantCulture,
             $"The first result had {Count(gaps, "gap")} in its faces' boundaries inside a vertex's tolerance, where its inputs had {given}, so it was made again with its crossings held apart, up to four ways, each checked and measured, which is slow; {(remade ? $"one of those ways left {left}, was valid, passed the check and had the first's volume and area, and is the result" : refused ? "a way that left fewer wasn't valid, failed the check or hadn't the first's volume or area, so the first stands" : "none of those ways left fewer, so the first stands")}. A face crossed almost tangentially, as a thin feature grazing a curved face, is the usual cause."))
-            .WithValue("exact", remade && left == 0 ? 1 : 0).WithValue("gaps", gaps).WithValue("input-gaps", given).WithValue("gaps-left", left);
+            .WithValue("exact", remade && left == 0 ? 1 : 0).WithValue("gaps", gaps).WithValue("input-gaps", given).WithValue("gaps-left", left)
+            .WithValue("gaps-left-within-tolerance", within ? left : 0);
+
+    // The exact check a way kept with its gaps within tolerance passes to be vouched for (decision 91103)
+    private static readonly ValidationOptions ExactlyChecked = new() { Exact = true };
+
+    // The shortest gap the made-again path counts (GapClosures.Of's default: the model's precision), one value for the count
+    // of gaps and for the reading of those left (decision 91103), so the two read the same gaps
+    private const double SmallestGapCounted = double.NaN;
+
+    /// <summary>
+    /// Whether every gap <paramref name="shape"/>'s faces have left (<see cref="GapClosures"/>) is no longer than a tenth of
+    /// its vertex's tolerance (decision 91103): the two curves on the face end inside that vertex with a margin of ten, so the
+    /// boundary is closed as the tolerance it already has says, and its measures, which close each gap, read it so.
+    /// </summary>
+    private static bool GapsWithinTolerance(Shape shape)
+    {
+        for (var faces = new Explorer(shape, ShapeKind.Face); faces.More(); faces.Next())
+        {
+            Face face = ShapeCasts.Face(faces.Current());
+            if (GapClosures.Of(face, SmallestGapCounted) is not { } arcs)
+            {
+                continue;
+            }
+            var surface = new Kerf.Engine.Topology.Adaptors.FaceSurfaceAdaptor(face, false);
+            foreach (Edge arc in arcs)
+            {
+                if (Kerf.Engine.Topology.Brep.Tool.CurveOnSurface(arc, face, out double first, out double last) is not { } curve)
+                {
+                    return false;
+                }
+                Kerf.Geometry.Point2D a = curve.Value(first), b = curve.Value(last);
+                if (!(surface.Value(a.X, a.Y).DistanceTo(surface.Value(b.X, b.Y)) <= 0.1 * Kerf.Engine.Topology.Brep.Tool.Tolerance(arc)))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
 
     private static readonly MassOptions SameVolumeMeasured = new() { Tolerance = 1e-8 };
 
@@ -837,7 +883,7 @@ public static class BooleanOperations
         int gaps = 0;
         for (var faces = new Explorer(shape, ShapeKind.Face); faces.More(); faces.Next())
         {
-            gaps += GapClosures.Of(ShapeCasts.Face(faces.Current()))?.Count ?? 0;
+            gaps += GapClosures.Of(ShapeCasts.Face(faces.Current()), SmallestGapCounted)?.Count ?? 0;
         }
         return gaps;
     }

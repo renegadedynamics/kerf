@@ -113,13 +113,11 @@ public class TopologyReferenceTests
             throw new XunitException($"{what}: expected {expected:R} got {actual:R}");
     }
 
-    // Kerf (decision 2977): boxes larger than build123d's until the face oracle proves a cut. box_and_sphere: its sphere face
-    // is the sphere with six holes the box's faces cut, and the sphere's points furthest along x and y lie in the holes, so
-    // no cut of those sides is proved, and they stay the sphere's, ±2.5, where the face reaches ±2
-    static readonly Dictionary<string, (Vector3D Min, Vector3D Max)> LooserUntilProved = new()
-    {
-        ["box_and_sphere"] = (new Vector3D(-2.5, -2.5, -2.0000000000000004), new Vector3D(2.5, 2.5, 2.0000000000000107)),
-    };
+    // Kerf (decision 2977): boxes larger than build123d's until the face oracle proves a cut. None now: box_and_sphere (a
+    // 4 mm cube at the origin and a sphere of radius 2.5) was ±2.5 in x and y, the sphere's points furthest along them lying
+    // in the holes the cube's faces cut, until decision 90651 proved them out of the face. Its true extent is ±2 each way
+    // (the cube's faces, which the solid reaches: (±2, 0, 0) is inside the sphere), build123d's box, compared below
+    static readonly Dictionary<string, (Vector3D Min, Vector3D Max)> LooserUntilProved = new();
 
     static void CloseVector(Vector3D expected, Vector3D actual, string what, double tolerance)
     {
