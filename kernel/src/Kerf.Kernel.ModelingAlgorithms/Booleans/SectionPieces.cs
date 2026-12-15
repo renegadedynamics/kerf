@@ -37,6 +37,10 @@ internal sealed class SectionPieces
     internal const int MostPieces = 256;
     internal const int MostVisits = 1024;
 
+    // The highest degree of a rational patch that is split: each half's cone costs O(p^2 q^2) products (review 3, B2:
+    // degree 25, split to 256 pieces, took 21 s). Above it the patch keeps its own cone, or none, and may touch as it is
+    internal const int MostRationalDegree = 12;
+
     // Elementary faces are cut into pieces of at most this angle (a quarter turn's half), each way that turns
     private const double MostTurn = Math.PI / 4;
 
@@ -89,6 +93,7 @@ internal sealed class SectionPieces
             return halves;
         }
         if (node.Patch is not { } patch || _count + 2 > MostPieces || Math.Max(patch.UDegree, patch.VDegree) > 25
+            || (Math.Max(patch.UDegree, patch.VDegree) > MostRationalDegree && IsRational(patch))
             || (node.SplitAlongU ? patch.U1 - patch.U0 : patch.V1 - patch.V0) < 2 * (node.SplitAlongU ? _leastU : _leastV))
         {
             return null;
@@ -104,7 +109,17 @@ internal sealed class SectionPieces
     {
         if (SplinePatches.Of(face) is { } spline)
         {
-            return new SectionPieces([.. spline.Patches.Select(patch => new Node(Cone(patch, out bool alongU), patch, alongU))]);
+            var roots = new Node[spline.Patches.Length];
+            for (int k = 0; k < roots.Length; k++)
+            {
+                if ((k & 255) == 255)
+                {
+                    Cancellation.Current.ThrowIfCancellationRequested();
+                }
+                SplinePatches.Patch patch = spline.Patches[k];
+                roots[k] = new Node(Cone(patch, out bool alongU), patch, alongU);
+            }
+            return new SectionPieces(roots);
         }
         var surface = new FaceSurfaceAdaptor(face, false);
         context.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
@@ -193,10 +208,20 @@ internal sealed class SectionPieces
         {
             return new Piece(patch.U0, patch.U1, patch.V0, patch.V1, points, box, default, Math.PI);
         }
+        // The rounding of the control vectors, absolute: a difference of coordinates; or, rational, sums of products of a
+        // weight and a homogeneous coordinate whose binomial factors sum to 1 (review 3, N1: at 1e6, a patch of 1e-3 has
+        // coefficients that cancel to 1e-3 of their terms, so its directions are good only to about 1e-7)
+        double largest = 0, heaviest = 0;
+        for (int k = 0; k < nu * nv; k++)
+        {
+            largest = Math.Max(largest, Math.Max(Math.Abs(h[4 * k]), Math.Max(Math.Abs(h[(4 * k) + 1]), Math.Abs(h[(4 * k) + 2]))));
+            heaviest = Math.Max(heaviest, h[(4 * k) + 3]);
+        }
+        double rounding = rational ? 1e-14 * heaviest * largest : 1e-15 * largest / heaviest;
         List<Vector3D> alongU = rational ? Derivative(h, nu, nv, true) : Differences(points, nu, nv, true);
         List<Vector3D> alongV = rational ? Derivative(h, nu, nv, false) : Differences(points, nu, nv, false);
-        bool hasU = ConeOf(alongU, out Vector3D a, out double alpha);
-        bool hasV = ConeOf(alongV, out Vector3D b, out double beta);
+        bool hasU = ConeOf(alongU, rounding, out Vector3D a, out double alpha);
+        bool hasV = ConeOf(alongV, rounding, out Vector3D b, out double beta);
         splitAlongU = !hasU || (hasV && alpha >= beta);
         if (!hasU || !hasV)
         {
@@ -252,11 +277,14 @@ internal sealed class SectionPieces
             return (h[4 * k], h[(4 * k) + 1], h[(4 * k) + 2], h[(4 * k) + 3]);
         }
         var sums = new Vector3D[2 * p, (2 * q) + 1];
+        // Binomials once a call, from Pascal's triangle (review 3, B2: computed in the innermost loop, each in O(n), a cone
+        // of degree 25 took 1e7 operations)
+        double[,] binomial = Binomials(2 * Math.Max(p, q));
         for (int i = 0; i < p; i++)
         {
             for (int k = 0; k <= p; k++)
             {
-                double cu = Binomial(p - 1, i) * Binomial(p, k) / Binomial((2 * p) - 1, i + k);
+                double cu = binomial[p - 1, i] * binomial[p, k] / binomial[(2 * p) - 1, i + k];
                 for (int j = 0; j <= q; j++)
                 {
                     var (x1, y1, z1, w1) = H(i + 1, j);
@@ -264,7 +292,7 @@ internal sealed class SectionPieces
                     double dx = x1 - x0, dy = y1 - y0, dz = z1 - z0, dw = w1 - w0;
                     for (int l = 0; l <= q; l++)
                     {
-                        double c = cu * Binomial(q, j) * Binomial(q, l) / Binomial(2 * q, j + l);
+                        double c = cu * binomial[q, j] * binomial[q, l] / binomial[2 * q, j + l];
                         var (xk, yk, zk, wk) = H(k, l);
                         sums[i + k, j + l] += new Vector3D(c * ((wk * dx) - (dw * xk)), c * ((wk * dy) - (dw * yk)), c * ((wk * dz) - (dw * zk)));
                     }
@@ -278,19 +306,23 @@ internal sealed class SectionPieces
         return d;
     }
 
-    private static double Binomial(int n, int k)
+    private static double[,] Binomials(int n)
     {
-        double b = 1;
-        for (int t = 1; t <= k; t++)
+        var b = new double[n + 1, n + 1];
+        for (int m = 0; m <= n; m++)
         {
-            b = b * (n - k + t) / t;
+            b[m, 0] = 1;
+            for (int k = 1; k <= m; k++)
+            {
+                b[m, k] = b[m - 1, k - 1] + (k < m ? b[m - 1, k] : 0);
+            }
         }
         return b;
     }
 
     // The cone of a set of vectors (its zero vectors aside, which add nothing to a positive combination's direction): its
     // axis the sum of their directions, its half-angle the widest from it; false where there are none or it is 90° or more
-    private static bool ConeOf(List<Vector3D> vectors, out Vector3D axis, out double angle)
+    private static bool ConeOf(List<Vector3D> vectors, double rounding, out Vector3D axis, out double angle)
     {
         axis = default;
         angle = Math.PI;
@@ -309,7 +341,7 @@ internal sealed class SectionPieces
         {
             double m = v.Magnitude;
             // Below rounding of the poles' differences: no direction can be read from it, so it can't be set aside
-            if (m <= 1e-14 * largest)
+            if (m <= 1e-14 * largest || m <= 2 * rounding)
             {
                 if (m > 0)
                 {
@@ -326,17 +358,19 @@ internal sealed class SectionPieces
             return false;
         }
         axis = sum / length;
-        double cosine = 1;
+        double cosine = 1, off = 0;
         foreach (Vector3D v in vectors)
         {
             double m = v.Magnitude;
             if (m > 0)
             {
                 cosine = Math.Min(cosine, axis.Dot(v) / m);
+                off = Math.Max(off, rounding / m);
             }
         }
-        // Rounded down a little, so that the cone holds every difference as computed
-        angle = Math.Acos(Math.Clamp(cosine, -1, 1)) + 1e-12;
+        // Widened a little, so that the cone holds every difference as computed, and by the most a vector's direction can
+        // be off by its rounding (at most 1/2 of its length: asin(x) < 2x there), so that it holds the true ones too
+        angle = Math.Acos(Math.Clamp(cosine, -1, 1)) + 1e-12 + (2 * off);
         return angle < Math.PI / 2 - 1e-6;
     }
 
@@ -411,43 +445,61 @@ internal sealed class SectionPieces
         var b = new HashSet<Node>();
         int visits = 0;
         var pending = new Stack<(Node P, Node Q)>();
-        foreach (Node p in first._roots)
+        // Root pair by root pair, each split depth first, every pair looked at counted, roots and halves alike (review 3,
+        // B1: all N1 x N2 root pairs were formed before the count began, and those past it each added, so a face of
+        // 150 x 150 patches against itself took 34 s and 17 GB). Past MostVisits, every root of the first face from the
+        // current one on, and of the second, may touch: O(N1 + N2) more, with no pairs formed
+        for (int i = 0; i < first._roots.Length; i++)
         {
-            foreach (Node q in second._roots)
+            for (int j = 0; j < second._roots.Length; j++)
             {
-                pending.Push((p, q));
-            }
-        }
-        while (pending.Count > 0)
-        {
-            var (p, q) = pending.Pop();
-            if (++visits > MostVisits)
-            {
-                // Out of visits: what is left may touch
-                a.Add(p);
-                b.Add(q);
-                continue;
-            }
-            if (!MayTouch(p.Piece, q.Piece, touching))
-            {
-                continue;
-            }
-            bool splitP = p.Piece.Angle > WidestCone && (q.Piece.Angle <= p.Piece.Angle || q.Patch is null);
-            Node[]? halves = splitP ? first.HalvesOf(p) : q.Piece.Angle > WidestCone ? second.HalvesOf(q) : null;
-            if (halves is null && splitP && q.Piece.Angle > WidestCone)
-            {
-                splitP = false;
-                halves = second.HalvesOf(q);
-            }
-            if (halves is null)
-            {
-                a.Add(p);
-                b.Add(q);
-                continue;
-            }
-            foreach (Node half in halves)
-            {
-                pending.Push(splitP ? (half, q) : (p, half));
+                pending.Push((first._roots[i], second._roots[j]));
+                while (pending.Count > 0)
+                {
+                    var (p, q) = pending.Pop();
+                    if (++visits > MostVisits)
+                    {
+                        foreach (var (rest, _) in pending)
+                        {
+                            a.Add(rest);
+                        }
+                        a.Add(p);
+                        for (int k = i; k < first._roots.Length; k++)
+                        {
+                            a.Add(first._roots[k]);
+                        }
+                        foreach (Node root in second._roots)
+                        {
+                            b.Add(root);
+                        }
+                        return ([.. a.Select(n => n.Piece)], [.. b.Select(n => n.Piece)]);
+                    }
+                    if ((visits & 255) == 0)
+                    {
+                        Cancellation.Current.ThrowIfCancellationRequested();
+                    }
+                    if (!MayTouch(p.Piece, q.Piece, touching))
+                    {
+                        continue;
+                    }
+                    bool splitP = p.Piece.Angle > WidestCone && (q.Piece.Angle <= p.Piece.Angle || q.Patch is null);
+                    Node[]? halves = splitP ? first.HalvesOf(p) : q.Piece.Angle > WidestCone ? second.HalvesOf(q) : null;
+                    if (halves is null && splitP && q.Piece.Angle > WidestCone)
+                    {
+                        splitP = false;
+                        halves = second.HalvesOf(q);
+                    }
+                    if (halves is null)
+                    {
+                        a.Add(p);
+                        b.Add(q);
+                        continue;
+                    }
+                    foreach (Node half in halves)
+                    {
+                        pending.Push(splitP ? (half, q) : (p, half));
+                    }
+                }
             }
         }
         return a.Count == 0 ? null : ([.. a.Select(n => n.Piece)], [.. b.Select(n => n.Piece)]);
@@ -474,6 +526,19 @@ internal sealed class SectionPieces
             }
         }
         return true;
+    }
+
+    private static bool IsRational(in SplinePatches.Patch patch)
+    {
+        double[] h = patch.Poles;
+        for (int k = 7; k < h.Length; k += 4)
+        {
+            if (h[k] != h[3])
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static Point3D[] Corners(Box box)

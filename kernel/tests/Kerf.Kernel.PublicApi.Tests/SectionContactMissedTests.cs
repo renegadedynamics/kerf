@@ -428,6 +428,67 @@ public partial class SectionContactMissedTests
         Assert.Single(made.Diagnostics, d => d.Code == BooleanDiagnostics.SectionContactMissed);
     }
 
+    // Review 3, B1: a wavy cubic B-spline of 150 x 150 knot spans (22 500 Bezier patches) sectioned with itself. The cones'
+    // pairing once formed every pair of patches, 5e8, before its cap applied: 34 s and 17 GB, where the section alone is at
+    // once. Now past the cap every patch may touch, in time linear in their number (about 0.15 s here). The bound is
+    // generous, for a loaded machine: it is against a hang, not a measure
+    [Fact]
+    public void A_dense_face_sectioned_with_itself_is_not_slow()
+    {
+        int spans = 150, n = spans + 3;
+        var random = new Random(5);
+        var poles = new Point3D[n * n];
+        for (int i = 0; i < n; i++)
+        {
+            for (int j = 0; j < n; j++)
+            {
+                double x = -5 + (10.0 * i / (n - 1)), y = -5 + (10.0 * j / (n - 1));
+                poles[(i * n) + j] = new Point3D(x, y, (0.3 * Math.Sin(2 * x) * Math.Cos(1.5 * y)) + (0.01 * random.NextDouble()));
+            }
+        }
+        double[] knots = [.. Enumerable.Range(0, spans + 1).Select(k => (double)k)];
+        int[] multiplicities = [4, .. Enumerable.Repeat(1, spans - 1), 4];
+        var surface = new BSplineSurface(new Grid<Point3D>(poles, n, n), knots, knots, multiplicities, multiplicities, 3, 3, false, false, default);
+        Shape face = Face.FromSurface(surface, null).Value.AsShape();
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Result<ShapeWithHistory<Shape>> made = BooleanOperations.Section([face], [face]);
+
+        Assert.True(clock.Elapsed.TotalSeconds < 5, $"{clock.Elapsed.TotalSeconds:F1} s");
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == BooleanDiagnostics.SectionContactMissed);
+    }
+
+    // Review 3, B2: one rational Bezier patch of degree 25 x 25 (weights 0.5 to 1.5) against a plane through it. Its cones
+    // took O(p^2 q^3) products each, and it was split to 256 pieces: 22 s, where the section alone is 0.4 s. Now the
+    // binomials are a table, and a rational patch above degree 12 isn't split
+    [Fact]
+    public void A_rational_patch_of_high_degree_against_a_plane_is_not_slow()
+    {
+        int degree = 25, n = degree + 1;
+        var random = new Random(5);
+        var poles = new Point3D[n * n];
+        var weights = new double[n * n];
+        for (int i = 0; i < n; i++)
+        {
+            for (int j = 0; j < n; j++)
+            {
+                double x = -5 + (10.0 * i / degree), y = -5 + (10.0 * j / degree);
+                poles[(i * n) + j] = new Point3D(x, y, 0.5 * Math.Sin(x) * Math.Cos(y));
+                weights[(i * n) + j] = 0.5 + random.NextDouble();
+            }
+        }
+        var surface = new BSplineSurface(new Grid<Point3D>(poles, n, n), [0, 1], [0, 1], [n, n], [n, n], degree, degree, false, false,
+                                         new Grid<double>(weights, n, n));
+        Shape patch = Face.FromSurface(surface, null).Value.AsShape();
+        Piece plane = Plane(new Point3D(0, 0, 0.1), new Vector3D(1, 0, 0), new Vector3D(0, 1, 0), (-9, 9), (-9, 9));
+
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Result<ShapeWithHistory<Shape>> made = BooleanOperations.Section([patch], [Face.FromSurface(plane.Surface, plane.Bounds).Value.AsShape()]);
+
+        Assert.True(clock.Elapsed.TotalSeconds < 5, $"{clock.Elapsed.TotalSeconds:F1} s");
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == BooleanDiagnostics.SectionContactMissed);
+    }
+
     // A tangency the section has (the saddle's), faces that coincide, an isolated point found, a contact along the faces'
     // edges, a transversal crossing, and two loops that meet tangentially at a point (which jyviko's scorer takes for one
     // curve traced twice, as the loops lie within its 5e-3 of each other over 8% of their length; they don't within 1e-4)
