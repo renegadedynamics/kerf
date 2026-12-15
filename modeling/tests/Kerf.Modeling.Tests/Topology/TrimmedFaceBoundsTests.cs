@@ -39,7 +39,18 @@ public class TrimmedFaceBoundsTests
 
     public static TheoryData<string> AnalyticCases => ["cube & sphere", "sphere & tall box", "sphere - x hole", "tilted sphere & cube", "moved sphere & box",
                                                         "sphere & slab", "revolved half-disk & slab", "torus & slab", "sphere - z hole", "box - sphere corner",
-                                                        "hemisphere", "cylinder & sphere", "cone & sphere", "torus part"];
+                                                        "hemisphere", "cylinder & sphere", "cone & sphere", "torus part",
+                                                        // Holes that don't touch the seam: the face's first four edges are its seam and poles,
+                                                        // which OCCT's check alone took for a natural restriction (review S1)
+                                                        "sphere - y hole", "sphere - hole at 89", "sphere - hole at 90", "sphere - hole at 91",
+                                                        "sphere - hole at 270", "sphere - blind hole at -x", "sphere - blind hole at +y"];
+
+    private static Part Rz(double degrees, Part p) => Placement.Rotation(Axis3D.ZAxis, Angle.FromDegrees(degrees)) * p;
+
+    private static Part Ry(Part p) => Placement.Rotation(new Axis3D(Point3D.Origin, new Direction3D(1, 0, 0)), Angle.FromDegrees(90)) * p;
+
+    // A blind hole of radius 5 along +x from the surface, 10 deep, turned about z
+    private static Part BlindHole(double degrees) => Rz(degrees, Placement.Translation(25, 0, 0) * Rx(new Cylinder(5, 20)));
 
     private static Part Make(string name) => name switch
     {
@@ -57,6 +68,13 @@ public class TrimmedFaceBoundsTests
         "cylinder & sphere" => new Cylinder(10, 40) & new Sphere(15),
         "cone & sphere" => new Cone(15, 5, 30) & new Sphere(14),
         "torus part" => new Torus(10, 3, majorAngle: Angle.FromDegrees(200)),
+        "sphere - y hole" => new Sphere(25) - Ry(new Cylinder(5, 60)),
+        "sphere - hole at 89" => new Sphere(25) - Rz(89, Rx(new Cylinder(5, 60))),
+        "sphere - hole at 90" => new Sphere(25) - Rz(90, Rx(new Cylinder(5, 60))),
+        "sphere - hole at 91" => new Sphere(25) - Rz(91, Rx(new Cylinder(5, 60))),
+        "sphere - hole at 270" => new Sphere(25) - Rz(270, Rx(new Cylinder(5, 60))),
+        "sphere - blind hole at -x" => new Sphere(25) - BlindHole(180),
+        "sphere - blind hole at +y" => new Sphere(25) - BlindHole(90),
         "torus - x hole" => new Torus(20, 5) - Rx(new Cylinder(3, 80)),
         "torus & box" => new Torus(20, 5) & new Box(44, 44, 20),
         "tilted torus & box" => Placement.Rotation(Angle.FromDegrees(35), Angle.FromDegrees(10), Angle.FromDegrees(0)) * new Torus(20, 5) & new Box(44, 44, 20),
@@ -209,6 +227,134 @@ public class TrimmedFaceBoundsTests
         {
             double over = side < 3 ? reference[side] - sides[side] : sides[side] - reference[side];
             Assert.True(over >= -1e-9, $"{name} side {side}: {sides[side]} short of {reference[side]}");
+        }
+    }
+
+    // Review B1: a tube on a cubic B-spline surface closed in u (its first pole column is its last) but not periodic, as
+    // closed surfaces from STEP and Face.FromSurface are; it bulges to about 20 at mid-height. Its seam is boundary in
+    // (u, v), not glue: left out, the trim's loop was open, points in the face came back out, and the box was cut 7.3 short,
+    // called known
+    private static Face ClosedTube(double phase)
+    {
+        double[] zs = [0, 6, 14, 20], rs = [10, 24, 24, 10];
+        var poles = new Point3D[9 * 4];
+        for (int i = 0; i < 9; i++)
+        {
+            for (int j = 0; j < 4; j++)
+            {
+                double a = phase + 2 * Math.PI * (i % 8) / 8;
+                poles[i * 4 + j] = new Point3D(rs[j] * Math.Cos(a), rs[j] * Math.Sin(a), zs[j]);
+            }
+        }
+        var surface = new BSplineSurface(new Grid<Point3D>(poles, 9, 4), [0, 1, 2, 3, 4, 5, 6], [0, 1], [4, 1, 1, 1, 1, 1, 4], [4, 4], 3, 3);
+        Assert.False(surface.IsUPeriodic);
+        Assert.True(surface.IsUClosed);
+        return global::Kerf.Construction.ShapeFactory.FromSurface(surface, boundary: null).Value;
+    }
+
+    public static TheoryData<double, string> ClosedTubeCases()
+    {
+        var data = new TheoryData<double, string>();
+        foreach (double phase in new[] { 0.0, 0.3, Math.PI })
+        {
+            foreach (string trim in new[] { "z > 1", "1 < z < 19", "y > -15, z > 1", "x < 15", "small hole low" })
+            {
+                data.Add(phase, trim);
+            }
+        }
+        return data;
+    }
+
+    // Every face of the trimmed tube: never short of its edges and its mesh's vertices (all on the face), and either tight to
+    // the mesh's reach or said not known
+    [Theory]
+    [MemberData(nameof(ClosedTubeCases))]
+    public void A_trimmed_face_on_a_closed_non_periodic_surface_is_never_short(double phase, string trim)
+    {
+        Shape face = ClosedTube(phase);
+        Shape tool = trim switch
+        {
+            "z > 1" => (Placement.Translation(0, 0, 50) * new Box(200, 200, 98)).Shape,
+            "1 < z < 19" => (Placement.Translation(0, 0, 10) * new Box(200, 200, 18)).Shape,
+            "y > -15, z > 1" => (Placement.Translation(0, 85, 50) * new Box(200, 200, 98)).Shape,
+            "x < 15" => (Placement.Translation(-85, 0, 10) * new Box(200, 200, 40)).Shape,
+            _ => (Placement.Translation(0, 0, 2) * Ry(new Cylinder(1, 60))).Shape,
+        };
+        var result = trim == "small hole low"
+            ? global::Kerf.Booleans.BooleanOperations.Cut([face], [tool])
+            : global::Kerf.Booleans.BooleanOperations.Intersect([face], [tool]);
+        Assert.True(result.IsSuccess);
+        int faces = 0;
+        foreach (Face f in ((IShape)result.Value.Shape).Faces())
+        {
+            faces++;
+            double[] reference = FaceReference(f);
+            ShapeBox checkedBox = global::Kerf.Measurement.MeasureOperations.CheckedBounds(f);
+            double[] sides = Sides(checkedBox.Kind == ShapeBoxKind.Known ? checkedBox.Box : checkedBox.Enclosure);
+            for (int side = 0; side < 6; side++)
+            {
+                double over = side < 3 ? reference[side] - sides[side] : sides[side] - reference[side];
+                Assert.True(over >= -1e-7, $"{trim} phase {phase} side {side}: {sides[side]} short of {reference[side]} ({checkedBox.Kind})");
+                if (checkedBox.Kind == ShapeBoxKind.Known)
+                {
+                    // The mesh's vertices fall short of the face's extreme by its deflection at most
+                    Assert.True(over <= 0.05, $"{trim} phase {phase} side {side}: {sides[side]} called known, loose of {reference[side]}");
+                }
+            }
+        }
+        Assert.True(faces > 0);
+    }
+
+    // A face's points: its edges sampled, and the vertices of a fine mesh of it (deflection 2e-3 of its size)
+    private static double[] FaceReference(Face f)
+    {
+        var b = new[] { double.MaxValue, double.MaxValue, double.MaxValue, double.MinValue, double.MinValue, double.MinValue };
+        void Add(Point3D p)
+        {
+            double[] c = [p.X, p.Y, p.Z];
+            for (int k = 0; k < 3; k++)
+            {
+                (b[k], b[k + 3]) = (Math.Min(b[k], c[k]), Math.Max(b[k + 3], c[k]));
+            }
+        }
+        foreach (Edge e in ((IShape)f).Edges())
+        {
+            for (int i = 0; i <= 2000; i++)
+            {
+                Add(e.PositionAt(i / 2000.0));
+            }
+        }
+        double size = Enumerable.Range(0, 3).Max(k => b[k + 3] - b[k]);
+        foreach (Point3D p in ((IShape)f).Tessellate(size * 2e-3, Angle.FromDegrees(2)).Value.Vertices)
+        {
+            Add(p);
+        }
+        return b;
+    }
+
+    // Four-edged sphere patches whose edges aren't the sphere's own bounds (planes cut them): the natural restriction needs
+    // each of the four edges proved on a bound of the surface's range, not the count alone. The long box |y|, |z| <= 10 leaves
+    // patches at x = ±25 holding the critical point; turned 30° about z, the patch's x max is on its edge (the critical
+    // point is 12.5 off its axis). Each is tight or said not known, never short, never loose and called known
+    [Theory]
+    [InlineData(0.0, 0.0)]
+    [InlineData(30.0, 0.0)]
+    [InlineData(30.0, 20.0)]
+    public void A_four_edged_sphere_patch_is_tight_or_said(double turn, double tilt)
+    {
+        Part part = new Sphere(25) & Placement.Rotation(Angle.FromDegrees(tilt), Angle.FromDegrees(0), Angle.FromDegrees(turn)) * new Box(100, 20, 20);
+        Assert.Contains(part.Faces(), f => f.AsSurface() is SphericalSurface && ((IShape)f).Edges().Count == 4);
+        foreach (Face f in part.Faces().Where(f => f.AsSurface() is SphericalSurface))
+        {
+            double[] reference = FaceReference(f);
+            ShapeBox checkedBox = global::Kerf.Measurement.MeasureOperations.CheckedBounds(f);
+            double[] sides = Sides(checkedBox.Kind == ShapeBoxKind.Known ? checkedBox.Box : checkedBox.Enclosure);
+            for (int side = 0; side < 6; side++)
+            {
+                double over = side < 3 ? reference[side] - sides[side] : sides[side] - reference[side];
+                Assert.True(over >= -1e-7, $"turn {turn} side {side}: {sides[side]} short of {reference[side]}");
+                Assert.True(checkedBox.Kind != ShapeBoxKind.Known || over <= 0.02, $"turn {turn} side {side}: {sides[side]} called known, loose of {reference[side]}");
+            }
         }
     }
 }

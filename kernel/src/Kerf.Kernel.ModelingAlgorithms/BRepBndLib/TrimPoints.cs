@@ -22,8 +22,10 @@ namespace Kerf.Engine.Measurement;
 /// t then strictly on the ray's side; otherwise the segment is halved, up to a depth, and past it the ray is undecided.
 /// </para>
 /// <para>
-/// A seam's two pcurves aren't boundary: they glue the face across the period, so they are left out and the other
-/// parameter, s, is read modulo its period. The pcurves meet at vertices only to within their tolerance, so the ray must
+/// A seam's two pcurves aren't boundary where the surface is periodic across it (they are iso lines of a parameter with a
+/// period): they glue the face across the period, so they are left out and that parameter, s, is read modulo its period.
+/// On a surface closed but not periodic (a closed B-spline) the seam's pcurves are boundary as any edge's, and its vertices'
+/// ends at either side close the loop there apart. INTERNAL and EXTERNAL edges are left out, as the face classifier does. The pcurves meet at vertices only to within their tolerance, so the ray must
 /// clear the box of each vertex's pcurve ends (lifted to one period), which holds the gap that closes the loop there; and
 /// each vertex must close an even number of ends, or the boundary isn't a cycle. The ray is run both ways along t: the
 /// two parities must agree (they differ where the boundary goes round the surface's period without bounding the face,
@@ -39,6 +41,9 @@ internal sealed class TrimPoints : IUvRegion
     // The most halvings one ray, or one rectangle's test, may make: a segment along the ray's line is ambiguous all along,
     // and its halving would otherwise double at every level
     private const int MaxWork = 4096;
+
+    // The most pcurve segments a trim reads: every query visits each of them
+    private const int MaxSegments = 2048;
 
     private int _work;
     private static readonly double[] Shears = [0.0, 0.3719, -0.6113, 1.4142, -2.2361];
@@ -72,18 +77,31 @@ internal sealed class TrimPoints : IUvRegion
         for (var ex = new Explorer(face, ShapeKind.Edge); ex.More(); ex.Next())
         {
             Edge e = ShapeCasts.Edge(ex.Current());
+            // An INTERNAL or EXTERNAL edge bounds nothing: the face classifier reads only FORWARD and REVERSED edges for its
+            // ray (FaceExplorer), so the face is on both sides of an INTERNAL one (an imprint), and an EXTERNAL one isn't its
+            if (e.Orientation is not (Orientation.Forward or Orientation.Reversed))
+            {
+                continue;
+            }
             Curve2D? c = Tool.CurveOnSurface(e, face, out double t1, out double t2);
             if (c is null || PcurveSegments.Of(c, t1, t2) is not { } pieces || pieces.Count == 0)
             {
                 return null;
             }
-            bool seam = Tool.IsClosed(e, face);
             foreach (UvSegment piece in pieces)
             {
                 if (piece.ObstacleOnly || !(double.IsFinite(piece.UMin + piece.UMax + piece.VMin + piece.VMax)))
                 {
                     return null;
                 }
+            }
+            // A seam glues the face across a period only where the surface has one in the direction the seam closes it: its
+            // pcurves iso lines of that parameter. On a surface closed there but not periodic (a closed B-spline, as STEP
+            // files from other systems have them), the parameter isn't read modulo anything, so the seam's two pcurves are
+            // the face's boundary in (u, v), as any edge's (decision 90651)
+            bool seam = Tool.IsClosed(e, face) && Glues(pieces, uPeriod, vPeriod);
+            foreach (UvSegment piece in pieces)
+            {
                 (uMin, uMax, vMin, vMax) = (Math.Min(uMin, piece.UMin), Math.Max(uMax, piece.UMax), Math.Min(vMin, piece.VMin), Math.Max(vMax, piece.VMax));
                 size = Math.Max(size, Math.Max(Math.Max(Math.Abs(piece.UMin), Math.Abs(piece.UMax)), Math.Max(Math.Abs(piece.VMin), Math.Abs(piece.VMax))));
                 if (!seam)
@@ -103,7 +121,9 @@ internal sealed class TrimPoints : IUvRegion
                 ends.Add((last, b.X, b.Y));
             }
         }
-        if (segments.Count == 0)
+        // Each query reads every segment: past the cap the face takes no trim (undecided, so its side is said), bounding a
+        // query's work on a face of many thousands of pcurve pieces
+        if (segments.Count == 0 || segments.Count > MaxSegments)
         {
             return null;
         }
@@ -112,15 +132,23 @@ internal sealed class TrimPoints : IUvRegion
         var trim = new TrimPoints(uPeriod, vPeriod, 1e-9 * size);
         trim._segments.AddRange(segments);
         (trim._uMin, trim._uMax, trim._vMin, trim._vMax) = (uMin, uMax, vMin, vMax);
+        // A vertex's ends, lifted to its first end's period, then parted where a parameter has no period: a vertex on a kept
+        // seam has ends at both of its sides, which close the loop at each side apart. Ends of one vertex join where they lie
+        // within a tenth of the pcurves' range along each such parameter (the pcurves meet to within their tolerance, far
+        // less); each group's box holds the gap that closes the loop there, and must close an even number of ends. A group
+        // parted wrongly has an odd count, so no trim, never a wrong one
+        double uReach = uPeriod > 0 ? double.PositiveInfinity : 0.1 * (uMax - uMin);
+        double vReach = vPeriod > 0 ? double.PositiveInfinity : 0.1 * (vMax - vMin);
         var done = new bool[ends.Count];
+        var group = new List<(double U, double V)>();
+        var joined = new List<bool>();
         for (int i = 0; i < ends.Count; i++)
         {
             if (done[i])
             {
                 continue;
             }
-            int count = 0;
-            double u0 = ends[i].U, u1 = ends[i].U, v0 = ends[i].V, v1 = ends[i].V;
+            group.Clear();
             for (int j = i; j < ends.Count; j++)
             {
                 if (done[j] || !((Shape)ends[j].Vertex).IsSame(ends[i].Vertex))
@@ -128,17 +156,55 @@ internal sealed class TrimPoints : IUvRegion
                     continue;
                 }
                 done[j] = true;
-                count++;
-                double u = Nearest(ends[j].U, ends[i].U, uPeriod), v = Nearest(ends[j].V, ends[i].V, vPeriod);
-                (u0, u1, v0, v1) = (Math.Min(u0, u), Math.Max(u1, u), Math.Min(v0, v), Math.Max(v1, v));
+                group.Add((Nearest(ends[j].U, ends[i].U, uPeriod), Nearest(ends[j].V, ends[i].V, vPeriod)));
             }
-            if (count % 2 != 0)
+            joined.Clear();
+            joined.AddRange(Enumerable.Repeat(false, group.Count));
+            for (int seed = 0; seed < group.Count; seed++)
             {
-                return null;
+                if (joined[seed])
+                {
+                    continue;
+                }
+                joined[seed] = true;
+                int count = 1;
+                double u0 = group[seed].U, u1 = u0, v0 = group[seed].V, v1 = v0;
+                // Grown until no end of the vertex lies within reach of the box
+                for (bool grew = true; grew;)
+                {
+                    grew = false;
+                    for (int j = 0; j < group.Count; j++)
+                    {
+                        var (u, v) = group[j];
+                        if (joined[j] || u < u0 - uReach || u > u1 + uReach || v < v0 - vReach || v > v1 + vReach)
+                        {
+                            continue;
+                        }
+                        joined[j] = true;
+                        grew = true;
+                        count++;
+                        (u0, u1, v0, v1) = (Math.Min(u0, u), Math.Max(u1, u), Math.Min(v0, v), Math.Max(v1, v));
+                    }
+                }
+                if (count % 2 != 0)
+                {
+                    return null;
+                }
+                trim._clusters.Add((u0, v0, u1, v1));
             }
-            trim._clusters.Add((u0, v0, u1, v1));
         }
         return trim;
+    }
+
+    // Whether a seam's pcurve is an iso line of a parameter with a period, so the seam glues the face across it
+    private static bool Glues(List<UvSegment> pieces, double uPeriod, double vPeriod)
+    {
+        double u0 = double.PositiveInfinity, u1 = double.NegativeInfinity, v0 = double.PositiveInfinity, v1 = double.NegativeInfinity;
+        foreach (UvSegment piece in pieces)
+        {
+            (u0, u1, v0, v1) = (Math.Min(u0, piece.UMin), Math.Max(u1, piece.UMax), Math.Min(v0, piece.VMin), Math.Max(v1, piece.VMax));
+        }
+        return (uPeriod > 0 && u1 - u0 <= 1e-9 * Math.Max(1, uPeriod)) || (vPeriod > 0 && v1 - v0 <= 1e-9 * Math.Max(1, vPeriod));
     }
 
     /// <summary>

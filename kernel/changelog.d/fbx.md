@@ -3,8 +3,11 @@
   the untrimmed surface's, reported as known: a 40 mm cube intersected with a sphere of radius 25 was ±25 where it is
   ±20, a spline revolved and cut by a slab 2 mm over, a lofted bulge 10. Such a side is now cut to the face's extreme
   where that is proved (a sphere's or a torus's critical points, a B-spline's, Bézier's or planar revolution's, classified
-  in the trim); where it isn't, `CheckedBounds` is no longer `Known` (`measurement.box-fallback`). Every other box is the
-  same to the bit.
+  in the trim); where it isn't, `CheckedBounds` is no longer `Known` (`measurement.box-fallback`). A face whose first
+  four edges are its seam and poles but which has more (a sphere with a hole along y) is no longer taken as an untrimmed
+  surface: `new Sphere(25) - Ry(new Cylinder(5, 60))` was ±25 in y where it is ±24.49. Faces on closed, non-periodic
+  B-spline surfaces (common in STEP files) read their seam as boundary, so their boxes are never cut short. Every other
+  box is the same to the bit.
 - **Breaking: a torus whose minor arc doesn't run forward by more than nothing and at most a turn is refused** with an
   `ArgumentOutOfRangeException` (decision 90652). A start of 360° with the end left at 360° made an empty solid, silently;
   0° to 720° twice the torus.

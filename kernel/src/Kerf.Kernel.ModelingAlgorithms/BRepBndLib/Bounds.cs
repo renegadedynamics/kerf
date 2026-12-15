@@ -1189,7 +1189,10 @@ internal static partial class Bounds
                 }
             }
 
-            if (nu == 2 && nv == 2)
+            // Kerf (decision 90651): and no fifth edge. OCCT reads only the first four, so a sphere whose seam and poles
+            // came first was a natural restriction however many holes followed, and its box the untrimmed sphere's: a face
+            // with a hole wire, or any edge past its two bounds each way, is trimmed and goes on to AdjustFaceBox
+            if (nu == 2 && nv == 2 && nbEdges == 4)
             {
                 isNaturalRestriction = true;
             }
