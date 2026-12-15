@@ -950,14 +950,14 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// How a closed match is judged (review 4, SHOULD 2), by places in one reference for both sections: its cost; its
-    /// twist, the mean difference of place over the joins, unsigned; and its spread, the sum of squares of the difference
+    /// twist, the mean difference of place over the joins, unsigned (for smooth joins the farthest, decision 91001); and its spread, the sum of squares of the difference
     /// of place over every connector it makes: the joins kept (<see cref="Kept"/>) and each corner
     /// left over, landing on the other section by its place between the joins either side (as arc length places it).
     /// All three are the same whichever way the loft is turned or mirrored and wherever its sections start.
     /// </summary>
     internal static (double Cost, double Twist, double Spread) MatchKey(IReadOnlyList<(double Fraction, double Turn)> few, IReadOnlyList<(double Fraction, double Turn)> many, int[] match, bool smooth = false)
     {
-        var (cost, twist) = (0.0, 0.0);
+        var (cost, twist, farthest) = (0.0, 0.0, 0.0);
         var kept = new List<(double Few, double Many)>(few.Count);
         var joined = new bool[many.Count];
         for (int i = 0; i < few.Count; i++)
@@ -965,12 +965,18 @@ internal static partial class ControlledLoft
             var (f, g) = (few[i].Fraction, many[match[i]].Fraction);
             cost += PairCost(few[i], many[match[i]], few.Count == many.Count);
             twist += (g - f) / few.Count;
+            farthest = Math.Max(farthest, Math.Abs(g - f));
             if (Kept(few[i], many[match[i]], few.Count == many.Count, smooth))
             {
                 kept.Add((f, g));
                 joined[match[i]] = true;
             }
         }
+        // Smooth joins are judged by the farthest any join lies from its partner, whatever the counts (the owner's ruling
+        // after review 3 of SW1): offsets either way would cancel in a mean (+10°, −10° and 0 make 0, and a pair so
+        // matched was twisted, decision 91001), while the farthest is a size, never less than any one join's offset
+        if (smooth)
+            twist = farthest;
         if (kept.Count == 0)
             return (cost, Math.Abs(twist), double.PositiveInfinity);
         var spread = kept.Sum(x => (x.Many - x.Few) * (x.Many - x.Few));
@@ -1035,7 +1041,7 @@ internal static partial class ControlledLoft
     /// <summary>The points a pair is matched by: a section's corners, or, for a <see cref="SmoothPair"/>, its smooth joins.</summary>
     private static bool[] JoinFlags(Section s, bool smooth) => smooth ? s.SmoothJoins() : s.Corners();
 
-    // The most a match of smooth joins may turn one section against the other (its twist, the mean difference of place
+    // The most a match of smooth joins may move any join from its partner (its twist, the farthest difference of place
     // over its joins, whatever the counts, in turns: 5°) and still be joined (decision 91001). Smooth joins mark where a shape's pieces change,
     // not how it is turned: two circles each drawn as two half circles, the halves a quarter turn apart, are joined by
     // arc length from the seams the shapes choose, as before, not twisted a quarter turn to bring the joins together
