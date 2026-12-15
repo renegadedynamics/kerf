@@ -590,17 +590,25 @@ internal static partial class ControlledLoft
             var manyPlaces = many.Select(x => (Fraction: manyTurn + x.Fraction + shift, x.Turn)).ToList();
             matched = [];
             var bestKey = (Cost: double.PositiveInfinity, Twist: double.PositiveInfinity, Spread: double.PositiveInfinity);
+            // Smooth joins correspond one to one only where the sections have as many in all, the seams' own counted, and
+            // as many past the seams, so the seams lie both on joins or both on none (review 4 of SW1, S8: seven joins, one
+            // on a seam, against six on none compared six to six and were judged by the mean; and a seam on a join of one
+            // and on none of the other leaves that join no partner, where a mean let a match shifted by one join through, a
+            // rounded hexagon turned 5.1°). Else they are judged by the farthest. Corners as before
+            var equal = smooth ? ca.Count == cb.Count && few.Count == many.Count : few.Count == many.Count;
             foreach (var match in TiedMatches(fewPlaces, manyPlaces))
-                if (MatchKey(fewPlaces, manyPlaces, match, smooth) is var key && Better(key, bestKey))
+                if (MatchKey(fewPlaces, manyPlaces, match, smooth, equal) is var key && Better(key, bestKey))
                     (matched, bestKey) = (match, key);
             // Smooth joins that would turn one section against the other aren't joined at all (decision 91001)
             if (smooth && !(bestKey.Twist <= SmoothJoinTwist))
                 return [];
             // A join not kept left out (its corner then lands within the other's edge)
             for (int i = 0; i < few.Count; i++)
-                if (!Kept(fewPlaces[i], manyPlaces[matched[i]], few.Count == many.Count, smooth))
+                if (!Kept(fewPlaces[i], manyPlaces[matched[i]], equal, smooth))
                     matched[i] = -1;
         }
+        if (smooth && matched.Any(x => x >= 0))
+            SmoothJoinsMatched.Value = true;
         var joins = new List<(double From, double To)>();
         for (int i = 0; i < few.Count; i++)
         {
@@ -744,6 +752,8 @@ internal static partial class ControlledLoft
         }
         if (best.Pairs.Count == 0 || (smooth && !(bestKey.Twist <= SmoothJoinTwist)))
             return chosen;
+        if (smooth)
+            SmoothJoinsMatched.Value = true;
         // The joins kept, as points (the target's seam moves below), for the pair's connectors
         target.CornerJoins = new CornerMatch(from, [.. best.Pairs.Select(x => (from.AtFraction(Wrap(x.From), pairing), target.AtFraction(Wrap(x.To), pairing)))]);
         // Where the from section's seam (its fraction 0) falls between the matched pairs, round the section
@@ -955,18 +965,21 @@ internal static partial class ControlledLoft
     /// left over, landing on the other section by its place between the joins either side (as arc length places it).
     /// All three are the same whichever way the loft is turned or mirrored and wherever its sections start.
     /// </summary>
-    internal static (double Cost, double Twist, double Spread) MatchKey(IReadOnlyList<(double Fraction, double Turn)> few, IReadOnlyList<(double Fraction, double Turn)> many, int[] match, bool smooth = false)
+    internal static (double Cost, double Twist, double Spread) MatchKey(IReadOnlyList<(double Fraction, double Turn)> few, IReadOnlyList<(double Fraction, double Turn)> many, int[] match, bool smooth = false, bool? asMany = null)
     {
+        // Whether the sections have as many joins: as the lists given have, unless the caller counted them in full (the
+        // seams' own left out of the lists, review 4 of SW1, S8)
+        var equal = asMany ?? few.Count == many.Count;
         var (cost, twist, farthest) = (0.0, 0.0, 0.0);
         var kept = new List<(double Few, double Many)>(few.Count);
         var joined = new bool[many.Count];
         for (int i = 0; i < few.Count; i++)
         {
             var (f, g) = (few[i].Fraction, many[match[i]].Fraction);
-            cost += PairCost(few[i], many[match[i]], few.Count == many.Count);
+            cost += PairCost(few[i], many[match[i]], equal);
             twist += (g - f) / few.Count;
             farthest = Math.Max(farthest, Math.Abs(g - f));
-            if (Kept(few[i], many[match[i]], few.Count == many.Count, smooth))
+            if (Kept(few[i], many[match[i]], equal, smooth))
             {
                 kept.Add((f, g));
                 joined[match[i]] = true;
@@ -978,7 +991,7 @@ internal static partial class ControlledLoft
         // cancel (+10°, −10° and 0 make a mean of 0, and a pair so matched was twisted). Equal counts are feature to
         // feature, and a shape stretched moves its joins either way alike without turning (80 × 20 to 40 × 40, about 30°),
         // so the mean, the turn, judges them
-        if (smooth && few.Count != many.Count)
+        if (smooth && !equal)
             twist = farthest;
         if (kept.Count == 0)
             return (cost, Math.Abs(twist), double.PositiveInfinity);
@@ -1001,7 +1014,7 @@ internal static partial class ControlledLoft
             if (!joined[j])
                 spread += Math.Pow(many[j].Fraction - Land(many[j].Fraction, true), 2);
         for (int i = 0; i < few.Count; i++)
-            if (!Kept(few[i], many[match[i]], few.Count == many.Count, smooth))
+            if (!Kept(few[i], many[match[i]], equal, smooth))
                 spread += Math.Pow(few[i].Fraction - Land(few[i].Fraction, false), 2);
         return (cost, Math.Abs(twist), spread);
     }
@@ -1039,7 +1052,7 @@ internal static partial class ControlledLoft
     /// each with a smooth join. A pair with corners is matched by them alone, as before.
     /// </summary>
     private static bool SmoothPair(Section a, Section b) =>
-        !a.Open && !b.Open && a.CornerCount() == 0 && b.CornerCount() == 0 && a.SmoothJoins().Any(x => x) && b.SmoothJoins().Any(x => x);
+        !SmoothJoinsOff.Value && !a.Open && !b.Open && a.CornerCount() == 0 && b.CornerCount() == 0 && a.SmoothJoins().Any(x => x) && b.SmoothJoins().Any(x => x);
 
     /// <summary>The points a pair is matched by: a section's corners, or, for a <see cref="SmoothPair"/>, its smooth joins.</summary>
     private static bool[] JoinFlags(Section s, bool smooth) => smooth ? s.SmoothJoins() : s.Corners();

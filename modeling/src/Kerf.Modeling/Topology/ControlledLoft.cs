@@ -860,11 +860,55 @@ internal static partial class ControlledLoft
 
     private static (ModelShape Made, LoftReport Report) Run(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, IReadOnlyList<IShape>? objects, ProofClock? clock = null)
     {
+        // Where a pair was matched by its smooth joins (decision 91001) and the loft so built is refused as folding or
+        // unproved, it is built again with the pairs paired as before 0.12 (by arc length from the seams the shapes
+        // choose), so the match never refuses a loft the base builds (review 4 of SW1, S7: two sections whose sides were
+        // drawn cut 0.05 from a corner made bands too thin for the crossing proof to tell apart). The fall back is traced,
+        // not warned: the loft built is the base's, a valid pairing
+        // (only the loft asked for, not its weight hint's trials, which pass their clock and whose refusals are their answer)
+        if (clock is not null || SmoothJoinsOff.Value)
+            return RunPaired(given, options, surface, objects, clock ?? new ProofClock(options.TimeLimit));
+        clock = new ProofClock(options.TimeLimit);
+        var matched = SmoothJoinsMatched.Value;
+        SmoothJoinsMatched.Value = false;
+        try
+        {
+            using var trial = WarningLog.Trying();
+            var built = RunPaired(given, options, surface, objects, clock);
+            trial.Stands();
+            return built;
+        }
+        catch (ModelingException e) when (SmoothJoinsMatched.Value
+            && (e.Error.Code == ModelingDiagnostics.LoftNotProved || e.Error.Code == ConstructionDiagnostics.LoftFolds))
+        {
+            System.Diagnostics.Trace.TraceInformation($"Loft: matched by smooth joins it was refused ({e.Error.Code}: {e.Error.Message}); built again paired as before (decision 91001).");
+            SmoothJoinsOff.Value = true;
+            try
+            {
+                return RunPaired(given, options, surface, objects, clock);
+            }
+            finally
+            {
+                SmoothJoinsOff.Value = false;
+            }
+        }
+        finally
+        {
+            SmoothJoinsMatched.Value = matched;
+        }
+    }
+
+    // Whether pairs are matched by their smooth joins in this build (off for the build again after a refusal), and whether
+    // any was (decision 91001)
+    internal static readonly AsyncLocal<bool> SmoothJoinsOff = new();
+    private static readonly AsyncLocal<bool> SmoothJoinsMatched = new();
+
+    private static (ModelShape Made, LoftReport Report) RunPaired(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, IReadOnlyList<IShape>? objects, ProofClock clock)
+    {
         Conflicts(options);
         CenterlineConflicts(options);
         var evened = false;
         // One clock for every proof the loft's builds run, its weight hint's trials' too (decision 90211)
-        clock ??= new ProofClock(options.TimeLimit);
         // By arc length or parameter, each face's sections' curves as made, paired by their parameters (decision 3050)
         if (options.Pairing != LoftPairing.ArcLengthThroughout)
             return Build(given, options, surface, false, ref evened, objects, clock);

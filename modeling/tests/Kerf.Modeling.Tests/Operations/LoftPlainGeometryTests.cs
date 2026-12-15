@@ -686,6 +686,12 @@ public class LoftPlainGeometryTests
         Assert.True(result.Value.Part.Solids().Single().IsValid);
         var connectors = result.Value.Report.Connectors.Where(c => c.Section == 0).ToList();
         Assert.Equal(6, connectors.Count);
+        // Flat to flat (review 4 of SW1, N5): each connector runs from an end of a flat of the first to the same end of the
+        // same flat of the second, from the outlines' definitions
+        var (linesA, linesB) = (SliverPieces(10, first, flat).Lines, SliverPieces(10, second, flat).Lines);
+        var ends = Enumerable.Range(0, 3).SelectMany(i => new[] { (linesA[i].A, linesB[i].A), (linesA[i].B, linesB[i].B) }).ToList();
+        Assert.All(connectors, c => Assert.Contains(ends, e =>
+            Math.Abs(e.Item1.X - c.From.X) + Math.Abs(e.Item1.Y - c.From.Y) < 1e-6 && Math.Abs(e.Item2.X - c.To.X) + Math.Abs(e.Item2.Y - c.To.Y) < 1e-6));
         List<(double X, double Y)> Outline(double[] at)
         {
             var (lines, arcs) = SliverPieces(10, at, flat);
@@ -765,6 +771,132 @@ public class LoftPlainGeometryTests
         Assert.Single(result.Value.Report.Connectors, c => c.Section == 0);
         var volume = h / 3 * (a0 + Math.Sqrt(a0 * a1) + a1);
         Assert.InRange(Math.Abs(result.Value.Part.Volume / volume - 1), 0, deviation);
+    }
+
+    // A circle of radius r at height z with flats (2 long, at the angles given, degrees) and optionally a ramp at 315°: a
+    // cubic Bézier over a quarter turn, curving as the arc where it starts and at 0.69/r where it ends (one join there),
+    // the arcs after each feature moved along with it; the last two flats as long as closes the loop. Drawn from `start`
+    // (review 4 of SW1, S8). Its wire and its outline as a polyline, from the same pieces
+    private static (Wire Wire, List<(double X, double Y)> Outline) FlatsAndRamp(double z, double[] flats, bool ramp, double start)
+    {
+        const double r = 10;
+        var features = flats.Select(a => (Ramp: false, At: a, Length: 2.0)).Concat(ramp ? [(Ramp: true, At: 315.0, Length: 0.0)] : [])
+            .OrderBy(x => ((x.At - start) % 360 + 360) % 360).ToArray();
+        var lines = Enumerable.Range(0, features.Length).Where(i => !features[i].Ramp).ToList();
+        var lengths = features.Select(x => x.Length).ToArray();
+        double sx = 0, sy = 0;
+        foreach (var i in lines.Take(lines.Count - 2))
+            (sx, sy) = (sx - lengths[i] * Math.Sin(features[i].At * Math.PI / 180), sy + lengths[i] * Math.Cos(features[i].At * Math.PI / 180));
+        var (i1, i2) = (lines[^2], lines[^1]);
+        var (ax, ay, bx, by) = (-Math.Sin(features[i1].At * Math.PI / 180), Math.Cos(features[i1].At * Math.PI / 180), -Math.Sin(features[i2].At * Math.PI / 180), Math.Cos(features[i2].At * Math.PI / 180));
+        var det = ax * by - ay * bx;
+        (lengths[i1], lengths[i2]) = ((-sx * by + sy * bx) / det, (-ax * sy + ay * sx) / det);
+        var (edges, pieces) = (new List<Edge>(), new List<(Func<double, (double X, double Y)>, int)>());
+        double cx = 0, cy = 0, at = start;
+        (double X, double Y) On(double deg) => (cx + r * Math.Cos(deg * Math.PI / 180), cy + r * Math.Sin(deg * Math.PI / 180));
+        void ArcTo(double deg)
+        {
+            if (deg - at <= 1e-9)
+                return;
+            edges.Add(ShapeFactory.Arc(new Circle3D(new Frame3D(P(cx, cy, z), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), r), Angle.FromDegrees(at), Angle.FromDegrees(deg)).Value);
+            pieces.Add(ArcPiece(cx, cy, r, at * Math.PI / 180, deg * Math.PI / 180));
+            at = deg;
+        }
+        foreach (var (isRamp, angle, _) in features.Select((f, i) => (f.Ramp, f.At, i)).Select(x => (x.Ramp, x.At, x.i)))
+        {
+            var a = start + ((angle - start) % 360 + 360) % 360;
+            ArcTo(a);
+            if (!isRamp)
+            {
+                var i = Array.FindIndex(features, f => !f.Ramp && f.At == angle);
+                var from = On(a);
+                (cx, cy) = (cx - lengths[i] * Math.Sin(a * Math.PI / 180), cy + lengths[i] * Math.Cos(a * Math.PI / 180));
+                var to = On(a);
+                edges.Add(ShapeFactory.Line(P(from.X, from.Y, z), P(to.X, to.Y, z)).Value);
+                pieces.Add(LinePiece(from, to));
+            }
+            else
+            {
+                var (c, sn) = (Math.Cos((a - 270) * Math.PI / 180), Math.Sin((a - 270) * Math.PI / 180));
+                var (ox, oy) = (cx, cy);
+                (double X, double Y) L(double x, double y) => (ox + r * (x * c - y * sn), oy + r * (x * sn + y * c));
+                (double X, double Y)[] poles = [L(0, -1), L(0.4, -1), L(1, -0.76), L(1, 0)];
+                edges.Add(ShapeFactory.FromCurve(new BSplineCurve3D([.. poles.Select(q => P(q.X, q.Y, z))], [0.0, 1.0], [4, 4], 3)).Value);
+                pieces.Add((t =>
+                {
+                    var u = 1 - t;
+                    double B(Func<(double X, double Y), double> k) => u * u * u * k(poles[0]) + 3 * u * u * t * k(poles[1]) + 3 * u * t * t * k(poles[2]) + t * t * t * k(poles[3]);
+                    return (B(q => q.X), B(q => q.Y));
+                }, 20000));
+                at = a + 90;
+            }
+        }
+        ArcTo(start + 360);
+        return (ShapeFactory.FromEdges(edges).Value, Polyline([.. pieces]));
+    }
+
+    [Theory]
+    [InlineData(45.0)]
+    [InlineData(100.0)]
+    public void SevenJoinsAgainstSixAreJudgedAsUnequalWhereverTheSeamIs(double start)
+    {
+        // Review 4 of SW1, S8: flats at 60°, 180° and 300° and a ramp (seven joins) against flats at 70°, 170° and 300° (six),
+        // the farthest 10° from its partner, so the pair is paired by arc length (decision 91001). Drawn from the ramp's
+        // join at 45°, the seams' own joins were left out before the counts were compared, six against six, judged by the
+        // mean and joined, 0.16 % short; drawn from 100°, as here now from either: one connector, and Simpson's on the
+        // outlines paired by arc length from the reported seam, worked out here
+        var (a, outlineA) = FlatsAndRamp(0, [60, 180, 300], true, start);
+        var (b, outlineB) = FlatsAndRamp(10, [70, 170, 300], false, 45);
+        var result = Loft([a, b], Straight);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.True(result.Value.Part.Solids().Single().IsValid);
+        var seam = Assert.Single(result.Value.Report.Connectors, c => c.Section == 0);
+        // (within 2e-4: the ramp's Bézier is paired close to, not exactly by, arc length, as the loft's own
+        // loft-pairing-approximate warning says; the mean's twist was 1.6e-3)
+        var simpson = ArcLengthVolume(outlineA, outlineB, seam, 10);
+        Assert.InRange(Math.Abs(result.Value.Part.Volume / simpson - 1), 0, 2e-4);
+        // Either start: the base's (the seams differ, so the volumes by 0.12)
+        Assert.Equal(start == 45 ? 3796.6605 : 3796.7768, result.Value.Part.Volume, 1e-3);
+    }
+
+    public static TheoryData<double, double, bool> CutSides => new() { { 0, 0.05, true }, { 0.05, 0.5, true }, { 0.2, 0.2, true }, { 0.05, 0.05, false } };
+
+    [Theory]
+    [MemberData(nameof(CutSides))]
+    public void ASideDrawnInTwoLinesIsStillOneSide(double firstCut, double secondCut, bool joined)
+    {
+        // Review 4 of SW1, S7: 80 × 20 to 40 × 40, the right side of either or both drawn as two lines, cut short of its end.
+        // The degree test measures the feature (the whole side), not the piece by the corner (0.05 long, which turns under a
+        // degree), so the joins are as uncut, and the loft is the slab's exact volume. Both cut 0.05: joined so, the bands
+        // between the two cuts' points are too thin (0.03 mm) for the crossing proof to tell apart, and the loft is refused
+        // as unproved; it is built again paired as before 0.12 (decision 91001), so nothing the base builds is refused,
+        // at arc length's volume
+        Wire Cut(double w, double d, double z, double cut)
+        {
+            if (cut == 0)
+                return RoundedRectangle(w, d, 5, z);
+            var (hx, hy) = (w / 2, d / 2);
+            Edge Arc(double cx, double cy, double from) =>
+                ShapeFactory.Arc(new Circle3D(new Frame3D(P(cx, cy, z), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 5), Angle.FromRadians(from), Angle.FromRadians(from + Math.PI / 2)).Value;
+            return ShapeFactory.FromEdges([
+                ShapeFactory.Line(P(hx, -hy + 5, z), P(hx, hy - 5 - cut, z)).Value, ShapeFactory.Line(P(hx, hy - 5 - cut, z), P(hx, hy - 5, z)).Value, Arc(hx - 5, hy - 5, 0),
+                ShapeFactory.Line(P(hx - 5, hy, z), P(-hx + 5, hy, z)).Value, Arc(-hx + 5, hy - 5, Math.PI / 2),
+                ShapeFactory.Line(P(-hx, hy - 5, z), P(-hx, -hy + 5, z)).Value, Arc(-hx + 5, -hy + 5, Math.PI),
+                ShapeFactory.Line(P(-hx + 5, -hy, z), P(hx - 5, -hy, z)).Value, Arc(hx - 5, -hy + 5, 1.5 * Math.PI)]).Value;
+        }
+        var result = Loft([Cut(80, 20, 0, firstCut), Cut(40, 40, 30, secondCut)], Straight);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.True(result.Value.Part.Solids().Single().IsValid);
+        if (joined)
+        {
+            Assert.Equal(8, result.Value.Report.Connectors.Count(c => c.Section == 0));
+            Assert.Equal(Slab(80, 20, 5, 40, 40, 5, 30), result.Value.Part.Volume, 1e-6);
+        }
+        else
+        {
+            var seam = Assert.Single(result.Value.Report.Connectors, c => c.Section == 0);
+            Assert.Equal(ArcLengthVolume(Outline(80, 20, 5), Outline(40, 40, 5), seam, 30), result.Value.Part.Volume, 1e-3);
+        }
     }
 
     [Fact]

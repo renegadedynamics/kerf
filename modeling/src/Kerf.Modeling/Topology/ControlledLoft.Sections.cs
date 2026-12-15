@@ -575,28 +575,55 @@ internal static partial class ControlledLoft
             var joins = new bool[corners.Length];
             if (Open || Pieces.Count < 2)
                 return joins;
-            // The curvature is compared as a vector (its size and the way it bends), twice: against the curvature itself,
-            // where the jump must be a tenth of the larger side's or more (line to arc is the whole of it; review 2 of SW1,
-            // S4: a circle drawn as cubic Béziers of unequal spans jumps by about 1 % to 6 %, a near-circle oval by its radii's
-            // ratio less one), and against the section's size, 1e-4 of a turn's bending over the section's length, a floor
-            // where both sides are near straight; and against the feature's size (review 3 of SW1, S6): the jump times the
-            // shorter piece's length, how far that piece turns away from carrying on with the other's curvature, must be a
-            // degree or more, so a tangent sliver (an import's gap closed by a 1 µm line between arcs, a 100 % jump) isn't a
-            // join, where a slot's or a rounded rectangle's sides turn tens of degrees. All three are ratios, so none moves
-            // with the section's scale. A NaN (a piece with a degenerate end handle, whose curvature there is unbounded)
-            // fails every `<=` and so counts as a join, deliberately (review 3 of SW1, N4)
+            // The curvature is compared as a vector (its size and the way it bends), three ways: against the curvature
+            // itself, where the jump must be a tenth of the larger side's or more (line to arc is the whole of it; review 2
+            // of SW1, S4: a circle drawn as cubic Béziers of unequal spans jumps by about 1 % to 6 %, a near-circle oval by
+            // its radii's ratio less one); against the section's size, 1e-4 of a turn's bending over the section's
+            // length, a floor where both sides are near straight; and against the feature's size (review 3 of SW1, S6):
+            // the jump times the shorter feature's length either side must be a degree or more, so a tangent sliver (an
+            // import's gap closed by a 1 µm line between arcs, a 100 % jump) isn't a join, where a slot's or a rounded
+            // rectangle's sides turn tens of degrees. A feature runs from the vertex to the next where the curvature
+            // jumps by the first two tests (or a corner), whatever pieces it is drawn in, so a side cut into two lines
+            // near its end is still the whole side (review 4 of SW1, S7). All three are ratios, so none moves with the
+            // section's scale. A NaN (a piece with a degenerate end handle, whose curvature there is unbounded) fails
+            // every `<=` and so counts, deliberately (review 3 of SW1, N4)
+            var n = Pieces.Count;
             var length = Pieces.Sum(x => x.ArcLength);
-            for (int i = 0; i < joins.Length; i++)
+            var jumps = new double[n];
+            var breaks = new bool[n];
+            for (int i = 0; i < n; i++)
             {
-                if (corners[i])
-                    continue;
-                var (before, here) = (Pieces[(i - 1 + Pieces.Count) % Pieces.Count], Pieces[i]);
+                var (before, here) = (Pieces[(i - 1 + n) % n], Pieces[i]);
                 var (bendBefore, bendHere) = (Bend(before, before.T1), Bend(here, here.T0));
-                var jump = (bendBefore - bendHere).Magnitude;
-                joins[i] = !(jump * length <= SmoothJoinJump)
-                    && !(jump <= SmoothJoinShare * Math.Max(bendBefore.Magnitude, bendHere.Magnitude))
-                    && !(jump * Math.Min(before.ArcLength, here.ArcLength) < SmoothJoinTurn);
+                jumps[i] = (bendBefore - bendHere).Magnitude;
+                breaks[i] = corners[i] || (!(jumps[i] * length <= SmoothJoinJump)
+                    && !(jumps[i] <= SmoothJoinShare * Math.Max(bendBefore.Magnitude, bendHere.Magnitude)));
             }
+            // The feature's length after vertex i (from it to the next break) and before it (back to the one before)
+            double After(int i)
+            {
+                var sum = 0.0;
+                for (int k = 0; k < n; k++)
+                {
+                    sum += Pieces[(i + k) % n].ArcLength;
+                    if (breaks[(i + k + 1) % n])
+                        break;
+                }
+                return sum;
+            }
+            double Before(int i)
+            {
+                var sum = 0.0;
+                for (int k = 1; k <= n; k++)
+                {
+                    sum += Pieces[(i - k + n) % n].ArcLength;
+                    if (breaks[(i - k + n) % n])
+                        break;
+                }
+                return sum;
+            }
+            for (int i = 0; i < n; i++)
+                joins[i] = !corners[i] && breaks[i] && !(jumps[i] * Math.Min(Before(i), After(i)) < SmoothJoinTurn);
             return joins;
         }
 
@@ -607,8 +634,8 @@ internal static partial class ControlledLoft
         // 91001; review 2 of SW1, S4)
         private const double SmoothJoinShare = 0.1;
 
-        // The least turn (radians) the shorter piece at a smooth join makes away from the other's curvature: a degree
-        // (decision 91001; review 3 of SW1, S6)
+        // The least turn (radians) the shorter feature at a smooth join makes away from the other's curvature: a degree
+        // (decision 91001; review 3 of SW1, S6; review 4, S7)
         private const double SmoothJoinTurn = Math.PI / 180;
 
         // A piece's curvature vector at t: towards the center of its osculating circle, one over its radius long, the same
