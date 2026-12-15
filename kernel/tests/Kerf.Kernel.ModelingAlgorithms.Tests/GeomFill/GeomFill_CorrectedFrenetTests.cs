@@ -272,4 +272,72 @@ public class GeomFill_CorrectedFrenetTests
             }
         }
     }
+
+    // A helix whose tangent turns a quarter turn between two adjacent doubles at 0.37 (past it the curve is the helix
+    // turned about an axis through its point there), and which claims to be smooth: no singularity, no interval cut there.
+    // OCCT's InitInterval halved its step to nothing at 0.37, took the same parameter again and again, and never ended.
+    private sealed class Kinked : CurveAdaptorBase
+    {
+        private readonly CurveAdaptor _inner = new(Helix());
+        private const double Kink = 0.37;
+        private readonly Point3D _at;
+        private readonly Vector3D _axis = new Vector3D(1, 1, 1).Normalized();
+
+        public Kinked() => _at = _inner.Value(First + Kink * (Last - First));
+        private double First => _inner.FirstParameter();
+        private double Last => _inner.LastParameter();
+        private double KinkAt => First + Kink * (Last - First);
+        private Vector3D Turn(Vector3D v) =>
+            _axis * (_axis.Dot(v)) + _axis.Cross(v); // a quarter turn about the axis
+        public override CurveAdaptorBase ShallowCopy() => new Kinked();
+        public override double FirstParameter() => First;
+        public override double LastParameter() => Last;
+        public override Continuity Continuity() => Kerf.Geometry.Continuity.CN;
+        public override int NbIntervals(Continuity s) => 1;
+        public override void Intervals(NCollection_Array1<double> t, Continuity s) { t[t.Lower()] = First; t[t.Lower() + 1] = Last; }
+        public override CurveAdaptorBase Trim(double first, double last, double tol) => this;
+        public override bool IsClosed => false;
+        public override bool IsPeriodic => false;
+        public override double Resolution(double r3d) => _inner.Resolution(r3d);
+        public override CurveKind GetType() => CurveKind.OtherCurve;
+        public override Point3D EvalD0(double u) => u <= KinkAt ? _inner.Value(u) : _at + Turn(_inner.Value(u) - _at);
+        public override Vector3D EvalDN(double u, int n) => u <= KinkAt ? _inner.DN(u, n) : Turn(_inner.DN(u, n));
+        internal override Curve3D.ResD1 EvalD1(double u) => new() { Point = EvalD0(u), D1 = EvalDN(u, 1) };
+        internal override Curve3D.ResD2 EvalD2(double u) => new() { Point = EvalD0(u), D1 = EvalDN(u, 1), D2 = EvalDN(u, 2) };
+        internal override Curve3D.ResD3 EvalD3(double u) => new() { Point = EvalD0(u), D1 = EvalDN(u, 1), D2 = EvalDN(u, 2), D3 = EvalDN(u, 3) };
+    }
+
+    [Fact]
+    public async Task A_turn_within_one_ulp_ends_loudly_or_with_orthonormal_frames()
+    {
+        var curve = new Kinked();
+        var law = new CorrectedFrenet();
+        // On a thread, so a regression fails the test rather than hanging the run
+        var setUp = Task.Run(() => law.SetCurve(curve));
+        // Ends: a TimeoutException fails the test. Past the turn the law's samples crowd toward it in ulps, which its
+        // interpolation refuses: a loud failure (decision 90322), where OCCT never returned
+        try
+        {
+            await setUp.WaitAsync(TimeSpan.FromSeconds(60));
+        }
+        catch (Exception e) when (e is not TimeoutException)
+        {
+            return;
+        }
+        Assert.True(law.SampleCount > 2);
+        double first = curve.FirstParameter(), last = curve.LastParameter();
+        for (int i = 0; i <= 50; i++)
+        {
+            double u = first + i / 50.0 * (last - first);
+            Vector3D tangent = default, normal = default, binormal = default;
+            law.D0(u, ref tangent, ref normal, ref binormal);
+            Assert.Equal(1, tangent.Magnitude, 1e-9);
+            Assert.Equal(1, normal.Magnitude, 1e-9);
+            Assert.Equal(0, tangent.Dot(normal), 1e-9);
+            // The tangent is the derivative's direction, on either side of the turn
+            Vector3D d1 = curve.EvalDN(u, 1);
+            Assert.True(tangent.Cross(d1.Normalized()).Magnitude < 1e-9 && tangent.Dot(d1) > 0, $"tangent at {u}");
+        }
+    }
 }
+

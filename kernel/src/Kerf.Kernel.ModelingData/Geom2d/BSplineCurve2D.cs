@@ -791,6 +791,15 @@ public sealed partial class BSplineCurve2D : BoundedCurve2D
     // Precision::PConfusion() as a constant, for the default argument of Segment.
     private const double Precision_PConfusion = 1.0e-7 * 0.01;
 
+    // A bound on |C'| between two parameters of one span, for SegmentBounds (decision 90424); on a periodic curve,
+    // a bound over the whole curve from the wrapped poles
+    private double SegmentSlope(double lo, double hi) => _periodic
+        ? SegmentBounds.PeriodicSlope(_flatKnots, _deg, _poles.Length(),
+                                      i => _poles.Value(i).DistanceTo(_poles.Value(i == _poles.Upper() ? _poles.Lower() : i + 1)),
+                                      _rational ? SegmentBounds.Ratio(i => _weights.Value(i), _weights.Lower(), _weights.Upper()) : 1)
+        : SegmentBounds.Slope(_flatKnots, _deg, lo, hi, i => _poles.Value(i).DistanceTo(_poles.Value(i + 1)),
+                              _rational ? (a, b) => SegmentBounds.Ratio(i => _weights.Value(i), a, b) : null);
+
     /// <summary>
     /// Keeps the part of the curve between U1 and U2 (knots within theTolerance are merged). A periodic curve
     /// becomes non-periodic; U2 - U1 may not exceed its period.
@@ -829,6 +838,12 @@ public sealed partial class BSplineCurve2D : BoundedCurve2D
             ddu = du;
         }
 
+        // Kerf (decision 90424): a bound outside the knot range by no more than OCCT's eps is the end knot, as OCCT merges it,
+        // whatever eps comes to below: capped, it no longer reached the end knot and InsertKnots refused the bound
+        double epsOcct = Max(Epsilon(Max(Max(Math.Abs(u1), Math.Abs(u2)), Max(Math.Abs(FirstParameter), Math.Abs(LastParameter)))), tolerance);
+        u1 = SegmentBounds.Clamp(u1, FirstParameter, LastParameter, epsOcct, _periodic);
+        u2 = SegmentBounds.Clamp(u2, FirstParameter, LastParameter, epsOcct, _periodic);
+
         index = 0;
         global::Kerf.Engine.Geometry.Splines.BSplCLib.LocateParameter(_deg,
                                  _knots,
@@ -858,6 +873,13 @@ public sealed partial class BSplineCurve2D : BoundedCurve2D
         absUMax = Max(absUMax, Max(Math.Abs(FirstParameter), Math.Abs(LastParameter)));
 
         double eps = Max(Epsilon(absUMax), tolerance);
+
+        // Kerf (decision 90424, superseding 90382's least gap anywhere): at most half the gaps of the spans next to each bound,
+        // and a bound moves onto a knot within that only if the segment's end moves by less than 1e-7. Wider, inserting U1
+        // merged it with the last knot within eps rather than the knot it stands on (knots k⁸ from 0 have twenty within 1e-9
+        // of it: the segment of [0, 1] lost its first span and was 1.3 off), and a bound within half a crowded gap of a knot
+        // was moved onto it (0.011 off). Knots crowded away from both bounds leave OCCT's eps as it was.
+        eps = SegmentBounds.Eps(_knots, _periodic, eps, newU1, newU2, SegmentSlope);
 
         knots[1] = Min(newU1, newU2);
         knots[2] = Max(newU1, newU2);
