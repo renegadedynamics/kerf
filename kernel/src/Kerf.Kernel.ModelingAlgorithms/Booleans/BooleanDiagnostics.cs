@@ -34,6 +34,18 @@ public static class BooleanDiagnostics
     /// </summary>
     public static DiagnosticCode SectionEdgeLost { get; } = new("boolean.section-edge-lost");
 
+    /// <summary>
+    /// An error: a section of faces one of which isn't elementary (a B-spline, Bezier, offset, extruded or revolved surface)
+    /// is proved incomplete near a tangential contact, carrying the section as made (decision 91201, placeholder):
+    /// <c>boolean.section-contact-missed</c>. The faces were found within their tolerances of each other, their normals
+    /// parallel, inside both and clear of their edges, at a point that no edge or vertex of the section comes near, so a curve
+    /// or a point of the section is missing there.
+    /// Kerf doesn't yet trace a tangential contact on such faces: a NURBS cylinder lying on a plane came back as the two ends
+    /// of its line of contact, a paraboloid touching a plane at its apex as nothing. The message names the point; its value
+    /// <c>contacts</c> is how many pairs of faces were found to touch so.
+    /// </summary>
+    public static DiagnosticCode SectionContactMissed { get; } = new("boolean.section-contact-missed");
+
     /// <summary>A warning: the result wasn't simplified, as merging its faces would have moved its boundary; it is the result as
     /// made, which the check judged (decision 2823): <c>boolean.not-simplified</c>.</summary>
     public static DiagnosticCode NotSimplified { get; } = new("boolean.not-simplified");

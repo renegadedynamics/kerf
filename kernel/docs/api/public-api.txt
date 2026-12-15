@@ -1714,6 +1714,7 @@ public static class Kerf.Booleans.BooleanDiagnostics
   public static DiagnosticCode RetriedWithInputsSwapped { get; }
   public static DiagnosticCode RetriedWithSeparateCrossingVertices { get; }
   public static DiagnosticCode RetriedWithSpheresTurned { get; }
+  public static DiagnosticCode SectionContactMissed { get; }
   public static DiagnosticCode SectionEdgeLost { get; }
   public static DiagnosticCode ToleranceGrown { get; }
 public enum Kerf.Booleans.BooleanKind

@@ -301,6 +301,12 @@ public static class BooleanOperations
         {
             return WithWarnings(Result<ShapeWithHistory<Shape>>.Invalid(built, wrong, result.Diagnostics), warnings);
         }
+        // A tangential contact the intersector didn't trace, on faces that aren't elementary: proved, not suspected (decision
+        // 91201, placeholder); checked or not, as a section is an end result no later check sees whole
+        if (result.TryGetValue(out built) && SectionContacts.Find(arguments, tools, built.Shape, options.FuzzyTolerance) is { } missed)
+        {
+            return WithWarnings(Result<ShapeWithHistory<Shape>>.Invalid(built, missed, result.Diagnostics), warnings);
+        }
         return WithWarnings(result, warnings);
     }
 
