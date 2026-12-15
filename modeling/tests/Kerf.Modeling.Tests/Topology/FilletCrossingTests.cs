@@ -76,4 +76,27 @@ public class FilletCrossingTests
         }
         Assert.Equal(expected, part.Volume, 0.01);
     }
+
+    // A box 104 x 64 x 42 hollowed to 2 mm walls, its cavity open at the bottom, and its outer top edge at y = 32
+    private static (Part Shell, List<Edge> Edge) Shelled()
+    {
+        var min = new Alignment(Align.Minimum, Align.Minimum, Align.Minimum);
+        Part shell = Placement.Translation(-52, -32, 0) * new Box(104, 64, 42, align: min) - Placement.Translation(-50, -30, -1) * new Box(100, 60, 41, align: min);
+        return (shell, [.. shell.Edges().Where(e => e.GeometryKind == GeometryKind.Line && Math.Abs(e.Center().Y - 32) < 1e-9 && Math.Abs(e.Center().Z - 42) < 1e-9)]);
+    }
+
+    [Fact]
+    public void The_largest_fillet_keeps_a_wall_beside_the_edge_closed()
+    {
+        // A round wider than 4 + 2√2 = 6.828 cuts through the 2 mm wall, which builds with a warning (kernel decision 90605): the
+        // largest found is under that, not the whole side, 42, as before lane FF round 2 (review 1's N4)
+        var (shell, edge) = Shelled();
+        double largest = shell.FindMaximumFilletRadius(edge).Value;
+        Assert.InRange(largest, 6.828427 - 0.1, 6.828427);
+        Result<Part> rounded = Fillet(shell, edge, largest);
+        Assert.True(rounded.IsSuccess);
+        Assert.DoesNotContain(rounded.Diagnostics, d => d.Code == FilletDiagnostics.ThroughWall);
+        double chamfer = shell.FindMaximumChamferDistance(edge).Value;
+        Assert.InRange(chamfer, 4 - 0.1, 4);
+    }
 }

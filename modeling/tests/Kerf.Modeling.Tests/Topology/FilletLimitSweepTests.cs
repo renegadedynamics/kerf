@@ -212,7 +212,11 @@ public class FilletLimitSweepTests
             {
                 string what = $"{c.Name} at size {s}, radius {radius:R}";
                 var failed = Round(c, radius);
-                Assert.True(failed.IsFailure, what);
+                if (failed.IsSuccess)
+                {
+                    PastTheEnd(failed, c.Limit, what);
+                    continue;
+                }
                 Assert.Equal(ModelingDiagnostics.FilletFailed, failed.Error!.Code);
                 string message = failed.Error.Message;
                 const string Most = "the most that fits is ";
@@ -312,6 +316,12 @@ public class FilletLimitSweepTests
                         var made = Round(c, radius);
                         if (made.IsSuccess)
                         {
+                            if (made.Diagnostics.Any(d => d.Code == FilletDiagnostics.PastFaceEnd))
+                            {
+                                Assert.True(radius > c.Limit, what);
+                                PastTheEnd(made, c.Limit, what);
+                                continue;
+                            }
                             Assert.False(refused, what + ": built after a refusal");
                             bool isLimit = Math.Abs(radius - c.Limit) <= 2e-6 && made.Value.Volume == atLimit;
                             Right(made.Value, c.Answer(isLimit ? c.Limit : radius), what, s < 0.5 ? 1e-5 : 1e-6);
@@ -346,9 +356,28 @@ public class FilletLimitSweepTests
         double? limit = ((Shape)shape).FilletRadiusBound([edge]).Value?.Value;
         if (!carriesOn)
         {
+            // Past the top's end, where the next face turns away by more than ChFi3d calls tangent: built as if the top went on,
+            // cut where the part is, saying what fits (kernel decision 90609). What's taken is the part of the section in the square
+            // [0, r] x [-r, 0] outside the round about (r, -r), summed here at the midpoints of a fine grid
             Assert.Equal(5, limit!.Value, 1e-9);
-            Assert.True(made.IsFailure);
-            Assert.Contains("the most that fits is 5,", made.Error!.Message, StringComparison.Ordinal);
+            PastTheEnd(made, 5, $"{degrees} degrees");
+            double slope = Math.Tan(tilt), cut = 0;
+            const int N = 3000;
+            double h = radius / N;
+            for (int i = 0; i < N; i++)
+            {
+                double x = (i + 0.5) * h, top = x <= 5 ? 0 : -(x - 5) * slope;
+                for (int j = 0; j < N; j++)
+                {
+                    double y = -(j + 0.5) * h;
+                    if (y <= top && (x - radius) * (x - radius) + (y + radius) * (y + radius) > radius * radius)
+                    {
+                        cut += h * h;
+                    }
+                }
+            }
+            double whole = 25 * -bottom - (20 * fall / 2);
+            Assert.Equal((whole - cut) * 30, made.Value.Volume, 1e-3 * 30);
             return;
         }
 
@@ -457,5 +486,15 @@ public class FilletLimitSweepTests
             Assert.Equal(limit, shape.FindMaximumFilletRadius(list).Value);
             Assert.True(after < before, $"{after} tries, from {before}");
         }
+    }
+
+    // Past a face's end where the next face turns away it's built as if the face went on, with a warning that says what fits
+    // (kernel decision 90609); its exact answers are in the kernel's FilletThroughRound2Tests
+    private static void PastTheEnd(Result<Part> made, double limit, string what)
+    {
+        Assert.True(made.Value.IsValid, what);
+        Diagnostic warning = Assert.Single(made.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
+        Assert.True(warning.TryGetValue(DiagnosticValue.Limit, out double most), what);
+        Assert.True(Math.Abs(most - limit) <= 1e-7 * Math.Max(1, limit), $"{what}: says {most}");
     }
 }

@@ -419,7 +419,7 @@ internal static partial class FilletLimits
     // planes with square ends, or whole circles between surfaces turned about their axis, no two sharing a face or a vertex. Each
     // side is either within its face (its width known and not reached, or, on a straight edge, its contact line inside the face's
     // outer boundary), or past its width where the face ends at a convex edge, the next face turning away from it. Null if any
-    // isn't, if one is at its limit (1847's and 1905's own constructions), or if none runs past
+    // isn't, if one is at its limit (1847's and 1905's own constructions), if one runs past both its faces, or if none runs past
     private static Cutter[]? OverflowCuts(Shape shape, IEnumerable<(Edge Edge, (double A, double B) Sizes, double? Radius)> items, Face[]? referenceFaces)
     {
         var parts = items.ToArray();
@@ -468,6 +468,7 @@ internal static partial class FilletLimits
                 on2 = referenceIsOne ? parts[i].Sizes.B : parts[i].Sizes.A;
             }
             cuts[i] = new Cutter(corner, on1, on2, parts[i].Radius, rim);
+            int over = 0;
             foreach ((Side side, bool first) in new[] { (corner.One, true), (corner.Two, false) })
             {
                 double on = first ? on1 : on2;
@@ -480,6 +481,7 @@ internal static partial class FilletLimits
                             return null;
                         }
                         past = true;
+                        over++;
                     }
                     else if (on >= width - side.Tolerance)
                     {
@@ -490,6 +492,13 @@ internal static partial class FilletLimits
                 {
                     return null;
                 }
+            }
+
+            // Past both faces' ends the blend would touch neither face: nothing of the edge's round is left beside the part,
+            // only a cut across it, so that's refused with what fits, as 1898 says (a cube's edge above its side)
+            if (over == 2)
+            {
+                return null;
             }
         }
         return past ? cuts : null;

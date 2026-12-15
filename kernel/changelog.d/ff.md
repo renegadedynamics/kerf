@@ -13,3 +13,20 @@
   two edges crossing (decision 90601). It is asked where an edge the operation left alone, off the faces it changed (a
   cavity's edge, a hole's rim), is within reach of a face it made; otherwise it costs two walks over the result.
 - **`fillet.off-round`** (an error) and **`fillet.through-wall`** (a warning) are new in `FilletDiagnostics` (decision 90606).
+- **Results change: were refused. A fillet or chamfer on a straight convex edge between planes, or on a whole circle's rim,
+  that runs past the end of one face beside the edge, where the next face turns away, is built: the edge's round (or
+  chamfer) as if the face went on, cut where the part is, with a warning, `fillet.past-face-end`** (decisions 90609,
+  90613, superseding 1898 there). A fin 2 thick rounded 4 on its top edge, a pocket's rim chamfered 6, a disc 2 high
+  rounded 2.5 on its rim were refused with what fits; each is now exact, checked by a second Boolean, a test that what's
+  taken lies inside the corner, the volume identity and validity. The warning carries the size that fits
+  (`DiagnosticValue.Limit`). Past both faces beside the edge (a cube's edge above its side), or where the next face
+  doesn't turn away, it's still refused with what fits.
+- **Results change: were failures. A chamfer or fillet ChFi3d fails, or makes invalid, on edges the cut of 90604 takes is
+  built as that cut** (decision 90614): a bar's chamfer whose contact touches or crosses a pin's hole is (bar chamfered)
+  ∪ (pin), as the operations commute.
+- **Results change: were wrong. A fillet or chamfer that ChFi3d builds by deleting a hole or bore beside the edge (one
+  the round doesn't wholly take) is built as the round cut through, or fails `fillet.off-round`** (decision 90615); a
+  disc's rim round whose reseamed surface leaves the round over a hole (+0.633, silent) is caught the same way.
+- **Results change: were wrong. A boss beside the edge no longer turns a right fillet into a `fillet.off-round` failure**
+  (decision 90612): where the cut finds material standing proud of the faces, ChFi3d's result stands.
+- **`fillet.past-face-end`** (a warning) is new in `FilletDiagnostics` (decision 90613).

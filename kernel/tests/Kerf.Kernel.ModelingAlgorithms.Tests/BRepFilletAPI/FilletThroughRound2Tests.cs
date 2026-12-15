@@ -1,0 +1,255 @@
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+
+using Kerf.Booleans;
+using Kerf.Construction;
+using Kerf.Engine.Healing.Checks;
+using Kerf.Engine.Topology.Adaptors;
+using Kerf.Fillets;
+using Kerf.Geometry;
+using Kerf.Measurement;
+using Kerf.Topology;
+
+namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
+
+/// <summary>
+/// Lane FF round 2 (decisions 90609 to 90616): fillets and chamfers past the end of a face beside the edge, built as the round as if
+/// the face went on and cut where the part is (SolidCore's overflow cases 1080, 293 and 190); chamfers whose contact meets a pin
+/// joined under a face beside the edge (4055); a boss beside the edge left to ChFi3d (review 1's B1); holes and bores ChFi3d deleted
+/// (S1) and a hole beside a disc's rim (S2), cut. Every volume is held to a section integral worked out apart from Kerf.
+/// </summary>
+public class FilletThroughRound2Tests
+{
+    private static Shape Box(double x, double y, double z, double l, double w, double h) =>
+        Solid.Box(new Point3D(x, y, z), new Point3D(x + l, y + w, z + h)).Value.Shape;
+
+    private static Shape CylinderZ(double x, double y, double z, double r, double h) =>
+        Solid.Cylinder(r, h, new Frame3D(new Point3D(x, y, z), Direction3D.UnitZ)).Value.Shape;
+
+    private static Shape CylinderX(double x, double y, double z, double r, double length) =>
+        Solid.Cylinder(r, length, new Frame3D(new Point3D(x, y, z), Direction3D.D.X, Direction3D.D.Y)).Value.Shape;
+
+    private static Shape Fuse(Shape a, Shape b) => a.Fuse(b).Value.Shape;
+
+    private static Shape Cut(Shape a, Shape b) => a.Cut(b).Value.Shape;
+
+    // The straight edge whose two ends both pass the test
+    private static Edge[] Line(Shape shape, Func<Point3D, bool> end) =>
+        [.. shape.AllEdges().Where(e => e.AllVertices() is { Length: 2 } v && v.All(p => end(p.Point)))];
+
+    private static Edge[] AlongX(Shape shape, double y, double z) => Line(shape, p => Math.Abs(p.Y - y) < 1e-9 && Math.Abs(p.Z - z) < 1e-9);
+
+    private static Edge[] AlongY(Shape shape, double x, double z) => Line(shape, p => Math.Abs(p.X - x) < 1e-9 && Math.Abs(p.Z - z) < 1e-9);
+
+    // The circle about the z axis of radius r at height z
+    private static Edge[] Rim(Shape shape, double r, double z) =>
+        [.. shape.AllEdges().Where(e => new EdgeCurveAdaptor(e) is var c && c.GetType() == CurveKind.Circle
+                                        && Math.Abs(c.Circle().Radius - r) < 1e-9 && Math.Abs(c.Circle().Origin.Z - z) < 1e-9)];
+
+    // ∫ sqrt(r² − s²) ds
+    private static double F(double s, double r) => (s * Math.Sqrt(Math.Max(0, r * r - s * s)) + r * r * Math.Asin(Math.Clamp(s / r, -1, 1))) / 2;
+
+    // The area of a right-angled corner's round region of r over the part of the section within w of the second face (a strip w
+    // wide beside the first face): ∫ from r − w to r of (r − sqrt(r² − u²)) du
+    private static double RoundOver(double r, double w) => w * r - (F(r, r) - F(r - w, r));
+
+    // A midpoint sum, fine enough for 1e-6 here
+    private static double Sum(Func<double, double> f, double a, double b, int n = 400_000)
+    {
+        double h = (b - a) / n, s = 0;
+        for (int i = 0; i < n; i++)
+        {
+            s += f(a + (i + 0.5) * h);
+        }
+        return s * h;
+    }
+
+    private static bool Warns(Result<ShapeWithHistory<Shape>> made, DiagnosticCode code) => made.Diagnostics.Any(d => d.Code == code && d.Severity == Severity.Warning);
+
+    private static double Built(Result<ShapeWithHistory<Shape>> made)
+    {
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.True(new Analyzer(made.Value.Shape).IsValid());
+        Assert.Single(made.Value.Shape.AllSolids());
+        return made.Value.Shape.IntegrateVolume().Value;
+    }
+
+    // A block 40 x 30 x 20 with a fin 2 wide and 10 high standing on it at x 19 to 21 (SolidCore's 293)
+    private static Shape Fin() => Fuse(Box(0, 0, 0, 40, 30, 20), Box(19, 0, 20, 2, 30, 10));
+
+    [Theory]
+    [InlineData(3.0)]
+    [InlineData(4.0)] // SolidCore's 293-fin R4
+    public void A_fillet_past_a_fins_top_is_the_round_as_if_the_top_went_on(double r)
+    {
+        Shape fin = Fin();
+        Result<ShapeWithHistory<Shape>> made = fin.Fillet(AlongY(fin, 21, 30), r);
+        Assert.Equal(24600 - 30 * RoundOver(r, 2), Built(made), 1e-6);
+        Diagnostic warned = Assert.Single(made.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
+        Assert.Equal(Severity.Warning, warned.Severity);
+        Assert.True(warned.TryGetValue(DiagnosticValue.Limit, out double limit));
+        Assert.Equal(2, limit, 1e-9);
+    }
+
+    [Fact]
+    public void A_chamfer_past_a_fins_top_is_the_chamfer_as_if_the_top_went_on()
+    {
+        // The triangle of legs 3, less the corner of legs 1 past the fin's far side
+        Shape fin = Fin();
+        Result<ShapeWithHistory<Shape>> made = fin.Chamfer(AlongY(fin, 21, 30), 3);
+        Assert.Equal(24600 - 30 * (4.5 - 0.5), Built(made), 1e-6);
+        Assert.True(Warns(made, FilletDiagnostics.PastFaceEnd));
+    }
+
+    [Fact]
+    public void Into_a_pocket_the_round_and_the_chamfer_are_cut_where_the_part_is()
+    {
+        // SolidCore's 1080: a block 40 x 20 x 20 with a pocket 10 x 10 x 10 at x 26 to 36, 4 from the edge at x = 40, z = 20
+        Shape pocketed = Cut(Box(0, 0, 0, 40, 20, 20), Box(26, 5, 10, 10, 10, 10));
+        Edge[] edge = AlongY(pocketed, 40, 20);
+        // The corner along 20, less the part over the pocket (x 35 to 36, within 1 of the round's centre) along its 10
+        double rounded = 15000 - 20 * (1 - Math.PI / 4) * 25 + 10 * (5 - (F(1, 5) - F(0, 5)));
+        Assert.Equal(rounded, Built(pocketed.Fillet(edge, 5)), 1e-6);
+        Assert.Equal(15000 - 360 + 20, Built(pocketed.Chamfer(edge, 6)), 1e-6);
+        Assert.True(Warns(pocketed.Fillet(edge, 5), FilletDiagnostics.PastFaceEnd));
+    }
+
+    [Fact]
+    public void A_box_edge_rounded_past_the_whole_side_face()
+    {
+        // 40 x 30 x 20, the edge y = 0, z = 20 at R25: the front face 20 high is used up; the section's area past the arc, the depth
+        // clamped to the box's 20 where the arc is deeper (y below 25 − √600)
+        Shape box = Box(0, 0, 0, 40, 30, 20);
+        double s = Math.Sqrt(600);
+        double area = 20 * (25 - s) + 25 * s - F(s, 25);
+        Result<ShapeWithHistory<Shape>> made = box.Fillet(AlongX(box, 0, 20), 25);
+        Assert.Equal(24000 - 40 * area, Built(made), 1e-6);
+        Assert.True(Warns(made, FilletDiagnostics.PastFaceEnd));
+    }
+
+    // A disc's rim, turned: the part of the corner's round region of r at (a, h), by Pappus, within the disc's z ≥ 0
+    private static double RimRemoved(double r, double a, double h) =>
+        Sum(rho => 2 * Math.PI * rho * Math.Max(0, h - Math.Max(0, h - r + Math.Sqrt(Math.Max(0, r * r - (rho - (a - r)) * (rho - (a - r)))))), a - r, a);
+
+    [Theory]
+    [InlineData(2.001)] // SolidCore's 190
+    [InlineData(2.5)]   // SolidCore's 190
+    [InlineData(3.0)]
+    public void A_discs_rim_rounded_past_its_thickness(double r)
+    {
+        Shape disc = CylinderZ(0, 0, 0, 13, 2);
+        Result<ShapeWithHistory<Shape>> made = disc.Fillet(Rim(disc, 13, 2), r);
+        Assert.Equal(Math.PI * 169 * 2 - RimRemoved(r, 13, 2), Built(made), 1e-6);
+        Assert.True(Warns(made, FilletDiagnostics.PastFaceEnd));
+    }
+
+    [Fact]
+    public void Past_a_face_end_is_still_refused_where_the_face_turns_in_or_is_shared()
+    {
+        // The fin's side runs down to the block at a concave edge: the face carried on would run into the part
+        Shape fin = Fin();
+        Result<ShapeWithHistory<Shape>> concave = fin.Fillet(AlongY(fin, 21, 30), 12);
+        Assert.Equal(FilletDiagnostics.TooLarge, concave.Error!.Code);
+        Assert.True(concave.Error.TryGetValue(DiagnosticValue.Limit, out double limit));
+        Assert.Equal(2, limit, 1e-9);
+
+        // Both top edges share the fin's top
+        Assert.Equal(FilletDiagnostics.TooLarge, fin.Fillet([.. AlongY(fin, 21, 30), .. AlongY(fin, 19, 30)], 4).Error!.Code);
+
+        // A second fin 3 away: what the tool reaches of it is apart from the edge
+        Shape fins = Fuse(fin, Box(14, 0, 20, 2, 30, 10));
+        Assert.Equal(FilletDiagnostics.TooLarge, fins.Fillet(AlongY(fins, 21, 30), 6).Error!.Code);
+
+        // Past a disc's centre
+        Shape disc = CylinderZ(0, 0, 0, 13, 2);
+        Assert.Equal(FilletDiagnostics.TooLarge, disc.Fillet(Rim(disc, 13, 2), 14).Error!.Code);
+
+        // And without the check, what the algorithm makes: nothing is cut in its place
+        Assert.False(Warns(fin.Fillet(AlongY(fin, 21, 30), 4, new FilletOptions { CheckResult = false }), FilletDiagnostics.PastFaceEnd));
+    }
+
+    [Theory]
+    [InlineData(8.0, 2.0)] // SolidCore's 4055: ChFi3d's was invalid
+    [InlineData(8.0, 2.5)] // ChFi3d failed these
+    [InlineData(8.0, 3.0)]
+    [InlineData(8.0, 4.0)] // SolidCore refuses these two
+    [InlineData(8.0, 5.0)]
+    [InlineData(6.0, 5.0)]
+    public void A_chamfer_whose_contact_meets_a_pin_under_the_bar_is_the_bar_chamfered_and_the_pin(double rp, double d)
+    {
+        Shape part = Fuse(CylinderZ(0, 0, 0, rp, 30), Box(-50, -10, 30, 100, 20, 15));
+        Result<ShapeWithHistory<Shape>> made = part.Chamfer(AlongX(part, -10, 30), d);
+        Assert.Equal(Math.PI * rp * rp * 30 + 30000 - d * d / 2 * 100, Built(made), 1e-6);
+        Assert.Empty(made.Diagnostics.Where(static x => x.Severity == Severity.Warning));
+    }
+
+    [Fact]
+    public void A_boss_beside_the_edge_keeps_the_algorithms_blend()
+    {
+        // Review 1's B1: the cut's tool would take the boss above the face, which a ball can't pass through, so the round of the
+        // bare edge isn't the answer either. ChFi3d's blend against the boss stands, as before round 1 (its volumes then)
+        Shape block = Box(0, 0, 0, 40, 20, 10);
+        Shape top = Fuse(block, CylinderZ(20, 16.5, 10, 2, 5));
+        Assert.Equal(7987.4152, Built(top.Fillet(AlongX(top, 20, 10), 3)), 1e-3);
+        Shape side = Fuse(block, Solid.Cylinder(1.5, 3, new Frame3D(new Point3D(20, 20, 5), Direction3D.D.Y, Direction3D.D.X)).Value.Shape);
+        Assert.Equal(7884.0034, Built(side.Fillet(AlongX(side, 20, 10), 4)), 1e-3);
+    }
+
+    // The area of the corner's region of r (or a chamfer of r) at (ey, ez), y below and z below, that a circle of radius rb at (cy, cz)
+    // also covers: strips across y
+    private static double CornerInCircle(double r, double ey, double ez, double rb, double cy, double cz, bool chamfer) =>
+        Sum(u =>
+        {
+            double y = ey - u, dy = y - cy;
+            if (Math.Abs(dy) >= rb)
+            {
+                return 0;
+            }
+            double deep = chamfer ? r - u : r - Math.Sqrt(r * r - (r - u) * (r - u)); // the region is z from ez − deep to ez
+            double half = Math.Sqrt(rb * rb - dy * dy);
+            return Math.Max(0, Math.Min(ez, cz + half) - Math.Max(ez - deep, cz - half));
+        }, 0, r);
+
+    [Fact]
+    public void A_bore_the_algorithm_deleted_is_cut_through_instead()
+    {
+        // Review 1's S1: a box 104 x 64 x 42, a bore r3 along x at (y 28, z 38), the edge y = 32, z = 42 at R7. ChFi3d gave
+        // 278458.389, the plain box's round, more than the bored box itself
+        Shape box = Box(-52, -32, 0, 104, 64, 42);
+        Shape bored = Cut(box, CylinderX(-60, 28, 38, 3, 120));
+        double want = 104.0 * 64 * 42 - Math.PI * 9 * 104 - 104 * (1 - Math.PI / 4) * 49 + 104 * CornerInCircle(7, 32, 42, 3, 28, 38, false);
+        Assert.Equal(want, Built(bored.Fillet(AlongX(bored, 32, 42), 7)), 1e-5);
+    }
+
+    [Theory]
+    [InlineData(1.0, 18.0, 8.0, 3.0, true)]  // ChFi3d's chamfer had the bore gone, 114 high
+    [InlineData(1.0, 18.0, 8.0, 4.0, true)]
+    [InlineData(1.5, 17.5, 7.5, 4.0, true)]  // 223 high
+    [InlineData(1.5, 17.5, 7.5, 4.0, false)]
+    public void A_bore_beside_a_blocks_edge_is_kept_as_the_round_cuts_it(double rb, double cy, double cz, double r, bool chamfer)
+    {
+        Shape bored = Cut(Box(0, 0, 0, 40, 20, 10), CylinderX(-1, cy, cz, rb, 42));
+        Edge[] edge = AlongX(bored, 20, 10);
+        double want = 8000 - Math.PI * rb * rb * 40 - 40 * (chamfer ? r * r / 2 : (1 - Math.PI / 4) * r * r) + 40 * CornerInCircle(r, 20, 10, rb, cy, cz, chamfer);
+        Assert.Equal(want, Built(chamfer ? bored.Chamfer(edge, r) : bored.Fillet(edge, r)), 1e-5);
+    }
+
+    [Fact]
+    public void A_hole_beside_a_discs_rim_is_kept_as_the_turned_round_cuts_it()
+    {
+        // Review 1's S2: a disc r20 h10 with a through hole r1.5 at (16.5, 0); its top rim at R3 was 0.633 high (a B-spline resting
+        // on the hole's edge), and at R4 failed. The ring's region, less what of it the hole's column had taken, summed over the hole
+        static double Depth(double rho, double r) => rho < 20 - r || rho > 20 ? 0 : r - Math.Sqrt(Math.Max(0, r * r - (rho - (20 - r)) * (rho - (20 - r))));
+        Shape disc = Cut(CylinderZ(0, 0, 0, 20, 10), CylinderZ(16.5, 0, -1, 1.5, 12));
+        foreach (double r in new[] { 3.0, 4.0 })
+        {
+            double ring = Sum(rho => 2 * Math.PI * rho * Depth(rho, r), 20 - r, 20);
+            double overlap = Sum(x =>
+            {
+                double half = Math.Sqrt(Math.Max(0, 2.25 - (x - 16.5) * (x - 16.5)));
+                return Sum(y => Depth(Math.Sqrt(x * x + y * y), r), -half, half, 2000);
+            }, 15, 18, 2000);
+            double want = Math.PI * 400 * 10 - Math.PI * 2.25 * 10 - ring + overlap;
+            Assert.Equal(want, Built(disc.Fillet(Rim(disc, 20, 10), r)), 1e-3);
+        }
+    }
+}

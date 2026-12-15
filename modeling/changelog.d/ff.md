@@ -4,3 +4,9 @@
   (Kerf decisions 90601 to 90605). A shelled box 2 thick rounded 7 on its outer top edge was valid and 0.507 low, its
   round running through the cavity; a block's R4 over a hole of radius 3 was 2.237 high, a patch on the hole's rim. Both
   were successes without a word; both are now exact.
+- **Results change: were refused. `Fillet` and `Chamfer` past the end of one face beside a straight edge or a rim (a
+  fin's top, a pocket's rim, a thin disc's rim) are built as if the face went on, cut where the part is, with a warning,
+  `fillet.past-face-end`; a chamfer over a pin's hole that ChFi3d failed is built** (Kerf decisions 90609 to 90615).
+- **`FindMaximumFilletRadius` and `FindMaximumChamferDistance` find the largest size built without a warning**: on a
+  shelled box's top edge they gave 42, the side, which cuts through the 2 mm wall; now 6.81 and 3.98, under 4 + 2√2 and
+  4. **A fillet's or chamfer's failure off the edge's round now says so first** (`fillet.off-round`), once.

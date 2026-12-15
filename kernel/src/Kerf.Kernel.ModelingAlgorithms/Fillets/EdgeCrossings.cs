@@ -791,6 +791,15 @@ internal static class EdgeCrossings
             }
         }
 
+        // Only where something else of the part could be in reach (decision 90607, placeholder): first the edges the operation left
+        // alone off the outer boundaries of the faces it changed, as a hole's rim or a cavity's edge. On a box, or a block whose
+        // edges are all beside a face rounded, there are none, and no made face's box is found (decision 90616, placeholder)
+        List<Box> apart = KeptApart(input, result, inputEdges);
+        if (apart.Count == 0)
+        {
+            return null;
+        }
+
         // The faces made, each with its box and its own edges. A face trimmed from one of the input's, on its very surface, lies
         // within it where its edges do (those the edge check asks): only an edge the operation made can have come to cross it.
         // Asking the input's edges of it too costs a fillet on every edge of a box more than half again, and finds nothing
@@ -832,7 +841,8 @@ internal static class EdgeCrossings
         // already asks), its box meeting a made face's. A cavity's edge behind a wall and a hole's rim in a face beside the edge
         // are such; on a box, every edge is on a face beside one rounded, and nothing more is asked. Where there's none, the
         // pass costs two walks over the faces and edges
-        if (!InReach(input, result, made.Where(static m => !m.Trimmed).Select(static m => m.Box), inputEdges))
+        Box[] madeBoxes = [.. made.Where(static m => !m.Trimmed).Select(static m => m.Box)];
+        if (!apart.Any(box => madeBoxes.Any(m => !m.IsOut(box))))
         {
             return null;
         }
@@ -908,15 +918,11 @@ internal static class EdgeCrossings
         return null;
     }
 
-    // Whether an edge of the input that the result keeps, and that isn't on the outer wire of an input face the result changed,
-    // has a box meeting one of the boxes given
-    private static bool InReach(Shape input, Shape result, IEnumerable<Box> boxes, HashSet<TShape> inputEdges)
+    // The boxes of the edges of the input that the result keeps and that aren't on the outer wire of an input face the result
+    // changed: those a made face could have come to cross (decision 90607), found before any made face's box (decision 90616)
+    private static List<Box> KeptApart(Shape input, Shape result, HashSet<TShape> inputEdges)
     {
-        Box[] made = [.. boxes];
-        if (made.Length == 0)
-        {
-            return false;
-        }
+        var boxes = new List<Box>();
         var resultFaces = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
         for (var faces = new Explorer(result, ShapeKind.Face); faces.More(); faces.Next())
         {
@@ -949,12 +955,12 @@ internal static class EdgeCrossings
             {
                 continue;
             }
-            if (BoxOf(new Checked(edge, false)) is { } box && made.Any(m => !m.IsOut(box)))
+            if (BoxOf(new Checked(edge, false)) is { } box)
             {
-                return true;
+                boxes.Add(box);
             }
         }
-        return false;
+        return boxes;
     }
 
     // Whether a straight edge's shrunk range lies on one side of a planar face's plane, or touches it only at an end: no crossing

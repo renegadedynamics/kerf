@@ -194,7 +194,11 @@ public class FilletRimSweepTests
             {
                 string what = $"{c.Name} at size {s}, radius {radius:R}";
                 var failed = Round(c, radius);
-                Assert.True(failed.IsFailure, what);
+                if (failed.IsSuccess)
+                {
+                    PastTheEnd(failed, c.Limit, what);
+                    continue;
+                }
                 string message = failed.Error!.Message;
                 const string Most = "the most that fits is ";
                 Assert.Contains(Most, message, StringComparison.Ordinal);
@@ -232,6 +236,12 @@ public class FilletRimSweepTests
                         var made = Round(c, radius);
                         if (made.IsSuccess)
                         {
+                            if (made.Diagnostics.Any(d => d.Code == FilletDiagnostics.PastFaceEnd))
+                            {
+                                Assert.True(radius > c.Limit, what);
+                                PastTheEnd(made, c.Limit, what);
+                                continue;
+                            }
                             Assert.False(refused, what + ": built after a refusal");
 
                             // Within tolerance of the limit it's the limit: at the smallest size, that's a part in 50,000 of the radius
@@ -268,5 +278,15 @@ public class FilletRimSweepTests
         var made = Fillet(disc, disc.Edges().Where(e => e.GeometryKind == GeometryKind.Circle && e.Center().Z > 0), radius);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Contains(made.Value.Faces(), f => f.GeometryKind == kind);
+    }
+
+    // Past a face's end where the next face turns away it's built as if the face went on, with a warning that says what fits
+    // (kernel decision 90609); its exact answers are in the kernel's FilletThroughRound2Tests
+    private static void PastTheEnd(Result<Part> made, double limit, string what)
+    {
+        Assert.True(made.Value.IsValid, what);
+        Diagnostic warning = Assert.Single(made.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
+        Assert.True(warning.TryGetValue(DiagnosticValue.Limit, out double most), what);
+        Assert.True(Math.Abs(most - limit) <= 1e-7 * Math.Max(1, limit), $"{what}: says {most}");
     }
 }
