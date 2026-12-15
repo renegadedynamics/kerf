@@ -550,10 +550,13 @@ internal static partial class ControlledLoft
     /// </summary>
     private static List<(double From, double To)> ChosenConnectors(Section a, Section b, LoftPairing pairing)
     {
-        // Two sections without corners join their smooth joins as they would their corners (decision 91001)
-        var smooth = SmoothPair(a, b);
-        var ca = CornerCoordinates(a, pairing, smooth);
-        var cb = CornerCoordinates(b, pairing, smooth);
+        var ca = CornerCoordinates(a, pairing);
+        var cb = CornerCoordinates(b, pairing);
+        // Two sections without corners join their smooth joins as they would their corners (decision 91001); a pair with
+        // corners does no more than before
+        var smooth = ca.Count == 0 && cb.Count == 0 && SmoothPair(a, b);
+        if (smooth)
+            (ca, cb) = (CornerCoordinates(a, pairing, true), CornerCoordinates(b, pairing, true));
         // Open sections with as many corners: in order from their starts (an open section has no turn to match round)
         if (ca.Count == cb.Count && (a.Open || b.Open))
         {
@@ -689,7 +692,7 @@ internal static partial class ControlledLoft
             return chosen;
         var (na, nb) = (from.CornerCount(), target.CornerCount());
         // Two sections without corners are matched by their smooth joins instead, where both have some (decision 91001)
-        var smooth = !drawn && SmoothPair(from, target);
+        var smooth = !drawn && na == 0 && nb == 0 && SmoothPair(from, target);
         // As drawn, the seams are chosen by shape only where connectors are given (decision 90104)
         if (drawn || (!smooth && (na == 0 || nb == 0)))
             return chosen;

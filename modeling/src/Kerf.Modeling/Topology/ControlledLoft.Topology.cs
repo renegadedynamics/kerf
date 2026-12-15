@@ -70,7 +70,7 @@ internal static partial class ControlledLoft
     }
 
     // For tests: told why a Straight loft's plain faces were given up (decision 91002), and made to give them up
-    internal static Action<Exception>? RuledFellBack;
+    internal static Action<Exception>? RuledFellBack { get; set; }
     internal static readonly AsyncLocal<bool> RuledFails = new();
 
     private static (Shape Made, ModelHistory? Record) AssembleOnce(List<Loop> loops, double[] v, bool closed, bool banded,

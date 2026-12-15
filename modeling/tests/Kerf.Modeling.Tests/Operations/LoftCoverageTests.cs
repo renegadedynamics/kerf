@@ -769,22 +769,22 @@ public class LoftCoverageTests
     {
         ["two circles|Smooth|free"] = "0D2A1640A1A9E684",
         ["two circles|Smooth|square"] = "0996CFAB61A971B1",
-        ["two circles|Straight|free"] = "0D2A1640A1A9E684",
+        ["two circles|Straight|free"] = "E3B0C44298FC1C14", // decision 91002: its faces plain (cones, cylinders, planes), B-splines only where they must be; was 0D2A1640A1A9E684
         ["two circles|NoOvershoot|free"] = "0D2A1640A1A9E684",
         ["two circles|NoOvershoot|square"] = "7BC00680618BF3E8",
         ["three circles|Smooth|free"] = "77018922BB5AFD86",
         ["three circles|Smooth|square"] = "F5E2CF1B074B0AA0",
-        ["three circles|Straight|free"] = "67B22936BE024876",
+        ["three circles|Straight|free"] = "E3B0C44298FC1C14", // decision 91002: its faces plain (cones, cylinders, planes), B-splines only where they must be; was 67B22936BE024876
         ["three circles|NoOvershoot|free"] = "C64E1831BC57D7B6",
         ["three circles|NoOvershoot|square"] = "28557EB3FB7DDBCF",
         ["twelve circles|Smooth|free"] = "3A123B3311BCC690",
         ["twelve circles|Smooth|square"] = "BA921FAABB70EE0F",
-        ["twelve circles|Straight|free"] = "1BD649154446AB37",
+        ["twelve circles|Straight|free"] = "E3B0C44298FC1C14", // decision 91002: its faces plain (cones, cylinders, planes), B-splines only where they must be; was 1BD649154446AB37
         ["twelve circles|NoOvershoot|free"] = "88E44A2843A5FC8D",
         ["twelve circles|NoOvershoot|square"] = "D3168853802B397F",
         ["vase, uneven spacing|Smooth|free"] = "A6EA36E0E9278EA8",
         ["vase, uneven spacing|Smooth|square"] = "8BF51182311A4A3C",
-        ["vase, uneven spacing|Straight|free"] = "C36EB4113DBCC094",
+        ["vase, uneven spacing|Straight|free"] = "E3B0C44298FC1C14", // decision 91002: its faces plain (cones, cylinders, planes), B-splines only where they must be; was C36EB4113DBCC094
         ["vase, uneven spacing|NoOvershoot|free"] = "E1B95E23C3A48C43",
         ["vase, uneven spacing|NoOvershoot|square"] = "577488A01B135637",
         ["triangle, square, pentagon|Smooth|free"] = "9F35A3DA9317EBF3",
