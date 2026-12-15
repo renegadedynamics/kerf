@@ -422,4 +422,33 @@ public class OffsetShellBooleanTests(ITestOutputHelper output)
         Assert.DoesNotContain(made.Diagnostics, x => x.Severity == Severity.Warning && x.Code.Value != "boolean.made-again-closed");
         Assert.True(((Shape)made.Value).AsShape().Validate(new Kerf.Healing.ValidationOptions { Exact = true }).IsValid);
     }
+
+    // Review 1's finding 2, placement 5 of its sweep (new Random(11)): the shell about Z less a box 100 × 100 × 62 turned
+    // 54.1° about Z and moved by (2.81, 21.06, 22.53). The subtract is made again and keeps a way that leaves 2 gaps, each
+    // within a tenth of its vertex's tolerance, but the kept result fails the exact check (an edge 1.164 times its tolerance
+    // from its face, from the offset shell, which fails it too): round 1 vouched for it, and now the exact check turns
+    // gaps-left-within-tolerance off (kernel decision 91103). The intersect with the same box, which passes, is vouched for.
+    // The volumes are pinned by the shell's: the two pieces make it up
+    [Fact]
+    public void A_way_kept_with_gaps_within_tolerance_isnt_vouched_for_where_it_fails_the_exact_check()
+    {
+        var shell = Shell(false, 0.5);
+        Part box = ((Part)new Box(100, 100, 62)).Rotated(Axis3D.ZAxis, Angle.FromDegrees(54.116753197329466))
+            .Translated(new Vector3D(2.80532736927519, 21.057437356122513, 22.52579225810514));
+        var outside = shell.Subtract(box);
+        var inside = shell.Intersect(box);
+        Assert.True(outside.IsSuccess, outside.Error?.Message);
+        Assert.True(inside.IsSuccess, inside.Error?.Message);
+        double whole = shell.Volume;
+        Assert.Equal(whole, outside.Value.Volume + inside.Value.Volume, 1e-7 * whole);
+        Assert.Equal(1287.67187, outside.Value.Volume, 1e-3);
+        static int Value(Diagnostic said, string name) => (int)said.Values.Single(v => v.Name == name).Value;
+        var cut = Assert.Single(outside.Diagnostics, d => d.Code.Value == "boolean.made-again-closed");
+        Assert.True(Value(cut, "gaps-left") > 0, cut.ToString());
+        Assert.Equal(0, Value(cut, "exact"));
+        Assert.Equal(0, Value(cut, "gaps-left-within-tolerance"));
+        var common = Assert.Single(inside.Diagnostics, d => d.Code.Value == "boolean.made-again-closed");
+        Assert.True(Value(common, "gaps-left") > 0, common.ToString());
+        Assert.Equal(Value(common, "gaps-left"), Value(common, "gaps-left-within-tolerance"));
+    }
 }
