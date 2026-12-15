@@ -10,6 +10,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Kerf.Booleans;
 using Kerf.Construction;
+using Kerf.Fillets;
 using Kerf.Geometry;
 using Kerf.Healing;
 using Kerf.Measurement;
@@ -275,7 +276,7 @@ public partial class SectionContactMissedTests
         Diagnostic missed = Assert.Single(made.Diagnostics, d => d.Code == BooleanDiagnostics.SectionContactMissed);
         Assert.True(missed.IsError);
         Point3D p = Named(missed);
-        // On the true contact, to the root of the tolerance a tangency fixes it to (and the message's six digits)
+        // On the true contact, to the root of the tolerance a tangency fixes it to (the message gives nine digits)
         Assert.True(ToTruth(Cases[id], p) < 1e-2, $"{p} is {ToTruth(Cases[id], p):G3} from the true contact");
     }
 
@@ -299,9 +300,9 @@ public partial class SectionContactMissedTests
         Diagnostic missed = Assert.Single(made.Diagnostics, d => d.Code == BooleanDiagnostics.SectionContactMissed);
         Point3D p = Named(missed);
         var back = new Point3D((p.X - x) / scale, (p.Y - y) / scale, (p.Z - z) / scale);
-        // Six digits of a coordinate near 1e6 fix it to 1, and a small part's tolerance is wide: the root of the touching
+        // Nine digits of a coordinate near 1e6 fix it to 1e-3, and a small part's tolerance is wide: the root of the touching
         // distance, in the case's own size, as the bound
-        double bound = Math.Max(1e-2, Math.Max(1e-5 * Math.Max(Math.Abs(x), Math.Max(Math.Abs(y), Math.Abs(z))), 2 * Math.Sqrt(2e-7) / scale));
+        double bound = Math.Max(1e-2, Math.Max(1e-8 * Math.Max(Math.Abs(x), Math.Max(Math.Abs(y), Math.Abs(z))), 2 * Math.Sqrt(2e-7) / scale));
         Assert.True(ToTruth(Cases[id], back) < bound, $"{back} is {ToTruth(Cases[id], back):G3} from the true contact");
     }
 
@@ -397,6 +398,34 @@ public partial class SectionContactMissedTests
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == BooleanDiagnostics.SectionContactMissed);
         Assert.Single(made.Value.Shape.AllEdges());
+    }
+
+    // Round 4: a 10 mm box whose top edge at y = 10 is filleted from radius 1 to 2, scaled by 1e3, against a copy of itself
+    // turned 1e-5 rad about an axis through its box's middle. Where the axis pierces the fillet, the two coincide and the
+    // copy crosses through it along a curve the section lacks (the nearest of its edges is 1.17e3 away). The faces part
+    // only well beyond the reach, and cross the other way, at the contact itself: still refused (a first rule, clearing
+    // the section by the whole radius walked, silenced it)
+    [Fact]
+    public void A_filleted_box_against_a_copy_turned_a_little_is_refused_where_the_axis_pierces_the_fillet()
+    {
+        Shape box = Solid.Box(10, 10, 10).Value.Shape;
+        Edge top = box.AllEdges().First(e =>
+        {
+            e.TryGetCurve(out Curve3D? curve, out Interval range);
+            Point3D m = curve!.Evaluate(0.5 * (range.Minimum + range.Maximum));
+            return Math.Abs(m.Y - 10) < 1e-9 && Math.Abs(m.Z - 10) < 1e-9;
+        });
+        Shape part = box.Fillet([new EdgeFillet(top, 1, 2)]).Value.Shape
+                        .Transformed(new Transform3D().WithScaleFactor(1e3), copyGeometry: true).Value.Shape;
+        var bounds = part.Bounds().Value;
+        var middle = new Point3D(0.5 * (bounds.Minimum.X + bounds.Maximum.X), 0.5 * (bounds.Minimum.Y + bounds.Maximum.Y),
+                                 0.5 * (bounds.Minimum.Z + bounds.Maximum.Z));
+        Shape turned = part.Moved(new Transform3D().WithRotation(new Axis3D(middle, new Direction3D(0.3, 0.5, 0.8)), Angle.FromRadians(1e-5)));
+
+        Result<ShapeWithHistory<Shape>> made = BooleanOperations.Section([part], [turned]);
+
+        Assert.False(made.IsSuccess);
+        Assert.Single(made.Diagnostics, d => d.Code == BooleanDiagnostics.SectionContactMissed);
     }
 
     // A tangency the section has (the saddle's), faces that coincide, an isolated point found, a contact along the faces'

@@ -151,8 +151,8 @@ internal static class SectionContacts
                 {
                     sectionNear ??= new Near(section);
                     if (!sectionNear.Clear(c.Where, reach) || !NearOf(f1).Clear(c.Where, reach) || !NearOf(f2).Clear(c.Where, reach)
-                        || !Parts(g1, g2, c, reach, touching, out double clearOf)
-                        || (clearOf > reach && !sectionNear.Clear(c.Where, clearOf)))
+                        || !Parts(g1, g2, c, reach, touching, out Point3D crossing, out double clearOf)
+                        || (clearOf > 0 && !sectionNear.Clear(crossing, clearOf)))
                     {
                         continue;
                     }
@@ -474,13 +474,15 @@ internal static class SectionContacts
     // distance of its value at the contact don't part, however far the gap drifts in all, and the outward walk starts only
     // if the reach's widest gap is 1e-2 of the touching distance above it. Faces within the tolerance of each other over a
     // band, the gap growing past it beyond, do part (decision 91204).
-    // Where the walk outward proves the parting, clearOf is the radius it parted at if the first face isn't shown to be on
-    // the same side of the second the opposite way (OneSided), else the reach: faces that cross so near parallel are
+    // Where the walk outward proves the parting, the faces may cross on the way: faces that cross so near parallel are
     // within the tolerance over a band about their section line (round 4: c7_angle_planes_1e-6, 0.2 either side of it),
-    // and a contact in the band is a proof only if the section is clear of it by as much as the walk went
-    private static bool Parts(Grid g1, Grid g2, Contact c, double reach, double touching, out double clearOf)
+    // and a contact in the band is a proof only if the section is clear of where they cross (Crossing: the point and the
+    // clearance, which is 0 where nothing more is asked)
+    private static bool Parts(Grid g1, Grid g2, Contact c, double reach, double touching, out Point3D crossing,
+                              out double clearOf)
     {
-        clearOf = reach;
+        crossing = c.Where;
+        clearOf = 0;
         g1.Surface.D1(c.U1, c.V1, out _, out Vector3D du, out Vector3D dv);
         double lu = du.Magnitude, lv = dv.Magnitude;
         if (lu < 1e-12 || lv < 1e-12)
@@ -536,10 +538,7 @@ internal static class SectionContacts
             }
             if (distance - gap0 > Parting * touching)
             {
-                if (!OneSided(g1, g2, c, wu, wv, lu, lv, reach, radius, side))
-                {
-                    clearOf = radius;
-                }
+                Crossing(g1, g2, c, wu, wv, lu, lv, reach, radius, side, touching, out crossing, out clearOf);
                 return true;
             }
             (widest, fu, fv) = (distance, u2, v2);
@@ -547,14 +546,36 @@ internal static class SectionContacts
         return false;
     }
 
-    // Whether the first face is on the same side of the second the opposite way from the contact, at the radius at which
-    // it parted, as it is where it parted (round 4): faces that cross there have gaps of opposite signs. Some tangencies
-    // cross too (an odd-order contact, as in y23_t2_ex1, where the gap grows as the cube), so this doesn't refuse a proof:
-    // it only says how far the section must be clear of the contact. The walk goes out by doubling from the reach, each
-    // projection local; one off the first face's ranges, or that doesn't settle, says no
-    private static bool OneSided(Grid g1, Grid g2, Contact c, double su, double sv, double lu, double lv, double reach,
-                                 double radius, double side)
+    // Where faces that part at the radius, the walk outward, cross on the way (round 4), and how far the section must be
+    // clear of there: a clearance of 0 asks nothing more. The signed gap (along the second's normal) at the contact, at the
+    // radius, and going the opposite way by doubling from the reach, each projection local:
+    // - the contact on the crossing itself (its gap within 1e-2 of the touching distance: an odd-order tangency, as in
+    //   y23_t2_ex1, whose gap grows as the cube, or a pierce point of a turned copy) has the reach already cleared;
+    // - the same sign the opposite way out to the radius: no crossing, nothing more;
+    // - a sign change the opposite way: the section must come within half the step it changed in, plus the reach, of the
+    //   step's middle, where the faces cross (c7_angle_planes_1e-6: a line crossing 0.04 from the contact, in the section);
+    // - anything else (a sign change on the parting side, a projection that doesn't settle, one off the ranges): the
+    //   section must be clear of the contact by the radius
+    private static void Crossing(Grid g1, Grid g2, Contact c, double su, double sv, double lu, double lv, double reach,
+                                 double radius, double side, double touching, out Point3D crossing, out double clearOf)
     {
+        crossing = c.Where;
+        clearOf = radius;
+        g1.Surface.D0(c.U1, c.V1, out Point3D q);
+        double u0 = c.U2, v0 = c.V2;
+        if (!g2.Project(q, ref u0, ref v0, out _, out double here))
+        {
+            return;
+        }
+        if (Math.Abs(here) <= 1e-2 * touching)
+        {
+            clearOf = 0;
+            return;
+        }
+        if (here * side <= 0)
+        {
+            return;
+        }
         double u2 = c.U2, v2 = c.V2, at = 0;
         for (double r = reach; ; r = Math.Min(2 * r, radius))
         {
@@ -563,11 +584,19 @@ internal static class SectionContacts
             {
                 case Probe.Off:
                 case Probe.Unsure:
-                    return false;
+                    return;
+            }
+            if (opposite * side <= 0)
+            {
+                double middle = 0.5 * (at + r);
+                g1.Surface.D0(c.U1 - su * middle / lu, c.V1 - sv * middle / lv, out crossing);
+                clearOf = 0.5 * (r - at) + reach;
+                return;
             }
             if (r >= radius)
             {
-                return opposite * side > 0;
+                clearOf = 0;
+                return;
             }
             at = r;
         }
