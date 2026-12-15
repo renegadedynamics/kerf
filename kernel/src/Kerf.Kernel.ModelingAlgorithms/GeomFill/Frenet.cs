@@ -500,7 +500,7 @@ internal class Frenet : TrihedronLaw
         double Delta = 0.0;
         if (IsSingular(param, out int Index))
         {
-            if (SingularD0(param, Index, ref tangent, ref normal, ref biNormal, ref Delta))
+            if (SingularD0(param, Index, ref tangent, ref normal, ref biNormal, ref Delta, depth))
             {
                 return true;
             }
@@ -884,7 +884,7 @@ internal class Frenet : TrihedronLaw
     }
 
     private bool DoSingular(double u, int index, ref Vector3D tangent, ref Vector3D biNormal, ref int n, ref int k,
-                            ref int tFlag, ref int bnFlag, ref double delta)
+                            ref int tFlag, ref int bnFlag, ref double delta, int depth)
     {
         int i, maxN = 20;
         delta = 0.0;
@@ -939,7 +939,21 @@ internal class Frenet : TrihedronLaw
         biNormal = biNormal.Normalized();
         k = i;
 
-        D0(u + h, ref t, ref N, ref bn);
+        // The side probe that orients the trihedron (decision 90324). OCCT called the public D0 at u + h, which restarted
+        // the nearby-point depth, and where h is below half an ulp of u (knots crowded near the end of the range) u + h
+        // == u, so it probed the same singular point for ever and overflowed the stack. The probe now steps to the next
+        // representable parameter out of the singular neighborhood, in h's direction (towards the middle of the
+        // interval), and counts towards the same depth as D0's own nearby-point walk.
+        double v = u + h;
+        if (IsSingular(v, out int vIndex) && vIndex == index)
+        {
+            v = u;
+            for (int step = 0; step <= MaxNearbyDepth && IsSingular(v, out vIndex) && vIndex == index; step++)
+            {
+                v = h > 0 ? Math.BitIncrement(v) : Math.BitDecrement(v);
+            }
+        }
+        D0(v, ref t, ref N, ref bn, depth + 1);
 
         if (tangent.AngleRadiansTo(t) > M_PI / 2)
         {
@@ -954,10 +968,10 @@ internal class Frenet : TrihedronLaw
     }
 
     private bool SingularD0(double param, int index, ref Vector3D tangent, ref Vector3D normal, ref Vector3D biNormal,
-                            ref double delta)
+                            ref double delta, int depth)
     {
         int n = 0, k = 0, tFlag = 0, bnFlag = 0;
-        if (!DoSingular(param, index, ref tangent, ref biNormal, ref n, ref k, ref tFlag, ref bnFlag, ref delta))
+        if (!DoSingular(param, index, ref tangent, ref biNormal, ref n, ref k, ref tFlag, ref bnFlag, ref delta, depth))
         {
             return false;
         }
@@ -974,7 +988,7 @@ internal class Frenet : TrihedronLaw
                             ref Vector3D dNormal, ref Vector3D biNormal, ref Vector3D dBiNormal, ref double delta)
     {
         int n = 0, k = 0, tFlag = 0, bnFlag = 0;
-        if (!DoSingular(param, index, ref tangent, ref biNormal, ref n, ref k, ref tFlag, ref bnFlag, ref delta))
+        if (!DoSingular(param, index, ref tangent, ref biNormal, ref n, ref k, ref tFlag, ref bnFlag, ref delta, 0))
         {
             return false;
         }
@@ -1012,7 +1026,7 @@ internal class Frenet : TrihedronLaw
                             ref Vector3D dBiNormal, ref Vector3D d2BiNormal, ref double delta)
     {
         int n = 0, k = 0, tFlag = 0, bnFlag = 0;
-        if (!DoSingular(param, index, ref tangent, ref biNormal, ref n, ref k, ref tFlag, ref bnFlag, ref delta))
+        if (!DoSingular(param, index, ref tangent, ref biNormal, ref n, ref k, ref tFlag, ref bnFlag, ref delta, 0))
         {
             return false;
         }
