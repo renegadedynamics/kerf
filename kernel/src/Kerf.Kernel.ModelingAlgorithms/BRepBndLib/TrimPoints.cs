@@ -62,6 +62,9 @@ internal sealed class TrimPoints : IUvRegion
 
     private readonly double _uPeriod, _vPeriod, _margin;
 
+    // The surface's domain: a reference off it in a direction without a period has its sense wrong (review 2, B1)
+    private double _uLo = double.NegativeInfinity, _uHi = double.PositiveInfinity, _vLo = double.NegativeInfinity, _vHi = double.PositiveInfinity;
+
     // The lifted range of every pcurve, seams included
     private double _uMin = double.PositiveInfinity, _uMax = double.NegativeInfinity;
     private double _vMin = double.PositiveInfinity, _vMax = double.NegativeInfinity;
@@ -94,7 +97,9 @@ internal sealed class TrimPoints : IUvRegion
             {
                 continue;
             }
-            Curve2D? c = Tool.CurveOnSurface(e, face, out double t1, out double t2);
+            // The pcurve of the edge as the FORWARD face holds it: the face's own orientation would reverse the edge again (as
+            // OCCT does), swapping a kept seam's two pcurves on a REVERSED face and so its segments' senses (review 2, B1)
+            Curve2D? c = Tool.CurveOnSurface(e, forward, out double t1, out double t2);
             if (c is null || PcurveSegments.Of(c, t1, t2) is not { } pieces || pieces.Count == 0)
             {
                 return null;
@@ -142,6 +147,10 @@ internal sealed class TrimPoints : IUvRegion
         // The poles are the pcurves' to rounding (a few units in the last place of the parameters' size); the margin stands
         // well clear of that
         var trim = new TrimPoints(uPeriod, vPeriod, 1e-9 * size);
+        if (Tool.Surface(face, out _) is { } surface)
+        {
+            surface.ParameterBounds(out trim._uLo, out trim._uHi, out trim._vLo, out trim._vHi);
+        }
         trim._segments.AddRange(segments);
         trim._senses.AddRange(senses);
         (trim._uMin, trim._uMax, trim._vMin, trim._vMax) = (uMin, uMax, vMin, vMax);
@@ -394,6 +403,9 @@ internal sealed class TrimPoints : IUvRegion
         return answer;
     }
 
+    /// <summary>The references ByReference classifies from (found once), for tests.</summary>
+    internal IReadOnlyList<(double U, double V)> ReferencePoints() => _references ??= References();
+
     // Up to two references, from segments spread through the boundary, at a few points along each
     private List<(double U, double V)> References()
     {
@@ -445,6 +457,12 @@ internal sealed class TrimPoints : IUvRegion
             foreach (double h in new[] { 1e-4 * size, 1e-6 * size })
             {
                 double qu = mu + h * nu, qv = mv + h * nv;
+                // The mirror check can't tell which side is material; only the sense says it, and a sense pointing off the
+                // surface's domain where it has no period is wrong: no reference from that segment
+                if ((!(_uPeriod > 0) && (qu < _uLo || qu > _uHi)) || (!(_vPeriod > 0) && (qv < _vLo || qv > _vHi)))
+                {
+                    break;
+                }
                 if (CountSegment(qu, qv, mu - h * nu, mv - h * nv) == 1)
                 {
                     found.Add((qu, qv));

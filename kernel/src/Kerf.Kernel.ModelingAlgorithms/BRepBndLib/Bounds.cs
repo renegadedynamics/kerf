@@ -1546,7 +1546,7 @@ internal static partial class Bounds
     }
 
     // Why a face's box side is the surface's over its range and not proved tight (decision 90651)
-    internal const string TrimUndecided = "a trimmed sphere or torus whose extreme isn't proved in or out of the face";
+    internal const string TrimUndecided = "a trimmed face whose extreme isn't proved in or out of the face";
 
     // Kerf (decision 90651): for a sphere's or a ring torus's side that CutProved left uncut because a critical point of the
     // coordinate beyond the bound lies in the range, each such point is classified in the face's trim (TrimPoints), highest

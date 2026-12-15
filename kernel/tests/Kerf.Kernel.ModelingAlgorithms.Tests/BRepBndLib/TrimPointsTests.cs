@@ -171,7 +171,22 @@ public class TrimPointsTests
     // Faces of tori that wrap round both periods (no ray decides them) and of spheres and partial tori (where rays do): the
     // classification from references (ByReference, round 3) agrees with the face classifier wherever that is settled a
     // thousandth round the point, and decides most points
-    public static TheoryData<string> ReferenceCases() => ["torus & half box", "torus & box", "tilted torus & box", "torus - hole through tube", "sphere & box", "sphere - y hole"];
+    public static TheoryData<string, bool> ReferenceCases()
+    {
+        var data = new TheoryData<string, bool>();
+        foreach (string name in new[] { "torus & half box", "torus & box", "tilted torus & box", "torus - hole through tube", "sphere & box", "sphere - y hole", "torus cavity" })
+        {
+            data.Add(name, false);
+            data.Add(name, true);   // review 2, B1: each face REVERSED too
+        }
+        return data;
+    }
+
+    private static Face Flipped(Face face)
+    {
+        face.Orient(face.Orientation == Orientation.Forward ? Orientation.Reversed : Orientation.Forward);
+        return face;
+    }
 
     private static Shape ReferencePart(string name)
     {
@@ -185,6 +200,8 @@ public class TrimPointsTests
             "torus & box" => BooleanOperations.Intersect([torus], [Block(-22, -22, -10, 22, 22, 10)]).Value.Shape,
             "tilted torus & box" => BooleanOperations.Intersect([Solid(Primitives.Torus(20, 5, At(0, 0, 0, 0, Math.Sin(tilt), Math.Cos(tilt))))], [Block(-22, -22, -10, 22, 22, 10)]).Value.Shape,
             "torus - hole through tube" => BooleanOperations.Cut([torus], [Solid(Primitives.Cylinder(2, 20, At(20, 0, -10, 0, 0, 1)))]).Value.Shape,
+            // A block with a trimmed torus taken out: its torus face is REVERSED in the solid and wraps both periods
+            "torus cavity" => BooleanOperations.Cut([Block(-30, -30, -10, 30, 30, 10)], [BooleanOperations.Intersect([torus], [Block(-22, -22, -10, 22, 22, 10)]).Value.Shape]).Value.Shape,
             "sphere & box" => BooleanOperations.Intersect([Solid(Primitives.Sphere(25))], [Block(-20, -20, -20, 20, 20, 20)]).Value.Shape,
             _ => BooleanOperations.Cut([Solid(Primitives.Sphere(25))], [Solid(Primitives.Cylinder(5, 60, At(0, -30, 0, 0, 1, 0)))]).Value.Shape,
         };
@@ -192,13 +209,17 @@ public class TrimPointsTests
 
     [Theory]
     [MemberData(nameof(ReferenceCases))]
-    public void Classification_from_references_agrees_with_the_face_classifier(string name)
+    public void Classification_from_references_agrees_with_the_face_classifier(string name, bool flipped)
     {
         var random = new Random(90651);
         int faces = 0;
         for (var ex = new Explorer(ReferencePart(name), ShapeKind.Face); ex.More(); ex.Next())
         {
             Face face = ShapeCasts.Face(ex.Current());
+            if (flipped)
+            {
+                face = Flipped(face);
+            }
             Surface surface = Tool.Surface(face, out _)!;
             if (surface is not (ToroidalSurface or SphericalSurface))
             {
@@ -230,5 +251,50 @@ public class TrimPointsTests
             Assert.True(decided > 0.8 * tried, $"{name}: {decided} of {tried} decided");
         }
         Assert.True(faces > 0);
+    }
+
+    // Review 2, B1: on a REVERSED face a kept seam's pcurves were read swapped, so its segments' senses pointed off the face
+    // and a reference was "proved in" at u = 6.0006, off the closed tube's domain [0, 6]. Each reference lies in the face,
+    // and the classification from references agrees with the face classifier, either way round
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(null, true)]
+    [InlineData("z > 1", false)]
+    [InlineData("z > 1", true)]
+    public void References_on_a_closed_tube_lie_in_the_face_either_way_round(string? trimName, bool flipped)
+    {
+        Face face = trimName is null ? ClosedTube(0) : Assert.Single(Trimmed(0, trimName));
+        if (flipped)
+        {
+            face = Flipped(face);
+        }
+        TrimPoints trim = Assert.IsType<TrimPoints>(TrimPoints.Of(face, 0, 0));
+        Assert.NotEmpty(trim.ReferencePoints());
+        foreach (var (u, v) in trim.ReferencePoints())
+        {
+            Assert.InRange(u, 0, 6);
+            Assert.InRange(v, 0, 1);
+            Assert.Equal(Containment.In, Classifier(face, u, v));
+        }
+        var random = new Random(90651);
+        int decided = 0;
+        for (int n = 0; n < 400; n++)
+        {
+            double u = 6 * random.NextDouble(), v = random.NextDouble();
+            RegionAnswer answer = trim.ByReference(u, v);
+            if (answer == RegionAnswer.Undecided)
+            {
+                continue;
+            }
+            decided++;
+            Containment state = Classifier(face, u, v);
+            const double h = 1e-3;
+            if (state == Containment.On || new[] { (h, 0.0), (-h, 0.0), (0.0, h), (0.0, -h) }.Any(d => Classifier(face, u + d.Item1, v + d.Item2) != state))
+            {
+                continue;
+            }
+            Assert.True((answer == RegionAnswer.In) == (state == Containment.In), $"({u}, {v}) references {answer}, classifier {state}");
+        }
+        Assert.True(decided > 300, $"{decided} of 400 decided");
     }
 }
