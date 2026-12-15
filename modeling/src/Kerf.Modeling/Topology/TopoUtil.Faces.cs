@@ -113,7 +113,9 @@ internal static partial class TopoUtil
         if (list.Count == 1)
             return Shell.Create([list[0]]);
         var sewn = SewFaces(list.Select(f => (Shape)f), tolerance);
-        return sewn.IsShell() ? (Shell)sewn : throw new ArgumentException("the faces do not sew into one connected shell");
+        // The geometry decides it, so a refusal, and a result op's failure (decision 91061)
+        return sewn.IsShell() ? (Shell)sewn : throw Failures.Expected(ModelingDiagnostics.SheetFailed, "The faces don't sew into one connected shell.",
+                                                                      shapes: [.. list.Select(f => (Shape)f)]);
     }
 
     /// <summary>
@@ -303,7 +305,7 @@ internal static partial class TopoUtil
     {
         var inner = innerWires?.ToList() ?? [];
         if (inner.Count > 0 && !outerWire.IsClosed)
-            throw new ArgumentException("Cannot build face(s): outer wire is not closed");
+            throw Failures.Expected(ModelingDiagnostics.LoopNotClosed, "Can't build a face with holes: its outer wire isn't closed.", shapes: [outerWire]);
         var verification = MakeCompound([outerWire, .. inner]);
         if (!verification.TryFindSurface(-1, out _, planarOnly: true))
             throw Failures.Expected(ModelingDiagnostics.NotPlanar, "The wires don't lie in one plane, so they bound no planar face.",
@@ -314,7 +316,7 @@ internal static partial class TopoUtil
         foreach (var innerWire in inner)
         {
             if (!innerWire.IsClosed)
-                throw new ArgumentException("Cannot build face(s): inner wire is not closed");
+                throw Failures.Expected(ModelingDiagnostics.LoopNotClosed, "Can't build a face with holes: one of its inner wires isn't closed.", shapes: [innerWire]);
             holes.Add((Wire)Fix(innerWire));
         }
         // The fix below checks the face

@@ -14,6 +14,9 @@ Sources (modeling/src/Kerf.Modeling, sketching/src/Kerf.Sketching):
   [System.]ArgumentOutOfRangeException.ThrowIf…( -> LayerArgumentOutOfRangeException.ThrowIf…(
   ArgumentException M() => new(               -> ArgumentException M() => new LayerArgumentException(
   (a catch, an `is`, a `when` filter, a cref: untouched; the new types derive from .NET's, so those still match)
+  Not rewritten: a block-bodied member's `return new(...)` and a field's `= new(...)` of .NET's type. The analyzer KERF0004
+  (an error in both layers) is the backstop for those and for any form this doesn't know: the build fails on each, to be
+  written as the layer's type by hand.
 Tests (modeling/tests/Kerf.Modeling.Tests, sketching/tests/Kerf.Sketching.Tests):
   Assert.Throws<ArgumentException>(            -> KerfAssert.Throws<ArgumentException>(   (and the two kin)
   except on a line marked "// .NET's own", where the test means .NET's exact type.

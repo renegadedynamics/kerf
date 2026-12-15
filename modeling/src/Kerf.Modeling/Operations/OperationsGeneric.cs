@@ -33,9 +33,11 @@ public static partial class Operations
     /// enclosure, larger than it by an amount not known; <see cref="ModelingDiagnostics.BoxNotFinite"/> where it fell back to
     /// the whole space. A valid shape can have either, so they are failures a caller should expect, not misuse (kernel
     /// decision 2977).
+    /// An object that needs a box but has no extent along an axis (a straight edge, or a planar face among solids) is a
+    /// failure, <see cref="ModelingDiagnostics.ConstructionFailed"/>; one whose geometry is unbounded (a face on a whole
+    /// plane), whose box is infinite by what it is, is <see cref="ModelingDiagnostics.BoxNotFinite"/> (decision 91061).
     /// </returns>
-    /// <exception cref="ArgumentException">An object that needs a box has no extent along an axis, as a straight edge has none;
-    /// or its geometry is unbounded (a face on a whole plane), whose box is infinite by what it is.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="shapes"/> is null.</exception>
     public static Result<ModelShape> BoundingBox<T>(IEnumerable<T> shapes) where T : struct, IShape => BoundingBoxOf(Shapes(shapes));
 
     private static Result<ModelShape> BoundingBoxOf(IEnumerable<Shape> shapes) =>
@@ -82,7 +84,8 @@ public static partial class Operations
                         if (box.Reason!.TryGetValue("faces", out var faces) && faces > 0)
                             return Result<ModelShape>.Failure(Diagnostic.Error(ModelingDiagnostics.BoxNotFinite,
                                 $"This {obj.ShapeType}'s box isn't finite: a face's box fell back to the whole space, where no finite bound could be proved, and it couldn't be measured from a mesh either (the mesh failed, missed its deflection, or couldn't be kept to a hundredth of the face's size), so no box can be built of it. {box.Reason.Message}").WithShapes(obj));
-                        throw new ArgumentException($"A box needs a finite extent, and this {obj.ShapeType}'s geometry is unbounded.");
+                        return Result<ModelShape>.Failure(Diagnostic.Error(ModelingDiagnostics.BoxNotFinite,
+                            $"A box needs a finite extent, and this {obj.ShapeType}'s geometry is unbounded, so its box is infinite by what it is.").WithShapes(obj));
                 }
                 boxes[i] = box.Box;
             }
@@ -97,10 +100,14 @@ public static partial class Operations
                 {
                     if (boxes[i] is not { } bbox)
                         continue;
+                    // No box of no thickness: a failure the geometry decides (a straight edge, a planar face among solids),
+                    // not misuse, as a result op lets no exception out (decision 91061)
                     if (bbox.IsEmpty)
-                        throw new ArgumentException($"A box needs extent along every axis, and this {objectList[i].ShapeType} has nothing to bound: its box is empty.");
+                        return Result<ModelShape>.Failure(Diagnostic.Error(ModelingDiagnostics.ConstructionFailed,
+                            $"A box needs extent along every axis, and this {objectList[i].ShapeType} has nothing to bound: its box is empty.").WithShapes(objectList[i]));
                     if (IsFlat(bbox))
-                        throw new ArgumentException($"A box needs extent along every axis, and this {objectList[i].ShapeType} has {bbox.Size.X} x {bbox.Size.Y} x {bbox.Size.Z}.");
+                        return Result<ModelShape>.Failure(Diagnostic.Error(ModelingDiagnostics.ConstructionFailed, string.Create(CultureInfo.InvariantCulture,
+                            $"A box needs extent along every axis, and this {objectList[i].ShapeType} has {bbox.Size.X} x {bbox.Size.Y} x {bbox.Size.Z}.")).WithShapes(objectList[i]));
                     newObjects.Add(ShapeBuilders.BoxSolid(bbox.Size.X, bbox.Size.Y, bbox.Size.Z, Frame3D.At(bbox.Minimum)));
                 }
                 built = new Part(newObjects);

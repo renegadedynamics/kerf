@@ -69,7 +69,7 @@ internal static class FitDeviation
     public static FitProof Of(CurveAdaptorBase curve, BSplineCurve3D fit, double tolerance)
     {
         global::Kerf.InexactFits.Expect("a curve's fit");
-        var pieces = BezierPieces.Of(fit) ?? throw new KernelArgumentException("A fit is a plain B-spline.", nameof(fit));
+        var pieces = BezierPieces.Of(fit) ?? throw Kerf.Engine.Foundation.KernelFaults.Marked(new KernelArgumentException("A fit is a plain B-spline.", nameof(fit)));
         return OfCurve(CurveSource.Of(curve), pieces, 3, fit.FirstParameter, fit.LastParameter, 0, 3, tolerance, (t, order, into) =>
         {
             if (order == 0)
@@ -102,7 +102,7 @@ internal static class FitDeviation
 
     private static FitProof Of2D(CurveSource source, BSplineCurve2D fit, int first, int count, double tolerance)
     {
-        var pieces = BezierPieces.Of(fit) ?? throw new KernelArgumentException("A fit is a plain B-spline.", nameof(fit));
+        var pieces = BezierPieces.Of(fit) ?? throw Kerf.Engine.Foundation.KernelFaults.Marked(new KernelArgumentException("A fit is a plain B-spline.", nameof(fit)));
         return OfCurve(source, pieces, 2, fit.FirstParameter, fit.LastParameter, first, count, tolerance, (t, order, into) =>
         {
             if (order == 0)
@@ -134,7 +134,7 @@ internal static class FitDeviation
 
     private static FitProof ProveSurface(SurfaceAdaptorBase surface, BSplineSurface fit, double tolerance)
     {
-        var pieces = BezierPieces.Of(fit) ?? throw new KernelArgumentException("A fit is a plain B-spline.", nameof(fit));
+        var pieces = BezierPieces.Of(fit) ?? throw Kerf.Engine.Foundation.KernelFaults.Marked(new KernelArgumentException("A fit is a plain B-spline.", nameof(fit)));
         fit.ParameterBounds(out double u0, out double u1, out double v0, out double v1);
         var source = SurfaceSource.Of(surface);
         var fitSource = SurfaceSource.FromPieces(pieces, fit);
@@ -178,7 +178,7 @@ internal static class FitDeviation
     private static FitProof ProveBoundary(CurveAdaptorBase boundary, double t0, double t1, BSplineSurface surface,
                                           Func<Point3D, (double U, double V)?> foot, double tolerance)
     {
-        var pieces = BezierPieces.Of(surface) ?? throw new KernelArgumentException("A filling is a plain B-spline.", nameof(surface));
+        var pieces = BezierPieces.Of(surface) ?? throw Kerf.Engine.Foundation.KernelFaults.Marked(new KernelArgumentException("A filling is a plain B-spline.", nameof(surface)));
         var source = CurveSource.Of(boundary);
         var fitSource = SurfaceSource.FromPieces(pieces, surface);
         surface.ParameterBounds(out double u0, out double u1, out double v0, out double v1);

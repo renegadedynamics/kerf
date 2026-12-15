@@ -63,6 +63,11 @@ public readonly struct CurveExtent
     // The shape, axis, placement, plane or point; read outside Kerf through Kind and TryGet (decision 3112)
     internal object Target { get; }
 
+    /// <summary>The limit, refusing a <c>default</c> extent, which holds none: the caller's to check, as <see cref="Kind"/> says.</summary>
+    /// <exception cref="ArgumentException">The extent is <c>default</c>.</exception>
+    internal object Held(string paramName) =>
+        Target ?? throw new LayerArgumentException("This CurveExtent is default and holds no limit: make one from a shape, point, placement, plane or axis.", paramName);
+
     /// <summary>What the limit is: a shape (an object's too), a point, a placement, a plane or an axis.</summary>
     /// <exception cref="InvalidOperationException">The extent is <c>default</c>, which holds nothing.</exception>
     public CurveExtentKind Kind => Target switch
@@ -164,6 +169,7 @@ internal static class CurveObjects
     internal static Edge? OpenConicToLimit(Func<double, double, Edge> makeArc, Func<double, (double Low, double High)> angleRange,
                                            Point3D origin, double size, double startAngle, CurveExtent limit)
     {
+        limit.Held("arcExtent");
         if (limit.Target is Axis3D or Frame3D)
         {
             // Neither has an extent, so stand-ins of growing size are searched
@@ -807,7 +813,7 @@ public class ConstrainedLines : BaseCurveObject
     {
         var sorted = EdgeExtensions.Sorted(first, second);
         if (sorted[0].IsPoint)
-            throw new ArgumentException("Internal error - 1st tangency can't be an Axis | point");
+            throw new LayerArgumentException("A line tangent to two things needs at least one of them to be a curve: two points give a line through them, not a tangent one.", "first");
         return ConstrainedSolvers.TwoTanLines(sorted[0], sorted[1]);
     }
 
@@ -822,6 +828,7 @@ public class ConstrainedLines : BaseCurveObject
         Failures.Try(() => new ConstrainedLines(first, second, selector));
 
     /// <summary>The lines tangent to two curves, or to a curve and through a point.</summary>
+    /// <exception cref="ArgumentException">Both are points: there is no curve to be tangent to.</exception>
     public ConstrainedLines(Tangent first, Tangent second, Func<ShapeList<Edge>, IEnumerable<Edge>>? selector = null)
         : base(() => ConstrainedArcs.Select(CurveObjects.Solved("lines", () => Lines(first, second)), selector))
     {
@@ -1675,11 +1682,14 @@ public class PolarLine : BaseEdgeObject
     {
         if (angle is null && direction is null)
             throw new ArgumentException("Give an angle or a direction.");
+        // Refused before the build, which makes the layer's argument exceptions its failure
+        limit.Held("lengthExtent");
         return Failures.Building(() => "line", () => Build(start, limit, angle, direction));
     }
 
     private static Edge Build(Point3D start, CurveExtent limit, double? angle, Vector3D? direction)
     {
+        limit.Held("lengthExtent");
         var (dir, _) = Direction(angle, direction);
         if (limit.Target is Shape shape)
         {

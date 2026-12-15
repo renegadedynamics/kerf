@@ -511,9 +511,16 @@ throws .NET's own an error. The layer tells the kernel's from its own by the ass
 type, so the layer's own argument exception met while an object builds is still its failure. It once went by the
 assembly of the frame that threw, which the JIT's inlining changes once a call is hot (decision 2028). An index past the
 end of one of the kernel's own collections is the kernel's argument exception too, but a fault in Kerf, which
-`Whose` says is `Whose.Bug` (decision 91053).
+`Whose` says is `Whose.Bug` (decision 91053), as is a check of data only Kerf makes, and a layer's broken internal
+invariant (decision 91062).
 
-**`Diagnostic.Whose`, in full** (decisions 3035 and 91051 to 91054), the one way to ask, trim-safe and the same ahead of
+`Caller` is an argument Kerf refused: the caller's input. It is usually a precondition the caller could check without
+the geometry; sometimes one only the geometry decides, from a constructor or plain method that can't return a failed
+result (three collinear points for an arc, a point off the curve given to `ParameterAtPoint`; decisions 3034 and 91061
+list them). An operation returning a `Result` gives what the geometry decides as a failed result, never an exception
+(`Operations.BoundingBox` of a straight edge is `modeling.construction-failed`).
+
+**`Diagnostic.Whose`, in full** (decisions 3035, 91051 to 91054 and 91062), the one way to ask, trim-safe and the same ahead of
 time:
 
 | Exception | `Whose` |
@@ -523,8 +530,9 @@ time:
 | Reading a failed `Result<T>.Value`: an `InvalidOperationException` carrying the result's diagnostics (`ResultFailureException`) | as its error says: `Refusal`, or `Bug` for `kerf.engine-fault`; a caller's own failed result too |
 | Reading a default `Result<T>`'s `Value` (`kerf.uninitialized-result`) | `NotKerfs` |
 | The kernel's expected failures, which no public member lets out, should one ever: `measurement.accuracy-unconfirmed`, `geometry.conversion-inexact`, `measurement.classification-unknown`, `measurement.length-past-end` | `Refusal` |
-| Kerf's argument exception: a precondition the caller broke (`new Box(-1, 1, 1)`, `new Color(2, 0, 0)`, `new Direction3D(0, 0, 0)`) | `Caller` |
-| An index past the end of one of the kernel's own collections, and any exception Kerf marked as its fault | `Bug` |
+| Kerf's argument exception: an argument the caller gave that Kerf refused, usually a precondition it could check (`new Box(-1, 1, 1)`, `new Color(2, 0, 0)`, `new Direction3D(0, 0, 0)`), sometimes one the geometry decides (decision 91061) | `Caller` |
+| An index past the end of one of the kernel's own collections, a check of data only Kerf makes, and any exception Kerf marked as its fault | `Bug` |
+| A layer's broken internal invariant (an `InvalidOperationException` of the layer's own type) | `Bug` |
 | One of the kernel's internal failures a public member let out | `Bug` |
 | Anything else: the caller's own code, a callback's, cancellation, .NET's own exception from inside Kerf, a box asked where it isn't known | `NotKerfs` |
 | A `TargetInvocationException` or an `AggregateException` of one | as what it wraps |

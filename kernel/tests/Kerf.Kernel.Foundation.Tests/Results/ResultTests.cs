@@ -269,8 +269,8 @@ public class ResultTests
         // Reading a failure's value is misuse, as reading a null Nullable's is: the message gives the first error
         var result = Result<int>.Failure(Bad, [Careful]);
         var e = Assert.ThrowsAny<InvalidOperationException>(() => result.Value);
-        Assert.Contains("kerf.invalid-input: Bad input.", e.Message);
-        Assert.Contains("Check IsSuccess", e.Message);
+        // one period between the error and the advice, not two (review 1, N4)
+        Assert.Contains("kerf.invalid-input: Bad input. Check IsSuccess", e.Message);
     }
 
     [Fact]
@@ -290,7 +290,7 @@ public class ResultTests
         var result = Result<int>.Failure([Careful, Bad, other]);
         Assert.Same(Bad, result.Error);
         var e = Assert.ThrowsAny<InvalidOperationException>(() => result.Value);
-        Assert.Contains("kerf.invalid-input: Bad input. (and 1 more error)", e.Message);
+        Assert.Contains("kerf.invalid-input: Bad input (and 1 more error). Check IsSuccess", e.Message);
     }
 
     [Fact]

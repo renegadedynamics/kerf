@@ -129,7 +129,7 @@ internal static class LooseFaces
         work = 0;
         if (double.IsNaN(tolerance))
         {
-            throw new KernelArgumentException("The tolerance must be a number, not NaN.", nameof(tolerance));
+            throw Kerf.Engine.Foundation.KernelFaults.Marked(new KernelArgumentException("The tolerance must be a number, not NaN.", nameof(tolerance)));
         }
 
         if (double.IsPositiveInfinity(tolerance))

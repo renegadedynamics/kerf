@@ -88,15 +88,17 @@ public class MakeTopodsFaceFromWiresTests
     [Fact]
     public void OpenOuterWire()
     {
-        var error = Assert.Throws<ArgumentException>(() => TopoUtil.MakeFaceFromWires(_openWire, [_inner]));
-        Assert.Contains("outer wire is not closed", error.Message);
+        var error = Assert.Throws<ModelingException>(() => TopoUtil.MakeFaceFromWires(_openWire, [_inner]));
+        Assert.Equal(ModelingDiagnostics.LoopNotClosed, error.Error.Code);
+        Assert.Contains("outer wire isn't closed", error.Error.Message);
     }
 
     [Fact]
     public void OpenInnerWire()
     {
-        var error = Assert.Throws<ArgumentException>(() => TopoUtil.MakeFaceFromWires(_outer, [_openWire]));
-        Assert.Contains("inner wire is not closed", error.Message);
+        var error = Assert.Throws<ModelingException>(() => TopoUtil.MakeFaceFromWires(_outer, [_openWire]));
+        Assert.Equal(ModelingDiagnostics.LoopNotClosed, error.Error.Code);
+        Assert.Contains("inner wires isn't closed", error.Error.Message);
     }
 }
 

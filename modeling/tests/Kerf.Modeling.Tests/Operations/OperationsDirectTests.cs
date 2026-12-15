@@ -64,7 +64,11 @@ public class OperationsDirectTests
     public void The_bounding_box_of_a_straight_edge_is_refused_as_it_has_no_volume_to_make()
     {
         Edge line = ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value;
-        Assert.Throws<ArgumentException>(() => BoundingBox(new List<Shape> { line }));
+        // a failed result, not a thrown one: the geometry decides it (decision 91061)
+        var flat = BoundingBox(new List<Shape> { line });
+        Assert.False(flat.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.ConstructionFailed, flat.Diagnostics.Single(d => d.IsError).Code);
+        Assert.Contains("A box needs extent along every axis", flat.Diagnostics.Single(d => d.IsError).Message);
         // a curve with extent along every axis is boxed
         Edge slanted = ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 2, 3)).Value;
         Assert.Equal(6, BoundingBox(new List<Shape> { slanted }).Value.Volume, 6);

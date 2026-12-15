@@ -16,3 +16,11 @@
   `Warning` and `Error` are now 1 and 2, and `severity >= Severity.Warning` asks for attention.
   `boolean.made-again-closed` with `exact` 1 (the result as sure as a Boolean never made again) is now an info; with
   `exact` 0 it is still a warning.
+- **A check of data only Kerf makes is `Whose.Bug`** (decision 91053, corrected by review 1): 34 more sites (a fit's
+  deviation and sources, a Bernstein patch's coefficients, a box Kerf measured, a box index's corners, the diagnostics
+  Kerf translates, the mesher's extraction) throw the same exception, marked as Kerf's fault, not the caller's.
+- **A layer's broken internal invariant is `Whose.Bug`** (decision 91062), where it was `NotKerfs`.
+- **`Whose.Caller` is documented as it is**: an argument Kerf refused, the caller's input, usually checkable without the
+  geometry, sometimes decided by it (decision 91061 lists those).
+- **Reading a failed result's value says its error once**: its message no longer ends the error's sentence with two
+  periods ("…a failure.. Check IsSuccess").

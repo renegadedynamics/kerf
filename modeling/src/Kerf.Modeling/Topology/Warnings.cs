@@ -219,8 +219,15 @@ internal static class WarningLog
     internal static ModelingException NotCarried(Diagnostic warning) => NotCarried([warning]);
 
     /// <summary>As <see cref="NotCarried(Diagnostic)"/>, for every warning a member raised: each an error, any info left out.</summary>
-    internal static ModelingException NotCarried(IReadOnlyList<Diagnostic> warnings) =>
-        Failures.Failed([.. warnings.Where(w => w.Severity != Severity.Info).Select(w => w with { Severity = Severity.Error })]);
+    /// <remarks>Infos alone are never a failure (decision 91055): each caller asks <see cref="NeedAttention"/> first, and a
+    /// call with none that needs it is Kerf's bug, said as one rather than made a failure with no error.</remarks>
+    internal static ModelingException NotCarried(IReadOnlyList<Diagnostic> warnings)
+    {
+        ImmutableArray<Diagnostic> errors = [.. warnings.Where(w => w.Severity != Severity.Info).Select(w => w with { Severity = Severity.Error })];
+        return errors.IsEmpty
+            ? throw new LayerFaultException("Only infos were raised, and an info is never a failure: nothing to say as one.")
+            : Failures.Failed(errors);
+    }
 
     /// <summary>Whether a step is running to carry a warning raised now.</summary>
     internal static bool IsCarried => Collector.Live(Current.Value) is not null;

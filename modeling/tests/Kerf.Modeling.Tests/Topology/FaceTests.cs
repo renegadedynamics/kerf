@@ -255,7 +255,10 @@ public class FaceTests
         var edge = testFace.Edges().OrderBy(Axis3D.YAxis)[0];
         var vertex = edge.Vertices().OrderBy(Axis3D.XAxis)[0];
         var otherEdge = testFace.Edges().OrderBy(Axis3D.YAxis).Last();
-        Assert.Throws<ArgumentException>(() => testFace.Chamfer2DOrThrow(1, 2, [vertex], otherEdge));
+        // the reference edge doesn't meet the corner: the caller's, said as such (decision 91061)
+        var e = Assert.ThrowsAny<ArgumentException>(() => testFace.Chamfer2DOrThrow(1, 2, [vertex], otherEdge));
+        Assert.Equal(Whose.Caller, Diagnostic.Whose(e));
+        Assert.Equal("reference", e.ParamName);
     }
 
     static Face HoleFace() => (ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value - ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-5 * 0.5, 5 * 0.5), new Interval(-5 * 0.5, 5 * 0.5)), checkResult: true).Value).SingleFace();

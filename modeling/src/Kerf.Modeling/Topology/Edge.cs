@@ -274,6 +274,7 @@ public static partial class EdgeExtensions
         /// <summary>The shortest piece of this edge from its start up to where it meets <paramref name="other"/>, or the empty Edge if they don't meet.</summary>
         public Edge TrimToOther(CurveExtent other)
         {
+            other.Held(nameof(other));
             var intersections = self.Intersect(other);
             if (intersections.Count == 0)
                 return default(Edge);

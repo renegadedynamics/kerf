@@ -13,3 +13,25 @@
   (a measure, a kernel shape asked alone), a warning is still thrown as a failure (decision 3031), an info only traced.
 - **A carried warning is the same `Diagnostic` instance on every object that carries it** (decision 91056; request 78),
   so "the same warning" may be told by reference; documented on `WarningHistory.Own` and `ModelShape.Warnings`.
+- **A result operation gives what the geometry decides as a failed result, not an exception** (decision 91061): from
+  `Operations.BoundingBox` a shape with no extent along an axis or an empty box is `modeling.construction-failed`, and
+  unbounded geometry `modeling.box-not-finite`; `Operations.Extrude` of a face that isn't planar, with no direction,
+  `modeling.not-planar`; `Operations.Fillet` of a sketch or curve whose wire isn't planar, `modeling.not-planar`.
+- **A default `CurveExtent` is refused as the caller's** (decision 91061): `Edge.TrimToOther`, `PolarLine` and a
+  parabolic or hyperbolic arc given one threw a `NullReferenceException`; now an `ArgumentException`, `Whose.Caller`.
+- **Clearer words** for two more argument errors: the chamfer's reference edge that doesn't meet a corner chamfered
+  ("reference edge not in edges"), and `ConstrainedLines` of two points ("Internal error - 1st tangency can't be an Axis
+  | point", now the caller's, documented on the constructor).
+
+### Breaking changes (catch behavior)
+
+These threw an `ArgumentException` and now throw a `ModelingException` (an `InvalidOperationException`, `Whose.Refusal`)
+or return a failed result, so a `catch (ArgumentException)` round them no longer catches them (decision 91061):
+- `Operations.BoundingBox`, `Operations.Extrude` (a face that isn't planar, no direction) and `Operations.Fillet` (a
+  sketch's or curve's wire that isn't planar): a failed result now, where the exception escaped the result before.
+- A face with holes whose outer or inner wire isn't closed, wherever a public member builds one from wires the caller
+  gave (`Shape3D.DraftPrism`'s bounds among them): `ModelingException`, `modeling.loop-not-closed`.
+- Faces that don't sew into one shell where a public member sews the caller's faces: `ModelingException`,
+  `modeling.sheet-failed`.
+- Constructors that build through the layer's own step (`FilletPolyline` of points not in a plane, the sketch objects)
+  threw a `ModelingException` (`modeling.construction-failed`) of these already; only the code is new.

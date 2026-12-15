@@ -147,7 +147,7 @@ internal sealed class LayerArgumentOutOfRangeException : ArgumentOutOfRangeExcep
         {
             throw new LayerArgumentOutOfRangeException(e);
         }
-        throw new UnreachableException();
+        throw new LayerFaultException("The check was to throw and didn't.");
     }
 }
 
@@ -179,4 +179,26 @@ internal sealed class LayerArgumentNullException : ArgumentNullException, ILayer
 
     [DoesNotReturn, MethodImpl(MethodImplOptions.NoInlining)]
     private static void Null(string? paramName) => throw new LayerArgumentNullException(paramName);
+}
+
+/// <summary>
+/// A layer's broken internal invariant: a case its own code rules out was met (a switch's default over a closed set,
+/// a value an earlier check refused). Kerf's bug, never the caller's: <c>Diagnostic.Whose</c> says <c>Whose.Bug</c> of it,
+/// telling it by its exact name and assembly as it tells the argument types (decision 91062). An
+/// <see cref="InvalidOperationException"/> underneath, as .NET's <see cref="UnreachableException"/> is (sealed, so not
+/// its base), so a caller catching an <see cref="InvalidOperationException"/> catches it.
+/// </summary>
+internal sealed class LayerFaultException : InvalidOperationException
+{
+    public LayerFaultException()
+    {
+    }
+
+    public LayerFaultException(string? message) : base(message)
+    {
+    }
+
+    public LayerFaultException(string? message, Exception? innerException) : base(message, innerException)
+    {
+    }
 }

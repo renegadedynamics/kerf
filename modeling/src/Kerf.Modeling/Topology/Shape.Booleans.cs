@@ -304,7 +304,7 @@ public static partial class ShapeExtensions
             using ParallelVolumes.Scope parallel = TopoUtil.ParallelVolumesFor(parallelVolumes);
             // A mesh, wherever it is held, takes part as the solid it bounds (the kernel's decision 2808), before the
             // compounds are taken apart below
-            var list = toIntersect.Select(o => o.Target is Shape shape ? Meshes.AsSolid(shape) : o.Target).ToList();
+            var list = toIntersect.Select(o => o.Held(nameof(toIntersect)) is Shape shape ? Meshes.AsSolid(shape) : o.Target).ToList();
             if (list.Count == 0 || self.IsEmpty)
                 return [];
             if (list.Any(o => o is IShape { IsEmpty: true }))

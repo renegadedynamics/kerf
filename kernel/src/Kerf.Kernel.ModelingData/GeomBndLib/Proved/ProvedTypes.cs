@@ -51,7 +51,7 @@ internal sealed class RegionBoundary
     {
         if (items is null || items.Count == 0)
         {
-            throw new KernelArgumentException("A region's boundary needs the items that cover it.", nameof(items));
+            throw Kerf.Engine.Foundation.KernelFaults.Marked(new KernelArgumentException("A region's boundary needs the items that cover it.", nameof(items)));
         }
         Items = items;
         Points = points ?? [];

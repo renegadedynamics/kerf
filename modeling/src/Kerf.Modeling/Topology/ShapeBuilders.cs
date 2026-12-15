@@ -225,7 +225,7 @@ internal static class ShapeBuilders
             return (edge1, edge2);
         if (referenceEdge is { } r2 && edge2.IsSame(r2))
             return (edge2, edge1);
-        throw new ArgumentException("reference edge not in edges");
+        throw new LayerArgumentException("The reference edge isn't one of the two edges that meet at a corner being chamfered: give an edge at each corner, or no reference.", "reference");
     }
 
     // Before D3, the public Face.MakeRect

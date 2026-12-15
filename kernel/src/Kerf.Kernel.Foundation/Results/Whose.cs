@@ -19,17 +19,24 @@ public enum Whose
     /// Kerf refusing what it was asked, because the geometry can't be made as asked (a fillet too large, a Boolean that
     /// failed, a shape that isn't valid, a measure Kerf couldn't confirm): a failure with the diagnostics a result would
     /// carry (a <see cref="ResultFailureException"/>), or one of the kernel's expected failures, which carries its error
-    /// (decision 91051). Not a bug: the words say what to change.
+    /// (decision 91051). Not a bug: the words say what to change. Reading the value of a failed result is read as that
+    /// result's error says, a failed result the caller built itself included (so a caller's own <c>Result.Failure</c> read
+    /// as a value is a refusal here, as Kerf's are).
     /// </summary>
     Refusal,
 
-    /// <summary>A bug in Kerf: one it met and said (<c>kerf.engine-fault</c>), or an exception it marked as its own fault.</summary>
+    /// <summary>
+    /// A bug in Kerf: one it met and said (<c>kerf.engine-fault</c>), an exception it marked as its own fault (a check of data
+    /// only Kerf makes, decision 91053), or a layer's broken internal invariant (decision 91062).
+    /// </summary>
     Bug,
 
     /// <summary>
-    /// The caller's: an argument exception Kerf threw because the caller broke a precondition it could have checked without
-    /// the geometry (a null, a count, a size out of range, a NaN): <c>new Box(-1, 1, 1)</c>, <c>new Color(2, 0, 0)</c>,
-    /// a polyline of one point (decision 3034). The exception is .NET's <see cref="ArgumentException"/>,
+    /// The caller's: an argument Kerf refused, the caller's input. Usually a precondition the caller could have checked
+    /// without the geometry (a null, a count, a size out of range, a NaN): <c>new Box(-1, 1, 1)</c>, <c>new Color(2, 0, 0)</c>,
+    /// a polyline of one point; sometimes one only the geometry decides, from a constructor or plain method that can't
+    /// return a failed result (three collinear points for an arc, a point off the curve given to <c>ParameterAtPoint</c>):
+    /// decisions 3034 and 91061 list them. The exception is .NET's <see cref="ArgumentException"/>,
     /// <see cref="ArgumentOutOfRangeException"/> or <see cref="ArgumentNullException"/> to a caller catching it; this
     /// tells it from the same types thrown by anyone else (decision 91052).
     /// </summary>

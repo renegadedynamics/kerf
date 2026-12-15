@@ -306,13 +306,16 @@ public sealed record Diagnostic
     /// a failed result's error; any that did would be a refusal too (decision 91051). A bug is also an exception Kerf has
     /// marked as its own fault where it left Kerf, and one of the kernel's own failures (of a type internal to it, so
     /// nothing else can throw one) that a public member let out where it should have returned a failed result, as an index
-    /// past the end of one of the kernel's own collections now is (decision 91053).
+    /// past the end of one of the kernel's own collections now is, or a check of data only Kerf makes (decision 91053). So is
+    /// a layer's broken internal invariant, a case its own code rules out (decision 91062).
     /// </para>
     /// <para>
-    /// An argument exception Kerf throws is the caller's, <see cref="Kerf.Whose.Caller"/>: Kerf throws one only where the
-    /// caller broke a precondition it could have checked cheaply without the geometry (a null, a count, a value out of
-    /// range, a NaN), so <c>new Color(2, 0, 0)</c> and <c>new Box(-1, 1, 1)</c> are the caller's. Whatever needs the
-    /// geometry to decide is a failure or a warning, never an argument exception (decision 3034). An argument exception
+    /// An argument exception Kerf throws is the caller's, <see cref="Kerf.Whose.Caller"/>: an argument Kerf refused, the
+    /// caller's input. It is usually a precondition the caller could have checked cheaply without the geometry (a null, a
+    /// count, a value out of range, a NaN), so <c>new Color(2, 0, 0)</c> and <c>new Box(-1, 1, 1)</c> are the caller's;
+    /// sometimes it is one only the geometry decides (three collinear points for an arc, a point off a curve given to a
+    /// plain method: decisions 3034 and 91061 list them). An operation returning a <see cref="Result{T}"/> gives what the
+    /// geometry decides as a failed result, never an argument exception. An argument exception
     /// .NET's own code throws from inside Kerf (an index past the end of a list) is a fault in Kerf, but this can't tell it
     /// from the caller's own until Kerf marks its faults where they leave it: until then it is
     /// <see cref="Kerf.Whose.NotKerfs"/>, as is any other unmarked exception, an exception a caller's own callback threw
@@ -340,7 +343,8 @@ public sealed record Diagnostic
                 : each.Contains(Kerf.Whose.Caller) ? Kerf.Whose.Caller
                 : Kerf.Whose.Refusal;
         }
-        if (BugMark.IsOn(exception) || exception is Kerf.Engine.Foundation.FailureException)
+        if (BugMark.IsOn(exception) || exception is Kerf.Engine.Foundation.FailureException
+            || exception is InvalidOperationException && IsLayersFault(exception.GetType()))
             return Kerf.Whose.Bug;
         if (exception is ResultFailureException failure && IsKerfs(failure.GetType()))
             return failure.Diagnostics.Any(d => d.IsError && d.Code == DiagnosticCode.EngineFault) ? Kerf.Whose.Bug : Kerf.Whose.Refusal;
@@ -359,6 +363,13 @@ public sealed record Diagnostic
     private static bool IsLayersArgument(Type type) =>
         type.IsSealed
         && type.FullName is "Kerf.Layers.LayerArgumentException" or "Kerf.Layers.LayerArgumentOutOfRangeException" or "Kerf.Layers.LayerArgumentNullException"
+        && type.Assembly.GetName().Name is "Kerf.Modeling" or "Kerf.Sketching";
+
+    // A layer's broken internal invariant (Kerf.Layers.LayerFaultException, internal and sealed, one per layer from the shared
+    // source), told as the layers' argument types are: by exact name and assembly (decision 91062)
+    private static bool IsLayersFault(Type type) =>
+        type.IsSealed
+        && type.FullName == "Kerf.Layers.LayerFaultException"
         && type.Assembly.GetName().Name is "Kerf.Modeling" or "Kerf.Sketching";
 
     // What a wrapper holds, through any number of them: a reflected call's, a task's of one
@@ -411,7 +422,8 @@ public sealed record Diagnostic
             2 => " (and 1 more error)",
             _ => $" (and {errors - 1} more errors)",
         };
-        var message = $"The result is a failure, with no value: {first.Code}: {first.Message}{more}. Check IsSuccess, or use TryGetValue, Match or the combinators.";
+        // The error's own closing period gives way to the sentence's, so it isn't said twice
+        var message = $"The result is a failure, with no value: {first.Code}: {first.Message.TrimEnd('.')}{more}. Check IsSuccess, or use TryGetValue, Match or the combinators.";
         // A default result was never an operation's: its error is the caller's own, so nothing for Whose to read as Kerf's
         return first.Code == DiagnosticCode.UninitializedResult
             ? new InvalidOperationException(message)

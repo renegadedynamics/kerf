@@ -137,7 +137,7 @@ public sealed class EdgeCurve
     internal Continuity ContinuityWith(EdgeCurve other, double parameter, double otherU, double linearTolerance,
                                      double angularTolerance)
     {
-        KernelArgumentNullException.ThrowIfNull(other);
+        Kerf.Engine.Foundation.KernelFaults.ThrowIfNull(other);
         try
         {
             return Engine.Topology.Properties.BRepLProp.Continuity(_curve, other._curve, parameter, otherU, linearTolerance, angularTolerance);

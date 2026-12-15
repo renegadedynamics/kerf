@@ -201,7 +201,9 @@ public static partial class Operations
             // Override in the provided direction
             normals = [.. faces.Select(f => Frame3D.At(f.Center(), Axis3D.Through(f.CenterPlacement.Frame.Origin, f.CenterPlacement.Frame.XDirection).Direction, direction).ZDirection)];
         if (normals.Count != faces.Count)
-            throw new ArgumentException("A direction is needed to extrude a non-planar face.", nameof(options));
+            // The geometry decides it, so a refusal, and a result op's failure (decision 91061)
+            throw Failures.Expected(ModelingDiagnostics.NotPlanar, "A direction is needed to extrude a non-planar face: give one in the options.",
+                                    shapes: [.. faces.Where(f => !f.TryGetPlane(out _)).Select(f => (Shape)f)]);
 
         // The corners a taper rounds, the vertices named checked against the faces (decision 2923)
         var rounding = SolidExtensions.TaperRounding(options.TaperCorners, options.RoundedCorners.IsDefault ? [] : options.RoundedCorners, faces);

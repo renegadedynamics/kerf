@@ -69,7 +69,8 @@ public static class ModelingDiagnostics
     public static DiagnosticCode SweepTilted { get; } = new("modeling.sweep-tilted");
 
     /// <summary>
-    /// A shape's box isn't finite, so no box can be built of it (<c>Operations.BoundingBox</c>): a face's box fell back to
+    /// A shape's box isn't finite, so no box can be built of it (<c>Operations.BoundingBox</c>): its geometry is unbounded (a
+    /// face on a whole plane, decision 91061), or a face's box fell back to
     /// the whole space where no finite bound could be proved, which <c>Bounds()</c> warns of with the kernel's
     /// <c>measurement.box-fallback</c> (kernel decision 2977), and it couldn't be measured from a mesh either (kernel
     /// decision 2798). The shape is the diagnostic's: <c>modeling.box-not-finite</c>.
@@ -489,7 +490,8 @@ public static class ModelingDiagnostics
     /// <summary>
     /// The curves given to <see cref="Operations.FillOutline{T}(IEnumerable{T})"/> don't close into a loop, so they bound no
     /// face; the message gives the open loop's ends, and the curves given are the diagnostic's shapes:
-    /// <c>modeling.loop-not-closed</c>.
+    /// <c>modeling.loop-not-closed</c>. Also a face with holes whose outer or inner wire isn't closed, that wire its shape
+    /// (decision 91061).
     /// </summary>
     public static DiagnosticCode LoopNotClosed { get; } = new("modeling.loop-not-closed");
 
@@ -501,7 +503,8 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// An object couldn't be built from the values it was given, for a reason found while building it (two points of a
-    /// polyline the same, a slot too short to have a side): <c>modeling.construction-failed</c>. A failure of the kernel's keeps
+    /// polyline the same, a slot too short to have a side, a box of a shape with no extent along an axis, decision 91061):
+    /// <c>modeling.construction-failed</c>. A failure of the kernel's keeps
     /// the kernel's code.
     /// </summary>
     public static DiagnosticCode ConstructionFailed { get; } = new("modeling.construction-failed");
@@ -573,7 +576,9 @@ public static class ModelingDiagnostics
     /// <summary>
     /// Curves that must lie in one plane to make a face (<see cref="Operations.FillOutline{T}(IEnumerable{T})"/>, <c>Face.Make</c>
     /// with no surface) don't; the curves are the diagnostic's shapes: <c>modeling.not-planar</c>. Also a solid loft's
-    /// first or last section that doesn't lie in one plane, so its end can't be capped, the section its shape.
+    /// first or last section that doesn't lie in one plane, so its end can't be capped, the section its shape; a wire a 2D
+    /// fillet rounds that doesn't lie in one, the wire its shape; and a face that isn't planar extruded with no direction
+    /// given, those faces its shapes (decision 91061).
     /// </summary>
     public static DiagnosticCode NotPlanar { get; } = new("modeling.not-planar");
 

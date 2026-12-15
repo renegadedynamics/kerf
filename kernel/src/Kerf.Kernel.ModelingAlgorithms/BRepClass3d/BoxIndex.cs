@@ -46,7 +46,7 @@ internal sealed class BoxIndex
         {
             if (double.IsNaN(lo[i]) || double.IsNaN(hi[i]))
             {
-                throw new KernelArgumentException("A box of a BoxIndex has a NaN corner.", double.IsNaN(lo[i]) ? nameof(lo) : nameof(hi));
+                throw Kerf.Engine.Foundation.KernelFaults.Marked(new KernelArgumentException("A box of a BoxIndex has a NaN corner.", double.IsNaN(lo[i]) ? nameof(lo) : nameof(hi)));
             }
         }
 

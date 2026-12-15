@@ -215,8 +215,12 @@ public class OperationsPartTests
     public void NonPlanarFaceWithoutDir()
     {
         var side = new Cylinder(1, 2).Faces().Where(GeometryKind.Cylinder)[0];
-        var e = Assert.Throws<ArgumentException>(() => Extrude(side, 0.5));
-        Assert.Contains("A direction is needed", e.Message);
+        // The geometry decides it: a failed result, not a thrown one (decision 91061)
+        var extruded = Extrude(side, 0.5);
+        Assert.False(extruded.IsSuccess);
+        var error = extruded.Diagnostics.Single(d => d.IsError);
+        Assert.Equal(ModelingDiagnostics.NotPlanar, error.Code);
+        Assert.Contains("A direction is needed", error.Message);
     }
 
     [Fact]
