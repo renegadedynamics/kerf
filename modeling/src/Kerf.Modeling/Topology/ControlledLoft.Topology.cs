@@ -37,7 +37,44 @@ internal static partial class ControlledLoft
     /// made as the outer's are, turned to face into the hole, and an inner wire of each cap (decision 88002).
     /// </summary>
     private static (Shape Made, ModelHistory? Record) Assemble(List<Loop> loops, double[] v, bool closed, bool banded,
-                                                                IReadOnlyList<Shape> given, Point3D? startTip = null, Point3D? endTip = null, bool surface = false)
+                                                                IReadOnlyList<Shape> given, Point3D? startTip = null, Point3D? endTip = null, bool surface = false,
+                                                                bool straight = false)
+    {
+        // A Straight loft's faces and edges as the plain geometry they are (decision 91002); where that can't be built, as
+        // B-splines, as before: the same shape either way, so nothing is lost but the kinds
+        // (the try's warnings, if any, said for the step only where it is kept)
+        if (straight && banded)
+        {
+            (Shape Made, ModelHistory? Record)? kept = null;
+            IReadOnlyList<Diagnostic> raised = [];
+            using (var trying = WarningLog.Trying())
+                try
+                {
+                    kept = AssembleOnce(loops, v, closed, banded, given, startTip, endTip, surface, ruled: true);
+                    raised = trying.Raised;
+                }
+                catch (Exception e) when (e is not OutOfMemoryException and not OperationCanceledException)
+                {
+                    // Not silent: why the plain faces were given up, for whoever traces the loft (the shape is the same)
+                    System.Diagnostics.Trace.TraceInformation($"Loft: a Straight loft's plain faces (decision 91002) couldn't be built ({e.GetType().Name}: {e.Message}); its faces are B-splines.");
+                    RuledFellBack?.Invoke(e);
+                }
+            if (kept is { } ruledMade)
+            {
+                foreach (var warning in raised)
+                    WarningLog.Raise(warning);
+                return ruledMade;
+            }
+        }
+        return AssembleOnce(loops, v, closed, banded, given, startTip, endTip, surface, ruled: false);
+    }
+
+    // For tests: told why a Straight loft's plain faces were given up (decision 91002), and made to give them up
+    internal static Action<Exception>? RuledFellBack { get; set; }
+    internal static readonly AsyncLocal<bool> RuledFails = new();
+
+    private static (Shape Made, ModelHistory? Record) AssembleOnce(List<Loop> loops, double[] v, bool closed, bool banded,
+                                                                IReadOnlyList<Shape> given, Point3D? startTip, Point3D? endTip, bool surface, bool ruled)
     {
         // An open loop's breakpoints run from its sections' starts to their ends, one more than its columns, and its first
         // and last edges along the loft bound one face each (decision 88003); a surface loft has no caps
@@ -67,7 +104,7 @@ internal static partial class ControlledLoft
         Curve2D Along(double at) => new LineCurve2D(new Point2D(at, 0), new Direction2D(0, 1));
 
         var faces = new List<Face>();
-        var made = loops.Select(loop => Lateral(loop.Columns, loop.Points)).ToList();
+        var made = loops.Select(loop => Lateral(loop.Columns, loop.Points, loop.Sections)).ToList();
         for (int l = 0; l < loops.Count; l++)
             foreach (var list in made[l].Lateral)
                 faces.AddRange(list);
@@ -76,7 +113,7 @@ internal static partial class ControlledLoft
         // further along the loft (decisions 89504 and 89507: where a rail's curvature can't run on smoothly, or where a
         // column closes to a point at a middle section): its band is then several faces, and the breakpoints either side
         // have an edge for each piece between the cuts of either neighbor
-        (List<Face>[,] Lateral, Edge[,] RowEdges, Vertex[,] Vertices, List<Edge>[,] BreakEdges) Lateral(Column[] columns, Point3D[,] points)
+        (List<Face>[,] Lateral, Edge[,] RowEdges, Vertex[,] Vertices, List<Edge>[,] BreakEdges) Lateral(Column[] columns, Point3D[,] points, List<Section> sections)
         {
             var count = columns.Length;
             var breaks = open ? count + 1 : count;
@@ -124,6 +161,106 @@ internal static partial class ControlledLoft
                     if (Closes(r, j))
                         vertices[r, Next(j)] = vertices[r, j];
             }
+            // A Straight loft's ruled faces as planes, cylinders and cones, its sections' lines and arcs as themselves, and its
+            // edges along the loft as lines (decision 91002): each band's face where it lies on one; each row's edge its
+            // section's own line or arc where every face it bounds can carry it (a plane, cylinder or cone does; a B-spline
+            // face a line whose parameter runs with the face's); each breakpoint's edge a line where it is one, its
+            // parameter running with the faces'. A face whose edges can't all be so stays a B-spline, and so on round
+            var ruledFaces = new RuledFace?[count, bands.Length];
+            var ownCurves = new (Curve3D Curve, double T0, double T1, bool Forward, bool Runs)?[rows.Length, count];
+            var lines = new bool[breaks, bands.Length];
+            if (ruled)
+            {
+                if (RuledFails.Value)
+                    throw new InvalidOperationException("Made to fail, for a test.");
+                var reach = 0.0;
+                foreach (var p in points)
+                    reach = Math.Max(reach, Math.Max(Math.Abs(p.X), Math.Max(Math.Abs(p.Y), Math.Abs(p.Z))));
+                var tolerance = EdgeTolerance / 10 + 1e-12 * reach;
+                bool Plain(int r) => TipAt(rows[r].Section) is null;
+                Piece PieceOf(int r, int j) => sections[rows[r].Section - first].Pieces[columns[j].Piece[rows[r].Section - first]];
+                for (int j = 0; j < count; j++)
+                    for (int b = 0; b < bands.Length; b++)
+                    {
+                        var (bottom, top) = (bands[b].Bottom, bands[b].Top);
+                        if (columns[j].VBasis.Degree != 1 || pieces[j, b].Length != 1 || columns[j].Rails.Count > 0
+                            || !Plain(bottom) || !Plain(top) || Closes(bottom, j) || Closes(top, j))
+                            continue;
+                        ruledFaces[j, b] = RuledFaceOf(pieces[j, b][0].Surface, bands[b].V0, bands[b].V1, PieceOf(bottom, j), PieceOf(top, j), tolerance);
+                    }
+                for (int r = 0; r < rows.Length; r++)
+                    for (int j = 0; j < count; j++)
+                    {
+                        if (!Plain(r) || Closes(r, j))
+                            continue;
+                        var s = rows[r].Section - first;
+                        var (ta, tb) = (columns[j].TA[s], columns[j].TB[s]);
+                        if (!(Math.Abs(tb - ta) > 0) || OwnCurveOf(PieceOf(r, j), ta, tb, tolerance) is not { } own)
+                            continue;
+                        // A line runs with its column's B-spline where the column's curve is the line at its parameter mapped
+                        // linearly (both bands either side share the curve at their row)
+                        var runs = false;
+                        if (own is LineCurve3D)
+                        {
+                            var b = Array.FindIndex(bands, x => x.Bottom == r || x.Top == r);
+                            var (surface, at) = bands[b].Bottom == r ? (pieces[j, b][0].Surface, bands[b].V0) : (pieces[j, b][^1].Surface, bands[b].V1);
+                            runs = true;
+                            for (int i = 0; i <= 16 && runs; i++)
+                                runs = surface.Evaluate(i / 16.0, at).DistanceTo(own.Evaluate(ta + (tb - ta) * i / 16.0)) <= tolerance;
+                        }
+                        ownCurves[r, j] = (own, Math.Min(ta, tb), Math.Max(ta, tb), ta < tb, runs);
+                    }
+                for (int j = 0; j < breaks; j++)
+                    for (int b = 0; b < bands.Length; b++)
+                    {
+                        var (bottom, top) = (bands[b].Bottom, bands[b].Top);
+                        var (hasAfter, hasBefore) = (j < count, !open || j > 0);
+                        if (!Plain(bottom) || !Plain(top) || (hasAfter && (cuts[j, b].Length > 0 || columns[j].VBasis.Degree != 1))
+                            || (hasBefore && (cuts[Before(j), b].Length > 0 || columns[Before(j)].VBasis.Degree != 1)))
+                            continue;
+                        var (p0, p1) = (vertices[bottom, j].Point, vertices[top, j].Point);
+                        if (!(p0.DistanceTo(p1) > tolerance))
+                            continue;
+                        // Straight, its parameter running evenly along it, on the faces either side
+                        var straight = true;
+                        foreach (var (column, side) in new[] { (j, 0.0), (Before(j), 1.0) }.Where((_, n) => n == 0 ? hasAfter : hasBefore))
+                            for (int i = 0; i <= 8 && straight; i++)
+                                straight = pieces[column, b][0].Surface.Evaluate(side, bands[b].V0 + (bands[b].V1 - bands[b].V0) * i / 8)
+                                    .DistanceTo(p0 + (p1 - p0) * (i / 8.0)) <= tolerance;
+                        lines[j, b] = straight;
+                    }
+                // A ruled face only where every edge round it can be carried on it
+                for (var changed = true; changed;)
+                {
+                    changed = false;
+                    void Demote(int j, int b)
+                    {
+                        if (ruledFaces[j, b] is not null)
+                            (ruledFaces[j, b], changed) = (null, true);
+                    }
+                    for (int r = 0; r < rows.Length; r++)
+                        for (int j = 0; j < count; j++)
+                        {
+                            var adjacent = Enumerable.Range(0, bands.Length).Where(b => bands[b].Bottom == r || bands[b].Top == r).ToList();
+                            if (adjacent.Any(b => ruledFaces[j, b] is not null) && !OwnRow(r, j))
+                                foreach (var b in adjacent)
+                                    Demote(j, b);
+                        }
+                    for (int j = 0; j < breaks; j++)
+                        for (int b = 0; b < bands.Length; b++)
+                            if (!lines[j, b])
+                            {
+                                if (j < count)
+                                    Demote(j, b);
+                                if (!open || j > 0)
+                                    Demote(Before(j), b);
+                            }
+                }
+            }
+            // Whether a row's edge is its section's own curve (decision 91002)
+            bool OwnRow(int r, int j) => ownCurves[r, j] is { } own
+                && Enumerable.Range(0, bands.Length).All(b => (bands[b].Bottom != r && bands[b].Top != r) || ruledFaces[j, b] is not null || own.Runs);
+
             // Each row's edges, one per column: the section's own curve there, on every band it bounds
             var rowEdges = new Edge[rows.Length, count];
             // Where a row is a point bounding two bands (a column closed to a point at a middle section, decision 89507),
@@ -152,6 +289,26 @@ internal static partial class ControlledLoft
                             foreach (var top in new[] { false, true })
                                 if ((top ? bands[b].Top : bands[b].Bottom) == r && n++ > 0)
                                     (degenerate ??= [])[(r, j, b, top)] = Failures.Get(Edge.Degenerate(vertex, on[n - 1].Item1, on[n - 1].Item2, new Interval(0, 1), EdgeTolerance), () => "a loft's tip");
+                        continue;
+                    }
+                    if (OwnRow(r, j))
+                    {
+                        // The section's own line or arc, on each face as its surface carries it (decision 91002)
+                        var (own, t0, t1, forward, _) = ownCurves[r, j]!.Value;
+                        var onOwn = new List<(Curve2D, Surface)>();
+                        for (int b = 0; b < bands.Length; b++)
+                            foreach (var top in new[] { false, true })
+                            {
+                                if ((top ? bands[b].Top : bands[b].Bottom) != r)
+                                    continue;
+                                var at = top ? bands[b].V1 : bands[b].V0;
+                                onOwn.Add(ruledFaces[j, b] is { } face ? (OwnCurveOn(face, own, t0), face.Surface)
+                                    : (forward ? Segment2D(new Point2D(0, at), new Point2D(1, at), t0, t1) : Segment2D(new Point2D(1, at), new Point2D(0, at), t0, t1),
+                                       top ? pieces[j, b][^1].Surface : pieces[j, b][0].Surface));
+                            }
+                        var (from, to) = forward ? (vertices[r, j], vertices[r, Next(j)]) : (vertices[r, Next(j)], vertices[r, j]);
+                        var edge = Failures.Get(Edge.FromCurves(own, new Interval(t0, t1), from, to, onOwn, EdgeTolerance), () => "a loft's section edge");
+                        rowEdges[r, j] = forward ? edge : edge.Reversed();
                         continue;
                     }
                     var curve = columns[j].Curves[rows[r].Section].ToBSpline();
@@ -242,6 +399,31 @@ internal static partial class ControlledLoft
                         : [bands[b].V0, .. (hasAfter ? cuts[j, b] : []).Concat(hasBefore ? cuts[before, b] : []).Distinct().Order(), bands[b].V1];
                     breakEnds[j, b] = ends;
                     breakEdges[j, b] = [];
+                    if (lines[j, b])
+                    {
+                        // A line, on each face as its surface carries it (decision 91002)
+                        var (from, to) = (vertices[bands[b].Bottom, j], vertices[bands[b].Top, j]);
+                        var (p0, p1) = (from.Point, to.Point);
+                        var length = p0.DistanceTo(p1);
+                        var (a0, a1) = (bands[b].V0, bands[b].V1);
+                        (Curve2D, Surface) On(int column, double side)
+                        {
+                            if (ruledFaces[column, b] is not { } face)
+                                return (Segment2D(new Point2D(side, a0), new Point2D(side, a1), 0, length), pieces[column, b][0].Surface);
+                            var (q0, q1) = (face.UV(p0), face.UV(p1));
+                            var d = q1 - q0;
+                            // A plane's, a cylinder's and a cone's parameters run at the line's speed along a ruling
+                            return (Math.Abs(d.Magnitude - length) <= 1e-12 * Math.Max(1, length) ? new LineCurve2D(q0, new Direction2D(d.X, d.Y)) : Segment2D(q0, q1, 0, length), face.Surface);
+                        }
+                        var onLine = new List<(Curve2D, Surface)>();
+                        if (hasAfter)
+                            onLine.Add(On(j, 0));
+                        if (hasBefore)
+                            onLine.Add(On(before, 1));
+                        breakEdges[j, b].Add(Failures.Get(Edge.FromCurves(new LineCurve3D(p0, (p1 - p0).ToDirection()), new Interval(0, length), from, to, onLine, EdgeTolerance),
+                                                          () => "a loft's edge between faces"));
+                        continue;
+                    }
                     for (int i = 0; i + 1 < ends.Length; i++)
                     {
                         var (a0, a1) = (ends[i], ends[i + 1]);
@@ -271,6 +453,8 @@ internal static partial class ControlledLoft
                     for (int i = 0; i < pieces[j, b].Length; i++)
                     {
                         var (a0, a1, surface) = pieces[j, b][i];
+                        if (ruledFaces[j, b] is { } ruledFace)
+                            surface = ruledFace.Surface;
                         var bottom = i == 0 ? RowEdge(bands[b].Bottom, j, b, false) : cutEdges[(j, a0)].Above;
                         var top = i + 1 == pieces[j, b].Length ? RowEdge(bands[b].Top, j, b, true) : cutEdges[(j, a1)].Below;
                         Edge[] loop;

@@ -284,7 +284,8 @@ public static partial class Operations
     /// <para>
     /// A success may warn with <see cref="ModelingDiagnostics.LoftPairingApproximate"/>, where the sections' exact curves
     /// pair more than a thousandth of a face away from the rule (by <see cref="LoftPairing.ArcLengthThroughout"/>, more than
-    /// 1e-5, where they couldn't be reparametrized to meet it), and with <see cref="ModelingDiagnostics.LoftOvershoot"/>,
+    /// 1e-5, where they couldn't be reparametrized to meet it, or where a Matched loft's smooth joins couldn't be joined
+    /// feature to feature without its refusal and it was paired by arc length instead), and with <see cref="ModelingDiagnostics.LoftOvershoot"/>,
     /// where it strays past its sections between them by more than its rule allows (5e-2 of the largest section's size
     /// for Smooth, 1e-6 for Straight and NoOvershoot); <see cref="LoftReport.Overshoot"/> always says how far, and whether
     /// that is proved or measured.
