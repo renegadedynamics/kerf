@@ -16,3 +16,6 @@
 - **Results change: were wrong. `Fillet` over a shallow notch beside a straight edge (a blind hole breaking out through
   the end face, its floor within the round's depth) fails `fillet.off-round`** (Kerf decision 90623): a 10 cube's edge
   rounded 2.5 over one was 0.1868 high, without a word.
+- **Results change: were wrong. `Chamfer` by a distance and an angle whose distance runs off its reference face onto a
+  tangent round fails `modeling.chamfer-failed`, giving the face's width** (Kerf decision 90626): it was measured from the
+  round, 25.7 mm³ off on a fin, without a word. A chamfer's distance is documented as a chord (90625).

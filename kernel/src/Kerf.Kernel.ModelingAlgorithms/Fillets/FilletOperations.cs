@@ -156,7 +156,13 @@ public sealed record FilletOptions
 /// <summary>How a chamfer's distances are measured (OCCT's <c>ChFiDS_ChamfMode</c>).</summary>
 public enum ChamferMode
 {
-    /// <summary>From the edge along each face.</summary>
+    /// <summary>
+    /// From the edge along each face. Each distance is a chord: the straight-line distance from the original edge, in the plane
+    /// square to it, to the chamfer's contact on that side. On a plane that's the distance along the face; where the contact
+    /// runs past the face's end onto a face tangent to it (a round beyond a flat, decision 1899), it follows that face, and the
+    /// contact is where the face chain is that far from the edge (OCCT's <c>BlendFunc_Corde</c>), not a distance along it, nor
+    /// the foot of a rolling ball's offset point (decision 90625).
+    /// </summary>
     ByDistances,
 
     /// <summary>A symmetric chamfer of constant throat (the triangle's height).</summary>
@@ -788,6 +794,14 @@ public static class FilletOperations
             var chamferReaches = new Lazy<IReadOnlyList<(Edge Edge, double Reach)>>(() => FilletLimits.ChamferReaches(solid, given, options), LazyThreadSafetyMode.None);
             Result<ShapeWithHistory<Shape>> done = EngineOperation.Run<Shape>(range =>
             {
+                // A distance and an angle whose contact runs off the reference face onto a tangent face: ChFi3d measures the angle from
+                // that face, wrong and silent; refused, with the face's width, until it's measured from the reference face (lane FF
+                // round 6; decision 90626, placeholder)
+                if (options.CheckResult && FilletLimits.AngleOffFace(solid, specs, faces) is { } offFace)
+                {
+                    return new EngineOutcome(false, static () => default, Failure: offFace, MoreFailures: [offFace]);
+                }
+
                 // Past a tight corner, where asked: collapsed, beside ChFi3d, which isn't asked (decision 1988)
                 if (FilletLimits.CollapseTightCorners(solid, specs, faces, options) is { } collapsed)
                 {

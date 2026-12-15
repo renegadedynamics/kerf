@@ -1158,7 +1158,14 @@ warning does (section 6).
 
 A chamfer is one of three forms, told apart by their types: one distance on both faces; two distances, the first on
 the reference face (the first face of each edge's by default); or a distance on the reference face and the angle the
-chamfer makes with it. The angle is the one asked on every edge, whatever angle the faces meet at. Distances must be
+chamfer makes with it. The angle is the one asked on every edge, whatever angle the faces meet at. **A distance is a
+chord**: the straight-line distance from the edge, in the plane square to it, to where the chamfer meets that face. On a
+flat face that's the distance along it; where the chamfer runs past the face's end onto a face tangent to it, as onto a
+round beyond a flat, it meets that face where it is that far from the edge (OCCT's own measure, and build123d's): on a fin
+2 thick whose far top edge is rounded 1, chamfering the near top edge 1.5 meets the round at (1.4943, 9.8693) from the
+edge's (0, 10), 1.5 away, and the side 1.5 down (Kerf decision 90625). A chamfer by a distance and an angle whose distance
+runs off its reference face onto a tangent face is refused (`modeling.chamfer-failed`, the face's width as what fits):
+its angle would be measured from the next face, not the reference face. Distances must be
 above zero and the angle between 0° and 90°, or the call throws `ArgumentOutOfRangeException`. The angle and the angle
 the faces make must also come to less than 180°, or the chamfer's face never meets the other face: on two planes that
 is the failure `modeling.no-solution`, whose message gives the largest angle that fits (under 60° on a hexagonal

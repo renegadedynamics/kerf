@@ -44,3 +44,8 @@
 - **Results change: were wrong. A fillet over a shallow notch beside the edge (a blind hole breaking out through the end
   face, its floor within the corner's depth) fails `fillet.off-round`** (decision 90623): a 10 cube's edge rounded 2.5 over
   such a notch was 0.1868 high, silent. A notch as deep as the corner's region is still the round less the hole, exact.
+- **Results change: were wrong. A chamfer by a distance and an angle whose distance runs off its reference face onto a
+  face tangent to it (a round beyond a flat) fails `fillet.too-large`, with the face's width** (decision 90626): its angle
+  was measured from the round, a 45° chamfer of 1.5 on a fin 25.7 mm³ off, without a word.
+- **A chamfer's distance is documented as a chord** (decision 90625): the straight-line distance from the edge, which
+  past a flat onto a tangent round follows the round.
