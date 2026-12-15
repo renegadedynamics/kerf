@@ -49,7 +49,7 @@ public class OffsetFacesTests(ITestOutputHelper output)
     public void A_boss_wall_moves_and_the_round_at_its_foot_follows(double distance, double expected)
     {
         // The box, the boss at radius 10 + d, and the round's corner region (r² (1 − π/4) in section, its centroid
-        // r (10 − 3π) / (3 (4 − π)) from the wall's line... carried round the axis by Pappus: SolidCore's closed form
+        // r (10 − 3π) / (3 (4 − π)) outside the wall, carried round the axis by Pappus: SolidCore's closed form
         Shape boss = Boss();
         Face wall = boss.AllFaces().Single(f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Cylinder);
         Shape made = Built(boss.OffsetFaces([wall], distance));
@@ -59,7 +59,7 @@ public class OffsetFacesTests(ITestOutputHelper output)
         Assert.Equal(expected, Volume(made), 1e-6);
         Assert.Equal(9, made.AllFaces().Length);
 
-        // The round is a torus of minor radius 2 again, about the boss's axis at 12 + d... its major radius r + 2
+        // The round is a torus of minor radius 2 again about the boss's axis, its major radius the boss's new radius plus 2
         Face round = made.AllFaces().Single(f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Torus);
         Assert.Equal(2, new FaceSurfaceAdaptor(round).Torus().MinorRadius, 1e-9);
         Assert.Equal(r + 2, new FaceSurfaceAdaptor(round).Torus().MajorRadius, 1e-9);
