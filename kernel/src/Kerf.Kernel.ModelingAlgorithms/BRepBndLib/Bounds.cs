@@ -1610,6 +1610,7 @@ internal static partial class Bounds
                     }
                     var stack = new Stack<(double A, double B, int Depth)>();
                     stack.Push((r.U1, r.U2, 0));
+                    int pieces = 0;
                     while (stack.Count > 0)
                     {
                         var (ua, ub, depth) = stack.Pop();
@@ -1624,7 +1625,7 @@ internal static partial class Bounds
                         {
                             return TrimCut.Keep;
                         }
-                        if (depth >= 24)
+                        if (depth >= 24 || ++pieces > MaxTrimPieces)
                         {
                             return TrimCut.Undecided;
                         }
@@ -1689,6 +1690,10 @@ internal static partial class Bounds
         return TrimCut.Cut;
     }
 
+    // The most pieces a critical line (a meridian, a torus's circle) is halved into against the trim before it is left
+    // undecided: a line along a boundary edge is undecided all along, and would otherwise be halved 2^24 times
+    private const int MaxTrimPieces = 256;
+
     // How near a side must be to a real point of the face to be its tight side (decision 90651): a millionth of the
     // coordinate's size, at least a millionth of a unit
     internal static double TightSlack(double value) => 1e-6 * Math.Max(1, Math.Abs(value));
@@ -1715,7 +1720,7 @@ internal static partial class Bounds
     // Whether the side `value` (the surface's over the range) is the face's to within TightSlack: the boundary's side
     // reaches it, or a point of the surface proved in the trim does. The point is the best of a grid over the range, then
     // climbed by a pattern search that halves its step, from the best few: a search, so a miss only leaves the side said
-    // as not tight, never short
+    // as not tight, never short. A 9 × 9 grid, two seeds, a step down to 1e-8 of the range (cost: a few hundred evaluations)
     private static bool SideTight(FaceSurfaceAdaptor bs, (double U1, double U2, double V1, double V2) r, int side, double value,
                                   double edge, ref TrimPoints? trim, ref bool trimTried)
     {
@@ -1734,7 +1739,7 @@ internal static partial class Bounds
             Point3D p = bs.Value(Math.Clamp(u, r.U1, r.U2), Math.Clamp(v, r.V1, r.V2));
             return sign * (k == 0 ? p.X : k == 1 ? p.Y : p.Z);
         }
-        const int n = 12;
+        const int n = 8;
         double du = (r.U2 - r.U1) / n, dv = (r.V2 - r.V1) / n;
         var grid = new List<(double F, double U, double V)>();
         for (int i = 0; i <= n; i++)
@@ -1747,11 +1752,12 @@ internal static partial class Bounds
         }
         grid.Sort((a, b) => b.F.CompareTo(a.F));
         TrimPoints? region = null;
-        for (int seed = 0; seed < Math.Min(4, grid.Count); seed++)
+        for (int seed = 0; seed < Math.Min(2, grid.Count); seed++)
         {
             var (best, u, v) = grid[seed];
             double su = du, sv = dv;
-            for (int iteration = 0; iteration < 400 && (su > 1e-13 * Math.Max(1, Math.Abs(u)) || sv > 1e-13 * Math.Max(1, Math.Abs(v))); iteration++)
+            // Down to a hundred-millionth of the range: the value is then the peak's to its curvature times that squared
+            for (int iteration = 0; iteration < 200 && (su > 1e-8 * (r.U2 - r.U1) || sv > 1e-8 * (r.V2 - r.V1)); iteration++)
             {
                 bool moved = false;
                 foreach (var (a, b) in new[] { (su, 0.0), (-su, 0.0), (0.0, sv), (0.0, -sv), (su, sv), (-su, -sv), (su, -sv), (-su, sv) })
@@ -1882,6 +1888,7 @@ internal static partial class Bounds
             }
             var stack = new Stack<(double A, double B, int Depth)>();
             stack.Push((r.V1, r.V2, 0));
+            int pieces = 0;
             while (stack.Count > 0)
             {
                 var (a, b, depth) = stack.Pop();
@@ -1909,7 +1916,7 @@ internal static partial class Bounds
                 {
                     continue;
                 }
-                if (answer == RegionAnswer.In || depth >= 24)
+                if (answer == RegionAnswer.In || depth >= 24 || ++pieces > MaxTrimPieces)
                 {
                     return null;
                 }

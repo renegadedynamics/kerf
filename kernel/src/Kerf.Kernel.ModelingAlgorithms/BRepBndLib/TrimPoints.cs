@@ -35,6 +35,12 @@ namespace Kerf.Engine.Measurement;
 internal sealed class TrimPoints : IUvRegion
 {
     private const int MaxDepth = 60;
+
+    // The most halvings one ray, or one rectangle's test, may make: a segment along the ray's line is ambiguous all along,
+    // and its halving would otherwise double at every level
+    private const int MaxWork = 4096;
+
+    private int _work;
     private static readonly double[] Shears = [0.0, 0.3719, -0.6113, 1.4142, -2.2361];
 
     // Each non-seam segment's homogeneous poles (u·w, v·w, w), and its box in (u, v)
@@ -154,6 +160,7 @@ internal sealed class TrimPoints : IUvRegion
                 return RegionAnswer.Undecided;
             }
         }
+        _work = 0;
         foreach (var (poles, a0, b0, a1, b1) in _segments)
         {
             if (Meets(u0, u1, a0, a1, _uPeriod, m) && Meets(v0, v1, b0, b1, _vPeriod, m) && SegmentMeets(poles, u0, u1, v0, v1, 0))
@@ -179,7 +186,7 @@ internal sealed class TrimPoints : IUvRegion
         {
             return false;
         }
-        if (depth >= 30)
+        if (depth >= 30 || ++_work > MaxWork)
         {
             return true;
         }
@@ -277,6 +284,7 @@ internal sealed class TrimPoints : IUvRegion
             }
         }
         int total = 0;
+        _work = 0;
         foreach (var (poles, u0, v0, u1, v1) in _segments)
         {
             int n = poles.Length / 3;
@@ -342,7 +350,7 @@ internal sealed class TrimPoints : IUvRegion
         {
             return 1;
         }
-        if (depth >= MaxDepth)
+        if (depth >= MaxDepth || ++_work > MaxWork)
         {
             return -1;
         }
