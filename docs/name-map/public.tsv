@@ -902,6 +902,7 @@ Kerf.Fillets.FilletDiagnostics.NoStartingSolution			diagnostic	R1: new property 
 Kerf.Fillets.FilletDiagnostics.NotPlanar	ChFi2d_NotPlanar		diagnostic	code fillet.not-planar; R1: new property for the 2D status's code, built from its name before
 Kerf.Fillets.FilletDiagnostics.NotRounded			diagnostic	code fillet.not-rounded; was Kerf.Fillets.FilletOperations.NotRounded
 Kerf.Fillets.FilletDiagnostics.OffRound			diagnostic	code fillet.off-round; new in 0.12.0 (lane FF, decision 90606)
+Kerf.Fillets.FilletDiagnostics.PastFaceEnd			diagnostic	code fillet.past-face-end; new in 0.12.0 (lane FF round 2, decision 90613)
 Kerf.Fillets.FilletDiagnostics.RadiusChangesAtACorner			diagnostic	R1: new property for the inline code fillet.radius-changes-at-a-corner
 Kerf.Fillets.FilletDiagnostics.SelfIntersecting			diagnostic	code fillet.self-intersecting; was Kerf.Fillets.FilletOperations.SelfIntersecting
 Kerf.Fillets.FilletDiagnostics.SizeNotComputed			diagnostic	code fillet.size-not-computed; to fill

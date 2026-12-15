@@ -26,25 +26,207 @@ internal static partial class FilletLimits
     /// The fillet cut as its round's region, for a convex straight edge between planes, the edges apart and their ends
     /// square, where ChFi3d's own result can't be used; null if the edges aren't all such, or the cut doesn't check out.
     /// </summary>
-    public static EngineOutcome? RoundCut(Shape shape, EdgeFillet[] specs, FilletOptions options)
+    public static EngineOutcome? RoundCut(Shape shape, EdgeFillet[] specs, FilletOptions options) => RoundCut(shape, specs, options, out _, out _);
+
+    /// <inheritdoc cref="RoundCut(Shape, EdgeFillet[], FilletOptions)"/>
+    // opens: Whether what the cut took away reaches a face of the part that isn't beside the edges, their ends' or a
+    // hole's in a face beside them: a wall broken through (decision 90611, placeholder).
+    // outside: Whether the cut was refused as its tools took something outside the corners: something stands proud
+    // of a face beside the edge, as a boss, which a ball can't pass through, so the round of the bare edge isn't the answer either
+    // (review 1's B1; decision 90612, placeholder).
+    public static EngineOutcome? RoundCut(Shape shape, EdgeFillet[] specs, FilletOptions options, out bool opens, out bool outside)
     {
+        bool opened = false, beside = false;
+        opens = outside = false;
         if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.EndRadius is not null))
         {
             return null;
         }
-        return Safely(() => StraightCuts(shape, specs) is { } cuts ? CutThrough(shape, cuts) : null);
+        EngineOutcome? cut = Safely(() => BladeCuts(shape, specs) is { } cuts ? CutThrough(shape, cuts, flushToo: false, out opened, out beside) : null);
+        opens = opened;
+        outside = beside;
+        return cut;
     }
 
-    /// <summary>The chamfer cut as its section's region, under the same conditions as <see cref="RoundCut"/>; by distances only.</summary>
-    public static EngineOutcome? ChamferCut(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options)
+    /// <summary>The chamfer cut as its section's region, under the same conditions as <see cref="RoundCut(Shape, EdgeFillet[], FilletOptions)"/>; by distances only.</summary>
+    public static EngineOutcome? ChamferCut(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options) => ChamferCut(shape, specs, referenceFaces, options, false, out _);
+
+    /// <inheritdoc cref="ChamferCut(Shape, EdgeChamfer[], Face[], ChamferOptions)"/>
+    // flushToo: Where the tools standing out past the faces take something outside the corners, as a pin joined under a
+    // face beside the edge, the tools flush with the faces instead: asked only where ChFi3d has failed, so that nothing it built is
+    // replaced by it (decisions 90612 and 90614, placeholders).
+    // opens: As RoundCut's.
+    public static EngineOutcome? ChamferCut(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options, bool flushToo, out bool opens)
     {
+        bool opened = false;
+        opens = false;
         if (options.Mode != ChamferMode.ByDistances || specs.Any(static s => s.Angle?.Radians is not null))
         {
             return null;
         }
-        return Safely(() => StraightCuts(shape, specs.Select(static s => (s.Edge, (s.Distance, s.SecondDistance ?? s.Distance), (double?)null)), referenceFaces) is { } cuts
-            ? CutThrough(shape, cuts) : null);
+        EngineOutcome? cut = Safely(() => ChamferCuts(shape, specs, referenceFaces) is { } cuts ? CutThrough(shape, cuts, flushToo, out opened, out _) : null);
+        opens = opened;
+        return cut;
     }
+
+    private static Cutter[]? ChamferCuts(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces) =>
+        StraightCuts(shape, specs.Select(static s => (s.Edge, (s.Distance, s.SecondDistance ?? s.Distance), (double?)null)), referenceFaces);
+
+    /// <summary>
+    /// Whether ChFi3d deleted a face of the input that doesn't lie wholly in what the round or chamfer takes away, as a hole or a bore
+    /// beside the edge whose rim the round's region reaches (review 1's S1; decision 90615, placeholder): deleting a feature isn't
+    /// rounding an edge. Only where the cut of 90604 applies, so that the round's region is known; the faces at the edges' vertices
+    /// (those beside the edges and at their ends, which every fillet changes) aren't asked. False where nothing was deleted, at the
+    /// cost of a lookup a face.
+    /// </summary>
+    public static bool LostBeside(Shape shape, EdgeFillet[] specs, FilletOptions options, Func<Shape, bool> isDeleted) =>
+        LostBeside(shape, specs.Select(static s => s.Edge), isDeleted, FilletCutters(shape, specs, options));
+
+    /// <inheritdoc cref="LostBeside(Shape, EdgeFillet[], FilletOptions, Func{Shape, bool})"/>
+    public static bool LostBeside(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options, Func<Shape, bool> isDeleted) =>
+        LostBeside(shape, specs.Select(static s => s.Edge), isDeleted, ChamferCutters(shape, specs, referenceFaces, options));
+
+    private static bool LostBeside(Shape shape, IEnumerable<Edge> edges, Func<Shape, bool> isDeleted, Func<Cutter[]?> cutters)
+    {
+        Edge[] own = [.. edges];
+        var local = new HashSet<Shape>(ShapeHasher.Instance);
+        List<Face>? lost = null;
+        foreach (Face face in shape.AllFaces())
+        {
+            if (!isDeleted(face))
+            {
+                continue;
+            }
+            if (local.Count == 0)
+            {
+                var neighbours = new Neighbours(shape);
+                foreach (Edge edge in own)
+                {
+                    foreach (Vertex vertex in edge.AllVertices())
+                    {
+                        foreach (Face at in neighbours.Faces(vertex))
+                        {
+                            local.Add(at);
+                        }
+                    }
+                    foreach (Face at in neighbours.Faces(edge))
+                    {
+                        local.Add(at);
+                    }
+                }
+            }
+            if (!local.Contains(face))
+            {
+                (lost ??= []).Add(face);
+            }
+        }
+        if (lost is null)
+        {
+            return false;
+        }
+        Cutter[]? cuts;
+        try
+        {
+            cuts = cutters();
+        }
+        catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
+        {
+            return false;
+        }
+        return cuts is not null && lost.Any(face => !WhollyRemoved(face, cuts));
+    }
+
+    // The fillet's cuts for LostBeside
+    private static Func<Cutter[]?> FilletCutters(Shape shape, EdgeFillet[] specs, FilletOptions options) =>
+        () => options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.EndRadius is not null) ? null : StraightCuts(shape, specs);
+
+    // The chamfer's cuts for LostBeside
+    private static Func<Cutter[]?> ChamferCutters(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options) =>
+        () => options.Mode != ChamferMode.ByDistances || specs.Any(static s => s.Angle?.Radians is not null) ? null : ChamferCuts(shape, specs, referenceFaces);
+
+    // Whether every point of the face, at its vertices and on a 5 x 5 grid of points inside it, lies in what one of the cuts takes away
+    private static bool WhollyRemoved(Face face, Cutter[] cuts)
+    {
+        double tolerance = Math.Max(Tolerance, 2 * Tool.Tolerance(face));
+        foreach (Vertex vertex in face.AllVertices())
+        {
+            Point3D p = Tool.Pnt(vertex);
+            if (!cuts.Any(c => c.Removes(p, tolerance)))
+            {
+                return false;
+            }
+        }
+        BrepTools.UVBounds(face, out double u1, out double u2, out double v1, out double v2);
+        var surface = new FaceSurfaceAdaptor(face);
+        for (int i = 0; i <= 4; i++)
+        {
+            for (int j = 0; j <= 4; j++)
+            {
+                Point2D uv = new(u1 + (u2 - u1) * i / 4, v1 + (v2 - v1) * j / 4);
+                if (!PointInFace(face, uv))
+                {
+                    continue;
+                }
+                Point3D p = surface.Value(uv.X, uv.Y);
+                if (!cuts.Any(c => c.Removes(p, tolerance)))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /// <summary>The failure where ChFi3d deleted a feature beside the edges and the cut didn't check out in its place.</summary>
+    public static Diagnostic LostFailure(Edge[] edges, double value, string what, string size) =>
+        Diagnostic.Error(FilletDiagnostics.OffRound,
+            $"The {what} with a {size} of {value:G6} on {Edges(edges)} runs into a feature beside the edge, such as a hole, which the algorithm "
+            + $"removed instead of rounding the edge past it, and the edge's {(what == "fillet" ? "round" : "chamfer")} couldn't be cut there in its place.")
+            .WithShapes(edges.Select(static e => (Shape)e));
+
+    /// <summary>
+    /// A fillet past the end of a face beside its edges, built as the round of the edge as if the face went on, cut where the part is
+    /// (decision 90609, placeholder): on convex straight edges between planes with square ends, or whole circles between a plane, a
+    /// cylinder or a cone about their axis, apart, where each face the round runs past ends at a convex edge, the next face turning
+    /// away. Null where that isn't so, or the cut doesn't check out: the size is then refused, as before (decision 1898).
+    /// </summary>
+    public static EngineOutcome? PastFaceEnd(Shape shape, EdgeFillet[] specs, FilletOptions options, out bool opens)
+    {
+        bool opened = false;
+        opens = false;
+        if (options.SurfaceForm != FilletSurfaceForm.Rational || specs.Any(static s => s.EndRadius is not null))
+        {
+            return null;
+        }
+        EngineOutcome? cut = Safely(() => OverflowCuts(shape, specs.Select(static s => (s.Edge, (s.Radius, s.Radius), (double?)s.Radius)), null) is { } cuts
+            ? CutThrough(shape, cuts, flushToo: false, out opened, out _) : null);
+        opens = opened;
+        return cut;
+    }
+
+    /// <summary>A chamfer past the end of a face beside its edges, as <see cref="PastFaceEnd(Shape, EdgeFillet[], FilletOptions, out bool)"/>; by distances only.</summary>
+    public static EngineOutcome? PastFaceEnd(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options, out bool opens)
+    {
+        bool opened = false;
+        opens = false;
+        if (options.Mode != ChamferMode.ByDistances || specs.Any(static s => s.Angle?.Radians is not null))
+        {
+            return null;
+        }
+        EngineOutcome? cut = Safely(() => OverflowCuts(shape, specs.Select(static s => (s.Edge, (s.Distance, s.SecondDistance ?? s.Distance), (double?)null)), referenceFaces) is { } cuts
+            ? CutThrough(shape, cuts, flushToo: false, out opened, out _) : null);
+        opens = opened;
+        return cut;
+    }
+
+    /// <summary>The warning on a fillet or chamfer built past the end of a face beside its edge (decision 90609, placeholder).</summary>
+    public static Diagnostic PastFaceEndWarning(Edge[] edges, double value, string what, string size, double limit) =>
+        Diagnostic.Warning(FilletDiagnostics.PastFaceEnd,
+            $"The {what} with a {size} of {value:G6} on {Edges(edges)} runs past the end of a face beside the edge, which a {size} of {limit:G12} uses up: "
+            + $"it's the edge's {(what == "fillet" ? "round" : "chamfer")} as if that face went on, cut where the part is, so it meets the face past that end at an edge, "
+            + $"not tangent. A {size} of {limit:G12} or less keeps the face.")
+            .WithShapes(edges.Select(static e => (Shape)e))
+            .WithValue(DiagnosticValue.Limit, limit);
 
     /// <summary>
     /// Whether a face ChFi3d made for these edges isn't on its round: every face it builds on a straight edge between planes is
@@ -59,14 +241,23 @@ internal static partial class FilletLimits
         }
         // Every face a cylinder, as ChFi3d makes the round between planes: nothing to ask, at the cost of a surface type a face
         Shape[] faces = [.. filletFaces.Where(static f => f.Type == ShapeKind.Face)];
-        if (faces.All(static f => new FaceSurfaceAdaptor(ShapeCasts.Face(f)).GetType() == SurfaceKind.Cylinder))
+        SurfaceKind[] kinds = [.. faces.Select(static f => new FaceSurfaceAdaptor(ShapeCasts.Face(f)).GetType())];
+        if (kinds.All(static k => k == SurfaceKind.Cylinder))
+        {
+            return false;
+        }
+
+        // And a whole circle's is a torus, or a sphere where the ball's centre reaches the axis (review 1's S2: a hole beside a disc's
+        // rim). Asked only where a face isn't one of those
+        if (kinds.All(static k => k is SurfaceKind.Cylinder or SurfaceKind.Torus or SurfaceKind.Sphere)
+            && specs.All(static s => new EdgeCurveAdaptor(s.Edge).GetType() != CurveKind.Line))
         {
             return false;
         }
         Cutter[]? cuts;
         try
         {
-            cuts = StraightCuts(shape, specs);
+            cuts = BladeCuts(shape, specs);
         }
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
@@ -91,7 +282,7 @@ internal static partial class FilletLimits
     public static Diagnostic OffRoundFailure(EdgeFillet[] specs, string what = "fillet", string size = "radius") =>
         Diagnostic.Error(FilletDiagnostics.OffRound,
             $"The {what} with a {size} of {specs.Max(static s => s.Radius):G6} on {Edges([.. specs.Select(static s => s.Edge)])} runs into something beside the edge, "
-            + "where the algorithm rested its ball on an edge instead of rounding the edge, and the round couldn't be cut there in its place.")
+            + "such as a hole, where the algorithm's surface leaves the edge's round, and the round couldn't be cut there in its place.")
             .WithShapes(specs.Select(static s => (Shape)s.Edge));
 
     /// <summary>The warning on a fillet or chamfer cut through a wall beside its edge.</summary>
@@ -104,6 +295,72 @@ internal static partial class FilletLimits
     // The cuts of straight convex edges between planes, apart, each end a corner of three faces square to the edge; null if any isn't
     private static Cutter[]? StraightCuts(Shape shape, EdgeFillet[] specs) =>
         StraightCuts(shape, specs.Select(static s => (s.Edge, (s.Radius, s.Radius), (double?)s.Radius)), null);
+
+    // Those, or whole circles between a plane, a cylinder or a cone about their axis (decision 90615's S2 part)
+    private static Cutter[]? BladeCuts(Shape shape, EdgeFillet[] specs) => StraightCuts(shape, specs) ?? RimCuts(shape, specs);
+
+    // The cuts of convex whole circles between surfaces turned about their axis, no two sharing a face, each contact within its face:
+    // short of a known width, or on a plane, inside its outer boundary at eight points round the circle (a hole in it allowed)
+    private static Cutter[]? RimCuts(Shape shape, EdgeFillet[] specs)
+    {
+        if (specs.Length == 0 || shape.AllSolids().Length != 1 || shape.Type is not (ShapeKind.Solid or ShapeKind.Compound))
+        {
+            return null;
+        }
+        var neighbours = new Neighbours(shape);
+        var faces = new HashSet<Shape>(ShapeHasher.Instance);
+        var cuts = new Cutter[specs.Length];
+        for (int i = 0; i < specs.Length; i++)
+        {
+            Cancellation.ThrowIfRequested();
+            if (ReadRim(neighbours, specs[i].Edge) is not { IsConvex: true } corner || !faces.Add(corner.One.Face) || !faces.Add(corner.Two.Face))
+            {
+                return null;
+            }
+            Circle3D rim = new EdgeCurveAdaptor(specs[i].Edge).Circle();
+            double on = specs[i].Radius * corner.ContactPerRadius;
+            cuts[i] = new Cutter(corner, on, on, specs[i].Radius, rim);
+            foreach ((Side side, bool first) in new[] { (corner.One, true), (corner.Two, false) })
+            {
+                if (side.Width is { } width ? on > width - side.Tolerance : neighbours.Normal(side.Face) is null || !RimContactWithin(cuts[i], first, rim))
+                {
+                    return null;
+                }
+            }
+        }
+        return cuts;
+    }
+
+    private static bool RimContactWithin(in Cutter cut, bool first, in Circle3D rim)
+    {
+        Face face = first ? cut.Corner.One.Face : cut.Corner.Two.Face;
+        var outline = new Kerf.Engine.Construction.Api.MakeFace(new FaceSurfaceAdaptor(face).Plane());
+        // The wire as the face's own TShape holds it, which is as the surface runs: a face used reversed (a bar's underside) holds
+        // its wire reversed, and that wire on the surface bounds the plane outside it, so every contact would be out
+        outline.Add(BrepTools.OuterWire(ShapeCasts.Face(face.Oriented(Orientation.Forward))));
+        if (!outline.IsDone)
+        {
+            return false;
+        }
+        Face outer = outline.Face();
+        double tolerance = Math.Max(Tolerance, Tool.Tolerance(face));
+        Point3D contact = first ? cut.Contact1(cut.Corner.Start) : cut.Contact2(cut.Corner.Start);
+        Vector3D axis = new(rim.Axis.Direction), from = new(rim.Origin, contact);
+        double height = from.Dot(axis);
+        Vector3D radial = from - axis * height;
+        Vector3D across = axis.Cross(radial);
+        for (int k = 0; k < 8; k++)
+        {
+            double angle = k * Math.PI / 4;
+            Point3D p = rim.Origin.Translated(axis * height + radial * Math.Cos(angle) + across * Math.Sin(angle));
+            var classifier = new Kerf.Engine.Classification.FaceClassifier(outer, p, tolerance);
+            if (classifier.State() is not (Containment.In or Containment.On))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
 
     private static Cutter[]? StraightCuts(Shape shape, IEnumerable<(Edge Edge, (double A, double B) Sizes, double? Radius)> items, Face[]? referenceFaces)
     {
@@ -158,35 +415,152 @@ internal static partial class FilletLimits
         return cuts;
     }
 
+    // The cuts of edges a size runs past the end of a face beside (decision 90609, placeholder): convex straight edges between
+    // planes with square ends, or whole circles between surfaces turned about their axis, no two sharing a face or a vertex. Each
+    // side is either within its face (its width known and not reached, or, on a straight edge, its contact line inside the face's
+    // outer boundary), or past its width where the face ends at a convex edge, the next face turning away from it. Null if any
+    // isn't, if one is at its limit (1847's and 1905's own constructions), or if none runs past
+    private static Cutter[]? OverflowCuts(Shape shape, IEnumerable<(Edge Edge, (double A, double B) Sizes, double? Radius)> items, Face[]? referenceFaces)
+    {
+        var parts = items.ToArray();
+        if (parts.Length == 0 || shape.AllSolids().Length != 1 || shape.Type is not (ShapeKind.Solid or ShapeKind.Compound))
+        {
+            return null;
+        }
+        var neighbours = new Neighbours(shape);
+        var cuts = new Cutter[parts.Length];
+        var taken = new HashSet<Shape>(ShapeHasher.Instance);
+        bool past = false;
+        for (int i = 0; i < parts.Length; i++)
+        {
+            Cancellation.ThrowIfRequested();
+            Edge edge = parts[i].Edge;
+            Corner corner;
+            Circle3D? rim = null;
+            if (Read(neighbours, edge) is { IsConvex: true } straight && EndsSquare(neighbours, straight))
+            {
+                corner = straight;
+            }
+            else if (ReadRim(neighbours, edge) is { IsConvex: true } round)
+            {
+                corner = round;
+                rim = new EdgeCurveAdaptor(edge).Circle();
+            }
+            else
+            {
+                return null;
+            }
+
+            // Apart: the tools would meet over a face two of them share, where "as if the face went on" says nothing of which is cut
+            if (!taken.Add(corner.One.Face) || !taken.Add(corner.Two.Face) || edge.AllVertices().Any(v => !taken.Add(v)))
+            {
+                return null;
+            }
+            double on1, on2;
+            if (parts[i].Radius is { } r)
+            {
+                on1 = on2 = r * corner.ContactPerRadius;
+            }
+            else
+            {
+                bool referenceIsOne = referenceFaces is null || corner.One.Face.IsSame(referenceFaces[i]);
+                on1 = referenceIsOne ? parts[i].Sizes.A : parts[i].Sizes.B;
+                on2 = referenceIsOne ? parts[i].Sizes.B : parts[i].Sizes.A;
+            }
+            cuts[i] = new Cutter(corner, on1, on2, parts[i].Radius, rim);
+            foreach ((Side side, bool first) in new[] { (corner.One, true), (corner.Two, false) })
+            {
+                double on = first ? on1 : on2;
+                if (side.Width is { } width)
+                {
+                    if (on > width + side.Tolerance)
+                    {
+                        if (!TurnsAway(neighbours, corner, side, rim))
+                        {
+                            return null;
+                        }
+                        past = true;
+                    }
+                    else if (on >= width - side.Tolerance)
+                    {
+                        return null;
+                    }
+                }
+                else if (rim is not null || !ContactWithin(cuts[i], first))
+                {
+                    return null;
+                }
+            }
+        }
+        return past ? cuts : null;
+    }
+
+    // Whether the face beside a corner ends, across its width, at a convex edge: the next face's outward normal has a part along
+    // the way the face runs into itself from the corner, so the face carried on would run out of the part, not into it. On a rim,
+    // in its section through the corner's point
+    private static bool TurnsAway(Neighbours neighbours, in Corner corner, in Side side, Circle3D? rim)
+    {
+        if (side.Opposite.IsDefault)
+        {
+            return false;
+        }
+        Face face = side.Face;
+        Face[] beyond = [.. neighbours.Faces(side.Opposite).Where(f => !f.IsSame(face))];
+        if (beyond.Length != 1)
+        {
+            return false;
+        }
+        Direction3D? next;
+        if (rim is not { } circle)
+        {
+            next = neighbours.Normal(beyond[0]);
+        }
+        else
+        {
+            var far = new EdgeCurveAdaptor(side.Opposite);
+            if (far.GetType() != CurveKind.Circle)
+            {
+                return false;
+            }
+            Circle3D farCircle = far.Circle();
+            Vector3D radial = new Vector3D(circle.Origin, corner.Start) * (1 / circle.Radius);
+            next = RimNormal(neighbours, beyond[0], farCircle, farCircle.Origin.Translated(radial * farCircle.Radius));
+        }
+        return next is { } normal && normal.Dot(side.Inward) > 1e-9;
+    }
+
     // Whether each contact line lies within its face's outer boundary, a hole in it or not, at nine points along the edge: where it
     // runs past the face's far edge onto the next face (one ChFi3d calls tangent, decision 1899), the ball touches that face and
     // ChFi3d's surface is right though it isn't the cylinder, and cutting the corner as if the face went on would be wrong
-    private static bool ContactsWithin(in Cutter cut)
+    private static bool ContactsWithin(in Cutter cut) => ContactWithin(cut, true) && ContactWithin(cut, false);
+
+    // The same for one side: the first face's, or the second's
+    private static bool ContactWithin(in Cutter cut, bool first)
     {
-        foreach ((Face face, bool first) in new[] { (cut.Corner.One.Face, true), (cut.Corner.Two.Face, false) })
+        Face face = first ? cut.Corner.One.Face : cut.Corner.Two.Face;
+        var surface = new FaceSurfaceAdaptor(face);
+        if (surface.GetType() != SurfaceKind.Plane)
         {
-            var surface = new FaceSurfaceAdaptor(face);
-            if (surface.GetType() != SurfaceKind.Plane)
+            return false;
+        }
+        var outline = new Kerf.Engine.Construction.Api.MakeFace(surface.Plane());
+        // The wire as the face's own TShape holds it, which is as the surface runs: a face used reversed (a bar's underside) holds
+        // its wire reversed, and that wire on the surface bounds the plane outside it, so every contact would be out
+        outline.Add(BrepTools.OuterWire(ShapeCasts.Face(face.Oriented(Orientation.Forward))));
+        if (!outline.IsDone)
+        {
+            return false;
+        }
+        Face outer = outline.Face();
+        double tolerance = Math.Max(Tolerance, Tool.Tolerance(face));
+        for (int i = 1; i <= 9; i++)
+        {
+            Point3D along = cut.Corner.Start.Translated(new Vector3D(cut.Corner.Along) * (cut.Corner.Length * i / 10));
+            Point3D contact = first ? cut.Contact1(along) : cut.Contact2(along);
+            var classifier = new Kerf.Engine.Classification.FaceClassifier(outer, contact, tolerance);
+            if (classifier.State() is not (Containment.In or Containment.On))
             {
                 return false;
-            }
-            var outline = new Kerf.Engine.Construction.Api.MakeFace(surface.Plane());
-            outline.Add(BrepTools.OuterWire(face));
-            if (!outline.IsDone)
-            {
-                return false;
-            }
-            Face outer = outline.Face();
-            double tolerance = Math.Max(Tolerance, Tool.Tolerance(face));
-            for (int i = 1; i <= 9; i++)
-            {
-                Point3D along = cut.Corner.Start.Translated(new Vector3D(cut.Corner.Along) * (cut.Corner.Length * i / 10));
-                Point3D contact = first ? cut.Contact1(along) : cut.Contact2(along);
-                var classifier = new Kerf.Engine.Classification.FaceClassifier(outer, contact, tolerance);
-                if (classifier.State() is not (Containment.In or Containment.On))
-                {
-                    return false;
-                }
             }
         }
         return true;
@@ -194,11 +568,25 @@ internal static partial class FilletLimits
 
     // The shape less each cut's region, checked (decision 90604, placeholder): what's taken away is the shape within the tools,
     // found by a second Boolean, and it has to lie inside the corner each tool rounds (between its two faces' planes and its
-    // edge's ends: a tool stands out past them, and must cut nothing there); the result's volume and what's taken away make up
-    // the shape's; and the result is valid
-    private static EngineOutcome? CutThrough(Shape shape, Cutter[] cuts)
+    // edge's ends: a tool stands out past them, and must cut nothing there), in pieces that each meet an edge cut (90610: a piece
+    // apart from them is another part of the shape the tool happened to reach); the result's volume and what's taken away make up
+    // the shape's; and the result is valid. A tool that stands out past the faces cuts what lies against them outside the corner, as
+    // a pin joined under a bar's face: there the tool flush with the faces is tried (decision 90612, placeholder)
+    private static EngineOutcome? CutThrough(Shape shape, Cutter[] cuts, bool flushToo, out bool opens, out bool outside)
     {
-        Shape[] tools = [.. cuts.Select(static c => c.Tool())];
+        EngineOutcome? cut = CutWith(shape, cuts, flush: false, out outside, out opens);
+        if (cut is null && outside && flushToo)
+        {
+            cut = CutWith(shape, cuts, flush: true, out _, out opens);
+        }
+        return cut;
+    }
+
+    private static EngineOutcome? CutWith(Shape shape, Cutter[] cuts, bool flush, out bool outside, out bool opens)
+    {
+        outside = false;
+        opens = false;
+        Shape[] tools = [.. cuts.Select(c => c.Tool(flush))];
         Shape? result = Boolean(new EngineCut(), shape, tools, out History? made);
         if (result is null || result.Value.AllSolids().Length != 1)
         {
@@ -212,11 +600,144 @@ internal static partial class FilletLimits
         double takenVolume = taken.Value.AllSolids().Length == 0 ? 0 : Integral.Volume(taken.Value);
         if (!InsideCorners(taken.Value, cuts))
         {
+            outside = true;
             return null;
         }
+        if (!EachMeetsAnEdge(taken.Value, cuts))
+        {
+            return null;
+        }
+        opens = Opens(shape, taken.Value, cuts);
         Shape solid = result.Value.AllSolids()[0];
         return Checked(shape, solid, made ?? new History(), -takenVolume, null,
                        [.. cuts.Select(static c => ((Shape)c.Corner.Edge, (Func<Face, bool>)(f => c.IsNewFace(f))))], ownSize: true);
+    }
+
+    // Whether every solid of what's taken away has one of the cut edges on it, at a quarter, half or three quarters of its length (a
+    // rim at its start and halfway round): a tool that reaches across a gap to another part of the shape takes a piece of it apart
+    private static bool EachMeetsAnEdge(Shape taken, Cutter[] cuts)
+    {
+        Point3D[] points = [.. cuts.SelectMany(static c => c.Rim is { } rim
+            ? new[] { c.Corner.Start, rim.Origin.Translated(new Vector3D(c.Corner.Start, rim.Origin)) }
+            : [.. Enumerable.Range(1, 3).Select(k => c.Corner.Start.Translated(new Vector3D(c.Corner.Along) * (c.Corner.Length * k / 4)))])];
+        foreach (Shape solid in taken.AllSolids())
+        {
+            Cancellation.ThrowIfRequested();
+            var classifier = new Kerf.Engine.Classification.SolidClassifier(solid);
+            bool meets = false;
+            foreach (Point3D p in points)
+            {
+                classifier.Perform(p, Math.Max(Tolerance, 10 * Precision.Confusion()));
+                if (classifier.State() != Containment.Out)
+                {
+                    meets = true;
+                    break;
+                }
+            }
+            if (!meets)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Whether what's taken away has a face on a surface other than a tool's own, a face beside an edge cut or at its ends, a face
+    // past the end of one it runs past, or a face round a hole in a face beside it (a face sharing an edge of that face's inner
+    // wires): the cut has broken through a wall into a space behind it (decision 90611, placeholder). The input's faces are known by
+    // their surfaces, as the Boolean's pieces of them keep them; a tool's, by its plane or its round
+    private static bool Opens(Shape shape, Shape taken, Cutter[] cuts)
+    {
+        var neighbours = new Neighbours(shape);
+        var known = new HashSet<Surface>(ReferenceEqualityComparer.Instance);
+        var planes = new List<Plane3D>();
+        void Know(Face face)
+        {
+            if (Tool.Surface(face, out _) is { } surface)
+            {
+                known.Add(surface);
+            }
+            if (neighbours.Normal(face) is not null)
+            {
+                planes.Add(new FaceSurfaceAdaptor(face).Plane());
+            }
+        }
+        foreach (Cutter cut in cuts)
+        {
+            foreach (Side side in new[] { cut.Corner.One, cut.Corner.Two })
+            {
+                Know(side.Face);
+                if (!side.Opposite.IsDefault && side.Width is { } width && cut.ContactOn(side.Face) > width + side.Tolerance)
+                {
+                    foreach (Face next in neighbours.Faces(side.Opposite))
+                    {
+                        Know(next);
+                    }
+                }
+                Wire outer = BrepTools.OuterWire(side.Face);
+                for (var wires = new Explorer(side.Face, ShapeKind.Wire); wires.More(); wires.Next())
+                {
+                    if (wires.Current().IsSame(outer))
+                    {
+                        continue;
+                    }
+                    for (var edges = new Explorer(wires.Current(), ShapeKind.Edge); edges.More(); edges.Next())
+                    {
+                        foreach (Face round in neighbours.Faces(ShapeCasts.Edge(edges.Current())))
+                        {
+                            Know(round);
+
+                            // And the faces beside a hole's own, as a blind hole's floor: one step, as a through hole's far end joins
+                            // the rest of the part
+                            if (!round.IsSame(side.Face))
+                            {
+                                foreach (Edge edge in neighbours.Edges(round))
+                                {
+                                    foreach (Face next in neighbours.Faces(edge))
+                                    {
+                                        Know(next);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            foreach (Vertex end in cut.Corner.Edge.AllVertices())
+            {
+                foreach (Face face in neighbours.Faces(end))
+                {
+                    Know(face);
+                }
+            }
+        }
+        foreach (Face face in taken.AllFaces())
+        {
+            if (Tool.Surface(face, out _) is { } surface && known.Contains(surface))
+            {
+                continue;
+            }
+            if (cuts.Any(c => c.IsNewFace(face)) || OnPlane(face, planes))
+            {
+                continue;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    // Whether a face lies in one of the planes, to the shape's tolerance
+    private static bool OnPlane(Face face, List<Plane3D> planes)
+    {
+        var surface = new FaceSurfaceAdaptor(face);
+        if (surface.GetType() != SurfaceKind.Plane)
+        {
+            return false;
+        }
+        Plane3D plane = surface.Plane();
+        Direction3D normal = plane.CoordinateSystem.ZDirection;
+        return planes.Any(other => Math.Abs(Math.Abs(normal.Dot(other.CoordinateSystem.ZDirection)) - 1) <= 1e-9
+                                   && other.DistanceTo(plane.CoordinateSystem.Origin) <= Tolerance);
     }
 
     // Every point of what's taken away, at its vertices and on a grid over each face, within one of the corners: on the inner side
@@ -260,12 +781,25 @@ internal static partial class FilletLimits
             foreach (Cutter cut in cuts)
             {
                 Corner c = cut.Corner;
-                double along = new Vector3D(c.Start, p).Dot(new Vector3D(c.Along));
-                if (along < -tol || along > c.Length + tol)
+                Point3D q = p;
+                if (cut.Rim is { } rim)
                 {
-                    continue;
+                    // Turned about the axis into the section through the corner's point, where its sides' normals are: a rim's corner
+                    // is the same all the way round
+                    Vector3D axis = new(rim.Axis.Direction), from = new(rim.Origin, p);
+                    double height = from.Dot(axis);
+                    double across = (from - axis * height).Magnitude;
+                    q = rim.Origin.Translated(axis * height + new Vector3D(rim.Origin, c.Start) * (across / rim.Radius));
                 }
-                if (new Vector3D(c.Start, p).Dot(new Vector3D(c.One.Normal)) > tol || new Vector3D(c.Start, p).Dot(new Vector3D(c.Two.Normal)) > tol)
+                else
+                {
+                    double along = new Vector3D(c.Start, p).Dot(new Vector3D(c.Along));
+                    if (along < -tol || along > c.Length + tol)
+                    {
+                        continue;
+                    }
+                }
+                if (new Vector3D(c.Start, q).Dot(new Vector3D(c.One.Normal)) > tol || new Vector3D(c.Start, q).Dot(new Vector3D(c.Two.Normal)) > tol)
                 {
                     continue;
                 }

@@ -56,6 +56,15 @@ public static class FilletDiagnostics
     /// </summary>
     public static DiagnosticCode ThroughWall { get; } = new("fillet.through-wall");
 
+    /// <summary>
+    /// A warning: the fillet or chamfer is wider than a face beside its edge, and runs past the face's end, where the face meets
+    /// the next one at a convex edge (lane FF round 2; decision 90609, placeholder): <c>fillet.past-face-end</c>. The result is the
+    /// edge's round (or chamfer) as if the face went on, cut where the part is: it meets the faces past that end at an edge, not
+    /// tangent, and the face it runs past is gone where it ran past. The message names the edges, and its
+    /// <see cref="DiagnosticValue.Limit"/> is the largest size that keeps the face.
+    /// </summary>
+    public static DiagnosticCode PastFaceEnd { get; } = new("fillet.past-face-end");
+
     /// <summary>An error: the size of a 2D fillet or chamfer at a corner couldn't be computed (no arc or line of that size
     /// touches both edges there): <c>fillet.size-not-computed</c>.</summary>
     public static DiagnosticCode SizeNotComputed { get; } = new("fillet.size-not-computed");

@@ -2301,6 +2301,7 @@ public static class Kerf.Fillets.FilletDiagnostics
   public static DiagnosticCode NotPlanar { get; }
   public static DiagnosticCode NotRounded { get; }
   public static DiagnosticCode OffRound { get; }
+  public static DiagnosticCode PastFaceEnd { get; }
   public static DiagnosticCode RadiusChangesAtACorner { get; }
   public static DiagnosticCode SelfIntersecting { get; }
   public static DiagnosticCode SizeNotComputed { get; }

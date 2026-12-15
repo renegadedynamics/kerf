@@ -833,26 +833,28 @@ internal static partial class FilletLimits
         }
 
         /// <summary>The solid to cut or add. One to cut stands out past the faces and the edge's ends, so that it shares no face
-        /// with the shape; one to add has to be flush with both.</summary>
-        public Shape Tool()
+        /// with the shape; one to add has to be flush with both. <paramref name="flush"/>: one to cut flush with the faces too, still
+        /// past the ends, so that it cuts nothing that lies against the faces outside the corner (decision 90612, placeholder).</summary>
+        public Shape Tool(bool flush = false)
         {
             if (Rim is { } rim)
             {
-                return RimTool(rim);
+                return RimTool(rim, flush);
             }
             double margin = Corner.IsConvex ? Math.Max(1, Math.Max(Corner.Length, Math.Max(On1, On2))) : 0;
-            return PrismTool(-margin, Corner.Length + margin, margin);
+            return PrismTool(-margin, Corner.Length + margin, margin, flush);
         }
 
-        /// <summary>The section, running from one place along the edge to another, and standing out past the faces by a margin.</summary>
-        public Shape PrismTool(double from, double to, double margin)
+        /// <summary>The section, running from one place along the edge to another, and standing out past the faces by a margin
+        /// unless <paramref name="flush"/>.</summary>
+        public Shape PrismTool(double from, double to, double margin, bool flush = false)
         {
             Direction3D along = Corner.Along;
             Point3D at = Corner.Start.Translated(new Vector3D(along) * from);
             Point3D p1 = Contact1(at), p2 = Contact2(at);
             var wire = new MakeWire();
             wire.Add(Curved(at, p1, p2));
-            if (Corner.IsConvex)
+            if (Corner.IsConvex && !flush)
             {
                 Vector3D n1 = new(Corner.One.Normal), n2 = new(Corner.Two.Normal);
                 Point3D a = p2.Translated(n2 * margin);
@@ -874,7 +876,7 @@ internal static partial class FilletLimits
         }
 
         // The section turned about the axis. One to cut stands out past both faces by as much as it can without reaching the axis
-        private Shape RimTool(Circle3D rim)
+        private Shape RimTool(Circle3D rim, bool flush)
         {
             Point3D at = Corner.Start;
             Line3D axisLine = new(rim.Axis);
@@ -887,7 +889,7 @@ internal static partial class FilletLimits
             Point3D p1 = OnAxisIfNear(Contact1(at)), p2 = OnAxisIfNear(Contact2(at));
             var wire = new MakeWire();
             wire.Add(Curved(at, p1, p2));
-            if (Corner.IsConvex)
+            if (Corner.IsConvex && !flush)
             {
                 Vector3D n1 = new(Corner.One.Normal), n2 = new(Corner.Two.Normal);
                 double margin = Math.Max(1, Math.Max(rim.Radius, Math.Max(On1, On2)));
@@ -962,6 +964,38 @@ internal static partial class FilletLimits
                 default:
                     return false;
             }
+        }
+
+        /// <summary>Whether a point lies in what a straight edge's cut takes away, to a tolerance: between the edge's ends, inside both
+        /// faces' planes, short of both contact lines, and outside the round (or on the edge's side of the chamfer's plane). False on a
+        /// rim (decision 90615, placeholder).</summary>
+        public bool Removes(in Point3D p, double tolerance)
+        {
+            if (Rim is not null)
+            {
+                return false;
+            }
+            Vector3D from = new(Corner.Start, p);
+            double along = from.Dot(new Vector3D(Corner.Along));
+            if (along < -tolerance || along > Corner.Length + tolerance
+                || from.Dot(new Vector3D(Corner.One.Normal)) > tolerance || from.Dot(new Vector3D(Corner.Two.Normal)) > tolerance)
+            {
+                return false;
+            }
+            Point3D c1 = Contact1(Corner.Start), c2 = Contact2(Corner.Start);
+            if (new Vector3D(c1, p).Dot(new Vector3D(Corner.One.Inward)) > tolerance || new Vector3D(c2, p).Dot(new Vector3D(Corner.Two.Inward)) > tolerance)
+            {
+                return false;
+            }
+            if (Radius is { } r)
+            {
+                Vector3D off = new(Centre(Corner.Start), p);
+                off -= new Vector3D(Corner.Along) * off.Dot(new Vector3D(Corner.Along));
+                return off.Magnitude >= r - tolerance;
+            }
+            Vector3D normal = new Vector3D(c1, c2).Cross(new Vector3D(Corner.Along));
+            double side = normal.Dot(new Vector3D(c1, p)), edge = normal.Dot(new Vector3D(c1, Corner.Start));
+            return side * Math.Sign(edge) >= -tolerance * normal.Magnitude;
         }
 
         /// <summary>Whether a face of the result lies on the fillet's cylinder, or the chamfer's plane.</summary>
