@@ -121,4 +121,48 @@ public class StiffArcLengthTests
             Assert.True(p.DistanceTo(truth) <= 1e-11 * length, $"t {t}: {p.DistanceTo(truth) / length:E2} of the length");
         }
     }
+    // Poles (0, 3, -1, 1) on the x axis: the curve turns back where its speed passes through zero, a kink in the speed
+    // that makes it stiff (review 1, N2), with no extreme weight
+    private static Edge Backtrack() => new Bezier(P(0, 0, 0), P(3, 0, 0), P(-1, 0, 0), P(1, 0, 0)).Edge;
+
+    [Fact]
+    public void A_tiny_length_on_a_stiff_curve_is_measured_not_snapped_to_the_start()
+    {
+        // Review 1, N1: lengths up to Precision.Confusion (1e-7) answered the start exactly on a stiff curve
+        var e = Backtrack();
+        foreach (double t in new[] { 1e-9, 1e-8, 1e-6 })
+        {
+            var truth = Truth(e, t, out double length);
+            var p = e.PositionAt(t);
+            Assert.True(p.X > 0, $"t {t}: {p} is the start");
+            // Within a hundredth of the length asked of the true point: far tighter than the 1e-9 absolute a length under 1
+            // is settled to (decision 1768), which the walk beats here (4e-12 at 1e-6, under 1e-12 at 1e-9)
+            Assert.True(p.DistanceTo(truth) <= 0.01 * t * length, $"t {t}: {p} against {truth}");
+        }
+        Assert.Equal(e.StartPoint(), e.PositionAt(0));
+    }
+
+    [Fact]
+    public void Points_by_length_on_shared_curves_from_many_threads_are_those_of_curves_seen_afresh()
+    {
+        // Decision 90343: a frozen curve keeps its stiffness verdict and panels; kept ones are shared across threads, and
+        // the answers are those of a curve whose verdict nothing has kept yet, bit for bit
+        Func<Edge>[] makers =
+        [
+            Backtrack,
+            () => new Bezier(P(0, 0, 0), P(0, 0, 0.01), P(10, 10, 0), P(10, 0, 0)).Edge,
+            () => new Spline(Enumerable.Range(0, 12).Select(i => P(i, Math.Sin(i), 0.1 * i * i)).ToArray()).Edge,
+        ];
+        var ts = Enumerable.Range(0, 64).Select(i => (i + 0.37) / 64.0).ToArray();
+        foreach (var make in makers)
+        {
+            var fresh = ts.Select(t => make().PositionAt(t)).ToArray();
+            var shared = make();
+            var together = new Point3D[ts.Length];
+            Parallel.For(0, ts.Length, new ParallelOptions { MaxDegreeOfParallelism = 8 }, i => together[i] = shared.PositionAt(ts[i]));
+            var again = ts.Select(t => shared.PositionAt(t)).ToArray();
+            Assert.Equal(fresh, together);
+            Assert.Equal(fresh, again);
+        }
+    }
 }
