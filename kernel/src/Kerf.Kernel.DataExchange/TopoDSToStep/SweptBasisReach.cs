@@ -62,8 +62,9 @@ internal static class SweptBasisReach
         }
         double t1 = curve.FirstParameter, t2 = curve.LastParameter;
         double first = inner.FirstParameter, last = inner.LastParameter;
-        // A reach past the trim by no more than the model's resolution in space is the trim's: nothing past it to hold
-        double lo = Past(inner, r1, t1) ? r1 : t1, hi = Past(inner, r2, t2) ? r2 : t2;
+        // Over the trim and, beyond it, the face's reach: a reach past the trim by no more than the model's resolution in
+        // space is the trim's, nothing past it to hold
+        double lo = r1 < t1 && Past(inner, r1, t1) ? r1 : t1, hi = r2 > t2 && Past(inner, r2, t2) ? r2 : t2;
         bool trimmedBezier = inner is BezierCurve3D && (t1 > first || t2 < last);
         if (lo >= t1 && hi <= t2 && !trimmedBezier)
         {
@@ -82,7 +83,7 @@ internal static class SweptBasisReach
         return lo > spline.FirstParameter || hi < spline.LastParameter ? spline.Segmented(lo, hi) : spline;
     }
 
-    // Whether the curve at reach is further from it at bound than the model's resolution (Precision.Confusion)
+    // Whether the curve at reach (past bound) is further from it at bound than the model's resolution (Precision.Confusion)
     private static bool Past(Curve3D curve, double reach, double bound) =>
         reach != bound && curve.Value(reach).DistanceTo(curve.Value(bound)) > global::Kerf.Engine.Foundation.Precision.Confusion();
 
@@ -157,8 +158,29 @@ internal static class SweptBasisReach
         var P = new NCollection_Array1<Point3D>(poles.ToArray(), 0, 1, poles.Count);
         var K = new NCollection_Array1<double>(knots.ToArray(), 0, 1, knots.Count);
         var M = new NCollection_Array1<int>(mults.ToArray(), 0, 1, mults.Count);
-        return g.IsRational
+        BSplineCurve3D continued = g.IsRational
             ? new BSplineCurve3D(P, new NCollection_Array1<double>(weights.ToArray(), 0, 1, weights.Count), K, M, p)
             : new BSplineCurve3D(P, K, M, p);
+        // The joining knots removed: the overhang is the end span's own polynomial, so each comes out exactly (to rounding),
+        // leaving the curve as smooth there as it is, never C0 (a C0 knot made the read-back surface C0, which an Offset of
+        // the part read back refused, and rewrites piled the knots up: review 1)
+        double size = 1;
+        foreach (Point3D q in poles)
+        {
+            size = Math.Max(size, Math.Abs(q.X) + Math.Abs(q.Y) + Math.Abs(q.Z));
+        }
+        foreach (var (part, _, _) in ends)
+        {
+            double joint = part.B <= first ? first : g.LastParameter;
+            for (int i = 2; i < continued.Knots.Count; i++)
+            {
+                if (continued.Knots[i - 1] == joint)
+                {
+                    continued.RemoveKnot(i, 0, 1e-12 * size);
+                    break;
+                }
+            }
+        }
+        return continued;
     }
 }

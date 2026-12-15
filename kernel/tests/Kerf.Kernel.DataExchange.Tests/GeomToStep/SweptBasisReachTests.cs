@@ -36,6 +36,9 @@ public sealed class SweptBasisReachTests
         Assert.NotNull(continued);
         Assert.Equal(lo, continued.FirstParameter, 15);
         Assert.Equal(hi, continued.LastParameter, 15);
+        // Its joining knots taken out: the same knots as the curve's, its ends moved, and as smooth as it
+        Assert.Equal(curve.Knots.Count, continued.Knots.Count);
+        Assert.Equal(curve.Continuity, continued.Continuity);
         for (int i = 0; i <= 40; i++)
         {
             double t = lo + (hi - lo) * i / 40;

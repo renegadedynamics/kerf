@@ -695,7 +695,13 @@ public static class Step
     /// </summary>
     private static Diagnostic? TolerancesGrown(CafReader reader, ModelNode model)
     {
+        // The read's own cap: the larger of the file's uncertainty and read.maxprecision.val (ActorRead's MaxTolerance3d for
+        // the healing), with a margin of a part in a thousand for the healing sitting at its cap (review 1)
         double limit = reader.Reader().WS()?.Model() is StepModel stepModel ? stepModel.InternalParameters.ReadMaxPrecisionVal : 1.0;
+        if (reader.Reader().WS()?.TransferReader()?.Actor() is global::Kerf.Engine.Exchange.Step.ActorRead actor)
+        {
+            limit = Math.Max(limit, actor.LargestMaxTolerance);
+        }
         if (!(limit > 0))
         {
             return null;
@@ -731,7 +737,7 @@ public static class Step
                         double tolerance = kind == ShapeKind.Edge
                             ? Kerf.Engine.Topology.Brep.Tool.Tolerance(Kerf.Engine.Topology.ShapeCasts.Edge(sub))
                             : Kerf.Engine.Topology.Brep.Tool.Tolerance(Kerf.Engine.Topology.ShapeCasts.Vertex(sub));
-                        if (tolerance > limit)
+                        if (tolerance > limit * 1.001)
                         {
                             count++;
                             here = Math.Max(here, tolerance);
@@ -740,7 +746,10 @@ public static class Step
                 }
                 if (here > 0)
                 {
-                    parts.Add((string.IsNullOrEmpty(node.Name) ? "an unnamed part" : $"'{node.Name}'", here));
+                    // (Kerf's and OCCT's writers name a product they weren't given a name for 'Kerf STEP translator n' or
+                    // 'Open CASCADE STEP translator n': no name of the maker's, so said as unnamed)
+                    bool unnamed = string.IsNullOrEmpty(node.Name) || node.Name.Contains("STEP translator", StringComparison.Ordinal);
+                    parts.Add((unnamed ? "an unnamed part" : $"'{node.Name}'", here));
                     largest = Math.Max(largest, here);
                 }
             }

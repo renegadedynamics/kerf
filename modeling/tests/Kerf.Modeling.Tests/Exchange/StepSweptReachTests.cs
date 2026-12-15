@@ -37,6 +37,58 @@ public class StepSweptReachTests(ITestOutputHelper output)
         return Extrude(FillOutline(outline).Value, 10).Value;
     }
 
+    // A bowl turned from an interpolating spline: a multi-span B-spline meridian
+    private static Part SplineBowl()
+    {
+        Point3D[] side = [P(20, 0), P(32, 8), P(28, 22), P(33, 41), P(40, 60)];
+        Curve outline = new Curve().Add([new Spline(side), new Polyline(side[^1], P(0, 60), P(0, 0), side[0])]).Value;
+        return Revolve(Frame3D.XZ * FillOutline(outline).Value, Axis3D.ZAxis).Value;
+    }
+
+    // The bowl with its Bézier meridian replaced in the BRep text by the same cubic as an untrimmed B-spline over [a, b]
+    // (its poles the Bézier's blossoms): the face's pcurves, 0 to 1, run past the spline's knots
+    private static Part ShortSplineBowl(double a, double b)
+    {
+        Point3D[] q = [P(20, 0), P(35, 10), P(30, 40), P(40, 60)];
+        Point3D Blossom(double t1, double t2, double t3)
+        {
+            var r = q.ToArray();
+            foreach (double t in new[] { t1, t2, t3 })
+            {
+                for (int i = 0; i < r.Length - 1; i++)
+                {
+                    r[i] = new Point3D((1 - t) * r[i].X + t * r[i + 1].X, (1 - t) * r[i].Y + t * r[i + 1].Y, (1 - t) * r[i].Z + t * r[i + 1].Z);
+                }
+            }
+            return r[0];
+        }
+        Point3D[] poles = [Blossom(a, a, a), Blossom(a, a, b), Blossom(a, b, b), Blossom(b, b, b)];
+        // In the XZ plane turned about Z: (r, z) is (x, 0, z) in the text
+        string spline = "7 0 0 3 4 2 " + string.Join(" ", poles.Select(p => FormattableString.Invariant($"{p.X:R} 0 {p.Y:R}")))
+                        + FormattableString.Invariant($" {a:R} 4 {b:R} 4");
+        string text = Brep(Bowl()).Replace("\r\n", "\n");
+        const string Bezier = "8 0 1\n6 0 3 20 0 0  35 0 10  30 0 40  40 0 60  \n";
+        int surfaces = text.IndexOf("\nSurfaces ", StringComparison.Ordinal);
+        int at = text.IndexOf(Bezier, surfaces, StringComparison.Ordinal);
+        Assert.True(at > 0);
+        text = text[..at] + spline + "\n" + text[(at + Bezier.Length)..];
+        return new Part([Importers.ImportBrep(new MemoryStream(Encoding.ASCII.GetBytes(text))).Value.Solids().Single()]);
+    }
+
+    // The turned face's meridian, as the part holds it
+    private static global::Kerf.Geometry.BSplineCurve3D Meridian(Part part)
+    {
+        foreach (Kerf.Topology.Face face in part.Faces())
+        {
+            if (Tool.Surface(face) is global::Kerf.Geometry.RevolutionSurface r)
+            {
+                var c = r.BasisCurve is global::Kerf.Geometry.TrimmedCurve3D t ? t.BasisCurve : r.BasisCurve;
+                return Assert.IsType<global::Kerf.Geometry.BSplineCurve3D>(c);
+            }
+        }
+        throw new InvalidOperationException("no turned face");
+    }
+
     private static string Brep(IShape shape)
     {
         var stream = new MemoryStream();
@@ -164,9 +216,53 @@ public class StepSweptReachTests(ITestOutputHelper output)
         Assert.Equal(Severity.Warning, warning.Severity);
         Assert.True(warning.TryGetValue("count", out double count) && count >= 2);
         Assert.True(warning.TryGetValue("largest", out double largest));
-        Assert.Equal(6.78203832510628, largest, 1e-6);
+        // at least the gap between the face's edges and the surface read, 3.57 (the meridian cut at 0.1 starts at z = 3.57,
+        // the rim circle at z = 0 lies that far off it), measured apart from the read's healing
+        Assert.True(largest >= 3.57, $"largest {largest}");
         Assert.True(warning.TryGetValue(DiagnosticValue.Limit, out double limit));
         Assert.Equal(1, limit);
-        Assert.Contains("6.78204 mm", warning.Message, StringComparison.Ordinal);
+        Assert.Contains("an unnamed part", warning.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(0.1, 0.9)]
+    [InlineData(0, 0.6)]
+    public void A_turned_face_past_its_spline_meridians_trim_is_written_whole(double a, double b)
+    {
+        // A multi-span B-spline meridian trimmed inside its knots (review 1: read back 11920 for 195312 before 91151)
+        var whole = SplineBowl();
+        var bowl = Narrowed(whole, a, b);
+        Assert.True(bowl.IsValid);
+        Assert.Equal(whole.Volume, bowl.Volume, 1e-9 * whole.Volume);
+        var back = RoundTrip(bowl);
+        AssertSame(bowl, back);
+        Assert.Equal(whole.Volume, back.Volume, 1e-7 * whole.Volume);
+    }
+
+    [Fact]
+    public void A_turned_face_past_its_spline_meridians_knots_is_written_whole_and_smooth()
+    {
+        // The meridian carried on past its knots for the face (decision 91151), its joining knots taken out again (review
+        // 1: left in, the surface read back was C0 there and Offset of the part refused it)
+        var bowl = ShortSplineBowl(0.1, 0.9);
+        Assert.True(bowl.IsValid);
+        Assert.Equal(Bowl().Volume, bowl.Volume, 1e-9 * Bowl().Volume);
+        var back = RoundTrip(bowl);
+        AssertSame(bowl, back);
+        Assert.Equal(Bowl().Volume, back.Volume, 1e-7 * Bowl().Volume);
+        var meridian = Meridian(back);
+        output.WriteLine($"meridian read back: knots [{string.Join(", ", meridian.Knots)}], multiplicities [{string.Join(", ", meridian.Multiplicities)}], {meridian.Continuity}");
+        Assert.NotEqual(global::Kerf.Geometry.Continuity.C0, meridian.Continuity);
+        Assert.Equal(2, meridian.Knots.Count);
+        // An offset of the part read back builds, the same as the part's before writing
+        var before = Offset(bowl, 1);
+        var after = Offset(back, 1);
+        Assert.True(before.IsSuccess, before.Error?.Message);
+        Assert.True(after.IsSuccess, after.Error?.Message);
+        Assert.Equal(before.Value.Volume, after.Value.Volume, 1e-7 * before.Value.Volume);
+        // Written again, no knots are added
+        var again = RoundTrip(back);
+        Assert.Equal(meridian.Knots.Count, Meridian(again).Knots.Count);
+        Assert.Equal(Bowl().Volume, again.Volume, 1e-7 * Bowl().Volume);
     }
 }

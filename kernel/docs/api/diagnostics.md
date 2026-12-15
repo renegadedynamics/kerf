@@ -332,7 +332,8 @@ is a warning that it declares more than one, each part converted from its own; i
 model's `ModelNode.FileUnits`. Properties of `Step`: `ExchangeDiagnostics.UnitMissing`, `ExchangeDiagnostics.UnitsMixed`.
 
 `exchange.tolerance-grown` is a warning on a STEP read that succeeded (decision 91152): edges or vertices of the shapes read
-came out with tolerances above the read's largest, `read.maxprecision.val` (1 mm), which the read reaches only where the
+came out with tolerances above the read's largest (the larger of `read.maxprecision.val`, 1 mm, and the file's
+uncertainty, with a margin of a part in a thousand), which the read reaches only where the
 data's edges lie that far off its surfaces (a surface cut short of its face, as Kerf's own writer did before decision
 91151, Swarf's request 67; or edges drawn elsewhere). The shape checks as valid at those tolerances, but its volume, boxes
 and distances may be wrong by as much. Its message names the parts holding them (the first eight), each with its largest
