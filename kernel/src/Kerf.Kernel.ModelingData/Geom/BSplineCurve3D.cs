@@ -623,6 +623,15 @@ public sealed partial class BSplineCurve3D : BoundedCurve3D
 
         double eps = Max(Epsilon(absUMax), tolerance);
 
+        // Kerf (decision 90382): never more than half the least gap between two knots. Wider, inserting U1 merged it with the
+        // last knot within eps rather than the knot it stands on, and the start was taken past every knot within eps of it:
+        // knots k⁸ from 0 have twenty within 1e-9 of it, and the segment of [0, 1] lost the first span and was 1.3 off the curve
+        // there. Knots 2e-9 or more apart (or 2 Epsilon(|U|) at the default tolerance 0) see OCCT's eps.
+        for (int g = _knots.Lower() + 1; g <= _knots.Upper(); g++)
+        {
+            eps = Min(eps, (_knots.Value(g) - _knots.Value(g - 1)) / 2);
+        }
+
         InsertKnots(knots, mults, eps);
 
         if (_periodic)

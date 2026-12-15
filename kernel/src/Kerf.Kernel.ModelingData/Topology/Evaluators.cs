@@ -419,10 +419,37 @@ internal static class CurveMeasures
             return null;
         }
 
-        double[] breaks = curve is Engine.Topology.Adaptors.WireCurveAdaptor wire
-            ? Engine.Measurement.IntegrationSpans.Merge(wire.IntegrationBreaks(), [curve.FirstParameter(), curve.LastParameter()])
-            : Engine.Measurement.IntegrationSpans.Of(curve);
-        return breaks.Length > curve.NbIntervals(Continuity.CN) + 1 ? breaks : null;
+        // Every distinct knot, however crowded (decision 90381): breaks merged at an absolute 1e-12 left nine spans of knots k⁸
+        // from 0 to one interval, its Gauss points straddling a tenth of the curve
+        double[] breaks;
+        if (curve is Engine.Topology.Adaptors.WireCurveAdaptor wire)
+        {
+            double[] own = wire.IntegrationBreaks();
+            breaks = Engine.Measurement.IntegrationSpans.Merge(own, [curve.FirstParameter(), curve.LastParameter()],
+                                                               Engine.Measurement.IntegrationSpans.ApartKeeping(own));
+        }
+        else
+        {
+            breaks = Engine.Measurement.IntegrationSpans.Of(curve, everyKnot: true);
+        }
+
+        // Knots closer than OCCT's parametric tolerance (decision 90381) are walked span by span too: OCCT's search settles the
+        // parameter to about that, and where 1e-15 of the parameter is a pole's width (knots k⁸ about 0.5) its point was 0.04
+        // along the curve from the length asked for
+        return breaks.Length > curve.NbIntervals(Continuity.CN) + 1 || Crowded(breaks) ? breaks : null;
+    }
+
+    private static bool Crowded(double[] breaks)
+    {
+        for (int i = 1; i < breaks.Length; i++)
+        {
+            if (breaks[i] - breaks[i - 1] < Engine.Foundation.Precision.PConfusion())
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static double Piece(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double a, double b) =>
@@ -476,7 +503,10 @@ internal static class CurveMeasures
     private static double Solve(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double u, double stop, double target, bool forward)
     {
         double lo = Math.Min(u, stop), hi = Math.Max(u, stop), t = u + (stop - u) * 0.5;
-        for (int i = 0; i < 100 && hi - lo > 1e-15 * Math.Max(1, Math.Abs(t)); i++)
+        // The bracket closes to 1e-15 of the parameter, or on a span narrower than 1e-9 to two units in the last place
+        // (decision 90381: a span of 1e-20 was given its middle, a pole's width from the point)
+        double settled = hi - lo < 1e-9 ? 2 * (Math.BitIncrement(Math.Abs(t)) - Math.Abs(t)) : 1e-15 * Math.Max(1, Math.Abs(t));
+        for (int i = 0; i < 100 && hi - lo > settled; i++)
         {
             double g = (forward ? Piece(curve, u, t) : Piece(curve, t, u)) - target;
             if (Math.Abs(g) <= 1e-12 * Math.Max(1, target))

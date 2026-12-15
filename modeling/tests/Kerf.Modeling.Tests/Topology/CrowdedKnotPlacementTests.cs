@@ -47,13 +47,64 @@ public class CrowdedKnotPlacementTests
         return (a + b) / 2;
     }
 
-    [Theory(Skip = "Open (lane FB): the Curve's PositionAt at positions 0 to 0.45 of k⁸ knots isn't on the wire's curve (PositionAt(0) = (1.079, 0, 0.475), the spline starts at (0, 0, 0)); see decision 90321")]
+    // The length along the spline from its start to each knot, independent of the kernel: Simpson's rule on 64 panels of every
+    // span, the speed from the spline's derivative (exact for its polynomial pieces to far below the tolerances here)
+    private static double[] LengthsAtKnots(BSplineCurve3D spline, double[] knots)
+    {
+        var at = new double[knots.Length];
+        for (int s = 0; s + 1 < knots.Length; s++)
+        {
+            double a = knots[s], h = (knots[s + 1] - a) / 64, sum = 0;
+            for (int j = 0; j <= 64; j++)
+                sum += (j == 0 || j == 64 ? 1 : j % 2 == 1 ? 4 : 2) * spline.Derivative(a + j * h, 1).Magnitude;
+            at[s + 1] = at[s] + sum * h / 3;
+        }
+        return at;
+    }
+
+    [Theory]
+    [InlineData(9, 300)] // review 1's wave: Length 80.3628 for 80.6520, PositionAt(0) at the fifth pole, 100 of 101 positions off
+    [InlineData(5, 200)] // PositionAt(0) at (0.605, 0, 0.328)
+    public void A_curve_on_crowded_knots_is_measured_and_walked_by_its_length(int degree, int count)
+    {
+        var (spline, knots) = Wave(degree, count, false);
+        var edge = ShapeFactory.FromCurve(spline).Value;
+        var curve = new Curve([edge]);
+        var lengths = LengthsAtKnots(spline, knots);
+        double total = lengths[^1];
+        Assert.Equal(total, edge.Length, 1e-5); // Simpson on 64 panels a span is good to about 1e-6 here; the base was 0.29 short
+        Assert.Equal(total, curve.Length, 1e-5);
+        for (int i = 0; i <= 20; i++)
+        {
+            double f = i / 20.0;
+            foreach (var position in new[] { edge.PositionAt(f), curve.PositionAt(f) })
+            {
+                // The point's length from the start, by the independent lengths: up to the knot before it, then Simpson to it
+                double t = Nearest(spline, knots, position);
+                Assert.True((spline.Evaluate(t) - position).Magnitude < 1e-7, $"{f}: off the curve");
+                int s = Math.Max(0, Array.FindLastIndex(knots, k => k <= t));
+                s = Math.Min(s, knots.Length - 2);
+                double a = knots[s], h = (t - a) / 64, sum = 0;
+                for (int j = 0; j <= 64; j++)
+                    sum += (j == 0 || j == 64 ? 1 : j % 2 == 1 ? 4 : 2) * spline.Derivative(a + j * h, 1).Magnitude;
+                double along = lengths[s] + sum * h / 3;
+                Assert.True(Math.Abs(along - f * total) < 1e-5, $"{f}: {along} along the curve for {f * total}");
+            }
+        }
+    }
+
+    [Theory]
     [InlineData(9, 300, false)] // review 1's P2: threw "Failed to find point on curve" at 11 of 21 positions, 0 to 0.5
     [InlineData(3, 101, true)] // k⁸ about 0.5: threw at 0.5
     public void A_curve_on_crowded_knots_is_placed_on_it_along_its_tangent(int degree, int count, bool middle)
     {
         var (spline, knots) = Wave(degree, count, middle);
         var curve = new Curve([ShapeFactory.FromCurve(spline).Value]);
+        // How far one unit in the last place of the parameter moves the point at worst (decision 90381): on knots k⁸ about 0.5
+        // the spans by 0.5 are 1e-14 wide and an ulp there moves it 2.4e-5, so no parameter gives a point nearer the curve's
+        // than that; elsewhere, and on knots k⁸ from 0, it is below 1e-13 and the bar is 1e-7
+        double ulp = knots.Where(k => k > 0 && k < 1).Max(k => (spline.Evaluate(k) - spline.Evaluate(Math.BitDecrement(k))).Magnitude);
+        double near = Math.Max(1e-7, 4 * ulp);
         Placement? previous = null;
         for (int i = 0; i <= 10; i++)
         {
@@ -62,8 +113,8 @@ public class CrowdedKnotPlacementTests
             var origin = placement.Origin;
             // On the curve, at the position asked for
             double t = Nearest(spline, knots, origin);
-            Assert.True((spline.Evaluate(t) - origin).Magnitude < 1e-7, $"{f}: {(spline.Evaluate(t) - origin).Magnitude} off the curve");
-            Assert.True((curve.PositionAt(f) - origin).Magnitude < 1e-7, $"{f}: not at PositionAt");
+            Assert.True((spline.Evaluate(t) - origin).Magnitude < near, $"{f}: {(spline.Evaluate(t) - origin).Magnitude} off the curve");
+            Assert.True((curve.PositionAt(f) - origin).Magnitude < near, $"{f}: not at PositionAt");
             // z along the derivative, x and y unit and square to it
             var frame = placement.Frame;
             Vector3D z = frame.ZDirection, x = frame.XDirection;

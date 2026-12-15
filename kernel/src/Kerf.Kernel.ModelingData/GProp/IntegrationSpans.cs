@@ -31,18 +31,70 @@ internal static class IntegrationSpans
 
     /// <summary>The breaks of <paramref name="curve"/> over [<paramref name="first"/>, <paramref name="last"/>], sorted, with
     /// both ends; just the ends where the curve has no spans.</summary>
-    public static double[] OfCurve(Curve3D? curve, double first, double last)
+    /// <remarks>With <paramref name="everyKnot"/>, every distinct knot is kept, however close to the next (decision 90381): a
+    /// length's own Gauss loop integrates any interval, and a span of 1e-20 can hold a pole's worth of the curve.</remarks>
+    public static double[] OfCurve(Curve3D? curve, double first, double last, bool everyKnot = false)
     {
         var breaks = new List<double>();
         AddCurve(curve, first, last, breaks);
-        return Finish(breaks, first, last);
+        return Finish(breaks, first, last, everyKnot ? ApartKeeping(curve) : Apart);
+    }
+
+    /// <summary>
+    /// How near breaks may be and both stay, every distinct knot of <paramref name="curve"/> kept (decision 90381): the usual
+    /// 1e-12, or less than half the least gap between its knots where they crowd closer than that (knots k⁸ from 0 put nine
+    /// spans and a tenth of the length in [0, 2e-12]), so such knots aren't merged and the Gauss points don't straddle them.
+    /// Curves whose knots are 2e-12 or more apart get 1e-12, as before.
+    /// </summary>
+    internal static double ApartKeeping(Curve3D? curve) => Math.Min(Apart, LeastKnotGap(curve) / 2);
+
+    /// <summary>The least positive gap between consecutive values of <paramref name="sorted"/> (infinity if none), halved and
+    /// capped at the usual 1e-12: how near the breaks of curves already kept by <see cref="ApartKeeping(Curve3D?)"/> may come.</summary>
+    internal static double ApartKeeping(ReadOnlySpan<double> sorted)
+    {
+        double least = double.PositiveInfinity;
+        for (int i = 1; i < sorted.Length; i++)
+        {
+            double gap = sorted[i] - sorted[i - 1];
+            if (gap > 0 && gap < least)
+            {
+                least = gap;
+            }
+        }
+
+        return Math.Min(Apart, least / 2);
+    }
+
+    private static double LeastKnotGap(Curve3D? curve)
+    {
+        switch (curve)
+        {
+            case BSplineCurve3D b:
+            {
+                double least = double.PositiveInfinity;
+                for (int i = 1; i < b.Knots.Count; i++)
+                {
+                    least = Math.Min(least, b.Knots[i] - b.Knots[i - 1]);
+                }
+
+                return least;
+            }
+            case TrimmedCurve3D t:
+                return LeastKnotGap(t.BasisCurve);
+            case OffsetCurve3D o:
+                return LeastKnotGap(o.BasisCurve);
+            default:
+                return double.PositiveInfinity;
+        }
     }
 
     /// <summary>
     /// The breaks of the curve an adaptor stands for over its range (decision 2986): of its 3D curve, an edge's included, or
     /// its intervals of CN where it has none (an edge known only by its pcurve), merged with those intervals either way.
     /// </summary>
-    public static double[] Of(Kerf.Engine.Geometry.Adaptors.CurveAdaptorBase c)
+    /// <remarks>With <paramref name="everyKnot"/>, every distinct knot of the 3D curve is kept, as
+    /// <see cref="OfCurve(Curve3D?, double, double, bool)"/>.</remarks>
+    public static double[] Of(Kerf.Engine.Geometry.Adaptors.CurveAdaptorBase c, bool everyKnot = false)
     {
         double first = c.FirstParameter(), last = c.LastParameter();
         int n = c.NbIntervals(Continuity.CN);
@@ -63,7 +115,13 @@ internal static class IntegrationSpans
             Kerf.Engine.Geometry.Adaptors.CurveAdaptor a => a.Curve(),
             _ => null,
         };
-        return curve is null ? cn.AsSpan().ToArray() : Merge(cn.AsSpan(), OfCurve(curve, first, last));
+        if (curve is null)
+        {
+            return cn.AsSpan().ToArray();
+        }
+
+        double apart = everyKnot ? ApartKeeping(curve) : Apart;
+        return Merge(cn.AsSpan(), OfCurve(curve, first, last, everyKnot), apart);
     }
 
     /// <summary>The breaks of a 2D <paramref name="curve"/> (a pcurve) over [<paramref name="first"/>, <paramref name="last"/>].</summary>
@@ -114,8 +172,8 @@ internal static class IntegrationSpans
     };
 
     /// <summary>The sorted union of <paramref name="a"/> and <paramref name="b"/>, each sorted, without repeats closer than
-    /// the integration's least interval.</summary>
-    public static double[] Merge(ReadOnlySpan<double> a, ReadOnlySpan<double> b)
+    /// the integration's least interval (or <paramref name="apart"/>, decision 90381).</summary>
+    public static double[] Merge(ReadOnlySpan<double> a, ReadOnlySpan<double> b, double apart = Apart)
     {
         var all = new List<double>(a.Length + b.Length);
         foreach (double x in a)
@@ -132,7 +190,7 @@ internal static class IntegrationSpans
         var merged = new List<double>(all.Count);
         foreach (double x in all)
         {
-            if (merged.Count == 0 || x - merged[^1] > Apart)
+            if (merged.Count == 0 || x - merged[^1] > apart)
             {
                 merged.Add(x);
             }
@@ -321,14 +379,14 @@ internal static class IntegrationSpans
         return min > 0 ? max / min : double.PositiveInfinity;
     };
 
-    private static double[] Finish(List<double> breaks, double first, double last)
+    private static double[] Finish(List<double> breaks, double first, double last, double apart = Apart)
     {
         double lo = Math.Min(first, last), hi = Math.Max(first, last);
         var inside = new List<double>(breaks.Count + 2) { lo };
         breaks.Sort();
         foreach (double x in breaks)
         {
-            if (x - inside[^1] > Apart && hi - x > Apart)
+            if (x - inside[^1] > apart && hi - x > apart)
             {
                 inside.Add(x);
             }
