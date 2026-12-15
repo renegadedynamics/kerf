@@ -789,8 +789,8 @@ public class LoftEndsProofTests
     [Fact]
     public void A_time_limit_must_be_positive_or_infinite()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new ModelLoftOptions { TimeLimit = TimeSpan.Zero });
-        Assert.Throws<ArgumentOutOfRangeException>(() => new ModelLoftOptions { TimeLimit = TimeSpan.FromSeconds(-1) });
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new ModelLoftOptions { TimeLimit = TimeSpan.Zero });
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new ModelLoftOptions { TimeLimit = TimeSpan.FromSeconds(-1) });
         Assert.Equal(Timeout.InfiniteTimeSpan, new ModelLoftOptions { TimeLimit = Timeout.InfiniteTimeSpan }.TimeLimit);
     }
 

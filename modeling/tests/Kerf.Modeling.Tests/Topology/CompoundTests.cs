@@ -189,7 +189,7 @@ public class CompoundAlgebraTests
     {
         var part = new Part(global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape);
         Check.Same(part, part + Array.Empty<Shape>());
-        Assert.Throws<ArgumentNullException>(() => part + (ModelShape)null!);
+        KerfAssert.Throws<ArgumentNullException>(() => part + (ModelShape)null!);
     }
 
     /// <summary>Compound holds the 1D branch; Curve inherits Mixin1D.__add__ instead.</summary>

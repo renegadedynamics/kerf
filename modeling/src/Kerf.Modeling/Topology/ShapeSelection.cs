@@ -26,7 +26,7 @@ public static class ShapeSelection
         /// <exception cref="ArgumentNullException"><paramref name="shapes"/> is null.</exception>
         public ShapeList<Shape> AsShapes()
         {
-            ArgumentNullException.ThrowIfNull(shapes);
+            LayerArgumentNullException.ThrowIfNull(shapes);
             return new ShapeList<Shape>(shapes.Select(s => s.AsShape()), (shapes as ShapeList<T>)?.Origin);
         }
 
@@ -194,7 +194,7 @@ public static class ShapeSelection
         {
             ShapeKey.Length or ShapeKey.Radius or ShapeKey.Distance or ShapeKey.Area or ShapeKey.Volume =>
                 new(o => Math.Round(Measures.Of(o.AsShape(), key), digits), shapes),
-            _ => throw new ArgumentOutOfRangeException(nameof(key)),
+            _ => throw new LayerArgumentOutOfRangeException(nameof(key)),
         };
 
         /// <summary>The shapes grouped by where along an edge or wire the point closest to each one's centre lies.</summary>
@@ -226,7 +226,7 @@ public static class ShapeSelection
         public ShapeList<T> Tagged(string tag)
         {
             TagTable.Checked(tag, nameof(tag));
-            ArgumentNullException.ThrowIfNull(shapes);
+            LayerArgumentNullException.ThrowIfNull(shapes);
             var origin = OriginOf(shapes) ?? throw new InvalidOperationException(
                 "this selection was not taken from an object, so there are no tags to find - select from the object: part.Vertices().Tagged(tag)");
             ShapeKind? kind = typeof(T) == typeof(Vertex) ? ShapeKind.Vertex : typeof(T) == typeof(Edge) ? ShapeKind.Edge
@@ -291,7 +291,7 @@ public static class ShapeSelection
     {
         ShapeKey.Radius => Sorted(Keep(shapes, o => Measures.HasRadius(o.AsShape())), o => Measures.Radius(o.AsShape()), descending),
         ShapeKey.Length or ShapeKey.Distance or ShapeKey.Area or ShapeKey.Volume => Sorted(shapes, o => Measures.Of(o.AsShape(), key), descending),
-        _ => throw new ArgumentOutOfRangeException(nameof(key)),
+        _ => throw new LayerArgumentOutOfRangeException(nameof(key)),
     };
 
     private static Func<T, double> AlongAxis<T>(Axis3D axis) where T : IShape
@@ -303,9 +303,9 @@ public static class ShapeSelection
     private static Func<T, double> AlongPath<T>(IShape1D path, string verb) where T : IShape
     {
         if (path is null)
-            throw new ArgumentNullException(nameof(path));
+            throw new LayerArgumentNullException(nameof(path));
         if (path.IsEmpty)
-            throw new ArgumentException($"Can't {verb} along an empty path.", nameof(path));
+            throw new LayerArgumentException($"Can't {verb} along an empty path.", nameof(path));
         return o => path.ParameterAtPoint(path.ClosestPoints(o.Center()).OnThis);
     }
 
@@ -354,7 +354,7 @@ public static class ShapeSelection
     private static Angle CheckedAngle(Angle? tolerance) =>
         tolerance is not { } angle ? Angle.FromDegrees(1e-5)
         : angle.Radians >= 0 ? angle
-        : throw new ArgumentOutOfRangeException(nameof(tolerance), angle, "An angular tolerance is an angle, zero or more.");
+        : throw new LayerArgumentOutOfRangeException(nameof(tolerance), angle, "An angular tolerance is an angle, zero or more.");
 
     // ParallelTo(frame)'s test, its tolerances checked once
     private static Func<Shape, bool> PlaneTest(Frame3D frame, Angle? tolerance, double planarTolerance)

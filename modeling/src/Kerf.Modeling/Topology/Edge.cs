@@ -151,7 +151,7 @@ public static partial class EdgeExtensions
 
             var separation = self.DistanceTo(point);
             if (!TopologyUtils.IsCloseB(separation, 0, absTol: Constants.Tolerance))
-                throw new ArgumentException($"point ({point.Describe()}) is {separation} from edge");
+                throw new LayerArgumentException($"point ({point.Describe()}) is {separation} from edge");
 
             // Method 2: project the point onto the curve. Some curves give a value outside the range.
             double projected;
@@ -492,7 +492,7 @@ public static partial class EdgeExtensions
     {
         if (self.IsEmpty)
             throw new InvalidOperationException("Can't find intersections of empty edge");
-        Frame3D plane = self.CommonPlane(otherEdge) ?? throw new ArgumentException("All objects must be on the same plane");
+        Frame3D plane = self.CommonPlane(otherEdge) ?? throw new LayerArgumentException("All objects must be on the same plane");
         var pln = new Plane3D(new CoordinateSystem(plane));
         var selfCurve = EdgeExtensions.CurveOnPlane(self, pln);
         var intersected = otherEdge is { IsEmpty: false }

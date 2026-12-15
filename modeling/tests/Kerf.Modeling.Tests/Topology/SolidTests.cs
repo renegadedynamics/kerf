@@ -363,7 +363,7 @@ public class SolidTests
 
     [Fact]
     public void Offset3D() =>
-        Assert.Throws<ArgumentOutOfRangeException>(() => global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Offset3D(null, 0.1, kind: JoinKind.Tangent));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Offset3D(null, 0.1, kind: JoinKind.Tangent));
 
     [Fact]
     public void Revolve()

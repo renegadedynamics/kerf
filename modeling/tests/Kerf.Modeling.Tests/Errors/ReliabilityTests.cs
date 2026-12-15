@@ -92,7 +92,7 @@ public class ReliabilityTests
     {
         Part box = new Box(10, 10, 10);
         Kerf.Topology.Shape shape = box;
-        Assert.Throws<ArgumentOutOfRangeException>(() => Ops.Chamfer(shape, shape.Edges(), 1, options: new Kerf.Fillets.ChamferOptions { Timeout = TimeSpan.FromSeconds(seconds) }));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Ops.Chamfer(shape, shape.Edges(), 1, options: new Kerf.Fillets.ChamferOptions { Timeout = TimeSpan.FromSeconds(seconds) }));
     }
 
     private static Kerf.Topology.Shape Loft() =>
@@ -102,13 +102,13 @@ public class ReliabilityTests
     [InlineData(2_000_000_000)]
     [InlineData(PlacementList.MaxCount + 1)]
     public void APatternTooLargeToBeMeantIsRefused(int count) =>
-        Assert.Throws<ArgumentException>(() => new PolarPlacements(10, count));
+        KerfAssert.Throws<ArgumentException>(() => new PolarPlacements(10, count));
 
     [Fact]
     public void APatternOfManyRowsIsRefusedBeforeItsCountOverflows()
     {
-        Assert.Throws<ArgumentException>(() => new GridPlacements(1, 1, 100_000, 100_000));
-        Assert.Throws<ArgumentException>(() => new HexPlacements(1, 100_000, 100_000));
+        KerfAssert.Throws<ArgumentException>(() => new GridPlacements(1, 1, 100_000, 100_000));
+        KerfAssert.Throws<ArgumentException>(() => new HexPlacements(1, 100_000, 100_000));
         Assert.Equal(100, new GridPlacements(1, 1, 10, 10).Count);
     }
 

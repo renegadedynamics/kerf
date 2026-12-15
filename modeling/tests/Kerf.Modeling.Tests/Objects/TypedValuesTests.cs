@@ -99,7 +99,7 @@ public class TypedValuesTests
         var error = thrown.Diagnostics.Single(d => d.IsError);
         Assert.Equal(ModelingDiagnostics.NotPlanar, error.Code);
         Assert.True(error.Shapes.Single().IsSame(round[0]));
-        Assert.Throws<ArgumentNullException>(() => new PlacementList((IEnumerable<Face>)null!));
+        KerfAssert.Throws<ArgumentNullException>(() => new PlacementList((IEnumerable<Face>)null!));
     }
 
     [Fact]

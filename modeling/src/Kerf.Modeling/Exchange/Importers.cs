@@ -26,7 +26,7 @@ public static class Importers
     /// </summary>
     public static Result<ModelShape> ImportBrep(Stream stream, ImportOptions? options = null, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(stream);
+        LayerArgumentNullException.ThrowIfNull(stream);
         var limits = LimitsOf(options);
         var maxBytes = limits.MaxBytes;
         if (ReadAll(stream, maxBytes, cancellationToken) is not { } bytes)
@@ -60,7 +60,7 @@ public static class Importers
     /// </summary>
     public static Task<Result<ModelShape>> ImportBrepAsync(Stream stream, ImportOptions? options = null, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(stream);
+        LayerArgumentNullException.ThrowIfNull(stream);
         var maxBytes = LimitsOf(options).MaxBytes;
         return Read();
 
@@ -92,7 +92,7 @@ public static class Importers
     /// </summary>
     public static Result<ModelShape> ImportStep(Stream stream, ImportOptions? options = null, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(stream);
+        LayerArgumentNullException.ThrowIfNull(stream);
         var name = options?.Name ?? "STEP data";
         var read = Step.Read(stream, StepOptions(options, externalFiles: false), cancellationToken: cancellationToken);
         return FromStep(read, name, cancellationToken);
@@ -121,7 +121,7 @@ public static class Importers
     /// </summary>
     public static Task<Result<ModelShape>> ImportStepAsync(Stream stream, ImportOptions? options = null, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(stream);
+        LayerArgumentNullException.ThrowIfNull(stream);
         var name = options?.Name ?? "STEP data";
         var stepOptions = StepOptions(options, externalFiles: false);
         return Read();
@@ -136,7 +136,7 @@ public static class Importers
     /// </summary>
     public static Task<Result<ModelShape>> ImportStepAsync(string path, ImportOptions? options = null, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(path);
+        LayerArgumentNullException.ThrowIfNull(path);
         if (!File.Exists(path))
             throw new FileNotFoundException($"No such file: {path}", path);
         var fullPath = Path.GetFullPath(path);
@@ -218,7 +218,7 @@ public static class Importers
     public static Result<ModelShape> ImportStl(Stream stream, LengthUnit modelUnit = LengthUnit.Millimeter, ImportOptions? options = null,
                                                CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(stream);
+        LayerArgumentNullException.ThrowIfNull(stream);
         var stlOptions = StlOptions(modelUnit, options);
         // The face holding the triangles read, with no surface
         return Modeled(Stl.Read(stream, stlOptions, cancellationToken), mesh => ModelShape.For(mesh.ToFace()));
@@ -242,7 +242,7 @@ public static class Importers
     public static Task<Result<ModelShape>> ImportStlAsync(Stream stream, LengthUnit modelUnit = LengthUnit.Millimeter, ImportOptions? options = null,
                                                           CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(stream);
+        LayerArgumentNullException.ThrowIfNull(stream);
         var stlOptions = StlOptions(modelUnit, options);
         return Read();
 
@@ -267,7 +267,7 @@ public static class Importers
     public static Result<ModelShape> ImportGltf(Stream stream, LengthUnit modelUnit = LengthUnit.Millimeter, ImportOptions? options = null,
                                                 CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(stream);
+        LayerArgumentNullException.ThrowIfNull(stream);
         return Modeled(Gltf.Read(stream, GltfOptions(modelUnit, options), cancellationToken), node => FromModel(node, AsyncIo.Effective(cancellationToken)));
     }
 
@@ -289,7 +289,7 @@ public static class Importers
     public static Task<Result<ModelShape>> ImportGltfAsync(Stream stream, LengthUnit modelUnit = LengthUnit.Millimeter, ImportOptions? options = null,
                                                            CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(stream);
+        LayerArgumentNullException.ThrowIfNull(stream);
         var gltfOptions = GltfOptions(modelUnit, options);
         return Read();
 
@@ -307,7 +307,7 @@ public static class Importers
 
     internal static FileStream OpenRead(string fileName)
     {
-        ArgumentNullException.ThrowIfNull(fileName);
+        LayerArgumentNullException.ThrowIfNull(fileName);
         if (!File.Exists(fileName))
             throw new FileNotFoundException($"No such file: {fileName}", fileName);
         return new FileStream(fileName, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -345,7 +345,7 @@ internal static class ExchangeUnits
         Kerf.Exchange.LengthUnit.Meter => 1000.0,
         Kerf.Exchange.LengthUnit.Inch => 25.4,
         Kerf.Exchange.LengthUnit.Foot => 304.8,
-        _ => throw new ArgumentException($"{parameter} must be one of: Micrometer, Millimeter, Centimeter, Meter, Inch, Foot"),
+        _ => throw new LayerArgumentException($"{parameter} must be one of: Micrometer, Millimeter, Centimeter, Meter, Inch, Foot"),
     };
 
     /// <summary>The kernel's length unit of a build123d length unit; a mass unit is refused, as <see cref="Millimetres"/>.</summary>

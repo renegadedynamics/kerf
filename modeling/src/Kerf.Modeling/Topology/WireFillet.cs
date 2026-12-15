@@ -23,7 +23,7 @@ public static partial class WireExtensions
                 // The messages name a corner by where it is: a shape's own text ("VERTEX REVERSED") is OCCT's, and says nothing
                 // a user can find in the model
                 var plane = self.CommonPlane()
-                            ?? throw new ArgumentException("The wire doesn't lie in a plane, and a 2D fillet rounds corners only within one.");
+                            ?? throw new LayerArgumentException("The wire doesn't lie in a plane, and a 2D fillet rounds corners only within one.");
 
                 // Fillet on Frame3D.XY
                 var filleted = plane.ToLocalCoordinates(self);
@@ -33,7 +33,7 @@ public static partial class WireExtensions
                     var local = plane.ToLocalCoordinates(vertex);
                     var current = filleted.Vertices().OrderByDistanceTo(local)[0];
                     if ((current.Point - local.Point).Magnitude > Constants.Tolerance)
-                        throw new ArgumentException($"There is no vertex of the wire at {Formatting.Point(vertex.Point)}, so there's no corner there to fillet.");
+                        throw new LayerArgumentException($"There is no vertex of the wire at {Formatting.Point(vertex.Point)}, so there's no corner there to fillet.");
                     var beforeCorner = filleted;
                     filleted = WireFillet.FilletCorner(filleted, current, radius, vertex.Point, p => plane.FromLocalCoordinates(p));
                     if (!filleted.IsSameAndOriented(beforeCorner))
@@ -284,7 +284,7 @@ internal static class WireFillet
         var connected = all.Where(e => e.Vertices().Any(v => v.IsSame(vertex))).ToList();
         var where = Formatting.Point(at ?? vertex.Point);
         if (connected.Count == 0)
-            throw new ArgumentException($"The vertex at {where} isn't one of the wire's, so there's no corner there to fillet.");
+            throw new LayerArgumentException($"The vertex at {where} isn't one of the wire's, so there's no corner there to fillet.");
         // A wire's vertex joins one edge at an open end and two elsewhere, unless the wire runs through it more than once
         // (or a closed edge's seam, which joins the edge to itself)
         if (connected.Count != 2)

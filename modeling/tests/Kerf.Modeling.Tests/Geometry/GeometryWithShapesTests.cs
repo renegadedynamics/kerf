@@ -172,7 +172,7 @@ public class PlaneWithShapesTests
     {
         Assert.IsType<Frame3D>(Frame3D.Of(global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-1 * 0.5, 1 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value));
         var cyl = global::Kerf.Construction.Primitives.Cylinder(1, 4).Value.Shape.Faces().WhereNot(GeometryKind.Plane)[0];
-        Assert.Throws<ArgumentException>(() => Frame3D.Of(cyl));
+        KerfAssert.Throws<ArgumentException>(() => Frame3D.Of(cyl));
     }
 
     [Fact]
@@ -208,7 +208,7 @@ public class PlaneWithShapesTests
     }
 
     [Fact]
-    public void ShiftOriginError() => Assert.Throws<ArgumentException>(() => Frame3D.XY.ShiftOrigin(global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 1, 1))));
+    public void ShiftOriginError() => KerfAssert.Throws<ArgumentException>(() => Frame3D.XY.ShiftOrigin(global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 1, 1))));
 
     [Fact]
     public void PlaneIntersect()

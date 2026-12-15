@@ -219,8 +219,8 @@ public class WireTests
                 Check.AlmostEqual(uValue, wire.ParameterAtPoint(position), 4);
             }
 
-        Assert.Throws<ArgumentException>(() => o.ParameterAtPoint(new Point3D(-1, 1, 0)));
-        Assert.Throws<ArgumentException>(() => w1.ParameterAtPoint(new Point3D(20, 20, 20)));
+        KerfAssert.Throws<ArgumentException>(() => o.ParameterAtPoint(new Point3D(-1, 1, 0)));
+        KerfAssert.Throws<ArgumentException>(() => w1.ParameterAtPoint(new Point3D(20, 20, 20)));
         Assert.Throws<InvalidOperationException>(() => default(Wire).ParameterAtPoint(new Point3D(0, 0, 0)));
     }
 
@@ -265,7 +265,7 @@ public class WireTests
         var wire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(10, 0, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(10, 0, 0), new Point3D(10, 10, 0)).Value]).Value;
         foreach (var normalize in new[] { true, false })
         {
-            var ex = Assert.Throws<ArgumentException>(() => wire.ParameterAtPoint(new Point3D(20, 20, 20), normalize: normalize));
+            var ex = KerfAssert.Throws<ArgumentException>(() => wire.ParameterAtPoint(new Point3D(20, 20, 20), normalize: normalize));
             Assert.Matches("is .* from wire", ex.Message);
         }
 

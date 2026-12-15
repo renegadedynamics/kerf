@@ -176,8 +176,8 @@ public class CurveJoinTests
     [Fact]
     public void Arguments_wrong_on_their_own_are_the_caller_s_mistake()
     {
-        Assert.Throws<ArgumentException>(() => Curve.Join([]));
-        Assert.Throws<ArgumentException>(() => Curve.Join([new Line(P(0, 0), P(1, 0))], [1]));
-        Assert.Throws<ArgumentException>(() => Curve.Join([new Line(P(0, 0), P(1, 0))], [-1]));
+        KerfAssert.Throws<ArgumentException>(() => Curve.Join([]));
+        KerfAssert.Throws<ArgumentException>(() => Curve.Join([new Line(P(0, 0), P(1, 0))], [1]));
+        KerfAssert.Throws<ArgumentException>(() => Curve.Join([new Line(P(0, 0), P(1, 0))], [-1]));
     }
 }
