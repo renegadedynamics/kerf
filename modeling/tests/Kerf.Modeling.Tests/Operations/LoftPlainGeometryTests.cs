@@ -870,16 +870,19 @@ public class LoftPlainGeometryTests
         // degree), so the joins are as uncut, and the loft is the slab's exact volume. Both cut 0.05: joined so, the bands
         // between the two cuts' points are too thin (0.03 mm) for the crossing proof to tell apart, and the loft is refused
         // as unproved; it is built again paired as before 0.12 (decision 91001), so nothing the base builds is refused,
-        // at arc length's volume (49094.983660, Simpson's on the outlines from the reported seam), and warned
+        // at arc length's volume (49094.983660, Simpson's on the outlines from the reported seam), and warned.
         Wire Cut(double w, double d, double z, double cut)
         {
             if (cut == 0)
                 return RoundedRectangle(w, d, 5, z);
             var (hx, hy) = (w / 2, d / 2);
             Edge Arc(double cx, double cy, double from) =>
-                ShapeFactory.Arc(new Circle3D(new Frame3D(P(cx, cy, z), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 5), Angle.FromRadians(from), Angle.FromRadians(from + Math.PI / 2)).Value;
+                Part(cx, cy, from, from + Math.PI / 2);
+            Edge Part(double cx, double cy, double from, double to) =>
+                ShapeFactory.Arc(new Circle3D(new Frame3D(P(cx, cy, z), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 5), Angle.FromRadians(from), Angle.FromRadians(to)).Value;
             return ShapeFactory.FromEdges([
-                ShapeFactory.Line(P(hx, -hy + 5, z), P(hx, hy - 5 - cut, z)).Value, ShapeFactory.Line(P(hx, hy - 5 - cut, z), P(hx, hy - 5, z)).Value, Arc(hx - 5, hy - 5, 0),
+                ShapeFactory.Line(P(hx, -hy + 5, z), P(hx, hy - 5 - cut, z)).Value, ShapeFactory.Line(P(hx, hy - 5 - cut, z), P(hx, hy - 5, z)).Value,
+                .. (joined ? new[] { Arc(hx - 5, hy - 5, 0) } : new[] { Part(hx - 5, hy - 5, 0, Math.PI / 4), Part(hx - 5, hy - 5, Math.PI / 4, Math.PI / 2) }),
                 ShapeFactory.Line(P(hx - 5, hy, z), P(-hx + 5, hy, z)).Value, Arc(-hx + 5, hy - 5, Math.PI / 2),
                 ShapeFactory.Line(P(-hx, hy - 5, z), P(-hx, -hy + 5, z)).Value, Arc(-hx + 5, -hy + 5, Math.PI),
                 ShapeFactory.Line(P(-hx + 5, -hy, z), P(hx - 5, -hy, z)).Value, Arc(hx - 5, -hy + 5, 1.5 * Math.PI)]).Value;
@@ -896,8 +899,11 @@ public class LoftPlainGeometryTests
         else
         {
             var seam = Assert.Single(result.Value.Report.Connectors, c => c.Section == 0);
+            // Its top right corner is drawn as two arcs split at 45°, as review 5's probe drew it, and then the loft is review 5's
+            // independent arc-length volume to 1e-6. Drawn as one arc, the base and this branch alike give 49094.983471, 1.9e-4
+            // under it. The coarser sum here agrees to 1e-4.
             Assert.Equal(ArcLengthVolume(Outline(80, 20, 5), Outline(40, 40, 5), seam, 30), result.Value.Part.Volume, 1e-3);
-            Assert.Equal(49094.983660, result.Value.Part.Volume, 1e-3); // review 5's own Simpson, 2e-4 apart (4e-9)
+            Assert.Equal(49094.983660, result.Value.Part.Volume, 1e-6); // review 5's own Simpson
             // And says so (review 5 of SW1, S9): one warning, fallen back, naming the refusal
             var warning = Assert.Single(result.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate && d.Values.Any(v => v.Name == "fell-back"));
             Assert.Equal(1, warning.Values.Single(v => v.Name == "fell-back").Value);
