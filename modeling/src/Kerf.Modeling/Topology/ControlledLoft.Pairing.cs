@@ -148,7 +148,7 @@ internal static partial class ControlledLoft
     /// The sections' seams and anchors: as given; or, where no seams are given, carried along each pair's connectors, and
     /// chosen where a pair has none (decision 2713).
     /// </summary>
-    private static Correspondence Correspond(List<Section> sections, ModelLoftOptions options, IReadOnlyDictionary<LoftConnector, (string? Tag, int? Rail)>? sources = null)
+    private static Correspondence Correspond(List<Section> sections, ModelLoftOptions options, IReadOnlyDictionary<LoftConnector, (string? Tag, int? Rail)>? sources = null, int tipsBefore = 0)
     {
         var k = sections.Count;
         var pairing = Between(options.Pairing);
@@ -284,15 +284,15 @@ internal static partial class ControlledLoft
                             && others.Any(ToThePoint)
                             && others.Prepend((fa, fb)).Where(ToThePoint).Select(RailAt).FirstOrDefault(x => x is not null) is { } railIndex)
                         {
-                            var at = AtSeam(fa) ? p : (p + 1) % k;
+                            var at = (AtSeam(fa) ? p : (p + 1) % k) + tipsBefore;
                             throw Refusal(ModelingDiagnostics.LoftConnectorsCross, string.Create(CultureInfo.InvariantCulture,
                                 $"Rail {railIndex + 1} runs through the point of section {at + 1} that two points of the section beside it close to: the faces either side of that point meet only there, so no rail can pass through it. Move the rail off the point, or join the points apart."),
                                 [("section", at), ("rail", railIndex), ("at", fa)], a.Given, b.Given);
                         }
                         if (InOrder(atStart) == InOrder(atEnd))
                             throw Refusal(ModelingDiagnostics.LoftConnectorsCross, string.Create(CultureInfo.InvariantCulture,
-                                $"A connector between sections {p + 1} and {(p + 1) % k + 1} joins one's seam to a point away from the other's, so it crosses the seams, at {fa:F4} of the way round the first from its seam, and the loft would fold through itself."),
-                                [("section", p), ("at", fa)], a.Given, b.Given);
+                                $"A connector between sections {p + tipsBefore + 1} and {(p + 1) % k + tipsBefore + 1} joins one's seam to a point away from the other's, so it crosses the seams, at {fa:F4} of the way round the first from its seam, and the loft would fold through itself."),
+                                [("section", p + tipsBefore), ("at", fa)], a.Given, b.Given);
                         list[i] = InOrder(atEnd) ? atEnd : atStart;
                     }
                 }
@@ -321,15 +321,15 @@ internal static partial class ControlledLoft
                 }
                 if (!(dA > 0 && dB > 0) || (i < list.Count - 1 && Near(list[i].B, 0) && list[i].B < 0.5))
                     throw Refusal(ModelingDiagnostics.LoftConnectorsCross, string.Create(CultureInfo.InvariantCulture,
-                        $"The connectors between sections {p + 1} and {(p + 1) % k + 1} cross or meet (or one crosses the seams), at {list[i].A:F4} of the way round the first from its seam, so the loft would fold through itself between them."),
-                        [("section", p), ("at", list[i].A)], a.Given, b.Given);
+                        $"The connectors between sections {p + tipsBefore + 1} and {(p + 1) % k + tipsBefore + 1} cross or meet (or one crosses the seams), at {list[i].A:F4} of the way round the first from its seam, so the loft would fold through itself between them."),
+                        [("section", p + tipsBefore), ("at", list[i].A)], a.Given, b.Given);
             }
             anchors[p] = list;
         }
         // Collapsed at the first section, whose fractions can't then tell the faces apart: the last section's are the master's
         if (collapses.Contains(0) && collapses.Contains(k - 1))
             throw Refusal(ModelingDiagnostics.LoftTagsCollapse, "Points close to one at both the loft's first and last sections, so no section keeps the faces between them apart: join them on one end only.",
-                          [("section", 0)], sections[0].Given, sections[k - 1].Given);
+                          [("section", tipsBefore)], sections[0].Given, sections[k - 1].Given);
         // At a middle section (decision 89507, review 1's ruling), the point the faces close to is given room in that
         // section's fractions: each gap between the points joined to it opens a dummy interval there, on both pairs beside
         // it alike, so the maps between sections carry a place across the point (its real fraction the point's)
@@ -344,8 +344,8 @@ internal static partial class ControlledLoft
             var matching = after.GroupBy(x => Math.Round(x / 1e-9)).Where(g => g.Count() > 1).Select(g => (At: g.First(), Gaps: g.Count() - 1)).ToList();
             if (groups.Count != matching.Count || groups.Zip(matching).Any(z => Math.Abs(z.First.At - z.Second.At) > 1e-9 || z.First.Gaps != z.Second.Gaps))
                 throw Refusal(ModelingDiagnostics.LoftTagsCollapse, string.Create(CultureInfo.InvariantCulture,
-                    $"Points close to one at section {s + 1} from one side only: joined to one point of a middle section, the faces either side must close to it alike, two points of the section before and two of the section after."),
-                    [("section", s)], sections[s].Given);
+                    $"Points close to one at section {s + tipsBefore + 1} from one side only: joined to one point of a middle section, the faces either side must close to it alike, two points of the section before and two of the section after."),
+                    [("section", s + tipsBefore)], sections[s].Given);
             opened[s] = groups;
             anchors[s - 1] = [.. Opened(anchors[s - 1], groups, onA: false)];
             anchors[s] = [.. Opened(anchors[s], groups, onA: true)];
@@ -957,7 +957,7 @@ internal static partial class ControlledLoft
     /// </summary>
     internal static (double Cost, double Twist, double Spread) MatchKey(IReadOnlyList<(double Fraction, double Turn)> few, IReadOnlyList<(double Fraction, double Turn)> many, int[] match, bool smooth = false)
     {
-        var (cost, twist) = (0.0, 0.0);
+        var (cost, twist, farthest) = (0.0, 0.0, 0.0);
         var kept = new List<(double Few, double Many)>(few.Count);
         var joined = new bool[many.Count];
         for (int i = 0; i < few.Count; i++)
@@ -965,12 +965,18 @@ internal static partial class ControlledLoft
             var (f, g) = (few[i].Fraction, many[match[i]].Fraction);
             cost += PairCost(few[i], many[match[i]], few.Count == many.Count);
             twist += (g - f) / few.Count;
+            farthest = Math.Max(farthest, Math.Abs(g - f));
             if (Kept(few[i], many[match[i]], few.Count == many.Count, smooth))
             {
                 kept.Add((f, g));
                 joined[match[i]] = true;
             }
         }
+        // Smooth joins of unequal counts are twisted by their farthest offset, not their mean, where offsets either way
+        // would cancel (review 1 of SW1, B1: 0, +30° and −30° meant 0); of equal counts, by the mean, as a shape stretched
+        // (80 × 20 to 40 × 40) moves its joins either way alike and isn't turned (decision 91001)
+        if (smooth && few.Count != many.Count)
+            twist = farthest;
         if (kept.Count == 0)
             return (cost, Math.Abs(twist), double.PositiveInfinity);
         var spread = kept.Sum(x => (x.Many - x.Few) * (x.Many - x.Few));
@@ -1036,7 +1042,7 @@ internal static partial class ControlledLoft
     private static bool[] JoinFlags(Section s, bool smooth) => smooth ? s.SmoothJoins() : s.Corners();
 
     // The most a match of smooth joins may turn one section against the other (its twist, the mean difference of place
-    // over its joins, in turns: 5°) and still be joined (decision 91001). Smooth joins mark where a shape's pieces change,
+    // over its joins, or for unequal counts the largest, in turns: 5°) and still be joined (decision 91001). Smooth joins mark where a shape's pieces change,
     // not how it is turned: two circles each drawn as two half circles, the halves a quarter turn apart, are joined by
     // arc length from the seams the shapes choose, as before, not twisted a quarter turn to bring the joins together
     private const double SmoothJoinTwist = 1.0 / 72;

@@ -564,8 +564,10 @@ internal static partial class ControlledLoft
 
         /// <summary>
         /// Its smooth joins (decision 91001): the vertices of a closed section of two pieces or more where the pieces meet
-        /// tangent, not at a corner (a rounded rectangle's eight). A one-piece loop's vertex joins its edge to itself, so
-        /// it marks nothing of the shape and isn't one.
+        /// tangent, not at a corner, and the shape changes there: its curvature jumps (a rounded rectangle's eight, line to
+        /// arc). A vertex within one curve marks nothing of the shape, only where it was cut, so isn't one: between two arcs
+        /// of one circle, two lines in line, or two pieces of a spline chain continuous in curvature (review 1 of SW1, B1: a
+        /// circle drawn as four arcs and one drawn as three were twisted to join their cuts). Nor is a one-piece loop's vertex.
         /// </summary>
         public bool[] SmoothJoins()
         {
@@ -573,9 +575,31 @@ internal static partial class ControlledLoft
             var joins = new bool[corners.Length];
             if (Open || Pieces.Count < 2)
                 return joins;
+            // The curvature is compared as a vector (its size and the way it bends), against the section's size: 1e-4 of a
+            // turn's bending over the section's length, where a circle's is a whole turn (2π) and a line-to-arc join's of a
+            // rounded rectangle tens
+            var length = Pieces.Sum(x => x.ArcLength);
             for (int i = 0; i < joins.Length; i++)
-                joins[i] = !corners[i];
+            {
+                if (corners[i])
+                    continue;
+                var (before, here) = (Pieces[(i - 1 + Pieces.Count) % Pieces.Count], Pieces[i]);
+                var jump = (Bend(before, before.T1) - Bend(here, here.T0)).Magnitude * length;
+                joins[i] = !(jump <= SmoothJoinJump);
+            }
             return joins;
+        }
+
+        // The least jump in curvature, times the section's length, that makes a smooth join (decision 91001)
+        private const double SmoothJoinJump = 2 * Math.PI * 1e-4;
+
+        // A piece's curvature vector at t: towards the center of its osculating circle, one over its radius long, the same
+        // whichever way its parameter runs
+        private static Vector3D Bend(Piece piece, double t)
+        {
+            var d = piece.Curve.Derivatives(t, 2);
+            var speed2 = d.FirstDerivative.Dot(d.FirstDerivative);
+            return (d.SecondDerivative - d.FirstDerivative * (d.SecondDerivative.Dot(d.FirstDerivative) / speed2)) / speed2;
         }
 
         public double CoordinateOf(double fraction, LoftPairing pairing) => Seam + fraction * Length(pairing);

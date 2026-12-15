@@ -1046,9 +1046,11 @@ internal static partial class ControlledLoft
         if (!closed && !surface)
             foreach (var s in new[] { startTip is null ? 0 : -1, endTip is null ? k - 1 : -1 }.Where(x => x >= 0))
             {
+                // Which end: with a point first and one section with edges, section 0 is the loft's last (decision 91003)
+                var end = s == 0 && startTip is null ? "first" : "last";
                 if (!sections[s].Planar)
                     throw Refusal(ModelingDiagnostics.NotPlanar, string.Create(CultureInfo.InvariantCulture,
-                        $"The loft's {(s == 0 ? "first" : "last")} section is {sections[s].Flatness:G3} mm out of its plane, so the solid's end there can't be capped."),
+                        $"The loft's {end} section is {sections[s].Flatness:G3} mm out of its plane, so the solid's end there can't be capped."),
                         [("section", s + first), ("distance", sections[s].Flatness)], sections[s].Given);
                 // A cap with holes lies on the outer's plane, so its holes must too
                 foreach (var hole in holes[s])
@@ -1056,7 +1058,7 @@ internal static partial class ControlledLoft
                     var off = OffPlane(hole, sections[s]);
                     if (!(off <= EdgeTolerance))
                         throw Refusal(ModelingDiagnostics.NotPlanar, string.Create(CultureInfo.InvariantCulture,
-                            $"Hole {hole.Hole + 1} of the loft's {(s == 0 ? "first" : "last")} section is {off:G3} mm off its outer wire's plane, so the solid's end there can't be capped."),
+                            $"Hole {hole.Hole + 1} of the loft's {end} section is {off:G3} mm off its outer wire's plane, so the solid's end there can't be capped."),
                             [("section", s + first), ("hole", hole.Hole), ("distance", off)], sections[s].Given);
                 }
             }
@@ -1121,14 +1123,14 @@ internal static partial class ControlledLoft
             (var onOuter, holeJoins) = RouteConnectors(sections, holes, options, pairing);
             outerOptions = options with { Connectors = [.. onOuter] };
         }
-        var c = Correspond(sections, outerOptions, sourcesHere);
+        var c = Correspond(sections, outerOptions, sourcesHere, first);
         var loops = new List<Loop> { new() { Sections = sections, C = c } };
         if (holed)
             foreach (var chain in HoleChains(sections, holes, c, holeJoins, pairing, closed))
             {
                 var chained = Enumerable.Range(0, k).Select(s => holes[s][chain[s]]).ToList();
                 var joins = holeJoins.Where(x => x.From == chain[x.Connector.Section]).Select(x => x.Connector);
-                loops.Add(new Loop { Sections = chained, C = Correspond(chained, options with { Seams = [], Connectors = [.. joins] }, sourcesHere) });
+                loops.Add(new Loop { Sections = chained, C = Correspond(chained, options with { Seams = [], Connectors = [.. joins] }, sourcesHere, first) });
             }
 
         // Along the loft, v runs by the mean distance between the outer wires' partners, section to section, from 0 to 1;

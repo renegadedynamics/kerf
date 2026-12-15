@@ -210,6 +210,26 @@ public class LoftPlainGeometryTests
     }
 
     [Fact]
+    public void MatchedJoinsEqualCountsWhoseOffsetsCancelOneToOne()
+    {
+        // A rounded square's corners widened from 6 to 11: each corner's two line-to-arc joins move apart, one about 10°
+        // back round the square and one about 10° on, so their offsets cancel. Equal counts of real joins are joined vertex
+        // to vertex, as corners are (decision 91001): sides to sides, corners to corners, and the section halfway up is the
+        // rounded square of corner 8.5, so Simpson's rule on the areas is exact
+        var result = Loft([RoundedRectangle(40, 40, 6, 0), RoundedRectangle(40, 40, 11, 20)], Straight);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.True(result.Value.Part.Solids().Single().IsValid);
+        Assert.Equal(8, result.Value.Report.LateralFaceCount);
+        Assert.Equal(8, result.Value.Report.Connectors.Count(c => c.Section == 0));
+        Assert.Equal(Slab(40, 40, 6, 40, 40, 11, 20), result.Value.Part.Volume, 1e-6);
+        // Each join to its own: every connector runs from a vertex of the first to a vertex of the second, at one angle
+        // round the loft's axis on both (to the quadrant: a corner's joins to that corner's)
+        Assert.All(result.Value.Report.Connectors.Where(c => c.Section == 0), c =>
+            Assert.Equal(Math.Atan2(c.From.Y, c.From.X) > 0, Math.Atan2(c.To.Y, c.To.X) > 0));
+        Assert.All(result.Value.Report.Connectors.Where(c => c.Section == 0), c => Assert.Equal(Math.Sign(c.From.X), Math.Sign(c.To.X)));
+    }
+
+    [Fact]
     public void MatchedDoesntTwistTwoCirclesToBringTheirJoinsTogether()
     {
         // Two circles each drawn as two half circles, the second's halves a quarter turn round from the first's: joined
@@ -238,6 +258,127 @@ public class LoftPlainGeometryTests
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.True(result.Value.Part.Solids().Single().IsValid);
         Assert.Equal(joined ? 8 : 16, result.Value.Report.LateralFaceCount);
+        // The volumes, worked out apart from the loft (review 1 of SW1, S3). Joined, each point goes to its turned self, so
+        // the section halfway up is the square scaled by |(1 − t) + t e^iθ| and the volume A h (1 − (1 − cos θ)/3), exact:
+        // 31343.716 at 4.9°. Paired by arc length from the seams the loft reports, the section halfway is the two outlines'
+        // midpoints (its area from 20000 of them), a quadratic in the height so Simpson's rule is exact: 31386.971 at 5.1°.
+        // The step at 5° is the difference, 0.14 %; untwisted, the prism is 31381.95
+        var area = Area(40, 40, 6);
+        var theta = degrees * Math.PI / 180;
+        if (joined)
+            Assert.Equal(area * 20 * (1 - (1 - Math.Cos(theta)) / 3), result.Value.Part.Volume, 1e-6);
+        else
+        {
+            var seam = result.Value.Report.Connectors.Single(c => c.Section == 0 && c.IsSeam);
+            var (from, to) = (OutlineCoordinate(40, 40, 6, seam.From.X, seam.From.Y), OutlineCoordinate(40, 40, 6, Turned(seam.To, -theta).X, Turned(seam.To, -theta).Y));
+            var length = 4 * (40 - 12) + 2 * Math.PI * 6;
+            const int n = 20000;
+            var middle = Enumerable.Range(0, n).Select(i =>
+            {
+                var a = OutlinePoint(40, 40, 6, from + length * i / n);
+                var b = Turned(OutlinePoint(40, 40, 6, to + length * i / n), theta);
+                return ((a.X + b.X) / 2, (a.Y + b.Y) / 2);
+            }).ToArray();
+            var mid = 0.0;
+            for (int i = 0; i < n; i++)
+                mid += middle[i].Item1 * middle[(i + 1) % n].Item2 - middle[(i + 1) % n].Item1 * middle[i].Item2;
+            Assert.Equal(20 / 6.0 * (2 * area + 4 * mid / 2), result.Value.Part.Volume, 1e-3);
+        }
+        Assert.Equal(joined ? 31343.716 : 31386.971, result.Value.Part.Volume, 1e-3);
+    }
+
+    private static Point3D Turned(Point3D p, double theta) => P(p.X * Math.Cos(theta) - p.Y * Math.Sin(theta), p.X * Math.Sin(theta) + p.Y * Math.Cos(theta), p.Z);
+
+    // The point s along RoundedRectangle(w, d, r)'s outline from its start, anticlockwise (2D), and the length along it of
+    // the point nearest (x, y)
+    private static Point3D OutlinePoint(double w, double d, double r, double s)
+    {
+        var (hx, hy) = (w / 2, d / 2);
+        var (side, across, quarter) = (d - 2 * r, w - 2 * r, Math.PI / 2 * r);
+        double[] lengths = [side, quarter, across, quarter, side, quarter, across, quarter];
+        var total = lengths.Sum();
+        s -= Math.Floor(s / total) * total;
+        Point3D[] centers = [P(hx - r, hy - r, 0), P(-hx + r, hy - r, 0), P(-hx + r, -hy + r, 0), P(hx - r, -hy + r, 0)];
+        Point3D[] starts = [P(hx, -hy + r, 0), P(hx - r, hy, 0), P(-hx, hy - r, 0), P(-hx + r, -hy, 0)];
+        (double X, double Y)[] ways = [(0, 1), (-1, 0), (0, -1), (1, 0)];
+        for (int k = 0; k < 8; k++)
+        {
+            if (s <= lengths[k] || k == 7)
+            {
+                if (k % 2 == 0)
+                    return P(starts[k / 2].X + ways[k / 2].X * s, starts[k / 2].Y + ways[k / 2].Y * s, 0);
+                var a = (k / 2) * Math.PI / 2 + s / r;
+                return P(centers[k / 2].X + r * Math.Cos(a), centers[k / 2].Y + r * Math.Sin(a), 0);
+            }
+            s -= lengths[k];
+        }
+        throw new InvalidOperationException();
+    }
+
+    private static double OutlineCoordinate(double w, double d, double r, double x, double y)
+    {
+        var total = 2 * (w - 2 * r) + 2 * (d - 2 * r) + 2 * Math.PI * r;
+        double best = 0, bestDistance = double.PositiveInfinity;
+        for (int i = 0; i < 200000; i++)
+        {
+            var p = OutlinePoint(w, d, r, total * i / 200000);
+            var distance = Math.Pow(p.X - x, 2) + Math.Pow(p.Y - y, 2);
+            if (distance < bestDistance)
+                (best, bestDistance) = (total * i / 200000, distance);
+        }
+        return best;
+    }
+
+    // A circle of radius r at height z drawn as n arcs of one circle, the first from `start` (radians)
+    private static Wire ArcsCircle(double r, double z, int n, double start = 0)
+    {
+        var circle = new Circle3D(new Frame3D(P(0, 0, z), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), r);
+        return ShapeFactory.FromEdges([.. Enumerable.Range(0, n).Select(i =>
+            ShapeFactory.Arc(circle, Angle.FromRadians(start + 2 * Math.PI * i / n), Angle.FromRadians(start + 2 * Math.PI * (i + 1) / n)).Value)]).Value;
+    }
+
+    private static double Frustum(double r0, double r1, double h) => Math.PI * h / 3 * (r0 * r0 + r0 * r1 + r1 * r1);
+
+    // Review 1 of SW1, B1: the vertices between arcs of one circle aren't smooth joins (the shape doesn't change there), so
+    // circles drawn in pieces are paired by arc length as before and lofted exactly, by Straight and by Smooth
+    public static TheoryData<string, double> CirclesInPieces => new()
+    {
+        { "4 arcs to 3, r 10", Math.PI * 100 * 10 },
+        { "4 arcs r 10 to 3 arcs r 6", Frustum(10, 6, 10) },
+        { "6 arcs from 0.2 to 4 arcs", Math.PI * 100 * 10 },
+        { "half circles, joins 2.9° apart", Math.PI * 100 * 10 },
+        { "half circles, joins 4.9° apart", Math.PI * 100 * 10 },
+    };
+
+    private static Shape[] Pieces(string name) => name switch
+    {
+        "4 arcs to 3, r 10" => [ArcsCircle(10, 0, 4), ArcsCircle(10, 10, 3)],
+        "4 arcs r 10 to 3 arcs r 6" => [ArcsCircle(10, 0, 4), ArcsCircle(6, 10, 3)],
+        "6 arcs from 0.2 to 4 arcs" => [ArcsCircle(10, 0, 6, 0.2), ArcsCircle(10, 10, 4)],
+        "half circles, joins 2.9° apart" => [ArcsCircle(10, 0, 2), ArcsCircle(10, 10, 2, 2.9 * Math.PI / 180)],
+        _ => [ArcsCircle(10, 0, 2), ArcsCircle(10, 10, 2, 4.9 * Math.PI / 180)],
+    };
+
+    [Theory]
+    [MemberData(nameof(CirclesInPieces))]
+    public void CirclesDrawnInArcsAreLoftedExactlyWhereverTheyAreCut(string name, double volume)
+    {
+        Assert.Equal(volume, Built(Pieces(name), Straight).Volume, 1e-6);
+        Assert.Equal(volume, Built(Pieces(name), new ModelLoftOptions { Interpolation = LoftInterpolation.Smooth }).Volume, 1e-6);
+    }
+
+    [Fact]
+    public void ARoundedSquareToACircleIsTheSameWhereverTheCircleIsCut()
+    {
+        // As the base built it for every cut, 22006.46, and as the circle in one piece builds it: the circle's cuts aren't
+        // joins, so the square's aren't joined to them
+        var whole = Built([RoundedRectangle(40, 40, 8, 0), ArcsCircle(15, 20, 1)], Straight).Volume;
+        Assert.Equal(22006.46, whole, 1e-2);
+        foreach (var circle in new[] { ArcsCircle(15, 20, 8, Math.PI / 8), ArcsCircle(15, 20, 8), ArcsCircle(15, 20, 4), ArcsCircle(15, 20, 2) })
+        {
+            Assert.Equal(whole, Built([RoundedRectangle(40, 40, 8, 0), circle], Straight).Volume, 1e-4);
+            Assert.Equal(22006.46, Built([RoundedRectangle(40, 40, 8, 0), circle], new ModelLoftOptions { Interpolation = LoftInterpolation.Smooth }).Volume, 1e-2);
+        }
     }
 
     [Fact]
@@ -280,5 +421,20 @@ public class LoftPlainGeometryTests
         Assert.Equal(ModelingDiagnostics.LoftSectionEdgeOn, tipped.Error!.Code);
         Assert.Equal(1, tipped.Error.Values.Single(v => v.Name == "section").Value);
         Assert.StartsWith("Section 2 ", tipped.Error.Message);
+    }
+
+    [Fact]
+    public void CrossingConnectorsAfterAPointNameTheSectionsGiven()
+    {
+        // Review 1 of SW1, S1: the connectors' refusals counted among the sections with edges, so after a point first they
+        // named the section before. Squares at 0 and 10 after a point: their pair is sections 2 and 3, the value 1
+        Wire Square(double z) => ShapeFactory.Polygon([P(10, -10, z), P(10, 10, z), P(-10, 10, z), P(-10, -10, z)], closed: true).Value;
+        var crossed = Loft([ShapeFactory.VertexAt(P(0, 0, -10)), Square(0), Square(10)], Straight with
+        {
+            Connectors = [new LoftConnector(1, new SectionPoint.Vertex(1), new SectionPoint.Vertex(1)), new LoftConnector(1, new SectionPoint.Vertex(2), new SectionPoint.Vertex(1))],
+        });
+        Assert.Equal(ModelingDiagnostics.LoftConnectorsCross, crossed.Error!.Code);
+        Assert.Equal(1, crossed.Error!.Values.Single(v => v.Name == "section").Value);
+        Assert.Contains("sections 2 and 3", crossed.Error.Message);
     }
 }
