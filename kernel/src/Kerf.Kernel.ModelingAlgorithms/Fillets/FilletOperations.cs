@@ -429,7 +429,7 @@ public static class FilletOperations
                     {
                         if (FilletLimits.RoundCut(solid, specs, options, out bool offOpens, out bool proud) is { } round)
                         {
-                            return offOpens ? round with { Warnings = [FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius")] } : round;
+                            return offOpens ? round with { Warnings = [.. round.Warnings.IsDefault ? [] : round.Warnings, FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius")] } : round;
                         }
                         if (!proud)
                         {
@@ -444,7 +444,7 @@ public static class FilletOperations
                     {
                         if (FilletLimits.RoundCut(solid, specs, options, out bool lostOpens, out _) is { } recut)
                         {
-                            return lostOpens ? recut with { Warnings = [FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius")] } : recut;
+                            return lostOpens ? recut with { Warnings = [.. recut.Warnings.IsDefault ? [] : recut.Warnings, FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius")] } : recut;
                         }
                         Diagnostic lost = FilletLimits.LostFailure([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius");
                         return new EngineOutcome(false, static () => default, Failure: lost);
@@ -502,7 +502,7 @@ public static class FilletOperations
                     {
                         if (FilletLimits.RoundCut(solid, specs, options, out bool afterOpens, out bool afterProud) is { } round)
                         {
-                            return afterOpens ? round with { Warnings = [FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius")] } : round;
+                            return afterOpens ? round with { Warnings = [.. round.Warnings.IsDefault ? [] : round.Warnings, FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius")] } : round;
                         }
                         if (!afterProud)
                         {
@@ -524,7 +524,7 @@ public static class FilletOperations
                 // ball can't pass through, leaves it failed
                 if (options.CheckResult && FilletLimits.RoundCut(solid, specs, options, out bool failedOpens, out _) is { } failedCut)
                 {
-                    return failedOpens ? failedCut with { Warnings = [FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius")] } : failedCut;
+                    return failedOpens ? failedCut with { Warnings = [.. failedCut.Warnings.IsDefault ? [] : failedCut.Warnings, FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius")] } : failedCut;
                 }
                 ImmutableArray<Diagnostic> faulty = Faulty(fillet, fillet.FaultyContourCount, fillet.FaultyContour, fillet.StripeStatus, specs.Length, "fillet");
                 if (fit is { } known && FilletLimits.TooLarge(known, specs) is { } tooLarge)
@@ -606,7 +606,7 @@ public static class FilletOperations
                 // Warned only where the cut opens a face that wasn't beside the edge (review 2's S1: a contact tangent to a hole reads
                 // as a crossing, and the cut is the same right solid, through nothing)
                 Diagnostic opened = FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius");
-                Result<ShapeWithHistory<Shape>> cut = EngineOperation.Run<Shape>(_ => throughOpens ? through with { Warnings = [opened] } : through, Failure, progress, cancellationToken,
+                Result<ShapeWithHistory<Shape>> cut = EngineOperation.Run<Shape>(_ => throughOpens ? through with { Warnings = [.. through.Warnings.IsDefault ? [] : through.Warnings, opened] } : through, Failure, progress, cancellationToken,
                                                                                  "The fillet's result", Check);
                 if (cut.IsSuccess)
                 {
@@ -633,7 +633,7 @@ public static class FilletOperations
                 if (options.CheckResult && FilletLimits.RoundCut(solid, specs, options, out bool invalidOpens, out _) is { } recut)
                 {
                     Result<ShapeWithHistory<Shape>> cut = EngineOperation.Run<Shape>(
-                        _ => invalidOpens ? recut with { Warnings = [FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius")] } : recut,
+                        _ => invalidOpens ? recut with { Warnings = [.. recut.Warnings.IsDefault ? [] : recut.Warnings, FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius")] } : recut,
                         Failure, progress, cancellationToken, "The fillet's result", Check);
                     if (cut.IsSuccess)
                     {
@@ -902,7 +902,7 @@ public static class FilletOperations
                 {
                     if (FilletLimits.ChamferCut(solid, specs, faces, options, false, out bool lostOpens) is { } recut)
                     {
-                        return lostOpens ? recut with { Warnings = [FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer", "length")] } : recut;
+                        return lostOpens ? recut with { Warnings = [.. recut.Warnings.IsDefault ? [] : recut.Warnings, FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer", "length")] } : recut;
                     }
                     Diagnostic lost = FilletLimits.LostFailure([.. specs.Select(static s => s.Edge)], specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer", "length");
                     return new EngineOutcome(false, static () => default, Failure: lost);
@@ -995,7 +995,7 @@ public static class FilletOperations
             {
                 Diagnostic opened = FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)),
                                                                      "chamfer", "length");
-                Result<ShapeWithHistory<Shape>> cut = EngineOperation.Run<Shape>(_ => throughOpens ? through with { Warnings = [opened] } : through, ChamferFailureDefault, progress, cancellationToken,
+                Result<ShapeWithHistory<Shape>> cut = EngineOperation.Run<Shape>(_ => throughOpens ? through with { Warnings = [.. through.Warnings.IsDefault ? [] : through.Warnings, opened] } : through, ChamferFailureDefault, progress, cancellationToken,
                                                                                  "The chamfer's result", Check);
                 if (cut.IsSuccess)
                 {
@@ -1036,7 +1036,7 @@ public static class FilletOperations
                 }
                 else if (FilletLimits.ChamferCut(solid, specs, faces, options, true, out bool opens) is { } cutInstead)
                 {
-                    instead = opens ? cutInstead with { Warnings = [FilletLimits.ThroughWallWarning(cutEdges, longest, "chamfer", "length")] } : cutInstead;
+                    instead = opens ? cutInstead with { Warnings = [.. cutInstead.Warnings.IsDefault ? [] : cutInstead.Warnings, FilletLimits.ThroughWallWarning(cutEdges, longest, "chamfer", "length")] } : cutInstead;
                 }
                 if (instead is { } built2)
                 {

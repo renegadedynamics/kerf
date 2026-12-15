@@ -96,7 +96,10 @@ public static partial class Shape3DExtensions
                 // chamfer's face is square to the other face, it gave an invalid shape at some lengths and not at others (OPS-A
                 // review, B1). Where it fails, an edge between two planes is given as the two distances that are the same chamfer
                 // exactly, and tried again; AddDA stays the first try, so that what it builds is as it was
-                if (!chamfered.IsSuccess && openings.Any(o => o is not null))
+                // Not where the kernel refused the length as too large: by two distances it's the same length on the same face, and
+                // a distance and an angle whose contact runs off its face onto a tangent face (Kerf decision 90626) would come back
+                // as the chamfer measured round that face, its face at another angle, without a word (lane FF review 4, B1)
+                if (!chamfered.IsSuccess && chamfered.Error?.Code != FilletDiagnostics.TooLarge && openings.Any(o => o is not null))
                 {
                     var byDistances = specs.Select((spec, i) => openings[i] is { } opening
                         ? EdgeChamfer.Distances(spec.Edge, length, length * Math.Sin(angle!.Value.Radians) / Math.Sin(opening + angle.Value.Radians), references[i])

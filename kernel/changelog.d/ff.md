@@ -45,7 +45,15 @@
   face, its floor within the corner's depth) fails `fillet.off-round`** (decision 90623): a 10 cube's edge rounded 2.5 over
   such a notch was 0.1868 high, silent. A notch as deep as the corner's region is still the round less the hole, exact.
 - **Results change: were wrong. A chamfer by a distance and an angle whose distance runs off its reference face onto a
-  face tangent to it (a round beyond a flat) fails `fillet.too-large`, with the face's width** (decision 90626): its angle
-  was measured from the round, a 45° chamfer of 1.5 on a fin 25.7 mm³ off, without a word.
+  face tangent to it (a round beyond a flat) fails `fillet.too-large`, with how far from the edge the face meets it as
+  `DiagnosticValue.Limit`** (decision 90626): its angle was measured from the round, a 45° chamfer of 1.5 on a fin
+  25.7 mm³ off, without a word. Exact along a straight edge or a whole circle (a tube's inner rim beside its rounded outer
+  rim, 1.5 at 45° set back 0.542; a slanted rounded far edge leaving between points); other edges are refused where a
+  tangent edge comes within the length. A face with no tangent neighbour costs nothing more.
+- **Results change: were wrong or silent. A fillet or chamfer past the end of a face whose far edge isn't straight along
+  the edge (tapered in plan, an arc) is built as if the face went on, with `fillet.past-face-end`, or refused past both
+  faces** (decision 90623): a contact is over a notch only where the face's outline comes back round beyond it. A fin
+  whose far edge is a concave arc rounded 2 and 2.5 was 0.67 and 3.22 high, silent; a hole in a tapered fin's top under a
+  chamfer of 2 past its far edge was deleted (base, 2.11 of symmetric difference, silent): now the chamfer less the hole.
 - **A chamfer's distance is documented as a chord** (decision 90625): the straight-line distance from the edge, which
   past a flat onto a tangent round follows the round.

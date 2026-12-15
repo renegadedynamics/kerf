@@ -147,6 +147,42 @@ public class ChamferAngleTests
         Assert.True(made.Value.IsValid);
     }
 
+    // Lane FF review 4, B1: a fin 40 x 2 x 10 whose far top edge is rounded 1, its near top edge chamfered at 45° from the top.
+    // Where the length runs off the top onto the round, the kernel refuses it (Kerf decision 90626): ChFi3d would measure the
+    // angle from the round. The retry by two distances isn't asked there, as it built the chord chamfer (90625), its face at
+    // 42.5°, not 45°, without a word (767.1126 at 1.1, 743.5184 at 1.5)
+    [Theory]
+    [InlineData(1.1)]
+    [InlineData(1.5)]
+    public void A_chamfer_by_an_angle_running_off_its_face_onto_a_tangent_round_fails(double length)
+    {
+        (Part fin, Edge near, Face top) = RoundedFin();
+        var made = Chamfer(fin, [near], length, Angle.FromDegrees(45), top);
+        Assert.False(made.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.ChamferFailed, made.Error!.Code);
+        Assert.Contains("onto a face tangent to it", made.Error.Message);
+        Assert.Throws<ModelingException>(() => fin.Chamfer([near], length, Angle.FromDegrees(45), top));
+    }
+
+    // On the top, it's built at the angle asked: 0.9 at 45° takes 0.9 x 0.9 / 2 along the 40
+    [Fact]
+    public void A_chamfer_by_an_angle_within_its_face_beside_a_tangent_round_is_built()
+    {
+        (Part fin, Edge near, Face top) = RoundedFin();
+        Part built = Chamfer(fin, [near], 0.9, Angle.FromDegrees(45), top).Value;
+        Assert.Equal(fin.Volume - 40 * 0.9 * 0.9 / 2, built.Volume, 4);
+    }
+
+    private static (Part Fin, Edge Near, Face Top) RoundedFin()
+    {
+        Part box = new Box(40, 2, 10);
+        Edge far = box.Edges().Single(e => Math.Abs(e.Center().Y - 1) < 1e-9 && Math.Abs(e.Center().Z - 5) < 1e-9);
+        Part fin = Fillet(box, [far], 1).Value;
+        Edge near = fin.Edges().Single(e => Math.Abs(e.Center().Y + 1) < 1e-9 && Math.Abs(e.Center().Z - 5) < 1e-9);
+        Face top = fin.Faces().Single(f => Math.Abs(f.Center().Z - 5) < 1e-9 && f.NormalAt().Z > 0.999);
+        return (fin, near, top);
+    }
+
     private readonly ITestOutputHelper? Output;
 
     public ChamferAngleTests(ITestOutputHelper output) => Output = output;

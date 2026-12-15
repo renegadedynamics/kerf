@@ -1,7 +1,9 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using Kerf.Booleans;
 using Kerf.Construction;
 using Kerf.Engine.Healing.Checks;
+using Kerf.Engine.Topology.Adaptors;
 using Kerf.Fillets;
 using Kerf.Geometry;
 using Kerf.Measurement;
@@ -146,5 +148,68 @@ public class ChamferTangentRoundTests
         Face top = wall.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9));
         Shape made = Built(wall.Chamfer([EdgeChamfer.DistanceAngle(edge, d, Angle.FromDegrees(degrees), top)]));
         Assert.Equal(Before(2, 1) - 40 * d * d * Math.Tan(degrees * Math.PI / 180) / 2, made.IntegrateVolume().Value, 1e-6);
+    }
+
+    // Review 4's S1: a whole circle, a tube 10 / 8 whose outer top rim is rounded 1, its inner top rim chamfered from the top, the
+    // flat 1 wide: past it, refused (1.5 at 45° built with a setback of 0.542, silent); within it, the triangle turned (Pappus)
+    [Theory]
+    [InlineData(1.1)]
+    [InlineData(1.5)]
+    public void A_distance_and_angle_off_a_rings_flat_onto_its_round_is_refused(double d)
+    {
+        (Shape tube, Edge inner, Face top) = Tube();
+        var made = tube.Chamfer([EdgeChamfer.DistanceAngle(inner, d, Angle.FromDegrees(45), top)]);
+        Assert.False(made.IsSuccess);
+        Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
+        Assert.True(made.Error.TryGetValue(DiagnosticValue.Limit, out double width));
+        Assert.Equal(1, width, 1e-6);
+    }
+
+    [Fact]
+    public void A_distance_and_angle_on_a_rings_flat_is_as_before()
+    {
+        (Shape tube, Edge inner, Face top) = Tube();
+        Shape made = Built(tube.Chamfer([EdgeChamfer.DistanceAngle(inner, 0.9, Angle.FromDegrees(45), top)]));
+        Assert.Equal(tube.IntegrateVolume().Value - 2 * Math.PI * (8 + 0.9 / 3) * 0.9 * 0.9 / 2, made.IntegrateVolume().Value, 1e-6);
+    }
+
+    private static (Shape Tube, Edge Inner, Face Top) Tube()
+    {
+        Shape plain = Solid.Cylinder(10, 10).Value.Shape.Cut(Solid.Cylinder(8, 12, new Frame3D(new Point3D(0, 0, -1), Direction3D.UnitZ)).Value.Shape).Value.Shape;
+        Shape tube = plain.Fillet(Rim(plain, 10), 1).Value.Shape;
+        Edge inner = Rim(tube, 8)[0];
+        Face top = tube.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(inner)) && f.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9));
+        return (tube, inner, top);
+    }
+
+    private static Edge[] Rim(Shape s, double r) =>
+        [.. s.AllEdges().Where(e => new EdgeCurveAdaptor(e).GetType() == CurveKind.Circle && Math.Abs(new EdgeCurveAdaptor(e).Circle().Radius - r) < 1e-9
+                                    && e.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9))];
+
+    // Review 4's S1: the contact leaving between the points round 6 asked: the far top edge slanted in plan (2.5 to 2 wide) and
+    // rounded 1, so the flat narrows to 2 - 1 / cos α at x 40 (tan α = 0.5 / 40). 1.06 at 45° built with a setback of 0.941, silent
+    [Fact]
+    public void A_distance_and_angle_leaving_the_flat_between_samples_is_refused()
+    {
+        (Shape fin, Edge edge, Face top) = SlantedFin();
+        var made = fin.Chamfer([EdgeChamfer.DistanceAngle(edge, 1.06, Angle.FromDegrees(45), top)]);
+        Assert.False(made.IsSuccess);
+        Assert.Equal(FilletDiagnostics.TooLarge, made.Error!.Code);
+        Assert.True(made.Error.TryGetValue(DiagnosticValue.Limit, out double width));
+        Assert.Equal(2 - Math.Sqrt(1 + 0.5 / 40 * (0.5 / 40)), width, 1e-6);
+
+        // And within it, the flat's angle
+        Shape within = Built(fin.Chamfer([EdgeChamfer.DistanceAngle(edge, 0.95, Angle.FromDegrees(45), top)]));
+        Assert.Equal(fin.IntegrateVolume().Value - 40 * 0.95 * 0.95 / 2, within.IntegrateVolume().Value, 1e-6);
+    }
+
+    private static (Shape Fin, Edge Edge, Face Top) SlantedFin()
+    {
+        Shape plain = ChamferConvexTests.Prism(10, (0, 0), (40, 0), (40, 2), (0, 2.5));
+        Edge far = plain.AllEdges().First(e => e.AllVertices() is { Length: 2 } v && v.All(p => Math.Abs(p.Point.Z - 10) < 1e-9 && p.Point.Y > 1.5));
+        Shape fin = plain.Fillet([far], 1).Value.Shape;
+        Edge edge = AlongX(fin, 0, 10)[0];
+        Face top = fin.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9));
+        return (fin, edge, top);
     }
 }

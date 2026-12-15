@@ -738,6 +738,10 @@ internal static partial class FilletLimits
     /// <summary>What's cut from one corner, and how.</summary>
     private readonly partial record struct Cutter(Corner Corner, double On1, double On2, double? Radius, Circle3D? Rim = null)
     {
+        /// <summary>Where a contact runs past the end of its face (a far edge of any shape, the outline not coming back round beyond
+        /// it; decision 90623), the least width of that face found along the edge: the cut is then given with 90609's warning.</summary>
+        public double? PastWidth { get; init; }
+
         /// <summary>What the cut does to the volume: takes away where the corner is convex, adds where it's concave.</summary>
         public double Sign => Corner.IsConvex ? -1 : 1;
 

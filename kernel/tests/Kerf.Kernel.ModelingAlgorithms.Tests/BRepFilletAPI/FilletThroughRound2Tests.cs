@@ -470,6 +470,76 @@ public class FilletThroughRound2Tests
         Assert.Equal(want, Built(cube.Fillet(AlongX(cube, -5, -5), r)), 1e-6);
     }
 
+    // Review 4's B2: past a far edge that isn't straight along the edge (an arc, a taper), the contact isn't over a notch: the outline
+    // doesn't come back round beyond it, as a notch's far side does. Built as if the face went on, with fillet.past-face-end and the
+    // least width found as its limit; round 4 built these silently (decision 90623, placeholder)
+    private static Shape ArcFin() => Cut(Box(0, 0, 0, 40, 3, 10), CylinderZ(20, 41.5, -1, 40, 12));
+
+    private static double ArcWidth(double x) => Math.Min(3, 41.5 - Math.Sqrt(1600 - (x - 20) * (x - 20)));
+
+    // A chamfer d d's section on a top w wide at the edge (y 0, z 10), and a round r's
+    private static double ChamferSection(double d, double w) => d * Math.Min(w, d) - Math.Min(w, d) * Math.Min(w, d) / 2;
+
+    [Theory]
+    [InlineData(2.0, false)]
+    [InlineData(2.5, false)]
+    [InlineData(2.0, true)]
+    [InlineData(2.5, true)]
+    public void Past_a_concave_arc_far_edge_is_built_with_the_warning(double size, bool round)
+    {
+        Shape fin = ArcFin();
+        Edge edge = AlongX(fin, 0, 10)[0];
+        var made = round ? fin.Fillet([edge], size) : fin.Chamfer([edge], size);
+        double removed = Sum(x => round ? RoundOver(size, Math.Min(size, ArcWidth(x))) : ChamferSection(size, ArcWidth(x)), 0, 40);
+        Assert.Equal(fin.IntegrateVolume().Value - removed, Built(made), 1e-5);
+        Diagnostic warned = Assert.Single(made.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
+        Assert.True(warned.TryGetValue(DiagnosticValue.Limit, out double limit));
+        Assert.Equal(1.5, limit, 1e-5);
+    }
+
+    // A fin 10 high tapered in plan from 2.5 wide at x 0 to 1.5 at x 40
+    private static Shape TaperedFin() => ChamferConvexTests.Prism(10, (0, 0), (40, 0), (40, 1.5), (0, 2.5));
+
+    [Fact]
+    public void A_two_length_chamfer_past_a_tapered_far_edge_is_built_with_the_warning()
+    {
+        // 3 on the top, past its slanted far edge everywhere, 1 down the side: the section's depth 1 - y / 3 over the top's width
+        Shape fin = TaperedFin();
+        Edge edge = AlongX(fin, 0, 10)[0];
+        Face top = fin.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9));
+        var made = fin.Chamfer([EdgeChamfer.Distances(edge, 3, 1, top)]);
+        double removed = Sum(x => { double w = 2.5 - x / 40; return w - w * w / 6; }, 0, 40);
+        Assert.Equal(fin.IntegrateVolume().Value - removed, Built(made), 1e-6);
+        Assert.Single(made.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
+    }
+
+    [Fact]
+    public void A_hole_in_a_tapered_fins_top_stays_when_the_chamfer_runs_past_its_far_edge()
+    {
+        // Review 4's N5: on base the hole r 0.4 at (10, 1.2) was deleted (2.11 of symmetric difference, silent); the chamfer less the
+        // hole, as the cut builds it, with the warning (past the far edge for x > 20)
+        Shape plain = TaperedFin();
+        Shape hole = CylinderZ(10, 1.2, 5, 0.4, 6);
+        Shape holed = Cut(plain, hole);
+        var made = holed.Chamfer(AlongX(holed, 0, 10), 2);
+        double want = Cut(plain.Chamfer(AlongX(plain, 0, 10), 2).Value.Shape, hole).IntegrateVolume().Value;
+        Assert.Equal(want, Built(made), 1e-6);
+        Assert.Single(made.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
+    }
+
+    [Fact]
+    public void A_chamfer_past_both_faces_of_a_fin_tapered_in_plan_and_height_isnt_built_silently()
+    {
+        // Review 4's B2: 3 to 1 wide in plan, its side 3 to 1 high: C2.5 runs past both faces for x > 20, refused (the owner's
+        // ruling); round 4 built it as if both went on (70.6250), silent
+        Shape plan = ChamferConvexTests.Prism(10, (0, 0), (40, 0), (40, 1), (0, 3));
+        Point3D[] side = [new(0, -1, 7), new(40, -1, 9), new(40, -1, 10), new(0, -1, 10)];
+        Shape elevation = Face.FromWire(Wire.Polygon(side, closed: true).Value, planarOnly: true).Value.Extrude(new Vector3D(0, 5, 0)).Value.Shape;
+        Shape fin = plan.Intersect(elevation).Value.Shape;
+        var made = fin.Chamfer(AlongX(fin, 0, 10), 2.5);
+        Assert.False(made.IsSuccess && !made.Diagnostics.Any(d => d.Severity == Severity.Warning));
+    }
+
     // Review 3's N3: the least and most of mid + cosine cos t + sine sin t over an arc's range, however far from zero the range lies
     [Theory]
     [InlineData(12 * Math.PI + 0.5, 12 * Math.PI + 2.5, 0.3, 1.0, -0.4)]

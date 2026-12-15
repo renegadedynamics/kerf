@@ -17,5 +17,12 @@
   the end face, its floor within the round's depth) fails `fillet.off-round`** (Kerf decision 90623): a 10 cube's edge
   rounded 2.5 over one was 0.1868 high, without a word.
 - **Results change: were wrong. `Chamfer` by a distance and an angle whose distance runs off its reference face onto a
-  tangent round fails `modeling.chamfer-failed`, giving the face's width** (Kerf decision 90626): it was measured from the
-  round, 25.7 mm³ off on a fin, without a word. A chamfer's distance is documented as a chord (90625).
+  tangent round fails `modeling.chamfer-failed`, giving how far from the edge the face meets it** (Kerf decision 90626):
+  it was measured from the round, 25.7 mm³ off on a fin, without a word; it's no longer tried again by two distances,
+  which built the chord chamfer, its face at 42.5° for 45°. On a straight edge or a whole circle (a tube's rim beside a
+  rounded rim) wherever along the edge it leaves the face. A chamfer's distance is documented as a chord (90625).
+- **Results change: were wrong or silent. `Fillet` and `Chamfer` past the end of a face whose far edge isn't straight
+  along the edge (tapered, an arc) are built as if the face went on with `fillet.past-face-end`, or refused past both
+  faces** (Kerf decision 90623): a fin whose far edge is a concave arc was 0.67 and 3.22 high at R2 and R2.5, without a
+  word; a hole in a tapered fin's top under a chamfer past its far edge was deleted (C2, 2.11 of symmetric difference),
+  without a word; now the chamfer less the hole, warned.

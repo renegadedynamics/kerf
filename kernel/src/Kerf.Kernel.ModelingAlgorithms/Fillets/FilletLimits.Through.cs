@@ -1,6 +1,10 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Foundation;
+using Kerf.Engine.Geometry;
+using Kerf.Engine.Geometry.Api;
+using Kerf.Engine.Geometry.Bounds;
+using Kerf.Engine.Measurement;
 using Kerf.Engine.Meshing.Tools;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
@@ -220,11 +224,14 @@ internal static partial class FilletLimits
     }
 
     /// <summary>The warning on a fillet or chamfer built past the end of a face beside its edge (decision 90609, placeholder).</summary>
-    public static Diagnostic PastFaceEndWarning(Edge[] edges, double value, string what, string size, double limit) =>
+    // sampled: The limit is the least width of the face found at the points checked along the edge, its far edge not straight
+    // along it (decision 90623): what fits is at most that, not known to be that
+    public static Diagnostic PastFaceEndWarning(Edge[] edges, double value, string what, string size, double limit, bool sampled = false) =>
         Diagnostic.Warning(FilletDiagnostics.PastFaceEnd,
-            $"The {what} with a {size} of {value:G6} on {Edges(edges)} runs past the end of a face beside the edge, which a {size} of {limit:G12} uses up: "
+            $"The {what} with a {size} of {value:G6} on {Edges(edges)} runs past the end of a face beside the edge, "
+            + (sampled ? $"which is {limit:G12} wide where it's narrowest of the points checked along the edge: " : $"which a {size} of {limit:G12} uses up: ")
             + $"it's the edge's {(what == "fillet" ? "round" : "chamfer")} as if that face went on, cut where the part is, so it meets the face past that end at an edge, "
-            + $"not tangent. A {size} of {limit:G12} or less keeps the face.")
+            + (sampled ? $"not tangent. A {size} less than the face's least width keeps the face." : $"not tangent. A {size} of {limit:G12} or less keeps the face."))
             .WithShapes(edges.Select(static e => (Shape)e))
             .WithValue(DiagnosticValue.Limit, limit);
 
@@ -415,9 +422,21 @@ internal static partial class FilletLimits
                 on2 = referenceIsOne ? parts[i].Sizes.B : parts[i].Sizes.A;
             }
             cuts[i] = new Cutter(corner, on1, on2, parts[i].Radius);
-            if (!ContactWithin(cuts[i], true, shape, blocked) || !ContactWithin(cuts[i], false, shape, blocked))
+            var past1 = new PastEnd();
+            var past2 = new PastEnd();
+            if (!ContactWithin(cuts[i], true, shape, blocked, past1) || !ContactWithin(cuts[i], false, shape, blocked, past2))
             {
                 return null;
+            }
+
+            // Past both faces' ends, refused as 1898 and 90609 say (the owner's ruling): not cut
+            if (past1.Width is not null && past2.Width is not null)
+            {
+                return null;
+            }
+            if ((past1.Width ?? past2.Width) is { } width)
+            {
+                cuts[i] = cuts[i] with { PastWidth = width };
             }
         }
         return cuts;
@@ -552,8 +571,10 @@ internal static partial class FilletLimits
     // The same for one side: the first face's, or the second's. Given the shape, a contact off the face is taken where nothing of
     // the shape lies under it as deep as the corner's region reaches (review 2's S2): a hole breaking out through the face's
     // outline, a notch, as a hole within it is. The tangent next face of 1899 lies just under the contact, and a step down or up
-    // within that depth does too, so those are still out (decision 90620, placeholder)
-    private static bool ContactWithin(in Cutter cut, bool first, Shape? shape = null, Blocked? blocked = null)
+    // within that depth does too, so those are still out (decision 90620, placeholder). A contact the outline doesn't come back round
+    // beyond, on the way on from the edge, is past the face's end, not over a notch, whatever the far edge's shape: with nothing
+    // under it, it's taken, and the least width where it leaves is kept in past, for 90609's warning (decision 90623)
+    private static bool ContactWithin(in Cutter cut, bool first, Shape? shape = null, Blocked? blocked = null, PastEnd? past = null)
     {
         Face face = first ? cut.Corner.One.Face : cut.Corner.Two.Face;
         var surface = new FaceSurfaceAdaptor(face);
@@ -572,6 +593,7 @@ internal static partial class FilletLimits
         Face outer = outline.Face();
         double tolerance = Math.Max(Tolerance, Tool.Tolerance(face));
         Kerf.Engine.Classification.SolidClassifier? solid = null;
+        Neighbours? neighbours = null;
         for (int i = 1; i <= 9; i++)
         {
             Point3D along = cut.Corner.Start.Translated(new Vector3D(cut.Corner.Along) * (cut.Corner.Length * i / 10));
@@ -579,16 +601,26 @@ internal static partial class FilletLimits
             var classifier = new Kerf.Engine.Classification.FaceClassifier(outer, contact, tolerance);
             if (classifier.State() is not (Containment.In or Containment.On))
             {
-                // Only a contact leaving the outline through a notch: one past the face's far edge (a straight edge along the corner's)
-                // is past the face's end, 90609's, with its warning, or refused (review 3's B1)
-                if (shape is null || LeavesPastFarEdge(outer, along, first ? cut.Corner.One.Inward : cut.Corner.Two.Inward, first ? cut.On1 : cut.On2,
-                                                       cut.Corner.Along, tolerance))
+                // Over a notch, the outline coming back round beyond the contact, or past the face's end, whatever its far edge's shape
+                // (review 3's B1, review 4's B2)
+                if (shape is null)
+                {
+                    return false;
+                }
+                Direction3D inward = first ? cut.Corner.One.Inward : cut.Corner.Two.Inward;
+                bool notch = ReEnters(outer, surface.Plane(), contact, inward, tolerance);
+                if (!notch && past is null)
                 {
                     return false;
                 }
                 solid ??= new Kerf.Engine.Classification.SolidClassifier(shape.Value);
                 if (!VoidUnder(solid, contact, first ? cut.Corner.One.Normal : cut.Corner.Two.Normal, Math.Max(cut.On1, cut.On2), tolerance))
                 {
+                    if (!notch)
+                    {
+                        // The next face of 1899, tangent, or a step within the corner's depth: out, as before
+                        return false;
+                    }
                     // Something of the part under a notch the contact crosses, within the corner's depth: the cut can't say, and ChFi3d's
                     // patch there isn't the round (review 3's S1): the caller fails off-round
                     if (blocked is not null)
@@ -597,9 +629,31 @@ internal static partial class FilletLimits
                     }
                     return false;
                 }
+                if (!notch)
+                {
+                    // Where the way in leaves the face: across onto a face ChFi3d takes as tangent (1899), the face chain goes on, and a
+                    // chamfer's distance is measured along it (90625), not as if the face went on: out, as before
+                    if (FirstCrossing(outer, surface.Plane(), along, inward, tolerance, out Edge exit) is not { } width || exit.IsDefault)
+                    {
+                        return false;
+                    }
+                    neighbours ??= new Neighbours(shape.Value);
+                    Face[] beyond = [.. neighbours.Faces(exit).Where(f => !f.IsSame(face))];
+                    if (beyond.Length != 1 || Kerf.Engine.Fillets.ChFi3d.IsTangentFaces(exit, face, beyond[0]))
+                    {
+                        return false;
+                    }
+                    past!.Width = Math.Min(past.Width ?? double.PositiveInfinity, width);
+                }
             }
         }
         return true;
+    }
+
+    // Where a contact runs past its face's end: the least width of the face, from the edge, where the contacts checked leave it
+    private sealed class PastEnd
+    {
+        public double? Width { get; set; }
     }
 
     // Set where a contact off its face crosses a notch with something of the part under it (review 3's S1)
@@ -608,45 +662,60 @@ internal static partial class FilletLimits
         public bool ByMaterial { get; set; }
     }
 
-    // Whether the way from the edge to its contact leaves the face's outline through a straight edge along the corner's edge, its
-    // far edge (or one like it): where it leaves is found by halving between the edge, on the outline, and the contact, off it
-    private static bool LeavesPastFarEdge(Face outer, in Point3D along, Direction3D inward, double on, Direction3D edgeAlong, double tolerance)
+    // Whether the ray from a contact off the face's outline, on along the way from the edge to it, meets the outline again: a
+    // notch has a far side, a face's end doesn't (decision 90623)
+    private static bool ReEnters(Face outer, in Plane3D plane, in Point3D contact, Direction3D inward, double tolerance) =>
+        FirstCrossing(outer, plane, contact, inward, tolerance, out _) is not null;
+
+    // Where a ray in the face's plane first meets the face's outline past the tolerance from its start, and the outline's edge
+    // there; null if it never does. Exact, in the plane's parameters: the ray, as far as the outline's box reaches, against each
+    // outline edge's curve on the plane
+    private static double? FirstCrossing(Face outer, in Plane3D plane, in Point3D from, Direction3D way, double tolerance, out Edge exit)
     {
-        double lo = 0, hi = on;
-        var way = new Vector3D(inward);
-        for (int k = 0; k < 60 && hi - lo > tolerance * 1e-3; k++)
+        exit = default;
+        var box = new Box();
+        Bounds.Add(outer, ref box, false);
+        if (box.IsVoid)
         {
-            double mid = (lo + hi) / 2;
-            var classifier = new Kerf.Engine.Classification.FaceClassifier(outer, along.Translated(way * mid), tolerance);
-            if (classifier.State() is Containment.In or Containment.On)
-            {
-                lo = mid;
-            }
-            else
-            {
-                hi = mid;
-            }
+            return null;
         }
-        Point3D exit = along.Translated(way * lo);
+        double reach = Math.Sqrt(box.SquareExtent()) + box.Distance(new Box(from, from)) + 1;
+        ElSLib.Parameters(plane, from, out double u, out double v);
+        CoordinateSystem frame = plane.CoordinateSystem;
+        var direction = new Direction2D(way.Dot(frame.XDirection), way.Dot(frame.YDirection));
+        var start = new Point2D(u, v);
+        var ray = new TrimmedCurve2D(new LineCurve2D(start, direction), 0, reach);
+        double? nearest = null;
         for (var edges = new Explorer(outer, ShapeKind.Edge); edges.More(); edges.Next())
         {
             Edge edge = ShapeCasts.Edge(edges.Current());
-            var curve = new EdgeCurveAdaptor(edge);
-            if (curve.GetType() != CurveKind.Line)
+            if (Tool.Degenerated(edge) || Tool.CurveOnSurface(edge, outer, out double f, out double l) is not { } curve)
             {
                 continue;
             }
-            Line3D line = curve.Line();
-            if (Math.Abs(line.Direction.Dot(edgeAlong)) < 1 - 1e-9)
+            var meeting = new CurveCurveIntersection2D(ray, new TrimmedCurve2D(curve, f, l), tolerance);
+            for (int k = 1; k <= meeting.NbPoints(); k++)
             {
-                continue;
+                Point2D p = meeting.Point(k);
+                Consider((p.X - start.X) * direction.X + (p.Y - start.Y) * direction.Y, edge, ref exit);
             }
-            if (line.DistanceTo(exit) <= 10 * tolerance)
+            for (int k = 1; k <= meeting.NbSegments(); k++)
             {
-                return true;
+                meeting.Segment(k, out Curve2D onRay, out _);
+                Consider(onRay.FirstParameter, edge, ref exit);
+                Consider(onRay.LastParameter, edge, ref exit);
             }
         }
-        return false;
+        return nearest;
+
+        void Consider(double t, Edge edge, ref Edge exit)
+        {
+            if (t > 10 * tolerance && (nearest is null || t < nearest))
+            {
+                nearest = t;
+                exit = edge;
+            }
+        }
     }
 
     // Whether nothing of the shape lies under a point, from just under it to this depth, at seventeen points down the way into
@@ -709,8 +778,19 @@ internal static partial class FilletLimits
         }
         opens = Opens(shape, taken.Value, cuts);
         Shape solid = result.Value.AllSolids()[0];
-        return Checked(shape, solid, made ?? new History(), -takenVolume, null,
-                       [.. cuts.Select(static c => ((Shape)c.Corner.Edge, (Func<Face, bool>)(f => c.IsNewFace(f))))], ownSize: true);
+        EngineOutcome? checkedCut = Checked(shape, solid, made ?? new History(), -takenVolume, null,
+                                            [.. cuts.Select(static c => ((Shape)c.Corner.Edge, (Func<Face, bool>)(f => c.IsNewFace(f))))], ownSize: true);
+        // Past a face's end whose far edge isn't straight along the edge (Judge's widths are those): 90609's warning, the least width
+        // found along the edge as what fits (decision 90623)
+        if (checkedCut is { IsDone: true } done && cuts.Where(static c => c.PastWidth is not null).ToArray() is { Length: > 0 } pastCuts)
+        {
+            bool round = pastCuts[0].Radius is not null;
+            Diagnostic warned = PastFaceEndWarning([.. pastCuts.Select(static c => c.Corner.Edge)],
+                                                   pastCuts.Max(static c => c.Radius ?? Math.Max(c.On1, c.On2)), round ? "fillet" : "chamfer",
+                                                   round ? "radius" : "length", pastCuts.Min(static c => c.PastWidth!.Value), sampled: true);
+            return done with { Warnings = [.. done.Warnings.IsDefault ? [] : done.Warnings, warned] };
+        }
+        return checkedCut;
     }
 
     // Whether every solid of what's taken away has one of the cut edges on it, at a quarter, half or three quarters of its length (a
