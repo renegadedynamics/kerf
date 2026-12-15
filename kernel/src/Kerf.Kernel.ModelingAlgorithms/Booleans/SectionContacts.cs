@@ -151,7 +151,8 @@ internal static class SectionContacts
                 {
                     sectionNear ??= new Near(section);
                     if (!sectionNear.Clear(c.Where, reach) || !NearOf(f1).Clear(c.Where, reach) || !NearOf(f2).Clear(c.Where, reach)
-                        || !Parts(g1, g2, c, reach, touching))
+                        || !Parts(g1, g2, c, reach, touching, out double clearOf)
+                        || (clearOf > reach && !sectionNear.Clear(c.Where, clearOf)))
                     {
                         continue;
                     }
@@ -169,7 +170,7 @@ internal static class SectionContacts
                     ? string.Create(CultureInfo.InvariantCulture, $"the section's nearest edge or vertex is {gap.Value.Value:G3} from it")
                     : "no edge or vertex of the section comes near it";
             string message = string.Create(CultureInfo.InvariantCulture,
-                $"The section is incomplete near a tangential contact: the faces touch at ({one.Where.X:G6}, {one.Where.Y:G6}, {one.Where.Z:G6}), inside both, and {near}{(pairs > 1 ? $" ({pairs} pairs of faces touch so)" : "")}."
+                $"The section is incomplete near a tangential contact: the faces touch at ({one.Where.X:G9}, {one.Where.Y:G9}, {one.Where.Z:G9}), inside both, and {near}{(pairs > 1 ? $" ({pairs} pairs of faces touch so)" : "")}."
                 + $" Kerf doesn't yet trace where a {Kind(one.Object)} and a {Kind(one.Tool)} touch tangentially: the section may lack a curve or a point there.");
             return Diagnostic.Error(BooleanDiagnostics.SectionContactMissed, message).WithShapes(one.Object, one.Tool).WithValue("contacts", pairs);
         }
@@ -288,7 +289,8 @@ internal static class SectionContacts
         onEnd = false;
         double[] x = [u1, v1, u2, v2];
         double f = Residual(g1, g2, x, out Vector3D r, out Vector3D a, out Vector3D b, out Vector3D c, out Vector3D d);
-        double lambda = 1e-6;
+        double lambda = 1e-6, least = 1e-12;
+        int since = 0;
         Span<double> m = stackalloc double[16];
         Span<double> g = stackalloc double[4];
         Span<double> step = stackalloc double[4];
@@ -297,12 +299,22 @@ internal static class SectionContacts
         double[] trial = new double[4];
         for (int k = 0; k < MostSteps && f > 1e-6 * touching * touching; k++)
         {
-            // Stalled well above the touching distance: f halves at worst every few steps on the way to any contact, even a
-            // flat one (a contact of order m converges by (1 - 1/2m) a step), so a search that has stopped closing in is
-            // at a minimum of the distance that isn't one (review 1, B2 cut 3)
-            if (k >= 4 && f > 100 * touching * touching && f > 0.5 * history[k % 4])
+            // Stalled well above the touching distance (review 1, B2 cut 3): undamped, f halves at worst every few steps on
+            // the way to any contact, even a flat one (Gauss-Newton converges on a contact of order m by (1 - 1/2m) a step),
+            // so a search that has stopped closing in is at a minimum of the distance that isn't one. Damped, it isn't so:
+            // toward a flat contact the step's direction has a singular value far below the damping (review 2, S1: 4e-10
+            // against 1e-4 on a bowl 1e-6 (x^2 + y^2) on a plane, where every start stalled). So a first stall drops the
+            // damping to all but none, and only a second one, four steps on, ends the search; a start that does close in
+            // once undamped goes on to the contact. This only finds more contacts, each judged by the same proof
+            if (k - since >= 4 && f > 100 * touching * touching && f > 0.5 * history[k % 4])
             {
-                break;
+                if (least < 1e-12)
+                {
+                    break;
+                }
+                least = 1e-18;
+                lambda = least;
+                since = k;
             }
             history[k % 4] = f;
             Vector3D[] columns = [a, b, -c, -d];
@@ -340,7 +352,7 @@ internal static class SectionContacts
                     bool still = Math.Abs(trial[0] - x[0]) + Math.Abs(trial[1] - x[1]) + Math.Abs(trial[2] - x[2]) + Math.Abs(trial[3] - x[3]) == 0;
                     trial.CopyTo(x, 0);
                     (f, r, a, b, c, d) = (ft, rt, at1, bt, ct, dt);
-                    lambda = Math.Max(lambda / 3, 1e-12);
+                    lambda = Math.Max(lambda / 3, least);
                     moved = !still;
                 }
                 else
@@ -457,22 +469,35 @@ internal static class SectionContacts
     // Where a small part makes the tolerance wide (review 1, S2: a tangency scaled by 1e-3 stays within 2e-7 over the
     // reach), the direction that parts most is followed outward, the radius doubling, while the gap grows each time from
     // above the refinement's own floor (it stops at 1e-3 of the touching distance) until it passes the touching distance,
-    // within a quarter of the smaller face's size. Coincident faces stay at that floor, so they never start; faces that
-    // coincide over a patch wider than the reach are at that floor there too
-    private static bool Parts(Grid g1, Grid g2, Contact c, double reach, double touching)
+    // within a quarter of the smaller face's size.
+    // The gap is measured from the faces' own gap at the contact (review 2, B2): faces whose gap stays within the touching
+    // distance of its value at the contact don't part, however far the gap drifts in all, and the outward walk starts only
+    // if the reach's widest gap is 1e-2 of the touching distance above it. Faces within the tolerance of each other over a
+    // band, the gap growing past it beyond, do part (decision 91204).
+    // Where the walk outward proves the parting, clearOf is the radius it parted at if the first face isn't shown to be on
+    // the same side of the second the opposite way (OneSided), else the reach: faces that cross so near parallel are
+    // within the tolerance over a band about their section line (round 4: c7_angle_planes_1e-6, 0.2 either side of it),
+    // and a contact in the band is a proof only if the section is clear of it by as much as the walk went
+    private static bool Parts(Grid g1, Grid g2, Contact c, double reach, double touching, out double clearOf)
     {
+        clearOf = reach;
         g1.Surface.D1(c.U1, c.V1, out _, out Vector3D du, out Vector3D dv);
         double lu = du.Magnitude, lv = dv.Magnitude;
         if (lu < 1e-12 || lv < 1e-12)
         {
             return false;
         }
+        // Parting is measured from the faces' own gap at the contact (review 2, B2): faces that coincide within the tolerance
+        // at a gap of a part of it, and drift past it farther off, are a sub-tolerance offset there, not a touch
+        g1.Surface.D0(c.U1, c.V1, out Point3D c1);
+        g2.Surface.D0(c.U2, c.V2, out Point3D c2);
+        double gap0 = c1.DistanceTo(c2);
         double widest = 0, wu = 0, wv = 0, fu = 0, fv = 0;
         int tried = 0;
         foreach (var (su, sv) in new[] { (1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0), (0.7, 0.7), (-0.7, 0.7), (0.7, -0.7), (-0.7, -0.7) })
         {
             double u2 = c.U2, v2 = c.V2;
-            switch (Gap(g1, g2, c.U1, c.V1, su * reach / lu, sv * reach / lv, ref u2, ref v2, reach, out double distance))
+            switch (Gap(g1, g2, c.U1, c.V1, su * reach / lu, sv * reach / lv, ref u2, ref v2, reach, out double distance, out _))
             {
                 case Probe.Off:
                     continue;
@@ -480,7 +505,7 @@ internal static class SectionContacts
                     return false;
             }
             tried++;
-            if (distance > Parting * touching)
+            if (distance - gap0 > Parting * touching)
             {
                 return true;
             }
@@ -489,7 +514,7 @@ internal static class SectionContacts
                 (widest, wu, wv, fu, fv) = (distance, su, sv, u2, v2);
             }
         }
-        if (tried == 0 || !(widest > 1e-2 * touching))
+        if (tried == 0 || !(widest - gap0 > 1e-2 * touching))
         {
             return false;
         }
@@ -499,7 +524,7 @@ internal static class SectionContacts
             double u2 = fu, v2 = fv;
             // From the last probe's foot: the step from it, through the first surface's parameters, is the radius's growth
             double uu = c.U1 + wu * 0.5 * radius / lu, vv = c.V1 + wv * 0.5 * radius / lv;
-            switch (Gap(g1, g2, uu, vv, wu * 0.5 * radius / lu, wv * 0.5 * radius / lv, ref u2, ref v2, radius, out double distance))
+            switch (Gap(g1, g2, uu, vv, wu * 0.5 * radius / lu, wv * 0.5 * radius / lv, ref u2, ref v2, radius, out double distance, out double side))
             {
                 case Probe.Off:
                 case Probe.Unsure:
@@ -509,13 +534,43 @@ internal static class SectionContacts
             {
                 return false;
             }
-            if (distance > Parting * touching)
+            if (distance - gap0 > Parting * touching)
             {
+                if (!OneSided(g1, g2, c, wu, wv, lu, lv, reach, radius, side))
+                {
+                    clearOf = radius;
+                }
                 return true;
             }
             (widest, fu, fv) = (distance, u2, v2);
         }
         return false;
+    }
+
+    // Whether the first face is on the same side of the second the opposite way from the contact, at the radius at which
+    // it parted, as it is where it parted (round 4): faces that cross there have gaps of opposite signs. Some tangencies
+    // cross too (an odd-order contact, as in y23_t2_ex1, where the gap grows as the cube), so this doesn't refuse a proof:
+    // it only says how far the section must be clear of the contact. The walk goes out by doubling from the reach, each
+    // projection local; one off the first face's ranges, or that doesn't settle, says no
+    private static bool OneSided(Grid g1, Grid g2, Contact c, double su, double sv, double lu, double lv, double reach,
+                                 double radius, double side)
+    {
+        double u2 = c.U2, v2 = c.V2, at = 0;
+        for (double r = reach; ; r = Math.Min(2 * r, radius))
+        {
+            switch (Gap(g1, g2, c.U1 - su * at / lu, c.V1 - sv * at / lv, -su * (r - at) / lu, -sv * (r - at) / lv, ref u2,
+                        ref v2, r, out _, out double opposite))
+            {
+                case Probe.Off:
+                case Probe.Unsure:
+                    return false;
+            }
+            if (r >= radius)
+            {
+                return opposite * side > 0;
+            }
+            at = r;
+        }
     }
 
     private enum Probe { Settled, Off, Unsure }
@@ -524,9 +579,10 @@ internal static class SectionContacts
     // a settled projection become its foot: Off where the point is off the first's ranges, Unsure where the projection
     // doesn't settle, or settles farther than within (where a surface tangent to the first can't be: some other part of it)
     private static Probe Gap(Grid g1, Grid g2, double u1, double v1, double du1, double dv1, ref double u2, ref double v2,
-                             double within, out double distance)
+                             double within, out double distance, out double side)
     {
         distance = double.PositiveInfinity;
+        side = 0;
         double uu = u1 + du1, vv = v1 + dv1;
         if (!g1.Within(uu, vv))
         {
@@ -545,7 +601,7 @@ internal static class SectionContacts
         }
         u2 += (a22 * b1 - a12 * b2) / det;
         v2 += (a11 * b2 - a12 * b1) / det;
-        bool settled = g2.Project(q, ref u2, ref v2, out distance);
+        bool settled = g2.Project(q, ref u2, ref v2, out distance, out side);
         return settled && distance <= within ? Probe.Settled : Probe.Unsure;
     }
 
@@ -622,8 +678,8 @@ internal static class SectionContacts
             }
         }
 
-        // Whether p is farther than reach from every edge and vertex, proved by boxes: an edge whose box comes within reach
-        // is halved, each half boxed again (a B-spline's box holds its poles), until every piece's box is beyond reach; a
+        // Whether p is farther than reach from every edge and vertex, by boxes: an edge whose box comes within reach is
+        // halved, each half boxed again (a sampled box enlarged by its deflection), until every piece's box is beyond reach; a
         // piece still within reach after MostHalvings halvings, or an edge whose curve can't be had, is near. No projection
         // decides it: one that settles on a local minimum would make a near edge clear (review 1, B1)
         internal bool Clear(Point3D p, double reach)
@@ -846,9 +902,10 @@ internal static class SectionContacts
 
         // The local projection of q on the surface by Newton's method from (u, v): true, with the distance, where it settles
         // inside the ranges with the miss normal to the surface; false where it doesn't (no proof may rest on it)
-        internal bool Project(Point3D q, ref double u, ref double v, out double distance)
+        internal bool Project(Point3D q, ref double u, ref double v, out double distance, out double side)
         {
             distance = double.PositiveInfinity;
+            side = 0;
             Span<double> m = stackalloc double[4];
             Span<double> rhs = stackalloc double[2];
             for (int k = 0; k < 30; k++)
@@ -867,11 +924,22 @@ internal static class SectionContacts
                     return false;
                 }
                 // Settled: the miss is normal to the surface to 1e-9 of its length, or is itself down to the rounding of
-                // the points' coordinates (a point on the surface, as along a tangential contact, has a miss of rounding
-                // in every direction, and no step moves it)
-                double rounding = 1e-12 * Math.Max(Math.Max(Math.Abs(q.X), Math.Abs(q.Y)), Math.Max(Math.Abs(q.Z), _scale));
+                // the points' coordinates, 8 ulps of the largest (a point on the surface, as along a tangential contact,
+                // has a miss of rounding in every direction, and no step moves it). Review 2, B1: 1e-12 of them was
+                // 4500 ulps, 1e-6 at 1e6
+                double largest = Math.Max(Math.Max(Math.Abs(q.X), Math.Abs(q.Y)), Math.Max(Math.Abs(q.Z), _scale));
+                double rounding = 8 * (Math.BitIncrement(largest) - largest);
                 if (Math.Abs(gu) <= lu * (1e-9 * distance + rounding) && Math.Abs(gv) <= lv * (1e-9 * distance + rounding))
                 {
+                    // The distance along the normal only (review 2, B1): the miss the floor leaves along the surface, 1e-6
+                    // at coordinates of 1e6, isn't a gap, and the surface's distance there is the normal part to second order
+                    Vector3D normal = su.Cross(sv);
+                    double ln = normal.Magnitude;
+                    if (ln > 0)
+                    {
+                        side = r.Dot(normal) / ln;
+                        distance = Math.Abs(side);
+                    }
                     return !OnEnd(u, v) || distance == 0;
                 }
                 (m[0], m[1], m[2], m[3]) = (su.Dot(su), su.Dot(sv), su.Dot(sv), sv.Dot(sv));

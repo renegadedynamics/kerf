@@ -305,6 +305,100 @@ public partial class SectionContactMissedTests
         Assert.True(ToTruth(Cases[id], back) < bound, $"{back} is {ToTruth(Cases[id], back):G3} from the true contact");
     }
 
+    // Turned about an axis through the origin (review 2, S2): t2_ex6's point lies off the boxes' corners of an edge near it,
+    // which a test of each axis in turn took for near (the ledger's "points off a box's corner"). The point is turned back
+    [Fact]
+    public void A_tangential_contact_turned_is_refused_as_well()
+    {
+        var axis = new Axis3D(new Point3D(0, 0, 0), new Direction3D(1, 2, 3));
+        Case c = Cases["y23_t2_ex6_loop_and_point"];
+        var faces = c.Surfaces.Select(s => Face.FromSurface(s.Surface, s.Bounds).Value.AsShape()
+                                                .Transformed(new Transform3D().WithRotation(axis, Angle.FromDegrees(37)), copyGeometry: true).Value.Shape).ToArray();
+
+        Result<ShapeWithHistory<Shape>> made = BooleanOperations.Section([faces[0]], [faces[1]]);
+
+        Assert.False(made.IsSuccess);
+        Diagnostic missed = Assert.Single(made.Diagnostics, d => d.Code == BooleanDiagnostics.SectionContactMissed);
+        Point3D back = Named(missed).Transformed(new Transform3D().WithRotation(axis, Angle.FromDegrees(-37)));
+        Assert.True(ToTruth(c, back) < 1e-2, $"{back} is {ToTruth(c, back):G3} from the true contact");
+    }
+
+    // z = z0 + k (x^2 + y^2) on [-5, 5]^2, a biquadratic B-spline (poles at x, y = -5, 0, 5), against the plane z = 0 on
+    // [-8, 8]^2; the touching distance is 2e-7
+    private static (Shape Bowl, Shape Plane) BowlOnPlane(double z0, double k)
+    {
+        double[] xs = [-5, 0, 5], h = [25 * k, -25 * k, 25 * k];
+        var poles = new Point3D[9];
+        for (int i = 0; i < 3; i++)
+        {
+            for (int j = 0; j < 3; j++)
+            {
+                poles[3 * i + j] = new Point3D(xs[i], xs[j], z0 + h[i] + h[j]);
+            }
+        }
+        double[] knots = [0, 0, 0, 1, 1, 1];
+        Piece bowl = Nurbs(2, 2, 3, 3, knots, knots, poles, [1, 1, 1, 1, 1, 1, 1, 1, 1], null);
+        Piece plane = Plane(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 1, 0), (-8, 8), (-8, 8));
+        return (Face.FromSurface(bowl.Surface, bowl.Bounds).Value.AsShape(), Face.FromSurface(plane.Surface, plane.Bounds).Value.AsShape());
+    }
+
+    // Review 2, B2: 1e-7 above the plane at its middle and 2.2e-7 at its corners, the bowl coincides with the plane within
+    // the tolerance over almost all of it, and the section is its boundary, as before this check. Its gap drifts past the
+    // tolerance only at the corners, so the faces don't part from the contact's own gap, and nothing is refused
+    [Fact]
+    public void A_face_within_the_tolerance_of_a_plane_whose_gap_drifts_past_it_at_its_corners_is_not_refused()
+    {
+        var (bowl, plane) = BowlOnPlane(1e-7, 4e-9);
+
+        Result<ShapeWithHistory<Shape>> made = BooleanOperations.Section([bowl], [plane]);
+
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == BooleanDiagnostics.SectionContactMissed);
+        Assert.Equal(4, made.Value.Shape.AllEdges().Length);
+        Assert.Equal(4, made.Value.Shape.AllVertices().Length);
+    }
+
+    // Review 2, S1: the bowl z = 1e-6 (x^2 + y^2) touches the plane at its apex, where it is flat; the refinement's damping
+    // once froze the step toward the apex, and the stall stop ended every start, so the empty section passed. Before the
+    // stall stop ends a start, it now tries steps all but undamped
+    [Fact]
+    public void A_flat_bowl_touching_a_plane_at_its_apex_is_refused_there()
+    {
+        var (bowl, plane) = BowlOnPlane(0, 1e-6);
+
+        Result<ShapeWithHistory<Shape>> made = BooleanOperations.Section([bowl], [plane]);
+
+        Assert.False(made.IsSuccess);
+        Diagnostic missed = Assert.Single(made.Diagnostics, d => d.Code == BooleanDiagnostics.SectionContactMissed);
+        Point3D p = Named(missed);
+        // Within the tolerance of the plane only where 2e-6 r^2 < 2e-7
+        Assert.True(Math.Sqrt(p.X * p.X + p.Y * p.Y) < 0.33 && Math.Abs(p.Z) < 2e-7, missed.Message);
+    }
+
+    // Round 4: c7_angle_planes_1e-6 of jyviko's corpus, a plane and a bilinear B-spline crossing at 1e-6 rad along x, moved
+    // to 1e6 and turned/scaled. The faces are within the tolerance of each other over a band 0.2 either side of the line,
+    // and part beyond it, so a contact refined in the band 0.04 from the line was "proved". The faces cross there, on the
+    // far side of the contact from where they part, and the section has the line: a crossing so found must be clear of the
+    // section by the radius it parted at, not only the reach
+    [Theory]
+    [InlineData(1, 1e6, 1e6, 1e6)]
+    [InlineData(1, 0, 0, 0)]
+    public void Planes_crossing_at_a_tiny_angle_are_not_refused(double scale, double x, double y, double z)
+    {
+        var move = new Vector3D(x, y, z);
+        double e = 9.999999999998335e-07, f = 0.9999999999995001;
+        Piece tilted = Nurbs(1, 1, 2, 2, [0, 0, 1, 1], [0, 0, 1, 1], [new(-1, -f, -e), new(-1, f, e), new(1, -f, -e), new(1, f, e)], [1, 1, 1, 1], null);
+        Piece plane = Plane(new Point3D(0, 0, 0), new Vector3D(1, 0, 0), new Vector3D(0, 1, 0), (-1, 1), (-1, 1));
+        Shape a = Placed(Face.FromSurface(plane.Surface, plane.Bounds).Value.AsShape(), scale, move);
+        Shape b = Placed(Face.FromSurface(tilted.Surface, tilted.Bounds).Value.AsShape(), scale, move);
+
+        Result<ShapeWithHistory<Shape>> made = BooleanOperations.Section([a], [b]);
+
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == BooleanDiagnostics.SectionContactMissed);
+        Assert.Single(made.Value.Shape.AllEdges());
+    }
+
     // A tangency the section has (the saddle's), faces that coincide, an isolated point found, a contact along the faces'
     // edges, a transversal crossing, and two loops that meet tangentially at a point (which jyviko's scorer takes for one
     // curve traced twice, as the loops lie within its 5e-3 of each other over 8% of their length; they don't within 1e-4)

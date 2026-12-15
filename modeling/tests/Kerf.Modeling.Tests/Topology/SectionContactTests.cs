@@ -1,6 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Booleans;
+using Kerf.Construction;
 using Kerf.Geometry;
 using Kerf.Topology;
 
@@ -32,5 +33,21 @@ public class SectionContactTests
         Assert.True(copy.IsSuccess, copy.Error?.Message);
         Assert.DoesNotContain(itself.Diagnostics, d => d.Code == BooleanDiagnostics.SectionContactMissed);
         Assert.DoesNotContain(copy.Diagnostics, d => d.Code == BooleanDiagnostics.SectionContactMissed);
+    }
+
+    // Review 2, B1: at (1e6, -1e6, 1e6), against a copy moved 1.3e-7 along (1, 0.7, 0.3), within the touching distance of
+    // 2e-7 everywhere. A projection settles once its miss along the surface is down to the coordinates' rounding, 1e-6
+    // there, and that miss counted as a gap, so the faces seemed to part; only the miss along the normal counts now
+    [Fact]
+    public void A_lofted_jacket_far_from_the_origin_sectioned_with_a_copy_moved_within_the_tolerance_is_not_refused()
+    {
+        Shape jacket = Issue("front-loft.brep").Transformed(new Transform3D().WithTranslation(new Vector3D(1e6, -1e6, 1e6)), copyGeometry: true).Value.Shape;
+        var along = new Vector3D(1, 0.7, 0.3);
+        Shape copy = jacket.Moved(new Placement(new Transform3D().WithTranslation(along * (1.3e-7 / along.Magnitude))));
+
+        Result<ShapeWithHistory<Shape>> made = BooleanOperations.Section([jacket], [copy]);
+
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == BooleanDiagnostics.SectionContactMissed);
     }
 }
