@@ -59,6 +59,18 @@ internal static class SectionContacts
     /// proved incomplete near a tangential contact; otherwise null.</summary>
     internal static Diagnostic? Find(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape section, double fuzzyValue)
     {
+        // In a scope of its own (full run of trial cf633a14a): Section calls this after its operation's scope has closed, so
+        // a fit kept past its tolerance while reading a face (its parameters' reach, on a face with an edge it can't read)
+        // threw where nothing watched. Watched, such a fit is only recorded, and the search goes on as it would; its warning
+        // is the check's own and is dropped. Any other expected failure met on the way ends the check with no proof: the
+        // section is returned as made, as before this check, never refused for it
+        Result<(Diagnostic? Missed, bool)> found = ExpectedFailures.Run((arguments, tools, section, fuzzyValue),
+            static s => (Search(s.arguments, s.tools, s.section, s.fuzzyValue), true));
+        return found.TryGetValue(out var result) ? result.Missed : null;
+    }
+
+    private static Diagnostic? Search(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape section, double fuzzyValue)
+    {
         List<Face> objects = Faces(arguments), others = Faces(tools);
         var walking = new HashSet<Shape>(objects.Concat(others).Where(Parametric).Select(f => (Shape)f), ShapeHasher.Instance);
         if (walking.Count == 0)

@@ -107,7 +107,21 @@ internal sealed class SectionPieces
 
     internal static SectionPieces Of(Face face, IntersectionContext context)
     {
-        if (SplinePatches.Of(face) is { } spline)
+        SplinePatches? spline;
+        try
+        {
+            spline = SplinePatches.Of(face);
+        }
+        catch (Exception e) when (ExpectedFailures.Is(e))
+        {
+            // The face's patches can't be had (the reach of its parameters needs a fit kept past its tolerance where
+            // nothing watches, as on a face with an edge it can't read: full run of trial cf633a14a). It is then one piece
+            // over every parameter, with no points and no cone: it may touch anything, and every start on it is let in, as
+            // before the cones. Only which starts run depends on this, never a refusal
+            return new SectionPieces([new Piece(double.NegativeInfinity, double.PositiveInfinity, double.NegativeInfinity,
+                                                double.PositiveInfinity, [], new Box(), default, Math.PI)]);
+        }
+        if (spline is not null)
         {
             var roots = new Node[spline.Patches.Length];
             for (int k = 0; k < roots.Length; k++)
