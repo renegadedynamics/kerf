@@ -1,5 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
+using System.Globalization;
 using Kerf.Engine.Classification;
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Construction.Library;
@@ -32,9 +33,11 @@ namespace Kerf.Fillets;
 internal static partial class FilletLimits
 {
     /// <summary>The rolling-ball chamfer's edges as chamfers by the distances to the ball's contacts, where every edge's section is the
-    /// same along it; null where one isn't.</summary>
-    public static EdgeChamfer[]? BallDistances(Shape shape, EdgeChamfer[] specs)
+    /// same along it; null where one isn't. <paramref name="offFace"/> where an edge's section is the same along it but no ball of the
+    /// radius touches both its faces on them (a contact past a face's end), which the fillet can't build either.</summary>
+    public static EdgeChamfer[]? BallDistances(Shape shape, EdgeChamfer[] specs, out Diagnostic? offFace)
     {
+        offFace = null;
         if (shape.AllSolids().Length != 1)
         {
             return null;
@@ -47,7 +50,14 @@ internal static partial class FilletLimits
             EdgeChamfer? one;
             try
             {
-                one = BallDistances(neighbours, specs[i]);
+                one = BallDistances(neighbours, specs[i], out string? off);
+                if (off is not null)
+                {
+                    offFace = Diagnostic.Error(FilletDiagnostics.TooLarge,
+                        $"The rolling-ball chamfer with a radius of {specs[i].Distance.ToString("G6", CultureInfo.InvariantCulture)} on {Edges([specs[i].Edge])} "
+                        + $"couldn't be built: {off}.").WithShapes([specs[i].Edge]);
+                    return null;
+                }
             }
             catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
             {
@@ -62,8 +72,9 @@ internal static partial class FilletLimits
         return converted;
     }
 
-    private static EdgeChamfer? BallDistances(Neighbours neighbours, in EdgeChamfer spec)
+    private static EdgeChamfer? BallDistances(Neighbours neighbours, in EdgeChamfer spec, out string? off)
     {
+        off = null;
         double r = spec.Distance;
 
         // Between two lines in section (planes; a plane, cylinder or cone about a circle): the ball's contacts are r cot(α / 2) from
@@ -73,7 +84,7 @@ internal static partial class FilletLimits
             double on = r * corner.ContactPerRadius;
             return EdgeChamfer.Distances(spec.Edge, on, on, corner.One.Face);
         }
-        return StraightBall(neighbours, spec.Edge, r);
+        return StraightBall(neighbours, spec.Edge, r, out off);
     }
 
     /// <summary>A face beside a straight edge, in its section: a line (Normal its outward normal) or a circle (Centre and Radius, and
@@ -82,8 +93,9 @@ internal static partial class FilletLimits
 
     // A straight edge between a plane and a cylinder along it, or two: the ball's centre is r from both, on the material's side of both
     // (or the air's, at a concave edge), found as the crossing of the two offsets in the section through the edge's middle
-    private static EdgeChamfer? StraightBall(Neighbours neighbours, Edge edge, double r)
+    private static EdgeChamfer? StraightBall(Neighbours neighbours, Edge edge, double r, out string? off)
     {
+        off = null;
         if (Tool.Degenerated(edge))
         {
             return null;
@@ -129,25 +141,65 @@ internal static partial class FilletLimits
         // The ball's centre either side: in the material at a convex edge, in the air at a concave one; the right one has its contacts
         // on both faces, and is the nearest to the edge
         (double D1, double D2, double Distance)? best = null;
+        (string Why, double Distance)? offBest = null;
+        (double X, double Y)?[] into = [Into(sides[0], Lift), Into(sides[1], Lift)];
         foreach (double side in new[] { 1.0, -1.0 })
         {
             foreach ((double X, double Y) centre in Centres(sides[0], sides[1], r, side))
             {
                 (double X, double Y) f1 = Foot(sides[0], centre, r), f2 = Foot(sides[1], centre, r);
                 double d1 = Math.Sqrt(f1.X * f1.X + f1.Y * f1.Y), d2 = Math.Sqrt(f2.X * f2.X + f2.Y * f2.Y);
-                if (d1 <= Tolerance || d2 <= Tolerance || !OnFace(sides[0].Face, Lift(f1)) || !OnFace(sides[1].Face, Lift(f2)))
+                if (d1 <= Tolerance || d2 <= Tolerance)
                 {
                     continue;
                 }
                 double reach = Math.Sqrt(centre.X * centre.X + centre.Y * centre.Y);
+                bool on1 = OnFace(sides[0].Face, Lift(f1)), on2 = OnFace(sides[1].Face, Lift(f2));
+                if ((!on1 || !on2) && Leaves(f1, into[0]) && Leaves(f2, into[1]))
+                {
+                    BallSide offSide = on1 ? sides[1] : sides[0];
+                    double at = on1 ? d2 : d1;
+                    string why = $"the ball touches the {(offSide.IsCircle ? "cylindrical" : "flat")} face beside the edge {at.ToString("G6", CultureInfo.InvariantCulture)} "
+                                 + "from it, past that face's end, so it doesn't roll between these two faces";
+                    if (offBest is null || reach < offBest.Value.Distance)
+                    {
+                        offBest = (why, reach);
+                    }
+                }
+                if (!on1 || !on2)
+                {
+                    continue;
+                }
                 if (best is null || reach < best.Value.Distance)
                 {
                     best = (d1, d2, reach);
                 }
             }
         }
+        if (best is null && offBest is { } gone)
+        {
+            off = gone.Why;
+        }
         return best is { } found ? EdgeChamfer.Distances(edge, found.D1, found.D2, faces[0]) : null;
     }
+
+    // The way a side runs from the edge in section, its tangent there pointing into the face; null where neither way is on it
+    private static (double X, double Y)? Into(in BallSide side, Func<(double X, double Y), Point3D> lift)
+    {
+        (double X, double Y) t = side.IsCircle ? (side.Centre.Y, -side.Centre.X) : (-side.Normal.Y, side.Normal.X);
+        double size = Math.Sqrt(t.X * t.X + t.Y * t.Y);
+        if (size <= 0)
+        {
+            return null;
+        }
+        t = (t.X / size, t.Y / size);
+        const double step = 1e-4;
+        return OnFace(side.Face, lift((t.X * step, t.Y * step))) ? t : OnFace(side.Face, lift((-t.X * step, -t.Y * step))) ? (-t.X, -t.Y) : null;
+    }
+
+    // Whether a contact lies the way its face runs from the edge (where that's known)
+    private static bool Leaves((double X, double Y) foot, (double X, double Y)? into) =>
+        into is not { } t || foot.X * t.X + foot.Y * t.Y > 0;
 
     private static BallSide? ReadBallSide(Neighbours neighbours, Face face, Vector3D along, Point3D middle, Func<Point3D, (double X, double Y)> flat)
     {
@@ -292,7 +344,7 @@ internal static partial class FilletLimits
         var chords = new List<Face>();
         foreach (Face face in faces)
         {
-            Cancellation.ThrowIfRequested();
+            ChamferMeet.LookAtLimit();
             if (Segment(neighbours, face, faces, modelSize, out string? why) is not { } segment)
             {
                 return BallRefused(specs, why!);
@@ -310,6 +362,7 @@ internal static partial class FilletLimits
             chords.Add(segment.Chord);
         }
 
+        ChamferMeet.LookAtLimit();
         Shape? result = filleted;
         History? cut = null, fused = null;
         if (removed.Count > 0)
@@ -329,6 +382,7 @@ internal static partial class FilletLimits
         {
             return BallRefused(specs, $"the result isn't valid: {invalid.Message}");
         }
+        ChamferMeet.LookAtLimit();
         double before = Kerf.Measurement.MeasureOperations.IntegrateVolumeOrThrow(filleted, BallPrecise);
         double after = Kerf.Measurement.MeasureOperations.IntegrateVolumeOrThrow(solid, BallPrecise);
         double areaBefore = Kerf.Measurement.MeasureOperations.IntegrateAreaOrThrow(filleted, BallPrecise);
@@ -565,6 +619,7 @@ internal static partial class FilletLimits
         double hs = (s1 - s0) / sPanels, ht = (t1 - t0) / tPanels, total = 0;
         for (int it = 0; it < tPanels; it++)
         {
+            ChamferMeet.LookAtLimit();
             for (int jt = 0; jt < 5; jt++)
             {
                 double t = t0 + ht * (it + 0.5 + 0.5 * x5[jt]);

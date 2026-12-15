@@ -199,7 +199,8 @@ public sealed record ChamferOptions
 
     /// <summary>
     /// How long Kerf's own construction may take, where ChFi3d fails or makes something invalid and the chamfer's faces are
-    /// carried on until they meet instead (decisions 2179, 2185): no limit by default (<see cref="Timeout.InfiniteTimeSpan"/>,
+    /// carried on until they meet instead (decisions 2179, 2185), or where a <see cref="ChamferMode.RollingBall"/> chamfer is built from
+    /// the fillet of its radius, the fillet included (decision 90703): no limit by default (<see cref="Timeout.InfiniteTimeSpan"/>,
     /// decision 3116), so a result never depends on how busy the machine is and the caller's cancellation is the bound; any
     /// positive time up to 49 days to set one. Past it the chamfer fails with <c>fillet.timed-out</c>. It's wall-clock time,
     /// so a chamfer close to it can build on a quiet machine and fail on a busy one. The caller's own cancellation stops the
@@ -1818,45 +1819,90 @@ public static class FilletOperations
             : $"The chamfer couldn't be built at {length}: try a smaller one.";
     }
 
-    // Which edges a chamfer failed on, as a fillet says, and why, where it knows (#1632); otherwise all it was given
     // The rolling-ball chamfer (decision 90703, placeholder): closed form where each edge's section is constant, else from the fillet;
-    // fromFillet always from the fillet, for the tests to hold the two to each other
+    // fromFillet always from the fillet, for the tests to hold the two to each other. The fillet path is Kerf's own construction, so
+    // it runs under the options' time limit as ChamferMeet's does
     internal static Result<ShapeWithHistory<Shape>> RollingBallChamfer(Shape solid, EdgeChamfer[] given, ChamferOptions options, IProgress<double>? progress,
                                                                        CancellationToken cancellationToken, bool fromFillet = false)
     {
         ChamferOptions byDistances = options with { Mode = ChamferMode.ByDistances };
-        if (!fromFillet && FilletLimits.BallDistances(solid, given) is { } converted)
+        string radius = given.Max(static s => s.Distance).ToString("G6", CultureInfo.InvariantCulture);
+        if (!fromFillet)
         {
-            Result<ShapeWithHistory<Shape>> chamfered = solid.Chamfer(converted, byDistances, progress, cancellationToken);
-            if (chamfered.IsSuccess || chamfered.TryGetInvalid(out _))
+            EdgeChamfer[]? converted = FilletLimits.BallDistances(solid, given, out Diagnostic? offFace);
+            if (offFace is not null)
             {
-                return chamfered;
+                return Result<ShapeWithHistory<Shape>>.Failure(offFace);
             }
-            Diagnostic inner = chamfered.Error!;
-            Diagnostic said = Diagnostic.Error(inner.Code,
-                $"The rolling-ball chamfer with a radius of {given.Max(static s => s.Distance):G6} is the chamfer through the ball's contacts, "
-                + $"{string.Join(", ", converted.Select(static c => $"{c.Distance:G6} and {c.SecondDistance:G6}"))} from the edge, and that failed: {inner.Message}")
-                .WithShapes(inner.Shapes.IsDefaultOrEmpty ? given.Select(static s => (Shape)s.Edge) : inner.Shapes);
-            return Result<ShapeWithHistory<Shape>>.Failure(said);
+            if (converted is not null)
+            {
+                Result<ShapeWithHistory<Shape>> chamfered = solid.Chamfer(converted, byDistances, progress, cancellationToken);
+                if (chamfered.IsSuccess || chamfered.TryGetInvalid(out _))
+                {
+                    return chamfered;
+                }
+                Diagnostic inner = chamfered.Error!;
+                Diagnostic said = Diagnostic.Error(inner.Code,
+                    $"The rolling-ball chamfer with a radius of {radius} is the chamfer through the ball's contacts, "
+                    + $"{string.Join(", ", converted.Select(static c => $"{c.Distance:G6} and {c.SecondDistance:G6}"))} from the edge, and that failed: "
+                    + BallLimits(inner.Message, given, converted))
+                    .WithShapes(inner.Shapes.IsDefaultOrEmpty ? given.Select(static s => (Shape)s.Edge) : inner.Shapes);
+                return Result<ShapeWithHistory<Shape>>.Failure([said, .. chamfered.Diagnostics.Skip(1)]);
+            }
         }
-        var filletOptions = new FilletOptions { CheckResult = options.CheckResult };
-        Result<ShapeWithHistory<Shape>> filleted = solid.Fillet(given.Select(static s => new EdgeFillet(s.Edge, s.Distance)), filletOptions, progress, cancellationToken);
-        if (filleted.IsFailure)
+
+        Result<ShapeWithHistory<Shape>> made = ChamferMeet.WithinLimit(options.Timeout, cancellationToken, token =>
         {
-            Diagnostic inner = filleted.Error!;
-            Diagnostic said = Diagnostic.Error(inner.Code,
-                $"The rolling-ball chamfer with a radius of {given.Max(static s => s.Distance):G6} is made from the fillet of that radius, and that failed: {inner.Message}")
-                .WithShapes(inner.Shapes.IsDefaultOrEmpty ? given.Select(static s => (Shape)s.Edge) : inner.Shapes);
-            return Result<ShapeWithHistory<Shape>>.Failure(said);
-        }
-        Shape round = filleted.Value.Shape;
-        History record = filleted.Value.History.ToEngine();
-        Kerf.Engine.Measurement.Bounds.Box(solid).Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
-        double size = Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0) + (z1 - z0) * (z1 - z0));
-        return EngineOperation.Run<Shape>(_ => FilletLimits.BallChords(round, record, given, size), ChamferFailureDefault, progress, cancellationToken,
-                                          options.CheckResult ? "The chamfer's result" : null);
+            var filletOptions = new FilletOptions { CheckResult = options.CheckResult };
+            Result<ShapeWithHistory<Shape>> filleted = solid.Fillet(given.Select(static s => new EdgeFillet(s.Edge, s.Distance)), filletOptions, progress, token);
+            ChamferMeet.LookAtLimit();
+            if (filleted.IsFailure)
+            {
+                Diagnostic inner = filleted.Error!;
+                Diagnostic said = Diagnostic.Error(inner.Code,
+                    $"The rolling-ball chamfer with a radius of {radius} is made from the fillet of that radius, and that failed: {inner.Message}")
+                    .WithShapes(inner.Shapes.IsDefaultOrEmpty ? given.Select(static s => (Shape)s.Edge) : inner.Shapes);
+                return Result<ShapeWithHistory<Shape>>.Failure(said);
+            }
+            Shape round = filleted.Value.Shape;
+            History record = filleted.Value.History.ToEngine();
+            Kerf.Engine.Measurement.Bounds.Box(solid).Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
+            double size = Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0) + (z1 - z0) * (z1 - z0));
+            return EngineOperation.Run<Shape>(_ => FilletLimits.BallChords(round, record, given, size), ChamferFailureDefault, progress, token,
+                                              options.CheckResult ? "The chamfer's result" : null);
+        }, out bool late);
+        return late
+            ? Result<ShapeWithHistory<Shape>>.Failure(Diagnostic.Error(FilletDiagnostics.TimedOut,
+                $"The rolling-ball chamfer with a radius of {radius} couldn't be built: building it from the fillet of that radius took longer than its limit of "
+                + options.Timeout.TotalSeconds.ToString("0.###", CultureInfo.InvariantCulture) + " s (ChamferOptions.Timeout; Timeout.InfiniteTimeSpan for none).")
+                .WithShapes(given.Select(static s => (Shape)s.Edge)))
+            : made;
     }
 
+    // A limit the chamfer by the contacts' distances gives ("the most that fits is 1.15") said as the ball's radius where every edge's
+    // contacts are the radius times one factor on both faces (between planes, about a rim), else as a distance of the contacts
+    private static string BallLimits(string message, EdgeChamfer[] given, EdgeChamfer[] converted)
+    {
+        double factor = converted[0].Distance / given[0].Distance;
+        bool linear = true;
+        for (int i = 0; i < given.Length; i++)
+        {
+            double k = converted[i].Distance / given[i].Distance;
+            linear &= converted[i].SecondDistance is { } second && Math.Abs(second - converted[i].Distance) <= 1e-12 * second && Math.Abs(k - factor) <= 1e-9 * factor;
+        }
+        return System.Text.RegularExpressions.Regex.Replace(message, @"the most that fits is (?<n>\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)", m =>
+        {
+            if (!double.TryParse(m.Groups["n"].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out double leg))
+            {
+                return m.Value;
+            }
+            return linear
+                ? $"the most that fits is a ball of radius {(leg / factor).ToString("G6", CultureInfo.InvariantCulture)} (its contacts {m.Groups["n"].Value} from the edge)"
+                : $"the most that fits is a contact distance of {m.Groups["n"].Value} from the edge";
+        });
+    }
+
+    // Which edges a chamfer failed on, as a fillet says, and why, where it knows (#1632); otherwise all it was given
     private static Diagnostic ChamferFailure(MakeChamfer chamfer, EdgeChamfer[] specs)
     {
         Diagnostic failure = Faulty(chamfer, chamfer.FaultyContourCount, chamfer.FaultyContour, chamfer.StripeStatus, specs.Length, "chamfer")[0];

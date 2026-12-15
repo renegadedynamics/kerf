@@ -149,8 +149,10 @@ internal static partial class FilletLimits
         }
 
         // The tool: the chord, then out from each contact square to its face, away from the material, and out past the edge the way
-        // the faces leave it; a margin each way, so that it shares no face with the shape, and past the edge's ends
-        double margin = 2 * Math.Max(d1 + d2, Math.Max(1, length));
+        // the faces leave it; a margin each way, so that it shares no face with the shape, and past the edge's ends. The margins are the
+        // chamfer's own size, not the edge's length, so the tool reaches nothing much further from the edge than the chamfer does
+        // (review 1, S4: a 500 mm edge's tool stood 1000 mm out, where any other feature would have been cut and the chamfer refused)
+        double margin = 2 * (d1 + d2), past = d1 + d2;
         Vector3D o1 = Away(one, start, d1, new Vector3D(c1, c2)), o2 = Away(two, start, d2, new Vector3D(c2, c1));
         Vector3D leaving = (one.InwardAtEdge + two.InwardAtEdge) * -1;
         if (leaving.Magnitude < 1e-9)
@@ -159,7 +161,7 @@ internal static partial class FilletLimits
         }
         leaving *= 1 / leaving.Magnitude;
         Point3D[] polygon = [c1, c2, c2.Translated(o2 * margin), start.Translated(leaving * margin), c1.Translated(o1 * margin)];
-        Vector3D back = along * -margin;
+        Vector3D back = along * -past;
         var wire = new MakeWire();
         for (int i = 0; i < polygon.Length; i++)
         {
@@ -170,7 +172,7 @@ internal static partial class FilletLimits
             return null;
         }
         Face section = new MakeFace(new Plane3D(start.Translated(back), new Direction3D(along)), wire.Wire()).Face();
-        Shape tool = new ApiMakePrism(section, along * (length + 2 * margin)).Shape();
+        Shape tool = new ApiMakePrism(section, along * (length + 2 * past)).Shape();
 
         Shape? result = Boolean(new EngineCut(), shape, [tool], out History? made);
         if (result is null || result.Value.AllSolids().Length != 1)

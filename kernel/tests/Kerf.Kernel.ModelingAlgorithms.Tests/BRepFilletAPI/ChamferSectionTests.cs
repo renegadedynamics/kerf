@@ -158,4 +158,20 @@ public class ChamferSectionTests
         Assert.Equal(removed, part.IntegrateVolume().Value - made.Value.Shape.IntegrateVolume().Value, 1e-7);
         Assert.Null(FilletLimits.SectionChamfer(part, [EdgeChamfer.Symmetric(edge, 40)], [Flat(part, edge)], ChamferOptions.Default));
     }
+
+    // The tool stands out from the edge by the chamfer's own size, not the edge's length (review 1, S4): a 60 mm knife edge, with a
+    // block joined under the plate that runs on beneath the wall's hollow, 21 from the edge, where a tool 120 out from it reached
+    [Fact]
+    public void A_long_knife_edge_cuts_nothing_but_its_chamfer()
+    {
+        const double length = 60;
+        Shape Box(double x, double y, double z, double dx, double dy, double dz) => Solid.Box(new Point3D(x, y, z), new Point3D(x + dx, y + dy, z + dz)).Value.Shape;
+        Shape plate = Box(0, -R, 0, X0, R, length).Cut(Solid.Cylinder(R, length, new Frame3D(new Point3D(X0, -R, 0), Direction3D.D.Z)).Value.Shape).Value.Shape;
+        Shape part = plate.Fuse(Box(X0 - 25, -R - 20, 0, 50, 20, length)).Value.Shape;
+        Assert.Single(part.AllSolids());
+        Edge edge = KnifeEdge(part);
+        Result<ShapeWithHistory<Shape>> made = part.Chamfer([EdgeChamfer.Distances(edge, 2, 2, Flat(part, edge))]);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(part.IntegrateVolume().Value - length * Section(2, 2), made.Value.Shape.IntegrateVolume().Value, 1e-6);
+    }
 }

@@ -288,6 +288,42 @@ internal static partial class ChamferMeet
         public void Dispose() => ClockInForce.Value = previous;
     }
 
+    /// <summary>
+    /// Runs another of Kerf's own constructions (the rolling-ball chamfer's, decision 90703) under <paramref name="limit"/> as
+    /// <see cref="Build"/> runs its own: a deadline joined to the token in force, read on the clock in force at each of its looks
+    /// (<see cref="LookAtLimit"/>). <paramref name="late"/> where the limit stopped it, the result then default; the caller's own
+    /// cancellation still throws.
+    /// </summary>
+    internal static T WithinLimit<T>(TimeSpan limit, CancellationToken caller, Func<CancellationToken, T> run, out bool late)
+    {
+        late = false;
+        using var deadline = new Deadline(limit, ClockInForce.Value ?? TimeProvider.System);
+        using var joined = CancellationTokenSource.CreateLinkedTokenSource(caller, Cancellation.Current, deadline.Token);
+        Deadline? outer = DeadlineInForce.Value;
+        DeadlineInForce.Value = deadline;
+        try
+        {
+            using (Cancellation.Use(joined.Token))
+            {
+                T made = run(joined.Token);
+                Look();
+                return made;
+            }
+        }
+        catch (OperationCanceledException) when (deadline.Token.IsCancellationRequested && !caller.IsCancellationRequested)
+        {
+            late = true;
+            return default!;
+        }
+        finally
+        {
+            DeadlineInForce.Value = outer;
+        }
+    }
+
+    /// <summary>A look at the limit in force (<see cref="WithinLimit"/>) and the token in force, between a construction's steps.</summary>
+    internal static void LookAtLimit() => Look();
+
     // A look at the limit and at the token in force, between the construction's steps: throws OperationCanceledException if
     // either says stop
     private static void Look()

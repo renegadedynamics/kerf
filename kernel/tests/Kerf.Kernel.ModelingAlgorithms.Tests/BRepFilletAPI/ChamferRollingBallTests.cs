@@ -182,23 +182,26 @@ public class ChamferRollingBallTests(ITestOutputHelper output)
             }
         }
 
-        // The edge is convex, so the chord runs inside the fillet's arc and takes more than the fillet. What more, roughly: each
-        // section's segment between arc and chord, r²/2 (ψ − sin ψ) where ψ, the angle between the faces' normals, is
-        // acos(−sin β cos φ) at the wall's angle φ, along the edge's length (10 √(1 + sin²φ tan²β) dφ). The segments' centroids sit
-        // about r/2 inside an edge whose radius of curvature is 10 or more, so this is good to a few in a hundred: 15% bounds it
-        Shape round = slanted.Fillet([ellipse], r).Value.Shape;
-        double estimate = 0;
-        const int n = 2000;
-        for (int i = 0; i < n; i++)
+        // Independent of the fillet: the ball of radius r against the wall (inside it, its centre 10 − r from the axis) and under the
+        // top plane (r below it), at the wall's angle φ, has its centre and its two contacts in closed form. Its contacts, and the chord
+        // between them at a quarter, a half and three quarters, are on the result, to within the fillet's own approximation
+        var up = new Vector3D(-Math.Sin(Tilt), 0, Math.Cos(Tilt));
+        double worst = 0;
+        for (int i = 1; i < 40; i++)
         {
-            double phi = Math.PI * (i + 0.5) / n;
-            double psi = Math.Acos(-Math.Sin(Tilt) * Math.Cos(phi));
-            double ds = 10 * Math.Sqrt(1 + Math.Pow(Math.Sin(phi) * Math.Tan(Tilt), 2)) * Math.PI / n;
-            estimate += r * r / 2 * (psi - Math.Sin(psi)) * ds;
+            double phi = Math.PI * i / 40;
+            double xc = (10 - r) * Math.Cos(phi), yc = (10 - r) * Math.Sin(phi);
+            double zc = 15 + (Math.Sin(Tilt) * xc - r) / Math.Cos(Tilt);
+            var wall = new Point3D(10 * Math.Cos(phi), 10 * Math.Sin(phi), zc);
+            Point3D top = new Point3D(xc, yc, zc).Translated(up * r);
+            foreach (double f in new[] { 0, 0.25, 0.5, 0.75, 1 })
+            {
+                Point3D p = wall.Translated(new Vector3D(wall, top) * f);
+                worst = Math.Max(worst, made.Distance(Vertex.VertexAt(p)).Value.Value);
+            }
         }
-        double more = Volume(round) - Volume(made);
-        output.WriteLine($"r {r}: takes {more:G9} more than the fillet; sections' estimate {estimate:G9}");
-        Assert.InRange(more, 0.85 * estimate, 1.15 * estimate);
+        output.WriteLine($"r {r}: the ball's contacts and chords at 195 points lie within {worst:G3} of the result");
+        Assert.True(worst < 1e-5, $"a point of the ball's chord is {worst} off the result");
     }
 
     [Fact]
@@ -222,5 +225,65 @@ public class ChamferRollingBallTests(ITestOutputHelper output)
 
         // By the closed form it's the box's loop chamfered 2, the corners as the chamfer makes them
         Assert.Equal(Volume(box.Chamfer(loop.Select(s => s.Edge), 2).Value.Shape), Volume(Built(box.Chamfer(loop.Select(s => s.Edge), 2, Ball))), 1e-9);
+    }
+
+    // Its construction from the fillet is Kerf's own, so ChamferOptions.Timeout bounds it (review 1, S2): on a clock whose limit has
+    // passed at the first look, it stops there with the timeout's code; on one whose time stands still, it's built
+    [Fact]
+    public void From_the_fillet_it_stops_at_its_time_limit_and_says_so()
+    {
+        Shape slanted = Slanted();
+        Edge ellipse = slanted.AllEdges().Single(e => new EdgeCurveAdaptor(e).GetType() is not (CurveKind.Line or CurveKind.Circle)
+                                                      && e.AllVertices().All(v => v.Point.Z > 5));
+        ChamferOptions limited = Ball with { Timeout = TimeSpan.FromSeconds(1) };
+        var past = Kerf.Tests.Shared.LimitClock.PastAtFirstLook();
+        Result<ShapeWithHistory<Shape>> late;
+        using (ChamferMeet.ClockScope(past))
+        {
+            late = slanted.Chamfer([ellipse], 2, limited);
+        }
+        Assert.False(late.IsSuccess);
+        Assert.Equal(FilletDiagnostics.TimedOut, late.Error!.Code);
+        Assert.Contains("limit of 1 s (ChamferOptions.Timeout", late.Error.Message, StringComparison.Ordinal);
+        Assert.Equal(2, past.Readings);
+
+        var still = Kerf.Tests.Shared.LimitClock.Still();
+        using (ChamferMeet.ClockScope(still))
+        {
+            Built(slanted.Chamfer([ellipse], 2, limited));
+        }
+        Assert.True(still.Readings > 2);
+    }
+
+    // Past a face's width, the limit the chamfer by the contacts' distances gives is said as the ball's radius (review 1, S5): on a
+    // hexagonal prism of side 10 the contacts are r tan 30° from the edge, so the most that fits, a leg of 10, is a ball of 10 √3
+    [Fact]
+    public void A_limit_is_said_as_the_balls_radius()
+    {
+        var points = Enumerable.Range(0, 6).Select(i => new Point3D(10 * Math.Cos(i * Math.PI / 3), 10 * Math.Sin(i * Math.PI / 3), 0)).ToArray();
+        var wire = new Kerf.Engine.Construction.Api.MakePolygon();
+        foreach (Point3D p in points)
+        {
+            wire.Add(p);
+        }
+        wire.Close();
+        Shape prism = new Kerf.Engine.Construction.Api.ApiMakePrism(new Kerf.Engine.Construction.Api.MakeFace(wire.Wire(), true).Face(), new Vector3D(0, 0, 8)).Shape();
+        Edge upright = LineAt(prism, 10, 0);
+        Result<ShapeWithHistory<Shape>> made = prism.Chamfer([upright], 20, Ball);
+        output.WriteLine(made.IsSuccess ? "built" : made.Error!.Message);
+        Assert.False(made.IsSuccess);
+        Assert.Contains("a ball of radius 17.3205", made.Error!.Message, StringComparison.Ordinal);
+    }
+
+    // A ball too big for the knife's wall touches it past its end: said so, not left to the fillet's "no starting point" (review 1, S5)
+    [Fact]
+    public void A_ball_whose_contact_is_past_a_face_says_so()
+    {
+        Shape part = Knife();
+        Result<ShapeWithHistory<Shape>> made = part.Chamfer([LineAt(part, X0, 0)], 25, Ball);
+        output.WriteLine(made.IsSuccess ? "built" : made.Error!.Message);
+        Assert.False(made.IsSuccess);
+        Assert.Contains("touches the cylindrical face beside the edge", made.Error!.Message, StringComparison.Ordinal);
+        Assert.Contains("past that face's end", made.Error.Message, StringComparison.Ordinal);
     }
 }
