@@ -414,11 +414,14 @@ public class OffsetShellBooleanTests(ITestOutputHelper output)
         output.WriteLine($"common {measured:F4}, worked out apart {expected:F4}; {string.Join("; ", made.Diagnostics)}");
         Assert.Equal(expected, measured, 2e-3);
         // Vouched for: no gap at all (exact), or every gap left within a tenth of its vertex's tolerance and the kept result
-        // valid to the exact check (decision 91103, review 1's finding 2)
-        foreach (var said in made.Diagnostics.Where(x => x.Code.Value == "boolean.made-again-closed"))
-            Assert.True(said.Values.Single(v => v.Name == "exact").Value == 1
-                        || said.Values.Single(v => v.Name == "gaps-left-within-tolerance").Value == said.Values.Single(v => v.Name == "gaps-left").Value,
-                        said.ToString());
+        // valid to the exact check (decision 91103, review 1's finding 2); so an info, not a warning (decision 91057, the
+        // owner's ruling): exact 0, 2 gaps left, both within tolerance
+        var said = Assert.Single(made.Diagnostics, x => x.Code.Value == "boolean.made-again-closed");
+        Assert.Equal(0, said.Values.Single(v => v.Name == "exact").Value);
+        Assert.Equal(2, said.Values.Single(v => v.Name == "gaps-left").Value);
+        Assert.Equal(2, said.Values.Single(v => v.Name == "gaps-left-within-tolerance").Value);
+        Assert.Equal(Severity.Info, said.Severity);
+        Assert.Contains(said, made.Value.Warnings);
         Assert.DoesNotContain(made.Diagnostics, x => x.Severity == Severity.Warning && x.Code.Value != "boolean.made-again-closed");
         Assert.True(((Shape)made.Value).AsShape().Validate(new Kerf.Healing.ValidationOptions { Exact = true }).IsValid);
     }
@@ -447,8 +450,11 @@ public class OffsetShellBooleanTests(ITestOutputHelper output)
         Assert.True(Value(cut, "gaps-left") > 0, cut.ToString());
         Assert.Equal(0, Value(cut, "exact"));
         Assert.Equal(0, Value(cut, "gaps-left-within-tolerance"));
+        // Not vouched for, so still a warning (decision 91057); the intersect, vouched for, is an info
+        Assert.Equal(Severity.Warning, cut.Severity);
         var common = Assert.Single(inside.Diagnostics, d => d.Code.Value == "boolean.made-again-closed");
         Assert.True(Value(common, "gaps-left") > 0, common.ToString());
         Assert.Equal(Value(common, "gaps-left"), Value(common, "gaps-left-within-tolerance"));
+        Assert.Equal(Severity.Info, common.Severity);
     }
 }

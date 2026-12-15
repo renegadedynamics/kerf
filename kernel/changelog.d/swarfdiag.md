@@ -14,8 +14,11 @@
 - **`Severity.Info`, below a warning** (decision 91055; request 76, the owner's decision): worth knowing, needing no
   attention; `Diagnostic.Info(code, message)`; printed `info code: …`. `enum Severity { Info, Warning, Error }`, so
   `Warning` and `Error` are now 1 and 2, and `severity >= Severity.Warning` asks for attention.
-  `boolean.made-again-closed` with `exact` 1 (the result as sure as a Boolean never made again) is now an info; with
-  `exact` 0 it is still a warning.
+  `boolean.made-again-closed` with `exact` 1 (the result as sure as a Boolean never made again) is now an info, and so
+  is one whose gaps left are all within tolerance (`gaps-left` more than 0 and `gaps-left-within-tolerance` equal to it:
+  each within a tenth of its vertex's tolerance and the result valid to the exact check; decision 91057, the owner's
+  ruling on Swarf's request 75, the leaning bowl). Otherwise it is still a warning. The exact check reads the kernel's
+  result before Kerf.Modeling's clean, so it errs toward a warning.
 - **A check of data only Kerf makes is `Whose.Bug`** (decision 91053, corrected by review 1): 32 more sites (a fit's
   deviation and sources, a Bernstein patch's coefficients, a box Kerf measured, a box index's corners, the diagnostics
   Kerf translates, the mesher's extraction) throw the same exception, marked as Kerf's fault, not the caller's.
