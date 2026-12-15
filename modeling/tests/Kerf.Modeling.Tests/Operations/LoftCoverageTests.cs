@@ -770,7 +770,7 @@ public class LoftCoverageTests
         ["two circles|Smooth|free"] = "0D2A1640A1A9E684",
         ["two circles|Smooth|square"] = "0996CFAB61A971B1",
         ["two circles|Straight|free"] = "E3B0C44298FC1C14", // decision 91002: its faces plain (cones, cylinders, planes), B-splines only where they must be; was 0D2A1640A1A9E684
-        ["two circles|NoOvershoot|free"] = "0D2A1640A1A9E684",
+        ["two circles|NoOvershoot|free"] = "E3B0C44298FC1C14", // decision 91002: two free sections loft as Straight, so plain faces (2 cones); was 0D2A1640A1A9E684
         ["two circles|NoOvershoot|square"] = "7BC00680618BF3E8",
         ["three circles|Smooth|free"] = "77018922BB5AFD86",
         ["three circles|Smooth|square"] = "F5E2CF1B074B0AA0",
