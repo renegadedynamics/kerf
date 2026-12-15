@@ -509,7 +509,13 @@ internal static partial class ControlledLoft
     /// </summary>
     private static Twisting Twisted(Section section, FaceCache cache) => (p, su, sv, suu, suv, face) =>
     {
-        var normal = su.Cross(sv).Normalized();
+        // Where the row's derivatives are parallel or none (review 1 of lane FD: a face of weight 1e-2, 1e-2 across, 1e5
+        // out, made su × sv exactly none), the loft's normal there isn't defined: unmeasured, so the span fails and is
+        // refined as one that strays, and refused (Untwisted) if refining doesn't settle it, never an exception
+        var cross = su.Cross(sv);
+        if (!(cross.Magnitude > 1e-280))
+            return double.PositiveInfinity;
+        var normal = cross.Normalized();
         var loft = new Form(normal, su, sv, suu.Dot(normal), suv.Dot(normal), 0);
         return Math.Abs(Compared(loft, FormOf(face, p, section, cache), su, section.Size).Twist);
     };

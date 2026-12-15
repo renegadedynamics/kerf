@@ -231,4 +231,24 @@ public class LoftEndsShortenTests
         foreach (var x in new[] { 1.0, 5, 9 })
             Assert.InRange(Strays(((Shape)made.Value.Surface).Translated(by, true), P(scale * x, 0, 0), new Vector3D(0, 1, 0), w, scale), 0, 1e-6);
     }
+
+    [Fact]
+    public void A_tiny_sharp_face_far_out_is_refused_not_thrown()
+    {
+        // Review 1's crash, on integration too: a rational face of weight 1e-2, 1e-2 across, 1e5 from the origin; the
+        // default build let "vector has zero norm" escape from the tangent field (bar 2: no exception from a Result)
+        Point3D Q(double x, double y, double z) => P(1e5 + 1e-3 * x, 1e5 + 1e-3 * y, 1e5 + 1e-3 * z);
+        var poles = new Point3D[6];
+        for (int i = 0; i < 2; i++)
+            (poles[i * 3], poles[i * 3 + 1], poles[i * 3 + 2]) = (Q(10 * i, 0, 0), Q(10 * i, 5, 0), Q(10 * i, 10, 4));
+        var face = ShapeFactory.FromSurface(new BSplineSurface(new Grid<Point3D>(poles, 2, 3), [0, 1], [0, 1], [2, 2], [3, 3], 1, 2,
+            weights: new Grid<double>(new double[] { 1, 0.01, 1, 1, 0.01, 1 }, 2, 3)), null, null, null, true).Value;
+        var made = SurfaceLoft([Line(Q(0, 0, 0), Q(10, 0, 0)), Line(Q(0, -8, 2.56), Q(10, -8, 2.56))],
+            new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
+        // Its row's derivatives turn parallel where the twist is measured: now unmeasured there, refined, and refused with
+        // a cause (the end can't be shown to follow its faces), a Result's failure, never an exception
+        Assert.False(made.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.LoftInexact, made.Error!.Code);
+        Assert.Contains("Section 1", made.Error.Message);
+    }
 }
