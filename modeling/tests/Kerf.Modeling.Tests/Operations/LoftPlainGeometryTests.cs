@@ -199,26 +199,58 @@ public class LoftPlainGeometryTests
         Assert.All(Enumerable.Range(0, 3), p => Assert.Equal(8, result.Value.Report.Connectors.Count(c => c.Section == p)));
     }
 
-    // Where a pair's smooth joins are matched and any join lies more than 5° from its partner, the match is dropped and the
-    // pair paired by arc length from its seams, as before 0.12 (the owner's ruling after review 3 of SW1; decision 91001).
-    // Such a pair's volume is Simpson's rule on its outlines and their midpoints, paired so from the seams the loft reports
-    // (ArcLengthVolume, worked out here)
-    public static TheoryData<string> FarJoins => new() { "80 × 20 to 40 × 40", "corners 6 to 11" };
-
-    [Theory]
-    [MemberData(nameof(FarJoins))]
-    public void MatchedDoesntJoinSmoothJoinsFartherThanFiveDegreesApart(string name)
+    [Fact]
+    public void MatchedJoinsAStretchedRoundedRectangleSideToSide()
     {
-        // 80 × 20 to 40 × 40: the joins move about 30° either way. A rounded square's corners widened from 6 to 11: each
-        // corner's two joins move about 10° apart, one each way. A mean of the offsets would be 0 and join them; the
-        // farthest is 30° or 10°, so they are paired as before
-        var (first, second) = name == "80 × 20 to 40 × 40" ? ((80.0, 20.0, 5.0), (40.0, 40.0, 5.0)) : ((40.0, 40.0, 6.0), (40.0, 40.0, 11.0));
-        var h = 20.0;
-        var result = Loft([RoundedRectangle(first.Item1, first.Item2, first.Item3, 0), RoundedRectangle(second.Item1, second.Item2, second.Item3, h)], Straight);
+        // 80 × 20 to 40 × 40, corners of 5: the sides join side to side (parallel lines at different heights: planes), the
+        // corners corner to corner, where arc length paired them across
+        var solid = Built([RoundedRectangle(80, 20, 5, 0), RoundedRectangle(40, 40, 5, 30)], Straight);
+        Assert.Equal(4 + 2, Kinds(solid.Faces())[GeometryKind.Plane]);
+        Assert.Equal(Slab(80, 20, 5, 40, 40, 5, 30), solid.Volume, 1e-6);
+    }
+
+    [Fact]
+    public void MatchedJoinsEqualCountsWhoseOffsetsCancelOneToOne()
+    {
+        // A rounded square's corners widened from 6 to 11: each corner's two line-to-arc joins move apart, one about 10°
+        // back round the square and one about 10° on, so their offsets cancel. Equal counts of real joins are joined vertex
+        // to vertex, as corners are (decision 91001): sides to sides, corners to corners, and the section halfway up is the
+        // rounded square of corner 8.5, so Simpson's rule on the areas is exact
+        var result = Loft([RoundedRectangle(40, 40, 6, 0), RoundedRectangle(40, 40, 11, 20)], Straight);
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.True(result.Value.Part.Solids().Single().IsValid);
-        var seam = Assert.Single(result.Value.Report.Connectors, c => c.Section == 0);
-        Assert.Equal(ArcLengthVolume(Outline(first.Item1, first.Item2, first.Item3), Outline(second.Item1, second.Item2, second.Item3), seam, h), result.Value.Part.Volume, 1e-4);
+        Assert.Equal(8, result.Value.Report.LateralFaceCount);
+        Assert.Equal(8, result.Value.Report.Connectors.Count(c => c.Section == 0));
+        Assert.Equal(Slab(40, 40, 6, 40, 40, 11, 20), result.Value.Part.Volume, 1e-6);
+        // Each join to its own: every connector runs from a vertex of the first to a vertex of the second, at one angle
+        // round the loft's axis on both (to the quadrant: a corner's joins to that corner's)
+        Assert.All(result.Value.Report.Connectors.Where(c => c.Section == 0), c =>
+            Assert.Equal(Math.Atan2(c.From.Y, c.From.X) > 0, Math.Atan2(c.To.Y, c.To.X) > 0));
+        Assert.All(result.Value.Report.Connectors.Where(c => c.Section == 0), c => Assert.Equal(Math.Sign(c.From.X), Math.Sign(c.To.X)));
+    }
+
+    [Fact]
+    public void MatchedJoinsASlotToAWiderSlotSideToSide()
+    {
+        // A slot of centres ±10 and radius 10 to one of centres ±14 and radius 6: four joins each, which move either way
+        // as the slot is reshaped, their mean offset 0, so they are joined (equal counts, decision 91001): sides to sides,
+        // ends to ends, the section halfway up the slot of centres ±12 and radius 8. A slot's area is πr² + 4cr, quadratic
+        // in the height, so Simpson's rule is exact: 11678.348
+        Wire Slot(double c, double r, double z)
+        {
+            Circle3D Circle(double cx) => new(new Frame3D(P(cx, 0, z), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), r);
+            return ShapeFactory.FromEdges([
+                ShapeFactory.Arc(Circle(c), Angle.FromRadians(-Math.PI / 2), Angle.FromRadians(Math.PI / 2)).Value,
+                ShapeFactory.Line(P(c, r, z), P(-c, r, z)).Value,
+                ShapeFactory.Arc(Circle(-c), Angle.FromRadians(Math.PI / 2), Angle.FromRadians(1.5 * Math.PI)).Value,
+                ShapeFactory.Line(P(-c, -r, z), P(c, -r, z)).Value]).Value;
+        }
+        static double SlotArea(double c, double r) => Math.PI * r * r + 4 * c * r;
+        var result = Loft([Slot(10, 10, 0), Slot(14, 6, 20)], Straight);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.True(result.Value.Part.Solids().Single().IsValid);
+        Assert.Equal(4, result.Value.Report.Connectors.Count(c => c.Section == 0));
+        Assert.Equal(20 / 6.0 * (SlotArea(10, 10) + 4 * SlotArea(12, 8) + SlotArea(14, 6)), result.Value.Part.Volume, 1e-6);
     }
 
     [Fact]
@@ -256,7 +288,12 @@ public class LoftPlainGeometryTests
     // The volume of a Straight loft between two outlines paired by arc length from the seam's two ends: the section halfway
     // is their midpoints, and a ruled loft's section area is quadratic in the height, so Simpson's rule is exact (up to the
     // polylines' own error, about 1e-8 of the area here)
-    private static double ArcLengthVolume(List<(double X, double Y)> a, List<(double X, double Y)> b, LoftReport.Connector seam, double h, int n = 100000)
+    private static double ArcLengthVolume(List<(double X, double Y)> a, List<(double X, double Y)> b, LoftReport.Connector seam, double h, int n = 100000) =>
+        PairedVolume(a, b, [seam], h, n);
+
+    // The same, the outlines paired by arc length between each two connectors in turn (from section 0's report, its seam
+    // among them)
+    private static double PairedVolume(List<(double X, double Y)> a, List<(double X, double Y)> b, IReadOnlyList<LoftReport.Connector> connectors, double h, int n = 100000)
     {
         static double Shoelace(IReadOnlyList<(double X, double Y)> q)
         {
@@ -296,12 +333,31 @@ public class LoftPlainGeometryTests
         }
         var (runA, totalA) = Lengths(a);
         var (runB, totalB) = Lengths(b);
-        var (fromA, fromB) = (Coordinate(a, runA, seam.From), Coordinate(b, runB, seam.To));
-        var middle = Enumerable.Range(0, n).Select(i =>
+        // Each connector's place along both, in order round the first from the first connector, each unwrapped to run on
+        var places = connectors.Select(c => (A: Coordinate(a, runA, c.From), B: Coordinate(b, runB, c.To))).ToList();
+        var start = places[0].A;
+        places = [.. places.OrderBy(x => x.A - Math.Floor((x.A - start) / totalA) * totalA - start)];
+        var (ua, ub) = (new List<double> { places[0].A }, new List<double> { places[0].B });
+        for (int i = 1; i < places.Count; i++)
         {
-            var (p, q) = (At(a, runA, totalA, fromA + totalA * i / n), At(b, runB, totalB, fromB + totalB * i / n));
-            return ((p.X + q.X) / 2, (p.Y + q.Y) / 2);
-        }).ToList();
+            var (x, y) = (places[i].A, places[i].B);
+            while (x <= ua[^1]) x += totalA;
+            while (y <= ub[^1]) y += totalB;
+            (ua, ub) = ([.. ua, x], [.. ub, y]);
+        }
+        ua.Add(ua[0] + totalA);
+        ub.Add(ub[0] + totalB);
+        var middle = new List<(double, double)>();
+        for (int k = 0; k + 1 < ua.Count; k++)
+        {
+            var m = Math.Max(2, (int)(n * (ua[k + 1] - ua[k]) / totalA));
+            for (int i = 0; i < m; i++)
+            {
+                var t = (double)i / m;
+                var (p, q) = (At(a, runA, totalA, ua[k] + t * (ua[k + 1] - ua[k])), At(b, runB, totalB, ub[k] + t * (ub[k + 1] - ub[k])));
+                middle.Add(((p.X + q.X) / 2, (p.Y + q.Y) / 2));
+            }
+        }
         return h / 6 * (Shoelace(a) + 4 * Shoelace(middle) + Shoelace(b));
     }
 
@@ -597,14 +653,13 @@ public class LoftPlainGeometryTests
     [Theory]
     [InlineData(new double[] { 0, 90, 180, 270 }, new double[] { 10, 170, 270 }, 0.5)]
     [InlineData(new double[] { 0, 90, 180, 270 }, new double[] { 10, 170, 270 }, 2.0)]
-    [InlineData(new double[] { 0, 120, 240 }, new double[] { 10, 110, 240 }, 0.5)]
-    [InlineData(new double[] { 0, 120, 240 }, new double[] { 10, 110, 240 }, 2.0)]
     public void CirclesWithFlatsWhoseOffsetsCancelArePairedByArcLength(double[] first, double[] second, double flat)
     {
         // Circles of radius 10 with flats 0.5 or 2 long (they turn 2.9° and 11.5° from the arcs, so they are smooth joins),
-        // their flats +10°, −10° and 0 apart: a mean of 0 matched them and twisted the loft 0.15 % to 0.17 % short (review 3
-        // of SW1, the owner's ruling). The farthest join is 10° from its partner, so the pair is paired by arc length from
-        // its seams, as before, at Simpson's volume on the outlines
+        // four flats against three, +10°, −10° and 0 apart: a mean of 0 matched them and twisted the loft 0.15 % to 0.17 %
+        // short (review 3 of SW1). Unequal counts have no one-to-one correspondence, so they are judged by the farthest
+        // join, 10° from its partner (the owner's ruling, decision 91001), and the pair is paired by arc length from its
+        // seams, as before, at Simpson's volume on the outlines
         var result = Loft([Slivers(10, 0, first, flat), Slivers(10, 10, second, flat)], Straight);
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.True(result.Value.Part.Solids().Single().IsValid);
@@ -615,6 +670,28 @@ public class LoftPlainGeometryTests
             return Polyline([.. lines.Zip(arcs).SelectMany(x => new[] { LinePiece(x.First.A, x.First.B), ArcPiece(x.Second.Cx, x.Second.Cy, 10, x.Second.From, x.Second.To) })]);
         }
         Assert.Equal(ArcLengthVolume(Outline(first), Outline(second), seam, 10), result.Value.Part.Volume, 1e-4);
+    }
+
+    [Theory]
+    [InlineData(0.5)]
+    [InlineData(2.0)]
+    public void CirclesWithFlatsOfEqualCountsAreJoinedFlatToFlat(double flat)
+    {
+        // Three flats against three, +10°, −10° and 0 apart: equal counts are feature to feature, judged by their mean
+        // offset, 0 (the owner's ruling, decision 91001), so each flat is joined to its partner and the arcs between by arc
+        // length. The volume is Simpson's on the outlines paired so between the connectors the loft reports, worked out here
+        double[] first = [0, 120, 240], second = [10, 110, 240];
+        var result = Loft([Slivers(10, 0, first, flat), Slivers(10, 10, second, flat)], Straight);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.True(result.Value.Part.Solids().Single().IsValid);
+        var connectors = result.Value.Report.Connectors.Where(c => c.Section == 0).ToList();
+        Assert.Equal(6, connectors.Count);
+        List<(double X, double Y)> Outline(double[] at)
+        {
+            var (lines, arcs) = SliverPieces(10, at, flat);
+            return Polyline([.. lines.Zip(arcs).SelectMany(x => new[] { LinePiece(x.First.A, x.First.B), ArcPiece(x.Second.Cx, x.Second.Cy, 10, x.Second.From, x.Second.To) })]);
+        }
+        Assert.Equal(PairedVolume(Outline(first), Outline(second), connectors, 10), result.Value.Part.Volume, 1e-4);
     }
 
     // A circle of radius r at height z with tangent slivers: at each angle given (degrees, rising) a line along the tangent,

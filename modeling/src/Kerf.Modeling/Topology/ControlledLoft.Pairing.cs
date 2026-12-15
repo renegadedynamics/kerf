@@ -950,7 +950,7 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// How a closed match is judged (review 4, SHOULD 2), by places in one reference for both sections: its cost; its
-    /// twist, the mean difference of place over the joins, unsigned (for smooth joins the farthest, decision 91001); and its spread, the sum of squares of the difference
+    /// twist, the mean difference of place over the joins, unsigned (for smooth joins of unequal counts the farthest, decision 91001); and its spread, the sum of squares of the difference
     /// of place over every connector it makes: the joins kept (<see cref="Kept"/>) and each corner
     /// left over, landing on the other section by its place between the joins either side (as arc length places it).
     /// All three are the same whichever way the loft is turned or mirrored and wherever its sections start.
@@ -972,10 +972,13 @@ internal static partial class ControlledLoft
                 joined[match[i]] = true;
             }
         }
-        // Smooth joins are judged by the farthest any join lies from its partner, whatever the counts (the owner's ruling
-        // after review 3 of SW1): offsets either way would cancel in a mean (+10°, −10° and 0 make 0, and a pair so
-        // matched was twisted, decision 91001), while the farthest is a size, never less than any one join's offset
-        if (smooth)
+        // Smooth joins of unequal counts are judged by the farthest any of the fewer's joins lies from its partner, not the
+        // mean (the owner's ruling after review 3 of SW1, decision 91001): with unequal counts there is no one-to-one
+        // correspondence of features, so only an unambiguous near-alignment is matched, and offsets either way can't
+        // cancel (+10°, −10° and 0 make a mean of 0, and a pair so matched was twisted). Equal counts are feature to
+        // feature, and a shape stretched moves its joins either way alike without turning (80 × 20 to 40 × 40, about 30°),
+        // so the mean, the turn, judges them
+        if (smooth && few.Count != many.Count)
             twist = farthest;
         if (kept.Count == 0)
             return (cost, Math.Abs(twist), double.PositiveInfinity);
@@ -1041,8 +1044,8 @@ internal static partial class ControlledLoft
     /// <summary>The points a pair is matched by: a section's corners, or, for a <see cref="SmoothPair"/>, its smooth joins.</summary>
     private static bool[] JoinFlags(Section s, bool smooth) => smooth ? s.SmoothJoins() : s.Corners();
 
-    // The most a match of smooth joins may move any join from its partner (its twist, the farthest difference of place
-    // over its joins, whatever the counts, in turns: 5°) and still be joined (decision 91001). Smooth joins mark where a shape's pieces change,
+    // The most a match of smooth joins may turn one section against the other (its twist: the mean difference of place
+    // over its joins, or for unequal counts the farthest, in turns: 5°) and still be joined (decision 91001). Smooth joins mark where a shape's pieces change,
     // not how it is turned: two circles each drawn as two half circles, the halves a quarter turn apart, are joined by
     // arc length from the seams the shapes choose, as before, not twisted a quarter turn to bring the joins together
     private const double SmoothJoinTwist = 1.0 / 72;
