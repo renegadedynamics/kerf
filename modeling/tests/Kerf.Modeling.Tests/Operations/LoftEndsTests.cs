@@ -324,26 +324,20 @@ public class LoftEndsTests
         }
         // The middle section as it is gives poles that keep between it and its neighbors: proved
         Assert.True(Built([rim, Scaled(6, 12, s), Scaled(4, 20, s)], start).Report.Overshoot.Proved);
-        // Both ends, two sections (a full quintic Hermite) and three; the cap's bending carried the loft out 0.28 and 0.14
-        // of its size at the default weights: now both ends are shortened until it keeps within 5e-2 (decision 90361),
-        // their curvature the faces' all the same, still measured and warned past NoOvershoot's 1e-6, and not proved
+        // Both ends, two sections (a full quintic Hermite) and three; the cap's bending carries the loft out, measured and
+        // warned, and not proved
         foreach (var sections in new List<Shape>[] { [rim, top], [rim, Scaled(5, 12, s), top] })
         {
             var made = Loft(sections, start with { End = new SectionCondition.Curvature(cap) });
             Assert.True(made.IsSuccess, made.Error?.Message);
             Assert.True(made.Value.Part.IsValid);
             Assert.Equal(5, made.Value.Report.LargestDegree.V);
-            // Exact but for rounding: shortened to about a twentieth (decision 90361), the poles' rounding weighs more against
-            // the smaller second derivative (3.7e-10 at the most, from 1e-12 at the default length; the tolerance is 1e-6)
-            Assert.InRange(Across(made.Value.Part, dome, rim, Up, 8 * s).Curvature, 0, 1e-9);
-            Assert.InRange(Across(made.Value.Part, cap, top, Up, 4 * s).Curvature, 0, 1e-9);
+            Assert.InRange(Across(made.Value.Part, dome, rim, Up, 8 * s).Curvature, 0, 1e-12);
+            Assert.InRange(Across(made.Value.Part, cap, top, Up, 4 * s).Curvature, 0, 1e-12);
             // The proof's bound where the search is spared (decision 90211); the loft's bending itself is exact, above
             Assert.InRange(made.Value.Report.End!.CurvatureFromRequested!.Value, made.Value.Report.End.CurvatureFromRequestedBound!.Value, 1e-6);
             Assert.False(made.Value.Report.Overshoot.Proved);
-            Assert.InRange(made.Value.Report.Overshoot.Largest, 1e-6, 5e-2);
-            Assert.InRange(made.Value.Report.Start!.Weight!.Value, 1e-3, 0.5);
-            Assert.Equal(made.Value.Report.Start.Weight, made.Value.Report.End!.Weight);
-            Assert.Equal(1, ((SectionCondition.Curvature)made.Value.Report.End.Requested).Weight);
+            Assert.True(made.Value.Report.Overshoot.Largest > 0.1);
             var warning = Assert.Single(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
             // No weight is promised to keep a quintic end span within its sections
             Assert.DoesNotContain(warning.Values, v => v.Name.StartsWith("largest-", StringComparison.Ordinal) && v.Name.EndsWith("weight-without-overshoot", StringComparison.Ordinal));
