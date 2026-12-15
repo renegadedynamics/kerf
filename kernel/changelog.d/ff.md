@@ -57,3 +57,10 @@
   chamfer of 2 past its far edge was deleted (base, 2.11 of symmetric difference, silent): now the chamfer less the hole.
 - **A chamfer's distance is documented as a chord** (decision 90625): the straight-line distance from the edge, which
   past a flat onto a tangent round follows the round.
+- **Results change: were wrong. A chamfer by a distance and an angle over a blind pocket or hole beside its edge keeps
+  it** (decision 90615): ChFi3d filled it in, valid and silent (a block's 2 @ 45° over a blind slot 3920.0 for 3860.6);
+  the angle is its two lengths on two planes for the lost-feature check and the cut, which builds the chamfer less the
+  pocket. Where ChFi3d fails, such a chamfer is cut in its place, as one by two lengths is.
+- **`fillet.past-face-end` gives `DiagnosticValue.Limit` only where it's what fits** (decision 90623): past a far edge
+  that isn't straight along the edge, the least width found is in the message, not a limit.
+

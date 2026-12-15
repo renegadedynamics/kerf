@@ -33,15 +33,40 @@ internal static partial class FilletLimits
             {
                 continue;
             }
-            if (OffFaceWidth(shape, spec.Edge, referenceFaces[i], spec.Distance, ref neighbours) is { } width)
+            if (OffFaceWidth(shape, spec.Edge, referenceFaces[i], spec.Distance, ref neighbours) is not { } off)
             {
-                return Diagnostic.Error(FilletDiagnostics.TooLarge,
-                    $"The chamfer with a length of {spec.Distance:G12} at {spec.Angle.Value.Degrees:G6}° on {Edges([spec.Edge])} runs off the face it's measured on "
-                    + $"onto a face tangent to it, which that face meets {width:G6} from the edge: its angle would be measured from the tangent face, not this one. "
-                    + $"A length of {width:G6} or less keeps it on the face; or chamfer by two lengths, which follows the tangent face.")
-                    .WithShapes([spec.Edge, referenceFaces[i]])
-                    .WithValue(DiagnosticValue.Limit, width);
+                continue;
             }
+            double tolerance = Math.Max(Tolerance, Tool.Tolerance(referenceFaces[i]));
+            string asked = $"The chamfer with a length of {spec.Distance:G12} at {spec.Angle.Value.Degrees:G6}° on {Edges([spec.Edge])}";
+            const string instead = "or chamfer by two lengths, which follows the tangent face.";
+            Diagnostic refused;
+            if (off.Width <= tolerance)
+            {
+                // The face narrows to nothing where a tangent edge meets the edge (an ellipse's ends on it): no length fits, so no
+                // limit is given (review 5's N4)
+                refused = Diagnostic.Error(FilletDiagnostics.TooLarge,
+                    $"{asked} runs off the face it's measured on onto a face tangent to it, which meets the edge itself, so the face narrows to "
+                    + $"nothing there: its angle would be measured from the tangent face, not this one. No length keeps it on the face; {instead}");
+            }
+            else if (off.Bound)
+            {
+                // A part of a circle, or another edge: only that a tangent edge comes that near is known (review 5's N3)
+                refused = Diagnostic.Error(FilletDiagnostics.TooLarge,
+                    $"{asked} may run off the face it's measured on onto a face tangent to it: an edge of the face with a tangent face across it "
+                    + $"comes within {off.Width:G6} of the edge, and on an edge like this one where the chamfer meets the face isn't followed, so it "
+                    + $"isn't built, as its angle could be measured from the tangent face, not this one. A length of {off.Width:G6} or less "
+                    + $"keeps it clear; {instead}")
+                    .WithValue(DiagnosticValue.Limit, off.Width);
+            }
+            else
+            {
+                refused = Diagnostic.Error(FilletDiagnostics.TooLarge,
+                    $"{asked} runs off the face it's measured on onto a face tangent to it, which that face meets {off.Width:G6} from the edge: its "
+                    + $"angle would be measured from the tangent face, not this one. A length of {off.Width:G6} or less keeps it on the face; {instead}")
+                    .WithValue(DiagnosticValue.Limit, off.Width);
+            }
+            return refused.WithShapes([spec.Edge, referenceFaces[i]]);
         }
         return null;
     }
@@ -54,7 +79,8 @@ internal static partial class FilletLimits
     // between where its depth or its place along the edge reaches the region's bounds, or turns, is in or out as its middle is);
     // other curves at 65 points. Such a piece counts where the contact on the way in through it, at its ends or middle, is off the
     // face: a length that spans a hole with a rounded rim lands on the face beyond it, measured from it as asked
-    private static double? OffFaceWidth(Shape shape, Edge edge, Face face, double distance, ref Neighbours? neighbours)
+    // Bound: only that a tangent edge comes this near the edge is known (a part of a circle, or another edge)
+    private static (double Width, bool Bound)? OffFaceWidth(Shape shape, Edge edge, Face face, double distance, ref Neighbours? neighbours)
     {
         var surface = new FaceSurfaceAdaptor(face);
         if (surface.GetType() != SurfaceKind.Plane)
@@ -120,6 +146,7 @@ internal static partial class FilletLimits
             }
         }
         double? least = null;
+        bool bound = region is null;
         foreach (Edge boundary in tangent)
         {
             double? depth;
@@ -139,7 +166,7 @@ internal static partial class FilletLimits
                 least = Math.Min(least ?? double.MaxValue, d);
             }
         }
-        return least;
+        return least is { } width ? (width, bound) : null;
     }
 
     // The region a chamfer takes from its reference face: on a straight edge from Origin along Along for Length, the way in Across;

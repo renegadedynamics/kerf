@@ -742,6 +742,9 @@ internal static partial class FilletLimits
         /// it; decision 90623), the least width of that face found along the edge: the cut is then given with 90609's warning.</summary>
         public double? PastWidth { get; init; }
 
+        /// <summary>Whether <see cref="PastWidth"/> is the face's own width, what fits, not the least found at the points asked.</summary>
+        public bool PastExact { get; init; }
+
         /// <summary>What the cut does to the volume: takes away where the corner is convex, adds where it's concave.</summary>
         public double Sign => Corner.IsConvex ? -1 : 1;
 

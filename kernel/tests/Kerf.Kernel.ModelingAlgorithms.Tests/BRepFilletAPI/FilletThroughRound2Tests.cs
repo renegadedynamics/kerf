@@ -493,8 +493,9 @@ public class FilletThroughRound2Tests
         double removed = Sum(x => round ? RoundOver(size, Math.Min(size, ArcWidth(x))) : ChamferSection(size, ArcWidth(x)), 0, 40);
         Assert.Equal(fin.IntegrateVolume().Value - removed, Built(made), 1e-5);
         Diagnostic warned = Assert.Single(made.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
-        Assert.True(warned.TryGetValue(DiagnosticValue.Limit, out double limit));
-        Assert.Equal(1.5, limit, 1e-5);
+        // The least width found at the points asked isn't known to be what fits, so it's said, not given as a limit (review 5's N5)
+        Assert.False(warned.TryGetValue(DiagnosticValue.Limit, out _));
+        Assert.Contains("1.5 wide", warned.Message);
     }
 
     // A fin 10 high tapered in plan from 2.5 wide at x 0 to 1.5 at x 40
@@ -538,6 +539,28 @@ public class FilletThroughRound2Tests
         Shape fin = plan.Intersect(elevation).Value.Shape;
         var made = fin.Chamfer(AlongX(fin, 0, 10), 2.5);
         Assert.False(made.IsSuccess && !made.Diagnostics.Any(d => d.Severity == Severity.Warning));
+    }
+
+    // Review 5's S1: a chamfer by a distance and an angle over a blind pocket under its face. ChFi3d filled the pocket in (3920,
+    // silent, on base too): the angle's spec is its two lengths on two planes for the cut, so the deleted pocket is seen and the
+    // chamfer cut in its place, the chamfer less the pocket (the two commute)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_chamfer_by_an_angle_over_a_blind_pocket_keeps_it(bool hole)
+    {
+        Shape plain = Box(0, 0, 0, 40, 10, 10);
+        Shape pocket = hole ? CylinderZ(20, 1.3, 6, 0.3, 5) : Box(5, 1, 6, 30, 0.6, 5);
+        Shape block = Cut(plain, pocket);
+        static EdgeChamfer[] Spec(Shape s)
+        {
+            Edge edge = AlongX(s, 0, 10)[0];
+            Face top = s.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9));
+            return [EdgeChamfer.DistanceAngle(edge, 2, Angle.FromDegrees(45), top)];
+        }
+        double want = Cut(plain.Chamfer(Spec(plain)).Value.Shape, pocket).IntegrateVolume().Value;
+        Assert.Equal(hole ? 3919.0669 : 3860.6, want, 1e-4);
+        Assert.Equal(want, Built(block.Chamfer(Spec(block))), 1e-6);
     }
 
     // Review 3's N3: the least and most of mid + cosine cos t + sine sin t over an arc's range, however far from zero the range lies

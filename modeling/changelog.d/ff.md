@@ -26,3 +26,6 @@
   faces** (Kerf decision 90623): a fin whose far edge is a concave arc was 0.67 and 3.22 high at R2 and R2.5, without a
   word; a hole in a tapered fin's top under a chamfer past its far edge was deleted (C2, 2.11 of symmetric difference),
   without a word; now the chamfer less the hole, warned.
+- **Results change: were wrong. `Chamfer` by a length and an angle over a blind pocket or hole beside the edge keeps
+  it** (Kerf decision 90615): it was filled in, without a word (a block's 2 @ 45° over a blind slot 3920.0 for 3860.6).
+

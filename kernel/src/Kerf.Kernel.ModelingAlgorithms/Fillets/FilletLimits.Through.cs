@@ -64,7 +64,7 @@ internal static partial class FilletLimits
     {
         bool opened = false;
         opens = false;
-        if (options.Mode != ChamferMode.ByDistances || specs.Any(static s => s.Angle?.Radians is not null))
+        if (options.Mode != ChamferMode.ByDistances)
         {
             return null;
         }
@@ -74,7 +74,33 @@ internal static partial class FilletLimits
     }
 
     private static Cutter[]? ChamferCuts(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces) =>
-        StraightCuts(shape, specs.Select(static s => (s.Edge, (s.Distance, s.SecondDistance ?? s.Distance), (double?)null)), referenceFaces);
+        ChamferSizes(shape, specs) is { } sizes ? StraightCuts(shape, sizes, referenceFaces) : null;
+
+    // Each spec's two lengths, the first on its reference face. A distance d and an angle α on an edge whose faces are planes
+    // meeting at θ is the triangle with d on the reference face and α at its contact there, so its side on the other face is
+    // d sin α / sin(θ + α) by the sines (the third angle π − θ − α), the same chamfer exactly (decision 3104's identity; review 5's
+    // S1). Null where an angle's edge isn't straight between planes, or its triangle doesn't close
+    private static (Edge Edge, (double A, double B) Sizes, double? Radius)[]? ChamferSizes(Shape shape, EdgeChamfer[] specs)
+    {
+        Neighbours? neighbours = null;
+        var sizes = new (Edge, (double, double), double?)[specs.Length];
+        for (int i = 0; i < specs.Length; i++)
+        {
+            EdgeChamfer s = specs[i];
+            if (s.Angle?.Radians is not { } angle)
+            {
+                sizes[i] = (s.Edge, (s.Distance, s.SecondDistance ?? s.Distance), null);
+                continue;
+            }
+            neighbours ??= new Neighbours(shape);
+            if (Read(neighbours, s.Edge) is not { } corner || corner.Angle + angle >= Math.PI - 1e-9)
+            {
+                return null;
+            }
+            sizes[i] = (s.Edge, (s.Distance, s.Distance * Math.Sin(angle) / Math.Sin(corner.Angle + angle)), null);
+        }
+        return sizes;
+    }
 
     /// <summary>
     /// Whether ChFi3d deleted a face of the input that doesn't lie wholly in what the round or chamfer takes away, as a hole or a bore
@@ -146,7 +172,7 @@ internal static partial class FilletLimits
 
     // The chamfer's cuts for LostBeside
     private static Func<Cutter[]?> ChamferCutters(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options) =>
-        () => options.Mode != ChamferMode.ByDistances || specs.Any(static s => s.Angle?.Radians is not null) ? null : ChamferCuts(shape, specs, referenceFaces);
+        () => options.Mode != ChamferMode.ByDistances ? null : ChamferCuts(shape, specs, referenceFaces);
 
     // Whether every point of the face, at its vertices and on a 5 x 5 grid of points inside it, lies in what one of the cuts takes away
     private static bool WhollyRemoved(Face face, Cutter[] cuts)
@@ -226,14 +252,17 @@ internal static partial class FilletLimits
     /// <summary>The warning on a fillet or chamfer built past the end of a face beside its edge (decision 90609, placeholder).</summary>
     // sampled: The limit is the least width of the face found at the points checked along the edge, its far edge not straight
     // along it (decision 90623): what fits is at most that, not known to be that
-    public static Diagnostic PastFaceEndWarning(Edge[] edges, double value, string what, string size, double limit, bool sampled = false) =>
-        Diagnostic.Warning(FilletDiagnostics.PastFaceEnd,
+    // (Without DiagnosticValue.Limit then: a limit is what fits, and the least width found may be more than that; review 5's N5)
+    public static Diagnostic PastFaceEndWarning(Edge[] edges, double value, string what, string size, double limit, bool sampled = false)
+    {
+        Diagnostic warned = Diagnostic.Warning(FilletDiagnostics.PastFaceEnd,
             $"The {what} with a {size} of {value:G6} on {Edges(edges)} runs past the end of a face beside the edge, "
-            + (sampled ? $"which is {limit:G12} wide where it's narrowest of the points checked along the edge: " : $"which a {size} of {limit:G12} uses up: ")
+            + (sampled ? $"which is {limit:G12} wide where it's narrowest of the eleven points checked along the edge (it may be narrower between them): " : $"which a {size} of {limit:G12} uses up: ")
             + $"it's the edge's {(what == "fillet" ? "round" : "chamfer")} as if that face went on, cut where the part is, so it meets the face past that end at an edge, "
             + (sampled ? $"not tangent. A {size} less than the face's least width keeps the face." : $"not tangent. A {size} of {limit:G12} or less keeps the face."))
-            .WithShapes(edges.Select(static e => (Shape)e))
-            .WithValue(DiagnosticValue.Limit, limit);
+            .WithShapes(edges.Select(static e => (Shape)e));
+        return sampled ? warned : warned.WithValue(DiagnosticValue.Limit, limit);
+    }
 
     /// <summary>
     /// Whether a face ChFi3d made for these edges isn't on its round: every face it builds on a straight edge between planes is
@@ -436,7 +465,9 @@ internal static partial class FilletLimits
             }
             if ((past1.Width ?? past2.Width) is { } width)
             {
-                cuts[i] = cuts[i] with { PastWidth = width };
+                // A face whose far edge is straight along the edge has its width known (Judge's): that's what fits, a limit
+                Side side = past1.Width is not null ? corner.One : corner.Two;
+                cuts[i] = side.Width is { } known ? cuts[i] with { PastWidth = known, PastExact = true } : cuts[i] with { PastWidth = width };
             }
         }
         return cuts;
@@ -565,7 +596,7 @@ internal static partial class FilletLimits
         return next is { } normal && normal.Dot(side.Inward) > 1e-9;
     }
 
-    // Whether each contact line lies within its face's outer boundary, a hole in it or not, at nine points along the edge: where it
+    // Whether each contact line lies within its face's outer boundary, a hole in it or not, at eleven points along the edge, its ends just inside: where it
     // runs past the face's far edge onto the next face (one ChFi3d calls tangent, decision 1899), the ball touches that face and
     // ChFi3d's surface is right though it isn't the cylinder, and cutting the corner as if the face went on would be wrong
     // The same for one side: the first face's, or the second's. Given the shape, a contact off the face is taken where nothing of
@@ -594,9 +625,11 @@ internal static partial class FilletLimits
         double tolerance = Math.Max(Tolerance, Tool.Tolerance(face));
         Kerf.Engine.Classification.SolidClassifier? solid = null;
         Neighbours? neighbours = null;
-        for (int i = 1; i <= 9; i++)
+        // The ends too, just inside them (review 5's S3): a contact past the face's end only near an end is seen
+        double inset = Math.Min(cut.Corner.Length / 20, Math.Max(10 * tolerance, cut.Corner.Length * 1e-6));
+        for (int i = 0; i <= 10; i++)
         {
-            Point3D along = cut.Corner.Start.Translated(new Vector3D(cut.Corner.Along) * (cut.Corner.Length * i / 10));
+            Point3D along = cut.Corner.Start.Translated(new Vector3D(cut.Corner.Along) * Math.Clamp(cut.Corner.Length * i / 10, inset, cut.Corner.Length - inset));
             Point3D contact = first ? cut.Contact1(along) : cut.Contact2(along);
             var classifier = new Kerf.Engine.Classification.FaceClassifier(outer, contact, tolerance);
             if (classifier.State() is not (Containment.In or Containment.On))
@@ -787,7 +820,8 @@ internal static partial class FilletLimits
             bool round = pastCuts[0].Radius is not null;
             Diagnostic warned = PastFaceEndWarning([.. pastCuts.Select(static c => c.Corner.Edge)],
                                                    pastCuts.Max(static c => c.Radius ?? Math.Max(c.On1, c.On2)), round ? "fillet" : "chamfer",
-                                                   round ? "radius" : "length", pastCuts.Min(static c => c.PastWidth!.Value), sampled: true);
+                                                   round ? "radius" : "length", pastCuts.Min(static c => c.PastWidth!.Value),
+                                                   sampled: pastCuts.Any(static c => !c.PastExact));
             return done with { Warnings = [.. done.Warnings.IsDefault ? [] : done.Warnings, warned] };
         }
         return checkedCut;
