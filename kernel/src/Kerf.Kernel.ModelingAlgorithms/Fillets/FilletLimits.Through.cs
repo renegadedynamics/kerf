@@ -148,8 +148,46 @@ internal static partial class FilletLimits
                 on2 = referenceIsOne ? parts[i].Sizes.B : parts[i].Sizes.A;
             }
             cuts[i] = new Cutter(corner, on1, on2, parts[i].Radius);
+            if (!ContactsWithin(cuts[i]))
+            {
+                return null;
+            }
         }
         return cuts;
+    }
+
+    // Whether each contact line lies within its face's outer boundary, a hole in it or not, at nine points along the edge: where it
+    // runs past the face's far edge onto the next face (one ChFi3d calls tangent, decision 1899), the ball touches that face and
+    // ChFi3d's surface is right though it isn't the cylinder, and cutting the corner as if the face went on would be wrong
+    private static bool ContactsWithin(in Cutter cut)
+    {
+        foreach ((Face face, bool first) in new[] { (cut.Corner.One.Face, true), (cut.Corner.Two.Face, false) })
+        {
+            var surface = new FaceSurfaceAdaptor(face);
+            if (surface.GetType() != SurfaceKind.Plane)
+            {
+                return false;
+            }
+            var outline = new Kerf.Engine.Construction.Api.MakeFace(surface.Plane());
+            outline.Add(BrepTools.OuterWire(face));
+            if (!outline.IsDone)
+            {
+                return false;
+            }
+            Face outer = outline.Face();
+            double tolerance = Math.Max(Tolerance, Tool.Tolerance(face));
+            for (int i = 1; i <= 9; i++)
+            {
+                Point3D along = cut.Corner.Start.Translated(new Vector3D(cut.Corner.Along) * (cut.Corner.Length * i / 10));
+                Point3D contact = first ? cut.Contact1(along) : cut.Contact2(along);
+                var classifier = new Kerf.Engine.Classification.FaceClassifier(outer, contact, tolerance);
+                if (classifier.State() is not (Containment.In or Containment.On))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
     }
 
     // The shape less each cut's region, checked (decision 90604, placeholder): what's taken away is the shape within the tools,

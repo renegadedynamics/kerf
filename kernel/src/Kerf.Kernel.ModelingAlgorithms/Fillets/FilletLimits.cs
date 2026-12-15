@@ -822,9 +822,9 @@ internal static partial class FilletLimits
             ? r * (Math.PI - Corner.Angle)
             : Contact1(Corner.Start).DistanceTo(Contact2(Corner.Start));
 
-        private Point3D Contact1(in Point3D at) => at.Translated(new Vector3D(Corner.One.Inward) * On1);
+        internal Point3D Contact1(in Point3D at) => at.Translated(new Vector3D(Corner.One.Inward) * On1);
 
-        private Point3D Contact2(in Point3D at) => at.Translated(new Vector3D(Corner.Two.Inward) * On2);
+        internal Point3D Contact2(in Point3D at) => at.Translated(new Vector3D(Corner.Two.Inward) * On2);
 
         private Point3D Centre(in Point3D at)
         {
