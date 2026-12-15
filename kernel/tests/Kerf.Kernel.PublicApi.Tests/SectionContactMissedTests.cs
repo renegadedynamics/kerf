@@ -3,7 +3,7 @@
 // The surfaces and truths below are from jyviko's surface/surface intersection corpus (github.com/jyviko/ssi-corpus,
 // commit b04c8a6), licensed MIT OR Apache-2.0. The y23_* cases are reconstructions of examples in Jiaxin Yang, Xiaohong
 // Jia and Dong-Ming Yan, "Topology Guaranteed B-Spline Surface/Surface Intersection", ACM Transactions on Graphics 42(6),
-// article 211, 2023 (CC-BY 4.0); each says which example it reconstructs. The truths are thinned to about 60 points a
+// article 211, 2023 (CC-BY, as the corpus's README gives it, naming no version); each says which example it reconstructs. The truths are thinned to about 60 points a
 // branch. Nothing here depends on the corpus at run time.
 
 using System.Globalization;
@@ -173,11 +173,34 @@ public partial class SectionContactMissedTests
             [[new(1.0, 0.0, 1.0), new(0.9946308119914323, 0.10348694525042253, 1.0), new(0.9785809043254721, 0.20586260876988133, 1.0), new(0.9520226269456766, 0.30602764218850076, 1.0), new(0.9152411726209175, 0.40290643571366264, 1.0), new(0.8686315144381912, 0.4954586684324076, 1.0), new(0.812694164433094, 0.5826904796685761, 1.0), new(0.7480297989033825, 0.6636651414324585, 1.0), new(0.6753328081210245, 0.7375131173581739, 1.0), new(0.595383839708355, 0.8034414001121276, 1.0), new(0.5090414157503712, 0.8607420270039436, 1.0), new(0.41723271366176523, 0.9087996823560401, 1.0), new(0.32094360980720943, 0.9470983049947443, 1.0), new(0.22120809279024709, 0.9752266299092234, 1.0), new(0.1190971600948697, 0.9928826045698137, 1.0), new(0.015707317311820648, 0.9998766324816606, 1.0), new(-0.0878511965507432, 0.9961336091431725, 1.0), new(-0.1904663312311899, 0.9816937285463989, 1.0), new(-0.2910361668282718, 0.9567120515588304, 1.0), new(-0.38848074663136606, 0.9214568408214985, 1.0), new(-0.48175367410171543, 0.8763066800438635, 1.0), new(-0.5698533494719238, 0.8217464086295903, 1.0), new(-0.6518337253008789, 0.7583619152887218, 1.0), new(-0.7268144654869028, 0.6868338465444083, 1.0), new(-0.7939903986478354, 0.6079302976946053, 1.0), new(-0.8526401643540922, 0.5224985647159489, 1.0), new(-0.9021339593682028, 0.43145604568095886, 1.0), new(-0.9419403007087905, 0.33578038939258076, 1.0), new(-0.971631732914674, 0.2364989970237246, 1.0), new(-0.9908894182223387, 0.13467798949715276, 1.0), new(-0.9995065603657316, 0.031410759078128236, 1.0), new(-0.9973906252323236, -0.07219377188286087, 1.0), new(-0.9845643345292053, -0.1750230589752761, 1.0), new(-0.9611654217888519, -0.275972882648746, 1.0), new(-0.9274451533346613, -0.37395920573780045, 1.0), new(-0.8837656300886934, -0.46792981426057356, 1.0), new(-0.8305958991958127, -0.556875616488188, 1.0), new(-0.7685069172190765, -0.6398414789511786, 1.0), new(-0.6981654189934727, -0.7159364830218311, 1.0), new(-0.6203267579765562, -0.7843434919334099, 1.0), new(-0.5358267949789963, -0.8443279255020153, 1.0), new(-0.44557292237689616, -0.8952456483248117, 1.0), new(-0.35053432019125913, -0.9365498867481923, 1.0), new(-0.2517315486684974, -0.9677971003288653, 1.0), new(-0.15022558912075673, -0.9886517447379141, 1.0), new(-0.047106450709642575, -0.99888987496197, 1.0), new(0.056518534482024374, -0.998401550108975, 1.0), new(0.1595366023984868, -0.9871920139948192, 1.0), new(0.26084150628989716, -0.9653816388332738, 1.0), new(0.3593453960058907, -0.9332046326338985, 1.0), new(0.45399049973954664, -0.8910065241883679, 1.0), new(0.5437604827787929, -0.8392404526523815, 1.0), new(0.6276913612907007, -0.7784623015670232, 1.0), new(0.7048818539423615, -0.7093247295722739, 1.0), new(0.7745030601987337, -0.6325701619131247, 1.0), new(0.8358073613682705, -0.5490228179981315, 1.0), new(0.8881364488135446, -0.4595798606214877, 1.0), new(0.9309283931169356, -0.3652017618915879, 1.0), new(0.9637236782900096, -0.26690198932037584, 1.0), new(0.9861701362289889, -0.16573612282811936, 1.0), new(0.9980267284282716, -0.06279051952931326, 1.0), new(1.0, -2.4492935982947064e-16, 1.0)]]),
     };
 
-    private static Result<ShapeWithHistory<Shape>> SectionOf(string id)
+    private static Result<ShapeWithHistory<Shape>> SectionOf(string id, double scale = 1, Vector3D move = default)
     {
         Case c = Cases[id];
-        var faces = c.Surfaces.Select(s => Face.FromSurface(s.Surface, s.Bounds).Value.AsShape()).ToArray();
+        var faces = c.Surfaces.Select(s => Placed(Face.FromSurface(s.Surface, s.Bounds).Value.AsShape(), scale, move)).ToArray();
         return BooleanOperations.Section([faces[0]], [faces[1]]);
+    }
+
+    // The face scaled about the origin, then moved, its geometry copied (as a model made at that size or place would be)
+    private static Shape Placed(Shape face, double scale, Vector3D move)
+    {
+        if (scale != 1)
+        {
+            face = face.Scaled(scale, new Point3D(0, 0, 0)).Value.Shape;
+        }
+        if (move != default)
+        {
+            face = face.Transformed(new Transform3D().WithTranslation(move), copyGeometry: true).Value.Shape;
+        }
+        return face;
+    }
+
+    // The point the refusal names, read from its message
+    private static Point3D Named(Diagnostic missed)
+    {
+        Match m = Where().Match(missed.Message);
+        Assert.True(m.Success, missed.Message);
+        return new Point3D(double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture),
+                           double.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture));
     }
 
     // The distance from p to the truth's polylines and points, independent of the kernel
@@ -198,6 +221,28 @@ public partial class SectionContactMissedTests
             }
         }
         return best;
+    }
+
+    // The largest sagitta of the truth's chords, each from the circle through it and its next point: |ab|^2 / 8R, with
+    // R = |ab| |bc| |ca| / (2 |ab x bc|)
+    private static double Sagitta(Case c)
+    {
+        double most = 0;
+        foreach (Point3D[] branch in c.Truth)
+        {
+            for (int i = 0; i + 2 < branch.Length; i++)
+            {
+                Vector3D ab = branch[i + 1] - branch[i], bc = branch[i + 2] - branch[i + 1], ca = branch[i] - branch[i + 2];
+                double area2 = ab.Cross(bc).Magnitude, sides = ab.Magnitude * bc.Magnitude * ca.Magnitude;
+                if (sides > 0)
+                {
+                    double radius = sides / Math.Max(2 * area2, 1e-300);
+                    double chord = Math.Max(ab.Magnitude, bc.Magnitude);
+                    most = Math.Max(most, chord * chord / (8 * radius));
+                }
+            }
+        }
+        return most;
     }
 
     [GeneratedRegex(@"touch at \(([^,]+), ([^,]+), ([^)]+)\)")]
@@ -229,12 +274,35 @@ public partial class SectionContactMissedTests
         Assert.False(section!.Shape.IsDefault);
         Diagnostic missed = Assert.Single(made.Diagnostics, d => d.Code == BooleanDiagnostics.SectionContactMissed);
         Assert.True(missed.IsError);
-        Match m = Where().Match(missed.Message);
-        Assert.True(m.Success, missed.Message);
-        var p = new Point3D(double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture),
-                            double.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture));
+        Point3D p = Named(missed);
         // On the true contact, to the root of the tolerance a tangency fixes it to (and the message's six digits)
         Assert.True(ToTruth(Cases[id], p) < 1e-2, $"{p} is {ToTruth(Cases[id], p):G3} from the true contact");
+    }
+
+    // The same contacts far from the origin, and small (review 1, S1 and S2): moved, fig1d's starts on the faces' shared
+    // boundary once took every try; scaled down, the faces stay within tolerance of each other over the whole first reach,
+    // and an early exit at a "crossing" once let most go. The point is mapped back to the case's own place and size
+    [Theory]
+    [InlineData("y23_fig1d_two_quads", 1, 1e3, -2e3, 5e2)]
+    [InlineData("y23_fig1d_two_quads", 1, 1e6, 1e6, 1e6)]
+    [InlineData("y23_t2_ex1_tangent_line", 1e-3, 0, 0, 0)]
+    [InlineData("y23_fig1f_high_order_contact", 1e-3, 0, 0, 0)]
+    [InlineData("c2n_quartic_contact_parabola", 1e-2, 0, 0, 0)]
+    [InlineData("y23_t2_ex2_tangential_curve", 1e-2, 0, 0, 0)]
+    public void A_tangential_contact_moved_far_or_made_small_is_refused_as_well(string id, double scale, double x, double y, double z)
+    {
+        var move = new Vector3D(x, y, z);
+
+        Result<ShapeWithHistory<Shape>> made = SectionOf(id, scale, move);
+
+        Assert.False(made.IsSuccess);
+        Diagnostic missed = Assert.Single(made.Diagnostics, d => d.Code == BooleanDiagnostics.SectionContactMissed);
+        Point3D p = Named(missed);
+        var back = new Point3D((p.X - x) / scale, (p.Y - y) / scale, (p.Z - z) / scale);
+        // Six digits of a coordinate near 1e6 fix it to 1, and a small part's tolerance is wide: the root of the touching
+        // distance, in the case's own size, as the bound
+        double bound = Math.Max(1e-2, Math.Max(1e-5 * Math.Max(Math.Abs(x), Math.Max(Math.Abs(y), Math.Abs(z))), 2 * Math.Sqrt(2e-7) / scale));
+        Assert.True(ToTruth(Cases[id], back) < bound, $"{back} is {ToTruth(Cases[id], back):G3} from the true contact");
     }
 
     // A tangency the section has (the saddle's), faces that coincide, an isolated point found, a contact along the faces'
@@ -253,6 +321,40 @@ public partial class SectionContactMissedTests
 
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == BooleanDiagnostics.SectionContactMissed);
+        // What it has, against the corpus's truth: its edges on the truth's curves, as long as they are (once each), and a
+        // vertex at each isolated point. The truth is thinned to about 60 points a branch, so its polylines' chords stand off
+        // the curves by their sagitta (1.3e-3 on the unit circle) and fall short of their lengths by a little
+        Case c = Cases[id];
+        double off = 1e-4 + 1.5 * Sagitta(c);
+        Shape section = made.Value.Shape;
+        double length = 0;
+        foreach (Edge edge in section.AllEdges())
+        {
+            EdgeCurve curve = edge.ToCurve();
+            length += curve.Length;
+            for (int k = 0; k <= 32; k++)
+            {
+                Point3D p = curve.Evaluate(curve.Range.Minimum + (curve.Range.Maximum - curve.Range.Minimum) * k / 32);
+                if (c.Truth.Length == 0)
+                {
+                    // The faces coincide over [1, 2] x [0.5, 1.5] in z = 0, and the section can only be within that
+                    Assert.True(p.X > 1 - 1e-6 && p.X < 2 + 1e-6 && p.Y > 0.5 - 1e-6 && p.Y < 1.5 + 1e-6 && Math.Abs(p.Z) < 1e-6, $"{p} is off the overlap");
+                }
+                else
+                {
+                    Assert.True(ToTruth(c, p) < off, $"{p} is {ToTruth(c, p):G3} from the true section (bound {off:G3})");
+                }
+            }
+        }
+        double truth = c.Truth.Where(b => b.Length > 1).Sum(b => b.Zip(b.Skip(1), (a, e) => a.DistanceTo(e)).Sum());
+        if (c.Truth.Length > 0)
+        {
+            Assert.True(Math.Abs(length - truth) < 5e-3 * truth, $"the section is {length:G6} long, the truth {truth:G6}");
+        }
+        foreach (Point3D[] lone in c.Truth.Where(b => b.Length == 1))
+        {
+            Assert.Contains(section.AllVertices(), v => v.Point.DistanceTo(lone[0]) < 1e-3);
+        }
     }
 
     // A lofted cylinder of radius 1 along x, its side a B-spline, lying on a 6 x 6 x 1 box: they touch along y = 0, z = 0
@@ -274,12 +376,9 @@ public partial class SectionContactMissedTests
 
         Assert.False(made.IsSuccess);
         Diagnostic missed = Assert.Single(made.Diagnostics, d => d.Code == BooleanDiagnostics.SectionContactMissed);
-        Match m = Where().Match(missed.Message);
-        Assert.True(m.Success, missed.Message);
-        double x = double.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture), y = double.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture),
-               z = double.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
-        Assert.InRange(x, -2, 2);
-        Assert.True(Math.Abs(y) < 1e-2 && Math.Abs(z) < 1e-6, missed.Message);
+        Point3D p = Named(missed);
+        Assert.InRange(p.X, -2, 2);
+        Assert.True(Math.Abs(p.Y) < 1e-2 && Math.Abs(p.Z) < 1e-6, missed.Message);
     }
 
     // The Booleans on the same contact are not refused, and are right as point sets: two solids, valid, their volumes the sum
