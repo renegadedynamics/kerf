@@ -56,7 +56,16 @@ internal class GaussSingleIntegration
     /// Integrates F between Lower and Upper with Order Gauss points, halving the subintervals until two results
     /// differ by at most Tol (13 iterations at most).
     /// </summary>
-    public GaussSingleIntegration(Function f, double lower, double upper, int order, double tol)
+    /// <param name="f">The function.</param>
+    /// <param name="lower">The lower bound.</param>
+    /// <param name="upper">The upper bound.</param>
+    /// <param name="order">The number of Gauss points.</param>
+    /// <param name="tol">The tolerance between two results.</param>
+    /// <param name="relative">Kerf (decision 90341): Tol is one part in 1/Tol of the integral where that is more than 1, and
+    /// Tol itself where it is at most 1. OCCT's Tol is absolute, which an integral of a million can't settle to in floating
+    /// point or by Gauss points near a steep spot, so every call ran all 13 halvings. Off by default: OCCT's callers keep
+    /// OCCT's absolute Tol.</param>
+    public GaussSingleIntegration(Function f, double lower, double upper, int order, double tol, bool relative = false)
     {
         int theOrder = Min(NumericTables.GaussPointsMax(), order);
 
@@ -85,10 +94,15 @@ internal class GaussSingleIntegration
             }
 
             nIter++;
-        } while (Math.Abs(oldLen - len) > tol && nIter <= iterMax);
+        } while (Math.Abs(oldLen - len) > (relative ? tol * Math.Max(1.0, Math.Abs(len)) : tol) && nIter <= iterMax);
 
         _val = len;
+        Iterations = nIter;
     }
+
+    /// <summary>Kerf: the number of results the form with a tolerance compared, 1 + its halvings (its last used
+    /// 2^(Iterations - 1) subintervals); 0 for the form without one.</summary>
+    public int Iterations { get; private set; }
 
     /// <summary>True if the integral was computed.</summary>
     public bool IsDone => _done;

@@ -39,9 +39,12 @@ internal sealed class AbscissaPoint
     }
 
     /// <summary>The length of the curve with the given tolerance.</summary>
-    public static double Length(CurveAdaptorBase c, double tol)
+    /// <param name="c">The curve.</param>
+    /// <param name="tol">The tolerance.</param>
+    /// <param name="relative">Kerf: the tolerance is relative to the length where that is more than 1 (decision 90341).</param>
+    public static double Length(CurveAdaptorBase c, double tol, bool relative = false)
     {
-        return AbscissaPoint.Length(c, c.FirstParameter(), c.LastParameter(), tol);
+        return AbscissaPoint.Length(c, c.FirstParameter(), c.LastParameter(), tol, relative);
     }
 
     /// <summary>The length of the curve with the given tolerance.</summary>
@@ -63,9 +66,14 @@ internal sealed class AbscissaPoint
     }
 
     /// <summary>The length of the part of the curve between theU1 and theU2 with the given tolerance.</summary>
-    public static double Length(CurveAdaptorBase c, double u1, double u2, double tol)
+    /// <param name="c">The curve.</param>
+    /// <param name="u1">The first parameter.</param>
+    /// <param name="u2">The second parameter.</param>
+    /// <param name="tol">The tolerance.</param>
+    /// <param name="relative">Kerf: the tolerance is relative to the length where that is more than 1 (decision 90341).</param>
+    public static double Length(CurveAdaptorBase c, double u1, double u2, double tol, bool relative = false)
     {
-        return LengthCore(c, u1, u2, tol);
+        return LengthCore(c, u1, u2, tol, relative);
     }
 
     /// <summary>The length of the part of the curve between theU1 and theU2 with the given tolerance.</summary>
@@ -94,9 +102,15 @@ internal sealed class AbscissaPoint
     }
 
     /// <summary>The point at the distance theAbscissa from the point of parameter theU0, with the tolerance theTol.</summary>
-    public AbscissaPoint(double tol, CurveAdaptorBase c, double abscissa, double u0)
+    /// <param name="tol">The tolerance.</param>
+    /// <param name="c">The curve.</param>
+    /// <param name="abscissa">The distance along the curve.</param>
+    /// <param name="u0">The parameter it is measured from.</param>
+    /// <param name="relative">Kerf: the tolerance of the lengths integrated is relative to the length where that is more
+    /// than 1; the search's parametric tolerance stays <paramref name="tol"/> (decision 90341).</param>
+    public AbscissaPoint(double tol, CurveAdaptorBase c, double abscissa, double u0, bool relative = false)
     {
-        AdvComputeCore(tol, c, abscissa, u0);
+        AdvComputeCore(tol, c, abscissa, u0, relative);
     }
 
     /// <summary>The point at the distance theAbscissa from the point of parameter theU0, with the tolerance theTol.</summary>
@@ -300,7 +314,8 @@ internal sealed class AbscissaPoint
                                    ref double abscis,
                                    ref double u0,
                                    ref double ui,
-                                   double epsilon)
+                                   double epsilon,
+                                   bool relative = false)
     {
         double ratio = 1.0;
         AbscissaType type = ComputeType(c, ref ratio);
@@ -314,7 +329,7 @@ internal sealed class AbscissaPoint
             case Parametrized:
             {
                 // theComputer.Init (theC);
-                computer.Init(c, epsilon); // rbv's modification
+                computer.Init(c, epsilon, relative); // rbv's modification
                 computer.AdvPerform(abscis, u0, ui, epsilon);
                 return;
             }
@@ -337,7 +352,7 @@ internal sealed class AbscissaPoint
 
                 if (index == 0 && direction > 0)
                 {
-                    l = CurveAbscissaPoint.Length(c, u0, ti[index + direction], epsilon);
+                    l = CurveAbscissaPoint.Length(c, u0, ti[index + direction], epsilon, relative);
                     if (Math.Abs(l - abscis) <= /*Precision::Confusion()*/ epsilon)
                     {
                         computer.SetParameter(ti[index + direction]);
@@ -351,7 +366,7 @@ internal sealed class AbscissaPoint
                             ui = (abscis / l) * (ti[index + 1] - u0);
                             ui = u0 + ui;
                         }
-                        computer.Init(c, u0, ti[index + 1], epsilon);
+                        computer.Init(c, u0, ti[index + 1], epsilon, relative);
                         computer.AdvPerform(sign * abscis, u0, ui, epsilon);
                         return;
                     }
@@ -365,7 +380,7 @@ internal sealed class AbscissaPoint
 
                 while (index >= 1 && index <= nbIntervals)
                 {
-                    l = CurveAbscissaPoint.Length(c, u0, ti[index + direction], epsilon);
+                    l = CurveAbscissaPoint.Length(c, u0, ti[index + direction], epsilon, relative);
                     if (Math.Abs(l - abscis) <= global::Kerf.Engine.Foundation.Precision.PConfusion())
                     {
                         computer.SetParameter(ti[index + direction]);
@@ -386,7 +401,7 @@ internal sealed class AbscissaPoint
                                 ui = u0 - ui;
                             }
                         }
-                        computer.Init(c, ti[index], ti[index + 1], epsilon);
+                        computer.Init(c, ti[index], ti[index + 1], epsilon, relative);
                         computer.AdvPerform(sign * abscis, u0, ui, epsilon);
                         return;
                     }
@@ -423,7 +438,7 @@ internal sealed class AbscissaPoint
                     }
                 }
 
-                computer.Init(c, u0, u1, epsilon);
+                computer.Init(c, u0, u1, epsilon, relative);
                 computer.AdvPerform(sign * abscis, u0, ui, epsilon);
                 return;
             }
@@ -431,7 +446,7 @@ internal sealed class AbscissaPoint
     }
 
     // theTol is null for no tolerance (OCCT's const double*).
-    private static double LengthCore(CurveAdaptorBase c, double u1, double u2, double? tol)
+    private static double LengthCore(CurveAdaptorBase c, double u1, double u2, double? tol, bool relative = false)
     {
         double ratio = 1.0;
         AbscissaType type = ComputeType(c, ref ratio);
@@ -443,7 +458,7 @@ internal sealed class AbscissaPoint
             }
             case Parametrized:
             {
-                return tol != null ? CurveAbscissaPoint.Length(c, u1, u2, tol.Value)
+                return tol != null ? CurveAbscissaPoint.Length(c, u1, u2, tol.Value, relative)
                                       : CurveAbscissaPoint.Length(c, u1, u2);
             }
             case AbsComposite:
@@ -469,7 +484,8 @@ internal sealed class AbscissaPoint
                         l += CurveAbscissaPoint.Length(c,
                                                          Max(ti[index], uu1),
                                                          Min(ti[index + 1], uu2),
-                                                         tol.Value);
+                                                         tol.Value,
+                                                         relative);
                     }
                     else
                     {
@@ -498,9 +514,9 @@ internal sealed class AbscissaPoint
         Compute(_computer, c, ref abscis, ref uu0, ref uUi, c.Resolution(global::Kerf.Engine.Foundation.Precision.Confusion()));
     }
 
-    private void AdvComputeCore(double tol, CurveAdaptorBase c, double abscissa, double u0)
+    private void AdvComputeCore(double tol, CurveAdaptorBase c, double abscissa, double u0, bool relative = false)
     {
-        double l = AbscissaPoint.Length(c, tol);
+        double l = AbscissaPoint.Length(c, tol, relative);
         /*if (aL < Precision::Confusion())
         {
           throw Standard_ConstructionError ("GCPnts_AbscissaPoint::GCPnts_AbscissaPoint");
@@ -516,7 +532,7 @@ internal sealed class AbscissaPoint
         {
             uUi = u0;
         }
-        AdvCompute(_computer, c, ref abscis, ref uu0, ref uUi, tol);
+        AdvCompute(_computer, c, ref abscis, ref uu0, ref uUi, tol, relative);
     }
 
     // ---- Templates over the curve type (2D instantiation) ----
