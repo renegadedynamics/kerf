@@ -10,3 +10,6 @@
 - **`FindMaximumFilletRadius` and `FindMaximumChamferDistance` find the largest size built without a warning**: on a
   shelled box's top edge they gave 42, the side, which cuts through the 2 mm wall; now 6.81 and 3.98, under 4 + 2√2 and
   4. **A fillet's or chamfer's failure off the edge's round now says so first** (`fillet.off-round`), once.
+- **Results change: were refused. `Chamfer` by two lengths, or by a length and an angle, whose other side runs past a
+  face's end is built as if the face went on, with `fillet.past-face-end`**; a size beyond a limit is now refused or built
+  with that warning, both carrying `DiagnosticValue.Limit` (Kerf decision 90609).

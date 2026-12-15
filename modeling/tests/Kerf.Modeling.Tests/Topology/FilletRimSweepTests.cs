@@ -17,7 +17,26 @@ public class FilletRimSweepTests
     public static TheoryData<double> Sizes => new() { 0.01, 0.1, 1, 10, 1000, 10000 };
 
     /// <summary>A rim in section: the corner, and the directions from it along the two faces, in (distance from the axis, along the axis).</summary>
-    private readonly record struct Rim(double X, double Z, (double X, double Z) Along1, (double X, double Z) Along2, bool Convex);
+    private readonly record struct Rim(double X, double Z, (double X, double Z) Along1, (double X, double Z) Along2, bool Convex, (double A, double B)? Room = null);
+
+    // What a convex right-angled rim's round of r takes, turned about the axis, where the part reaches a along the first face and b
+    // along the second, as if they went on and cut where the part is (kernel decision 90609): over s to a, the round's depth at
+    // most b, each column's moment about the axis exact in t, summed over s at midpoints
+    private static double? RimPast(Rim rim, double r)
+    {
+        if (rim.Room is not { } room || !rim.Convex || Math.Abs(rim.Along1.X * rim.Along2.X + rim.Along1.Z * rim.Along2.Z) > 1e-12)
+        {
+            return null;
+        }
+        const int N = 200_000;
+        double end = Math.Min(r, room.A), h = end / N, moment = 0;
+        for (int i = 0; i < N; i++)
+        {
+            double u = (i + 0.5) * h, depth = Math.Min(room.B, r - Math.Sqrt(Math.Max(0, r * r - (r - u) * (r - u))));
+            moment += depth * (rim.X + u * rim.Along1.X) + rim.Along2.X * depth * depth / 2;
+        }
+        return 2 * Math.PI * moment * h;
+    }
 
     private sealed record Case(string Name, Shape Solid, Edge[] Edges, double Limit, double Volume, double Area, Rim[] Rims, int? FacesAtLimit = null, bool Ball = false);
 
@@ -81,7 +100,7 @@ public class FilletRimSweepTests
 
         // A disc: its side used up
         var disc = new Cylinder(10 * u, 5 * u);
-        Rim discTop = new(10 * u, 2.5 * u, (-1, 0), (0, -1), true), discBottom = new(10 * u, -2.5 * u, (-1, 0), (0, 1), true);
+        Rim discTop = new(10 * u, 2.5 * u, (-1, 0), (0, -1), true, (10 * u, 5 * u)), discBottom = new(10 * u, -2.5 * u, (-1, 0), (0, 1), true);
         yield return new("disc's rim", disc, Circles(disc, (c, _) => c.Z > 0), 5 * u, Pi * 500 * u * u * u, CylinderArea(10 * u, 5 * u), [discTop], 3);
         yield return new("disc's both rims, a full round", disc, Circles(disc, (_, _) => true), 2.5 * u, Pi * 500 * u * u * u, CylinderArea(10 * u, 5 * u), [discTop, discBottom], 4);
 
@@ -103,7 +122,7 @@ public class FilletRimSweepTests
         // Rings, with a plane between two circles
         Shape ring = new Cylinder(10 * u, 5 * u) - new Cylinder(4 * u, 5 * u);
         double ringVolume = Pi * 84 * 5 * u * u * u, ringArea = 2 * Pi * 84 * u * u + 2 * Pi * 14 * 5 * u * u;
-        Rim outer = new(10 * u, 2.5 * u, (-1, 0), (0, -1), true), inner = new(4 * u, 2.5 * u, (1, 0), (0, -1), true);
+        Rim outer = new(10 * u, 2.5 * u, (-1, 0), (0, -1), true, (6 * u, 5 * u)), inner = new(4 * u, 2.5 * u, (1, 0), (0, -1), true, (6 * u, 5 * u));
         yield return new("ring's outer rim", ring, Circles(ring, (c, r) => c.Z > 0 && r > 5 * u), 5 * u, ringVolume, ringArea, [outer], 4);
         yield return new("ring's inner rim", ring, Circles(ring, (c, r) => c.Z > 0 && r < 5 * u), 5 * u, ringVolume, ringArea, [inner], 4);
         yield return new("ring's rims", ring, Circles(ring, (c, _) => c.Z > 0), 3 * u, ringVolume, ringArea, [outer, inner], 5);
@@ -196,7 +215,7 @@ public class FilletRimSweepTests
                 var failed = Round(c, radius);
                 if (failed.IsSuccess)
                 {
-                    PastTheEnd(failed, c.Limit, what);
+                    PastTheEnd(failed, c.Limit, what, c.Rims.Length == 1 && RimPast(c.Rims[0], radius) is { } t1 ? c.Volume - t1 : null);
                     continue;
                 }
                 string message = failed.Error!.Message;
@@ -239,7 +258,7 @@ public class FilletRimSweepTests
                             if (made.Diagnostics.Any(d => d.Code == FilletDiagnostics.PastFaceEnd))
                             {
                                 Assert.True(radius > c.Limit, what);
-                                PastTheEnd(made, c.Limit, what);
+                                PastTheEnd(made, c.Limit, what, c.Rims.Length == 1 && RimPast(c.Rims[0], radius) is { } t2 ? c.Volume - t2 : null);
                                 continue;
                             }
                             Assert.False(refused, what + ": built after a refusal");
@@ -282,8 +301,12 @@ public class FilletRimSweepTests
 
     // Past a face's end where the next face turns away it's built as if the face went on, with a warning that says what fits
     // (kernel decision 90609); its exact answers are in the kernel's FilletThroughRound2Tests
-    private static void PastTheEnd(Result<Part> made, double limit, string what)
+    private static void PastTheEnd(Result<Part> made, double limit, string what, double? volume = null)
     {
+        if (volume is { } v)
+        {
+            Assert.True(Math.Abs(made.Value.Volume - v) <= 1e-6 * v, $"{what}: volume {made.Value.Volume}, by the section {v}");
+        }
         Assert.True(made.Value.IsValid, what);
         Diagnostic warning = Assert.Single(made.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
         Assert.True(warning.TryGetValue(DiagnosticValue.Limit, out double most), what);

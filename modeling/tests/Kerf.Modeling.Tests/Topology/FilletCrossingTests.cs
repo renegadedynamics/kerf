@@ -99,4 +99,20 @@ public class FilletCrossingTests
         double chamfer = shell.FindMaximumChamferDistance(edge).Value;
         Assert.InRange(chamfer, 4 - 0.1, 4);
     }
+
+    [Fact]
+    public void A_contact_tangent_to_a_hole_in_the_reference_block_is_silent()
+    {
+        // Review 2's S1: block.step's edges 4 and 5 at 2, their contacts tangent to its hole, were right and warned through-wall;
+        // nothing is cut through, and they're as ChFi3d made them, silent, as before lane FF round 2 (708.672588)
+        Part block = new(Importers.ImportStep(Path.Combine(AppContext.BaseDirectory, "Reference", "Exchange", "block.step")).Value.Solids().First());
+        var edges = block.Edges().ToList();
+        foreach (int i in new[] { 4, 5 })
+        {
+            Result<Part> made = Fillet(block, [edges[i]], 2);
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.Equal(708.672588, made.Value.Volume, 1e-5);
+            Assert.DoesNotContain(made.Diagnostics, d => d.Code == FilletDiagnostics.ThroughWall);
+        }
+    }
 }

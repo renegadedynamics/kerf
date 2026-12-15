@@ -43,9 +43,11 @@ public static class FilletDiagnostics
     public static DiagnosticCode SelfIntersecting { get; } = new("fillet.self-intersecting");
 
     /// <summary>
-    /// An error: the algorithm's fillet isn't the edge's round, as its ball came to rest on the edge of something it ran into
-    /// beside the edge, such as a hole's rim in a face (lane FF; decision 90603, placeholder), and the round couldn't be cut
-    /// and checked in its place: <c>fillet.off-round</c>. The message names the edge.
+    /// An error: the algorithm's fillet or chamfer isn't the edge's round (or chamfer) beside something it ran into, and the round
+    /// couldn't be cut and checked in its place: <c>fillet.off-round</c>. Either its surface leaves the round, as its ball came to
+    /// rest on the edge of something beside the edge, such as a hole's rim in a face (lane FF; decision 90603, placeholder), or it
+    /// removed a feature beside the edge that the round doesn't wholly take, such as a hole or a bore (decision 90615,
+    /// placeholder). The message says which, and names the edge.
     /// </summary>
     public static DiagnosticCode OffRound { get; } = new("fillet.off-round");
 

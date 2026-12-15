@@ -595,10 +595,12 @@ public static class FilletOperations
             // behind it: on a straight edge between planes, the round cut through, with a warning; otherwise the failure stands
             // (lane FF; decision 90605, placeholder)
             if (options.CheckResult && done.IsFailure && done.Error!.Code == FilletDiagnostics.SelfIntersecting
-                && FilletLimits.RoundCut(solid, specs, options) is { } through)
+                && FilletLimits.RoundCut(solid, specs, options, out bool throughOpens, out _) is { } through)
             {
+                // Warned only where the cut opens a face that wasn't beside the edge (review 2's S1: a contact tangent to a hole reads
+                // as a crossing, and the cut is the same right solid, through nothing)
                 Diagnostic opened = FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius");
-                Result<ShapeWithHistory<Shape>> cut = EngineOperation.Run<Shape>(_ => through with { Warnings = [opened] }, Failure, progress, cancellationToken,
+                Result<ShapeWithHistory<Shape>> cut = EngineOperation.Run<Shape>(_ => throughOpens ? through with { Warnings = [opened] } : through, Failure, progress, cancellationToken,
                                                                                  "The fillet's result", Check);
                 if (cut.IsSuccess)
                 {
@@ -962,11 +964,11 @@ public static class FilletOperations
             // behind it: on a straight edge between planes, the chamfer cut through, with a warning, as a fillet's (lane FF;
             // decision 90605, placeholder)
             if (options.CheckResult && done.IsFailure && done.Error!.Code == FilletDiagnostics.SelfIntersecting
-                && FilletLimits.ChamferCut(solid, specs, faces, options) is { } through)
+                && FilletLimits.ChamferCut(solid, specs, faces, options, false, out bool throughOpens) is { } through)
             {
                 Diagnostic opened = FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)),
                                                                      "chamfer", "length");
-                Result<ShapeWithHistory<Shape>> cut = EngineOperation.Run<Shape>(_ => through with { Warnings = [opened] }, ChamferFailureDefault, progress, cancellationToken,
+                Result<ShapeWithHistory<Shape>> cut = EngineOperation.Run<Shape>(_ => throughOpens ? through with { Warnings = [opened] } : through, ChamferFailureDefault, progress, cancellationToken,
                                                                                  "The chamfer's result", Check);
                 if (cut.IsSuccess)
                 {
@@ -994,6 +996,16 @@ public static class FilletOperations
                         Diagnostic warned = FilletLimits.PastFaceEndWarning(cutEdges, longest, "chamfer", "length", past.Limit);
                         instead = beyond with { Warnings = opens ? [warned, FilletLimits.ThroughWallWarning(cutEdges, longest, "chamfer", "length")] : [warned] };
                     }
+                }
+                // Two lengths aren't judged before ChFi3d; its failure says what fits on the face the longer is measured on, and past
+                // that face's end the chamfer is built as one length's is (review 2's S3)
+                else if (judged is null
+                         && done.Diagnostics.FirstOrDefault(static d => d.Code == FilletDiagnostics.TooLarge) is { } tooLarge2
+                         && tooLarge2.TryGetValue(DiagnosticValue.Limit, out double fits2)
+                         && FilletLimits.PastFaceEnd(solid, specs, faces, options, out bool opens2) is { } beyond2)
+                {
+                    Diagnostic warned = FilletLimits.PastFaceEndWarning(cutEdges, longest, "chamfer", "length", fits2);
+                    instead = beyond2 with { Warnings = opens2 ? [warned, FilletLimits.ThroughWallWarning(cutEdges, longest, "chamfer", "length")] : [warned] };
                 }
                 else if (FilletLimits.ChamferCut(solid, specs, faces, options, true, out bool opens) is { } cutInstead)
                 {

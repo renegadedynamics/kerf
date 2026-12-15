@@ -407,7 +407,7 @@ internal static partial class FilletLimits
                 on2 = referenceIsOne ? parts[i].Sizes.B : parts[i].Sizes.A;
             }
             cuts[i] = new Cutter(corner, on1, on2, parts[i].Radius);
-            if (!ContactsWithin(cuts[i]))
+            if (!ContactWithin(cuts[i], true, shape) || !ContactWithin(cuts[i], false, shape))
             {
                 return null;
             }
@@ -541,10 +541,11 @@ internal static partial class FilletLimits
     // Whether each contact line lies within its face's outer boundary, a hole in it or not, at nine points along the edge: where it
     // runs past the face's far edge onto the next face (one ChFi3d calls tangent, decision 1899), the ball touches that face and
     // ChFi3d's surface is right though it isn't the cylinder, and cutting the corner as if the face went on would be wrong
-    private static bool ContactsWithin(in Cutter cut) => ContactWithin(cut, true) && ContactWithin(cut, false);
-
-    // The same for one side: the first face's, or the second's
-    private static bool ContactWithin(in Cutter cut, bool first)
+    // The same for one side: the first face's, or the second's. Given the shape, a contact off the face is taken where nothing of
+    // the shape lies under it as deep as the corner's region reaches (review 2's S2): a hole breaking out through the face's
+    // outline, a notch, as a hole within it is. The tangent next face of 1899 lies just under the contact, and a step down or up
+    // within that depth does too, so those are still out (decision 90620, placeholder)
+    private static bool ContactWithin(in Cutter cut, bool first, Shape? shape = null)
     {
         Face face = first ? cut.Corner.One.Face : cut.Corner.Two.Face;
         var surface = new FaceSurfaceAdaptor(face);
@@ -562,12 +563,38 @@ internal static partial class FilletLimits
         }
         Face outer = outline.Face();
         double tolerance = Math.Max(Tolerance, Tool.Tolerance(face));
+        Kerf.Engine.Classification.SolidClassifier? solid = null;
         for (int i = 1; i <= 9; i++)
         {
             Point3D along = cut.Corner.Start.Translated(new Vector3D(cut.Corner.Along) * (cut.Corner.Length * i / 10));
             Point3D contact = first ? cut.Contact1(along) : cut.Contact2(along);
             var classifier = new Kerf.Engine.Classification.FaceClassifier(outer, contact, tolerance);
             if (classifier.State() is not (Containment.In or Containment.On))
+            {
+                if (shape is null)
+                {
+                    return false;
+                }
+                solid ??= new Kerf.Engine.Classification.SolidClassifier(shape.Value);
+                if (!VoidUnder(solid, contact, first ? cut.Corner.One.Normal : cut.Corner.Two.Normal, Math.Max(cut.On1, cut.On2), tolerance))
+                {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    // Whether nothing of the shape lies under a point, from just under it to this depth, at seventeen points down the way into
+    // the part from a face whose outward normal this is
+    private static bool VoidUnder(Kerf.Engine.Classification.SolidClassifier solid, in Point3D at, Direction3D outward, double depth, double tolerance)
+    {
+        double first = Math.Max(10 * tolerance, depth * 1e-4);
+        for (int k = 0; k <= 16; k++)
+        {
+            double down = first + (depth - first) * k / 16;
+            solid.Perform(at.Translated(new Vector3D(outward) * -down), tolerance);
+            if (solid.State() != Containment.Out)
             {
                 return false;
             }
@@ -686,8 +713,22 @@ internal static partial class FilletLimits
                 Wire outer = BrepTools.OuterWire(side.Face);
                 for (var wires = new Explorer(side.Face, ShapeKind.Wire); wires.More(); wires.Next())
                 {
+                    // The outline's own neighbours, other than past the far edge (above): the wall of a hole breaking out through it, as
+                    // the cut takes where nothing lies under a contact off the face (decision 90620, placeholder)
                     if (wires.Current().IsSame(outer))
                     {
+                        for (var edges = new Explorer(wires.Current(), ShapeKind.Edge); edges.More(); edges.Next())
+                        {
+                            Edge rimEdge = ShapeCasts.Edge(edges.Current());
+                            if (!side.Opposite.IsDefault && rimEdge.IsSame(side.Opposite))
+                            {
+                                continue;
+                            }
+                            foreach (Face next in neighbours.Faces(rimEdge))
+                            {
+                                Know(next);
+                            }
+                        }
                         continue;
                     }
                     for (var edges = new Explorer(wires.Current(), ShapeKind.Edge); edges.More(); edges.Next())

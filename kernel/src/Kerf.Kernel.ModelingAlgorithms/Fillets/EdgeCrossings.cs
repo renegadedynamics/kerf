@@ -849,6 +849,7 @@ internal static class EdgeCrossings
 
         IntersectionContext? context = null;
         var planes = new Dictionary<TShape, Plane3D?>(ReferenceEqualityComparer.Instance);
+        var cylinders = new Dictionary<TShape, (Cylinder3D Cylinder, double U0, double U1, double V0, double V1)?>(ReferenceEqualityComparer.Instance);
         var seen = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
         for (var edges = new Explorer(result, ShapeKind.Edge); edges.More(); edges.Next())
         {
@@ -880,6 +881,12 @@ internal static class EdgeCrossings
                 // A straight edge and a plane: it crosses only if its ends lie either side, which settles most pairs at no cost
                 // (an edge from a vertex of the face, or beside it); the intersector is asked only of the rest
                 if (OneSide(c, face, planes))
+                {
+                    continue;
+                }
+                // A straight or circular edge and a face on an exact cylinder: it can only cross where it's the cylinder's radius from
+                // its axis, within the face's angles and length, which a bound on the curve settles (decision 90621, placeholder)
+                if (OffCylinder(c, face, cylinders))
                 {
                     continue;
                 }
@@ -983,6 +990,88 @@ internal static class EdgeCrossings
         double tolerance = c.Tolerance + Tool.Tolerance(face) + Precision.Confusion();
         double a = plane.SignedDistanceTo(curve.Value(c.ShrunkFirst)), b = plane.SignedDistanceTo(curve.Value(c.ShrunkLast));
         return (a >= -tolerance && b >= -tolerance) || (a <= tolerance && b <= tolerance);
+    }
+
+    // Whether a line's or a circle's shrunk range can't meet a face on an exact cylinder (review 2's cost): split into pieces, each
+    // within s h of its middle (s the curve's speed, h half the piece), so its distance from the axis is within s h of the middle's,
+    // and its height along the axis too, and its angle within (s h) / (the least distance it can be at). A piece that can't be at
+    // the radius, to the tolerances, or can't be within the face's parameter bounds (a box round its pcurves), can't cross; one
+    // that might leaves the pair to the intersector. Exact bounds, no sampling: conservative by construction
+    private static bool OffCylinder(Checked c, Face face, Dictionary<TShape, (Cylinder3D Cylinder, double U0, double U1, double V0, double V1)?> cylinders)
+    {
+        if (c.Curve is not { } curve || face.TShape() is not { } tFace)
+        {
+            return false;
+        }
+        CurveKind kind = curve.GetType();
+        if (kind is not (CurveKind.Line or CurveKind.Circle))
+        {
+            return false;
+        }
+        if (!cylinders.TryGetValue(tFace, out var known))
+        {
+            var surface = new FaceSurfaceAdaptor(face);
+            known = null;
+            if (surface.GetType() == SurfaceKind.Cylinder)
+            {
+                BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+                if (u1 > u0 && v1 > v0)
+                {
+                    known = (surface.Cylinder(), u0, u1, v0, v1);
+                }
+            }
+            cylinders[tFace] = known;
+        }
+        if (known is not { } cyl)
+        {
+            return false;
+        }
+        double speed = kind == CurveKind.Line ? 1 : curve.Circle().Radius;
+        double tolerance = c.Tolerance + Tool.Tolerance(face) + Precision.Confusion();
+        double r = cyl.Cylinder.Radius;
+        CoordinateSystem frame = cyl.Cylinder.CoordinateSystem;
+        Point3D origin = frame.Origin;
+        Vector3D x = new(frame.XDirection), y = new(frame.YDirection), z = new(frame.ZDirection);
+        double t1 = c.ShrunkFirst, t2 = c.ShrunkLast, length = (t2 - t1) * speed;
+        if (!(length > 0) || r <= 0)
+        {
+            return false;
+        }
+        int n = (int)Math.Min(4096, Math.Max(16, Math.Ceiling(length / (0.05 * r))));
+        double h = (t2 - t1) / (2 * n), move = speed * h;
+        for (int i = 0; i < n; i++)
+        {
+            Point3D p = curve.Value(t1 + (2 * i + 1) * h);
+            var w = new Vector3D(origin, p);
+            double along = w.Dot(z), px = w.Dot(x), py = w.Dot(y);
+            double from = Math.Sqrt(px * px + py * py);
+            if (Math.Abs(from - r) > move + tolerance)
+            {
+                continue;
+            }
+            if (along < cyl.V0 - move - tolerance || along > cyl.V1 + move + tolerance)
+            {
+                continue;
+            }
+            double least = from - move;
+            if (least <= tolerance)
+            {
+                return false;
+            }
+            double spread = (move + tolerance) / least;
+            if (spread >= Math.PI)
+            {
+                return false;
+            }
+            double u = Math.Atan2(py, px);
+            double lo = cyl.U0 - spread, hi = cyl.U1 + spread;
+            double k = Math.Ceiling((lo - u) / (2 * Math.PI));
+            if (u + 2 * Math.PI * k <= hi)
+            {
+                return false;
+            }
+        }
+        return true;
     }
 
     // Whether a face made by the operation lies in one of the input's planes, to the confusion: same plane, either way round

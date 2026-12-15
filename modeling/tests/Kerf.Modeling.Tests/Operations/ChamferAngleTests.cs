@@ -133,15 +133,18 @@ public class ChamferAngleTests
     // OPS-A re-review, Rn2: just under the angle that fits, the chamfer's other side is longer than the face: the failure
     // gives the length and angle asked, and that side, where it named only the side as "a length"
     [Fact]
-    public void A_chamfer_too_large_on_its_other_side_says_the_length_and_angle_asked()
+    public void A_chamfer_whose_other_side_runs_past_a_faces_end_is_built()
     {
         Part hexagon = Extrude(new RegularPolygon(10, 6), 5).Value;
         Edge upright = hexagon.Edges().Where(e => Math.Abs(e.Center().Z - 2.5) < 1e-6).First();
+        // Its other side, 1 sin 59° / sin 1° = 49.114, runs past the 10 wide face's end onto the next, which turns away: built as if
+        // the face went on (Kerf decision 90609), the hexagon less the side of the chamfer's line by the edge, 1258.79924825 by a
+        // polygon clipped apart from Kerf
         var made = Chamfer(hexagon, [upright], 1, Angle.FromDegrees(59));
-        Assert.False(made.IsSuccess);
-        Assert.Equal(ModelingDiagnostics.ChamferFailed, made.Error!.Code);
-        Assert.StartsWith("The chamfer with a length of 1 at 59°", made.Error.Message);
-        Assert.Contains("its other side 49.114", made.Error.Message);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Contains(made.Diagnostics, d => d.Code == Kerf.Fillets.FilletDiagnostics.PastFaceEnd);
+        Assert.Equal(1258.7992482520244, made.Value.Volume, 1e-6);
+        Assert.True(made.Value.IsValid);
     }
 
     private readonly ITestOutputHelper? Output;

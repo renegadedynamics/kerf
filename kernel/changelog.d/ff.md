@@ -30,3 +30,10 @@
 - **Results change: were wrong. A boss beside the edge no longer turns a right fillet into a `fillet.off-round` failure**
   (decision 90612): where the cut finds material standing proud of the faces, ChFi3d's result stands.
 - **`fillet.past-face-end`** (a warning) is new in `FilletDiagnostics` (decision 90613).
+- **Results change: were wrong. A fillet on a straight edge whose contact crosses a hole breaking out through the end of a
+  face beside it is the round, the hole cutting through it** (decision 90620): a 10 cube less a hole r3 breaking out
+  through an end, rounded 2.5, was 0.1868 high, silent; it's 734.8319 now. **A contact tangent to a hole no longer warns
+  `fillet.through-wall`** on a right result (decision 90620). **A chamfer by two lengths, or a length and an angle,
+  past one face's end is built as one length's is, with `fillet.past-face-end`** (decision 90609).
+- **The face check costs less where a made face is an exact cylinder:** a straight or circular edge is settled by a bound
+  before the intersector (decision 90621).

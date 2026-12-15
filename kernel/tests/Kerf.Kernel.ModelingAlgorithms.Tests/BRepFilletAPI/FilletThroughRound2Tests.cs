@@ -252,4 +252,77 @@ public class FilletThroughRound2Tests
             Assert.Equal(want, Built(disc.Fillet(Rim(disc, 20, 10), r)), 1e-3);
         }
     }
+
+    // Review 2: a 10 cube about the origin less a hole along z, its edge y = -5, z = -5 along x rounded r. What the round takes of
+    // the hole is the round's depth over the hole's section, summed (the reviewer's R2.CubeHole); none where the contact is tangent
+    private static double CubeLessHole(Shape cube, double hx, double hy, double hr, double r)
+    {
+        double Depth(double y)
+        {
+            double u = y + 5;
+            return u < 0 || u > r ? 0 : r - Math.Sqrt(Math.Max(0, r * r - (r - u) * (r - u)));
+        }
+        double overlap = Sum(y =>
+        {
+            double half = Math.Sqrt(Math.Max(0, hr * hr - (y - hy) * (y - hy)));
+            double xa = Math.Max(-5, hx - half), xb = Math.Min(5, hx + half);
+            return xb > xa ? Depth(y) * (xb - xa) : 0;
+        }, hy - hr, hy + hr);
+        return cube.IntegrateVolume().Value - 10 * (1 - Math.PI / 4) * r * r + overlap;
+    }
+
+    [Theory]
+    [InlineData(0.0, 0.0, 3.0, 2.0)]
+    [InlineData(0.0, 1.0, 3.0, 3.0)]
+    [InlineData(2.0, -1.0, 2.0, 2.0)]
+    public void A_contact_tangent_to_a_hole_is_right_and_silent(double hx, double hy, double hr, double r)
+    {
+        // Review 2's S1: the face check reads the touch at the hole's rim as a crossing, and the cut builds the same right solid,
+        // which opens nothing, so it's not warned through-wall (708.6726, 697.9425 and 865.7522, as base)
+        Shape cube = Cut(Box(-5, -5, -5, 10, 10, 10), CylinderZ(hx, hy, -6, hr, 12));
+        var made = cube.Fillet(AlongX(cube, -5, -5), r);
+        Assert.Equal(CubeLessHole(cube, hx, hy, hr, r), Built(made), 1e-4);
+        Assert.False(Warns(made, FilletDiagnostics.ThroughWall));
+    }
+
+    [Theory]
+    [InlineData(2.1)]
+    [InlineData(2.5)]
+    [InlineData(2.9)]
+    public void A_hole_breaking_out_through_the_end_under_the_contact_is_drilled_through_the_round(double r)
+    {
+        // Review 2's S2: the hole, r 3 about (-3, 0), breaks out through the end x = -5, a notch in the bottom face's outline that the
+        // contact line crosses. ChFi3d rested its ball on the notch's rim (+0.1868 at 2.5, silent); nothing of the part lies under
+        // the contact there, so it's the round cut through, as a hole within the face is (decision 90620): 738.7676 at 2.1, 734.8319
+        // at 2.5, the reviewer's references
+        Shape cube = Cut(Box(-5, -5, -5, 10, 10, 10), CylinderZ(-3, 0, -6, 3, 12));
+        var made = cube.Fillet(AlongX(cube, -5, -5), r);
+        Assert.Equal(CubeLessHole(cube, -3, 0, 3, r), Built(made), 1e-4);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Severity == Severity.Warning);
+    }
+
+    [Fact]
+    public void The_notchs_references_are_the_reviewers()
+    {
+        Shape cube = Cut(Box(-5, -5, -5, 10, 10, 10), CylinderZ(-3, 0, -6, 3, 12));
+        Assert.Equal(738.7676, CubeLessHole(cube, -3, 0, 3, 2.1), 1e-4);
+        Assert.Equal(734.8319, CubeLessHole(cube, -3, 0, 3, 2.5), 1e-4);
+    }
+
+    [Theory]
+    [InlineData(3.0, 1.0, 800 - 40 * 4.0 / 3)]
+    [InlineData(1.0, 12.0, 800 - 40 * (6 - 1.0 / 6))]
+    public void A_two_length_chamfer_past_a_faces_end_is_built(double onTop, double onSide, double volume)
+    {
+        // Review 2's S3: a fin 40 x 2 x 10 alone, its edge y = 2, z = 10, the first length on the top. 3 on the top runs past its 2:
+        // the chamfer's line from (-1, 10) to (2, 9) leaves 4/3 of the section. 12 down the 10 high side runs past onto the bottom:
+        // the triangle (2, 10), (1, 10), (2, -2), 6, less 1/6 below the bottom
+        Shape fin = Box(0, 0, 0, 40, 2, 10);
+        Edge edge = AlongX(fin, 2, 10)[0];
+        Face top = fin.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9));
+        var made = fin.Chamfer([EdgeChamfer.Distances(edge, onTop, onSide, top)]);
+        Assert.Equal(volume, Built(made), 1e-6);
+        Diagnostic warned = Assert.Single(made.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
+        Assert.True(warned.TryGetValue(DiagnosticValue.Limit, out _));
+    }
 }
