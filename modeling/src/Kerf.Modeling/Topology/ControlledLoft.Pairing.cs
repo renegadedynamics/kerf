@@ -550,8 +550,10 @@ internal static partial class ControlledLoft
     /// </summary>
     private static List<(double From, double To)> ChosenConnectors(Section a, Section b, LoftPairing pairing)
     {
-        var ca = CornerCoordinates(a, pairing);
-        var cb = CornerCoordinates(b, pairing);
+        // Two sections without corners join their smooth joins as they would their corners (decision 91001)
+        var smooth = SmoothPair(a, b);
+        var ca = CornerCoordinates(a, pairing, smooth);
+        var cb = CornerCoordinates(b, pairing, smooth);
         // Open sections with as many corners: in order from their starts (an open section has no turn to match round)
         if (ca.Count == cb.Count && (a.Open || b.Open))
         {
@@ -560,8 +562,8 @@ internal static partial class ControlledLoft
             return [.. ca.Skip(1).Zip(cb.Skip(1))];
         }
         // The corners within each section, the seams' own (fraction 0) left out: the seams are joined already
-        var ta = CornerTurns(a, pairing).Where(x => !Near(x.Fraction, 0)).ToList();
-        var tb = CornerTurns(b, pairing).Where(x => !Near(x.Fraction, 0)).ToList();
+        var ta = CornerTurns(a, pairing, smooth).Where(x => !Near(x.Fraction, 0)).ToList();
+        var tb = CornerTurns(b, pairing, smooth).Where(x => !Near(x.Fraction, 0)).ToList();
         if (ta.Count == 0 || tb.Count == 0)
             return [];
         var swap = ta.Count > tb.Count;
@@ -575,7 +577,7 @@ internal static partial class ControlledLoft
             // seam plus its section's turn against the common frame, the more's carried by whole turns to start where the
             // fewer's do
             // The match that placed the seams, where it did (review 4: matched again here, its ties could go another way)
-            if ((CarriedJoins(a, b, b.CornerJoins, true, ca, cb, pairing) ?? CarriedJoins(a, b, a.CornerJoins, false, ca, cb, pairing)) is { } carried)
+            if ((CarriedJoins(a, b, b.CornerJoins, true, ca, cb, pairing, smooth) ?? CarriedJoins(a, b, a.CornerJoins, false, ca, cb, pairing, smooth)) is { } carried)
                 return carried;
             var (fewSection, manySection) = swap ? (b, a) : (a, b);
             var (turnA, turnB) = SectionTurns(a, b, pairing);
@@ -586,11 +588,14 @@ internal static partial class ControlledLoft
             matched = [];
             var bestKey = (Cost: double.PositiveInfinity, Twist: double.PositiveInfinity, Spread: double.PositiveInfinity);
             foreach (var match in TiedMatches(fewPlaces, manyPlaces))
-                if (MatchKey(fewPlaces, manyPlaces, match) is var key && Better(key, bestKey))
+                if (MatchKey(fewPlaces, manyPlaces, match, smooth) is var key && Better(key, bestKey))
                     (matched, bestKey) = (match, key);
+            // Smooth joins that would turn one section against the other aren't joined at all (decision 91001)
+            if (smooth && !(bestKey.Twist <= SmoothJoinTwist))
+                return [];
             // A join not kept left out (its corner then lands within the other's edge)
             for (int i = 0; i < few.Count; i++)
-                if (!Kept(fewPlaces[i], manyPlaces[matched[i]], few.Count == many.Count))
+                if (!Kept(fewPlaces[i], manyPlaces[matched[i]], few.Count == many.Count, smooth))
                     matched[i] = -1;
         }
         var joins = new List<(double From, double To)>();
@@ -629,7 +634,7 @@ internal static partial class ControlledLoft
     /// the joins were made with another partner, or none were.
     /// </summary>
     private static List<(double From, double To)>? CarriedJoins(Section a, Section b, CornerMatch? joins,
-        bool partnerFirst, List<double> ca, List<double> cb, LoftPairing pairing)
+        bool partnerFirst, List<double> ca, List<double> cb, LoftPairing pairing, bool smooth = false)
     {
         var partner = partnerFirst ? a : b;
         if (joins is not { } j || !ReferenceEquals(j.Partner, partner))
@@ -639,9 +644,9 @@ internal static partial class ControlledLoft
             corners.Count > 0 && corners.MinBy(c => Math.Abs(c - at)) is var c && Math.Abs(c - at) <= 1e-9 * total ? c : at;
         // Found first among the corners' own points, a projection (which walks every piece) only where none is there:
         // equal counts make a join per corner (decision 90104), and a 256-gon's 256 projections cost more than its loft
-        static List<(Point3D Start, Point3D End, double Coordinate)> CornerPoints(Section s, LoftPairing pairing)
+        static List<(Point3D Start, Point3D End, double Coordinate)> CornerPoints(Section s, LoftPairing pairing, bool smooth)
         {
-            var (flags, coordinates, n) = (s.Corners(), s.VertexCoordinates(pairing), s.Pieces.Count);
+            var (flags, coordinates, n) = (JoinFlags(s, smooth), s.VertexCoordinates(pairing), s.Pieces.Count);
             var list = new List<(Point3D, Point3D, double)>();
             for (int i = 0; i < n; i++)
                 if (flags[i])
@@ -659,7 +664,7 @@ internal static partial class ControlledLoft
                     return Corner(coordinate, corners, s.Length(pairing));
             return Corner(s.Project(p, pairing).Coordinate, corners, s.Length(pairing));
         }
-        var (pointsA, pointsB) = (CornerPoints(a, pairing), CornerPoints(b, pairing));
+        var (pointsA, pointsB) = (CornerPoints(a, pairing, smooth), CornerPoints(b, pairing, smooth));
         var kept = new List<(double From, double To)>();
         foreach (var (onPartner, onThis) in j.Joins)
         {
@@ -683,8 +688,10 @@ internal static partial class ControlledLoft
         if (target.Open || from.Open)
             return chosen;
         var (na, nb) = (from.CornerCount(), target.CornerCount());
+        // Two sections without corners are matched by their smooth joins instead, where both have some (decision 91001)
+        var smooth = !drawn && SmoothPair(from, target);
         // As drawn, the seams are chosen by shape only where connectors are given (decision 90104)
-        if (drawn || na == 0 || nb == 0)
+        if (drawn || (!smooth && (na == 0 || nb == 0)))
             return chosen;
         from.Seam = fromSeam;
         target.Seam = chosen;
@@ -693,8 +700,8 @@ internal static partial class ControlledLoft
         // against the common frame (review 3: not each corner's own angle about the centroid, which a corner at or near the
         // centroid, as a concave one can be, hasn't)
         var (fromTurn, targetTurn) = SectionTurns(from, target, pairing);
-        var ta = CornerTurns(from, pairing);
-        var tb = CornerTurns(target, pairing);
+        var ta = CornerTurns(from, pairing, smooth);
+        var tb = CornerTurns(target, pairing, smooth);
         var fromFew = ta.Count < tb.Count;
         var (few, many) = fromFew ? (ta, tb) : (tb, ta);
         var (fewSection, manySection) = fromFew ? (from, target) : (target, from);
@@ -720,19 +727,19 @@ internal static partial class ControlledLoft
                 // left to the order round from the seams
                 foreach (var match in TiedMatches(fewPlaces, rotated, bestKey.Cost + CornerTie))
                 {
-                    var key = MatchKey(fewPlaces, rotated, match);
+                    var key = MatchKey(fewPlaces, rotated, match, smooth);
                     if (!Better(key, bestKey))
                         continue;
                     var pairs = new List<(double, double)>();
                     for (int i = 0; i < few.Count; i++)
                         // (a join not kept is left out, so it places nothing)
-                        if (Kept(fewPlaces[i], rotated[match[i]], few.Count == n))
+                        if (Kept(fewPlaces[i], rotated[match[i]], few.Count == n, smooth))
                             pairs.Add(fromFew ? (few[i].Fraction, fractions[match[i]]) : (fractions[match[i]], few[i].Fraction));
                     (bestKey, best) = (key, (key.Cost, pairs));
                 }
             }
         }
-        if (best.Pairs.Count == 0)
+        if (best.Pairs.Count == 0 || (smooth && !(bestKey.Twist <= SmoothJoinTwist)))
             return chosen;
         // The joins kept, as points (the target's seam moves below), for the pair's connectors
         target.CornerJoins = new CornerMatch(from, [.. best.Pairs.Select(x => (from.AtFraction(Wrap(x.From), pairing), target.AtFraction(Wrap(x.To), pairing)))]);
@@ -838,8 +845,8 @@ internal static partial class ControlledLoft
     /// keeps all its corners joined, as the loft joined them before, rather than leaving two to slide along edges; between
     /// sections whose counts differ, a join within <see cref="FarthestCornerJoin"/> in place.
     /// </summary>
-    private static bool Kept((double Fraction, double Turn) few, (double Fraction, double Turn) many, bool asMany) =>
-        asMany ? few.Turn < 0 == many.Turn < 0 : Math.Abs(few.Fraction - many.Fraction) <= FarthestCornerJoin;
+    private static bool Kept((double Fraction, double Turn) few, (double Fraction, double Turn) many, bool asMany, bool smooth = false) =>
+        asMany && !smooth ? few.Turn < 0 == many.Turn < 0 : Math.Abs(few.Fraction - many.Fraction) <= FarthestCornerJoin;
 
     // Costs, twists and spreads within this (in turns: 0.036°) are a tie, decided by the next key and then by order round
     // from the seams, not by rounding or by the sections' turns, which are sampled means good to about 1e-5 (review 4,
@@ -945,7 +952,7 @@ internal static partial class ControlledLoft
     /// left over, landing on the other section by its place between the joins either side (as arc length places it).
     /// All three are the same whichever way the loft is turned or mirrored and wherever its sections start.
     /// </summary>
-    internal static (double Cost, double Twist, double Spread) MatchKey(IReadOnlyList<(double Fraction, double Turn)> few, IReadOnlyList<(double Fraction, double Turn)> many, int[] match)
+    internal static (double Cost, double Twist, double Spread) MatchKey(IReadOnlyList<(double Fraction, double Turn)> few, IReadOnlyList<(double Fraction, double Turn)> many, int[] match, bool smooth = false)
     {
         var (cost, twist) = (0.0, 0.0);
         var kept = new List<(double Few, double Many)>(few.Count);
@@ -955,7 +962,7 @@ internal static partial class ControlledLoft
             var (f, g) = (few[i].Fraction, many[match[i]].Fraction);
             cost += PairCost(few[i], many[match[i]], few.Count == many.Count);
             twist += (g - f) / few.Count;
-            if (Kept(few[i], many[match[i]], few.Count == many.Count))
+            if (Kept(few[i], many[match[i]], few.Count == many.Count, smooth))
             {
                 kept.Add((f, g));
                 joined[match[i]] = true;
@@ -982,7 +989,7 @@ internal static partial class ControlledLoft
             if (!joined[j])
                 spread += Math.Pow(many[j].Fraction - Land(many[j].Fraction, true), 2);
         for (int i = 0; i < few.Count; i++)
-            if (!Kept(few[i], many[match[i]], few.Count == many.Count))
+            if (!Kept(few[i], many[match[i]], few.Count == many.Count, smooth))
                 spread += Math.Pow(few[i].Fraction - Land(few[i].Fraction, false), 2);
         return (cost, Math.Abs(twist), spread);
     }
@@ -1016,12 +1023,28 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
+    /// Whether a pair of sections is matched by its smooth joins (decision 91001): both closed, neither with a corner, and
+    /// each with a smooth join. A pair with corners is matched by them alone, as before.
+    /// </summary>
+    private static bool SmoothPair(Section a, Section b) =>
+        !a.Open && !b.Open && a.CornerCount() == 0 && b.CornerCount() == 0 && a.SmoothJoins().Any(x => x) && b.SmoothJoins().Any(x => x);
+
+    /// <summary>The points a pair is matched by: a section's corners, or, for a <see cref="SmoothPair"/>, its smooth joins.</summary>
+    private static bool[] JoinFlags(Section s, bool smooth) => smooth ? s.SmoothJoins() : s.Corners();
+
+    // The most a match of smooth joins may turn one section against the other (its twist, the mean difference of place
+    // over its joins, in turns: 5°) and still be joined (decision 91001). Smooth joins mark where a shape's pieces change,
+    // not how it is turned: two circles each drawn as two half circles, the halves a quarter turn apart, are joined by
+    // arc length from the seams the shapes choose, as before, not twisted a quarter turn to bring the joins together
+    private const double SmoothJoinTwist = 1.0 / 72;
+
+    /// <summary>
     /// A section's corners in order round it from its seam: each one's coordinate, its fraction round, and how far it turns
     /// (radians), negative where it is reflex, turning against the way the section runs round (review 4).
     /// </summary>
-    private static List<(double Coordinate, double Fraction, double Turn)> CornerTurns(Section s, LoftPairing pairing)
+    private static List<(double Coordinate, double Fraction, double Turn)> CornerTurns(Section s, LoftPairing pairing, bool smooth = false)
     {
-        var flags = s.Corners();
+        var flags = JoinFlags(s, smooth);
         var coordinates = s.VertexCoordinates(pairing);
         var list = new List<(double, double, double)>();
         // The way the section runs round its centroid, about its normal
@@ -1033,7 +1056,8 @@ internal static partial class ControlledLoft
             var before = s.Pieces[(i + s.Pieces.Count - 1) % s.Pieces.Count];
             var here = s.Pieces[i];
             var (into, outOf) = (before.Tangent(before.T1), here.Tangent(here.T0));
-            var turn = s.Open && i == 0 ? Math.PI : Angle(into, outOf);
+            // (a smooth join turns not at all, decision 91001)
+            var turn = smooth ? 0 : s.Open && i == 0 ? Math.PI : Angle(into, outOf);
             if (!s.Open && running != 0 && s.Normal.Dot(into.Cross(outOf)) * running < 0)
                 turn = -turn;
             list.Add((coordinates[i], s.FractionOf(coordinates[i], pairing), turn));
@@ -1041,10 +1065,10 @@ internal static partial class ControlledLoft
         return [.. list.OrderBy(x => x.Item2)];
     }
 
-    /// <summary>A section's corners, in order round it from its seam.</summary>
-    private static List<double> CornerCoordinates(Section s, LoftPairing pairing)
+    /// <summary>A section's corners (or its smooth joins, decision 91001), in order round it from its seam.</summary>
+    private static List<double> CornerCoordinates(Section s, LoftPairing pairing, bool smooth = false)
     {
-        var flags = s.Corners();
+        var flags = JoinFlags(s, smooth);
         var coordinates = s.VertexCoordinates(pairing);
         return [.. coordinates.Where((_, i) => flags[i]).OrderBy(c => s.FractionOf(c, pairing))];
     }

@@ -128,7 +128,8 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A loft's section lies edge on to the loft's way there, so which way round it runs can't be told:
-    /// <c>modeling.loft-section-edge-on</c>, its value <c>section</c>, the section its shape.
+    /// <c>modeling.loft-section-edge-on</c>, its value <c>section</c> (its place among the sections given, a point among
+    /// them counted, from 0; the message counts from 1, as every loft message does), the section its shape.
     /// </summary>
     public static DiagnosticCode LoftSectionEdgeOn { get; } = new("modeling.loft-section-edge-on");
 

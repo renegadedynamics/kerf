@@ -1011,9 +1011,11 @@ internal static partial class ControlledLoft
             }
             // A section whose plane holds the loft's way (side on) can't be told round: refused rather than guessed
             if (!(way.Magnitude > 1e-9 * Math.Max(1, sections[i].Size)) || Math.Abs(way.Normalized().Dot(sections[i].Normal)) < 1e-3)
+                // Named by its place among the sections given (a point first counts), as the other loft refusals name it:
+                // the value from 0, the words from 1 (decision 91003)
                 throw Refusal(ModelingDiagnostics.LoftSectionEdgeOn,
-                    $"Section {i + 1} lies edge on to the loft's way there (or the sections either side of it are at its center), so which way round it runs can't be told.",
-                    [("section", i)], sections[i].Given);
+                    $"Section {at + 1} lies edge on to the loft's way there (or the sections either side of it are at its center), so which way round it runs can't be told.",
+                    [("section", at)], sections[i].Given);
             sections[i].Orient(way);
             // A hole is lofted as the outer is, anticlockwise about the loft's way, and its faces turned to face into it
             // when the solid is made; its conditions are its face's, so it takes the outer's normal (decision 88002)
@@ -1047,7 +1049,7 @@ internal static partial class ControlledLoft
                 if (!sections[s].Planar)
                     throw Refusal(ModelingDiagnostics.NotPlanar, string.Create(CultureInfo.InvariantCulture,
                         $"The loft's {(s == 0 ? "first" : "last")} section is {sections[s].Flatness:G3} mm out of its plane, so the solid's end there can't be capped."),
-                        [("section", s), ("distance", sections[s].Flatness)], sections[s].Given);
+                        [("section", s + first), ("distance", sections[s].Flatness)], sections[s].Given);
                 // A cap with holes lies on the outer's plane, so its holes must too
                 foreach (var hole in holes[s])
                 {
@@ -1055,7 +1057,7 @@ internal static partial class ControlledLoft
                     if (!(off <= EdgeTolerance))
                         throw Refusal(ModelingDiagnostics.NotPlanar, string.Create(CultureInfo.InvariantCulture,
                             $"Hole {hole.Hole + 1} of the loft's {(s == 0 ? "first" : "last")} section is {off:G3} mm off its outer wire's plane, so the solid's end there can't be capped."),
-                            [("section", s), ("hole", hole.Hole), ("distance", off)], sections[s].Given);
+                            [("section", s + first), ("hole", hole.Hole), ("distance", off)], sections[s].Given);
                 }
             }
         foreach (var (s, end) in ends)
@@ -1639,7 +1641,7 @@ internal static partial class ControlledLoft
                         [("rail", i), ("largest", deviation), ("tolerance", centerline.Tolerance)]);
                 return report with { Crossings = [.. rails[i].Crossings], Deviation = deviation };
             })];
-        var (shape1, record) = Assemble(loops, v, closed, shape != LoftInterpolation.Smooth, given, startTip, endTip, surface);
+        var (shape1, record) = Assemble(loops, v, closed, shape != LoftInterpolation.Smooth, given, startTip, endTip, surface, straight: shape == LoftInterpolation.Straight);
         // What later operations carry: the lateral faces' poles and degrees, from the columns' surfaces as the faces cut them
         var (poleCount, largestDegree) = LateralPoles(loops, v, count, closed, shape != LoftInterpolation.Smooth);
         if (rails.Count > 1)

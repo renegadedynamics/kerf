@@ -562,6 +562,22 @@ internal static partial class ControlledLoft
             return corners;
         }
 
+        /// <summary>
+        /// Its smooth joins (decision 91001): the vertices of a closed section of two pieces or more where the pieces meet
+        /// tangent, not at a corner (a rounded rectangle's eight). A one-piece loop's vertex joins its edge to itself, so
+        /// it marks nothing of the shape and isn't one.
+        /// </summary>
+        public bool[] SmoothJoins()
+        {
+            var corners = Corners();
+            var joins = new bool[corners.Length];
+            if (Open || Pieces.Count < 2)
+                return joins;
+            for (int i = 0; i < joins.Length; i++)
+                joins[i] = !corners[i];
+            return joins;
+        }
+
         public double CoordinateOf(double fraction, LoftPairing pairing) => Seam + fraction * Length(pairing);
 
         public double FractionOf(double coordinate, LoftPairing pairing)
