@@ -145,9 +145,10 @@ public static class ModelingDiagnostics
     /// end span past the loft's own size, was built with a shorter tangent, so the bend stays near the section with the
     /// faces' curvature all the same (decision 90361). A warning, as Kerf has no lighter severity: the shape differs from
     /// the default weight's. <c>modeling.loft-end-shortened</c>, its values <c>section</c> (from 0), <c>weight</c> (the
-    /// weight used), <c>default-largest</c> (how far the default weight strayed in that span, a share of the loft's size)
-    /// and <c>largest</c> (how far the shortened one strays there); the section and the faces its shapes. Give the end a
-    /// weight of its own to keep it.
+    /// weight used), <c>default-largest-of-loft</c> (how far the default weight strayed in that span, a share of the loft's
+    /// size there) and <c>largest-of-loft</c> (how far the shortened one strays there, the same measure); the section and the
+    /// faces its shapes. These are shares of the loft's size, unlike <see cref="LoftOvershoot"/>'s <c>largest</c>, a share of
+    /// the largest section's size. To build the default shape instead, give the end a weight of 1.
     /// </summary>
     public static DiagnosticCode LoftEndShortened { get; } = new("modeling.loft-end-shortened");
 

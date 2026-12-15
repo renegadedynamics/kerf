@@ -1457,7 +1457,7 @@ public sealed record Kerf.Modeling.SectionCondition.Tangent : SectionCondition, 
   public Tangent(IEnumerable<Face> faces, double weight = 1)
   public ImmutableArray<Face> Faces { get; init; }
   public ImmutableArray<FacePick> Picks { get; init; }
-  public double? Weight { get; init; }
+  public double Weight { get; init; }
 public abstract record Kerf.Modeling.SectionPoint : IEquatable<SectionPoint>
 public sealed record Kerf.Modeling.SectionPoint.Near : SectionPoint, IEquatable<SectionPoint.Near>, IEquatable<SectionPoint>
   public Near(Point3D Point)

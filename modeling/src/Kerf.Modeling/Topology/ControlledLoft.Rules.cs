@@ -281,7 +281,11 @@ internal static partial class ControlledLoft
         return Math.Floor(x / step) * step;
     }
 
-    /// <summary>A condition's weight, or null for a free end.</summary>
+    /// <summary>
+    /// The weight a conditioned end builds with: its own, or 1 for a Curvature end given none (Shorten, not this, makes any
+    /// shorter try). Never null for a conditioned end, so a caller that has ruled out <see cref="SectionCondition.Free"/> may
+    /// take its value; null for a free end only.
+    /// </summary>
     private static double? WeightOf(SectionCondition condition) => condition switch
     {
         SectionCondition.Perpendicular p => p.Weight,

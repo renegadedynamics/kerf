@@ -115,7 +115,10 @@ public class LoftEndsShortenTests
         // Said, not only reported (N4 of review 1): the end, the weight used, and what the default strayed
         var said = Assert.Single(diagnostics, d => d.Code == ModelingDiagnostics.LoftEndShortened && d.TryGetValue("section", out var section) && section == (end == report.Start ? 0 : 1));
         Assert.True(said.TryGetValue("weight", out var weight) && weight == end.Weight!.Value);
-        Assert.True(said.TryGetValue("default-largest", out var was) && was > 1);
+        Assert.True(said.TryGetValue("default-largest-of-loft", out var was) && was > 1);
+        // N4 of review 2: the shortened share is named apart from loft-overshoot's "largest" (a share of the section's size)
+        Assert.True(said.TryGetValue("largest-of-loft", out var now) && now >= 0 && now < was);
+        Assert.False(said.TryGetValue("largest", out _));
         Assert.InRange(report.Overshoot.Largest, 0, 5e-2);
         Shortened(end, bounds, box, room);
     }
@@ -214,6 +217,42 @@ public class LoftEndsShortenTests
         Assert.True(made.Value.Report.Overshoot.Largest > 1e3);
         Assert.Contains(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftOvershoot);
         Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftEndShortened);
+    }
+
+    [Fact]
+    public void A_tangent_end_keeps_its_double_weight_and_its_build()
+    {
+        // B1 of review 2: Tangent's weight stays a double (only Curvature's may be null and shortened), so no null weight
+        // can reach the build; its default is 1, and a Tangent start, surface or solid, builds as an explicit 1 does, to
+        // the bit (as on integration, where the default was that same 1), with no shortening
+        Assert.Equal(typeof(double), typeof(SectionCondition.Tangent).GetProperty(nameof(SectionCondition.Tangent.Weight))!.PropertyType);
+        Assert.Equal(1, new SectionCondition.Tangent([Rational(0.5)]).Weight);
+        static void Same(FaceSurface a, FaceSurface b)
+        {
+            for (int i = 0; i <= 10; i++)
+                for (int j = 0; j <= 10; j++)
+                    Assert.Equal(a.Derivatives(i / 10.0, j / 10.0, 1), b.Derivatives(i / 10.0, j / 10.0, 1));
+        }
+        static FaceSurface Lateral(Shape shape) => shape.Faces().First(f => !f.ToSurface().Value.TryGetPlane(out _)).ToSurface().Value;
+        Shape Strip(SectionCondition.Tangent start)
+        {
+            var made = SurfaceLoft([Line(P(0, 0, 0), P(10, 0, 0)), Line(P(0, -8, 2.56), P(10, -8, 2.56))], new ModelLoftOptions { Start = start });
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.Equal(1, made.Value.Report.Start!.Weight);
+            Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftEndShortened);
+            return made.Value.Surface;
+        }
+        Shape Solid(SectionCondition.Tangent start)
+        {
+            var made = Loft([Circle(8, 0), Circle(10, 8)], new ModelLoftOptions { Start = start });
+            Assert.True(made.IsSuccess, made.Error?.Message);
+            Assert.Equal(1, made.Value.Report.Start!.Weight);
+            Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.LoftEndShortened);
+            return made.Value.Part;
+        }
+        Same(Lateral(Strip(new SectionCondition.Tangent([Rational(0.5)]))), Lateral(Strip(new SectionCondition.Tangent([Rational(0.5)]) { Weight = 1 })));
+        var (free, one) = (Solid(new SectionCondition.Tangent([Turned(0.5)])), Solid(new SectionCondition.Tangent([Turned(0.5)]) { Weight = 1 }));
+        Same(Lateral(free), Lateral(one));
     }
 
     [Theory]

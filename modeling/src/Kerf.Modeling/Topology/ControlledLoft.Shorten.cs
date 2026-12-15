@@ -139,8 +139,8 @@ internal static partial class ControlledLoft
     {
         var which = start ? "start (section 1)" : $"end (section {k})";
         var diagnostic = Diagnostic.Warning(ModelingDiagnostics.LoftEndShortened, string.Create(CultureInfo.InvariantCulture,
-            $"The curvature end at the {which} was built with a weight of {weight:G3}, not the default 1: at 1 its bend carried the loft {was:G3} of its size past its sections between sections {span + 1} and {span + 2} (its size there the larger of its largest section's size and the span's length), and at {weight:G3} {now:G3}. It bends as its faces all the same. Give the end a weight of its own to keep it."))
-            .WithValue("section", start ? 0 : k - 1).WithValue("weight", weight).WithValue("default-largest", was).WithValue("largest", now);
+            $"The curvature end at the {which} was built with a weight of {weight:G3}, not the default 1: at 1 its bend carried the loft {was:G3} of its size past its sections between sections {span + 1} and {span + 2} (its size there the larger of its largest section's size and the span's length), and at {weight:G3} only {now:G3}. Its curvature still matches the faces. To build the default shape instead, give the end a weight of 1."))
+            .WithValue("section", start ? 0 : k - 1).WithValue("weight", weight).WithValue("default-largest-of-loft", was).WithValue("largest-of-loft", now);
         return diagnostic.WithShapes([section.Given, .. asked.Faces.Select(x => (Shape)x)]);
     }
 

@@ -257,19 +257,12 @@ public abstract record SectionCondition
                 : value;
         } = [];
 
-        /// <summary>
-        /// How far the loft carries on along the faces: 1 is its mean speed. Null, the default, builds as 1, except where
-        /// that would carry the loft's end span past the loft's own size (the larger of its largest section's size and the
-        /// span's length): there the loft shortens the tangent so the bend stays near the section, with the faces'
-        /// curvature all the same, says so with <see cref="ModelingDiagnostics.LoftEndShortened"/>, and reports the weight
-        /// used in <see cref="LoftReport.EndReport.Weight"/> (decision 90361). A weight given, 1 included, is never
-        /// shortened: where it carries the loft past its sections, <see cref="ModelingDiagnostics.LoftOvershoot"/> warns.
-        /// </summary>
+        /// <summary>How far the loft carries on along the faces: 1 is its mean speed.</summary>
         /// <exception cref="ArgumentOutOfRangeException">The weight isn't positive and finite.</exception>
-        public double? Weight
+        public double Weight
         {
             get;
-            init => field = value is { } w ? Weights.Checked(w) : null;
+            init => field = Weights.Checked(value);
         }
     }
 
