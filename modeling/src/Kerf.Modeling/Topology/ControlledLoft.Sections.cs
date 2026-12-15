@@ -186,8 +186,78 @@ internal static partial class ControlledLoft
             return (_frames ??= Curve.FrameLaw(CurveFrameMode.MinimalTwist)).Frames(ts);
         }
 
-        /// <summary>The unit tangent the way the loft runs round the section.</summary>
-        public Vector3D Tangent(double t) => Curve.Derivative(t, 1).Normalized() * Math.Sign(T1 - T0);
+        /// <summary>
+        /// The unit tangent the way the loft runs round the section. Where the curve stops (its speed vanishes: coincident
+        /// poles, decision 90301), the tangent as the curve leaves the place, on the side the piece lies at its ends and the
+        /// way the loft runs elsewhere (<see cref="Leaving"/>).
+        /// </summary>
+        public Vector3D Tangent(double t) => Leaving(t, t == T1 ? -Math.Sign(T1 - T0) : Math.Sign(T1 - T0));
+
+        /// <summary>
+        /// The unit tangent the way the loft runs, as the limit from one side of <paramref name="t"/> (<paramref name="side"/>
+        /// +1: greater parameters; −1: smaller) (decision 90301). Where the speed is more than 1e-12 of the piece's mean speed,
+        /// the first derivative, as before. Where it is less (the curve stops), the first derivative of the curve that doesn't
+        /// vanish there (its reach over the piece more than 1e-6 of the largest's), from that side (evaluated a few ulps in: where a B-spline's top derivative jumps at a knot), turned
+        /// the way the curve moves there: C(t + h) − C(t) ≈ Dⁿ hⁿ / n!, so moving forward in the parameter the curve runs
+        /// along Dⁿ·sideⁿ⁻¹. A B-spline span that doesn't move at all (all its poles at one place) is passed over to the next
+        /// knot on that side. A piece that doesn't move anywhere is refused.
+        /// </summary>
+        public Vector3D Leaving(double t, int side)
+        {
+            var way = Math.Sign(T1 - T0);
+            var first = Curve.Derivative(t, 1);
+            var mean = ParameterLength > 0 ? ArcLength / ParameterLength : 0;
+            if (first.Magnitude > 1e-12 * mean)
+                return first.Normalized() * way;
+            var basis = Basis is TrimmedCurve3D trimmed ? trimmed.BasisCurve : Basis;
+            var spline = basis as BSplineCurve3D;
+            int most = spline?.Degree ?? 8;
+            var (lo, hi) = (Math.Min(T0, T1), Math.Max(T0, T1));
+            var at = t;
+            for (int pass = 0; pass <= (spline?.KnotCount ?? 0); pass++)
+            {
+                // a few ulps in from the side, inside the span when it is that wide (the top derivative jumps at a knot)
+                var inside = at;
+                for (int q = 0; q < 4; q++)
+                {
+                    var next = side > 0 ? Math.BitIncrement(inside) : Math.BitDecrement(inside);
+                    if (next < lo || next > hi)
+                        break;
+                    inside = next;
+                }
+                // Each derivative's reach over the piece's parameter, |Dⁿ|·Δⁿ: the first that is more than 1e-6 of the
+                // largest (and not negligible against the piece's length). A few ulps in, a derivative that vanishes at
+                // the place is the next one's times those ulps, far below that, never taken for the direction
+                var ds = new Vector3D[most + 1];
+                var reach = new double[most + 1];
+                for (int n = 2; n <= most; n++)
+                {
+                    ds[n] = Curve.Derivative(inside, n);
+                    reach[n] = ds[n].Magnitude * Math.Pow(ParameterLength, n);
+                }
+                var largest = reach.Max();
+                for (int n = 2; n <= most; n++)
+                    if (reach[n] > 1e-6 * largest && reach[n] > 1e-12 * ArcLength)
+                        return ds[n].Normalized() * ((n - 1) % 2 == 0 || side > 0 ? 1 : -1) * way;
+                // The span on that side doesn't move: from the next knot on that side
+                if (spline is null)
+                    break;
+                double? further = null;
+                for (int k = 0; k < spline.KnotCount; k++)
+                {
+                    var knot = spline.Knots[k];
+                    if (side > 0 ? knot > inside && knot <= hi && (further is null || knot < further) : knot < inside && knot >= lo && (further is null || knot > further))
+                        further = knot;
+                }
+                if (further is not { } then || then == at)
+                    break;
+                at = then;
+            }
+            var p = At(t);
+            throw Refusal(ModelingDiagnostics.LoftCenterlineAmbiguous, string.Create(CultureInfo.InvariantCulture,
+                $"A curve of the loft doesn't move from parameter {t:G17}, at ({p.X:G6}, {p.Y:G6}, {p.Z:G6}): it has no direction there."),
+                [("t", t), ("x", p.X), ("y", p.Y), ("z", p.Z)]);
+        }
 
         /// <summary>
         /// The parameter at a coordinate (arc length or parameter) from where the loft enters the edge: within the cell of
@@ -266,9 +336,10 @@ internal static partial class ControlledLoft
         // something else than what was asked, and its bounds measured on it a figure not about the user's loft. Where it
         // settled, the miss is the last step's, under rounding, so it isn't measured again (no cost on any ordinary loft).
         // Only on a centerline's knot-cut table, where each cell is one span (decisions 90246, 90247), not on the MostCells
-        // even cells past MostCells knots: on those, as on the 32 even cells of a
-        // section or a rail a cell may run across a degree-1 rail's corner, where the inversion has long given a t without
-        // settling (a rail of LoftEndsTests misses by 0.05 mm there, and is refused for its uneven crossings first)
+        // even cells past MostCells knots: on those, as on the 32 even cells of a section or a rail, a cell may run across a
+        // degree-1 rail's corner, where the table itself is off (a single rule over a kink: LoftEndsTests' rail tabulates
+        // 30.55 for its 30 mm) and the inversion gives a t without settling (0.052 mm off), so a miss there isn't a sign of
+        // a wrong t on the table's own terms; making it right is cutting those tables at knots (lane FA's report, 90304)
         private void Missed(double coordinate, double length, double miss)
         {
             if (Math.Abs(miss) <= 1e-9 * length)

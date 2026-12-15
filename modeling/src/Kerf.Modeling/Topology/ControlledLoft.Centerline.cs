@@ -499,6 +499,72 @@ internal static partial class ControlledLoft
         p.Piece == band.PieceIndex && (p.T - band.T0) / (band.T1 - band.T0) <= 1 + 1e-12;
 
     /// <summary>
+    /// The places strictly inside the knot spans of <paramref name="spline"/> within [<paramref name="lo"/>,
+    /// <paramref name="hi"/>] where the speed |C′| is at most <paramref name="limit"/>: where the curve stops between knots
+    /// (decision 90301). On a non-rational, non-periodic spline, C′ on a span is a convex combination of the span's p
+    /// hodograph poles Qᵢ = p(Pᵢ₊₁ − Pᵢ)/(uᵢ₊ₚ₊₁ − uᵢ₊₁), so where some Qⱼ has a positive dot product with every one of them,
+    /// C′ can't vanish there and the span isn't searched: an ordinary centerline costs p² dot products a span and no
+    /// evaluation. The other spans (and every span of a rational or periodic spline) are sampled at 16 places, and from
+    /// each local least of the speed, Newton's method on (|C′|²)′/2 = C′·C″ settles on the least of the speed nearby.
+    /// </summary>
+    private static List<double> SpeedZeros(Piece piece, BSplineCurve3D spline, double lo, double hi, double limit)
+    {
+        var found = new List<double>();
+        var spans = new List<(double A, double B)>();
+        if (!spline.IsRational && !spline.IsPeriodic)
+        {
+            var (u, poles, p) = (spline.KnotSequence, spline.ControlPoints, spline.Degree);
+            var q = new Vector3D[p];
+            for (int j = p; j < poles.Count; j++)
+            {
+                var (a, b) = (Math.Max(lo, u[j]), Math.Min(hi, u[j + 1]));
+                if (!(u[j] < u[j + 1]) || !(a < b))
+                    continue;
+                for (int i = 0; i < p; i++)
+                    q[i] = (poles[j - p + i + 1] - poles[j - p + i]) * (p / (u[j + i + 1] - u[j - p + i + 1]));
+                if (!q.Any(d => q.All(e => e.Dot(d) > 0)))
+                    spans.Add((a, b));
+            }
+        }
+        else
+        {
+            var breaks = Enumerable.Range(0, spline.KnotCount).Select(k => spline.Knots[k]).Where(k => k > lo && k < hi).Append(lo).Append(hi).Distinct().Order().ToList();
+            for (int k = 0; k + 1 < breaks.Count; k++)
+                spans.Add((breaks[k], breaks[k + 1]));
+        }
+        const int samples = 16;
+        var speeds = new double[samples];
+        foreach (var (a, b) in spans)
+        {
+            for (int s = 0; s < samples; s++)
+                speeds[s] = piece.Curve.Derivative(a + (b - a) * (s + 0.5) / samples, 1).Magnitude;
+            for (int s = 0; s < samples; s++)
+            {
+                if ((s > 0 && speeds[s - 1] < speeds[s]) || (s + 1 < samples && speeds[s + 1] < speeds[s]))
+                    continue;
+                var t = a + (b - a) * (s + 0.5) / samples;
+                for (int step = 0; step < 60; step++)
+                {
+                    var d1 = piece.Curve.Derivative(t, 1);
+                    if (d1.Magnitude <= limit)
+                        break;
+                    var (d2, d3) = (piece.Curve.Derivative(t, 2), piece.Curve.Derivative(t, 3));
+                    var slope = d2.Dot(d2) + d1.Dot(d3);
+                    if (!(slope > 0))
+                        break;
+                    var next = Math.Clamp(t - d1.Dot(d2) / slope, a, b);
+                    if (next == t)
+                        break;
+                    t = next;
+                }
+                if (t > a && t < b && piece.Curve.Derivative(t, 1).Magnitude <= limit && !found.Contains(t))
+                    found.Add(t);
+            }
+        }
+        return found;
+    }
+
+    /// <summary>
     /// The bands between two places on the centerline: a band to each line, to each arc of at most a third of a turn, and
     /// to each other curve's piece between its knots less smooth than C3 (where the loft's faces are cut); each with its
     /// length and its share of v, and the frame carried along them without turning about the tangent, from the kernel's
@@ -555,6 +621,34 @@ internal static partial class ControlledLoft
                 }
             }
             cuts.Add(tb);
+            // Where the curve stops (its speed vanishes: coincident poles, decision 90301) at its ends or at a knot between, cut
+            // or not: where it leaves in another direction than it came, a corner, refused as one between curves is; where
+            // it goes on the same way, refused as a stop, as the kernel's MinimalTwist frames, which the loft's are carried
+            // from, can't be taken there (both threw before, "vector has zero norm"). A stop between knots is found by
+            // SpeedZeros, cheaply: only spans whose speed can vanish are searched
+            if (piece.Basis is BSplineCurve3D or TrimmedCurve3D { BasisCurve: BSplineCurve3D } && kind == BandKind.Other)
+            {
+                var spline = (piece.Basis as BSplineCurve3D) ?? (BSplineCurve3D)((TrimmedCurve3D)piece.Basis).BasisCurve;
+                var (lo, hi) = (Math.Min(ta, tb), Math.Max(ta, tb));
+                var mean = piece.ArcLength / Math.Max(piece.ParameterLength, double.Epsilon);
+                IEnumerable<double> sites = [ta, .. Enumerable.Range(0, spline.KnotCount).Select(k => spline.Knots[k]).Where(k => k > lo && k < hi), .. SpeedZeros(piece, spline, lo, hi, 1e-12 * mean), tb];
+                foreach (var at in sites)
+                {
+                    if (piece.Curve.Derivative(at, 1).Magnitude > 1e-12 * mean)
+                        continue;
+                    var p = piece.At(at);
+                    var inner = at != ta && at != tb;
+                    var (into, outOf) = inner ? (piece.Leaving(at, -Math.Sign(tb - ta)), piece.Leaving(at, Math.Sign(tb - ta))) : (default, default);
+                    var turn = inner ? Math.Atan2(into.Cross(outOf).Magnitude, into.Dot(outOf)) : 0;
+                    if (turn > AngularTolerance)
+                        throw Refusal(ModelingDiagnostics.LoftCenterlineCorner, string.Create(CultureInfo.InvariantCulture,
+                            $"The centerline stops and turns a corner of {turn:G3} rad at ({p.X:G6}, {p.Y:G6}, {p.Z:G6}), between the loft's sections, where the planes square to it jump: join its curves smoothly there."),
+                            [("angle", turn), ("x", p.X), ("y", p.Y), ("z", p.Z)], path.Given);
+                    throw Refusal(ModelingDiagnostics.LoftCenterlineAmbiguous, string.Create(CultureInfo.InvariantCulture,
+                        $"The centerline stops at ({p.X:G6}, {p.Y:G6}, {p.Z:G6}) (its speed is zero there: poles at one place), where the loft can't carry its frames: remove the repeated poles."),
+                        [("x", p.X), ("y", p.Y), ("z", p.Z)], path.Given);
+                }
+            }
             for (int c = 0; c + 1 < cuts.Count; c++)
             {
                 var band = new CenterBand { Kind = kind, Index = path.Bands.Count, Piece = piece, PieceIndex = i, T0 = cuts[c], T1 = cuts[c + 1] };
