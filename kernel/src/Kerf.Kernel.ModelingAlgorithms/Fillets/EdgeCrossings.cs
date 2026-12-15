@@ -56,7 +56,8 @@ internal static class EdgeCrossings
         try
         {
             // Edges first, as before; then a made face that an edge passes through (decision 90601, placeholder)
-            found = Find(input, result, null) ?? ThroughFace(input, result);
+            var known = new Known();
+            found = Find(input, result, null, known) ?? ThroughFace(input, result, known);
         }
         catch (Exception e) when (Refusal.IsFailure(e))
         {
@@ -193,7 +194,7 @@ internal static class EdgeCrossings
     }
 
     // The first crossing, or every one into all when it's given
-    private static Crossing? Find(Shape input, Shape result, List<Crossing>? all)
+    private static Crossing? Find(Shape input, Shape result, List<Crossing>? all, Known? known = null)
     {
         if (s_counts is { } counts)
         {
@@ -201,14 +202,7 @@ internal static class EdgeCrossings
         }
 
         // The faces the operation left alone are the input's own TShapes; every other face it made or trimmed
-        var inputFaces = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
-        for (var faces = new Explorer(input, ShapeKind.Face); faces.More(); faces.Next())
-        {
-            if (faces.Current().TShape() is { } tShape)
-            {
-                inputFaces.Add(tShape);
-            }
-        }
+        HashSet<TShape> inputFaces = InputFaces(input, known);
 
         var edges = new List<Checked>();
         var seen = new Dictionary<TShape, int>(ReferenceEqualityComparer.Instance);
@@ -239,6 +233,13 @@ internal static class EdgeCrossings
                 {
                     newCount++;
                 }
+            }
+        }
+        if (known is not null)
+        {
+            foreach (Checked c in edges)
+            {
+                known.Edges.TryAdd(c.Edge.TShape()!, c);
             }
         }
         if (newCount == 0)
@@ -752,6 +753,52 @@ internal static class EdgeCrossings
         return null;
     }
 
+    // What the edges' check found that the face check asks again (decision 90624, placeholder): the input's faces, and each edge's
+    // box and shrunk range, which are the edge's alone (its curve, range, vertices and tolerances), so the same whoever asks
+    private sealed class Known
+    {
+        public HashSet<TShape>? InputFaces { get; set; }
+
+        public Dictionary<TShape, Checked> Edges { get; } = new(ReferenceEqualityComparer.Instance);
+    }
+
+    private static HashSet<TShape> InputFaces(Shape input, Known? known)
+    {
+        if (known?.InputFaces is { } found)
+        {
+            return found;
+        }
+        var inputFaces = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
+        for (var faces = new Explorer(input, ShapeKind.Face); faces.More(); faces.Next())
+        {
+            if (faces.Current().TShape() is { } tShape)
+            {
+                inputFaces.Add(tShape);
+            }
+        }
+        if (known is not null)
+        {
+            known.InputFaces = inputFaces;
+        }
+        return inputFaces;
+    }
+
+    // The edge's Checked, the edges' check's where it's the same edge (its TShape where it's placed), else a new one, kept
+    private static Checked CheckedOf(Edge edge, Known? known)
+    {
+        if (known is null || edge.TShape() is not { } tEdge)
+        {
+            return new Checked(edge, false);
+        }
+        if (known.Edges.TryGetValue(tEdge, out Checked? c) && c.Edge.IsSame(edge))
+        {
+            return c;
+        }
+        var made = new Checked(edge, false);
+        known.Edges[tEdge] = made;
+        return made;
+    }
+
     /// <summary>
     /// An edge of the result that passes through the inside of a face the operation made or trimmed, clear of both the edge's
     /// ends (decision 90601, placeholder): a face that leaves the solid, or crosses into another part of it, as a fillet wider
@@ -760,14 +807,15 @@ internal static class EdgeCrossings
     /// inside two faces. A pair is asked as the filler's edge-face level asks it (<c>IntTools_EdgeFace</c>), on the edge's
     /// shrunk range: only a point counts, as a length in a face is an edge lying on it, which the validity check reads.
     /// </summary>
-    private static Crossing? ThroughFace(Shape input, Shape result)
+    private static Crossing? ThroughFace(Shape input, Shape result, Known? known = null)
     {
         // The input's faces, and the surfaces they lie on, where they're placed; and its edges
-        var inputFaces = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
+        HashSet<TShape> inputFaces = InputFaces(input, known);
         var inputSurfaces = new List<(Surface Surface, Placement Placement)>();
+        var surfaceOf = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
         for (var faces = new Explorer(input, ShapeKind.Face); faces.More(); faces.Next())
         {
-            if (faces.Current().TShape() is { } tShape && inputFaces.Add(tShape)
+            if (faces.Current().TShape() is { } tShape && surfaceOf.Add(tShape)
                 && Tool.Surface(ShapeCasts.Face(faces.Current()), out Placement placement) is { } surface)
             {
                 inputSurfaces.Add((surface, placement));
@@ -794,7 +842,7 @@ internal static class EdgeCrossings
         // Only where something else of the part could be in reach (decision 90607, placeholder): first the edges the operation left
         // alone off the outer boundaries of the faces it changed, as a hole's rim or a cavity's edge. On a box, or a block whose
         // edges are all beside a face rounded, there are none, and no made face's box is found (decision 90616, placeholder)
-        List<Box> apart = KeptApart(input, result, inputEdges);
+        List<Box> apart = KeptApart(input, result, inputEdges, known);
         if (apart.Count == 0)
         {
             return null;
@@ -820,8 +868,7 @@ internal static class EdgeCrossings
                     own.Add(tEdge);
                 }
             }
-            var box = new Box();
-            Bounds.Add(face, ref box, false);
+            Box box = FaceBox(face, known);
             if (box.IsVoid)
             {
                 continue;
@@ -858,7 +905,7 @@ internal static class EdgeCrossings
             {
                 continue;
             }
-            var c = new Checked(edge, false);
+            Checked c = CheckedOf(edge, known);
             if (BoxOf(c) is not { } edgeBox || reach.IsOut(edgeBox))
             {
                 continue;
@@ -925,9 +972,44 @@ internal static class EdgeCrossings
         return null;
     }
 
+    // A made face's box. On a plane or a cylinder it's its edges' boxes together (each with its tolerance), widened by the
+    // face's tolerance and the confusion (decision 90624, placeholder): a linear function on such a face has no greatest or
+    // least inside it unless it's constant along the line of the surface through that point (on a plane, any; on a cylinder,
+    // the ruling, where the function doesn't change along the axis), and that line, followed within the face, meets its
+    // boundary at the same value; so the face's extent in each direction is its edges'. No larger than the surface's box over
+    // the face's parameter rectangle (Bounds.Add), which a face trimmed off that rectangle, as at a mitred corner, overruns.
+    // Other surfaces, or a face with an edge left unboxed, are boxed as before
+    private static Box FaceBox(Face face, Known? known)
+    {
+        if (known is not null && Tool.Surface(face, out _) is PlaneSurface or CylindricalSurface)
+        {
+            var box = new Box();
+            bool whole = true;
+            for (var exp = new Explorer(face, ShapeKind.Edge); exp.More() && whole; exp.Next())
+            {
+                if (BoxOf(CheckedOf(ShapeCasts.Edge(exp.Current()), known)) is { } edgeBox)
+                {
+                    box = box.Added(edgeBox);
+                }
+                else
+                {
+                    whole = false;
+                }
+            }
+            if (whole && !box.IsVoid)
+            {
+                box = box.Enlarged(Tool.Tolerance(face) + Precision.Confusion());
+                return box;
+            }
+        }
+        var bounded = new Box();
+        Bounds.Add(face, ref bounded, false);
+        return bounded;
+    }
+
     // The boxes of the edges of the input that the result keeps and that aren't on the outer wire of an input face the result
     // changed: those a made face could have come to cross (decision 90607), found before any made face's box (decision 90616)
-    private static List<Box> KeptApart(Shape input, Shape result, HashSet<TShape> inputEdges)
+    private static List<Box> KeptApart(Shape input, Shape result, HashSet<TShape> inputEdges, Known? known)
     {
         var boxes = new List<Box>();
         var resultFaces = new HashSet<TShape>(ReferenceEqualityComparer.Instance);
@@ -962,7 +1044,7 @@ internal static class EdgeCrossings
             {
                 continue;
             }
-            if (BoxOf(new Checked(edge, false)) is { } box)
+            if (BoxOf(CheckedOf(edge, known)) is { } box)
             {
                 boxes.Add(box);
             }
@@ -1065,6 +1147,11 @@ internal static class EdgeCrossings
             {
                 return true;
             }
+            // Exactly, by the band where it's at the radius (decision 90624, placeholder); what that leaves, the bound below asks too
+            if (LineOffCylinder(w1, step, qa, qb, qc, r, tolerance, cyl.U0, cyl.U1, cyl.V0, cyl.V1, x, y, z))
+            {
+                return true;
+            }
         }
         int n = (int)Math.Min(4096, Math.Max(16, Math.Ceiling(length / (0.05 * r))));
         double h = (t2 - t1) / (2 * n), move = speed * h;
@@ -1101,6 +1188,101 @@ internal static class EdgeCrossings
             }
         }
         return true;
+    }
+
+    // A line against a face on an exact cylinder, exactly (review 3's cost; decision 90624, placeholder). On the line's shrunk
+    // range, s from 0 to 1, the squared distance from the axis is the quadratic q(s) = qa s² + qb s + qc. The intersector reports
+    // a point only within the tolerance of the face (as OffCylinder's bound takes it), so at a distance from the axis within
+    // the tolerance of the radius: in the band where q lies between (r − 2 tol)² and (r + 2 tol)², twice the tolerance, which
+    // holds the rounding of q's coefficients many times over (checked). That band is at most two intervals, found from q's roots.
+    // Over each, the height along the axis is linear, and the angle about it turns one way through less than π (the line stays
+    // r − 2 tol or more from the axis there), so both ranges are their ends', and an interval whose ranges, widened by the
+    // tolerance, miss the face's parameter box can't hold a reported point. One that meets the box (a touch at a corner of the
+    // faces made) is settled by Passes' own test: a crossing at t needs a point within its step either side of t (a thousandth
+    // of the range) that lies off the face by more than the confusion on each side, and off it outward means more than r +
+    // confusion from the axis: whatever point of the cylinder a side is measured from, at an angle Δθ from the point's own, the
+    // distance along its normal is ± (ρ cos Δθ − r), and ρ cos Δθ − r is at most ρ − r. Where q, convex, keeps to (r + confusion)² over the
+    // interval widened by the step (its most at an end), and the line stays clear of the axis there (so each side is defined),
+    // no point of the interval passes. A point at the range's ends is on its pave, which ThroughFace passes over (OnPave).
+    // Anything else goes to the intersector
+    private static bool LineOffCylinder(in Vector3D w1, in Vector3D step, double qa, double qb, double qc, double r, double tolerance,
+                                        double u0, double u1, double v0, double v1, in Vector3D x, in Vector3D y, in Vector3D z)
+    {
+        double band = 2 * tolerance, confusion = Precision.Confusion();
+        double scale = qa + Math.Abs(qb) + qc + (r + band) * (r + band);
+        if (!(r > 10 * band) || !(qa > 0) || 1e-12 * scale > r * tolerance)
+        {
+            return false;
+        }
+        // The band: q ≤ (r + 2 tol)² less q < (r − 2 tol)², each a single interval of s as q is convex
+        if (Below(qa, qb, qc, (r + band) * (r + band)) is not { } outer)
+        {
+            return true;
+        }
+        var parts = new List<(double A, double B)>(2);
+        if (Below(qa, qb, qc, (r - band) * (r - band)) is { } inner && inner.B > outer.A && inner.A < outer.B)
+        {
+            if (inner.A > outer.A)
+            {
+                parts.Add((outer.A, inner.A));
+            }
+            if (inner.B < outer.B)
+            {
+                parts.Add((inner.B, outer.B));
+            }
+        }
+        else
+        {
+            parts.Add(outer);
+        }
+        // Rounding in the roots: each interval widened by a part in 1e-9 of the range, far under Passes' step of 1e-3
+        const double widen = 1e-9;
+        foreach ((double a0, double b0) in parts)
+        {
+            double a = Math.Max(0, a0 - widen), b = Math.Min(1, b0 + widen);
+            if (a > b)
+            {
+                continue;
+            }
+            Vector3D wa = w1 + step * a, wb = w1 + step * b;
+            double ha = wa.Dot(z), hb = wb.Dot(z);
+            bool inHeight = Math.Max(ha, hb) + band >= v0 && Math.Min(ha, hb) - band <= v1;
+            double ta = Math.Atan2(wa.Dot(y), wa.Dot(x)), tb = Math.Atan2(wb.Dot(y), wb.Dot(x));
+            double turn = Math.IEEERemainder(tb - ta, 2 * Math.PI);
+            double spread = 2 * band / (r - band);
+            double lo = ta + Math.Min(0, turn) - spread, hi = ta + Math.Max(0, turn) + spread;
+            double k = Math.Ceiling((u0 - hi) / (2 * Math.PI));
+            bool inAngle = lo + 2 * Math.PI * k <= u1;
+            if (!inHeight || !inAngle)
+            {
+                continue;
+            }
+            // Passes' window: the step either side, a thousandth of the range
+            double wa2 = Math.Max(0, a - 1e-3 - widen), wb2 = Math.Min(1, b + 1e-3 + widen);
+            double qLo = qa * wa2 * wa2 + qb * wa2 + qc, qHi = qa * wb2 * wb2 + qb * wb2 + qc;
+            double vertex = Math.Clamp(-qb / (2 * qa), wa2, wb2), qLeast = qa * vertex * vertex + qb * vertex + qc;
+            if (Math.Max(qLo, qHi) <= (r + confusion) * (r + confusion) * (1 - 1e-12) && qLeast >= band * band * (1 + 1e-12))
+            {
+                continue;
+            }
+            return false;
+        }
+        return true;
+    }
+
+    // The interval of s in [0, 1] where qa s² + qb s + qc ≤ level, qa > 0; null if there's none
+    private static (double A, double B)? Below(double qa, double qb, double qc, double level)
+    {
+        double c = qc - level, disc = qb * qb - 4 * qa * c;
+        if (disc < 0)
+        {
+            return null;
+        }
+        double root = Math.Sqrt(disc);
+        double q = -0.5 * (qb + (qb >= 0 ? root : -root));
+        double s1 = q / qa, s2 = q != 0 ? c / q : s1;
+        double a = Math.Max(0, Math.Min(s1, s2)), b = Math.Min(1, Math.Max(s1, s2));
+        return a <= b ? (a, b) : null;
     }
 
     /// <summary>
