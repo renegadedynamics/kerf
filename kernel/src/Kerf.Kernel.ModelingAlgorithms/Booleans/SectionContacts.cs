@@ -4,6 +4,7 @@ using System.Globalization;
 using Kerf.Engine.Construction.Api;
 using Kerf.Engine.Geometry.Bounds;
 using Kerf.Engine.Intersection.Tools;
+using Kerf.Engine.Measurement;
 using Kerf.Engine.Topology;
 using Kerf.Engine.Topology.Adaptors;
 using Kerf.Engine.Topology.Brep;
@@ -30,7 +31,7 @@ internal static class SectionContacts
     internal const int Samples = 24;
 
     // The most minima refined for a pair of faces, the nearest first
-    internal const int MostStarts = 48;
+    internal const int MostStarts = 32;
 
     // How many samples apart, either way, the starts spread over the grid are
     internal const int Spacing = 3;
@@ -54,7 +55,8 @@ internal static class SectionContacts
     internal static Diagnostic? Find(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape section, double fuzzyValue)
     {
         List<Face> objects = Faces(arguments), others = Faces(tools);
-        if (!objects.Exists(Parametric) && !others.Exists(Parametric))
+        var walking = new HashSet<Shape>(objects.Concat(others).Where(Parametric).Select(f => (Shape)f), ShapeHasher.Instance);
+        if (walking.Count == 0)
         {
             // No intersection here walks: none of this costs anything
             return null;
@@ -71,6 +73,19 @@ internal static class SectionContacts
             return grid;
         }
 
+        // Each face's box, as the Booleans bound it, so that faces far apart are never sampled
+        var boxes = new Dictionary<Shape, Box>(ShapeHasher.Instance);
+        Box BoxOf(Face face)
+        {
+            if (!boxes.TryGetValue(face, out Box box))
+            {
+                box = new Box();
+                Bounds.Add(face, ref box, false);
+                boxes[face] = box;
+            }
+            return box;
+        }
+
         var missed = new List<Point3D>();
         (Face Object, Face Tool, Point3D Where, double Gap)? first = null;
         foreach (Face f1 in objects)
@@ -78,11 +93,15 @@ internal static class SectionContacts
             foreach (Face f2 in others)
             {
                 Cancellation.Current.ThrowIfCancellationRequested();
-                if (!Parametric(f1) && !Parametric(f2))
+                if (!walking.Contains(f1) && !walking.Contains(f2))
                 {
                     continue;
                 }
                 double touching = Tool.Tolerance(f1) + Tool.Tolerance(f2) + fuzzyValue;
+                if (BoxOf(f1).IsOut(BoxOf(f2).Enlarged(touching)))
+                {
+                    continue;
+                }
                 Grid g1 = GridOf(f1), g2 = GridOf(f2);
                 if (g1.Empty || g2.Empty || g1.Box.IsOut(g2.Box.Enlarged(touching + g1.Step + g2.Step)))
                 {
@@ -124,13 +143,21 @@ internal static class SectionContacts
             double best = double.MaxValue;
             int at = 0;
             Point3D p = g1.Points[i];
-            for (int j = 0; j < n * n; j++)
+            // The other grid's rows by their boxes: a row whose box is farther than the best so far has nothing nearer
+            for (int row = 0; row < n; row++)
             {
-                double d = p.DistanceSquaredTo(g2.Points[j]);
-                if (d < best)
+                if (g2.RowDistanceSquared(row, p) >= best)
                 {
-                    best = d;
-                    at = j;
+                    continue;
+                }
+                for (int j = row * n; j < (row + 1) * n; j++)
+                {
+                    double d = p.DistanceSquaredTo(g2.Points[j]);
+                    if (d < best)
+                    {
+                        best = d;
+                        at = j;
+                    }
                 }
             }
             nearest[i] = Math.Sqrt(best);
@@ -225,6 +252,11 @@ internal static class SectionContacts
         Span<double> s = stackalloc double[16];
         for (int k = 0; k < MostSteps && f > 1e-6 * touching * touching; k++)
         {
+            // Within the touching distance at an angle: a crossing, which the intersector traces, and never a contact
+            if (f <= touching * touching && Sine(a, b, c, d) >= LeastSine)
+            {
+                return false;
+            }
             Vector3D[] columns = [a, b, -c, -d];
             for (int p = 0; p < 4; p++)
             {
@@ -278,16 +310,22 @@ internal static class SectionContacts
         {
             return false;
         }
-        Vector3D n1 = a.Cross(b), n2 = c.Cross(d);
-        double l1 = n1.Magnitude, l2 = n2.Magnitude;
-        if (l1 < 1e-12 || l2 < 1e-12)
+        sine = Sine(a, b, c, d);
+        if (double.IsNaN(sine))
         {
             return false;
         }
-        sine = n1.Cross(n2).Magnitude / (l1 * l2);
         g1.Surface.D0(u1, v1, out Point3D p1);
         at = new Point3D(p1.X - 0.5 * r.X, p1.Y - 0.5 * r.Y, p1.Z - 0.5 * r.Z);
         return true;
+    }
+
+    // The sine of the angle between the normals of the two surfaces' tangent planes, NaN where either has none
+    private static double Sine(Vector3D a, Vector3D b, Vector3D c, Vector3D d)
+    {
+        Vector3D n1 = a.Cross(b), n2 = c.Cross(d);
+        double l1 = n1.Magnitude, l2 = n2.Magnitude;
+        return l1 < 1e-12 || l2 < 1e-12 ? double.NaN : n1.Cross(n2).Magnitude / (l1 * l2);
     }
 
     private static double Residual(Grid g1, Grid g2, double[] x, out Vector3D r, out Vector3D a, out Vector3D b, out Vector3D c, out Vector3D d)
@@ -479,6 +517,7 @@ internal static class SectionContacts
         private readonly Face _face;
         private readonly IntersectionContext _context;
         private readonly double _u0, _u1, _v0, _v1;
+        private readonly (Point3D Low, Point3D High)[] _rows = new (Point3D, Point3D)[Samples];
 
         internal Grid(Face face, IntersectionContext context)
         {
@@ -513,10 +552,30 @@ internal static class SectionContacts
                     }
                 }
             }
+            for (int a = 0; a < n; a++)
+            {
+                double lx = double.MaxValue, ly = double.MaxValue, lz = double.MaxValue, hx = double.MinValue, hy = double.MinValue, hz = double.MinValue;
+                for (int b = 0; b < n; b++)
+                {
+                    Point3D p = Points[a * n + b];
+                    (lx, ly, lz) = (Math.Min(lx, p.X), Math.Min(ly, p.Y), Math.Min(lz, p.Z));
+                    (hx, hy, hz) = (Math.Max(hx, p.X), Math.Max(hy, p.Y), Math.Max(hz, p.Z));
+                }
+                _rows[a] = (new Point3D(lx, ly, lz), new Point3D(hx, hy, hz));
+            }
             Box = box;
             Step = step;
             box.Get(out double x0, out double y0, out double z0, out double x1, out double y1, out double z1);
             Size = Math.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0) + (z1 - z0) * (z1 - z0));
+        }
+
+        // The squared distance from p to the box of the grid's row (its samples at one u)
+        internal double RowDistanceSquared(int row, Point3D p)
+        {
+            var (lo, hi) = _rows[row];
+            double dx = Math.Max(0, Math.Max(lo.X - p.X, p.X - hi.X)), dy = Math.Max(0, Math.Max(lo.Y - p.Y, p.Y - hi.Y)),
+                   dz = Math.Max(0, Math.Max(lo.Z - p.Z, p.Z - hi.Z));
+            return dx * dx + dy * dy + dz * dz;
         }
 
         internal (double U, double V) Uv(int index)
