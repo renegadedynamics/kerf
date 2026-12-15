@@ -134,11 +134,48 @@ internal static class IntegrationSpans
 
     /// <summary>The breaks of <paramref name="surface"/> in U (<paramref name="isU"/>) or V over [<paramref name="first"/>,
     /// <paramref name="last"/>].</summary>
-    public static double[] OfSurface(Surface? surface, bool isU, double first, double last)
+    /// <remarks>With <paramref name="everyKnot"/>, every distinct knot is kept, however close to the next (decision 90421):
+    /// the gap below which breaks merge is <see cref="ApartKeeping(Surface?, bool)"/>.</remarks>
+    public static double[] OfSurface(Surface? surface, bool isU, double first, double last, bool everyKnot = false)
     {
         var breaks = new List<double>();
         AddSurface(surface, isU, first, last, breaks);
-        return Finish(breaks, first, last);
+        return Finish(breaks, first, last, everyKnot ? ApartKeeping(surface, isU) : Apart);
+    }
+
+    /// <summary>
+    /// How near a surface's breaks in U (<paramref name="isU"/>) or V may come and both stay (decision 90421): as
+    /// <see cref="ApartKeeping(Curve3D?)"/>, the usual 1e-12, or less than half the least gap between the knots of the
+    /// surface (or of the basis surface or curve its parametrization in that direction comes from) where they crowd closer.
+    /// </summary>
+    internal static double ApartKeeping(Surface? surface, bool isU) => Math.Min(Apart, LeastKnotGap(surface, isU) / 2);
+
+    private static double LeastKnotGap(Surface? surface, bool isU)
+    {
+        switch (surface)
+        {
+            case BSplineSurface b:
+            {
+                var knots = isU ? b.UKnots : b.VKnots;
+                double least = double.PositiveInfinity;
+                for (int i = 1; i < knots.Count; i++)
+                {
+                    least = Math.Min(least, knots[i] - knots[i - 1]);
+                }
+
+                return least;
+            }
+            case ExtrusionSurface e when isU:
+                return LeastKnotGap(e.BasisCurve);
+            case RevolutionSurface r when !isU:
+                return LeastKnotGap(r.BasisCurve);
+            case OffsetSurface o:
+                return LeastKnotGap(o.BasisSurface, isU);
+            case TrimmedSurface t:
+                return LeastKnotGap(t.BasisSurface, isU);
+            default:
+                return double.PositiveInfinity;
+        }
     }
 
     /// <summary>

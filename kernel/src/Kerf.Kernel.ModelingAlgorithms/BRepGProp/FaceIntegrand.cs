@@ -650,14 +650,18 @@ internal sealed class FaceIntegrand
             return knots.AsSpan().ToArray();
         }
 
-        // Every knot and the rational spans' grades (decision 2978): a polynomial B-spline face's knots are UKnots already
-        return IntegrationSpans.Merge(knots.AsSpan(), SpansOf(isU));
+        // Every knot and the rational spans' grades (decision 2978): a polynomial B-spline face's knots are UKnots already.
+        // Every distinct knot is kept, however crowded (decision 90421): knots k⁸ from 0 put a fiftieth of the area within
+        // 1e-12 of the edge, which merged into one break and was integrated as nothing
+        double apart = IntegrationSpans.ApartKeeping(_surface.GeomSurfaceOriginal(), isU);
+        return IntegrationSpans.Merge(knots.AsSpan(), SpansOf(isU), apart);
     }
 
     // The surface's own spans over the face's bounds in U or V, both bounds included
     private double[] SpansOf(bool isU) => IntegrationSpans.OfSurface(_surface.GeomSurfaceOriginal(), isU,
                                                                      isU ? _surface.FirstUParameter() : _surface.FirstVParameter(),
-                                                                     isU ? _surface.LastUParameter() : _surface.LastVParameter());
+                                                                     isU ? _surface.LastUParameter() : _surface.LastVParameter(),
+                                                                     everyKnot: true);
 
     // The surface's V breaks inside its bounds, which a boundary is broken where it crosses (none on an elementary face):
     // computed once a face, forgotten when another is loaded

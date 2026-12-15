@@ -837,7 +837,25 @@ public sealed partial class BSplineSurface : BoundedSurface
         double maxV = Max(Math.Abs(v2), Math.Abs(v1));
         double epsV = Max(Epsilon(maxV), vTolerance);
 
+        // Kerf (decision 90422): neither more than half the least gap between two knots in its direction, as the curve's
+        // (decision 90382). Wider, inserting a bound merged it with the last knot within eps rather than the knot it stands on,
+        // and the start was taken past a knot within eps: on u knots k⁸ from 0 the segment of the whole surface lost its
+        // first span and was 0.29 off. Knots 2e-9 or more apart (at the default tolerance) see OCCT's eps.
+        epsU = WithinKnotGaps(epsU, _uKnots);
+        epsV = WithinKnotGaps(epsV, _vKnots);
+
         SegmentCore(u1, u2, v1, v2, epsU, epsV, true, true);
+    }
+
+    // eps, but at most half the least gap between consecutive knots (decision 90422)
+    private static double WithinKnotGaps(double eps, NCollection_Array1<double> knots)
+    {
+        for (int g = knots.Lower() + 1; g <= knots.Upper(); g++)
+        {
+            eps = Min(eps, (knots.Value(g) - knots.Value(g - 1)) / 2);
+        }
+
+        return eps;
     }
 
     /// <summary>As <see cref="Segment"/>, but segments only the directions whose bounds change.</summary>
@@ -859,6 +877,13 @@ public sealed partial class BSplineSurface : BoundedSurface
 
         double maxV = Max(Math.Abs(v2), Math.Abs(v1));
         double epsV = Max(Epsilon(maxV), vTolerance);
+
+        // Kerf (decision 90422): neither more than half the least gap between two knots in its direction, as the curve's
+        // (decision 90382). Wider, inserting a bound merged it with the last knot within eps rather than the knot it stands on,
+        // and the start was taken past a knot within eps: on u knots k⁸ from 0 the segment of the whole surface lost its
+        // first span and was 0.29 off. Knots 2e-9 or more apart (at the default tolerance) see OCCT's eps.
+        epsU = WithinKnotGaps(epsU, _uKnots);
+        epsV = WithinKnotGaps(epsV, _vKnots);
 
         bool segment_in_U = (Math.Abs(u1 - _uKnots.Value(_uKnots.Lower())) > epsU)
                             || (Math.Abs(u2 - _uKnots.Value(_uKnots.Upper())) > epsU);
