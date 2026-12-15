@@ -57,6 +57,12 @@ internal static partial class FilletLimits
         {
             return false;
         }
+        // Every face a cylinder, as ChFi3d makes the round between planes: nothing to ask, at the cost of a surface type a face
+        Shape[] faces = [.. filletFaces.Where(static f => f.Type == ShapeKind.Face)];
+        if (faces.All(static f => new FaceSurfaceAdaptor(ShapeCasts.Face(f)).GetType() == SurfaceKind.Cylinder))
+        {
+            return false;
+        }
         Cutter[]? cuts;
         try
         {
@@ -70,12 +76,8 @@ internal static partial class FilletLimits
         {
             return false;
         }
-        foreach (Shape made in filletFaces)
+        foreach (Shape made in faces)
         {
-            if (made.Type != ShapeKind.Face)
-            {
-                continue;
-            }
             Face face = ShapeCasts.Face(made);
             if (!cuts.Any(c => c.IsNewFace(face)))
             {
