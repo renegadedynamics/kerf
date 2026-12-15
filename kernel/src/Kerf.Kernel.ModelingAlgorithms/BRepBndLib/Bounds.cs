@@ -1381,6 +1381,26 @@ internal static partial class Bounds
                             // given as tight
                             BoxFallbacks.Report(TrimUndecided);
                             break;
+                        case TrimCut.NotApplicable:
+                            // Any other surface (decision 90651): the side stays the surface's only where it is the face's to
+                            // within TightSlack, by its boundary or a point proved in the face; else a free-form surface's
+                            // critical points are proved out of the trim (the proved query, given the trim), or it is said
+                            if (!SideTight(bs, range, side, f[side], e[side], ref trim, ref trimTried))
+                            {
+                                if (TrimOf(bs.Face(), ref trim, ref trimTried) is { } region
+                                    && (CutProved(bs.Face(), range, Only(side, asked[side]), region)[side]
+                                        ? e[side]
+                                        : RevolutionCut(bs.Face(), range, side, asked[side], region)) is double cutTo)
+                                {
+                                    f[side] = cutTo;
+                                    isModified = true;
+                                }
+                                else
+                                {
+                                    BoxFallbacks.Report(TrimUndecided);
+                                }
+                            }
+                            break;
                     }
                 }
             }
@@ -1411,7 +1431,7 @@ internal static partial class Bounds
     // face's extreme that way is on its boundary (decision 2977): proved by the proved core's pieces for a B-spline or Bézier
     // surface or an offset of one, in closed form for a sphere or a ring torus or an offset of one; any other surface isn't
     // proved, and its sides aren't cut
-    internal static bool[] CutProved(in Face face, (double U1, double U2, double V1, double V2) r, double[] bounds)
+    internal static bool[] CutProved(in Face face, (double U1, double U2, double V1, double V2) r, double[] bounds, IUvRegion? region = null)
     {
         var proved = new bool[6];
         Surface? s = Tool.Surface(face, out Placement placed);
@@ -1443,9 +1463,9 @@ internal static partial class Bounds
         switch (s)
         {
             case global::Kerf.Geometry.BSplineSurface spline:
-                return ProvedBounds.NoInteriorExtremesBeyond(spline, r.U1, r.U2, r.V1, r.V2, bounds, offset);
+                return ProvedBounds.NoInteriorExtremesBeyond(spline, r.U1, r.U2, r.V1, r.V2, bounds, offset, region: region);
             case global::Kerf.Geometry.BezierSurface bezier:
-                return ProvedBounds.NoInteriorExtremesBeyond(bezier, r.U1, r.U2, r.V1, r.V2, bounds, offset);
+                return ProvedBounds.NoInteriorExtremesBeyond(bezier, r.U1, r.U2, r.V1, r.V2, bounds, offset, region: region);
             case SphericalSurface or ToroidalSurface:
                 for (int side = 0; side < 6; side++)
                 {
@@ -1636,6 +1656,238 @@ internal static partial class Bounds
             }
         }
         return TrimCut.Cut;
+    }
+
+    // How near a side must be to a real point of the face to be its tight side (decision 90651): a millionth of the
+    // coordinate's size, at least a millionth of a unit
+    internal static double TightSlack(double value) => 1e-6 * Math.Max(1, Math.Abs(value));
+
+    private static double[] Only(int side, double bound)
+    {
+        double[] bounds = [double.NaN, double.NaN, double.NaN, double.NaN, double.NaN, double.NaN];
+        bounds[side] = bound;
+        return bounds;
+    }
+
+    // The face's trim with its surface's own periods, made once for the face
+    private static TrimPoints? TrimOf(in Face face, ref TrimPoints? trim, ref bool trimTried)
+    {
+        if (!trimTried)
+        {
+            trimTried = true;
+            Surface? s = Tool.Surface(face, out _);
+            trim = s is null ? null : TrimPoints.Of(face, s.IsUPeriodic ? s.UPeriod : 0, s.IsVPeriodic ? s.VPeriod : 0);
+        }
+        return trim;
+    }
+
+    // Whether the side `value` (the surface's over the range) is the face's to within TightSlack: the boundary's side
+    // reaches it, or a point of the surface proved in the trim does. The point is the best of a grid over the range, then
+    // climbed by a pattern search that halves its step, from the best few: a search, so a miss only leaves the side said
+    // as not tight, never short
+    private static bool SideTight(FaceSurfaceAdaptor bs, (double U1, double U2, double V1, double V2) r, int side, double value,
+                                  double edge, ref TrimPoints? trim, ref bool trimTried)
+    {
+        int k = side % 3, sign = side < 3 ? -1 : 1;
+        double slack = TightSlack(value);
+        if (sign * (value - edge) <= slack)
+        {
+            return true;
+        }
+        if (!(r.U2 > r.U1) || !(r.V2 > r.V1) || !double.IsFinite(r.U1 + r.U2 + r.V1 + r.V2))
+        {
+            return false;
+        }
+        double F(double u, double v)
+        {
+            Point3D p = bs.Value(Math.Clamp(u, r.U1, r.U2), Math.Clamp(v, r.V1, r.V2));
+            return sign * (k == 0 ? p.X : k == 1 ? p.Y : p.Z);
+        }
+        const int n = 12;
+        double du = (r.U2 - r.U1) / n, dv = (r.V2 - r.V1) / n;
+        var grid = new List<(double F, double U, double V)>();
+        for (int i = 0; i <= n; i++)
+        {
+            for (int j = 0; j <= n; j++)
+            {
+                double u = r.U1 + i * du, v = r.V1 + j * dv;
+                grid.Add((F(u, v), u, v));
+            }
+        }
+        grid.Sort((a, b) => b.F.CompareTo(a.F));
+        TrimPoints? region = null;
+        for (int seed = 0; seed < Math.Min(4, grid.Count); seed++)
+        {
+            var (best, u, v) = grid[seed];
+            double su = du, sv = dv;
+            for (int iteration = 0; iteration < 400 && (su > 1e-13 * Math.Max(1, Math.Abs(u)) || sv > 1e-13 * Math.Max(1, Math.Abs(v))); iteration++)
+            {
+                bool moved = false;
+                foreach (var (a, b) in new[] { (su, 0.0), (-su, 0.0), (0.0, sv), (0.0, -sv), (su, sv), (-su, -sv), (su, -sv), (-su, sv) })
+                {
+                    double uu = Math.Clamp(u + a, r.U1, r.U2), vv = Math.Clamp(v + b, r.V1, r.V2), fv = F(uu, vv);
+                    if (fv > best)
+                    {
+                        (best, u, v, moved) = (fv, uu, vv, true);
+                        break;
+                    }
+                }
+                if (!moved)
+                {
+                    (su, sv) = (su / 2, sv / 2);
+                }
+            }
+            if (sign * value - best > slack)
+            {
+                continue;
+            }
+            region ??= TrimOf(bs.Face(), ref trim, ref trimTried);
+            if (region is null)
+            {
+                return false;
+            }
+            if (region.Classify(u, v) == RegionAnswer.In)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Kerf (decision 90651): whether a surface of revolution's coordinate has no critical point beyond the bound in the face.
+    // Where its basis curve (a B-spline or Bézier) lies in a plane through the axis, a point of it at distance ρ from the
+    // axis and height h turns to ρ(cos u r + sin u n) + h z, so coordinate k is ρ(α cos u + β sin u) + h z_k + O_k, with
+    // α, β the k-th coordinates of r and n: its partial in u vanishes only on the axis (ρ = 0, the range's own ends) or on
+    // the meridians u0 = atan2(β, α) and u0 + π. Each meridian is the basis curve turned through u: bounded by the proved
+    // core over pieces of v, a piece not beyond the bound is dropped, one the trim proves out is dropped, and the rest are
+    // halved, to a depth; anything else isn't proved. A piece beyond the bound by no more than TightSlack (one at the trim,
+    // where the meridian leaves the face) is held instead: the side is then its bound, so never short, and within the
+    // slack. Where e_k is the axis (α = β = 0) the critical points are whole circles, not proved. The side, or null
+    private static double? RevolutionCut(in Face face, (double U1, double U2, double V1, double V2) r, int side, double bound, TrimPoints trim)
+    {
+        Surface? s = Tool.Surface(face, out Placement placed);
+        if (s is null)
+        {
+            return null;
+        }
+        if (!placed.IsIdentity)
+        {
+            s = (Surface)s.Transformed(placed.Transform);
+        }
+        if (Untrimmed(s) is not RevolutionSurface rev)
+        {
+            return null;
+        }
+        Curve3D basis = rev.BasisCurve;
+        while (basis is TrimmedCurve3D t)
+        {
+            basis = t.BasisCurve;
+        }
+        var poles = new List<Point3D>();
+        if (basis is global::Kerf.Geometry.BSplineCurve3D spline)
+        {
+            var array = spline.InternalPoles();
+            for (int i = array.Lower(); i <= array.Upper(); i++)
+            {
+                poles.Add(array[i]);
+            }
+        }
+        else if (basis is global::Kerf.Geometry.BezierCurve3D bezier)
+        {
+            for (int i = 1; i <= bezier.Degree + 1; i++)
+            {
+                poles.Add(bezier.Pole(i));
+            }
+        }
+        else
+        {
+            return null;
+        }
+        Point3D o = rev.Origin;
+        Direction3D zd = rev.Axis.Direction;
+        Vector3D z = new(zd.X, zd.Y, zd.Z);
+        Vector3D far = default;
+        double reach = 0, size = Math.Abs(o.X) + Math.Abs(o.Y) + Math.Abs(o.Z);
+        foreach (Point3D p in poles)
+        {
+            Vector3D w = new(p.X - o.X, p.Y - o.Y, p.Z - o.Z);
+            Vector3D radial = w - w.Dot(z) * z;
+            size = Math.Max(size, w.Magnitude);
+            if (radial.Magnitude > reach)
+            {
+                (reach, far) = (radial.Magnitude, radial);
+            }
+        }
+        if (!(reach > 1e-9 * Math.Max(1, size)))
+        {
+            return null;
+        }
+        Vector3D rhat = far / reach, n = z.Cross(rhat);
+        foreach (Point3D p in poles)
+        {
+            if (Math.Abs(new Vector3D(p.X - o.X, p.Y - o.Y, p.Z - o.Z).Dot(n)) > 1e-12 * Math.Max(1, size))
+            {
+                return null;
+            }
+        }
+        int k = side % 3, sign = side < 3 ? -1 : 1;
+        double alpha = k == 0 ? rhat.X : k == 1 ? rhat.Y : rhat.Z, beta = k == 0 ? n.X : k == 1 ? n.Y : n.Z;
+        if (Math.Sqrt(alpha * alpha + beta * beta) <= 1e-12)
+        {
+            return null;
+        }
+        double u0 = Math.Atan2(beta, alpha);
+        var budget = new ProvedBudget(MaxPieces: 64);
+        double to = bound, slack = TightSlack(bound);
+        foreach (double u in new[] { u0, u0 + Math.PI })
+        {
+            if (!InRange(u, r.V1, r, Math.PI * 2, 0))
+            {
+                continue;
+            }
+            if (basis.Transformed(Transform3D.Rotation(rev.Axis, Angle.FromRadians(u))) is not { } turned)
+            {
+                return null;
+            }
+            var stack = new Stack<(double A, double B, int Depth)>();
+            stack.Push((r.V1, r.V2, 0));
+            while (stack.Count > 0)
+            {
+                var (a, b, depth) = stack.Pop();
+                ProvedBox? box = turned switch
+                {
+                    global::Kerf.Geometry.BSplineCurve3D c => ProvedBounds.Curve(c, a, b, budget),
+                    global::Kerf.Geometry.BezierCurve3D c => ProvedBounds.Curve(c, a, b, budget),
+                    _ => null,
+                };
+                if (box is null)
+                {
+                    return null;
+                }
+                if (Harmless(box.Outer[side], bound, sign, size))
+                {
+                    continue;
+                }
+                if (sign * (box.Outer[side] - bound) <= slack)
+                {
+                    to = sign > 0 ? Math.Max(to, box.Outer[side]) : Math.Min(to, box.Outer[side]);
+                    continue;
+                }
+                RegionAnswer answer = trim.Classify(u, u, a, b);
+                if (answer == RegionAnswer.Out)
+                {
+                    continue;
+                }
+                if (answer == RegionAnswer.In || depth >= 24)
+                {
+                    return null;
+                }
+                double mid = 0.5 * (a + b);
+                stack.Push((a, mid, depth + 1));
+                stack.Push((mid, b, depth + 1));
+            }
+        }
+        return to;
     }
 
     // A ring torus's coordinate k: (R + r cos v)(cos u a + sin u b) + r sin v c about its centre. With ρ = √(a² + b²), its

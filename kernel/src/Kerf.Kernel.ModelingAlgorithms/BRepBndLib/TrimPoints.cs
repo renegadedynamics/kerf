@@ -32,7 +32,7 @@ namespace Kerf.Engine.Measurement;
 /// periodic, or its pcurves' lifted range less than a period.
 /// </para>
 /// </remarks>
-internal sealed class TrimPoints
+internal sealed class TrimPoints : IUvRegion
 {
     private const int MaxDepth = 60;
     private static readonly double[] Shears = [0.0, 0.3719, -0.6113, 1.4142, -2.2361];
@@ -133,6 +133,99 @@ internal sealed class TrimPoints
             trim._clusters.Add((u0, v0, u1, v1));
         }
         return trim;
+    }
+
+    /// <summary>
+    /// In, out or undecided for a rectangle of the face's parameters: undecided where any segment's box or vertex's box of
+    /// ends meets it (lifted by whole periods), grown by the margin; otherwise no boundary crosses it, so all of it is as its
+    /// centre is. For the proved query of a free-form face's critical points (decision 90651).
+    /// </summary>
+    public RegionAnswer Classify(double u0, double u1, double v0, double v1)
+    {
+        if (!(u1 >= u0) || !(v1 >= v0) || !double.IsFinite(u0 + u1 + v0 + v1))
+        {
+            return RegionAnswer.Undecided;
+        }
+        double m = _margin;
+        foreach (var (a0, b0, a1, b1) in _clusters)
+        {
+            if (Meets(u0, u1, a0, a1, _uPeriod, m) && Meets(v0, v1, b0, b1, _vPeriod, m))
+            {
+                return RegionAnswer.Undecided;
+            }
+        }
+        foreach (var (poles, a0, b0, a1, b1) in _segments)
+        {
+            if (Meets(u0, u1, a0, a1, _uPeriod, m) && Meets(v0, v1, b0, b1, _vPeriod, m) && SegmentMeets(poles, u0, u1, v0, v1, 0))
+            {
+                return RegionAnswer.Undecided;
+            }
+        }
+        return Classify(0.5 * (u0 + u1), 0.5 * (v0 + v1));
+    }
+
+    // Whether a segment's halves' pole boxes, refined to a depth, still meet the rectangle (grown by the margin, and by whole
+    // periods): its pole box holds it, so a half whose box misses it is clear of it
+    private bool SegmentMeets(double[] p, double u0, double u1, double v0, double v1, int depth)
+    {
+        int n = p.Length / 3;
+        double a0 = double.PositiveInfinity, a1 = double.NegativeInfinity, b0 = double.PositiveInfinity, b1 = double.NegativeInfinity;
+        for (int i = 0; i < n; i++)
+        {
+            double w = p[3 * i + 2], u = p[3 * i] / w, v = p[3 * i + 1] / w;
+            (a0, a1, b0, b1) = (Math.Min(a0, u), Math.Max(a1, u), Math.Min(b0, v), Math.Max(b1, v));
+        }
+        if (!(Meets(u0, u1, a0, a1, _uPeriod, _margin) && Meets(v0, v1, b0, b1, _vPeriod, _margin)))
+        {
+            return false;
+        }
+        if (depth >= 30)
+        {
+            return true;
+        }
+        var (left, right) = Halves(p);
+        return SegmentMeets(left, u0, u1, v0, v1, depth + 1) || SegmentMeets(right, u0, u1, v0, v1, depth + 1);
+    }
+
+    // The two halves of a segment's homogeneous poles (de Casteljau at the middle)
+    private static (double[] Left, double[] Right) Halves(double[] p)
+    {
+        int deg = p.Length / 3 - 1;
+        var left = new double[p.Length];
+        var right = new double[p.Length];
+        var work = (double[])p.Clone();
+        for (int k = 0; k < 3; k++)
+        {
+            left[k] = work[k];
+            right[3 * deg + k] = work[3 * deg + k];
+        }
+        for (int level = 1; level <= deg; level++)
+        {
+            for (int i = 0; i <= deg - level; i++)
+            {
+                for (int k = 0; k < 3; k++)
+                {
+                    work[3 * i + k] = 0.5 * (work[3 * i + k] + work[3 * (i + 1) + k]);
+                }
+            }
+            for (int k = 0; k < 3; k++)
+            {
+                left[3 * level + k] = work[k];
+                right[3 * (deg - level) + k] = work[3 * (deg - level) + k];
+            }
+        }
+        return (left, right);
+    }
+
+    // Whether [lo, hi] meets [a, b] grown by m, moved by any whole number of periods
+    private static bool Meets(double lo, double hi, double a, double b, double period, double m)
+    {
+        if (!(period > 0))
+        {
+            return hi >= a - m && lo <= b + m;
+        }
+        double k = Math.Ceiling((a - m - hi) / period);
+        return lo + k * period <= b + m;
     }
 
     /// <summary>In, out or undecided for the point (<paramref name="u"/>, <paramref name="v"/>) of the face's parameters.</summary>
