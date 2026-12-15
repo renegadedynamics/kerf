@@ -521,6 +521,103 @@ public class LoftPlainGeometryTests
         Assert.Equal(14893.855518, solid.Volume, 1e-5);
     }
 
+    // A circle of radius r at height z with tangent slivers: at each angle given (degrees, rising) a line along the tangent,
+    // the arcs after it moved along with it, so the outline stays tangent all round. The first lines are delta long, the
+    // last two as long as closes the loop. As an import closes its gaps (review 3 of SW1, S6). The pieces, as
+    // (line from, line to) or (arc centre, radius, from, to), and the wire
+    private static (List<((double X, double Y) A, (double X, double Y) B)> Lines, List<(double Cx, double Cy, double From, double To)> Arcs) SliverPieces(double r, double[] at, double delta)
+    {
+        var n = at.Length;
+        var th = at.Select(a => a * Math.PI / 180).ToArray();
+        var d = Enumerable.Repeat(delta, n).ToArray();
+        double sx = 0, sy = 0;
+        for (int i = 0; i < n - 2; i++)
+            (sx, sy) = (sx - d[i] * Math.Sin(th[i]), sy + d[i] * Math.Cos(th[i]));
+        var (ax, ay, bx, by) = (-Math.Sin(th[n - 2]), Math.Cos(th[n - 2]), -Math.Sin(th[n - 1]), Math.Cos(th[n - 1]));
+        var det = ax * by - ay * bx;
+        (d[n - 2], d[n - 1]) = ((-sx * by + sy * bx) / det, (-ax * sy + ay * sx) / det);
+        Assert.All(d, x => Assert.True(x > 0));
+        var (lines, arcs) = (new List<((double X, double Y), (double X, double Y))>(), new List<(double, double, double, double)>());
+        double cx = 0, cy = 0;
+        for (int i = 0; i < n; i++)
+        {
+            var (a0, a1) = (th[i], i + 1 < n ? th[i + 1] : th[0] + 2 * Math.PI);
+            var (nx, ny) = (cx - d[i] * Math.Sin(a0), cy + d[i] * Math.Cos(a0));
+            lines.Add(((cx + r * Math.Cos(a0), cy + r * Math.Sin(a0)), (nx + r * Math.Cos(a0), ny + r * Math.Sin(a0))));
+            (cx, cy) = (nx, ny);
+            arcs.Add((cx, cy, a0, a1));
+        }
+        return (lines, arcs);
+    }
+
+    private static Wire Slivers(double r, double z, double[] at, double delta)
+    {
+        var (lines, arcs) = SliverPieces(r, at, delta);
+        return ShapeFactory.FromEdges([.. lines.Zip(arcs).SelectMany(x => new[]
+        {
+            ShapeFactory.Line(P(x.First.A.X, x.First.A.Y, z), P(x.First.B.X, x.First.B.Y, z)).Value,
+            ShapeFactory.Arc(new Circle3D(new Frame3D(P(x.Second.Cx, x.Second.Cy, z), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), r),
+                             Angle.FromRadians(x.Second.From), Angle.FromRadians(x.Second.To)).Value,
+        })]).Value;
+    }
+
+    // Its area, by Green's theorem on each line and arc
+    private static double SliverArea(double r, double[] at, double delta)
+    {
+        var (lines, arcs) = SliverPieces(r, at, delta);
+        return lines.Sum(l => (l.A.X * l.B.Y - l.B.X * l.A.Y) / 2)
+               + arcs.Sum(a => (r * r * (a.To - a.From) + a.Cx * r * (Math.Sin(a.To) - Math.Sin(a.From)) + a.Cy * r * (Math.Cos(a.From) - Math.Cos(a.To))) / 2);
+    }
+
+    [Theory]
+    [InlineData(new double[] { 0, 90, 180, 270 }, new double[] { 10, 170, 270 }, 10.0, 1e-3)]
+    [InlineData(new double[] { 0, 90, 180, 270 }, new double[] { 20, 160, 270 }, 10.0, 1e-3)]
+    [InlineData(new double[] { 0, 90, 180, 270 }, new double[] { 40, 140, 270 }, 10.0, 1e-3)]
+    [InlineData(new double[] { 0, 90, 180, 270 }, new double[] { 10, 170, 270 }, 1.0, 1e-2)]
+    [InlineData(new double[] { 0, 120, 240 }, new double[] { 10, 110, 240 }, 10.0, 1e-3)]
+    public void CirclesWithTangentSliversAreNotTwisted(double[] first, double[] second, double r, double delta)
+    {
+        // Review 3 of SW1, S6: two circles carrying tangent slivers (8 joins against 6, or 6 against 6), the slivers' offsets
+        // +x, −x and 0 cancelling in the mean. A sliver's curvature jumps by all of it, but it turns less than a degree from
+        // its neighbour's arc (1e-4 and 1e-2 rad here), so isn't a smooth join (decision 91001), and the pair is paired by
+        // arc length as before. Counted as joins, they were joined and twisted: 0.17 % short at ±10°, 2.6 % at ±40°. The
+        // volume is h/3·(A0 + √(A0 A1) + A1) on the outlines' areas, worked out here, within 2e-4 (the two outlines are one
+        // circle's, their slivers apart, and arc length pairs them as near as that; the twist was 1.7e-3 at the least)
+        var (a0, a1) = (SliverArea(r, first, delta), SliverArea(r, second, delta));
+        const double deviation = 2e-4;
+        var h = r;
+        var result = Loft([Slivers(r, 0, first, delta), Slivers(r, h, second, delta)], Straight);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.True(result.Value.Part.Solids().Single().IsValid);
+        Assert.Single(result.Value.Report.Connectors, c => c.Section == 0);
+        var volume = h / 3 * (a0 + Math.Sqrt(a0 * a1) + a1);
+        Assert.InRange(Math.Abs(result.Value.Part.Volume / volume - 1), 0, deviation);
+    }
+
+    [Fact]
+    public void AShortButRealLineBetweenArcsIsAJoin()
+    {
+        // A slot of radius 10 with sides 1 long to one of radius 6 with sides 1 long: each side turns 0.1 rad (5.7°) from its
+        // ends' arcs, so its ends are smooth joins and are joined, sides to sides (planes) and ends to ends (half cones).
+        // The volume is the frustum's of the ends' circles plus the prism between the 1 × 20 and 1 × 12 strips
+        Wire Slot(double r, double z)
+        {
+            Circle3D Circle(double cx) => new(new Frame3D(P(cx, 0, z), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), r);
+            return ShapeFactory.FromEdges([
+                ShapeFactory.Arc(Circle(0.5), Angle.FromRadians(-Math.PI / 2), Angle.FromRadians(Math.PI / 2)).Value,
+                ShapeFactory.Line(P(0.5, r, z), P(-0.5, r, z)).Value,
+                ShapeFactory.Arc(Circle(-0.5), Angle.FromRadians(Math.PI / 2), Angle.FromRadians(1.5 * Math.PI)).Value,
+                ShapeFactory.Line(P(-0.5, -r, z), P(0.5, -r, z)).Value]).Value;
+        }
+        var result = Loft([Slot(10, 0), Slot(6, 10)], Straight);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        var solid = result.Value.Part.Solids().Single();
+        Assert.True(solid.IsValid);
+        Assert.Equal(4, result.Value.Report.Connectors.Count(c => c.Section == 0));
+        Assert.Equal(2, Kinds(solid.Faces())[GeometryKind.Cone]);
+        Assert.Equal(Frustum(10, 6, 10) + 1 * (20 + 12) / 2.0 * 10, solid.Volume, 1e-6);
+    }
+
     [Fact]
     public void WherePlainFacesCantBeBuiltTheLoftIsAsBeforeAndSaysWhy()
     {

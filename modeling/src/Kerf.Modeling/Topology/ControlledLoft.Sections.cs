@@ -579,7 +579,12 @@ internal static partial class ControlledLoft
             // where the jump must be a tenth of the larger side's or more (line to arc is the whole of it; review 2 of SW1,
             // S4: a circle drawn as cubic Béziers of unequal spans jumps by about 1 % to 6 %, a near-circle oval by its radii's
             // ratio less one), and against the section's size, 1e-4 of a turn's bending over the section's length, a floor
-            // where both sides are near straight. Both are ratios, so neither moves with the section's scale
+            // where both sides are near straight; and against the feature's size (review 3 of SW1, S6): the jump times the
+            // shorter piece's length, how far that piece turns away from carrying on with the other's curvature, must be a
+            // degree or more, so a tangent sliver (an import's gap closed by a 1 µm line between arcs, a 100 % jump) isn't a
+            // join, where a slot's or a rounded rectangle's sides turn tens of degrees. All three are ratios, so none moves
+            // with the section's scale. A NaN (a piece with a degenerate end handle, whose curvature there is unbounded)
+            // fails every `<=` and so counts as a join, deliberately (review 3 of SW1, N4)
             var length = Pieces.Sum(x => x.ArcLength);
             for (int i = 0; i < joins.Length; i++)
             {
@@ -589,7 +594,8 @@ internal static partial class ControlledLoft
                 var (bendBefore, bendHere) = (Bend(before, before.T1), Bend(here, here.T0));
                 var jump = (bendBefore - bendHere).Magnitude;
                 joins[i] = !(jump * length <= SmoothJoinJump)
-                    && !(jump <= SmoothJoinShare * Math.Max(bendBefore.Magnitude, bendHere.Magnitude));
+                    && !(jump <= SmoothJoinShare * Math.Max(bendBefore.Magnitude, bendHere.Magnitude))
+                    && !(jump * Math.Min(before.ArcLength, here.ArcLength) < SmoothJoinTurn);
             }
             return joins;
         }
@@ -600,6 +606,10 @@ internal static partial class ControlledLoft
         // The least jump in curvature, as a share of the larger curvature either side, that makes a smooth join (decision
         // 91001; review 2 of SW1, S4)
         private const double SmoothJoinShare = 0.1;
+
+        // The least turn (radians) the shorter piece at a smooth join makes away from the other's curvature: a degree
+        // (decision 91001; review 3 of SW1, S6)
+        private const double SmoothJoinTurn = Math.PI / 180;
 
         // A piece's curvature vector at t: towards the center of its osculating circle, one over its radius long, the same
         // whichever way its parameter runs
