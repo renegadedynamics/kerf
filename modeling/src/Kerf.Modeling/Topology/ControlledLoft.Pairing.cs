@@ -957,7 +957,7 @@ internal static partial class ControlledLoft
     /// </summary>
     internal static (double Cost, double Twist, double Spread) MatchKey(IReadOnlyList<(double Fraction, double Turn)> few, IReadOnlyList<(double Fraction, double Turn)> many, int[] match, bool smooth = false)
     {
-        var (cost, twist, farthest) = (0.0, 0.0, 0.0);
+        var (cost, twist) = (0.0, 0.0);
         var kept = new List<(double Few, double Many)>(few.Count);
         var joined = new bool[many.Count];
         for (int i = 0; i < few.Count; i++)
@@ -965,18 +965,12 @@ internal static partial class ControlledLoft
             var (f, g) = (few[i].Fraction, many[match[i]].Fraction);
             cost += PairCost(few[i], many[match[i]], few.Count == many.Count);
             twist += (g - f) / few.Count;
-            farthest = Math.Max(farthest, Math.Abs(g - f));
             if (Kept(few[i], many[match[i]], few.Count == many.Count, smooth))
             {
                 kept.Add((f, g));
                 joined[match[i]] = true;
             }
         }
-        // Smooth joins of unequal counts are twisted by their farthest offset, not their mean, where offsets either way
-        // would cancel (review 1 of SW1, B1: 0, +30° and −30° meant 0); of equal counts, by the mean, as a shape stretched
-        // (80 × 20 to 40 × 40) moves its joins either way alike and isn't turned (decision 91001)
-        if (smooth && few.Count != many.Count)
-            twist = farthest;
         if (kept.Count == 0)
             return (cost, Math.Abs(twist), double.PositiveInfinity);
         var spread = kept.Sum(x => (x.Many - x.Few) * (x.Many - x.Few));
@@ -1042,7 +1036,7 @@ internal static partial class ControlledLoft
     private static bool[] JoinFlags(Section s, bool smooth) => smooth ? s.SmoothJoins() : s.Corners();
 
     // The most a match of smooth joins may turn one section against the other (its twist, the mean difference of place
-    // over its joins, or for unequal counts the largest, in turns: 5°) and still be joined (decision 91001). Smooth joins mark where a shape's pieces change,
+    // over its joins, whatever the counts, in turns: 5°) and still be joined (decision 91001). Smooth joins mark where a shape's pieces change,
     // not how it is turned: two circles each drawn as two half circles, the halves a quarter turn apart, are joined by
     // arc length from the seams the shapes choose, as before, not twisted a quarter turn to bring the joins together
     private const double SmoothJoinTwist = 1.0 / 72;

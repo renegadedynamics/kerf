@@ -575,23 +575,31 @@ internal static partial class ControlledLoft
             var joins = new bool[corners.Length];
             if (Open || Pieces.Count < 2)
                 return joins;
-            // The curvature is compared as a vector (its size and the way it bends), against the section's size: 1e-4 of a
-            // turn's bending over the section's length, where a circle's is a whole turn (2π) and a line-to-arc join's of a
-            // rounded rectangle tens
+            // The curvature is compared as a vector (its size and the way it bends), twice: against the curvature itself,
+            // where the jump must be a tenth of the larger side's or more (line to arc is the whole of it; review 2 of SW1,
+            // S4: a circle drawn as cubic Béziers of unequal spans jumps by about 1 % to 6 %, a near-circle oval by its radii's
+            // ratio less one), and against the section's size, 1e-4 of a turn's bending over the section's length, a floor
+            // where both sides are near straight. Both are ratios, so neither moves with the section's scale
             var length = Pieces.Sum(x => x.ArcLength);
             for (int i = 0; i < joins.Length; i++)
             {
                 if (corners[i])
                     continue;
                 var (before, here) = (Pieces[(i - 1 + Pieces.Count) % Pieces.Count], Pieces[i]);
-                var jump = (Bend(before, before.T1) - Bend(here, here.T0)).Magnitude * length;
-                joins[i] = !(jump <= SmoothJoinJump);
+                var (bendBefore, bendHere) = (Bend(before, before.T1), Bend(here, here.T0));
+                var jump = (bendBefore - bendHere).Magnitude;
+                joins[i] = !(jump * length <= SmoothJoinJump)
+                    && !(jump <= SmoothJoinShare * Math.Max(bendBefore.Magnitude, bendHere.Magnitude));
             }
             return joins;
         }
 
         // The least jump in curvature, times the section's length, that makes a smooth join (decision 91001)
         private const double SmoothJoinJump = 2 * Math.PI * 1e-4;
+
+        // The least jump in curvature, as a share of the larger curvature either side, that makes a smooth join (decision
+        // 91001; review 2 of SW1, S4)
+        private const double SmoothJoinShare = 0.1;
 
         // A piece's curvature vector at t: towards the center of its osculating circle, one over its radius long, the same
         // whichever way its parameter runs

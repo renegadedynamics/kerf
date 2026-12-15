@@ -381,6 +381,146 @@ public class LoftPlainGeometryTests
         }
     }
 
+    // A circle of radius r at height z drawn as cubic Béziers (not rational) over the given spans, in degrees, from 0: each
+    // the usual quarter-circle-like piece, its inner poles 4/3·tan(θ/4)·r along the tangents. Its end curvature depends on
+    // its span (a 90° piece's is about 2 % under 1/r, a 45° piece's 0.15 %), so pieces of unequal spans meet with a jump
+    private static Wire BezierCircle(double r, double z, double[] spans)
+    {
+        var edges = new List<Edge>();
+        foreach (var (p0, p1, p2, p3) in BezierPoles(r, spans))
+            edges.Add(ShapeFactory.FromCurve(new BSplineCurve3D([P(p0.X, p0.Y, z), P(p1.X, p1.Y, z), P(p2.X, p2.Y, z), P(p3.X, p3.Y, z)], [0.0, 1.0], [4, 4], 3)).Value);
+        return ShapeFactory.FromEdges(edges).Value;
+    }
+
+    private static IEnumerable<((double X, double Y), (double X, double Y), (double X, double Y), (double X, double Y))> BezierPoles(double r, double[] spans)
+    {
+        var a0 = 0.0;
+        foreach (var span in spans)
+        {
+            var a1 = a0 + span * Math.PI / 180;
+            var k = 4.0 / 3 * Math.Tan((a1 - a0) / 4) * r;
+            var (p0, p3) = ((r * Math.Cos(a0), r * Math.Sin(a0)), (r * Math.Cos(a1), r * Math.Sin(a1)));
+            yield return (p0, (p0.Item1 - k * Math.Sin(a0), p0.Item2 + k * Math.Cos(a0)), (p3.Item1 + k * Math.Sin(a1), p3.Item2 - k * Math.Cos(a1)), p3);
+            a0 = a1;
+        }
+    }
+
+    // The area such a circle bounds, by Green's theorem: x y′ − y x′ is a polynomial of degree 5 on each piece, so Gauss–
+    // Legendre's rule of four points is exact on it
+    private static double BezierArea(double r, double[] spans)
+    {
+        double[] nodes = [-0.8611363115940526, -0.3399810435848563, 0.3399810435848563, 0.8611363115940526];
+        double[] weights = [0.3478548451374538, 0.6521451548625461, 0.6521451548625461, 0.3478548451374538];
+        var area = 0.0;
+        foreach (var (p0, p1, p2, p3) in BezierPoles(r, spans))
+            for (int g = 0; g < 4; g++)
+            {
+                var t = (nodes[g] + 1) / 2;
+                var u = 1 - t;
+                double At(double a, double b, double c, double d) => u * u * u * a + 3 * u * u * t * b + 3 * u * t * t * c + t * t * t * d;
+                double Slope(double a, double b, double c, double d) => 3 * u * u * (b - a) + 6 * u * t * (c - b) + 3 * t * t * (d - c);
+                var (x, y) = (At(p0.X, p1.X, p2.X, p3.X), At(p0.Y, p1.Y, p2.Y, p3.Y));
+                var (dx, dy) = (Slope(p0.X, p1.X, p2.X, p3.X), Slope(p0.Y, p1.Y, p2.Y, p3.Y));
+                area += weights[g] / 2 * (x * dy - y * dx) / 2;
+            }
+        return area;
+    }
+
+    [Theory]
+    [InlineData(10.0, 3142.059)]
+    [InlineData(6.0, 2052.853)]
+    public void CirclesDrawnAsBeziersOfUnequalSpansAreNotTwisted(double second, double pinned)
+    {
+        // Review 2 of SW1, S4: two circles drawn as cubic Béziers whose spans differ (as SVG, font or mesh-to-CAD outlines
+        // draw them), their cuts at 90/135/225/270 and 80/145/215/280, so the offsets between them, −10, +10, −10 and +10,
+        // cancel in the mean. Their curvature jumps at each cut by 0.1 % to 1.4 %, under the tenth that makes a smooth join
+        // (decision 91001), so they are paired by arc length as before; counted as joins, the mean let them be joined
+        // quadrant by quadrant and the loft came out 0.15 % short. The volume is the circles' cylinder or frustum within
+        // the Béziers' own error, the most either outline's area differs from its circle's (2.1e-4), worked out here
+        double[] first = [90, 45, 90, 45, 90], other = [80, 65, 70, 65, 80];
+        var deviation = Math.Max(Math.Abs(BezierArea(10, first) / (Math.PI * 100) - 1), Math.Abs(BezierArea(second, other) / (Math.PI * second * second) - 1));
+        Assert.InRange(deviation, 1e-4, 3e-4);
+        var exact = Frustum(10, second, 10);
+        var result = Loft([BezierCircle(10, 0, first), BezierCircle(second, 10, other)], Straight);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.True(result.Value.Part.Solids().Single().IsValid);
+        Assert.Single(result.Value.Report.Connectors, c => c.Section == 0);
+        Assert.InRange(Math.Abs(result.Value.Part.Volume / exact - 1), 0, deviation);
+        Assert.Equal(pinned, result.Value.Part.Volume, 1e-3);
+    }
+
+    // A four-centre oval about the origin at height z, scaled by k: its sides arcs of radius r about (±d, 0), its top and
+    // bottom of radius r(1 + ε) about (0, ∓d), meeting tangent at 45°, so the curvature jumps there by ε/(1 + ε) of the
+    // larger. Its area, by Green's theorem on each arc
+    private static Wire Oval(double r, double epsilon, double z, double k = 1)
+    {
+        Edge Arc(double cx, double cy, double radius, double from, double to) =>
+            ShapeFactory.Arc(new Circle3D(new Frame3D(P(k * cx, k * cy, z), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), k * radius), Angle.FromDegrees(from), Angle.FromDegrees(to)).Value;
+        return ShapeFactory.FromEdges([.. OvalArcs(r, epsilon).Select(a => Arc(a.Cx, a.Cy, a.Radius, a.From, a.To))]).Value;
+    }
+
+    private static (double Cx, double Cy, double Radius, double From, double To)[] OvalArcs(double r, double epsilon)
+    {
+        var big = r * (1 + epsilon);
+        var d = (big - r) / Math.Sqrt(2);
+        return [(d, 0, r, -45, 45), (0, -d, big, 45, 135), (-d, 0, r, 135, 225), (0, d, big, 225, 315)];
+    }
+
+    private static double OvalArea(double r, double epsilon) => OvalArcs(r, epsilon).Sum(a =>
+    {
+        var (from, to) = (a.From * Math.PI / 180, a.To * Math.PI / 180);
+        return (a.Radius * a.Radius * (to - from) + a.Cx * a.Radius * (Math.Sin(to) - Math.Sin(from)) + a.Cy * a.Radius * (Math.Cos(from) - Math.Cos(to))) / 2;
+    });
+
+    [Theory]
+    [InlineData(0.05, 1, false)]
+    [InlineData(0.11, 1, false)]
+    [InlineData(0.112, 1, true)]
+    [InlineData(0.3, 1, true)]
+    [InlineData(0.3, 1e-4, true)]
+    [InlineData(0.3, 1e4, true)]
+    public void AnOvalsJoinsAreMatchedOnlyWhereItsCurvatureJumpsByATenth(double epsilon, double scale, bool joined)
+    {
+        // An oval lofted to itself at 0.7 × (decision 91001; review 2 of SW1, S4): its joins are smooth joins only where
+        // the curvature jumps by a tenth of itself or more, ε/(1 + ε) ≥ 0.1, so ε past 1/9, at any scale. Either way the
+        // outlines are similar about one centre, each point paired with its own scaled, so the volume is h/3·(A0 + √(A0 A1)
+        // + A1) on the areas worked out here
+        var result = Loft([Oval(10, epsilon, 0).Scaled(scale), Oval(10, epsilon, 10, 0.7).Scaled(scale)], Straight);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.True(result.Value.Part.Solids().Single().IsValid);
+        Assert.Equal(joined ? 4 : 1, result.Value.Report.Connectors.Count(c => c.Section == 0));
+        var (a0, a1) = (OvalArea(10, epsilon), 0.49 * OvalArea(10, epsilon));
+        var volume = 10.0 / 3 * (a0 + Math.Sqrt(a0 * a1) + a1) * scale * scale * scale;
+        Assert.Equal(1, result.Value.Part.Volume / volume, 1e-9);
+    }
+
+    [Fact]
+    public void ARoundedRectangleToASlotJoinsSideToSide()
+    {
+        // 40 × 20 with corners of 5 to a slot of radius 10, centres ±10 (review 2 of SW1, S5): eight joins against four.
+        // Their offsets cancel in the mean (decision 91001), so the slot's four are joined to the rectangle's four beside its
+        // long sides: those sides go to the slot's, planes, and the rectangle's short sides and their corners spread over
+        // the slot's ends by arc length. The volume is Simpson's on the outlines' midpoints paired so (from the connectors
+        // the loft reports, 1e5 of them; worked out apart from the loft): 14893.855518. The base paired the two by arc
+        // length from the seams alone, 14929.836
+        Wire Slot(double z)
+        {
+            Circle3D Circle(double cx) => new(new Frame3D(P(cx, 0, z), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 10);
+            return ShapeFactory.FromEdges([
+                ShapeFactory.Arc(Circle(10), Angle.FromRadians(-Math.PI / 2), Angle.FromRadians(Math.PI / 2)).Value,
+                ShapeFactory.Line(P(10, 10, z), P(-10, 10, z)).Value,
+                ShapeFactory.Arc(Circle(-10), Angle.FromRadians(Math.PI / 2), Angle.FromRadians(1.5 * Math.PI)).Value,
+                ShapeFactory.Line(P(-10, -10, z), P(10, -10, z)).Value]).Value;
+        }
+        var result = Loft([RoundedRectangle(40, 20, 5, 0), Slot(20)], Straight);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        var solid = result.Value.Part.Solids().Single();
+        Assert.True(solid.IsValid);
+        Assert.Equal(5, result.Value.Report.Connectors.Count(c => c.Section == 0));
+        Assert.Equal(2 + 2, Kinds(solid.Faces())[GeometryKind.Plane]);
+        Assert.Equal(14893.855518, solid.Volume, 1e-5);
+    }
+
     [Fact]
     public void WherePlainFacesCantBeBuiltTheLoftIsAsBeforeAndSaysWhy()
     {
