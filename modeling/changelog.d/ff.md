@@ -13,3 +13,6 @@
 - **Results change: were refused. `Chamfer` by two lengths, or by a length and an angle, whose other side runs past a
   face's end is built as if the face went on, with `fillet.past-face-end`**; a size beyond a limit is now refused or built
   with that warning, both carrying `DiagnosticValue.Limit` (Kerf decision 90609).
+- **Results change: were wrong. `Fillet` over a shallow notch beside a straight edge (a blind hole breaking out through
+  the end face, its floor within the round's depth) fails `fillet.off-round`** (Kerf decision 90623): a 10 cube's edge
+  rounded 2.5 over one was 0.1868 high, without a word.

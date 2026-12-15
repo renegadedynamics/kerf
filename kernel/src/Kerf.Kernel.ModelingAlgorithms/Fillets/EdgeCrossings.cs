@@ -997,18 +997,7 @@ internal static class EdgeCrossings
         }
         double d0 = plane.SignedDistanceTo(curve.Value(0)), dHalf = plane.SignedDistanceTo(curve.Value(Math.PI / 2)), dPi = plane.SignedDistanceTo(curve.Value(Math.PI));
         double mid = (d0 + dPi) / 2, cosine = (d0 - dPi) / 2, sine = dHalf - mid;
-        double least = Math.Min(a, b), most = Math.Max(a, b);
-        double turn = Math.Atan2(sine, cosine);
-        for (int k = -4; k <= 4; k++)
-        {
-            double t = turn + k * Math.PI;
-            if (t > c.ShrunkFirst && t < c.ShrunkLast)
-            {
-                double d = mid + cosine * Math.Cos(t) + sine * Math.Sin(t);
-                least = Math.Min(least, d);
-                most = Math.Max(most, d);
-            }
-        }
+        (double least, double most) = ArcRange(mid, cosine, sine, c.ShrunkFirst, c.ShrunkLast);
         // Rounding in the three points: a part in 1e-12 of their size
         double slack = 1e-12 * (Math.Abs(mid) + Math.Abs(cosine) + Math.Abs(sine));
         return least >= -tolerance + slack || most <= tolerance - slack;
@@ -1112,6 +1101,28 @@ internal static class EdgeCrossings
             }
         }
         return true;
+    }
+
+    /// <summary>
+    /// The least and most of <c>mid + cosine cos t + sine sin t</c> for t from <paramref name="first"/> to <paramref name="last"/>:
+    /// at the ends, or at a turning point between, every one of them wherever the range lies (review 3's N3).
+    /// </summary>
+    internal static (double Least, double Most) ArcRange(double mid, double cosine, double sine, double first, double last)
+    {
+        double a = mid + cosine * Math.Cos(first) + sine * Math.Sin(first), b = mid + cosine * Math.Cos(last) + sine * Math.Sin(last);
+        double least = Math.Min(a, b), most = Math.Max(a, b);
+        double turn = Math.Atan2(sine, cosine);
+        for (double k = Math.Floor((first - turn) / Math.PI); turn + k * Math.PI < last; k++)
+        {
+            double t = turn + k * Math.PI;
+            if (t > first && t < last)
+            {
+                double d = mid + cosine * Math.Cos(t) + sine * Math.Sin(t);
+                least = Math.Min(least, d);
+                most = Math.Max(most, d);
+            }
+        }
+        return (least, most);
     }
 
     // Whether a face made by the operation lies in one of the input's planes, to the confusion: same plane, either way round

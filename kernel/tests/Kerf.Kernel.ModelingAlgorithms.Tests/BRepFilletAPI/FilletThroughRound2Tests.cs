@@ -375,4 +375,119 @@ public class FilletThroughRound2Tests
             Assert.Equal(Severity.Error, made.Error!.Severity);
         }
     }
+
+    // Review 3's B1: a contact off its face is taken as crossing a notch only where it leaves the face's outline through an edge other
+    // than the face's far edge. Past the far edge it's past the face's end: past both faces refused (the owner's ruling), past one
+    // built with fillet.past-face-end, or failed; never built silently (decision 90623, placeholder)
+    private static void RefusedOrPastFaceEnd(Result<ShapeWithHistory<Shape>> made)
+    {
+        if (made.IsSuccess)
+        {
+            Assert.True(new Analyzer(made.Value.Shape).IsValid());
+            Diagnostic warned = Assert.Single(made.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
+            Assert.True(warned.TryGetValue(DiagnosticValue.Limit, out _));
+        }
+        else
+        {
+            Assert.Equal(Severity.Error, made.Error!.Severity);
+        }
+    }
+
+    [Fact]
+    public void A_two_length_chamfer_past_both_of_a_fins_faces_is_refused()
+    {
+        // The fin 40 x 2 x 10, its edge y = 2, z = 10: 3 on the 2 wide top and 10.5 down the 10 high side, and 3 on the top at 80°
+        // (17.0 down the side), each past both faces (silent at 241.4286 and 66.0796 in round 3)
+        Shape fin = Box(0, 0, 0, 40, 2, 10);
+        Edge edge = AlongX(fin, 2, 10)[0];
+        Face top = fin.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9));
+        var lengths = fin.Chamfer([EdgeChamfer.Distances(edge, 3, 10.5, top)]);
+        Assert.False(lengths.IsSuccess);
+        Assert.Equal(Severity.Error, lengths.Error!.Severity);
+        var angled = fin.Chamfer([EdgeChamfer.DistanceAngle(edge, 3, Angle.FromDegrees(80), top)]);
+        Assert.False(angled.IsSuccess);
+        Assert.Equal(Severity.Error, angled.Error!.Severity);
+    }
+
+    [Theory]
+    [InlineData(2.1, false)]
+    [InlineData(2.5, false)]
+    [InlineData(3.0, false)]
+    [InlineData(2.1, true)]
+    [InlineData(2.5, true)]
+    [InlineData(3.0, true)]
+    public void Past_a_tops_rounded_far_edge_is_refused_or_warned(double size, bool chamfer)
+    {
+        // The fin 40 x 2 x 10 with its far top edge rounded r 1 first: the top is 1 wide, and the near edge's contact on it runs past
+        // its far edge onto the round (silent in round 3: R 755.0721, 741.2604, 721.6817, C 708.7819, 679.3662, 640.0)
+        Shape plain = Box(0, 0, 0, 40, 2, 10);
+        Shape fin = plain.Fillet(AlongX(plain, 2, 10), 1).Value.Shape;
+        Edge[] edge = AlongX(fin, 0, 10);
+        RefusedOrPastFaceEnd(chamfer ? fin.Chamfer(edge, size) : fin.Fillet(edge, size));
+    }
+
+    // Review 3's S1: a blind hole r 3 about (-3, 0) from the bottom of the cube, breaking out through x = -5, h deep. Shallower than
+    // the corner's region, the part under the notch within the corner's depth stops the cut, and ChFi3d's patch on the notch's rim
+    // isn't the round (+0.1868 at 2.5, silent): it fails off-round (decision 90619, placeholder)
+    [Theory]
+    [InlineData(1.0, 2.1)]
+    [InlineData(1.0, 2.5)]
+    [InlineData(2.0, 2.1)]
+    [InlineData(2.0, 2.5)]
+    [InlineData(2.45, 2.5)]
+    public void A_shallow_notch_under_the_contact_fails_off_round(double h, double r)
+    {
+        Shape cube = Cut(Box(-5, -5, -5, 10, 10, 10), CylinderZ(-3, 0, -6, 3, 1 + h));
+        var made = cube.Fillet(AlongX(cube, -5, -5), r);
+        Assert.False(made.IsSuccess);
+        Assert.Equal(FilletDiagnostics.OffRound, made.Error!.Code);
+    }
+
+    [Fact]
+    public void A_notch_with_a_shelf_in_it_under_the_contact_fails_off_round()
+    {
+        // The through notch with a shelf 0.1 thick left in it 0.4 to 0.5 up, within the corner's depth (+0.1868 at 2.5, silent)
+        Shape plain = Box(-5, -5, -5, 10, 10, 10);
+        Shape hole = CylinderZ(-3, 0, -6, 3, 12);
+        Shape shelf = Box(-5, -3, -5 + 0.4, 5, 6, 0.1).Intersect(plain.Intersect(hole).Value.Shape).Value.Shape;
+        Shape cube = Fuse(Cut(plain, hole), shelf);
+        var made = cube.Fillet(AlongX(cube, -5, -5), 2.5);
+        Assert.False(made.IsSuccess);
+        Assert.Equal(FilletDiagnostics.OffRound, made.Error!.Code);
+    }
+
+    [Theory]
+    [InlineData(2.55, 2.5)]
+    [InlineData(3.0, 2.5)]
+    [InlineData(3.0, 2.9)]
+    public void A_notch_as_deep_as_the_corner_is_still_drilled_through_the_round(double h, double r)
+    {
+        // Deeper than the corner's region, nothing of the part is under the contact: the round less the hole, exact
+        Shape plain = Box(-5, -5, -5, 10, 10, 10);
+        Shape hole = CylinderZ(-3, 0, -6, 3, 1 + h);
+        Shape cube = Cut(plain, hole);
+        double want = Cut(plain.Fillet(AlongX(plain, -5, -5), r).Value.Shape, hole).IntegrateVolume().Value;
+        Assert.Equal(want, Built(cube.Fillet(AlongX(cube, -5, -5), r)), 1e-6);
+    }
+
+    // Review 3's N3: the least and most of mid + cosine cos t + sine sin t over an arc's range, however far from zero the range lies
+    [Theory]
+    [InlineData(12 * Math.PI + 0.5, 12 * Math.PI + 2.5, 0.3, 1.0, -0.4)]
+    [InlineData(-14 * Math.PI - 3.0, -14 * Math.PI + 1.0, 0.0, -0.7, 0.2)]
+    [InlineData(40.0, 40.0 + 2 * Math.PI, 1.0, 0.5, 0.5)]
+    [InlineData(-25.0, -24.0, 0.0, 1.0, 0.0)]
+    public void An_arcs_range_far_from_zero_has_its_turning_points(double first, double last, double mid, double cosine, double sine)
+    {
+        (double least, double most) = EdgeCrossings.ArcRange(mid, cosine, sine, first, last);
+        double lo = double.MaxValue, hi = double.MinValue;
+        for (int i = 0; i <= 200_000; i++)
+        {
+            double t = first + (last - first) * i / 200_000;
+            double d = mid + cosine * Math.Cos(t) + sine * Math.Sin(t);
+            lo = Math.Min(lo, d);
+            hi = Math.Max(hi, d);
+        }
+        Assert.Equal(lo, least, 1e-8);
+        Assert.Equal(hi, most, 1e-8);
+    }
 }

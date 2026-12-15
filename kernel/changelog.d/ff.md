@@ -40,3 +40,6 @@
 - **Results change: were wrong. A chamfer by two lengths measured from a curved face beside a plane is measured from the
   plane** (decision 90622): on a knife edge, 5 on its cylindrical wall and 62 on its flat gave 179.5, the piece taken,
   for 9411.9, silent.
+- **Results change: were wrong. A fillet over a shallow notch beside the edge (a blind hole breaking out through the end
+  face, its floor within the corner's depth) fails `fillet.off-round`** (decision 90623): a 10 cube's edge rounded 2.5 over
+  such a notch was 0.1868 high, silent. A notch as deep as the corner's region is still the round less the hole, exact.

@@ -257,7 +257,14 @@ internal static partial class FilletLimits
         Cutter[]? cuts;
         try
         {
-            cuts = BladeCuts(shape, specs);
+            // A notch under a contact with something of the part in it, within the corner's depth, can't be cut: that's off the
+            // round, and fails (review 3's S1)
+            var blocked = new Blocked();
+            cuts = StraightCuts(shape, specs.Select(static s => (s.Edge, (s.Radius, s.Radius), (double?)s.Radius)), null, blocked) ?? RimCuts(shape, specs);
+            if (cuts is null && blocked.ByMaterial)
+            {
+                return true;
+            }
         }
         catch (Exception e) when (Refusal.IsFailure(e) || ModelAlgo.IsCaughtFailure(e))
         {
@@ -362,7 +369,8 @@ internal static partial class FilletLimits
         return true;
     }
 
-    private static Cutter[]? StraightCuts(Shape shape, IEnumerable<(Edge Edge, (double A, double B) Sizes, double? Radius)> items, Face[]? referenceFaces)
+    private static Cutter[]? StraightCuts(Shape shape, IEnumerable<(Edge Edge, (double A, double B) Sizes, double? Radius)> items, Face[]? referenceFaces,
+                                          Blocked? blocked = null)
     {
         var parts = items.ToArray();
         if (parts.Length == 0 || shape.AllSolids().Length != 1 || shape.Type is not (ShapeKind.Solid or ShapeKind.Compound))
@@ -407,7 +415,7 @@ internal static partial class FilletLimits
                 on2 = referenceIsOne ? parts[i].Sizes.B : parts[i].Sizes.A;
             }
             cuts[i] = new Cutter(corner, on1, on2, parts[i].Radius);
-            if (!ContactWithin(cuts[i], true, shape) || !ContactWithin(cuts[i], false, shape))
+            if (!ContactWithin(cuts[i], true, shape, blocked) || !ContactWithin(cuts[i], false, shape, blocked))
             {
                 return null;
             }
@@ -545,7 +553,7 @@ internal static partial class FilletLimits
     // the shape lies under it as deep as the corner's region reaches (review 2's S2): a hole breaking out through the face's
     // outline, a notch, as a hole within it is. The tangent next face of 1899 lies just under the contact, and a step down or up
     // within that depth does too, so those are still out (decision 90620, placeholder)
-    private static bool ContactWithin(in Cutter cut, bool first, Shape? shape = null)
+    private static bool ContactWithin(in Cutter cut, bool first, Shape? shape = null, Blocked? blocked = null)
     {
         Face face = first ? cut.Corner.One.Face : cut.Corner.Two.Face;
         var surface = new FaceSurfaceAdaptor(face);
@@ -571,18 +579,74 @@ internal static partial class FilletLimits
             var classifier = new Kerf.Engine.Classification.FaceClassifier(outer, contact, tolerance);
             if (classifier.State() is not (Containment.In or Containment.On))
             {
-                if (shape is null)
+                // Only a contact leaving the outline through a notch: one past the face's far edge (a straight edge along the corner's)
+                // is past the face's end, 90609's, with its warning, or refused (review 3's B1)
+                if (shape is null || LeavesPastFarEdge(outer, along, first ? cut.Corner.One.Inward : cut.Corner.Two.Inward, first ? cut.On1 : cut.On2,
+                                                       cut.Corner.Along, tolerance))
                 {
                     return false;
                 }
                 solid ??= new Kerf.Engine.Classification.SolidClassifier(shape.Value);
                 if (!VoidUnder(solid, contact, first ? cut.Corner.One.Normal : cut.Corner.Two.Normal, Math.Max(cut.On1, cut.On2), tolerance))
                 {
+                    // Something of the part under a notch the contact crosses, within the corner's depth: the cut can't say, and ChFi3d's
+                    // patch there isn't the round (review 3's S1): the caller fails off-round
+                    if (blocked is not null)
+                    {
+                        blocked.ByMaterial = true;
+                    }
                     return false;
                 }
             }
         }
         return true;
+    }
+
+    // Set where a contact off its face crosses a notch with something of the part under it (review 3's S1)
+    private sealed class Blocked
+    {
+        public bool ByMaterial { get; set; }
+    }
+
+    // Whether the way from the edge to its contact leaves the face's outline through a straight edge along the corner's edge, its
+    // far edge (or one like it): where it leaves is found by halving between the edge, on the outline, and the contact, off it
+    private static bool LeavesPastFarEdge(Face outer, in Point3D along, Direction3D inward, double on, Direction3D edgeAlong, double tolerance)
+    {
+        double lo = 0, hi = on;
+        var way = new Vector3D(inward);
+        for (int k = 0; k < 60 && hi - lo > tolerance * 1e-3; k++)
+        {
+            double mid = (lo + hi) / 2;
+            var classifier = new Kerf.Engine.Classification.FaceClassifier(outer, along.Translated(way * mid), tolerance);
+            if (classifier.State() is Containment.In or Containment.On)
+            {
+                lo = mid;
+            }
+            else
+            {
+                hi = mid;
+            }
+        }
+        Point3D exit = along.Translated(way * lo);
+        for (var edges = new Explorer(outer, ShapeKind.Edge); edges.More(); edges.Next())
+        {
+            Edge edge = ShapeCasts.Edge(edges.Current());
+            var curve = new EdgeCurveAdaptor(edge);
+            if (curve.GetType() != CurveKind.Line)
+            {
+                continue;
+            }
+            Line3D line = curve.Line();
+            if (Math.Abs(line.Direction.Dot(edgeAlong)) < 1 - 1e-9)
+            {
+                continue;
+            }
+            if (line.DistanceTo(exit) <= 10 * tolerance)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     // Whether nothing of the shape lies under a point, from just under it to this depth, at seventeen points down the way into
