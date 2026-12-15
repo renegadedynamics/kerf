@@ -69,18 +69,18 @@ public static partial class Operations
     private static Result<Sketch> FindRegionsOf(IEnumerable<Shape> curves, List<IShape> given, Frame3D? frame) =>
         Failures.Carrying(() =>
         {
-            ArgumentNullException.ThrowIfNull(curves);
+            LayerArgumentNullException.ThrowIfNull(curves);
             var inputs = new List<(Shape Curve, Edge[] Edges)>();
             foreach (var item in curves)
             {
                 if (item.IsDefault)
-                    throw new ArgumentNullException(nameof(curves), "A curve is null.");
+                    throw new LayerArgumentNullException(nameof(curves), "A curve is null.");
                 if (item.IsEdge())
                     inputs.Add((item, [(Edge)item]));
                 else if ((item.IsWire() || item.IsCompound()) && item.AllFaces().Length == 0)
                     inputs.Add((item, [.. item.AllEdges()]));
                 else
-                    throw new ArgumentException($"Unable to make regions from a {TopoUtil.KindName(item)}", nameof(curves));
+                    throw new LayerArgumentException($"Unable to make regions from a {TopoUtil.KindName(item)}", nameof(curves));
             }
             if (inputs.All(i => i.Edges.Length == 0))
                 return Result<Sketch>.Failure(Diagnostic.Error(ModelingDiagnostics.NoRegions, "There are no curves to make regions from."));

@@ -45,7 +45,7 @@ public static partial class Operations
         // Check that the faces are of the one Solid
         var parentSolids = target.Solids();
         if (parentSolids.Count != 1)
-            throw new ArgumentException("Topological parent must be a single Solid");
+            throw new LayerArgumentException("Topological parent must be a single Solid");
 
         // Create the drafted solid
         // A face that can't be drafted is a failure whose first error holds the face
@@ -81,7 +81,7 @@ public static partial class Operations
     /// </returns>
     public static Result<Part> Extrude(IShape profile, double amount, ModelExtrudeOptions? options = null)
     {
-        ArgumentNullException.ThrowIfNull(profile);
+        LayerArgumentNullException.ThrowIfNull(profile);
         return Failures.Try(() => ExtrudeOrThrow(profile.AsShape(), amount, options, [profile]));
     }
 
@@ -109,7 +109,7 @@ public static partial class Operations
     /// <exception cref="ArgumentNullException"><paramref name="faces"/> is null.</exception>
     public static Result<Part> Extrude<T>(IEnumerable<T> faces, double amount, ModelExtrudeOptions? options = null) where T : struct, IShape
     {
-        ArgumentNullException.ThrowIfNull(faces);
+        LayerArgumentNullException.ThrowIfNull(faces);
         return Failures.Try(() => ExtrudeCore(FacesOf(Shapes(faces)), amount, null, null, options ?? ModelExtrudeOptions.Default));
     }
 
@@ -127,7 +127,7 @@ public static partial class Operations
 
     internal static Part ExtrudeOrThrow(IEnumerable<Face> toExtrude, double amount, ModelExtrudeOptions? options)
     {
-        ArgumentNullException.ThrowIfNull(toExtrude);
+        LayerArgumentNullException.ThrowIfNull(toExtrude);
         return ExtrudeCore([.. toExtrude], amount, null, null, options ?? ModelExtrudeOptions.Default);
     }
 
@@ -147,7 +147,7 @@ public static partial class Operations
     /// <returns>The part, or a failure, <see cref="ModelingDiagnostics.NoFaces"/> as for the extrusion by an amount.</returns>
     public static Result<Part> Extrude(IShape profile, Until until, Shape target, ModelExtrudeOptions? options = null)
     {
-        ArgumentNullException.ThrowIfNull(profile);
+        LayerArgumentNullException.ThrowIfNull(profile);
         return Failures.Try(() => ExtrudeOrThrow(profile.AsShape(), until, target, options, [profile]));
     }
 
@@ -165,7 +165,7 @@ public static partial class Operations
     /// <exception cref="ArgumentNullException"><paramref name="faces"/> or <paramref name="target"/> is null.</exception>
     public static Result<Part> Extrude<T>(IEnumerable<T> faces, Until until, Shape target, ModelExtrudeOptions? options = null) where T : struct, IShape
     {
-        ArgumentNullException.ThrowIfNull(faces);
+        LayerArgumentNullException.ThrowIfNull(faces);
         return Failures.Try(() => ExtrudeCore(FacesOf(Shapes(faces)), null, until, target, options ?? ModelExtrudeOptions.Default));
     }
 
@@ -178,7 +178,7 @@ public static partial class Operations
 
     internal static Part ExtrudeOrThrow(IEnumerable<Face> toExtrude, Until until, Shape target, ModelExtrudeOptions? options)
     {
-        ArgumentNullException.ThrowIfNull(toExtrude);
+        LayerArgumentNullException.ThrowIfNull(toExtrude);
         return ExtrudeCore([.. toExtrude], null, until, target, options ?? ModelExtrudeOptions.Default);
     }
 
@@ -223,7 +223,7 @@ public static partial class Operations
                 else
                 {
                     if (target!.Value.IsEmpty)
-                        throw new ArgumentException("The target to extrude up to is empty.", nameof(target));
+                        throw new LayerArgumentException("The target to extrude up to is empty.", nameof(target));
                     newSolids.Add(Failures.Doing(() => "extrude until", () => SolidExtensions.ExtrudeUntilCore(face, target.Value, normal * sign, until!.Value)));
                 }
             }
@@ -274,7 +274,7 @@ public static partial class Operations
         var xDirPointAxis = Axis3D.Through(origin + x, projection);
         var found = screen.FindIntersectionPoints(xDirPointAxis);
         if (found.Count == 0)
-            throw new ArgumentException("The X direction is perpendicular to the projection direction.");
+            throw new LayerArgumentException("The X direction is perpendicular to the projection direction.");
 
         // Set the workplane's x direction
         return workplane.WithXDirection(found[0].Point - workplaneOrigin);
@@ -321,14 +321,14 @@ public static partial class Operations
 
         // A zero arc makes nothing: a whole number of turns makes one full turn, but it isn't one
         if (revolutionArc == 0)
-            throw new ArgumentException("A revolve of no arc makes nothing.", nameof(revolutionArc));
+            throw new LayerArgumentException("A revolve of no arc makes nothing.", nameof(revolutionArc));
         // Make sure we account for users specifying angles larger than 360 degrees
         double sign = revolutionArc >= 0 ? 1 : -1;
         var angle = Numerics.FloorMod(revolutionArc, sign * 360.0);
         angle = angle == 0 ? sign * 360.0 : angle;
 
         if (profileList.Count == 0)
-            throw new ArgumentException("No profiles provided");
+            throw new LayerArgumentException("No profiles provided");
         var profileFaces = new ShapeList<Shape>(profileList).Faces();
         // Profiles that are something but have no faces (points, a curve) would revolve to nothing
         if (profileFaces.Count == 0 && profileList.Any(p => !p.IsEmpty))
@@ -357,7 +357,7 @@ public static partial class Operations
     /// </returns>
     public static Result<Part> Revolve(IShape profile, Axis3D axis, Angle? angle = null, ModelRevolveOptions? options = null)
     {
-        ArgumentNullException.ThrowIfNull(profile);
+        LayerArgumentNullException.ThrowIfNull(profile);
         return Failures.Try(() => RevolveOrThrow([profile.AsShape()], axis, (angle?.Degrees ?? 360.0), (options ?? ModelRevolveOptions.Default).Clean, [profile]));
     }
 
@@ -372,7 +372,7 @@ public static partial class Operations
     /// <exception cref="ArgumentNullException"><paramref name="planes"/> is null.</exception>
     public static Result<Sketch> Section(Shape shape, IEnumerable<Frame3D> planes, double height = 0.0, bool clean = true)
     {
-        ArgumentNullException.ThrowIfNull(planes);
+        LayerArgumentNullException.ThrowIfNull(planes);
         return Failures.Try(() => SectionOrThrow(shape, planes, height, clean));
     }
 
@@ -419,10 +419,10 @@ public static partial class Operations
     /// </returns>
     public static Result<Part> Thicken(IShape sheet, double amount, ModelThickenOptions? options = null)
     {
-        ArgumentNullException.ThrowIfNull(sheet);
+        LayerArgumentNullException.ThrowIfNull(sheet);
         // A thickness of nothing, or not a number, is misuse, checked first as Hollow checks it
         if (!double.IsFinite(amount) || amount == 0)
-            throw new ArgumentOutOfRangeException(nameof(amount), amount, "A thickness must be a non-zero number.");
+            throw new LayerArgumentOutOfRangeException(nameof(amount), amount, "A thickness must be a non-zero number.");
         return Failures.Try(() => ThickenOrThrow(sheet.AsShape(), amount, options, [sheet]));
     }
 
@@ -444,7 +444,7 @@ public static partial class Operations
     /// <exception cref="ArgumentNullException"><paramref name="faces"/> is null.</exception>
     public static Result<Part> Thicken<T>(IEnumerable<T> faces, double amount, ModelThickenOptions? options = null) where T : struct, IShape
     {
-        ArgumentNullException.ThrowIfNull(faces);
+        LayerArgumentNullException.ThrowIfNull(faces);
         CheckThickness(amount);
         return Failures.Try(() => ThickenCore(ThickenFacesOf(Shapes(faces)), amount, options ?? ModelThickenOptions.Default));
     }
@@ -460,7 +460,7 @@ public static partial class Operations
     private static void CheckThickness(double amount)
     {
         if (!double.IsFinite(amount) || amount == 0)
-            throw new ArgumentOutOfRangeException(nameof(amount), amount, "A thickness must be a non-zero number.");
+            throw new LayerArgumentOutOfRangeException(nameof(amount), amount, "A thickness must be a non-zero number.");
     }
 
     // As for one shape: a face as given, another shape's faces, which it must have unless it's empty
@@ -477,7 +477,7 @@ public static partial class Operations
 
     internal static Part ThickenOrThrow(IEnumerable<Face> toThicken, double amount, ModelThickenOptions? options)
     {
-        ArgumentNullException.ThrowIfNull(toThicken);
+        LayerArgumentNullException.ThrowIfNull(toThicken);
         return ThickenCore([.. toThicken], amount, options ?? ModelThickenOptions.Default);
     }
 
@@ -494,7 +494,7 @@ public static partial class Operations
             foreach (var sign in both ? new[] { 1, -1 } : [1])
                 newSolids.Add(double.IsFinite(amount) && amount != 0
                     ? Failures.Doing(() => "thicken", () => SolidExtensions.ThickenCore(face, amount, faceNormal * sign))
-                    : throw new ArgumentOutOfRangeException(nameof(amount), amount, "A thickness must be a non-zero number."));
+                    : throw new LayerArgumentOutOfRangeException(nameof(amount), amount, "A thickness must be a non-zero number."));
         }
         if (newSolids.Count > 1)
             newSolids = [newSolids[0].Fuse(newSolids.Skip(1)).AfterSteps(newSolids)];

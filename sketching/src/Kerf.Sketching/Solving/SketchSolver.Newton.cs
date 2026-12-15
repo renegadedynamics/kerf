@@ -245,7 +245,7 @@ internal static partial class SketchSolver
         var drags = options.Drags.IsDefault ? [] : options.Drags;
         double within = options.AlternativeSolutionDistance;
         if (!double.IsFinite(within) || within < 0)
-            throw new ArgumentOutOfRangeException(nameof(options), within, "OtherAnswerWithin must be finite and not negative.");
+            throw new LayerArgumentOutOfRangeException(nameof(options), within, "OtherAnswerWithin must be finite and not negative.");
         if (drags.Length == 0)
             return Solve(sketch, options.Diagnose ? Diagnostics.DiagnosticsDepth.Full : Diagnostics.DiagnosticsDepth.None, within);
         var system = new SketchSystem(sketch);
@@ -254,15 +254,15 @@ internal static partial class SketchSolver
         var dragged = new (int Index, double Target)[2 * drags.Length];
         for (int k = 0; k < drags.Length; k++)
         {
-            var drag = drags[k] ?? throw new ArgumentException($"Drag {k} is null.", nameof(options));
+            var drag = drags[k] ?? throw new LayerArgumentException($"Drag {k} is null.", nameof(options));
             var (entity, point) = sketch.ResolvePoint(drag.Point, nameof(options));
             if (!double.IsFinite(drag.Target.X) || !double.IsFinite(drag.Target.Y))
-                throw new ArgumentException($"The target of the drag of '{drag.Point}' isn't finite.", nameof(options));
+                throw new LayerArgumentException($"The target of the drag of '{drag.Point}' isn't finite.", nameof(options));
             int index = system.Offset(entity.Id) + 2 * point;
             for (int e = 0; e < k; e++)
             {
                 if (dragged[2 * e].Index == index)
-                    throw new ArgumentException($"'{drag.Point}' is dragged twice.", nameof(options));
+                    throw new LayerArgumentException($"'{drag.Point}' is dragged twice.", nameof(options));
             }
 
             dragged[2 * k] = (index, drag.Target.X);

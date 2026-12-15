@@ -95,7 +95,7 @@ public sealed partial class ConstrainedSketch
     /// <summary>Whether an entity or constraint has the id <paramref name="id"/>.</summary>
     public bool Contains(string id)
     {
-        ArgumentNullException.ThrowIfNull(id);
+        LayerArgumentNullException.ThrowIfNull(id);
         return _entityById.ContainsKey(id) || _constraintById.ContainsKey(id) || IsDerived(id);
     }
 
@@ -103,16 +103,16 @@ public sealed partial class ConstrainedSketch
     /// <exception cref="ArgumentException">No entity has that id.</exception>
     public SketchEntity Entity(string id)
     {
-        ArgumentNullException.ThrowIfNull(id);
-        return _entityById.TryGetValue(id, out var entity) ? entity : throw new ArgumentException($"The sketch has no entity '{id}'.", nameof(id));
+        LayerArgumentNullException.ThrowIfNull(id);
+        return _entityById.TryGetValue(id, out var entity) ? entity : throw new LayerArgumentException($"The sketch has no entity '{id}'.", nameof(id));
     }
 
     /// <summary>The constraint with the id <paramref name="id"/>.</summary>
     /// <exception cref="ArgumentException">No constraint has that id.</exception>
     public SketchConstraint Constraint(string id)
     {
-        ArgumentNullException.ThrowIfNull(id);
-        return _constraintById.TryGetValue(id, out var constraint) ? constraint : throw new ArgumentException($"The sketch has no constraint '{id}'.", nameof(id));
+        LayerArgumentNullException.ThrowIfNull(id);
+        return _constraintById.TryGetValue(id, out var constraint) ? constraint : throw new LayerArgumentException($"The sketch has no constraint '{id}'.", nameof(id));
     }
 
     /// <summary>The position of a point: a point entity's id, or an entity's point (<c>"bottom.start"</c>, <c>"arc1.center"</c>).</summary>
@@ -146,7 +146,7 @@ public sealed partial class ConstrainedSketch
     {
         CheckFinite(center, nameof(center));
         if (!double.IsFinite(radius) || radius <= 0)
-            throw new ArgumentOutOfRangeException(nameof(radius), radius, "A circle's radius must be finite and more than zero.");
+            throw new LayerArgumentOutOfRangeException(nameof(radius), radius, "A circle's radius must be finite and more than zero.");
         return WithEntity(new SketchCircle(CheckNewId(id), center, radius));
     }
 
@@ -202,12 +202,12 @@ public sealed partial class ConstrainedSketch
     /// </exception>
     public ConstrainedSketch Spline(string id, IEnumerable<Point2D> controlPoints, int degree = 3)
     {
-        ArgumentNullException.ThrowIfNull(controlPoints);
+        LayerArgumentNullException.ThrowIfNull(controlPoints);
         if (degree < 1 || degree > Solving.SplineBasis.MaxDegree)
-            throw new ArgumentOutOfRangeException(nameof(degree), degree, $"A spline's degree must be from 1 to {Solving.SplineBasis.MaxDegree}.");
+            throw new LayerArgumentOutOfRangeException(nameof(degree), degree, $"A spline's degree must be from 1 to {Solving.SplineBasis.MaxDegree}.");
         var points = controlPoints.ToImmutableArray();
         if (points.Length < degree + 1)
-            throw new ArgumentException($"A spline of degree {degree} needs at least {degree + 1} control points, not {points.Length}.", nameof(controlPoints));
+            throw new LayerArgumentException($"A spline of degree {degree} needs at least {degree + 1} control points, not {points.Length}.", nameof(controlPoints));
         foreach (var point in points)
             CheckFinite(point, nameof(controlPoints));
         return WithEntity(new SketchSpline(CheckNewId(id), points, degree));
@@ -221,7 +221,7 @@ public sealed partial class ConstrainedSketch
         ResolvePoint(first, nameof(first));
         ResolvePoint(second, nameof(second));
         if (first == second)
-            throw new ArgumentException($"A point can't be made coincident with itself ('{first}').", nameof(second));
+            throw new LayerArgumentException($"A point can't be made coincident with itself ('{first}').", nameof(second));
         return WithConstraint(id, SketchConstraintKind.Coincident, [first, second]);
     }
 
@@ -238,9 +238,9 @@ public sealed partial class ConstrainedSketch
         ResolvePoint(point, nameof(point));
         var entity = ResolveEntity(curve, nameof(curve));
         if (entity is SketchPoint)
-            throw new ArgumentException($"'{curve}' is a point; a point is put on another with Coincident.", nameof(curve));
+            throw new LayerArgumentException($"'{curve}' is a point; a point is put on another with Coincident.", nameof(curve));
         if (withinEnds && entity is SketchCircle or SketchEllipse)
-            throw new ArgumentException($"'{curve}' is {KindName(entity)}, which has no ends.", nameof(withinEnds));
+            throw new LayerArgumentException($"'{curve}' is {KindName(entity)}, which has no ends.", nameof(withinEnds));
         return WithConstraint(id, SketchConstraintKind.On, [point, curve], withinEnds: withinEnds);
     }
 
@@ -288,8 +288,8 @@ public sealed partial class ConstrainedSketch
     /// </summary>
     public ConstrainedSketch Tangent(string id, string first, string second)
     {
-        ArgumentNullException.ThrowIfNull(first);
-        ArgumentNullException.ThrowIfNull(second);
+        LayerArgumentNullException.ThrowIfNull(first);
+        LayerArgumentNullException.ThrowIfNull(second);
         if (first.Contains('.') || second.Contains('.'))
         {
             var (a, ai) = ResolvePoint(first, nameof(first));
@@ -297,22 +297,22 @@ public sealed partial class ConstrainedSketch
             CheckEnd(first, a, ai, nameof(first));
             CheckEnd(second, b, bi, nameof(second));
             if (a is SketchLine && b is SketchLine)
-                throw new ArgumentException($"'{first}' and '{second}' are both lines' ends; two lines tangent at an end are Parallel (or Collinear).", nameof(second));
+                throw new LayerArgumentException($"'{first}' and '{second}' are both lines' ends; two lines tangent at an end are Parallel (or Collinear).", nameof(second));
             if (a is SketchSpline && b is SketchSpline && ReferenceEquals(a, b))
-                throw new ArgumentException($"'{first}' and '{second}' are ends of the same spline; a closed spline isn't supported.", nameof(second));
+                throw new LayerArgumentException($"'{first}' and '{second}' are ends of the same spline; a closed spline isn't supported.", nameof(second));
             if (ReferenceEquals(a, b))
-                throw new ArgumentException($"'{first}' and '{second}' are ends of the same curve.", nameof(second));
+                throw new LayerArgumentException($"'{first}' and '{second}' are ends of the same curve.", nameof(second));
         }
         else
         {
             var a = ResolveEntity(first, nameof(first));
             var b = ResolveEntity(second, nameof(second));
             if (a is SketchSpline || b is SketchSpline)
-                throw new ArgumentException($"A spline is tangent only at its ends, not along it: name its end point ('{(a is SketchSpline ? first : second)}.start' or '{(a is SketchSpline ? first : second)}.end') and the other curve's end point.", a is SketchSpline ? nameof(first) : nameof(second));
+                throw new LayerArgumentException($"A spline is tangent only at its ends, not along it: name its end point ('{(a is SketchSpline ? first : second)}.start' or '{(a is SketchSpline ? first : second)}.end') and the other curve's end point.", a is SketchSpline ? nameof(first) : nameof(second));
             if (a is SketchPoint || b is SketchPoint || (a is SketchLine && b is SketchLine))
-                throw new ArgumentException($"Tangent takes a line and a curve, or two curves (circles, arcs, ellipses, elliptical arcs), or two curves' end points; not '{first}' ({KindName(a)}) and '{second}' ({KindName(b)}).", nameof(second));
+                throw new LayerArgumentException($"Tangent takes a line and a curve, or two curves (circles, arcs, ellipses, elliptical arcs), or two curves' end points; not '{first}' ({KindName(a)}) and '{second}' ({KindName(b)}).", nameof(second));
             if (first == second)
-                throw new ArgumentException($"A curve can't be made tangent to itself ('{first}').", nameof(second));
+                throw new LayerArgumentException($"A curve can't be made tangent to itself ('{first}').", nameof(second));
         }
 
         return WithConstraint(id, SketchConstraintKind.Tangent, [first, second]);
@@ -326,9 +326,9 @@ public sealed partial class ConstrainedSketch
         bool lines = a is SketchLine && b is SketchLine;
         bool round = a is SketchCircle or SketchArc && b is SketchCircle or SketchArc;
         if (!lines && !round)
-            throw new ArgumentException($"Equal takes two lines or two circles or arcs, not '{first}' ({KindName(a)}) and '{second}' ({KindName(b)}).", nameof(second));
+            throw new LayerArgumentException($"Equal takes two lines or two circles or arcs, not '{first}' ({KindName(a)}) and '{second}' ({KindName(b)}).", nameof(second));
         if (first == second)
-            throw new ArgumentException($"An entity can't be made equal to itself ('{first}').", nameof(second));
+            throw new LayerArgumentException($"An entity can't be made equal to itself ('{first}').", nameof(second));
         return WithConstraint(id, SketchConstraintKind.Equal, [first, second]);
     }
 
@@ -338,7 +338,7 @@ public sealed partial class ConstrainedSketch
         ResolveCentred(first, nameof(first));
         ResolveCentred(second, nameof(second));
         if (first == second)
-            throw new ArgumentException($"A curve can't be made concentric with itself ('{first}').", nameof(second));
+            throw new LayerArgumentException($"A curve can't be made concentric with itself ('{first}').", nameof(second));
         return WithConstraint(id, SketchConstraintKind.Concentric, [first, second]);
     }
 
@@ -352,7 +352,7 @@ public sealed partial class ConstrainedSketch
         ResolvePoint(point, nameof(point));
         var entity = ResolveEntity(curve, nameof(curve));
         if (entity is not (SketchLine or SketchArc or SketchEllipseArc))
-            throw new ArgumentException($"Midpoint takes a line, an arc or an elliptical arc, not '{curve}' ({KindName(entity)}).", nameof(curve));
+            throw new LayerArgumentException($"Midpoint takes a line, an arc or an elliptical arc, not '{curve}' ({KindName(entity)}).", nameof(curve));
         return WithConstraint(id, SketchConstraintKind.Midpoint, [point, curve]);
     }
 
@@ -361,13 +361,13 @@ public sealed partial class ConstrainedSketch
     {
         ResolvePoint(first, nameof(first));
         ResolvePoint(second, nameof(second));
-        ArgumentNullException.ThrowIfNull(about);
+        LayerArgumentNullException.ThrowIfNull(about);
         if (about.Contains('.') || _entityById.TryGetValue(about, out var e) && e is SketchPoint)
             ResolvePoint(about, nameof(about));
         else
             ResolveAxis(about, nameof(about), "a line, an ellipse or a point");
         if (first == second)
-            throw new ArgumentException($"A point can't be made symmetric with itself ('{first}').", nameof(second));
+            throw new LayerArgumentException($"A point can't be made symmetric with itself ('{first}').", nameof(second));
         return WithConstraint(id, SketchConstraintKind.Symmetric, [first, second, about]);
     }
 
@@ -378,7 +378,7 @@ public sealed partial class ConstrainedSketch
     /// </summary>
     public ConstrainedSketch Fix(string id, string target)
     {
-        ArgumentNullException.ThrowIfNull(target);
+        LayerArgumentNullException.ThrowIfNull(target);
         SketchEntity anchor;
         if (target.Contains('.'))
         {
@@ -460,13 +460,13 @@ public sealed partial class ConstrainedSketch
         CheckCopy(copy, original, 1);
         var entity = ResolveEntity(original, nameof(original));
         if (entity is not (SketchLine or SketchCircle or SketchArc))
-            throw new ArgumentException($"'{original}' is {KindName(entity)}; an offset is of a line, a circle or an arc (an ellipse's or a spline's offset is neither).", nameof(original));
+            throw new LayerArgumentException($"'{original}' is {KindName(entity)}; an offset is of a line, a circle or an arc (an ellipse's or a spline's offset is neither).", nameof(original));
         if (!double.IsFinite(distance))
-            throw new ArgumentOutOfRangeException(nameof(distance), distance, "An offset's distance must be finite.");
+            throw new LayerArgumentOutOfRangeException(nameof(distance), distance, "An offset's distance must be finite.");
         if (!Enum.IsDefined(ends))
-            throw new ArgumentOutOfRangeException(nameof(ends), ends, "Not one of SketchOffsetEnds.");
+            throw new LayerArgumentOutOfRangeException(nameof(ends), ends, "Not one of SketchOffsetEnds.");
         if (entity is SketchCircle && ends != SketchOffsetEnds.Moved)
-            throw new ArgumentException($"'{original}' is a circle, which has no ends.", nameof(ends));
+            throw new LayerArgumentException($"'{original}' is a circle, which has no ends.", nameof(ends));
         return WithConstraint(id, SketchConstraintKind.Offset, [copy, original], distance, ends: ends);
     }
 
@@ -477,9 +477,9 @@ public sealed partial class ConstrainedSketch
     private static void CheckTurn(double degrees, int k, string parameter)
     {
         if (!double.IsFinite(degrees))
-            throw new ArgumentOutOfRangeException(parameter, degrees, "An angle must be finite.");
+            throw new LayerArgumentOutOfRangeException(parameter, degrees, "An angle must be finite.");
         if (Math.Abs(Math.IEEERemainder(k * degrees, 360.0)) <= WholeTurnTolerance)
-            throw new ArgumentOutOfRangeException(parameter, degrees,
+            throw new LayerArgumentOutOfRangeException(parameter, degrees,
                 string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{k} times {degrees}° is a whole number of turns (to 1e-9°): the copy would lie on its original."));
     }
 
@@ -489,24 +489,24 @@ public sealed partial class ConstrainedSketch
         var a = ResolveEntity(copy, nameof(copy));
         var b = ResolveEntity(original, nameof(original));
         if (copy == original)
-            throw new ArgumentException($"An entity can't be a copy of itself ('{copy}').", nameof(original));
+            throw new LayerArgumentException($"An entity can't be a copy of itself ('{copy}').", nameof(original));
         if (a.GetType() != b.GetType())
-            throw new ArgumentException($"'{copy}' is {KindName(a)} and '{original}' {KindName(b)}: a copy is of the same kind as its original.", nameof(original));
+            throw new LayerArgumentException($"'{copy}' is {KindName(a)} and '{original}' {KindName(b)}: a copy is of the same kind as its original.", nameof(original));
         if (a is SketchSpline sa && b is SketchSpline sb && (sa.Degree != sb.Degree || sa.ControlPoints.Length != sb.ControlPoints.Length))
-            throw new ArgumentException($"'{copy}' and '{original}' are splines of different degrees or counts of control points: a copy has its original's.", nameof(original));
+            throw new LayerArgumentException($"'{copy}' and '{original}' are splines of different degrees or counts of control points: a copy has its original's.", nameof(original));
         if (a.IsReference)
-            throw new ArgumentException($"'{copy}' is reference geometry, which is fixed where it is; a copy is held by its original.", nameof(copy));
+            throw new LayerArgumentException($"'{copy}' is reference geometry, which is fixed where it is; a copy is held by its original.", nameof(copy));
         if (k == 0)
-            throw new ArgumentOutOfRangeException(nameof(k), k, "A copy is a whole number of steps or turns from its original, not 0 (it would lie on it).");
+            throw new LayerArgumentOutOfRangeException(nameof(k), k, "A copy is a whole number of steps or turns from its original, not 0 (it would lie on it).");
         if (CopiedBy(copy) is { } holder)
-            throw new ArgumentException($"'{copy}' is already a copy, held by '{holder.Id}'; an entity is the copy of one constraint at most.", nameof(copy));
+            throw new LayerArgumentException($"'{copy}' is already a copy, held by '{holder.Id}'; an entity is the copy of one constraint at most.", nameof(copy));
         // Following the original back through its own originals must never reach the copy: a cycle would leave every arc in it
         // without its own equation, and nothing holding its radii equal
         for (string at = original; CopiedBy(at) is { } up;)
         {
             at = up.References[1];
             if (at == copy)
-                throw new ArgumentException($"'{original}' is itself, through copies, a copy of '{copy}': a copy can't be its own original's original.", nameof(original));
+                throw new LayerArgumentException($"'{original}' is itself, through copies, a copy of '{copy}': a copy can't be its own original's original.", nameof(original));
         }
     }
 
@@ -599,7 +599,7 @@ public sealed partial class ConstrainedSketch
     {
         double degrees = angle.Degrees;
         if (degrees <= 0 || degrees >= 360)
-            throw new ArgumentOutOfRangeException(nameof(angle), angle, "An arc's sweep must be more than 0° and less than 360°.");
+            throw new LayerArgumentOutOfRangeException(nameof(angle), angle, "An arc's sweep must be more than 0° and less than 360°.");
         return SweepCore(id, arc, degrees);
     }
 
@@ -629,7 +629,7 @@ public sealed partial class ConstrainedSketch
     {
         var entity = ResolveEntity<SketchCircle>(circle, nameof(circle), "a circle");
         if (!double.IsFinite(radius) || radius <= 0)
-            throw new ArgumentOutOfRangeException(nameof(radius), radius, "A circle's radius must be finite and more than zero.");
+            throw new LayerArgumentOutOfRangeException(nameof(radius), radius, "A circle's radius must be finite and more than zero.");
         CheckNotReference(entity, nameof(circle));
         return Replace(entity, new SketchCircle(entity.Id, entity.Center, radius));
     }
@@ -640,9 +640,9 @@ public sealed partial class ConstrainedSketch
     {
         var entity = ResolveEntity(ellipse, nameof(ellipse));
         if (entity is not IEllipse)
-            throw new ArgumentException($"'{ellipse}' is {KindName(entity)}; this takes an ellipse or an elliptical arc.", nameof(ellipse));
+            throw new LayerArgumentException($"'{ellipse}' is {KindName(entity)}; this takes an ellipse or an elliptical arc.", nameof(ellipse));
         if (!double.IsFinite(minorRadius) || minorRadius <= 0)
-            throw new ArgumentOutOfRangeException(nameof(minorRadius), minorRadius, "An ellipse's minor radius must be finite and more than zero.");
+            throw new LayerArgumentOutOfRangeException(nameof(minorRadius), minorRadius, "An ellipse's minor radius must be finite and more than zero.");
         CheckNotReference(entity, nameof(ellipse));
         Span<double> c = stackalloc double[16];
         int count = Coordinates(entity, c);
@@ -659,9 +659,9 @@ public sealed partial class ConstrainedSketch
     {
         var constraint = Constraint(id);
         if (!constraint.IsDimension && constraint.Kind is not (SketchConstraintKind.Rotated or SketchConstraintKind.Offset))
-            throw new ArgumentException($"'{id}' is a {constraint.Kind} constraint, not a dimension.", nameof(id));
+            throw new LayerArgumentException($"'{id}' is a {constraint.Kind} constraint, not a dimension.", nameof(id));
         if (constraint.IsAngular)
-            throw new ArgumentException($"'{id}' is an angle ({constraint.Kind}): give an Angle, not a number.", nameof(value));
+            throw new LayerArgumentException($"'{id}' is an angle ({constraint.Kind}): give an Angle, not a number.", nameof(value));
         return WithNumber(constraint, value);
     }
 
@@ -675,7 +675,7 @@ public sealed partial class ConstrainedSketch
     {
         var constraint = Constraint(id);
         if (!constraint.IsAngular)
-            throw new ArgumentException($"'{id}' is a {constraint.Kind} constraint, not an angle: give a number of millimeters.", nameof(id));
+            throw new LayerArgumentException($"'{id}' is a {constraint.Kind} constraint, not an angle: give a number of millimeters.", nameof(id));
         return WithNumber(constraint, angle.Degrees);
     }
 
@@ -688,15 +688,15 @@ public sealed partial class ConstrainedSketch
                 break;
             case SketchConstraintKind.Offset:
                 if (!double.IsFinite(value))
-                    throw new ArgumentOutOfRangeException(nameof(value), value, "An offset's distance must be finite.");
+                    throw new LayerArgumentOutOfRangeException(nameof(value), value, "An offset's distance must be finite.");
                 break;
             case SketchConstraintKind.Angle:
                 if (!double.IsFinite(value))
-                    throw new ArgumentOutOfRangeException(nameof(value), value, "An angle must be finite.");
+                    throw new LayerArgumentOutOfRangeException(nameof(value), value, "An angle must be finite.");
                 break;
             case SketchConstraintKind.SweepAngle:
                 if (!double.IsFinite(value) || value <= 0 || value >= 360)
-                    throw new ArgumentOutOfRangeException(nameof(value), value, "An arc's sweep must be more than 0° and less than 360°.");
+                    throw new LayerArgumentOutOfRangeException(nameof(value), value, "An arc's sweep must be more than 0° and less than 360°.");
                 break;
             default:
                 CheckLength(value, nameof(value));
@@ -711,7 +711,7 @@ public sealed partial class ConstrainedSketch
     {
         var constraint = Constraint(id);
         if (!constraint.IsDimension)
-            throw new ArgumentException($"'{id}' is a {constraint.Kind} constraint, not a dimension.", nameof(id));
+            throw new LayerArgumentException($"'{id}' is a {constraint.Kind} constraint, not a dimension.", nameof(id));
         return ReplaceConstraint(constraint, constraint.WithValue(null, isDriven: true));
     }
 
@@ -719,7 +719,7 @@ public sealed partial class ConstrainedSketch
     /// <exception cref="ArgumentException">Nothing has that id, or constraints still name the entity (remove them first).</exception>
     public ConstrainedSketch Remove(string id)
     {
-        ArgumentNullException.ThrowIfNull(id);
+        LayerArgumentNullException.ThrowIfNull(id);
         if (_constraintById.TryGetValue(id, out var constraint))
             return new(Frame, Entities, Constraints.Remove(constraint), _entityById, _constraintById.Remove(id), tags: _tags, derived: _derived);
         if (IsDerived(id))
@@ -728,7 +728,7 @@ public sealed partial class ConstrainedSketch
         string[] users = [.. Constraints.Where(c => c.References.Any(r => r == id || r.StartsWith(id + ".", StringComparison.Ordinal))).Select(c => c.Id),
                           .. DerivedNaming(id)];
         if (users.Length > 0)
-            throw new ArgumentException($"'{id}' is named by {string.Join(", ", users.Select(u => $"'{u}'"))}; remove those first.", nameof(id));
+            throw new LayerArgumentException($"'{id}' is named by {string.Join(", ", users.Select(u => $"'{u}'"))}; remove those first.", nameof(id));
         return new(Frame, Entities.Remove(entity), Constraints, _entityById.Remove(id), _constraintById, tags: WithoutTagsOn(id), derived: _derived);
     }
 
@@ -760,7 +760,7 @@ public sealed partial class ConstrainedSketch
     /// <exception cref="OperationCanceledException">The solve was cancelled.</exception>
     public Result<SketchSolution> Solve(SketchSolveOptions options, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(options);
+        LayerArgumentNullException.ThrowIfNull(options);
         if (!cancellationToken.CanBeCanceled)
             return Solving.SketchSolver.Solve(this, options);
         // The solve's steps read the cancellation in force, so a token of its own is put in force for it
@@ -824,23 +824,23 @@ public sealed partial class ConstrainedSketch
     // A point reference: a point entity's id, or "id.name" with name one of the entity's points
     internal (SketchEntity Entity, int Index) ResolvePoint(string reference, string parameter)
     {
-        ArgumentNullException.ThrowIfNull(reference, parameter);
+        LayerArgumentNullException.ThrowIfNull(reference, parameter);
         int dot = reference.IndexOf('.');
         if (dot < 0 && IsDerived(reference))
-            throw new ArgumentException($"'{reference}' is a derived point, found after solving (decision 84007): constraints and dimensions can't name it, "
+            throw new LayerArgumentException($"'{reference}' is a derived point, found after solving (decision 84007): constraints and dimensions can't name it, "
                                         + "and its position is the solution's (SketchSolution.Position).", parameter);
         if (dot < 0)
         {
             if (!_entityById.TryGetValue(reference, out var e))
-                throw new ArgumentException($"The sketch has no point '{reference}'.", parameter);
+                throw new LayerArgumentException($"The sketch has no point '{reference}'.", parameter);
             if (e is not SketchPoint)
-                throw new ArgumentException($"'{reference}' is {KindName(e)}, not a point; name one of its points ({string.Join(", ", PointIds(e))}).", parameter);
+                throw new LayerArgumentException($"'{reference}' is {KindName(e)}, not a point; name one of its points ({string.Join(", ", PointIds(e))}).", parameter);
             return (e, 0);
         }
 
         string id = reference[..dot], name = reference[(dot + 1)..];
         if (!_entityById.TryGetValue(id, out var entity))
-            throw new ArgumentException($"The sketch has no entity '{id}' (in '{reference}').", parameter);
+            throw new LayerArgumentException($"The sketch has no entity '{id}' (in '{reference}').", parameter);
         var names = entity.PointNames;
         for (int i = 0; i < names.Length; i++)
         {
@@ -848,7 +848,7 @@ public sealed partial class ConstrainedSketch
                 return (entity, i);
         }
 
-        throw new ArgumentException($"'{reference}' isn't a point: {KindName(entity)} '{id}' has {(entity is SketchPoint ? "no points of its own (name it by its id)" : string.Join(", ", PointIds(entity)))}.", parameter);
+        throw new LayerArgumentException($"'{reference}' isn't a point: {KindName(entity)} '{id}' has {(entity is SketchPoint ? "no points of its own (name it by its id)" : string.Join(", ", PointIds(entity)))}.", parameter);
     }
 
     internal static string KindName(SketchEntity entity) => entity switch
@@ -872,30 +872,30 @@ public sealed partial class ConstrainedSketch
 
     private SketchEntity ResolveEntity(string id, string parameter)
     {
-        ArgumentNullException.ThrowIfNull(id, parameter);
+        LayerArgumentNullException.ThrowIfNull(id, parameter);
         if (_entityById.TryGetValue(id, out var entity))
             return entity;
-        throw new ArgumentException(id.Contains('.') ? $"'{id}' is a point; this takes an entity's id." : $"The sketch has no entity '{id}'.", parameter);
+        throw new LayerArgumentException(id.Contains('.') ? $"'{id}' is a point; this takes an entity's id." : $"The sketch has no entity '{id}'.", parameter);
     }
 
     private T ResolveEntity<T>(string id, string parameter, string what) where T : SketchEntity
     {
         var entity = ResolveEntity(id, parameter);
-        return entity as T ?? throw new ArgumentException($"'{id}' is {KindName(entity)}; this takes {what}.", parameter);
+        return entity as T ?? throw new LayerArgumentException($"'{id}' is {KindName(entity)}; this takes {what}.", parameter);
     }
 
     // A line, or an ellipse or elliptical arc for its major axis
     private SketchEntity ResolveAxis(string id, string parameter, string what = "a line or an ellipse (its major axis)")
     {
         var entity = ResolveEntity(id, parameter);
-        return entity is SketchLine or IEllipse ? entity : throw new ArgumentException($"'{id}' is {KindName(entity)}; this takes {what}.", parameter);
+        return entity is SketchLine or IEllipse ? entity : throw new LayerArgumentException($"'{id}' is {KindName(entity)}; this takes {what}.", parameter);
     }
 
     private SketchEntity ResolveCentred(string id, string parameter)
     {
         var entity = ResolveEntity(id, parameter);
         return entity is SketchCircle or SketchArc or IEllipse ? entity
-            : throw new ArgumentException($"'{id}' is {KindName(entity)}; this takes a circle, an arc, an ellipse or an elliptical arc.", parameter);
+            : throw new LayerArgumentException($"'{id}' is {KindName(entity)}; this takes a circle, an arc, an ellipse or an elliptical arc.", parameter);
     }
 
     private static void CheckEllipse(Point2D center, Point2D major, double minorRadius)
@@ -903,15 +903,15 @@ public sealed partial class ConstrainedSketch
         CheckFinite(center, nameof(center));
         CheckFinite(major, nameof(major));
         if (center == major)
-            throw new ArgumentException($"An ellipse's major axis must have a length: its end is its centre, ({center.X}, {center.Y}).", nameof(major));
+            throw new LayerArgumentException($"An ellipse's major axis must have a length: its end is its centre, ({center.X}, {center.Y}).", nameof(major));
         if (!double.IsFinite(minorRadius) || minorRadius <= 0)
-            throw new ArgumentOutOfRangeException(nameof(minorRadius), minorRadius, "An ellipse's minor radius must be finite and more than zero.");
+            throw new LayerArgumentOutOfRangeException(nameof(minorRadius), minorRadius, "An ellipse's minor radius must be finite and more than zero.");
     }
 
     private SketchEntity ResolveRound(string id, string parameter)
     {
         var entity = ResolveEntity(id, parameter);
-        return entity is SketchCircle or SketchArc ? entity : throw new ArgumentException($"'{id}' is {KindName(entity)}; this takes a circle or an arc.", parameter);
+        return entity is SketchCircle or SketchArc ? entity : throw new LayerArgumentException($"'{id}' is {KindName(entity)}; this takes a circle or an arc.", parameter);
     }
 
     private static void CheckEnd(string reference, SketchEntity entity, int index, string parameter)
@@ -919,31 +919,31 @@ public sealed partial class ConstrainedSketch
         bool isEnd = entity is SketchLine || entity is SketchArc && index > 0 || entity is SketchEllipseArc && index > 1
                      || entity is SketchSpline s && (index == 0 || index == s.ControlPoints.Length - 1);
         if (!isEnd)
-            throw new ArgumentException($"'{reference}' isn't a line's, arc's, elliptical arc's or spline's start or end.", parameter);
+            throw new LayerArgumentException($"'{reference}' isn't a line's, arc's, elliptical arc's or spline's start or end.", parameter);
     }
 
     private string CheckNewId(string id, [CallerArgumentExpression(nameof(id))] string? parameter = null)
     {
-        ArgumentNullException.ThrowIfNull(id, parameter);
+        LayerArgumentNullException.ThrowIfNull(id, parameter);
         if (id.Length == 0 || string.IsNullOrWhiteSpace(id))
-            throw new ArgumentException("An id can't be empty.", parameter);
+            throw new LayerArgumentException("An id can't be empty.", parameter);
         if (id.Contains('.'))
-            throw new ArgumentException($"An id can't have a '.' ('{id}'): the '.' names an entity's points, as 'line.start'.", parameter);
+            throw new LayerArgumentException($"An id can't have a '.' ('{id}'): the '.' names an entity's points, as 'line.start'.", parameter);
         if (Contains(id))
-            throw new ArgumentException($"The sketch already has an entity or constraint '{id}'.", parameter);
+            throw new LayerArgumentException($"The sketch already has an entity or constraint '{id}'.", parameter);
         return id;
     }
 
     private static void CheckFinite(Point2D point, string parameter)
     {
         if (!double.IsFinite(point.X) || !double.IsFinite(point.Y))
-            throw new ArgumentException($"A position must be finite, not ({point.X}, {point.Y}).", parameter);
+            throw new LayerArgumentException($"A position must be finite, not ({point.X}, {point.Y}).", parameter);
     }
 
     private static double CheckLength(double value, string parameter)
     {
         if (!double.IsFinite(value) || value < 0)
-            throw new ArgumentOutOfRangeException(parameter, value, "A length, distance or radius must be finite and not negative.");
+            throw new LayerArgumentOutOfRangeException(parameter, value, "A length, distance or radius must be finite and not negative.");
         return value;
     }
 
@@ -971,7 +971,7 @@ public sealed partial class ConstrainedSketch
         ResolvePoint(first, nameof(first));
         ResolvePoint(second, nameof(second));
         if (first == second)
-            throw new ArgumentException($"This takes two different points, not '{first}' twice.", nameof(second));
+            throw new LayerArgumentException($"This takes two different points, not '{first}' twice.", nameof(second));
         return WithConstraint(id, kind, [first, second], value, isDriven);
     }
 
@@ -980,14 +980,14 @@ public sealed partial class ConstrainedSketch
         ResolveAxis(first, nameof(first));
         ResolveAxis(second, nameof(second));
         if (first == second)
-            throw new ArgumentException($"This takes two different lines, not '{first}' twice.", nameof(second));
+            throw new LayerArgumentException($"This takes two different lines, not '{first}' twice.", nameof(second));
         return WithConstraint(id, kind, [first, second], value, isDriven);
     }
 
     private ConstrainedSketch DistanceCore(string id, string first, string second, double? value)
     {
-        ArgumentNullException.ThrowIfNull(first);
-        ArgumentNullException.ThrowIfNull(second);
+        LayerArgumentNullException.ThrowIfNull(first);
+        LayerArgumentNullException.ThrowIfNull(second);
         bool firstLine = !first.Contains('.') && _entityById.TryGetValue(first, out var a) && a is SketchLine;
         bool secondLine = !second.Contains('.') && _entityById.TryGetValue(second, out var b) && b is SketchLine;
         if (!firstLine)
@@ -995,7 +995,7 @@ public sealed partial class ConstrainedSketch
         if (!secondLine)
             ResolvePoint(second, nameof(second));
         if (first == second)
-            throw new ArgumentException($"A distance takes two different points or lines, not '{first}' twice.", nameof(second));
+            throw new LayerArgumentException($"A distance takes two different points or lines, not '{first}' twice.", nameof(second));
         return WithConstraint(id, SketchConstraintKind.Distance, [first, second], value, value is null);
     }
 
@@ -1015,7 +1015,7 @@ public sealed partial class ConstrainedSketch
     {
         var entity = ResolveEntity(ellipse, nameof(ellipse));
         if (entity is not IEllipse)
-            throw new ArgumentException($"'{ellipse}' is {KindName(entity)}; this takes an ellipse or an elliptical arc.", nameof(ellipse));
+            throw new LayerArgumentException($"'{ellipse}' is {KindName(entity)}; this takes an ellipse or an elliptical arc.", nameof(ellipse));
         return WithConstraint(id, kind, [ellipse], value, value is null);
     }
 

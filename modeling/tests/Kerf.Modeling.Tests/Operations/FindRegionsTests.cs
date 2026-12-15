@@ -344,9 +344,9 @@ public class FindRegionsTests
     [Fact]
     public void Faces_and_nulls_are_refused()
     {
-        Assert.Throws<ArgumentException>(() => FindRegions([new Rectangle(1, 1).Shape]));
-        Assert.Throws<ArgumentNullException>(() => FindRegions((IEnumerable<Shape>)null!));
-        Assert.Throws<ArgumentNullException>(() => FindRegions([default(Shape)]));
+        KerfAssert.Throws<ArgumentException>(() => FindRegions([new Rectangle(1, 1).Shape]));
+        KerfAssert.Throws<ArgumentNullException>(() => FindRegions((IEnumerable<Shape>)null!));
+        KerfAssert.Throws<ArgumentNullException>(() => FindRegions([default(Shape)]));
     }
 
     // ---- order, overloads, the area check ----

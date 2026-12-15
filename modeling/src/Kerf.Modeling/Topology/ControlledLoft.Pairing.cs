@@ -129,7 +129,7 @@ internal static partial class ControlledLoft
                 target = n.Point;
                 break;
             default:
-                throw new ArgumentException("A section point must be a vertex or a point near the section.", nameof(point));
+                throw new LayerArgumentException("A section point must be a vertex or a point near the section.", nameof(point));
         }
         var (coordinate, distance) = section.Project(target, pairing);
         if (distance > 1e-6 * Math.Max(1, section.Size))

@@ -471,7 +471,7 @@ public class LoftRulesTests
     [Fact]
     public void An_undefined_interpolation_is_refused_at_once()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new ModelLoftOptions { Interpolation = (LoftInterpolation)7 });
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new ModelLoftOptions { Interpolation = (LoftInterpolation)7 });
     }
 
     [Fact]
@@ -723,9 +723,9 @@ public class LoftRulesTests
         }
         // At the end, the loft's way is still forwards: (0, 0, 1) arrives along it
         Assert.True(Loft(Vase(), new ModelLoftOptions { End = new SectionCondition.Along(new Vector3D(0, 0, 1)) }).IsSuccess);
-        Assert.Throws<ArgumentException>(() => new SectionCondition.Along(new Vector3D(0, 0, 0)));
-        Assert.Throws<ArgumentException>(() => new SectionCondition.Along(new Vector3D(double.NaN, 0, 1)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Along(new Vector3D(0, 0, 1), 0));
+        KerfAssert.Throws<ArgumentException>(() => new SectionCondition.Along(new Vector3D(0, 0, 0)));
+        KerfAssert.Throws<ArgumentException>(() => new SectionCondition.Along(new Vector3D(double.NaN, 0, 1)));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Along(new Vector3D(0, 0, 1), 0));
     }
 
     [Fact]

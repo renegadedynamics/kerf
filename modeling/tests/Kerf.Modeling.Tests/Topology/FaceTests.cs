@@ -195,8 +195,8 @@ public class FaceTests
         Check.AlmostEqual(target3.Area, AreaOf(inside3) + AreaOf(outside3), 3);
 
         // Test 4 - invalid inputs
-        Assert.Throws<ArgumentException>(() => target2.SplitByPerimeter(ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value));
-        Assert.Throws<ArgumentException>(() => target2.SplitByPerimeter(ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value, Keep.Top));
+        KerfAssert.Throws<ArgumentException>(() => target2.SplitByPerimeter(ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value));
+        KerfAssert.Throws<ArgumentException>(() => target2.SplitByPerimeter(ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value, Keep.Top));
     }
 
     [Fact]
@@ -624,7 +624,7 @@ public class FaceTests
         // on the surface but beyond the face's boundary
         Check.AlmostEqual(1.5, patch.ParameterAtPoint(patch.PositionAt(1.5, 0.5)).U, 6);
 
-        Assert.Contains("from the face's surface", Assert.Throws<ArgumentException>(() => cylinder.ParameterAtPoint(new Point3D(0, 0, 5))).Message);
+        Assert.Contains("from the face's surface", KerfAssert.Throws<ArgumentException>(() => cylinder.ParameterAtPoint(new Point3D(0, 0, 5))).Message);
         Assert.Contains("empty face", Assert.Throws<InvalidOperationException>(() => default(Face).ParameterAtPoint(new Point3D(0, 0, 0))).Message);
     }
 
@@ -655,8 +655,8 @@ public class FaceTests
         Check.AlmostEqual(new Vector3D(-5, 0, 0), cylinder.DerivativeAt(u, v, 1, 0, normalize: false), 6);
         Check.AlmostEqual(new Vector3D(0, 0, 1), cylinder.DerivativeAt(u, v, 0, 1, normalize: false), 6);
 
-        Assert.Contains("orders", Assert.Throws<ArgumentException>(() => cylinder.DerivativeAt(0.5, 0.5, 0, 0)).Message);
-        Assert.Contains("orders", Assert.Throws<ArgumentException>(() => cylinder.DerivativeAt(0.5, 0.5, -1, 2)).Message);
+        Assert.Contains("orders", KerfAssert.Throws<ArgumentException>(() => cylinder.DerivativeAt(0.5, 0.5, 0, 0)).Message);
+        Assert.Contains("orders", KerfAssert.Throws<ArgumentException>(() => cylinder.DerivativeAt(0.5, 0.5, -1, 2)).Message);
         Assert.Contains("empty face", Assert.Throws<InvalidOperationException>(() => default(Face).DerivativeAt(0.5, 0.5, 1, 0)).Message);
     }
 
@@ -1249,7 +1249,7 @@ public class FaceValidationTests
     {
         var face = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value;
         Assert.Contains("projection to a vertex",
-                        Assert.Throws<ArgumentException>(() => face.ProjectToShape(ShapeFactory.VertexAt(new Point3D(0, 0, 5)), new Vector3D(0, 0, -1))).Message);
+                        KerfAssert.Throws<ArgumentException>(() => face.ProjectToShape(ShapeFactory.VertexAt(new Point3D(0, 0, 5)), new Vector3D(0, 0, -1))).Message);
     }
 }
 

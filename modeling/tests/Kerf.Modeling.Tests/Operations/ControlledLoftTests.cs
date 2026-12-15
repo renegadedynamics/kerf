@@ -889,14 +889,14 @@ public class ControlledLoftTests
     [Fact]
     public void Misuse_throws_before_anything_is_built()
     {
-        Assert.Throws<ArgumentException>(() => Loft([Square(16, 0)]));
-        Assert.Throws<ArgumentException>(() => Loft([Square(16, 0), Square(16, 20)], new ModelLoftOptions { Closed = true }));
-        Assert.Throws<ArgumentException>(() => Loft([Square(16, 0), Square(16, 20)], new ModelLoftOptions { Seams = [new SectionPoint.Vertex(0)] }));
-        Assert.Throws<ArgumentException>(() => Loft([Square(16, 0), ShapeFactory.Line(P(0, 0, 20), P(1, 0, 20)).Value]));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Perpendicular(0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Perpendicular(double.NaN));
-        Assert.Throws<ArgumentException>(() => new SectionCondition.Tangent([]));
-        Assert.Throws<ArgumentNullException>(() => new ModelLoftOptions { Start = null! });
+        KerfAssert.Throws<ArgumentException>(() => Loft([Square(16, 0)]));
+        KerfAssert.Throws<ArgumentException>(() => Loft([Square(16, 0), Square(16, 20)], new ModelLoftOptions { Closed = true }));
+        KerfAssert.Throws<ArgumentException>(() => Loft([Square(16, 0), Square(16, 20)], new ModelLoftOptions { Seams = [new SectionPoint.Vertex(0)] }));
+        KerfAssert.Throws<ArgumentException>(() => Loft([Square(16, 0), ShapeFactory.Line(P(0, 0, 20), P(1, 0, 20)).Value]));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Perpendicular(0));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Perpendicular(double.NaN));
+        KerfAssert.Throws<ArgumentException>(() => new SectionCondition.Tangent([]));
+        KerfAssert.Throws<ArgumentNullException>(() => new ModelLoftOptions { Start = null! });
     }
 
     // ---- The record ----

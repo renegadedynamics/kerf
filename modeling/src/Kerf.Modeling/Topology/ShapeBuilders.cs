@@ -22,7 +22,7 @@ internal static class ShapeBuilders
         var p2 = point2;
         var line = Edge.Line(p1, p2);
         if (!line.TryKeep(out var edge))
-            throw new ArgumentException($"Can't make a line from {point1} to {point2}: {line.Error!.Message}");
+            throw new LayerArgumentException($"Can't make a line from {point1} to {point2}: {line.Error!.Message}");
         return edge;
     }
 
@@ -105,7 +105,7 @@ internal static class ShapeBuilders
     {
         var pnts = points.Select(p => p).ToArray();
         if (parameters is not null && parameters.Count != points.Count + (periodic ? 1 : 0))
-            throw new ArgumentException(
+            throw new LayerArgumentException(
                 "There must be one parameter for each interpolation point (plus one if periodic), or none specified. "
                 + $"Parameter count: {parameters.Count}, point count: {points.Count}");
         System.Collections.Immutable.ImmutableArray<Vector3D> tangentArray = [];
@@ -117,7 +117,7 @@ internal static class ShapeBuilders
             else
             {
                 if (tangents.Count != points.Count)
-                    throw new ArgumentException(
+                    throw new LayerArgumentException(
                         "There must be one tangent for each interpolation point, or just two end point tangents. "
                         + $"Tangent count: {tangents.Count}, point count: {points.Count}");
                 // A missing tangent is a zero one, which the kernel leaves free
@@ -306,7 +306,7 @@ internal static class ShapeBuilders
     internal static Solid TwistedExtrusion(IShape2D section, Point3D center, Vector3D normal, Angle angle) =>
         section.AsShape().TryAs(out Face face)
             ? ShapeBuilders.TwistedExtrusion(face.OuterWire().ValueOrFailure(), center, normal, angle, face.InnerWires())
-            : throw new ArgumentException("section must be a Face or a Wire");
+            : throw new LayerArgumentException("section must be a Face or a Wire");
 
     // Before D3, the public Solid.ExtrudeLinearWithRotation
     /// <inheritdoc cref="TwistedExtrusion(IShape2D, Point3D, Vector3D, Angle)"/>

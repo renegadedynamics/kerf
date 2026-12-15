@@ -124,7 +124,7 @@ public class Circle : BaseSketchObject
     // face builder said as "the wires don't lie in one plane". Never a value
     private static Face? Checked(double radius) =>
         radius > 0 && double.IsFinite(radius) ? null
-            : throw new ArgumentOutOfRangeException(nameof(radius), radius, $"A circle's radius must be above 0 and finite; it was {radius}.");
+            : throw new LayerArgumentOutOfRangeException(nameof(radius), radius, $"A circle's radius must be above 0 and finite; it was {radius}.");
 
     private static Face BuildShape(double radius, double arcSize) =>
         arcSize == 360.0 ? FaceExtensions.MakeFromWires(ShapeBuilders.CircleWire(radius), null, null) : RevolvedFace(ShapeBuilders.LineEdge(new Point3D(radius, 0, 0), new Point3D(0, 0, 0)), Angle.FromDegrees(arcSize), Axis3D.ZAxis);
@@ -299,7 +299,7 @@ public class RectangleRounded : BaseSketchObject
     private static Face BuildShape(double width, double height, double radius)
     {
         if (radius < 0)
-            throw new ArgumentException($"The radius must not be negative, not {Formatting.Number(radius)}.", nameof(radius));
+            throw new LayerArgumentException($"The radius must not be negative, not {Formatting.Number(radius)}.", nameof(radius));
         return Failures.Building(() => "rounded rectangle", () =>
         {
             if (width <= 2 * radius || height <= 2 * radius)
@@ -354,7 +354,7 @@ public class RegularPolygon : BaseSketchObject
     private static Face BuildShape(double radius, int sideCount, bool majorRadius, double rotation, Alignment align)
     {
         if (sideCount < 3)
-            throw new ArgumentException($"RegularPolygon must have at least three sides, not {sideCount}");
+            throw new LayerArgumentException($"RegularPolygon must have at least three sides, not {sideCount}");
         return Failures.Building(() => "regular polygon", () => Build(radius, sideCount, majorRadius, rotation, align));
     }
 
@@ -484,7 +484,7 @@ public class SlotCenterToCenter : BaseSketchObject
     private static Face BuildShape(double separation, double height)
     {
         if (separation < 0)
-            throw new ArgumentException($"The centre separation must be positive, not {Formatting.Number(separation)}.");
+            throw new LayerArgumentException($"The centre separation must be positive, not {Formatting.Number(separation)}.");
         return Failures.Building(() => "slot", () => Build(separation, height));
     }
 
@@ -577,7 +577,7 @@ public class Superellipse : BaseSketchObject
     private static Face BuildShape(double width, double height, double order, int pointCount)
     {
         if (order <= 0)
-            throw new ArgumentException("Order must be greater than zero.");
+            throw new LayerArgumentException("Order must be greater than zero.");
         return Failures.Building(() => "superellipse", () => Build(width, height, order, pointCount));
     }
 
@@ -762,7 +762,7 @@ public class Triangle : BaseSketchObject
     {
         double?[] all = [a, b, c, angleA, angleB, angleC];
         if (a is null && b is null && c is null || all.Count(v => v is null) != 3)
-            throw new ArgumentException("Give one length and two other values.");
+            throw new LayerArgumentException("Give one length and two other values.");
         double? Rad(double? deg) => deg * Constants.DegToRad;
         return Failures.Building(() => "triangle", () => TriangleSolver.Solve(a, b, c, Rad(angleA), Rad(angleB), Rad(angleC)));
     }
@@ -804,9 +804,9 @@ internal static class TriangleSolver
         double?[] sides = [a, b, c];
         double?[] angles = [angleA, angleB, angleC];
         if (sides.Concat(angles).Count(x => x is not null) != 3)
-            throw new ArgumentException("Must provide exactly 3 inputs");
+            throw new LayerArgumentException("Must provide exactly 3 inputs");
         if (sides.All(x => x is null))
-            throw new ArgumentException("Must provide at least 1 side length");
+            throw new LayerArgumentException("Must provide at least 1 side length");
         if (sides.Concat(angles).Any(x => x is <= 0) || angles.Any(x => x >= Math.PI))
             throw Failures.Expected(ModelingDiagnostics.NoSolution, "No such triangle");
         int known = sides.Count(x => x is not null);

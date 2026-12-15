@@ -54,7 +54,7 @@ public class ShapeTests
 
         objs = new[] { -2, 1 }.Select(x => Primitives.Sphere(1, Frame3D.At(new Point3D(x, 0, 0))).Value.Shape).ToList();
         Check.AlmostEqual(new Point3D(-0.5, 0, 0), Shape.CombinedCenter(objs, CenterOf.BoundingBox), 5);
-        Assert.Throws<ArgumentException>(() => Shape.CombinedCenter(objs, CenterOf.Geometry));
+        KerfAssert.Throws<ArgumentException>(() => Shape.CombinedCenter(objs, CenterOf.Geometry));
     }
 
     [Fact]
@@ -268,8 +268,8 @@ public class ShapeTests
     [Fact]
     public void SplitInvalidKeep()
     {
-        Assert.Throws<ArgumentException>(() => Objects.Box(1, 1, 1).Split(Frame3D.XY, Keep.Inside));
-        Assert.Throws<ArgumentException>(() => Objects.Box(1, 1, 1).Split(Frame3D.XY, Keep.Outside));
+        KerfAssert.Throws<ArgumentException>(() => Objects.Box(1, 1, 1).Split(Frame3D.XY, Keep.Inside));
+        KerfAssert.Throws<ArgumentException>(() => Objects.Box(1, 1, 1).Split(Frame3D.XY, Keep.Outside));
     }
 
     [Fact]
@@ -669,8 +669,8 @@ public class ShapeTests
         Assert.ThrowsAny<InvalidOperationException>(() => empty.Tessellate(0.001).Value);
         Assert.Throws<InvalidOperationException>(() => empty.ToSplines());
         var emptyWire = default(Wire);
-        Assert.Throws<ArgumentException>(() => box.Vertices().GroupBy(emptyWire));
-        Assert.Throws<ArgumentException>(() => box.Vertices().OrderBy(emptyWire));
+        KerfAssert.Throws<ArgumentException>(() => box.Vertices().GroupBy(emptyWire));
+        KerfAssert.Throws<ArgumentException>(() => box.Vertices().OrderBy(emptyWire));
     }
 
     [Fact]
@@ -809,7 +809,7 @@ public class ShapeAlgebraEdgesTests
         // Compound overrides Add, so exercise the Shape implementation with a shape that does not: a bare Solid
         var solid = Primitives.Box(1, 1, 1).Value.Shape;
         Check.Same(solid, solid + Array.Empty<Shape>());
-        Assert.Throws<ArgumentNullException>(() => solid + (ModelShape)null!);
+        KerfAssert.Throws<ArgumentNullException>(() => solid + (ModelShape)null!);
     }
 
     [Fact]

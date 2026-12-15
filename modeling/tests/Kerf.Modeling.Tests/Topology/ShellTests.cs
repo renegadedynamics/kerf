@@ -246,8 +246,8 @@ public class ShellAddTests
         // Silently returning a Compound would make the result type depend on the geometry, so an unsewable operand is
         // an error
         var far = Placement.Translation(80, 0, 0) * global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-5 * 0.5, 5 * 0.5), new Interval(-5 * 0.5, 5 * 0.5)), checkResult: true).Value;
-        Assert.Throws<ArgumentException>(() => (Shell.Create([_base])) + far);
-        Assert.Throws<ArgumentException>(() => _base + (Shell.Create([far])));
+        KerfAssert.Throws<ArgumentException>(() => (Shell.Create([_base])) + far);
+        KerfAssert.Throws<ArgumentException>(() => _base + (Shell.Create([far])));
     }
 
     [Fact]
@@ -255,7 +255,7 @@ public class ShellAddTests
     {
         // Three faces meeting on one edge can't sew
         var below = (Face)global::Kerf.Construction.Sweeps.Extrude(global::Kerf.Construction.ShapeFactory.Line(new Point3D(10, -10, 0), new Point3D(10, 10, 0)).Value, new Vector3D(0, 0, -10)).Value.Shape;
-        Assert.Throws<ArgumentException>(() => ((Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[_base, _wall]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape) + below);
+        KerfAssert.Throws<ArgumentException>(() => ((Shell)global::Kerf.Healing.HealingOperations.Sew(((IEnumerable<Face>)[_base, _wall]).Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape) + below);
     }
 
     [Fact]
@@ -278,8 +278,8 @@ public class ShellAddTests
     [Fact]
     public void MismatchedDimensionsRaise()
     {
-        Assert.Throws<ArgumentException>(() => (Shell.Create([_base])) + global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value);
-        Assert.Throws<ArgumentException>(() => (Shell.Create([_base])) + global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape);
+        KerfAssert.Throws<ArgumentException>(() => (Shell.Create([_base])) + global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value);
+        KerfAssert.Throws<ArgumentException>(() => (Shell.Create([_base])) + global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape);
     }
 
     [Fact]

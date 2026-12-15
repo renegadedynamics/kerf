@@ -88,7 +88,7 @@ public static partial class CompoundExtensions
     private static List<T> ElementsOfTypeOf<T>(this Shape self) where T : struct, IShape<T>
     {
         if (T.Type == ShapeKind.Shape)
-            throw new ArgumentException($"Can't extract {typeof(T).Name}s from a compound");
+            throw new LayerArgumentException($"Can't extract {typeof(T).Name}s from a compound");
         var results = new List<T>();
         foreach (var comp in self.Compounds())
             foreach (var child in ((Shape)comp).Children)
@@ -104,7 +104,7 @@ public static partial class CompoundExtensions
         switch (centerOf)
         {
             case Kerf.Modeling.CenterOf.Geometry:
-                throw new ArgumentException("Center of GEOMETRY is not supported for this object");
+                throw new LayerArgumentException("Center of GEOMETRY is not supported for this object");
             case Kerf.Modeling.CenterOf.Mass:
             {
                 var dimension = TopoUtil.UnwrappedShapeType(self) switch

@@ -106,7 +106,7 @@ internal static partial class TopoUtil
     internal static ShapeKind ShapeTypeOf(Shape obj)
     {
         if (obj.IsDefault)
-            throw new ArgumentException("The shape is null");
+            throw new LayerArgumentException("The shape is null");
         return obj.Type;
     }
 

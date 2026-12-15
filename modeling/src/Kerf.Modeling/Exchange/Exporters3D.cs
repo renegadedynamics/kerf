@@ -42,7 +42,7 @@ internal static class ExportTolerances
     {
         if (unit != LengthUnit.Millimeter)
         {
-            throw new ArgumentException($"Kerf.Modeling's shapes are in millimeters, so {name}.Unit must be Millimeter; to write the file in {unit}, set FileUnit (before 0.11, Unit was the file's unit).", name);
+            throw new LayerArgumentException($"Kerf.Modeling's shapes are in millimeters, so {name}.Unit must be Millimeter; to write the file in {unit}, set FileUnit (before 0.11, Unit was the file's unit).", name);
         }
     }
 
@@ -76,14 +76,14 @@ internal static class ExportTolerances
     };
 
     public static double Checked(double value, string name) =>
-        value > 0 && double.IsFinite(value) ? value : throw new ArgumentOutOfRangeException(name, value, "The tolerance must be a finite number more than zero.");
+        value > 0 && double.IsFinite(value) ? value : throw new LayerArgumentOutOfRangeException(name, value, "The tolerance must be a finite number more than zero.");
 
     /// <summary>A writer's mark as every format can hold it: printable ASCII, at most 80 characters, as an STL header.</summary>
     public static string? CheckedProducer(string? value, string name, bool stl = false) =>
         value is not null && (value.Length > 80 || value.Any(c => c is < ' ' or > '~'))
-            ? throw new ArgumentException("The producer's name must be printable ASCII of at most 80 characters, as an STL header holds it.", name)
+            ? throw new LayerArgumentException("The producer's name must be printable ASCII of at most 80 characters, as an STL header holds it.", name)
             : stl && value is not null && value.TrimStart().StartsWith("solid", StringComparison.OrdinalIgnoreCase)
-                ? throw new ArgumentException("An STL's mark can't begin \"solid\": a binary file would look like text.", name)
+                ? throw new LayerArgumentException("An STL's mark can't begin \"solid\": a binary file would look like text.", name)
                 : value;
 }
 
@@ -115,7 +115,7 @@ public static class Exporters3D
     /// <summary>Writes a shape as BREP (OCCT's text format, with any triangulations).</summary>
     public static Result ExportBrep(IShape shape, Stream stream)
     {
-        ArgumentNullException.ThrowIfNull(stream);
+        LayerArgumentNullException.ThrowIfNull(stream);
         return Export(shape, () =>
         {
             stream.Write(Extras.WriteBRep(shape.AsShape(), withTriangles: true));
@@ -134,7 +134,7 @@ public static class Exporters3D
     /// </summary>
     public static Result ExportStep(IShape shape, Stream stream, StepWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(stream);
+        LayerArgumentNullException.ThrowIfNull(stream);
         options ??= ExportTolerances.Step;
         // The model is in millimeters, converted to the file's unit (decision 2707)
         ExportTolerances.Millimetres(options.Unit, nameof(options));
@@ -161,7 +161,7 @@ public static class Exporters3D
     /// </summary>
     public static Result ExportStl(IShape shape, Stream stream, StlWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(stream);
+        LayerArgumentNullException.ThrowIfNull(stream);
         options = ExportTolerances.Filled(options ?? ExportTolerances.Stl);
         var writeOptions = new StlWriteOptions { Ascii = options.Ascii, LinearDeflection = options.LinearDeflection, AngularDeflection = options.AngularDeflection, Producer = options.Producer };
         return Export(shape, () => Stl.Write(MeshTree(shape), stream, writeOptions, cancellationToken));
@@ -178,7 +178,7 @@ public static class Exporters3D
     /// </summary>
     public static Result ExportGltf(IShape shape, Stream stream, GltfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(stream);
+        LayerArgumentNullException.ThrowIfNull(stream);
         var writeOptions = GltfOptions(options ?? ExportTolerances.Gltf);
         return Export(shape, () => Gltf.Write(MeshTree(shape), stream, writeOptions, cancellationToken));
     }
@@ -189,7 +189,7 @@ public static class Exporters3D
     /// </summary>
     public static Result ExportGltf(IShape shape, string path, GltfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(path);
+        LayerArgumentNullException.ThrowIfNull(path);
         options = ExportTolerances.Filled(options ?? ExportTolerances.Gltf);
         if (options.Binary == true)
             return ToFile(path, s => ExportGltf(shape, s, options, cancellationToken));
@@ -217,7 +217,7 @@ public static class Exporters3D
     /// </summary>
     public static Result ExportThreeMf(IShape shape, Stream stream, ThreeMfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(stream);
+        LayerArgumentNullException.ThrowIfNull(stream);
         options ??= ExportTolerances.ThreeMf;
         // The model is in millimeters, converted to the file's unit (decision 2707)
         ExportTolerances.Millimetres(options.Unit, nameof(options));
@@ -236,7 +236,7 @@ public static class Exporters3D
     /// </summary>
     public static Task<Result> ExportBrepAsync(IShape shape, Stream stream, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(stream);
+        LayerArgumentNullException.ThrowIfNull(stream);
         return AsyncIo.ToStreamAsync(stream, s => ExportBrep(shape, s), cancellationToken);
     }
 
@@ -252,7 +252,7 @@ public static class Exporters3D
     /// </summary>
     public static Task<Result> ExportStepAsync(IShape shape, Stream stream, StepWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(stream);
+        LayerArgumentNullException.ThrowIfNull(stream);
         ExportTolerances.Millimetres((options ?? ExportTolerances.Step).Unit, nameof(options));
         return AsyncIo.ToStreamAsync(stream, s => ExportStep(shape, s, options, cancellationToken), cancellationToken);
     }
@@ -271,7 +271,7 @@ public static class Exporters3D
     /// </summary>
     public static Task<Result> ExportStlAsync(IShape shape, Stream stream, StlWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(stream);
+        LayerArgumentNullException.ThrowIfNull(stream);
         return AsyncIo.ToStreamAsync(stream, s => ExportStl(shape, s, options, cancellationToken), cancellationToken);
     }
 
@@ -286,7 +286,7 @@ public static class Exporters3D
     /// </summary>
     public static Task<Result> ExportGltfAsync(IShape shape, Stream stream, GltfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(stream);
+        LayerArgumentNullException.ThrowIfNull(stream);
         ExportTolerances.Millimetres((options ?? ExportTolerances.Gltf).Unit, nameof(options));
         return AsyncIo.ToStreamAsync(stream, s => ExportGltf(shape, s, options, cancellationToken), cancellationToken);
     }
@@ -297,7 +297,7 @@ public static class Exporters3D
     /// </summary>
     public static Task<Result> ExportGltfAsync(IShape shape, string path, GltfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(path);
+        LayerArgumentNullException.ThrowIfNull(path);
         options = ExportTolerances.Filled(options ?? ExportTolerances.Gltf);
         var writeOptions = GltfOptions(options);
         if (options.Binary == true)
@@ -330,7 +330,7 @@ public static class Exporters3D
     /// </summary>
     public static Task<Result> ExportThreeMfAsync(IShape shape, Stream stream, ThreeMfWriteOptions? options = null, CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(stream);
+        LayerArgumentNullException.ThrowIfNull(stream);
         ExportTolerances.Millimetres((options ?? ExportTolerances.ThreeMf).Unit, nameof(options));
         return AsyncIo.ToStreamAsync(stream, s => ExportThreeMf(shape, s, options, cancellationToken), cancellationToken);
     }
@@ -364,7 +364,7 @@ public static class Exporters3D
     // exist, as build123d's export_stl requires.
     internal static Result ToFile(string filePath, Func<Stream, Result> write)
     {
-        ArgumentNullException.ThrowIfNull(filePath);
+        LayerArgumentNullException.ThrowIfNull(filePath);
         var folder = Path.GetDirectoryName(Path.GetFullPath(filePath));
         if (folder is not null && !Directory.Exists(folder))
             throw new DirectoryNotFoundException($"No such folder: {folder}");
