@@ -36,7 +36,8 @@
   `fillet.through-wall`** on a right result (decision 90620). **A chamfer by two lengths, or a length and an angle,
   past one face's end is built as one length's is, with `fillet.past-face-end`** (decision 90609).
 - **The face check costs less where a made face is an exact cylinder:** a straight or circular edge is settled by a bound
-  before the intersector (decision 90621).
+  before the intersector (decision 90621), a straight edge exactly, and the check reuses the edges' check's boxes
+  (decision 90624).
 - **Results change: were wrong. A chamfer by two lengths measured from a curved face beside a plane is measured from the
   plane** (decision 90622): on a knife edge, 5 on its cylindrical wall and 62 on its flat gave 179.5, the piece taken,
   for 9411.9, silent.
