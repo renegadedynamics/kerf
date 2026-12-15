@@ -870,7 +870,7 @@ public class LoftPlainGeometryTests
         // degree), so the joins are as uncut, and the loft is the slab's exact volume. Both cut 0.05: joined so, the bands
         // between the two cuts' points are too thin (0.03 mm) for the crossing proof to tell apart, and the loft is refused
         // as unproved; it is built again paired as before 0.12 (decision 91001), so nothing the base builds is refused,
-        // at arc length's volume
+        // at arc length's volume (49094.983660, Simpson's on the outlines from the reported seam), and warned
         Wire Cut(double w, double d, double z, double cut)
         {
             if (cut == 0)
@@ -891,11 +891,17 @@ public class LoftPlainGeometryTests
         {
             Assert.Equal(8, result.Value.Report.Connectors.Count(c => c.Section == 0));
             Assert.Equal(Slab(80, 20, 5, 40, 40, 5, 30), result.Value.Part.Volume, 1e-6);
+            Assert.DoesNotContain(result.Diagnostics, d => d.Values.Any(v => v.Name == "fell-back"));
         }
         else
         {
             var seam = Assert.Single(result.Value.Report.Connectors, c => c.Section == 0);
             Assert.Equal(ArcLengthVolume(Outline(80, 20, 5), Outline(40, 40, 5), seam, 30), result.Value.Part.Volume, 1e-3);
+            Assert.Equal(49094.983660, result.Value.Part.Volume, 1e-3); // review 5's own Simpson, 2e-4 apart (4e-9)
+            // And says so (review 5 of SW1, S9): one warning, fallen back, naming the refusal
+            var warning = Assert.Single(result.Diagnostics, d => d.Code == ModelingDiagnostics.LoftPairingApproximate && d.Values.Any(v => v.Name == "fell-back"));
+            Assert.Equal(1, warning.Values.Single(v => v.Name == "fell-back").Value);
+            Assert.Contains(ModelingDiagnostics.LoftNotProved.Value, warning.Message);
         }
     }
 

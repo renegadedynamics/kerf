@@ -863,8 +863,9 @@ internal static partial class ControlledLoft
         // Where a pair was matched by its smooth joins (decision 91001) and the loft so built is refused as folding or
         // unproved, it is built again with the pairs paired as before 0.12 (by arc length from the seams the shapes
         // choose), so the match never refuses a loft the base builds (review 4 of SW1, S7: two sections whose sides were
-        // drawn cut 0.05 from a corner made bands too thin for the crossing proof to tell apart). The fall back is traced,
-        // not warned: the loft built is the base's, a valid pairing
+        // drawn cut 0.05 from a corner made bands too thin for the crossing proof to tell apart). The fall back is warned
+        // (review 5 of SW1, S9; as decision 3051's): the loft is not the one Matched defines for these sections, but one
+        // paired by arc length from the seams, and why
         // (only the loft asked for, not its weight hint's trials, which pass their clock and whose refusals are their answer)
         if (clock is not null || SmoothJoinsOff.Value)
             return RunPaired(given, options, surface, objects, clock ?? new ProofClock(options.TimeLimit));
@@ -885,7 +886,11 @@ internal static partial class ControlledLoft
             SmoothJoinsOff.Value = true;
             try
             {
-                return RunPaired(given, options, surface, objects, clock);
+                var built = RunPaired(given, options, surface, objects, clock);
+                WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.LoftPairingApproximate, string.Create(CultureInfo.InvariantCulture,
+                    $"The loft with its sections' smooth joins joined feature to feature was refused ({e.Error.Code}: {e.Error.Message}), so its sections are paired by arc length from their seams instead, not joined feature to feature. Connectors place points exactly where they matter."))
+                    .WithValue("fell-back", 1));
+                return built;
             }
             finally
             {

@@ -221,7 +221,9 @@ public static class ModelingDiagnostics
     /// <c>modeling.loft-pairing-approximate</c>, its values <c>largest</c> (the share of the face), <c>face</c> and
     /// <c>section</c> (the pair's first, from 0), and by arc length throughout <c>fell-back</c>, 1 where the loft with its
     /// curves made to run evenly was refused and the loft as made built in its place. The joined points (vertices,
-    /// connectors, seams) are exact.
+    /// connectors, seams) are exact. Also, with <c>fell-back</c> 1 alone, where <see cref="CornerPairing.Matched"/> joined
+    /// sections' smooth joins feature to feature and that loft was refused (as folding or unproved, named in the message),
+    /// so its sections are paired by arc length from their seams instead (decision 91001).
     /// </summary>
     public static DiagnosticCode LoftPairingApproximate { get; } = new("modeling.loft-pairing-approximate");
 
