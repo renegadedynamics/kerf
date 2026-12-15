@@ -440,8 +440,13 @@ public static class FilletOperations
                     // Where ChFi3d deleted a face beside the edge that the round doesn't wholly take away, as a hole or a bore whose rim
                     // the round reaches, its result isn't the round: the cut in its place, or a failure saying so (review 1's S1;
                     // decision 90615, placeholder). A lookup a face where nothing was deleted
-                    if (options.CheckResult && FilletLimits.LostBeside(solid, specs, options, f => fillet.IsDeleted(f)))
+                    if (options.CheckResult && FilletLimits.LostBeside(solid, specs, options, f => fillet.IsDeleted(f), outcome.Shape(), out bool filletPastBoth))
                     {
+                        if (filletPastBoth)
+                        {
+                            Diagnostic both = FilletLimits.PastBothFailure([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius");
+                            return new EngineOutcome(false, static () => default, Failure: both);
+                        }
                         if (FilletLimits.RoundCut(solid, specs, options, out bool lostOpens, out _) is { } recut)
                         {
                             return lostOpens ? recut with { Warnings = [.. recut.Warnings.IsDefault ? [] : recut.Warnings, FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => s.Radius), "fillet", "radius")] } : recut;
@@ -898,8 +903,13 @@ public static class FilletOperations
                 }
                 // Where ChFi3d deleted a face beside the edge that the chamfer doesn't wholly take away, as a bore whose rim it
                 // reaches: the cut in its place, or a failure saying so, as a fillet's (review 1's S1; decision 90615, placeholder)
-                if (outcome.IsDone && options.CheckResult && FilletLimits.LostBeside(solid, specs, faces, options, f => chamfer.IsDeleted(f)))
+                if (outcome.IsDone && options.CheckResult && FilletLimits.LostBeside(solid, specs, faces, options, f => chamfer.IsDeleted(f), outcome.Shape(), out bool chamferPastBoth))
                 {
+                    if (chamferPastBoth)
+                    {
+                        Diagnostic both = FilletLimits.PastBothFailure([.. specs.Select(static s => s.Edge)], specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer", "length");
+                        return new EngineOutcome(false, static () => default, Failure: both);
+                    }
                     if (FilletLimits.ChamferCut(solid, specs, faces, options, false, out bool lostOpens) is { } recut)
                     {
                         return lostOpens ? recut with { Warnings = [.. recut.Warnings.IsDefault ? [] : recut.Warnings, FilletLimits.ThroughWallWarning([.. specs.Select(static s => s.Edge)], specs.Max(static s => Math.Max(s.Distance, s.SecondDistance ?? 0.0)), "chamfer", "length")] } : recut;

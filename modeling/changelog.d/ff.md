@@ -31,4 +31,6 @@
 - **Results change: were wrong. `Fillet` and `Chamfer` whose contact leaves a face beside the edge only in a short stretch
   (past a V notch's tip, onto a narrow notch's rounded rim) are warned or refused** (Kerf decision 90623), and one that
   deletes a feature away from a curved or concave edge fails (Kerf decision 90615); both were silent.
-
+- **Results change: were wrong. `Fillet` and `Chamfer` whose contact is off a face partly over a notch and partly past the
+  face's end are warned `fillet.past-face-end`, or refused past both faces' ends** (Kerf decision 90623); they were silent.
+  A shallow dimple wholly inside a round or chamfer on a curved edge, a loop or a variable radius is built again (90615).

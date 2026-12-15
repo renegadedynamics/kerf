@@ -554,6 +554,42 @@ internal static partial class FilletLimits
         return operation.Shape();
     }
 
+    // Whether nothing of the shape lies under a stretch of a contact line, from just under it to this depth along the face's inward
+    // normal, over the stretch's whole length (review 7's B2): the shape in common with that rectangle, in the plane through the
+    // contact line and the normal, kept a little inside the stretch's ends (where the contact line crosses the face's outline, its
+    // wall), has no area. A wall the rectangle only touches meets it in a line, of no area; material anywhere in it, a pocket's floor
+    // or a boss below the face, has. A Boolean that fails counts as material: out of the cut, or failed, never built
+    private static bool VoidUnderPiece(Shape shape, Cutter cut, bool first, double from, double to, double depth, double tolerance)
+    {
+        double top = Math.Max(10 * tolerance, depth * 1e-4);
+        double shrink = Math.Min((to - from) / 4, 10 * tolerance);
+        Vector3D normal = new(first ? cut.Corner.One.Normal : cut.Corner.Two.Normal);
+        Vector3D across = new(first ? cut.Corner.One.Inward : cut.Corner.Two.Inward);
+        Point3D At(double place, double down) =>
+            (first ? cut.Contact1(cut.Corner.Start.Translated(new Vector3D(cut.Corner.Along) * place))
+                   : cut.Contact2(cut.Corner.Start.Translated(new Vector3D(cut.Corner.Along) * place)))
+            .Translated(normal * -down);
+        Point3D p1 = At(from + shrink, top), p2 = At(to - shrink, top), p3 = At(to - shrink, depth), p4 = At(from + shrink, depth);
+        var wire = new MakeWire();
+        wire.Add(new MakeEdge(p1, p2).Edge());
+        wire.Add(new MakeEdge(p2, p3).Edge());
+        wire.Add(new MakeEdge(p3, p4).Edge());
+        wire.Add(new MakeEdge(p4, p1).Edge());
+        var face = new MakeFace(new Plane3D(p1, new Direction3D(across)), wire.Wire());
+        if (!face.IsDone)
+        {
+            return false;
+        }
+        Shape sheet = face.Face();
+        Shape? common = Boolean(new Common(), shape, [sheet], out _);
+        if (common is null)
+        {
+            return false;
+        }
+        double whole = p2.DistanceTo(p1) * p3.DistanceTo(p2);
+        return common.Value.AllFaces().Length == 0 || Integral.Area(common.Value) <= 1e-9 * whole;
+    }
+
     // Each cut's change by its own convexity: cut where convex, added where concave (unit 18E), the same figures as one sign for all
     private static EngineOutcome? Checked(Shape shape, Shape solid, History history, Cutter[] cuts)
     {
