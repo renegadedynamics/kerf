@@ -108,6 +108,7 @@ internal partial class UnifySameDomain
         new BrepBuilder().SameParameter(edge, false);
         BrepLibrary.SameParameter(edge, Tool.Tolerance(edge));
         bool any = false;
+        double reach = 0.0;
         for (var reps = new NCollection_List<Shape>.Iterator(_eFmap.GetValue(ShapeCasts.Edge(chain.Value(1)))); reps.More(); reps.Next())
         {
             Face face = ShapeCasts.Face(reps.Value());
@@ -125,6 +126,13 @@ internal partial class UnifySameDomain
             {
                 return GlueEdgesWith3DCurves(chain, first, last);
             }
+            reach = Max(reach, off);
+        }
+        // Kerf (decision 91104): SameParameter set the edge's tolerance from sample points; it covers the curves kept as the
+        // exact check measures them, so the keep doesn't lean on decision 2654's cover
+        if (any && reach > Tool.Tolerance(edge))
+        {
+            new BrepBuilder().UpdateEdge(edge, reach * 1.00001);
         }
         return any ? edge : glued;
     }

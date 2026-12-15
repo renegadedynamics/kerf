@@ -1,4 +1,4 @@
-﻿// Swarf's request 77: a cut that cleaned on Windows x64 and was refused its clean (modeling.not-cleaned) on macOS arm64. A
+// Swarf's request 77: a cut that cleaned on Windows x64 and was refused its clean (modeling.not-cleaned) on macOS arm64. A
 // block 40 × 40 × 20 bored through by a cylinder of radius 10, and a hole of radius 1.7, 3 deep, into the bore's wall at
 // (10, 0, 0), along the wall's normal. Swarf asks besides what the hole's tool cuts behind the face it starts on: the common
 // of the bored block with the tool's half above the start, a sliver between the bore and the plane x = 10 that touches the
@@ -102,5 +102,30 @@ public class GluedEdgeCurvesTests
         Assert.Equal(6, sliver.Value.Faces().Count());
         Assert.True(sliver.Value.Shape.Validate(new ValidationOptions { Exact = true }).IsValid);
         EdgesOnTheirFaces(sliver.Value);
+    }
+
+    // The review's fuzz (kernel decision 91104): a prism on a periodic spline cut by a cylinder turned about X, and the two pieces
+    // fused again. Each piece's clean glues its spline edges with their chain's curves on the faces (91102), close to their
+    // tolerance; the fuse attaches one piece's curve on the side face to the other's coincident edge, and SameParameter set that
+    // edge's tolerance from sample points, 7.665e-7, where the curve is 8.158e-7 off: valid, invalid to the exact check, and
+    // said nothing. The whole is the prism, whose volume is measured on the prism alone
+    [Fact]
+    public void A_spline_prisms_two_pieces_fused_again_are_valid_to_the_exact_check()
+    {
+        var outline = new Spline([new Point3D(10, 0, 0), new Point3D(7, 8, 0), new Point3D(-3, 11, 0), new Point3D(-11, 2, 0), new Point3D(-6, -9, 0), new Point3D(5, -8, 0)], periodic: true);
+        Part prism = Operations.Extrude(Operations.FillOutline(outline).Value, 15).Value;
+        Part tool = ((Part)new Cylinder(18.547630183653734 / 2, 60)).Rotated(Axis3D.XAxis, Angle.FromDegrees(83.88690442493507))
+            .Translated(new Vector3D(-8.673405907430409, 6.576788721874724, 4.544886976734217));
+        var outside = prism.Subtract(tool);
+        var inside = prism.Intersect(tool);
+        Assert.True(outside.IsSuccess, outside.Error?.Message);
+        Assert.True(inside.IsSuccess, inside.Error?.Message);
+        var whole = outside.Value.Add(inside.Value);
+        Assert.True(whole.IsSuccess, whole.Error?.Message);
+        Assert.Empty(whole.Diagnostics);
+        Assert.Equal(prism.Volume, whole.Value.Volume, 1e-6 * prism.Volume);
+        var report = whole.Value.Shape.Validate(new ValidationOptions { Exact = true });
+        Assert.True(report.IsValid, string.Join("; ", report.Problems.Select(p => p.Code.ToString())));
+        EdgesOnTheirFaces(whole.Value);
     }
 }

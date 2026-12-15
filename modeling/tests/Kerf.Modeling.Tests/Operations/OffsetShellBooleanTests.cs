@@ -1,4 +1,4 @@
-﻿// A bowl turned from a Bézier side (or an arc), shelled outwards with its top open, and a box placed on the shell's floor: the
+// A bowl turned from a Bézier side (or an arc), shelled outwards with its top open, and a box placed on the shell's floor: the
 // Booleans of the two lost the floor's slab, a common of -71 where the shell is the answer, and passed their checks (decision
 // 81001). The offset carried the inside wall's surface on past its edge with its parameters moved, its edges grew to 0.83 to
 // cover that, and the check's margins grew with them. Each figure here is worked out apart from Kerf: the slab under a plane
@@ -413,12 +413,13 @@ public class OffsetShellBooleanTests(ITestOutputHelper output)
         double expected = ShellInCentredBox(d), measured = RevolvedShellTests.Measured(made.Value);
         output.WriteLine($"common {measured:F4}, worked out apart {expected:F4}; {string.Join("; ", made.Diagnostics)}");
         Assert.Equal(expected, measured, 2e-3);
-        // Vouched for: no gap at all (exact), or every gap left within a tenth of its vertex's tolerance
+        // Vouched for: no gap at all (exact), or every gap left within a tenth of its vertex's tolerance and the kept result
+        // valid to the exact check (decision 91103, review 1's finding 2)
         foreach (var said in made.Diagnostics.Where(x => x.Code.Value == "boolean.made-again-closed"))
             Assert.True(said.Values.Single(v => v.Name == "exact").Value == 1
                         || said.Values.Single(v => v.Name == "gaps-left-within-tolerance").Value == said.Values.Single(v => v.Name == "gaps-left").Value,
                         said.ToString());
         Assert.DoesNotContain(made.Diagnostics, x => x.Severity == Severity.Warning && x.Code.Value != "boolean.made-again-closed");
-        Assert.True(((Shape)made.Value).AsShape().Validate().IsValid);
+        Assert.True(((Shape)made.Value).AsShape().Validate(new Kerf.Healing.ValidationOptions { Exact = true }).IsValid);
     }
 }

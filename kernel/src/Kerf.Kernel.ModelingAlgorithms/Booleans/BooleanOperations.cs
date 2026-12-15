@@ -1,4 +1,4 @@
-﻿// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
+// Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Booleans.Api;
 using Kerf.Engine.Foundation;
@@ -807,10 +807,11 @@ public static class BooleanOperations
         {
             return best;
         }
-        // A way kept whose gaps left are each within a tenth of its vertex's tolerance is vouched for (decision 91103): it has
-        // passed every check one with none passes, and its measures close each gap (decision 2257). Said by its own value;
-        // exact keeps decision 3088's meaning, no gap at all
-        bool within = remade && open > 0 && GapsWithinTolerance(kept.Shape);
+        // A way kept whose gaps left are each within a tenth of its vertex's tolerance, and which is valid to the exact check, is
+        // vouched for (decision 91103): it has passed every check one with none passes, its measures close each gap (decision
+        // 2257), and no edge is further from its faces than its tolerance. Said by its own value; exact keeps decision 3088's
+        // meaning, no gap at all. The exact check runs only here, on a way kept with gaps all within tolerance
+        bool within = remade && open > 0 && GapsWithinTolerance(kept.Shape) && kept.Shape.Validate(ExactlyChecked).IsValid;
         return Result<ShapeWithHistory<Shape>>.Success(kept, [.. best.Diagnostics, MadeAgainSaid(gaps, given, open, remade, refused, within)]);
     }
 
@@ -827,6 +828,13 @@ public static class BooleanOperations
             .WithValue("exact", remade && left == 0 ? 1 : 0).WithValue("gaps", gaps).WithValue("input-gaps", given).WithValue("gaps-left", left)
             .WithValue("gaps-left-within-tolerance", within ? left : 0);
 
+    // The exact check a way kept with its gaps within tolerance passes to be vouched for (decision 91103)
+    private static readonly ValidationOptions ExactlyChecked = new() { Exact = true };
+
+    // The shortest gap the made-again path counts (GapClosures.Of's default: the model's precision), one value for the count
+    // of gaps and for the reading of those left (decision 91103), so the two read the same gaps
+    private const double SmallestGapCounted = double.NaN;
+
     /// <summary>
     /// Whether every gap <paramref name="shape"/>'s faces have left (<see cref="GapClosures"/>) is no longer than a tenth of
     /// its vertex's tolerance (decision 91103): the two curves on the face end inside that vertex with a margin of ten, so the
@@ -837,7 +845,7 @@ public static class BooleanOperations
         for (var faces = new Explorer(shape, ShapeKind.Face); faces.More(); faces.Next())
         {
             Face face = ShapeCasts.Face(faces.Current());
-            if (GapClosures.Of(face) is not { } arcs)
+            if (GapClosures.Of(face, SmallestGapCounted) is not { } arcs)
             {
                 continue;
             }
@@ -869,7 +877,7 @@ public static class BooleanOperations
         int gaps = 0;
         for (var faces = new Explorer(shape, ShapeKind.Face); faces.More(); faces.Next())
         {
-            gaps += GapClosures.Of(ShapeCasts.Face(faces.Current()))?.Count ?? 0;
+            gaps += GapClosures.Of(ShapeCasts.Face(faces.Current()), SmallestGapCounted)?.Count ?? 0;
         }
         return gaps;
     }
