@@ -104,13 +104,13 @@ internal abstract partial class FilletBuilderBase
     /// <summary>
     /// The overlay the last <see cref="Compute"/> finished on its result (null where it wrote into an operation's overlay, or
     /// gave none): what stands in the result for a sub-shape of the caller's it wrote into, as a face kept whole whose vertex's
-    /// tolerance was raised (lane FF round 13; decision 1136's rule, which the copy at entry kept and 10H5's overlay lost).
+    /// tolerance was raised (decision 1136's rule, which the copy at entry kept and 10H5's overlay lost; decision 90627, placeholder).
     /// </summary>
     private WorkingOverlay? _finished;
 
     /// <summary>
     /// What stands in the result for the caller's <paramref name="shape"/>: the overlay's new TShape for one the last
-    /// <see cref="Compute"/> wrote into (or one above it), else the shape itself (Kerf; decision 1136, lane FF round 13).
+    /// <see cref="Compute"/> wrote into (or one above it), else the shape itself (Kerf; decisions 1136 and 90627, placeholder).
     /// </summary>
     internal Shape Final(in Shape shape) => _finished is { } finished ? finished.Final(shape) : shape;
 

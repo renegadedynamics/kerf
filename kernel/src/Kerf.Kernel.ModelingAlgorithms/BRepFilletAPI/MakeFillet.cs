@@ -536,7 +536,7 @@ internal class MakeFillet : LocalOperation
             }
         }
         // A face kept whole that the computation wrote into (a vertex's tolerance raised) is in the result as the overlay's new
-        // TShape: modified into it (Kerf; decision 1136's rule, restored in lane FF round 13)
+        // TShape: modified into it (Kerf; decisions 1136 and 90627, placeholder)
         if (_generated.IsEmpty() && KeptAs(F) is { IsDefault: false } kept)
         {
             _generated.Append(kept);
@@ -557,8 +557,8 @@ internal class MakeFillet : LocalOperation
                  || _builder.Builder().IsSplit(f, On));
     }
 
-    // The new TShape the computation's overlay gave the caller's face f, where it's a face of the result (Kerf, decision 1136;
-    // lane FF round 13: 10H5's overlay had left this out, so such a face was called deleted and Modified named nothing)
+    // The new TShape the computation's overlay gave the caller's face f, where it's a face of the result (Kerf; decisions
+    // 1136 and 90627, placeholder: 10H5's overlay had left this out, so such a face was called deleted and Modified named nothing)
     private Shape KeptAs(in Shape f)
     {
         Shape now = _builder.Final(f);

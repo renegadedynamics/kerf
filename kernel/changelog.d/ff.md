@@ -73,3 +73,7 @@
 - **Results change: were wrong. A contact that is off its face partly over a notch and partly past the face's end is warned
   `fillet.past-face-end`, or refused where it runs past both faces' ends** (decision 90623); it was built silent.
 - A fillet or chamfer refused for running past both faces' ends now says so, not that it ran into a feature (decision 90615).
+- **History fixed: a face a fillet or chamfer keeps whole, but whose vertex tolerance it raises, is now reported as
+  modified into its copy, not deleted** (decision 90627). This happens on parts whose edges are looser than their
+  vertices. It also ends a false refusal of a right fillet on a loft pinched near its top, which was read as having
+  removed a feature beside the edge.
