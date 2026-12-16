@@ -3,7 +3,135 @@
 All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET packages). Versions follow [SemVer](https://semver.org); before
 1.0 a minor version may break the API.
 
-## Unreleased
+## 0.12.0
+
+0.12.0 is the release for Swarf, the CAD app over Kerf, and for lofts. There is one loft, `Loft`, that follows a
+centerline, rails and tags, ends tangent or curvature-continuous (proved), at a point or on faces with holes, and says
+how far it strays; `Patch` fills a closed loop, tags name what a feature needs, and wire frames give points, splines
+with tangents and curves joined. Sweeps are measured before they are built and return their report. More results
+that came back as a success while wrong are now right or fail (fillets and chamfers that run into the part, Booleans
+and splits near a seam, measures of parts whose edges' tolerances grew, `PlacementAt` on reversed edges), and nothing
+in this package crashes Swarf where `PlacementAt` overflowed the stack. To upgrade, rebuild against the breaking
+changes below (the loft's and the sweep's new forms are the larger part), then read the new codes and warnings. The
+kernel's changes reach this package too: see the kernel's CHANGELOG. Each entry under "In detail" names its decision.
+
+### New
+
+- **One loft:** `Loft(sections, ModelLoftOptions)` returns `Result<LoftedPart>`, its `Part` and its `LoftReport`
+  (what was joined and how, `Overshoot`, `PoleCount`, `LargestDegree`); `SurfaceLoft` lofts open or closed wires into
+  one shell (`LoftedSurface`). Its options: `Centerline`, holding the loft square to a curve, with tilted sections;
+  `Rails` (`LoftRail`, `RailsByHeight`); `Tags` and connectors; `Start` and `End` as a `SectionCondition` (`Free`,
+  `Perpendicular` with a taper, `Tangent`, and `Curvature`, a G2 end proved by Taylor models); `Interpolation`
+  (`LoftInterpolation.Smooth`, `Straight`, `NoOvershoot`) and `CornerPairing` (`Matched`, `DrawingOrder`). Faces with
+  holes and a point at either end are lofted.
+- **Patches:** `new Patch(boundary, options)`, a surface across a closed loop, tangent to faces where asked, with its
+  report (`PatchConstruction.Variational`, a trimmed degree-5 fill for loops of three and of five to eight sides, or
+  the plate), and `Operations.Enclose`, faces of any surface sewn into one solid.
+- **Tags:** `part.WithTag("lid", face)`, `WithTags` and `WithoutTag` name vertices, edges and faces, carried through
+  the operations, found by `Tagged("lid")`, `TaggedFace` and the selector step `Selector.Tagged`;
+  `curve.WithTag("drill", edge, 0.25)` tags a point along an edge.
+- **Wire frames:** `ReferencePoints.Along` (by arc length) and `ReferencePoints.Intersections(edge, face)`, certified;
+  `new Spline([new SplinePoint(p) { Tangents = [...], Weight = w }, ...])`; `Curve.Join(elements, smoothAt)`.
+- **Sweeps with their report:** every `Operations.Sweep` returns `Result<Swept<T>>`, the shape and its `SweepReport`
+  (the frame, the largest twist and tilt, the closing twist, the tightest bend and the corners);
+  `ModelSweepOptions.Frame` (`ModelSweepFrame.MinimalTwist`, the default, or `Up(axis)`) and `Corners`
+  (`SweepCorners`).
+- **Whose a failure is:** the argument exceptions Kerf.Modeling and Kerf.Sketching throw are their own types,
+  `Whose.Caller` by `Diagnostic.Whose`; an info (`Severity.Info`) is carried as a warning is, never thrown; a carried
+  warning is the same `Diagnostic` instance on every object that carries it.
+
+### Fixed: wrong results that are now right or fail
+
+Each of these was a success with no diagnostic (or warned only, where said).
+
+- **Fillets and chamfers that run into the part:** a round wider than a wall beside its edge, over a hole, past the end
+  of a face, over a shallow notch or a blind pocket, or a chamfer by a distance and an angle onto a tangent round
+  (25.7 mm³ off on a fin): each right, warned `fillet.past-face-end` or `fillet.through-wall`, or refused.
+  `FindMaximumFilletRadius` on a shelled box's top edge gave 42, which cuts through the 2 mm wall: now 6.81.
+- **Booleans and splits:** with the `Offset` or `Hollow` of a part turned from a `Bezier` or an arc (since 0.10.0);
+  a Boolean whose result lost an edge where the inputs' faces cross fails `boolean.section-edge-lost`; with a plane
+  face a few tolerances from a seam the sliver between them was lost at small scales, and is right; `Split` by a plane
+  near a torus's seam gave a sliver for `Keep.Bottom`, and splits by a face or shell now prove their pieces and tell
+  their sides from their own faces.
+- **Measures and boxes:** `Volume`, `Area`, `Center` and the moments of a part whose edges' tolerances grew (5e-4 to
+  9e-4 low on a holed plate split at 1e-3), of B-spline faces with crowded knots (1.9% short), and `DistanceTo` a
+  B-spline edge with crowded knots (0.042 too long) are right; `Bounds()` of a trimmed sphere, torus, revolved or
+  lofted face is tight (`new Box(40, 40, 40) & new Sphere(25)` gave ±25 for ±20).
+- **Lofts:** a Curvature end given no weight could balloon to z = 418,096 for sections 10 mm across: it is shortened
+  and warned `modeling.loft-end-shortened`; lofts that stray more than 5% past their sections now warn
+  `modeling.loft-overshoot`; `CornerPairing.Matched` joined rounded sections off their corners (Gridfinity's foot
+  0.89 mm³ short): exact now; a loft whose side left a cap the wrong way is refused.
+- **Positions along a wire:** `PlacementAt` with the Frenet frame on a wire holding a reversed edge pointed against the
+  wire; a wire starting at a degenerate edge (a cone's side) gave NaN; on a polyline with a repeated point, or a
+  B-spline with knots crowded at its end, it overflowed the stack and took Swarf down.
+- **Points on a face:** `Face.IsInside(point, tolerance)` on a loose face called anything more than 1e-12 off it
+  outside; `Operations.FullRound` far from the origin refused a face it now rounds.
+- **Sweeps:** each silent wrong volume found (a sweep that folds, a section too large for its bend, a transformed
+  corner) is refused, made right or said; a face with holes is swept as the outer sweep with its holes inside.
+- **Files:** `ExportStep` of a turned or extruded face whose basis curve is trimmed short of the face wrote it cut
+  short.
+
+### Breaking changes
+
+These no longer compile or link; each says what to do instead.
+
+- **One loft:** `Operations.ControlledLoft` is `Operations.Loft`, `ControlledSurfaceLoft` is `SurfaceLoft`; the old
+  `Loft(sections, ruled, clean)` and `Loft<T>` are gone (`ruled: true` is
+  `new ModelLoftOptions { Interpolation = LoftInterpolation.Straight }`, and the solid is `.Value.Part`); `LoftEnd` is
+  `SectionCondition`, `LoftEnd.Normal` `SectionCondition.Perpendicular`; `LoftReport` has two new required members,
+  `Interpolation` and `Overshoot`. `docs/name-map/renames/0.12.0.tsv` lists them.
+- **Sweeps:** every `Operations.Sweep` returns `Result<Swept<T>>` (read `.Value.Shape`); the path is an `IShape1D`
+  (pass the curve, not `curve.AsShape()`); `ModelSweepOptions.Frame` replaces `IsFrenet`, `Normal` and `Binormal`, and
+  `SweepGuide` is gone; `Corners` replaces `Transition`, and the transformed corner is gone;
+  `SweepReport.ProfileExtent` is `TightestExtent`, `SweepCorner` is `SweepCornerReport`;
+  `ModelingDiagnostics.SweepFrameChanged` is gone.
+- **Selectors:** `Selector.Apply` and `Selector.For` take the object (`IShape`), not a kernel `Shape`.
+- **Splines:** `Spline(points, tangents, tangentScalars, periodic)` and its `Make` are removed: put each tangent on its
+  `SplinePoint`; `BlendCurve`'s `tangentScalars` is `weights`.
+
+These compile but behave differently; each says what to do.
+
+- **Sweeps' defaults:** the minimal-twist frame, and corners refused by default (`modeling.sweep-corner`);
+  `PlacementAt` and `Placements` default to `CurveFrameMode.MinimalTwist`, so a section placed on a path lies in the
+  frame the sweep carries it in. Figures on 3D paths move (35.556907 to 35.556833 for a rounded rectangle along a 3D
+  spline).
+- **Lofts:** corners are matched by shape, and the same however a loft is drawn; by arc length throughout, sections are
+  fitted within 1e-8 mm; a `Straight` loft's faces are planes, cylinders and cones where they lie on one, as 0.11's
+  ruled loft made them; options that conflict fail `modeling.loft-options-conflict`, not an `ArgumentException`;
+  `SectionCondition.Curvature`'s weight is `double?`; a section's index in a loft diagnostic counts a point given first.
+- **Positions along a reversed wire** follow its orientation, and a reversed edge's `Positions` and `Placements` run from
+  its start.
+- **Exceptions:** `Operations.BoundingBox`, `Extrude` and `Fillet` return a failed result where an `ArgumentException`
+  escaped; `Fillet2D` of a wire that isn't planar throws a `ModelingException`, so a `catch (ArgumentException)` no
+  longer catches them; `new Torus(…)` throws `ArgumentException` unless its minor arc runs forward by more than nothing
+  and at most 360°.
+- **`Face.IsInside(point, tolerance)`** on a loose face reads the point's distance against the tolerance.
+
+### Performance
+
+- **Quicker, with the same results:** `PositionAt` on a stiff spline in milliseconds, not up to 0.9 s; `DistanceTo`
+  a B-spline of many poles 18 times; a loft along a long centerline in seconds (about 8 s at 1,000 poles, where it took
+  98 s or more); a split by a face costs less than in 0.11.0 on every case measured.
+- **Slower, or a figure that steps, for right answers (the owner's rulings):**
+  - Lofts' joins (`CornerPairing.Matched` on smooth sections): a smooth join is joined to its partner where the
+    curvature changes by a tenth or more (|Δκ|/max|κ| > 0.1) and the shorter feature either side turns at least a
+    degree (Δκ·ℓ ≥ 1°); equal counts are judged by the mean offset, unequal ones by the farthest. Any threshold leaves
+    a step where a section crosses it: a rounded rectangle lofted to one whose sides shrink below the degree (radius
+    9.91 to 9.915) steps 67.0 mm³ (0.45%), and one near the switch to matching at radius 8.25 about 2.3 mm³ (0.016%).
+  - Lofts measured for how far they stray (`Overshoot`): a vase with square ends about 1.27 times, circle to square
+    to circle 1.18 times; lofts without rails allocate about 0.6% more, for the rails' machinery.
+  - Measures of parts whose edges grew: a Boolean result's first `Volume` 0.12 to 0.27 ms more; a split by a plane of
+    a part whose edges already grew 13% to 22% more. Splits by a face, checked: `Keep.Top`, `Bottom` and `Both` up to
+    about 60% more on a holed plate, mostly the validity check, and `Keep.All` 1.27 to 1.32 times.
+  - `PlacementAt(0)` in the minimal-twist frame 0.19 ms on filleted straight runs, where Frenet takes 0.04 ms; a
+    placement further along up to about 2.4 times Frenet's.
+  - `boolean.made-again-closed` is an info where `exact` is 1 or every gap left is within tolerance, and a warning
+    otherwise: nothing slower, a severity that changes.
+  - The kernel's: fillets' face check (a shell's top edge about 5%), sections proved against missed contacts (1.3 to
+    1.6 times on a part against a moved copy), bug30790.step's `Bounds()` 3.2 times: see its CHANGELOG.
+- **Against 0.11.0, whole models** (the release bench on a quiet machine): to be measured.
+
+### In detail
 
 - **Results change: were wrong. Booleans with the `Offset` or `Hollow` of a part turned (or extruded) from a `Bezier` or
   an arc are right, and the result keeps the tolerance asked outwards** (Kerf 0.12.0, decision 3145; since 0.10.0). A
@@ -88,8 +216,8 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
 - **Results change: were wrong (warned only). A loft with a `SectionCondition.Curvature` end given no weight no longer balloons far past its sections** (Kerf 0.12.0, decision 3206). Where the end's default tangent length carries its end span past the loft's own size (the larger of its largest section's size and the span's length), the tangent is shortened until the bend stays near the section, with the same proved curvature, and the loft warns `modeling.loft-end-shortened`, naming the end, the weight used and how far the default strayed (values `section`, `weight`, `default-largest-of-loft` and `largest-of-loft`, shares of the loft's size, unlike `loft-overshoot`'s `largest`). To build the default shape instead, give the end a weight of 1. Each shortened loft is also measured on the surface built before it is kept. A loft onto a rational face of weight 1e-3 rose to z = 418,096 for sections 10 mm across; it now keeps within z = 2.56. Where no shorter tangent qualifies, the default loft is built and warned of as before: nothing that built before is refused. Lofts within their own size, slender strips (ribs, flanges) measured against their length, and any weight given are unchanged to the bit and still warned of. **API change:** `SectionCondition.Curvature`'s weight is now `double?`, null by default (may be shortened); a weight given, 1 included, is kept. So `new Curvature(faces)` and `new Curvature(faces, 1.0)` are no longer equal records. `SectionCondition.Tangent`'s weight stays `double`. New: `LoftReport.EndReport.Weight`, the weight the end was built with, and `ModelingDiagnostics.LoftEndShortened`.
 - **Fixed: `SurfaceLoft` and `Loft` threw `InvalidOperationException` ("vector has zero norm")** for a Curvature end on a tiny sharp rational face far from the origin (weight 1e-2, 1e-2 across, 1e5 out). It is now refused with `modeling.loft-inexact`, naming the section (decision 3206).
 - **Changed message:** where a Curvature end can't follow its faces' tangent planes, `modeling.loft-inexact` now calls it a "curvature end", not a "tangent end" (decision 3206).
-- **`Loft`: a Curvature end is proved, not only searched** (decisions 3207 to 3210; the guide's "A loft you
-  control").
+- **`Loft`: a Curvature end is proved, not only searched** (decisions 3207 to 3210; the guide's "One loft:
+  `Loft`").
   - Once the search finds the end within 1e-6, every span of every column is bounded against its face over its whole
     length (Taylor models, roundings included), cut into pieces until each piece's bound is within the tolerance. The
     bound is of the same measure as `CurvatureFromRequested` and holds its true value at every point; a value measured
@@ -147,7 +275,7 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
   crossing, touch and stretch within `Constants.Tolerance` with its extent (the kernel's certified `edge.FindMeetings`,
   decisions 3223 to 3228), and `ReferencePoints.Intersection(edge, face)` the one crossing's or touch's point, else
   `modeling.intersection-count` (values `crossings`, `touches`, `stretches`). Options that leave `Tolerance` unset take `Constants.Tolerance`.
-- **`ControlledLoft` takes a centerline** (decisions 3232 to 3237; the guide's "A loft along a centerline").
+- **`Loft` takes a centerline** (decisions 3232 to 3237; the guide's "A loft along a centerline").
   - `ModelLoftOptions.Centerline` holds the loft square to a curve: each section is carried along it in the frame a
     sweep uses (`CurveFrameMode.MinimalTwist`), and blended to the next by the loft's rule, so every section of the
     loft between them lies in the plane square to the centerline. Exact on lines, circular arcs and smooth chains of
@@ -164,9 +292,9 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
     a tapered Perpendicular end leaves at its angle and the centerline's pace.
   - Along a closed centerline the loft runs its way from the first section, through its start where the sections lie
     past it.
-- `ControlledLoft`'s fold proof tests a patch passing an end cap's plane against the cap's outline rather than its box,
+- `Loft`'s fold proof tests a patch passing an end cap's plane against the cap's outline rather than its box,
   so a loft that passes beside a cap (the next coil of a spring) is no longer refused as running into itself.
-- **`ControlledLoft` takes rails and tilted sections along a centerline** (decisions 3239 to 3243).
+- **`Loft` takes rails and tilted sections along a centerline** (decisions 3239 to 3243).
   - Rails: each is followed where it crosses the plane square to the centerline, so the loft stays square to it; exact
     for a straight rail along a line and a circle about an arc's axis, fitted elsewhere within the centerline's
     tolerance (a straight rail or a circle proved so from its poles; a fit smooth across the rail's own knots, its
@@ -203,7 +331,7 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
   they now build. Where such lofts built before, they now take a fifth to four fifths of the poles.
 - The refusal for rails that leave a section with a condition at different speeds (`modeling.loft-rail-against-end`)
   now names `RailsByHeight` as a remedy.
-- **Breaking: `ControlledLoft` takes faces with holes** (decisions 3249 and 3250; the guide's `ControlledLoft`). A face
+- **Breaking: `Loft` takes faces with holes** (decisions 3249 and 3250; the guide's "One loft: `Loft`"). A face
   with holes was an `ArgumentException`; each hole is now carried through every section as a hole through the solid,
   lofted by the outer's rule, spacing and end conditions, and each cap is a face with the holes; a ring's holes run
   right round it. Holes are matched section to section by their centres carried along the outer wires' own pairing, so
@@ -214,7 +342,7 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
   each hole's chain: its inner wire in each face, its seams, connectors and face count (not required: a `LoftReport` made
   without it has none). Lofts without holes build as
   before, to the bit.
-- **`ControlledLoft` starts or ends at a point** (decisions 3252 and 3253; the guide's `ControlledLoft`). A section
+- **`Loft` starts or ends at a point** (decisions 3252 and 3253; the guide's "One loft: `Loft`"). A section
   given as `ShapeFactory.VertexAt(p)`, first or last, closes the loft to a tip: sharp with no condition there, a
   tangent-continuous nose square to an axis with `Perpendicular` or `Along`. New code `modeling.loft-nose-off-axis`
   where the section next to the point doesn't wind once round it along the axis. A point elsewhere, or only points, is
@@ -224,23 +352,23 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
   A nose's weight is the section's own size, not the loft's speed: with two sections to a tip, weight 1 is as
   round at any height (by `Smooth`, a paraboloid, half its cylinder; decision 3254). A seam given for a point that isn't the point
   warns with the new `modeling.loft-seam-ignored`.
-- **New `ControlledSurfaceLoft`, open sections and `LoftedSurface`** (decision 3251; the guide's `ControlledLoft`).
+- **New `SurfaceLoft`, open sections and `LoftedSurface`** (decision 3251; the guide's "One loft: `Loft`").
   Lofts open or closed wires, and points at either end, into one shell, returned as `Result<LoftedSurface>` (a
   `Sketch` and the report). An open section runs whichever way pairs nearer with the one before, by at least twice;
   else the new `modeling.loft-direction-ambiguous`, and a seam at an end says which. Open and closed together fail
   with `construction.loft-sections-differ`, its value `open`; a ring of open sections turned over (a Möbius band) with
   `modeling.loft-ring-twisted`.
-- **Breaking: `ControlledLoft`'s `modeling.loop-not-closed` message** now names `ControlledSurfaceLoft` for open
+- **Breaking: `Loft`'s `modeling.loop-not-closed` message** now names `SurfaceLoft` for open
   sections; the code and value are as before.
-- **Fix: a controlled loft whose side left a cap the wrong way and came back up through it is refused** (decision 3254).
+- **Fix: a loft whose side left a cap the wrong way and came back up through it is refused** (decision 3254).
   The fold proof passed over the side's patches on each cap's own row, so a side that set off from the rim under the cap
   was built, reported valid and proved, with its side through its cap: three circles by `Smooth`, r 10 at z 0, r 4 at
   z 0.3 and r 4 at z 10, dipped 0.41 below the first cap and crossed it all round, as did a circle to a small tilted
   circle near its edge, square at its end. Those patches are now proved to leave the cap on the solid's side, or to pass through its plane only
   off the cap; where that can't be shown the loft fails with `modeling.loft-not-proved` (or `construction.loft-folds`
   where the crossing is found). Lofts that leave their caps cleanly build to the bit as before.
-- **`ControlledLoft` takes a curvature-continuous (G2) end: `SectionCondition.Curvature(faces, weight)`** (decisions 3256
-  to 3260; the guide's "A loft you control").
+- **`Loft` takes a curvature-continuous (G2) end: `SectionCondition.Curvature(faces, weight)`** (decisions 3256
+  to 3260; the guide's "One loft: `Loft`").
   - Tangent to the faces as `Tangent` is, and bending across the section as they do, so reflections run on smoothly
     from the faces into the loft. Only the curvature square to the faces is matched; the loft's change of speed along
     itself is left free.
@@ -285,7 +413,7 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
     with `modeling.loft-options-conflict`; a section that isn't planar with `not-planar`, as before.
   - **Breaking (binary only):** `Perpendicular`'s constructor gains the optional `taper`, so code compiled against the old
     constructor must be rebuilt; source is unchanged. Untapered, a loft builds exactly the poles it built before.
-- **`ControlledLoft`: a Tangent end (and a taper) is measured as finely as it is made**: at every knot across each face
+- **`Loft`: a Tangent end (and a taper) is measured as finely as it is made**: at every knot across each face
   and four points between each two (sixteen more across a span within half the tolerance), not nine points a face, so `EndReport.AngleFromRequested` can be larger than before
   and a loft whose field strays past 1e-7 rad between the nine points is now refused with `modeling.loft-inexact` (a
   torus cut at a slant, lofted Tangent, which built at 1.73e-7 rad). A Tangent field coming within half the tolerance
@@ -293,7 +421,7 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
   square-to-circle loft's side at its square: 684). A field is refined only where it fails or comes within half the
   tolerance, and beside those, not across the whole face (decision 3264). Lofts whose field stays clear of it build the
   same poles.
-- **`ControlledLoft`, a Curvature end with rails, after review 5** (decisions 3268–3271).
+- **`Loft`, a Curvature end with rails, after review 5** (decisions 3268–3271).
   - A rail drawn as several curves joined smoothly well within the end's span builds as the single curve does; it was
     refused as "cut". Each curve takes an equal share of the rail's parameter, so a join close to the section (a Bézier
     split at 1e-3 of it) still jumps the speed there and is refused, loudly. Only a rail fitted to the loft's spacing is refused there, and the message now says why it was fitted.
@@ -320,7 +448,7 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
   - A rail ending on a section's plane far from the origin is found to cross it (the plane test allows the coordinates'
     rounding); a rail that comes within the section's tolerance without crossing its plane no longer says it "misses" it
     by that distance.
-- **`ControlledLoft`, a Curvature end on B-spline faces, after review 7** (decision 3272).
+- **`Loft`, a Curvature end on B-spline faces, after review 7** (decision 3272).
   - A Curvature end's G2 is searched patch by patch of the faces it lies on: each span is broken wherever the section
     crosses one of the face's knot lines, and each piece searched with points for the loft's degree and the face's. A
     B-spline face whose bending varied between the search's points (a bump four of its 400 knot spans wide) built
@@ -333,7 +461,7 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
   - Cost: none on analytic faces (the same poles); on B-spline faces of a few knots the same poles, allocating 20–40% more
     in up to 1.8 times the time; on faces of many knot spans along the section more, as each patch is searched: 400
     under a straight section about five times, and under a degree-20 section 57 about five and 400 about twenty. Lofts without a Curvature end are unchanged.
-- **`ControlledLoft`, a Curvature end on faces whose parameter runs unevenly, after review 8** (decision 3273).
+- **`Loft`, a Curvature end on faces whose parameter runs unevenly, after review 8** (decision 3273).
   - Each piece of the search is sampled in the face's own parameter as well as the loft's, and split where the face's
     parameter turns, the section changes face, or the parameter's speed varies more than twofold. A single Bézier face
     whose parameter bunched about a point of its edge packed a bump of its bending into a few hundredths of a millimetre:
@@ -423,7 +551,7 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
     on one run naming different faces, and one without a point overruled on every run its face holds, fail with
     `modeling.loft-options-conflict`; one whose face doesn't hold the section there, or whose point is off it, with
     `modeling.loft-face-off-section`.
-- **`ControlledLoft` takes tag sets** (decision 3280; the guide's "Tags and rails on a loft").
+- **`Loft` takes tag sets** (decision 3280; the guide's "Tags and rails on a loft").
   - `ModelLoftOptions.Tags` names tags whose one point on each section (a vertex, or a point at a fraction along an
     edge) the loft joins section to section, as a connector would. A point at a fraction splits the loft's faces, not
     the section's curves.
@@ -446,7 +574,7 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
     (NoOvershoot, which flattens the face there), it says `modeling.loft-not-proved`, not that the loft folds.
   - A rail through such a point is refused, naming the rail.
   - A connector from one section's seam to a point away from the other's is still refused as crossing the seams.
-- **`ControlledLoft` follows rails** (decisions 3281 to 3283 and 3287; the guide's "Tags and rails on a loft").
+- **`Loft` follows rails** (decisions 3281 to 3283 and 3287; the guide's "Tags and rails on a loft").
   - `ModelLoftOptions.Rails` takes `LoftRail(curve)` (with an optional `Tag`). Each rail must cross every section once,
     within 5e-8 mm of its curve, and is trimmed where it runs past the end sections.
   - Between rails the sections are turned and scaled about their centres so that they run through every rail, exactly:
@@ -491,8 +619,8 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
   far from zero), the loft now fails loudly wherever it misses, not only where it happened to look; and a loft along
   a straight-segment centerline of more than 4096 segments is refused, as before, without telling you to report a
   bug (decision 3295).
-- **Loft rules: `ModelLoftOptions.Interpolation`, one rule between a controlled loft's sections** (decisions 3296,
-  3298, 3299 and 3302; the guide's `ControlledLoft`). `LoftInterpolation.Smooth`, the default, is the loft as it was,
+- **Loft rules: `ModelLoftOptions.Interpolation`, one rule between a loft's sections** (decisions 3296,
+  3298, 3299 and 3302; the guide's "One loft: `Loft`"). `LoftInterpolation.Smooth`, the default, is the loft as it was,
   to the bit. `LoftInterpolation.Straight` runs straight from each section to the next, with an edge along each section
   within the loft, and never strays past its sections; its faces either side of a section are proved to meet only
   along it (creases that come very near each other without crossing may not be proved, and are refused as
@@ -668,13 +796,13 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
   sphere's, cylinder's or revolved profile's seam, which kernel decision 3344 made fail, now gives the right pieces
   whichever side is kept, as does a sphere split through its poles by a planar B-spline face, which was silently
   wrong. The pieces' faces on the surface whose seam was moved carry the history of the faces given (kernel
-  decisions 3350 to 3353, placeholders). Not yet for a part whose curved faces share an edge round one axis (a
+  decisions 3350 to 3353). Not yet for a part whose curved faces share an edge round one axis (a
   cylinder with a filleted or chamfered rim, a stepped shaft from `Revolve`), nor for any part beside one in the same
   operation: the split is made as before; at scale 1e-3 within 1e-4 rad of its seams its pieces keep an edge grown over
   the sliver by the old seam, and measure right (kernel decision 3350's known limit).
 - Results change: a subtraction, intersection or union with a part whose plane face runs a few tolerances from a torus's,
   cone's or revolved profile's seam is right; at small scales it silently lost the sliver between them (kernel decision
-  3351, placeholder). The seam moved first is the old seam's image in the history, so `Select.New` and `Select.Last`
+  3351). The seam moved first is the old seam's image in the history, so `Select.New` and `Select.Last`
   name only the edges the operation made, as where the seam is left in place, and `VerticesMadeBy` and `EdgesMadeBy`
   credit each moved rim vertex and seam to the step that made it (kernel decision 3354).
 - Failures change: a fault of Kerf's own (`kerf.engine-fault`) met while a subtraction, intersection or union is made
@@ -749,19 +877,17 @@ All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET 
   ("reference edge not in edges"), and `ConstrainedLines` of two points ("Internal error - 1st tangency can't be an Axis
   | point", now the caller's, documented on the constructor).
 
-### Breaking changes (catch behavior)
-
-These threw an `ArgumentException` and now throw a `ModelingException` (an `InvalidOperationException`, `Whose.Refusal`)
-or return a failed result, so a `catch (ArgumentException)` round them no longer catches them (decision 3374):
-- `Operations.BoundingBox`, `Operations.Extrude` (a face that isn't planar, no direction) and `Operations.Fillet` (a
+- **Breaking: what a `catch (ArgumentException)` catches.** These threw an `ArgumentException` and now throw a
+  `ModelingException` (an `InvalidOperationException`, `Whose.Refusal`) or return a failed result, so a
+  `catch (ArgumentException)` round them no longer catches them (decision 3374):
+  - `Operations.BoundingBox`, `Operations.Extrude` (a face that isn't planar, no direction) and `Operations.Fillet` (a
   sketch's or curve's wire that isn't planar): a failed result now, where the exception escaped the result before.
-- `Curve.Fillet2D` and `Sketch.Fillet2D` of a wire that isn't planar: a `ModelingException`, `modeling.not-planar`,
+  - `Curve.Fillet2D` and `Sketch.Fillet2D` of a wire that isn't planar: a `ModelingException`, `modeling.not-planar`,
   `Whose.Refusal`.
-- Constructors that build through the layer's own step threw a `ModelingException` (`modeling.construction-failed`)
+  - Constructors that build through the layer's own step threw a `ModelingException` (`modeling.construction-failed`)
   for these already; only the code is new where one is reached.
-
-The open-wire and unsewable-faces checks changed too, but internally: no public member's exception changes
-(`Shape3D.DraftPrism` and `Face.Make` check closure first, and adding sheets rethrows its own `ArgumentException`).
+  The open-wire and unsewable-faces checks changed too, but internally: no public member's exception changes
+  (`Shape3D.DraftPrism` and `Face.Make` check closure first, and adding sheets rethrows its own `ArgumentException`).
 - **Results change: were wrong (silently). `CornerPairing.Matched` joins smooth sections vertex to vertex** (Kerf 0.12.0, decision 3376; Swarf's request 72). Where neither section of a pair has a sharp corner, Matched now joins their smooth joins as it joins corners, where that doesn't turn one section against the other by more than 5°: with as many joins on each, judged by their mean offset (feature to feature, so a stretched rounded rectangle joins side to side); with different counts, only where every join of the section with fewer lies within 5° of its partner, so offsets either way can't cancel into a twist (a rounded rectangle to a slot is paired as before). A smooth join is a vertex where the pieces meet tangent and the curvature changes by a tenth or more, and where the shorter feature either side (however many pieces it is drawn in) turns at least a degree away from the other's curve: a line meeting an arc, as in rounded rectangles and slots, or arcs whose radii differ by a ninth or more. So results change only for pairs where both sections have such joins and pass that test. Circles and ellipses cut into arcs, G2 splines cut into pieces, circles drawn as cubic Béziers of spans up to about 120°, ovals nearer a circle, and circles with tiny tangent lines (as imports close gaps) have none, and are paired as before, wherever they are cut. Before, such pairs were paired by arc length from the seams, so a side's points met the other section's corner: a straight loft between rounded squares brought in all round (Gridfinity's foot) was not a true slope and came out 0.89 mm³ short. It is now exact, and its Smooth loft, refused before (`loft-not-proved`), builds. Where a loft so matched would be refused as folding or unproved, it is built as before instead and warned (`modeling.loft-pairing-approximate`, `fell-back` 1, naming the refusal). Matched stays the default. Pairs with corners are matched as before.
 - **Results change: convention. A `Straight` loft's faces are planes, cylinders and cones where they lie on one, its sections' lines and arcs stay lines and circles, and its edges along the loft are lines** (decision 3377; Swarf's request 73). As 0.11's ruled loft made them; 0.12's previews made every face and edge a B-spline of the same shape. A face between two lines in a plane is that plane; one between two arcs of circles on one axis is a cone, or a cylinder where the radii are equal. Other faces (a twisted square's sides, a line to an arc) stay B-splines, their lines still lines. The shape is the same: where the plain faces can't be built, the loft is built as before. `GeometryKind` selectors and a corner's `Radius` read as they did in 0.11. Smooth lofts are unchanged, and NoOvershoot ones but for two free sections, which are built as Straight.
 - **Fixed: `modeling.loft-section-edge-on` named the wrong section after a point given first** (decision 3378; Swarf's request 74). It counted only the sections with edges, so both its value `section` and its words named the section before the one refused. So did `modeling.not-planar`'s value for an end that can't be capped, and `modeling.loft-connectors-cross` and `modeling.loft-tags-collapse`. All now count the point. As with every loft diagnostic, the value `section` counts from 0 and the message from 1 ("Section 1" is value 0). Its documentation now says so.
@@ -796,7 +922,7 @@ The open-wire and unsewable-faces checks changed too, but internally: no public 
   reaching 1 or more are fitted as before.
 - **Breaking: every `Operations.Sweep` form returns `Result<Swept<T>>`**: the shape (`.Value.Shape`) with its
   `SweepReport` (the frame, the largest twist, the closing twist, the tightest bend and the corners), as
-  `ControlledLoft` returns its report. Where code read `Sweep(…).Value`, it reads `Sweep(…).Value.Shape`.
+  `Loft` returns its report. Where code read `Sweep(…).Value`, it reads `Sweep(…).Value.Shape`.
 - **Breaking: a sweep's path is an `IShape1D`** (an edge, wire, `Curve`, `Helix`, line object), not a kernel `Shape`:
   pass the curve itself, not `curve.AsShape()`. The forms taking a list of edges stay.
 - **Breaking: `ModelSweepOptions.Frame` replaces `IsFrenet`, `Normal` and `Binormal`; the `SweepGuide` class is
@@ -927,7 +1053,7 @@ The open-wire and unsewable-faces checks changed too, but internally: no public 
 - **Results change: were wrong. `PlacementAt` with the Frenet frame (the default) on a wire holding a reversed edge**
   (decision 3418): its Z ran against the wire's tangent along that edge, on a forward wire too; it now points the way
   the wire runs, as `TangentAt` does. And on a closed wire, `ParameterAt(1)` gave the start's parameter, so
-  `PlacementAt(1, frameMode: CurveFrameMode.CorrectedFrenet)` had the tangent the wire starts with; it now ends as the
+  `PlacementAt(1, frameMode: CurveFrameMode.MinimalTwist)` had the tangent the wire starts with; it now ends as the
   wire does. `ParameterAtPoint` of a closed wire's start is 0, never 1, and so is any point on the wire
   within `Constants.Tolerance` (of length) before its end, the very end included (`Trim(0.5, closed.EndPoint())` is the piece from 0 to
   0.5). A forward closed wire holding a reversed ellipse gave its start as 1.0000000003, so
@@ -940,6 +1066,7 @@ The open-wire and unsewable-faces checks changed too, but internally: no public 
   3418), as its positions do: `[0]` is `StartPoint()` and the last `EndPoint()`. They ran from the end of its curve,
   the edge's end, with each frame already turned to the edge's direction. Forward edges and every wire are unchanged.
   To keep the old order, reverse the list.
+
 ## 0.11.0
 
 0.11.0 is the API release, the one rename before 1.0. The public names follow one set of rules (the full list, old to

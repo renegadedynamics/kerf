@@ -4,7 +4,27 @@ All notable changes to the Kerf.Sketching package. It is versioned with Kerf fro
 2538; its previews were 0.1.0-preview.N), and depends on Kerf.Modeling. Versions follow [SemVer](https://semver.org); before 1.0 a minor version
 may break the API.
 
-## Unreleased
+## 0.12.0
+
+0.12.0 gives a sketch's points and curves tags that carry on to the faces made from it, and points found on a curve
+after each solve. A sketch solves as before, to the bit. Its argument exceptions are Kerf's own types, the caller's by
+`Diagnostic.Whose` (see Kerf.Modeling's CHANGELOG). Each entry under "In detail" names its decision.
+
+### New
+
+- **Tags:** `ConstrainedSketch.Tag`, `Untag` and `Tags`; `SketchSolution.ToCurve()` makes the solved edges into one
+  Kerf.Modeling `Curve` carrying them, for `Operations.FindRegions` to carry on to the faces; the warning
+  `sketching.tag-not-on-curve`.
+- **Points found after solving:** `ConstrainedSketch.PointAlong` and `PointBetween`, by arc length, taking no part in
+  the solve; `SketchSolution.DerivedPosition(id)` asks without throwing; the warning `sketching.derived-point-failed`.
+
+### Breaking changes
+
+- **Argument exceptions:** what Kerf.Sketching throws for a bad argument is its own type, derived from
+  .NET's argument exception it was, with the same message, so code catching those still catches it; `Diagnostic.Whose`
+  calls it `Whose.Caller`. Only a test of the exact type sees the change: use `Assert.ThrowsAny`, or test `Whose`.
+
+### In detail
 
 - **Tags on a sketch's points and curves** (decision 3405): `ConstrainedSketch.Tag("seam", "bottom.start")`,
   `Untag` and `Tags`, kept through every change and solve. `SketchSolution.ToCurve()` (and `ToCurve(ids)`) makes the
@@ -21,6 +41,7 @@ may break the API.
   `ToCurve()`'s curve, for `FindRegions` to carry on. One whose ends aren't on the curve once solved is the warning
   `sketching.derived-point-failed`, and `Position` or `GlobalPoint` of it throws `InvalidOperationException`, saying
   why; `SketchSolution.DerivedPosition(id)` asks without throwing, a `Result<Point2D>`.
+
 ## 0.11.0
 
 0.11.0 is the API release, the one rename before 1.0. The public names follow one set of rules (the full list, old to
