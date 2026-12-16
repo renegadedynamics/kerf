@@ -162,4 +162,64 @@ public class FilletChamferPieceTests
             Assert.Contains("runs into a feature beside the edge", made.Error!.Message);
         }
     }
+
+    // Lane FF review 9, B1: a turning of an outline edge along the corner's edge exactly where its slope is zero at a knot or a
+    // sample was lost in round 11 (round 10 found it): a C2 cubic symmetric about its middle knot, and a NURBS semicircle (its extreme
+    // on a knot, on one of the 64 samples) at two knot layouts. Each turning found by dense sampling of the edge has to be among
+    // Turnings' places (more places are only more splits)
+    public static TheoryData<string> KnotTurnings => ["cubic", "semicircle 0..2", "semicircle 0..3"];
+
+    [Theory]
+    [MemberData(nameof(KnotTurnings))]
+    public void A_turning_exactly_at_a_knot_is_a_split(string which)
+    {
+        double w = Math.Sqrt(2) / 2;
+        (Point3D[] poles, double[] knots, int degree, double[]? weights) = which switch
+        {
+            "cubic" => (new[] { new Point3D(0, 0, 0), new Point3D(10, 0, 0), new Point3D(20, 0, 0), new Point3D(22, 1, 0), new Point3D(20, 2, 0),
+                                new Point3D(10, 2, 0), new Point3D(0, 2, 0) }, new double[] { 0, 0, 0, 0, 1, 2, 3, 4, 4, 4, 4 }, 3, (double[]?)null),
+            "semicircle 0..2" => (Semicircle(), new double[] { 0, 0, 0, 1, 1, 2, 2, 2 }, 2, new[] { 1, w, 1, w, 1 }),
+            _ => (Semicircle(), new double[] { 0, 0, 0, 1.5, 1.5, 3, 3, 3 }, 2, new[] { 1, w, 1, w, 1 }),
+        };
+        var spline = new BSpline(poles, knots, degree, weights);
+        Edge edge = spline.Edges().First();
+        var outline = FillOutline(spline.Edges().Concat(new Line(poles[^1], poles[0]).Edges()));
+        Assert.True(outline.IsSuccess);
+        Face face = outline.Value.Faces().First();
+        var method = typeof(FilletOperations).Assembly.GetType("Kerf.Fillets.FilletLimits")!
+            .GetMethod("Turnings", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+        var places = (List<double>)method.Invoke(null, [face, new Point3D(0, 0, 0), new Direction3D(1, 0, 0)])!;
+        List<double> wanted = Dense(edge);
+        Assert.NotEmpty(wanted);
+        foreach (double x in wanted)
+        {
+            Assert.Contains(places, p => Math.Abs(p - x) < 1e-4);
+        }
+
+        static Point3D[] Semicircle() =>
+            [new Point3D(0, -1, 0), new Point3D(1, -1, 0), new Point3D(1, 0, 0), new Point3D(1, 1, 0), new Point3D(0, 1, 0)];
+    }
+
+    // Where x turns along the edge, from 50,000 steps
+    private static List<double> Dense(Edge edge, int count = 50000)
+    {
+        var turnings = new List<double>();
+        double before = edge.PositionAt(0).X;
+        int previous = 0;
+        for (int i = 1; i <= count; i++)
+        {
+            double x = edge.PositionAt((double)i / count).X;
+            int sign = Math.Sign(Math.Round((x - before) * 1e14));
+            if (sign != 0)
+            {
+                if (previous != 0 && sign != previous)
+                {
+                    turnings.Add(before);
+                }
+                previous = sign;
+            }
+            before = x;
+        }
+        return turnings;
+    }
 }

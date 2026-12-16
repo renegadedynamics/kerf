@@ -850,6 +850,15 @@ internal static partial class FilletLimits
                     var knots = new Kerf.Engine.NCollection_Array1<double>(1, spans + 1);
                     curve.Intervals(knots, Continuity.CN);
                     int degree = Math.Max(0, curve.Degree() - 1);
+                    // Every interior knot too: a turning exactly on one is at both its spans' ends, where neither may see it change
+                    // (review 9's B1); a place that isn't a turning is only a harmless extra split
+                    for (int span = 2; span <= spans; span++)
+                    {
+                        if (knots[span] > t0 && knots[span] < t1)
+                        {
+                            places.Add(Place(curve.Value(knots[span])));
+                        }
+                    }
                     for (int span = 1; span <= spans; span++)
                     {
                         double lo = Math.Max(t0, knots[span]), hi = Math.Min(t1, knots[span + 1]);
@@ -861,7 +870,8 @@ internal static partial class FilletLimits
                         {
                             foreach ((double from, double to) in SignChanges(polynomial))
                             {
-                                places.Add(Place(curve.Value(Halve(Slope, lo + (hi - lo) * from, lo + (hi - lo) * to))));
+                                double at = from == to ? lo + (hi - lo) * from : Halve(Slope, lo + (hi - lo) * from, lo + (hi - lo) * to);
+                                places.Add(Place(curve.Value(at)));
                             }
                         }
                         else
@@ -882,14 +892,23 @@ internal static partial class FilletLimits
         return places;
     }
 
-    // The slope's sign changes found by sampling it at so many intervals, each halved to the change
+    // The slope's sign changes found by sampling it at so many intervals, each halved to the change; a sample where it's exactly
+    // zero is taken as a turning (a NURBS circle's extreme on a knot is one: review 9's B1), and the sign carried across it
     private static void SampledTurnings(Func<double, double> slope, double t0, double t1, int count, Action<double> found)
     {
         double previous = slope(t0);
         for (int k = 1; k <= count; k++)
         {
             double lo = t0 + (t1 - t0) * (k - 1) / count, hi = t0 + (t1 - t0) * k / count, next = slope(hi);
-            if (Math.Sign(previous) != Math.Sign(next) && previous != 0 && next != 0)
+            if (next == 0)
+            {
+                if (k < count)
+                {
+                    found(hi);
+                }
+                continue;
+            }
+            if (previous != 0 && Math.Sign(previous) != Math.Sign(next))
             {
                 found(Halve(slope, lo, hi));
             }
@@ -990,7 +1009,8 @@ internal static partial class FilletLimits
     }
 
     // The stretches of 0 to 1 over which a polynomial changes sign, each holding one change: between its derivative's roots it's
-    // monotone, so it changes sign at most once in each
+    // monotone, so it changes sign at most once in each. Where it's exactly zero at a break between them and the sign differs either
+    // side (the last sign not zero carried across), the change is that point, given as a stretch from it to itself (review 9's B1)
     private static List<(double From, double To)> SignChanges(double[] coefficients)
     {
         var changes = new List<(double, double)>();
@@ -1000,17 +1020,26 @@ internal static partial class FilletLimits
             double[] derivative = [.. Enumerable.Range(1, coefficients.Length - 1).Select(i => i * coefficients[i])];
             foreach ((double from, double to) in SignChanges(derivative))
             {
-                breaks.Add(HalvePolynomial(derivative, from, to));
+                breaks.Add(from == to ? from : HalvePolynomial(derivative, from, to));
             }
         }
         breaks.Add(1);
-        for (int k = 0; k + 1 < breaks.Count; k++)
+        double carried = 0;
+        double? zero = null;
+        for (int k = 0; k < breaks.Count; k++)
         {
-            double a = Evaluate(coefficients, breaks[k]), b = Evaluate(coefficients, breaks[k + 1]);
-            if (a != 0 && b != 0 && Math.Sign(a) != Math.Sign(b))
+            double value = Evaluate(coefficients, breaks[k]);
+            if (value == 0)
             {
-                changes.Add((breaks[k], breaks[k + 1]));
+                zero ??= breaks[k];
+                continue;
             }
+            if (carried != 0 && Math.Sign(carried) != Math.Sign(value))
+            {
+                changes.Add(zero is { } at ? (at, at) : (breaks[k - 1], breaks[k]));
+            }
+            carried = value;
+            zero = null;
         }
         return changes;
     }
