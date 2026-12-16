@@ -13,10 +13,10 @@ All new, over the engine's `BRepPrimAPI`, `BRepBuilderAPI`, `BRepOffsetAPI_MakeP
   (`Edge.Line`, `Wire.FromEdges`, `Face.FromWire`), checked and connected, unlike Topology's raw `Create`.
 - `ShapeTransforms`: `Transformed`, `Mirrored`, `Scaled` (copying geometry where a placement can't express it).
 - `Projections`: wires projected onto shapes. `Surfaces`: `Fill` (plate surfaces through boundary curves, measured
-  against what was asked: decision 87001) and `Coons` (the Coons patch of two to four sides, its boundary exact: decision 87002).
+  against what was asked: decision 3311) and `Coons` (the Coons patch of two to four sides, its boundary exact: decision 3312).
 - Options: `BoxOptions`… where a primitive has more than its sizes, `ExtrudeOptions`, `RevolveOptions`, `SweepOptions`,
   `LoftOptions`, `FillOptions`; enums `Transition` (Transformed, RightCorner, RoundCorner), `SweepFrame` (Frenet,
-  CorrectedFrenet, Fixed, Binormal, Auxiliary, and MinimalTwist, rotation-minimizing off a plane too, decision 86001).
+  CorrectedFrenet, Fixed, Binormal, Auxiliary, and MinimalTwist, rotation-minimizing off a plane too, decision 3381).
 
 ```csharp
 public static class Primitives
@@ -111,20 +111,20 @@ public static class Surfaces
 ```
 
 `Fill` fails `construction.fill-undetermined`, carrying the face, where its plate isn't determined by what it was given
-(decision 89002): a plate of degree d minimises a bending energy that leaves every polynomial of degree d - 1 free, and
+(decision 3330): a plate of degree d minimises a bending energy that leaves every polynomial of degree d - 1 free, and
 where the boundary lies on or near a curve on which such a polynomial vanishes (a circle or other conic at the default
 degree 3, a line at degree 2), another plate as smooth, meeting every constraint within `Tolerance3D`, can lie far from
-the one returned (`spread`, at least; decision 89001). `Fill` fails where the face leans on such a polynomial by more
+the one returned (`spread`, at least; decision 3329). `Fill` fails where the face leans on such a polynomial by more
 than ten times `Tolerance3D` (`allowed`) across itself (`realized`); a flat loop, or a symmetric one, doesn't pull the
 plate that way and fills. OCCT returns such a plate as done; a saddle ring's middle came out 12.7 below the ring where
 symmetry puts it at 0. Degree 2 (`FillOptions.Degree = 2`) is determined by any boundary that isn't straight; a tangency along an edge or a
 point inside also determines degree 3.
 
-The plate's bending energy doesn't depend on how its parameter plane is turned (decision 89005): OCCT stretched it to
+The plate's bending energy doesn't depend on how its parameter plane is turned (decision 3333): OCCT stretched it to
 the points' box, so a long or turned fill differs from OCCT's. `Fill` also fails `construction.fill-ill-conditioned`
 where the plate is singular to working precision and its regularised solution misses the boundary past `Tolerance3D`
-(decision 89006), and, at degree 3, `construction.fill-slope-kink` at a joint of C0 edges that goes on straight in the
-plate's parameters while the edges bend apart, where a smooth plate has no finite-energy answer (decision 89007). Where
+(decision 3334), and, at degree 3, `construction.fill-slope-kink` at a joint of C0 edges that goes on straight in the
+plate's parameters while the edges bend apart, where a smooth plate has no finite-energy answer (decision 3335). Where
 the plate can't be measured for how well its boundary determines it, the fill stands with the warning
 `construction.fill-unmeasured`.
 

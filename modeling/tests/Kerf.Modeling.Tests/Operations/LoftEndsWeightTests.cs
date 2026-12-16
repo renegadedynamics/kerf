@@ -8,7 +8,7 @@ namespace Kerf.Modeling.Tests;
 using Kerf.Modeling;
 
 /// <summary>
-/// Curvature ends with an explicit small weight (a short end tangent), the cases lane FD's probe flagged (decision 90541):
+/// Curvature ends with an explicit small weight (a short end tangent), the cases lane FD's probe flagged (decision 3222):
 /// where proved, the loft's curvature on its end edge, evaluated exactly from its stored surface against the face's closed
 /// form, is within the proved bound, and the bound within the tolerance; and the independent measure, its feet on the edge,
 /// is within the bound and its rounding allowance.

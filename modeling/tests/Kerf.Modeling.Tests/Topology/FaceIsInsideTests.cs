@@ -6,7 +6,7 @@ namespace Kerf.Modeling.Tests.Topology;
 using Kerf.Modeling;
 
 /// <summary>
-/// <c>Face.IsInside</c> and the kernel's <c>IsOnFace</c> on a face alone (kernel decision 89201): a point is on the face
+/// <c>Face.IsInside</c> and the kernel's <c>IsOnFace</c> on a face alone (kernel decision 3336): a point is on the face
 /// where its distance from it is at most the tolerance. They classified the face as a solid, whose ray walks only shells'
 /// faces, so a point more than 1e-12 off the face was off it whatever the tolerance (build123d's <c>Face.is_inside</c> still
 /// does); that refused a full round far from the origin and missed an offset's faces meeting.
@@ -64,7 +64,7 @@ public class FaceIsInsideTests
     public void Points_by_a_large_holed_cylinder_s_seam_and_rims_are_placed_by_their_distance(double s)
     {
         // The 2D classifier's band about an edge is the larger of the two resolutions of a vertex's tolerance, 1e-7 radians
-        // across the seam here (1e-3 at 1e3): its feet are placed by the side of the nearest edge (kernel decision 89203)
+        // across the seam here (1e-3 at 1e3): its feet are placed by the side of the nearest edge (kernel decision 3338)
         var face = (new Cylinder(10 * s, 20 * s) - new Cylinder(2 * s, 30 * s).Rotated(Axis3D.XAxis, Angle.FromDegrees(90)))
             .Faces().First(f => f.GeometryKind == GeometryKind.Cylinder && f.Area > 100 * s * s);
         double r = 10 * s, tol = 1e-7;
@@ -107,7 +107,7 @@ public class FaceIsInsideTests
     public void A_point_inside_a_hole_whose_rim_touches_the_seam_is_off_the_face()
     {
         // Four edge ends meet where the rim touches the seam: the side of the nearest edge couldn't be told from two of them,
-        // and the 2D classifier, untrusted that close to an edge, called a point 1e-4 inside the hole on (kernel decision 89203)
+        // and the 2D classifier, untrusted that close to an edge, called a point 1e-4 inside the hole on (kernel decision 3338)
         double beta = Math.Asin(0.1);
         var hole = new Cylinder(1, 30).Rotated(Axis3D.YAxis, Angle.FromDegrees(90)).Rotated(Axis3D.ZAxis, Angle.FromRadians(-beta));
         var face = (new Cylinder(10, 20) - hole).Faces().First(f => f.GeometryKind == GeometryKind.Cylinder && f.Area > 100);
@@ -144,7 +144,7 @@ public class FaceIsInsideTests
     public void A_point_on_a_dome_by_its_pole_across_from_the_seam_is_on_it()
     {
         // The seam's two copies meet at the pole with the degenerate pole edge between them; taken as a corner of their own,
-        // they put a point on the sphere off it (kernel decision 89203)
+        // they put a point on the sphere off it (kernel decision 3338)
         var n = new Vector3D(Math.Sin(0.3), 0, Math.Cos(0.3));
         var dome = Operations.Split(new Sphere(10), new Frame3D(new Point3D(0, 0, 7), new Direction3D(n.X, n.Y, n.Z)), Keep.Top).Value
             .Faces().First(f => f.GeometryKind == GeometryKind.Sphere);
@@ -472,7 +472,7 @@ public class FaceIsInsideTests
     /// the face by a closed-form test of the face, the gap to it. A point within an edge's own tolerance of that edge, or a
     /// vertex's of that vertex, is on (as the solid classifier has it), whatever the distance; nothing else is excused.
     /// The classifier's polygons sag across a boundary that isn't an iso line by more than these tolerances, so these feet are
-    /// placed by the side of the nearest edge (kernel decision 89203).
+    /// placed by the side of the nearest edge (kernel decision 3338).
     /// </summary>
     [Theory]
     [MemberData(nameof(TrimmedSweeps))]

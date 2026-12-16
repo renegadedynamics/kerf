@@ -9,7 +9,7 @@ using Kerf.Topology;
 namespace Kerf.Engine.Exchange.Step.Export;
 
 /// <summary>
-/// Kerf (decision 91151; Swarf's request 67): a face's swept surface (of revolution or of linear extrusion, or an offset of
+/// Kerf (decision 3379; Swarf's request 67): a face's swept surface (of revolution or of linear extrusion, or an offset of
 /// one) as the STEP writer must write it so that it holds the face. A swept surface's basis curve may be a trimmed
 /// B-spline or Bézier whose face reaches past the trim (its pcurves run there, and the face is the surface evaluated there,
 /// decisions 2683 and 2977), and the writer wrote the basis cut to the trim: the surface read back stopped short of the

@@ -40,13 +40,13 @@ internal class PlateSolver
     private readonly NCollection_Sequence<LinearScalarConstraint> _lScalarConstraints = new();
     private readonly double[] _ddu = new double[10];
     private readonly double[] _ddv = new double[10];
-    // Kerf (decision 89005): the radial kernel's scales, the same in u and v (up to the anisotropy asked for), where
+    // Kerf (decision 3333): the radial kernel's scales, the same in u and v (up to the anisotropy asked for), where
     // OCCT takes each axis over its own half side; _ddu and _ddv scale the polynomial basis only
     private readonly double[] _kdu = new double[10];
     private readonly double[] _kdv = new double[10];
     private int _maxConstraintOrder;
     private bool _polynomialPartOnly;
-    // Kerf (decision 89006): whether the last solve needed OCCT's regularised second Gauss (1e-8 on the polynomial
+    // Kerf (decision 3334): whether the last solve needed OCCT's regularised second Gauss (1e-8 on the polynomial
     // diagonal), which no longer interpolates exactly
     private bool _regularized;
     // OCCT's SolEm caches the last point's U, V, U2, R and L in the plate (Uold, Vold, U2, R, L, through a
@@ -348,7 +348,7 @@ internal class PlateSolver
             _ddv[i] = _ddv[i - 1] / dv;
         }
 
-        // Kerf (decision 89005): the kernel over one length, the box's larger half side, so the plate's energy doesn't
+        // Kerf (decision 3333): the kernel over one length, the box's larger half side, so the plate's energy doesn't
         // change when the parameter plane turns; OCCT's du and dv stretch it to the box, a square, which made a plate
         // on a long or turned domain depend on its frame. The anisotropy asked for still stretches one axis.
         double kernelLength = Math.Max(0.5 * (xmax - xmin), 0.5 * (ymax - ymin));
@@ -1192,13 +1192,13 @@ internal class PlateSolver
 
     /// <summary>
     /// Whether the last solve fell back to OCCT's regularised second Gauss elimination, its matrix singular at the
-    /// first's pivot (Kerf's, decision 89006): the plate then meets its constraints only approximately.
+    /// first's pivot (Kerf's, decision 3334): the plate then meets its constraints only approximately.
     /// </summary>
     internal bool Regularized => _regularized;
 
     /// <summary>
     /// The largest distance between the solved plate and its value constraints (pinpoints of no derivative), 0 when
-    /// there are none or nothing is solved (Kerf's, decision 89006): how far the solve misses what it interpolates.
+    /// there are none or nothing is solved (Kerf's, decision 3334): how far the solve misses what it interpolates.
     /// </summary>
     internal double ValueResidual()
     {
@@ -1218,7 +1218,7 @@ internal class PlateSolver
         return worst;
     }
 
-    /// <summary>Sets the plate as not solved, for a caller that refuses its solution (decision 89006).</summary>
+    /// <summary>Sets the plate as not solved, for a caller that refuses its solution (decision 3334).</summary>
     internal void Refuse() => _ok = false;
 
     public bool IsDone
@@ -1941,7 +1941,7 @@ internal class PlateSolver
 
     /// <summary>
     /// How far the solved plate's free polynomial can move its surface while every constraint stays within its
-    /// tolerance (Kerf's, decision 89001): <paramref name="valueTolerance"/> for a value, and for a derivative of
+    /// tolerance (Kerf's, decision 3329): <paramref name="valueTolerance"/> for a value, and for a derivative of
     /// order k, <paramref name="slopeTolerance"/> divided by the constraints' box's larger half side to the power
     /// k - 1. <see cref="PlateIndeterminacy.None"/> before a solve.
     /// </summary>
@@ -1985,7 +1985,7 @@ internal class PlateSolver
         }
         double h = 0.5 * Math.Max(uMax - uMin, vMax - vMin);
         // A derivative of order k is held as precisely as a value is over the half side h: min(angular, 3D / h) / h^(k-1)
-        // (decision 89001, review 1). At the angular tolerance alone, a slope row that pins the quadratic exactly (a
+        // (decision 3329, review 1). At the angular tolerance alone, a slope row that pins the quadratic exactly (a
         // sphere's cap rim, G1) left it 0.01 h free in length, and the cap, which is that quadratic, failed undetermined.
         double slope = Math.Min(slopeTolerance, valueTolerance / h);
         double Tolerance(int derivativeOrder)

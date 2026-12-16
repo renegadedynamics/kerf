@@ -1,5 +1,5 @@
 // Kerf: the distance bands of elementary surfaces, segments, arcs and points as sign conditions on polynomials of a curve
-// piece's homogeneous coordinates (decision 89603).
+// piece's homogeneous coordinates (decision 3225).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Geometry;
@@ -55,7 +55,7 @@ internal abstract class SurfaceBand(double lower, double upper, LocalFrame frame
 
     internal override double Distance(Vec p) => Math.Abs(Signed(p));
 
-    /// <summary>The sign of the signed distance over the piece (decision 89606).</summary>
+    /// <summary>The sign of the signed distance over the piece (decision 3228).</summary>
     internal abstract SignForm SignOf(Piece piece);
 
     protected (Bernstein X, Bernstein Y, Bernstein Z, Bernstein W) Coordinates(Piece piece) => piece.Local(Frame);
@@ -137,7 +137,7 @@ internal sealed class RoundBand(double lower, double upper, LocalFrame frame, do
 /// distance from the core circle is at most s exactly where G_s ≤ 0, its other factor (ρ + R)² + z² − s² being positive.
 /// G_s is written in the small quantities q = ρ² − R² and S = z² − s², G_s = (q + S)² + 4R²S (homogeneous: times w⁴),
 /// which differ from the old (|p|² + R² − s²)² − 4R²ρ² only by rounding: terms of size R²r², not R⁴, so a thin band far
-/// from the center is told apart (review 1's cost item 4; decision 89603's core-distance form stays beside it).
+/// from the center is told apart (review 1's cost item 4; decision 3225's core-distance form stays beside it).
 /// </summary>
 internal sealed class TorusBand(double lower, double upper, LocalFrame frame, double major, double minor) : SurfaceBand(lower, upper, frame)
 {
@@ -523,7 +523,7 @@ internal sealed class ArcBand : PolynomialBand
 /// <summary>
 /// The distance from a circle of radius R about the local z axis (in the plane z = 0), as polynomials that stay well
 /// conditioned however thin the band: with q = ρ² − R², the distance² is q²/(ρ + R)² + z², and ρ + R lies in [A, B] over
-/// the piece, from the bounds of q (decision 89603). So q²/B² + z² ≤ d² ≤ q²/A² + z², each side a polynomial of small
+/// the piece, from the bounds of q (decision 3225). So q²/B² + z² ≤ d² ≤ q²/A² + z², each side a polynomial of small
 /// quantities near the circle, and the bounds close as the piece shrinks.
 /// </summary>
 internal sealed class CoreDistance

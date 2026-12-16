@@ -96,7 +96,7 @@ public class FailuresAsDataTests
         Assert.Single(((Face)r.Error.Shapes[0]).InnerWires());
 
         // A section of several faces among others: 0.11's loft lofted them side by side; the one loft refuses it (an
-        // object of several faces given alone is lofted through its faces in order, decision 90103)
+        // object of several faces given alone is lofted through its faces in order, decision 3309)
         var two = new Sketch([.. holed.Faces().Select(f => (Shape)f), .. (Placement.Translation(30, 0) * holed).Faces().Select(f => (Shape)f)]);
         Assert.Contains("Section 1 holds 2 faces", KerfAssert.Throws<ArgumentException>(() => Loft([two, Placement.Translation(0, 0, 10) * two])).Message);
 

@@ -5,7 +5,7 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// Decision 90422: <c>BSplineSurface.Segment</c> on u knots crowded closer than its tolerance (1e-9). Inserting a bound
+/// Decision 3153: <c>BSplineSurface.Segment</c> on u knots crowded closer than its tolerance (1e-9). Inserting a bound
 /// merged it with the last knot within 1e-9 rather than the one it stands on, and the start was taken past a knot within
 /// 1e-9: the segment lost spans and was off the surface. Checked against de Boor's algorithm on the poles and knots as
 /// given, independent of the kernel's evaluation.

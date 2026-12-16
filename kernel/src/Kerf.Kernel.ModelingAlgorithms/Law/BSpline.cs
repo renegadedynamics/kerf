@@ -536,7 +536,7 @@ internal sealed class BSpline : Transient
         CheckMutable();
         Standard_DomainError_Raise_if(u2 < u1, "Law_BSpline::Segment");
         double eps = Epsilon(Max(Math.Abs(u1), Math.Abs(u2)));
-        // Kerf (decision 90424, superseding 90422's least gap anywhere): as the curve's. A bound outside the knot range by no
+        // Kerf (decision 3155, superseding 3153's least gap anywhere): as the curve's. A bound outside the knot range by no
         // more than eps is the end knot; eps is at most half the gaps of the spans next to each bound (k⁸ from 0 has five
         // knots within Epsilon(1.0), and the segment lost their spans); and a bound moves onto a knot only if the law's value
         // there moves by less than 1e-7.

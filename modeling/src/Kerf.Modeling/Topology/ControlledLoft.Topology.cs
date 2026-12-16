@@ -9,7 +9,7 @@ internal static partial class ControlledLoft
     /// <summary>
     /// Why a loft's faces didn't close, where it is an edge off a face beside it and the loft is so large that the edges'
     /// 1e-7 mm is finer than its surfaces are held (review 5, S5): its surfaces are fitted to 1e-11 of their coordinates
-    /// (decision 89503), so beyond about 1e4 mm two faces' shared edge can part by more than 1e-7 mm. Said, with what to
+    /// (decision 3282), so beyond about 1e4 mm two faces' shared edge can part by more than 1e-7 mm. Said, with what to
     /// do; otherwise nothing more.
     /// </summary>
     private static string ApartAtSize(IEnumerable<Shell> shells)
@@ -31,16 +31,16 @@ internal static partial class ControlledLoft
     /// <summary>
     /// The solid, built directly (decision 2715): one face per column (two for a ring, cut at a middle section, so no
     /// face meets itself), each breakpoint's edge carrying its curve on both faces it bounds, the end sections' edges
-    /// shared by the lateral faces and the caps. A banded loft (Straight or NoOvershoot, decision 85001) has a band of
+    /// shared by the lateral faces and the caps. A banded loft (Straight or NoOvershoot, decision 3296) has a band of
     /// faces for each span, so each section within it is a row of edges the faces either side share. And its record
     /// (decision 2716), kept only where it names every piece of the sections it was given. Each hole is a loop of faces
-    /// made as the outer's are, turned to face into the hole, and an inner wire of each cap (decision 88002).
+    /// made as the outer's are, turned to face into the hole, and an inner wire of each cap (decision 3250).
     /// </summary>
     private static (Shape Made, ModelHistory? Record) Assemble(List<Loop> loops, double[] v, bool closed, bool banded,
                                                                 IReadOnlyList<Shape> given, Point3D? startTip = null, Point3D? endTip = null, bool surface = false,
                                                                 bool straight = false)
     {
-        // A Straight loft's faces and edges as the plain geometry they are (decision 91002); where that can't be built, as
+        // A Straight loft's faces and edges as the plain geometry they are (decision 3377); where that can't be built, as
         // B-splines, as before: the same shape either way, so nothing is lost but the kinds
         // (the try's warnings, if any, said for the step only where it is kept)
         if (straight && banded)
@@ -56,7 +56,7 @@ internal static partial class ControlledLoft
                 catch (Exception e) when (e is not OutOfMemoryException and not OperationCanceledException)
                 {
                     // Not silent: why the plain faces were given up, for whoever traces the loft (the shape is the same)
-                    System.Diagnostics.Trace.TraceInformation($"Loft: a Straight loft's plain faces (decision 91002) couldn't be built ({e.GetType().Name}: {e.Message}); its faces are B-splines.");
+                    System.Diagnostics.Trace.TraceInformation($"Loft: a Straight loft's plain faces (decision 3377) couldn't be built ({e.GetType().Name}: {e.Message}); its faces are B-splines.");
                     RuledFellBack?.Invoke(e);
                 }
             if (kept is { } ruledMade)
@@ -69,7 +69,7 @@ internal static partial class ControlledLoft
         return AssembleOnce(loops, v, closed, banded, given, startTip, endTip, surface, ruled: false);
     }
 
-    // For tests: told why a Straight loft's plain faces were given up (decision 91002), and made to give them up
+    // For tests: told why a Straight loft's plain faces were given up (decision 3377), and made to give them up
     internal static Action<Exception>? RuledFellBack { get; set; }
     internal static readonly AsyncLocal<bool> RuledFails = new();
 
@@ -77,10 +77,10 @@ internal static partial class ControlledLoft
                                                                 IReadOnlyList<Shape> given, Point3D? startTip, Point3D? endTip, bool surface, bool ruled)
     {
         // An open loop's breakpoints run from its sections' starts to their ends, one more than its columns, and its first
-        // and last edges along the loft bound one face each (decision 88003); a surface loft has no caps
+        // and last edges along the loft bound one face each (decision 3251); a surface loft has no caps
         var open = loops[0].Sections[0].Open;
         // Every section along the loft, a tip among them; a tip's row is one vertex with a degenerate edge for each column
-        // (decision 88004)
+        // (decision 3252)
         var first = startTip is null ? 0 : 1;
         var k = loops[0].Sections.Count + first + (endTip is null ? 0 : 1);
         Point3D? TipAt(int s) => s == 0 && startTip is not null ? startTip : s == k - 1 && endTip is not null ? endTip : null;
@@ -110,7 +110,7 @@ internal static partial class ControlledLoft
                 faces.AddRange(list);
 
         // A loop's lateral faces, its rows' edges and vertices, and its breakpoints' edges. Within a band, a column may be cut
-        // further along the loft (decisions 89504 and 89507: where a rail's curvature can't run on smoothly, or where a
+        // further along the loft (decisions 3283 and 3286: where a rail's curvature can't run on smoothly, or where a
         // column closes to a point at a middle section): its band is then several faces, and the breakpoints either side
         // have an edge for each piece between the cuts of either neighbor
         (List<Face>[,] Lateral, Edge[,] RowEdges, Vertex[,] Vertices, List<Edge>[,] BreakEdges) Lateral(Column[] columns, Point3D[,] points, List<Section> sections)
@@ -149,7 +149,7 @@ internal static partial class ControlledLoft
             }
 
             var vertices = new Vertex[rows.Length, breaks];
-            // Where a column closes to a point on a row's section (decision 89507)
+            // Where a column closes to a point on a row's section (decision 3286)
             bool Closes(int r, int j) => TipAt(rows[r].Section) is null && columns[j].Collapsed.Length > 0 && columns[j].Collapsed[rows[r].Section - first];
             for (int r = 0; r < rows.Length; r++)
             {
@@ -162,7 +162,7 @@ internal static partial class ControlledLoft
                         vertices[r, Next(j)] = vertices[r, j];
             }
             // A Straight loft's ruled faces as planes, cylinders and cones, its sections' lines and arcs as themselves, and its
-            // edges along the loft as lines (decision 91002): each band's face where it lies on one; each row's edge its
+            // edges along the loft as lines (decision 3377): each band's face where it lies on one; each row's edge its
             // section's own line or arc where every face it bounds can carry it (a plane, cylinder or cone does; a B-spline
             // face a line whose parameter runs with the face's); each breakpoint's edge a line where it is one, its
             // parameter running with the faces'. A face whose edges can't all be so stays a B-spline, and so on round
@@ -257,13 +257,13 @@ internal static partial class ControlledLoft
                             }
                 }
             }
-            // Whether a row's edge is its section's own curve (decision 91002)
+            // Whether a row's edge is its section's own curve (decision 3377)
             bool OwnRow(int r, int j) => ownCurves[r, j] is { } own
                 && Enumerable.Range(0, bands.Length).All(b => (bands[b].Bottom != r && bands[b].Top != r) || ruledFaces[j, b] is not null || own.Runs);
 
             // Each row's edges, one per column: the section's own curve there, on every band it bounds
             var rowEdges = new Edge[rows.Length, count];
-            // Where a row is a point bounding two bands (a column closed to a point at a middle section, decision 89507),
+            // Where a row is a point bounding two bands (a column closed to a point at a middle section, decision 3286),
             // each band's face has a degenerate edge of its own there
             Dictionary<(int R, int J, int B, bool Top), Edge>? degenerate = null;
             Edge RowEdge(int r, int j, int b, bool top) => degenerate is not null && degenerate.TryGetValue((r, j, b, top), out var own) ? own : rowEdges[r, j];
@@ -293,7 +293,7 @@ internal static partial class ControlledLoft
                     }
                     if (OwnRow(r, j))
                     {
-                        // The section's own line or arc, on each face as its surface carries it (decision 91002)
+                        // The section's own line or arc, on each face as its surface carries it (decision 3377)
                         var (own, t0, t1, forward, _) = ownCurves[r, j]!.Value;
                         var onOwn = new List<(Curve2D, Surface)>();
                         for (int b = 0; b < bands.Length; b++)
@@ -318,7 +318,7 @@ internal static partial class ControlledLoft
 
             // The cuts' vertices on each breakpoint, made once: on the column after it (or, at an open loop's end, before)
             var cutVertices = cut ? new Dictionary<(int J, double V), Vertex>() : null!;
-            // Where a column closes to a point at the cut (a middle section, decision 89507)
+            // Where a column closes to a point at the cut (a middle section, decision 3286)
             bool ClosesAt(int j, double at)
             {
                 var column = columns[j];
@@ -373,7 +373,7 @@ internal static partial class ControlledLoft
             for (int j = 0; j < breaks; j++)
             {
                 // An open loop's last breakpoint is its last column's far side; each column has its own basis along the
-                // loft (decision 89503), and the two either side carry the same curve
+                // loft (decision 3282), and the two either side carry the same curve
                 var grid = columns[Math.Min(j, count - 1)].Grid;
                 var vBasis = columns[Math.Min(j, count - 1)].VBasis;
                 // The columns without rails share the loft's basis: its knots made once
@@ -401,7 +401,7 @@ internal static partial class ControlledLoft
                     breakEdges[j, b] = [];
                     if (lines[j, b])
                     {
-                        // A line, on each face as its surface carries it (decision 91002)
+                        // A line, on each face as its surface carries it (decision 3377)
                         var (from, to) = (vertices[bands[b].Bottom, j], vertices[bands[b].Top, j]);
                         var (p0, p1) = (from.Point, to.Point);
                         var length = p0.DistanceTo(p1);
@@ -477,7 +477,7 @@ internal static partial class ControlledLoft
             // A breakpoint's edges in a band that lie within [a0, a1], in order. Its ends ascend, so they are one run: from
             // the first edge starting at or after a0, while each ends at or before a1. Found by bisection on the ends kept
             // when the edges were made, not by remaking the ends for every edge of every face, which took a long
-            // centerline's cuts O(n³ log n) (decision 90244)
+            // centerline's cuts O(n³ log n) (decision 3292)
             IEnumerable<Edge> Between(int j, int b, double a0, double a1)
             {
                 var ends = breakEnds[j, b];

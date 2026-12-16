@@ -1,5 +1,5 @@
 // A thin bowl's rim cut by a box whose top lies in the rim's plane, tilted 0.001 degree across the rim's seam (BOOLFLOOR
-// review, S1; kernel decision 89101). OCCT took the wall's crossing with the box's top for the rim's edge, as the crossing a
+// review, S1; kernel decision 3342). OCCT took the wall's crossing with the box's top for the rim's edge, as the crossing a
 // hair from the seam's vertex had grown it, and dropped the sliver above the rim: a Boolean right in its tolerances, wrong
 // by up to half, with no word. Each such cut is now right or fails boolean.section-edge-lost.
 using Kerf.Booleans;
@@ -206,7 +206,7 @@ public class RimSeamTests
         Part box = ReviewBox(d, aboutZ, deg);
 
         // At 0.01 degree the box's bottom, near parallel to the floor, also loses the floor's wedge, which no section shows
-        // (decision 89101) but the volume rules catch
+        // (decision 3342) but the volume rules catch
         bool loose = deg > 0.001;
         RightOrLost(BooleanOperations.Cut([(KShape)shell.Shape], [(KShape)box.Shape]), want, loose);
         ModelRightOrLost(shell, box, want, loose);
@@ -230,7 +230,7 @@ public class RimSeamTests
 
     // OCCT #1643's lofts, which share their first section: cut one way the cut removed nothing, and its section through the
     // middle of their sides is lost; made the other way round it's right, and its section along the shared section's edge,
-    // approximated within its own tolerance, is that edge, not a lost one (decision 89101's clearance takes the section's
+    // approximated within its own tolerance, is that edge, not a lost one (decision 3342's clearance takes the section's
     // tolerance too)
     [Fact]
     public void The_lofts_cut_the_other_way_round_is_right_and_its_section_along_their_shared_edge_isnt_lost()

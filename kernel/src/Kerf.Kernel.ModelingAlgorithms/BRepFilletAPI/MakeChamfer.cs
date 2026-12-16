@@ -409,7 +409,7 @@ internal class MakeChamfer : LocalOperation
             }
         }
         // A face kept whole that the computation wrote into (a vertex's tolerance raised) is in the result as the overlay's new
-        // TShape: modified into it (Kerf; decisions 1136 and 90627, placeholder)
+        // TShape: modified into it (Kerf; decisions 1136 and 3201, placeholder)
         if (_generated.IsEmpty() && KeptAs(F) is { IsDefault: false } kept)
         {
             _generated.Append(kept);
@@ -431,7 +431,7 @@ internal class MakeChamfer : LocalOperation
     }
 
     // The new TShape the computation's overlay gave the caller's face f, where it's a face of the result (Kerf; decisions
-    // 1136 and 90627, placeholder: 10H5's overlay had left this out, so such a face was called deleted and Modified named nothing)
+    // 1136 and 3201, placeholder: 10H5's overlay had left this out, so such a face was called deleted and Modified named nothing)
     private Shape KeptAs(in Shape f)
     {
         Shape now = _builder.Final(f);

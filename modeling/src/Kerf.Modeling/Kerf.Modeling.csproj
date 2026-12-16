@@ -12,7 +12,7 @@
     <InternalsVisibleTo Include="Kerf.Modeling.Tests" />
     <Using Include="Kerf.Topology" />
     <Using Include="Kerf.Geometry" />
-    <!-- The layer's own argument exceptions (LayerArgumentException and kin, decision 91052) -->
+    <!-- The layer's own argument exceptions (LayerArgumentException and kin, decision 3368) -->
     <Using Include="Kerf.Layers" />
   </ItemGroup>
 

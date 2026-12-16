@@ -96,7 +96,7 @@ public class GeomFill_CorrectedFrenetTests
         Assert.Equal(Trihedron.IsCorrectedFrenet, aLaw.EvaluateBestMode());
     }
 
-    // Kerf decision 90243: a parameter before the angle law's first sample is corrected against that sample, as one past
+    // Kerf decision 3291: a parameter before the angle law's first sample is corrected against that sample, as one past
     // its last is against the last. OCCT's bisection (GetAngleAT) never ended there, which hung a loft along a centerline
     // whose arc length's inversion stepped off the start of its curve
     [Fact]
@@ -315,7 +315,7 @@ public class GeomFill_CorrectedFrenetTests
         // On a thread, so a regression fails the test rather than hanging the run
         var setUp = Task.Run(() => law.SetCurve(curve));
         // Ends: a TimeoutException fails the test. Past the turn the law's samples crowd toward it in ulps, which its
-        // interpolation refuses: a loud failure (decision 90522), where OCCT never returned
+        // interpolation refuses: a loud failure (decision 3203), where OCCT never returned
         try
         {
             await setUp.WaitAsync(TimeSpan.FromSeconds(60));

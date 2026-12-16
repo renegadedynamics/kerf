@@ -5,7 +5,7 @@ internal static partial class ControlledLoft
     // How finely a face's reparametrization may be cut before it is given up (and the face warned of)
     private const int MostMapSpans = 256;
     // How far a reparametrized curve may lie from the section's curve at its mapped parameter, at most, proved span by span
-    // (decision 90101): a tenth of the edges' tolerance, so the checks after it still hold the section to 1e-7
+    // (decision 3308): a tenth of the edges' tolerance, so the checks after it still hold the section to 1e-7
     private const double FitTolerance = EdgeTolerance / 10;
     // Far from the origin, the fit's tolerance is at least this share of the curve's furthest pole from it: there 1e-8 mm
     // is within the rounding of the coordinates and of the bound that proves the fit (at 4e5 mm, 1e-8 is 450 units of the
@@ -33,7 +33,7 @@ internal static partial class ControlledLoft
     /// fraction at u is the reference's within a quarter of the tolerance. C(φ(u)) is then fitted at the column's degree
     /// (the largest of its sections' and <paramref name="least"/>, which they are raised to anyway), or the least degree
     /// above it that serves, up to three times the curve's, on one knot vector for every changed section, proved within <see cref="FitTolerance"/> of C(φ(u)) and within a quarter of the pairing's
-    /// tolerance of its length (decision 90101; decision 3075 composed it exactly, at three times its degree). Where any
+    /// tolerance of its length (decision 3308; decision 3075 composed it exactly, at three times its degree). Where any
     /// step can't be done the column is left as made, and the departure measured after says so. Returns whether it
     /// changed any section's curve.
     /// </summary>
@@ -74,7 +74,7 @@ internal static partial class ControlledLoft
             if (changed.Any(s => bases[s] is null))
                 continue;
             // Chosen as when the changed curves were composed exactly, at three times their degree (decision 3075), so the
-            // loft is that loft within the fit's tolerance (decision 90101); no longer held to the kernel's degree 25
+            // loft is that loft within the fit's tolerance (decision 3308); no longer held to the kernel's degree 25
             var degree = Enumerable.Range(0, k).Max(s => changed.Contains(s) ? 3 * bases[s]!.Curve.Degree : curves[s].Degree);
             if (chosen is not { } c || degree < c.Degree || (degree == c.Degree && changed.Count < c.Changed.Count))
                 chosen = (r, changed, degree);
@@ -150,7 +150,7 @@ internal static partial class ControlledLoft
                     nodes.Insert(j + 1, (nodes[j] + nodes[j + 1]) / 2);
         }
 
-        // Fitted, every changed section or none (decision 90101), each within the fit's tolerance of C(φ(u)) and, so the
+        // Fitted, every changed section or none (decision 3308), each within the fit's tolerance of C(φ(u)) and, so the
         // pairing keeps within its tolerance, within a quarter of it times the curve's length (at least its 32-chord
         // polygon's): at the column's degree, or the least above it that comes within the tolerance on the exact
         // composition's own spans, so on no more faces than the composition's (cutting spans finer to reach 1e-8 mm at a
@@ -162,7 +162,7 @@ internal static partial class ControlledLoft
         var own = Math.Max(least, Enumerable.Range(0, k).Max(s => pick.Changed.Contains(s) ? bases[s]!.Curve.Degree : curves[s].Degree));
         var top = composed.Max(c => 3 * c.Curve.Degree);
         (HCurve[] Curves, double[] Bounds)? fit = null;
-        // (up to the kernel's degree 25, where spans are halved if 3p is past it: review of 90101, S1)
+        // (up to the kernel's degree 25, where spans are halved if 3p is past it: review of 3308, S1)
         var most = Math.Min(MostDegree, Math.Max(own, top));
         for (int degree = own; fit is null && degree <= most; degree++)
             fit = LoftFit.Fit(composed, degree, tolerances, MostEvenPoles, finer: degree >= Math.Min(top, MostDegree));

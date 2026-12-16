@@ -27,7 +27,7 @@ public class IntroductoryExamplesTests
         [6] = (188495.55921538753, 7),
         [7] = (21401.923788646673, 18),
         [8] = (5799.999999999997, 14),
-        // 9, 11 and 18: worked out by hand (decision 90401, placeholder). 9 is the chamfered box cut to the rounded rectangle, the
+        // 9, 11 and 18: worked out by hand (decision 3407, placeholder). 9 is the chamfered box cut to the rounded rectangle, the
         // integral of its height over the outline; 11 less the hole, its rim's Pappus ring and four pentagons; 18 less 1000.
         // Native OCCT (and Kerf before the edge strips) read 45706.9022894405, 36177.365057283976 and 44706.90228944052,
         // 9.66e-5 short: the eight edges where the fillets meet the chamfers grew to 2.97e-6, and the faces close on their
@@ -40,7 +40,7 @@ public class IntroductoryExamplesTests
         [12] = (14628.059973873573, 6),
         [13] = (70872.25969468076, 23),
         // 14: build123d's transformed corner of 45° gives 91398.2236861551 (10 faces), 6.8% short; the corner is now refused
-        // unless a rule is chosen (kernel decision 86005). Mitered it holds 98018.448, 7.2 under the section's area times the
+        // unless a rule is chosen (kernel decision 3385). Mitered it holds 98018.448, 7.2 under the section's area times the
         // path's length (98025.641): a miter is exact between straight edges, and here the corner joins an arc of radius 20
         // to the line, so the wedges either side of the miter plane don't cancel
         [14] = (98018.447953408613, 10),
@@ -53,7 +53,7 @@ public class IntroductoryExamplesTests
         [21] = (9091.444627430465, 5),
         [22] = (46778.13736363046, 10),
         [23] = (88619.09277001217, 7),
-        // Kerf's one loft (decision 90103), not the kernel's ThruSections that build123d's loft is: build123d made 102969.880
+        // Kerf's one loft (decision 3309), not the kernel's ThruSections that build123d's loft is: build123d made 102969.880
         [24] = (102987.05532342188, 12),
         [25] = (24387.59273282052, 26),
         [26] = (13952, 11),

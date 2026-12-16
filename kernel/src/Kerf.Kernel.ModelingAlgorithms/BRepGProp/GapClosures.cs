@@ -36,7 +36,7 @@ internal static class GapClosures
     /// vertices' box), 1e-7 of its size. A gap is read as the face missing or added along it, by its length times the face's
     /// width, about a point as far as the shape is wide: 1e-7 of a shape 1e-2 across is 1e-5 of it, and a common of two
     /// cylinders at a scale of 1e-3 moved 3.6e-5 with the point, its curves on its faces ending 4.8e-8 apart at vertices of
-    /// 1e-7 (decision 90401, placeholder). From 1 across, the model's precision as before.
+    /// 1e-7 (decision 3407, placeholder). From 1 across, the model's precision as before.
     /// </summary>
     public static double SmallestGap(in Shape s)
     {

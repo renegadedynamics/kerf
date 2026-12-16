@@ -1,4 +1,4 @@
-// A catalogue of lofts without tags or rails (decisions 89501 to 89507: such lofts build the poles they built
+// A catalogue of lofts without tags or rails (decisions 3280 to 3286: such lofts build the poles they built
 // before L2, apart from those whose consecutive sections have different numbers of corners, which automatic corner
 // matching changes). Shared, by file, with the probe that recorded the base build's hashes
 // (kerf-tools/work/loftguides-proto/catalogue), so it uses the public API only.
@@ -76,7 +76,7 @@ public static class LoftCatalogue
             new ModelLoftOptions { Connectors = [new LoftConnector(0, new SectionPoint.Vertex(1), new SectionPoint.Vertex(2))] });
         yield return new("seams", () => [Regular(3, 10, 0), Regular(4, 10, 20)],
             new ModelLoftOptions { Seams = [new SectionPoint.Vertex(0), new SectionPoint.Vertex(1)] });
-        // The end conditions under each rule that takes them, recorded on the base of L5 (loft ends: decisions 89701 on),
+        // The end conditions under each rule that takes them, recorded on the base of L5 (loft ends: decisions 3255 on),
         // which must leave every loft that asks for neither of its new conditions as it was
         foreach (var rule in new[] { LoftInterpolation.Smooth, LoftInterpolation.NoOvershoot })
         {
@@ -111,8 +111,8 @@ public static class LoftCatalogue
     /// <summary>
     /// A hash of a shape's B-spline faces' poles, weights and knots, in face order; then, after a slash where it has any, a
     /// hash of its planes', cylinders' and cones' kind, frame (origin, axis, x direction, handedness), radius and semi-angle
-    /// (review 1 of SW1, S2: a Straight loft's faces are plain since decision 91002, and the B-splines' hash alone passed
-    /// any change to them). The part before the slash is the hash before 91002, unchanged.
+    /// (review 1 of SW1, S2: a Straight loft's faces are plain since decision 3377, and the B-splines' hash alone passed
+    /// any change to them). The part before the slash is the hash before 3377, unchanged.
     /// </summary>
     public static string PolesHash(IEnumerable<Face> faces)
     {

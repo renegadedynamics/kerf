@@ -36,7 +36,7 @@ public static partial class Operations
     /// A vertex needs no box and is skipped, alone too. An object that needs a box but has no extent along an axis (a
     /// straight edge, or a planar face among solids) is a
     /// failure, <see cref="ModelingDiagnostics.ConstructionFailed"/>; one whose geometry is unbounded (a face on a whole
-    /// plane), whose box is infinite by what it is, is <see cref="ModelingDiagnostics.BoxNotFinite"/> (decision 91061).
+    /// plane), whose box is infinite by what it is, is <see cref="ModelingDiagnostics.BoxNotFinite"/> (decision 3374).
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="shapes"/> is null.</exception>
     public static Result<ModelShape> BoundingBox<T>(IEnumerable<T> shapes) where T : struct, IShape => BoundingBoxOf(Shapes(shapes));
@@ -102,7 +102,7 @@ public static partial class Operations
                     if (boxes[i] is not { } bbox)
                         continue;
                     // No box of no thickness: a failure the geometry decides (a straight edge, a planar face among solids),
-                    // not misuse, as a result op lets no exception out (decision 91061)
+                    // not misuse, as a result op lets no exception out (decision 3374)
                     if (bbox.IsEmpty)
                         return Result<ModelShape>.Failure(Diagnostic.Error(ModelingDiagnostics.ConstructionFailed,
                             $"A box needs extent along every axis, and this {objectList[i].ShapeType} has nothing to bound: its box is empty.").WithShapes(objectList[i]));
@@ -267,7 +267,7 @@ public static partial class Operations
 
     /// <inheritdoc cref="FillOutline{T}(IEnumerable{T})"/>
     /// <remarks>
-    /// Tags on the vertices and edges of the curves given as objects are carried to the face's (decision 83005). Kernel
+    /// Tags on the vertices and edges of the curves given as objects are carried to the face's (decision 3404). Kernel
     /// edges and wires carry none, so a tagged curve's edges (or a constrained sketch's <c>SketchSolution.Edges()</c>) take
     /// none: give the <see cref="Curve"/> itself (<c>SketchSolution.ToCurve</c>); a tag asked of a face made from kernel
     /// edges says so.
@@ -568,7 +568,7 @@ public static partial class Operations
     }
 
     /// <summary>
-    /// Faces sewn into one closed solid (decision 87007): patches (<see cref="Patch"/>) and the faces of sketches, parts and
+    /// Faces sewn into one closed solid (decision 3317): patches (<see cref="Patch"/>) and the faces of sketches, parts and
     /// shells, meeting edge to edge within 1e-6 mm, any surface. The solid is turned outward, its volume positive. Unlike
     /// <see cref="Sew(IEnumerable{Face}, bool)"/>, which makes sheets of planar and cylindrical faces, it takes faces of any
     /// surface and makes a solid of them.
@@ -654,7 +654,7 @@ public static partial class Operations
                                                             faces.Select(f => (Shape)f), solid), CreditRule.Carry, "Enclose");
     }
 
-    // The solid's faces checked for crossing one another (decision 87007): the kernel's validity check doesn't look, and a
+    // The solid's faces checked for crossing one another (decision 3317): the kernel's validity check doesn't look, and a
     // solid whose faces cross has the wrong volume. Each pair of faces whose boxes meet is sectioned; what the section finds
     // away from the edges and vertices the two share is a crossing
     private static void CheckCrossings(Solid solid)
@@ -1434,7 +1434,7 @@ public static partial class Operations
     /// can't be made, with the kernel's code. An object wholly on one side of the plane is kept whole on that side (or
     /// nothing is kept of it on the other). Pieces that aren't the solids divided fail with <c>kerf.invalid-result</c>,
     /// whichever side is kept: a solid's pieces whose volumes don't sum to its, one inside out, or one the plane passes
-    /// through (kernel decision 90301, placeholder). A plane within a few tolerances of a seam of a curved face (a torus's,
+    /// through (kernel decision 3344, placeholder). A plane within a few tolerances of a seam of a curved face (a torus's,
     /// a cone's, a revolved spline's) can make such pieces.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="shapes"/> is null.</exception>
@@ -1450,7 +1450,7 @@ public static partial class Operations
     /// <summary>The objects split by a face or shell, keeping the pieces on top of it, beneath it, or both.</summary>
     /// <remarks>
     /// "Top" is the side a face's normal points to: the same face reversed swaps top and bottom. A piece's side is read from
-    /// its own faces on the splitter (decision 82004, placeholder), so it is the side of the face that cut it off however the
+    /// its own faces on the splitter (decision 3358, placeholder), so it is the side of the face that cut it off however the
     /// splitter folds elsewhere, and a closed splitter (a sphere's face) has its inside beneath its outward normal. A piece
     /// against the splitter from both sides (a sheet twisted through the solid, a shell whose faces' normals disagree) is on
     /// neither: <see cref="Keep.Top"/>, <see cref="Keep.Bottom"/> and <see cref="Keep.Both"/> fail with
@@ -1471,7 +1471,7 @@ public static partial class Operations
     /// <see cref="Keep.Both"/> fail with <see cref="ModelingDiagnostics.NotSplit"/>, and <see cref="Keep.All"/> returns the
     /// pieces. Pieces that aren't valid, or whose volumes (areas, lengths) don't sum to the solid's, fail with
     /// <c>kerf.invalid-result</c>, whichever side is kept; so do a solid's pieces one inside out, or one across a plane face of
-    /// the splitter that covers it (kernel decision 90301, placeholder).
+    /// the splitter that covers it (kernel decision 3344, placeholder).
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="shapes"/> or <paramref name="tool"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="keep"/> is <see cref="Keep.Inside"/> or <see cref="Keep.Outside"/>,
@@ -1516,7 +1516,7 @@ public static partial class Operations
                     // part's solids follows how they were built, not anything a maker sees
                     var what = pieces.Count == 1 ? ObjectWord(obj)
                         : $"the {TopoUtil.KindName(piece).ToLowerInvariant()} at {Point(piece.BoxWithWarnings().Center)} of {ObjectWord(obj)}";
-                    // Sorted by the pieces' own faces on the splitter (decision 82004, placeholder); a piece against it from both sides
+                    // Sorted by the pieces' own faces on the splitter (decision 3358, placeholder); a piece against it from both sides
                     // is on neither
                     var sorted = piece.SplitSorted(by);
                     var (top, bottom) = (sorted.Top, sorted.Bottom);
@@ -1527,7 +1527,7 @@ public static partial class Operations
                     {
                         ShapeList<Shape> all = [.. top, .. bottom, .. sorted.Unsided.Select(u => u.Piece)];
                         WholeOf(piece, all, what, by);
-                        // And not across a plane face of the splitter that covers them (kernel decision 90301, placeholder)
+                        // And not across a plane face of the splitter that covers them (kernel decision 3344, placeholder)
                         sorted.ThrowIfWrong();
                         foreach (var unsided in sorted.Unsided)
                             WarningLog.Raise(Diagnostic.Warning(unsided.Code, unsided.Message(what)).WithShapes(unsided.Shapes(piece, by)));
@@ -1545,7 +1545,7 @@ public static partial class Operations
                             shapes: [piece, by]);
                     // Divided and sorted: the pieces are proved the solid's, as Keep.All's are, whichever side is kept, so a
                     // piece that isn't valid or a part of the solid lost fails rather than being kept or left out unseen
-                    // (decision 82002, placeholder)
+                    // (decision 3356, placeholder)
                     if (count > 1)
                         WholeOf(piece, [.. top, .. bottom], what, by);
                     sorted.ThrowIfWrong();
@@ -1604,7 +1604,7 @@ public static partial class Operations
         double whole = Measure(piece);
         double[] each = [.. pieces.Select(Measure)];
         double sum = each.Sum();
-        // A piece inside out came from a solid given inside out: its pieces sum to its negative volume (decision 90404, placeholder)
+        // A piece inside out came from a solid given inside out: its pieces sum to its negative volume (decision 3410, placeholder)
         if (TopoUtil.Dim(piece) == 3 && (whole < 0 || each.Any(v => v < 0)))
             throw Failures.Expected(DiagnosticCode.InvalidInput,
                 string.Create(System.Globalization.CultureInfo.InvariantCulture,
@@ -1632,7 +1632,7 @@ public static partial class Operations
     /// Sections swept along a path. Faces (and the faces of sketches and solids) sweep into solids, returned as a Part;
     /// edges and wires sweep into faces, returned in a Sketch that holds each section's faces as a shell. With
     /// <see cref="ModelSweepOptions.Multisection"/> the faces' outer wires are the sections of one solid along the path.
-    /// What the sweep will meet is measured before it is built (kernel decisions 86003 to 86007), and returned with it:
+    /// What the sweep will meet is measured before it is built (kernel decisions 3383 to 3387), and returned with it:
     /// a sweep that would be wrong is refused, not built.
     /// </summary>
     /// <param name="sections">The cross sections.</param>
@@ -1721,7 +1721,7 @@ public static partial class Operations
         if (faceList.Count == 0 && edgeList.Count == 0)
             throw Failures.NoFaces("sweep", sectionList, "no faces or curves were given");
 
-        // Measured first, refused where it would be wrong (kernel decisions 86003 to 86005): what each section sweeps out
+        // Measured first, refused where it would be wrong (kernel decisions 3383 to 3385): what each section sweeps out
         // lies within the outer wires' and the curves' reach
         Vector3D? up = options.Frame is ModelSweepFrame.UpFrame u ? u.Direction : null;
         List<Shape> measured = [.. faceList.Select(f => (Shape)f.OuterWire().ValueOrFailure()), .. edgeList.Select(e => (Shape)WireExtensions.MakeWire([e]))];

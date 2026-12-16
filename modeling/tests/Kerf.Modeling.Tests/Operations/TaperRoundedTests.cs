@@ -710,7 +710,7 @@ public class TaperRoundedTests
             Assert.Equal(Kerf.DiagnosticCode.InvalidResult, thick.Error!.Code);
             Assert.Contains("its faces cross each other where an offset cone runs on towards its apex", thick.Error.Message);
             // What was made is carried, and is the wrong solid. Its eight edges down the corners grew to 1.79 (vertices to 2.1):
-            // the faces' figure (148.82 to 148.84 before the edge strips, decision 90401, placeholder) moved by 0.47 with the
+            // the faces' figure (148.82 to 148.84 before the edge strips, decision 3407, placeholder) moved by 0.47 with the
             // point it was taken about; closed on the edges' curves 145.52 to 145.64, still 0.13 apart as the faces cross;
             // a mesh of it holds 121.9. None is the exact 145.952
             Assert.True(thick.TryGetInvalid(out var made));

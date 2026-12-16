@@ -245,7 +245,7 @@ public static class Sweeps
     /// <summary>A sweep through several profiles (wires or vertices) placed along <paramref name="path"/>.</summary>
     /// <remarks>
     /// The corrected Frenet frame can fail where others work (OCCT #1630: its binormal turns over on some planar curves,
-    /// decision 86001), so by default the others are tried: see <see cref="SweepOptions.TryOtherFrames"/>.
+    /// decision 3381), so by default the others are tried: see <see cref="SweepOptions.TryOtherFrames"/>.
     /// </remarks>
     /// <exception cref="ArgumentException">No profiles, a profile that isn't a wire or a vertex, or a frame option
     /// missing its value.</exception>
@@ -281,11 +281,11 @@ public static class Sweeps
     }
 
     /// <summary>
-    /// Kerf (decision 86002): a failed sweep of closed profiles round a closed spine whose frame comes back turned says so,
+    /// Kerf (decision 3382): a failed sweep of closed profiles round a closed spine whose frame comes back turned says so,
     /// with the angle: the section can't meet itself where the spine closes, whatever the spine's corners. OCCT measured
     /// the turn (<c>TransformInG0Law</c>) and threw it away, and the failure read as a fault of the shapes. In the
     /// minimal-twist frame, which spreads the turn along the spine, a failure round a closed spine with corners is
-    /// <see cref="ConstructionDiagnostics.SweepClosedCornersTurned"/> (decision 86010).
+    /// <see cref="ConstructionDiagnostics.SweepClosedCornersTurned"/> (decision 3390).
     /// </summary>
     private static Result<ShapeWithHistory<Shape>> ClosingTurnSaid(Result<ShapeWithHistory<Shape>> failed, IReadOnlyList<Shape> profiles,
                                                                    Wire spine, SweepOptions options)
@@ -329,7 +329,7 @@ public static class Sweeps
     }
 
     /// <summary>
-    /// Kerf (decision 86010, review 1's S3): a failed minimal-twist sweep round a closed spine with corners, whose frame
+    /// Kerf (decision 3390, review 1's S3): a failed minimal-twist sweep round a closed spine with corners, whose frame
     /// comes back turned, is <see cref="ConstructionDiagnostics.SweepClosedCornersTurned"/>. The turn is spread along the
     /// spine, so the frame does come back to itself, but the section then turns about each straight edge, and OCCT's
     /// corners (right or round) don't trim tubes that turn: every such spine the review and its probes tried failed, as
@@ -372,7 +372,7 @@ public static class Sweeps
     }
 
     /// <summary>
-    /// Kerf (decisions 86001, 86002): the frames a sweep along <paramref name="spine"/> with <paramref name="options"/> places
+    /// Kerf (decisions 3381, 3382): the frames a sweep along <paramref name="spine"/> with <paramref name="options"/> places
     /// its sections in, after its corners are treated, as the sweep itself computes them: for each edge of the spine in
     /// order, <paramref name="perEdge"/> + 1 frames evenly over its parameter range, and the closed spine's closing turn.
     /// </summary>
@@ -409,7 +409,7 @@ public static class Sweeps
     }
 
     /// <summary>
-    /// Kerf (decision 86004): what a sweep of <paramref name="profiles"/> along <paramref name="spine"/> with
+    /// Kerf (decision 3384): what a sweep of <paramref name="profiles"/> along <paramref name="spine"/> with
     /// <paramref name="options"/> will meet, measured on its own laws without building it: its tightest bend against the
     /// sections' reach towards the centre of curvature (proved below 1, or found at or past it), the spine's joins and the
     /// sections' reach into each, and the frames' twist.
@@ -498,7 +498,7 @@ public static class Sweeps
         return (MinimalTwist.Angle(t0, n0, carried), pipe.SpineLength());
     }
 
-    // The minimal-twist frame's rate round a closed spine (decision 86002): the closing turn wrapped into (−π, π], spread
+    // The minimal-twist frame's rate round a closed spine (decision 3382): the closing turn wrapped into (−π, π], spread
     // evenly by length so that the frame comes back to itself; 0 otherwise
     private static double TwistRate(Wire spine, SweepOptions options, out double? closing)
     {
@@ -582,7 +582,7 @@ public static class Sweeps
             {
                 InexactFits.Report(pipe.ErrorOnSurface(), options.Tolerance, "the swept surface");
             }
-            // Kerf (tolerance census, decision 86008): the corners' fillings (Sweep.BuildEdge, Sweep.BuildFace) stored edge
+            // Kerf (tolerance census, decision 3388): the corners' fillings (Sweep.BuildEdge, Sweep.BuildFace) stored edge
             // and face tolerances of 0.3 to 0.85 where 1e-4 was asked, silently: a tolerance grown past ten times the one
             // asked (and than the least tolerance a shape stores, Precision.Confusion), the surface's own error and the inputs'
             // is said, as a fit kept past its tolerance is
@@ -604,7 +604,7 @@ public static class Sweeps
             return options.CheckResult ? outcome with { Valid = true } : outcome;
         }, Failure, progress, cancellationToken, options.CheckResult ? "The sweep's result" : null,
            made => SurfaceFolds.Problem(made, ConstructionDiagnostics.SweepFolds, "sweep", SweepAdvice)
-                   // Kerf (decision 86006): the path coming back on itself, proved clear or the surfaces intersected
+                   // Kerf (decision 3386): the path coming back on itself, proved clear or the surfaces intersected
                    // (a single straight edge can't come back on itself: review 2)
                    ?? (built is null || built.Location is { LawCount: 1 } one && SweepMeasures.Straight(one)
                        ? null : SweepCrossing.Problem(built, SweepMeasures.ReachOf(built), options.Tolerance, SweepAdvice))
@@ -613,7 +613,7 @@ public static class Sweeps
     }
 
     /// <summary>
-    /// Kerf (decision 86005): the warning for a sweep made with <see cref="TransitionMode.Transformed"/> whose spine has a
+    /// Kerf (decision 3385): the warning for a sweep made with <see cref="TransitionMode.Transformed"/> whose spine has a
     /// corner, a join of its location law turning by more than the corner angle; null for none. Transformed turns the
     /// section round such a join, and the volume near it is wrong.
     /// </summary>

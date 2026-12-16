@@ -3,14 +3,14 @@ using System.Globalization;
 
 namespace Kerf.Modeling;
 
-// Which face a Tangent or Curvature end carries on, decided once for each run of its section (decision 89733). Each edge
+// Which face a Tangent or Curvature end carries on, decided once for each run of its section (decision 3279). Each edge
 // of the section is matched to the faces' own edges as whole runs: where an edge of a face runs along the section, within
-// the hold distance, the face lies on one side of it, read off that edge exactly (decision 89731's convention); where the
+// the hold distance, the face lies on one side of it, read off that edge exactly (decision 3277's convention); where the
 // section runs inside a face, the face straddles it. Each run, a stretch along which the same faces lie the same ways, is
 // then decided once, and every point of it asks only its run's face.
 internal static partial class ControlledLoft
 {
-    /// <summary>How a face given to an end lies along a stretch of its section (decision 89733).</summary>
+    /// <summary>How a face given to an end lies along a stretch of its section (decision 3279).</summary>
     private enum Lying : byte
     {
         /// <summary>Not on the section there.</summary>
@@ -39,7 +39,7 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// How a face lies at a point of an end's section, and whether, lying nowhere there, it has an edge running along the
-    /// section between one and two hold distances away with the face beyond it (decision 89733's band).
+    /// section between one and two hold distances away with the face beyond it (decision 3279's band).
     /// </summary>
     private readonly record struct Look(Lying Lying, bool Band);
 
@@ -219,10 +219,10 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// How each face given lies at p of an end's section, its tangent there t (decision 89733). Each boundary edge of a face
+    /// How each face given lies at p of an end's section, its tangent there t (decision 3279). Each boundary edge of a face
     /// (not a seam's) that runs along the section (within 26°) within two hold distances of p is read: within one, the
     /// face lies beyond the section or under the loft, by the direction into the face across that edge (its normal, as its
-    /// orientation has it, across the edge's tangent as the face walks it; decision 89731's convention), a face with such
+    /// orientation has it, across the edge's tangent as the face walks it; decision 3277's convention), a face with such
     /// edges both ways a sliver; between one and two, beyond, it is the band. A face with no such edge within one hold
     /// distance that holds p inside its boundary straddles the section. A face carrying on within the section's plane is a
     /// cap; one whose surface is singular at its edge, untold.
@@ -304,7 +304,7 @@ internal static partial class ControlledLoft
         return past;
     }
 
-    /// <summary>Which side of the section a face lies by its edge along it, at the edge's parameter t (decision 89731's
+    /// <summary>Which side of the section a face lies by its edge along it, at the edge's parameter t (decision 3277's
     /// convention, exact): beyond, under the loft, a cap, or untold where its surface is singular there.</summary>
     private static Lying EdgeLie(Section section, Face face, Bounded.Side side, double t, Vector3D tangent, FaceCache cache)
     {
@@ -346,7 +346,7 @@ internal static partial class ControlledLoft
     private const int RunCompared = 9;
 
     /// <summary>
-    /// An end's runs (decision 89733), decided: along each edge of the section, the faces' lying at the middle of each gap
+    /// An end's runs (decision 3279), decided: along each edge of the section, the faces' lying at the middle of each gap
     /// between <see cref="RunPoints"/> even points and the faces' corners on it, a change between two found by bisection to
     /// a thousandth of the hold distance (snapped to a corner within the hold distance); each run, a stretch alike, then
     /// decided once (<see cref="Decided"/>).
@@ -573,7 +573,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// Each run of an end decided once (decision 89733): a face picked for it, else the first face beyond the section
+    /// Each run of an end decided once (decision 3279): a face picked for it, else the first face beyond the section
     /// (by an edge, or straddling it), the others beyond compared with it at <see cref="RunCompared"/> points and refused
     /// where any disagrees (<see cref="ModelingDiagnostics.LoftFacesDisagree"/>, naming them and how to pick one); else
     /// the first under the loft, followed with a warning; else a sliver, followed with a warning; faces under the loft and

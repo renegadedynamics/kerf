@@ -11,13 +11,13 @@ using Xunit.Abstractions;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// Decisions 90220 and 90221: the derivatives of high-degree Bezier and B-spline curves and surfaces, by the geometry
+/// Decisions 3158 and 3159: the derivatives of high-degree Bezier and B-spline curves and surfaces, by the geometry
 /// (D0 .. D3, DN) and by the adaptors (their cache), against exact rational arithmetic on the same poles, weights and
 /// knots (the textbook global de Boor scheme and derivative poles, then the quotient rule, in fractions); and a
 /// degree-elevated circle against its closed form. Degrees above the gate (15) up to 25, one surface with a low-degree direction (5),
-/// and (decision 90224) rational spans of degree 6 to 14 whose weights spread past the weight gate (by 100 and 10^4),
+/// and (decision 3162) rational spans of degree 6 to 14 whose weights spread past the weight gate (by 100 and 10^4),
 /// rational with weights spread by 10^4 and not, one span and several (a double interior knot among them), at each
-/// span's ends and just inside them. Each path has its own bound, near its measured worst (decision 90228), so that a
+/// span's ends and just inside them. Each path has its own bound, near its measured worst (decision 3166), so that a
 /// stable path that lost accuracy would fail. The class runs alone (<see cref="OcctPathSwitch"/>): its tests against
 /// OCCT's path switch the process-wide flag.
 /// </summary>
@@ -25,7 +25,7 @@ namespace Kerf.Kernel.ModelingData.Tests;
 public partial class HighDegreeDerivativesTests(ITestOutputHelper output)
 {
     /// <summary>
-    /// Decision 90228: the bound per path, relative to the largest derivative of the same or lower order, inside the
+    /// Decision 3166: the bound per path, relative to the largest derivative of the same or lower order, inside the
     /// domain. Measured worst (round 4): the geometry (D0 .. D3, DN, every span kind) 1.19e-12; the adaptors' D0 .. D2
     /// 1.18e-12; the adaptors' D3 1.05e-12 here (these cases have clamped-heavy local knots; on uniform and periodic
     /// knots it reaches 1e-11, see <see cref="AdaptorD3Tol"/>). About 4× the measured worst, so a regression to 5e-11
@@ -187,7 +187,7 @@ public partial class HighDegreeDerivativesTests(ITestOutputHelper output)
 
     private IEnumerable<CurveCase> CurveCases()
     {
-        // degree 6 to 14: rational spans with weights spread past the weight gate only (decision 90224); the rest there is
+        // degree 6 to 14: rational spans with weights spread past the weight gate only (decision 3162); the rest there is
         // OCCT's, to the bit (LowDegreeEvaluationBitsTests)
         foreach (int degree in new[] { 6, 9, 12, 14, 15, 16, 20, 25 })
         {
@@ -402,7 +402,7 @@ public partial class HighDegreeDerivativesTests(ITestOutputHelper output)
             (15, 16, true, false),  // multi-span, non-rational, both above the gate
             (20, 2, true, true),    // multi-span, rational
             (15, 5, true, true),    // one direction above the gate, one a typical low degree
-            (8, 3, false, true),    // degree 6 to 14 with spread weights (decision 90224): Bezier
+            (8, 3, false, true),    // degree 6 to 14 with spread weights (decision 3162): Bezier
             (3, 10, true, true),    // the same transposed, multi-span
             (14, 6, true, true),    // both directions past the weight gate's degree
         ];
@@ -552,7 +552,7 @@ public partial class HighDegreeDerivativesTests(ITestOutputHelper output)
     [Fact]
     public void Off_the_domain_the_adaptors_evaluate_a_stable_path_curve_or_surface_by_the_geometry()
     {
-        // decision 90230: outside a stable-path span's [start, end] (an end span asked for a parameter off the domain)
+        // decision 3168: outside a stable-path span's [start, end] (an end span asked for a parameter off the domain)
         // the adaptors' Bernstein cache would extrapolate with alternating terms (up to 30 times OCCT's adaptor), so
         // they evaluate the geometry itself; the same values to the bit, in every direction a surface can leave by
         foreach (SurfaceCase c in SurfaceCases())
@@ -616,7 +616,7 @@ public partial class HighDegreeDerivativesTests(ITestOutputHelper output)
         }
     }
 
-    // ---- Segment (decision 90225) ----
+    // ---- Segment (decision 3163) ----
 
     [Fact]
     public void Segments_of_high_degree_and_weighted_Beziers_evaluate_as_the_original()
@@ -677,7 +677,7 @@ public partial class HighDegreeDerivativesTests(ITestOutputHelper output)
         }
         output.WriteLine($"worst relative error {worst:E2} ({worstWhat})");
         // 1.7e-12 at the worst, on the piece reaching outside [0, 1] (extrapolation is not a convex combination);
-        // OCCT's power-basis Segment (aa9183011): see decision 90225
+        // OCCT's power-basis Segment (aa9183011): see decision 3163
         Assert.True(worst < 5e-12, $"worst relative error {worst:E2} ({worstWhat})");
     }
 

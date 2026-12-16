@@ -371,7 +371,7 @@ public sealed partial class BezierCurve2D : BoundedCurve2D
         CheckMutable();
         _closed = (Math.Abs(Value(u1).DistanceTo(Value(u2))) <= Constants.Resolution());
 
-        // Kerf (decision 90225): on the stable path (BSplCLib.TakesStablePath) the piece's poles by blossoming, not
+        // Kerf (decision 3163): on the stable path (BSplCLib.TakesStablePath) the piece's poles by blossoming, not
         // through OCCT's power basis (PLib.Trimming), which loses up to 3^degree of the rounding there
         if (global::Kerf.Engine.Geometry.Splines.BSplCLib.TakesStablePath(Degree, IsRational ? _weights!.AsSpan() : default))
         {

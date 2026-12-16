@@ -6,7 +6,7 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// GeomLib.ExtendSurfByLength keeps the surface where it was at the same parameters, whatever route it takes (decision 81001):
+/// GeomLib.ExtendSurfByLength keeps the surface where it was at the same parameters, whatever route it takes (decision 3145):
 /// a face's pcurves stay in the old parameters, and a surface carried on with them moved leaves its edges up to the extension's
 /// length from it. The exact conversion of a surface of revolution moved them (its angle reparametrised), and an offset shell's
 /// edges grew to 0.83 to cover that, where the real gap was 3.5e-5; a Boolean with the shell then lost its floor.

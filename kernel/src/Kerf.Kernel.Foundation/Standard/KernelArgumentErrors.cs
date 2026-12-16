@@ -267,7 +267,7 @@ internal sealed class KernelArgumentNullException : ArgumentNullException, IKern
 /// of data only Kerf makes (its own fits, patches and measured boxes). It is the
 /// kernel's argument exception as before, the same type and message, carrying Kerf's bug mark too, so
 /// <see cref="Kerf.Diagnostic.Whose(Exception)"/> says <see cref="Kerf.Whose.Bug"/> where it would say
-/// <see cref="Kerf.Whose.Caller"/> (decision 91053).
+/// <see cref="Kerf.Whose.Caller"/> (decision 3369).
 /// </summary>
 internal static class KernelFaults
 {

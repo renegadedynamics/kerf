@@ -174,7 +174,7 @@ internal class CurvePointExtrema
 
                 double periodJump = 0.0;
                 double tolCoeff = (_myusup - _myuinf) * global::Kerf.Engine.Foundation.Precision.PConfusion();
-                // Kerf (decision 90423): never more than half the least gap between two knots. Wider, every knot within it of
+                // Kerf (decision 3154): never more than half the least gap between two knots. Wider, every knot within it of
                 // the range's start (or end) was passed over, and the spans between them sampled as one: knots k⁸ from 0 put
                 // nine spans and a pole's width per span within 1e-9 of it, ten even samples missed the nearest point, and the
                 // distance to the curve was 0.04 too long. Knots 2e-9 (of the range) or more apart see OCCT's tolerance.

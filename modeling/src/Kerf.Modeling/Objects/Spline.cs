@@ -4,7 +4,7 @@ using System.Globalization;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// A point a <see cref="Spline"/> passes through, with what its tangent does there (decision 84003): free where
+/// A point a <see cref="Spline"/> passes through, with what its tangent does there (decision 3413): free where
 /// <see cref="Tangents"/> is empty; otherwise every condition holds at once, measured on the curve to 1e-9 rad.
 /// </summary>
 /// <param name="Point">The point the spline passes through, exactly.</param>
@@ -53,7 +53,7 @@ public sealed record SplinePoint(Point3D Point)
 }
 
 /// <summary>
-/// A condition on a <see cref="Spline"/>'s tangent at one of its <see cref="SplinePoint"/>s (decision 84003). A direction
+/// A condition on a <see cref="Spline"/>'s tangent at one of its <see cref="SplinePoint"/>s (decision 3413). A direction
 /// (<see cref="Along"/>, <see cref="PerpendicularTo"/>) fixes it; a plane (<see cref="TangentTo"/>,
 /// <see cref="TangentToFace"/>) keeps it in that plane, the curve choosing the direction within it.
 /// </summary>
@@ -86,11 +86,11 @@ public abstract record SplineTangent
 
 /// <summary>
 /// A spline through points, in order, exactly, with conditions on its tangent at any of them
-/// (<see cref="SplinePoint"/>; decisions 84003 and 84004).
+/// (<see cref="SplinePoint"/>; decisions 3413 and 3414).
 /// </summary>
 public class Spline : BaseEdgeObject
 {
-    // The shape its points made, so a placed copy maps them and a copy around other geometry is known (decision 84005)
+    // The shape its points made, so a placed copy maps them and a copy around other geometry is known (decision 3415)
     private readonly Shape _made;
 
     /// <summary>
@@ -216,7 +216,7 @@ public class Spline : BaseEdgeObject
     }
 }
 
-/// <summary>How a <see cref="Spline"/> is made from its points and conditions, and checked (decision 84003).</summary>
+/// <summary>How a <see cref="Spline"/> is made from its points and conditions, and checked (decision 3413).</summary>
 internal static class SplineBuilder
 {
     /// <summary>The most the curve's tangent may differ from a condition, measured, in radians.</summary>

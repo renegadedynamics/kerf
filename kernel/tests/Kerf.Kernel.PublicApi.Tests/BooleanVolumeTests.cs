@@ -64,7 +64,7 @@ public class BooleanVolumeTests
         Assert.Null(Check(BooleanKind.Intersect, Box(10), Box(10, at: 10 - 5e-7), Compound()));
 
     // Overlapping by 1e-3, a slab of 0.1, past ten times their tolerances though under a thousandth of their size: the points of
-    // their faces inside each other prove an empty common wrong, as they prove a cut that removed nothing wrong (decision 81004;
+    // their faces inside each other prove an empty common wrong, as they prove a cut that removed nothing wrong (decision 3148;
     // the common was passed, the depth of the grid's points a thousandth of the size)
     [Fact]
     public void An_empty_common_of_shapes_that_overlap_past_their_tolerances_fires_as_the_cut_does()
@@ -209,7 +209,7 @@ public class BooleanVolumeTests
         Fires(Check(BooleanKind.Intersect, Box(10), Box(20), Box(10.005)));
     }
 
-    // A solid of the result turned inside out is wrong however small, within every margin (decision 81004: a shell less a box
+    // A solid of the result turned inside out is wrong however small, within every margin (decision 3148: a shell less a box
     // whose top was 1e-5 below its rim made a solid of -0.0316): a cut that removed nothing, with a cube of 0.02 inside out
     [Fact]
     public void A_result_with_a_solid_inside_out_fires_however_small()
@@ -221,10 +221,10 @@ public class BooleanVolumeTests
     [Fact]
     public void A_rule_broken_past_a_loose_inputs_reach_fails()
     {
-        // 0.05 on a box of 10 is loose beside it (decision 81003), and its tolerances reach only their vertices' balls, 8 x
+        // 0.05 on a box of 10 is loose beside it (decision 3147), and its tolerances reach only their vertices' balls, 8 x
         // 4/3 pi 0.05^3 = 0.004 of volume: a common 5 too large, which the margin grown with that tolerance once excused (and
         // review 1's reach, its area times 0.05, 30), now fails, past what the tolerance reaches, and no point proves it either
-        // way (decision 81004); between tight inputs it fails too
+        // way (decision 3148); between tight inputs it fails too
         Fires(Check(BooleanKind.Intersect, Loosened(0.05), Box(20), Box(10.05)), "Only an input's loose tolerance, 0.05, could excuse it",
               "past even what that tolerance reaches");
         Fires(Check(BooleanKind.Intersect, Box(10), Box(20), Box(10.05)));

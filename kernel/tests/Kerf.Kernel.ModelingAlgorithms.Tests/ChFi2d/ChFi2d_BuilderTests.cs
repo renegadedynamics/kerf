@@ -281,7 +281,7 @@ public class ChFi2d_BuilderTests
         // a quarter arc of radius 5 about the origin, moved by (10, 0, 0): from (15, 0) to (10, 5), then up the line
         // x = 10. OCCT's isCW took the arc's middle point without the edge's location, and its shrinking projected the
         // located ends on the curve without it (occt-issues.md, unit 5R's ChFi2d_AnaFilletAlgo isCW row; decision
-        // 16715).
+        // 1472).
         var aCircle = new CircleCurve3D(new Frame3D(new Point3D(0, 0, 0), new Direction3D(0, 0, 1)), 5.0);
         Edge anArc = new MakeEdge(aCircle, 0.0, Math.PI / 2).Edge();
         Edge aMoved = ShapeCasts.Edge(anArc.Moved(new Placement(Transform3D.Translation(new Vector3D(10, 0, 0)))));
@@ -320,7 +320,7 @@ public class ChFi2d_BuilderTests
         // a square of 10 with a square hole of 4: a fillet of radius 2 on an outer corner, a chamfer of 1 by 1 on an
         // inner one, then the fillet removed. Each result has its two wires, closed, and the area of the cut corners
         // (OCCT put every edge into one wire: occt-issues.md, unit 5R's ChFi2d_Builder::BuildNewWire row; decision
-        // 16717)
+        // 1474)
         var aPoly = new MakePolygon();
         foreach (Point3D aP in new[] { new Point3D(3, 3, 0), new Point3D(3, 7, 0), new Point3D(7, 7, 0), new Point3D(7, 3, 0) })
         {

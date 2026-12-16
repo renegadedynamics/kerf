@@ -1,6 +1,6 @@
 // Swarf's 0.12 feedback on the loft (lane SW1): a Straight loft's faces and edges as the plain geometry they are (decision
-// 91002, Swarf's request 73), CornerPairing.Matched joining smooth joins as it joins corners (decision 91001, request 72),
-// and the edge-on refusal naming its section as the other loft refusals do (decision 91003, request 74). Volumes are
+// 3377, Swarf's request 73), CornerPairing.Matched joining smooth joins as it joins corners (decision 3376, request 72),
+// and the edge-on refusal naming its section as the other loft refusals do (decision 3378, request 74). Volumes are
 // checked against figures worked out here, independently of the loft.
 using Kerf.Construction;
 using static Kerf.Modeling.Operations;
@@ -62,7 +62,7 @@ public class LoftPlainGeometryTests
 
     private static readonly ModelLoftOptions Straight = new() { Interpolation = LoftInterpolation.Straight };
 
-    // ---- Request 73: a Straight loft's faces planes, cylinders and cones, its edges lines and arcs (decision 91002) ----
+    // ---- Request 73: a Straight loft's faces planes, cylinders and cones, its edges lines and arcs (decision 3377) ----
 
     [Theory]
     [InlineData(CornerPairing.DrawingOrder)]
@@ -184,7 +184,7 @@ public class LoftPlainGeometryTests
         }
     }
 
-    // ---- Request 72: Matched joins smooth joins as it joins corners (decision 91001) ----
+    // ---- Request 72: Matched joins smooth joins as it joins corners (decision 3376) ----
 
     [Fact]
     public void MatchedJoinsTheFootsSmoothJoinsVertexToVertex()
@@ -214,7 +214,7 @@ public class LoftPlainGeometryTests
     {
         // A rounded square's corners widened from 6 to 11: each corner's two line-to-arc joins move apart, one about 10°
         // back round the square and one about 10° on, so their offsets cancel. Equal counts of real joins are joined vertex
-        // to vertex, as corners are (decision 91001): sides to sides, corners to corners, and the section halfway up is the
+        // to vertex, as corners are (decision 3376): sides to sides, corners to corners, and the section halfway up is the
         // rounded square of corner 8.5, so Simpson's rule on the areas is exact
         var result = Loft([RoundedRectangle(40, 40, 6, 0), RoundedRectangle(40, 40, 11, 20)], Straight);
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -233,7 +233,7 @@ public class LoftPlainGeometryTests
     public void MatchedJoinsASlotToAWiderSlotSideToSide()
     {
         // A slot of centres ±10 and radius 10 to one of centres ±14 and radius 6: four joins each, which move either way
-        // as the slot is reshaped, their mean offset 0, so they are joined (equal counts, decision 91001): sides to sides,
+        // as the slot is reshaped, their mean offset 0, so they are joined (equal counts, decision 3376): sides to sides,
         // ends to ends, the section halfway up the slot of centres ±12 and radius 8. A slot's area is πr² + 4cr, quadratic
         // in the height, so Simpson's rule is exact: 11678.348
         Wire Slot(double c, double r, double z)
@@ -566,7 +566,7 @@ public class LoftPlainGeometryTests
         // Review 2 of SW1, S4: two circles drawn as cubic Béziers whose spans differ (as SVG, font or mesh-to-CAD outlines
         // draw them), their cuts at 90/135/225/270 and 80/145/215/280, so the offsets between them, −10, +10, −10 and +10,
         // cancel in the mean. Their curvature jumps at each cut by 0.1 % to 1.4 %, under the tenth that makes a smooth join
-        // (decision 91001), so they are paired by arc length as before; counted as joins, the mean let them be joined
+        // (decision 3376), so they are paired by arc length as before; counted as joins, the mean let them be joined
         // quadrant by quadrant and the loft came out 0.15 % short. The volume is the circles' cylinder or frustum within
         // the Béziers' own error, the most either outline's area differs from its circle's (2.1e-4), worked out here
         double[] first = [90, 45, 90, 45, 90], other = [80, 65, 70, 65, 80];
@@ -613,7 +613,7 @@ public class LoftPlainGeometryTests
     [InlineData(0.3, 1e4, true)]
     public void AnOvalsJoinsAreMatchedOnlyWhereItsCurvatureJumpsByATenth(double epsilon, double scale, bool joined)
     {
-        // An oval lofted to itself at 0.7 × (decision 91001; review 2 of SW1, S4): its joins are smooth joins only where
+        // An oval lofted to itself at 0.7 × (decision 3376; review 2 of SW1, S4): its joins are smooth joins only where
         // the curvature jumps by a tenth of itself or more, ε/(1 + ε) ≥ 0.1, so ε past 1/9, at any scale. Either way the
         // outlines are similar about one centre, each point paired with its own scaled, so the volume is h/3·(A0 + √(A0 A1)
         // + A1) on the areas worked out here
@@ -631,7 +631,7 @@ public class LoftPlainGeometryTests
     {
         // 40 × 20 with corners of 5 to a slot of radius 10, centres ±10: eight joins against four. Matched long sides to long
         // sides, the slot's joins would lie 6.3° and more from their partners, past 5°, so the pair is paired by arc length
-        // from its seams, as before 0.12 (the owner's ruling after review 3 of SW1; review 2, S5; decision 91001): 14929.836
+        // from its seams, as before 0.12 (the owner's ruling after review 3 of SW1; review 2, S5; decision 3376): 14929.836
         Wire Slot(double z)
         {
             Circle3D Circle(double cx) => new(new Frame3D(P(cx, 0, z), new Direction3D(0, 0, 1), new Direction3D(1, 0, 0)), 10);
@@ -658,7 +658,7 @@ public class LoftPlainGeometryTests
         // Circles of radius 10 with flats 0.5 or 2 long (they turn 2.9° and 11.5° from the arcs, so they are smooth joins),
         // four flats against three, +10°, −10° and 0 apart: a mean of 0 matched them and twisted the loft 0.15 % to 0.17 %
         // short (review 3 of SW1). Unequal counts have no one-to-one correspondence, so they are judged by the farthest
-        // join, 10° from its partner (the owner's ruling, decision 91001), and the pair is paired by arc length from its
+        // join, 10° from its partner (the owner's ruling, decision 3376), and the pair is paired by arc length from its
         // seams, as before, at Simpson's volume on the outlines
         var result = Loft([Slivers(10, 0, first, flat), Slivers(10, 10, second, flat)], Straight);
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -678,7 +678,7 @@ public class LoftPlainGeometryTests
     public void CirclesWithFlatsOfEqualCountsAreJoinedFlatToFlat(double flat)
     {
         // Three flats against three, +10°, −10° and 0 apart: equal counts are feature to feature, judged by their mean
-        // offset, 0 (the owner's ruling, decision 91001), so each flat is joined to its partner and the arcs between by arc
+        // offset, 0 (the owner's ruling, decision 3376), so each flat is joined to its partner and the arcs between by arc
         // length. The volume is Simpson's on the outlines paired so between the connectors the loft reports, worked out here
         double[] first = [0, 120, 240], second = [10, 110, 240];
         var result = Loft([Slivers(10, 0, first, flat), Slivers(10, 10, second, flat)], Straight);
@@ -758,7 +758,7 @@ public class LoftPlainGeometryTests
     {
         // Review 3 of SW1, S6: two circles carrying tangent slivers (8 joins against 6, or 6 against 6), the slivers' offsets
         // +x, −x and 0 cancelling in the mean. A sliver's curvature jumps by all of it, but it turns less than a degree from
-        // its neighbour's arc (1e-4 and 1e-2 rad here), so isn't a smooth join (decision 91001), and the pair is paired by
+        // its neighbour's arc (1e-4 and 1e-2 rad here), so isn't a smooth join (decision 3376), and the pair is paired by
         // arc length as before. Counted as joins, they were joined and twisted: 0.17 % short at ±10°, 2.6 % at ±40°. The
         // volume is h/3·(A0 + √(A0 A1) + A1) on the outlines' areas, worked out here, within 2e-4 (the two outlines are one
         // circle's, their slivers apart, and arc length pairs them as near as that; the twist was 1.7e-3 at the least)
@@ -841,7 +841,7 @@ public class LoftPlainGeometryTests
     public void SevenJoinsAgainstSixAreJudgedAsUnequalWhereverTheSeamIs(double start)
     {
         // Review 4 of SW1, S8: flats at 60°, 180° and 300° and a ramp (seven joins) against flats at 70°, 170° and 300° (six),
-        // the farthest 10° from its partner, so the pair is paired by arc length (decision 91001). Drawn from the ramp's
+        // the farthest 10° from its partner, so the pair is paired by arc length (decision 3376). Drawn from the ramp's
         // join at 45°, the seams' own joins were left out before the counts were compared, six against six, judged by the
         // mean and joined, 0.16 % short; drawn from 100°, as here now from either: one connector, and Simpson's on the
         // outlines paired by arc length from the reported seam, worked out here
@@ -869,7 +869,7 @@ public class LoftPlainGeometryTests
         // The degree test measures the feature (the whole side), not the piece by the corner (0.05 long, which turns under a
         // degree), so the joins are as uncut, and the loft is the slab's exact volume. Both cut 0.05: joined so, the bands
         // between the two cuts' points are too thin (0.03 mm) for the crossing proof to tell apart, and the loft is refused
-        // as unproved; it is built again paired as before 0.12 (decision 91001), so nothing the base builds is refused,
+        // as unproved; it is built again paired as before 0.12 (decision 3376), so nothing the base builds is refused,
         // at arc length's volume (49094.983660, Simpson's on the outlines from the reported seam), and warned.
         Wire Cut(double w, double d, double z, double cut)
         {
@@ -959,7 +959,7 @@ public class LoftPlainGeometryTests
         }
     }
 
-    // ---- Request 74: the edge-on refusal names its section by its place among those given (decision 91003) ----
+    // ---- Request 74: the edge-on refusal names its section by its place among those given (decision 3378) ----
 
     [Fact]
     public void AnEdgeOnSectionIsNamedByItsPlaceAmongThoseGiven()

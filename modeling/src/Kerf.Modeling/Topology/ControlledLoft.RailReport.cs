@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace Kerf.Modeling;
 
-// What a loft reports of each rail (decision 89504), measured on the faces as made: how far its edge strays from
+// What a loft reports of each rail (decision 3283), measured on the faces as made: how far its edge strays from
 // the rail, how sharply it bends beside the rail against its inputs, how differently the rails are spaced, and the jump in
 // curvature where a rail's map is only slope-continuous.
 internal static partial class ControlledLoft

@@ -1,5 +1,5 @@
 // A section that reaches past the centre of a bend folds the sweep back through itself, and came back valid at the Pappus
-// volume (silently wrong); the bend is now measured before the sweep is built, exactly, not sampled (kernel decision 86004).
+// volume (silently wrong); the bend is now measured before the sweep is built, exactly, not sampled (kernel decision 3384).
 using static Kerf.Modeling.Operations;
 
 namespace Kerf.Modeling.Tests;

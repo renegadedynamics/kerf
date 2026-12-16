@@ -1,4 +1,4 @@
-// Kerf: the tube of any edge curve with an exact rational form, by pairs of hulls (decision 89604).
+// Kerf: the tube of any edge curve with an exact rational form, by pairs of hulls (decision 3226).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 namespace Kerf.Engine.Intersection.EdgeFace;
@@ -169,7 +169,7 @@ internal sealed class CurveTubeBand : BandTest<CurveTubeBand.State>
         return Witness(state, near, slack) ? Decision.Inside : Decision.Halve;
     }
 
-    // The witness track: the feet of the piece's ends on one span of the edge, and the bound of decision 89604's freeform
+    // The witness track: the feet of the piece's ends on one span of the edge, and the bound of decision 3226's freeform
     // inclusion between them; each span near both ends tried (at a joint of two spans both ends' feet may lie on either)
     private bool Witness(State state, List<Near> near, double slack)
     {
@@ -331,7 +331,7 @@ internal sealed class CurveTubeBand : BandTest<CurveTubeBand.State>
             var (s, d) = Nearest(_edge[i], p);
             if (_edge[i].Approx > 0)
             {
-                // An approximation's nearest point, taken on the curve itself (decision 89609)
+                // An approximation's nearest point, taken on the curve itself (decision 3231)
                 d = (_edge[i].ExactAt(s) - _ref - p).Length;
             }
 

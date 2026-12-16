@@ -4,7 +4,7 @@ Kerf.Modeling is a .NET 10 CAD modelling library: build123d's API, in C#, over K
 Open CASCADE). This guide gets you from nothing to a part, a mesh and a STEP file, and covers what most often
 trips people up. If you know build123d, [name-map.md](name-map.md) lists every name that changed.
 
-Every example here was compiled and run against Kerf 0.11.0, and its volumes checked by hand.
+Every example here was compiled and run against Kerf 0.12.0, and its volumes checked by hand.
 
 ## 1. Setting up
 
@@ -12,7 +12,7 @@ You need the .NET 10 SDK (`dotnet --version` shows 10.0 or later). The quickest 
 `dotnet run`: no project file needed.
 
 ```csharp
-#:package Kerf.Modeling@0.11.0
+#:package Kerf.Modeling@0.12.0
 #:property PublishAot=false
 using Kerf;
 using Kerf.Geometry;
@@ -31,7 +31,7 @@ runs are quick.
 
 - `#:property PublishAot=false` stops a file-based app from pulling in the native-compilation package, which isn't
   needed and gives a NuGet warning.
-- In a project instead: `dotnet add package Kerf.Modeling --version 0.11.0`. It brings the four kernel packages with it.
+- In a project instead: `dotnet add package Kerf.Modeling --version 0.12.0`. It brings the four kernel packages with it.
 - The packages carry IL only (from 0.8.0), the same on every platform, so `dotnet run` compiles Kerf with the JIT as it
   goes. For a faster start, an application sets `PublishReadyToRun` when it publishes
   (`dotnet publish -r win-x64 -p:PublishReadyToRun=true`), which compiles Kerf ahead of time with it.
@@ -151,7 +151,7 @@ where two of the faces meet smoothly but bend differently across the section); a
 loft on at its mean speed, 0.5 half as fast (it turns sooner), 2 twice. A Curvature end given no weight builds as 1, but
 where that would carry its end span past the loft's own size (the larger of its largest section and the span's length)
 the loft shortens the tangent, warns `modeling.loft-end-shortened` and reports the weight used (`EndReport.Weight`); a
-weight given, 1 included, is kept (decision 90361). The report's `EndReport` says how far the loft
+weight given, 1 included, is kept (decision 3206). The report's `EndReport` says how far the loft
 meets each end from what was asked, and for a Curvature end how far its curvature at the section differs from the
 faces' in any direction (`CurvatureFromRequested`, within 1e-6).
 
@@ -189,7 +189,7 @@ the largest of a half, a quarter and a tenth of the curvature ends' weights at w
 sections, where one is (`start-weight-proved-without-overshoot`, `end-weight-proved-without-overshoot`; a dome lofted
 NoOvershoot at weight 2 strays 21% and is proved at 0.5). It builds the loft again only while that helps: not where
 the loft strays furthest in a span the curvature end doesn't reach, and no further than a trial that isn't built or
-strays no less than the one before (decision 89723). A
+strays no less than the one before (decision 3269). A
 Smooth loft with an end condition on a vase-like body bulges past 5% at any weight (7.0% square at both ends at weight
 1 or 0.01, 5.8% at the start alone at 0.01): lowering the weight doesn't quiet it; NoOvershoot does. Options that can't be
 built together (a ring with an end condition or NoOvershoot, a Straight loft with an end condition) fail with
@@ -315,32 +315,32 @@ the rail is fitted to the loft's spacing within 5e-8 mm, and warned, `modeling.l
 refused at a Curvature end, which takes the rail's own bending; a rail of several curves joined smoothly isn't fitted, though a join close to the section is refused: each curve
 takes an equal share of the rail's parameter, so the speed jumps there).
 A loft that folds is refused, and where its builds are large (a rail fitted to the loft's spacing) the search for end
-weights that would build stops at its work limit and offers none (decision 89724). A Curvature end is held to 1e-6, searched across each span, broken
+weights that would build stops at its work limit and offers none (decision 3270). A Curvature end is held to 1e-6, searched across each span, broken
 wherever the section crosses a knot line of the face it lies on, and each piece at Chebyshev points in the loft's parameter
 and again in the face's own, as a face whose parameter runs unevenly along the edge packs its features into a narrow stretch
-of it (then about every local largest: a search, not a bound; decisions 89726 and 89727). The knots are read from
+of it (then about every local largest: a search, not a bound; decisions 3272 and 3273). The knots are read from
 B-spline and Bézier faces and from trimmed, offset and swept faces over them; on a face whose structure Kerf can't read (a swept surface on an offset curve, or any surface known only
 by evaluating it) a feature in its bending narrower than the points' spacing can pass unseen. A Curvature end on a face of
 many knots costs more, as each patch the section crosses is searched. More than ten sizes from the origin, where the
 coordinates' rounding moves the curvature, the end is held to 5e-7, and a loft past it is refused saying to build it
-nearer the origin and move the part after (decision 89725). Where the end's faces meet along the section (a flat face
+nearer the origin and move the part after (decision 3271). Where the end's faces meet along the section (a flat face
 beside a blend, a plate round an insert), each holds a point only within its own boundary, so a plane doesn't take over
-its neighbour's bending, and each face's corners on the section are looked at however narrow the face (decision 89728).
+its neighbour's bending, and each face's corners on the section are looked at however narrow the face (decision 3274).
 Once the search finds an end within 1e-6 it is proved: each span is bounded against its face over its whole length, in
 pieces, against the face its run of the section carries on (and, within the hold distance of a joint, either run's face),
-and `EndReport.Proved` and `CurvatureFromRequestedBound` say so (decisions 90201, 90202 and 90204). Planes, spheres,
+and `EndReport.Proved` and `CurvatureFromRequestedBound` say so (decisions 3207, 3208 and 3210). Planes, spheres,
 cylinders, cones, tori and B-spline and Bézier faces are proved; on a face Kerf can't read the end keeps the search and
 reports `Proved` false. A loft whose end can't be bounded within the tolerance (in 4,096 pieces) is refused with
-`modeling.loft-not-proved`, naming the place (decision 90203); so is one whose proof runs past
-`ModelLoftOptions.TimeLimit` (20 s by default; decision 90211). A section lying off a B-spline or Bézier face it carries
+`modeling.loft-not-proved`, naming the place (decision 3209); so is one whose proof runs past
+`ModelLoftOptions.TimeLimit` (20 s by default; decision 3217). A section lying off a B-spline or Bézier face it carries
 on, within the hold distance (1e-6 · max(1, the section's size)) but further than a ten-thousandth of it, is brought onto
-the face before the loft is built (decision 90215): moved within its plane where it is planar (so a solid's cap stays
+the face before the loft is built (decision 3221): moved within its plane where it is planar (so a solid's cap stays
 flat), else to its nearest points on the face, at its own parameters, never further than the hold distance, and refitted
 there; the faces it carries on are chosen first, on the section as given. A loft with rails is left as given (its rails
 are drawn through the section given and must meet it within half the edges' tolerance). `EndReport.SectionMoved` says how far it moved
 (0 where nothing did) and `SectionMovedAt` where. This lets the end be proved where the face's parameter runs very
 unevenly (high-degree faces bunched to a near stop, small faces far out), where before it was refused
-`modeling.loft-not-proved` though right (decision 90213). Sections off planes, spheres, cylinders, cones and tori aren't
+`modeling.loft-not-proved` though right (decision 3219). Sections off planes, spheres, cylinders, cones and tori aren't
 moved: they are proved wherever they lie within the hold distance. A section further off than the hold distance is
 refused `modeling.loft-face-off-section`, as before.
 `RailsByHeight` fits every rail so its height along the loft follows the loft's, so rails of one shape drawn with
@@ -1163,9 +1163,9 @@ chord**: the straight-line distance from the edge, in the plane square to it, to
 flat face that's the distance along it; where the chamfer runs past the face's end onto a face tangent to it, as onto a
 round beyond a flat, it meets that face where it is that far from the edge (OCCT's own measure, and build123d's): on a fin
 2 thick whose far top edge is rounded 1, chamfering the near top edge 1.5 meets the round at (1.4943, 9.8693) from the
-edge's (0, 10), 1.5 away, and the side 1.5 down (Kerf decision 90625). A chamfer by a distance and an angle whose distance
+edge's (0, 10), 1.5 away, and the side 1.5 down (Kerf decision 3199). A chamfer by a distance and an angle whose distance
 runs off its reference face onto a tangent face is refused (`modeling.chamfer-failed`, with how far from the edge the
-face meets the tangent one as what fits; Kerf decision 90626): its angle would be measured from the next face, not the
+face meets the tangent one as what fits; Kerf decision 3200): its angle would be measured from the next face, not the
 reference face. It isn't tried again by two distances, which would build that other chamfer. Distances must be
 above zero and the angle between 0° and 90°, or the call throws `ArgumentOutOfRangeException`. The angle and the angle
 the faces make must also come to less than 180°, or the chamfer's face never meets the other face: on two planes that
@@ -1478,7 +1478,7 @@ if (tooLarge.TryGetValue(DiagnosticValue.Limit, out double most))
   `part.Measure()`, which returns the mass properties as a `Result` and that failure as a failed one.
   Where an operation grew an edge's tolerance (a split or Boolean of a small part, an import), the faces are closed
   across it, from their boundaries to the edge's curve, so the figures are those the edges bound, whatever point they're
-  taken about (Kerf decisions 90401 and 90402).
+  taken about (Kerf decisions 3407 and 3408).
 - `part.IsValid` checks any shape, as build123d's `is_valid`. Check what you import.
 - **An object carries its warnings.** What an operation warned of is on its `Result` (`Diagnostics`) and on the object
   it made (`Warnings`), the same warnings; an object made from warned objects carries theirs too, earlier steps first,
@@ -1886,7 +1886,7 @@ by id and as Kerf edges, which `FillOutline` and `FindRegions` take. build123d h
 exact positions), so nothing here has a build123d counterpart. Its own documentation is in
 [sketching/docs](../../sketching/docs/model.md).
 
-The examples in this section were run against Kerf.Sketching 0.11.0's packages, and their numbers checked by hand.
+The examples in this section were run against Kerf.Sketching 0.12.0's packages, and their numbers checked by hand.
 
 ### The package
 
@@ -1894,7 +1894,7 @@ Kerf.Sketching is a package of its own, versioned with Kerf from 0.8.0, its firs
 which it brings with it, with the kernel's packages.
 
 ```csharp
-#:package Kerf.Sketching@0.11.0
+#:package Kerf.Sketching@0.12.0
 #:property PublishAot=false
 using Kerf;
 using Kerf.Geometry;     // Point2D
@@ -1904,7 +1904,7 @@ using Kerf.Sketching;
 using static Kerf.Modeling.Operations;
 ```
 
-In a project: `dotnet add package Kerf.Sketching --version 0.11.0`. Each Kerf.Sketching names the Kerf.Modeling
+In a project: `dotnet add package Kerf.Sketching --version 0.12.0`. Each Kerf.Sketching names the Kerf.Modeling
 it was built and checked with as the least it takes; to use a later Kerf.Modeling, reference that too.
 
 ### The model

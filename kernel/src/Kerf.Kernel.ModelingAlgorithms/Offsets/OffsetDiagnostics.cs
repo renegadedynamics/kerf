@@ -63,10 +63,10 @@ public static class OffsetDiagnostics
 
     /// <summary>
     /// A warning: the result's edges or vertices have a tolerance more than 100 times the tolerance asked and its input's, so
-    /// its faces meet, and a Boolean or a measure of it is sure, only to within that (decision 81002): <c>offset.tolerance-grown</c>.
+    /// its faces meet, and a Boolean or a measure of it is sure, only to within that (decision 3146): <c>offset.tolerance-grown</c>.
     /// Its values: <c>largest</c>, the result's largest tolerance, and <c>asked</c>, the larger of the tolerance asked and the
     /// input's. A face carried on past its edges by an approximation that moved its parameters made a shell's edges 0.83 loose
-    /// where the gap they covered was 3.5e-5 (decision 81001).
+    /// where the gap they covered was 3.5e-5 (decision 3145).
     /// </summary>
     public static DiagnosticCode ToleranceGrown { get; } = new("offset.tolerance-grown");
 

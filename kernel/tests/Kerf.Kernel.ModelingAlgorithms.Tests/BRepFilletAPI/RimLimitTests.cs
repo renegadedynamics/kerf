@@ -70,7 +70,7 @@ public class RimLimitTests
             Assert.Equal(two, Volume(disc.Chamfer([top, bottom], d)), 1e-6);
         }
 
-        // Past it the cone runs out through the bottom, as if the side went on, saying what fits (decision 90609); the two rims
+        // Past it the cone runs out through the bottom, as if the side went on, saying what fits (decision 3183); the two rims
         // share the side, and are still refused, saying the limit
         var past = disc.Chamfer([top], 4 + 1e-6);
         Assert.True(Assert.Single(past.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd).TryGetValue(DiagnosticValue.Limit, out double most));

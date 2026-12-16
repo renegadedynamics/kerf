@@ -14,7 +14,7 @@ public static partial class WireExtensions
         /// <exception cref="InvalidOperationException">The wire is empty.</exception>
         /// <exception cref="ArgumentException">A vertex isn't on it.</exception>
         /// <exception cref="ModelingException"><see cref="ModelingDiagnostics.NotPlanar"/>: the wire isn't planar (decision
-        /// 91061); <see cref="ModelingDiagnostics.FilletFailed"/>: a corner can't be filleted with the
+        /// 3374); <see cref="ModelingDiagnostics.FilletFailed"/>: a corner can't be filleted with the
         /// radius, or the vertex isn't a corner between two edges.</exception>
         internal Wire Fillet2DOrThrow(double radius, IEnumerable<Vertex> vertices) =>
             Failures.Uncarried(() =>
@@ -23,7 +23,7 @@ public static partial class WireExtensions
                     throw new InvalidOperationException("Can't fillet an empty wire");
                 // The messages name a corner by where it is: a shape's own text ("VERTEX REVERSED") is OCCT's, and says nothing
                 // a user can find in the model
-                // The geometry decides it, so a refusal, and a result op's failure (decision 91061)
+                // The geometry decides it, so a refusal, and a result op's failure (decision 3374)
                 var plane = self.CommonPlane()
                             ?? throw Failures.Expected(ModelingDiagnostics.NotPlanar, "The wire doesn't lie in a plane, and a 2D fillet rounds corners only within one.",
                                                        shapes: [self]);

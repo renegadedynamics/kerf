@@ -31,7 +31,7 @@ public class Geom2dBSplineCurveOracleTests(ITestOutputHelper output)
     }
 
     // Plan 3.2's third level (occt-issues.md, BSplCLib::IncreaseDegree on periodic curves; Kerf unit 10K3, decision
-    // 16801): OCCT's raised periodic curve is another curve when the multiplicities at its two ends differ, which the
+    // 1484): OCCT's raised periodic curve is another curve when the multiplicities at its two ends differ, which the
     // port's isn't. Such a raise is checked against the curve before it, and native's curve, as recorded, goes on to
     // the chain's later edits, which then ask native what they asked it when recorded.
     private static bool RaisedOtherwiseByOcct(BSplineCurve2D theCurve)

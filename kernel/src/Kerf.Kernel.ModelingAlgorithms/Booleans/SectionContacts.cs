@@ -16,7 +16,7 @@ namespace Kerf.Booleans;
 
 /// <summary>
 /// Whether a section of faces one of which isn't elementary (a B-spline, Bezier, offset, extruded or revolved surface) is
-/// proved incomplete near a tangential contact (decision 91201, placeholder). The intersector traces a tangential contact on
+/// proved incomplete near a tangential contact (decision 3359, placeholder). The intersector traces a tangential contact on
 /// such faces only where it crosses their edges, if at all: a curve along which a NURBS cylinder lies on a plane came back as
 /// its two ends, a paraboloid touching a plane at its apex as nothing, each a success (the 17 tangential cases of jyviko's
 /// SSI corpus). This proves a miss, never suspects one: it finds a point where the faces are within their tolerances of each
@@ -90,7 +90,7 @@ internal static class SectionContacts
             return grid;
         }
 
-        // Each face cut into pieces with their hulls and normal cones (decision 91201: review 1's cut 2)
+        // Each face cut into pieces with their hulls and normal cones (decision 3359: review 1's cut 2)
         var pieces = new Dictionary<Shape, SectionPieces>(ShapeHasher.Instance);
         SectionPieces PiecesOf(Face face)
         {
@@ -485,7 +485,7 @@ internal static class SectionContacts
     // The gap is measured from the faces' own gap at the contact (review 2, B2): faces whose gap stays within the touching
     // distance of its value at the contact don't part, however far the gap drifts in all, and the outward walk starts only
     // if the reach's widest gap is 1e-2 of the touching distance above it. Faces within the tolerance of each other over a
-    // band, the gap growing past it beyond, do part (decision 91204).
+    // band, the gap growing past it beyond, do part (decision 3362).
     // Where the walk outward proves the parting, the faces may cross on the way: faces that cross so near parallel are
     // within the tolerance over a band about their section line (round 4: c7_angle_planes_1e-6, 0.2 either side of it),
     // and a contact in the band is a proof only if the section is clear of where they cross (Crossing: the point and the

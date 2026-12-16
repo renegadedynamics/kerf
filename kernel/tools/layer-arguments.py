@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 """
-Makes every argument exception the layers over the kernel (Kerf.Modeling, Kerf.Sketching) throw their own (decision 91052),
+Makes every argument exception the layers over the kernel (Kerf.Modeling, Kerf.Sketching) throw their own (decision 3368),
 and their tests assert it as Kerf's checked precondition. Safe to run again: it changes only what is still .NET's.
 
   python kernel/tools/layer-arguments.py [--check]

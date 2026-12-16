@@ -66,7 +66,7 @@ internal sealed class Class2d
     private double                              _vMin;            // Original minimum V bound
     private double                              _uMax;            // Original maximum U bound
     private double                              _vMax;            // Original maximum V bound
-    // Kerf (decision 89901): the box of the polygon's own points, in the original coordinates (empty, +inf..-inf, where
+    // Kerf (decision 3340): the box of the polygon's own points, in the original coordinates (empty, +inf..-inf, where
     // it has none), so a classifier of many polygons can set aside those a point is far outside
     private double _boxUMin = double.PositiveInfinity, _boxVMin = double.PositiveInfinity;
     private double _boxUMax = double.NegativeInfinity, _boxVMax = double.NegativeInfinity;
@@ -169,10 +169,10 @@ internal sealed class Class2d
     /// <see cref="Result.Result_Uncertain"/>.</summary>
     public bool IsEmpty => _pointsCount == 0;
 
-    /// <summary>Kerf (decision 89902): the number of the polygon's points, each a step of a test of a point against it.</summary>
+    /// <summary>Kerf (decision 3341): the number of the polygon's points, each a step of a test of a point against it.</summary>
     public int PointCount => _pointsCount;
 
-    /// <summary>Kerf (decision 89901): the box of the polygon's own points in the original coordinates; empty
+    /// <summary>Kerf (decision 3340): the box of the polygon's own points in the original coordinates; empty
     /// (+inf..-inf) where it has none.</summary>
     public (double UMin, double VMin, double UMax, double VMax) PointsBox => (_boxUMin, _boxVMin, _boxUMax, _boxVMax);
 
@@ -180,7 +180,7 @@ internal sealed class Class2d
     public Result SiDans(in Point2D point) => _pointsCount == 0 ? Result.Result_Uncertain : SiDans(point, _tolU, _tolV);
 
     /// <summary>
-    /// Kerf (decision 89901): as <see cref="SiDans(in Point2D)"/>, with the tolerances in U and V given now, in the
+    /// Kerf (decision 3340): as <see cref="SiDans(in Point2D)"/>, with the tolerances in U and V given now, in the
     /// original coordinates as the constructor takes them, in place of the ones given at construction: the polygon is the
     /// same whatever the tolerance, so one classifier serves every tolerance. Normalized as the constructor normalizes
     /// them, so the tolerances given at construction give its answers, bit for bit.
@@ -337,7 +337,7 @@ internal sealed class Class2d
         return (nbCrossings & 1) != 0;
     }
 
-    // Ray-casting classification with ON detection, in normalized coordinates (Kerf: the tolerances given, decision 89901).
+    // Ray-casting classification with ON detection, in normalized coordinates (Kerf: the tolerances given, decision 3340).
     private Result InternalSiDansOuOn(double px, double py, double tolU, double tolV)
     {
         int nbCrossings = 0;

@@ -9,7 +9,7 @@ public static partial class SketchingDiagnostics
     /// made (a warning): <c>sketching.tag-not-on-curve</c>. A point that is no curve's end, nor coincident with one (a
     /// circle's center, an ellipse's <c>major</c>, a spline's inner control points, a point entity on its own), has no
     /// vertex to carry its tag; a curve left out (reference geometry, one not asked for, one that collapsed) has no edge. Its
-    /// ids are the tag, then the point or curve (decision 83006).
+    /// ids are the tag, then the point or curve (decision 3405).
     /// </summary>
     public static DiagnosticCode TagNotOnCurve { get; } = new("sketching.tag-not-on-curve");
 }
@@ -23,7 +23,7 @@ public sealed partial class ConstrainedSketch
     /// Each tagged point or curve (an entity's id, a point entity's id, or a point's path such as <c>"line1.end"</c>) with its
     /// tags, in ordinal order of both. A tag names geometry for other features to find, and is carried into the
     /// <see cref="Kerf.Modeling.Curve"/> a solution makes (<see cref="SketchSolution.ToCurve(bool)"/>) and from it into the
-    /// faces <c>Operations.FindRegions</c> makes (decision 83006). Unlike an id, a tag may repeat: the same tag on a point of
+    /// faces <c>Operations.FindRegions</c> makes (decision 3405). Unlike an id, a tag may repeat: the same tag on a point of
     /// each of several sketches says those points correspond.
     /// </summary>
     public ImmutableSortedDictionary<string, ImmutableArray<string>> Tags => _tags;
@@ -101,7 +101,7 @@ public sealed partial class ConstrainedSketch
 
     /// <summary>
     /// Checks a tag's text: 1 to 32 letters (ASCII), digits, '-' and '_', starting with a letter, as Kerf.Modeling's tags
-    /// (decision 83001). Case counts, and there is no '.', so a tag is never mistaken for a point's path.
+    /// (decision 3400). Case counts, and there is no '.', so a tag is never mistaken for a point's path.
     /// </summary>
     internal static void CheckTag(string tag, string parameter)
     {

@@ -9,7 +9,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>OCCT #1630: a circle along the issue's cubic makes no pipe with the corrected Frenet frame, OCCT's default (the
-/// kernel's default, the minimal-twist frame, makes it: decision 86001).</summary>
+/// kernel's default, the minimal-twist frame, makes it: decision 3381).</summary>
 public class SweepFramesTests
 {
     private static (Wire Section, Wire Spine) Issue1630()

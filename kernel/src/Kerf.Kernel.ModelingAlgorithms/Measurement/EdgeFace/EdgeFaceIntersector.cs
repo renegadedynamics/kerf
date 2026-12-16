@@ -1,5 +1,5 @@
 // Kerf: where an edge meets a face, every place within the tolerance, certified (not a port of an OCCT file; decisions
-// 89601 to 89606).
+// 3223 to 3228).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Collections.Immutable;
@@ -17,25 +17,25 @@ using Kerf.Topology;
 namespace Kerf.Engine.Intersection.EdgeFace;
 
 /// <summary>
-/// The places where an edge's curve comes within a tolerance T of a trimmed face (decision 89601). The reported set R of
+/// The places where an edge's curve comes within a tolerance T of a trimmed face (decision 3223). The reported set R of
 /// curve parameters holds every one within T and none beyond 1.1T (an edge's own larger tolerance aside, by choice). It is
-/// built from certified sets, the owner's 10% slack split between them (decision 89603):
+/// built from certified sets, the owner's 10% slack split between them (decision 3225):
 /// R_S, within T of the surface and none beyond 1.03T; R_K, within 1.06T of an edge or vertex of the face and none beyond
 /// 1.1T; and R = R_K ∪ the pieces J of R_S \ R_K that are in the face, each told by one call of the point classifier, at
-/// tolerance 1.035T, anywhere in J (decision 89604).
+/// tolerance 1.035T, anywhere in J (decision 3226).
 /// </summary>
 internal static class EdgeFaceIntersector
 {
     private const double SurfaceUpper = 1.03, TubeLower = 0.06, TubeUpper = 0.1, ClassifierLevel = 1.035;
 
-    // The point classifier's count (decision 89901): units a call, and its steps (edges, vertices, polygons and tree nodes
+    // The point classifier's count (decision 3340): units a call, and its steps (edges, vertices, polygons and tree nodes
     // looked at) a unit
     private const int ClassifierCallUnits = 4, ClassifierStepsPerUnit = 8;
 
     /// <summary>The most work a call does by default, however many pieces (review 1's M5): a few seconds at most.</summary>
     internal const long WorkCap = 2_000_000;
 
-    /// <summary>The default work's base for a freeform face (decision 89608), in place of 20,000.</summary>
+    /// <summary>The default work's base for a freeform face (decision 3230), in place of 20,000.</summary>
     internal const long FreeformBase = 200_000;
 
     /// <summary>
@@ -98,11 +98,11 @@ internal static class EdgeFaceIntersector
 
         /// <summary>The work units of one call of the exact distance (<c>BRepExtrema</c>, which reads every edge of the
         /// face): in proportion to the face's edges, as its time is, a third of a unit an edge (review 2's S1: 0.4 to 0.9 µs
-        /// an edge on a plate of 100 to 40,000 holes). The point classifier counts its own work instead (decision 89901,
+        /// an edge on a plate of 100 to 40,000 holes). The point classifier counts its own work instead (decision 3340,
         /// <see cref="Context.IsOn"/>).</summary>
         internal int DistanceUnits => 4 + (Boundaries.Count / 3);
 
-        /// <summary>The freeform surface of the face (or why there is none), once made (decision 89608).</summary>
+        /// <summary>The freeform surface of the face (or why there is none), once made (decision 3230).</summary>
         internal (FreeformSurface? Surface, string? Why)? Freeform { get; set; }
 
         /// <summary>+1 or −1 once known (the face taken forward), 0 before.</summary>
@@ -290,7 +290,7 @@ internal static class EdgeFaceIntersector
         FreeformSurface? free = null;
         if (band is null && why2 is null)
         {
-            // A freeform face (decision 89608): its surface over the face's parameter box, kept with the face's data
+            // A freeform face (decision 3230): its surface over the face's parameter box, kept with the face's data
             data.Freeform ??= FreeformSurface.Of(surface, face);
             (free, why2) = data.Freeform.Value;
         }
@@ -307,7 +307,7 @@ internal static class EdgeFaceIntersector
         }
 
         int patches = free?.Patches.Count ?? 0;
-        // A freeform face's steps are counted at what they cost (decision 89608), and its searches need more of them than an
+        // A freeform face's steps are counted at what they cost (decision 3230), and its searches need more of them than an
         // elementary face's polynomials: its own base, about a quarter of a second
         long limit = options.WorkLimit ?? Math.Min(WorkCap, (free is null ? 20_000 : FreeformBase) + (200L * (pieces.Count + boundaries.Count + data.Corners.Count + patches)));
         work.Bound(limit, BandDriver.MaxDepthFor(free is null ? scale : Math.Max(scale, free.Size), tol), -1);
@@ -394,8 +394,8 @@ internal static class EdgeFaceIntersector
             return Undecided(context.PointAt((ra + rb) / 2), edge, face);
         }
 
-        // Each piece J of R_S outside the tubes is wholly in the face or wholly out (the cut lemma, decision 89604); on a
-        // trimmed freeform face, where the surface near it is certainly one sheet (decision 89608)
+        // Each piece J of R_S outside the tubes is wholly in the face or wholly out (the cut lemma, decision 3226); on a
+        // trimmed freeform face, where the surface near it is certainly one sheet (decision 3230)
         var inside = new Intervals();
         foreach (var (a, b) in surfaceSet.Minus(tubeSet).Minus(reachSet).List)
         {
@@ -406,7 +406,7 @@ internal static class EdgeFaceIntersector
 
             if (freeBand is { Natural: false })
             {
-                // One sheet throughout: the sign walk's premise there too (decision 89608)
+                // One sheet throughout: the sign walk's premise there too (decision 3230)
                 context.Proven.Append(a, b);
             }
 
@@ -470,7 +470,7 @@ internal static class EdgeFaceIntersector
             .WithShapes(edge, face));
 
     // Where, in the run [a, b] of R_S outside the tubes, the freeform surface within 1.06T of the curve can't be told one
-    // sheet (decision 89608); null where it is throughout
+    // sheet (decision 3230); null where it is throughout
     private static double? Sheet(FreeformBand band, List<Piece> pieces, double a, double b, double tol, Work work)
     {
         for (int i = Math.Clamp((int)Math.Floor(a), 0, pieces.Count - 1); i < pieces.Count && i < b; i++)
@@ -681,7 +681,7 @@ internal static class EdgeFaceIntersector
                 return (new ConeBand(lower, upper, frame, Math.Abs(s), c), null);
             }
             case BSplineSurface or BezierSurface or ExtrusionSurface or RevolutionSurface or OffsetSurface:
-                // Freeform (decision 89608): neither band nor reason
+                // Freeform (decision 3230): neither band nor reason
                 return (null, null);
             default:
                 return (null, $"The face's surface is of a kind ({surface.GetType().Name}) the intersection can't yet certify.");
@@ -786,13 +786,13 @@ internal static class EdgeFaceIntersector
             return double.IsPositiveInfinity(de) ? ds : de;
         }
 
-        /// <summary>The point classifier at the point with the tolerance, counted by what it did (decision 89901): a few
+        /// <summary>The point classifier at the point with the tolerance, counted by what it did (decision 3340): a few
         /// units up front, then a unit for every <see cref="ClassifierStepsPerUnit"/> edges, vertices, polygon points and
         /// tree nodes it reports looking at. Its trees make that a few dozen inside a face of 40,000 holes, so a call's
         /// count follows its time; one that reads the whole face (its fallbacks) counts every edge and vertex, and a test
         /// against a wire of many edges each point of its polygon (review 1's S1). The first call in a call of
         /// FindMeetings also counts the classifier's making, a unit an edge and vertex, whether it was made now or kept,
-        /// so a call's work doesn't depend on what was kept (decision 89605). A call is one bounded step (no more than a
+        /// so a call's work doesn't depend on what was kept (decision 3227). A call is one bounded step (no more than a
         /// reading of the face), so counting after it overruns the limit by one call at most.</summary>
         internal bool? IsOn(double g, Vec p, double tolerance)
         {
@@ -897,7 +897,7 @@ internal static class EdgeFaceIntersector
         // ramp lying over itself 1T to 2T apart, never checked, read its nearer turn, so the signed distance jumped between
         // turns without passing nought, and a judgement of the piece as monotone hid the jump: a line crossing one turn came
         // back a touch): within a run the cut lemma's check passed, or the cells the judgement compared one piece in the face's
-        // parameters (FreeformBand.Joined; decision 89608); where not, the walk halves on
+        // parameters (FreeformBand.Joined; decision 3230); where not, the walk halves on
         private bool Continuous(FreeformBand free, double g0, double g1) => Proven.Covers(g0, g1) || free.JudgedJoined();
 
         // A freeform piece read by its ends' signs alone (past the walk's bound, or at the depth limit): their parity is the
@@ -1008,7 +1008,7 @@ internal static class EdgeFaceIntersector
                 {
                     if (!Real(cut))
                     {
-                        // A change of sign with no nought beside it: a jump between two sheets (decision 89608), undecided
+                        // A change of sign with no nought beside it: a jump between two sheets (decision 3230), undecided
                         UnreadSide ??= cut.G;
                         break;
                     }
@@ -1189,7 +1189,7 @@ internal static class EdgeFaceIntersector
             return f(gm) < best ? gm : bestG;
         }
 
-        /// <summary>The signs of the signed distance along a run, in order (decision 89606).</summary>
+        /// <summary>The signs of the signed distance along a run, in order (decision 3228).</summary>
         private sealed class SignWalk
         {
             private (double A, double B)? _zero;
@@ -1204,7 +1204,7 @@ internal static class EdgeFaceIntersector
 
             internal bool Unresolved { get; set; }
 
-            /// <summary>The pieces a freeform walk has judged (decision 89608: bounded, past it unresolved).</summary>
+            /// <summary>The pieces a freeform walk has judged (decision 3230: bounded, past it unresolved).</summary>
             internal int Judged { get; set; }
 
             /// <summary>A sub-interval of one certain sign.</summary>
@@ -1250,7 +1250,7 @@ internal static class EdgeFaceIntersector
             }
         }
 
-        // The signed polynomial is made again from each halved piece's own poles, as the bands are (decision 89602)
+        // The signed polynomial is made again from each halved piece's own poles, as the bands are (decision 3224)
         private void Isolate(Piece piece, double g0, double g1, int depth, SignWalk walk)
         {
             if (band is FreeformBand free)
@@ -1305,7 +1305,7 @@ internal static class EdgeFaceIntersector
 
                 if (last == 0)
                 {
-                    // Every coefficient within rounding of nought: tangent at the resolution (decision 89606)
+                    // Every coefficient within rounding of nought: tangent at the resolution (decision 3228)
                     walk.Zero(g0, g1);
                     return;
                 }
@@ -1416,7 +1416,7 @@ internal static class EdgeFaceIntersector
             }
         }
 
-        // One sign throughout: the exact signed distance's at the middle (decision 89609)
+        // One sign throughout: the exact signed distance's at the middle (decision 3231)
         private void Apart(double g0, double g1, SignWalk walk)
         {
             int s = SignAt((g0 + g1) / 2);
@@ -1470,7 +1470,7 @@ internal static class EdgeFaceIntersector
             }
         }
 
-        // An offset curve's approximation against an elementary surface (decision 89609): one sign where the approximation
+        // An offset curve's approximation against an elementary surface (decision 3231): one sign where the approximation
         // lies further from the surface than its bound, else halved (each half made closer) down to the resolution
         private void IsolateApproximation(SurfaceBand surface, Piece piece, double g0, double g1, int depth, SignWalk walk)
         {
@@ -1492,7 +1492,7 @@ internal static class EdgeFaceIntersector
             IsolateApproximation(surface, piece.Restricted(0.5, 1), gm, g1, depth + 1, walk);
         }
 
-        // A freeform surface (decision 89608): one sign where the piece is apart from the surface, monotone where its
+        // A freeform surface (decision 3230): one sign where the piece is apart from the surface, monotone where its
         // tangents and the normals at its feet are transversal, else halved down to the resolution
         private void IsolateFree(FreeformBand free, Piece piece, double g0, double g1, int depth, SignWalk walk)
         {

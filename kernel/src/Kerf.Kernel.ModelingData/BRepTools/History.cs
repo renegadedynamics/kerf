@@ -76,7 +76,7 @@ internal class History : Transient
 
     /// <summary>
     /// A copy of <paramref name="other"/>: its maps copied as they are (OCCT's implicit copy constructor; decision
-    /// 10404). <see cref="Merge(History?)"/> into an empty history isn't a copy: it drops the removal of a
+    /// 1104). <see cref="Merge(History?)"/> into an empty history isn't a copy: it drops the removal of a
     /// shape that also generated or was modified.
     /// </summary>
     public History(History other)

@@ -8,7 +8,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// The kernel's sweep along a wire (decisions 86001–86008): its defaults (the minimal-twist frame, right corners), the
+/// The kernel's sweep along a wire (decisions 3381–3388): its defaults (the minimal-twist frame, right corners), the
 /// warning on a transformed corner, <see cref="Sweeps.Measure"/>, <see cref="Sweeps.PathFrames"/>, the minimal-twist
 /// frame of a curve, the closing twist spread round a closed spine, the crossing check, the first cap's facing and the
 /// tolerance census.
@@ -100,7 +100,7 @@ public class SweepWireKernelTests
         Assert.True(Turned(frenet) > 0.01, $"Frenet turned {Turned(frenet)} rad a step");
     }
 
-    // Decision 89806: a frame law set up once gives the frames Frames gives, to the bit, whatever it was asked before (its
+    // Decision 3237: a frame law set up once gives the frames Frames gives, to the bit, whatever it was asked before (its
     // start's frame first, before the law has carried its frame along the curve, then the rest in any order)
     [Fact]
     public void A_frame_law_set_up_once_gives_the_same_frames()
@@ -179,7 +179,7 @@ public class SweepWireKernelTests
     }
 
     // A thin tube fitted closely: OCCT's ray from infinity turned it inside out, its volume the right one's negative, and it
-    // was refused as crossing itself; the first cap facing back along the spine orients it (decision 86009)
+    // was refused as crossing itself; the first cap facing back along the spine orients it (decision 3389)
     [Theory]
     [InlineData(1e-4)]
     [InlineData(1e-5)]
@@ -194,7 +194,7 @@ public class SweepWireKernelTests
         Assert.Equal(Math.PI * 1e-4 * length, Volume(swept.Value.Shape), Math.PI * 1e-4 * length * 1e-4);
     }
 
-    // The tolerance census (decision 86008): a disc of radius 4 round a corner turning by about 150°, right-cornered, fills
+    // The tolerance census (decision 3388): a disc of radius 4 round a corner turning by about 150°, right-cornered, fills
     // the corner with a vertex whose stored tolerance grows to about 0.047 where 1e-4 was asked; that is said, as a fit kept
     // past its tolerance is, and the corner's result is refused as invalid rather than given
     [Fact]
@@ -213,7 +213,7 @@ public class SweepWireKernelTests
         Assert.DoesNotContain(small.Diagnostics, d => d.Code == GeometryDiagnostics.ConversionInexact);
     }
 
-    // Review 1's closed 3D pentagon (decision 86010): round it the minimal-twist frame comes back turned by 5.3864°, spread
+    // Review 1's closed 3D pentagon (decision 3390): round it the minimal-twist frame comes back turned by 5.3864°, spread
     // along it, and OCCT can't cut its corners where the section turns; the failure says so, under either rule. A square
     // lifted at one corner comes back untwisted, and builds
     [Theory]

@@ -117,7 +117,7 @@ internal static class BRepTestFillingCommands
         Henri.Perform();
         if (!Henri.IsDone)
         {
-            // Kerf (decisions 89006, 89007): the plate may be refused, where native Draw would dereference no surface
+            // Kerf (decisions 3334, 3335): the plate may be refused, where native Draw would dereference no surface
             di.Append("the plate couldn't be built\n");
             return 1;
         }
@@ -258,7 +258,7 @@ internal static class BRepTestFillingCommands
         Henri.Perform();
         if (!Henri.IsDone)
         {
-            // Kerf (decisions 89006, 89007): the plate may be refused, where native Draw would dereference no surface
+            // Kerf (decisions 3334, 3335): the plate may be refused, where native Draw would dereference no surface
             di.Append("the plate couldn't be built\n");
             return 1;
         }
@@ -333,7 +333,7 @@ internal static class BRepTestFillingCommands
         Henri.Perform();
         if (!Henri.IsDone)
         {
-            // Kerf (decisions 89006, 89007): the plate may be refused, where native Draw would dereference no surface
+            // Kerf (decisions 3334, 3335): the plate may be refused, where native Draw would dereference no surface
             di.Append("the plate couldn't be built\n");
             return 1;
         }

@@ -7,7 +7,7 @@ using static Kerf.Sketching.Tests.TestSupport;
 namespace Kerf.Sketching.Tests;
 
 /// <summary>
-/// A sketch's tags (decision 83006): held by the sketch through every change, carried by a solution's <c>ToCurve</c> to the
+/// A sketch's tags (decision 3405): held by the sketch through every change, carried by a solution's <c>ToCurve</c> to the
 /// curve's edges and vertices (spread through <c>Coincident</c> constraints), and from there by <c>FindRegions</c> to the
 /// faces; a tag with nothing to be on is a <c>sketching.tag-not-on-curve</c> warning.
 /// </summary>

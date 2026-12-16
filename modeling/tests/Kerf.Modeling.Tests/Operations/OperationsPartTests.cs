@@ -215,7 +215,7 @@ public class OperationsPartTests
     public void NonPlanarFaceWithoutDir()
     {
         var side = new Cylinder(1, 2).Faces().Where(GeometryKind.Cylinder)[0];
-        // The geometry decides it: a failed result, not a thrown one (decision 91061)
+        // The geometry decides it: a failed result, not a thrown one (decision 3374)
         var extruded = Extrude(side, 0.5);
         Assert.False(extruded.IsSuccess);
         var error = extruded.Diagnostics.Single(d => d.IsError);
@@ -256,7 +256,7 @@ public class OperationsPartTests
             ShapeFactory.FromWire(ShapeFactory.Polygon([new Point3D(0, 0, 0), new Point3D(1, 0, 0), new Point3D(2, 0, 0), new Point3D(2, 1, 0), new Point3D(0, 1, 0)], closed: true).Value).Value,
             Placement.Translation(0, 0, 1) * ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.At(new Point3D(1, 0.5, 0))))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-1 * 0.5, 1 * 0.5)), checkResult: true).Value,
         ];
-        // The loft (decision 90103) keeps a face for each pair of neighboring vertices, the collinear one's too, and merges
+        // The loft (decision 3309) keeps a face for each pair of neighboring vertices, the collinear one's too, and merges
         // nothing after: 7 faces, where the old loft's clean merged the two coplanar ones into 6
         Assert.Equal(7, Loft(sections).Value.Part.Faces().Count);
     }

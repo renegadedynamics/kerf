@@ -29,24 +29,24 @@ public static class Surfaces
     /// </summary>
     /// <remarks>
     /// The history says which edge and vertex of the face each boundary edge and vertex generated. The face is measured
-    /// against what was asked (decision 87001): a G1 or G2 edge whose face it meets more than
+    /// against what was asked (decision 3311): a G1 or G2 edge whose face it meets more than
     /// <see cref="FillOptions.AngularTolerance"/> off fails, <see cref="ConstructionDiagnostics.FillNotTangent"/>, carrying
     /// the face; a bounding edge it strays from further than <see cref="FillOptions.Tolerance3D"/>, its tolerance raised to
     /// cover that, is the warning <see cref="ConstructionDiagnostics.FillInexact"/> with the figure. OCCT returned both as
     /// done. Any error the engine gave (an invalid face) is kept beside the tangency's.
     /// <para>
     /// A plate its boundary doesn't determine fails, <see cref="ConstructionDiagnostics.FillUndetermined"/>, carrying the
-    /// face (decision 89002): where the boundary lies on or near a conic (at the default degree 3) or a line (degree 2), the
+    /// face (decision 3330): where the boundary lies on or near a conic (at the default degree 3) or a line (degree 2), the
     /// plate's free polynomial is left to rounding, and the face fails where it leans on it by more than ten times
     /// <see cref="FillOptions.Tolerance3D"/>. OCCT returned it as done. A flat or symmetric loop, which doesn't pull the
     /// plate that way, fills. <see cref="FillOptions.Degree"/> 2, a tangency along an edge, or a point inside determines
-    /// it. Across a lobed loop the plate dips or rises past the loop's heights by its nature (decision 87005; Kerf.Modeling's
+    /// it. Across a lobed loop the plate dips or rises past the loop's heights by its nature (decision 3315; Kerf.Modeling's
     /// <c>Patch</c> chooses the degree and checks the result).
-    /// The plate's energy doesn't depend on how its parameter plane is turned, where OCCT's did (decision 89005). A plate
+    /// The plate's energy doesn't depend on how its parameter plane is turned, where OCCT's did (decision 3333). A plate
     /// singular to working precision whose regularised solution misses the boundary past the tolerance fails
-    /// <see cref="ConstructionDiagnostics.FillIllConditioned"/> (decision 89006); at degree 3, a joint of C0 edges going on
+    /// <see cref="ConstructionDiagnostics.FillIllConditioned"/> (decision 3334); at degree 3, a joint of C0 edges going on
     /// straight in the plate's parameters while the edges bend apart fails
-    /// <see cref="ConstructionDiagnostics.FillSlopeKink"/> (decision 89007).
+    /// <see cref="ConstructionDiagnostics.FillSlopeKink"/> (decision 3335).
     /// </para>
     /// </remarks>
     /// <exception cref="ArgumentException">No bounding edge, a null edge, or a continuity other than C0, G1 and G2.</exception>
@@ -134,11 +134,11 @@ public static class Surfaces
 
     /// <summary>
     /// How many times the 3D tolerance a direction's spread may reach before it counts as unsettled, and the face may
-    /// owe to the unsettled ones, before <see cref="Fill"/> fails (decision 89002).
+    /// owe to the unsettled ones, before <see cref="Fill"/> fails (decision 3330).
     /// </summary>
     internal const double AllowedSpread = 10;
 
-    // Kerf (decision 89002): OCCT returns the plate whatever its free polynomial is left to rounding. Where the face leans
+    // Kerf (decision 3330): OCCT returns the plate whatever its free polynomial is left to rounding. Where the face leans
     // on a direction its constraints don't settle (one that moves it more than AllowedSpread times the 3D tolerance while
     // every constraint stays within tolerance) by more than that much across itself, the face is a guess: fail, carrying
     // it. A face the data don't pull along such a direction (a flat loop, a symmetric one) is kept.
@@ -171,7 +171,7 @@ public static class Surfaces
         return Result<ShapeWithHistory<Face>>.Invalid(built, error, [.. result.Diagnostics.Where(d => !d.IsError)]);
     }
 
-    // Kerf (decision 87001): OCCT's filling is done whatever its face misses by. Each bounding edge's face edge is measured
+    // Kerf (decision 3311): OCCT's filling is done whatever its face misses by. Each bounding edge's face edge is measured
     // against the face (the largest distance at one parameter between its curve and the surface along its curve on the
     // face), and each tangency asked against its face (the largest angle between the normals along the edge). A tangency
     // missed past the angular tolerance fails, carrying the face: what was asked isn't what was made. A boundary further off
@@ -259,7 +259,7 @@ public static class Surfaces
     /// <c>construction.fill-failed</c> for sides that don't meet (values <c>gap</c> and <c>corner</c>, from 1) or a patch
     /// that can't be made. The face's edges are B-splines: a circular side is its exact rational form. Nothing checks
     /// whether the patch folds over itself (a bowtie's does): that is the caller's to check (Kerf.Modeling's <c>Patch</c>
-    /// does). Decision 87002.
+    /// does). Decision 3312.
     /// </returns>
     /// <exception cref="ArgumentException">Fewer than two or more than four sides, a null side, or a degenerate one.</exception>
     public static Result<ShapeWithHistory<Face>> Coons(IReadOnlyList<Edge> sides, bool checkResult = true, IProgress<double>? progress = null,
@@ -389,7 +389,7 @@ public static class Surfaces
 
 /// <summary>
 /// How far an edge's curve on a face strays from its 3D curve, and the angle between two faces along an edge: the
-/// measures <see cref="Surfaces.Fill"/> checks its face by (decision 87001).
+/// measures <see cref="Surfaces.Fill"/> checks its face by (decision 3311).
 /// </summary>
 internal static class BoundaryFit
 {
@@ -488,7 +488,7 @@ public sealed record FillOptions
     /// <summary>
     /// The degree of the plate's resolution: 3 by default. A plate of degree d leaves polynomials of degree d - 1 to its
     /// constraints, so degree 3 is undetermined by a boundary on or near a conic, and degree 2 only by a straight one
-    /// (decision 89002).
+    /// (decision 3330).
     /// </summary>
     public int Degree { get; init; } = 3;
 

@@ -1,5 +1,5 @@
-// Tags on vertices, edges and faces put on directly, the Tagged selector, and what keeps or refuses them (decisions 83001 to
-// 83004)
+// Tags on vertices, edges and faces put on directly, the Tagged selector, and what keeps or refuses them (decisions 3400 to
+// 3403)
 using Kerf.Geometry;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -218,7 +218,7 @@ public class TagTests
     [Fact]
     public void A_clean_that_changes_nothing_gives_back_the_object_tags_and_all_and_one_that_changes_it_refuses_them()
     {
-        // The rule (decision 83003): a step's result carries tags only where its shape is a tagged input's, placed or not;
+        // The rule (decision 3402): a step's result carries tags only where its shape is a tagged input's, placed or not;
         // as carrying them through the step's record would give, and the same every time
         var cube = Cube();
         var tagged = cube.WithTag("T", Top(cube));

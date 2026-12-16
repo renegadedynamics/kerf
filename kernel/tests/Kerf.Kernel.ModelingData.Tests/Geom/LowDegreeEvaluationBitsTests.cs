@@ -9,7 +9,7 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// Decisions 90222, 90224: below the gate (span degree 14 and under, weights spread by less than
+/// Decisions 3160, 3162: below the gate (span degree 14 and under, weights spread by less than
 /// <c>BSplCLib.WeightSpreadGate</c> from degree 6) the evaluation of Bezier and B-spline curves and surfaces is OCCT's,
 /// to the bit. Every value of D0 .. D3 and DN, by the geometry and by its adaptor (whose cache is OCCT's power basis
 /// there), on random spans of degree 1 to 14, non-rational and with weights spread up to 2 and 3.55 (and 100 at
@@ -121,7 +121,7 @@ public class LowDegreeEvaluationBitsTests
         for (int degree = 1; degree <= 14; degree++)
         {
             // -1: not rational; weights 10^(spread * random): spread 0.55 keeps them within 10^0.55 = 3.55 of each
-            // other, under the weight gate (decision 90224), so OCCT's path at every degree here; spread 2 (weights
+            // other, under the weight gate (decision 3162), so OCCT's path at every degree here; spread 2 (weights
             // across 100) only at degree 5 and under, which stay OCCT's whatever the weights
             foreach (double spread in degree <= 5 // BSplCLib.WeightedDegreeGate
                          ? new[] { -1.0, 0.3, 0.55, 2.0 }
@@ -199,7 +199,7 @@ public class LowDegreeEvaluationBitsTests
         Assert.True(hash == Expected, $"hash 0x{hash:X16}, expected 0x{Expected:X16}");
     }
 
-    // ---- decision 90229 (review 1's extra sections) ----
+    // ---- decision 3167 (review 1's extra sections) ----
 
     private static NCollection_Array1<double> A(double[] x)
     {
@@ -256,7 +256,7 @@ public class LowDegreeEvaluationBitsTests
 
                 // a Bezier curve's Segment, inside and reversed past its start: the piece's poles and weights, then its
                 // values; a piece whose weights reach zero or below takes the stable path from degree 6 by rule
-                // (decision 90227), so only its poles are OCCT's there
+                // (decision 3165), so only its poles are OCCT's there
                 var bp = new NCollection_Array1<Point3D>(1, degree + 1);
                 var bw = new NCollection_Array1<double>(1, degree + 1);
                 for (int i = 1; i <= degree + 1; i++)
@@ -330,7 +330,7 @@ public class LowDegreeEvaluationBitsTests
     private const ulong ExpectedEdges = 0x19F0B79D20C22D01UL;
 
     /// <summary>
-    /// Decision 90229 (review 1): degrees 2 to 14, the paths the first hash leaves out are OCCT's to the bit too:
+    /// Decision 3167 (review 1): degrees 2 to 14, the paths the first hash leaves out are OCCT's to the bit too:
     /// periodic curves and surfaces periodic in u (one period on included), Bezier curves' and surfaces' Segment (the
     /// piece's poles and weights, then its values; a range inside and one reversed past the start), weights spread
     /// by 3.99 and by exactly 4 (the weight gate is "more than 4 times"), and equal non-unit weights (all 2).

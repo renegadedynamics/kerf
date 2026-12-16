@@ -99,7 +99,7 @@ public static partial class Shape1DExtensions
         /// its edges as <c>Edges()</c> gives them, each the way it runs in the wire, so a reversed wire is walked the other
         /// way round (from its other end where it is open). 0 is <c>StartPoint()</c> and 1 <c>EndPoint()</c>; tangents,
         /// placements and <c>ParameterAtPoint</c> follow the same direction. Before 0.12 a reversed wire's positions ran as
-        /// if it weren't reversed (decision 89301).</para>
+        /// if it weren't reversed (decision 3418).</para>
         /// <para>A reversed closed wire starts where its <c>Edges()</c> do, which needn't be where the forward wire starts. To
         /// walk it from the forward wire's start, offset by that point's position:
         /// <c>var s = reversed.ParameterAtPoint(forward.StartPoint()); reversed.PositionAt((s + f) % 1)</c>. On a closed
@@ -133,7 +133,7 @@ public static partial class Shape1DExtensions
             var parameters = curve.Discretize(deflection);
             if (parameters.IsEmpty)
                 throw new InvalidOperationException("Deflection calculation failed");
-            // From the start to the end as the shape runs: a reversed edge's curve runs from its end (decision 89301)
+            // From the start to the end as the shape runs: a reversed edge's curve runs from its end (decision 3418)
             return (curve, self.RunsWithCurve() ? parameters : [.. Enumerable.Reverse(parameters)]);
         }
 
@@ -160,7 +160,7 @@ public static partial class Shape1DExtensions
                     return new Vector3D(0, 0, 0);
                 var derivative = d;
                 // An odd derivative runs the way the shape does: the way the edge it falls on runs, as the wire is walked
-                // in the edge's own orientation there (decision 89301)
+                // in the edge's own orientation there (decision 3418)
                 if (order % 2 == 1 && !closestForward)
                     derivative = -derivative;
                 return derivative;
@@ -215,7 +215,7 @@ public static partial class Shape1DExtensions
         /// <summary>
         /// Whether the shape runs the way its kernel curve (<see cref="Curve"/>) is parametrised: an edge's curve ignores the
         /// edge's orientation, while a wire's (OCCT's <c>BRepAdaptor_CompCurve</c>) already walks the edges as the wire is
-        /// oriented, as <c>Edges()</c> gives them, so a wire always does (decision 89301).
+        /// oriented, as <c>Edges()</c> gives them, so a wire always does (decision 3418).
         /// </summary>
         private bool RunsWithCurve() => self.AsShape().TryAs<Wire>(out _) || self.IsForward;
 
@@ -265,7 +265,7 @@ public static partial class Shape1DExtensions
                 else
                 {
                     // An edge-curve parameter: that curve runs the way the edge does only where the edge is forward in the
-                    // wire as walked (decision 89301)
+                    // wire as walked (decision 3418)
                     var (c, p, edgeForward) = self.OcctParamAt(mode == PositionMode.Parameter ? distance * self.Length : distance, PositionMode.Length);
                     (curve, param, runsWithShape) = (new ShapeCurve(c), p, edgeForward);
                 }

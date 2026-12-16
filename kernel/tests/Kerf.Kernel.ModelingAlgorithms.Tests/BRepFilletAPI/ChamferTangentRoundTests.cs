@@ -13,8 +13,8 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
 /// A chamfer whose distance runs past a flat face's end onto a round tangent to it (lane FF round 6). The distance is a chord
-/// (decision 90625): the contact is where the face chain is that far from the edge, on the round past the flat. A chamfer by a
-/// distance and an angle there is refused (decision 90626). Every volume is held to the section worked out by hand here.
+/// (decision 3199): the contact is where the face chain is that far from the edge, on the round past the flat. A chamfer by a
+/// distance and an angle there is refused (decision 3200). Every volume is held to the section worked out by hand here.
 /// </summary>
 public class ChamferTangentRoundTests
 {
@@ -124,7 +124,7 @@ public class ChamferTangentRoundTests
     public void A_distance_and_angle_off_the_flat_onto_the_round_is_refused(double d)
     {
         // Its angle was measured from the round's tangent at the contact: 45° at 1.5 gave a setback of 0.542 down the wall, 25.7
-        // mm³ over a 45° chamfer, without a word (decision 90626, placeholder)
+        // mm³ over a 45° chamfer, without a word (decision 3200, placeholder)
         Shape wall = Wall(2, 1);
         Edge edge = AlongX(wall, 0, 10)[0];
         Face top = wall.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9));

@@ -51,14 +51,14 @@ internal sealed class FaceClassifier2D
     // OCCT's mutable std::unique_ptr<BRepClass_FaceExplorer>, made by the first query the polygons can't decide.
     private FaceExplorer? _fExplorer;
 
-    // Kerf (decision 89901): each polygon's own sag in U and V, before the tolerance widens it (its tolerances are the
+    // Kerf (decision 3340): each polygon's own sag in U and V, before the tolerance widens it (its tolerances are the
     // larger of the two), so the polygons serve any tolerance; and the index of the holes' boxes, made by the first query
     // of a classifier of many wires
     private readonly List<(double U, double V)> _sags = [];
     private WireIndex? _wireIndex;
     private bool _wireIndexMade;
 
-    /// <summary>Kerf (decision 89901): the fewest wires for which the polygons a point is tested against are found by
+    /// <summary>Kerf (decision 3340): the fewest wires for which the polygons a point is tested against are found by
     /// their boxes rather than all visited. A hook for tests only: read when a classifier's index is made, not safe to
     /// change while another thread makes one (the tests that change it are in one collection, not run in parallel).</summary>
     internal static int IndexFrom = 16;
@@ -607,10 +607,10 @@ internal sealed class FaceClassifier2D
     public Containment Perform(in Point2D _Puv, bool recadreOnPeriodic = true) => Decide(_Puv, recadreOnPeriodic, _toluv, false, out _, out _);
 
     /// <summary>
-    /// Kerf (decision 89901): the state of the point in the face as a classifier made with the tolerance
+    /// Kerf (decision 3340): the state of the point in the face as a classifier made with the tolerance
     /// <paramref name="tolUV"/> gives it, bit for bit: its polygons are the same whatever the tolerance, which only
     /// widens each polygon's band (to the larger of its sag and the tolerance) and the band of the classifier the
-    /// polygons fall back on. Also gives the steps it took (decision 89902: the points of each polygon tested, at least
+    /// polygons fall back on. Also gives the steps it took (decision 3341: the points of each polygon tested, at least
     /// one a polygon, and the nodes of the holes' index looked at) and whether the face's edges were classified against
     /// (the fallback, as many steps as the face has edges).
     /// </summary>
@@ -683,7 +683,7 @@ internal sealed class FaceClassifier2D
             if (!bUseClassifier)
             {
                 int n, cur, TabOrien_n;
-                // Kerf (decision 89901): of many wires, only the polygons whose box the point is near, and those that
+                // Kerf (decision 3340): of many wires, only the polygons whose box the point is near, and those that
                 // aren't holes, in order; every other is a hole the point is outside, which agrees and decides nothing
                 int looked = 0;
                 List<int>? visit = WireIndex.Of(this)?.Visit(puv, toluv, out looked);
@@ -951,7 +951,7 @@ internal sealed class FaceClassifier2D
     private static double Widened(double sag, double tolerance) => sag < tolerance ? tolerance : sag;
 
     /// <summary>
-    /// Kerf (decision 89901): the boxes of a classifier's holes, so that a point is tested only against the polygons it
+    /// Kerf (decision 3340): the boxes of a classifier's holes, so that a point is tested only against the polygons it
     /// could be within reach of. A hole's polygon whose points' box, widened by twice its tolerance, the point is
     /// outside, says Outside, exactly: the point and the four it is moved to by the tolerance are then all past every
     /// point of the polygon on one side, so the ray from each crosses it an even number of times (or none) and none is

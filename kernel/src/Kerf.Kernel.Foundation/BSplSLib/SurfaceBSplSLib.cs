@@ -2632,7 +2632,7 @@ internal static partial class SurfaceBSplSLib
     /// <summary>
     /// Computes the Taylor expansion of the span of (theU, theV), normalized to [0, 1], into theCacheArray in the
     /// layout of <c>BSplSLib_Cache</c>: (max degree + 1) rows of (min degree + 1) coefficients of x, y, z (and w for a
-    /// rational surface). Kerf (decision 90221): with <paramref name="mayBeStable"/>, a patch on the stable path (its
+    /// rational surface). Kerf (decision 3159): with <paramref name="mayBeStable"/>, a patch on the stable path (its
     /// larger degree above <see cref="Kerf.Engine.Geometry.Splines.BSplCLib.StableDegreeGate"/>, or above degree 5
     /// with spread weights) is stored instead as its Bezier (Bernstein) poles, homogeneous for a rational surface, in
     /// the same layout; the result says which form was stored.
@@ -2713,12 +2713,12 @@ internal static partial class SurfaceBSplSLib
             && (global::Kerf.Engine.Geometry.Splines.BSplCLib.IsStableDegree(d2)
                 || global::Kerf.Engine.Geometry.Splines.BSplCLib.HasSpreadWeights(d2, isRational, dc.poles, (d1 + 1) * d2p1, dimension)))
         {
-            // Kerf (decisions 90221, 90224): on the stable path the cache holds the patch's Bezier poles: its de Boor
+            // Kerf (decisions 3159, 3162): on the stable path the cache holds the patch's Bezier poles: its de Boor
             // poles with each direction's span ends inserted to multiplicity degree (convex combinations only), in the
             // Taylor form's layout (a row per pole along the larger degree, (min degree + 1) poles across)
             if (!exact.IsEmpty)
             {
-                // Kerf (decision 90231): the exact local de Boor poles in the same layout (a weight column of 1 where
+                // Kerf (decision 3169): the exact local de Boor poles in the same layout (a weight column of 1 where
                 // the weights are all equal), then the 2 · min degree and 2 · max degree local knots, from which the
                 // cache takes its derivative poles by divided differences
                 int to = 0;
@@ -2771,7 +2771,7 @@ internal static partial class SurfaceBSplSLib
         }
 
         // spreadWeights false: a patch past the weight gate returned above (mayBeStable), or the caller (Segment below the
-        // gate, the osculating surface) keeps OCCT's Taylor form on purpose (decisions 90225, 90227)
+        // gate, the osculating surface) keeps OCCT's Taylor form on purpose (decisions 3163, 3165)
         global::Kerf.Engine.Geometry.Splines.BSplCLib.Bohm(u1, d1, d1, dc.knots1, dimension * d2p1, dc.poles, spreadWeights: false);
         for (int kk = 0; kk <= d1; kk++)
         {

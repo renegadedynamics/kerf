@@ -1,7 +1,7 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 // One source, compiled into Kerf.Modeling and (linked) into Kerf.Sketching, so each layer has its own copy of these
-// internal types: Diagnostic.Whose tells them by their exact names and assemblies (decision 91052).
+// internal types: Diagnostic.Whose tells them by their exact names and assemblies (decision 3368).
 
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
@@ -184,7 +184,7 @@ internal sealed class LayerArgumentNullException : ArgumentNullException, ILayer
 /// <summary>
 /// A layer's broken internal invariant: a case its own code rules out was met (a switch's default over a closed set,
 /// a value an earlier check refused). Kerf's bug, never the caller's: <c>Diagnostic.Whose</c> says <c>Whose.Bug</c> of it,
-/// telling it by its exact name and assembly as it tells the argument types (decision 91062). An
+/// telling it by its exact name and assembly as it tells the argument types (decision 3375). An
 /// <see cref="InvalidOperationException"/> underneath, as .NET's <see cref="UnreachableException"/> is (sealed, so not
 /// its base), so a caller catching an <see cref="InvalidOperationException"/> catches it.
 /// </summary>

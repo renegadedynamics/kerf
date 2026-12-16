@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
-/// Rounds and chamfers on straight edges that run into the rest of the part (lane FF; decisions 90601 to 90605): through a
+/// Rounds and chamfers on straight edges that run into the rest of the part (lane FF; decisions 3175 to 3179): through a
 /// thin wall into the space behind it, and over a hole in a face beside the edge. Both were built by ChFi3d, valid and wrong,
 /// without a word. Every answer here is held to a section integral worked out apart from Kerf.
 /// </summary>

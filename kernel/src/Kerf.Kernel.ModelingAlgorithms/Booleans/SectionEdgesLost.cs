@@ -19,7 +19,7 @@ using Kerf.Topology;
 namespace Kerf.Booleans;
 
 /// <summary>
-/// Whether a common, cut or fuse of solids kept every edge where an object's face and a tool's face cross (decision 89101,
+/// Whether a common, cut or fuse of solids kept every edge where an object's face and a tool's face cross (decision 3342,
 /// placeholder). Where the boundaries of two closed solids cross transversally, inside a face of each, all four of in both,
 /// in the first only, in the second only and in neither meet along the crossing, so the result of each of the three, whatever
 /// it keeps, has its boundary there, and the section is one of its edges. Two ways it isn't prove a piece of the result

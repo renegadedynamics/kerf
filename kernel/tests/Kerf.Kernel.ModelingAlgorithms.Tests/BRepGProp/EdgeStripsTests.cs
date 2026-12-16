@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepGProp;
 
 /// <summary>
-/// Measures of a shape whose edges' tolerances grew (decisions 90401 to 90403). A face is integrated over its domain in its
+/// Measures of a shape whose edges' tolerances grew (decisions 3407 to 3409). A face is integrated over its domain in its
 /// own parameters, bounded by its curves on the surface; where an edge's tolerance grew, those curves on the two faces of the
 /// edge and the edge's own curve differ by up to that tolerance, so the faces don't close and the figure depended on the
 /// point it was taken about. The strip between each face's curve and the edge's curve closes them: the volume, its centre
@@ -168,7 +168,7 @@ public class EdgeStripsTests
     [Fact]
     public void Only_a_shape_whose_faces_could_leak_is_closed()
     {
-        // The gate the cost asks for (decision 90401): a primitive, and a Boolean's result whose edges are within 1e-7, are
+        // The gate the cost asks for (decision 3407): a primitive, and a Boolean's result whose edges are within 1e-7, are
         // measured by their faces alone; a shape whose edges grew, one under 1 (it may be under 1 across), and a solid beside a
         // loose face are closed (or refused)
         Shape box = Primitives.Box(10, 20, 30).Value.Shape;
@@ -328,7 +328,7 @@ public class EdgeStripsTests
         return solid;
     }
 
-    [Fact(Skip = "Review 1's S1, pre-existing: the gate (decision 90401) trusts a shell's closed flag; its own lane")]
+    [Fact(Skip = "Review 1's S1, pre-existing: the gate (decision 3407) trusts a shell's closed flag; its own lane")]
     public void A_solid_whose_closed_shell_lacks_a_face_is_refused_at_any_scale()
     {
         foreach (double s in new[] { 0.01, 1.0 })

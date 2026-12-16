@@ -1,4 +1,4 @@
-// The loft's coverage: faces with holes (decisions 88001 and 88002), each measured on what was built; and the
+// The loft's coverage: faces with holes (decisions 3249 and 3250), each measured on what was built; and the
 // lofts without holes, to the bit as the L1 base built them.
 using Kerf.Construction;
 using static Kerf.Modeling.Operations;
@@ -50,7 +50,7 @@ public class LoftCoverageTests
 
     private static readonly LoftInterpolation[] EveryRule = [LoftInterpolation.Smooth, LoftInterpolation.Straight, LoftInterpolation.NoOvershoot];
 
-    // ---- Faces with holes (decisions 88001 and 88002) ----
+    // ---- Faces with holes (decisions 3249 and 3250) ----
 
     [Fact]
     public void A_frustum_tube_has_the_volume_of_its_cone_less_its_holes()
@@ -252,7 +252,7 @@ public class LoftCoverageTests
         Assert.All(generated, f => Assert.Contains(SolidOf(made).Faces(), x => x.IsSame(f)));
     }
 
-    // ---- Point ends (decisions 88004 and 88005) ----
+    // ---- Point ends (decisions 3252 and 3253) ----
 
     private static Shape Tip(double x, double y, double z) => ShapeFactory.VertexAt(P(x, y, z));
 
@@ -419,7 +419,7 @@ public class LoftCoverageTests
         Assert.DoesNotContain("lower the weight", low.Error.Message, StringComparison.Ordinal);
         // A body that dips under its first cap, or twists too far, under a centred nose: the body's advice (review 2b). The
         // rectangles joined as drawn, so turned 120° (matched by shape, their nearest corners join and the loft doesn't
-        // twist, decision 90104)
+        // twist, decision 3310)
         foreach (var (sections, options) in new (Shape[], ModelLoftOptions)[]
         {
             ([Circle(10, 0), Circle(4, 0.3), Circle(4, 10), Tip(0, 0, 20)], nose),
@@ -557,7 +557,7 @@ public class LoftCoverageTests
         Assert.NotNull(ControlledLoft.FoldsOf(needle, un, vn, tip));
     }
 
-    // ---- Open sections (decision 88003) ----
+    // ---- Open sections (decision 3251) ----
 
     private static Wire Arc(double r, double z, double from, double to, double x = 0) =>
         ShapeFactory.FromEdges([ShapeFactory.Arc(new Circle3D(Level(z, x), r), Kerf.Geometry.Angle.FromDegrees(from), Kerf.Geometry.Angle.FromDegrees(to)).Value]).Value;
@@ -764,27 +764,27 @@ public class LoftCoverageTests
     }
 
     // The hashes the L1 base (8cb6ac131) built, before holes, open sections and points; the triangle, square, pentagon rows
-    // since automatic corner matching joins their corners (decision 89505, L2)
+    // since automatic corner matching joins their corners (decision 3284, L2)
     private static readonly Dictionary<string, string> Before = new()
     {
         ["two circles|Smooth|free"] = "0D2A1640A1A9E684/EA657C4739A5F71B",
         ["two circles|Smooth|square"] = "0996CFAB61A971B1/EA657C4739A5F71B",
-        ["two circles|Straight|free"] = "E3B0C44298FC1C14/9CB23C504EB21F41", // decision 91002: its faces plain (cones, cylinders, planes), B-splines only where they must be; was 0D2A1640A1A9E684
-        ["two circles|NoOvershoot|free"] = "E3B0C44298FC1C14/9CB23C504EB21F41", // decision 91002: two free sections loft as Straight, so plain faces (2 cones); was 0D2A1640A1A9E684
+        ["two circles|Straight|free"] = "E3B0C44298FC1C14/9CB23C504EB21F41", // decision 3377: its faces plain (cones, cylinders, planes), B-splines only where they must be; was 0D2A1640A1A9E684
+        ["two circles|NoOvershoot|free"] = "E3B0C44298FC1C14/9CB23C504EB21F41", // decision 3377: two free sections loft as Straight, so plain faces (2 cones); was 0D2A1640A1A9E684
         ["two circles|NoOvershoot|square"] = "7BC00680618BF3E8/EA657C4739A5F71B",
         ["three circles|Smooth|free"] = "77018922BB5AFD86/CEE7FF164FEF24EC",
         ["three circles|Smooth|square"] = "F5E2CF1B074B0AA0/CEE7FF164FEF24EC",
-        ["three circles|Straight|free"] = "E3B0C44298FC1C14/6F06FDBECC8E68F9", // decision 91002: its faces plain (cones, cylinders, planes), B-splines only where they must be; was 67B22936BE024876
+        ["three circles|Straight|free"] = "E3B0C44298FC1C14/6F06FDBECC8E68F9", // decision 3377: its faces plain (cones, cylinders, planes), B-splines only where they must be; was 67B22936BE024876
         ["three circles|NoOvershoot|free"] = "C64E1831BC57D7B6/CEE7FF164FEF24EC",
         ["three circles|NoOvershoot|square"] = "28557EB3FB7DDBCF/CEE7FF164FEF24EC",
         ["twelve circles|Smooth|free"] = "3A123B3311BCC690/B2DEBA732910D684",
         ["twelve circles|Smooth|square"] = "BA921FAABB70EE0F/B2DEBA732910D684",
-        ["twelve circles|Straight|free"] = "E3B0C44298FC1C14/3491D2409CDEC80C", // decision 91002: its faces plain (cones, cylinders, planes), B-splines only where they must be; was 1BD649154446AB37
+        ["twelve circles|Straight|free"] = "E3B0C44298FC1C14/3491D2409CDEC80C", // decision 3377: its faces plain (cones, cylinders, planes), B-splines only where they must be; was 1BD649154446AB37
         ["twelve circles|NoOvershoot|free"] = "88E44A2843A5FC8D/B2DEBA732910D684",
         ["twelve circles|NoOvershoot|square"] = "D3168853802B397F/B2DEBA732910D684",
         ["vase, uneven spacing|Smooth|free"] = "A6EA36E0E9278EA8/8D3BD88C5751EC1D",
         ["vase, uneven spacing|Smooth|square"] = "8BF51182311A4A3C/8D3BD88C5751EC1D",
-        ["vase, uneven spacing|Straight|free"] = "E3B0C44298FC1C14/628C820D5EA8EE66", // decision 91002: its faces plain (cones, cylinders, planes), B-splines only where they must be; was C36EB4113DBCC094
+        ["vase, uneven spacing|Straight|free"] = "E3B0C44298FC1C14/628C820D5EA8EE66", // decision 3377: its faces plain (cones, cylinders, planes), B-splines only where they must be; was C36EB4113DBCC094
         ["vase, uneven spacing|NoOvershoot|free"] = "E1B95E23C3A48C43/8D3BD88C5751EC1D",
         ["vase, uneven spacing|NoOvershoot|square"] = "577488A01B135637/8D3BD88C5751EC1D",
         ["triangle, square, pentagon|Smooth|free"] = "9F35A3DA9317EBF3/3252C9D732AACDD3",

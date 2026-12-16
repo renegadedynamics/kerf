@@ -10,7 +10,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepClass3d;
 
 /// <summary>
-/// A face no shell holds (decision 89203) with an INTERNAL edge, which has the face on both sides of it (as an imprint or
+/// A face no shell holds (decision 3338) with an INTERNAL edge, which has the face on both sides of it (as an imprint or
 /// a STEP import leaves), and an EXTERNAL one, which isn't the face's: a point beside the first is on the face, and the
 /// second bounds nothing.
 /// </summary>

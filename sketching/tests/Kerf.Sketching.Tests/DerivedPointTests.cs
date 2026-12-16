@@ -6,7 +6,7 @@ using static Kerf.Sketching.Tests.TestSupport;
 namespace Kerf.Sketching.Tests;
 
 /// <summary>
-/// Points found after each solve, part of the way along a curve (decision 84007): on every kind of curve, between two
+/// Points found after each solve, part of the way along a curve (decision 3417): on every kind of curve, between two
 /// points either way and across a closed curve's start, refused loudly where the ends aren't on the curve, tagged into
 /// the curve and its regions, and no part of the solve.
 /// </summary>

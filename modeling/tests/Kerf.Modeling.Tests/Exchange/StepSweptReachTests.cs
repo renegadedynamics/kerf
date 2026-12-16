@@ -1,4 +1,4 @@
-// Swarf's request 67 (decision 91151): a face of a swept surface (turned or extruded) whose basis curve is trimmed short of
+// Swarf's request 67 (decision 3379): a face of a swept surface (turned or extruded) whose basis curve is trimmed short of
 // the face, its pcurves reaching past the trim (valid: the face is the surface evaluated there, decisions 2683 and 2977),
 // written to STEP and read back. The writer wrote the basis cut to its trim, so the surface read back stopped short of the
 // face's edges: Swarf's turned bowl came back with edges 3.57 mm off its surface (tolerances of 6.78), called valid, its
@@ -205,7 +205,7 @@ public class StepSweptReachTests(ITestOutputHelper output)
     [Fact]
     public void A_file_whose_surface_stops_short_of_its_face_is_read_with_a_warning()
     {
-        // Swarf's narrowed bowl side as Kerf 0.11's writer wrote it (decision 91152): its meridian cut to [0.1, 0.9], so the
+        // Swarf's narrowed bowl side as Kerf 0.11's writer wrote it (decision 3380): its meridian cut to [0.1, 0.9], so the
         // face's edges, the circles at z = 0 and 60, lie 3.57 mm off the surface read; the read grew their tolerances to
         // 6.78 and called the face valid, saying nothing
         using Stream stream = typeof(StepSweptReachTests).Assembly.GetManifestResourceStream("Exchange.Issues.short-meridian.step")!;
@@ -229,7 +229,7 @@ public class StepSweptReachTests(ITestOutputHelper output)
     [InlineData(0, 0.6)]
     public void A_turned_face_past_its_spline_meridians_trim_is_written_whole(double a, double b)
     {
-        // A multi-span B-spline meridian trimmed inside its knots (review 1: read back 11920 for 195312 before 91151)
+        // A multi-span B-spline meridian trimmed inside its knots (review 1: read back 11920 for 195312 before 3379)
         var whole = SplineBowl();
         var bowl = Narrowed(whole, a, b);
         Assert.True(bowl.IsValid);
@@ -242,7 +242,7 @@ public class StepSweptReachTests(ITestOutputHelper output)
     [Fact]
     public void A_turned_face_past_its_spline_meridians_knots_is_written_whole_and_smooth()
     {
-        // The meridian carried on past its knots for the face (decision 91151), its joining knots taken out again (review
+        // The meridian carried on past its knots for the face (decision 3379), its joining knots taken out again (review
         // 1: left in, the surface read back was C0 there and Offset of the part refused it)
         var bowl = ShortSplineBowl(0.1, 0.9);
         Assert.True(bowl.IsValid);

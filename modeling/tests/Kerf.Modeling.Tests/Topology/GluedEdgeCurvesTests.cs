@@ -6,7 +6,7 @@
 // piece's two spline edges into one, and the face fix projected that edge's curve on the hole's cylinder 5e-5 off it while
 // its tolerance stayed 1e-7; the wall's two edges, tangent where they meet, then crossed in the face's parameters, and the
 // check called the face self-intersecting or not by where its intersector put the touch, which a cosine one bit apart moved
-// (kernel decision 91102). Each figure here is worked out apart from Kerf.
+// (kernel decision 3364). Each figure here is worked out apart from Kerf.
 namespace Kerf.Modeling.Tests.Topology;
 
 using Kerf.Healing;
@@ -104,8 +104,8 @@ public class GluedEdgeCurvesTests
         EdgesOnTheirFaces(sliver.Value);
     }
 
-    // The review's fuzz (kernel decision 91104): a prism on a periodic spline cut by a cylinder turned about X, and the two pieces
-    // fused again. Each piece's clean glues its spline edges with their chain's curves on the faces (91102), close to their
+    // The review's fuzz (kernel decision 3366): a prism on a periodic spline cut by a cylinder turned about X, and the two pieces
+    // fused again. Each piece's clean glues its spline edges with their chain's curves on the faces (3364), close to their
     // tolerance; the fuse attaches one piece's curve on the side face to the other's coincident edge, and SameParameter set that
     // edge's tolerance from sample points, 7.665e-7, where the curve is 8.158e-7 off: valid, invalid to the exact check, and
     // said nothing. The whole is the prism, whose volume is measured on the prism alone

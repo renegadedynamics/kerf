@@ -1430,13 +1430,13 @@ internal static partial class GeomLib
     /// Extends the bounded surface by Length in U (InU) or V, after its end (After) or before its start, with
     /// continuity Continuity (0 to 3; nothing is done otherwise). Planes, cylinders and extrusions trimmed in the
     /// extended direction are re-trimmed; other surfaces become B-splines, or, where no B-spline is within 1e-7 of the
-    /// surface at its own parameters, are carried on exactly (decision 81001). Surface receives the new surface, the given
+    /// surface at its own parameters, are carried on exactly (decision 3145). Surface receives the new surface, the given
     /// one where the given one was at the same parameters (where it can't be, past 1e-7, the warning
     /// <c>geometry.conversion-inexact</c> says so); the caller's surface is never changed (OCCT changes a B-spline surface in
     /// place: the port changes a copy). Where <paramref name="alongItsKind"/> is false the surface isn't carried on by its
     /// kind (an arc carried on along its circle) but as a B-spline over its own parameters, as OCCT carries it on: a sweep's
     /// faces, carried on past a corner to be trimmed by their neighbours, must go on roughly along their tangent, and an arc
-    /// carried on round its circle meets the neighbour a second time (decision 81001).
+    /// carried on round its circle meets the neighbour a second time (decision 3145).
     /// </summary>
     public static void ExtendSurfByLength(ref BoundedSurface surface,
                                           double length,
@@ -1473,7 +1473,7 @@ internal static partial class GeomLib
             int thePrec = 1;
             Surface surf = surface; // to resolve ambiguity
             ApproxSurface theApprox = new(surf, tol, uCont, vCont, degU, degV, nmax, thePrec);
-            // Kerf (decision 2797): the approximation only within its tolerance, measured. Kerf (decision 81001): otherwise
+            // Kerf (decision 2797): the approximation only within its tolerance, measured. Kerf (decision 3145): otherwise
             // the surface carried on exactly, keeping its parameters, where its kind has such a continuation, or made a B-spline
             // over its own parameters exactly and carried on as one; otherwise the exact conversion where it keeps the
             // parameters (a trimmed B-spline or Bezier); otherwise the nearer of it and the approximation, said past its
@@ -1519,7 +1519,7 @@ internal static partial class GeomLib
             }
         }
 
-        // Kerf (decision 81001): whichever route, the surface carried on is the given one where the given one was, at the same
+        // Kerf (decision 3145): whichever route, the surface carried on is the given one where the given one was, at the same
         // parameters (a grid of them): where it isn't, it is said, as an approximation past its tolerance
         double drift = Max(reported, ParameterDrift(given, surface));
         double kept = global::Kerf.Engine.Foundation.Precision.Confusion();
@@ -1564,7 +1564,7 @@ internal static partial class GeomLib
         return worst;
     }
 
-    // Kerf (decision 81001): the trimmed surface carried on by Length past a bound exactly, keeping its parameters, where its kind
+    // Kerf (decision 3145): the trimmed surface carried on by Length past a bound exactly, keeping its parameters, where its kind
     // has such a continuation: its basis retrimmed further along an angle or a straight line (a whole turn at most, never past
     // a cone's apex or a sphere's pole), the meridian of a surface of revolution or the curve of an extrusion carried on as
     // ExtendCurveToPoint carries on a curve (where it is a conic or a line, retrimmed further along it), the basis of an offset

@@ -36,12 +36,12 @@ internal static partial class ControlledLoft
 
         /// <summary>
         /// The section whose fractions are the master's: section 0's, or the last's where the first closes two points to
-        /// one (decision 89507).
+        /// one (decision 3286).
         /// </summary>
         public int Master { get; init; }
 
         /// <summary>
-        /// Each middle section's points closed to (decision 89507): where in its fractions, and how many dummy intervals
+        /// Each middle section's points closed to (decision 3286): where in its fractions, and how many dummy intervals
         /// open there; its anchors' fractions run on through them.
         /// </summary>
         public List<(double At, int Gaps)>[] Opened { get; init; } = [];
@@ -105,7 +105,7 @@ internal static partial class ControlledLoft
             return f;
         }
 
-        /// <summary>The sections where two points close to one (decision 89507).</summary>
+        /// <summary>The sections where two points close to one (decision 3286).</summary>
         public HashSet<int> Collapses { get; init; } = [];
 
         /// <summary>The partner on the next section of section s's fraction f (round to section 0 for a ring's last).</summary>
@@ -175,7 +175,7 @@ internal static partial class ControlledLoft
         var known = new bool[k];
         var seamsGiven = !options.Seams.IsDefaultOrEmpty;
         var drawn = options.CornerPairing == CornerPairing.DrawingOrder;
-        // An open section's seam is its start, its direction chosen or given before (decision 88003)
+        // An open section's seam is its start, its direction chosen or given before (decision 3251)
         if (sections[0].Open)
             Array.Fill(known, true);
         else if (seamsGiven)
@@ -185,7 +185,7 @@ internal static partial class ControlledLoft
         }
         else if (drawn && given.All(g => g.Count == 0))
         {
-            // As drawn (decision 90104): each seam at the vertex its outline is drawn from
+            // As drawn (decision 3310): each seam at the vertex its outline is drawn from
             for (int i = 0; i < k; i++)
                 (seams[i], known[i]) = (sections[i].Vertices.Count > 0 ? sections[i].Project(sections[i].Vertices[0].Point, pairing).Coordinate : 0, true);
         }
@@ -235,7 +235,7 @@ internal static partial class ControlledLoft
         // Each pair's anchors: the seams, then the connectors given, or chosen where none are and no seams were given
         var anchors = new List<(double A, double B)>[pairs];
         var reported = new List<LoftReport.Connector>();
-        // The end sections where two points close to one (decision 89507)
+        // The end sections where two points close to one (decision 3286)
         var collapses = new HashSet<int>();
         for (int p = 0; p < pairs; p++)
         {
@@ -260,7 +260,7 @@ internal static partial class ControlledLoft
                 list.Add((fa, fb));
                 reported.Add(new LoftReport.Connector(p, a.AtFraction(fa, pairing), b.AtFraction(fb, pairing), IsSeam: false, IsChosen: chosen) { Tag = tag, Rail = rail });
             }
-            // A point joined at the seam on one section only (two tags on the seam's vertex: decision 89507) lies at the seam's
+            // A point joined at the seam on one section only (two tags on the seam's vertex: decision 3286) lies at the seam's
             // fraction 0 or, round the section, 1: whichever keeps the other section's fractions in order
             if (!closed)
                 for (int i = 1; i < list.Count; i++)
@@ -313,7 +313,7 @@ internal static partial class ControlledLoft
                     continue;
                 }
                 // Two points of one section joined to one point of the other, the faces between them closing to it
-                // (decision 89507): at the loft's first or last section, the points still in order on the other
+                // (decision 3286): at the loft's first or last section, the points still in order on the other
                 if (!closed && ((tieA && dB > 0) || (tieB && dA > 0)))
                 {
                     collapses.Add(tieA ? p : p + 1);
@@ -330,7 +330,7 @@ internal static partial class ControlledLoft
         if (collapses.Contains(0) && collapses.Contains(k - 1))
             throw Refusal(ModelingDiagnostics.LoftTagsCollapse, "Points close to one at both the loft's first and last sections, so no section keeps the faces between them apart: join them on one end only.",
                           [("section", tipsBefore)], sections[0].Given, sections[k - 1].Given);
-        // At a middle section (decision 89507, review 1's ruling), the point the faces close to is given room in that
+        // At a middle section (decision 3286, review 1's ruling), the point the faces close to is given room in that
         // section's fractions: each gap between the points joined to it opens a dummy interval there, on both pairs beside
         // it alike, so the maps between sections carry a place across the point (its real fraction the point's)
         var opened = collapses.Any(s => s > 0 && s < k - 1) ? new List<(double At, int Gaps)>[k] : [];
@@ -517,7 +517,7 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// A vector of one section taken to another's: from the one centerline frame to the other where both have one (decision
-    /// 89802), else turned plane to plane (<see cref="Turn"/>).
+    /// 3233), else turned plane to plane (<see cref="Turn"/>).
     /// </summary>
     private static Vector3D Carried(Vector3D x, Section from, Section target)
     {
@@ -542,7 +542,7 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// The connectors chosen for a pair with none given: open sections' corners joined in order from their starts, where
-    /// both have as many and both starts are corners; closed sections' (decisions 89505, 90104: as many or not), the fewer
+    /// both have as many and both starts are corners; closed sections' (decisions 3284, 3310: as many or not), the fewer
     /// matched each to a distinct one of the more, in order round from the seams, by dynamic programming over the
     /// difference of their places round the sections and of how sharply they turn (Cohen, Elber and Bar-Yehuda); the
     /// corners left over pair by arc length between, so they land within the other section's edges. Otherwise none (the
@@ -552,7 +552,7 @@ internal static partial class ControlledLoft
     {
         var ca = CornerCoordinates(a, pairing);
         var cb = CornerCoordinates(b, pairing);
-        // Two sections without corners join their smooth joins as they would their corners (decision 91001); a pair with
+        // Two sections without corners join their smooth joins as they would their corners (decision 3376); a pair with
         // corners does no more than before
         var smooth = ca.Count == 0 && cb.Count == 0 && SmoothPair(a, b);
         if (smooth)
@@ -599,7 +599,7 @@ internal static partial class ControlledLoft
             foreach (var match in TiedMatches(fewPlaces, manyPlaces))
                 if (MatchKey(fewPlaces, manyPlaces, match, smooth, equal) is var key && Better(key, bestKey))
                     (matched, bestKey) = (match, key);
-            // Smooth joins that would turn one section against the other aren't joined at all (decision 91001)
+            // Smooth joins that would turn one section against the other aren't joined at all (decision 3376)
             if (smooth && !(bestKey.Twist <= SmoothJoinTwist))
                 return [];
             // A join not kept left out (its corner then lands within the other's edge)
@@ -621,7 +621,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// A pair's joins as drawn (decision 90104): where the two sections have as many vertices, each to the one as far round
+    /// A pair's joins as drawn (decision 3310): where the two sections have as many vertices, each to the one as far round
     /// from the seams (each section's drawn start), corners and smooth joins alike; otherwise none, the seams alone, and
     /// the rest by arc length between them.
     /// </summary>
@@ -654,7 +654,7 @@ internal static partial class ControlledLoft
         static double Corner(double at, List<double> corners, double total) =>
             corners.Count > 0 && corners.MinBy(c => Math.Abs(c - at)) is var c && Math.Abs(c - at) <= 1e-9 * total ? c : at;
         // Found first among the corners' own points, a projection (which walks every piece) only where none is there:
-        // equal counts make a join per corner (decision 90104), and a 256-gon's 256 projections cost more than its loft
+        // equal counts make a join per corner (decision 3310), and a 256-gon's 256 projections cost more than its loft
         static List<(Point3D Start, Point3D End, double Coordinate)> CornerPoints(Section s, LoftPairing pairing, bool smooth)
         {
             var (flags, coordinates, n) = (JoinFlags(s, smooth), s.VertexCoordinates(pairing), s.Pieces.Count);
@@ -689,8 +689,8 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// The seam chosen on <paramref name="target"/> where both it and <paramref name="from"/> have corners (decision 89505;
-    /// review 1, S5; decision 90104: as many or not): the corners matched round the closed sections, over every rotation of the more's (so
+    /// The seam chosen on <paramref name="target"/> where both it and <paramref name="from"/> have corners (decision 3284;
+    /// review 1, S5; decision 3310: as many or not): the corners matched round the closed sections, over every rotation of the more's (so
     /// the seam chosen by shape alone doesn't anchor the match), and the seam placed where the from section's seam falls
     /// between the matched pairs, so the corners match without crossing the seams. Elsewhere the shape's seam as chosen.
     /// </summary>
@@ -699,9 +699,9 @@ internal static partial class ControlledLoft
         if (target.Open || from.Open)
             return chosen;
         var (na, nb) = (from.CornerCount(), target.CornerCount());
-        // Two sections without corners are matched by their smooth joins instead, where both have some (decision 91001)
+        // Two sections without corners are matched by their smooth joins instead, where both have some (decision 3376)
         var smooth = !drawn && na == 0 && nb == 0 && SmoothPair(from, target);
-        // As drawn, the seams are chosen by shape only where connectors are given (decision 90104)
+        // As drawn, the seams are chosen by shape only where connectors are given (decision 3310)
         if (drawn || (!smooth && (na == 0 || nb == 0)))
             return chosen;
         from.Seam = fromSeam;
@@ -789,7 +789,7 @@ internal static partial class ControlledLoft
     /// </summary>
     private static (double A, double B) SectionTurns(Section a, Section b, LoftPairing pairing)
     {
-        // Along a centerline, each in its own frame there (decision 89802), which the frames carry from one to the other
+        // Along a centerline, each in its own frame there (decision 3233), which the frames carry from one to the other
         var framed = a.CenterlineFrame is not null && b.CenterlineFrame is not null;
         var axis = b.Centroid - a.Centroid;
         if (framed)
@@ -836,7 +836,7 @@ internal static partial class ControlledLoft
     /// reflex corner, which turns against the way its section runs round). A convex corner joined to a reflex one costs a
     /// whole turn more, a full mismatch, so reflex corners join reflex ones, or none (review 4, SHOULD 1: a T's reflex
     /// corner joined to a square's corner turned 65°). Between sections with as many corners (<paramref name="asMany"/>,
-    /// decision 90104) there is no spare corner to turn to, so the mismatch costs nothing more and the join is left out
+    /// decision 3310) there is no spare corner to turn to, so the mismatch costs nothing more and the join is left out
     /// instead (<see cref="Kept"/>): the cost would otherwise twist the whole loft to bring reflex corners together (an L
     /// to a rectangle notched in its top edge, 73°).
     /// </summary>
@@ -853,7 +853,7 @@ internal static partial class ControlledLoft
     private const double FarthestCornerJoin = 0.15;
 
     /// <summary>
-    /// Whether a corner join of a match is kept: between sections with as many corners (decision 90104), every join but a
+    /// Whether a corner join of a match is kept: between sections with as many corners (decision 3310), every join but a
     /// reflex corner's to a convex one, however far, so a section joined to itself turned (a 2:1 rectangle turned 60°)
     /// keeps all its corners joined, as the loft joined them before, rather than leaving two to slide along edges; between
     /// sections whose counts differ, a join within <see cref="FarthestCornerJoin"/> in place.
@@ -913,7 +913,7 @@ internal static partial class ControlledLoft
         if (m > n)
             return found;
         // As many each side: the one match, each to each in order, its cost summed as the table below would (decision
-        // 90104: equal counts are matched too, so a 256-gon's rotations each cost n, not n²)
+        // 3310: equal counts are matched too, so a 256-gon's rotations each cost n, not n²)
         if (m == n)
         {
             var sum = 0.0;
@@ -960,7 +960,7 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// How a closed match is judged (review 4, SHOULD 2), by places in one reference for both sections: its cost; its
-    /// twist, the mean difference of place over the joins, unsigned (for smooth joins of unequal counts the farthest, decision 91001); and its spread, the sum of squares of the difference
+    /// twist, the mean difference of place over the joins, unsigned (for smooth joins of unequal counts the farthest, decision 3376); and its spread, the sum of squares of the difference
     /// of place over every connector it makes: the joins kept (<see cref="Kept"/>) and each corner
     /// left over, landing on the other section by its place between the joins either side (as arc length places it).
     /// All three are the same whichever way the loft is turned or mirrored and wherever its sections start.
@@ -986,7 +986,7 @@ internal static partial class ControlledLoft
             }
         }
         // Smooth joins of unequal counts are judged by the farthest any of the fewer's joins lies from its partner, not the
-        // mean (the owner's ruling after review 3 of SW1, decision 91001): with unequal counts there is no one-to-one
+        // mean (the owner's ruling after review 3 of SW1, decision 3376): with unequal counts there is no one-to-one
         // correspondence of features, so only an unambiguous near-alignment is matched, and offsets either way can't
         // cancel (+10°, −10° and 0 make a mean of 0, and a pair so matched was twisted). Equal counts are feature to
         // feature, and a shape stretched moves its joins either way alike without turning (80 × 20 to 40 × 40, about 30°),
@@ -1026,7 +1026,7 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// The way a section runs round its centroid about <paramref name="axis"/>: twice the area its outline sweeps, signed,
-    /// from points along each piece (review of 90104, M1: from the pieces' ends alone, a D's two ends or a one-piece loop's
+    /// from points along each piece (review of 3310, M1: from the pieces' ends alone, a D's two ends or a one-piece loop's
     /// one are in line with the centroid, the sum is rounding, and its sign, which says which corners are reflex, went with
     /// the scale).
     /// </summary>
@@ -1048,7 +1048,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// Whether a pair of sections is matched by its smooth joins (decision 91001): both closed, neither with a corner, and
+    /// Whether a pair of sections is matched by its smooth joins (decision 3376): both closed, neither with a corner, and
     /// each with a smooth join. A pair with corners is matched by them alone, as before.
     /// </summary>
     private static bool SmoothPair(Section a, Section b) =>
@@ -1058,7 +1058,7 @@ internal static partial class ControlledLoft
     private static bool[] JoinFlags(Section s, bool smooth) => smooth ? s.SmoothJoins() : s.Corners();
 
     // The most a match of smooth joins may turn one section against the other (its twist: the mean difference of place
-    // over its joins, or for unequal counts the farthest, in turns: 5°) and still be joined (decision 91001). Smooth joins mark where a shape's pieces change,
+    // over its joins, or for unequal counts the farthest, in turns: 5°) and still be joined (decision 3376). Smooth joins mark where a shape's pieces change,
     // not how it is turned: two circles each drawn as two half circles, the halves a quarter turn apart, are joined by
     // arc length from the seams the shapes choose, as before, not twisted a quarter turn to bring the joins together
     private const double SmoothJoinTwist = 1.0 / 72;
@@ -1081,7 +1081,7 @@ internal static partial class ControlledLoft
             var before = s.Pieces[(i + s.Pieces.Count - 1) % s.Pieces.Count];
             var here = s.Pieces[i];
             var (into, outOf) = (before.Tangent(before.T1), here.Tangent(here.T0));
-            // (a smooth join turns not at all, decision 91001)
+            // (a smooth join turns not at all, decision 3376)
             var turn = smooth ? 0 : s.Open && i == 0 ? Math.PI : Angle(into, outOf);
             if (!s.Open && running != 0 && s.Normal.Dot(into.Cross(outOf)) * running < 0)
                 turn = -turn;
@@ -1090,7 +1090,7 @@ internal static partial class ControlledLoft
         return [.. list.OrderBy(x => x.Item2)];
     }
 
-    /// <summary>A section's corners (or its smooth joins, decision 91001), in order round it from its seam.</summary>
+    /// <summary>A section's corners (or its smooth joins, decision 3376), in order round it from its seam.</summary>
     private static List<double> CornerCoordinates(Section s, LoftPairing pairing, bool smooth = false)
     {
         var flags = JoinFlags(s, smooth);

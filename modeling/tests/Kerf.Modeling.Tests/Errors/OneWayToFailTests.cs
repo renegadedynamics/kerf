@@ -387,7 +387,7 @@ public class OneWayToFailTests
     {
         // A sphere's face wholly inside a box divides it. Its half-space put every piece on one side: Bottom gave nothing,
         // quietly, and then Top, Bottom and Both failed modeling.not-split (decision 3087, placeholder). The pieces' own faces on
-        // it tell their sides (decision 82004, placeholder): the ball is beneath its outward normal, the rest on top
+        // it tell their sides (decision 3358, placeholder): the ball is beneath its outward normal, the rest on top
         var box = new Box(10, 10, 10);
         var sphere = new Sphere(4).Faces()[0];
         double ball = 4.0 / 3.0 * Math.PI * 64;

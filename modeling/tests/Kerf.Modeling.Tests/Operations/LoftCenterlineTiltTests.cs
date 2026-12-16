@@ -1,4 +1,4 @@
-// Sections tilted to a centerline (decisions 89812 to 89814): each built loft measured independently of its report: every
+// Sections tilted to a centerline (decisions 3241 to 3243): each built loft measured independently of its report: every
 // iso-section planar, its plane through the centerline, square to it on the spans between square sections and tilted no
 // more than reported beside a tilted one; each section's tilt as reported; the volume Pappus's within 1e-3 (sections whose shadows
 // square to the centerline are one circle); the part valid. A 45° mitre at scales 1e-3, 1 and 1e4 and 1e5 away; lines,
@@ -246,7 +246,7 @@ public class LoftCenterlineTiltTests
         Assert.True(Math.Abs(holed.Value.Part.Volume - expected) <= 1e-3 * expected, $"holes: {holed.Value.Part.Volume} against {expected}");
     }
 
-    // Decision 89814: Perpendicular at a tilted section is square to the section, at the centerline's pace; a taper leans
+    // Decision 3243: Perpendicular at a tilted section is square to the section, at the centerline's pace; a taper leans
     // off it; Along is met as asked
     [Theory]
     [InlineData("line")]
@@ -283,7 +283,7 @@ public class LoftCenterlineTiltTests
         Assert.True(along.Value.Report.Start!.AngleFromRequested!.Value.Radians <= 1e-7);
     }
 
-    // Decision 89813: a big section tilted on a short line runs back along it past about 59° (its pace 50 less 1.5 tan θ
+    // Decision 3242: a big section tilted on a short line runs back along it past about 59° (its pace 50 less 1.5 tan θ
     // times its reach of 20): just short of it builds, past it is found
     [Theory]
     [InlineData(55.0, true)]
@@ -346,7 +346,7 @@ public class LoftCenterlineTiltTests
         var ambiguous = Loft(loop, [(Placement.FromFrame(plane) * new Circle(2)).Faces()[0], (loop.PlacementAt(0.6) * new Circle(2)).Faces()[0]]);
         Assert.Equal(ModelingDiagnostics.LoftCenterlineAmbiguous, ambiguous.Error!.Code);
         Assert.Contains("tilted", ambiguous.Error.Message);
-        // Rails with a tilted section (decision 89814), naming both
+        // Rails with a tilted section (decision 3243), naming both
         var path = PathOf("line");
         var railed = Loft(path, [Tilted(path, 0, 0, 2), Tilted(path, 1, 20, 2)], new ModelLoftOptions { Rails = [new LoftRail(new Line(P(2, 0, 0), P(2, 0, 50)))] });
         Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, railed.Error!.Code);

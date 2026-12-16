@@ -8,7 +8,7 @@ namespace Kerf.Engine.Foundation;
 
 /// <summary>
 /// The check by volume behind "a valid result that is wrong fails loudly" for the local operations (decisions 3085 and
-/// 43002, placeholders): a result whose volume changed by more than the operation could change it is wrong, whatever the
+/// 3139, placeholders): a result whose volume changed by more than the operation could change it is wrong, whatever the
 /// validity check says. Each operation bounds what it can change; this compares.
 /// </summary>
 internal static class ResultVolumes

@@ -81,7 +81,7 @@ internal class Builder
 
     /// <summary>
     /// A frozen wire of the given edges, as OCCT's <c>MakeWire</c> and <c>Add</c> make it (Kerf addition, decision
-    /// 10404): no flag is set and no geometry is checked.
+    /// 1104): no flag is set and no geometry is checked.
     /// </summary>
     /// <exception cref="NullObjectException">A shape is null.</exception>
     /// <exception cref="IncompatibleShapesException">A shape isn't an edge.</exception>

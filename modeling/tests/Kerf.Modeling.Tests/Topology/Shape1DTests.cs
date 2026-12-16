@@ -303,7 +303,7 @@ public class Shape1DTests
     [Fact]
     public void LocationsDeflectionReversed()
     {
-        // A reversed edge is framed as LocationAt frames it, from its start (since 0.12, decision 89301; its end before)
+        // A reversed edge is framed as LocationAt frames it, from its start (since 0.12, decision 3418; its end before)
         var line = global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(4, 0, 0)).Value.Reversed();
         var locs = line.Placements(deflection: 0.1);
         Assert.Equal(2, locs.Count);

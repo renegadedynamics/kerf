@@ -6,7 +6,7 @@ namespace Kerf.Measurement;
 
 /// <summary>
 /// How an edge's meetings with a face are found (<c>MeasureOperations.FindMeetings(Edge, Face, MeetingOptions)</c>,
-/// decision 89601).
+/// decision 3223).
 /// </summary>
 public sealed record MeetingOptions
 {

@@ -1,10 +1,10 @@
 // Kerf: the sets of curve parameters within a distance of a surface, an edge or a vertex, certified by subdivision
-// (decisions 89602, 89603, 89605).
+// (decisions 3224, 3225, 3227).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 namespace Kerf.Engine.Intersection.EdgeFace;
 
-/// <summary>The work one intersection may do, counted over everything it does (decision 89605).</summary>
+/// <summary>The work one intersection may do, counted over everything it does (decision 3227).</summary>
 internal sealed class Work(long limit, int maxDepth)
 {
     private int _glances;
@@ -21,7 +21,7 @@ internal sealed class Work(long limit, int maxDepth)
     /// <inheritdoc cref="Coordinates"/>
     internal double Size { get; set; }
 
-    /// <summary>Whether the face is freeform (decision 89608), for the depth limit's message.</summary>
+    /// <summary>Whether the face is freeform (decision 3230), for the depth limit's message.</summary>
     internal bool Freeform { get; set; }
 
     /// <summary>The largest own tolerance of the face's edges and vertices near the curve (0 before they are read).</summary>
@@ -106,7 +106,7 @@ internal readonly record struct Decision(Verdict Verdict, List<(double A, double
 /// <summary>
 /// A soft test of a distance band on a curve piece: <see cref="Verdict.Out"/> only where every point is beyond the lower
 /// level, <see cref="Verdict.In"/> only where every point is within the upper, so between the two levels either may be
-/// said and every leaf ends (decision 89603).
+/// said and every leaf ends (decision 3225).
 /// </summary>
 internal abstract class BandTest<TState>
 {
@@ -738,7 +738,7 @@ internal sealed class Node
 /// A band given by sign conditions on polynomials of the piece's homogeneous coordinates: an elementary surface, a line
 /// segment's or a circular arc's tube, a vertex's ball. The polynomials are made again from each piece's own poles, not
 /// halved themselves: a tube a millionth across, met by a piece whose poles lie millimetres off, can only be told from small
-/// coordinates (decision 89602). A node that can't be decided is clipped to the windows where its formulas may still
+/// coordinates (decision 3224). A node that can't be decided is clipped to the windows where its formulas may still
 /// change (Bézier clipping on the formulas' polynomials), or halved where that gains little.
 /// </summary>
 internal abstract class PolynomialBand : BandTest<Node>
@@ -775,7 +775,7 @@ internal abstract class PolynomialBand : BandTest<Node>
     internal override Piece PieceOf(Node state) => state.Piece;
 
     // The levels again from the part's blur: an exact piece's parts keep its blur (so the same levels), an approximation's
-    // parts are made closer (decision 89609)
+    // parts are made closer (decision 3231)
     internal override Node Restrict(Node state, double a, double b)
     {
         Piece part = state.Piece.Restricted(a, b);

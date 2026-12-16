@@ -20,7 +20,7 @@ public class FilletRimSweepTests
     private readonly record struct Rim(double X, double Z, (double X, double Z) Along1, (double X, double Z) Along2, bool Convex, (double A, double B)? Room = null);
 
     // What a convex right-angled rim's round of r takes, turned about the axis, where the part reaches a along the first face and b
-    // along the second, as if they went on and cut where the part is (kernel decision 90609): over s to a, the round's depth at
+    // along the second, as if they went on and cut where the part is (kernel decision 3183): over s to a, the round's depth at
     // most b, each column's moment about the axis exact in t, summed over s at midpoints
     private static double? RimPast(Rim rim, double r)
     {
@@ -300,7 +300,7 @@ public class FilletRimSweepTests
     }
 
     // Past a face's end where the next face turns away it's built as if the face went on, with a warning that says what fits
-    // (kernel decision 90609); its exact answers are in the kernel's FilletThroughRound2Tests
+    // (kernel decision 3183); its exact answers are in the kernel's FilletThroughRound2Tests
     private static void PastTheEnd(Result<Part> made, double limit, string what, double? volume = null)
     {
         if (volume is { } v)

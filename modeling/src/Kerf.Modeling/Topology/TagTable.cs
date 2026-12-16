@@ -3,7 +3,7 @@ using System.Collections.Immutable;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The tags put on an object's vertices, edges and faces (decision 83002): each tag with the sub-shapes carrying it, keyed
+/// The tags put on an object's vertices, edges and faces (decision 3401): each tag with the sub-shapes carrying it, keyed
 /// where they were in <see cref="Root"/>, the shape the table was made on. It answers only for that shape or a placement of
 /// it (the same topology), mapping its keys by the difference of placements, as an object's history is mapped; a copy of
 /// the object around new geometry holds a table it no longer answers from, so tags are never carried by accident through
@@ -28,17 +28,17 @@ internal sealed class TagTable
     }
 
     /// <summary>
-    /// A tagged point along an edge that is no vertex (decision 84006): the edge as the table keys it, the fraction of its
+    /// A tagged point along an edge that is no vertex (decision 3416): the edge as the table keys it, the fraction of its
     /// arc length from its start as it runs, and the point, where it is in the table's root.
     /// </summary>
     internal readonly record struct Mark(Shape Edge, double Fraction, Point3D Point);
 
-    /// <summary>Each tag on points along edges (marks), with them, in the order tagged (decision 84006).</summary>
+    /// <summary>Each tag on points along edges (marks), with them, in the order tagged (decision 3416).</summary>
     internal ImmutableSortedDictionary<string, ImmutableArray<Mark>> Marks { get; }
 
     /// <summary>
     /// A table of no tags on <paramref name="root"/>, saying why the object has none where tags may be expected: an operation
-    /// given kernel edges, which carry none, where it carries the tags of objects (decision 83005).
+    /// given kernel edges, which carry none, where it carries the tags of objects (decision 3404).
     /// </summary>
     internal static TagTable Untagged(Shape root, string why) => new(root, Empty.Placed, Empty.Lost, why);
 
@@ -139,7 +139,7 @@ internal sealed class TagTable
     /// sub-shapes (<paramref name="images"/>: each given vertex or edge to the vertices or edges of the result it became, none
     /// where it is in none), rooted at <paramref name="result"/>. A tag all of whose sub-shapes went is lost, for
     /// <paramref name="lostWhy"/>. This one step is how a tag would be carried through any operation's record, so carrying
-    /// tags through history later is this, step by step (decision 83005).
+    /// tags through history later is this, step by step (decision 3404).
     /// </summary>
     internal static TagTable Through(IEnumerable<(Shape Here, TagTable Table)> sources, Func<Shape, IReadOnlyList<Shape>> images, Shape result,
                                      Func<string, IReadOnlyList<Shape>, string> lostWhy, out List<(string Tag, List<Shape> Gone)> lost)
@@ -201,7 +201,7 @@ internal sealed class TagTable
     internal const int MaxLength = 32;
 
     /// <summary>
-    /// Checks a tag's text: 1 to 32 letters (ASCII), digits, '-' and '_', starting with a letter (decision 83001). Case
+    /// Checks a tag's text: 1 to 32 letters (ASCII), digits, '-' and '_', starting with a letter (decision 3400). Case
     /// counts, and there is no '.', so a tag is never mistaken for a sketch's point path.
     /// </summary>
     /// <exception cref="ArgumentNullException">The tag is null.</exception>

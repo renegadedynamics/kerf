@@ -1,4 +1,4 @@
-// A Curvature end proved at every point of its section, not only where it is searched (decisions 90201 to 90203): on
+// A Curvature end proved at every point of its section, not only where it is searched (decisions 3207 to 3209): on
 // planes, spheres, cylinders, cones and tori in closed form, at scales 1e-3, 1 and 1e4, and 1e-3 and 1 at 1e5 from the origin, each
 // bound at least what an independent measure finds at 1,001 points of each edge (5,001 in the PR's runs) (the face's form at its own projected
 // foot, in closed form where the face's geometry is known (spheres, cylinders, cones, tori, the parabolic Bézier faces), else
@@ -45,13 +45,13 @@ public class LoftEndsProofTests
 
     /// <summary>
     /// What the proof bounds, measured independently at <paramref name="points"/> + 1 points of each edge of the section:
-    /// the loft's face and the face its run carries on (decision 89733, from <paramref name="runs"/>: the run whose stretch
+    /// the loft's face and the face its run carries on (decision 3279, from <paramref name="runs"/>: the run whose stretch
     /// holds the point, or either run's where the point lies within a step of their joint, the lesser), each form from its
     /// own surface at its own projected foot, in the frame of the edge's tangent t and x = n × t; the larger eigenvalue's
-    /// size of the twist and across differences' form (the along entry none, decision 89706) over the larger of the face's
+    /// size of the twist and across differences' form (the along entry none, decision 3260) over the larger of the face's
     /// largest principal curvature and one over <paramref name="size"/>. With no runs (one face), that face.
-    /// Also the measure's own rounding allowance (decision 90208; the largest over the points measured): the proof bounds
-    /// the true value, and since 90208 can bound it closer than this double measure reads it (box ends 6.8e-29 against
+    /// Also the measure's own rounding allowance (decision 3214; the largest over the points measured): the proof bounds
+    /// the true value, and since 3214 can bound it closer than this double measure reads it (box ends 6.8e-29 against
     /// 5.8e-17), so a bound is compared with a measured value plus this allowance. Derived from the measure's arithmetic:
     /// each form entry is Σ x_a·y_b·(S_ab·n) with (x_1, x_2) from the metric's inverse, so its rounding is within a few
     /// units in the last place of M = Σ |x_a||y_b||S_ab| (the derivatives' full size, not their normal part, which
@@ -95,7 +95,7 @@ public class LoftEndsProofTests
     }
 
     /// <summary>
-    /// A foot on a loft's face put on the face's edge where it lies beside it (decision 90541): each parameter within 1e-6
+    /// A foot on a loft's face put on the face's edge where it lies beside it (decision 3222): each parameter within 1e-6
     /// of its range from a finite bound of the face's parameter domain (its <c>Bounds</c>) is put on that bound. A foot found to 1e-10 of the size lies
     /// up to about 1e-9 of the parameter inside the face, and where a Curvature end's tangent is short (a small weight) the
     /// curvature across the section changes about as 1/w³ per unit distance from it: read there, the measure saw the face
@@ -165,7 +165,7 @@ public class LoftEndsProofTests
                     var (uv, gap) = f.ParametersOf(q, footing);
                     var surface = f.ToSurface().Value;
                     var (fu, fv) = (uv.X, uv.Y);
-                    // On the loft's edge, not beside it (decision 90541)
+                    // On the loft's edge, not beside it (decision 3222)
                     if (!target)
                         (fu, fv) = OnEdge(surface.Bounds, fu, fv);
                     var d = surface.Derivatives(fu, fv, 2);
@@ -216,7 +216,7 @@ public class LoftEndsProofTests
                 foreach (var side in sides)
                 {
                     // The loft's edge is within the hold of the section given: where the loft brought the section onto its
-                    // faces (decision 90215) it lies up to the hold off it, and is measured there, against the faces at its foot
+                    // faces (decision 3221) it lies up to the hold off it, and is measured there, against the faces at its foot
                     var l = At(side, p);
                     if (!(l.Gap < hold))
                         continue;
@@ -344,7 +344,7 @@ public class LoftEndsProofTests
         Assert.Null(made.Value.Report.Start!.Proved);
         Assert.Null(made.Value.Report.Start!.CurvatureFromRequestedBound);
     }
-    // Stage 3 (decisions 90202 and 90204): B-spline and Bézier faces, patch by patch
+    // Stage 3 (decisions 3208 and 3210): B-spline and Bézier faces, patch by patch
 
     private static Wire Line(Point3D a, Point3D b) => ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(a, b).Value]).Value;
 
@@ -413,7 +413,7 @@ public class LoftEndsProofTests
     [Fact]
     public void A_proof_left_unresolved_is_refined_and_the_loft_built_again_until_proved()
     {
-        // Decision 90205: where a Curvature end's proof leaves pieces unresolved with a finite bound, the loft is built
+        // Decision 3211: where a Curvature end's proof leaves pieces unresolved with a finite bound, the loft is built
         // again, the Curvature field refined where they were, and proved. No loft of the families is unresolved that way
         // at its first build, so a test seam stops the halving at once (depth 0): the unbunched Bézier face's first build
         // then leaves its pieces unresolved, bounds finite, and the field refined there brings them within the tolerance
@@ -448,7 +448,7 @@ public class LoftEndsProofTests
         // Review 9 of L5: a Bézier sliver bending 3e-6 of 1/size more than its neighbors across the section, tangent and G2
         // to them, between planes (or a plane and a flat patch, or in a plane's notch). A plane holds every point of its
         // plane, so the search took the plane there and built a flat plate reading 0; proved against every face that might
-        // hold each piece, it was refused. Its runs decided by the faces' edges (decision 89733), the sliver's stretch is its
+        // hold each piece, it was refused. Its runs decided by the faces' edges (decision 3279), the sliver's stretch is its
         // own, the loft follows it there, and the proof bounds each piece against its run's face
         double length = 10, height = 5, w = 0.1, x0 = 5;
         var (xl, xr) = (x0 - w / 2, x0 + w / 2);
@@ -486,7 +486,7 @@ public class LoftEndsProofTests
         // L5 r16's seam-small: a closed (not periodic) rational B-spline tube round the circle of radius 5, its arcs C0
         // rational quadratics, one of them 0.2 degrees long at `at` but 0.6 of the face's parameter, its least stretch 0.029
         // against 3.7 in the cells beside it; the tiny arc's middle pole column bent out 4e-6 at its foot. Stage 4's proof
-        // refused it (decision 90202): a foot's box widened by the path's stretch reached the tiny cell, whose stretch
+        // refused it (decision 3208): a foot's box widened by the path's stretch reached the tiny cell, whose stretch
         // couldn't place the foot within it; and past the seam (at 114.5) the next cell was found again at the knot line
         // shifted by the period, so the box seemed to meet too many cells
         double radius = 5, depth = 5, arc = 0.2;
@@ -535,7 +535,7 @@ public class LoftEndsProofTests
     {
         // L5 r16's rational-w2: the section starts at the face's corner. Past its edge the face's surface runs on, and there,
         // where its weights fall, it loops back within 3e-8 of the corner (u = −0.159): a foot found from the last piece's
-        // (elsewhere along the section) settled there and was kept, the face then shown off the piece (decision 90202)
+        // (elsewhere along the section) settled there and was kept, the face then shown off the piece (decision 3208)
         var face = Bunched(power, middle, bump, weight);
         var section = Line(P(0, 0, 0), P(10, 0, 0));
         var made = SurfaceLoft([section, Line(P(0, -8, 64 / 25.0), P(10, -8, 64 / 25.0))], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
@@ -553,7 +553,7 @@ public class LoftEndsProofTests
         // them, rounded at the coordinates' size (1e-11 at 1e5); across a tiny piece the path fitted through those feet
         // swung off the loft by as much, and e = 2.2·gap/σ with it, the bound stuck at 4.22e-5 (1e5 out at 1e-3; 1.3e-6 at
         // 1e3) and 2.15e-6 (1e5 out at 1): refused loft-not-proved where it is 1.6e-7 and 9.2e-7 at the origin. The feet
-        // are now sought from the row's points in the proof's frame (decision 90209)
+        // are now sought from the row's points in the proof's frame (decision 3215)
         Point3D Q(double x, double y, double z) => new(offset + scale * x, scale * y, scale * z);
         var face = Bunched(power, middle, 0, 2, scale: scale, offset: offset);
         var section = Line(Q(0, 0, 0), Q(10, 0, 0));
@@ -575,7 +575,7 @@ public class LoftEndsProofTests
         // least) off it. Integration builds these, its independent measure 1e-16 against the closed form; the proof
         // refused them loft-not-proved (lift 0.1 and over): the foot's box e = 2.2δ/σ took the section's offset from the face
         // in δ and didn't narrow as the pieces were halved. The foot is now placed from the tangential residual too
-        // (decision 90210)
+        // (decision 3216)
         Point3D Q(double x, double y, double z) => new(offset + scale * x, scale * y, scale * z);
         var face = Bunched(1, 0.37, 0, scale: scale, offset: offset);
         var z = lift * 1e-6 * Math.Max(1, 5 * scale);
@@ -601,7 +601,7 @@ public class LoftEndsProofTests
         // 6e-5 along it at 1e-3, 1e4 out; degree 25 by the power 21), where g = Jᵀ(Φ − S) has a near-singular Jacobian
         // within the foot's first box, so neither Narrower nor Krawczyk's test on that box places the foot. It is now
         // placed by Krawczyk's operator from a small box about the path, the rest of the first box shown to hold no zero
-        // of g (decision 90212). The time limit is lifted so a loaded machine can't refuse them
+        // of g (decision 3218). The time limit is lifted so a loaded machine can't refuse them
         Point3D Q(double x, double y, double z) => new(offset + scale * x, scale * y, scale * z);
         var face = Bunched(power, 0.37, 0, degree: degree, scale: scale, offset: offset);
         var z = lift * 1e-6 * Math.Max(1, 5 * scale);
@@ -624,9 +624,9 @@ public class LoftEndsProofTests
     [InlineData(13, 20, 1e-3, 1e4, 0.4, LoftInterpolation.Smooth)]
     public void A_section_off_a_bunched_patch_face_is_brought_onto_it_and_proved(double power, int degree, double scale, double offset, double lift, LoftInterpolation rule)
     {
-        // The class 90213 refused (stage 8's sizing: a section a hundredth to 0.4 of the hold off a face bunched to a near
-        // stop, small or far out, where 90202's existence box for the face's foot can't be closed; integration builds them
-        // right). The section is now brought onto the face, within a ten-thousandth of the hold (decision 90215), the move
+        // The class 3219 refused (stage 8's sizing: a section a hundredth to 0.4 of the hold off a face bunched to a near
+        // stop, small or far out, where 3208's existence box for the face's foot can't be closed; integration builds them
+        // right). The section is now brought onto the face, within a ten-thousandth of the hold (decision 3221), the move
         // reported, and the loft proved against the face's closed form
         Point3D Q(double x, double y, double z) => new(offset + scale * x, scale * y, scale * z);
         var face = Bunched(power, 0.37, 0, degree: degree, scale: scale, offset: offset);
@@ -667,7 +667,7 @@ public class LoftEndsProofTests
         // Review 3's B1: a planar section lifted off a biquadratic Bezier face z = x^2/100 + y^2/25, with rails drawn from
         // its ends as given. Moving the section onto the face would leave the rails missing it (5e-8 is past RailMeets) or
         // pinning the loft off the moved edge (1.5e-8: refused 0.0046 from the condition). Where rails are given the
-        // section is left as given (decision 90215), so the loft is built and proved as on integration
+        // section is left as given (decision 3221), so the loft is built and proved as on integration
         var poles = new Point3D[9];
         double[] zx = [0, 0, 1], zy = [0, 0, 4];
         for (int i = 0; i < 3; i++)
@@ -696,7 +696,7 @@ public class LoftEndsProofTests
     {
         // LoftEndsTests' square end of a square-to-circle loft's B-spline sides, meeting square at its corners: the square
         // drawn a fraction of the hold wider is brought back within its plane onto the sides (each corner onto both sides
-        // meeting there), so the solid's cap stays flat and the loft is valid and proved (decision 90215). On the faces (0) it is
+        // meeting there), so the solid's cap stays flat and the loft is valid and proved (decision 3221). On the faces (0) it is
         // left as given. (From 0.03 of the hold the square's corner is refused off the faces when its runs are chosen, on the
         // section given, as before: not moved)
         var square = RectAt(P(0, 0, 0), 20, 20);
@@ -753,7 +753,7 @@ public class LoftEndsProofTests
         // L5 r16's bez25: a degree-25 Bézier face bunched by the power 21 about its bump (stretch 3.5e-4 there). The
         // a-priori rounding slack of the face's cell models (1.2e-12 in position) over that stretch put the foot 3e-9 apart
         // in its parameter, and the bound had a floor at 1.0e-6 (true 7.6e-7): refused loft-not-proved at any budget. With
-        // the cell and loft models' coefficients formed in double-double balls (decision 90208) it is proved
+        // the cell and loft models' coefficients formed in double-double balls (decision 3214) it is proved
         var face = Bunched(21, 0.37, 1e-5, degree: 25, width: 0.5);
         var section = Line(P(0, 0, 0), P(10, 0, 0));
         var made = SurfaceLoft([section, Line(P(0, -8, 64 / 25.0), P(10, -8, 64 / 25.0))], new ModelLoftOptions { Start = new SectionCondition.Curvature([face]) });
@@ -764,7 +764,7 @@ public class LoftEndsProofTests
     [Fact]
     public void A_proof_past_its_time_limit_is_refused_saying_so_and_proved_given_time()
     {
-        // Decision 90211 (the owner): the proof's time is limited, ModelLoftOptions.TimeLimit (20 s by default), so a loft
+        // Decision 3217 (the owner): the proof's time is limited, ModelLoftOptions.TimeLimit (20 s by default), so a loft
         // whose proof would run on is refused loft-not-proved, the message naming the limit and how to raise it. The
         // degree-20 face bunched by the power 13 takes its proof a few hundred milliseconds; a millisecond refuses it, and
         // the default proves it
@@ -797,7 +797,7 @@ public class LoftEndsProofTests
     [Fact]
     public void Where_the_search_is_spared_the_figure_reported_is_never_below_the_proved_bound()
     {
-        // Decision 90211 (the owner): where every face is read the proof decides the end and the search is spared (its
+        // Decision 3217 (the owner): where every face is read the proof decides the end and the search is spared (its
         // points in the faces' parameters and its splits); the figure reported, CurvatureFromRequested, is then the larger
         // of the search's and the bound, so never below the true difference. The degree-20 face bunched by the power 13:
         // the search alone reads 4e-16, the bound 9.6e-7
@@ -817,7 +817,7 @@ public class LoftEndsProofTests
         // Integration builds these (closed-form independent measure 1e-14); the branch refused them
         // loft-face-off-section, "3.17e-6 mm from face 1" for a section 4e-7 off it: a refined build's field search met a
         // point whose 12 Newton steps from the last foot hadn't settled on the face's flat stretch, and far from the origin
-        // the gap allowed for a foot (1e-9 of the distance, 1e-5 at 1e4 out) let that unsettled foot stand (decision 90211).
+        // the gap allowed for a foot (1e-9 of the distance, 1e-5 at 1e4 out) let that unsettled foot stand (decision 3217).
         // The proof still can't settle these (loft-not-proved: the section's offset is 8e-5 of this small face, against
         // the flat stretch of its parameter), a known limit, so only the false off-the-face finding is checked here
         Point3D Q(double x, double y, double z) => new(1e4 + 1e-3 * x, 1e-3 * y, 1e-3 * z);

@@ -88,7 +88,7 @@ public class FilletCrossingTests
     [Fact]
     public void The_largest_fillet_keeps_a_wall_beside_the_edge_closed()
     {
-        // A round wider than 4 + 2√2 = 6.828 cuts through the 2 mm wall, which builds with a warning (kernel decision 90605): the
+        // A round wider than 4 + 2√2 = 6.828 cuts through the 2 mm wall, which builds with a warning (kernel decision 3179): the
         // largest found is under that, not the whole side, 42, as before lane FF round 2 (review 1's N4)
         var (shell, edge) = Shelled();
         double largest = shell.FindMaximumFilletRadius(edge).Value;

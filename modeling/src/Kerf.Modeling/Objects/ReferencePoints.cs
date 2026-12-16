@@ -6,7 +6,7 @@ namespace Kerf.Modeling;
 
 /// <summary>
 /// Points fixed in space, derived from geometry and numbers: the points 3D curves, rails and sweep paths run through
-/// (decisions 84001 and 84002). There is no solving: each is found from what it is given, and a failure where geometry
+/// (decisions 3411 and 3412). There is no solving: each is found from what it is given, and a failure where geometry
 /// decides there is no such point. A vertex's point is <c>vertex.Point</c>, and a point by its coordinates in a frame
 /// <c>frame.FromLocalCoordinates(new Point3D(x, y, z))</c>; the forms here are the others.
 /// </summary>
@@ -134,7 +134,7 @@ public static class ReferencePoints
     /// <summary>
     /// Every place where the edge meets the face (as trimmed, its edges included) within the tolerance T,
     /// <see cref="Constants.Tolerance"/> unless <paramref name="options"/> sets its <c>Tolerance</c>: each crossing, touch and stretch
-    /// with its extent, certified (the kernel's <c>edge.FindMeetings(face, options)</c>, decision 89601). No place within T is
+    /// with its extent, certified (the kernel's <c>edge.FindMeetings(face, options)</c>, decision 3223). No place within T is
     /// left out, and none further than 1.1T is given, but a meeting within an edge's or vertex's own larger tolerance of the
     /// face's boundary counts (flagged <c>OnBoundary</c>, its true distance given), as the face's classifier takes it. A run
     /// longer than <c>StretchLength</c> (1000 × T) is a stretch; its side is taken at its ends. Two crossings closer than
@@ -221,7 +221,7 @@ public static class ReferencePoints
 
     /// <summary>
     /// A curve walked by arc length: an edge as it runs, or a wire's edges one after another as they run in it (decision
-    /// 84001). Positions on it are fractions of its whole length.
+    /// 3411). Positions on it are fractions of its whole length.
     /// </summary>
     internal sealed class Walk
     {

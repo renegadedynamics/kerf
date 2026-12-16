@@ -443,7 +443,7 @@ public class EmptyShapeOperationsTests
     [Fact]
     public void AnEmptySectionIsNoSection()
     {
-        // a loft through one real section and one empty one is refused as given a null section (decision 90103)
+        // a loft through one real section and one empty one is refused as given a null section (decision 3309)
         var e = KerfAssert.Throws<ArgumentException>(() => Ops.Loft([new Rectangle(1, 1), default(Face)]));
         Assert.Contains("null shape", e.Message);
     }

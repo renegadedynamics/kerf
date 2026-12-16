@@ -8,8 +8,8 @@ using Kerf.Topology;
 namespace Kerf.Modeling.Tests.Errors;
 
 /// <summary>
-/// Review 1 of the Swarf diagnostics lane: a layer's broken invariant is Kerf's bug (decision 91062), a default limit is
-/// the caller's, and infos alone are never made a failure with no error (decision 91055).
+/// Review 1 of the Swarf diagnostics lane: a layer's broken invariant is Kerf's bug (decision 3375), a default limit is
+/// the caller's, and infos alone are never made a failure with no error (decision 3371).
 /// </summary>
 public class LayerFaultTests
 {

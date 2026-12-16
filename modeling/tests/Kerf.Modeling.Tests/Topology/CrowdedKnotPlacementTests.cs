@@ -7,7 +7,7 @@ using Kerf.Geometry;
 using Kerf.Modeling;
 
 /// <summary>
-/// A curve's placements on a B-spline whose knots crowd at one place (decision 90521): the wire's parameter is found by
+/// A curve's placements on a B-spline whose knots crowd at one place (decision 3202): the wire's parameter is found by
 /// projection, which seeds from samples even in the parameter and missed most of such a curve.
 /// </summary>
 public class CrowdedKnotPlacementTests
@@ -100,7 +100,7 @@ public class CrowdedKnotPlacementTests
     {
         var (spline, knots) = Wave(degree, count, middle);
         var curve = new Curve([ShapeFactory.FromCurve(spline).Value]);
-        // How far one unit in the last place of the parameter moves the point at worst (decision 90381): on knots k⁸ about 0.5
+        // How far one unit in the last place of the parameter moves the point at worst (decision 3149): on knots k⁸ about 0.5
         // the spans by 0.5 are 1e-14 wide and an ulp there moves it 2.4e-5, so no parameter gives a point nearer the curve's
         // than that; elsewhere, and on knots k⁸ from 0, it is below 1e-13 and the bar is 1e-7
         double ulp = knots.Where(k => k > 0 && k < 1).Max(k => (spline.Evaluate(k) - spline.Evaluate(Math.BitDecrement(k))).Magnitude);

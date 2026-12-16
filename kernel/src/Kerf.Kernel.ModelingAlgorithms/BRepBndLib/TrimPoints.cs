@@ -9,7 +9,7 @@ using Kerf.Topology;
 namespace Kerf.Engine.Measurement;
 
 /// <summary>
-/// Whether a point of a face's parameters lies in the face's trim, proved (decision 90651): in, out, or undecided. For the
+/// Whether a point of a face's parameters lies in the face's trim, proved (decision 3170): in, out, or undecided. For the
 /// cut of a trimmed sphere's or torus's box side back to its boundary, which needs its interior critical points proved out
 /// of the face, not only out of the range of parameters that holds it.
 /// </summary>
@@ -114,7 +114,7 @@ internal sealed class TrimPoints : IUvRegion
             // A seam glues the face across a period only where the surface has one in the direction the seam closes it: its
             // pcurves iso lines of that parameter. On a surface closed there but not periodic (a closed B-spline, as STEP
             // files from other systems have them), the parameter isn't read modulo anything, so the seam's two pcurves are
-            // the face's boundary in (u, v), as any edge's (decision 90651)
+            // the face's boundary in (u, v), as any edge's (decision 3170)
             bool seam = Tool.IsClosed(e, face) && ReallyClosed(forward, e) && Glues(pieces, uPeriod, vPeriod);
             foreach (UvSegment piece in pieces)
             {
@@ -249,7 +249,7 @@ internal sealed class TrimPoints : IUvRegion
     /// <summary>
     /// In, out or undecided for a rectangle of the face's parameters: undecided where any segment's box or vertex's box of
     /// ends meets it (lifted by whole periods), grown by the margin; otherwise no boundary crosses it, so all of it is as its
-    /// centre is. For the proved query of a free-form face's critical points (decision 90651).
+    /// centre is. For the proved query of a free-form face's critical points (decision 3170).
     /// </summary>
     public RegionAnswer Classify(double u0, double u1, double v0, double v1)
     {
@@ -369,7 +369,7 @@ internal sealed class TrimPoints : IUvRegion
     }
 
     /// <summary>
-    /// In, out or undecided for a point, from points proved in the face (decision 90651, round 3): where no ray decides (a
+    /// In, out or undecided for a point, from points proved in the face (decision 3170, round 3): where no ray decides (a
     /// face that wraps round both its periods, a torus's with a hole through its tube, has no parameter a ray can run along
     /// without coming back), the point's state is a reference's, flipped by each crossing of the straight segment to it. A
     /// reference is a point beside a boundary segment, a small step to the side the face's material is on (the left of the

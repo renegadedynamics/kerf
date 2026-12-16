@@ -1,6 +1,6 @@
 // Review 2 of split seams (point 7, S2, S3): the pieces of a split whose edges' tolerances grew measured low; a split of an
 // inside-out shape returned pieces of negative volume; and a plane split of NIST's CTC-05 returned invalid pieces, each as a
-// success (decisions 90401 and 90404, placeholders).
+// success (decisions 3407 and 3410, placeholders).
 using Kerf.Exchange;
 using Kerf.Measurement;
 using static Kerf.Modeling.Operations;

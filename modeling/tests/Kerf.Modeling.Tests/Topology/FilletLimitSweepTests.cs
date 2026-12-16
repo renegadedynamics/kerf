@@ -26,7 +26,7 @@ public class FilletLimitSweepTests
     private static double F(double w, double r) => (w * Math.Sqrt(Math.Max(0, r * r - w * w)) + r * r * Math.Asin(Math.Clamp(w / r, -1, 1))) / 2;
 
     // The section a right-angled corner's round of r takes where the part reaches a along one face and b along the other, as if
-    // they went on and cut where the part is (kernel decision 90609): over u to a, the round's depth r − sqrt(r² − (r − u)²), at
+    // they went on and cut where the part is (kernel decision 3183): over u to a, the round's depth r − sqrt(r² − (r − u)²), at
     // most b. Exact: ∫ depth du = r u + F(r − u)
     private static double Clipped(double r, double a, double b)
     {
@@ -371,7 +371,7 @@ public class FilletLimitSweepTests
         if (!carriesOn)
         {
             // Past the top's end, where the next face turns away by more than ChFi3d calls tangent: built as if the top went on,
-            // cut where the part is, saying what fits (kernel decision 90609). What's taken is the part of the section in the square
+            // cut where the part is, saying what fits (kernel decision 3183). What's taken is the part of the section in the square
             // [0, r] x [-r, 0] outside the round about (r, -r), summed here at the midpoints of a fine grid
             Assert.Equal(5, limit!.Value, 1e-9);
             PastTheEnd(made, 5, $"{degrees} degrees");
@@ -503,7 +503,7 @@ public class FilletLimitSweepTests
     }
 
     // Past a face's end where the next face turns away it's built as if the face went on, with a warning that says what fits
-    // (kernel decision 90609); its exact answers are in the kernel's FilletThroughRound2Tests
+    // (kernel decision 3183); its exact answers are in the kernel's FilletThroughRound2Tests
     private static void PastTheEnd(Result<Part> made, double limit, string what, double? volume = null)
     {
         if (volume is { } v)

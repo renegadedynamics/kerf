@@ -90,7 +90,7 @@ public static partial class ShapeExtensions
     /// The shape equivalent of what <c>Intersect</c> was given: a shape itself, a vertex at a point or a placement's position,
     /// an edge along an axis, or a face on a plane (before D3 the public <c>ShapeOf</c>, decision 3039).
     /// </summary>
-    /// <exception cref="LayerFaultException">It has no shape equivalent, which no caller can give (decision 91062).</exception>
+    /// <exception cref="LayerFaultException">It has no shape equivalent, which no caller can give (decision 3375).</exception>
     internal static Shape ShapeOfAny(object obj) => obj switch
     {
         IShape s => s.AsShape(),
@@ -201,7 +201,7 @@ internal sealed class HistoryLog : IDisposable
         if (input is ModelShape model)
         {
             // Taken in by the step running, so what it makes carries the object's warnings among its inputs' (decision
-            // 60002), though the operation was given its kernel shape
+            // 3032), though the operation was given its kernel shape
             model.TakeIn();
             (_inputs ??= []).Add(model);
         }

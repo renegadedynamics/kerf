@@ -5,13 +5,13 @@ using System.Numerics;
 namespace Kerf.Engine.Geometry.Splines;
 
 /// <summary>
-/// Kerf (decision 90221): a span's Bezier (Bernstein) form, for the curve and surface caches on the stable path
-/// (<see cref="BSplCLib.StableDegreeGate"/>, decision 90224). The span's de Boor poles are converted once per span by
+/// Kerf (decision 3159): a span's Bezier (Bernstein) form, for the curve and surface caches on the stable path
+/// (<see cref="BSplCLib.StableDegreeGate"/>, decision 3162). The span's de Boor poles are converted once per span by
 /// inserting both span ends to multiplicity degree (convex combinations only), and evaluated in the Bernstein basis,
 /// C(m, i) t^i (1 - t)^(m - i), whose terms are all nonnegative on the span: no power basis, whose conditioning at
 /// high degree is about 3^degree. <see cref="Evaluate"/> (Horner's rule in t / (1 - t), at Horner's cost) on poles
 /// scaled once by their binomials; <see cref="EvaluateWithBinomials"/> on poles that change at every call (the surface
-/// cache's cross direction, the direct path's Bezier spans; decision 90226).
+/// cache's cross direction, the direct path's Bezier spans; decision 3164).
 /// </summary>
 internal static class BernsteinForm
 {
@@ -98,13 +98,13 @@ internal static class BernsteinForm
     }
 
     /// <summary>
-    /// Kerf (decision 90231): the number of <see cref="ConversionCoefficients"/> of a span of degree
+    /// Kerf (decision 3169): the number of <see cref="ConversionCoefficients"/> of a span of degree
     /// <paramref name="degree"/>.
     /// </summary>
     public static int ConversionCoefficientCount(int degree) => degree * (degree + 1) / 2 + degree;
 
     /// <summary>
-    /// Kerf (decision 90231): the coefficients of <see cref="FromDeBoor(int, ReadOnlySpan{double}, int, int, Span{double})"/>
+    /// Kerf (decision 3169): the coefficients of <see cref="FromDeBoor(int, ReadOnlySpan{double}, int, int, Span{double})"/>
     /// on the span's 2 · <paramref name="degree"/> local <paramref name="knots"/>, computed once and shared by the span's
     /// derivatives (<see cref="DerivativeFromDeBoor"/>): the left end's level r entry i (the same expression as there,
     /// (a − knots[i + r − 1]) / (knots[i + degree] − knots[i + r − 1])) at (r − 1)(2 degree − r + 2) / 2 + i, then the
@@ -135,7 +135,7 @@ internal static class BernsteinForm
     }
 
     /// <summary>
-    /// Kerf (decision 90231): the Bezier poles of the <paramref name="order"/>-th derivative of one span, in place, from
+    /// Kerf (decision 3169): the Bezier poles of the <paramref name="order"/>-th derivative of one span, in place, from
     /// its exact local de Boor poles (<paramref name="degree"/> + 1 rows of <paramref name="width"/> values, row k at
     /// k · width; the first degree + 1 − order rows on return), its 2 · degree local <paramref name="knots"/> and their
     /// <see cref="ConversionCoefficients"/>: the divided differences of the poles over the knot differences of their
@@ -287,14 +287,14 @@ internal static class BernsteinForm
     }
 
     /// <summary>
-    /// Kerf (decision 90231): the ratio of a local knot interval to the span past which the caches take the span's
+    /// Kerf (decision 3169): the ratio of a local knot interval to the span past which the caches take the span's
     /// derivative poles from the exact de Boor poles (<see cref="DerivativeFromDeBoor"/>): at or under it, differencing
     /// the span's Bezier poles (round 5's cheaper way) measured within twice OCCT's error.
     /// </summary>
     public const double ExactSpanRatio = 3.0;
 
     /// <summary>
-    /// Kerf (decision 90231): true if some local knot interval of the span (its 2 · <paramref name="degree"/> local
+    /// Kerf (decision 3169): true if some local knot interval of the span (its 2 · <paramref name="degree"/> local
     /// <paramref name="knots"/>) is more than <see cref="ExactSpanRatio"/> times the span: a span much shorter than its
     /// neighbors, whose Bezier poles lie close together at the size of the longer spans' geometry, so differencing them
     /// amplifies the conversion's rounding by about (degree / h)^order.
@@ -313,7 +313,7 @@ internal static class BernsteinForm
     }
 
     /// <summary>
-    /// Kerf (decision 90231): true if the span's <paramref name="degree"/> local knots on each side are equal (a Bezier
+    /// Kerf (decision 3169): true if the span's <paramref name="degree"/> local knots on each side are equal (a Bezier
     /// span): its de Boor poles are its Bezier poles, and differencing them loses nothing more than the direct path.
     /// </summary>
     public static bool IsBezierSpan(int degree, ReadOnlySpan<double> knots)
@@ -425,7 +425,7 @@ internal static class BernsteinForm
     }
 
     /// <summary>
-    /// Kerf (decision 90226): as <see cref="Evaluate"/>, on poles not scaled by their binomials (each term takes its
+    /// Kerf (decision 3164): as <see cref="Evaluate"/>, on poles not scaled by their binomials (each term takes its
     /// C(m, i) as it goes, so no copy is needed), times <paramref name="factor"/>: for the direct path's Bezier spans
     /// (<see cref="BSplCLib.BohmStable"/>), whose poles change at every call.
     /// </summary>
@@ -530,7 +530,7 @@ internal static class BernsteinForm
     }
 
     /// <summary>
-    /// Kerf (decision 90225): the Bezier poles of the piece [<paramref name="u1"/>, <paramref name="u2"/>] of a Bezier
+    /// Kerf (decision 3163): the Bezier poles of the piece [<paramref name="u1"/>, <paramref name="u2"/>] of a Bezier
     /// polynomial on [0, 1] (u1 &gt; u2 reverses it; either may lie outside [0, 1]), in place: pole i is the blossom
     /// at (u1 × (degree − i), u2 × i), by de Casteljau's scheme with those parameters, O(degree³) once; pole k is
     /// <paramref name="dimension"/> values at k · <paramref name="stride"/> (homogeneous for a rational one). Inside

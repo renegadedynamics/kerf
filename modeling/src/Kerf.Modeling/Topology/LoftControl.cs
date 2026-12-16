@@ -84,7 +84,7 @@ public enum LoftInterpolation
 
 /// <summary>
 /// A face pinned to a run of a <see cref="SectionCondition.Tangent"/> or <see cref="SectionCondition.Curvature"/> end's
-/// section (<see cref="SectionCondition.Tangent.Picks"/>, decision 89733): the loft carries <see cref="Face"/> on along the
+/// section (<see cref="SectionCondition.Tangent.Picks"/>, decision 3279): the loft carries <see cref="Face"/> on along the
 /// run <see cref="At"/> lies on (a run is a part of one of the section's edges along which the same faces lie the same
 /// ways), or, with no point, wherever the face holds the section. The face must be one of those the end is given, and hold
 /// the section there.
@@ -109,7 +109,7 @@ public sealed record FacePick
 }
 
 /// <summary>How a <see cref="SectionCondition.Tangent"/> or <see cref="SectionCondition.Curvature"/> end found the face it
-/// carries on along a run of its section (<see cref="LoftReport.EndRun"/>, decision 89733).</summary>
+/// carries on along a run of its section (<see cref="LoftReport.EndRun"/>, decision 3279).</summary>
 public enum LoftRunFound
 {
     /// <summary>An edge of the face runs along the section there, and the face lies beyond it.</summary>
@@ -199,7 +199,7 @@ public abstract record SectionCondition
     /// Tangent (G1) to <see cref="Faces"/>, which the section's edges bound: the loft carries each face's surface on across
     /// the section, square to its edge, as a handle meets the boss it grows from. The section is cut into runs, parts of its
     /// edges along which the same faces lie the same ways, each face's way told by its edge along the section (decision
-    /// 89733), and each run decided once: every face of the part the section lies on may be given (its caps, which carry on
+    /// 3279), and each run decided once: every face of the part the section lies on may be given (its caps, which carry on
     /// within the section's plane, are passed over); a run no face holds (further off than a millionth of the section's
     /// size) fails with <see cref="ModelingDiagnostics.LoftFaceOffSection"/>. The faces are those of the part beyond the
     /// section, the loft carrying on from them: a face that runs on under the loft, on its own side of the section, is passed
@@ -237,7 +237,7 @@ public abstract record SectionCondition
         }
 
         /// <summary>
-        /// Faces pinned to runs of the section (decision 89733): each pick's face is carried on along the run of the section
+        /// Faces pinned to runs of the section (decision 3279): each pick's face is carried on along the run of the section
         /// its <see cref="FacePick.At"/> lies on (at a joint of two runs, those of them the face holds), or, without a point,
         /// along every run the face holds that no pick with a point lies on, in place of the face the loft would choose
         /// there. Where faces given that lie the same way along a run disagree, the loft is refused,
@@ -325,7 +325,7 @@ public abstract record SectionCondition
         }
 
         /// <summary>
-        /// Faces pinned to runs of the section (decision 89733): each pick's face is carried on along the run of the section
+        /// Faces pinned to runs of the section (decision 3279): each pick's face is carried on along the run of the section
         /// its <see cref="FacePick.At"/> lies on (at a joint of two runs, those of them the face holds), or, without a point,
         /// along every run the face holds that no pick with a point lies on, in place of the face the loft would choose
         /// there. Where faces given that lie the same way along a run disagree, the loft is refused,
@@ -350,7 +350,7 @@ public abstract record SectionCondition
         /// that would carry the loft's end span past the loft's own size (the larger of its largest section's size and the
         /// span's length): there the loft shortens the tangent so the bend stays near the section, with the faces'
         /// curvature all the same, says so with <see cref="ModelingDiagnostics.LoftEndShortened"/>, and reports the weight
-        /// used in <see cref="LoftReport.EndReport.Weight"/> (decision 90361). A weight given, 1 included, is never
+        /// used in <see cref="LoftReport.EndReport.Weight"/> (decision 3206). A weight given, 1 included, is never
         /// shortened: where it carries the loft past its sections, <see cref="ModelingDiagnostics.LoftOvershoot"/> warns.
         /// </summary>
         /// <exception cref="ArgumentOutOfRangeException">The weight isn't positive and finite.</exception>
@@ -406,12 +406,12 @@ public abstract record SectionCondition
 
 /// <summary>
 /// How a loft joins the corners of one section to the next's where neither seams nor connectors are given (decision
-/// 90104).
+/// 3310).
 /// </summary>
 public enum CornerPairing
 {
     /// <summary>
-    /// The default: corners matched by shape (decisions 89505, 89509 and 90104), each to the nearest in place round the
+    /// The default: corners matched by shape (decisions 3284, 3247 and 3310), each to the nearest in place round the
     /// loft and in how sharply it turns, over every way round, ties going to the least twist. Between sections with as
     /// many corners every corner is joined but a reflex one to a convex one; where the counts differ, a reflex corner only
     /// to a reflex corner and no join moving more than 0.15 of a turn in place. The same loft however the sections are
@@ -481,7 +481,7 @@ public sealed record LoftReport
     }
 
     /// <summary>
-    /// How a loft followed one of its rails (<see cref="ModelLoftOptions.Rails"/>; decisions 89502 to 89504).
+    /// How a loft followed one of its rails (<see cref="ModelLoftOptions.Rails"/>; decisions 3281 to 3283).
     /// </summary>
     public sealed record RailReport
     {
@@ -518,7 +518,7 @@ public sealed record LoftReport
         /// <summary>
         /// The largest jump in curvature (relative to the curvature there) across a middle section of the loft's surface
         /// beside the rail, where the rail's crossings aren't spaced as the sections are and the loft can only be made
-        /// slope-continuous there (decision 89504); 0 elsewhere. A <see cref="LoftInterpolation.Smooth"/> loft warns of any
+        /// slope-continuous there (decision 3283); 0 elsewhere. A <see cref="LoftInterpolation.Smooth"/> loft warns of any
         /// with <see cref="ModelingDiagnostics.LoftRailCurvatureBreak"/>.
         /// </summary>
         public required double CurvatureJump { get; init; }
@@ -596,7 +596,7 @@ public sealed record LoftReport
 
         /// <summary>
         /// For <see cref="SectionCondition.Tangent"/> and <see cref="SectionCondition.Curvature"/>, the face the loft carries
-        /// on along each run of the section (decision 89733), in order round each loop (the outer's first, then each
+        /// on along each run of the section (decision 3279), in order round each loop (the outer's first, then each
         /// hole's, as <see cref="EndRun.Loop"/> says); empty for the other conditions.
         /// </summary>
         public ImmutableArray<EndRun> Runs { get; init; } = [];
@@ -607,7 +607,7 @@ public sealed record LoftReport
         /// distance (1e-6 · max(1, the section's size)) but within it, the loft is built from that piece brought onto the
         /// face (within the section's plane where it is planar, so its cap stays flat; to within a ten-thousandth of the
         /// hold, and never further than the hold from the edge given), so its curvature can be proved there (decision
-        /// 90215). The largest such move, over the section and its holes; 0 where nothing moved (a section on its faces,
+        /// 3221). The largest such move, over the section and its holes; 0 where nothing moved (a section on its faces,
         /// or on planes, spheres, cylinders, cones and tori, which are proved wherever it lies within the hold); null for
         /// the other conditions.
         /// </summary>
@@ -618,14 +618,14 @@ public sealed record LoftReport
 
         /// <summary>
         /// The weight the end was built with. Equal to the condition's own (1 where a <see cref="SectionCondition.Curvature"/>
-        /// end gives none), except for a Curvature end without a weight that the loft shortened (decision 90361), which
+        /// end gives none), except for a Curvature end without a weight that the loft shortened (decision 3206), which
         /// <see cref="ModelingDiagnostics.LoftEndShortened"/> also notes. Null for conditions without a weight.
         /// </summary>
         public double? Weight { get; init; }
     }
 
     /// <summary>A run of a Tangent or Curvature end's section, a part of one of its edges along which the same faces lie
-    /// the same ways, and the face the loft carries on along it (decision 89733).</summary>
+    /// the same ways, and the face the loft carries on along it (decision 3279).</summary>
     /// <param name="Loop">Which loop of the section the run lies on: 0 the outer, then 1 + the hole's place among the
     /// section's face's inner wires (as <c>InnerWires()</c> lists them).</param>
     /// <param name="Edge">Which edge of its loop the run lies on, from 0, in the order the loft runs round the loop.</param>
@@ -638,7 +638,7 @@ public sealed record LoftReport
     public sealed record EndRun(int Loop, int Edge, Point3D From, Point3D To, int Face, LoftRunFound How, ImmutableArray<int> Passed);
 
     /// <summary>
-    /// A hole the loft carries through its sections (decision 88001): one hole of each face, matched section to section,
+    /// A hole the loft carries through its sections (decision 3249): one hole of each face, matched section to section,
     /// lofted as its own loop of faces by the outer's rule and spacing, so it is a hole through the solid.
     /// </summary>
     /// <param name="InnerWires">Which inner wire of each section's face it is, as the face's <c>InnerWires()</c> lists them.</param>
@@ -677,11 +677,11 @@ public sealed record LoftReport
         /// </summary>
         public required bool Proved { get; init; }
 
-        // Each span's own largest (decision 90361), as Largest is: the worst span's is Largest, the others' as sampled (refined
+        // Each span's own largest (decision 3206), as Largest is: the worst span's is Largest, the others' as sampled (refined
         // along the loft, not across it). Default where not measured span by span (along a centerline)
         internal ImmutableArray<double> Spans { get; init; }
 
-        // Each span's length, its two sections' centers apart, as a share of the largest section's size (decision 90361)
+        // Each span's length, its two sections' centers apart, as a share of the largest section's size (decision 3206)
         internal ImmutableArray<double> Lengths { get; init; }
     }
 
@@ -734,15 +734,15 @@ public sealed record LoftReport
     /// </summary>
     public required OvershootReport Overshoot { get; init; }
 
-    /// <summary>The holes it carries through its sections, one chain for each hole of a face (decision 88001); empty for sections without holes, and empty where not set.</summary>
+    /// <summary>The holes it carries through its sections, one chain for each hole of a face (decision 3249); empty for sections without holes, and empty where not set.</summary>
     public ImmutableArray<HoleChain> Holes { get; init; } = [];
 
     /// <summary>How it followed each rail, in the order <see cref="ModelLoftOptions.Rails"/> gives them; empty without rails.</summary>
     public ImmutableArray<RailReport> Rails { get; init; } = [];
 
     /// <summary>
-    /// How a loft was held square to its centerline (<see cref="ModelLoftOptions.Centerline"/>; decisions 89801
-    /// to 89806).
+    /// How a loft was held square to its centerline (<see cref="ModelLoftOptions.Centerline"/>; decisions 3232
+    /// to 3237).
     /// </summary>
     public sealed record CenterlineReport
     {
@@ -751,7 +751,7 @@ public sealed record LoftReport
 
         /// <summary>
         /// The largest angle between a section of the loft and the plane square to the centerline it should lie in, on the
-        /// spans between two square sections (decision 89812: beside a tilted one, <see cref="LargestBlendTilt"/>),
+        /// spans between two square sections (decision 3241: beside a tilted one, <see cref="LargestBlendTilt"/>),
         /// measured at the square sections and at eight places along each span of the surface, at eight points of each span across,
         /// half the spread of their distances from the plane over the furthest reach from the centerline: rounding where the
         /// loft is exact, the fit's error elsewhere.
@@ -759,14 +759,14 @@ public sealed record LoftReport
         public required Angle LargestTilt { get; init; }
 
         /// <summary>
-        /// Each section's tilt (decision 89812): the angle between its plane and the plane square to the centerline where
+        /// Each section's tilt (decision 3241): the angle between its plane and the plane square to the centerline where
         /// the centerline passes through it, in the loft's order (none for a point section). Within 1e-7 rad a section is
         /// square; past it, its tilt is blended out over the spans beside it, which <see cref="LargestBlendTilt"/> measures.
         /// </summary>
         public ImmutableArray<Angle> Tilts { get; init; } = [];
 
         /// <summary>
-        /// The largest tilt on the spans beside a tilted section (decision 89812): the sections' own and the loft's, measured
+        /// The largest tilt on the spans beside a tilted section (decision 3241): the sections' own and the loft's, measured
         /// as <see cref="LargestTilt"/> is; none without a tilted section. <see cref="LargestTilt"/> measures only the spans
         /// between two square sections, where the loft is held square.
         /// </summary>

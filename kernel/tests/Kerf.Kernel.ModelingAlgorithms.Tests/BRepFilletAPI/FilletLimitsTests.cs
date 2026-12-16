@@ -165,7 +165,7 @@ public class FilletLimitsTests
         Assert.True(box.Chamfer([box.AllEdges()[0]], 11).Error!.TryGetValue(DiagnosticValue.Limit, out limit));
         Assert.Equal(10, limit);
         // Two lengths: the width of the face the longer is measured on. 11 on it runs past its end, the other face kept: built as if
-        // it went on, the warning carrying that width (lane FF round 3, review 2's S3; decision 90609). The chamfer's line from 11 on
+        // it went on, the warning carrying that width (lane FF round 3, review 2's S3; decision 3183). The chamfer's line from 11 on
         // the face to 2 on the other leaves a trapezoid of 10 (2 + 2/11) / 2 = 120/11 of the section
         Edge edge = box.AllEdges()[0];
         Face face = box.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)));

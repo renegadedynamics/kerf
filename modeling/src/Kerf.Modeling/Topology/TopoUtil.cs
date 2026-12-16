@@ -405,7 +405,7 @@ internal static partial class TopoUtil
         };
         // A result that lost an edge where its inputs cross is made again as the kernel makes a wrong checked one, its first
         // attempt's warnings carried with the retry's, and fails with that error if none of those ways keeps it: every
-        // unchecked common, cut and fuse of the layer, not only BoolOp's (kernel decision 89102, placeholder)
+        // unchecked common, cut and fuse of the layer, not only BoolOp's (kernel decision 3343, placeholder)
         if (result.Error?.Code == BooleanDiagnostics.SectionEdgeLost && operation is BooleanKind.Fuse or BooleanKind.Cut or BooleanKind.Common)
         {
             var again = BooleanOperations.RetryWithVolumeCheck(operation switch

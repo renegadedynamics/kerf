@@ -45,22 +45,22 @@ public static class FilletDiagnostics
     /// <summary>
     /// An error: the algorithm's fillet or chamfer isn't the edge's round (or chamfer) beside something it ran into, and the round
     /// couldn't be cut and checked in its place: <c>fillet.off-round</c>. Either its surface leaves the round, as its ball came to
-    /// rest on the edge of something beside the edge, such as a hole's rim in a face (lane FF; decision 90603, placeholder), or it
-    /// removed a feature beside the edge that the round doesn't wholly take, such as a hole or a bore (decision 90615,
+    /// rest on the edge of something beside the edge, such as a hole's rim in a face (lane FF; decision 3177, placeholder), or it
+    /// removed a feature beside the edge that the round doesn't wholly take, such as a hole or a bore (decision 3189,
     /// placeholder). The message says which, and names the edge.
     /// </summary>
     public static DiagnosticCode OffRound { get; } = new("fillet.off-round");
 
     /// <summary>
     /// A warning: the fillet or chamfer is wider than a wall of the part beside its edge, and cuts through it into the space
-    /// behind (lane FF; decision 90605, placeholder): <c>fillet.through-wall</c>. The result is the edge's round (or chamfer)
+    /// behind (lane FF; decision 3179, placeholder): <c>fillet.through-wall</c>. The result is the edge's round (or chamfer)
     /// cut as if that space came after it; a smaller size keeps the wall closed. The message names the edges.
     /// </summary>
     public static DiagnosticCode ThroughWall { get; } = new("fillet.through-wall");
 
     /// <summary>
     /// A warning: the fillet or chamfer is wider than a face beside its edge, and runs past the face's end, where the face meets
-    /// the next one at a convex edge (lane FF round 2; decision 90609, placeholder): <c>fillet.past-face-end</c>. The result is the
+    /// the next one at a convex edge (lane FF round 2; decision 3183, placeholder): <c>fillet.past-face-end</c>. The result is the
     /// edge's round (or chamfer) as if the face went on, cut where the part is: it meets the faces past that end at an edge, not
     /// tangent, and the face it runs past is gone where it ran past. The message names the edges, and its
     /// <see cref="DiagnosticValue.Limit"/> is the largest size that keeps the face.

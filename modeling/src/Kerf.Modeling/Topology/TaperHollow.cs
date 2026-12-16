@@ -582,7 +582,7 @@ internal static class TaperHollow
         Shape region;
         // A trial: the taper carried on only confirms the solid and bounds the region taken from it, whose own faces are
         // the shell's; the shell is checked as a whole after, and what that warns is the shell's (as before ERR, decision
-        // 60003 names this the one deliberate discard)
+        // 3033 names this the one deliberate discard)
         using (WarningLog.Trying())
         {
             try

@@ -47,7 +47,7 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
                 myGenerated, myGeneratedEqual, myUnchanged, myCases, myNativeVaries, myNativeUninitialised, myIntended;
 
     // Plan 3.2's third level (occt-issues.md, unit 5P's BRepFill_Filling::AddConstraints row; Kerf unit 10K1, decision
-    // 16507): with a C1, G2 or C2 constraint, native's plate had the wrong order (C1 gave G2) or threw ("The continuity
+    // 1434): with a C1, G2 or C2 constraint, native's plate had the wrong order (C1 gave G2) or threw ("The continuity
     // is not G0 G1 or G2"). Such a case's differences are intended: they are counted, not failed, and its native calls
     // are made as recorded.
     private static bool HasCorrectedOrder(IEnumerable<Continuity> theOrders)
@@ -453,7 +453,7 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
         }
     }
 
-    // A build in a known item (decision 2994; the plate's isotropic kernel and its refusals, decisions 89005 to 89007,
+    // A build in a known item (decision 2994; the plate's isotropic kernel and its refusals, decisions 3333 to 3335,
     // moved the port's results away from native's recording): the port's outcome, face, errors and history, each with
     // the item's snapshot of the port's own (Tape.PortOnly); native's answers are passed as they stand, stand-ins past
     // the item's divergence, and no comparison depends on them
@@ -625,7 +625,7 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
     // value with native's made with its snapshot of the port's own value (Recorded/Snapshots), and is passed over to
     // where the recording's item ends; the items after it are compared as before. Their plates moved away from native's
     // when the plate's kernel became isotropic and a regularised solve that misses its constraints was refused
-    // (decisions 89005, 89006).
+    // (decisions 3333, 3334).
     private static readonly (string Item, Tape.TapePoint End)[] s_makeSurfaceKnown =
     [
         ("MakeSurface 0", new Tape.TapePoint(311, 287529, 1925873902, 133, 36)),
@@ -1189,7 +1189,7 @@ public class BRepOffsetAPIMakeFillingOracleTests(ITestOutputHelper output) : IDi
         Report("MakeFilling on faces extruded from the constraint edges", aWatch.Elapsed);
         Assert.Equal(4, myBuilds);
         // the C1 case's face differs (now G1), the G2 case's native threw (decision 1434): two faces as native's; a known
-        // item's face is compared with its snapshot instead (decisions 2994, 89005), the four now
+        // item's face is compared with its snapshot instead (decisions 2994, 3333), the four now
         Assert.True(myCanonical + aFaceSnapshots >= 2, $"{myCanonical} canonical, {aFaceSnapshots} snapshots");
         Assert.Equal(4, myUnchanged);
         Assert.Empty(myDifferences);

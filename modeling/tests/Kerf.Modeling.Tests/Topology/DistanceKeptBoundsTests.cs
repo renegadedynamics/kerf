@@ -1,4 +1,4 @@
-// Decision 90342 (lofthang review 1, N2): a frozen shape's pole bounds are made once and kept with it, so DistanceTo(point)
+// Decision 3173 (lofthang review 1, N2): a frozen shape's pole bounds are made once and kept with it, so DistanceTo(point)
 // on a B-spline of many poles no longer cuts it into its patches at every call (a 1000-pole centerline: 42 ms a call,
 // now 2.3 ms). Kept bounds are shared across threads; the answers are those of bounds made afresh, bit for bit.
 namespace Kerf.Modeling.Tests.Topology;

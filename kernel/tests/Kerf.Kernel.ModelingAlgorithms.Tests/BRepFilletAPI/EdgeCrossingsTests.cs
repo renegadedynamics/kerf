@@ -108,7 +108,7 @@ public class EdgeCrossingsTests
     [Fact]
     public void A_shells_top_loop_is_settled_without_the_intersector()
     {
-        // Decision 90624 (placeholder): each round's contact line touches the next round's cylinder at their shared corner, inside
+        // Decision 3198 (placeholder): each round's contact line touches the next round's cylinder at their shared corner, inside
         // it all the way there, which the exact test of a line against a cylinder settles; the cavity's edges are apart. And
         // the edge's alone
         Shape shell = Shell();

@@ -1587,7 +1587,7 @@ internal partial class FilletBuilderBase
         int degree = 3, nbcurvpnt = 10, nbiter = 1;
         int constr = 1;// G1
         BuildPlateSurface pSurf = new(degree, nbcurvpnt, nbiter, _tol2d, _tolapp3d, _angular);
-        // Kerf (decision 89006): the corner judges a regularised plate itself, below, against the tolerance it widens to
+        // Kerf (decision 3334): the corner judges a regularised plate itself, below, against the tolerance it widens to
         pSurf.KeepsRegularizedSolves = true;
         // calculation of curves on surface for each stripe
         for (ic = 0; ic < nedge; ic++)
@@ -2316,7 +2316,7 @@ internal partial class FilletBuilderBase
 
         // call of approx
 
-        // Kerf (decision 89006): a plate that misses its own value constraints past what the corner tolerates (its
+        // Kerf (decision 3334): a plate that misses its own value constraints past what the corner tolerates (its
         // approximation tolerance, widened to ten times the plate's G0 error as below) is noise: the corner fails
         if (pSurf.IsDone && pSurf.SurfaceResidual() > Max(_tolapp3d, 10 * pSurf.G0Error()))
         {

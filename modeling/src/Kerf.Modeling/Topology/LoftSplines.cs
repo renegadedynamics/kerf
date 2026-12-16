@@ -298,7 +298,7 @@ internal sealed class LoftBasis
 
 /// <summary>
 /// A dense LU factorization with partial pivoting, solved for many right-hand sides. Each row's work runs only over its
-/// entries that can be other than zero (decision 89815; review 1, M3): a B-spline's interpolation is banded, and the
+/// entries that can be other than zero (decision 3244; review 1, M3): a B-spline's interpolation is banded, and the
 /// entries past a row's last that isn't zero are exactly zero, so skipping them changes no entry that isn't zero, and no
 /// solution, to the bit (a zero entry is never used but as zero: it is skipped where it would multiply, and is never a
 /// pivot), while the work on a band of width b falls from n³ to n²b and each solve's from n² to nb.

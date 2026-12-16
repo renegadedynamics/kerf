@@ -20,7 +20,7 @@ public class ErrorContextTests
         // color's channel out of range is; the constructor and Make alike. Before unit ERR the layer made it a failure
         var thrown = Assert.ThrowsAny<ArgumentOutOfRangeException>(() => new Box(0, 1, 1));
         Assert.Contains("The value must be a positive number", thrown.Message, StringComparison.Ordinal);
-        // Swarf's request 80: told from a fault in Kerf, as the caller's (decision 91052)
+        // Swarf's request 80: told from a fault in Kerf, as the caller's (decision 3368)
         Assert.Equal(Whose.Caller, Diagnostic.Whose(thrown));
         foreach (Action call in new Action[] { () => _ = new Box(-1, 1, 1), () => _ = new Box(double.NaN, 1, 1), () => _ = new Cylinder(0, 5), () => _ = new Sphere(-1) })
             Assert.Equal(Whose.Caller, Diagnostic.Whose(Assert.ThrowsAny<ArgumentOutOfRangeException>(call)));
@@ -151,7 +151,7 @@ public class ErrorContextTests
         var pitch = KerfAssert.Throws<ArgumentOutOfRangeException>(() => new Helix(0, 10, 2));
         Assert.Equal("pitch", pitch.ParamName);
         Assert.Contains("A helix's pitch must be above 0", pitch.Message, StringComparison.Ordinal);
-        // The layer's own argument exception, the caller's as the kernel's are (decision 91052)
+        // The layer's own argument exception, the caller's as the kernel's are (decision 3368)
         Assert.Equal(Whose.Caller, Diagnostic.Whose(pitch));
         KerfAssert.Throws<ArgumentOutOfRangeException>(() => Helix.Make(0, 10, 2));
         Assert.Equal("height", KerfAssert.Throws<ArgumentOutOfRangeException>(() => new Helix(1, 0, 2)).ParamName);

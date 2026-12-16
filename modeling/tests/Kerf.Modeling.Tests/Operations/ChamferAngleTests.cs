@@ -138,7 +138,7 @@ public class ChamferAngleTests
         Part hexagon = Extrude(new RegularPolygon(10, 6), 5).Value;
         Edge upright = hexagon.Edges().Where(e => Math.Abs(e.Center().Z - 2.5) < 1e-6).First();
         // Its other side, 1 sin 59° / sin 1° = 49.114, runs past the 10 wide face's end onto the next, which turns away: built as if
-        // the face went on (Kerf decision 90609), the hexagon less the side of the chamfer's line by the edge, 1258.79924825 by a
+        // the face went on (Kerf decision 3183), the hexagon less the side of the chamfer's line by the edge, 1258.79924825 by a
         // polygon clipped apart from Kerf
         var made = Chamfer(hexagon, [upright], 1, Angle.FromDegrees(59));
         Assert.True(made.IsSuccess, made.Error?.Message);
@@ -148,8 +148,8 @@ public class ChamferAngleTests
     }
 
     // Lane FF review 4, B1: a fin 40 x 2 x 10 whose far top edge is rounded 1, its near top edge chamfered at 45° from the top.
-    // Where the length runs off the top onto the round, the kernel refuses it (Kerf decision 90626): ChFi3d would measure the
-    // angle from the round. The retry by two distances isn't asked there, as it built the chord chamfer (90625), its face at
+    // Where the length runs off the top onto the round, the kernel refuses it (Kerf decision 3200): ChFi3d would measure the
+    // angle from the round. The retry by two distances isn't asked there, as it built the chord chamfer (3199), its face at
     // 42.5°, not 45°, without a word (767.1126 at 1.1, 743.5184 at 1.5)
     [Theory]
     [InlineData(1.1)]

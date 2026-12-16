@@ -738,7 +738,7 @@ internal sealed class MeasurementGauss
         var uKnots = new NCollection_Array1<double>(1, uSpans.Length);
         uSpans.CopyTo(uKnots.AsSpan());
 
-        // Kerf (decision 90421): an interval narrower than this holds nothing. OCCT's 1e-12, or less than half the least gap
+        // Kerf (decision 3152): an interval narrower than this holds nothing. OCCT's 1e-12, or less than half the least gap
         // between the face's U spans where its knots crowd closer than that, so a span between two such knots is integrated
         double narrowU = IntegrationSpans.ApartKeeping(uSpans);
 
@@ -806,10 +806,10 @@ internal sealed class MeasurementGauss
             kLEnd = 1;
             jl = 0;
 
-            // Kerf (decision 90421): as narrowU, from the L spans
+            // Kerf (decision 3152): as narrowU, from the L spans
             double narrowL = IntegrationSpans.ApartKeeping(lKnots.AsSpan());
 
-            // Kerf (decision 90425): the arc's whole range by the same rule as its intervals
+            // Kerf (decision 3156): the arc's whole range by the same rule as its intervals
             if (Math.Abs(l2 - l1) > narrowL)
             {
                 iLSubEnd = FillIntervalBounds(l1, l2, lKnots, numSubs, ref upperL, ref inertiaL, ref L1, ref L2, ref errL, ref errUL);
@@ -926,7 +926,7 @@ internal sealed class MeasurementGauss
                                     kUEnd = 1;
                                     ju = 0;
 
-                                    // Kerf (decision 90425): a boundary point's U extent by the same rule as the U intervals
+                                    // Kerf (decision 3156): a boundary point's U extent by the same rule as the U intervals
                                     if (Math.Abs(u2 - u1) < narrowU)
                                     {
                                         continue;

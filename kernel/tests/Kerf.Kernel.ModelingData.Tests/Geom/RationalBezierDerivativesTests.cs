@@ -6,14 +6,14 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// The finding's repro (three of its four facts failed on integration aa9183011, before decision 90220; all pass
+/// The finding's repro (three of its four facts failed on integration aa9183011, before decision 3158; all pass
 /// now): the derivatives of a degree-20 rational Bezier face whose weights run 1 .. 10^4 .. 1 (the G2 proof
 /// lane's "rational-w4" face). Along v the face is S = (x(u), 5 v, v^2), so S_v = (0, 5, 2v), S_vv = (0, 0, 2) and
 /// S_uv = 0 exactly; x(u) and its derivatives at u = 0.9579970708742915 are from exact rational arithmetic on the same
 /// poles and weights. D0 (de Boor) was right to the last bits; D1, D2, D3 and DN went through OCCT's BSplCLib::Bohm,
 /// which expands the span in powers of (u - span start), and lost about 1e-5 of S_u and 1e-3 (absolute) of S_uv near
 /// u = 1; the adaptor's cache expanded about the span's middle and lost the point itself at 1e-6. Since decisions
-/// 90220 and 90221 (the stable path and the Bernstein cache) they are right.
+/// 3158 and 3159 (the stable path and the Bernstein cache) they are right.
 /// </summary>
 public class RationalBezierDerivativesTests
 {

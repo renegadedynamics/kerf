@@ -1,4 +1,4 @@
-// Points fixed in space from geometry and numbers (decisions 84001 and 84002), and the variant sweep the brief asks: each
+// Points fixed in space from geometry and numbers (decisions 3411 and 3412), and the variant sweep the brief asks: each
 // fraction at the ends, the middle and 1e-12 from an end, on every kind of curve, reversed, across a seam, tiny and huge
 using Kerf.Geometry;
 using Kerf.Construction;
@@ -234,7 +234,7 @@ public class ReferencePointsTests
         Assert.Equal(expected, found);
     }
 
-    // Intersection (decisions 89601 to 89607): the one point, or how many there are; review 5's M7 (a touch 9.5e-7 off a
+    // Intersection (decisions 3223 to 3229): the one point, or how many there are; review 5's M7 (a touch 9.5e-7 off a
     // cylinder inside the tolerance, along 10 mm) is a stretch, never nothing
     [Fact]
     public void Intersection_gives_the_one_crossing_and_counts_the_rest()

@@ -138,7 +138,7 @@ internal sealed class MakeStepFace : ExportRoot
                 su = rts.BasisSurface;
             }
 
-            // Kerf (decision 91151; Swarf's request 67): a swept surface's basis written over the face's reach as well as its
+            // Kerf (decision 3379; Swarf's request 67): a swept surface's basis written over the face's reach as well as its
             // trim, in its own parameter, so the surface read back holds the face and its pcurves
             su = SweptBasisReach.Covering(su, forwardFace);
 

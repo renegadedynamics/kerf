@@ -7,7 +7,7 @@ using Kerf.Measurement;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// The bounds a freeform patch's normal cone gives an offset (decision 89608, step 7): over random parts of rational
+/// The bounds a freeform patch's normal cone gives an offset (decision 3230, step 7): over random parts of rational
 /// patches, D = w³·S_s × S_t and its derivatives worked out in exact rational arithmetic from the part's own poles and
 /// weights, never above <c>NormalInfo.Ts</c>/<c>Tt</c> (|N × D_e|) or <c>Ds</c>/<c>Dt</c> (|D_e|). Review 10's check: on a
 /// reweighted sphere's tiny parts |D_e| was up to 1.2e-5 of itself above Ds, the steps' rounding not counted.

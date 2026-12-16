@@ -848,7 +848,7 @@ public static partial class SolidExtensions
             if (swept.Error?.Code == ConstructionDiagnostics.SweepFolds)
                 Failures.Get(swept, () => "sweep");
             // An invalid result is said as one, the kernel's check after it: its corners and bends were measured before it
-            // was built (kernel decisions 86004, 86005), so a sharp corner isn't what's wrong (it said so before 0.12)
+            // was built (kernel decisions 3384, 3385), so a sharp corner isn't what's wrong (it said so before 0.12)
             if (swept.TryGetInvalid(out _))
                 throw Failures.Expected(ConstructionDiagnostics.SweepFailed, "The sweep came out invalid, so it isn't kept: the kernel's "
                                         + "check follows. The section may cross itself, or cross the path's other sections.", swept);

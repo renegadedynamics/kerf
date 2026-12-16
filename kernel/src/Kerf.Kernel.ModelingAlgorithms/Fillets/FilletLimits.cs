@@ -653,7 +653,7 @@ internal static partial class FilletLimits
             (after, areaAfter) = (Integral.Volume(solid), Integral.Area(solid));
         }
         double volume = before + volumeChange;
-        // No area change (lane FF's cut through, decision 90604): what the cut takes away isn't known apart from the cut, so only
+        // No area change (lane FF's cut through, decision 3178): what the cut takes away isn't known apart from the cut, so only
         // the volume is held to it, by the shape's area before and after
         double area = areaBefore + (areaChange ?? 0);
         double slack = ownSize ? Tolerance * (areaChange is null ? Math.Max(area, areaAfter) : area) : 0;
@@ -809,7 +809,7 @@ internal static partial class FilletLimits
     private readonly partial record struct Cutter(Corner Corner, double On1, double On2, double? Radius, Circle3D? Rim = null)
     {
         /// <summary>Where a contact runs past the end of its face (a far edge of any shape, the outline not coming back round beyond
-        /// it; decision 90623), the least width of that face found along the edge: the cut is then given with 90609's warning.</summary>
+        /// it; decision 3197), the least width of that face found along the edge: the cut is then given with 3183's warning.</summary>
         public double? PastWidth { get; init; }
 
         /// <summary>Whether <see cref="PastWidth"/> is the face's own width, what fits, not the least found at the points asked.</summary>
@@ -911,7 +911,7 @@ internal static partial class FilletLimits
 
         /// <summary>The solid to cut or add. One to cut stands out past the faces and the edge's ends, so that it shares no face
         /// with the shape; one to add has to be flush with both. <paramref name="flush"/>: one to cut flush with the faces too, still
-        /// past the ends, so that it cuts nothing that lies against the faces outside the corner (decision 90612, placeholder).</summary>
+        /// past the ends, so that it cuts nothing that lies against the faces outside the corner (decision 3186, placeholder).</summary>
         public Shape Tool(bool flush = false)
         {
             if (Rim is { } rim)
@@ -1045,7 +1045,7 @@ internal static partial class FilletLimits
 
         /// <summary>Whether a point lies in what a straight edge's cut takes away, to a tolerance: between the edge's ends, inside both
         /// faces' planes, short of both contact lines, and outside the round (or on the edge's side of the chamfer's plane). False on a
-        /// rim (decision 90615, placeholder).</summary>
+        /// rim (decision 3189, placeholder).</summary>
         public bool Removes(in Point3D p, double tolerance)
         {
             if (Rim is not null)

@@ -1,13 +1,13 @@
 namespace Kerf.Modeling;
 
-// A Straight loft's faces and edges as the plain geometry they are (decision 91002): a ruled face between two lines in a
+// A Straight loft's faces and edges as the plain geometry they are (decision 3377): a ruled face between two lines in a
 // plane is that plane, one between two arcs of coaxial circles a cone (or cylinder); its sections' lines and arcs stay
 // lines and arcs, and its edges along the loft are lines. 0.11's loft (the kernel's ruled Sweeps.Loft) made them so; the
-// one loft (decision 90103) made every face a B-spline and every edge a B-spline curve of the same shape.
+// one loft (decision 3309) made every face a B-spline and every edge a B-spline curve of the same shape.
 internal static partial class ControlledLoft
 {
     /// <summary>
-    /// A lateral face's elementary surface (decision 91002), its parameters at a point on it, and which kind it is. Its
+    /// A lateral face's elementary surface (decision 3377), its parameters at a point on it, and which kind it is. Its
     /// normal points the way the B-spline face's does (S_u × S_v), so the face's loop runs anticlockwise in its parameters
     /// as it does in the B-spline's. A cone's or cylinder's u is kept within half a turn of the face's middle (a face of a
     /// conic spans at most half a turn: the breakpoints cut wider arcs).
@@ -100,7 +100,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// A section's line or arc across a column as the curve it is (decision 91002), and the parameters the column runs
+    /// A section's line or arc across a column as the curve it is (decision 3377), and the parameters the column runs
     /// over on it; null for other curves, or where the curve made from the edge doesn't give the edge's points at its
     /// parameters.
     /// </summary>
@@ -121,7 +121,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// The curve of a section's line or arc on a ruled face's surface, at the curve's own parameter (decision 91002): a line
+    /// The curve of a section's line or arc on a ruled face's surface, at the curve's own parameter (decision 3377): a line
     /// in a plane's parameters; an arc at a constant v in a cone's or cylinder's, its u running with the arc's angle, one
     /// way or the other.
     /// </summary>

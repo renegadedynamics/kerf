@@ -464,7 +464,7 @@ public class ControlledLoftTests
         Assert.InRange(made.Report.PairingDeviation, 0, 1e-5);
         Assert.InRange(SurfacePairing(solid), 0, 1e-5);
         Assert.Equal(before, SurfacePairing(Built(Make(sections, new ModelLoftOptions { Pairing = LoftPairing.Parameter })).Part.Solids().Single()), 1e-3);
-        // The sections are kept: the faces' ends lie within the fit's 1e-8 mm of them (decision 90101; the far pair, 2.2e5
+        // The sections are kept: the faces' ends lie within the fit's 1e-8 mm of them (decision 3308; the far pair, 2.2e5
         // from the origin, within its rounding floor, 1e-13 of that)
         Assert.InRange(FacesOffEnds(solid, sections), 0, name.EndsWith("origin", StringComparison.Ordinal) ? 3e-8 : 1e-8);
         var figures = LoftMeasure.Measure(solid, sections, false, new Dictionary<int, EndCondition>(), []);
@@ -537,7 +537,7 @@ public class ControlledLoftTests
     public void Where_the_tolerance_can_t_be_met_the_loft_is_built_as_its_curves_were_made_and_warned_of()
     {
         // Two closed Béziers of degree 9: composed exactly either was of degree 27, past the kernel's 25, and fell back
-        // (0.035 of a face); fitted (decision 90101), they pair evenly at degree 9, within 1e-8 mm of the curves run evenly
+        // (0.035 of a face); fitted (decision 3308), they pair evenly at degree 9, within 1e-8 mm of the curves run evenly
         Wire Loop(double z, double turn)
         {
             var points = Enumerable.Range(0, 9).Select(i => OnCircle(8 + 3 * Math.Cos(3 * i * 40 * Math.PI / 180), i * 40 + turn, z)).Append(OnCircle(11, turn, z)).ToArray();
@@ -687,7 +687,7 @@ public class ControlledLoftTests
         ModelLoftOptions With(params LoftConnector[] connectors) => new() { Seams = [new SectionPoint.Vertex(0), new SectionPoint.Vertex(0)], Connectors = [.. connectors] };
         var sections = new Shape[] { Square(16, 0), Square(16, 20) };
         // Two connectors from one vertex of the first section: the face between their ends on the second closes to it
-        // there (decision 89507), a triangle, where they were refused before
+        // there (decision 3286), a triangle, where they were refused before
         var meet = Loft(sections, With(new LoftConnector(0, new SectionPoint.Vertex(1), new SectionPoint.Vertex(1)), new LoftConnector(0, new SectionPoint.Vertex(1), new SectionPoint.Vertex(2))));
         Assert.True(meet.IsSuccess, meet.Error?.Message);
         Assert.True(((Shape)meet.Value.Part.Solids().Single()).IsValid);
@@ -784,7 +784,7 @@ public class ControlledLoftTests
         Assert.Equal(5249.05566807618, throughout.Part.Solids().Single().Volume, 1e-6);
         foreach (var made in new[] { byLength, byParameter })
             Assert.InRange(FacesOffEnds(made.Part.Solids().Single(), [blob, Circle(8, 25)]), 0, 1e-11);
-        // Reparametrized, the section's curve is a fit within 1e-8 mm (decision 90101)
+        // Reparametrized, the section's curve is a fit within 1e-8 mm (decision 3308)
         Assert.InRange(FacesOffEnds(throughout.Part.Solids().Single(), [blob, Circle(8, 25)]), 0, 1e-8);
     }
 
@@ -798,7 +798,7 @@ public class ControlledLoftTests
         Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Degrees, 0, 1e-9);
         Assert.InRange(FacesOffEnds(made.Part.Solids().Single(), [slot, Circle(8, 25)]), 0, 1e-11);
         // A dodecagon to a triangle: every vertex of each splits the other, but the triangle's corners are joined to three
-        // of the dodecagon's (decision 89505), so 12 faces round, not 15
+        // of the dodecagon's (decision 3284), so 12 faces round, not 15
         var dodecagon = ShapeFactory.Polygon([.. Enumerable.Range(0, 12).Select(i => OnCircle(10, 30 * i + 15, 0))], closed: true).Value;
         Assert.Equal(12, Built(Make([dodecagon, Triangle(8, 20)], new ModelLoftOptions())).Report.LateralFaceCount);
     }

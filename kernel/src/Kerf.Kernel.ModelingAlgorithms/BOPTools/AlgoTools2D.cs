@@ -766,7 +766,7 @@ internal static class AlgoTools2D
         bb.Transfert(e1T, aE1);
         // update tolerance of vertices
         double newTol = Tool.Tolerance(e1T);
-        // Kerf (decision 91104): the edge's tolerance covers the pcurve attached, as the exact check measures it. SameParameter
+        // Kerf (decision 3366): the edge's tolerance covers the pcurve attached, as the exact check measures it. SameParameter
         // sets the temporary edge's tolerance from the distance at sample points, which can be below the distance between them:
         // the fuse of a spline prism's two pieces kept an edge 8.158e-7 off its face at 7.665e-7, invalid to the exact check,
         // where tolSP above, measured on the same pcurve, was 8.158e-7 (with its margin). Where SameParameter kept that pcurve

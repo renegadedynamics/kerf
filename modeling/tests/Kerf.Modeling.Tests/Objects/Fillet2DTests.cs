@@ -56,7 +56,7 @@ public class Fillet2DTests(Xunit.Abstractions.ITestOutputHelper output)
     public void FilletNonPlanar()
     {
         var wire = global::Kerf.Construction.ShapeFactory.FromEdgesInAnyOrder([global::Kerf.Construction.ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(1, 0, 0), new Point3D(1, 1, 0)).Value, global::Kerf.Construction.ShapeFactory.Line(new Point3D(1, 1, 0), new Point3D(0, 0, 1)).Value]).Value;
-        // The geometry decides it: a refusal (decision 91061)
+        // The geometry decides it: a refusal (decision 3374)
         var e = Assert.Throws<ModelingException>(() => wire.Fillet2DOrThrow(0.1, [wire.Vertices()[1]]));
         Assert.Equal(ModelingDiagnostics.NotPlanar, e.Error.Code);
         Assert.Equal("The wire doesn't lie in a plane, and a 2D fillet rounds corners only within one.", e.Error.Message);

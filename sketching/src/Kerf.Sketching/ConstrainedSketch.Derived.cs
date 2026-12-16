@@ -6,7 +6,7 @@ using Kerf.Topology;
 namespace Kerf.Sketching;
 
 /// <summary>
-/// A point of a sketch found after solving, at a fraction of a curve's arc length (decision 84007): along the whole curve
+/// A point of a sketch found after solving, at a fraction of a curve's arc length (decision 3417): along the whole curve
 /// (<see cref="ConstrainedSketch.PointAlong"/>), or between two points on it (<see cref="ConstrainedSketch.PointBetween"/>).
 /// It doesn't split the curve, takes no part in the solve, and can be tagged as any point can.
 /// </summary>
@@ -114,7 +114,7 @@ public sealed partial class ConstrainedSketch
     }
 }
 
-/// <summary>A derived point as a solution found it, or why it wasn't (decision 84007).</summary>
+/// <summary>A derived point as a solution found it, or why it wasn't (decision 3417).</summary>
 /// <param name="Global">Where it is in space; null where it wasn't found.</param>
 /// <param name="Edge">The curve's edge, as <see cref="SketchSolution.Edges()"/> makes it.</param>
 /// <param name="Fraction">The fraction of the edge's arc length it is at.</param>

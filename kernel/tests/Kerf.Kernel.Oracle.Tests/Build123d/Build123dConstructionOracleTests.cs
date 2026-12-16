@@ -717,7 +717,7 @@ public sealed class Build123dConstructionOracleTests(ITestOutputHelper output) :
     [Fact]
     public void Surfaces_of_build123d_tests_as_native()
     {
-        // Known items (decision 2994): the fillings, whose plates moved away from native's (decisions 89005, 89006)
+        // Known items (decision 2994): the fillings, whose plates moved away from native's (decisions 3333, 3334)
         Tape.KnownItem("case 0: MakeSurface with a point", new Tape.TapePoint(40, 37719, 2902117660, 17, 0), KnownCauses.IsotropicPlate);
         Tape.KnownItem("case 1: MakeSurface", new Tape.TapePoint(71, 55568, 958758103, 30, 0), KnownCauses.IsotropicPlate);
         Tape.KnownItem("case 2: MakeSurface circle", new Tape.TapePoint(96, 62733, 3391400280, 41, 0), KnownCauses.IsotropicPlate);

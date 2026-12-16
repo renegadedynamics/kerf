@@ -9,7 +9,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// The check that a Boolean of solids kept each edge where an object's face crosses a tool's (decision 89101, placeholder),
+/// The check that a Boolean of solids kept each edge where an object's face crosses a tool's (decision 3342, placeholder),
 /// at the edges of what it looks at: crossings near its least angle, edges near its least length, crossings along edges the
 /// inputs have, sheets, solids that touch, a tool holding the object, and inputs of more than one solid. Each is right and
 /// none may fire. The rim cases it is for are Kerf.Modeling's RimSeamTests, as Kerf.Modeling makes their shells.

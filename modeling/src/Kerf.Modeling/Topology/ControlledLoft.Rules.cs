@@ -46,7 +46,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// The loft's own frame (decision 85004): at the first section's center, its third axis towards the last section's
+    /// The loft's own frame (decision 3299): at the first section's center, its third axis towards the last section's
     /// center (the first section's normal where they meet), its first towards the first section's seam. Moving or turning
     /// the sections moves the frame with them, so the loft built in it is the same loft moved.
     /// </summary>
@@ -59,7 +59,7 @@ internal static partial class ControlledLoft
     /// <summary>
     /// The basis along a loft whose sections are its knots, each as many times as the degree, so each span between two
     /// sections is one Bézier of its own: degree 1 for <see cref="LoftInterpolation.Straight"/>, 3 for
-    /// <see cref="LoftInterpolation.NoOvershoot"/>, 5 for a NoOvershoot loft with a curvature end (decision 89711).
+    /// <see cref="LoftInterpolation.NoOvershoot"/>, 5 for a NoOvershoot loft with a curvature end (decision 3265).
     /// </summary>
     private static LoftBasis BandedBasis(double[] v, int k, bool closed, int degree)
     {
@@ -88,7 +88,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// A column's poles for a <see cref="LoftInterpolation.NoOvershoot"/> loft (decision 85003): along the loft, each pole
+    /// A column's poles for a <see cref="LoftInterpolation.NoOvershoot"/> loft (decision 3298): along the loft, each pole
     /// a cubic Hermite on every span, its Bézier poles A_s, A_s + h·m_s/3, A_{s+1} − h·m_{s+1}/3 and A_{s+1}. Its slopes m
     /// are set in each homogeneous coordinate of the loft's frame on its own: within, Fritsch and Butland's weighted harmonic
     /// mean of the slopes either side, 0 where they differ in sign; at a free end, the three-point slope as pchip clamps it;
@@ -97,7 +97,7 @@ internal static partial class ControlledLoft
     /// each coordinate runs monotone between neighboring sections. Where a free section's slopes all vanish, that section
     /// is marked in <paramref name="moving"/> as not moving, unless another column's pole moves there.
     /// <para>
-    /// Where an end asks curvature (<paramref name="startCurved"/>, <paramref name="endCurved"/>; decision 89711), every
+    /// Where an end asks curvature (<paramref name="startCurved"/>, <paramref name="endCurved"/>; decision 3265), every
     /// span is the same cubic raised to degree 5 exactly, but the end span, whose first three poles (last three, at the
     /// last section) are set by the section, its derivative and its second derivative as asked: Q0 = A, Q1 = A + h·D/5,
     /// Q2 = 2·Q1 − Q0 + h²·D2/20. Its far end keeps the cubic's value, slope and second derivative.
@@ -295,7 +295,7 @@ internal static partial class ControlledLoft
         _ => null,
     };
 
-    /// <summary>The refusal of options that conflict, before anything is built (decision 85005).</summary>
+    /// <summary>The refusal of options that conflict, before anything is built (decision 3300).</summary>
     private static void Conflicts(ModelLoftOptions options)
     {
         var conditioned = options.Start is not SectionCondition.Free || options.End is not SectionCondition.Free;
@@ -306,8 +306,8 @@ internal static partial class ControlledLoft
             conflict = "A NoOvershoot loft keeps between its sections in its frame from its first section to its last, which a closed loft hasn't: make it Smooth or Straight, or open it.";
         else if (options.Interpolation == LoftInterpolation.Straight && conditioned)
             conflict = "A Straight loft runs straight from each section to the next, so it can't leave or arrive along an end condition: make it Smooth or NoOvershoot to keep the condition, or free its ends.";
-        // A curvature end (decision 89702) takes rails through their maps (decision 89720), and NoOvershoot in a quintic end
-        // span (decision 89711)
+        // A curvature end (decision 3256) takes rails through their maps (decision 3266), and NoOvershoot in a quintic end
+        // span (decision 3265)
         if (conflict is not null)
             throw Refusal(ModelingDiagnostics.LoftOptionsConflict, conflict, []);
     }
@@ -325,7 +325,7 @@ internal static partial class ControlledLoft
             throw Refusal(ModelingDiagnostics.LoftDirectionNotAlong, string.Create(CultureInfo.InvariantCulture,
                 $"The direction asked at section {s + 1} {(cosine < 0 ? "points back against the loft's way there" : "lies in the section's plane")} (its cosine with the section's normal, turned the loft's way, is {cosine:G3}), so the loft can't leave or arrive along it."),
                 [("section", s), ("cosine", cosine)], section.Given);
-        // An open section (decision 88003): nor along its own tangent anywhere, where the loft would leave it edge on
+        // An open section (decision 3251): nor along its own tangent anywhere, where the loft would leave it edge on
         if (!section.Open)
             return;
         var d = along.Direction.Normalized();

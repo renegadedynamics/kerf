@@ -1,4 +1,4 @@
-// The loft's rules (decisions 85001 to 85008): Smooth, Straight and NoOvershoot across the sections' variants,
+// The loft's rules (decisions 3296 to 3303): Smooth, Straight and NoOvershoot across the sections' variants,
 // measured by the referee (LoftReferee.cs) and by a dense grid of their own; the end conditions Perpendicular, Along and
 // Tangent at each end and weight; the overshoot proof, measure and warning; the crease proof; and the new codes.
 using Kerf.Construction;
@@ -374,7 +374,7 @@ public class LoftRulesTests
     public void A_NoOvershoot_bend_with_heavy_square_ends_warns_without_promising_a_weight()
     {
         // Square at both ends at weight 2, the elbow at 0°, 45° and 90° swings out by 23% of r (at weight 1 it doesn't):
-        // the warning gives no weight that would keep it within, as 85003's limit is no promise round a bend
+        // the warning gives no weight that would keep it within, as 3298's limit is no promise round a bend
         var result = Loft(Arc(0, 45, 90), new ModelLoftOptions { Interpolation = LoftInterpolation.NoOvershoot, Start = new SectionCondition.Perpendicular(2), End = new SectionCondition.Perpendicular(2) });
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.InRange(Outward(result.Value), 0.22, 0.24);

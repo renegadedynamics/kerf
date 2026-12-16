@@ -2,21 +2,21 @@ using System.Globalization;
 
 namespace Kerf.Modeling;
 
-// A Curvature end's tangent shortened where its default length carries the loft past its sections (decision 90361)
+// A Curvature end's tangent shortened where its default length carries the loft past its sections (decision 3206)
 internal static partial class ControlledLoft
 {
     // How many shortened builds a loft that strays from a long curvature end tries, at most
     private const int MostShortenings = 4;
 
     // Past this share of its largest section's size a loft strays so far from its sections that, where shortening its
-    // curvature end brings it closer, no try keeping within SmoothOvershoot refuses it (decision 90361)
+    // curvature end brings it closer, no try keeping within SmoothOvershoot refuses it (decision 3206)
     private const double GrossOvershoot = 1;
 
-    // Set while a loft is built with its curvature ends shortened, so that build doesn't shorten in turn (decision 90361)
+    // Set while a loft is built with its curvature ends shortened, so that build doesn't shorten in turn (decision 3206)
     private static readonly AsyncLocal<bool> Shortening = new();
 
     /// <summary>
-    /// A loft built again with its curvature ends shortened (decision 90361): its result, and the warnings it raised,
+    /// A loft built again with its curvature ends shortened (decision 3206): its result, and the warnings it raised,
     /// which are the step's in place of those of the build it replaces.
     /// </summary>
     private sealed class Shortened((ModelShape Made, LoftReport Report) built, IReadOnlyList<Diagnostic> warnings) : Exception
@@ -28,8 +28,8 @@ internal static partial class ControlledLoft
     /// <summary>
     /// Where a Curvature end given no weight carries its end span past the loft's own size there (the larger of its
     /// largest section's size and the span's length: <see cref="Gross"/> past 1, a balloon), that end's tangent is
-    /// shortened (its weight scaled by a factor, the second-derivative row refitted to the faces for it, decision 89703)
-    /// and the loft built again, aiming at 5e-2 of its largest section's size in that span (decision 90361). G2 needs
+    /// shortened (its weight scaled by a factor, the second-derivative row refitted to the faces for it, decision 3257)
+    /// and the loft built again, aiming at 5e-2 of its largest section's size in that span (decision 3206). G2 needs
     /// κ = |C'×C''|/|C'|³, so a shorter tangent meets the same curvature with a smaller C'' (as its square), and the bend
     /// stays near the section. At most <see cref="MostShortenings"/> extra builds; the search stops when a try keeps its
     /// span within 5e-2, or comes no closer by a tenth. Of the tries whose shortened spans are no longer a balloon, the
@@ -125,7 +125,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// How far a span strays by the trigger's measure (decision 90361): its own figure over the loft's size there, the
+    /// How far a span strays by the trigger's measure (decision 3206): its own figure over the loft's size there, the
     /// larger of its largest section's size and the span's length, so a slender strip (a rib, a flange) measures against
     /// its length, not its width. The whole loft's figure where it isn't measured span by span.
     /// </summary>
@@ -134,7 +134,7 @@ internal static partial class ControlledLoft
             ? overshoot.Largest
             : overshoot.Spans[span] / Math.Max(1, overshoot.Lengths[span]);
 
-    /// <summary>The note of a Curvature end the loft shortened (decision 90361), naming the end, the weight and what it avoided.</summary>
+    /// <summary>The note of a Curvature end the loft shortened (decision 3206), naming the end, the weight and what it avoided.</summary>
     private static Diagnostic EndShortened(bool start, int span, int k, double weight, double was, double now, Section section, SectionCondition.Curvature asked)
     {
         var which = start ? "start (section 1)" : $"end (section {k})";
@@ -145,7 +145,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// A Curvature end measured independently of its proof (decision 90361; written for shortened ends, and meant for any
+    /// A Curvature end measured independently of its proof (decision 3206; written for shortened ends, and meant for any
     /// end whose proof is in doubt: lane FG's explicit weights): at 200 points of each edge of the
     /// section, the built shape's own faces (their stored surfaces, evaluated by their own derivatives at each point's foot)
     /// against the faces asked (<see cref="FormOf"/>), compared as the search compares them (<see cref="Compared"/>). Null

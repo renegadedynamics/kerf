@@ -29,7 +29,7 @@ public class MergedEnumTests
     [Fact]
     public void The_modelling_layer_says_its_defaults()
     {
-        // A sweep refuses a corner unless told what to do there (kernel decision 86005)
+        // A sweep refuses a corner unless told what to do there (kernel decision 3385)
         Assert.Equal(SweepCorners.Refuse, ModelSweepOptions.Default.Corners);
         // Exports without options keep the modelling layer's own settings, not the kernel's
         Assert.Equal((0.01, 0.1, "Kerf.Modeling"), (ExportTolerances.Stl.LinearDeflection, ExportTolerances.Stl.AngularDeflection?.Radians, ExportTolerances.Stl.Producer));

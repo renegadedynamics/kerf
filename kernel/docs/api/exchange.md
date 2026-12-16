@@ -175,10 +175,10 @@ public sealed record GltfWriteOptions { public bool Binary { get; init; } = true
   converted to it (decision 2707). A model read from STEP names the units its parts' geometry declares
   (`ModelNode.FileUnits`), and warns of a part with none (`exchange.unit-missing`, naming it, read as millimetres) or of
   several units (`exchange.units-mixed`).
-- **Grown tolerances are said** (decision 91152): a STEP read whose edges or vertices came out with tolerances above
+- **Grown tolerances are said** (decision 3380): a STEP read whose edges or vertices came out with tolerances above
   the read's largest (1 mm), as where the data's edges lie that far off its surfaces, warns `exchange.tolerance-grown`,
   naming the parts and the largest tolerance. Kerf's own writer writes a turned or extruded face's surface over the
-  whole face, past its basis curve's trim where the face reaches past it (decision 91151, Swarf's request 67).
+  whole face, past its basis curve's trim where the face reaches past it (decision 3379, Swarf's request 67).
 - **STL is binary by its length** (decision 2708): data of 84 bytes and 50 for each triangle its header counts is read
   as binary, whatever its first bytes; otherwise its first bytes decide, as OCCT's. A corner that isn't a finite number
   is refused, `exchange.not-finite`, and one past 1e9 is `exchange.out-of-range`, each with its `triangle` value, the

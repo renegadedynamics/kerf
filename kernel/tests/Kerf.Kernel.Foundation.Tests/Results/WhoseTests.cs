@@ -1,6 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
-// Diagnostic.Whose of what the kernel throws (decisions 3035, 91051 to 91054; Swarf's requests 70, 71, 79 and 80).
+// Diagnostic.Whose of what the kernel throws (decisions 3035, 3367 to 3370; Swarf's requests 70, 71, 79 and 80).
 
 using System.Collections.Immutable;
 using Kerf.Engine;

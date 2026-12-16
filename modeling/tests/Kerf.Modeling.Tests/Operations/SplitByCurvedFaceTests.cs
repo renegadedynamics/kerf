@@ -40,7 +40,7 @@ public class SplitByCurvedFaceTests
     [Fact]
     public void All_returns_the_pieces_of_a_sphere_inside_a_box()
     {
-        // k15 2c: the sphere's face divides the box; its half-space put both pieces on one side (before decision 82004)
+        // k15 2c: the sphere's face divides the box; its half-space put both pieces on one side (before decision 3358)
         var box = new Box(20, 20, 20);
         var sphere = new Sphere(4).Faces()[0];
         var all = Split(box, sphere, Keep.All).Value;
@@ -50,7 +50,7 @@ public class SplitByCurvedFaceTests
         Assert.Equal(8000 - Ball(4), volumes[1], 6);
         Assert.True(all.IsValid);
 
-        // Its sides are told by the pieces' faces on it (decision 82004, placeholder): the ball is beneath the sphere's outward
+        // Its sides are told by the pieces' faces on it (decision 3358, placeholder): the ball is beneath the sphere's outward
         // normal and the rest of the box on top. Top, Bottom and Both failed modeling.not-split, its half-space having put both
         // pieces on top
         Assert.Equal(8000 - Ball(4), Split(box, sphere, Keep.Top).Value.Volume, 6);
@@ -68,8 +68,8 @@ public class SplitByCurvedFaceTests
         var volumes = all.Solids().Select(s => s.Volume).Order().ToArray();
         Assert.Equal(3, volumes.Length);
         double cap = (2000 * Math.PI - Ball(10)) / 2;
-        // The seams, the sphere's and the cylinder's in one half-plane, are moved first (kernel decision 90321), which grows the
-        // equator the caps share with the ball to 1.12e-7; closed across it (decision 90401) at the default tolerance, 1e-6, a
+        // The seams, the sphere's and the cylinder's in one half-plane, are moved first (kernel decision 3350), which grows the
+        // equator the caps share with the ball to 1.12e-7; closed across it (decision 3407) at the default tolerance, 1e-6, a
         // cap reads 2.2e-9 of itself off, and at 1e-12 it is the analytic cap to 6e-12 about every point (the split lane's round 8)
         Assert.Equal(cap, volumes[0], cap * 1e-8);
         Assert.Equal(cap, volumes[1], cap * 1e-8);
@@ -77,7 +77,7 @@ public class SplitByCurvedFaceTests
         Assert.Equal(2000 * Math.PI, volumes.Sum(), 2000 * Math.PI * 1e-8);
         Assert.All(all.Solids().Select(s => ((ModelShape)s).Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-12 }).Value).Order().Take(2),
                    v => Assert.Equal(cap, v, cap * 1e-10));
-        // The ball beneath the sphere's outward normal, the two caps on top (decision 82004, placeholder; Both failed
+        // The ball beneath the sphere's outward normal, the two caps on top (decision 3358, placeholder; Both failed
         // modeling.not-split)
         var top = Split(cylinder, new Sphere(10).Faces()[0], Keep.Top).Value.Solids().Select(s => s.Volume).ToArray();
         Assert.Equal(2, top.Length);

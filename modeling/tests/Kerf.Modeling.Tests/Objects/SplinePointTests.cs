@@ -1,4 +1,4 @@
-// Splines through points with conditions on their tangents (decisions 84003 and 84004): each condition measured on the
+// Splines through points with conditions on their tangents (decisions 3413 and 3414): each condition measured on the
 // curve to 1e-9 rad, the conflicts and undefined directions refused, and the brief's variant sweep
 using Kerf.Geometry;
 

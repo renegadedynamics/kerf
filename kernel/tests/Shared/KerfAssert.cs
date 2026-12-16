@@ -6,7 +6,7 @@ using Xunit;
 /// <summary>
 /// Asserts a precondition Kerf checked and the caller broke: an exception that is .NET's <typeparamref name="T"/> to a caller
 /// (Kerf's own type derived from exactly it: the kernel's or a layer's) and that <see cref="Diagnostic.Whose"/> says is
-/// <see cref="Whose.Caller"/> (decision 91052). The layers' tests use it where xUnit's <c>Assert.Throws</c> would ask for
+/// <see cref="Whose.Caller"/> (decision 3368). The layers' tests use it where xUnit's <c>Assert.Throws</c> would ask for
 /// .NET's exact type; KernelAssert is the kernel's own form.
 /// </summary>
 internal static class KerfAssert

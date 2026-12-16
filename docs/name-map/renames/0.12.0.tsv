@@ -1,5 +1,5 @@
 kind	old	new	note
-member	Kerf.Modeling.Operations.ControlledLoft	Loft	[90103] one loft
-member	Kerf.Modeling.Operations.ControlledSurfaceLoft	SurfaceLoft	[90103] one loft
-remove	Kerf.Modeling.Operations.Loft(IEnumerable<IShape>, bool, bool)	Kerf.Modeling.Operations.Loft(sections, ruled ? new ModelLoftOptions { Interpolation = LoftInterpolation.Straight } : null), its Value.Part the solid	[90103] the old loft over the kernel's Sweeps.Loft; clean has no counterpart
-remove	Kerf.Modeling.Operations.Loft<T>(IEnumerable<T>, bool, bool)	Kerf.Modeling.Operations.Loft<T>(sections, ruled ? new ModelLoftOptions { Interpolation = LoftInterpolation.Straight } : null), its Value.Part the solid	[90103] as above
+member	Kerf.Modeling.Operations.ControlledLoft	Loft	[3309] one loft
+member	Kerf.Modeling.Operations.ControlledSurfaceLoft	SurfaceLoft	[3309] one loft
+remove	Kerf.Modeling.Operations.Loft(IEnumerable<IShape>, bool, bool)	Kerf.Modeling.Operations.Loft(sections, ruled ? new ModelLoftOptions { Interpolation = LoftInterpolation.Straight } : null), its Value.Part the solid	[3309] the old loft over the kernel's Sweeps.Loft; clean has no counterpart
+remove	Kerf.Modeling.Operations.Loft<T>(IEnumerable<T>, bool, bool)	Kerf.Modeling.Operations.Loft<T>(sections, ruled ? new ModelLoftOptions { Interpolation = LoftInterpolation.Straight } : null), its Value.Part the solid	[3309] as above

@@ -205,7 +205,7 @@ public class ShapeTests
         var box = Primitives.Box(5, 5, 1).Value.Shape;
         var tool = ShapeFactory.Polygon([Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / 2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / 2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / -2.0, 0)), Frame3D.XY.FromLocalCoordinates(new Point3D(4 / -2.0, 4 / 2.0, 0))], closed: true).Value;
         var toolShell = (Shell)Sweeps.Extrude(tool, new Vector3D(0, 0, 1)).Value.Shape;
-        // Split and sorted against the tube's half-space, it warns of nothing (kernel decision 82001; it warned that the
+        // Split and sorted against the tube's half-space, it warns of nothing (kernel decision 3355; it warned that the
         // solid builder left the half-space's faces unused)
         var split = box.Split(toolShell, Keep.Top);
         const double innerVol = 2 * 2;
@@ -229,7 +229,7 @@ public class ShapeTests
     // object's (decision 3033). The split's own Boolean warns here: decision 2257's cylinder of radius 50000 split by the
     // side of an equal cylinder whose axis stops 2e-6 short of its own leaves edges shorter than the tolerance. (This test
     // used a box split by a square tube, whose warning, that the solid builder left faces unused, came from the sorting of
-    // the pieces against the tube's half-space, not from the split, and is no longer given: kernel decision 82001.)
+    // the pieces against the tube's half-space, not from the split, and is no longer given: kernel decision 3355.)
     [Fact]
     public void A_split_keeps_its_Booleans_warnings()
     {

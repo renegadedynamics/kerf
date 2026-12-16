@@ -7,7 +7,7 @@ namespace Kerf.Modeling.Tests.Topology;
 using Kerf.Modeling;
 
 /// <summary>
-/// Kernel decision 90651 (lane FBX, from SC4's SolidCraft oracle): a trimmed face's optimal box is its own, or said not to
+/// Kernel decision 3170 (lane FBX, from SC4's SolidCraft oracle): a trimmed face's optimal box is its own, or said not to
 /// be. A side whose surface's extreme lay in the face's parameter range but out of the face (in a hole, or cut away by a
 /// trim) was the untrimmed surface's, called known: a 40 mm cube intersected with a sphere of radius 25 was ±25 in x and y.
 /// The reference is independent of the box code: every edge sampled 4,000 times, plus the closed-form interior critical

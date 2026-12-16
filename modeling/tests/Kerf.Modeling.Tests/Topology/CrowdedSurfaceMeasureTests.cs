@@ -7,7 +7,7 @@ using Kerf.Modeling;
 namespace Kerf.Modeling.Tests;
 
 /// <summary>
-/// Decisions 90421 and 90423: area, volume and distance on B-splines whose knots crowd closer than 1e-12 (k⁸ from 0).
+/// Decisions 3152 and 3154: area, volume and distance on B-splines whose knots crowd closer than 1e-12 (k⁸ from 0).
 /// The references are independent of the kernel: de Boor's algorithm on the poles and knots as given, adaptive
 /// Gauss-Kronrod per span for the area, and the exact volume of a prism.
 /// </summary>
@@ -126,7 +126,7 @@ public class CrowdedSurfaceMeasureTests
         Assert.Equal(25.5 * 3.5, prism.Volume, 1e-7);
     }
 
-    // Decision 90425. Knots k⁸ over 100 spans crowded at the start, the end, the middle or both ends; the crowd in U, or in
+    // Decision 3156. Knots k⁸ over 100 spans crowded at the start, the end, the middle or both ends; the crowd in U, or in
     // V (the same surface with its directions swapped); polynomial or rational
     private static double[] Pattern(string where) => Enumerable.Range(0, Spans + 1).Select(i => (double)i / Spans).Select(x => where switch
     {

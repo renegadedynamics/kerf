@@ -395,7 +395,7 @@ internal static class ProvedBounds
             }
             int k = side % 3, sign = side < 3 ? -1 : 1;
             double target = sign * bounds[side];
-            // Kerf (decision 90651): given a region (a face's trim), a corner or an item it proves out of the region holds no
+            // Kerf (decision 3170): given a region (a face's trim), a corner or an item it proves out of the region holds no
             // point of it, so none of its extremes
             if (corners.Exists(c => sign * c[k] + grow > target && (region is null || region.Classify(c[3], c[3], c[4], c[4]) != RegionAnswer.Out)))
             {

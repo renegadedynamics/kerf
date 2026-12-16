@@ -241,7 +241,7 @@ public class ThreadFitDistanceTests
         // Kernel decision 2949: the screw's bound holds over the faces' own regions, so a fit the screw proves adds no edge
         // gaps for its pairs; its round faces' bounds take off each edge's curve's distance from the flank and from the
         // face's own pcurve. Adding the gaps again on top (decision 2949's review, round 2) gave 1.21e-5 where the chamfer's
-        // section edge was 4.0e-6 off the flank and the cone and the sound figure about 8e-6. Since kernel decision 91102
+        // section edge was 4.0e-6 off the flank and the cone and the sound figure about 8e-6. Since kernel decision 3364
         // (lane SW3) that edge, glued from splines by the clean, takes its curves on its faces from its chain's, and is
         // within 1e-7 of both (9.9e-8 and 9.6e-8, measured exactly below, where its curves from the face fix were 3.98e-6
         // off at a tolerance of 1e-7), so the figure is the proof with those gaps, 2.5e-7: smaller, and still a bound

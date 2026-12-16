@@ -18,7 +18,7 @@ public enum CurveFrameMode
 
     /// <summary>
     /// The rotation-minimizing frame: it doesn't turn about the tangent, as a profile swept along the curve doesn't
-    /// (decision 86001). Exact on lines, conics and planar curves; elsewhere carried by double reflection to 1e-10 rad.
+    /// (decision 3381). Exact on lines, conics and planar curves; elsewhere carried by double reflection to 1e-10 rad.
     /// </summary>
     MinimalTwist = 1,
 }
@@ -31,7 +31,7 @@ public enum CurveFrameMode
 public readonly record struct CurveFrame(Point3D Point, Vector3D Tangent, Vector3D Normal, Vector3D Binormal);
 
 /// <summary>
-/// A frame law set up once on an edge's curve, to be evaluated at many parameters in turn (decision 89806): the frames are
+/// A frame law set up once on an edge's curve, to be evaluated at many parameters in turn (decision 3237): the frames are
 /// those <see cref="GeometryOperations.Frames(EdgeCurve, ReadOnlySpan{double}, CurveFrameMode)"/> gives, to the bit, but
 /// the rotation-minimizing law carries its frame along the curve once rather than at each call. Not thread-safe: one
 /// caller's own. It shares the <see cref="EdgeCurve"/>'s evaluator, so two laws on one <see cref="EdgeCurve"/> (or a law
@@ -98,7 +98,7 @@ public static partial class GeometryOperations
         }
 
         /// <summary>
-        /// The largest curvature of the edge's curve between two parameters (decision 89805), as a sweep's checks take it:
+        /// The largest curvature of the edge's curve between two parameters (decision 3236), as a sweep's checks take it:
         /// exact on lines, circles and ellipses, and on B-splines and Béziers (each span's peaks found as its curvature's
         /// roots); an upper bound on a parabola's and a hyperbola's (their vertex's); any other curve sampled at 4097 points,
         /// its largest doubled.

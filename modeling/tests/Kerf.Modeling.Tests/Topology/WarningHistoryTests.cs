@@ -143,7 +143,7 @@ public class WarningHistoryTests
         return (Next(input, 2), new WeakReference(input));
     }
 
-    // Swarf's request 78, decision 91056: a carried warning is the same Diagnostic instance on every object that carries it,
+    // Swarf's request 78, decision 3372: a carried warning is the same Diagnostic instance on every object that carries it,
     // and on the result of the step that raised it, so a caller may tell "the same warning" by reference
     [Fact]
     public void A_carried_warning_is_the_same_instance_on_every_object()
@@ -182,7 +182,7 @@ public class WarningHistoryTests
         Assert.NotSame(first, Assert.Single(again.WarningHistory.Own));
     }
 
-    // Decision 91055: an info needs no attention, so with no step to carry it it is never thrown, as a warning is (3031);
+    // Decision 3371: an info needs no attention, so with no step to carry it it is never thrown, as a warning is (3031);
     // where a step runs it is carried as a warning is
     [Fact]
     public void An_info_with_nowhere_to_go_is_not_thrown_but_a_warning_beside_it_is()

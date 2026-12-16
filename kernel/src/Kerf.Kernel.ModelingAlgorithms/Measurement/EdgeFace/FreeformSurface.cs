@@ -1,5 +1,5 @@
 // Kerf: a freeform face's surface as a grid of exact rational Bézier patches over the face's parameter box (decision
-// 89608).
+// 3230).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Engine.Topology;
@@ -11,7 +11,7 @@ namespace Kerf.Engine.Intersection.EdgeFace;
 
 /// <summary>
 /// The surface S′ of a freeform face: its surface over a box of its parameters that holds the face (from the face's curves
-/// on it), as a grid of exact rational Bézier patches in a track space (decision 89608). B-spline and Bézier surfaces by
+/// on it), as a grid of exact rational Bézier patches in a track space (decision 3230). B-spline and Bézier surfaces by
 /// their spans' blossoms; an extrusion by its curve's exact pieces times a line; a revolution by the curve's pieces times
 /// exact quarter turns of circle; an offset surface over any of these as its basis plus the offset along the basis's
 /// normal. The grid is parted into C1 regions at the surface's C0 lines (C1 lines too for an offset, whose normal is then

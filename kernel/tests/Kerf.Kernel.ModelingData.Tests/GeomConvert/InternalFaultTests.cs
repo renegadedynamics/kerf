@@ -1,6 +1,6 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
-// Review 1 of lane SW2 (S1, decision 91053): a check of data only Kerf makes (its patches, fits and measured boxes) is a
+// Review 1 of lane SW2 (S1, decision 3369): a check of data only Kerf makes (its patches, fits and measured boxes) is a
 // fault in Kerf if it fires, so Diagnostic.Whose says Bug of it, never Caller, while the exception stays the kernel's
 // argument type with its words.
 

@@ -358,7 +358,7 @@ public static partial class ShapeExtensions
         /// <summary>Splits this shape with a face or shell, keeping the pieces <paramref name="keep"/> says.</summary>
         /// <remarks>
         /// A solid piece's side is read from its own faces on the splitter: on top where they face against the splitter's
-        /// normal (decision 82004, placeholder). One against the splitter from both sides is on neither, and one a curved
+        /// normal (decision 3358, placeholder). One against the splitter from both sides is on neither, and one a curved
         /// splitter didn't reach has none: <see cref="Keep.Top"/>, <see cref="Keep.Bottom"/> and <see cref="Keep.Both"/> throw
         /// <see cref="ModelingException"/> (<see cref="ModelingDiagnostics.SplitNoSide"/>, <see cref="ModelingDiagnostics.NotSplit"/>),
         /// as does one against a splitter face whose way round couldn't be told (<see cref="ModelingDiagnostics.SplitSideUnknown"/>).
@@ -393,7 +393,7 @@ public static partial class ShapeExtensions
             sorted.ThrowIfWrong();
             if (keep == Keep.All)
                 return (sorted.Pieces, [], []);
-            // A piece with no side isn't put on one (decision 82004, placeholder)
+            // A piece with no side isn't put on one (decision 3358, placeholder)
             if (sorted.Unsided.Count > 0)
                 throw NoSide(sorted.Unsided[0], "the shape", (tool as IShape)?.AsShape());
             var (top, bottom) = (sorted.Top, sorted.Bottom);
@@ -407,7 +407,7 @@ public static partial class ShapeExtensions
 
         /// <summary>
         /// The pieces of a split by a plane, face or shell, in the kernel's order, and (where <paramref name="sort"/>) sorted by
-        /// side: those on top of the tool, those beneath it, and those on neither (decision 82004, placeholder).
+        /// side: those on top of the tool, those beneath it, and those on neither (decision 3358, placeholder).
         /// </summary>
         /// <remarks>
         /// A plane sorts a piece by its centre of mass. A face or shell sorts a solid piece by the piece's own faces on it
@@ -434,8 +434,8 @@ public static partial class ShapeExtensions
             var split = Failures.Get(TopoUtil.Boolean(BooleanKind.Split, [whole], [trimTool]), () => TopoUtil.BooleanName(BooleanKind.Split));
             // The pieces are proved the solids divided, whatever is kept: a solid's pieces summing to its volume, none inside out,
             // and none across a plane face of the splitter that covers it, two pieces left as one, which a plane within a few
-            // tolerances of a seam made, a success (kernel decision 90301, placeholder). A plane's split fails here; a face's or
-            // shell's carries the error, for Operations.Split to give after its own proof of the pieces (decision 82002)
+            // tolerances of a seam made, a success (kernel decision 3344, placeholder). A plane's split fails here; a face's or
+            // shell's carries the error, for Operations.Split to give after its own proof of the pieces (decision 3356)
             var wrong = BooleanOperations.CheckSplit([whole], [trimTool], split);
             var splitResult = TopoUtil.Downcast(split.Shape);
             if (splitResult.IsCompound())
@@ -443,7 +443,7 @@ public static partial class ShapeExtensions
             var pieces = TopoUtil.TopLevelShapes(splitResult);
             if (wrong is not null && tool is Frame3D)
             {
-                // A solid given inside out fails as the input's fault first (decision 90404), as the face's split's WholeOf does
+                // A solid given inside out fails as the input's fault first (decision 3410), as the face's split's WholeOf does
                 // before its pieces' error: its pieces are inside out too, which the check calls a wrong split. Only on this
                 // failing path, so a split that passes the check proves each piece once, below
                 foreach (var piece in pieces)
@@ -461,7 +461,7 @@ public static partial class ShapeExtensions
                     piece.MadeBy(record);
             }
             var all = new ShapeList<Shape>(pieces);
-            // A plane split's pieces are proved as a Boolean's result is, whatever is kept (decision 90404, placeholder): each
+            // A plane split's pieces are proved as a Boolean's result is, whatever is kept (decision 3410, placeholder): each
             // valid, or the kernel's validity error, and none inside out, which only a solid given inside out makes
             var centres = tool is Frame3D ? new Point3D[pieces.Count] : null;
             if (centres is not null)
@@ -510,7 +510,7 @@ public static partial class ShapeExtensions
     /// <summary>
     /// The pieces of a split: every one in the kernel's order; and, where sorted, those on top of the tool, those beneath it,
     /// and those on neither side; and, for a split by a face or shell, the error if the pieces aren't the solids divided
-    /// (kernel decision 90301, placeholder), raised by whoever returns them.
+    /// (kernel decision 3344, placeholder), raised by whoever returns them.
     /// </summary>
     internal readonly record struct SortedSplit(ShapeList<Shape> Pieces, ShapeList<Shape> Top, ShapeList<Shape> Bottom,
                                                 IReadOnlyList<UnsidedPiece> Unsided, Diagnostic? Wrong = null)
@@ -603,7 +603,7 @@ public static partial class ShapeExtensions
 
     /// <summary>
     /// The half-space on top of a face or shell a split is made by: the side its first face's normal points to. Used only to
-    /// sort a face or edge a curved splitter didn't reach, as before (decision 82004, placeholder).
+    /// sort a face or edge a curved splitter didn't reach, as before (decision 3358, placeholder).
     /// </summary>
     internal static Shape SplitHalfSpace(Shape trimTool)
     {
@@ -664,7 +664,7 @@ public static partial class ShapeExtensions
     internal static readonly SimplifyOptions CleanOptions = new() { MergeEdges = true, MergeFaces = true, ConcatBSplines = true, AllowInternalEdges = false, CheckResult = false };
 
     /// <summary>
-    /// A piece of a plane split, proved (decision 90404, placeholder): valid, else the kernel's validity error as
+    /// A piece of a plane split, proved (decision 3410, placeholder): valid, else the kernel's validity error as
     /// <c>kerf.invalid-result</c>, as a Boolean's result and a face or shell split's pieces are; and, a solid, not inside out, else
     /// <c>kerf.invalid-input</c>: a solid whose faces face inwards (a shape reversed) bounds everything outside it, which a
     /// split can't divide into pieces, and its pieces came back with negative volumes as if they were right. Its centre of
@@ -675,7 +675,7 @@ public static partial class ShapeExtensions
     {
         // Checked where its edges grew past ten times the kernel's precision (1e-6), as a split's that goes wrong do (CTC-05
         // across (1, 1, 1): 0.086); a plane's section through a clean part fits its edges to 1.5e-7, and checking every such
-        // piece cost a plane split 12 to 24% (the owner's ruling, decision 90404)
+        // piece cost a plane split 12 to 24% (the owner's ruling, decision 3410)
         if (piece.AllEdges().Any(e => ((Kerf.Topology.Edge)e).Tolerance > 1e-6))
         {
             var report = piece.Validate();
@@ -693,7 +693,7 @@ public static partial class ShapeExtensions
         return mass?.CenterOfMass ?? default;
     }
 
-    // A solid piece of a plane split measuring less than nought came from a solid given inside out (decision 90404, placeholder)
+    // A solid piece of a plane split measuring less than nought came from a solid given inside out (decision 3410, placeholder)
     private static void ThrowIfInsideOut(Shape split, Shape piece, double volume)
     {
         if (volume < 0)

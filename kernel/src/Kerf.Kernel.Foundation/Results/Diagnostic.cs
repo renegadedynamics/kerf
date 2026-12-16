@@ -15,7 +15,7 @@ public enum Severity
 {
     /// <summary>
     /// The operation succeeded, and the diagnostic says something worth knowing that needs no attention: what the operation
-    /// did, slowly or another way, with a result as sure as if it hadn't (decision 91055). A program may show it, or not.
+    /// did, slowly or another way, with a result as sure as if it hadn't (decision 3371). A program may show it, or not.
     /// </summary>
     Info,
 
@@ -285,7 +285,7 @@ public sealed record Diagnostic
         new() { Severity = Severity.Info, Code = code, Message = message };
 
     /// <summary>
-    /// Whose an exception is (decisions 3035 and 91052): a bug in Kerf (<see cref="Kerf.Whose.Bug"/>), Kerf refusing what it
+    /// Whose an exception is (decisions 3035 and 3368): a bug in Kerf (<see cref="Kerf.Whose.Bug"/>), Kerf refusing what it
     /// was asked because the geometry can't be made (<see cref="Kerf.Whose.Refusal"/>), a precondition Kerf checked that the
     /// caller broke (<see cref="Kerf.Whose.Caller"/>), or anything else, not marked by Kerf (<see cref="Kerf.Whose.NotKerfs"/>).
     /// The one supported way to tell them apart: it reads only what Kerf marks, never a public kind of exception or where it
@@ -303,18 +303,18 @@ public sealed record Diagnostic
     /// confirm, <c>measurement.accuracy-unconfirmed</c>; a fit kept past its tolerance where nothing watched,
     /// <c>geometry.conversion-inexact</c>; a point it couldn't classify, <c>measurement.classification-unknown</c>; a point
     /// by length past a curve's end, <c>measurement.length-past-end</c>) never leave a public member, which returns them as
-    /// a failed result's error; any that did would be a refusal too (decision 91051). A bug is also an exception Kerf has
+    /// a failed result's error; any that did would be a refusal too (decision 3367). A bug is also an exception Kerf has
     /// marked as its own fault where it left Kerf, and one of the kernel's own failures (of a type internal to it, so
     /// nothing else can throw one) that a public member let out where it should have returned a failed result, as an index
-    /// past the end of one of the kernel's own collections now is, or a check of data only Kerf makes (decision 91053). So is
-    /// a layer's broken internal invariant, a case its own code rules out (decision 91062).
+    /// past the end of one of the kernel's own collections now is, or a check of data only Kerf makes (decision 3369). So is
+    /// a layer's broken internal invariant, a case its own code rules out (decision 3375).
     /// </para>
     /// <para>
     /// An argument exception Kerf throws is the caller's, <see cref="Kerf.Whose.Caller"/>: an argument Kerf refused, the
     /// caller's input. It is usually a precondition the caller could have checked cheaply without the geometry (a null, a
     /// count, a value out of range, a NaN), so <c>new Color(2, 0, 0)</c> and <c>new Box(-1, 1, 1)</c> are the caller's;
     /// sometimes it is one only the geometry decides (three collinear points for an arc, a point off a curve given to a
-    /// plain method: decisions 3034 and 91061 list them). An operation returning a <see cref="Result{T}"/> gives what the
+    /// plain method: decisions 3034 and 3374 list them). An operation returning a <see cref="Result{T}"/> gives what the
     /// geometry decides as a failed result, never an argument exception. An argument exception
     /// .NET's own code throws from inside Kerf (an index past the end of a list) is a fault in Kerf, but this can't tell it
     /// from the caller's own until Kerf marks its faults where they leave it: until then it is
@@ -349,10 +349,10 @@ public sealed record Diagnostic
         if (exception is ResultFailureException failure && IsKerfs(failure.GetType()))
             return failure.Diagnostics.Any(d => d.IsError && d.Code == DiagnosticCode.EngineFault) ? Kerf.Whose.Bug : Kerf.Whose.Refusal;
         // The kernel's expected failures, each carrying its error, should never leave a public member (decision 3010); where
-        // one does, it is Kerf's refusal as that error says, never the caller's (decision 91051)
+        // one does, it is Kerf's refusal as that error says, never the caller's (decision 3367)
         if (ExpectedFailures.Is(exception))
             return ExpectedFailures.DiagnosticOf(exception).Code == DiagnosticCode.EngineFault ? Kerf.Whose.Bug : Kerf.Whose.Refusal;
-        // An argument Kerf refused: the kernel's own three types, or the layers' (decision 91052)
+        // An argument Kerf refused: the kernel's own three types, or the layers' (decision 3368)
         if (exception is Kerf.Engine.Foundation.IKernelArgumentError || exception is ArgumentException && IsLayersArgument(exception.GetType()))
             return Kerf.Whose.Caller;
         return Kerf.Whose.NotKerfs;
@@ -366,7 +366,7 @@ public sealed record Diagnostic
         && type.Assembly.GetName().Name is "Kerf.Modeling" or "Kerf.Sketching";
 
     // A layer's broken internal invariant (Kerf.Layers.LayerFaultException, internal and sealed, one per layer from the shared
-    // source), told as the layers' argument types are: by exact name and assembly (decision 91062)
+    // source), told as the layers' argument types are: by exact name and assembly (decision 3375)
     private static bool IsLayersFault(Type type) =>
         type.IsSealed
         && type.FullName == "Kerf.Layers.LayerFaultException"
@@ -413,7 +413,7 @@ public sealed record Diagnostic
     internal static InvalidOperationException NoValue(ImmutableArray<Diagnostic> diagnostics)
     {
         // It carries the result's diagnostics, so Whose reads it as its error says: a refusal, or a bug where that error is
-        // kerf.engine-fault (decision 91054). A caller's own failed result is read as its own error says, too.
+        // kerf.engine-fault (decision 3370). A caller's own failed result is read as its own error says, too.
         var first = FirstError(diagnostics)!;
         var errors = diagnostics.Count(d => d.IsError);
         var more = errors switch

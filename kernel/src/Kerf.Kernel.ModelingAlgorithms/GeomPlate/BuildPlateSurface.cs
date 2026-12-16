@@ -59,9 +59,9 @@ internal class BuildPlateSurface
     private int _nbBounds;
     private bool _isLinear;
     private bool _free;
-    // Kerf (decision 89006): the residual a regularised solve left, past the 3D tolerance, when Perform refused it
+    // Kerf (decision 3334): the residual a regularised solve left, past the 3D tolerance, when Perform refused it
     private double _refusedResidual;
-    // Kerf (decision 89007): the joint at which Perform refused a degree-3 plate, tangent but with its slope jumping
+    // Kerf (decision 3335): the joint at which Perform refused a degree-3 plate, tangent but with its slope jumping
     private SlopeKink? _slopeKink;
 
     // Arrays of sequences: OCCT default-constructs the elements, a C# array of classes holds nulls.
@@ -482,7 +482,7 @@ internal class BuildPlateSurface
             CalculNbPtsInit();
         }
 
-        // Kerf (decision 89007): a degree-3 plate is C1 in its parameters, so a joint whose 2D curves go on straight while
+        // Kerf (decision 3335): a degree-3 plate is C1 in its parameters, so a joint whose 2D curves go on straight while
         // its 3D tangents bend apart leaves it no finite-energy answer: refused, not solved
         if (FindSlopeKink() is { } kink)
         {
@@ -1062,7 +1062,7 @@ internal class BuildPlateSurface
 
     /// <summary>
     /// How far the last plate's free polynomial can move the surface while its constraints stay within the 3D and
-    /// angular tolerances (Kerf's, decision 89001): computed when asked, so a caller that doesn't ask pays nothing.
+    /// angular tolerances (Kerf's, decision 3329): computed when asked, so a caller that doesn't ask pays nothing.
     /// It measures the plate <see cref="Surface"/> holds (the builder's own may have been reset by its last check).
     /// </summary>
     internal PlateIndeterminacy Indeterminacy()
@@ -1077,24 +1077,24 @@ internal class BuildPlateSurface
 
     /// <summary>
     /// Whether <see cref="Perform"/> keeps a solve that fell back to OCCT's regularised elimination whatever it misses
-    /// its constraints by (Kerf's, decision 89006): ChFi3d's corners, which judge it against their own widened
+    /// its constraints by (Kerf's, decision 3334): ChFi3d's corners, which judge it against their own widened
     /// approximation tolerance; false, the default, refuses one that misses past the 3D tolerance.
     /// </summary>
     internal bool KeepsRegularizedSolves { get; set; }
 
     /// <summary>
-    /// The residual of the solve <see cref="Perform"/> refused (decision 89006): its regularised plate missed a value
+    /// The residual of the solve <see cref="Perform"/> refused (decision 3334): its regularised plate missed a value
     /// constraint by this, past the 3D tolerance; 0 when nothing was refused.
     /// </summary>
     internal double RefusedResidual => _refusedResidual;
 
-    /// <summary>The joint at which <see cref="Perform"/> refused the plate (decision 89007), or null.</summary>
+    /// <summary>The joint at which <see cref="Perform"/> refused the plate (decision 3335), or null.</summary>
     internal SlopeKink? Kink => _slopeKink;
 
-    /// <summary>How far the plate <see cref="Surface"/> holds misses its value constraints (decision 89006).</summary>
+    /// <summary>How far the plate <see cref="Surface"/> holds misses its value constraints (decision 3334).</summary>
     internal double SurfaceResidual() => _geomPlateSurface?.ValueResidual() ?? 0;
 
-    // Kerf (decision 89006): OCCT's regularised second elimination returns a plate that may miss its constraints by
+    // Kerf (decision 3334): OCCT's regularised second elimination returns a plate that may miss its constraints by
     // anything; where it misses one past the 3D tolerance, the plate is noise, and is refused
     private bool SolveAccepted(bool initial = false)
     {
@@ -1118,7 +1118,7 @@ internal class BuildPlateSurface
 
     /// <summary>
     /// A joint of two value-only (G0) boundary curves that goes on straight in the plate's parameters while the curves'
-    /// tangents in space turn (decision 89007).
+    /// tangents in space turn (decision 3335).
     /// </summary>
     /// <param name="At">The joint.</param>
     /// <param name="Turn">The 2D curves' turn there, in the initial surface's metric (their tangents on it), radians.</param>
@@ -1126,7 +1126,7 @@ internal class BuildPlateSurface
     /// <param name="Spacing">The sample spacing it is judged over.</param>
     internal readonly record struct SlopeKink(Point3D At, double Turn, double Bend, double Spacing);
 
-    // Kerf (decision 89007): at each joint of two G0 curves, after their projection onto the initial surface: a plate of
+    // Kerf (decision 3335): at each joint of two G0 curves, after their projection onto the initial surface: a plate of
     // degree 3 or more is C1 in its parameters, so where the 2D curves go on straight through the joint (turn x spacing
     // <= tol3d) its derivative maps both tangents onto one direction, and the 3D tangents, if they bend apart (bend x
     // spacing > tol3d), can't both be met: no finite-energy answer. Judged in the plate's own parameters, so whatever
@@ -1794,7 +1794,7 @@ internal class BuildPlateSurface
             {
                 return;
             }
-            // Kerf (decision 89006): the initial plate refused, Perform goes on from the plane already set, and the
+            // Kerf (decision 3334): the initial plate refused, Perform goes on from the plane already set, and the
             // refusal isn't the fill's to report
             if (!SolveAccepted(initial: true))
             {

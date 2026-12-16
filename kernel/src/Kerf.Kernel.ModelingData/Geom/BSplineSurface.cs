@@ -837,7 +837,7 @@ public sealed partial class BSplineSurface : BoundedSurface
         double maxV = Max(Math.Abs(v2), Math.Abs(v1));
         double epsV = Max(Epsilon(maxV), vTolerance);
 
-        // Kerf (decision 90424, superseding 90422's least gap anywhere): a bound outside the knot range by no more than
+        // Kerf (decision 3155, superseding 3153's least gap anywhere): a bound outside the knot range by no more than
         // OCCT's eps is the end knot, as OCCT merges it; then each direction's eps is at most half the gaps of the spans next
         // to its bounds, and a bound moves onto a knot within that only if the surface's edge moves by less than 1e-7. With
         // the least gap anywhere, bounds ±1e-12 outside the range were refused once any two knots were 1e-13 apart, and a
@@ -847,7 +847,7 @@ public sealed partial class BSplineSurface : BoundedSurface
         SegmentCore(u1, u2, v1, v2, epsU, epsV, true, true);
     }
 
-    // The bounds and eps of Segment and CheckAndSegment (decision 90424)
+    // The bounds and eps of Segment and CheckAndSegment (decision 3155)
     private void ClampAndCapEps(ref double u1, ref double u2, ref double v1, ref double v2, ref double epsU, ref double epsV)
     {
         double uFirst = _uKnots.Value(_uKnots.Lower()), uLast = _uKnots.Value(_uKnots.Upper());
@@ -861,7 +861,7 @@ public sealed partial class BSplineSurface : BoundedSurface
     }
 
     // A bound on the partial derivative in U (isU) or V between two parameters of one span, over every row of poles
-    // (decision 90424); in a periodic direction, a bound over the whole surface from the wrapped rows
+    // (decision 3155); in a periodic direction, a bound over the whole surface from the wrapped rows
     private double SegmentSlope(bool isU, double lo, double hi)
     {
         int rLo = _poles.LowerRow(), rHi = _poles.UpperRow(), cLo = _poles.LowerCol(), cHi = _poles.UpperCol();
@@ -916,7 +916,7 @@ public sealed partial class BSplineSurface : BoundedSurface
         double maxV = Max(Math.Abs(v2), Math.Abs(v1));
         double epsV = Max(Epsilon(maxV), vTolerance);
 
-        // Kerf (decision 90424, superseding 90422's least gap anywhere): a bound outside the knot range by no more than
+        // Kerf (decision 3155, superseding 3153's least gap anywhere): a bound outside the knot range by no more than
         // OCCT's eps is the end knot, as OCCT merges it; then each direction's eps is at most half the gaps of the spans next
         // to its bounds, and a bound moves onto a knot within that only if the surface's edge moves by less than 1e-7. With
         // the least gap anywhere, bounds ±1e-12 outside the range were refused once any two knots were 1e-13 apart, and a

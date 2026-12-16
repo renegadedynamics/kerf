@@ -14,7 +14,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// Decision 90651's classifier of a face's parameters (<see cref="TrimPoints"/>) against the face classifier, which is
+/// Decision 3170's classifier of a face's parameters (<see cref="TrimPoints"/>) against the face classifier, which is
 /// independent of it (OCCT's ray against the edges' pcurves, BRepClass). Review B1: on a surface closed but not periodic
 /// the seam is the face's boundary in (u, v), not glue; left out, the loop was open and points in the face came back out.
 /// Review S2: INTERNAL and EXTERNAL edges bound nothing, as the face classifier reads them.

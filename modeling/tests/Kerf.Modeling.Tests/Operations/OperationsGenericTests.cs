@@ -774,7 +774,7 @@ public class OperationsGenericTests
         // An up direction holds the section's attitude to it instead of letting it follow the path's own turning. The
         // minimal-twist frame keeps the section square to the path, so it holds the section's area times the path's length;
         // the up direction keeps the tilt to the vertical the section has at the start, which this path's slope leaves
-        // behind, so it holds less: 31.0687 against 31.3825 (kernel decision 86003)
+        // behind, so it holds less: 31.0687 against 31.3825 (kernel decision 3383)
         var path = new Spline([new Point3D(0, 0, 0), new Point3D(5, 3, 5), new Point3D(10, 0, 10)]).Edge;
         var section = Frame3D.At(new Point3D(0, 0, 0), zDirection: path.TangentAt(0)) * new Rectangle(2, 1);
 

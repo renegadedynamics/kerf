@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
-/// Lane FF round 2 (decisions 90609 to 90616): fillets and chamfers past the end of a face beside the edge, built as the round as if
+/// Lane FF round 2 (decisions 3183 to 3190): fillets and chamfers past the end of a face beside the edge, built as the round as if
 /// the face went on and cut where the part is (SolidCore's overflow cases 1080, 293 and 190); chamfers whose contact meets a pin
 /// joined under a face beside the edge (4055); a boss beside the edge left to ChFi3d (review 1's B1); holes and bores ChFi3d deleted
 /// (S1) and a hole beside a disc's rim (S2), cut. Every volume is held to a section integral worked out apart from Kerf.
@@ -293,7 +293,7 @@ public class FilletThroughRound2Tests
     {
         // Review 2's S2: the hole, r 3 about (-3, 0), breaks out through the end x = -5, a notch in the bottom face's outline that the
         // contact line crosses. ChFi3d rested its ball on the notch's rim (+0.1868 at 2.5, silent); nothing of the part lies under
-        // the contact there, so it's the round cut through, as a hole within the face is (decision 90620): 738.7676 at 2.1, 734.8319
+        // the contact there, so it's the round cut through, as a hole within the face is (decision 3194): 738.7676 at 2.1, 734.8319
         // at 2.5, the reviewer's references
         Shape cube = Cut(Box(-5, -5, -5, 10, 10, 10), CylinderZ(-3, 0, -6, 3, 12));
         var made = cube.Fillet(AlongX(cube, -5, -5), r);
@@ -359,7 +359,7 @@ public class FilletThroughRound2Tests
     public void A_two_length_chamfer_measured_from_a_knife_edges_wall_is_the_one_measured_from_its_flat(double onWall, double onFlat)
     {
         // Measured from the curved wall, ChFi3d gave the piece taken instead of what's left (179.5 for 9411.9), valid and silent, on
-        // base too (SC2's review). It's measured from the flat now (decision 90622): built, it's right; here ChFi3d fails from the
+        // base too (SC2's review). It's measured from the flat now (decision 3196): built, it's right; here ChFi3d fails from the
         // flat, which is loud (lane SC2's branch builds it right)
         Shape knife = Cut(Box(0, -21, 0, KnifeX, 21, 10), CylinderZ(KnifeX, -21, 0, 21, 10));
         Edge edge = Line(knife, p => Math.Abs(p.X - KnifeX) < 1e-9 && Math.Abs(p.Y) < 1e-9)[0];
@@ -378,7 +378,7 @@ public class FilletThroughRound2Tests
 
     // Review 3's B1: a contact off its face is taken as crossing a notch only where it leaves the face's outline through an edge other
     // than the face's far edge. Past the far edge it's past the face's end: past both faces refused (the owner's ruling), past one
-    // built with fillet.past-face-end, or failed; never built silently (decision 90623, placeholder)
+    // built with fillet.past-face-end, or failed; never built silently (decision 3197, placeholder)
     private static void RefusedOrPastFaceEnd(Result<ShapeWithHistory<Shape>> made)
     {
         if (made.IsSuccess)
@@ -428,7 +428,7 @@ public class FilletThroughRound2Tests
 
     // Review 3's S1: a blind hole r 3 about (-3, 0) from the bottom of the cube, breaking out through x = -5, h deep. Shallower than
     // the corner's region, the part under the notch within the corner's depth stops the cut, and ChFi3d's patch on the notch's rim
-    // isn't the round (+0.1868 at 2.5, silent): it fails off-round (decision 90619, placeholder)
+    // isn't the round (+0.1868 at 2.5, silent): it fails off-round (decision 3193, placeholder)
     [Theory]
     [InlineData(1.0, 2.1)]
     [InlineData(1.0, 2.5)]
@@ -472,7 +472,7 @@ public class FilletThroughRound2Tests
 
     // Review 4's B2: past a far edge that isn't straight along the edge (an arc, a taper), the contact isn't over a notch: the outline
     // doesn't come back round beyond it, as a notch's far side does. Built as if the face went on, with fillet.past-face-end and the
-    // least width found as its limit; round 4 built these silently (decision 90623, placeholder)
+    // least width found as its limit; round 4 built these silently (decision 3197, placeholder)
     private static Shape ArcFin() => Cut(Box(0, 0, 0, 40, 3, 10), CylinderZ(20, 41.5, -1, 40, 12));
 
     private static double ArcWidth(double x) => Math.Min(3, 41.5 - Math.Sqrt(1600 - (x - 20) * (x - 20)));
@@ -604,7 +604,7 @@ public class FilletThroughRound2Tests
     public void A_chamfer_by_an_angle_onto_a_rounded_notch_between_samples_is_refused(double d, double degrees)
     {
         // A slot from the far side, x 17.7 to 18.3, y from 1.5, its top rim rounded 0.2: the contact leaves the top onto the round only
-        // for x about 17.5 to 18.5. 90626 refuses it, and the cut doesn't stand in (round 8 built it as if the face went on, silent)
+        // for x about 17.5 to 18.5. 3200 refuses it, and the cut doesn't stand in (round 8 built it as if the face went on, silent)
         Shape slotted = Cut(Box(0, 0, 0, 40, 4, 10), Box(17.7, 1.5, -1, 0.6, 3, 12));
         Edge[] rim = [.. slotted.AllEdges().Where(e => e.AllVertices() is { Length: 2 } v && v.All(p => Math.Abs(p.Point.Z - 10) < 1e-9)
                                                      && v.All(p => Math.Abs(p.Point.X - 18) < 0.5) && v.Any(p => p.Point.Y > 1.4) && v.All(p => p.Point.Y < 3.9))];

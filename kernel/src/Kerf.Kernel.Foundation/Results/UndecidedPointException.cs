@@ -7,7 +7,7 @@ namespace Kerf.Engine.Foundation;
 /// touched a B-spline or Bézier face too closely to prove where it crosses, or the proof's work for the point ran out.
 /// Thrown by the classifier to the kernel's own callers, so none can read it as outside: an
 /// <see cref="ArithmeticException"/> whose message is the diagnostic's (<c>measurement.classification-unknown</c>); the engine's own callers catch it, and at a public member's boundary it is the result's error (unit A1b-K, decisions
-/// 42001 and 42003): no public member of the kernel throws it.
+/// 3008 and 42003): no public member of the kernel throws it.
 /// It isn't one of the engine's failures, so the ported algorithms' handlers of those don't catch it and carry on.
 /// </summary>
 internal sealed class UndecidedPointException(Diagnostic diagnostic) : ArithmeticException(diagnostic.ToString())

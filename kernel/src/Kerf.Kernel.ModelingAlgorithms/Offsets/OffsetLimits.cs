@@ -877,7 +877,7 @@ internal static class OffsetLimits
     {
         Vector3D inward = new Vector3D(outward) * -1;
         Point3D across = centre.Translated(inward * gap), halfway = centre.Translated(inward * (gap / 2));
-        // Kerf (decision 89201): the face alone is in no shell, so the classifier never walked it and called the point off
+        // Kerf (decision 3336): the face alone is in no shell, so the classifier never walked it and called the point off
         // it unless within 1e-12; LooseFaces tests it, and where it can't, the check can't vouch for the offset (2941)
         bool onTo = global::Kerf.Engine.Classification.LooseFaces.IsOn(to, across, tolerance)
                     ?? throw new Kerf.Engine.Foundation.UndecidedPointException(Diagnostic.Error(MeasurementDiagnostics.ClassificationUnknown,

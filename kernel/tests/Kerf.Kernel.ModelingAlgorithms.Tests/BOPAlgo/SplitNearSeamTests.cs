@@ -14,7 +14,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// A split by a plane through a torus's axis within a few tolerances of its seam (decision 90301, placeholder). The sliver
+/// A split by a plane through a torus's axis within a few tolerances of its seam (decision 3344, placeholder). The sliver
 /// between the seam and the plane is narrower than a tolerance there, and the split came back valid and a success with half
 /// the torus lost, or with a half torus whole and the plane's half discs inside it as internal faces. A split's pieces must be
 /// the solid divided, or the split fails: each half here is π²Rr² exactly, whatever the angle, as the plane passes through the
@@ -80,7 +80,7 @@ public class SplitNearSeamTests
     [InlineData(1, true, 3e-7)]
     public void Made_unchecked_the_wrong_split_is_what_CheckSplit_refuses(double scale, bool half, double phi)
     {
-        // The split as OCCT makes it, its seam left where it is (decision 90321 moves it first): a success, with half the torus
+        // The split as OCCT makes it, its seam left where it is (decision 3350 moves it first): a success, with half the torus
         // lost (the first) or the half torus whole (the second)
         Shape solid = Torus(scale, half);
         Shape tool = Plane(phi, 1000 * scale);
@@ -172,7 +172,7 @@ public class SplitNearSeamTests
     // The review's round 1, M2: the check of a plane face that covers a piece judged only unbounded planes and convex faces of
     // straight edges, so the half torus split by any other outline of the same plane came back whole, valid and a success, the
     // plane's faces inside it, and the whole torus by a planar B-spline square came back whole, its vertices grown to 8 (decision
-    // 90305, placeholder)
+    // 3348, placeholder)
     [Theory]
     [InlineData("disc", 1, true, 2e-7)]
     [InlineData("disc", 1, true, -3e-7)]
@@ -246,7 +246,7 @@ public class SplitNearSeamTests
     public void A_reversed_solid_with_a_reversed_shell_splits_right()
     {
         // As an outward offset is made: the solid reversed, its shell reversed in it, so its volume is positive; its pieces lie
-        // forward in the result, which the history's images, reversed as the solid, measured inside out (decision 90304, placeholder)
+        // forward in the result, which the history's images, reversed as the solid, measured inside out (decision 3347, placeholder)
         Shape box = Solid.Box(20, 10, 5).Value.Shape;
         Shape solid = ShapeFactory.FromShells([box.AllShells()[0].Reversed()], checkResult: false).Value.Reversed().AsShape();
         Assert.Equal(Orientation.Reversed, solid.Orientation);
@@ -258,7 +258,7 @@ public class SplitNearSeamTests
         Assert.Equal(1000, split.Value.Shape.AllSolids().Sum(s => Volume(s)), 9);
     }
 
-    // Decision 90321 (placeholder): the seams near the tool are moved away first, so the splits the check made loud are right
+    // Decision 3350 (placeholder): the seams near the tool are moved away first, so the splits the check made loud are right
     // now. Each body split through its axis, phi from its seam, into halves of its analytic volume
     private static (Shape Solid, double Whole) Body(string body, double scale) => body switch
     {
@@ -311,7 +311,7 @@ public class SplitNearSeamTests
         Halves(BooleanOperations.Split([solid], [Outline(kind, phi, 1000 * scale)]), whole);
     }
 
-    // The residual of decision 90305: a sphere split through its axis by a B-spline square, its poles on the square and its seam
+    // The residual of decision 3348: a sphere split through its axis by a B-spline square, its poles on the square and its seam
     // near it, kept a wedge of about 1.14 phi / 2 pi of the sphere, inside tolerances grown to 3e-3, a success. Its sphere is
     // turned first, poles and seam away from the square
     [Theory]
@@ -390,7 +390,7 @@ public class SplitNearSeamTests
         Assert.Null(TurnedSeams.Turn([cone], [tool], 0));
         Assert.True(tool.IsSame(turned.Value.Tools[0]));
     }
-    // Decision 90322 (placeholder): a cut, common or fuse by a box whose face is the plane through the axis, a few tolerances
+    // Decision 3351 (placeholder): a cut, common or fuse by a box whose face is the plane through the axis, a few tolerances
     // from the seam, lost the sliver between them, cut at the seam: a torus at scale 1e-3, 1e-4 rad off, came out 0.499984 and
     // 0.500016 of it, φ/2π each way, within the check's band, so silently wrong. The seams are moved away first, as a split's are
     private static Shape HalfSpace(double phi, double length)
@@ -450,7 +450,7 @@ public class SplitNearSeamTests
     {
         // The review's round 2, MUST M1: the faces' parts are taken about the middle of the solid's box, where a face whose
         // plane holds that point adds nothing, so a piece missing it measured right; the faces made and divided must close
-        // (decision 90306, placeholder)
+        // (decision 3349, placeholder)
         Shape box = Solid.Box(20, 10, 5).Value.Shape;
         (Shape solid, Shape tool, ShapeWithHistory<Shape> open) = OpenPiece(box, new Point3D(10, 5, 2.5), new Direction3D(1, 0.2, 0.1));
         Diagnostic? wrong = BooleanOperations.CheckSplit([solid], [tool], open);
@@ -515,8 +515,8 @@ public class SplitNearSeamTests
     public void A_curved_face_near_a_seam_splits_it_right_or_fails(string body, double scale, double phi, bool right)
     {
         // The review's round 2, SHOULD S1: the solid came back whole, a success, the face inside it (the torus) or lost (the
-        // sphere, one at 1.2e-6 of it short, under the rule of volume's 2e-6). Rule 4 made these fail (decision 90306); with
-        // the seams moved away from the tool first (decision 90321) they are right (placeholders), but for the sphere at scale 1,
+        // sphere, one at 1.2e-6 of it short, under the rule of volume's 2e-6). Rule 4 made these fail (decision 3349); with
+        // the seams moved away from the tool first (decision 3350) they are right (placeholders), but for the sphere at scale 1,
         // 3e-8 rad, which rule 4 still refuses: loud, not right
         Shape solid = body == "torus" ? Torus(scale, half: false) : Primitives.Sphere(10 * scale).Value.Shape;
         double half = 0.5 * Volume(solid);
@@ -547,8 +547,8 @@ public class SplitNearSeamTests
     [InlineData("sphere", 1)]
     public void Made_unchecked_a_curved_face_near_a_seam_leaving_the_solid_whole_is_refused(string body, double scale)
     {
-        // As OCCT makes them, the seams where they are (decision 90321's move turned off): whole, the face inside it (the
-        // torus) or lost (the sphere); rule 4 refuses them (decision 90306, placeholder)
+        // As OCCT makes them, the seams where they are (decision 3350's move turned off): whole, the face inside it (the
+        // torus) or lost (the sphere); rule 4 refuses them (decision 3349, placeholder)
         Shape solid = body == "torus" ? Torus(scale, half: false) : Primitives.Sphere(10 * scale).Value.Shape;
         Shape tool = LargeCylinder(scale, body == "torus" ? 1e-7 : -1e-7);
         var split = BooleanOperations.Splitting([solid], [tool], new BooleanOptions { CheckResult = false }, null, default, turnSeams: false);
@@ -594,13 +594,13 @@ public class SplitNearSeamTests
         Assert.Equal(1000, through.Value.Shape.AllSolids().Sum(s => Volume(s)), 9);
     }
 
-    // Review 3's F1 (decision 90321): a body of revolution with two curved faces sharing an edge, here a cylinder 5e-3 by 1e-2
+    // Review 3's F1 (decision 3350): a body of revolution with two curved faces sharing an edge, here a cylinder 5e-3 by 1e-2
     // with its top circle filleted (a torus and a cylinder sharing a circle), split by a plane through its axis 1e-4 rad from the
     // seams, isn't turned: each face is remade on its own and the shared circle with them, so the shell doesn't close and the
     // turning is dropped. The split is then OCCT's: a half's cylinder face runs to the old seam, 5e-7 (r times phi) past the
     // plane, within its edge's tolerance (6e-7). Its faces alone don't close, so their figure moved with the point it was taken
     // about (-4.8e-5 to 1.9e-6 of the half over its box's corners), which round 4 read as the halves 1.1e-5 of the whole off.
-    // Closed by the edges' strips (decision 90401), each half is Pappus's half of the whole to 1.5e-13, about every point: the
+    // Closed by the edges' strips (decision 3407), each half is Pappus's half of the whole to 1.5e-13, about every point: the
     // halves are right (the split lane's round 8)
     private static Shape FilletedCylinder()
     {
@@ -640,7 +640,7 @@ public class SplitNearSeamTests
         Assert.All(volumes, v => Assert.Equal(whole / 2, v, whole * 1e-9));
     }
 
-    // Decision 90325 (placeholder; review 4's F3): the turning's history pairs each image with its own shape. Round 4 made every
+    // Decision 3354 (placeholder; review 4's F3): the turning's history pairs each image with its own shape. Round 4 made every
     // old seam vertex the image of every new vertex, so a cylinder's top seam end had the bottom's new vertex for an image
     [Fact]
     public void A_split_near_a_cylinder_seam_maps_each_seam_vertex_to_its_own_end()
@@ -669,7 +669,7 @@ public class SplitNearSeamTests
         }
     }
 
-    // Decision 90325's invariant, over bodies × split, cut, fuse and common by a plane face through the axis × angles from it ×
+    // Decision 3354's invariant, over bodies × split, cut, fuse and common by a plane face through the axis × angles from it ×
     // scales: every image of an input's vertex lies on the curve of an edge of the input that has the vertex at an end, at that
     // end; every image of an input's edge overlaps it in space, or, the edge a seam, overlaps it turned back about the axis
     [Theory]
@@ -714,7 +714,7 @@ public class SplitNearSeamTests
                     ImagesPaired(input, built.History, 20 * scale, $"{body} {op} s={scale} phi={phi}");
                 }
             }
-            // A torus's or a ring's two seams both moved (decision 90325's rule 8): a box's corner, its face y = d along the u
+            // A torus's or a ring's two seams both moved (decision 3354's rule 8): a box's corner, its face y = d along the u
             // seam (the meridian or profile in the plane y = 0), its face z = d along the v seam (the outer equator or start
             // circle at z = 0). 3e-6 is within the band at every scale and past a tolerance; 1e-4 of the scale, past the band
             if (body is "torus" or "ring")
@@ -814,7 +814,7 @@ public class SplitNearSeamTests
         return edges;
     }
 
-    // Decision 90325's invariant for the history of an operation on the input. A vertex's image lies on the curve of an input
+    // Decision 3354's invariant for the history of an operation on the input. A vertex's image lies on the curve of an input
     // edge with the vertex at an end, at that end, or, that edge a meridian seam (along the axis of its surface), on it turned
     // back about the axis onto the seam's half-plane (rule 8: a torus's vertex goes to the new seams' crossing, review 5's S1);
     // and it is a vertex of the image of every edge the vertex ends that isn't removed (the edge itself where it is kept),
@@ -1141,9 +1141,9 @@ public class SplitNearSeamTests
         }
     }
 
-    // Review 5's S1: both of a torus's seams moved (decision 90325's rule 8), the meridian by a face y = d and the outer equator
+    // Review 5's S1: both of a torus's seams moved (decision 3354's rule 8), the meridian by a face y = d and the outer equator
     // by a face z = d: its vertex goes to the new seams' crossing, on neither old edge, but on the meridian turned about the axis.
-    // At d = 1e-7, within a tolerance, nothing is moved (decision 90324), so that row isn't here
+    // At d = 1e-7, within a tolerance, nothing is moved (decision 3353), so that row isn't here
     [Fact]
     public void R5_a_torus_with_both_seams_moved_gives_each_vertex_and_edge_images_of_its_own()
     {
@@ -1213,7 +1213,7 @@ public class SplitNearSeamTests
         Assert.ThrowsAny<Exception>(() => ImagesPaired(torus, history, 20, "torus vertex sent anywhere"));
     }
 
-    // Review 6's N1, a known limit (decision 90325): the edge clause by direction admits an image that only touches the edge
+    // Review 6's N1, a known limit (decision 3354): the edge clause by direction admits an image that only touches the edge
     // at an end, running its way there: a collinear neighbour of a seam, a line tangent to a rim. Distance can't close it: a
     // piece the unifier merged with a sliver of the old edge, shorter than the tolerance, touches it no more than these do,
     // and runs its way too. The turning never pairs so, choosing only among its own new seams, which the clause tells apart.

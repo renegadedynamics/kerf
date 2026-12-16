@@ -330,7 +330,7 @@ internal static class PlanarCurvature
             return b[0];
         }
 
-        /// <summary>Kerf (decision 86004): the same polynomial on [a, b] of its [0, 1], reparametrized to [0, 1], by de Casteljau.</summary>
+        /// <summary>Kerf (decision 3384): the same polynomial on [a, b] of its [0, 1], reparametrized to [0, 1], by de Casteljau.</summary>
         public Bernstein Restricted(double a, double b)
         {
             if (a <= 0 && b >= 1)

@@ -5,7 +5,7 @@ using Kerf.Construction;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// A join between two edges of a curve that runs as one chain (<see cref="Curve.Joins"/>; decision 84005): where edge
+/// A join between two edges of a curve that runs as one chain (<see cref="Curve.Joins"/>; decision 3415): where edge
 /// <see cref="Index"/> ends and the next in the chain begins (for a closed chain's last join, the first).
 /// </summary>
 /// <param name="Index">The index, in the curve's <c>Edges()</c>, of the edge the join ends. For a curve made by
@@ -22,7 +22,7 @@ public partial class Curve
     /// <summary>
     /// One curve of <paramref name="elements"/> (<see cref="Line"/>, <see cref="ThreePointArc"/>, <see cref="Spline"/>, any
     /// edge object) joined end to end in the order given, each starting where the one before ends; closed where the last
-    /// ends where the first starts (decision 84005). Each join in <paramref name="smoothAt"/> (join i is where element i
+    /// ends where the first starts (decision 3415). Each join in <paramref name="smoothAt"/> (join i is where element i
     /// ends and element i + 1 starts; for a closed curve, join n − 1 is where the last meets the first) is made smooth: the
     /// splines either side of it share their tangent there, a run of splines joined smoothly taking the direction one spline
     /// through all their points and conditions would have, and a spline beside a fixed element (a line, an arc) taking that
@@ -62,7 +62,7 @@ public partial class Curve
     }
 
     /// <summary>
-    /// Each join of the curve's one chain of edges, in order (decision 84005): where each edge meets the next, and, where the
+    /// Each join of the curve's one chain of edges, in order (decision 3415): where each edge meets the next, and, where the
     /// chain closes, where the last meets the first; with how far the curve turns there, measured. A curve of one open edge
     /// has none. A sweep reads it to refuse sharp corners.
     /// </summary>
@@ -77,7 +77,7 @@ public partial class Curve
     }
 }
 
-/// <summary>How <see cref="Curve.Join"/> joins its elements and <see cref="Curve.Joins"/> measures them (decision 84005).</summary>
+/// <summary>How <see cref="Curve.Join"/> joins its elements and <see cref="Curve.Joins"/> measures them (decision 3415).</summary>
 internal static class CurveJoiner
 {
     internal static Shape Join(List<BaseEdgeObject> elements, SortedSet<int> smooth)

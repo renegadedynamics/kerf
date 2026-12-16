@@ -12,7 +12,7 @@ namespace Kerf.Analyzers;
 /// a type derived from it that isn't the kernel's (<c>Kerf.Engine.Foundation.IKernelArgumentError</c>), and a call of
 /// .NET's throw helpers on those types (<c>ArgumentNullException.ThrowIfNull</c>,
 /// <c>ArgumentOutOfRangeException.ThrowIfNegative</c>…); in the layers over it (Kerf.Modeling, Kerf.Sketching), the same
-/// against the layers' own types (<c>Kerf.Layers.ILayerArgumentError</c>, decision 91052).
+/// against the layers' own types (<c>Kerf.Layers.ILayerArgumentError</c>, decision 3368).
 /// </summary>
 /// <remarks>
 /// The modelling layer tells the kernel's refusal of a value from its own misuse by the exception's type (decision 2028).
@@ -36,7 +36,7 @@ public sealed class KernelArgumentErrorAnalyzer : DiagnosticAnalyzer
         "Correctness",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
-        description: "Every argument exception Kerf makes is one of its own three types (the kernel's or the layers'), which Diagnostic.Whose tells by type (decisions 2028 and 91052).");
+        description: "Every argument exception Kerf makes is one of its own three types (the kernel's or the layers'), which Diagnostic.Whose tells by type (decisions 2028 and 3368).");
 
     private const string MarkerName = "Kerf.Engine.Foundation.IKernelArgumentError";
     private const string LayerMarkerName = "Kerf.Layers.ILayerArgumentError";
@@ -90,7 +90,7 @@ public sealed class KernelArgumentErrorAnalyzer : DiagnosticAnalyzer
            && !name.EndsWith(".Tests", System.StringComparison.Ordinal)
            && name is not ("Kerf.Kernel.DrawLite" or "Kerf.Kernel.Benchmarks");
 
-    // The layers over the kernel, whose argument exceptions are the caller's broken preconditions too (decision 91052)
+    // The layers over the kernel, whose argument exceptions are the caller's broken preconditions too (decision 3368)
     private static bool IsLayerAssembly(string? name) => name is "Kerf.Modeling" or "Kerf.Sketching";
 
     // ArgumentException or a type derived from it, not marked as Kerf's

@@ -3,16 +3,16 @@ using System.Globalization;
 
 namespace Kerf.Modeling;
 
-// The loft's tapered and curvature-continuous ends (L5, decisions 89701 to 89706): the leaning planes a taper follows,
+// The loft's tapered and curvature-continuous ends (L5, decisions 3255 to 3260): the leaning planes a taper follows,
 // the second derivative a Curvature end asks, and the measure of how closely the loft bends as the faces do.
 internal static partial class ControlledLoft
 {
     // How closely a Curvature end must follow its faces' bending: the difference in normal curvature in any direction the
-    // loft sets, over the larger of the face's largest principal curvature and one over the section's size (decision 89706)
+    // loft sets, over the larger of the face's largest principal curvature and one over the section's size (decision 3260)
     private const double CurvatureTolerance = 1e-6;
 
     // A curvature end's fields are refined to this share of the tolerance, so an independent measure, which agrees with
-    // the loft's own to about 1%, finds it within the tolerance too (decision 89709, review 3 of L5)
+    // the loft's own to about 1%, finds it within the tolerance too (decision 3263, review 3 of L5)
     private const double CurvatureRefined = 0.98 * CurvatureTolerance;
 
     /// <summary>
@@ -27,11 +27,11 @@ internal static partial class ControlledLoft
     private static Leaving Faced(Section section, ImmutableArray<Face> faces, FaceCache cache) =>
         (p, tangent, hint) => Across(section, faces, p, tangent, hint, cache);
 
-    /// <summary>Whether an end is a <see cref="SectionCondition.Perpendicular"/> with a taper (decision 89701).</summary>
+    /// <summary>Whether an end is a <see cref="SectionCondition.Perpendicular"/> with a taper (decision 3255).</summary>
     private static bool Tapered(SectionCondition end) => end is SectionCondition.Perpendicular p && p.Taper.Radians != 0;
 
     /// <summary>
-    /// A taper's leaning planes (decision 89701): at each point the loft leaves square to the section's edge, leaning off the
+    /// A taper's leaning planes (decision 3255): at each point the loft leaves square to the section's edge, leaning off the
     /// section's normal by the taper, into the face the section bounds where the taper is positive (for a hole's loop, away
     /// from the hole): narrowing away from the section, as <see cref="ModelExtrudeOptions.Taper"/> narrows an extrusion. At
     /// the last section, away from it is back along the loft, so there the lean is turned round. The plane holds the edge's
@@ -56,13 +56,13 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// A Curvature end's second derivative across each column (decision 89702): its part square to the face the column
+    /// A Curvature end's second derivative across each column (decision 3256): its part square to the face the column
     /// carries on is the face's own bending in the loft's direction there, II(S_v, S_v), so the loft's normal curvature
     /// across the section is the face's; its part along the face, which no curvature sees, is none (blended at the column's
     /// ends to the breakpoints' own). At each breakpoint, made once and shared by the columns either side so their edge
     /// between them is one curve: at a corner, where the two faces' tangent planes cross, the one vector square to the
     /// shared line that meets both faces' bending; where they meet smoothly, both faces' bending, refused where they differ
-    /// (decision 89704).
+    /// (decision 3258).
     /// </summary>
     private static void CurvatureFields(Section section, int s, int row, SectionCondition.Curvature curvature, Column[] columns, Point3D[,] points, FaceCache cache, Action<int> remake)
     {
@@ -119,20 +119,20 @@ internal static partial class ControlledLoft
     }
 
     // How many rounds of refinement in a row may fail to halve a curvature end's largest difference before it is refused
-    // (decision 89707): smooth faces' differences shrink as a power of the span once it is fine enough, but the first
+    // (decision 3261): smooth faces' differences shrink as a power of the span once it is fine enough, but the first
     // rounds may not halve them; one whose curvature jumps or turns sharply inside a column doesn't, and would only end
     // after every round, at great cost
     private const int Stalls = 2;
 
     // Whether a Curvature end's searches (the gate's and the fields') take each span's own points alone where the proof
-    // decides the end, sparing L5 round 7's points in the faces' parameters and its splits (decision 90206): on, by the
-    // owner's ruling (decision 90211). The search alone then under-reads a face whose parameter runs unevenly by up to 17
+    // decides the end, sparing L5 round 7's points in the faces' parameters and its splits (decision 3212): on, by the
+    // owner's ruling (decision 3217). The search alone then under-reads a face whose parameter runs unevenly by up to 17
     // times, so where it was spared the report's CurvatureFromRequested is the larger of what it read and the proof's
     // bound (SearchSpared), never below the true difference
     private const bool SpareSearch = true;
 
     /// <summary>
-    /// How many rounds in a row have stalled, with this round's largest difference against the last's (decision 89709): a
+    /// How many rounds in a row have stalled, with this round's largest difference against the last's (decision 3263): a
     /// round that doesn't bring it below 0.6 of the last's stalls. Where the faces' curvature jumps it doesn't shrink at
     /// all (it grows, on the C1-knot face); where its slope jumps, as at a joint between faces meeting with equal
     /// curvature, it halves each round and does converge, as a straight-sided B-spline side's does through 0.52 and 0.40.
@@ -140,7 +140,7 @@ internal static partial class ControlledLoft
     private static int Stalled(double worst, double before, int stalled) => worst <= 0.6 * before ? 0 : stalled + 1;
 
     /// <summary>
-    /// Where along a section's curve across a column the faces it carries on change from one to another (decision 89709):
+    /// Where along a section's curve across a column the faces it carries on change from one to another (decision 3263):
     /// found at 64 even points, each change then placed by bisection to where the face before it stops holding the curve
     /// (to a thousandth of the tolerance a face holds a point to, so a span doesn't run past the joint by that much).
     /// </summary>
@@ -290,7 +290,7 @@ internal static partial class ControlledLoft
     /// times the section's weight function (S_vv = A_vv / w where w_v = w_vv = 0), its ends the breakpoints' exactly;
     /// knots inserted in every section's curve of the column, and its derivatives, until the loft's normal curvature there
     /// is the face's within the tolerance at each knot and four points of each span, measured as the end is (the bending
-    /// across and the twist together, decision 89710), so the end's own measure finds it within 0.98 of the tolerance
+    /// across and the twist together, decision 3264), so the end's own measure finds it within 0.98 of the tolerance
     /// wherever it looks; where the twist comes near the tolerance in a span refined, the column's first derivative is made
     /// afresh (<paramref name="remake"/>) on the finer spans before this field; refused once refining
     /// <see cref="Stalls"/>, or after the most rounds.
@@ -298,7 +298,7 @@ internal static partial class ControlledLoft
     private static void CurvatureField(Section section, int s, SectionCondition.Curvature curvature, Column column, int index, Vector3D start, Vector3D finish, FaceCache cache, Action remake)
     {
         var (before, stalled) = (double.PositiveInfinity, 0);
-        // Where the proof left pieces unresolved in an earlier build of this loft (decision 90205): the spans holding them
+        // Where the proof left pieces unresolved in an earlier build of this loft (decision 3211): the spans holding them
         // halved once for each build that left one there, as the search's failing spans are
         var forced = cache.Refine?.At(s != 0, section.Hole, index);
         var forcedRound = 0;
@@ -342,8 +342,8 @@ internal static partial class ControlledLoft
             poles[^1] = H4.OfVector(curve.Evaluate(1).W * finish);
             // Checked between the Greville points: the second derivative's part along the face's normal against its bending,
             // and the loft's own measure, the bending across and the twist together, as the end will be measured (decision
-            // 89710), at the same points. Where every span passes, each is searched across (decision 89725); where one
-            // fails, every span within half the tolerance is refined with it (decision 89710)
+            // 3264), at the same points. Where every span passes, each is searched across (decision 3271); where one
+            // fails, every span within half the tolerance is refined with it (decision 3264)
             var (values, _) = LoftBasis.DistinctKnots(basis.Knots);
             var spans = values.Length - 1;
             var (offs, twists, wheres) = (new double[spans], new double[spans], new Point3D[spans]);
@@ -368,14 +368,14 @@ internal static partial class ControlledLoft
             {
                 (span, spanTwist, spanWhere) = (0, 0, curve.PointAt(values[a]));
                 var (lo, hi) = (values[a], values[a + 1]);
-                // At the knots too, where the loft's own measure looks (decision 89710)
+                // At the knots too, where the loft's own measure looks (decision 3264)
                 for (int m = 0; m <= 4; m++)
                     Visit(lo + (hi - lo) * m / 5);
                 if (a + 1 == spans)
                     Visit(hi);
                 (offs[a], twists[a], wheres[a]) = (span, spanTwist, spanWhere);
             }
-            // Where every span passes at those points, each is searched across (decision 89725): five evenly spaced points
+            // Where every span passes at those points, each is searched across (decision 3271): five evenly spaced points
             // were found to read a sixth of the largest between them, so none is taken as far from the tolerance on them
             if (!offs.Any(x => !(x <= CurvatureRefined)))
                 for (int a = 0; a < spans; a++)
@@ -417,7 +417,7 @@ internal static partial class ControlledLoft
                     $"Section {s + 1}'s curvature end couldn't follow its faces' bending within {CurvatureTolerance:G1} near ({where.X:G6}, {where.Y:G6}, {where.Z:G6}): it strays {worst:G3} of their curvature there{(round < MostRefinements ? ", and refining doesn't bring that down fast enough to reach it, so the loft can't be shown to follow them" : "")}."),
                     [("section", s), ("largest", worst), ("tolerance", CurvatureTolerance), ("x", where.X), ("y", where.Y), ("z", where.Z)], section.Given);
             before = worst;
-            // Only the spans that fail or come near, and their neighbors, halved (decision 89710). Where the twist, which the
+            // Only the spans that fail or come near, and their neighbors, halved (decision 3264). Where the twist, which the
             // first derivative sets, comes near the tolerance in one of them, refining this field alone can't bring the
             // whole within it: the first derivative is made afresh on the finer spans too, and this field after it
             var afresh = Enumerable.Range(0, spans).Any(a => failing[a] && !(twists[a] <= NearLimit * CurvatureTolerance));
@@ -577,7 +577,7 @@ internal static partial class ControlledLoft
     /// loop's columns against its own section (<paramref name="loopSection"/>; null for one loop).
     /// </summary>
     /// <remarks>
-    /// Then proved (decision 90201, <see cref="ColumnsProved"/>): the largest of the proof's samples joins the search's;
+    /// Then proved (decision 3207, <see cref="ColumnsProved"/>): the largest of the proof's samples joins the search's;
     /// where the proof couldn't settle a piece and nothing measured is past the tolerance, the loft is refused with
     /// loft-not-proved, naming the place. Proved is false where a face isn't read (its pieces are searched only).
     /// </remarks>
@@ -595,11 +595,11 @@ internal static partial class ControlledLoft
                 (along, alongAt) = (here.Along, here.AlongAt);
         }
         // Unresolved where a finer field would bring the bound down, or a point found past the tolerance that the search
-        // missed: the places refined and the loft built again, a bounded number of times (decision 90205), before it is
+        // missed: the places refined and the loft built again, a bounded number of times (decision 3211), before it is
         // refused (loft-not-proved, or loft-inexact)
         if ((proof.Exceeded || proof.Unresolved is not null && proof.Refinable) && cache.Refine is { Last: false } && proof.Places.Count > 0)
             throw new ProofUnresolved(proof.Places);
-        // Out of the loft's time for its proofs (decision 90211): refused, saying the limit and how to raise it
+        // Out of the loft's time for its proofs (decision 3217): refused, saying the limit and how to raise it
         if (proof is { OutOfTime: true, Unresolved: { } late } && largest <= CurvatureTolerance && cache.Refine?.Clock is { } clock)
             throw Refusal(ModelingDiagnostics.LoftNotProved, string.Create(CultureInfo.InvariantCulture,
                 $"Section {section.Index + 1}'s curvature end couldn't be proved to bend as its faces do within {CurvatureTolerance:G1}: the proof reached the loft's time limit of {clock.Limit.TotalSeconds:0.###} s near ({late.X:G6}, {late.Y:G6}, {late.Z:G6}) before it finished. No point measured strays past the tolerance (the largest {largest:G3}), but the loft can't be shown to follow its faces in that time, so it is refused. Raise ModelLoftOptions.TimeLimit (Timeout.InfiniteTimeSpan for none) to let the proof finish."),
@@ -615,8 +615,8 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// What the user can do where loft-not-proved's first unresolved piece is one whose foot on the face couldn't be
-    /// placed (<see cref="FootUnplaced"/>; decision 90213's class): the section off a face whose parameter runs very
-    /// unevenly there (a near stop of its stretch). Since decision 90215 a section within the hold of a B-spline or Bézier
+    /// placed (<see cref="FootUnplaced"/>; decision 3219's class): the section off a face whose parameter runs very
+    /// unevenly there (a near stop of its stretch). Since decision 3221 a section within the hold of a B-spline or Bézier
     /// face is brought onto it (within 1e-4 of the hold, where the proof places the foot: stage 9 measured 1e-3 of the hold
     /// proved on the hardest faces), so this is reached only where the section wasn't moved there: a piece whose runs
     /// aren't all on such faces, or whose fit onto the face didn't settle. No measured refusal carries it (round 11: the G2
@@ -629,7 +629,7 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// How closely a Curvature end's surfaces bend as its faces do, searched across every span of each column
-    /// (<see cref="SpanSearched"/>, decision 89725): at each point, the loft's second fundamental form from its own
+    /// (<see cref="SpanSearched"/>, decision 3271): at each point, the loft's second fundamental form from its own
     /// derivatives against the face's (the face the column carries on), in every direction it sets
     /// (<see cref="Compared"/>). The largest, and
     /// where; and the largest difference along the section's edge, which the loft doesn't set, and where.
@@ -682,9 +682,9 @@ internal static partial class ControlledLoft
                 span = 0;
                 var (lo, hi) = (knots[a], knots[a + 1]);
                 // Searched across every span, whatever a few points read: the measure is the loft's last word on the end,
-                // and between evenly spaced points it was found up to six times larger (reviews 5 and 6 of L5, decision 89725)
+                // and between evenly spaced points it was found up to six times larger (reviews 5 and 6 of L5, decision 3271)
                 // Where the search is spared and the proof decides the end (every face read), the span's own points: the proof
-                // bounds every point after, and refuses a point past the tolerance the search would have found (decision 90206)
+                // bounds every point after, and refuses a point past the tolerance the search would have found (decision 3212)
                 if (decides)
                     SpanSearched(lo, hi, column.Basis.Degree, u => Visit(u, knot: u == lo || u == hi));
                 else
@@ -697,7 +697,7 @@ internal static partial class ControlledLoft
                     (largest, at) = (span, spanAt);
             }
         }
-        // The final word (decision 90201): proved at every point, where the search found nothing past the tolerance; a
+        // The final word (decision 3207): proved at every point, where the search found nothing past the tolerance; a
         // point the proof measured past it is the largest
         if (largest <= CurvatureTolerance)
         {

@@ -20,7 +20,7 @@ public class BooleanVolumeIssueTests
     private static readonly BooleanOptions Unchecked = new() { CheckResult = false, Simplify = false };
 
     // The result as made of an unchecked Boolean documented wrong here, which now fails boolean.section-edge-lost, as the
-    // check finds a section edge it lost (decision 89101, placeholder), carrying the result for TryGetInvalid
+    // check finds a section edge it lost (decision 3342, placeholder), carrying the result for TryGetInvalid
     private static Shape Lost(Result<ShapeWithHistory<Shape>> made)
     {
         Assert.Equal(BooleanDiagnostics.SectionEdgeLost, made.Error?.Code);
@@ -152,7 +152,7 @@ public class BooleanVolumeIssueTests
         // they must be on the fuse's boundary, and not on it. The fuse the other way round was returned, its volume right to
         // 1e-6; it lacks a sliver of the second plate, up to 5e-4 thick (its face 41, nearly tangent to the first plate's face
         // 77, has points outside the first plate 1e-6 to 5e-4 from that fuse), and the section edge where those faces cross
-        // is lost both ways, so both now fail loudly (decision 89101, placeholder), the first carrying the fuse as made. The
+        // is lost both ways, so both now fail loudly (decision 3342, placeholder), the first carrying the fuse as made. The
         // common, made right the other way round before (40,428.42), lacks the sliver's other side (points of the first
         // plate's face 77 inside the second up to 4.7e-4 from it), and fails likewise (review 3, S2)
         (Shape a, Shape b) = Issue344();
@@ -160,7 +160,7 @@ public class BooleanVolumeIssueTests
         Shape exact = Lost(a.Fuse(b, Unchecked));
         Assert.True(exact.Validate().IsValid);
         // 62320.11 by its faces alone; its edges grew, and the strips that close them across their tolerances add 0.02 (3.3e-7;
-        // decision 90401)
+        // decision 3407)
         Assert.Equal(62320.13, exact.IntegrateVolume(precise).Value, 0.01);
         Diagnostic? wrong = BooleanVolumes.Check(BooleanKind.Fuse, [a], [b], exact);
         Assert.NotNull(wrong);

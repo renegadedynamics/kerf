@@ -442,7 +442,7 @@ public static partial class Operations
             pendingFace = (Face)(-pendingFace);
         // A step of its own, so what is made from the face and its edges can be asked about (decision 2762)
         var sketch = (Sketch)new Sketch([pendingFace]).MadeFromCurves("FillOutline");
-        // Tags on what was given, carried to the face's edges and vertices (decision 83005). Every edge given is the face's,
+        // Tags on what was given, carried to the face's edges and vertices (decision 3404). Every edge given is the face's,
         // or the face's edge lies along it (else it was left out, above): the one the face holds, or the one it lies along;
         // a vertex, the face's vertex where it was, on an edge it is an end of
         var tagged = TaggedSources(given);

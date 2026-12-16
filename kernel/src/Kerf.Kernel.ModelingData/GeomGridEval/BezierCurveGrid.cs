@@ -53,7 +53,7 @@ internal sealed class BezierCurveGrid : GeomGridEvalGrid.ICurveEvaluator
         for (int i = theParams.Lower(); i <= theParams.Upper(); ++i)
         {
             double u = theParams.Value(i);
-            // Kerf (decision 90231): off [0, 1] the Bernstein form's terms alternate; a stable-path cache is not extrapolated (as the adaptors, decision 90230)
+            // Kerf (decision 3169): off [0, 1] the Bernstein form's terms alternate; a stable-path cache is not extrapolated (as the adaptors, decision 3168)
             if (cache.ExtrapolatesBernstein(u))
             {
                 result.SetValue(i - theParams.Lower() + 1, _geom.EvalD0(u));

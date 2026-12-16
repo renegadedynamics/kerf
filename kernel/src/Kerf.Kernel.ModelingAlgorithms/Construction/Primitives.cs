@@ -151,7 +151,7 @@ public static class Primitives
             options ??= TorusOptions.Default;
             MakerOutcome.Positive(majorRadius, nameof(majorRadius));
             MakerOutcome.Positive(minorRadius, nameof(minorRadius));
-            // Kerf (decision 90652): the minor arc runs from its start to its end, more than nothing and at most a whole turn.
+            // Kerf (decision 3171): the minor arc runs from its start to its end, more than nothing and at most a whole turn.
             // An end at or before the start (a start of 360° with the end left at 360°) made an empty solid, silently, and one
             // past a whole turn a tube wound over itself (0° to 720°: twice the volume)
             double minorSpan = options.MinorEndAngle.Radians - options.MinorStartAngle.Radians;

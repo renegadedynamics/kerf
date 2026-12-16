@@ -27,7 +27,7 @@ public class LimitAndBoundTests
     }
 
     // Past one face's end, where the next face turns away, a size beyond the limit is built as if the face went on, with a warning
-    // carrying the limit instead (Kerf decision 90609): either way the limit is said, and a thousandth under it builds without one
+    // carrying the limit instead (Kerf decision 3183): either way the limit is said, and a thousandth under it builds without one
     private static void IsTheLimitOrPast<T>(Func<double, Result<T>> make, double limit)
     {
         Result<T> over = make(limit * Over);

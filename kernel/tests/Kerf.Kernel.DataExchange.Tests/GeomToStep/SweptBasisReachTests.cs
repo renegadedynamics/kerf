@@ -7,7 +7,7 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.DataExchange.Tests.GeomToStep;
 
 /// <summary>
-/// A B-spline carried on past its knots for the STEP writer (decision 91151, Swarf's request 67): the same curve where it
+/// A B-spline carried on past its knots for the STEP writer (decision 3379, Swarf's request 67): the same curve where it
 /// was, in the same parameter, and past its ends the curve's own evaluation there (its end spans' polynomials).
 /// </summary>
 public sealed class SweptBasisReachTests
@@ -51,7 +51,7 @@ public sealed class SweptBasisReachTests
     public void A_rational_spline_whose_weight_turns_negative_past_its_knots_is_not_carried_on()
     {
         // Its weight's polynomial, continued 0.75 of a span below its start, falls below zero: no B-spline holds that, and
-        // the writer keeps the basis as it was (the reader then warns of the tolerances it grows, decision 91152)
+        // the writer keeps the basis as it was (the reader then warns of the tolerances it grows, decision 3380)
         Assert.Null(SweptBasisReach.Continued(Clamped(true), -0.3, 1.25));
     }
 }

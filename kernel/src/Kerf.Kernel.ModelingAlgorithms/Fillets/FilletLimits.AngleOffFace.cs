@@ -11,12 +11,12 @@ using Kerf.Topology;
 namespace Kerf.Fillets;
 
 // A chamfer by a distance and an angle whose distance runs off its reference face onto a face tangent to it (lane FF round 6;
-// decision 90626, placeholder). ChFi3d puts the contact on the face chain at the distance, as a chord (decision 90625), and then
+// decision 3200, placeholder). ChFi3d puts the contact on the face chain at the distance, as a chord (decision 3199), and then
 // measures the angle from the chain's tangent there: past a flat onto a round, from the round's, not the reference face's. A
 // 45° chamfer of 1.5 on a fin 2 thick whose far top edge is rounded 1 came out with a setback of 0.542 down the wall, not 1.5,
 // 25.7 mm³ off, valid and silent. Until it's measured from the reference face (0.13.0), it's refused, saying why and how far
 // from the edge the face meets the tangent one. A contact that stays on the face is as before; one past a face's end at a sharp
-// edge is 90609's. Exact on a straight edge, and on a whole circle with the face's tangent edges circles about its centre or
+// edge is 3183's. Exact on a straight edge, and on a whole circle with the face's tangent edges circles about its centre or
 // lines; elsewhere refused wherever a tangent edge comes within the length of the edge (review 4's S1)
 internal static partial class FilletLimits
 {

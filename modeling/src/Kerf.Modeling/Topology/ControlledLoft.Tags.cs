@@ -5,7 +5,7 @@ namespace Kerf.Modeling;
 internal static partial class ControlledLoft
 {
     /// <summary>
-    /// The connectors a loft's tag sets make (decision 89501): each tag's one point on each section with edges joined to its
+    /// The connectors a loft's tag sets make (decision 3280): each tag's one point on each section with edges joined to its
     /// point on the next, as a connector given would be, its section counted as <see cref="LoftConnector.Section"/> counts
     /// them (points included). A tag missing from a section fails with <see cref="ModelingDiagnostics.TagNotFound"/>, one on
     /// two points of a section with <see cref="ModelingDiagnostics.TagAmbiguous"/>, both with the value <c>section</c>; a

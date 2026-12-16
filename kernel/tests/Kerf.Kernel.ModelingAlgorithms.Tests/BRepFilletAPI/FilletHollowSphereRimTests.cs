@@ -88,7 +88,7 @@ public class FilletHollowSphereRimTests
         Edge rim = Rim(body, -3, outer: true);
         Shape chfi3d = body.Fillet([rim], 1.6, new FilletOptions { CheckResult = false }).Value.Shape;
         Assert.True(chfi3d.Validate().IsValid);
-        // 505.76155 since the plate's kernel is isotropic (decision 89005; 505.76138 before): the corner plates moved, the
+        // 505.76155 since the plate's kernel is isotropic (decision 3333; 505.76138 before): the corner plates moved, the
         // result is as wrong as before, a fifth of the body
         Assert.Equal(505.76155, chfi3d.IntegrateVolume(Precise).Value, 1e-4);
         Diagnostic? wrong = FilletLimits.VolumeChangeProblem(body, chfi3d, FilletLimits.FilletReaches(body, [new EdgeFillet(rim, 1.6)], FilletOptions.Default),

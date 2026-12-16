@@ -1,5 +1,5 @@
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
-// Kerf's own (decision 89001); OCCT's Plate_Plate has no such measure.
+// Kerf's own (decision 3329); OCCT's Plate_Plate has no such measure.
 
 using Kerf.Engine.Geometry;
 
@@ -7,7 +7,7 @@ namespace Kerf.Engine.Construction.Plate;
 
 /// <summary>
 /// How far a plate's free polynomial can move its surface while every constraint stays within its tolerance
-/// (decision 89001).
+/// (decision 3329).
 /// </summary>
 /// <remarks>
 /// <para>

@@ -115,7 +115,7 @@ public class TopologyReferenceTests
 
     // Kerf (decision 2977): boxes larger than build123d's until the face oracle proves a cut. None now: box_and_sphere (a
     // 4 mm cube at the origin and a sphere of radius 2.5) was ±2.5 in x and y, the sphere's points furthest along them lying
-    // in the holes the cube's faces cut, until decision 90651 proved them out of the face. Its true extent is ±2 each way
+    // in the holes the cube's faces cut, until decision 3170 proved them out of the face. Its true extent is ±2 each way
     // (the cube's faces, which the solid reaches: (±2, 0, 0) is inside the sphere), build123d's box, compared below
     static readonly Dictionary<string, (Vector3D Min, Vector3D Max)> LooserUntilProved = new();
 

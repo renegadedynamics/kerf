@@ -236,7 +236,7 @@ internal class Report : Transient
     }
 
     /// <summary>
-    /// Removes the one alert from the gravity's list; true if it was there. Kerf's (decision 82001): OCCT's report removes
+    /// Removes the one alert from the gravity's list; true if it was there. Kerf's (decision 3355): OCCT's report removes
     /// alerts only by gravity or type.
     /// </summary>
     public bool RemoveAlert(Gravity gravity, Alert alert)

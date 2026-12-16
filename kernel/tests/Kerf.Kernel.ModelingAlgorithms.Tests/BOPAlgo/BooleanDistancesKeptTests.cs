@@ -214,7 +214,7 @@ public class BooleanDistancesKeptTests
     public void The_hollow_spheres_pockets_made_right_again_read_their_distances_back(double x, double y, bool up)
     {
         // The engine's cut there is refused, Kerf's own Boolean is refused, and the prism run further is right (decision 3139).
-        // Kerf's Boolean and each way it is made again now fail boolean.section-edge-lost (decision 89101, placeholder) before
+        // Kerf's Boolean and each way it is made again now fail boolean.section-edge-lost (decision 3342, placeholder) before
         // their volume checks measure a distance, so the extrusion keeps and reads none. The checks those ways made before, of
         // Kerf's Boolean as made and made again, ask the same points of the sphere and the prism, which inside the scope are
         // read back, the check saying the same as unscoped

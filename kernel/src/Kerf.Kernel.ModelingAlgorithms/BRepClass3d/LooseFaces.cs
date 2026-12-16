@@ -1,4 +1,4 @@
-// Kerf: whether a point is on a face no shell holds (not a port of an OCCT file; decision 89201).
+// Kerf: whether a point is on a face no shell holds (not a port of an OCCT file; decision 3336).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using System.Runtime.CompilerServices;
@@ -20,7 +20,7 @@ namespace Kerf.Engine.Classification;
 
 /// <summary>
 /// Whether a point is on a face that no shell holds (a face alone, or a compound's loose faces), within a tolerance, its
-/// boundary included: the distance from the point to the face is at most the tolerance (decision 89201).
+/// boundary included: the distance from the point to the face is at most the tolerance (decision 3336).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -65,7 +65,7 @@ internal static class LooseFaces
     private const int PerShape = 4;
 
     /// <summary>The fewest edges (or vertices) for which those near a point are found in a tree of their boxes rather
-    /// than all visited (decision 89901). A hook for tests only: read when a probe is made, not safe to change while
+    /// than all visited (decision 3340). A hook for tests only: read when a probe is made, not safe to change while
     /// another thread makes one (the tests that change it are in one collection, not run in parallel).</summary>
     internal static int IndexFrom = 16;
 
@@ -119,7 +119,7 @@ internal static class LooseFaces
     internal static bool? IsOn(in Face face, in Point3D point, double tolerance) => IsOn(face, point, tolerance, out _);
 
     /// <summary>
-    /// <see cref="IsOn(in Face, in Point3D, double)"/>, giving the work it took (decision 89901): the edges, vertices and
+    /// <see cref="IsOn(in Face, in Point3D, double)"/>, giving the work it took (decision 3340): the edges, vertices and
     /// polygon points it tested and the nodes of their trees it passed through, one each; a step that reads the whole face (the
     /// 2D classifier's fallback over its edges, the search, the distance) counts every edge and vertex. The same whether
     /// or not what the face needs was kept from an earlier call.
@@ -319,7 +319,7 @@ internal static class LooseFaces
         private readonly bool[] _nearEnd;
         // The bounds NearestBound projected for the last foot (every other's distance is NaN)
         private readonly List<int> _projected = [];
-        // Of a face of many edges or vertices (decision 89901): trees of the bounds' boxes and of the vertices' points (null
+        // Of a face of many edges or vertices (decision 3340): trees of the bounds' boxes and of the vertices' points (null
         // where few: each is visited); the largest tolerance of an edge and of a vertex, and the most an edge's own reach
         // in NearBoundary (its tolerance and its size's share) adds; and lists for the trees' finds. A tree finds exactly
         // the items within a distance, a superset of those a visit of all keeps, which are then visited in their order
@@ -336,12 +336,12 @@ internal static class LooseFaces
         // parameters for the point (the least of the two resolutions where the point is in both ranges or neither, the one of
         // the parameter out of its range otherwise), so carrying it first would carry it twice, too loose where a parameter
         // moves faster than the length (a cylinder of radius 1e-2: 100 times)
-        // Made once (decision 89901): its polygons are the same whatever the tolerance, which it is given with each point
+        // Made once (decision 3340): its polygons are the same whatever the tolerance, which it is given with each point
         private FaceClassifier2D? _classifier;
         private double _uTol = -1, _vTol = -1, _tolFor = -1;
         // The face's own tolerance carried into each parameter (NaN until asked)
         private double _ownUTol = double.NaN, _ownVTol;
-        // How far in each parameter the classifier's answer can be wrong about the boundary (decision 89203): its polygons'
+        // How far in each parameter the classifier's answer can be wrong about the boundary (decision 3338): its polygons'
         // sag between the points it samples each curve on the face at, and its intersections' band; negative until known
         private double _bandU = -1, _bandV = -1;
 
@@ -685,7 +685,7 @@ internal static class LooseFaces
 
         // The whole face searched for a point nearer than the tolerance, no nearer than its boundary, which is further
         // (decision 2735's search), each point it meets told in or out of the face as a foot is. Where the search can't
-        // finish the point is undecided: the distance (BRepExtrema) misses feet by a boundary (decision 89204), so it isn't
+        // finish the point is undecided: the distance (BRepExtrema) misses feet by a boundary (decision 3339), so it isn't
         // asked. Its slack, 2 % of the tolerance: proved means no point nearer than the limit less the slack, the tolerance
         // itself, so the slack changes no answer but in that band past the tolerance, and a slack much finer (1e-3) leaves
         // a ring of the surface too thin to settle within its budget about a point on the surface off the face
@@ -867,7 +867,7 @@ internal static class LooseFaces
             int first = -1;
             double firstBox = double.PositiveInfinity;
             Point3D at = foot;
-            // Of many edges, the first by the tree (decision 89901): the lowest of those whose box is nearest, as below
+            // Of many edges, the first by the tree (decision 3340): the lowest of those whose box is nearest, as below
             bool indexed = _boundTree is not null && Finite(foot);
             if (indexed)
             {
@@ -1324,7 +1324,7 @@ internal static class LooseFaces
             return Classified(OffSeams(u, v, _uTol, _vTol), tol);
         }
 
-        // The 2D classifier's answer with the tolerance, as one made with it gives it (decision 89901), and its work: each
+        // The 2D classifier's answer with the tolerance, as one made with it gives it (decision 3340), and its work: each
         // polygon tested, and every edge and vertex where it classified by the face's edges
         private Containment Classified(Point2D at, double tol)
         {

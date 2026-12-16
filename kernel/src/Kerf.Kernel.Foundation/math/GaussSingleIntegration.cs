@@ -61,7 +61,7 @@ internal class GaussSingleIntegration
     /// <param name="upper">The upper bound.</param>
     /// <param name="order">The number of Gauss points.</param>
     /// <param name="tol">The tolerance between two results.</param>
-    /// <param name="relative">Kerf (decision 90341): Tol is one part in 1/Tol of the integral where that is more than 1, and
+    /// <param name="relative">Kerf (decision 3172): Tol is one part in 1/Tol of the integral where that is more than 1, and
     /// Tol itself where it is at most 1. OCCT's Tol is absolute, which an integral of a million can't settle to in floating
     /// point or by Gauss points near a steep spot, so every call ran all 13 halvings. Off by default: OCCT's callers keep
     /// OCCT's absolute Tol.</param>

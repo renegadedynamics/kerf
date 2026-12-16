@@ -1,6 +1,6 @@
 // A bowl turned from a Bézier side (or an arc), shelled outwards with its top open, and a box placed on the shell's floor: the
 // Booleans of the two lost the floor's slab, a common of -71 where the shell is the answer, and passed their checks (decision
-// 81001). The offset carried the inside wall's surface on past its edge with its parameters moved, its edges grew to 0.83 to
+// 3145). The offset carried the inside wall's surface on past its edge with its parameters moved, its edges grew to 0.83 to
 // cover that, and the check's margins grew with them. Each figure here is worked out apart from Kerf: the slab under a plane
 // by Pappus on the wall's section (the Bézier's offset by Gauss–Legendre, its arc join in closed form), the arc side's shell
 // by Pappus on concentric arcs, the wedge under a tilted plane by integrating its depth over the floor.
@@ -55,7 +55,7 @@ public class OffsetShellBooleanTests(ITestOutputHelper output)
     }
 
     // Refused loudly: the result proved wrong by the check (kerf.invalid-result), or a section edge it lost found
-    // (boolean.section-edge-lost, kernel decision 89101), which comes first where both would
+    // (boolean.section-edge-lost, kernel decision 3342), which comes first where both would
     private static void Refused(Diagnostic error) =>
         Assert.True(error.Code.Value is "kerf.invalid-result" or "boolean.section-edge-lost", error.ToString());
 
@@ -225,7 +225,7 @@ public class OffsetShellBooleanTests(ITestOutputHelper output)
         }
     }
 
-    // ---- What review 1 found the check passing (decision 81004) ----
+    // ---- What review 1 found the check passing (decision 3148) ----
 
     // The shell 2 thick less a box whose top is 1e-5 below the rim: the ring left between them is thinner than the shell's
     // tolerance, and the cut made a solid of -0.0316, a success with no warning. A solid inside out is never right: refused
@@ -274,7 +274,7 @@ public class OffsetShellBooleanTests(ITestOutputHelper output)
                         shape.SubShapes<Kerf.Topology.Vertex>().Select(v => Kerf.Engine.Topology.Brep.Tool.Tolerance(v)).DefaultIfEmpty(0).Max());
     }
 
-    // A result still loose past a hundred times the 1e-4 asked says so, its value the tolerance (decision 81002)
+    // A result still loose past a hundred times the 1e-4 asked says so, its value the tolerance (decision 3146)
     private static void SaysItsLoose(Result<Part> made, double near)
     {
         Assert.True(made.IsSuccess, made.Error?.Message);
@@ -396,7 +396,7 @@ public class OffsetShellBooleanTests(ITestOutputHelper output)
 
     // Swarf's request 75: the shell 0.5 outwards, the bowl turned about Y, intersected with a box 100 × 100 × 62 centred on the
     // origin. It was made again for 4 gaps and left 2, each 1.03e-7 at a vertex of tolerance 1.01e-5 on the outer wall's seam,
-    // and said exact 0, its volume right. Kerf now vouches for it: the 2 gaps said within tolerance (kernel decision 91103);
+    // and said exact 0, its volume right. Kerf now vouches for it: the 2 gaps said within tolerance (kernel decision 3365);
     // and the volume is the one worked out apart
     [Fact]
     public void A_box_across_the_shell_of_a_bowl_turned_about_Y_is_vouched_for()
@@ -414,7 +414,7 @@ public class OffsetShellBooleanTests(ITestOutputHelper output)
         output.WriteLine($"common {measured:F4}, worked out apart {expected:F4}; {string.Join("; ", made.Diagnostics)}");
         Assert.Equal(expected, measured, 2e-3);
         // Vouched for: no gap at all (exact), or every gap left within a tenth of its vertex's tolerance and the kept result
-        // valid to the exact check (decision 91103, review 1's finding 2); so an info, not a warning (decision 91057, the
+        // valid to the exact check (decision 3365, review 1's finding 2); so an info, not a warning (decision 3373, the
         // owner's ruling): exact 0, 2 gaps left, both within tolerance
         var said = Assert.Single(made.Diagnostics, x => x.Code.Value == "boolean.made-again-closed");
         Assert.Equal(0, said.Values.Single(v => v.Name == "exact").Value);
@@ -430,7 +430,7 @@ public class OffsetShellBooleanTests(ITestOutputHelper output)
     // 54.1° about Z and moved by (2.81, 21.06, 22.53). The subtract is made again and keeps a way that leaves 2 gaps, each
     // within a tenth of its vertex's tolerance, but the kept result fails the exact check (an edge 1.164 times its tolerance
     // from its face, from the offset shell, which fails it too): round 1 vouched for it, and now the exact check turns
-    // gaps-left-within-tolerance off (kernel decision 91103). The intersect with the same box, which passes, is vouched for.
+    // gaps-left-within-tolerance off (kernel decision 3365). The intersect with the same box, which passes, is vouched for.
     // The volumes are pinned by the shell's: the two pieces make it up
     [Fact]
     public void A_way_kept_with_gaps_within_tolerance_isnt_vouched_for_where_it_fails_the_exact_check()
@@ -450,7 +450,7 @@ public class OffsetShellBooleanTests(ITestOutputHelper output)
         Assert.True(Value(cut, "gaps-left") > 0, cut.ToString());
         Assert.Equal(0, Value(cut, "exact"));
         Assert.Equal(0, Value(cut, "gaps-left-within-tolerance"));
-        // Not vouched for, so still a warning (decision 91057); the intersect, vouched for, is an info
+        // Not vouched for, so still a warning (decision 3373); the intersect, vouched for, is an info
         Assert.Equal(Severity.Warning, cut.Severity);
         var common = Assert.Single(inside.Diagnostics, d => d.Code.Value == "boolean.made-again-closed");
         Assert.True(Value(common, "gaps-left") > 0, common.ToString());

@@ -258,7 +258,7 @@ public class ChFi3dBuilderNativeTests
         ["pyramid_apex_four_edges"] = -1,
         ["D1_partial_cone_apex"] = -2,
         ["F1_partial_torus"] = -1,
-        // The corner plates' kernel isotropic (decision 89005): the case's corner plates moved from
+        // The corner plates' kernel isotropic (decision 3333): the case's corner plates moved from
         // native's, so its data structure is native's in shape only
         ["b3d_fail_box_top_edges_r6"] = -1,
     };
@@ -271,7 +271,7 @@ public class ChFi3dBuilderNativeTests
         ["D1_partial_cone_apex"] = 66874.229805177427,
         // The envelope of the balls (unit 15AK), where native's is the sweep of circles in the plane square to the edge
         ["box_edge_evolving"] = 997638.96728569805,
-        // The corner plates' kernel isotropic (decision 89005), native's 899.61866126167138; invalid as native's
+        // The corner plates' kernel isotropic (decision 3333), native's 899.61866126167138; invalid as native's
         // (KnownInvalidResults)
         ["b3d_fail_box_top_edges_r6"] = 899.3690351778298,
     };

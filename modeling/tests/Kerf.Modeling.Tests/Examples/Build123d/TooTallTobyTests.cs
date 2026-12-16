@@ -123,7 +123,7 @@ public class TooTallTobyTests(ITestOutputHelper output)
         Sketch bottomOuter = Offset(new SlotOverall(45, 38), 3).Value;
         Sketch topOuter = Placement.Translation(0, 0, 133 - 30) * Offset(new SlotOverall(60, 4), 3).Value;
         // Edge for edge, as build123d's loft joins them: a slot has no corners, so the loft's own pairing would join the
-        // two slots by arc length, and its sections between would not be slots (decision 90104)
+        // two slots by arc length, and its sections between would not be slots (decision 3310)
         var drawn = new ModelLoftOptions { CornerPairing = CornerPairing.DrawingOrder };
         Part p = Loft([bottomOuter, topOuter], drawn).Value.Part;
         p -= Loft([new SlotOverall(45, 38), Placement.Translation(0, 0, 133 - 30) * new SlotOverall(60, 4)], drawn).Value.Part;
@@ -387,7 +387,7 @@ public class TooTallTobyTests(ITestOutputHelper output)
         Check("ppp0104", AngleBracket(), Independent.AngleBracket(), Steel, 310, 23, 62, (-19, -19, -23), (61, 19, 28));
 
     // The tutorial's answer is 57.08 g; the script's part, and Kerf's, are 56.73 g, inside its ±1 g. Kerf's loft, joining
-    // the slots as drawn (decision 90104), makes 20 faces and 46 edges where ThruSections made 18 and 40
+    // the slots as drawn (decision 3310), makes 20 faces and 46 edges where ThruSections made 18 and 40
     [Fact]
     public void PartyPack0105PasteSleeve() =>
         Check("ppp0105", PasteSleeve(), Independent.PasteSleeve(), Abs, 57.08, 20, 46, (-33, -22, -30), (33, 22, 103));

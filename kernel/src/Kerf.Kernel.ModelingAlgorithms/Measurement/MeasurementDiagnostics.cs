@@ -62,7 +62,7 @@ public static class MeasurementDiagnostics
 
     /// <summary>
     /// The code of an edge–face intersection that reached its work limit or its depth limit before every place was settled:
-    /// <c>measurement.intersection-unsettled</c> (decision 89605). The value <c>parameter</c> is the edge curve's parameter
+    /// <c>measurement.intersection-unsettled</c> (decision 3227). The value <c>parameter</c> is the edge curve's parameter
     /// where it stopped (none where it stopped reading the face). A depth limit names the coordinates' size and the longest
     /// piece against the tolerance; past the measured precision envelope it also has the values <c>tolerance</c> and
     /// <c>needed</c>, the least tolerance within the envelope. Never a partial answer.
@@ -71,20 +71,20 @@ public static class MeasurementDiagnostics
 
     /// <summary>
     /// The code of an edge–face intersection that couldn't tell whether a run of the edge near the face's surface is near
-    /// the face itself, the point classifier leaving it undecided: <c>measurement.intersection-undecided</c> (decision 89604).
+    /// the face itself, the point classifier leaving it undecided: <c>measurement.intersection-undecided</c> (decision 3226).
     /// The message names the point.
     /// </summary>
     public static DiagnosticCode IntersectionUndecided { get; } = new("measurement.intersection-undecided");
 
     /// <summary>
-    /// The code of an edge–face intersection with a face or edge of a kind it can't certify (decision 89601), naming the
+    /// The code of an edge–face intersection with a face or edge of a kind it can't certify (decision 3223), naming the
     /// kind: <c>measurement.intersection-unsupported</c>.
     /// </summary>
     public static DiagnosticCode IntersectionUnsupported { get; } = new("measurement.intersection-unsupported");
 
     /// <summary>
     /// The code of the warning an edge–face intersection gives where a touch may be two crossings that couldn't be told
-    /// apart within the work limit: <c>measurement.intersection-may-be-two</c> (decision 89606).
+    /// apart within the work limit: <c>measurement.intersection-may-be-two</c> (decision 3228).
     /// </summary>
     public static DiagnosticCode IntersectionMayBeTwo { get; } = new("measurement.intersection-may-be-two");
 }

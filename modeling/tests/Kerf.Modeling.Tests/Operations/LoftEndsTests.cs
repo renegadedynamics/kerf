@@ -1,4 +1,4 @@
-// The loft's tapered and curvature-continuous ends (L5, decisions 89701 to 89706): Perpendicular's taper (the take-off or
+// The loft's tapered and curvature-continuous ends (L5, decisions 3255 to 3260): Perpendicular's taper (the take-off or
 // draft angle) and SectionCondition.Curvature (G2 to faces), at one end and both, with 2, 3 and 5 sections, with holes and
 // rails, at scales 1e-3 and 1e4; G2 checked by an independent measure of both surfaces' curvature across the section
 // edge, from their own evaluators, at many points; and the refusals.
@@ -35,7 +35,7 @@ public class LoftEndsTests
         var made = Loft(sections, options);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.True(made.Value.Part.IsValid);
-        // Every curvature end built is proved (decision 90201)
+        // Every curvature end built is proved (decision 3207)
         foreach (var end in new[] { made.Value.Report.Start, made.Value.Report.End })
             if (end?.CurvatureFromRequested is not null)
                 Assert.True(end.Proved, "a curvature end built but not proved");
@@ -140,7 +140,7 @@ public class LoftEndsTests
     // A sphere of radius 10 cut at z = 6, the part below the cut (the loft leaving it upward carries it on), its rim a circle
     // of radius 8; and a sphere of radius 5 about z = 23 cut at z = 20, the part above, its rim a circle of radius 4 (the
     // loft arriving into it); both scaled. Before review 10 the dome was the cap above its rim, which the loft runs on over
-    // (decision 89729): the same sphere at the rim, so the same loft
+    // (decision 3275): the same sphere at the rim, so the same loft
     private static (List<Face> Faces, Wire Rim) Dome(double s) { var (part, rim) = Cut(new Sphere(10 * s), P(0, 0, 6 * s), Up, below: true); return (part.Faces().ToList(), rim); }
 
     private static (List<Face> Faces, Wire Rim) Cap(double s)
@@ -281,7 +281,7 @@ public class LoftEndsTests
     [InlineData(11.087855824775927, 4.171391295348942, 10.80949362172256, 5.074628001113715, 22.20459609395107, 1.0467643763622103, false, 1e-3)]
     [InlineData(10.713609439653162, 4.65236587666551, 9.514394876786692, 6.180318308146819, 22.224733763013376, 1.1673280748852193, true, 1.0)]
     // Review 3 of L5, its sweep's seed 11, k = 39: 9.94e-7 reported, 1.002e-6 measured independently, before the curvature
-    // field was refined against the loft's own measure, both terms together (decision 89710)
+    // field was refined against the loft's own measure, both terms together (decision 3264)
     [InlineData(15.940107002826458, 8.83914195785259, 9.82757007089796, 6.18994545060673, 25.75561992626433, 0.7731870635287776, true, 1.0)]
     public void Curvature_chained_onto_a_loft_holds_between_its_measured_points(double a, double b, double r1, double r2, double h, double weight, bool noOvershoot, double s)
     {
@@ -302,7 +302,7 @@ public class LoftEndsTests
     [InlineData(1e4)]
     public void Curvature_with_NoOvershoot_takes_a_quintic_end_span(double s)
     {
-        // Decision 89711: every span the monotone cubic raised to degree 5 exactly, the end span's first three poles set by
+        // Decision 3265: every span the monotone cubic raised to degree 5 exactly, the end span's first three poles set by
         // the section, its derivative and its second derivative, so G2 is exact; 2, 3 and 5 sections, one end and both
         var (dome, rim) = Dome(s);
         var (cap, top) = Cap(s);
@@ -312,7 +312,7 @@ public class LoftEndsTests
             var made = Built(sections, start);
             Assert.Equal(5, made.Report.LargestDegree.V);
             Assert.InRange(made.Report.Start!.AngleFromRequested!.Value.Radians, 0, 1e-12);
-            // The figure reported is the proof's bound where the search is spared (decision 90211): within the tolerance
+            // The figure reported is the proof's bound where the search is spared (decision 3217): within the tolerance
             // and at least the bound; the loft's own bending, measured independently, is exact to rounding
             Assert.InRange(made.Report.Start.CurvatureFromRequested!.Value, made.Report.Start.CurvatureFromRequestedBound!.Value, 1e-6);
             var (curvature, angle) = Across(made.Part, dome, rim, Up, 8 * s);
@@ -334,7 +334,7 @@ public class LoftEndsTests
             Assert.Equal(5, made.Value.Report.LargestDegree.V);
             Assert.InRange(Across(made.Value.Part, dome, rim, Up, 8 * s).Curvature, 0, 1e-12);
             Assert.InRange(Across(made.Value.Part, cap, top, Up, 4 * s).Curvature, 0, 1e-12);
-            // The proof's bound where the search is spared (decision 90211); the loft's bending itself is exact, above
+            // The proof's bound where the search is spared (decision 3217); the loft's bending itself is exact, above
             Assert.InRange(made.Value.Report.End!.CurvatureFromRequested!.Value, made.Value.Report.End.CurvatureFromRequestedBound!.Value, 1e-6);
             Assert.False(made.Value.Report.Overshoot.Proved);
             Assert.True(made.Value.Report.Overshoot.Largest > 0.1);
@@ -353,7 +353,7 @@ public class LoftEndsTests
     [InlineData(1e4)]
     public void Curvature_with_NoOvershoot_warns_naming_the_end_and_a_weight_proved(double s)
     {
-        // Review 4, S1 (decision 89721): at weight 2 the dome's quintic end span carries the loft 21% of its size past its
+        // Review 4, S1 (decision 3267): at weight 2 the dome's quintic end span carries the loft 21% of its size past its
         // sections; the warning names the curvature end, and the largest of a half, a quarter and a tenth of its weight at
         // which the loft is proved within them: a quarter, 0.5
         var (dome, rim) = Dome(s);
@@ -381,7 +381,7 @@ public class LoftEndsTests
         // silently, before review 1). Given the part above the cut, under the loft, it was refused: since review 9 for
         // its angle (2e-7 rad) beside the faces' corners, where the box's side, holding the sliver's points within the
         // hold distance past its own boundary, carried on farther. Given the part below, beyond the section (decision
-        // 89729), the sliver is taken where it holds the section inside its boundary (review 10's S1), and the loft
+        // 3275), the sliver is taken where it holds the section inside its boundary (review 10's S1), and the loft
         // follows each face, meeting the faces' corners as a box's: built, G1 to the face under each point by position
         var c = 10 * Math.Cos(1e-3);
         var fused = new Box(30, 40, 40, placement: Placement.FromFrame(Frame3D.At(P(c - 15, 0, 0), new Vector3D(1, 0, 0), Up))).Add(new Cylinder(10, 40)).Value;
@@ -437,7 +437,7 @@ public class LoftEndsTests
         // curvature in the middle of a square's edge. Its curvature field only halves its difference each round there
         // (the curvature's slope jumps), and so reaches the tolerance at the points it is refined at: no longer refused
         // as stalled, it went on to the self-intersection check, which refuses this narrowing loft as it did before
-        // review 1. Since decision 89727 each piece is split where the section changes face and searched in the face's
+        // review 1. Since decision 3273 each piece is split where the section changes face and searched in the face's
         // parameter too, which comes within 1.4e-5 mm of the joint and finds the field 1.48e-6 off there, which halving
         // the field's spans six times doesn't reach: refused for that instead, loudly either way
         var square = Rect(20, 20, 0);
@@ -539,7 +539,7 @@ public class LoftEndsTests
             Assert.InRange(Across(Built([rim, Circle(4, 20)], new ModelLoftOptions { Start = new SectionCondition.Curvature(dome, weight) }).Part, dome, rim, Up, 8).Curvature, 0, 1e-6);
     }
 
-    // ---- Curvature with rails (decision 89720) ----
+    // ---- Curvature with rails (decision 3266) ----
 
     // The dome's meridians from its rim (r 8, z 6) to the circle r 6 at z 8, exact arcs on the sphere, at angle phi
     private static Curve Meridian(double phi, double s)
@@ -573,7 +573,7 @@ public class LoftEndsTests
         var curvature = new SectionCondition.Curvature(dome);
         foreach (var rails in new[] { Quarters, [0, Math.PI] })
             HoldsWithRails(Built([rim, Circle(6 * s, 8 * s)], WithRails(curvature, rails.Select(phi => Meridian(phi, s)))), dome, rim, 8 * s);
-        // NoOvershoot too, its end span a quintic (decision 89711): G2 as exactly, its overshoot measured
+        // NoOvershoot too, its end span a quintic (decision 3265): G2 as exactly, its overshoot measured
         HoldsWithRails(Built([rim, Circle(6 * s, 8 * s)], WithRails(curvature, Quarters.Select(phi => Meridian(phi, s)), LoftInterpolation.NoOvershoot)), dome, rim, 8 * s);
         // One rail moves the section's centre with it, so the loft leaves the dome at an angle: refused as that, naming the rail
         var one = Refused([rim, Circle(6 * s, 8 * s)], WithRails(curvature, [Meridian(0.3, s)]));
@@ -622,7 +622,7 @@ public class LoftEndsTests
         var made = Built([rim, Rect(8, 8, 20)], WithRails(new SectionCondition.Curvature(dome), [Bent(Math.PI / 4), Bent(5 * Math.PI / 4)]));
         HoldsWithRails(made, dome, rim, 8);
         // Four corner rails, NoOvershoot: its quintic end span swung by the rails, the surface's degree along the loft
-        // found to hold the slope leaving the section too (decision 89721: to positions alone it leaned 2.4e-7 rad off);
+        // found to hold the slope leaving the section too (decision 3267: to positions alone it leaned 2.4e-7 rad off);
         // its overshoot warned, naming the curvature end
         var four = Loft([rim, Rect(8, 8, 20)], WithRails(new SectionCondition.Curvature(dome), [.. Quarters.Select(phi => Bent(phi + Math.PI / 4))], LoftInterpolation.NoOvershoot));
         Assert.True(four.IsSuccess, four.Error?.Message);
@@ -720,7 +720,7 @@ public class LoftEndsTests
     {
         // A sphere of radius 10 kept below z = 6, lofted from its rim to an ellipse 6 by b at z = 20 on three rails 120°
         // apart, each leaving along the sphere at speed a, NoOvershoot: built, its own measure must find what an
-        // independent one finds at 2000 points along the rim (decision 89725's search), within 1e-6
+        // independent one finds at 2000 points along the rim (decision 3271's search), within 1e-6
         var sphere = new Sphere(10);
         var below = Split(sphere, Frame3D.At(P(0, 0, 6), new Vector3D(1, 0, 0), Up), Keep.Bottom).Value;
         var dome = below.Faces().Where(x => !x.ToSurface().Value.TryGetPlane(out _)).ToList();
@@ -743,7 +743,7 @@ public class LoftEndsTests
     {
         // The dome's lofts with rails along its meridians, moved 1e5 along x: there the surfaces' rounding is moved into
         // their curvature, so each loft either holds G2 within 1e-6 measured independently (its own measure within half
-        // that, decision 89725), or is refused saying the loft lies far from the origin (review 5's S3, found after)
+        // that, decision 3271), or is refused saying the loft lies far from the origin (review 5's S3, found after)
         const double ox = 1e5;
         Point3D Q(double x, double y, double z) => P(ox + x, y, z);
         var (above, rim) = Cut(new Sphere(10, placement: Placement.FromFrame(Frame3D.At(Q(0, 0, 0), new Vector3D(1, 0, 0), Up))), Q(0, 0, 6), Up, below: true);
@@ -808,7 +808,7 @@ public class LoftEndsTests
     public void Curvature_onto_a_spline_face_is_searched_between_its_knot_lines(int nu, double eps, double i0, bool builds)
     {
         // An open loft from the face's edge, a straight section of one span, to a parallel segment: built, an independent
-        // measure at 2000 points finds it within 1e-6 and its own report reads at least 0.98 of that (decision 89726);
+        // measure at 2000 points finds it within 1e-6 and its own report reads at least 0.98 of that (decision 3272);
         // else refused, loudly, for the bending it couldn't follow
         var face = Bumped(nu, eps, i0);
         var section = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Line(P(0, 0, 0), P(10, 0, 0)).Value]).Value;
@@ -856,7 +856,7 @@ public class LoftEndsTests
     [InlineData(0.0, true)]
     public void Curvature_onto_a_face_whose_parameter_bunches_along_its_edge_is_searched_in_that_parameter(double eps, bool builds)
     {
-        // An open loft from the face's edge, a straight section, to a parallel segment (decision 89727). Built, it must be
+        // An open loft from the face's edge, a straight section, to a parallel segment (decision 3273). Built, it must be
         // within 1e-6 measured independently at 2000 points spread evenly over the face's own parameter along the edge and
         // 2000 along the section, and its own report read at least 0.98 of that; else refused, loudly, for the bending it
         // couldn't follow, naming more than the tolerance
@@ -879,7 +879,7 @@ public class LoftEndsTests
             Across(made.Value.Surface, [face], section, new Vector3D(0, 1, 0), 5, points: 2000).Curvature);
         Assert.InRange(independent, 0, 1e-6);
         // Under 1e-12 both readings are rounding (eps 0 reads about 1e-15 on either), whose last bits the high-degree
-        // cache moved (decision 90231): the 0.98 check means an under-read only above that
+        // cache moved (decision 3169): the 0.98 check means an under-read only above that
         Assert.True(own >= 0.98 * independent || independent < 1e-12, $"own {own:G3} reads under the independent {independent:G3}");
     }
 
@@ -973,7 +973,7 @@ public class LoftEndsTests
         Assert.Equal(0, Value(refused, "section"));
         Assert.Contains("Rail 2 crosses the sections too unevenly", refused.Message);
         // At a Tangent end the fitted rails' loft folds, and each build is large (97,100 poles): the search for end weights
-        // that build stops at its work limit, refused with the same code (decision 89724; it searched 9 builds, 7-14 s).
+        // that build stops at its work limit, refused with the same code (decision 3270; it searched 9 builds, 7-14 s).
         // The limit counts poles, not time, so the outcome itself says it was reached: no clock here (review 6, N5)
         var folded = Refused([.. heights.Select(z => (Shape)Circle(10, z))], WithRails(new SectionCondition.Tangent(side), [Alternating(10, 0), Alternating(-10, 1)]));
         Assert.Equal(ConstructionDiagnostics.LoftFolds, folded.Code);
@@ -986,9 +986,9 @@ public class LoftEndsTests
     {
         var (dome, rim) = Dome(1);
         var curvature = new SectionCondition.Curvature(dome);
-        // Straight: no end conditions at all (NoOvershoot takes it in a quintic end span: decision 89711)
+        // Straight: no end conditions at all (NoOvershoot takes it in a quintic end span: decision 3265)
         Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Refused([rim, Circle(4, 20)], new ModelLoftOptions { Interpolation = LoftInterpolation.Straight, Start = curvature }).Code);
-        // Rails are taken through their maps (decision 89720): see Curvature_with_rails_*
+        // Rails are taken through their maps (decision 3266): see Curvature_with_rails_*
         // A point end has no faces
         Assert.Equal(ModelingDiagnostics.LoftOptionsConflict, Refused([rim, ShapeFactory.VertexAt(P(0, 0, 20))], new ModelLoftOptions { End = curvature }).Code);
         // A face the section isn't on
@@ -1276,8 +1276,8 @@ public class LoftEndsTests
     // Review 10's M2: the section runs along the joint between B (beyond it, bending 3e-6 of 1/size across it) and a flat
     // face under the loft, tangent to it there. Ranked by how far each carries on along the loft's way, either way, the
     // flat face beneath took over: a Curvature end built flat reading nought, 2.98e-6 off B. The flat face is passed over
-    // now (decision 89729), in either order, with a warning naming it where it would have been taken; the two faces, told
-    // apart by the side test's steps, meet G1 and only their bending differs, which the loft takes from B (decision 89732)
+    // now (decision 3275), in either order, with a warning naming it where it would have been taken; the two faces, told
+    // apart by the side test's steps, meet G1 and only their bending differs, which the loft takes from B (decision 3278)
     [InlineData("under", true, 1.0)]
     [InlineData("under", false, 1e-3)]
     [InlineData("underbez", true, 1e4)]
@@ -1306,9 +1306,9 @@ public class LoftEndsTests
     }
 
     [Theory]
-    // The same faces with B tilted 1e-3 rad against the flat face: built on B since review 10 (decision 89729), refused by
-    // round 11's backstop (decision 89732) though right. Each face's side is read now off its own edge along the section,
-    // the edge they share (decision 89733): B lies beyond, the flat under the loft, so the loft carries on B, and the flat
+    // The same faces with B tilted 1e-3 rad against the flat face: built on B since review 10 (decision 3275), refused by
+    // round 11's backstop (decision 3278) though right. Each face's side is read now off its own edge along the section,
+    // the edge they share (decision 3279): B lies beyond, the flat under the loft, so the loft carries on B, and the flat
     // is passed over and named
     [InlineData("under", true, true, 1.0)]
     [InlineData("under", false, true, 1e-3)]
@@ -1341,7 +1341,7 @@ public class LoftEndsTests
     // section's size 5 s at least) beside B tilted 1e-3 rad built flat, reading nought. Review 12's S1: told by its nearest
     // edge, with the section inside the strip nearer its far edge (`holdsIn` hold distances in) the far edge said it lay
     // beyond, and it was taken: built flat again, 1e-3 rad off B, silently. Round 11 refused them all as disagreeing.
-    // Matched now by their edges along the section (decision 89733): B beyond by its edge within the hold distance, the
+    // Matched now by their edges along the section (decision 3279): B beyond by its edge within the hold distance, the
     // strip under by its edge B meets, or, with both its edges within the hold distance, narrower than the tolerance and
     // part of the section: the loft carries on B, and the strip is passed over and named
     [InlineData("under", 1.0, 0.0, 1.0, true, true)]
@@ -1376,7 +1376,7 @@ public class LoftEndsTests
     [Theory]
     // The same strip with B bending 3e-6 of 1/size, tangent to it: built flat in review 11 and, with the section inside the
     // strip nearer its far edge, in review 12. The strip's side is told by its edge B meets (review 12's S1), so the two,
-    // meeting G1, are told apart and the loft bends as B (decision 89732), with the strip passed over and named
+    // meeting G1, are told apart and the loft bends as B (decision 3278), with the strip passed over and named
     [InlineData("under", 1.0, 0.0, 1.0, true)]
     [InlineData("underbez", 0.5, 0.0, 1e4, false)]
     [InlineData("under", 2.9, 0.0, 1e-3, true)]
@@ -1406,7 +1406,7 @@ public class LoftEndsTests
             Assert.True(Across(made.Value.Surface, flats, onEdge, new Vector3D(0, 1, 0), 5 * s, at: at).Curvature > 2e-6, "built flat");
         }
         // The strip passed over and named: under the loft, or, with both its edges within the hold distance of the section,
-        // narrower than the tolerance (decision 89733)
+        // narrower than the tolerance (decision 3279)
         var named = made.Diagnostics.Where(d => d.Code == ModelingDiagnostics.LoftFaceUnderLoft || d.Code == ModelingDiagnostics.LoftFaceSliver).ToList();
         Assert.NotEmpty(named);
         Assert.All(named, d => Assert.Equal(flatFirst ? 0 : 1, Value(d, "face")));
@@ -1416,7 +1416,7 @@ public class LoftEndsTests
     // Round 11: the section inside a strip under the loft exactly a hold distance from B, B bending otherwise. B held the
     // section at some of its points and not at others, so the loft followed B, then the strip, then B, and the G2 search
     // split its span at every change of face, down to a millionth of it: it ran for hours (on 17d4162b5 too); round 11
-    // refused it after 16 + 4 changes per face. Each run is decided once now (decision 89733), so faces can't take turns,
+    // refused it after 16 + 4 changes per face. Each run is decided once now (decision 3279), so faces can't take turns,
     // but whether B's edge, exactly a hold distance off, is matched is decided by rounding: where it isn't, the strip (by
     // its far edge) lies beyond and B's edge between one and two hold distances away, and the two disagree, so the run is
     // refused (the band); where it is, the strip is a sliver and the loft carries on B
@@ -1453,7 +1453,7 @@ public class LoftEndsTests
     [Theory]
     // Review 12's S2: two walls under the loft holding the whole section, 0.583 rad apart (a groove the loft rises out of),
     // or two beyond it. The first given was followed (under) or taken (beyond), and the warning said the section lay only on
-    // it. Refused now, naming both (decision 89732)
+    // it. Refused now, naming both (decision 3278)
     [InlineData(true, false, 1.0)]
     [InlineData(false, true, 1e-3)]
     [InlineData(true, true, 1e4)]
@@ -1477,7 +1477,7 @@ public class LoftEndsTests
     }
 
     [Theory]
-    // The groove above, each wall picked in turn for the section's run (decision 89733): built on the wall picked, with
+    // The groove above, each wall picked in turn for the section's run (decision 3279): built on the wall picked, with
     // or without a point naming the run, the run reported picked
     [InlineData(true, false, 1.0, true)]
     [InlineData(false, true, 1e-3, false)]
@@ -1509,7 +1509,7 @@ public class LoftEndsTests
     }
 
     [Fact]
-    // A pick that can't be used is refused, never ignored (decision 89733): its face not among the end's faces, its face
+    // A pick that can't be used is refused, never ignored (decision 3279): its face not among the end's faces, its face
     // not holding the section where it is picked, or its point off the section
     public void A_pick_that_cannot_be_used_is_refused()
     {
@@ -1808,7 +1808,7 @@ public class LoftEndsTests
     }
 
     [Theory]
-    // Known limit (decision 89733's clause 9): today E is missed and the loft carries U on, off E on its 20 µm. Pinned so a
+    // Known limit (decision 3279's clause 9): today E is missed and the loft carries U on, off E on its 20 µm. Pinned so a
     // change is seen; the strict test below is what a sound search must pass
     [InlineData("longedge")]
     [InlineData("onedip")]
@@ -1830,7 +1830,7 @@ public class LoftEndsTests
         }
     }
 
-    [Theory(Skip = "known limit, decision 89733's clause 9: the nearest-approach search filters by the section's point spacing and assumes one dip between two edge points (review 14's S2; for 0.13.0)")]
+    [Theory(Skip = "known limit, decision 3279's clause 9: the nearest-approach search filters by the section's point spacing and assumes one dip between two edge points (review 14's S2; for 0.13.0)")]
     [InlineData("longedge")]
     [InlineData("onedip")]
     [InlineData("twodip")]
@@ -1853,7 +1853,7 @@ public class LoftEndsTests
     }
 
     [Theory]
-    // A face under the loft alone, or with another face under it: refused after review 10 (decision 89729), though built
+    // A face under the loft alone, or with another face under it: refused after review 10 (decision 3275), though built
     // right before; since review 11's S2 the loft follows it, as before, with a warning naming it and the way the loft
     // leaves the section
     [InlineData(1.0)]

@@ -9,7 +9,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
-/// A point on a face no shell holds (decision 89201): <c>IsOnFace</c> and <c>ClassifyPoint</c> read its distance from the
+/// A point on a face no shell holds (decision 3336): <c>IsOnFace</c> and <c>ClassifyPoint</c> read its distance from the
 /// face against the tolerance asked. OCCT's solid classifier walks only shells' faces, so before 0.12 a point more than 1e-12
 /// off a loose face was off it, whatever the tolerance.
 /// </summary>

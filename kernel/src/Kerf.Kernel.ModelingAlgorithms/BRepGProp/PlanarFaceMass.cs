@@ -36,7 +36,7 @@ internal static class PlanarFaceMass
 
     /// <summary>
     /// <see cref="TryVolume(in Face, Domain, in Point3D, out double)"/>, also for edges whose pcurves are ellipses, or lines,
-    /// circles or ellipses trimmed: Kerf (decision 90304, placeholder), for the split's check, whose pieces' planar faces are
+    /// circles or ellipses trimmed: Kerf (decision 3347, placeholder), for the split's check, whose pieces' planar faces are
     /// bounded by the section's trimmed lines and the ellipses where a plane crosses a cylinder. The measurements' own figures
     /// don't take it, so they don't move.
     /// </summary>

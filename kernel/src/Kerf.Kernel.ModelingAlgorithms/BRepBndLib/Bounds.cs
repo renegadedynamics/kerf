@@ -1189,7 +1189,7 @@ internal static partial class Bounds
                 }
             }
 
-            // Kerf (decision 90651): and no fifth edge. OCCT reads only the first four, so a sphere whose seam and poles
+            // Kerf (decision 3170): and no fifth edge. OCCT reads only the first four, so a sphere whose seam and poles
             // came first was a natural restriction however many holes followed, and its box the untrimmed sphere's: a face
             // with a hole wire, or any edge past its two bounds each way, is trimmed and goes on to AdjustFaceBox
             if (nu == 2 && nv == 2 && nbEdges == 4)
@@ -1371,7 +1371,7 @@ internal static partial class Bounds
                 }
                 else if (!double.IsNaN(asked[side]) && (side < 3 ? e[side] - f[side] : f[side] - e[side]) > TightSlack(f[side]))
                 {
-                    // Kerf (decision 90651): a sphere's or torus's critical point in the range may yet lie out of the face (in a
+                    // Kerf (decision 3170): a sphere's or torus's critical point in the range may yet lie out of the face (in a
                     // hole, or past a trim across the range), which the range alone can't tell: each is classified in the trim
                     TrimCut trimmed = TrimmedCut(bs.Face(), range, side, asked[side], ref trim, ref trimTried, out double to);
                     switch (trimmed)
@@ -1387,7 +1387,7 @@ internal static partial class Bounds
                             break;
                         case TrimCut.NotApplicable:
                         case TrimCut.Bound:
-                            // Any other surface (decision 90651): the side stays the surface's only where it is the face's to
+                            // Any other surface (decision 3170): the side stays the surface's only where it is the face's to
                             // within TightSlack, by its boundary or a point proved in the face; else a free-form surface's
                             // critical points are proved out of the trim (the proved query, given the trim), or it is said
                             if (!SideTight(bs, range, side, f[side], e[side], ref trim, ref trimTried))
@@ -1545,10 +1545,10 @@ internal static partial class Bounds
         Bound,
     }
 
-    // Why a face's box side is the surface's over its range and not proved tight (decision 90651)
+    // Why a face's box side is the surface's over its range and not proved tight (decision 3170)
     internal const string TrimUndecided = "a trimmed face whose extreme isn't proved in or out of the face";
 
-    // Kerf (decision 90651): for a sphere's or a ring torus's side that CutProved left uncut because a critical point of the
+    // Kerf (decision 3170): for a sphere's or a ring torus's side that CutProved left uncut because a critical point of the
     // coordinate beyond the bound lies in the range, each such point is classified in the face's trim (TrimPoints), highest
     // first. The first in the face is the face's extreme that way (a real point of it, the boundary below it): where it is the
     // highest the side is kept as it was (the surface's, to the bit), else cut to it; where all are out, the extreme is on
@@ -1719,7 +1719,7 @@ internal static partial class Bounds
     // undecided: a line along a boundary edge is undecided all along, and would otherwise be halved 2^24 times
     private const int MaxTrimPieces = 256;
 
-    // How near a side must be to a real point of the face to be its tight side (decision 90651): a millionth of the
+    // How near a side must be to a real point of the face to be its tight side (decision 3170): a millionth of the
     // coordinate's size, at least a millionth of a unit
     internal static double TightSlack(double value) => 1e-6 * Math.Max(1, Math.Abs(value));
 
@@ -1816,7 +1816,7 @@ internal static partial class Bounds
         return false;
     }
 
-    // Kerf (decision 90651): whether a surface of revolution's coordinate has no critical point beyond the bound in the face.
+    // Kerf (decision 3170): whether a surface of revolution's coordinate has no critical point beyond the bound in the face.
     // Where its basis curve (a B-spline or Bézier) lies in a plane through the axis, a point of it at distance ρ from the
     // axis and height h turns to ρ(cos u r + sin u n) + h z, so coordinate k is ρ(α cos u + β sin u) + h z_k + O_k, with
     // α, β the k-th coordinates of r and n: its partial in u vanishes only on the axis (ρ = 0, the range's own ends) or on

@@ -44,7 +44,7 @@ public sealed class WarningHistory
     /// and shapes: the warnings of that step's result, where it returned one.
     /// </summary>
     /// <remarks>
-    /// Each is the same <see cref="Diagnostic"/> instance wherever it is carried (decision 91056): the result's, this
+    /// Each is the same <see cref="Diagnostic"/> instance wherever it is carried (decision 3372): the result's, this
     /// history's, and every later object's <see cref="ModelShape.Warnings"/> that holds this history, so a caller may tell
     /// "the same warning" by reference. A later step that raises a warning alike to one it carries raises its own, a new
     /// instance.
@@ -165,7 +165,7 @@ internal static class WarningLog
     /// <remarks>
     /// An info (<see cref="Severity.Info"/>) is raised as it is, and carried as a warning is; with no step running it is
     /// written to the trace alone, never thrown: it needs no attention, so the figure it goes with isn't wrong without it
-    /// (decision 91055).
+    /// (decision 3371).
     /// </remarks>
     internal static void Raise(Diagnostic warning)
     {
@@ -185,7 +185,7 @@ internal static class WarningLog
 
     /// <summary>
     /// Whether any of <paramref name="raised"/> needs attention: a warning, not an info. Only those make a value that can't
-    /// carry them a failure (decisions 3031 and 91055).
+    /// carry them a failure (decisions 3031 and 3371).
     /// </summary>
     internal static bool NeedAttention(IReadOnlyList<Diagnostic> raised) => raised.Any(d => d.Severity != Severity.Info);
 
@@ -204,7 +204,7 @@ internal static class WarningLog
 
     /// <summary>
     /// Notes that the step running took in <paramref name="tagged"/>, an object with tags or made from tagged ones, so what
-    /// the step makes knows it (decision 83003): called as its shape is read.
+    /// the step makes knows it (decision 3402): called as its shape is read.
     /// </summary>
     internal static void ReadTagged(ModelShape tagged)
     {
@@ -219,7 +219,7 @@ internal static class WarningLog
     internal static ModelingException NotCarried(Diagnostic warning) => NotCarried([warning]);
 
     /// <summary>As <see cref="NotCarried(Diagnostic)"/>, for every warning a member raised: each an error, any info left out.</summary>
-    /// <remarks>Infos alone are never a failure (decision 91055): each caller asks <see cref="NeedAttention"/> first, and a
+    /// <remarks>Infos alone are never a failure (decision 3371): each caller asks <see cref="NeedAttention"/> first, and a
     /// call with none that needs it is Kerf's bug, said as one rather than made a failure with no error.</remarks>
     internal static ModelingException NotCarried(IReadOnlyList<Diagnostic> warnings)
     {

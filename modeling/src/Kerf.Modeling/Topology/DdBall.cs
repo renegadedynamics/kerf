@@ -7,7 +7,7 @@ namespace Kerf.Modeling;
 /// "Tight and rigorous error bounds for basic building blocks of double-word arithmetic", ACM TOMS 44, 2017), each with
 /// its proven relative error bound: <see cref="Add"/> (their Algorithm 6) 3u²/(1 − 4u), <see cref="Mul"/> (Algorithm 12,
 /// with a fused multiply–add) 4u², <see cref="Div"/> (Algorithm 17) 15u² + 56u³. Exact sums and products of doubles by
-/// the error-free transforms (Knuth's TwoSum, the FMA's TwoProd), barring underflow (decision 90202).
+/// the error-free transforms (Knuth's TwoSum, the FMA's TwoProd), barring underflow (decision 3208).
 /// </summary>
 internal readonly record struct Dd(double Hi, double Lo)
 {
@@ -79,7 +79,7 @@ internal readonly record struct Dd(double Hi, double Lo)
 /// cross terms, plus its own rounding (the double-double bound above, of the result's size), the radius itself summed in
 /// round-to-nearest and then raised by 128u (more than its few roundings take) and by 1e-300 (underflow in the
 /// error-free transforms). The radius never needs the operands' errors to be relative: a basis derivative's cancellation
-/// is carried as it happens (decision 90202).
+/// is carried as it happens (decision 3208).
 /// </summary>
 internal readonly record struct DdBall(Dd V, double R)
 {

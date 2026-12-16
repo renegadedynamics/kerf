@@ -5,7 +5,7 @@ using Kerf.Healing;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// The variational fill (decision 90001): one trimmed B-spline surface of degree 5 over a molded domain, its poles the
+/// The variational fill (decision 3327): one trimmed B-spline surface of degree 5 over a molded domain, its poles the
 /// least thin-plate energy over the domain with the loop's points along each side, and for an edge asked tangent its
 /// face's normal square to the surface's way across, held by penalties; solved by a sparse Cholesky factor, on finer grids
 /// in turn until one grid's inside moves less than half the tolerance from the last. Three-sided loops (stage 2).
@@ -28,19 +28,19 @@ internal static partial class PatchBuilder
     // own is hopeless: the fill's boundary converges at best as the sixth power of the cell size (degree 5)
     private const double FillHopelessPower = 6;
     // A domain corner wider than this is narrowed by bowing its sides inward: the thin plate's limit is smooth at a corner
-    // up to 90°, and singular past it (decision 90001)
+    // up to 90°, and singular past it (decision 3327)
     private const double FillCornerDegrees = 75;
     // Corners turning more than 180° less this (a cusp) are left to the plate
     private const double FillStraightDegrees = 10;
     // Corners turning less than this are left to the plate (review 1, S1): the domain's corner is narrowed to 75° while
     // the loop's is nearly straight, and the fill crimps into the corner, converged and within its tolerance but curving
     // there many times as tightly as elsewhere (the dome pentagon: 46 times at a turn of 11°, 15 at 25°, 7.5 at 30°, 1 at
-    // 72°). Leaving such a corner unnarrowed was tried and doesn't settle (decision 90001)
+    // 72°). Leaving such a corner unnarrowed was tried and doesn't settle (decision 3327)
     private const double FillNearlyStraightDegrees = 30;
     // A face curving more than this many times as tightly close to a corner as elsewhere pinches there and is declined:
-    // the fills of the reviews' and the PR's families reach 3.3 at most, a corner turning 30° on a dome 7.5 (decision 90001)
+    // the fills of the reviews' and the PR's families reach 3.3 at most, a corner turning 30° on a dome 7.5 (decision 3327)
     private const double FillPinchRatio = 6;
-    // The thin plate's weight against the boundary's at 8 cells; it falls as the cube of the cell size (decision 90001). Not
+    // The thin plate's weight against the boundary's at 8 cells; it falls as the cube of the cell size (decision 3327). Not
     // smaller: a boundary of cubic splines has third derivatives that jump at its knots, which a degree-5 surface's trace
     // can't follow on any grid not aligned with them; held with too little energy, the rows of poles next to the boundary
     // chase those jumps, and the inside within two cells of it moves 3 to 19 T from grid to grid (1e-10; at 1e-8 under
@@ -453,7 +453,7 @@ internal static partial class PatchBuilder
         // side a cubic Bézier leaving and arriving so (a corner's narrowing never narrows its sides' other corners: a thin
         // triangle's wide corner leaves its sharp ones as they are). One curve whichever the ends' turns: an arc where they
         // were exactly equal and a Bézier where not made a regular polygon's sides differ by rounding, its inside 2 to
-        // 31 T off its symmetry (decision 90001)
+        // 31 T off its symmetry (decision 3327)
         double limit = FillCornerDegrees * Math.PI / 180;
         var turnIn = new double[n];
         for (int i = 0; i < n; i++)

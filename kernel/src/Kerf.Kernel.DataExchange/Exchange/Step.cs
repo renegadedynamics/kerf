@@ -688,7 +688,7 @@ public static class Step
     }
 
     /// <summary>
-    /// Kerf (decision 91152): the warning of a read whose shapes hold edges or vertices with tolerances above the read's
+    /// Kerf (decision 3380): the warning of a read whose shapes hold edges or vertices with tolerances above the read's
     /// largest (<c>read.maxprecision.val</c>), which the read reaches only where the data's edges lie that far off its
     /// surfaces (<see cref="ExchangeDiagnostics.ToleranceGrown"/>). One pass over each shape's edges and vertices, each
     /// once, reading only their tolerances; null where none is past it.

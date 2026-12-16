@@ -4,7 +4,7 @@ using System.Numerics;
 
 namespace Kerf.Modeling;
 
-// The faces beside a loft's rails (decision 89503): each column between a rail and the next rail or stop made from
+// The faces beside a loft's rails (decision 3282): each column between a rail and the next rail or stop made from
 // the loft without rails by the rails' maps, blended across the column by a partition of unity, and represented exactly
 // (a tensor-product NURBS of the smallest degrees that hold it, found and then checked against the definition).
 internal static partial class ControlledLoft
@@ -40,7 +40,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// A loop's Curvature ends beside its rails (decision 89720): each end's section, faces and weight's scale, the faces'
+    /// A loop's Curvature ends beside its rails (decision 3266): each end's section, faces and weight's scale, the faces'
     /// cache, the loft without rails made again from a column's fields, and the second derivative added at each
     /// breakpoint inside a region (shared by the columns either side, so their edge stays one curve).
     /// </summary>
@@ -53,7 +53,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// How far a rail bends across a Curvature end's face unlike it (decision 89720): its second derivative's part along
+    /// How far a rail bends across a Curvature end's face unlike it (decision 3266): its second derivative's part along
     /// the face's normal against the face's bending along the rail's way, over its speed squared, over the larger of the
     /// face's largest principal curvature and one over the section's size, as the end is measured.
     /// </summary>
@@ -67,7 +67,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// The loft's rails applied to every loop's columns (decision 89503). Each column between a rail and the next rail or
+    /// The loft's rails applied to every loop's columns (decision 3282). Each column between a rail and the next rail or
     /// stop (a corner on any section, an open section's end, a lone rail's halfway point) takes S = β·S_L + (1 − β)·S_R:
     /// each side's map, a rail's (the similarity about the center that takes the loft's point at the rail to the rail's,
     /// and the rail's lift along the axis) or a stop's (none), and β the cubic that is 1 at the left with no slope and 0 at
@@ -187,7 +187,7 @@ internal static partial class ControlledLoft
                             $"Rail {rail.Index + 1} leaves section {s + 1} {angle * 180 / Math.PI:G3}° from the direction its condition asks: give the rail's spline a tangent condition there (along the loft's way), or leave the end free."),
                             [("rail", rail.Index), ("section", s), ("angle", angle)]);
                 }
-            // At a Curvature end each rail is the loft's edge, so its own bending there must be the faces' (decision 89720):
+            // At a Curvature end each rail is the loft's edge, so its own bending there must be the faces' (decision 3266):
             // no surface between the rails can change it. Its second derivative across the face against the face's bending
             // along the rail's way, measured as the end is
             var curving = new List<(int S, double X, Section Section, ImmutableArray<Face> Faces, double Scale)>();
@@ -258,7 +258,7 @@ internal static partial class ControlledLoft
         Func<double, Point3D> center, Frame frame, int count, int first, Func<int, bool> isTip, double[] v, double size,
         RailEnds? bending, (int Break, bool Free) leftBreak, (int Break, bool Free) rightBreak, (bool Start, bool End) conditioned)
     {
-        // A Curvature end's rounds (decision 89720): each made, measured, its field corrected once through the maps, then
+        // A Curvature end's rounds (decision 3266): each made, measured, its field corrected once through the maps, then
         // its failing spans refined
         var (corrected, breaksDone, refinements, stalled, before) = (false, false, 0, 0, double.PositiveInfinity);
         for (;;)
@@ -335,7 +335,7 @@ internal static partial class ControlledLoft
             var blend = left != right;
             // Where both maps agree, at the seventeen places and at three places of every span between the loft's knots and
             // either rail's
-            // (decision 89817; review 2 of L6, S1: two rails through nodes at every eightieth of the loft agreed at the
+            // (decision 3246; review 2 of L6, S1: two rails through nodes at every eightieth of the loft agreed at the
             // seventeen, which are nodes of both, and differed up to 3.9e-4 between them, so a column swung by one rail's map
             // missed the other's, and its faces parted at that rail's edge)
             bool Agree(SideMap a, SideMap b)
@@ -492,7 +492,7 @@ internal static partial class ControlledLoft
                 return worst <= 1e-11 * Math.Max(scale, 1e-300) + (shift == default ? 0 : 1e-14 * shift.Magnitude * weight);
             }
             // At an end with a condition the degree must also hold the surface's slope, which the end is measured on to 1e-7
-            // rad (decision 89721): a fit within 1e-11 of the points can lean off it by more (2.4e-7 rad, a quintic end
+            // rad (decision 3267): a fit within 1e-11 of the points can lean off it by more (2.4e-7 rad, a quintic end
             // span swung by four rails), so the slope leaving it is checked to a tenth of that against the surface's own.
             // The poles are those the points were held by (review 5, S4), and the surface's own slope is the same for every
             // candidate, so it is taken once a slice and end
@@ -529,7 +529,7 @@ internal static partial class ControlledLoft
             }
             var leastU = uBasis.Degree + (blend ? 3 : 0);
             // The degree across tried at five places along; where the surface as made then strays from its definition, once
-            // more at three places of every span along (decision 89815: a rail's feature between the five, a bump near one
+            // more at three places of every span along (decision 3244: a rail's feature between the five, a bump near one
             // end, can ask a higher degree across than they do; what built before is unchanged, as the first try held it)
             IEnumerable<double> across = [0.0, 0.3, 0.5, 0.7, 1.0];
             H4[,] made;
@@ -614,9 +614,9 @@ internal static partial class ControlledLoft
             column.Cuts = [.. cuts.Where(x => x > 1e-12 && x < 1 - 1e-12).Concat(column.Cuts).Distinct().Order()];
             return;
 
-            // The surface as made against each Curvature end's faces (decision 89720), measured as the end is (at each knot
+            // The surface as made against each Curvature end's faces (decision 3266), measured as the end is (at each knot
             // across the column and four points of each span, then every span searched across where all pass, decision
-            // 89725); where it isn't within 0.98 of the tolerance, the loft without rails is corrected through the maps
+            // 3271); where it isn't within 0.98 of the tolerance, the loft without rails is corrected through the maps
             // (once), or its failing spans refined: true to make it again
             bool Bend()
             {
@@ -668,7 +668,7 @@ internal static partial class ControlledLoft
                         if (a + 1 == spans)
                             Visit(a, hi);
                     }
-                    // Every span searched across once all pass (decision 89725): a field corrected at the Greville points
+                    // Every span searched across once all pass (decision 3271): a field corrected at the Greville points
                     // through a map meets the faces exactly there, and is most off between them, in bumps evenly spaced
                     // points can step over (review 6 of L5)
                     if (!offs.Any(x => !(x <= CurvatureRefined)))
@@ -722,7 +722,7 @@ internal static partial class ControlledLoft
             }
 
             // The loft without rails' second derivative at each end corrected so the surface as made bends as the faces do
-            // (decision 89720): there S_vv = 𝒜(U_vv) + terms U_vv doesn't touch, 𝒜 each side's share of its map's linear part
+            // (decision 3266): there S_vv = 𝒜(U_vv) + terms U_vv doesn't touch, 𝒜 each side's share of its map's linear part
             // (a stop's one, a dissimilar map's m = (g − c)/(q − c) across and one along the axis, a similar map's none), so
             // U_vv moves by 𝒜ᵀn times what the face's bending II(S_v, S_v) is off along its normal n, over |𝒜ᵀn|², at the
             // column's Greville points; its ends at a rail or a stop kept (the rail is the surface there; a stop's is the

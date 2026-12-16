@@ -116,12 +116,12 @@ public class ConcurrentQueriesTests
             [.. new[] { "Edge", "Start", "Along", "Circle", "Centre", "X", "Y", "Near", "Far", "Face", "RoundOf", "RoundFrame" }
                     .Select(f => "Kerf.Modeling.TaperOutline+Side." + f),
              .. new[] { "Edge", "NearVertex", "FarVertex" }.Select(f => "Kerf.Modeling.TaperOutline+Corner." + f)]),
-        ("A loft's frames on its centerline as they are worked out, on the thread making the loft (decision 89802).",
+        ("A loft's frames on its centerline as they are worked out, on the thread making the loft (decision 3233).",
             ["Kerf.Modeling.ControlledLoft+CenterBand.<Start>k__BackingField", "Kerf.Modeling.ControlledLoft+Section.<CenterlineFrame>k__BackingField"]),
-        ("A loft end's runs as they are decided, and where the last point was placed along them, in the cache of the build making the loft, on its thread (decision 89733).",
+        ("A loft end's runs as they are decided, and where the last point was placed along them, in the cache of the build making the loft, on its thread (decision 3279).",
             ["Kerf.Modeling.ControlledLoft+Stretch.<Face>k__BackingField", "Kerf.Modeling.ControlledLoft+EndRuns.<Single>k__BackingField",
              "Kerf.Modeling.ControlledLoft+EndRuns._cursor"]),
-        ("A loft end's proof as it is worked out, made and read by the build making the loft, on its thread (decision 90201).",
+        ("A loft end's proof as it is worked out, made and read by the build making the loft, on its thread (decision 3207).",
             ["Kerf.Modeling.ControlledLoft+EndProof.Unresolved"]),
         ("An edge of one patch's loop as it is worked out, on the thread making the patch.",
             [.. new[] { "<Edge>k__BackingField", "<Support>k__BackingField", "<SupportEdge>k__BackingField", "<Match>k__BackingField", "_range" }

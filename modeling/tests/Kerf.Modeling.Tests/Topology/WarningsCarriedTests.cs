@@ -208,7 +208,7 @@ public class WarningsCarriedTests
         yield return ("offset squares, extruded, mirrored", () => Ops.Offset(new Rectangle(10, 10) + Placement.Translation(20, 0, 0) * new Rectangle(2, 2), -1.5).Value,
                       o => Ops.Mirror(Ops.Extrude(o, 2).Value, Frame3D.XZ));
         // A swept disc warned that it fell back on the Frenet frame; the sweep now uses the frame asked or fails (kernel
-        // decision 86003), so a loft that falls back is the first step that warns
+        // decision 3383), so a loft that falls back is the first step that warns
         yield return ("fallen-back loft, mirrored, moved", () => Ops.Loft(Fixture<List<Wire>>(typeof(ControlledLoftTests), "FiveEllipses").Select(w => (Shape)w), Throughout).Value.Part,
                       s => Ops.Mirror([s], Frame3D.XZ).Moved(Placement.Translation(0, 0, 1)));
         // Review 2's B1: Project read its objects before its step, so its projection lost their warnings

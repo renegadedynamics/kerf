@@ -1,4 +1,4 @@
-// A Curvature end's tangent shortened where its default length carries the loft far past its sections (decision 90361):
+// A Curvature end's tangent shortened where its default length carries the loft far past its sections (decision 3206):
 // the balloon onto a rational face of weight w, whose curvature across the loft's edge is 0.08/w² (a radius of 12.5 nm at
 // w = 1e-3). At the default length the loft rose to z = 418,096 for sections 10 mm across, warned only; now the end is
 // shortened until the loft keeps within 5e-2 of its size, with the same curvature, checked here against the face's
@@ -97,7 +97,7 @@ public class LoftEndsShortenTests
     }
 
     /// <summary>
-    /// Option C (decision 90361): a loft whose default build strays past its own size is shortened, and its kept try was
+    /// Option C (decision 3206): a loft whose default build strays past its own size is shortened, and its kept try was
     /// confirmed by the in-path independent measure (else refused); under its size it is integration's loft to the bit,
     /// default weight, warned of. Either way the tests' own closed-form measure (Strays) is asserted by the caller.
     /// </summary>
@@ -162,7 +162,7 @@ public class LoftEndsShortenTests
         if (w <= 0.01)
         {
             // Sharper, both ends' default lengths fold the loft, refused by the fold proof before its overshoot is measured
-            // (as before shortening; decision 90361 shortens only a loft built and warned of), naming weights that build
+            // (as before shortening; decision 3206 shortens only a loft built and warned of), naming weights that build
             Assert.False(made.IsSuccess);
             Assert.Equal(ModelingDiagnostics.LoftNotProved, made.Error!.Code);
             Assert.Contains("end weights carry it too far", made.Error.Message);
@@ -187,7 +187,7 @@ public class LoftEndsShortenTests
         if (w <= 0.01)
         {
             // Sharper, the default length folds the solid: refused by the fold proof before its overshoot is measured, as
-            // before (decision 90361 shortens only a loft built and warned of), naming a weight that builds
+            // before (decision 3206 shortens only a loft built and warned of), naming a weight that builds
             Assert.False(made.IsSuccess);
             Assert.Equal(ModelingDiagnostics.LoftNotProved, made.Error!.Code);
             Assert.Contains("end weights carry it too far", made.Error.Message);
@@ -208,7 +208,7 @@ public class LoftEndsShortenTests
     [InlineData(0.999)]
     public void An_explicit_weight_is_never_shortened(double weight)
     {
-        // The weight asked, 1 included (S3 of review 1), is the caller's choice (decision 90361): its bend stands, warned
+        // The weight asked, 1 included (S3 of review 1), is the caller's choice (decision 3206): its bend stands, warned
         // of as before
         var made = SurfaceLoft([Line(P(0, 0, 0), P(10, 0, 0)), Line(P(0, -8, 2.56), P(10, -8, 2.56))],
             new ModelLoftOptions { Start = new SectionCondition.Curvature([Rational(1e-3)], weight) });
@@ -332,7 +332,7 @@ public class LoftEndsShortenTests
 
     [Theory]
     // Far from the origin and small (the section 1e-2 across at 1e4 and 1e5 out): a shortened try is measured on the
-    // surface built, independently of its proof, before it is returned (decision 90361), on the end edge itself. Each is
+    // surface built, independently of its proof, before it is returned (decision 3206), on the end edge itself. Each is
     // shortened, passes that measure, and is G2 by the closed form
     [InlineData(0.1, 1e-3, 1e4)]
     [InlineData(0.01, 1e-3, 1e4)]

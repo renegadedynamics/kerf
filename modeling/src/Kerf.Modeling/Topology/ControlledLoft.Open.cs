@@ -8,7 +8,7 @@ internal static partial class ControlledLoft
     private const double DirectionRatio = 0.5;
 
     /// <summary>
-    /// Which way each open section runs (decision 88003): an open section has no "anticlockwise", so each is run whichever
+    /// Which way each open section runs (decision 3251): an open section has no "anticlockwise", so each is run whichever
     /// way pairs better with the one before it, start to start against start to end, each scored as a chosen seam is (the
     /// two compared about their centers, scaled to size, and turned plane to plane where both have a plane), the first
     /// as given. Where the better score isn't under half the worse (two segments square to each other), the loft fails with

@@ -8,7 +8,7 @@ using Kerf.Topology;
 namespace Kerf.Modeling.Tests;
 
 /// <summary>
-/// The kernel's check for a section's missed tangential contacts (kernel decision 91201, placeholder) never refuses faces
+/// The kernel's check for a section's missed tangential contacts (kernel decision 3359, placeholder) never refuses faces
 /// that coincide: review 1's B1, the rowing sensor's lofted jacket (4 B-spline faces) sectioned with itself, or with a
 /// copy of itself moved by the identity, was refused, as a global projection that settled on a local minimum 0.051 away
 /// made the coincident faces seem to part. Each projection is now local, and any that doesn't settle is no proof.

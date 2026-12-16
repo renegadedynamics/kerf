@@ -366,7 +366,7 @@ internal static partial class ControlledLoft
             // bend too sharp to tell from one, so not proved either way (the review: squares twisted 179° are valid)
             if (Math.Min(patch.DepthU, patch.DepthV) >= 6 && patch.Folds() is { } seen)
             {
-                // A pinch at a middle point two points close to (decision 89507) is where the first-order tip factor can
+                // A pinch at a middle point two points close to (decision 3286) is where the first-order tip factor can
                 // vanish without any fold (review 3: NoOvershoot's limiter takes the slope across to nothing there, and the
                 // faces, built anyway, are valid and point out everywhere): not shown free of folds, rather than said to fold
                 if (seen.Pinch && patch.MiddlePoint() is { } middle)
@@ -418,7 +418,7 @@ internal static partial class ControlledLoft
                     return creased;
         // And the caps: no patch away from a cap's own section passes through its plane within the cap's outline, and the
         // patches on the cap's own row leave it on the solid's side, or else pass through the plane only off the cap
-        // (decision 88006)
+        // (decision 3254)
         foreach (var cap in caps)
         {
             // The cap's outline, from the rows of the surface's own patches on it, made only where a piece needs it
@@ -455,7 +455,7 @@ internal static partial class ControlledLoft
     private sealed record Cap(Point3D Origin, Vector3D Normal, Point3D Min, Point3D Max, double V);
 
     /// <summary>
-    /// A cap's outline in its plane (decision 88006), from the rows on the cap of the surface's own Bézier patches, which
+    /// A cap's outline in its plane (decision 3254), from the rows on the cap of the surface's own Bézier patches, which
     /// bound the cap face exactly: each row cut by de Casteljau until its poles, seen in the plane, lie within a hundred
     /// thousandth of the loft's size of the chord between its ends (a line, its poles on the chord, is never cut). A
     /// rational Bézier with positive weights lies within the convex hull of its poles, so each piece of the outline lies
@@ -613,7 +613,7 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// A patch on a cap's own row (its row v = 0 at the start cap, v = 1 at the end) proved never to pass through the cap
-    /// (decision 88006). Its row lies in the plane, so the plane test that keeps the other patches off the cap can't be put
+    /// (decision 3254). Its row lies in the plane, so the plane test that keeps the other patches off the cap can't be put
     /// to it; and its normal doesn't vanish there, so a surface that sets off from the cap's rim to the cap's far side (a
     /// low nose over an off-centre tip) is no fold either, and could come back up through the cap unseen. Halved along the
     /// loft. The piece on the row is accepted once its poles off the row lie no further than the margin (and the row's own
@@ -719,7 +719,7 @@ internal static partial class ControlledLoft
     private const int MostCreaseWindows = 20000;
 
     /// <summary>
-    /// The crease proof (decision 85007): at a section where a Straight loft turns a corner along the loft, the faces
+    /// The crease proof (decision 3302): at a section where a Straight loft turns a corner along the loft, the faces
     /// either side (A behind it, B ahead) meet along the section's curve E, and the search for crossings passes over them
     /// as touching, so they are proved here to meet nowhere else. Each is ruled: a point of A is E(u) + λ(F(u) − E(u)) with
     /// λ in [0, 1], and of B, E(u') + μ(G(u') − E(u')). For a direction m, let α be how far all of A's far poles lie below
@@ -745,7 +745,7 @@ internal static partial class ControlledLoft
             var ahead = patches.Where(p => Math.Abs(p.V0 - v) <= 1e-12).OrderBy(p => p.U0).ToList();
             if (behind.Count != ahead.Count || behind.Count == 0 || behind.Zip(ahead).Any(x => Math.Abs(x.First.U0 - x.Second.U0) > 1e-12))
                 return new FoldFinding((behind.FirstOrDefault() ?? patches[0]).Derivatives(0.5, 1).S, true, true);
-            // A column closed to a point at the crease (decision 89507) meets it only there: its patches are proved as a tip's
+            // A column closed to a point at the crease (decision 3286) meets it only there: its patches are proved as a tip's
             var items = behind.Zip(ahead, (a, b) => (A: a, B: b)).Where(x => x.A.EndTip is null || Math.Abs(x.A.V1 - v) > 1e-12).ToList();
             if (items.Count == 0)
                 continue;
@@ -780,7 +780,7 @@ internal static partial class ControlledLoft
                 for (int i = 0; i < n; i++)
                     for (int j = 0; j < n; j++)
                     {
-                        // Round an open loop nothing wraps (decision 88003)
+                        // Round an open loop nothing wraps (decision 3251)
                         var apart = open ? Math.Abs(i - j) : Math.Min((i - j + n) % n, (j - i + n) % n);
                         if (apart >= 2 && Apart(items[i].A, items[j].B, margin, ref parted) is { } meet)
                         {
@@ -990,7 +990,7 @@ internal static partial class ControlledLoft
         {
             if (a.U0 <= b.U1 + slack && b.U0 <= a.U1 + slack)
                 return true;
-            // Round an open section nothing wraps, so its first and last columns don't meet (decision 88003); the gap
+            // Round an open section nothing wraps, so its first and last columns don't meet (decision 3251); the gap
             // between two columns all slivers
             if (open)
                 return Slivers(Math.Min(a.U1, b.U1), Math.Max(a.U0, b.U0));
@@ -1020,8 +1020,8 @@ internal static partial class ControlledLoft
             var (y0, y1) = y.Box();
             if (!Overlap(x0, x1, y0, y1, margin) || Parted(x, y, margin))
                 continue;
-            // Near a point end every patch meets the tip, so boxes can't part them: their directions from it do (decision 88004)
-            // So too beside a column closed to a point (decision 89507): the patches either side meet only there
+            // Near a point end every patch meets the tip, so boxes can't part them: their directions from it do (decision 3252)
+            // So too beside a column closed to a point (decision 3286): the patches either side meet only there
             if ((x.EndTip ?? y.EndTip ?? x.StartTip ?? y.StartTip ?? x.Corner ?? y.Corner) is { } tip)
             {
                 var (parted, halve, inU) = ApartFromTip(x, y, tip);
@@ -1136,7 +1136,7 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// A patch away from a cap, halved until its poles lie on one side of the cap's plane, or outside the cap's box, or, seen
-    /// in the plane, within a disk clear of the cap's outline (review 1 of decision 89805: outside the cap, but within its
+    /// in the plane, within a disk clear of the cap's outline (review 1 of decision 3236: outside the cap, but within its
     /// box, as the next coil of a spring passes a cap). The patch's points are positive means of its poles, so seen in the
     /// plane it lies within the disk about their mean that holds them all. At the depth, a patch well either side of the
     /// plane within a disk clear inside the cap crosses it; one not so placed is not proved.
@@ -1207,7 +1207,7 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// As <see cref="FoldsOf(H4[,], LoftBasis, LoftBasis)"/>, its row v = 1 a point end at <paramref name="endTip"/> where one
-    /// is given, so its patches there are proved with the tip's factor taken out (decision 88004); null proves them as
+    /// is given, so its patches there are proved with the tip's factor taken out (decision 3252); null proves them as
     /// any patch, as the proof did before.
     /// </summary>
     internal static (Point3D At, bool Crossing, bool Unproved)? FoldsOf(H4[,] grid, LoftBasis u, LoftBasis v, Point3D? endTip)
@@ -1250,7 +1250,7 @@ internal static partial class ControlledLoft
             for (int m = 0; m < nv; m++)
                 poles[m] = uCurves[m].Poles[i];
             vCurves[i] = new HCurve(v.Degree, [.. v.Knots], poles);
-            // Cut where the column closes to a point at a middle section (decision 89507): the patches either side end on it
+            // Cut where the column closes to a point at a middle section (decision 3286): the patches either side end on it
             // (and beside it, so the patches either side have the point at a corner)
             if (middle is not null || corners is not null)
                 vCurves[i].InsertKnots([.. (middle ?? []).Select(x => x.V).Concat((corners ?? []).Select(x => x.V))

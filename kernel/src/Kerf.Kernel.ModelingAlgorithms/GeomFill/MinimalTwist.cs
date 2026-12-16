@@ -8,7 +8,7 @@ using static Kerf.Geometry.Continuity;
 namespace Kerf.Engine.Construction.Surfaces;
 
 /// <summary>
-/// Kerf (decision 86001): the rotation-minimizing trihedron, the frame that doesn't turn about the curve's tangent, which
+/// Kerf (decision 3381): the rotation-minimizing trihedron, the frame that doesn't turn about the curve's tangent, which
 /// OCCT's corrected Frenet law only approximates. That law steps its angle at no finer than a tenth of the curve's range,
 /// so on a 4-turn helix it turns 14.46° past the true frame (157.0° against the analytic ∫τ ds of 142.5°).
 /// <list type="bullet">
@@ -19,7 +19,7 @@ namespace Kerf.Engine.Construction.Surfaces;
 /// double-reflection step from the sample before gives the frame, so it is continuous and exact at the samples; the
 /// derivatives come from the frame's own equation, u′ = −(u·T′)T.</item>
 /// <item>With a twist rate (radians per unit of length, for a closed path whose frame must come back to itself,
-/// decision 86002), the frame is turned about the tangent by the rate times the length from the curve's start.</item>
+/// decision 3382), the frame is turned about the tangent by the rate times the length from the curve's start.</item>
 /// </list>
 /// The first normal is the Frenet law's at the start, as the corrected Frenet law's is.
 /// </summary>

@@ -3,8 +3,8 @@ using System.Collections.Immutable;
 namespace Kerf.Modeling;
 
 /// <summary>
-/// A surface spanning a closed loop of edges: a face whose boundary is the loop, measured against it (decisions 87003 to
-/// 87006). The loop's edges, wires or curves may be given in any order and either way round. A planar loop gives a plane;
+/// A surface spanning a closed loop of edges: a face whose boundary is the loop, measured against it (decisions 3313 to
+/// 3316). The loop's edges, wires or curves may be given in any order and either way round. A planar loop gives a plane;
 /// a loop of four sides (runs of edges meeting smoothly) the Coons patch of them, its boundary exact; any other (two,
 /// three, five or more sides), or one asked tangent to faces (<see cref="PatchOptions.TangentTo"/>) or through points, a
 /// plate surface, within <see cref="PatchOptions.Tolerance"/> of its boundary. <see cref="Report"/> says which, and how
@@ -21,7 +21,7 @@ namespace Kerf.Modeling;
 /// A plate is the smoothest surface its boundary allows, bent as little as it can be, and that isn't always the surface
 /// the eye expects: across a lobed loop it dips or rises past the loop's own heights. A loop on a sphere, or asked
 /// tangent all round to faces on one sphere, cylinder, cone or torus, isn't a plate but that surface itself
-/// (<see cref="PatchConstruction.Quadric"/>, decision 87013). A plate is of degree 3 where a face is asked tangent, and of
+/// (<see cref="PatchConstruction.Quadric"/>, decision 3323). A plate is of degree 3 where a face is asked tangent, and of
 /// degree 2 otherwise, which its boundary determines but which fits sharp corners less closely: a cornered or
 /// three-sided curved loop is often refused as off its boundary (<see cref="ModelingDiagnostics.PatchInexact"/>); patch
 /// it in parts of four sides, Coons patches, instead. Inside, the face is checked against a far finer approximation of the
@@ -29,7 +29,7 @@ namespace Kerf.Modeling;
 /// sampling of its boundary, and one that isn't from its boundary bent slightly; it is refused
 /// (<see cref="ModelingDiagnostics.PatchUnsettled"/>) where the first moves by more than half its tolerance (a point the
 /// tangency's surface doesn't pass through leaves it to the sampling) or the second moves far more than its boundary did
-/// (decision 87012).
+/// (decision 3322).
 /// </para>
 /// </remarks>
 public sealed class Patch : BaseSketchObject
@@ -78,13 +78,13 @@ public sealed class Patch : BaseSketchObject
     private readonly PatchReport _report;
 
     // Each report edge's patch edge, by its index among the patch's own edges (Edges()), so that after a move or a mirror
-    // the report gives the moved patch's own edge, not a copy coincident with it (decision 87016); -1 if it isn't one of them.
+    // the report gives the moved patch's own edge, not a copy coincident with it (decision 3326); -1 if it isn't one of them.
     // A move keeps the shape's structure, and a mirror's copy rebuilds it in the same order, so the index holds
     private readonly ImmutableArray<int> _patchEdgeAt;
 
     /// <summary>
     /// How the patch was made, and how far it is from what was asked. Its edges and faces are where the patch is now: they
-    /// follow its rigid moves and mirrors, as its other positions do (decisions 3120, 87016). Each
+    /// follow its rigid moves and mirrors, as its other positions do (decisions 3120, 3326). Each
     /// <see cref="PatchEdgeReport.PatchEdge"/> is the patch's own edge (<see cref="ModelShape.Edges()"/>), the same shape
     /// after any move or mirror; each <see cref="PatchEdgeReport.Boundary"/> and <see cref="PatchEdgeReport.TangentTo"/> is
     /// the shape given, moved with the patch: a copy where the patch has been moved, and <see cref="Options"/> holds the
@@ -158,7 +158,7 @@ public sealed record PatchOptions
     public TimeSpan Timeout { get; init; } = System.Threading.Timeout.InfiniteTimeSpan;
 
     /// <summary>Whether a loop of three or of five to eight sides tries the variational fill
-    /// (<see cref="PatchConstruction.Variational"/>) before the plate: yes by default (decision 90001). Internal, a test
+    /// (<see cref="PatchConstruction.Variational"/>) before the plate: yes by default (decision 3327). Internal, a test
     /// hook: false pins the plate, which still fills every loop the fill declines, so tests can hold it apart.</summary>
     internal bool VariationalFirst { get; init; } = true;
 }
@@ -177,12 +177,12 @@ public enum PatchConstruction
 
     /// <summary>The quadric the loop lies on, trimmed by it: the sphere, cylinder, cone or torus of the faces asked tangent
     /// all round, on the side away from them, or, with nothing asked tangent, the sphere the loop lies on, its smaller part.
-    /// Exact, and as smooth across the loop as that surface (decision 87013).</summary>
+    /// Exact, and as smooth across the loop as that surface (decision 3323).</summary>
     Quadric,
 
     /// <summary>A variational surface: one B-spline surface of degree 5 trimmed by the loop, of least bending over a domain
     /// molded to the loop's corners, through the boundary and tangent to faces as asked, settled against a finer grid to
-    /// half the tolerance (decision 90001).</summary>
+    /// half the tolerance (decision 3327).</summary>
     Variational,
 }
 
@@ -200,10 +200,10 @@ public enum PatchTangentMatch
 /// <param name="Construction">The surface made.</param>
 /// <param name="Sides">The loop's sides: runs of edges meeting within the angular tolerance.</param>
 /// <param name="AppliedTolerance">The tolerance applied, mm: the one asked, or 1e-5 times the loop's size if smaller; on a
-/// quadric (<see cref="PatchConstruction.Quadric"/>) at least the loop's edges' own tolerance (decision 87014).</param>
+/// quadric (<see cref="PatchConstruction.Quadric"/>) at least the loop's edges' own tolerance (decision 3324).</param>
 /// <param name="Deviation">The largest distance between the patch's boundary and the loop, mm. Inside, a plate with no face
 /// asked tangent is only as true as this: it lies about 2.5 times it at most from the plate of the exact loop, as far as its
-/// response check shows (an estimate), which may be more than the tolerance (decision 87015).</param>
+/// response check shows (an estimate), which may be more than the tolerance (decision 3325).</param>
 /// <param name="TangentAngle">
 /// The largest angle to a face asked tangent, 0° to 180°, or null if none was: the angle between the patch's surface and
 /// the face's continued across the edge, so a patch folded back onto the face reads 180°.

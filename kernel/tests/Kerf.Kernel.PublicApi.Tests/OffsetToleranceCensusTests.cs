@@ -10,7 +10,7 @@ namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
 /// The tolerance census's offsets whose edges grew far past the 1e-4 asked, at the site the 0.83 shell's did
-/// (<c>MakeOffset.UpdateTolerance</c>; decisions 81001 and 81002): each is now as tight as asked, or says it isn't with
+/// (<c>MakeOffset.UpdateTolerance</c>; decisions 3145 and 3146): each is now as tight as asked, or says it isn't with
 /// <c>offset.tolerance-grown</c>.
 /// </summary>
 public class OffsetToleranceCensusTests
@@ -58,7 +58,7 @@ public class OffsetToleranceCensusTests
     }
 
     // The prism on a closed B-spline with a corner at its seam, offset 0.3 (and its side face either way), periodic or
-    // clamped: still 0.4455 loose, a B-spline carried on as before (not decision 81001's cause), and said
+    // clamped: still 0.4455 loose, a B-spline carried on as before (not decision 3145's cause), and said
     [Fact]
     public void The_seam_cornered_prisms_offsets_say_they_are_loose()
     {

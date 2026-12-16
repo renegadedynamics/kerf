@@ -1,5 +1,5 @@
 // Kerf: a tree of axis-aligned boxes, for the point classifiers of faces of many edges (not a port of an OCCT file;
-// decision 89901).
+// decision 3340).
 // Copyright (c) 2026 The Kerf Contributors. LGPL 2.1 with the Open CASCADE exception (see LICENSE).
 
 using Kerf.Geometry;

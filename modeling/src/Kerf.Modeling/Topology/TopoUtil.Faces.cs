@@ -88,7 +88,7 @@ internal static partial class TopoUtil
     /// <summary>
     /// Whether a point lies on a face, its boundary included, within a tolerance: the kernel's <c>IsOnFace</c>, which for a face
     /// alone is its distance from the point against the tolerance, or within an edge's or a vertex's own tolerance of the
-    /// boundary (kernel decision 89201; before 0.12 a point more than 1e-12
+    /// boundary (kernel decision 3336; before 0.12 a point more than 1e-12
     /// off the face was off it, whatever the tolerance, as build123d's <c>Face.is_inside</c> still has it). Where the kernel
     /// couldn't decide (decision 2942), the modelling layer's failure <see cref="MeasurementDiagnostics.ClassificationUnknown"/>,
     /// as <c>IsInside</c> gives it.
@@ -106,7 +106,7 @@ internal static partial class TopoUtil
     /// <summary>One shell from faces: a single face held in a shell of its own, or several sewn together.</summary>
     /// <exception cref="ArgumentException">No faces.</exception>
     /// <exception cref="ModelingException"><see cref="ModelingDiagnostics.SheetFailed"/>: the faces don't sew into one shell
-    /// (decision 91061).</exception>
+    /// (decision 3374).</exception>
     internal static Shell MakeShell(IEnumerable<Face> faces, double tolerance = Constants.Tolerance)
     {
         var list = faces.ToList();
@@ -115,7 +115,7 @@ internal static partial class TopoUtil
         if (list.Count == 1)
             return Shell.Create([list[0]]);
         var sewn = SewFaces(list.Select(f => (Shape)f), tolerance);
-        // The geometry decides it, so a refusal, and a result op's failure (decision 91061)
+        // The geometry decides it, so a refusal, and a result op's failure (decision 3374)
         return sewn.IsShell() ? (Shell)sewn : throw Failures.Expected(ModelingDiagnostics.SheetFailed, "The faces don't sew into one connected shell.",
                                                                       shapes: [.. list.Select(f => (Shape)f)]);
     }
@@ -299,7 +299,7 @@ internal static partial class TopoUtil
 
     /// <summary>A planar face from an outer wire and holes.</summary>
     /// <exception cref="ModelingException"><see cref="ModelingDiagnostics.LoopNotClosed"/>: there are holes and a wire isn't
-    /// closed (decision 91061); <see cref="ModelingDiagnostics.NotPlanar"/>: the wires aren't coplanar; or OCCT can't build
+    /// closed (decision 3374); <see cref="ModelingDiagnostics.NotPlanar"/>: the wires aren't coplanar; or OCCT can't build
     /// the face.</exception>
     /// <param name="outerWire">The outer wire.</param>
     /// <param name="innerWires">The holes.</param>

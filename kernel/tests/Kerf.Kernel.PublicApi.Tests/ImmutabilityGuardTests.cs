@@ -29,7 +29,7 @@ public class ImmutabilityGuardTests
             + "either side of the depth, read by the test that a real check meets them (decision 3030). Nothing reads it to decide a result.",
         ["Kerf.Booleans.BooleanOperations.s_building"] =
             "Internal and [ThreadStatic]: set only by the test that makes a Boolean's own build meet a fault on its thread, to tell "
-            + "it from a turning's (decision 90321, the split lane's review 6). Null otherwise; nothing reads it to decide a result.",
+            + "it from a turning's (decision 3350, the split lane's review 6). Null otherwise; nothing reads it to decide a result.",
         ["Kerf.Measurement.MeasureOperations.s_confirmNothing"] =
             "Internal and [ThreadStatic]: set only by the tests that make every confirmation fail on their own thread (decision 2460).",
         ["Kerf.Topology.Placement.s_productItems"] =

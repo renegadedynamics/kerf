@@ -115,7 +115,7 @@ entity where a point is wanted.
 The solution keeps the ids: `SketchSolution.Entity(id)`, `.Position("bottom.start")`, `.Edges()` (each edge with its
 entity's id), `.Measure(dimensionId)`.
 
-## Tags (decision 83006)
+## Tags (decision 3405)
 
 A tag names points and curves for later features, where an id only keys one: `Tag("seam", "bottom.start")`,
 `Tag("base", "bottom")`; `Untag` removes it; `Tags` lists each tagged point or curve with its tags. A tag is 1 to 32
@@ -260,7 +260,7 @@ A success carries a `SketchSolution`:
   no tags into `FindRegions`, so give it `ToCurve(ids)`; a tagged derived point (below) is a tagged point of its
   curve's edge there;
 - `Position(id)` and `GlobalPoint(id)` of a derived point (`PointAlong`, `PointBetween`): where it was found on the
-  solution's edge for its curve, by arc length, after the solve and taking no part in it (decision 84007); one not
+  solution's edge for its curve, by arc length, after the solve and taking no part in it (decision 3417); one not
   found (an end of a `PointBetween` off the curve) throws `InvalidOperationException` saying why, and the solve warned
   `sketching.derived-point-failed`; `DerivedPosition(id)` gives it as a `Result<Point2D>`, its failure the reason, without
   throwing;

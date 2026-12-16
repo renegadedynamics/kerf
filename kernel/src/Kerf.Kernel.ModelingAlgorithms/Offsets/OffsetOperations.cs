@@ -284,7 +284,7 @@ public static class OffsetOperations
         where T : struct, IShape<T>
     {
         Result<ShapeWithHistory<T>> made = CheckedMade(input, distance, options, what, openings, isWall, reversed, build, progress, cancellationToken);
-        // A result made only to a tolerance far past the one asked says so, checked or not (decision 81002)
+        // A result made only to a tolerance far past the one asked says so, checked or not (decision 3146)
         return made.TryGetValue(out ShapeWithHistory<T>? built) && ToleranceGrown(input, built.Shape.AsShape(), options.Tolerance, what) is { } grown
             ? Result<ShapeWithHistory<T>>.Success(built, [.. made.Diagnostics, grown])
             : made;
@@ -295,7 +295,7 @@ public static class OffsetOperations
 
     /// <summary>
     /// The warning <c>offset.tolerance-grown</c> where the result's largest tolerance, of its edges (not degenerate) and vertices,
-    /// is more than 100 times the larger of the tolerance asked and the input's (decision 81002), or null. One pass over the
+    /// is more than 100 times the larger of the tolerance asked and the input's (decision 3146), or null. One pass over the
     /// result's edges and vertices and the input's.
     /// </summary>
     internal static Diagnostic? ToleranceGrown(Shape input, Shape result, double asked, string what)

@@ -143,7 +143,7 @@ public class ChamferBendTests
     {
         // Without the check, as a caller who leaves it out asks: broken, or for a length and an angle, valid to the check but
         // with faces that meet only within 0.15 of their edges, which can't be right. Its volume no longer shows it (decision
-        // 90401, placeholder): the faces' figure, 35815.38 about the box's middle where the chamfer under the arc leaves
+        // 3407, placeholder): the faces' figure, 35815.38 about the box's middle where the chamfer under the arc leaves
         // 35814.403, moved by 3.7 with the point it was taken about (35813.54 about the box's low corner, 35817.22 about its
         // high one); closed on the edges' curves it is 35812.344 about every point, less than under as a larger chamfer is,
         // and within the edges' 0.15 of anything the arc could hold

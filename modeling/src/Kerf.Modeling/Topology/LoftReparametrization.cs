@@ -1,8 +1,8 @@
 namespace Kerf.Modeling;
 
-// Reparametrizing a curve (decisions 3075 and 90101): C(φ(u)) for a strictly increasing cubic φ on [0, 1], so a set of
+// Reparametrizing a curve (decisions 3075 and 3308): C(φ(u)) for a strictly increasing cubic φ on [0, 1], so a set of
 // curves can be brought to one common fraction (arc length or any other) without moving them. The loft pairs
-// its sections by it. Decision 3075 made C∘φ exactly, a B-spline of three times C's degree; decision 90101 fits it at the
+// its sections by it. Decision 3075 made C∘φ exactly, a B-spline of three times C's degree; decision 3308 fits it at the
 // column's degree instead, within a tolerance proved span by span against that exact composition.
 
 /// <summary>
@@ -104,7 +104,7 @@ internal sealed class LoftMap
 
 
 /// <summary>
-/// A curve composed with a <see cref="LoftMap"/>, C(φ(u)), read span by span exactly (decision 90101): on any span of u
+/// A curve composed with a <see cref="LoftMap"/>, C(φ(u)), read span by span exactly (decision 3308): on any span of u
 /// within one span of the map and one of the curve's preimages, the curve's Bézier piece of degree p, composed with the
 /// map's cubic, is a Bézier of degree 3p, found by de Casteljau's algorithm over polynomials (products of Bernstein
 /// polynomials, convex combinations of the poles). It is no longer the loft's curve (decision 3075 made it so, at degree
@@ -236,7 +236,7 @@ internal sealed class LoftComposition
 }
 
 /// <summary>
-/// The fitted reparametrization (decision 90101, replacing 3075's exact composition): curves C_s(φ_s(u)) fitted, on one
+/// The fitted reparametrization (decision 3308, replacing 3075's exact composition): curves C_s(φ_s(u)) fitted, on one
 /// knot vector for them all, by B-splines of a given degree (the column's, which the curves are raised to anyway),
 /// interpolating at Greville's abscissae, and, where asked, refined, each span halved where any curve's fit isn't proved
 /// within its tolerance. The proof is the composition's (<see cref="LoftComposition"/>): on each span of the fit both it and C(φ(u))

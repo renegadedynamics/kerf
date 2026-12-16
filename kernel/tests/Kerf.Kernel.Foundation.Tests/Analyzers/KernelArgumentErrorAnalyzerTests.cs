@@ -83,7 +83,7 @@ public class KernelArgumentErrorAnalyzerTests
         Assert.Empty(Analyze("throw new ArgumentException(\"no\");", "Swarf"));
     }
 
-    // Decision 91052: the layers over the kernel throw their own too, so Diagnostic.Whose says the caller's of them
+    // Decision 3368: the layers over the kernel throw their own too, so Diagnostic.Whose says the caller's of them
     [Theory]
     [InlineData("Kerf.Modeling")]
     [InlineData("Kerf.Sketching")]

@@ -201,7 +201,7 @@ public class BooleanClosedTests
 
     // The solid builder's warning that faces went unused, from the splits of two closed solids, still reaches the caller:
     // only the same warning about an open solid's splits, which a result built from the split faces doesn't use, is dropped
-    // (kernel decision 82001). Radius 50000, 1e-7 short, as made: the cut removes nothing (decision 2277); 2e-6 short,
+    // (kernel decision 3355). Radius 50000, 1e-7 short, as made: the cut removes nothing (decision 2277); 2e-6 short,
     // checked: the common is right, and says so
     [Fact]
     public void The_solid_builders_unused_faces_from_closed_solids_still_reach_the_caller()

@@ -49,7 +49,7 @@ public class ReliabilityTests
     // 740.85236, the figure Linux and macOS gave. The limit is raised as the construction may still run on a loaded machine
     // (kernel decision 2185). That figure was the faces' alone: ChFi3d's edges at the top corners grew to 3.9e-4 (40 of 57
     // past 1e-7), and the faces' figure moved by 7.3e-4 with the point it was taken about. Closed on the edges' curves
-    // (kernel decision 90401, placeholder) it is 740.85258 about every point, as Kerf's own construction made it (740.8526)
+    // (kernel decision 3407, placeholder) it is 740.85258 about every point, as Kerf's own construction made it (740.8526)
     [Fact]
     public void A_lofts_chamfer_is_built_by_ChFi3d_on_every_platform()
     {

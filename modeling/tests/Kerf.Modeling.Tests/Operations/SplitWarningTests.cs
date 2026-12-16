@@ -1,4 +1,4 @@
-// An ordinary split by a face says nothing but what it did (kernel decision 82001). From Kerf 0.11 every one warned
+// An ordinary split by a face says nothing but what it did (kernel decision 3355). From Kerf 0.11 every one warned
 // boolean.solid-builder-unused-faces: the split itself was silent, but the pieces are sorted into top and bottom by a common
 // part with the splitter's half-space, an open solid, whose builder says it couldn't close the half-space's splits before
 // the Boolean builds the common part from the split faces instead. Swarf's Up to a face met it on every pocket.
@@ -66,7 +66,7 @@ public class SplitWarningTests
     {
         // Decision 2257's cylinder of radius 50000 split by the side of an equal one whose axis is 3e-4 past its own: a
         // piece isn't valid. Keep.All always failed for it; Top, Bottom and Both kept it, warned only of the Boolean's
-        // unused edges (decision 82002, placeholder)
+        // unused edges (decision 3356, placeholder)
         const double Radius = 50000;
         Part cylinder = new Cylinder(Radius, 2 * Radius);
         Part tool = Placement.At(new Point3D(3e-4, 0, Radius)) * (Placement.Rotation(Axis3D.XAxis, Angle.FromDegrees(90)) * new Cylinder(Radius, 4 * Radius));

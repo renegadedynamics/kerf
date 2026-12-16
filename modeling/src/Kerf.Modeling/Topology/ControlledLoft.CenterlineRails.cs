@@ -2,29 +2,29 @@ using System.Globalization;
 
 namespace Kerf.Modeling;
 
-// Rails along a centerline (decisions 89810 and 89811): each rail's point at v is where it crosses the plane square to the
+// Rails along a centerline (decisions 3239 and 3240): each rail's point at v is where it crosses the plane square to the
 // centerline at v, proved to be once; the rail is written in the centerline's frames (local coordinates, where the
 // centerline is straight and the sections parallel), and the loft's rails applied there as on any straight loft, before the
 // loft is carried along the centerline.
 internal static partial class ControlledLoft
 {
-    // The most spans of a rail the crossing proof (decision 89811) tries, all told, before the loft is refused as unproved
+    // The most spans of a rail the crossing proof (decision 3240) tries, all told, before the loft is refused as unproved
     private const int MostRailProofSpans = 1 << 14;
-    // The local rail's degree where it isn't a line in local coordinates (as the bend's fitted bands, decision 89802)
+    // The local rail's degree where it isn't a line in local coordinates (as the bend's fitted bands, decision 3233)
     private const int RailFitDegree = 5;
     // Two knots along the loft within this of each other (in v, the loft's length 1) are one: a rail's knot, a section's
     // and a band's end are each rounded their own way, and a span of no width leaves the fold proof patches it can't part
     // (review 1, N3: one threshold wherever they are merged)
     private const double KnotMerge = 1e-9;
     // The most poles along the loft its rails' fits may take, all told, and the most poles of the local loft with its rails
-    // applied, before the loft is refused as too complex to build in time (decision 89815; review 1, M3: a rail of 2000
+    // applied, before the loft is refused as too complex to build in time (decision 3244; review 1, M3: a rail of 2000
     // nodes took 113 s and 40 GB). Measured (Release): a line's rail of 2000 nodes, 2003 poles along, 54,000 local poles,
     // builds in 6.8 s; a helix's of 800 nodes, 2409 along, 65,000, in 4 s; past them the build grows with the poles
     private const int MostRailPoles = 2500;
     private const int MostCenterlinePoles = 80_000;
 
     /// <summary>
-    /// A rail's place along a centerline (decision 89811): breakpoints of its parameter, each with the v of the plane square
+    /// A rail's place along a centerline (decision 3240): breakpoints of its parameter, each with the v of the plane square
     /// to the centerline that crosses the rail there, between which the rail is proved to cross each such plane once.
     /// </summary>
     private sealed class RailAlong
@@ -194,7 +194,7 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// Whether a rail's direction over [ta, tb] (within one of its pieces) keeps ahead along the centerline's tangent anywhere
-    /// over [a, b] of v (decision 89811): the direction of a rational curve is that of A′W − AW′ (W positive), whose Bernstein
+    /// over [a, b] of v (decision 3240): the direction of a rational curve is that of A′W − AW′ (W positive), whose Bernstein
     /// coefficients of degree 2p − 1 on the span are exact from its homogeneous Bézier poles there; each must lie within
     /// 90° less the tangent's turn over [a, b] (∫κ ds) of the tangent at the middle, so their positive blend does too.
     /// </summary>
@@ -264,7 +264,7 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// How far, at most, the rail over [ta, tb] lies from where it would make a line in the centerline's frames over a
-    /// line or arc band (decision 89815; review 1, M1), from its Bézier poles over that stretch, so a bound and not a
+    /// line or arc band (decision 3244; review 1, M1), from its Bézier poles over that stretch, so a bound and not a
     /// sample: on a line band, from the line through its ends, over the cosine of that line's angle to the tangent (as
     /// far, along the plane at v, as its crossing there can be off the line's); on an arc band, from the circle about the
     /// arc's axis through its point at ta, in the plane square to the axis there: the poles' distances from that plane,
@@ -337,7 +337,7 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// The rail proved to cross each plane square to the centerline once between its first and last crossings (decision
-    /// 89811), or refused: <see cref="ModelingDiagnostics.LoftRailCrossesTwice"/>, found where the rail runs back across such
+    /// 3240), or refused: <see cref="ModelingDiagnostics.LoftRailCrossesTwice"/>, found where the rail runs back across such
     /// a plane, or not proved within <see cref="BendDepth"/> halvings. Between each two sections the rail's spans (its
     /// pieces' knots) are taken in order, each span's end given its plane (the first past the last span's that crosses it),
     /// and the span proved to keep ahead along the tangent over the planes between (<see cref="ConeHolds"/>); then, with
@@ -463,7 +463,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// The cubic Hermite hat of section s along the loft (decision 89812): 1 at its v, none at its neighbors' and beyond,
+    /// The cubic Hermite hat of section s along the loft (decision 3241): 1 at its v, none at its neighbors' and beyond,
     /// with no slope at all three.
     /// </summary>
     private static double Hat(double x, int s, double[] v, int count)
@@ -482,13 +482,13 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// A rail in the centerline's frames, as the rails are applied there (decision 89810): at each v, its crossing with the
+    /// A rail in the centerline's frames, as the rails are applied there (decision 3239): at each v, its crossing with the
     /// plane square to the centerline there, in the frame there (local z none), lifted to z = L·v (L the centerline's
     /// length) so the local loft runs up a straight axis as a plain loft does; through its crossing with each section
     /// exactly (where a section is square only within 1e-7 rad, the difference blended out by the section's
     /// <see cref="Hat"/>). One piece on [0, 1] in v: degree 1 where it is a line in local coordinates (a straight rail on a
     /// line, a coaxial circle on an arc), proved from its poles (<see cref="OffLineOrCircle"/>, within 1e-12 of the size);
-    /// else fitted as the bend's bands are (decision 89815): each stretch between band ends and the rail's joins and
+    /// else fitted as the bend's bands are (decision 3244): each stretch between band ends and the rail's joins and
     /// corners on its own, knotted at the rail's own knots (as smooth as the rail there) so it is smooth across them and
     /// measured on each of the rail's spans, at the rail's degree (3 to 5) on a centerline of lines, else 5, its spans halved
     /// until the bound at samples is within <paramref name="tolerance"/>, its work counted per band against
@@ -558,7 +558,7 @@ internal static partial class ControlledLoft
             if (!ends.Any(e => Math.Abs(e - x) <= KnotMerge))
                 ends.Add(x);
         var stretches = ends.ToList();
-        // The fit's degree (decision 89815): on a centerline of lines only, the bend carries the local loft exactly at its
+        // The fit's degree (decision 3244): on a centerline of lines only, the bend carries the local loft exactly at its
         // own degree, so the rail's own degree (3 to 5) keeps a pole for each of its spans; on any other, the bend refits
         // the local loft at degree 5, so the rail's fit is that degree from the start
         var degree = path.Bands.All(b => b.Kind == BandKind.Line) ? Math.Clamp(rail.Degree, 3, RailFitDegree) : RailFitDegree;
@@ -753,7 +753,7 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// A loft along a centerline whose rail would take more poles along it than <see cref="MostRailPoles"/> (all its rails
-    /// together) to follow, refused as too complex to build in time (decision 89815), saying what to simplify.
+    /// together) to follow, refused as too complex to build in time (decision 3244), saying what to simplify.
     /// </summary>
     /// <summary>
     /// The refusal of rails that would take more than <see cref="MostRailPoles"/> poles along the centerline: the total, the
@@ -770,7 +770,7 @@ internal static partial class ControlledLoft
 
     /// <summary>
     /// How many Bézier spans a rail has between its first and last crossings: each takes a pole along the loft at least,
-    /// so a rail of more than <see cref="MostRailPoles"/> is refused before its crossings are proved (decision 89815).
+    /// so a rail of more than <see cref="MostRailPoles"/> is refused before its crossings are proved (decision 3244).
     /// </summary>
     private static int RailSpans(RailPath rail)
     {
@@ -786,7 +786,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// The loft's rails applied in the centerline's frames (decision 89810): each column's local grid lifted to z = L·v
+    /// The loft's rails applied in the centerline's frames (decision 3239): each column's local grid lifted to z = L·v
     /// (exact on the poles where its weights don't change along the loft, else at one degree more), the local sections'
     /// points and curves too, so the local loft runs up a straight axis; then the rails applied there by
     /// <see cref="ApplyRails"/>, unchanged, in the world's own axes (an end's direction taken into the section's frame);
@@ -851,7 +851,7 @@ internal static partial class ControlledLoft
                     points[s, j] = Lift(s + first, loop.Points[s, j]);
             liftedLoops.Add(new Loop { Sections = loop.Sections, C = loop.C, Columns = columns, Points = points, Sliver = loop.Sliver });
         }
-        // An end's direction in its section's frame: square is the frame's own axis there (decision 89810)
+        // An end's direction in its section's frame: square is the frame's own axis there (decision 3239)
         var up = new Vector3D(0, 0, 1);
         var localEnds = ends.Select(e => (e.Section, End: e.End switch
         {
@@ -949,7 +949,7 @@ internal static partial class ControlledLoft
     }
 
     /// <summary>
-    /// How far the loft as made strays from each rail as drawn (decision 89810): the rail's edge (the face boundary at its
+    /// How far the loft as made strays from each rail as drawn (decision 3239): the rail's edge (the face boundary at its
     /// crossing) at eight places of each span along the loft, cut at the faces' knots and at the rail's own (review 1, M1:
     /// the loft's spans alone could miss a feature of the rail between them), and at every section, each to its nearest
     /// point on the rail near the rail's crossing with the plane square to the centerline there (Newton's method from it).

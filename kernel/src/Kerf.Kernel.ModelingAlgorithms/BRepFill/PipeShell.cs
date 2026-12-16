@@ -166,11 +166,11 @@ internal sealed class PipeShell : Transient
 
     //=================================================================================================
 
-    /// <summary>Kerf (decisions 86009, 86018): whether <see cref="MakeSolid"/> orients the solid by its first cap, or the sign
+    /// <summary>Kerf (decisions 3389, 3398): whether <see cref="MakeSolid"/> orients the solid by its first cap, or the sign
     /// of its volume, before OCCT's ray from infinity; set by Kerf's sweeps only.</summary>
     internal bool OrientsByCaps { get; set; }
 
-    // Kerf (decision 86018): the volume the solid's shell bounds, signed; null where it isn't finite and non-zero
+    // Kerf (decision 3398): the volume the solid's shell bounds, signed; null where it isn't finite and non-zero
     private static double? SignedVolume(Solid solid)
     {
         try
@@ -185,7 +185,7 @@ internal sealed class PipeShell : Transient
     }
 
     /// <summary>
-    /// Kerf (decision 86009): whether the first cap of <paramref name="solid"/>, as the solid holds it, faces back along the
+    /// Kerf (decision 3389): whether the first cap of <paramref name="solid"/>, as the solid holds it, faces back along the
     /// spine where it starts, as a solid swept forward from it must; null where that can't be told (no first cap, a normal
     /// not defined, or a cap within 1e-3 of containing the spine's tangent).
     /// </summary>
@@ -385,7 +385,7 @@ internal sealed class PipeShell : Transient
     }
 
     /// <summary>
-    /// Kerf (decision 86001): a trihedron law of the caller's own, copied onto each edge of the spine as
+    /// Kerf (decision 3381): a trihedron law of the caller's own, copied onto each edge of the spine as
     /// <see cref="Set(bool)"/> copies the corrected Frenet law (and marked as that sets it, so that the sweep treats it the same).
     /// </summary>
     internal void Set(TrihedronLaw law)
@@ -396,7 +396,7 @@ internal sealed class PipeShell : Transient
         _section = null;
     }
 
-    /// <summary>Kerf (decision 86002): the spine's length, as its location law measures it.</summary>
+    /// <summary>Kerf (decision 3382): the spine's length, as its location law measures it.</summary>
     internal double SpineLength()
     {
         if (_location is null)
@@ -412,12 +412,12 @@ internal sealed class PipeShell : Transient
     internal void PrepareOnly() => Prepare();
 
     /// <summary>
-    /// Kerf (decision 86001): the frames of the location law as the sweep placed its sections, after its corners were
+    /// Kerf (decision 3381): the frames of the location law as the sweep placed its sections, after its corners were
     /// treated: for each of the spine's laws in order, <paramref name="per"/> + 1 frames evenly over its domain.
     /// </summary>
     internal List<List<Transform3D>> LawFrames(int per) => LawSamples(per, (i, t) => _location!.Frame(i, t));
 
-    // Kerf (decision 86001): the path's own derivative at the same samples as LawFrames, null where a law has no curve
+    // Kerf (decision 3381): the path's own derivative at the same samples as LawFrames, null where a law has no curve
     internal List<List<Vector3D?>> LawTangents(int per) => LawSamples(per, (i, t) => _location!.Tangent(i, t));
 
     private List<List<T>> LawSamples<T>(int per, Func<int, double, T> at)
@@ -1189,7 +1189,7 @@ internal sealed class PipeShell : Transient
             Solid solid = new();
             bs.MakeSolid(ref solid);
             bs.Add(solid, ShapeCasts.Shell(_shape));
-            // Kerf (decision 86009): which way the solid faces is read where the sweep starts, its first cap facing back
+            // Kerf (decision 3389): which way the solid faces is read where the sweep starts, its first cap facing back
             // along the spine, the solid's inside lying ahead of it; OCCT's ray from a point at infinity, kept for where that
             // can't say, turned a thin tube inside out (a disc of radius 0.01 along a steep helix, fitted to 1e-5)
             // A closed spine's sweep has no cap: there the sign of the volume the shell bounds says (review 2: a disc of
@@ -1591,17 +1591,17 @@ internal sealed class PipeShell : Transient
     /// places it, then taken back by the law's frame there (Kerf, decision 2917). That is where it was given, unless it
     /// was moved into contact with the path or turned square to it.
     /// </summary>
-    /// <summary>Kerf (decision 86004): the location law, once prepared (null before).</summary>
+    /// <summary>Kerf (decision 3384): the location law, once prepared (null before).</summary>
     internal LocationLaw? Location => _location;
 
     /// <summary>
-    /// Kerf (decision 86004): each section in the coordinates of the location law's frame it is carried in (x along the
+    /// Kerf (decision 3384): each section in the coordinates of the location law's frame it is carried in (x along the
     /// frame's normal, y its binormal, z the tangent), as the sweep carries it.
     /// </summary>
-    // Kerf (decision 86006): the sweep that built the shape, for its faces by section and path edge
+    // Kerf (decision 3386): the sweep that built the shape, for its faces by section and path edge
     private Sweep? _swept;
 
-    /// <summary>Kerf (decision 86006): the swept faces, each with the path's edge it follows (from 1) and whether the
+    /// <summary>Kerf (decision 3386): the swept faces, each with the path's edge it follows (from 1) and whether the
     /// path runs along its surface's u (else its v); faces whose surfaces weren't swept are left out.</summary>
     internal List<(Face Face, int Path, bool PathAlongU)> SweptFaces()
     {

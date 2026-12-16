@@ -10,7 +10,7 @@ internal static partial class ControlledLoft
     private const int FrameSteps = 8;
 
     /// <summary>
-    /// A span whose sections turn to each other (decision 85006), and the region its sections sweep along the bend, which
+    /// A span whose sections turn to each other (decision 3301), and the region its sections sweep along the bend, which
     /// depends on the sections alone, not on how the loft is interpolated. The sections' frames are carried from the
     /// loft's frame by the least turn from each normal to the next; the rigid screw motion G taking the span's first frame
     /// to its second (a turn of <see cref="Angle"/> about <see cref="Axis"/> through <see cref="Origin"/>, and a shift of
@@ -94,7 +94,7 @@ internal static partial class ControlledLoft
         for (int s = 0; s < spans; s++)
         {
             var e = (s + 1) % k;
-            // A span to a sharp tip is measured straight only: a point has no plane to turn (decision 88004)
+            // A span to a sharp tip is measured straight only: a point has no plane to turn (decision 3252)
             if (!sections[s].Bends || !sections[e].Bends)
                 continue;
             var (r0, r1) = (frames[s], frames[e]);

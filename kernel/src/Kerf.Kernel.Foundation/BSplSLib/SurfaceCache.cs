@@ -31,7 +31,7 @@ internal class SurfaceCache : Transient
     // for non-rational surfaces there is no weight;
     // size of array: (max(myDegree)+1) * A*(min(myDegree)+1), where A = 4 or 3
     private readonly NCollection_Array2<double> _polesWeights;
-    // Kerf (decisions 90221, 90224, 90231): where a patch may take the stable path (BSplCLib.MayBeStable of the larger
+    // Kerf (decisions 3159, 3162, 3169): where a patch may take the stable path (BSplCLib.MayBeStable of the larger
     // degree), the Bezier poles of its derivative of order k along the larger degree and l across, for 1 <= k + l <= 2
     // (block (k, l): max degree + 1 - k rows of (min degree + 1 - l) points, at _blockAt[3 k + l]), used while _bezier
     // says the cached patch is in Bezier form (_polesWeights then holds its Bezier poles in the same layout, not Taylor
@@ -39,7 +39,7 @@ internal class SurfaceCache : Transient
     // built since the patch was cached), from the patch's exact local de Boor poles and knots (_exact: the poles in
     // _polesWeights' layout, then 2 min degree and 2 max degree knots). Where the patch is a Bezier span across
     // (_acrossBezier), the blocks with l > 0 are not built: the derivatives across are differences of the row, as
-    // the direct path's (decision 90226).
+    // the direct path's (decision 3164).
     // Kerf (review 3, N2): _blocks holds the blocks along, (1, 0) then (2, 0), until a patch needs the blocks across
     // (not _acrossByRows), when it grows to _blocksSize; _scratch is allocated on the first exact build. Most
     // patches (across by rows, no local interval past the threshold) so never allocate either, which at 25 x 25
@@ -54,10 +54,10 @@ internal class SurfaceCache : Transient
     private readonly double[]? _coefficients;
     private int _orders;
     private bool _acrossBezier;
-    // Kerf (decision 90231): the derivatives across by differences of the row (no blocks with l > 0): a Bezier span
+    // Kerf (decision 3169): the derivatives across by differences of the row (no blocks with l > 0): a Bezier span
     // across, or one with no local interval more than 3 times the span (BernsteinForm.NeedsExactDerivatives)
     private bool _acrossByRows;
-    // Kerf (decision 90231): the cache's local parameter s is taken about the span's middle as rounded
+    // Kerf (decision 3169): the cache's local parameter s is taken about the span's middle as rounded
     // (SpanStart + SpanLength / 2), the Bernstein form is on the exact span: the rounded middle's offset from the
     // exact one, in units of s (along the larger degree, then across), added to s before the Bernstein parameter
     private double _maxShift, _minShift;
@@ -115,7 +115,7 @@ internal class SurfaceCache : Transient
     }
 
     /// <summary>
-    /// Kerf (decision 90230): true if the cached patch is in Bernstein form (the stable path) and the point lies
+    /// Kerf (decision 3168): true if the cached patch is in Bernstein form (the stable path) and the point lies
     /// outside it in either direction (see <see cref="Cache.ExtrapolatesBernstein"/>): the adaptor then evaluates the
     /// surface itself. False at once on OCCT's path.
     /// </summary>
@@ -180,7 +180,7 @@ internal class SurfaceCache : Transient
                             _exact);
         if (_bezier)
         {
-            // Kerf (decisions 90221, 90231): the poles times their binomials along the larger degree, for
+            // Kerf (decisions 3159, 3169): the poles times their binomials along the larger degree, for
             // BernsteinForm.Evaluate; the derivative blocks are built when first needed (EnsureBlocks)
             int maxDegree = Max(_paramsU.Degree, _paramsV.Degree);
             int minDegree = Min(_paramsU.Degree, _paramsV.Degree);
@@ -195,7 +195,7 @@ internal class SurfaceCache : Transient
             _orders = 0;
             if (_acrossByRows && !global::Kerf.Engine.Geometry.Splines.BernsteinForm.NeedsExactDerivatives(maxDegree, knotsMax))
             {
-                // Kerf (decision 90231): neither direction has a local interval more than 3 times the span: the blocks
+                // Kerf (decision 3169): neither direction has a local interval more than 3 times the span: the blocks
                 // (1, 0) and (2, 0) by differences of the Bezier poles along, at once (round 5's way, O(degree) per
                 // order), before the poles take their binomials
                 BuildBlocksByDifferences(maxDegree);
@@ -205,7 +205,7 @@ internal class SurfaceCache : Transient
         }
     }
 
-    // Kerf (decision 90231): blocks (1, 0) and (2, 0) as round 5 took them: differences of the patch's Bezier poles along
+    // Kerf (decision 3169): blocks (1, 0) and (2, 0) as round 5 took them: differences of the patch's Bezier poles along
     // the larger degree (before their binomials), each order's then scaled by its binomials
     private void BuildBlocksByDifferences(int maxDegree)
     {
@@ -225,7 +225,7 @@ internal class SurfaceCache : Transient
     }
 
     /// <summary>
-    /// Kerf (decision 90231): builds the derivative blocks of total order up to <paramref name="order"/> (at most 2)
+    /// Kerf (decision 3169): builds the derivative blocks of total order up to <paramref name="order"/> (at most 2)
     /// for the cached Bezier patch, once per patch: block (k, l) takes, for each row along the larger degree, the
     /// divided differences across of the exact de Boor poles l times, converted to Bezier form across; then the
     /// divided differences of those rows along k times, converted to Bezier form along
@@ -337,7 +337,7 @@ internal class SurfaceCache : Transient
 
         if (_bezier)
         {
-            // Kerf (decisions 90221, 90226): Horner in t / (1 - t) along the larger degree, then across the row it
+            // Kerf (decisions 3159, 3164): Horner in t / (1 - t) along the larger degree, then across the row it
             // leaves (the binomials taken on the fly there, the row being new at every call)
             double maxS = maxParam + _maxShift, minS = minParam + _minShift;
             global::Kerf.Engine.Geometry.Splines.BernsteinForm.Evaluate(0.5 + 0.5 * maxS, 0.5 - 0.5 * maxS, maxDegree, polesArray, cacheCols, transientCoeffs);
@@ -594,7 +594,7 @@ internal class SurfaceCache : Transient
     }
 
     /// <summary>
-    /// Kerf (decisions 90221, 90231): the Bezier form's values and derivatives, (maxDeriv + 1) rows of (minDeriv + 1)
+    /// Kerf (decisions 3159, 3169): the Bezier form's values and derivatives, (maxDeriv + 1) rows of (minDeriv + 1)
     /// points of the cache's point width, in the layout the Taylor form's evaluation gives (derivatives past a degree
     /// are 0). Only the orders k along and l across with k + l &lt;= max(maxDeriv, minDeriv) are computed, the rest set
     /// to 0: for a non-rational patch the Taylor form's evaluation leaves them so too, and for a rational one the
@@ -655,7 +655,7 @@ internal class SurfaceCache : Transient
                     ReadOnlySpan<double> source = k + l == 0 ? _polesWeights.AsSpan() : _blocks.AsSpan(_blockAt![3 * k + l]);
                     global::Kerf.Engine.Geometry.Splines.BernsteinForm.Evaluate(maxT, maxQ, m, source, count * dimension, row);
                 }
-                // Kerf (decision 90226): Horner in t / (1 - t) across, the binomials taken on the fly
+                // Kerf (decision 3164): Horner in t / (1 - t) across, the binomials taken on the fly
                 global::Kerf.Engine.Geometry.Splines.BernsteinForm.EvaluateWithBinomials(minT, minQ, count - 1, row, dimension, 1.0, point);
             }
         }
@@ -733,7 +733,7 @@ internal class SurfaceCache : Transient
 
         if (bezier is not null)
         {
-            // Kerf (decisions 90221, 90231): the Bezier form, along the larger degree, then across each row
+            // Kerf (decisions 3159, 3169): the Bezier form, along the larger degree, then across each row
             bezier.BezierPolynomials(maxParam, minParam, maxDeriv, minDeriv, resultArray);
         }
         else

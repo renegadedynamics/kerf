@@ -6,7 +6,7 @@ using Kerf.Geometry;
 namespace Kerf.Kernel.ModelingData.Tests;
 
 /// <summary>
-/// Decision 90382: a segment of a B-spline, and its Bézier arcs, on knots crowded closer than the segment's tolerance
+/// Decision 3150: a segment of a B-spline, and its Bézier arcs, on knots crowded closer than the segment's tolerance
 /// (1e-9). Inserting the start merged it with the last knot within 1e-9 rather than the one it stands on, and the start
 /// was taken past every knot within 1e-9: the segment lost its first span and was off the curve there. Checked against
 /// de Boor's algorithm on the poles and knots as given, independent of the kernel's evaluation.

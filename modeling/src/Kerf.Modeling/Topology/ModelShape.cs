@@ -44,10 +44,10 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     private Transform3D? _sinceBuilt;
 
     // The tags on this object's vertices, edges and faces, answering only while its shape is the one they were put on or a
-    // placement of it (TagTable.AnswersFor); null for none (decision 83002)
+    // placement of it (TagTable.AnswersFor); null for none (decision 3401)
     private TagTable? _tags;
     // The tag tables of the tagged objects this one was made from by operations that didn't carry them, so asking it for
-    // one of their tags is refused as not carried rather than not found; default for none (decision 83003)
+    // one of their tags is refused as not carried rather than not found; default for none (decision 3402)
     private ImmutableArray<TagTable> _tagSources;
 
     private protected ModelShape(Shape? shape, string label = "", Color? color = null)
@@ -124,7 +124,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     {
         if (_warnings is { } warnings)
             WarningLog.Read(warnings);
-        // A tagged object, or one made from tagged ones: what the step makes knows it (decision 83003)
+        // A tagged object, or one made from tagged ones: what the step makes knows it (decision 3402)
         if (_tags is { IsBare: false } || !_tagSources.IsDefault)
             WarningLog.ReadTagged(this);
     }
@@ -136,7 +136,7 @@ public abstract partial class ModelShape : IShape3D, IEquatable<ModelShape>
     /// needs no attention (a Boolean made again and closed exactly). Empty where none warned.
     /// </summary>
     /// <remarks>
-    /// Each warning is the same <see cref="Diagnostic"/> instance on every object that carries it (decision 91056).
+    /// Each warning is the same <see cref="Diagnostic"/> instance on every object that carries it (decision 3372).
     /// The warnings of the step that made it are the same, in the same order, as those of the result of that step, where
     /// it returned one (<c>Operations.Fillet(…).Diagnostics</c>): a caller reading both meets them twice, so it reads one.
     /// They don't affect equality: two objects of the same shape are equal whatever they warn of. A warning's
@@ -1566,7 +1566,7 @@ public class Assembly : ModelShape
         : base(TopoUtil.MakeCompoundOf(children.Select(c => c.Shape)), label, color)
     {
         Children = children;
-        // Its own tags only; its children's are asked of them (decision 83003)
+        // Its own tags only; its children's are asked of them (decision 3402)
         TagsAfter(children);
     }
 

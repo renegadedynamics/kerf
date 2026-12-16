@@ -61,7 +61,7 @@ internal partial class UnifySameDomain
         {
             return;
         }
-        // Kerf (decision 91101): each glued edge as it is now. The face fix that makes its curves on its faces copies it in
+        // Kerf (decision 3363): each glued edge as it is now. The face fix that makes its curves on its faces copies it in
         // the context (safe input mode), so the edge in the shape is no longer the one glued: looked up as glued, it was
         // never covered, and a hole's sliver of wall kept a glued edge 5e-5 off its faces at a tolerance of 1e-7
         var glued = new HashSet<Shape>(ShapeHasher.Instance);
@@ -90,7 +90,7 @@ internal partial class UnifySameDomain
         }
     }
 
-    // Kerf (decision 91102): OCCT glues a chain of spline edges into an edge with a curve in space only, and the face fix then
+    // Kerf (decision 3364): OCCT glues a chain of spline edges into an edge with a curve in space only, and the face fix then
     // projects that curve on each face: on the sliver of a hole's wall where it meets a bore tangentially, the projection was
     // 5e-5 off its curve where the chain's own curves on the face were within 3e-8, and whether the result was valid hung on
     // the last bit of a cosine (Swarf's request 77: macOS arm64 refused to clean what Windows x64 cleaned). The chain's curves
@@ -128,7 +128,7 @@ internal partial class UnifySameDomain
             }
             reach = Max(reach, off);
         }
-        // Kerf (decision 91104): SameParameter set the edge's tolerance from sample points; it covers the curves kept as the
+        // Kerf (decision 3366): SameParameter set the edge's tolerance from sample points; it covers the curves kept as the
         // exact check measures them, so the keep doesn't lean on decision 2654's cover
         if (any && reach > Tool.Tolerance(edge))
         {
@@ -1181,7 +1181,7 @@ internal partial class UnifySameDomain
             if (needUnion)
             {
                 outEdge = GlueEdgesWith3DCurves(chain, vf, vl);
-                // Kerf (decision 91102): the glued edge takes its curves on its faces from its chain's, joined as a chain of
+                // Kerf (decision 3364): the glued edge takes its curves on its faces from its chain's, joined as a chain of
                 // lines or arcs is (UnionPCurves) and made to run with its new curve in space (SameParameter), where they come
                 // within the chain's tolerance of it; else it is left to the face fix as OCCT leaves it
                 outEdge = WithChainsCurvesOnFaces(chain, outEdge, vf, vl);

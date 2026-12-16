@@ -21,7 +21,7 @@ public class PartialTorusTests
     public void The_whole_tube_is_unchanged() =>
         Assert.Equal(2 * Math.PI * Math.PI * 5, new Torus(5, 1).Volume, 6);
 
-    // Decision 90652 (lane FBX, from SC4): a start of 360° with the end left at its default 360° made an empty solid, volume
+    // Decision 3171 (lane FBX, from SC4): a start of 360° with the end left at its default 360° made an empty solid, volume
     // 0 and no error, and Booleans with it then gave nothing; 0° to 720° wound the tube over itself (twice the volume). An arc
     // that doesn't run forward by more than nothing and at most a whole turn is refused, saying so
     [Theory]

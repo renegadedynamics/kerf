@@ -1,4 +1,4 @@
-// Sweeps along wires and curves, held to what they must be (kernel decisions 86001 to 86007): the section's area times the
+// Sweeps along wires and curves, held to what they must be (kernel decisions 3381 to 3387): the section's area times the
 // path's length (Pappus) where the section is constant, its centroid on the path and the path without corners or with
 // mitered ones; a valid solid; the frame's twist as the report measures it; corners refused unless a rule is chosen, and
 // refused where no rule can turn them.
@@ -223,7 +223,7 @@ public class SweepWireTests
     }
 
     // Review 1, S1: a rib along a semicircle of radius 2 reaching within 0.002 to 0.01 of its centre; its planar and
-    // cylindrical faces, made exactly, met at their shared boundary and were found crossing (kernel decision 86011)
+    // cylindrical faces, made exactly, met at their shared boundary and were found crossing (kernel decision 3391)
     [Theory]
     [InlineData(1.99, 23.855998)]
     [InlineData(1.995, 23.856351)]
@@ -255,7 +255,7 @@ public class SweepWireTests
     }
 
     // Review 1, S2: a square of 0.2 offset from the closed loop spline, which twists along it; the cells of neighbouring
-    // faces crossed where the surfaces don't meet (kernel decision 86012)
+    // faces crossed where the surfaces don't meet (kernel decision 3392)
     [Theory]
     [InlineData(0.3, 4.7159)]
     [InlineData(0.6, 4.6370)]
@@ -270,7 +270,7 @@ public class SweepWireTests
     }
 
     // Review 1, S3: round the closed 3D pentagon the frame comes back turned by 5.3864°, and its corners can't be cut where
-    // the section turns: refused as that, under either rule (kernel decision 86010)
+    // the section turns: refused as that, under either rule (kernel decision 3390)
     [Theory]
     [InlineData(SweepCorners.Mitered)]
     [InlineData(SweepCorners.Round)]
@@ -324,7 +324,7 @@ public class SweepWireTests
     }
 
     // Review 1, S6: the tightest ratio doesn't depend on the size; the L along the straight runs turned 90° at one size and
-    // not another, with the arbitrary normal of the first straight edge (kernel decision 86014)
+    // not another, with the arbitrary normal of the first straight edge (kernel decision 3394)
     [Theory]
     [InlineData(1e-3)]
     [InlineData(1.0)]

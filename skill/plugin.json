@@ -1,7 +1,7 @@
 {
   "name": "kerf",
   "displayName": "Kerf CAD",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Build CAD models in C# with Kerf.Modeling, the .NET port of build123d over a managed Open CASCADE kernel: parts, sketches, meshes, STEP/STL files, drawings and pictures.",
   "author": { "name": "Kerf contributors" },
   "homepage": "https://github.com/renegadedynamics/kerf",

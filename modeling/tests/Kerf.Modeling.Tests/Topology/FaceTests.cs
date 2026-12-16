@@ -255,7 +255,7 @@ public class FaceTests
         var edge = testFace.Edges().OrderBy(Axis3D.YAxis)[0];
         var vertex = edge.Vertices().OrderBy(Axis3D.XAxis)[0];
         var otherEdge = testFace.Edges().OrderBy(Axis3D.YAxis).Last();
-        // the reference edge doesn't meet the corner: the caller's, said as such (decision 91061)
+        // the reference edge doesn't meet the corner: the caller's, said as such (decision 3374)
         var e = Assert.ThrowsAny<ArgumentException>(() => testFace.Chamfer2DOrThrow(1, 2, [vertex], otherEdge));
         Assert.Equal(Whose.Caller, Diagnostic.Whose(e));
         Assert.Equal("reference", e.ParamName);
@@ -677,9 +677,9 @@ public class FaceTests
         Assert.True(surface.IsValid);
         Assert.Equal(GeometryKind.BSpline, surface.GeometryKind);
         var bbox = surface.Bounds().Value;
-        // Kerf (decision 2977, then 90651): the filling surface's own lowest point lies inside the hole. Since the plate's
-        // kernel is isotropic (decision 89005) that point is -5.0916 (OCCT's, build123d's, -5.12766, with the face's lowest
-        // -5.11339); the box was the surface's over the face's range until decision 90651 proved the hole's critical points
+        // Kerf (decision 2977, then 3170): the filling surface's own lowest point lies inside the hole. Since the plate's
+        // kernel is isotropic (decision 3333) that point is -5.0916 (OCCT's, build123d's, -5.12766, with the face's lowest
+        // -5.11339); the box was the surface's over the face's range until decision 3170 proved the hole's critical points
         // out of the face. The face's lowest point is now its hole's rim: checked independently, the edges sampled 4,000
         // times (-5.0248428) and the surface sampled 601 × 601 over its range kept where IsInside (no lower than -5.02334).
         // The box reaches the edges' lowest and is never above the face's; the approximation leaves the face 8.1e-6 past
@@ -720,7 +720,7 @@ public class FaceTests
     {
         foreach (var (c, b) in new[] { (corner.X, boundary.X), (corner.Y, boundary.Y), (corner.Z, boundary.Z) })
         {
-            // 1.2e-7 since the plate's kernel is isotropic (decision 89005): its surface's corner is 1.14e-7 past the
+            // 1.2e-7 since the plate's kernel is isotropic (decision 3333): its surface's corner is 1.14e-7 past the
             // boundary sampled, the rest the sampling's rounding
             Assert.InRange(outward * (c - b), -1e-9, 1.2e-7);
         }
@@ -778,7 +778,7 @@ public class FaceTests
         var m3 = new Spline([m1.PositionAt(1), new Point3D(7, 7, -10), m2.PositionAt(1)]).Edge;
 
         var patch = Patch(edgeConstraints: [m1, m2, m3]);
-        // 157.631 since the plate's kernel is isotropic (decision 89005; build123d's, OCCT's, is 157.186): the plate's energy
+        // 157.631 since the plate's kernel is isotropic (decision 3333; build123d's, OCCT's, is 157.186): the plate's energy
         // no longer depends on its frame, so the same edges turned about any axis fill to the same area
         Check.AlmostEqual(157.631, patch.Area, 3);
         foreach (var turn in new[] { new Vector3D(0, 0, 1), new Vector3D(1, 2, 3) })
@@ -792,8 +792,8 @@ public class FaceTests
         var f3 = (Face)Sweeps.Extrude(m3, new Vector3D(0, 0, -1)).Value.Shape;
 
         // Asked tangent to the extruded faces (C1 as G1, C2 as G2), the fill misses them, and is refused with the angle
-        // (decision 87001). Until then Fill returned each of these faces as a success, silently that far off tangent: the
-        // three asked C1 152.670 in area (152.669 with the plate's isotropic kernel, decision 89005), 11.5° off; two asked
+        // (decision 3311). Until then Fill returned each of these faces as a success, silently that far off tangent: the
+        // three asked C1 152.670 in area (152.669 with the plate's isotropic kernel, decision 3333), 11.5° off; two asked
         // C1 and the third plain 151.485 (151.672 before the isotropic kernel), 5.6° off
         double Missed(IEnumerable<(Edge Edge, Face Face, Continuity Continuity)> faces, IEnumerable<Edge>? edges = null)
         {
@@ -809,7 +809,7 @@ public class FaceTests
         Assert.InRange(Missed([(m1, f1, Continuity.C1), (m2, f2, Continuity.C1), (m3, f3, Continuity.C1)]), 11, 12);
         double mixed = Missed([(m1, f1, Continuity.C1), (m2, f2, Continuity.C1)], [m3]);
         Assert.InRange(mixed, 5, 6.5);
-        // The same, turned, misses alike: the plate's kernel is isotropic (decision 89005)
+        // The same, turned, misses alike: the plate's kernel is isotropic (decision 3333)
         var turnAxis = new Axis3D(new Point3D(1, 2, 3), new Direction3D(1, 2, 3));
         var turnAngle = Angle.FromRadians(0.7);
         Edge m1Turned = m1.Rotated(turnAxis, turnAngle), m2Turned = m2.Rotated(turnAxis, turnAngle);
@@ -824,7 +824,7 @@ public class FaceTests
 
         var point = patch.PositionAt(0.5, 0.5) + new Vector3D(0.5, 0.5, 0);
         var patch4 = -Patch(edgeConstraints: [m1, m2, m3], pointConstraints: [point]);
-        // 165.1232 since the plate's kernel is isotropic (decision 89005; 164.6186 before), its point taken off the
+        // 165.1232 since the plate's kernel is isotropic (decision 3333; 164.6186 before), its point taken off the
         // first patch, itself moved; the patch passes through it
         Check.AlmostEqual(165.1232, patch4.Area, 3);
         Assert.True(patch4.DistanceTo(point) < 1e-3);

@@ -53,7 +53,7 @@ internal sealed class PoleBounds
         None,
     }
 
-    // Kerf (decision 90342): what a frozen TShape's geometry makes (its Bézier patches, cut by knot insertion, the cost of a
+    // Kerf (decision 3173): what a frozen TShape's geometry makes (its Bézier patches, cut by knot insertion, the cost of a
     // B-spline of many poles) is kept with it, by the bounds asked for; a PoleBounds is that placed as the shape is. The
     // patches are the same whoever made them, so two threads that make them at once keep either; their bounds per patch
     // are kept in a concurrent table. Nothing is kept inside a working overlay, nor for a shape that isn't frozen
@@ -520,7 +520,7 @@ internal sealed class PoleBounds
         private readonly int _p, _q;
 
         // Each whole patch's bounds, once worked out
-        // (concurrent: a frozen shape's patches are kept and shared across threads, decision 90342; a patch's bounds are the
+        // (concurrent: a frozen shape's patches are kept and shared across threads, decision 3173; a patch's bounds are the
         // same whoever works them out)
         private readonly ConcurrentDictionary<(int, int), (Sizes Sizes, double Rho)> _whole = new();
 

@@ -43,7 +43,7 @@ public class ShellTests
         var sorted = global::Kerf.Construction.Primitives.Box(1, 1, 1).Value.Shape.Faces().OrderBy(Axis3D.ZAxis);
         Face[] faces = [.. sorted.Take(sorted.Count - 1), sorted.Last().Moved(Placement.Translation(0, 0, 1e-5))];
         // At the default tolerance (1e-6) the lid isn't sewn on: the sew isn't one shell, which Shell.Make (deleted, decision
-        // 52003) refused
+        // 3039) refused
         Assert.NotEqual(ShapeKind.Shell, global::Kerf.Healing.HealingOperations.Sew(faces.Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-6 }).Value.Shape.Type);
         var sewn = (Shell)global::Kerf.Healing.HealingOperations.Sew(faces.Select(face => (Shape)face), new global::Kerf.Healing.SewOptions { Tolerance = 1e-4 }).Value.Shape;
         Assert.True(sewn.IsManifold);

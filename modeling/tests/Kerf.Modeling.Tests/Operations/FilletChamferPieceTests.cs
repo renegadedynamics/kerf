@@ -8,9 +8,9 @@ namespace Kerf.Modeling.Tests.Operations;
 
 /// <summary>
 /// Lane FF review 7. B2: where the contact line is off its face, each stretch of it is split where what lies beyond it or under
-/// it can change, so a stretch that is part notch, part past the face's end is judged as both (Kerf decision 90623). B1: where no
+/// it can change, so a stretch that is part notch, part past the face's end is judged as both (Kerf decision 3197). B1: where no
 /// cut is known, a face ChFi3d deleted is asked against the result: one the round or chamfer took wholly away lies outside it
-/// (90615). N1: past both faces' ends is refused as such. References commute: the operation on the plain block, less what the
+/// (3189). N1: past both faces' ends is refused as such. References commute: the operation on the plain block, less what the
 /// feature removed.
 /// </summary>
 public class FilletChamferPieceTests

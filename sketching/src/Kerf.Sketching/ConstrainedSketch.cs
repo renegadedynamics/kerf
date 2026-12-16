@@ -56,8 +56,8 @@ public sealed partial class ConstrainedSketch
     private readonly ImmutableDictionary<string, SketchEntity> _entityById;
     private readonly ImmutableDictionary<string, SketchConstraint> _constraintById;
     private readonly Solving.SolveStructure _structure;   // what solves of this structure share (unit 17C)
-    private readonly ImmutableSortedDictionary<string, ImmutableArray<string>> _tags;   // each tagged point or curve's tags (decision 83006)
-    private readonly ImmutableArray<SketchDerivedPoint> _derived;   // points found after solving (decision 84007)
+    private readonly ImmutableSortedDictionary<string, ImmutableArray<string>> _tags;   // each tagged point or curve's tags (decision 3405)
+    private readonly ImmutableArray<SketchDerivedPoint> _derived;   // points found after solving (decision 3417)
 
     /// <summary>An empty sketch in <paramref name="frame"/> (<see cref="Frame3D.XY"/> if null).</summary>
     public ConstrainedSketch(Frame3D? frame = null)
@@ -827,7 +827,7 @@ public sealed partial class ConstrainedSketch
         LayerArgumentNullException.ThrowIfNull(reference, parameter);
         int dot = reference.IndexOf('.');
         if (dot < 0 && IsDerived(reference))
-            throw new LayerArgumentException($"'{reference}' is a derived point, found after solving (decision 84007): constraints and dimensions can't name it, "
+            throw new LayerArgumentException($"'{reference}' is a derived point, found after solving (decision 3417): constraints and dimensions can't name it, "
                                         + "and its position is the solution's (SketchSolution.Position).", parameter);
         if (dot < 0)
         {

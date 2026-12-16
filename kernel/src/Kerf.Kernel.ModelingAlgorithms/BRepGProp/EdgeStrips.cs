@@ -13,7 +13,7 @@ namespace Kerf.Engine.Measurement;
 
 /// <summary>
 /// What closes a set of faces across their edges' tolerances, for the measures of the volume they bound and of their area
-/// (decisions 90401 and 90402, placeholders).
+/// (decisions 3407 and 3408, placeholders).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -256,11 +256,11 @@ internal sealed class EdgeStrips
 
     /// <summary>
     /// Whether the faces of <paramref name="s"/>, whose volume measured <paramref name="faces"/>, could need closing at all
-    /// (decision 90401, placeholder): read from its TShapes alone, without a hash, as a part with none of these costs a
+    /// (decision 3407, placeholder): read from its TShapes alone, without a hash, as a part with none of these costs a
     /// fraction of its faces' measure. True where an edge of a face has grown past the model's precision (it may need a
     /// strip); where the shape may be under 1 across, so an edge within the precision is screened: its figure under 1 and its
     /// vertices' box, as the full pass reads it, under 1 across; where a face lies outside a shell marked closed, or a shell
-    /// isn't marked so, beside a solid or a shell (its faces may not close: decision 90403).
+    /// isn't marked so, beside a solid or a shell (its faces may not close: decision 3409).
     /// False otherwise: no edge is joined, none screened, and no edge is free, taking a shell marked closed
     /// as closed, as OCCT's builders mark it and its classifiers and Booleans take it. The gate trusts that flag: a shell
     /// marked closed that lacks a face, or holds one turned over (a BREP file carries the flag as written; Tool.IsClosed
@@ -288,7 +288,7 @@ internal sealed class EdgeStrips
     }
 
     /// <summary>
-    /// Whether the strips could add to the area of the faces of <paramref name="s"/> at all (decision 90402, placeholder): read
+    /// Whether the strips could add to the area of the faces of <paramref name="s"/> at all (decision 3408, placeholder): read
     /// from its TShapes alone, as <see cref="MayNeedClosing"/> is. False only where no edge of a face has grown past the model's
     /// precision and the faces' vertices' box is 1 or more across (no edge is joined, none screened); or, for a lone face, where
     /// none of its edges is used twice by it (a seam's two sides; only such an edge is joined in a lone face).
@@ -310,7 +310,7 @@ internal sealed class EdgeStrips
     }
 
     // How much larger than 1 the box read in the shape's TShape frame must be to be surely 1 across at its placement: 1
-    // where the placement only moves it, √3 where it turns it (decision 90401)
+    // where the placement only moves it, √3 where it turns it (decision 3407)
     private static double Turns(in Placement placement) =>
         placement.IsIdentity || placement.Transform.Form is TransformForm.Identity or TransformForm.Translation ? 1.0 : Math.Sqrt(3.0);
 
@@ -844,7 +844,7 @@ internal sealed class EdgeStrips
 
         // Under a mirror the surface's own normal, carried as a vector, points the other way from the placed surface's
         // (T su × T sv = -T (su × sv)), where the face's boundary runs round its material: turned back, so the strips' area
-        // is taken away from the faces' where they overlap, as unmirrored (decision 90402, placeholder)
+        // is taken away from the faces' where they overlap, as unmirrored (decision 3408, placeholder)
         private readonly bool _mirrored = !surfacePlacement.IsIdentity && surfacePlacement.Transform.IsNegative;
 
         public void At(double t, out Point3D a, out Vector3D da, out Point3D b, out Vector3D db, out Vector3D normal)
@@ -911,7 +911,7 @@ internal sealed class EdgeStrips
 
 /// <summary>
 /// The closure of a shape's faces across their edges' tolerances, gathered set by set as <see cref="MassPropertiesBuilder"/>
-/// takes them (decision 90401, placeholder): how close the strips are integrated, whether their moments are wanted, and what
+/// takes them (decision 3407, placeholder): how close the strips are integrated, whether their moments are wanted, and what
 /// was found.
 /// </summary>
 internal sealed class EdgeClosure(double target, bool moments)

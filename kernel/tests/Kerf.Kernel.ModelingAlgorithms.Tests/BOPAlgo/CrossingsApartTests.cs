@@ -292,7 +292,7 @@ public class CrossingsApartTests
     // more, and the way kept closes some: leaving as many as its inputs had (along Y, 1e-10 off, a cut), more (along Y,
     // 5e-10 off, a cut: 10). Each says the way is the result, and exact 0, which it would say as 1 if the value asked only
     // whether a way was kept. Along X, 5e-10 off, a common left 1 until its glued edges took their chains' curves on their
-    // faces (decision 91102), and now leaves none, so it is exact
+    // faces (decision 3364), and now leaves none, so it is exact
     [Theory]
     [InlineData(false, 1e-10, BooleanKind.Cut, 2)]
     [InlineData(false, 5e-10, BooleanKind.Cut, 10)]
@@ -342,14 +342,14 @@ public class CrossingsApartTests
             Diagnostic said = BooleanOperations.MadeAgainSaid(gaps, given, left, remade, refused);
             Assert.Equal(BooleanDiagnostics.MadeAgainClosed, said.Code);
             Assert.False(said.IsError);
-            // An info where exact, as sure as a Boolean never made again; a warning to act on otherwise (decision 91055)
+            // An info where exact, as sure as a Boolean never made again; a warning to act on otherwise (decision 3371)
             Assert.Equal(exact == 1 ? Severity.Info : Severity.Warning, said.Severity);
             Assert.Contains(says, said.Message);
             Assert.Equal((exact, (double)gaps, (double)given, (double)left), Values(said));
         }
     }
 
-    // Decision 91057, the owner's rule on Swarf's request 75: an info where exact is 1, or where gaps are left and every one
+    // Decision 3373, the owner's rule on Swarf's request 75: an info where exact is 1, or where gaps are left and every one
     // is within tolerance (gaps-left-within-tolerance equal to gaps-left); a warning otherwise. Each case is read from the
     // values a program sees, so the severity and the values can't disagree
     [Fact]
@@ -391,7 +391,7 @@ public class CrossingsApartTests
         // The cylinder less the tool's part in it, integrated across x by hand (the tool's chord, clipped by the cylinder's top,
         // times the cylinder's): 0.00206771793222475. Its six section edges grew to 2.0e-7 and 2.6e-7, and OCCT's faces'
         // figure, 0.0020677179295740, moves by 3.4e-12 (1.7e-9 of it) with the point it is taken about: 1.27e-9 short.
-        // Closed on the edges' curves (decision 90401, placeholder), 0.0020677179321119 about every point, 5.5e-11 short
+        // Closed on the edges' curves (decision 3407, placeholder), 0.0020677179321119 about every point, 5.5e-11 short
         Assert.Equal(0.00206771793222475, read, 1e-10 * read);
         Assert.Equal(read, AsOcct(made), 2e-9 * read);
     }

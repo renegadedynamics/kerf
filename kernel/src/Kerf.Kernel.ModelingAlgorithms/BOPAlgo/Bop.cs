@@ -34,7 +34,7 @@ internal class Bop : ToolsProvider
     protected int[] _dims = [-1, -1];
     protected Shape _rc = new();
 
-    // Kerf (decision 82001): the open argument solids CheckArgsForOpenSolid found warned of by the solid builder, whose
+    // Kerf (decision 3355): the open argument solids CheckArgsForOpenSolid found warned of by the solid builder, whose
     // warnings RemoveOpenSolidsUnusedFaces drops once the result is built without their splits
     private readonly HashSet<Shape> _openSolidsWarned = new(ShapeHasher.Instance);
 
@@ -838,7 +838,7 @@ internal class Bop : ToolsProvider
                 if (report.GetAlerts(Fail).IsEmpty())
                 {
                     // Success. Merge the report into the main report.
-                    // Kerf (decision 82001): first drop the warnings that the open solids' faces went unused when their splits
+                    // Kerf (decision 3355): first drop the warnings that the open solids' faces went unused when their splits
                     // were built: they were what sent the operation this way, and the result isn't made of those splits
                     RemoveOpenSolidsUnusedFaces();
                     _report.Merge(report);
@@ -1462,7 +1462,7 @@ internal class Bop : ToolsProvider
             if (failedSolids.Contains(solid))
             {
                 // Warning has been generated for this solid, return positive result right away.
-                // Kerf (decision 82001): noted, and the other solids looked at too, so that each open solid warned of is
+                // Kerf (decision 3355): noted, and the other solids looked at too, so that each open solid warned of is
                 // known; the answer is the same
                 _openSolidsWarned.Add(solid);
                 openWarned = true;
@@ -1507,7 +1507,7 @@ internal class Bop : ToolsProvider
     }
 
     /// <summary>
-    /// Kerf (decision 82001): removes the warnings that faces went unused in building the splits of the open argument
+    /// Kerf (decision 3355): removes the warnings that faces went unused in building the splits of the open argument
     /// solids CheckArgsForOpenSolid found, once the result has been built from the split faces instead (BuildBOP): the
     /// solid builder can't close an open solid's splits, the warning is what sent the operation that way, and the result
     /// isn't made of those splits. OCCT keeps them. A warning that also names any other solid, every other alert, and the

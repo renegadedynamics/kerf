@@ -66,7 +66,7 @@ internal static class KeptVolumes
         if (!inexact)
         {
             // Whether its faces could need closing is read with it, at a fraction of its cost, so the public measure of a
-            // Boolean's result, whose check kept its figure, reads that too (decision 90401, placeholder)
+            // Boolean's result, whose check kept its figure, reads that too (decision 3407, placeholder)
             Volatile.Write(ref kept.Home, new Figure(volume, EdgeStrips.MayNeedClosing(shape, volume)));
         }
         return volume;
@@ -87,7 +87,7 @@ internal static class KeptVolumes
     }
 
     /// <summary>
-    /// What closes the faces of <paramref name="shape"/>, in its own frame, across their edges' tolerances (decision 90401,
+    /// What closes the faces of <paramref name="shape"/>, in its own frame, across their edges' tolerances (decision 3407,
     /// placeholder), for <see cref="MeasureOperations"/>' public <c>IntegrateVolume</c>: computed by <paramref name="close"/>
     /// from the faces' figure <paramref name="faces"/> if it isn't kept, and kept beside that figure, which the Boolean check
     /// keeps and reads without it. Where the faces don't close at all it throws, and nothing is kept.

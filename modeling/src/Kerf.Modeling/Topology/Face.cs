@@ -552,7 +552,7 @@ public static partial class FaceExtensions
         /// the tolerance, or it is within an edge's or a vertex's own tolerance of the boundary (the larger of the two there,
         /// as a solid's classifier has it). The shorthand of the kernel's <c>IsOnFace</c>, whose result is a failure where the point can't be
         /// decided. Before 0.12 a point more than 1e-12 off the face was off it whatever the tolerance (kernel decision
-        /// 89201); build123d's <c>Face.is_inside</c>, which classifies the face as a solid, still differs so, as does a face
+        /// 3336); build123d's <c>Face.is_inside</c>, which classifies the face as a solid, still differs so, as does a face
         /// wrapped in a shell of its own here.
         /// </summary>
         /// <exception cref="ModelingException">It couldn't be decided (<see cref="MeasurementDiagnostics.ClassificationUnknown"/>):

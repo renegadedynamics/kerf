@@ -91,9 +91,9 @@ public enum SweepFrame
     Auxiliary,
 
     /// <summary>
-    /// Kerf (decision 86001): the rotation-minimizing frame, which doesn't turn about the spine's tangent (the corrected
+    /// Kerf (decision 3381): the rotation-minimizing frame, which doesn't turn about the spine's tangent (the corrected
     /// Frenet frame only approximates it, turning 10% too far on a helix). Round a closed spine the turn it comes back with
-    /// is spread evenly along the spine's length, so that the section meets itself (decision 86002).
+    /// is spread evenly along the spine's length, so that the section meets itself (decision 3382).
     /// </summary>
     MinimalTwist,
 }
@@ -112,7 +112,7 @@ public sealed record SweepOptions
 
     /// <summary>
     /// How the corners of a spine that isn't tangent-continuous are treated: <see cref="TransitionMode.RightCorner"/> by
-    /// default (Kerf, decision 86005; OCCT's default is <see cref="TransitionMode.Transformed"/>). Transformed turns the
+    /// default (Kerf, decision 3385; OCCT's default is <see cref="TransitionMode.Transformed"/>). Transformed turns the
     /// section round a corner, so the solid's volume there is wrong (a disc round a 90° corner came out 50% short there), and
     /// a sweep that meets a corner with it carries the warning <see cref="ConstructionDiagnostics.SweepTransformedCorner"/>.
     /// </summary>
@@ -120,7 +120,7 @@ public sealed record SweepOptions
 
     /// <summary>
     /// How the profile's orientation follows the spine: <see cref="SweepFrame.MinimalTwist"/> by default (Kerf, decision
-    /// 86001; OCCT's default is <see cref="SweepFrame.CorrectedFrenet"/>, which turns the section where the spine's curvature
+    /// 3381; OCCT's default is <see cref="SweepFrame.CorrectedFrenet"/>, which turns the section where the spine's curvature
     /// changes direction).
     /// </summary>
     public SweepFrame Frame { get; init; } = SweepFrame.MinimalTwist;
@@ -155,7 +155,7 @@ public sealed record SweepOptions
     public double Tolerance { get; init; } = 1e-4;
 
     /// <summary>
-    /// Kerf (decision 86005): the smallest turn of the spine treated as a corner by <see cref="Transition"/>, which is also
+    /// Kerf (decision 3385): the smallest turn of the spine treated as a corner by <see cref="Transition"/>, which is also
     /// the angular tolerance of the sweep. Null for OCCT's 1e-2 radians (0.57°), below which a turn is made continuous by
     /// tilting the section, whatever the transition.
     /// </summary>
@@ -163,7 +163,7 @@ public sealed record SweepOptions
 }
 
 /// <summary>
-/// Kerf (decisions 86001, 86002): the frames a sweep places its sections in (<see cref="Sweeps.PathFrames"/>): for each
+/// Kerf (decisions 3381, 3382): the frames a sweep places its sections in (<see cref="Sweeps.PathFrames"/>): for each
 /// edge of the spine in order, its frames evenly over its parameter range; the turn a minimal-twist frame came back with
 /// round a closed spine, spread along it, in radians (null for an open spine or another frame); and the spine's length.
 /// </summary>
@@ -172,7 +172,7 @@ public sealed record SweepOptions
 /// <param name="Length">The spine's length.</param>
 public sealed record SweepPathFrames(ImmutableArray<ImmutableArray<CurveFrame>> Edges, Angle? ClosingTwist, double Length);
 
-/// <summary>Kerf (decision 86004): what a sweep will meet, from <see cref="Sweeps.Measure"/>.</summary>
+/// <summary>Kerf (decision 3384): what a sweep will meet, from <see cref="Sweeps.Measure"/>.</summary>
 /// <param name="Reach">The sections' furthest point from the spine.</param>
 /// <param name="Tightest">The tightest bend: the first found at or past a ratio of 1, or else the largest ratio met.</param>
 /// <param name="Joins">Each join of the spine's edges, in order (and the closing one of a closed spine).</param>

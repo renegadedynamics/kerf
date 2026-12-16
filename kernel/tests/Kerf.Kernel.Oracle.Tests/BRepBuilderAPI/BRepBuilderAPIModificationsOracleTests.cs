@@ -238,7 +238,7 @@ public sealed class BRepBuilderAPIModificationsOracleTests(ITestOutputHelper out
                         using var aN = new N.BRepBuilderAPI_GTransform(aShape.N, aNG, false);
                         var aP = new GTransform(aShape.P, aG);
                         // Plan 3.2's third level (occt-issues.md, unit 4H's BRepTools_Modifier::Rebuild row; Kerf decision
-                        // 16719): native's NURBS conversion leaves a meshed face on a B-spline or Bezier surface without
+                        // 1476): native's NURBS conversion leaves a meshed face on a B-spline or Bezier surface without
                         // its surface, the port's keeps it; native BRepTools::UVBounds can't read such a face, so the
                         // geometry isn't compared
                         bool aGeometry = true;
