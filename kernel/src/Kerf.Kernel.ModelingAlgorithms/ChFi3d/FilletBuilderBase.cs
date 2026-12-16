@@ -101,6 +101,19 @@ internal abstract partial class FilletBuilderBase
     /// </summary>
     private WorkingOverlay? _overlay;
 
+    /// <summary>
+    /// The overlay the last <see cref="Compute"/> finished on its result (null where it wrote into an operation's overlay, or
+    /// gave none): what stands in the result for a sub-shape of the caller's it wrote into, as a face kept whole whose vertex's
+    /// tolerance was raised (decision 1136's rule, which the copy at entry kept and 10H5's overlay lost; decision 90627, placeholder).
+    /// </summary>
+    private WorkingOverlay? _finished;
+
+    /// <summary>
+    /// What stands in the result for the caller's <paramref name="shape"/>: the overlay's new TShape for one the last
+    /// <see cref="Compute"/> wrote into (or one above it), else the shape itself (Kerf; decisions 1136 and 90627, placeholder).
+    /// </summary>
+    internal Shape Final(in Shape shape) => _finished is { } finished ? finished.Final(shape) : shape;
+
     /// <summary>The shape the builder works on: the caller's (Kerf, for tests and unit 7R).</summary>
     internal Shape WorkingShape() => _shape;
 
@@ -282,6 +295,7 @@ internal abstract partial class FilletBuilderBase
     public void Compute()
     {
         WorkingOverlay? overlay = EnterOverlay(out WorkingOverlay.Scope scope);
+        _finished = null;
         using (scope)
         {
             ComputeCore();
@@ -293,10 +307,12 @@ internal abstract partial class FilletBuilderBase
                 if (_done && !_shapeResult.IsDefault)
                 {
                     _shapeResult = overlay.Finish(_shapeResult);
+                    _finished = overlay;
                 }
                 else if (_hasresult && !_badShape.IsDefault)
                 {
                     _badShape = overlay.Finish(_badShape);
+                    _finished = overlay;
                 }
             }
         }
@@ -861,6 +877,7 @@ internal abstract partial class FilletBuilderBase
     public void Reset()
     {
         _done = false;
+        _finished = null;
         _vDataMap.Clear();
         _regul.Clear();
         _eviMap.Clear();
