@@ -129,7 +129,10 @@ These compile but behave differently; each says what to do.
     otherwise: nothing slower, a severity that changes.
   - The kernel's: fillets' face check (a shell's top edge about 5%), sections proved against missed contacts (1.3 to
     1.6 times on a part against a moved copy), bug30790.step's `Bounds()` 3.2 times: see its CHANGELOG.
-- **Against 0.11.0, whole models** (the release bench on a quiet machine): to be measured.
+- **Against 0.11.0, whole models** (the release bench on a quiet machine, the kernel's
+  `docs/benchmarks/2026-12-16-f5d4cccb5.md`): times are level or better; allocation is 2% to 9% higher on the users'
+  cases (chamfer-housing +9.4%, collapse-housing +6.6%, fuse-detent +5.7%, the enclosures and the shaft gauge's exact
+  run +2% to +3%), and the kernel's loft of three circles 12.5% more. Bento's examples: see the kernel's CHANGELOG.
 
 ### In detail
 

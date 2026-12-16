@@ -8744,7 +8744,8 @@ Numbers from 5941 are placeholders, renumbered on merge.
         (bug22783, bug27873, bug31558), and bug23380 fails its `checknbshapes` (3 edges for 4). Replaying bug23380's
         calls as Draw reads its words (the faces `i` and `f` become free constraints) on native OCCT through
         build123d.NET's binding gives the same 3-edge face, byte for byte (the oracle's test): the difference is native
-        OCCT 8.0.1's against the reference the script was written for, not the port's. The other 7 cases need XProgress
+        OCCT 8.0.1's against the reference the script was written for, not the port's. (Decision 1308 then made the case pass;
+        from 0.12.0 it fails on its tolerance bound, decision 3421.) The other 7 cases need XProgress
         (4), vcomputehlr, build3d, top, savehistory, generated or xdistcc.
 874. **For later units.**
       - **5S1/5S2 (BRepFill):** `BRepFill/` now holds Filling, CurveConstraint, FaceAndOrder and EdgeFaceAndOrder;
@@ -13441,7 +13442,9 @@ Draw-lite's XSDRAWDE commands over a stand-in for TKDE's framework, XSControl's 
        copied vertices so that `Generated` of the caller's vertex answers as native's. bug23380's face is now byte for
        byte native's BRep text. The oracle's `MakeFilling_on_the_corpus_case_bug23380_matches_native_OCCT` read the
        case's words without the initial surface (filling's `a[5]`, here the face i) and so never met the merge; it now
-       loads it as Draw does, and fails without the fix.
+       loads it as Draw does, and fails without the fix. (From 0.12.0 the case fails again, on its tolerance
+       bound, not its edges: the isotropic plate of decision 3333 makes the face's largest tolerance 317 where native's
+       and 0.11.0's is 158, past the script's 230; the face is invalid natively too. A known difference, decision 3421.)
 1309. **lowalgos/extss/bug29712_44 is OCCT's script**: it runs `extrema s1 s1` and `extrema s2 s2`, each plane against
        itself (distance 0), and expects 10, the distance between s1 and s2. Native OCCT gives 0 too
        (GeomAPI_ExtremaSurfaceSurface on the same planes: parallel, distance 0; 10 for s1 against s2). Attributed in

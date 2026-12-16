@@ -123,7 +123,14 @@ These compile but behave differently; each says what to do.
   - B-splines: spans up to 1.33 times, through an adaptor curves 1.0 to 1.5 times and surfaces 1.0 to 1.7 times;
     the section-edge check on every Boolean about 0.6% of the builder's time on an ordinary Boolean and 1% to 2% on
     large ones (a plate with 900 holes).
-- **Against 0.11.0, whole models** (the release bench on a quiet machine): to be measured.
+- **Against 0.11.0, whole models** (the release bench on a quiet machine, `docs/benchmarks/2026-12-16-f5d4cccb5.md`):
+  times are level or better. Bento's examples recalculate in 348 ms where they took 353, allocating 142 MB where they
+  took 141, the bottle 153 ms where it took 157, and 225 ms under a host's settings where they took 294; opening is the
+  same (944 ms against 937). Allocation is 2% to 9% higher on the users' cases (chamfer-housing +9.4%, collapse-housing
+  +6.6%, fuse-detent +5.7%, the enclosures +3.0%), the loft of three circles allocates 12.5% more (922 KB against 820)
+  and the complex Booleans' clean 9.2% more. Two figures that move between runs, the longest collector's pause with the
+  parallel rounds (21.8 to 30.9 ms) and the host's parallel speed-up (11.5 to 8.87), are being re-timed. The full
+  corpus differs from 0.11.0's in one case of 17,872 (bugs/filling/bug23380, decision 3421).
 
 ### In detail
 
