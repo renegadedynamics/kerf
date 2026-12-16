@@ -12,7 +12,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// The Boolean check's distances from points to frozen shells, kept while a scope is open (decision 3046, placeholder): what
+/// The Boolean check's distances from points to frozen shells, kept while a scope is open (decision 3046): what
 /// is read back must be the bits a fresh search gives; nothing is kept outside a scope or for a shell that isn't frozen; and
 /// a search that reported isn't kept; an ended scope empties its table; and the draft prism's tries after a refused first one
 /// keep them, so the hollow sphere's pockets made right again read most of them back, and a right first try keeps none.
@@ -214,7 +214,7 @@ public class BooleanDistancesKeptTests
     public void The_hollow_spheres_pockets_made_right_again_read_their_distances_back(double x, double y, bool up)
     {
         // The engine's cut there is refused, Kerf's own Boolean is refused, and the prism run further is right (decision 3139).
-        // Kerf's Boolean and each way it is made again now fail boolean.section-edge-lost (decision 3342, placeholder) before
+        // Kerf's Boolean and each way it is made again now fail boolean.section-edge-lost (decision 3342) before
         // their volume checks measure a distance, so the extrusion keeps and reads none. The checks those ways made before, of
         // Kerf's Boolean as made and made again, ask the same points of the sphere and the prism, which inside the scope are
         // read back, the check saying the same as unscoped

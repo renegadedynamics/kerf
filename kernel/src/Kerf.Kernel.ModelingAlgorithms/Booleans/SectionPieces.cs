@@ -13,7 +13,7 @@ namespace Kerf.Booleans;
 /// <summary>
 /// A face cut into pieces, each with points whose convex hull holds it and a cone that holds its normals' directions, for
 /// <see cref="SectionContacts"/> to prove that two faces can't touch tangentially anywhere, or where they can't (decision
-/// 3359, placeholder; review 1, cut 2, the owner's "cut it now"). Every bound is a proof:
+/// 3359; review 1, cut 2, the owner's "cut it now"). Every bound is a proof:
 /// <list type="bullet">
 /// <item>A B-spline or Bezier face is cut into its Bezier patches (<see cref="SplinePatches"/>), and a patch that may touch a
 /// piece of the other face is split in half while its cone is wide. A patch's points lie in the hull of its poles (positive

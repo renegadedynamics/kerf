@@ -14,7 +14,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// A split by a plane through a torus's axis within a few tolerances of its seam (decision 3344, placeholder). The sliver
+/// A split by a plane through a torus's axis within a few tolerances of its seam (decision 3344). The sliver
 /// between the seam and the plane is narrower than a tolerance there, and the split came back valid and a success with half
 /// the torus lost, or with a half torus whole and the plane's half discs inside it as internal faces. A split's pieces must be
 /// the solid divided, or the split fails: each half here is π²Rr² exactly, whatever the angle, as the plane passes through the
@@ -172,7 +172,7 @@ public class SplitNearSeamTests
     // The review's round 1, M2: the check of a plane face that covers a piece judged only unbounded planes and convex faces of
     // straight edges, so the half torus split by any other outline of the same plane came back whole, valid and a success, the
     // plane's faces inside it, and the whole torus by a planar B-spline square came back whole, its vertices grown to 8 (decision
-    // 3348, placeholder)
+    // 3348)
     [Theory]
     [InlineData("disc", 1, true, 2e-7)]
     [InlineData("disc", 1, true, -3e-7)]
@@ -246,7 +246,7 @@ public class SplitNearSeamTests
     public void A_reversed_solid_with_a_reversed_shell_splits_right()
     {
         // As an outward offset is made: the solid reversed, its shell reversed in it, so its volume is positive; its pieces lie
-        // forward in the result, which the history's images, reversed as the solid, measured inside out (decision 3347, placeholder)
+        // forward in the result, which the history's images, reversed as the solid, measured inside out (decision 3347)
         Shape box = Solid.Box(20, 10, 5).Value.Shape;
         Shape solid = ShapeFactory.FromShells([box.AllShells()[0].Reversed()], checkResult: false).Value.Reversed().AsShape();
         Assert.Equal(Orientation.Reversed, solid.Orientation);
@@ -258,7 +258,7 @@ public class SplitNearSeamTests
         Assert.Equal(1000, split.Value.Shape.AllSolids().Sum(s => Volume(s)), 9);
     }
 
-    // Decision 3350 (placeholder): the seams near the tool are moved away first, so the splits the check made loud are right
+    // Decision 3350: the seams near the tool are moved away first, so the splits the check made loud are right
     // now. Each body split through its axis, phi from its seam, into halves of its analytic volume
     private static (Shape Solid, double Whole) Body(string body, double scale) => body switch
     {
@@ -390,7 +390,7 @@ public class SplitNearSeamTests
         Assert.Null(TurnedSeams.Turn([cone], [tool], 0));
         Assert.True(tool.IsSame(turned.Value.Tools[0]));
     }
-    // Decision 3351 (placeholder): a cut, common or fuse by a box whose face is the plane through the axis, a few tolerances
+    // Decision 3351: a cut, common or fuse by a box whose face is the plane through the axis, a few tolerances
     // from the seam, lost the sliver between them, cut at the seam: a torus at scale 1e-3, 1e-4 rad off, came out 0.499984 and
     // 0.500016 of it, φ/2π each way, within the check's band, so silently wrong. The seams are moved away first, as a split's are
     private static Shape HalfSpace(double phi, double length)
@@ -450,7 +450,7 @@ public class SplitNearSeamTests
     {
         // The review's round 2, MUST M1: the faces' parts are taken about the middle of the solid's box, where a face whose
         // plane holds that point adds nothing, so a piece missing it measured right; the faces made and divided must close
-        // (decision 3349, placeholder)
+        // (decision 3349)
         Shape box = Solid.Box(20, 10, 5).Value.Shape;
         (Shape solid, Shape tool, ShapeWithHistory<Shape> open) = OpenPiece(box, new Point3D(10, 5, 2.5), new Direction3D(1, 0.2, 0.1));
         Diagnostic? wrong = BooleanOperations.CheckSplit([solid], [tool], open);
@@ -516,7 +516,7 @@ public class SplitNearSeamTests
     {
         // The review's round 2, SHOULD S1: the solid came back whole, a success, the face inside it (the torus) or lost (the
         // sphere, one at 1.2e-6 of it short, under the rule of volume's 2e-6). Rule 4 made these fail (decision 3349); with
-        // the seams moved away from the tool first (decision 3350) they are right (placeholders), but for the sphere at scale 1,
+        // the seams moved away from the tool first (decision 3350) they are right, but for the sphere at scale 1,
         // 3e-8 rad, which rule 4 still refuses: loud, not right
         Shape solid = body == "torus" ? Torus(scale, half: false) : Primitives.Sphere(10 * scale).Value.Shape;
         double half = 0.5 * Volume(solid);
@@ -548,7 +548,7 @@ public class SplitNearSeamTests
     public void Made_unchecked_a_curved_face_near_a_seam_leaving_the_solid_whole_is_refused(string body, double scale)
     {
         // As OCCT makes them, the seams where they are (decision 3350's move turned off): whole, the face inside it (the
-        // torus) or lost (the sphere); rule 4 refuses them (decision 3349, placeholder)
+        // torus) or lost (the sphere); rule 4 refuses them (decision 3349)
         Shape solid = body == "torus" ? Torus(scale, half: false) : Primitives.Sphere(10 * scale).Value.Shape;
         Shape tool = LargeCylinder(scale, body == "torus" ? 1e-7 : -1e-7);
         var split = BooleanOperations.Splitting([solid], [tool], new BooleanOptions { CheckResult = false }, null, default, turnSeams: false);
@@ -640,7 +640,7 @@ public class SplitNearSeamTests
         Assert.All(volumes, v => Assert.Equal(whole / 2, v, whole * 1e-9));
     }
 
-    // Decision 3354 (placeholder; review 4's F3): the turning's history pairs each image with its own shape. Round 4 made every
+    // Decision 3354 (review 4's F3): the turning's history pairs each image with its own shape. Round 4 made every
     // old seam vertex the image of every new vertex, so a cylinder's top seam end had the bottom's new vertex for an image
     [Fact]
     public void A_split_near_a_cylinder_seam_maps_each_seam_vertex_to_its_own_end()

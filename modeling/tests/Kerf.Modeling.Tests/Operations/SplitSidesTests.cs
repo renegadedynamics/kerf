@@ -1,4 +1,4 @@
-// A split's sides read from the pieces' own faces on the splitter (SplitSides, decision 3358, placeholder), held to ground
+// A split's sides read from the pieces' own faces on the splitter (SplitSides, decision 3358), held to ground
 // truth: the side of the face that separates them, found from a point inside each piece found independently (random points
 // of its box classified in it). Not to the half-space the split used before, which was itself wrong on some of these
 // (review 1's S1: the S shell at a thousandth, the smooth S at scale 1), nor to the projection 3357 tried (review 1's M1: the

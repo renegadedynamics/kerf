@@ -14,7 +14,7 @@ namespace Kerf.Booleans;
 
 /// <summary>
 /// The inputs of a split with each periodic face whose seam lies near the other side, within a hundred times their
-/// tolerances and not crossing it, given its seam again where it lies far from them (decision 3350, placeholder). A
+/// tolerances and not crossing it, given its seam again where it lies far from them (decision 3350). A
 /// periodic face's seam is only where its parameters close, not a feature of the solid: the face on the same surface,
 /// bounded by the same edges, with its seam elsewhere, is the same face. A plane a few tolerances from a seam leaves a sliver
 /// between them narrower than a tolerance, which the pave filler can't hold: it grows the seam's vertices onto the plane, or

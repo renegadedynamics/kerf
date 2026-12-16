@@ -17,7 +17,7 @@ using EngineCut = Kerf.Engine.Booleans.Api.Cut;
 
 namespace Kerf.Fillets;
 
-// Rounds that run into something else of the part (lane FF; decisions 3175 to 3180, placeholders). On a straight convex edge
+// Rounds that run into something else of the part (lane FF; decisions 3175 to 3180). On a straight convex edge
 // between planes whose ends are square, the round is the edge's two faces' own: the material between them, the edge and the
 // cylinder, cut away along the edge. ChFi3d makes that cylinder, but where it runs into the rest of the part it can go wrong
 // without a word: through a thin wall into the space behind it, its face crossing the faces there (a shelled box rounded
@@ -34,10 +34,10 @@ internal static partial class FilletLimits
 
     /// <inheritdoc cref="RoundCut(Shape, EdgeFillet[], FilletOptions)"/>
     // opens: Whether what the cut took away reaches a face of the part that isn't beside the edges, their ends' or a
-    // hole's in a face beside them: a wall broken through (decision 3185, placeholder).
+    // hole's in a face beside them: a wall broken through (decision 3185).
     // outside: Whether the cut was refused as its tools took something outside the corners: something stands proud
     // of a face beside the edge, as a boss, which a ball can't pass through, so the round of the bare edge isn't the answer either
-    // (review 1's B1; decision 3186, placeholder).
+    // (review 1's B1; decision 3186).
     public static EngineOutcome? RoundCut(Shape shape, EdgeFillet[] specs, FilletOptions options, out bool opens, out bool outside)
     {
         bool opened = false, beside = false;
@@ -58,7 +58,7 @@ internal static partial class FilletLimits
     /// <inheritdoc cref="ChamferCut(Shape, EdgeChamfer[], Face[], ChamferOptions)"/>
     // flushToo: Where the tools standing out past the faces take something outside the corners, as a pin joined under a
     // face beside the edge, the tools flush with the faces instead: asked only where ChFi3d has failed, so that nothing it built is
-    // replaced by it (decisions 3186 and 3188, placeholders).
+    // replaced by it (decisions 3186 and 3188).
     // opens: As RoundCut's.
     public static EngineOutcome? ChamferCut(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options, bool flushToo, out bool opens)
     {
@@ -104,7 +104,7 @@ internal static partial class FilletLimits
 
     /// <summary>
     /// Whether ChFi3d deleted a face of the input that doesn't lie wholly in what the round or chamfer takes away, as a hole or a bore
-    /// beside the edge whose rim the round's region reaches (review 1's S1; decision 3189, placeholder): deleting a feature isn't
+    /// beside the edge whose rim the round's region reaches (review 1's S1; decision 3189): deleting a feature isn't
     /// rounding an edge. Where the cut of 3178 applies, a deleted face is asked against the round's region; where it doesn't, against
     /// the result, which a face the round took away lies outside of (review 7's B1). The faces at the edges' vertices (those beside the
     /// edges and at their ends, which every fillet changes) aren't asked. False where nothing was deleted, at the cost of a lookup a face.
@@ -252,7 +252,7 @@ internal static partial class FilletLimits
 
     /// <summary>
     /// A fillet past the end of a face beside its edges, built as the round of the edge as if the face went on, cut where the part is
-    /// (decision 3183, placeholder): on convex straight edges between planes with square ends, or whole circles between a plane, a
+    /// (decision 3183): on convex straight edges between planes with square ends, or whole circles between a plane, a
     /// cylinder or a cone about their axis, apart, where each face the round runs past ends at a convex edge, the next face turning
     /// away. Null where that isn't so, or the cut doesn't check out: the size is then refused, as before (decision 1898).
     /// </summary>
@@ -285,7 +285,7 @@ internal static partial class FilletLimits
         return cut;
     }
 
-    /// <summary>The warning on a fillet or chamfer built past the end of a face beside its edge (decision 3183, placeholder).</summary>
+    /// <summary>The warning on a fillet or chamfer built past the end of a face beside its edge (decision 3183).</summary>
     // sampled: The limit is the least width of the face found at the points checked along the edge, its far edge not straight
     // along it (decision 3197): what fits is at most that, not known to be that
     // (Without DiagnosticValue.Limit then: a limit is what fits, and the least width found may be more than that; review 5's N5)
@@ -302,7 +302,7 @@ internal static partial class FilletLimits
 
     /// <summary>
     /// Whether a face ChFi3d made for these edges isn't on its round: every face it builds on a straight edge between planes is
-    /// the cylinder, unless its ball has come to rest on something it ran into (decision 3177, placeholder). False where the
+    /// the cylinder, unless its ball has come to rest on something it ran into (decision 3177). False where the
     /// edges aren't all convex straight edges between planes with square ends, apart, of one constant radius each.
     /// </summary>
     public static bool OffRound(Shape shape, EdgeFillet[] specs, FilletOptions options, IEnumerable<Shape> filletFaces)
@@ -520,7 +520,7 @@ internal static partial class FilletLimits
         return cuts;
     }
 
-    // The cuts of edges a size runs past the end of a face beside (decision 3183, placeholder): convex straight edges between
+    // The cuts of edges a size runs past the end of a face beside (decision 3183): convex straight edges between
     // planes with square ends, or whole circles between surfaces turned about their axis, no two sharing a face or a vertex. Each
     // side is either within its face (its width known and not reached, or, on a straight edge, its contact line inside the face's
     // outer boundary), or past its width where the face ends at a convex edge, the next face turning away from it. Null if any
@@ -649,7 +649,7 @@ internal static partial class FilletLimits
     // The same for one side: the first face's, or the second's. Given the shape, a contact off the face is taken where nothing of
     // the shape lies under it as deep as the corner's region reaches (review 2's S2): a hole breaking out through the face's
     // outline, a notch, as a hole within it is. The tangent next face of 1899 lies just under the contact, and a step down or up
-    // within that depth does too, so those are still out (decision 3194, placeholder). A contact the outline doesn't come back round
+    // within that depth does too, so those are still out (decision 3194). A contact the outline doesn't come back round
     // beyond, on the way on from the edge, is past the face's end, not over a notch, whatever the far edge's shape: with nothing
     // under it, it's taken, and the least width where it leaves is kept in past, for 3183's warning (decision 3197)
     private static bool ContactWithin(in Cutter cut, bool first, Shape? shape = null, Blocked? blocked = null, PastEnd? past = null)
@@ -1230,12 +1230,12 @@ internal static partial class FilletLimits
         }
     }
 
-    // The shape less each cut's region, checked (decision 3178, placeholder): what's taken away is the shape within the tools,
+    // The shape less each cut's region, checked (decision 3178): what's taken away is the shape within the tools,
     // found by a second Boolean, and it has to lie inside the corner each tool rounds (between its two faces' planes and its
     // edge's ends: a tool stands out past them, and must cut nothing there), in pieces that each meet an edge cut (3184: a piece
     // apart from them is another part of the shape the tool happened to reach); the result's volume and what's taken away make up
     // the shape's; and the result is valid. A tool that stands out past the faces cuts what lies against them outside the corner, as
-    // a pin joined under a bar's face: there the tool flush with the faces is tried (decision 3186, placeholder)
+    // a pin joined under a bar's face: there the tool flush with the faces is tried (decision 3186)
     private static EngineOutcome? CutThrough(Shape shape, Cutter[] cuts, bool flushToo, out bool opens, out bool outside)
     {
         EngineOutcome? cut = CutWith(shape, cuts, flush: false, out outside, out opens);
@@ -1320,7 +1320,7 @@ internal static partial class FilletLimits
 
     // Whether what's taken away has a face on a surface other than a tool's own, a face beside an edge cut or at its ends, a face
     // past the end of one it runs past, or a face round a hole in a face beside it (a face sharing an edge of that face's inner
-    // wires): the cut has broken through a wall into a space behind it (decision 3185, placeholder). The input's faces are known by
+    // wires): the cut has broken through a wall into a space behind it (decision 3185). The input's faces are known by
     // their surfaces, as the Boolean's pieces of them keep them; a tool's, by its plane or its round
     private static bool Opens(Shape shape, Shape taken, Cutter[] cuts)
     {
@@ -1354,7 +1354,7 @@ internal static partial class FilletLimits
                 for (var wires = new Explorer(side.Face, ShapeKind.Wire); wires.More(); wires.Next())
                 {
                     // The outline's own neighbours, other than past the far edge (above): the wall of a hole breaking out through it, as
-                    // the cut takes where nothing lies under a contact off the face (decision 3194, placeholder)
+                    // the cut takes where nothing lies under a contact off the face (decision 3194)
                     if (wires.Current().IsSame(outer))
                     {
                         for (var edges = new Explorer(wires.Current(), ShapeKind.Edge); edges.More(); edges.Next())

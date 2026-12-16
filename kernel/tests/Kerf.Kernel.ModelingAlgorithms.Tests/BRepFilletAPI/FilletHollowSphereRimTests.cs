@@ -13,8 +13,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests.BRepFilletAPI;
 
 /// <summary>
-/// The hollow sphere with a window (FilletReseamTests' body; review 3 of lane splinebends; decisions 3085 and 3086,
-/// placeholders): its floor's outer rim alone, rounded at 1.6 with the check on, came back valid with a volume of 505.76 for the
+/// The hollow sphere with a window (FilletReseamTests' body; review 3 of lane splinebends; decisions 3085 and 3086): its floor's outer rim alone, rounded at 1.6 with the check on, came back valid with a volume of 505.76 for the
 /// body's 2511.70. The rim ends on the sphere's seam (OCCT #26655), where ChFi3d's result there was wrong though valid, and nothing
 /// held it to what a fillet can remove. Now the result is checked by volume, and the seam moved, as where ChFi3d fails, gives the
 /// fillet, whose volume is checked here against Pappus's in closed form.

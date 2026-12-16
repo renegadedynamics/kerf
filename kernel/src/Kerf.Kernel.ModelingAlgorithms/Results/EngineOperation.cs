@@ -56,7 +56,7 @@ internal static class EngineOperation
         using InexactFits.Scope fits = InexactFits.Watch();
         // The faces whose boxes fell back to a coarser enclosure, their surface not evaluable where read (decision 2977)
         using BoxFallbacks.Scope boxes = BoxFallbacks.Watch();
-        // The intersection walks that went to their bound of points (decision 3019, placeholder)
+        // The intersection walks that went to their bound of points (decision 3019)
         using WalkBounds.Scope walks = WalkBounds.Watch();
         EngineOutcome outcome;
         try

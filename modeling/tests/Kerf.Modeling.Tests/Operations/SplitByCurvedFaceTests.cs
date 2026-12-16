@@ -1,4 +1,4 @@
-// A split by a curved face or shell (K-15's G1 and G2; decision 3087, placeholder; offline/k15-check.md, whose probe found
+// A split by a curved face or shell (K-15's G1 and G2; decision 3087; offline/k15-check.md, whose probe found
 // them). G1: Keep.Inside and Keep.Outside, which aren't sides of a split, returned every piece silently, where a plane refuses
 // them. G2: Keep.All, which needs no sides, refused where the kernel's pieces were right and only their sorting into top and
 // bottom had failed: a closed splitter, or one touching the solid tangentially (Swarf's Up to a face).
@@ -50,7 +50,7 @@ public class SplitByCurvedFaceTests
         Assert.Equal(8000 - Ball(4), volumes[1], 6);
         Assert.True(all.IsValid);
 
-        // Its sides are told by the pieces' faces on it (decision 3358, placeholder): the ball is beneath the sphere's outward
+        // Its sides are told by the pieces' faces on it (decision 3358): the ball is beneath the sphere's outward
         // normal and the rest of the box on top. Top, Bottom and Both failed modeling.not-split, its half-space having put both
         // pieces on top
         Assert.Equal(8000 - Ball(4), Split(box, sphere, Keep.Top).Value.Volume, 6);
@@ -77,7 +77,7 @@ public class SplitByCurvedFaceTests
         Assert.Equal(2000 * Math.PI, volumes.Sum(), 2000 * Math.PI * 1e-8);
         Assert.All(all.Solids().Select(s => ((ModelShape)s).Shape.IntegrateVolume(new MassOptions { Tolerance = 1e-12 }).Value).Order().Take(2),
                    v => Assert.Equal(cap, v, cap * 1e-10));
-        // The ball beneath the sphere's outward normal, the two caps on top (decision 3358, placeholder; Both failed
+        // The ball beneath the sphere's outward normal, the two caps on top (decision 3358; Both failed
         // modeling.not-split)
         var top = Split(cylinder, new Sphere(10).Faces()[0], Keep.Top).Value.Solids().Select(s => s.Volume).ToArray();
         Assert.Equal(2, top.Length);

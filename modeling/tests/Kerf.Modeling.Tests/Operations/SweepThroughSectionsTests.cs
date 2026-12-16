@@ -123,7 +123,7 @@ public class SweepThroughSectionsTests
     // (decision 2978): 81.45778651125124 and 35.55690672777819 before, the default's alone, 5.9e-6 and 6.6e-9 short of them
     private const double SingleCircleVolume = 81.45779243261475;
     // Along the 3D spline the minimal-twist frame turns the rounded rectangle less than the corrected Frenet law did (kernel
-    // decision 3381): 35.55690673435213 before. The sweep is as it was; its measure isn't (decision 3407, placeholder). Its
+    // decision 3381): 35.55690673435213 before. The sweep is as it was; its measure isn't (decision 3407). Its
     // surfaces are fitted, and its eight edges along the path (18.7 long) grew to 7.1e-5 to 1.2e-4: the faces' figure,
     // 35.556833014946314, moved by 2.6e-6 across the sweep's box with the point it was taken about, and the strips from the
     // faces' boundaries to the edges' curves add 3.54e-5 about any point. Closed, below: 1.26e-5 under the tube's own

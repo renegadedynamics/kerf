@@ -24,7 +24,7 @@ internal enum SplitSide
 
 /// <summary>
 /// Which side of a face or shell each solid piece of a split lies on, read from the pieces' own faces on the splitter
-/// (decision 3358, placeholder).
+/// (decision 3358).
 /// </summary>
 /// <remarks>
 /// <para>

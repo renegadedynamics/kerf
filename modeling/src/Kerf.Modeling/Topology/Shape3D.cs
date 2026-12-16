@@ -664,8 +664,7 @@ public static partial class Shape3DExtensions
     }
 
     // Whether a fillet or chamfer of a size fits, for the largest one's search: built, and not by cutting through a wall beside its
-    // edges or running past the end of a face beside them, which build only with a warning (lane FF; decisions 3179 and 3183,
-    // placeholders). Before them the search took the shelled box's whole side, 42, as the largest round of its 2 mm wall's edge
+    // edges or running past the end of a face beside them, which build only with a warning (lane FF; decisions 3179 and 3183). Before them the search took the shelled box's whole side, 42, as the largest round of its 2 mm wall's edge
     private static bool Fits<T>(Result<T> made) =>
         made.IsSuccess && !made.Diagnostics.Any(d => d.Code == FilletDiagnostics.ThroughWall || d.Code == FilletDiagnostics.PastFaceEnd);
 

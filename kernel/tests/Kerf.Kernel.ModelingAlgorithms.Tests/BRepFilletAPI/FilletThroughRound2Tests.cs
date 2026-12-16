@@ -378,7 +378,7 @@ public class FilletThroughRound2Tests
 
     // Review 3's B1: a contact off its face is taken as crossing a notch only where it leaves the face's outline through an edge other
     // than the face's far edge. Past the far edge it's past the face's end: past both faces refused (the owner's ruling), past one
-    // built with fillet.past-face-end, or failed; never built silently (decision 3197, placeholder)
+    // built with fillet.past-face-end, or failed; never built silently (decision 3197)
     private static void RefusedOrPastFaceEnd(Result<ShapeWithHistory<Shape>> made)
     {
         if (made.IsSuccess)
@@ -428,7 +428,7 @@ public class FilletThroughRound2Tests
 
     // Review 3's S1: a blind hole r 3 about (-3, 0) from the bottom of the cube, breaking out through x = -5, h deep. Shallower than
     // the corner's region, the part under the notch within the corner's depth stops the cut, and ChFi3d's patch on the notch's rim
-    // isn't the round (+0.1868 at 2.5, silent): it fails off-round (decision 3193, placeholder)
+    // isn't the round (+0.1868 at 2.5, silent): it fails off-round (decision 3193)
     [Theory]
     [InlineData(1.0, 2.1)]
     [InlineData(1.0, 2.5)]
@@ -472,7 +472,7 @@ public class FilletThroughRound2Tests
 
     // Review 4's B2: past a far edge that isn't straight along the edge (an arc, a taper), the contact isn't over a notch: the outline
     // doesn't come back round beyond it, as a notch's far side does. Built as if the face went on, with fillet.past-face-end and the
-    // least width found as its limit; round 4 built these silently (decision 3197, placeholder)
+    // least width found as its limit; round 4 built these silently (decision 3197)
     private static Shape ArcFin() => Cut(Box(0, 0, 0, 40, 3, 10), CylinderZ(20, 41.5, -1, 40, 12));
 
     private static double ArcWidth(double x) => Math.Min(3, 41.5 - Math.Sqrt(1600 - (x - 20) * (x - 20)));

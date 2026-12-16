@@ -14,8 +14,8 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
 /// Lane BOOLFIX: the line round a cone or a sphere keeps its first point's parameter on it off the apex or pole (decision
-/// 3017, placeholder), and a walk that goes round a closed line again and again is cut to its first round, said (decision
-/// 3019, placeholder).
+/// 3017), and a walk that goes round a closed line again and again is cut to its first round, said (decision
+/// 3019).
 /// </summary>
 public class SlenderConesAndClosedLinesTests
 {

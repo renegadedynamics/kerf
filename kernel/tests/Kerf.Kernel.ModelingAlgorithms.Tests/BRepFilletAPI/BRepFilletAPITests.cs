@@ -163,7 +163,7 @@ public class BRepFilletAPITests
     [Fact]
     public void AFaceKeptWholeThatTheComputationWroteIntoIsInTheHistoryAsItsCopy()
     {
-        // Decision 3201 (placeholder): IsDeleted called such a face deleted and Modified named nothing (decision 1136's rule, which the
+        // Decision 3201: IsDeleted called such a face deleted and Modified named nothing (decision 1136's rule, which the
         // copy at entry kept, lost with it in 10H5), so FilletLimits.LostBeside refused a right fillet on a loft as having
         // removed a feature beside the edge. Faces of the result looked up apart from the history: one at z 0, 10 by 10
         Shape aBox = LooseUprightsBox();

@@ -17,8 +17,7 @@ namespace Kerf.Booleans;
 /// <para>
 /// It changes how fast checks are, never what they find: every result, warning and error is the same, to the bit, with or
 /// without the scope. A face's work is made from the face alone and what a point leaves in it the next point sets afresh
-/// (decisions 3028 and 3029), and only work that can't have changed and had nothing to report is handed on (decision 3124,
-/// placeholder). The checked Booleans (<see cref="BooleanOperations.Cut"/> and the others,
+/// (decisions 3028 and 3029), and only work that can't have changed and had nothing to report is handed on (decision 3124). The checked Booleans (<see cref="BooleanOperations.Cut"/> and the others,
 /// <see cref="BooleanOperations.RetryWithVolumeCheck"/>, <see cref="BooleanOperations.RetryWithSpheresTurned"/>) and every
 /// Kerf.Modeling operation open one of their own; a scope opened inside another is part of it, and ends with it.
 /// </para>
@@ -38,7 +37,7 @@ namespace Kerf.Booleans;
 /// </remarks>
 public static class BooleanChecks
 {
-    // The innermost scope opened on this flow; an ended one is passed over to its parent (decision 3126, placeholder)
+    // The innermost scope opened on this flow; an ended one is passed over to its parent (decision 3126)
     private static readonly AsyncLocal<AmbientScope<CheckWork>?> Innermost = new();
 
     /// <summary>

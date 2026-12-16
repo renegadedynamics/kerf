@@ -25,7 +25,7 @@ namespace Kerf.Engine.Classification;
 /// (<see cref="Gate"/>, a plain object, decision 2476), taken by their owner round each point it classifies: a second thread
 /// waits for the first, and as each point's answer doesn't depend on what came before it, waiting changes no answer. The set is
 /// held by its owner alone and dropped with it: nothing is kept past that (the owner's ruling for the bottle lane, that a face's
-/// classifiers live only as long as one check). Kerf (decision 3124, placeholder): a check made inside an operation's scope
+/// classifiers live only as long as one check). Kerf (decision 3124): a check made inside an operation's scope
 /// (<see cref="Kerf.Booleans.BooleanChecks"/>) is given that scope's work (<paramref name="work"/>): a face's intersector an
 /// earlier check of the operation put back is taken from it, before one is made, and what the set held that may be handed on
 /// (<see cref="Keepable"/>) goes back to it when the check ends cleanly.
@@ -57,7 +57,7 @@ internal sealed class FaceIntersectors(CheckWork? work = null)
 
     /// <summary>
     /// Whether a classification with these intersectors failed: what it made on the way may be part made, so none of it is
-    /// handed on (decision 3124, placeholder).
+    /// handed on (decision 3124).
     /// </summary>
     internal bool Failed { get; private set; }
 

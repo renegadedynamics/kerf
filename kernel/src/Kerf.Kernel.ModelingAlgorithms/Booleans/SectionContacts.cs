@@ -16,7 +16,7 @@ namespace Kerf.Booleans;
 
 /// <summary>
 /// Whether a section of faces one of which isn't elementary (a B-spline, Bezier, offset, extruded or revolved surface) is
-/// proved incomplete near a tangential contact (decision 3359, placeholder). The intersector traces a tangential contact on
+/// proved incomplete near a tangential contact (decision 3359). The intersector traces a tangential contact on
 /// such faces only where it crosses their edges, if at all: a curve along which a NURBS cylinder lies on a plane came back as
 /// its two ends, a paraboloid touching a plane at its apex as nothing, each a success (the 17 tangential cases of jyviko's
 /// SSI corpus). This proves a miss, never suspects one: it finds a point where the faces are within their tolerances of each

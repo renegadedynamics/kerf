@@ -27,7 +27,7 @@ public class IntroductoryExamplesTests
         [6] = (188495.55921538753, 7),
         [7] = (21401.923788646673, 18),
         [8] = (5799.999999999997, 14),
-        // 9, 11 and 18: worked out by hand (decision 3407, placeholder). 9 is the chamfered box cut to the rounded rectangle, the
+        // 9, 11 and 18: worked out by hand (decision 3407). 9 is the chamfered box cut to the rounded rectangle, the
         // integral of its height over the outline; 11 less the hole, its rim's Pappus ring and four pentagons; 18 less 1000.
         // Native OCCT (and Kerf before the edge strips) read 45706.9022894405, 36177.365057283976 and 44706.90228944052,
         // 9.66e-5 short: the eight edges where the fillets meet the chamfers grew to 2.97e-6, and the faces close on their

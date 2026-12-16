@@ -20,8 +20,7 @@ using Kerf.Topology;
 namespace Kerf.Booleans;
 
 /// <summary>
-/// Whether a split's pieces of each solid it was given are all of that solid, and no more than it (decision 3344,
-/// placeholder). A split only divides: the pieces of a solid fill it, so their volumes sum to its, and none is inside out; and a
+/// Whether a split's pieces of each solid it was given are all of that solid, and no more than it (decision 3344). A split only divides: the pieces of a solid fill it, so their volumes sum to its, and none is inside out; and a
 /// piece a plane face of the tools passes through is two pieces left as one. A plane through a
 /// torus's axis within a few tolerances of its seam broke both, valid and a success: the pieces of a whole torus came back as
 /// one of 0.49998 of it (the sliver between the seam and the plane, narrower than a tolerance, lost, and the solid with it), and
@@ -31,7 +30,7 @@ internal static class SplitPieces
 {
     // What a solid's pieces' volumes may differ from its by, of its volume: a split moves no face, so the sum is the solid's to
     // the faces' integration (each to 1e-6 of its part), twice that for two pieces; every right split measured summed within
-    // 1e-13 of it (decision 3344, placeholder)
+    // 1e-13 of it (decision 3344)
     internal const double Whole = 2e-6;
 
     // The relative error each face's part of a volume is integrated to, as the Boolean check's volumes are (decision 1879)
@@ -45,7 +44,7 @@ internal static class SplitPieces
     {
         // The result's solids as they lie in it, oriented and placed as its own: the history's images carry the orientation of the
         // solid they came from, and an outward offset's solid is reversed, its shell reversed in it, while its pieces lie forward
-        // in the result, forward shells in them (decision 3347, placeholder)
+        // in the result, forward shells in them (decision 3347)
         var inResult = new Dictionary<Shape, Shape>(ShapeHasher.Instance);
         var held = new Dictionary<Shape, int>(ShapeHasher.Instance);
         for (var solids = new Explorer(split.Shape, ShapeKind.Solid); solids.More(); solids.Next())
@@ -95,7 +94,7 @@ internal static class SplitPieces
             }
         }
         // A solid of the result that is no piece of a solid given is more than the solids divided, and the rule of volume never
-        // measures it (decision 3347, placeholder)
+        // measures it (decision 3347)
         foreach (Shape solid in inResult.Values)
         {
             if (!explained.Contains(solid))
@@ -105,7 +104,7 @@ internal static class SplitPieces
                     .WithShapes(solid);
             }
             // A solid held more often than the solid it is a piece of was given is counted twice in the result, but measured
-            // once as a piece (decision 3349, placeholder)
+            // once as a piece (decision 3349)
             if (held[solid] > copies[solid])
             {
                 return Diagnostic.Error(DiagnosticCode.InvalidResult,
@@ -114,7 +113,7 @@ internal static class SplitPieces
         }
         // A piece across a plane face of the tools, which reaches past it all round, lies on both sides of the plane there, so the
         // face passes through it: it is two pieces or more left as one; and so is a piece another face of the tools passes
-        // through uncut (decision 3349, placeholder)
+        // through uncut (decision 3349)
         if (Across(tools, split) is { } across)
         {
             return across;
@@ -155,7 +154,7 @@ internal static class SplitPieces
             return null;
         }
         // Inside out: the point at infinity inside the piece, as the Booleans find an argument inside out; a sign needs no volume
-        // (decision 3347, placeholder)
+        // (decision 3347)
         foreach (Shape piece in pieces)
         {
             if (AlgoTools.IsInvertedSolid(ShapeCasts.Solid(piece)))
@@ -166,7 +165,7 @@ internal static class SplitPieces
         }
         // The faces the split made or divided must close, as the pieces' and the solid's own do: a piece missing a face (an open
         // shell) leaves the measure below depending on the point it's taken about, and a face whose plane holds that point
-        // adds nothing to it (decision 3349, placeholder)
+        // adds nothing to it (decision 3349)
         (Dictionary<Shape, int> made, Dictionary<Shape, int> had) = Changed(solid, pieces);
         BoundingBox box = solid.BoundsOrThrow(optimal: false);
         Point3D about = box.IsEmpty ? Point3D.Origin : box.Minimum + 0.5 * (box.Maximum - box.Minimum);
@@ -188,7 +187,7 @@ internal static class SplitPieces
 
     // The faces the pieces have and the solid hasn't (made), and those it has and they haven't (had), each with how many times.
     // A face the pieces keep as the solid had it, placed and turned alike, is in neither, nor is a face two pieces share, one
-    // each way; so only the faces the split made or divided are (decision 3347, placeholder)
+    // each way; so only the faces the split made or divided are (decision 3347)
     private static (Dictionary<Shape, int> Made, Dictionary<Shape, int> Had) Changed(Shape solid, List<Shape> pieces)
     {
         var had = new Dictionary<Shape, int>(ShapeComparer.Equal);
@@ -251,7 +250,7 @@ internal static class SplitPieces
 
     // The size of the area vector (the sum of n dA) of the faces made less those had. Faces that close have none, and the
     // pieces' and the solid's faces each close, so these do; a piece missing a face doesn't, by that face's area vector
-    // (decision 3349, placeholder). By Stokes, a face's area vector is half the integral of x × dx round its boundary, so
+    // (decision 3349). By Stokes, a face's area vector is half the integral of x × dx round its boundary, so
     // it is the boundary's: each edge's uses are counted, with their orientation, and only edges whose uses don't cancel (a
     // closed chain of faces has none) are integrated
     private static double Hole(Dictionary<Shape, int> made, Dictionary<Shape, int> had, in Point3D about)
@@ -324,7 +323,7 @@ internal static class SplitPieces
     }
 
     // A face's part of a volume about the point: a planar face bounded by lines, circles and ellipses, trimmed or not, in closed
-    // form, as the pieces' faces cut by a plane are (decision 3347, placeholder); any other integrated to FacePrecision
+    // form, as the pieces' faces cut by a plane are (decision 3347); any other integrated to FacePrecision
     private static double Part(Shape face, in Point3D about) =>
         PlanarFaceMass.TryVolumeOfConics(ShapeCasts.Face(face), new Domain(closeGaps: true), about, out double planar)
             ? planar
@@ -371,8 +370,7 @@ internal static class SplitPieces
                 continue;
             }
             // A tolerance past a hundredth of the solid's size is taken as that: the whole torus split 3e-8 rad from its seam by a
-            // planar B-spline square came back one valid solid of it, its vertices and an edge grown to 8 (decision 3348,
-            // placeholder); a vertex's own point is still judged by its own tolerance
+            // planar B-spline square came back one valid solid of it, its vertices and an edge grown to 8 (decision 3348); a vertex's own point is still judged by its own tolerance
             double own = Math.Min(Validity.LargestTolerance(solid), Grown * (box.Maximum - box.Minimum).Magnitude);
             double? faceTolerance = null;
             foreach ((Face face, PlaneFace? plane) in faces)
@@ -413,7 +411,7 @@ internal static class SplitPieces
     }
 
     // The error if a face of the tools that rule 3 doesn't judge for the solid (curved, or a plane that doesn't cover it)
-    // passes through it uncut (decision 3349, placeholder): the solid holds the face, or a piece of it, inside as an internal
+    // passes through it uncut (decision 3349): the solid holds the face, or a piece of it, inside as an internal
     // face where no edge of the face comes into the solid's box, so the face, reaching past the box all round, divides the box
     // and the solid with it; or the solid has no internal face and the point of the face nearest the middle of its box lies
     // inside it, both sides of the face there, where a split would have left a face; asked only of a piece with no face on the face's
@@ -463,7 +461,7 @@ internal static class SplitPieces
         // A piece bounded by a face on the face's own surface was cut by it: the classifier's points are asked only of a piece the
         // face left no boundary on, which is what a face passing through it uncut leaves (the sphere left whole by a large
         // cylinder's side), and asking them of every piece took a sphere split right by that side from 1.5 to 3.9 times the unchecked
-        // split (decision 3349, placeholder)
+        // split (decision 3349)
         Surface? own = Tool.Surface(face, out Placement placed);
         for (var each = new Explorer(solid, ShapeKind.Face); each.More(); each.Next())
         {
@@ -574,7 +572,7 @@ internal static class SplitPieces
 
     // The box of the solid's boundary: of its faces that bound it, not those inside it, which a tool's face left in a piece is;
     // the whole torus split by a planar B-spline square came back one solid holding all the square, a box of 2000 round a
-    // torus of 20 (decision 3348, placeholder)
+    // torus of 20 (decision 3348)
     private static BoundingBox Boundary(Shape solid, bool optimal)
     {
         bool inside = false;
@@ -685,7 +683,7 @@ internal static class SplitPieces
 
     // Whether the face holds the rectangle of its plane round the box's shadow, grown by the margin: no edge of the face comes
     // into it, and its middle is inside the face, so all of it is. Any outline: a disc, a square with a hole, an L, a planar
-    // B-spline square (decision 3348, placeholder)
+    // B-spline square (decision 3348)
     private static bool Covers(IntersectionContext context, PlaneFace plane, BoundingBox box, double margin)
     {
         double u0 = double.MaxValue, u1 = double.MinValue, v0 = double.MaxValue, v1 = double.MinValue;
@@ -829,7 +827,7 @@ internal static class SplitPieces
                     double height = (p - origin).Dot(normal);
                     // Only a point on a side not yet seen is asked whether it's in the face: the face's box of parameters reaches
                     // past it; and only where the face's own box reaches that side, so a right piece's faces, whose parameters'
-                    // boxes cross the plane, aren't classified point by point (decision 3347, placeholder)
+                    // boxes cross the plane, aren't classified point by point (decision 3347)
                     if ((height > margin && !above) || (height < -margin && !below))
                     {
                         bool reaches = height > 0 ? reachesUp ??= Reaches(face, origin, normal, margin, up: true)

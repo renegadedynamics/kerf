@@ -1434,7 +1434,7 @@ public static partial class Operations
     /// can't be made, with the kernel's code. An object wholly on one side of the plane is kept whole on that side (or
     /// nothing is kept of it on the other). Pieces that aren't the solids divided fail with <c>kerf.invalid-result</c>,
     /// whichever side is kept: a solid's pieces whose volumes don't sum to its, one inside out, or one the plane passes
-    /// through (kernel decision 3344, placeholder). A plane within a few tolerances of a seam of a curved face (a torus's,
+    /// through (kernel decision 3344). A plane within a few tolerances of a seam of a curved face (a torus's,
     /// a cone's, a revolved spline's) can make such pieces.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="shapes"/> is null.</exception>
@@ -1450,7 +1450,7 @@ public static partial class Operations
     /// <summary>The objects split by a face or shell, keeping the pieces on top of it, beneath it, or both.</summary>
     /// <remarks>
     /// "Top" is the side a face's normal points to: the same face reversed swaps top and bottom. A piece's side is read from
-    /// its own faces on the splitter (decision 3358, placeholder), so it is the side of the face that cut it off however the
+    /// its own faces on the splitter (decision 3358), so it is the side of the face that cut it off however the
     /// splitter folds elsewhere, and a closed splitter (a sphere's face) has its inside beneath its outward normal. A piece
     /// against the splitter from both sides (a sheet twisted through the solid, a shell whose faces' normals disagree) is on
     /// neither: <see cref="Keep.Top"/>, <see cref="Keep.Bottom"/> and <see cref="Keep.Both"/> fail with
@@ -1471,7 +1471,7 @@ public static partial class Operations
     /// <see cref="Keep.Both"/> fail with <see cref="ModelingDiagnostics.NotSplit"/>, and <see cref="Keep.All"/> returns the
     /// pieces. Pieces that aren't valid, or whose volumes (areas, lengths) don't sum to the solid's, fail with
     /// <c>kerf.invalid-result</c>, whichever side is kept; so do a solid's pieces one inside out, or one across a plane face of
-    /// the splitter that covers it (kernel decision 3344, placeholder).
+    /// the splitter that covers it (kernel decision 3344).
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="shapes"/> or <paramref name="tool"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="keep"/> is <see cref="Keep.Inside"/> or <see cref="Keep.Outside"/>,
@@ -1516,18 +1516,18 @@ public static partial class Operations
                     // part's solids follows how they were built, not anything a maker sees
                     var what = pieces.Count == 1 ? ObjectWord(obj)
                         : $"the {TopoUtil.KindName(piece).ToLowerInvariant()} at {Point(piece.BoxWithWarnings().Center)} of {ObjectWord(obj)}";
-                    // Sorted by the pieces' own faces on the splitter (decision 3358, placeholder); a piece against it from both sides
+                    // Sorted by the pieces' own faces on the splitter (decision 3358); a piece against it from both sides
                     // is on neither
                     var sorted = piece.SplitSorted(by);
                     var (top, bottom) = (sorted.Top, sorted.Bottom);
                     int count = sorted.Pieces.Count;
                     // Every piece needs no sides: all the kernel's pieces, top then bottom as before where the sides were told and then
-                    // any on neither side, with a warning saying so, once they're proved to be the solid's (decision 3087, placeholder)
+                    // any on neither side, with a warning saying so, once they're proved to be the solid's (decision 3087)
                     if (keep == Keep.All && count > 1)
                     {
                         ShapeList<Shape> all = [.. top, .. bottom, .. sorted.Unsided.Select(u => u.Piece)];
                         WholeOf(piece, all, what, by);
-                        // And not across a plane face of the splitter that covers them (kernel decision 3344, placeholder)
+                        // And not across a plane face of the splitter that covers them (kernel decision 3344)
                         sorted.ThrowIfWrong();
                         foreach (var unsided in sorted.Unsided)
                             WarningLog.Raise(Diagnostic.Warning(unsided.Code, unsided.Message(what)).WithShapes(unsided.Shapes(piece, by)));
@@ -1545,7 +1545,7 @@ public static partial class Operations
                             shapes: [piece, by]);
                     // Divided and sorted: the pieces are proved the solid's, as Keep.All's are, whichever side is kept, so a
                     // piece that isn't valid or a part of the solid lost fails rather than being kept or left out unseen
-                    // (decision 3356, placeholder)
+                    // (decision 3356)
                     if (count > 1)
                         WholeOf(piece, [.. top, .. bottom], what, by);
                     sorted.ThrowIfWrong();
@@ -1587,7 +1587,7 @@ public static partial class Operations
     }
 
     // The pieces a splitter divided a solid into, proved to be all of it: each valid, and their volumes (areas, lengths) summing to
-    // the solid's, to a part in a hundred thousand, as a Boolean's are measured (decision 3087, placeholder). Otherwise a failure
+    // the solid's, to a part in a hundred thousand, as a Boolean's are measured (decision 3087). Otherwise a failure
     private static void WholeOf(Shape piece, ShapeList<Shape> pieces, string what, Shape by)
     {
         var broken = pieces.Where(p => !p.IsValid).ToList();
@@ -1604,7 +1604,7 @@ public static partial class Operations
         double whole = Measure(piece);
         double[] each = [.. pieces.Select(Measure)];
         double sum = each.Sum();
-        // A piece inside out came from a solid given inside out: its pieces sum to its negative volume (decision 3410, placeholder)
+        // A piece inside out came from a solid given inside out: its pieces sum to its negative volume (decision 3410)
         if (TopoUtil.Dim(piece) == 3 && (whole < 0 || each.Any(v => v < 0)))
             throw Failures.Expected(DiagnosticCode.InvalidInput,
                 string.Create(System.Globalization.CultureInfo.InvariantCulture,

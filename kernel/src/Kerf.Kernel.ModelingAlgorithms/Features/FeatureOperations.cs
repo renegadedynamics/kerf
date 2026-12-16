@@ -139,7 +139,7 @@ public static class FeatureOperations
                     : Diagnostic.Error(FeatureDiagnostics.DraftFaceFailed, DraftFailure(draft.Status())).WithShapes(draft.ProblematicShape()));
             }, Failure, checkedAs: "The draft's result",
                 // And by volume, against the region between each drafted face's surface and its new one, the tangent neighbors
-                // drafted with those asked counted (decision 3139, placeholder)
+                // drafted with those asked counted (decision 3139)
                 alsoCheck: made => FeatureVolumes.DraftProblem(s, made, done!.DraftedSurfaces()));
         }
 
@@ -190,7 +190,7 @@ public static class FeatureOperations
             // longer prisms) check the same shape, and the first try's prism, at the same points again and again, so the
             // distances their checks search for are kept from then until the last try is done: those of Kerf's Boolean's ways,
             // of the common part's, and of each longer prism's BooleanProblem; the engine's validity check and the extrusion's
-            // bound measure none. A right first try keeps nothing (decision 3046, placeholder)
+            // bound measure none. A right first try keeps nothing (decision 3046)
             KeptDistances.Scope? distances = null;
             return InexactFits.Watched(() =>
             {
@@ -211,7 +211,7 @@ public static class FeatureOperations
                 // fail or are refused, the prism is run again a little further past the shape: which lengths the Booleans go wrong at
                 // moves with the length (the hollow sphere's cut through all at (−6, 6), wrong a tenth of its box's diagonal past the
                 // box and right at 0.15). Kerf's Boolean is tried with the first length only, as it costs most where it fails. The
-                // first try's failure stands if none is right (decision 3139, placeholder)
+                // first try's failure stands if none is right (decision 3139)
                 foreach (double margin in (ReadOnlySpan<double>)[0.1, 0.15, 0.3, 0.5])
                 {
                     (Result<ShapeWithHistory<Shape>> made, BooleanKind? kind) = Prismed(margin, withBoolean: margin == 0.1);
@@ -229,7 +229,7 @@ public static class FeatureOperations
 
             // The draft prism run this far past the shape, and, where its result is the Boolean of the shape and the prism and the
             // engine's failed or was refused, Kerf's own Boolean of the same prism, checked as every Boolean is and by the
-            // extrusion's bound (decision 3139, placeholder): the prism's cut of the hollow sphere and of a halved torus took
+            // extrusion's bound (decision 3139): the prism's cut of the hollow sphere and of a halved torus took
             // nothing at some places. The Boolean's history is of the shape and the prism. With the Boolean the result is (null
             // for none), for another try
             (Result<ShapeWithHistory<Shape>> Made, BooleanKind? Kind) Prismed(double margin, bool withBoolean)
@@ -237,8 +237,7 @@ public static class FeatureOperations
                 MakeDraftPrism? built = null;
                 Result<ShapeWithHistory<Shape>> made = EngineOperation.Run<Shape>(_ =>
                 {
-                    // Through all, to the end and up to a face reach past the shape and the profile wherever they lie (decision 3138,
-                    // placeholder)
+                    // Through all, to the end and up to a face reach past the shape and the profile wherever they lie (decision 3138)
                     var prism = new MakeDraftPrism(s, profile, sketchFace, taper, options.AddMaterial ? 1 : 0, options.ModifySketchFace)
                     {
                         ReachPastShape = true,
@@ -263,7 +262,7 @@ public static class FeatureOperations
                     return MakerOutcome.Done(prism, [s, profile], () => StatusDiagnostics.ToDiagnostic(prism.CurrentStatusError()));
                 }, Failure, checkedAs: options.CheckResult ? "The feature's result" : null,
                     // And by volume, against what the tool covers, and, where the result is the Boolean of the shape and the prism,
-                    // as that Boolean's is checked (decision 3139, placeholder)
+                    // as that Boolean's is checked (decision 3139)
                     alsoCheck: result => FeatureVolumes.ExtrusionProblem(s, result, profile, taper, height)
                                          ?? FeatureVolumes.BooleanProblem(s, result, built!.ResultBoolean, built.Prism));
                 if (made.IsSuccess || built?.ResultBoolean is not { } kind || built.Prism.IsDefault)
@@ -338,7 +337,7 @@ public static class FeatureOperations
                 }
                 return MakerOutcome.Of(split, range, [s]);
             }, Failure, checkedAs: "The split shape",
-                // Splitting faces changes no volume, nor, for a shape without solids, any area (decision 3139, placeholder)
+                // Splitting faces changes no volume, nor, for a shape without solids, any area (decision 3139)
                 alsoCheck: made => FeatureVolumes.SplitProblem(s, made, "The split shape"));
         }
     }

@@ -20,8 +20,7 @@ namespace Kerf.Kernel.PublicApi.Tests;
 
 /// <summary>
 /// A section of faces one of which is a B-spline, touching tangentially where the intersector traces nothing, is refused
-/// as <c>boolean.section-contact-missed</c>, carrying the section, at a point on the true contact (decision 3359,
-/// placeholder); sections whose contacts the section has, or whose faces cross or coincide, are made as before. Before,
+/// as <c>boolean.section-contact-missed</c>, carrying the section, at a point on the true contact (decision 3359); sections whose contacts the section has, or whose faces cross or coincide, are made as before. Before,
 /// each refused case was a success: a tangent curve as its two ends, a touch point as nothing.
 /// </summary>
 public partial class SectionContactMissedTests

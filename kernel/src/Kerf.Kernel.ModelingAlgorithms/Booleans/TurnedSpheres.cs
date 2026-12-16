@@ -163,7 +163,7 @@ internal static class TurnedSpheres
     /// <summary>
     /// The spherical face remade on its sphere turned, its poles and seam away from the other side, where a pole lies on it
     /// within the band, the replacements recorded in <paramref name="reshape"/>; false if it needn't or couldn't be. For a split
-    /// whose plane passes through a sphere's poles near its seam (decision 3350, placeholder).
+    /// whose plane passes through a sphere's poles near its seam (decision 3350).
     /// </summary>
     internal static bool TurnPoles(Face face, IReadOnlyList<Shape> other, double tolerance, ReShape reshape, List<Direction3D> chosen) =>
         !reshape.IsRecorded(face) && Turned(face, new Others(other), tolerance, reshape, chosen);

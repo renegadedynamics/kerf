@@ -124,7 +124,7 @@ public class ChamferTangentRoundTests
     public void A_distance_and_angle_off_the_flat_onto_the_round_is_refused(double d)
     {
         // Its angle was measured from the round's tangent at the contact: 45° at 1.5 gave a setback of 0.542 down the wall, 25.7
-        // mm³ over a 45° chamfer, without a word (decision 3200, placeholder)
+        // mm³ over a 45° chamfer, without a word (decision 3200)
         Shape wall = Wall(2, 1);
         Edge edge = AlongX(wall, 0, 10)[0];
         Face top = wall.AllFaces().First(f => f.AllEdges().Any(e => e.IsSame(edge)) && f.AllVertices().All(v => Math.Abs(v.Point.Z - 10) < 1e-9));

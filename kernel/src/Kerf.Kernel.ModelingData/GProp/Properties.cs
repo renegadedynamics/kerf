@@ -103,7 +103,7 @@ internal class Properties
     }
 
     /// <summary>
-    /// Kerf (decision 3407, placeholder): adds a part given by its mass, its first moments ∫ (x − about) and its second
+    /// Kerf (decision 3407): adds a part given by its mass, its first moments ∫ (x − about) and its second
     /// moments ∫ (x − about)(x − about)ᵀ about <paramref name="about"/>, which may be any point: a part whose mass is nought
     /// but whose moments aren't (the strips that close faces across their edges' tolerances) can't be a system of its own.
     /// </summary>

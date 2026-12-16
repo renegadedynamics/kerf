@@ -41,7 +41,7 @@ public static class MeasureOperations
             Warned(ExpectedFailures.Run((shape, options), static a =>
                 (a.shape.IntegrateClosedVolumeOrThrow(a.options), UncheckedWarning(a.shape.AsShape(), a.options, Dimension.Volume))));
 
-        // The public figure (decision 3407, placeholder): the faces' volume, kept for the Boolean check as before, and what
+        // The public figure (decision 3407): the faces' volume, kept for the Boolean check as before, and what
         // closes them across their edges' tolerances, about the same points; failing where the faces don't close at all
         internal double IntegrateClosedVolumeOrThrow(MassOptions? options = null)
         {
@@ -785,7 +785,7 @@ public static class MeasureOperations
                 throw new KernelArgumentOutOfRangeException(nameof(dimension), dimension, "Not a dimension.");
         }
 
-        // The public measures close the faces across their edges' tolerances (decisions 3407 and 3408, placeholders)
+        // The public measures close the faces across their edges' tolerances (decisions 3407 and 3408)
         if (closed && dimension == Dimension.Volume)
         {
             AddVolumeClosure(shape, props, options, moments: !massOnly);
@@ -901,7 +901,7 @@ public static class MeasureOperations
     private static void AddAreaClosure(in Shape shape, Properties props, MassOptions? options, bool moments)
     {
         options ??= MassOptions.Default;
-        // As the volume's is gated (decision 3408, placeholder): where no edge grew and the faces are 1 across, or a lone
+        // As the volume's is gated (decision 3408): where no edge grew and the faces are 1 across, or a lone
         // face uses no edge twice, no strip is joined and its area is the faces'
         if (!EdgeStrips.MayNeedAreaClosing(shape, options.UseTriangulation))
         {

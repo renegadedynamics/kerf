@@ -29,7 +29,7 @@ public static class BooleanDiagnostics
 
     /// <summary>
     /// An error: an object's face and a tool's, each of a closed solid, cross at an angle inside both, and the result as made
-    /// has no edge there, so a piece of it is missing (decision 3342, placeholder): <c>boolean.section-edge-lost</c>. Where two
+    /// has no edge there, so a piece of it is missing (decision 3342): <c>boolean.section-edge-lost</c>. Where two
     /// solids' boundaries cross so, a common, a cut and a fuse each have their boundary along the crossing. The message names
     /// the faces and the point; its value <c>edges</c> is how many such edges are missing. Run whether or not the result is
     /// checked, as no later step can: the crossings are the operation's own. A crossing a hair from a vertex of a face crossed
@@ -39,7 +39,7 @@ public static class BooleanDiagnostics
 
     /// <summary>
     /// An error: a section of faces one of which isn't elementary (a B-spline, Bezier, offset, extruded or revolved surface)
-    /// is proved incomplete near a tangential contact, carrying the section as made (decision 3359, placeholder):
+    /// is proved incomplete near a tangential contact, carrying the section as made (decision 3359):
     /// <c>boolean.section-contact-missed</c>. The faces were found within their tolerances of each other, their normals
     /// parallel, inside both and clear of their edges, at a point that no edge or vertex of the section comes near, so a curve
     /// or a point of the section is missing there.

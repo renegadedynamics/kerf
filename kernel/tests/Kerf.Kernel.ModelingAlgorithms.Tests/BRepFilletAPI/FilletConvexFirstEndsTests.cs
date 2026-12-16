@@ -145,7 +145,7 @@ public class FilletConvexFirstEndsTests
                 // ChFi3d's own is valid and without crossings, and wrong: its faces at a corner turn against one another. Beside
                 // the rib its edges hold (1e-4) and its volume is off the convention's. Beside the pipe and the cone aside its
                 // edges grew to 0.29 and 0.30, where the stage's are under 1e-4, and its volume no longer shows it (decision
-                // 3407, placeholder): the faces' figure moved with the point it was taken about by 0.23 and 0.16, 0.03 and more
+                // 3407): the faces' figure moved with the point it was taken about by 0.23 and 0.16, 0.03 and more
                 // from the convention's about the box's middle; closed on the edges' curves it is 1131.784828 and 838.914008,
                 // 2.9e-4 and 1.6e-4 from the convention's, inside what edges of 0.3 leave open
                 Assert.True(alone);
@@ -206,8 +206,7 @@ public class FilletConvexFirstEndsTests
         Assert.Equal(expected, shape.IntegrateVolume(Precise).Value, 0.1 * Approximation * area);
     }
 
-    // ChFi3d's own fillet of the pipe, its edges grown to 0.29: the faces closed on the edges' curves (decision 3407,
-    // placeholder) still give a figure that moves with the point it is taken about, as the faces' alone did (by 0.23 there).
+    // ChFi3d's own fillet of the pipe, its edges grown to 0.29: the faces closed on the edges' curves (decision 3407) still give a figure that moves with the point it is taken about, as the faces' alone did (by 0.23 there).
     // Pre-existing, for 0.13.0: with edges this grown the figure should be the same about every point, or be refused
     private static (double Low, double High, double Read) PipeAboutItsCorners()
     {

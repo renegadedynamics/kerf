@@ -11,8 +11,7 @@ using Kerf.Topology;
 
 namespace Kerf.Features;
 
-// The draft's, the extrusion's (BRepFeat_MakeDPrism) and the face split's results checked by volume (decision 3139,
-// placeholder), as a fillet's are (decision 3085): each operation changes the solid only where its geometry reaches, so a
+// The draft's, the extrusion's (BRepFeat_MakeDPrism) and the face split's results checked by volume (decision 3139), as a fillet's are (decision 3085): each operation changes the solid only where its geometry reaches, so a
 // result whose volume changed by more than that region can hold is wrong, valid or not. Each bound is loose on purpose, to
 // catch a result wrong by a large part of the body and never refuse a right one:
 // - a draft changes the solid only between each drafted face's surface and its new one: the solid near the face is, locally,

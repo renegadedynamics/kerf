@@ -526,8 +526,7 @@ internal static class Failures
     // The operation's value, or its failure as a result
     private static Result<T> TryCore<T>(Func<T> operation)
     {
-        // The Booleans' checks an operation makes share their faces' work, for the operation alone (the kernel's decision 3124,
-        // placeholder)
+        // The Booleans' checks an operation makes share their faces' work, for the operation alone (the kernel's decision 3124)
         using var checks = BooleanChecks.Use();
         try
         {

@@ -45,7 +45,7 @@ public sealed record BooleanOptions
     /// of <see cref="BooleanVolumes"/>: true by default. The validity check costs about 15% of a small Boolean; a caller that checks
     /// a later step can leave it out. Left out, a common, cut or fuse of solids can still fail: one whose result lost an edge
     /// where the inputs' faces cross is proved wrong, not merely unchecked, and fails with
-    /// <c>boolean.section-edge-lost</c>, carrying the result as made for <c>TryGetInvalid</c> (decision 3342, placeholder).</summary>
+    /// <c>boolean.section-edge-lost</c>, carrying the result as made for <c>TryGetInvalid</c> (decision 3342).</summary>
     public bool CheckResult { get; init; } = true;
 
     /// <summary>
@@ -115,7 +115,7 @@ public static class BooleanOperations
         }
         using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options?.ParallelVolumes);
         using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
-        // Its checks share their faces' work (decision 3124, placeholder)
+        // Its checks share their faces' work (decision 3124)
         using BooleanChecks.Scope checks = BooleanChecks.Use();
         Result<ShapeWithHistory<Shape>> made = InexactFits.Watched(() => WithSpheresTurned(kind, arguments, tools, options, cancellationToken, why ? result : null, result) ?? Result<ShapeWithHistory<Shape>>.Failure(Failure));
         if (made.IsFailure)
@@ -302,7 +302,7 @@ public static class BooleanOperations
             return WithWarnings(Result<ShapeWithHistory<Shape>>.Invalid(built, wrong, result.Diagnostics), warnings);
         }
         // A tangential contact the intersector didn't trace, on faces that aren't elementary: proved, not suspected (decision
-        // 3359, placeholder); checked or not, as a section is an end result no later check sees whole
+        // 3359); checked or not, as a section is an end result no later check sees whole
         if (result.TryGetValue(out built) && SectionContacts.Find(arguments, tools, built.Shape, options.FuzzyTolerance) is { } missed)
         {
             return WithWarnings(Result<ShapeWithHistory<Shape>>.Invalid(built, missed, result.Diagnostics), warnings);
@@ -426,7 +426,7 @@ public static class BooleanOperations
         KernelArgumentNullException.ThrowIfNull(tools);
         KernelArgumentNullException.ThrowIfNull(arguments);
         // A periodic face's seam that runs within a few tolerances of the other side is moved away from it first: the sliver
-        // between them is narrower than a tolerance, and the pave filler can't hold it (decisions 3346 and 3350, placeholders).
+        // between them is narrower than a tolerance, and the pave filler can't hold it (decisions 3346 and 3350).
         // The history runs from the shapes as given, through the new seams; a bug met in the turning fails the split (review 4's S1)
         Diagnostic? fault = null;
         var turned = turnSeams ? TurnedSeams.Turn(arguments, tools, options?.FuzzyTolerance ?? 0, alongPlanes: false, out fault) : null;
@@ -441,7 +441,7 @@ public static class BooleanOperations
         {
             result = ThroughTurning(result, seamed.History);
         }
-        // A checked split's pieces of each solid are all of it, and none is two pieces left as one (decision 3344, placeholder)
+        // A checked split's pieces of each solid are all of it, and none is two pieces left as one (decision 3344)
         if (options is not { CheckResult: false } && result.TryGetValue(out ShapeWithHistory<Shape>? built) && CheckSplit(arguments, tools, built) is { } wrong)
         {
             return Result<ShapeWithHistory<Shape>>.Invalid(built, wrong, result.Diagnostics);
@@ -463,7 +463,7 @@ public static class BooleanOperations
 
     /// <summary>
     /// The error if <paramref name="split"/>, a split of <paramref name="arguments"/> by <paramref name="tools"/>, isn't the
-    /// solids divided (decisions 3344, 3347, 3348 and 3349, placeholders); null otherwise. It fails where:
+    /// solids divided (decisions 3344, 3347, 3348 and 3349); null otherwise. It fails where:
     /// <list type="bullet">
     /// <item>a solid's pieces, by the split's history and as they lie in the result, don't close where the split changed them
     /// (a piece missing a face), don't sum to its volume, to 2e-6 of it, or one is inside out;</item>
@@ -615,13 +615,13 @@ public static class BooleanOperations
         using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options?.ParallelVolumes);
         // The check and the attempts made again obey the operation's token, as the Boolean itself does (decision 1855)
         using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
-        // The check and those of the attempts made again share their faces' work (decision 3124, placeholder)
+        // The check and those of the attempts made again share their faces' work (decision 3124)
         using BooleanChecks.Scope checks = BooleanChecks.Use();
         // A periodic face's seam that runs within a few tolerances along a plane face of the other inputs is moved away from it
         // first, as a split's is: the sliver between them is narrower than a tolerance, and a cut, common or fuse by a box
         // whose face is 1e-4 rad from a torus's seam lost it, wrong by the sliver and within the check's band. Only along
         // planes: near curved faces (spheres a hair apart, crossing cylinders of one radius) the turning made again of decision
-        // 2820 judges, and moved first they came out wrong or changed (decision 3351, placeholder). The check and the ways
+        // 2820 judges, and moved first they came out wrong or changed (decision 3351). The check and the ways
         // made again work from the inputs as given; the history runs from them, through the new seams. A bug met in the turning
         // fails the operation: made as given it can be wrong, and nothing would judge it (review 4's S1)
         Diagnostic? fault = null;
@@ -913,7 +913,7 @@ public static class BooleanOperations
         KernelArgumentNullException.ThrowIfNull(tools);
         using ParallelVolumes.Scope parallel = ParallelVolumes.Enter(options?.ParallelVolumes);
         using Cancellation.Scope cancel = Cancellation.Enter(Cancellation.Effective(cancellationToken));
-        // Its checks share their faces' work (decision 3124, placeholder)
+        // Its checks share their faces' work (decision 3124)
         using BooleanChecks.Scope checks = BooleanChecks.Use();
         return InexactFits.Watched(() => Again(kind, arguments, tools, options, cancellationToken) is { } again
             ? ClosedAtTheSource(kind, arguments, tools, options, again, cancellationToken)
@@ -1216,7 +1216,7 @@ public static class BooleanOperations
             s_building?.Invoke();
             bool done = operation.IsDone && !operation.HasErrors;
             // Every crossing of an object's face and a tool's at an angle is an edge of a common's, cut's or fuse's result as
-            // made, checked or not, as no later step has the crossings (decision 3342, placeholder)
+            // made, checked or not, as no later step has the crossings (decision 3342)
             if (done && operation is BooleanOperation boolean && RuleOf(boolean) is not null)
             {
                 lost = SectionEdgesLost.Find(boolean, operation.InternalShape(), options.FuzzyTolerance);
@@ -1259,7 +1259,7 @@ public static class BooleanOperations
         {
             result = WithWarnings(result, [Diagnostic.Warning(BooleanDiagnostics.NotSimplified, "The result wasn't simplified: merging its faces would have moved its boundary.")]);
         }
-        // A result that lost a crossing is proved wrong, and carried as an invalid one is, to be made again (decision 3342, placeholder)
+        // A result that lost a crossing is proved wrong, and carried as an invalid one is, to be made again (decision 3342)
         if (lost is not null && result.TryGetValue(out ShapeWithHistory<Shape>? partial))
         {
             return Result<ShapeWithHistory<Shape>>.Invalid(partial, lost, result.Diagnostics);

@@ -121,7 +121,7 @@ internal static class MassPropertiesBuilder
     private static Point3D RoughBaryCenter(in Shape s) => RoughBaryCenter(s, out _);
 
     // Kerf: and the shortest gap worth closing in it (GapClosures.SmallestGap), from the same vertices' box, so the faces'
-    // integration doesn't read them again (decision 3407, placeholder)
+    // integration doesn't read them again (decision 3407)
     private static Point3D RoughBaryCenter(in Shape s, out double smallestGap)
     {
         int i;
@@ -915,7 +915,7 @@ internal static class MassPropertiesBuilder
         Point3D p = RoughBaryCenter(s, out double smallestGap);
 
         // The faces of a solid (or the shape) about p; or, for a closure, the strips that close them across their edges'
-        // tolerances about the same p, set by set as the faces are (decision 3407, placeholder)
+        // tolerances about the same p, set by set as the faces are (decision 3407)
         double Faces(Shape faces, Properties into)
         {
             if (closure is null)
@@ -1184,7 +1184,7 @@ internal static class MassPropertiesBuilder
     }
 
     /// <summary>
-    /// Kerf (decision 3407, placeholder): adds to <paramref name="vProps"/> what closes the faces of <paramref name="s"/> across
+    /// Kerf (decision 3407): adds to <paramref name="vProps"/> what closes the faces of <paramref name="s"/> across
     /// their edges' tolerances (<see cref="EdgeStrips"/>), about the points <see cref="VolumeProperties(in Shape, Properties, double, bool, bool, bool, bool, bool, bool)"/>
     /// takes the faces about, set by set as it takes them, so that the two added are the volume of the solid as its edges'
     /// 3D curves bound it; and gathers in <paramref name="closure"/> where the faces don't close at all.

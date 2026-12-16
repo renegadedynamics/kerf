@@ -55,7 +55,7 @@ internal static class EdgeCrossings
         Crossing? found;
         try
         {
-            // Edges first, as before; then a made face that an edge passes through (decision 3175, placeholder)
+            // Edges first, as before; then a made face that an edge passes through (decision 3175)
             var known = new Known();
             found = Find(input, result, null, known) ?? ThroughFace(input, result, known);
         }
@@ -108,7 +108,7 @@ internal static class EdgeCrossings
 
         public int Intersections { get; set; }
 
-        /// <summary>Edges asked against a made face (decision 3175, placeholder).</summary>
+        /// <summary>Edges asked against a made face (decision 3175).</summary>
         public int FaceIntersections { get; set; }
     }
 
@@ -753,7 +753,7 @@ internal static class EdgeCrossings
         return null;
     }
 
-    // What the edges' check found that the face check asks again (decision 3198, placeholder): the input's faces, and each edge's
+    // What the edges' check found that the face check asks again (decision 3198): the input's faces, and each edge's
     // box and shrunk range, which are the edge's alone (its curve, range, vertices and tolerances), so the same whoever asks
     private sealed class Known
     {
@@ -801,7 +801,7 @@ internal static class EdgeCrossings
 
     /// <summary>
     /// An edge of the result that passes through the inside of a face the operation made or trimmed, clear of both the edge's
-    /// ends (decision 3175, placeholder): a face that leaves the solid, or crosses into another part of it, as a fillet wider
+    /// ends (decision 3175): a face that leaves the solid, or crosses into another part of it, as a fillet wider
     /// than a wall does where it cuts into the space behind it. Where two faces cross, their curve of intersection ends on an
     /// edge of one of them, unless it closes inside both: so this, with the edges' own check, finds every crossing but a loop
     /// inside two faces. A pair is asked as the filler's edge-face level asks it (<c>IntTools_EdgeFace</c>), on the edge's
@@ -839,9 +839,9 @@ internal static class EdgeCrossings
             }
         }
 
-        // Only where something else of the part could be in reach (decision 3181, placeholder): first the edges the operation left
+        // Only where something else of the part could be in reach (decision 3181): first the edges the operation left
         // alone off the outer boundaries of the faces it changed, as a hole's rim or a cavity's edge. On a box, or a block whose
-        // edges are all beside a face rounded, there are none, and no made face's box is found (decision 3190, placeholder)
+        // edges are all beside a face rounded, there are none, and no made face's box is found (decision 3190)
         List<Box> apart = KeptApart(input, result, inputEdges, known);
         if (apart.Count == 0)
         {
@@ -883,7 +883,7 @@ internal static class EdgeCrossings
             return null;
         }
 
-        // Only where something else of the part is in reach (decision 3181, placeholder): an edge the operation left alone that
+        // Only where something else of the part is in reach (decision 3181): an edge the operation left alone that
         // isn't on the outer boundary of a face it changed (the faces beside the edges asked, whose own edges the edges' check
         // already asks), its box meeting a made face's. A cavity's edge behind a wall and a hole's rim in a face beside the edge
         // are such; on a box, every edge is on a face beside one rounded, and nothing more is asked. Where there's none, the
@@ -932,7 +932,7 @@ internal static class EdgeCrossings
                     continue;
                 }
                 // A straight or circular edge and a face on an exact cylinder: it can only cross where it's the cylinder's radius from
-                // its axis, within the face's angles and length, which a bound on the curve settles (decision 3195, placeholder)
+                // its axis, within the face's angles and length, which a bound on the curve settles (decision 3195)
                 if (OffCylinder(c, face, cylinders))
                 {
                     continue;
@@ -973,7 +973,7 @@ internal static class EdgeCrossings
     }
 
     // A made face's box. On a plane or a cylinder it's its edges' boxes together (each with its tolerance), widened by the
-    // face's tolerance and the confusion (decision 3198, placeholder): a linear function on such a face has no greatest or
+    // face's tolerance and the confusion (decision 3198): a linear function on such a face has no greatest or
     // least inside it unless it's constant along the line of the surface through that point (on a plane, any; on a cylinder,
     // the ruling, where the function doesn't change along the axis), and that line, followed within the face, meets its
     // boundary at the same value; so the face's extent in each direction is its edges'. No larger than the surface's box over
@@ -1054,7 +1054,7 @@ internal static class EdgeCrossings
 
     // Whether a straight edge's shrunk range lies on one side of a planar face's plane, or touches it only at an end: no crossing
     // And a circle's or an ellipse's arc: its signed distance from the plane is A + B cos t + C sin t, found from three points,
-    // whose least and most on the arc are at its ends or where the derivative is nought (decision 3195, placeholder)
+    // whose least and most on the arc are at its ends or where the derivative is nought (decision 3195)
     private static bool OneSide(Checked c, Face face, Dictionary<TShape, Plane3D?> planes)
     {
         if (c.Curve is not { } curve || curve.GetType() is not (CurveKind.Line or CurveKind.Circle or CurveKind.Ellipse) || face.TShape() is not { } tFace)
@@ -1147,7 +1147,7 @@ internal static class EdgeCrossings
             {
                 return true;
             }
-            // Exactly, by the band where it's at the radius (decision 3198, placeholder); what that leaves, the bound below asks too
+            // Exactly, by the band where it's at the radius (decision 3198); what that leaves, the bound below asks too
             if (LineOffCylinder(w1, step, qa, qb, qc, r, tolerance, cyl.U0, cyl.U1, cyl.V0, cyl.V1, x, y, z))
             {
                 return true;
@@ -1190,7 +1190,7 @@ internal static class EdgeCrossings
         return true;
     }
 
-    // A line against a face on an exact cylinder, exactly (review 3's cost; decision 3198, placeholder). On the line's shrunk
+    // A line against a face on an exact cylinder, exactly (review 3's cost; decision 3198). On the line's shrunk
     // range, s from 0 to 1, the squared distance from the axis is the quadratic q(s) = qa s² + qb s + qc. The intersector reports
     // a point only within the tolerance of the face (as OffCylinder's bound takes it), so at a distance from the axis within
     // the tolerance of the radius: in the band where q lies between (r − 2 tol)² and (r + 2 tol)², twice the tolerance, which

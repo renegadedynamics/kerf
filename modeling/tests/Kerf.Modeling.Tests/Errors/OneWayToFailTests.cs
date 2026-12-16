@@ -386,8 +386,8 @@ public class OneWayToFailTests
     public void A_closed_splitter_keeps_its_inside_beneath_and_its_outside_on_top()
     {
         // A sphere's face wholly inside a box divides it. Its half-space put every piece on one side: Bottom gave nothing,
-        // quietly, and then Top, Bottom and Both failed modeling.not-split (decision 3087, placeholder). The pieces' own faces on
-        // it tell their sides (decision 3358, placeholder): the ball is beneath its outward normal, the rest on top
+        // quietly, and then Top, Bottom and Both failed modeling.not-split (decision 3087). The pieces' own faces on
+        // it tell their sides (decision 3358): the ball is beneath its outward normal, the rest on top
         var box = new Box(10, 10, 10);
         var sphere = new Sphere(4).Faces()[0];
         double ball = 4.0 / 3.0 * Math.PI * 64;

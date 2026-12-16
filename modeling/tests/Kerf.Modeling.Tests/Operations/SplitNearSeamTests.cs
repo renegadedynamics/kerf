@@ -1,4 +1,4 @@
-// A split by a plane through a torus's axis within a few tolerances of its seam (kernel decision 3344, placeholder): from the
+// A split by a plane through a torus's axis within a few tolerances of its seam (kernel decision 3344): from the
 // review of the loft's ends (round 11, F1). The kernel's split, unchecked as the layer runs it, gave a whole torus 5e-8 rad from
 // its seam as one sliver of 3e-17 of it, and a half torus 2e-7 rad from it whole, each a success whichever side was kept. A
 // split's pieces are now proved the solid divided, whatever is kept, or it fails. Each half here is π²Rr² exactly (the plane
@@ -92,7 +92,7 @@ public class SplitNearSeamTests
 
     // An outward offset's solid is reversed, its shell reversed in it, so its volume is positive; its pieces lie forward in the
     // split. The check measured the history's images, which carry the reversed solid's orientation, as inside out, and refused
-    // every split of an outward offset (decision 3347, placeholder, from the split near a seam's review, round 1, M1)
+    // every split of an outward offset (decision 3347, from the split near a seam's review, round 1, M1)
     [Theory]
     [MemberData(nameof(Offsets))]
     public void A_split_of_an_outward_offset_is_right(string name, Keep keep)
@@ -125,7 +125,7 @@ public class SplitNearSeamTests
         Assert.Contains(halves, h => Math.Abs(h.Volume - solid.Volume) <= whole * 1e-9);
     }
 
-    // Kernel decision 3350 (placeholder): the seams near the plane are moved away from it first, so the splits made loud are
+    // Kernel decision 3350: the seams near the plane are moved away from it first, so the splits made loud are
     // right now, whatever is kept. Each body through its axis, phi from its seam: halves of its volume, analytic (the ring's
     // measured whole)
     private static (Part Part, double Whole) Revolved(string name) => name switch
@@ -210,7 +210,7 @@ public class SplitNearSeamTests
         double whole = ring.Volume, slope = (Below(1e-3) - Below(-1e-3)) / 2e-3;
         Assert.Equal(Below(0) + z * slope, Below(z), whole * 1e-8);
     }
-    // Kernel decision 3351 (placeholder): a subtraction, intersection or union with a box whose face passes through a
+    // Kernel decision 3351: a subtraction, intersection or union with a box whose face passes through a
     // torus's or cone's axis 1e-4 rad from its seam, at scale 1e-3, lost the sliver between them, φ/2π of the solid, silently
     [Theory]
     [InlineData("torus", 1e-4)]

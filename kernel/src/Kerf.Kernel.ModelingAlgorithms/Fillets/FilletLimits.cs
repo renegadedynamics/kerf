@@ -911,7 +911,7 @@ internal static partial class FilletLimits
 
         /// <summary>The solid to cut or add. One to cut stands out past the faces and the edge's ends, so that it shares no face
         /// with the shape; one to add has to be flush with both. <paramref name="flush"/>: one to cut flush with the faces too, still
-        /// past the ends, so that it cuts nothing that lies against the faces outside the corner (decision 3186, placeholder).</summary>
+        /// past the ends, so that it cuts nothing that lies against the faces outside the corner (decision 3186).</summary>
         public Shape Tool(bool flush = false)
         {
             if (Rim is { } rim)
@@ -1045,7 +1045,7 @@ internal static partial class FilletLimits
 
         /// <summary>Whether a point lies in what a straight edge's cut takes away, to a tolerance: between the edge's ends, inside both
         /// faces' planes, short of both contact lines, and outside the round (or on the edge's side of the chamfer's plane). False on a
-        /// rim (decision 3189, placeholder).</summary>
+        /// rim (decision 3189).</summary>
         public bool Removes(in Point3D p, double tolerance)
         {
             if (Rim is not null)

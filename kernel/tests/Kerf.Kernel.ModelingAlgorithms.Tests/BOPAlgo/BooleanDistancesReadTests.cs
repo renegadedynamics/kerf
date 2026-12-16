@@ -10,7 +10,7 @@ using Kerf.Topology;
 namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
-/// How the Boolean check reads a distance from a point to a shell (decision 3030, placeholder): the value its search found is
+/// How the Boolean check reads a distance from a point to a shell (decision 3030): the value its search found is
 /// what the truth may lie below, by the search's uncertainty or, where it says the distance isn't proved, down to the bound it
 /// gives; a point counts against a result only where the least it is proved to be reaches the depth, and a refusal that rests
 /// on a figure not proved so says it can't show the result right.
@@ -162,7 +162,7 @@ public class BooleanDistancesReadTests
     {
         // The draft prism's cut through all at (-6, 6, 0) is refused, then Kerf's Boolean of the prism, then the prism run
         // further is right (decision 3139). Kerf's Boolean, and each way it is made again, now fails boolean.section-edge-lost
-        // (decision 3342, placeholder) before its volume check measures a distance, so the extrusion meets none. The checks of
+        // (decision 3342) before its volume check measures a distance, so the extrusion meets none. The checks of
         // its results made with the crossings held apart (decision 2364), as the Boolean made them before, meet distances whose
         // found value reaches the depth and whose proved bound doesn't (the candidates' edges' gaps, decision 2949), which the
         // check read as exact. Each is refused, saying it can't be shown right, as only those figures read the way that counts

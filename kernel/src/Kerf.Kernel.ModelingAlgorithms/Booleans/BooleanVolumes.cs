@@ -180,7 +180,7 @@ public static class BooleanVolumes
     private static Diagnostic? Afterwards(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result) =>
         Membrane(rule, arguments, tools, result) ?? (AllSolids(arguments) && AllSolids(tools) && AllSolids([result]) ? Loose(arguments, tools, result) : null);
 
-    // Whether the proofs after the points' were asked already, and passed (decision 3030, placeholder)
+    // Whether the proofs after the points' were asked already, and passed (decision 3030)
     private static Diagnostic? Judged(BooleanKind rule, IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result, double fuzzyValue,
                                       bool remade, out bool askedAfter)
     {
@@ -198,8 +198,7 @@ public static class BooleanVolumes
         var outcome = new Measure();
         outcome.Add(result);
         // Its classifiers are destroyed when it's done, so their extrema's nodes go back to the budget at once (decision 3023);
-        // what it built for its faces goes on to the operation's next check only where it was done to the end (decision 3124,
-        // placeholder)
+        // what it built for its faces goes on to the operation's next check only where it was done to the end (decision 3124)
         using var shared = new Shared(arguments, tools, result, remade, BooleanChecks.ForACheck());
         Diagnostic? verdict = Read(rule, shared.Reading, Judging(rule, arguments, tools, result, fuzzyValue, outcome, shared),
                                    () => Afterwards(rule, arguments, tools, result),
@@ -224,7 +223,7 @@ public static class BooleanVolumes
         }
     }
 
-    // Kerf (decision 3030, placeholder): a distance a check reads is the value its search found, which the truth may be below
+    // Kerf (decision 3030): a distance a check reads is the value its search found, which the truth may be below
     // by the search's uncertainty (its allowance: a thousandth of the value where a pair is proved only so far, and the gap
     // between a face's edges' curves and its own boundary, decision 2949), or further where the search couldn't prove it the
     // least (measurement.distance-unproven, decisions 2736 and 2792). A point is deep only where the least it is proved to be
@@ -263,7 +262,7 @@ public static class BooleanVolumes
             $"The {Name(rule)}'s result can't be shown right: how far its points lie from the shapes' boundaries isn't proved closely enough to tell, and with each such distance read the way that counts most against the result, {said}"));
     }
 
-    // How a check reads a distance whose search found more than it proved (decision 3030, placeholder): first so that a refusal
+    // How a check reads a distance whose search found more than it proved (decision 3030): first so that a refusal
     // rests on proved figures alone, then, where that passed and a figure was unsure, at the values found
     internal sealed class Reading
     {
@@ -784,7 +783,7 @@ public static class BooleanVolumes
                 }
                 catch (Exception failed)
                 {
-                    // What a face's classifier made before it failed may be part made: not handed on (decision 3124, placeholder)
+                    // What a face's classifier made before it failed may be part made: not handed on (decision 3124)
                     shared.Fail();
                     points.Add((default, isArgument, failed));
                     pointSides.Add(other);
@@ -2267,7 +2266,7 @@ public static class BooleanVolumes
     // would. Held by the check and dropped with it, nothing kept after (the owner's ruling for the bottle lane). One thread's:
     // the check asks its 2D classifiers on its own thread, and another thread asking is given a new one of its own, unshared,
     // which answers as the shared one would
-    // Kerf (decision 3124, placeholder): inside an operation's scope (BooleanChecks) a check is given the operation's work, and
+    // Kerf (decision 3124): inside an operation's scope (BooleanChecks) a check is given the operation's work, and
     // a face's classifier an earlier check of the operation handed on is taken from it before one is made; those that may be
     // handed on go back to it when the check ends cleanly
     internal sealed class FaceClassifiers(CheckWork? work = null)
@@ -2340,7 +2339,7 @@ public static class BooleanVolumes
             {
                 tool.Destroy();
             }
-            // Kerf (decision 3124, placeholder): what it built for its faces, to the operation's next check, where the check ran
+            // Kerf (decision 3124): what it built for its faces, to the operation's next check, where the check ran
             // to its end, no classification failed, nothing was reported to the scopes an operation warns from meanwhile, and
             // the settings are still those the work was made under
             if (_work is { } work && _done && !_failed && !_intersectors.Failed && ScopeReports.Count == _reports && work.Fits())
@@ -2349,7 +2348,7 @@ public static class BooleanVolumes
             }
         }
 
-        // Kerf (decision 3124, placeholder): the work of the operation the check is made in (BooleanChecks), where it fits; the
+        // Kerf (decision 3124): the work of the operation the check is made in (BooleanChecks), where it fits; the
         // reports made before the check; whether the check ran to its end, and whether a classification failed in it
         private readonly CheckWork? _work = work;
         private readonly long _reports = ScopeReports.Count;
@@ -2383,7 +2382,7 @@ public static class BooleanVolumes
 
         public Classified Result => _result ??= new Classified(result, _intersectors, Reading);
 
-        // How its distances are read (decision 3030, placeholder)
+        // How its distances are read (decision 3030)
         public Reading Reading { get; } = new();
 
         public ResultBoundary Boundary => _boundary ??= new ResultBoundary(result, FaceClassifiers);
@@ -2456,7 +2455,7 @@ public static class BooleanVolumes
         }
 
         // Within the margin of an edge, so under its tolerance: the larger tolerance excuses, so where only the least the distance
-        // is proved to be is within it, the first reading takes it (decision 3030, placeholder) and the second, the most
+        // is proved to be is within it, the first reading takes it (decision 3030) and the second, the most
         // against the result, takes the value found, as the check did; no distance, within it, as before
         private bool Near(KeptDistances.Reach? distance, double margin)
         {
@@ -2581,7 +2580,7 @@ public static class BooleanVolumes
                 }
                 catch (Exception) when (intersectors.Fail())
                 {
-                    // Never: the filter marks the intersectors and lets the exception go on (decision 3124, placeholder)
+                    // Never: the filter marks the intersectors and lets the exception go on (decision 3124)
                     throw;
                 }
             }
@@ -2612,7 +2611,7 @@ public static class BooleanVolumes
         }
 
         // Further than the depth from each of the shape's shells: a point at least that far from the box is, without a distance.
-        // Excusing is the other way about: where a point that is deep is let off (decision 3030, placeholder)
+        // Excusing is the other way about: where a point that is deep is let off (decision 3030)
         public bool Deep(in Point3D point, double depth, bool excusing = false)
         {
             BoundingBox box = Box;
@@ -2682,8 +2681,8 @@ public static class BooleanVolumes
     private static readonly Vector3D[] Beside =
         [new(1, 0, 0), new(-1, 0, 0), new(0, 1, 0), new(0, -1, 0), new(0, 0, 1), new(0, 0, -1)];
 
-    // Each shell's distance read where a scope keeps them (decision 3046, placeholder), searched for otherwise; one unsure (its
-    // found value at least the depth, the least it is proved to be not) is read as the reading says (decision 3030, placeholder)
+    // Each shell's distance read where a scope keeps them (decision 3046), searched for otherwise; one unsure (its
+    // found value at least the depth, the least it is proved to be not) is read as the reading says (decision 3030)
     private static bool Deep(in Point3D point, Shape shape, double depth, Reading reading, bool excusing = false)
     {
         s_pointsAsked++;
