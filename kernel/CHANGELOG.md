@@ -129,7 +129,8 @@ These compile but behave differently; each says what to do.
   same (944 ms against 937). Allocation is 2% to 9% higher on the users' cases (chamfer-housing +9.4%, collapse-housing
   +6.6%, fuse-detent +5.7%, the enclosures +3.0%), the loft of three circles allocates 12.5% more (922 KB against 820)
   and the complex Booleans' clean 9.2% more. Two figures that move between runs, the longest collector's pause with the
-  parallel rounds (21.8 to 30.9 ms) and the host's parallel speed-up (11.5 to 8.87), are being re-timed. The full
+  parallel rounds (21.8 to 30.9 ms) and the host's parallel speed-up (11.5 to 8.87), are the machine's: timed again
+  side by side the same morning, 0.11.0 gave 32 and 21 ms and 8.79 and 8.75, 0.12.0 27 and 26 ms and 8.89 and 8.83. The full
   corpus differs from 0.11.0's in one case of 17,872 (bugs/filling/bug23380, decision 3421).
 
 ### In detail
