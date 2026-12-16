@@ -2305,11 +2305,14 @@ public static class Kerf.Fillets.FilletDiagnostics
   public static DiagnosticCode NoStartingSolution { get; }
   public static DiagnosticCode NotPlanar { get; }
   public static DiagnosticCode NotRounded { get; }
+  public static DiagnosticCode OffRound { get; }
+  public static DiagnosticCode PastFaceEnd { get; }
   public static DiagnosticCode RadiusChangesAtACorner { get; }
   public static DiagnosticCode SelfIntersecting { get; }
   public static DiagnosticCode SizeNotComputed { get; }
   public static DiagnosticCode TangencyError { get; }
   public static DiagnosticCode TangentEnd { get; }
+  public static DiagnosticCode ThroughWall { get; }
   public static DiagnosticCode TimedOut { get; }
   public static DiagnosticCode TooLarge { get; }
   public static DiagnosticCode TooSmall { get; }

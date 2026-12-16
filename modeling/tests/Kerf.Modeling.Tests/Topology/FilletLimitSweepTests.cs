@@ -20,7 +20,19 @@ public class FilletLimitSweepTests
         shape.Edges().OrderBy(e => Math.Sqrt(Math.Pow(e.Center().X - x, 2) + Math.Pow(e.Center().Y - y, 2) + Math.Pow(e.Center().Z - z, 2))).First();
 
     /// <summary>A case: its true limit, worked out by hand, and its closed forms.</summary>
-    private sealed record Case(string Name, Shape Solid, Edge[] Edges, double Limit, Func<double, (double Volume, double? Area)> Answer);
+    private sealed record Case(string Name, Shape Solid, Edge[] Edges, double Limit, Func<double, (double Volume, double? Area)> Answer, Func<double, double>? Past = null);
+
+    // ∫ sqrt(r² − w²) dw
+    private static double F(double w, double r) => (w * Math.Sqrt(Math.Max(0, r * r - w * w)) + r * r * Math.Asin(Math.Clamp(w / r, -1, 1))) / 2;
+
+    // The section a right-angled corner's round of r takes where the part reaches a along one face and b along the other, as if
+    // they went on and cut where the part is (kernel decision 90609): over u to a, the round's depth r − sqrt(r² − (r − u)²), at
+    // most b. Exact: ∫ depth du = r u + F(r − u)
+    private static double Clipped(double r, double a, double b)
+    {
+        double end = Math.Min(r, a), full = b < r ? Math.Min(end, r - Math.Sqrt(r * r - (r - b) * (r - b))) : 0;
+        return b * full + r * (end - full) + F(r - end, r) - F(r - full, r);
+    }
 
     // A box with all its edges rounded: the Steiner formula, on the box left inside
     private static (double Volume, double? Area) RoundedBox(double a, double b, double c, double r)
@@ -54,8 +66,10 @@ public class FilletLimitSweepTests
         var cube = new Box(s, s, s);
         yield return new("cube, one edge", cube, [At(cube, s / 2, s / 2, 0)], s, r => PrismAnswer(s * s, 4 * s, s, Corner(r, Half)));
         var wide = new Box(s, 2 * s, 3 * s);
-        yield return new("box along Z", wide, [At(wide, s / 2, s, 0)], s, r => PrismAnswer(2 * s * s, 6 * s, 3 * s, Corner(r, Half)));
-        yield return new("box along X", wide, [At(wide, 0, s, 1.5 * s)], 2 * s, r => PrismAnswer(6 * s * s, 10 * s, s, Corner(r, Half)));
+        yield return new("box along Z", wide, [At(wide, s / 2, s, 0)], s, r => PrismAnswer(2 * s * s, 6 * s, 3 * s, Corner(r, Half)),
+                         r => (2 * s * s - Clipped(r, s, 2 * s)) * 3 * s);
+        yield return new("box along X", wide, [At(wide, 0, s, 1.5 * s)], 2 * s, r => PrismAnswer(6 * s * s, 10 * s, s, Corner(r, Half)),
+                         r => (6 * s * s - Clipped(r, 2 * s, 3 * s)) * s);
         Part moved = (Part)(Placement.Translation(3 * s, 4 * s, 5 * s) * Placement.Rotation(Angle.FromDegrees(10), Angle.FromDegrees(20), Angle.FromDegrees(30)) * (Shape)cube);
         yield return new("cube, moved and turned", moved, [moved.Edges().First()], s, r => PrismAnswer(s * s, 4 * s, s, Corner(r, Half)));
 
@@ -212,7 +226,11 @@ public class FilletLimitSweepTests
             {
                 string what = $"{c.Name} at size {s}, radius {radius:R}";
                 var failed = Round(c, radius);
-                Assert.True(failed.IsFailure, what);
+                if (failed.IsSuccess)
+                {
+                    PastTheEnd(failed, c.Limit, what, c.Past?.Invoke(radius));
+                    continue;
+                }
                 Assert.Equal(ModelingDiagnostics.FilletFailed, failed.Error!.Code);
                 string message = failed.Error.Message;
                 const string Most = "the most that fits is ";
@@ -312,6 +330,12 @@ public class FilletLimitSweepTests
                         var made = Round(c, radius);
                         if (made.IsSuccess)
                         {
+                            if (made.Diagnostics.Any(d => d.Code == FilletDiagnostics.PastFaceEnd))
+                            {
+                                Assert.True(radius > c.Limit, what);
+                                PastTheEnd(made, c.Limit, what, c.Past?.Invoke(radius));
+                                continue;
+                            }
                             Assert.False(refused, what + ": built after a refusal");
                             bool isLimit = Math.Abs(radius - c.Limit) <= 2e-6 && made.Value.Volume == atLimit;
                             Right(made.Value, c.Answer(isLimit ? c.Limit : radius), what, s < 0.5 ? 1e-5 : 1e-6);
@@ -346,9 +370,28 @@ public class FilletLimitSweepTests
         double? limit = ((Shape)shape).FilletRadiusBound([edge]).Value?.Value;
         if (!carriesOn)
         {
+            // Past the top's end, where the next face turns away by more than ChFi3d calls tangent: built as if the top went on,
+            // cut where the part is, saying what fits (kernel decision 90609). What's taken is the part of the section in the square
+            // [0, r] x [-r, 0] outside the round about (r, -r), summed here at the midpoints of a fine grid
             Assert.Equal(5, limit!.Value, 1e-9);
-            Assert.True(made.IsFailure);
-            Assert.Contains("the most that fits is 5,", made.Error!.Message, StringComparison.Ordinal);
+            PastTheEnd(made, 5, $"{degrees} degrees");
+            double slope = Math.Tan(tilt), cut = 0;
+            const int N = 3000;
+            double h = radius / N;
+            for (int i = 0; i < N; i++)
+            {
+                double x = (i + 0.5) * h, top = x <= 5 ? 0 : -(x - 5) * slope;
+                for (int j = 0; j < N; j++)
+                {
+                    double y = -(j + 0.5) * h;
+                    if (y <= top && (x - radius) * (x - radius) + (y + radius) * (y + radius) > radius * radius)
+                    {
+                        cut += h * h;
+                    }
+                }
+            }
+            double whole = 25 * -bottom - (20 * fall / 2);
+            Assert.Equal((whole - cut) * 30, made.Value.Volume, 1e-3 * 30);
             return;
         }
 
@@ -457,5 +500,19 @@ public class FilletLimitSweepTests
             Assert.Equal(limit, shape.FindMaximumFilletRadius(list).Value);
             Assert.True(after < before, $"{after} tries, from {before}");
         }
+    }
+
+    // Past a face's end where the next face turns away it's built as if the face went on, with a warning that says what fits
+    // (kernel decision 90609); its exact answers are in the kernel's FilletThroughRound2Tests
+    private static void PastTheEnd(Result<Part> made, double limit, string what, double? volume = null)
+    {
+        if (volume is { } v)
+        {
+            Assert.True(Math.Abs(made.Value.Volume - v) <= 1e-6 * v, $"{what}: volume {made.Value.Volume}, by the section {v}");
+        }
+        Assert.True(made.Value.IsValid, what);
+        Diagnostic warning = Assert.Single(made.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
+        Assert.True(warning.TryGetValue(DiagnosticValue.Limit, out double most), what);
+        Assert.True(Math.Abs(most - limit) <= 1e-7 * Math.Max(1, limit), $"{what}: says {most}");
     }
 }
