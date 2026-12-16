@@ -163,8 +163,8 @@ public class DxfNotesTests
         var exporter = new ExportDxf().WithLayer("engrave", ColorIndex.Blue).WithNotes(drawing.Notes, "engrave");
         var read = DxfTestReader.Read(exporter.WriteToString());
         Assert.Equal(drawing.Notes.Sum(n => n.Contours.Length), OnLayer(read, "engrave").Count(e => e.Type == "LWPOLYLINE"));
-        Assert.Throws<ArgumentException>(() => new ExportDxf().WithNotes(drawing.Notes, "missing"));
-        Assert.Throws<ArgumentException>(() => new ExportDxf(new DxfWriteOptions { TextOutput = (TextOutput)7 }));
+        KerfAssert.Throws<ArgumentException>(() => new ExportDxf().WithNotes(drawing.Notes, "missing"));
+        KerfAssert.Throws<ArgumentException>(() => new ExportDxf(new DxfWriteOptions { TextOutput = (TextOutput)7 }));
         // Immutable: adding returns a new exporter
         var empty = new ExportDxf(new DxfWriteOptions { TextOutput = TextOutput.Text });
         Assert.Equal(TextOutput.Text, empty.WithNotes(drawing.Notes).TextOutput);

@@ -54,7 +54,10 @@ public readonly struct Result<T>
     /// <see cref="Match{TOut}"/> or the combinators: a failure has no value.
     /// </summary>
     /// <exception cref="InvalidOperationException">
-    /// The operation failed (a programmer's error); the message gives the first error's code and message.
+    /// The operation failed (a programmer's error); the message gives the first error's code and message. The exception
+    /// carries the result's diagnostics, so <see cref="Diagnostic.Whose(Exception)"/> reads it as its error says:
+    /// <see cref="Whose.Refusal"/>, or <see cref="Whose.Bug"/> for <c>kerf.engine-fault</c>; a default result's is
+    /// <see cref="Whose.NotKerfs"/>. A failed result the caller made itself is read as its own error says, too.
     /// </exception>
     public T Value => IsSuccess ? _value : throw Diagnostic.NoValue(Diagnostics);
 

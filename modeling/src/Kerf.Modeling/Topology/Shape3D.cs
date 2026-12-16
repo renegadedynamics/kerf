@@ -20,7 +20,7 @@ public static partial class Shape3DExtensions
             switch (centerOf)
             {
                 case CenterOf.Geometry:
-                    throw new ArgumentException("Center of GEOMETRY is not supported for this object");
+                    throw new LayerArgumentException("Center of GEOMETRY is not supported for this object");
                 case CenterOf.Mass:
                     return (ShapeExtensions.MassPropertiesOf(self.AsShape())!.CenterOfMass);
                 default:
@@ -47,7 +47,7 @@ public static partial class Shape3DExtensions
                 var edgeItems = edges.ToList();
                 if (options?.Timeout is { } timeLimit && timeLimit != Timeout.InfiniteTimeSpan
                     && (timeLimit <= TimeSpan.Zero || timeLimit > TimeSpan.FromMilliseconds(uint.MaxValue - 1.0)))
-                    throw new ArgumentOutOfRangeException(nameof(options), timeLimit, "A chamfer's time limit must be positive and at most 49 days, or Timeout.InfiniteTimeSpan for none.");
+                    throw new LayerArgumentOutOfRangeException(nameof(options), timeLimit, "A chamfer's time limit must be positive and at most 49 days, or Timeout.InfiniteTimeSpan for none.");
                 // Edges or a face from another copy of the shape have no faces in this one, and the kernel would refuse them anyway
                 if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to chamfer") is { } foreignEdges)
                     throw foreignEdges;
@@ -57,7 +57,7 @@ public static partial class Shape3DExtensions
                 {
                     var faceEdges = onFace.Edges();
                     if (edgeItems.Any(e => !faceEdges.Contains(e, ShapeComparer<Edge>.Same)))
-                        throw new ArgumentException("Some edgeItems are not part of the face");
+                        throw new LayerArgumentException("Some edgeItems are not part of the face");
                 }
                 var graph = ShapeGraph.Of(self.AsShape());
                 var distance2 = secondLength is { } l2 && l2 != 0 ? l2 : length;
@@ -248,11 +248,11 @@ public static partial class Shape3DExtensions
             Failures.Carrying(() =>
             {
                 if (!self.IsValid)
-                    throw new ArgumentException("Invalid Shape");
+                    throw new LayerArgumentException("Invalid Shape");
                 var edgeItems = edges.Select(e => e).ToList();
                 // No edgeItems is misuse, as for FilletSizeLimit, rather than the kernel's own argument error
                 if (edgeItems.Count == 0)
-                    throw new ArgumentException("No edgeItems are given.", nameof(edges));
+                    throw new LayerArgumentException("No edgeItems are given.", nameof(edges));
                 // As Fillet's: the selection's failure, where the kernel refused the argument
                 if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to fillet") is { } foreign)
                     return Result<double>.Failure(foreign.Diagnostics);
@@ -279,10 +279,10 @@ public static partial class Shape3DExtensions
             Failures.Carrying(() =>
             {
                 if (!self.IsValid)
-                    throw new ArgumentException("Invalid Shape");
+                    throw new LayerArgumentException("Invalid Shape");
                 var edgeItems = edges.Select(e => e).ToList();
                 if (edgeItems.Count == 0)
-                    throw new ArgumentException("No edgeItems are given.", nameof(edges));
+                    throw new LayerArgumentException("No edgeItems are given.", nameof(edges));
                 if (Failures.Foreign(self.Edges().Select(e => (Shape)e), edgeItems, "edge", "to chamfer") is { } foreign)
                     return Result<double>.Failure(foreign.Diagnostics);
                 return Shape3DExtensions.Largest(self.AsShape().ChamferDistanceBound(edgeItems).ValueOrFailure(), d => Shape3DExtensions.Fits(self.AsShape().Chamfer(edgeItems, d)),
@@ -306,10 +306,10 @@ public static partial class Shape3DExtensions
                 // Nothing to hollow, or a thickness that isn't one, is misuse, checked before any geometry
                 self.NeedsGeometry("shell to hollow");
                 if (!double.IsFinite(thickness) || thickness == 0)
-                    throw new ArgumentOutOfRangeException(nameof(thickness), thickness, "A hollow's thickness must be a non-zero number.");
+                    throw new LayerArgumentOutOfRangeException(nameof(thickness), thickness, "A hollow's thickness must be a non-zero number.");
                 var faceList = faces?.ToList() ?? [];
                 if (kind is not (JoinKind.Arc or JoinKind.Intersection))
-                    throw new ArgumentOutOfRangeException(nameof(kind), kind, "An offset's kind is JoinKind.Arc or JoinKind.Intersection.");
+                    throw new LayerArgumentOutOfRangeException(nameof(kind), kind, "An offset's kind is JoinKind.Arc or JoinKind.Intersection.");
                 var join = kind == JoinKind.Arc ? JoinKind.Arc : JoinKind.Intersection;
                 // As Offset's openings: the selection's failure, where the kernel refused the argument
                 if (Failures.Foreign(self.Faces().Select(f => (Shape)f), faceList, "face", "to leave open") is { } foreign)
@@ -389,7 +389,7 @@ public static partial class Shape3DExtensions
         {
             var faceList = openings?.ToList() ?? [];
             if (kind is not (JoinKind.Arc or JoinKind.Intersection))
-                throw new ArgumentOutOfRangeException(nameof(kind), kind, "An offset's kind is JoinKind.Arc or JoinKind.Intersection.");
+                throw new LayerArgumentOutOfRangeException(nameof(kind), kind, "An offset's kind is JoinKind.Arc or JoinKind.Intersection.");
             var join = kind == JoinKind.Arc ? JoinKind.Arc : JoinKind.Intersection;
             // BRepOffsetAPI_MakeThickSolid by join (the skin, the only mode it builds), with intersections, internal edges removed
             var options = new OffsetOptions

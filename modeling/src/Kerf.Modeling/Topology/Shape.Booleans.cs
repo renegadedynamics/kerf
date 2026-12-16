@@ -304,7 +304,7 @@ public static partial class ShapeExtensions
             using ParallelVolumes.Scope parallel = TopoUtil.ParallelVolumesFor(parallelVolumes);
             // A mesh, wherever it is held, takes part as the solid it bounds (the kernel's decision 2808), before the
             // compounds are taken apart below
-            var list = toIntersect.Select(o => o.Target is Shape shape ? Meshes.AsSolid(shape) : o.Target).ToList();
+            var list = toIntersect.Select(o => o.Held(nameof(toIntersect)) is Shape shape ? Meshes.AsSolid(shape) : o.Target).ToList();
             if (list.Count == 0 || self.IsEmpty)
                 return [];
             if (list.Any(o => o is IShape { IsEmpty: true }))
@@ -388,7 +388,7 @@ public static partial class ShapeExtensions
         private (ShapeList<Shape> Kept, ShapeList<Shape> Top, ShapeList<Shape> Bottom) SplitCore(object tool, Keep keep)
         {
             if (keep is Keep.Inside or Keep.Outside)
-                throw new ArgumentException($"{keep} is invalid: a split keeps Top, Bottom, Both or All.", nameof(keep));
+                throw new LayerArgumentException($"{keep} is invalid: a split keeps Top, Bottom, Both or All.", nameof(keep));
             var sorted = self.SplitSorted(tool, sort: keep != Keep.All);
             sorted.ThrowIfWrong();
             if (keep == Keep.All)
@@ -419,7 +419,7 @@ public static partial class ShapeExtensions
         internal SortedSplit SplitSorted(object tool, bool sort = true)
         {
             if (tool is IShape { IsEmpty: true })
-                throw new ArgumentException("Can't split with an empty tool");
+                throw new LayerArgumentException("Can't split with an empty tool");
             if (self.IsEmpty)   // nothing to split; nothing on either side
                 return new SortedSplit([], [], [], []);
 
@@ -427,7 +427,7 @@ public static partial class ShapeExtensions
             {
                 Frame3D p => ShapeExtensions.MakePlaneFace(p),
                 IShape s => s.AsShape(),
-                _ => throw new ArgumentException($"Can't split with a {tool.GetType().Name}"),
+                _ => throw new LayerArgumentException($"Can't split with a {tool.GetType().Name}"),
             };
             // A mesh is split as the solid it bounds (the kernel's decision 2808)
             var whole = Meshes.AsSolid(self.AsShape());

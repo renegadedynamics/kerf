@@ -549,10 +549,10 @@ public class TaperRoundedTests
     {
         var square = global::Kerf.Construction.ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value;
         var corner = square.Vertices()[0];
-        Assert.Throws<ArgumentException>(() => Tapered(square, 2, -10, TaperCorners.Sharp, at: [corner]));
-        Assert.Throws<ArgumentException>(() => Tapered(square, 2, -10, at: [global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3))]));
-        Assert.Throws<ArgumentException>(() => Extrude(square, 2, new ModelExtrudeOptions { Taper = Angle.FromDegrees(-10), Direction = new Vector3D(0, 0, 2), RoundedCorners = [corner], Clean = false }));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Extrude(square, 2, new ModelExtrudeOptions { Taper = Angle.FromDegrees(-10), Direction = new Vector3D(0, 0, 2), TaperCorners = (TaperCorners)7, Clean = false }));
+        KerfAssert.Throws<ArgumentException>(() => Tapered(square, 2, -10, TaperCorners.Sharp, at: [corner]));
+        KerfAssert.Throws<ArgumentException>(() => Tapered(square, 2, -10, at: [global::Kerf.Construction.ShapeFactory.VertexAt(new Point3D(1, 2, 3))]));
+        KerfAssert.Throws<ArgumentException>(() => Extrude(square, 2, new ModelExtrudeOptions { Taper = Angle.FromDegrees(-10), Direction = new Vector3D(0, 0, 2), RoundedCorners = [corner], Clean = false }));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Extrude(square, 2, new ModelExtrudeOptions { Taper = Angle.FromDegrees(-10), Direction = new Vector3D(0, 0, 2), TaperCorners = (TaperCorners)7, Clean = false }));
     }
 
     [Fact]

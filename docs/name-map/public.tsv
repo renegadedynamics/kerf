@@ -332,6 +332,7 @@ Kerf.Diagnostic.Equals			member	to fill
 Kerf.Diagnostic.Error			member	
 Kerf.Diagnostic.GetHashCode			member	to fill
 Kerf.Diagnostic.Ids			member	
+Kerf.Diagnostic.Info			member	new (Swarf's request 76)
 Kerf.Diagnostic.IsError			member	
 Kerf.Diagnostic.Message			member	
 Kerf.Diagnostic.Severity			member	
@@ -3841,8 +3842,8 @@ Kerf.Modeling.LoftReport.EndReport.Requested		asked	member	b123d derived (verify
 Kerf.Modeling.LoftReport.EndReport.Runs			member	new (decision 89733)
 Kerf.Modeling.LoftReport.EndReport.SectionMoved			member	new (decision 90215)
 Kerf.Modeling.LoftReport.EndReport.SectionMovedAt			member	new (decision 90215)
-Kerf.Modeling.LoftReport.EndReport.Weight			member	new (decision 90361)
 Kerf.Modeling.LoftReport.EndReport.ToString			member	to fill
+Kerf.Modeling.LoftReport.EndReport.Weight			member	new (decision 90361)
 Kerf.Modeling.LoftReport.EndRun			type	new (decision 89733)
 Kerf.Modeling.LoftReport.EndRun.Deconstruct			member	to fill
 Kerf.Modeling.LoftReport.EndRun.Edge			member	new (decision 89733)
@@ -4134,10 +4135,10 @@ Kerf.Modeling.ModelingDiagnostics.LoftCenterlineTooTight			diagnostic	code model
 Kerf.Modeling.ModelingDiagnostics.LoftConnectorsCross		loft_connectors_cross	diagnostic	code modeling.loft-connectors-cross; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftDirectionAmbiguous			diagnostic	code modeling.loft-direction-ambiguous; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftDirectionNotAlong			diagnostic	code modeling.loft-direction-not-along; to fill
+Kerf.Modeling.ModelingDiagnostics.LoftEndShortened			diagnostic	code modeling.loft-end-shortened; new (decision 90361)
 Kerf.Modeling.ModelingDiagnostics.LoftFaceInSection		loft_face_in_section	diagnostic	code modeling.loft-face-in-section; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftFaceOffSection		loft_face_off_section	diagnostic	code modeling.loft-face-off-section; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftFaceSliver			diagnostic	code modeling.loft-face-sliver; new (decision 89733)
-Kerf.Modeling.ModelingDiagnostics.LoftEndShortened			diagnostic	code modeling.loft-end-shortened; new (decision 90361)
 Kerf.Modeling.ModelingDiagnostics.LoftFaceUnderLoft			diagnostic	code modeling.loft-face-under-loft; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftFacesCurvatureDiffer			diagnostic	code modeling.loft-faces-curvature-differ; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftFacesDisagree			diagnostic	code modeling.loft-faces-disagree; to fill
@@ -5123,6 +5124,7 @@ Kerf.ResultFailureException.Diagnostics			member	ERR: new (decision 60005)
 Kerf.ResultFailureException.Error			member	ERR: new (decision 60005)
 Kerf.Severity			enum	
 Kerf.Severity.Error			enum-member	
+Kerf.Severity.Info			enum-member	new (Swarf's request 76)
 Kerf.Severity.Warning			enum-member	
 Kerf.ShapeWithHistory			type	to fill
 Kerf.ShapeWithHistory.Deconstruct			member	to fill
@@ -5779,5 +5781,6 @@ Kerf.Topology.WireCurve.Range			member
 Kerf.Topology.WireCurve.Wire			member	
 Kerf.Whose			enum	ERR: new (decision 60005)
 Kerf.Whose.Bug			enum-member	ERR: new (decision 60005)
+Kerf.Whose.Caller			enum-member	new (Swarf's requests 70 and 80)
 Kerf.Whose.NotKerfs			enum-member	ERR: new (decision 60005)
 Kerf.Whose.Refusal			enum-member	ERR: new (decision 60005)

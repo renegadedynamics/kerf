@@ -90,7 +90,7 @@ public static partial class ShapeExtensions
     /// The shape equivalent of what <c>Intersect</c> was given: a shape itself, a vertex at a point or a placement's position,
     /// an edge along an axis, or a face on a plane (before D3 the public <c>ShapeOf</c>, decision 3039).
     /// </summary>
-    /// <exception cref="ArgumentException">It has no shape equivalent.</exception>
+    /// <exception cref="LayerFaultException">It has no shape equivalent, which no caller can give (decision 91062).</exception>
     internal static Shape ShapeOfAny(object obj) => obj switch
     {
         IShape s => s.AsShape(),
@@ -98,7 +98,7 @@ public static partial class ShapeExtensions
         Placement l => Kerf.Construction.ShapeFactory.VertexAt(l.Origin),
         Axis3D a => ShapeBuilders.AxisEdge(a),
         Frame3D p => ShapeExtensions.MakePlaneFace(p),
-        _ => throw new ArgumentException($"{obj.GetType().Name} has no shape equivalent"),
+        _ => throw new LayerFaultException($"{obj?.GetType().Name ?? "null"} has no shape equivalent: a CurveExtent holds only a shape, point, placement, plane or axis, and a default one is refused before this."),
     };
 
     /// <summary>A compound of the shapes, keeping the record they share.</summary>

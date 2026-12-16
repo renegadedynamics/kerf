@@ -231,6 +231,7 @@ public sealed record Kerf.Diagnostic : IEquatable<Diagnostic>
   public override int GetHashCode()
   public override string ToString()
   public static Diagnostic Error(DiagnosticCode code, string message)
+  public static Diagnostic Info(DiagnosticCode code, string message)
   public static Diagnostic Warning(DiagnosticCode code, string message)
   public static Whose Whose(Exception exception)
 public readonly record struct Kerf.DiagnosticCode : IEquatable<DiagnosticCode>
@@ -1656,8 +1657,9 @@ public abstract class Kerf.ResultFailureException : InvalidOperationException, I
   public Diagnostic Error { get; }
   public ImmutableArray<Diagnostic> Diagnostics { get; }
 public enum Kerf.Severity
-  Warning = 0
-  Error = 1
+  Info = 0
+  Warning = 1
+  Error = 2
 public readonly struct Kerf.Topology.Placement : IEquatable<Placement>, IGeometry
   public Placement()
   public Placement(in Transform3D transform)
@@ -1697,6 +1699,7 @@ public enum Kerf.Whose
   NotKerfs = 0
   Refusal = 1
   Bug = 2
+  Caller = 3
 
 assembly Kerf.Kernel.ModelingAlgorithms
 public static class Kerf.Booleans.BooleanChecks

@@ -222,15 +222,15 @@ public static partial class SolidExtensions
     internal static TaperOutline.Rounding? TaperRounding(TaperCorners corners, IReadOnlyList<Vertex> at, IReadOnlyList<Face> faces)
     {
         if (!Enum.IsDefined(corners))
-            throw new ArgumentOutOfRangeException(nameof(corners), corners, "Corners are sharp or rounded.");
+            throw new LayerArgumentOutOfRangeException(nameof(corners), corners, "Corners are sharp or rounded.");
         if (corners == TaperCorners.Sharp)
-            return at.Count == 0 ? null : throw new ArgumentException("Vertices to round were given with sharp corners, which round none: ask for TaperCorners.Rounded.", nameof(at));
+            return at.Count == 0 ? null : throw new LayerArgumentException("Vertices to round were given with sharp corners, which round none: ask for TaperCorners.Rounded.", nameof(at));
         var points = new List<Point3D>();
         foreach (var vertex in at)
         {
             var point = vertex.Point;
             if (!faces.Any(f => f.Vertices().Any(v => v.Point.DistanceTo(point) <= Constants.Tolerance)))
-                throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
+                throw new LayerArgumentException(string.Create(CultureInfo.InvariantCulture,
                     $"The vertex at ({point.X:G6}, {point.Y:G6}, {point.Z:G6}) to round isn't a vertex of the profile extruded."), nameof(at));
             points.Add(point);
         }

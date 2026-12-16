@@ -71,7 +71,7 @@ public class OperationsPartTests
         var part = new Part().Add(_box, Placement.Translation(10) * box2).Value;
         Face[] mixed = [part.Faces().OrderBy(Axis3D.XAxis)[0], part.Faces().OrderBy(Axis3D.XAxis)[^1]];
         // Two solids aren't one solid to draft: misuse
-        Assert.Throws<ArgumentException>(() => Draft(part, mixed, NeutralPlane, Angle.FromDegrees(5)));
+        KerfAssert.Throws<ArgumentException>(() => Draft(part, mixed, NeutralPlane, Angle.FromDegrees(5)));
     }
 
     [Fact]
@@ -215,29 +215,33 @@ public class OperationsPartTests
     public void NonPlanarFaceWithoutDir()
     {
         var side = new Cylinder(1, 2).Faces().Where(GeometryKind.Cylinder)[0];
-        var e = Assert.Throws<ArgumentException>(() => Extrude(side, 0.5));
-        Assert.Contains("A direction is needed", e.Message);
+        // The geometry decides it: a failed result, not a thrown one (decision 91061)
+        var extruded = Extrude(side, 0.5);
+        Assert.False(extruded.IsSuccess);
+        var error = extruded.Diagnostics.Single(d => d.IsError);
+        Assert.Equal(ModelingDiagnostics.NotPlanar, error.Code);
+        Assert.Contains("A direction is needed", error.Message);
     }
 
     [Fact]
     public void NoAmountOrUntil()
     {
         // An extrusion takes an amount or an Until and a target by its overload (unit 10M2); nothing to extrude is refused
-        var e = Assert.Throws<ArgumentNullException>(() => Extrude((ModelShape)null!, 1));
+        var e = KerfAssert.Throws<ArgumentNullException>(() => Extrude((ModelShape)null!, 1));
         Assert.Equal("profile", e.ParamName);   // the null object, refused as the argument it is
     }
 
     [Fact]
     public void UntilWithoutTarget()
     {
-        var e = Assert.Throws<ArgumentNullException>(() => Extrude(new Rectangle(1, 1).SingleFace(), Until.Next, (ModelShape)null!));
+        var e = KerfAssert.Throws<ArgumentNullException>(() => Extrude(new Rectangle(1, 1).SingleFace(), Until.Next, (ModelShape)null!));
         Assert.Equal("model", e.ParamName);   // the null object; a kernel shape is never null
     }
 
     [Fact]
     public void UntilWithEmptyTarget()
     {
-        var e = Assert.Throws<ArgumentException>(() => Extrude(new Rectangle(1, 1), Until.Next, new Part()));
+        var e = KerfAssert.Throws<ArgumentException>(() => Extrude(new Rectangle(1, 1), Until.Next, new Part()));
         Assert.Contains("The target to extrude up to is empty", e.Message);
     }
 
@@ -288,27 +292,27 @@ public class OperationsPartTests
     {
         var lowerSection = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-10 * 0.5, 10 * 0.5), new Interval(-10 * 0.5, 10 * 0.5)), checkResult: true).Value - ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-8 * 0.5, 8 * 0.5), new Interval(-8 * 0.5, 8 * 0.5)), checkResult: true).Value;
         var upperSection = Placement.Translation(0, 0, 5) * lowerSection;
-        Assert.Throws<ArgumentException>(() => Loft([lowerSection, ShapeFactory.VertexAt(new Point3D(0, 0, 2.5)), upperSection]));
+        KerfAssert.Throws<ArgumentException>(() => Loft([lowerSection, ShapeFactory.VertexAt(new Point3D(0, 0, 2.5)), upperSection]));
     }
 
     [Fact]
     public void LoftNoSections()
     {
         Assert.ThrowsAny<ArgumentException>(() => Loft([(ModelShape)null!]));
-        Assert.Throws<ArgumentException>(() => Loft(Array.Empty<Shape>()));
+        KerfAssert.Throws<ArgumentException>(() => Loft(Array.Empty<Shape>()));
     }
 
     [Fact]
     public void LoftNothing()
     {
         // The loft refuses a null section, where the kernel's loft (0.11's Loft) built nothing from it
-        Assert.Throws<ArgumentException>(() => Loft([default(Face)]));
+        KerfAssert.Throws<ArgumentException>(() => Loft([default(Face)]));
     }
 
     [Fact]
     public void LoftVertexMiddle()
     {
-        Assert.Throws<ArgumentException>(() => Loft([ShapeFactory.VertexAt(new Point3D(0, 0, -1)), ShapeFactory.VertexAt(new Point3D(0, 0, 2)), new Circle(1)]));
+        KerfAssert.Throws<ArgumentException>(() => Loft([ShapeFactory.VertexAt(new Point3D(0, 0, -1)), ShapeFactory.VertexAt(new Point3D(0, 0, 2)), new Circle(1)]));
     }
 
     [Fact]
@@ -427,7 +431,7 @@ public class OperationsPartTests
     [Fact]
     public void RevolveNoProfiles()
     {
-        var e = Assert.Throws<ArgumentException>(() => Revolve(Array.Empty<Shape>(), Axis3D.ZAxis));
+        var e = KerfAssert.Throws<ArgumentException>(() => Revolve(Array.Empty<Shape>(), Axis3D.ZAxis));
         Assert.Contains("No profiles provided", e.Message);
     }
 
@@ -492,7 +496,7 @@ public class OperationsPartTests
     [Fact]
     public void SplitNoObjects()
     {
-        var e = Assert.Throws<ArgumentNullException>(() => Split((IEnumerable<Shape>)null!, Frame3D.XZ));
+        var e = KerfAssert.Throws<ArgumentNullException>(() => Split((IEnumerable<Shape>)null!, Frame3D.XZ));
         Assert.Equal("shapes", e.ParamName);
     }
 
@@ -534,14 +538,14 @@ public class OperationsPartTests
     public void ThickenNoAmount()
     {
         // The amount is required by the signature (unit 10M2); no faces to thicken is refused
-        var e = Assert.Throws<ArgumentNullException>(() => Thicken((IEnumerable<Face>)null!, 1));
+        var e = KerfAssert.Throws<ArgumentNullException>(() => Thicken((IEnumerable<Face>)null!, 1));
         Assert.Equal("faces", e.ParamName);
     }
 
     [Fact]
     public void ThickenNoFace()
     {
-        var e = Assert.Throws<ArgumentNullException>(() => Thicken((ModelShape)null!, 1));
+        var e = KerfAssert.Throws<ArgumentNullException>(() => Thicken((ModelShape)null!, 1));
         Assert.Equal("sheet", e.ParamName);   // the null object, refused as the argument it is
     }
 }

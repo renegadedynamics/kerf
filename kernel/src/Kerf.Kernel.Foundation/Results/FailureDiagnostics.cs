@@ -44,7 +44,7 @@ internal static partial class FailureDiagnostics
     /// <summary>The code for an exception of type <paramref name="exceptionType"/>.</summary>
     public static DiagnosticCode CodeOf(Type exceptionType)
     {
-        KernelArgumentNullException.ThrowIfNull(exceptionType);
+        Kerf.Engine.Foundation.KernelFaults.ThrowIfNull(exceptionType);
         if (!typeof(FailureException).IsAssignableFrom(exceptionType))
             return DiagnosticCode.EngineFault;
         return Codes.GetOrAdd(exceptionType, static type =>
@@ -54,7 +54,7 @@ internal static partial class FailureDiagnostics
     /// <summary>The error for an exception that escaped the engine.</summary>
     public static Diagnostic ToDiagnostic(Exception exception)
     {
-        KernelArgumentNullException.ThrowIfNull(exception);
+        Kerf.Engine.Foundation.KernelFaults.ThrowIfNull(exception);
         if (exception is BoxUnknownException unknown)
         {
             // A box's size asked where it isn't known says so with its own code (decision 2679)

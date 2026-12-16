@@ -58,7 +58,7 @@ internal static class Measures
             case SketchConstraintKind.MinorRadius:
                 return ((IEllipse)sketch.Entity(refs[0])).MinorRadius;
             default:
-                throw new ArgumentException($"'{dimension.Id}' is a {dimension.Kind} constraint, not a dimension.", nameof(dimension));
+                throw new LayerArgumentException($"'{dimension.Id}' is a {dimension.Kind} constraint, not a dimension.", nameof(dimension));
         }
     }
 

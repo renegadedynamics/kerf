@@ -25,7 +25,7 @@ public sealed record ModelLoftOptions
     {
         get;
         init => field = Enum.IsDefined(value) ? value
-            : throw new ArgumentOutOfRangeException(nameof(value), value, "The interpolation must be Smooth, Straight or NoOvershoot.");
+            : throw new LayerArgumentOutOfRangeException(nameof(value), value, "The interpolation must be Smooth, Straight or NoOvershoot.");
     } = LoftInterpolation.Smooth;
 
     /// <summary>
@@ -38,7 +38,7 @@ public sealed record ModelLoftOptions
     {
         get;
         init => field = value.IsDefault ? [] : value.Any(s => s is null)
-            ? throw new ArgumentException("A seam can't be null.", nameof(value))
+            ? throw new LayerArgumentException("A seam can't be null.", nameof(value))
             : value;
     } = [];
 
@@ -52,7 +52,7 @@ public sealed record ModelLoftOptions
     {
         get;
         init => field = value.IsDefault ? [] : value.Any(c => c is null || c.From is null || c.To is null)
-            ? throw new ArgumentException("A connector and its two points can't be null.", nameof(value))
+            ? throw new LayerArgumentException("A connector and its two points can't be null.", nameof(value))
             : value;
     } = [];
 
@@ -71,7 +71,7 @@ public sealed record ModelLoftOptions
     {
         get;
         init => field = Enum.IsDefined(value) ? value
-            : throw new ArgumentOutOfRangeException(nameof(value), value, "The corner pairing must be Matched or DrawingOrder.");
+            : throw new LayerArgumentOutOfRangeException(nameof(value), value, "The corner pairing must be Matched or DrawingOrder.");
     } = CornerPairing.Matched;
 
     /// <summary>
@@ -82,7 +82,7 @@ public sealed record ModelLoftOptions
     public SectionCondition Start
     {
         get;
-        init => field = value ?? throw new ArgumentNullException(nameof(value));
+        init => field = value ?? throw new LayerArgumentNullException(nameof(value));
     } = new SectionCondition.Free();
 
     /// <summary>
@@ -93,7 +93,7 @@ public sealed record ModelLoftOptions
     public SectionCondition End
     {
         get;
-        init => field = value ?? throw new ArgumentNullException(nameof(value));
+        init => field = value ?? throw new LayerArgumentNullException(nameof(value));
     } = new SectionCondition.Free();
 
     /// <summary>
@@ -120,7 +120,7 @@ public sealed record ModelLoftOptions
             foreach (var tag in value)
                 TagTable.Checked(tag, nameof(value));
             if (value.Distinct(StringComparer.Ordinal).Count() != value.Length)
-                throw new ArgumentException("A tag can be given only once.", nameof(value));
+                throw new LayerArgumentException("A tag can be given only once.", nameof(value));
             field = value;
         }
     } = [];
@@ -134,7 +134,7 @@ public sealed record ModelLoftOptions
     {
         get;
         init => field = value.IsDefault ? [] : value.Any(r => r is null)
-            ? throw new ArgumentException("A rail can't be null.", nameof(value))
+            ? throw new LayerArgumentException("A rail can't be null.", nameof(value))
             : value;
     } = [];
 
@@ -187,7 +187,7 @@ public sealed record ModelLoftOptions
     {
         get;
         init => field = value == Timeout.InfiniteTimeSpan || value > TimeSpan.Zero ? value
-            : throw new ArgumentOutOfRangeException(nameof(value), value, "A loft's time limit must be positive, or Timeout.InfiniteTimeSpan for none.");
+            : throw new LayerArgumentOutOfRangeException(nameof(value), value, "A loft's time limit must be positive, or Timeout.InfiniteTimeSpan for none.");
     } = TimeSpan.FromSeconds(20);
 }
 
@@ -206,7 +206,7 @@ public sealed record LoftRail
     public Curve Path
     {
         get;
-        init => field = value ?? throw new ArgumentNullException(nameof(value));
+        init => field = value ?? throw new LayerArgumentNullException(nameof(value));
     }
 
     /// <summary>
@@ -336,22 +336,22 @@ public static partial class Operations
     /// <inheritdoc cref="Loft(IEnumerable{Shape}, ModelLoftOptions?)"/>
     public static Result<LoftedPart> Loft<T>(IEnumerable<T> sections, ModelLoftOptions? options = null) where T : IShape
     {
-        ArgumentNullException.ThrowIfNull(sections);
+        LayerArgumentNullException.ThrowIfNull(sections);
         options ??= ModelLoftOptions.Default;
         var given = sections.ToList();
         // An object holding several faces (a sketch of faces on planes apart), given alone, gives each as a section, in its
         // order, as build123d's loft of a sketch does; among other sections it is refused, not lofted face after face where
         // 0.11's loft lofted its faces side by side (review of 90103)
         if (given.Count > 1 && given.FindIndex(s => s is not null && Sections(s.AsShape()).Count() > 1) is var several and >= 0)
-            throw new ArgumentException($"Section {several + 1} holds {Sections(given[several].AsShape()).Count()} faces: give each face's sections a loft "
+            throw new LayerArgumentException($"Section {several + 1} holds {Sections(given[several].AsShape()).Count()} faces: give each face's sections a loft "
                 + "of their own, or the object alone to loft through its faces in order.", nameof(sections));
         var list = given.SelectMany(s => s is null ? [default] : Sections(s.AsShape())).ToList();
         if (list.Count < (options.Closed ? 3 : 2))
-            throw new ArgumentException(options.Closed ? "A closed loft needs three sections or more." : "A loft needs two sections or more.", nameof(sections));
+            throw new LayerArgumentException(options.Closed ? "A closed loft needs three sections or more." : "A loft needs two sections or more.", nameof(sections));
         if (list.Any(s => s.IsDefault))
-            throw new ArgumentException("A section can't be a null shape.", nameof(sections));
+            throw new LayerArgumentException("A section can't be a null shape.", nameof(sections));
         if (!options.Seams.IsEmpty && options.Seams.Length != list.Count)
-            throw new ArgumentException($"Give one seam for each of the {list.Count} sections, or none.", nameof(options));
+            throw new LayerArgumentException($"Give one seam for each of the {list.Count} sections, or none.", nameof(options));
         CheckPoints(list, options);
         return Failures.Try(() =>
         {
@@ -407,18 +407,18 @@ public static partial class Operations
     /// <inheritdoc cref="SurfaceLoft(IEnumerable{Shape}, ModelLoftOptions?)"/>
     public static Result<LoftedSurface> SurfaceLoft<T>(IEnumerable<T> sections, ModelLoftOptions? options = null) where T : IShape
     {
-        ArgumentNullException.ThrowIfNull(sections);
+        LayerArgumentNullException.ThrowIfNull(sections);
         options ??= ModelLoftOptions.Default;
         var given = sections.ToList();
         var list = given.Select(s => s is null ? default : LoftSection(s.AsShape())).ToList();
         if (list.Count < (options.Closed ? 3 : 2))
-            throw new ArgumentException(options.Closed ? "A closed loft needs three sections or more." : "A loft needs two sections or more.", nameof(sections));
+            throw new LayerArgumentException(options.Closed ? "A closed loft needs three sections or more." : "A loft needs two sections or more.", nameof(sections));
         if (list.Any(s => s.IsDefault))
-            throw new ArgumentException("A section can't be a null shape.", nameof(sections));
+            throw new LayerArgumentException("A section can't be a null shape.", nameof(sections));
         if (list.FindIndex(s => s.Type != ShapeKind.Wire && s.Type != ShapeKind.Vertex) is var other and >= 0)
-            throw new ArgumentException($"Section {other} is a {list[other].Type}, where a surface loft takes wires and points.", nameof(sections));
+            throw new LayerArgumentException($"Section {other} is a {list[other].Type}, where a surface loft takes wires and points.", nameof(sections));
         if (!options.Seams.IsEmpty && options.Seams.Length != list.Count)
-            throw new ArgumentException($"Give one seam for each of the {list.Count} sections, or none.", nameof(options));
+            throw new LayerArgumentException($"Give one seam for each of the {list.Count} sections, or none.", nameof(options));
         CheckPoints(list, options);
         return Failures.Try(() =>
         {
@@ -434,8 +434,8 @@ public static partial class Operations
     {
         var points = list.Select(s => s.Type == ShapeKind.Vertex).ToList();
         if (points.All(x => x))
-            throw new ArgumentException("A loft needs a section with edges: its sections are all points.", "sections");
+            throw new LayerArgumentException("A loft needs a section with edges: its sections are all points.", "sections");
         if (!options.Closed && points.Skip(1).SkipLast(1).Any(x => x))
-            throw new ArgumentException("A point can be only a loft's first or last section, where the loft closes to a tip.", "sections");
+            throw new LayerArgumentException("A point can be only a loft's first or last section, where the loft closes to a tip.", "sections");
     }
 }

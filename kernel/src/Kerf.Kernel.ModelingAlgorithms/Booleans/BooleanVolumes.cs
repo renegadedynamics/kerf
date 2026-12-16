@@ -2733,7 +2733,7 @@ public static class BooleanVolumes
         // A tool's overlaps only make its sum larger, so this bound stays true; the object's largest solid is what's sure of it
         BooleanKind.Cut => (a.Largest - b.Sum, a.Sum),
         BooleanKind.Fuse => (Math.Max(a.Largest, b.Largest), a.Sum + b.Sum),
-        _ => throw new KernelArgumentOutOfRangeException(nameof(rule)),
+        _ => throw KernelFaults.Marked(new KernelArgumentOutOfRangeException(nameof(rule))),
     };
 
     private static string Message(BooleanKind rule, in Measure a, in Measure b, in Measure result, bool negative, double least, double most)

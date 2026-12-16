@@ -7,11 +7,20 @@ codes strings.*
 Open CASCADE exception), its author releases it under the Apache License 2.0, so that it can travel with Kerf.Modeling's
 documents (the kerf-cad skill, `skill/`; decision 3143).
 
-A `Diagnostic` has a `Severity` (warning or error), a `Code`, a plain `Message`, the sub-shapes it concerns
+A `Diagnostic` has a `Severity` (`Info`, `Warning` or `Error`, in that order), a `Code`, a plain `Message`, the sub-shapes it concerns
 (`diagnostic.Shapes`, from Kerf.Kernel.ModelingData), the things it concerns that the caller named by id (`Ids`: a
 sketch's constraints and entities, from Kerf.Sketching; batch K4) and the numbers a program needs, by name (`Values`,
 read with `TryGetValue`; Swarf's request 14). The code, the shapes, the ids and the values are for programs and stay
 stable; the message is for people and may be reworded. A code that carries values says which below.
+
+**Severities** (decision 91055): an error is why an operation failed; a warning, on a success, deserves the caller's
+attention; an info, on a success, is worth knowing and needs none (what the operation did, slowly or another way, with a
+result as sure as if it hadn't). Only `boolean.made-again-closed` is an info so far, where it is vouched for (decision
+91057, below). A program that
+lists diagnostics may show infos apart, or not at all; `severity >= Severity.Warning` asks for attention. An info is
+carried as a warning is (on the result, `ModelShape.Warnings` and `WarningHistory`, exported meshes' and files'
+diagnostics), but where nothing can carry it, it is only traced, never thrown as a failure as a warning is (decision
+3031). `Diagnostic.ToString` prints `info code: …`.
 
 **What `Ids` holds,** like `Shapes`, is only what the operation named, the most concerned first, and empty means not
 known which. Kerf.Sketching's codes (`sketching.*`) carry them; sketching/docs/diagnostics.md says what each code's are.
@@ -379,7 +388,7 @@ own. Those a program is likely to test for are static properties of the operatio
 | `boolean.retried-with-spheres-turned` | `BooleanOperations` (warning), `BooleanOperations.RetryWithSpheresTurned` | The result was made with the inputs' spheres turned, their poles and seams away from where the inputs cross, the same solids: made as given it was wrong, or its tolerance grew over a pole that lay on the other input (decision 2820). Its spherical faces have new seams and poles: edges and vertices on them differ from the inputs', an edge may come back split where a new seam crosses it, and the old seams and poles are removed in the history |
 | `boolean.not-simplified` | `BooleanOperations` (warning) | The result wasn't simplified: merging its faces on spheres made turned or near-coincident would have moved the boundary of a valid result, or the simplification failed; it is the result as made, which the check judged (decision 2823) |
 | `boolean.tolerance-grown` | `BooleanOperations` (warning), `BooleanOperations.CheckToleranceGrowth` | The tolerance of the result's exact edges (lines, circles, conics) grew to at least 300 times its inputs' and 1e-7 of its size, so its faces meet, and its volume and area are sure, only to within it; the message names both tolerances (decision 2955) |
-| `boolean.made-again-closed` | `BooleanOperations` (warning) | The first result's faces had more gaps in their boundaries inside a vertex's tolerance than its inputs' had, so it was made again with its crossings held apart, up to four ways, which is slow (decision 3022). Values: `exact`, 1 where one of those ways is the result and its faces have no gap at all (made from the inputs as given, or with their spheres turned where `boolean.retried-with-spheres-turned` says so, valid, checked, with the first's volume and area to 1e-6: as sure as a Boolean never made again), else 0; of the Boolean as made here, so a caller that makes it again may carry more than one; `gaps`, the first result's gaps; `input-gaps`, its inputs'; `gaps-left`, the result's (`BooleanDiagnostics.MadeAgainClosed`; decision 3088) |
+| `boolean.made-again-closed` | `BooleanOperations` (an info where `exact` is 1, or where `gaps-left` is more than 0 and `gaps-left-within-tolerance` equals it; else a warning: decisions 91055 and 91057) | The first result's faces had more gaps in their boundaries inside a vertex's tolerance than its inputs' had, so it was made again with its crossings held apart, up to four ways, which is slow (decision 3022). Values: `exact`, 1 where one of those ways is the result and its faces have no gap at all (made from the inputs as given, or with their spheres turned where `boolean.retried-with-spheres-turned` says so, valid, checked, with the first's volume and area to 1e-6: as sure as a Boolean never made again), else 0; of the Boolean as made here, so a caller that makes it again may carry more than one; `gaps`, the first result's gaps; `input-gaps`, its inputs'; `gaps-left`, the result's; `gaps-left-within-tolerance`, equal to `gaps-left` where each gap left is no longer than a tenth of its vertex's tolerance and the result, as the kernel kept it before Kerf.Modeling's clean, passes the exact check, else 0 (decision 91103) (`BooleanDiagnostics.MadeAgainClosed`; decision 3088) |
 | `boolean.section-contact-missed` | `BooleanOperations` (error) | A section of faces one of which isn't elementary is proved incomplete near a tangential contact: the faces touch, inside both and clear of their edges, at a point no edge or vertex of the section comes near, so a curve or point is missing; the message names the point, the value `contacts` counts the pairs of faces that touch so, and the section is carried for `TryGetInvalid` (decision 91201, placeholder). |
 | `boolean.section-edge-lost` | `BooleanOperations` (error) | Where a face of an object's solid and a face of a tool's cross at an angle, inside both, the result has no edge, so a piece of it is missing; the message names the faces and where they cross. Checked on every common, cut and fuse of closed solids, whether or not the result is checked; a checked Boolean is made again the usual ways first. Value: `edges`, how many were lost (`BooleanDiagnostics.SectionEdgeLost`; decision 89101) |
 | `boolean.loose-input` | `BooleanOperations` Fuse, Cut, Common and Section (warning), checked or not; not Split or Partition | An input's largest tolerance is loose beside the smallest input solid: ten times it, the depth the check's points must lie inside, passes a thousandth of the cube root of that solid's box. The result may be wrong anywhere within ten times that tolerance of the inputs' surfaces, which the check can't see; values `tolerance`, `size` (decision 81003, 0.12) |
@@ -506,11 +515,40 @@ them following:
 
 An argument the kernel refuses is the caller's broken precondition, an `ArgumentException` (or
 `ArgumentOutOfRangeException`, `ArgumentNullException`), thrown through the modeling layer as it is, by a constructor
-and its `Make` alike (decision 3034); `Diagnostic.Whose` says `Whose.NotKerfs` of it. Every argument exception the
-kernel throws is one of its own types, .NET's type of that name underneath with the same message, and KERF0004 makes a
-kernel source that throws .NET's own an error: the layer tells them by the assembly that defines the exception's type,
-so the layer's own argument exception met while an object builds is still its failure. It once went by the assembly of
-the frame that threw, which the JIT's inlining changes once a call is hot (decision 2028).
+and its `Make` alike (decision 3034); `Diagnostic.Whose` says `Whose.Caller` of it (decision 91052), as of an argument
+exception the modeling layer or Kerf.Sketching throws itself (`new Polyline(onePoint)`: "A polyline needs at least two
+points."). Every argument exception Kerf throws is one of its own types, .NET's type of that name underneath with the
+same message, so a caller catching .NET's type still catches it; KERF0004 makes a source of the kernel or of a layer that
+throws .NET's own an error. The layer tells the kernel's from its own by the assembly that defines the exception's
+type, so the layer's own argument exception met while an object builds is still its failure. It once went by the
+assembly of the frame that threw, which the JIT's inlining changes once a call is hot (decision 2028). An index past the
+end of one of the kernel's own collections is the kernel's argument exception too, but a fault in Kerf, which
+`Whose` says is `Whose.Bug` (decision 91053), as is a check of data only Kerf makes, and a layer's broken internal
+invariant (decision 91062).
+
+`Caller` is an argument Kerf refused: the caller's input. It is usually a precondition the caller could check without
+the geometry; sometimes one only the geometry decides, from a constructor or plain method that can't return a failed
+result (three collinear points for an arc, a point off the curve given to `ParameterAtPoint`; decisions 3034 and 91061
+list them). An operation returning a `Result` gives what the geometry decides as a failed result, never an exception
+(`Operations.BoundingBox` of a straight edge is `modeling.construction-failed`).
+
+**`Diagnostic.Whose`, in full** (decisions 3035, 91051 to 91054 and 91062), the one way to ask, trim-safe and the same ahead of
+time:
+
+| Exception | `Whose` |
+|---|---|
+| `ModelingException` (a refusal thrown where a result can't be returned), unless its error is `kerf.engine-fault` | `Refusal` |
+| `ModelingException` whose error is `kerf.engine-fault` | `Bug` |
+| Reading a failed `Result<T>.Value`: an `InvalidOperationException` carrying the result's diagnostics (`ResultFailureException`) | as its error says: `Refusal`, or `Bug` for `kerf.engine-fault`; a caller's own failed result too |
+| Reading a default `Result<T>`'s `Value` (`kerf.uninitialized-result`) | `NotKerfs` |
+| The kernel's expected failures, which no public member lets out, should one ever: `measurement.accuracy-unconfirmed`, `geometry.conversion-inexact`, `measurement.classification-unknown`, `measurement.length-past-end` | `Refusal` |
+| Kerf's argument exception: an argument the caller gave that Kerf refused, usually a precondition it could check (`new Box(-1, 1, 1)`, `new Color(2, 0, 0)`, `new Direction3D(0, 0, 0)`), sometimes one the geometry decides (decision 91061) | `Caller` |
+| An index past the end of one of the kernel's own collections, a check of data only Kerf makes, and any exception Kerf marked as its fault | `Bug` |
+| A layer's broken internal invariant (an `InvalidOperationException` of the layer's own type) | `Bug` |
+| One of the kernel's internal failures a public member let out | `Bug` |
+| Anything else: the caller's own code, a callback's, cancellation, .NET's own exception from inside Kerf, a box asked where it isn't known | `NotKerfs` |
+| A `TargetInvocationException` or an `AggregateException` of one | as what it wraps |
+| An `AggregateException` of several | `Bug` if any is, else `NotKerfs` if any is, else `Caller` if any is, else `Refusal` |
 
 The operations that say what they were doing: the primitives (box, cone, cylinder, sphere, torus, wedge), lofts,
 extrusions (plain, with rotation, tapered, until), revolutions, sweeps (single and multi-section), thickening,

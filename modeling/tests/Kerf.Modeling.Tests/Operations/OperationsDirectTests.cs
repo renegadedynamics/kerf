@@ -37,7 +37,7 @@ public class OperationsDirectTests
     {
         Assert.True(BoundingBox(new List<Shape>()).Value.IsEmpty);
         Assert.True(BoundingBox(new List<Shape> { default(Compound) }.Where(s => false)).Value.IsEmpty);
-        Assert.Throws<ArgumentNullException>(() => BoundingBox((IEnumerable<Shape>)null!));
+        KerfAssert.Throws<ArgumentNullException>(() => BoundingBox((IEnumerable<Shape>)null!));
     }
 
     [Fact]
@@ -64,7 +64,11 @@ public class OperationsDirectTests
     public void The_bounding_box_of_a_straight_edge_is_refused_as_it_has_no_volume_to_make()
     {
         Edge line = ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value;
-        Assert.Throws<ArgumentException>(() => BoundingBox(new List<Shape> { line }));
+        // a failed result, not a thrown one: the geometry decides it (decision 91061)
+        var flat = BoundingBox(new List<Shape> { line });
+        Assert.False(flat.IsSuccess);
+        Assert.Equal(ModelingDiagnostics.ConstructionFailed, flat.Diagnostics.Single(d => d.IsError).Code);
+        Assert.Contains("A box needs extent along every axis", flat.Diagnostics.Single(d => d.IsError).Message);
         // a curve with extent along every axis is boxed
         Edge slanted = ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 2, 3)).Value;
         Assert.Equal(6, BoundingBox(new List<Shape> { slanted }).Value.Volume, 6);
@@ -171,9 +175,9 @@ public class OperationsDirectTests
     [Fact]
     public void A_zero_factor_is_refused_rather_than_collapsing_a_shape()
     {
-        Assert.Throws<ArgumentException>(() => Scale(new List<Part> { new Box(2, 2, 2) }, 0.0));
-        Assert.Throws<ArgumentException>(() => Scale(new List<Part> { new Box(2, 2, 2) }, new Vector3D(1, 0, 1)));
-        Assert.Throws<ArgumentException>(() => Scale(new List<Part> { new Box(2, 2, 2) }, double.NaN));
+        KerfAssert.Throws<ArgumentException>(() => Scale(new List<Part> { new Box(2, 2, 2) }, 0.0));
+        KerfAssert.Throws<ArgumentException>(() => Scale(new List<Part> { new Box(2, 2, 2) }, new Vector3D(1, 0, 1)));
+        KerfAssert.Throws<ArgumentException>(() => Scale(new List<Part> { new Box(2, 2, 2) }, double.NaN));
     }
 
     // ---- Split by a face ----
@@ -228,7 +232,7 @@ public class OperationsDirectTests
         Result<Part> over = Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(720.0));
         Assert.Equal(2 * Math.PI * 3, over.Value.Volume, 5);
         Assert.Equal(2 * Math.PI * 3, Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(-360.0)).Value.Volume, 5);
-        Assert.Throws<ArgumentException>(() => Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(0.0)));
+        KerfAssert.Throws<ArgumentException>(() => Revolve(new List<Face> { square }, Axis3D.ZAxis, Angle.FromDegrees(0.0)));
     }
 
     // ---- Fillet and chamfer at vertices ----
@@ -379,7 +383,7 @@ public class OperationsDirectTests
     public void A_list_of_the_wrong_dimension_is_refused()
     {
         Part a = new Box(2, 2, 2);
-        Assert.Throws<ArgumentException>(() => a - new List<Shape> { ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value }.AsEnumerable());
+        KerfAssert.Throws<ArgumentException>(() => a - new List<Shape> { ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value }.AsEnumerable());
     }
 
     // ---- Objects' constructors and accessors ----
@@ -470,7 +474,7 @@ public class OperationsDirectTests
     [InlineData("-412")]
     [InlineData("2412.")]
     public void A_code_that_isn_t_a_four_digit_NACA_code_is_refused(string code) =>
-        Assert.Throws<ArgumentException>(() => Airfoil.ParseNaca4(code));
+        KerfAssert.Throws<ArgumentException>(() => Airfoil.ParseNaca4(code));
 
     [Theory]
     [InlineData(Align.Minimum, -1, -2, -3)]

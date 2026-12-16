@@ -44,7 +44,7 @@ public sealed record ModelExtrudeOptions
         get;
         init => field = double.IsFinite(value) && value >= 0
             ? value
-            : throw new ArgumentOutOfRangeException(nameof(value), value, "A deviation limit must be a distance of zero or more.");
+            : throw new LayerArgumentOutOfRangeException(nameof(value), value, "A deviation limit must be a distance of zero or more.");
     } = DefaultMaxTaperDeviation;
 
     /// <summary>
@@ -95,7 +95,7 @@ public sealed record ModelSweepOptions
 
     /// <summary>How the sections turn along the path: <see cref="ModelSweepFrame.MinimalTwist"/> by default.</summary>
     /// <exception cref="ArgumentNullException">Set to null.</exception>
-    public ModelSweepFrame Frame { get; init => field = value ?? throw new ArgumentNullException(nameof(value)); } = ModelSweepFrame.MinimalTwist;
+    public ModelSweepFrame Frame { get; init => field = value ?? throw new LayerArgumentNullException(nameof(value)); } = ModelSweepFrame.MinimalTwist;
 
     /// <summary>What to do at a corner of the path: <see cref="SweepCorners.Refuse"/> by default.</summary>
     public SweepCorners Corners { get; init; } = SweepCorners.Refuse;

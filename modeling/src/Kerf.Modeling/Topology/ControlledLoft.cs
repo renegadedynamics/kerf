@@ -1396,7 +1396,7 @@ internal static partial class ControlledLoft
                                                               conditioned.Contains(count - 1), moving, 1e-12 * Math.Max(1, length),
                                                               curved.Contains(0), curved.Contains(count - 1)),
                 LoftInterpolation.Smooth => Interpolated(column, rows, vLu!, vBasis.PoleCount, startScale, endScale, count - 1),
-                _ => throw new ArgumentOutOfRangeException(nameof(options), options.Interpolation, "The loft's interpolation isn't one of LoftInterpolation's values."),
+                _ => throw new LayerArgumentOutOfRangeException(nameof(options), options.Interpolation, "The loft's interpolation isn't one of LoftInterpolation's values."),
             };
             // A tip's row is the tip to the bit, as the fold proof's factor and the degenerate edges take it
             if (tipped)

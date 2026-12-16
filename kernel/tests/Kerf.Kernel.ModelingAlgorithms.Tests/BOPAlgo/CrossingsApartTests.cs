@@ -342,8 +342,34 @@ public class CrossingsApartTests
             Diagnostic said = BooleanOperations.MadeAgainSaid(gaps, given, left, remade, refused);
             Assert.Equal(BooleanDiagnostics.MadeAgainClosed, said.Code);
             Assert.False(said.IsError);
+            // An info where exact, as sure as a Boolean never made again; a warning to act on otherwise (decision 91055)
+            Assert.Equal(exact == 1 ? Severity.Info : Severity.Warning, said.Severity);
             Assert.Contains(says, said.Message);
             Assert.Equal((exact, (double)gaps, (double)given, (double)left), Values(said));
+        }
+    }
+
+    // Decision 91057, the owner's rule on Swarf's request 75: an info where exact is 1, or where gaps are left and every one
+    // is within tolerance (gaps-left-within-tolerance equal to gaps-left); a warning otherwise. Each case is read from the
+    // values a program sees, so the severity and the values can't disagree
+    [Fact]
+    public void Made_again_is_an_info_where_exact_or_every_gap_left_is_within_tolerance()
+    {
+        foreach ((int left, bool remade, bool within, Severity expected) in new[]
+                 {
+                     (0, true, false, Severity.Info),   // exact: no gap at all
+                     (0, true, true, Severity.Info),    // exact, vouched for is moot
+                     (2, true, true, Severity.Info),    // the centred bowl: 2 gaps left, both within tolerance, exact-valid
+                     (2, true, false, Severity.Warning), // bowl sweep placement 5: within a tenth, but fails the exact check
+                     (1, false, false, Severity.Warning), // the first stands
+                 })
+        {
+            Diagnostic said = BooleanOperations.MadeAgainSaid(4, 0, left, remade, refused: false, within);
+            Assert.True(said.TryGetValue("exact", out double exact));
+            Assert.True(said.TryGetValue("gaps-left", out double gapsLeft));
+            Assert.True(said.TryGetValue("gaps-left-within-tolerance", out double gapsWithin));
+            Assert.Equal(exact == 1 || (gapsLeft > 0 && gapsWithin == gapsLeft) ? Severity.Info : Severity.Warning, said.Severity);
+            Assert.Equal(expected, said.Severity);
         }
     }
 

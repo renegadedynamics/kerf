@@ -33,9 +33,9 @@ public static class ColorExtensions
                 else if (name.Length == 9)
                     (hexAlpha, name) = (name[7..9], name[..7]);
                 else if (name.Length is not (4 or 7))
-                    throw new ArgumentException($"\"{name}\" is not a valid hexadecimal color value.", nameof(name));
+                    throw new LayerArgumentException($"\"{name}\" is not a valid hexadecimal color value.", nameof(name));
                 if (!int.TryParse(hexAlpha, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var a))
-                    throw new ArgumentException($"Invalid alpha hex string: {hexAlpha}", nameof(alpha));
+                    throw new LayerArgumentException($"Invalid alpha hex string: {hexAlpha}", nameof(alpha));
                 alpha = a / 255.0;
             }
             var (r, g, b) = RgbFromName(name);
@@ -59,7 +59,7 @@ public static class ColorExtensions
         public static IReadOnlyList<Color> CategoricalSet(int count, double startingHue = 0.0, double alpha = 1.0)
         {
             if (startingHue is < 0.0 or > 1.0)
-                throw new ArgumentOutOfRangeException(nameof(startingHue), "Starting hue must be within range 0.0–1.0");
+                throw new LayerArgumentOutOfRangeException(nameof(startingHue), "Starting hue must be within range 0.0–1.0");
             return CategoricalSet(count, startingHue, Enumerable.Repeat(alpha, count).ToArray());
         }
 
@@ -72,7 +72,7 @@ public static class ColorExtensions
         public static IReadOnlyList<Color> CategoricalSet(int count, double startingHue, IReadOnlyList<double> alphas)
         {
             if (alphas.Count != count)
-                throw new ArgumentException("The number of alpha values must match the colour count.", nameof(alphas));
+                throw new LayerArgumentException("The number of alpha values must match the colour count.", nameof(alphas));
 
             // numpy.linspace(start, start + 1, count, endpoint=False)
             double step = ((startingHue + 1.0) - startingHue) / count;
@@ -116,7 +116,7 @@ public static class ColorExtensions
 
         // Fall back to OCCT's X11 names. build123d passes OCCT's linear components on as sRGB, so do the same.
         if (!Kerf.Color.TryFromName(name, out var color))
-            throw new ArgumentException($"'{name}' is not defined as a named color in CSS3 or X11", nameof(name));
+            throw new LayerArgumentException($"'{name}' is not defined as a named color in CSS3 or X11", nameof(name));
         var (r, g, b, _) = color.ToLinear();
         return (r, g, b);
     }
@@ -128,7 +128,7 @@ public static class ColorExtensions
         if (digits.Length == 3)
             digits = string.Concat(digits.Select(c => $"{c}{c}"));
         if (digits.Length != 6 || !int.TryParse(digits, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var v))
-            throw new ArgumentException($"'{hex}' is not a valid hexadecimal color value.", nameof(hex));
+            throw new LayerArgumentException($"'{hex}' is not a valid hexadecimal color value.", nameof(hex));
         return ((v >> 16) / 255.0, ((v >> 8) & 0xFF) / 255.0, (v & 0xFF) / 255.0);
     }
 

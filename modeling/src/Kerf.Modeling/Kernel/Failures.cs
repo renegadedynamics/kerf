@@ -499,7 +499,7 @@ internal static class Failures
         WarningLog.Collector log;
         using (log = WarningLog.Open())
             made = WarningsOnFailure(log, operation);
-        if (made is not ModelShape && !outer && log.Raised.Count > 0)
+        if (made is not ModelShape && !outer && WarningLog.NeedAttention(log.Raised))
             throw WarningLog.NotCarried(log.Raised);
         return Carried(made, log);
     }
@@ -518,7 +518,7 @@ internal static class Failures
         WarningLog.Collector log;
         using (log = WarningLog.Open())
             made = WarningsOnFailure(log, operation);
-        if (log.Raised.Count > 0)
+        if (WarningLog.NeedAttention(log.Raised))
             throw WarningLog.NotCarried(log.Raised);
         return made;
     }
