@@ -7,6 +7,6 @@
 3 collapsed: sketching.degenerate
    The solved sketch has collapsed: 'l' is a line of length 0 mm.
 4 loose: success; bottom from (0.500, 0.250) to (38.500, 0.250), 0 issues
-5 misuse: ArgumentException: The sketch has no entity 'nowhere' (in 'nowhere.start'). (Parameter 'second')
-6 taken id: ArgumentException: The sketch already has an entity or constraint 'width'. (Parameter 'id')
+5 misuse: LayerArgumentException: The sketch has no entity 'nowhere' (in 'nowhere.start'). (Parameter 'second')
+6 taken id: LayerArgumentException: The sketch already has an entity or constraint 'width'. (Parameter 'id')
 exit 0

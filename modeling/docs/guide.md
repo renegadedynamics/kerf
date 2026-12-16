@@ -527,7 +527,7 @@ shape:
 Result<Triangle> tri = Triangle.Make(sideA: 1, sideB: 1, sideC: 3);   // modeling.no-solution: No such triangle
 Result<RadiusArc> arc = RadiusArc.Make(new Point3D(0, 0, 0), new Point3D(4, 0, 0), 1);   // modeling.no-solution
 try { var s = new Spline(points); }
-catch (ModelingException e) { Console.WriteLine(e.Error.Code); }   // modeling.spline-failed
+catch (ModelingException e) { Console.WriteLine(e.Error.Code); }   // modeling.spline-points-coincident
 ```
 
 An argument that is wrong on its own (a null, too few points, a missing angle, a negative size the object checks before building)

@@ -1,4 +1,4 @@
-withHole 22429.204 bar 7597.876 ring 3926.991 pi 3926.991 loft 7291.733
+withHole 22429.204 bar 7597.876 ring 3926.991 pi 3926.991 loft 7291.732
 hull 166.667 faces 4 checked True; plate 29151.770 holes 6
 flat: modeling.hull-failed
 exit 0

@@ -46,8 +46,8 @@ Console.WriteLine($"7 ring {ring.IsSuccess} {(ring.IsSuccess ? ring.Value.Volume
 // 8. Loft between a square and a circle
 Sketch bottom = new Rectangle(20, 20);
 Sketch topSection = Placement.Translation(0, 0, 30) * new Circle(6);
-Result<Part> loft = Loft([bottom, topSection]);
-Console.WriteLine($"8 loft {loft.IsSuccess} {(loft.IsSuccess ? loft.Value.Volume : 0):F3}");
+Result<LoftedPart> loft = Loft([bottom, topSection]);
+Console.WriteLine($"8 loft {loft.IsSuccess} {(loft.IsSuccess ? loft.Value.Part.Volume : 0):F3}");
 
 // 9. Patterns
 Part plate = new Box(100, 60, 5) - new GridPlacements(40, 40, 3, 2) * new Cylinder(3, 5);

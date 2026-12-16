@@ -2,5 +2,5 @@ plate.dxf Success []
 immutable: AddLayer on its own left it unchanged True True
 r12 Success
 off-plane Success [modeling.dxf-not-planar]
-no layer: ArgumentException
+no layer: LayerArgumentException
 exit 0
