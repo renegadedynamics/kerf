@@ -46,7 +46,8 @@ Each of these was a success with no diagnostic (or warned only, where said).
 
 - **Fillets and chamfers that run into the part:** a round wider than a wall beside its edge, over a hole, past the end
   of a face, over a shallow notch or a blind pocket, or a chamfer by a distance and an angle onto a tangent round
-  (25.7 mm³ off on a fin): each right, warned `fillet.past-face-end` or `fillet.through-wall`, or refused.
+  (25.7 mm³ off on a fin): each right, warned `fillet.past-face-end` or `fillet.through-wall`, or refused
+  (`modeling.fillet-failed` or `modeling.chamfer-failed`).
   `FindMaximumFilletRadius` on a shelled box's top edge gave 42, which cuts through the 2 mm wall: now 6.81.
 - **Booleans and splits:** with the `Offset` or `Hollow` of a part turned from a `Bezier` or an arc (since 0.10.0);
   a Boolean whose result lost an edge where the inputs' faces cross fails `boolean.section-edge-lost`; with a plane
@@ -183,12 +184,15 @@ These compile but behave differently; each says what to do.
   `fillet.past-face-end`; a chamfer over a pin's hole that ChFi3d failed is built** (Kerf decisions 3183 to 3189).
 - **`FindMaximumFilletRadius` and `FindMaximumChamferDistance` find the largest size built without a warning**: on a
   shelled box's top edge they gave 42, the side, which cuts through the 2 mm wall; now 6.81 and 3.98, under 4 + 2√2 and
-  4. **A fillet's or chamfer's failure off the edge's round now says so first** (`fillet.off-round`), once.
+  4. **A fillet's or chamfer's failure off the edge's round now says so first:** the failure is `modeling.fillet-failed`
+  or `modeling.chamfer-failed`, its message the kernel's reason, once, and the kernel's `fillet.off-round` among its
+  diagnostics.
 - **Results change: were refused. `Chamfer` by two lengths, or by a length and an angle, whose other side runs past a
   face's end is built as if the face went on, with `fillet.past-face-end`**; a size beyond a limit is now refused or built
   with that warning, both carrying `DiagnosticValue.Limit` (Kerf decision 3183).
 - **Results change: were wrong. `Fillet` over a shallow notch beside a straight edge (a blind hole breaking out through
-  the end face, its floor within the round's depth) fails `fillet.off-round`** (Kerf decision 3197): a 10 cube's edge
+  the end face, its floor within the round's depth) fails `modeling.fillet-failed`**, its message the kernel's reason
+  (`fillet.off-round`, among its diagnostics) (Kerf decision 3197): a 10 cube's edge
   rounded 2.5 over one was 0.1868 high, without a word.
 - **Results change: were wrong. `Chamfer` by a distance and an angle whose distance runs off its reference face onto a
   tangent round fails `modeling.chamfer-failed`, giving how far from the edge the face meets it** (Kerf decision 3200):
