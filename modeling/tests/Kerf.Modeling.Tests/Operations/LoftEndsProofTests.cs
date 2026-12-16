@@ -24,7 +24,7 @@ public class LoftEndsProofTests
         ShapeFactory.Polygon([P(c.X + w / 2, c.Y + h / 2, c.Z), P(c.X - w / 2, c.Y + h / 2, c.Z), P(c.X - w / 2, c.Y - h / 2, c.Z), P(c.X + w / 2, c.Y - h / 2, c.Z)], closed: true).Value;
 
     // A part cut by a plane: the part above it, and the cut face's outer wire
-    private static (List<Face> Faces, Wire Cut) Cut(Part part, Point3D origin, Vector3D normal)
+    internal static (List<Face> Faces, Wire Cut) Cut(Part part, Point3D origin, Vector3D normal)
     {
         var above = Split(part, Frame3D.At(origin, normal.Cross(new Vector3D(0, 1, 0)).Magnitude > 1e-9 ? normal.Cross(new Vector3D(0, 1, 0)) : new Vector3D(1, 0, 0), normal), Keep.Top).Value;
         var n = normal.Normalized();
@@ -94,6 +94,28 @@ public class LoftEndsProofTests
             new(centre, x => x.Y * x.Y / (25 * s) - x.Z, x => new Vector3D(0, 2 * x.Y / (25 * s), -1), (x, a, b) => 2 / (25 * s) * a.Y * b.Y);
     }
 
+    /// <summary>
+    /// A foot on a loft's face put on the face's edge where it lies beside it (decision 90541): each parameter within 1e-6
+    /// of its range from a finite bound of the face's parameter domain (its <c>Bounds</c>) is put on that bound. A foot found to 1e-10 of the size lies
+    /// up to about 1e-9 of the parameter inside the face, and where a Curvature end's tangent is short (a small weight) the
+    /// curvature across the section changes about as 1/w³ per unit distance from it: read there, the measure saw the face
+    /// beside the end (1.5e-5 at w = 0.01 and scale 1e-3, where the exact value on the edge is 6e-12), not the edge where
+    /// G2 is claimed and proved. The independent measures (this one, and the loft's own in-path check of a shortened end)
+    /// share this rule.
+    /// </summary>
+    internal static (double U, double V) OnEdge((Kerf.Geometry.Interval U, Kerf.Geometry.Interval V) bounds, double u, double v)
+    {
+        var (bu, bv) = bounds;
+        static double On(double x, Kerf.Geometry.Interval range)
+        {
+            if (!double.IsFinite(range.Minimum) || !double.IsFinite(range.Maximum))
+                return x;
+            var share = 1e-6 * (range.Maximum - range.Minimum);
+            return Math.Abs(x - range.Minimum) <= share ? range.Minimum : Math.Abs(x - range.Maximum) <= share ? range.Maximum : x;
+        }
+        return (On(u, bu), On(v, bv));
+    }
+
     /// <summary>The units in the last place, of the forms' magnitudes, allowed for the independent measure's rounding.</summary>
     internal const double AllowanceUlps = 256;
 
@@ -142,7 +164,11 @@ public class LoftEndsProofTests
                 {
                     var (uv, gap) = f.ParametersOf(q, footing);
                     var surface = f.ToSurface().Value;
-                    var d = surface.Derivatives(uv.X, uv.Y, 2);
+                    var (fu, fv) = (uv.X, uv.Y);
+                    // On the loft's edge, not beside it (decision 90541)
+                    if (!target)
+                        (fu, fv) = OnEdge(surface.Bounds, fu, fv);
+                    var d = surface.Derivatives(fu, fv, 2);
                     if (target && exact is not null && !surface.TryGetPlane(out _))
                     {
                         // The foot on the closed form: the face's own foot, two Newton steps onto F = 0; that it lies within
@@ -163,7 +189,7 @@ public class LoftEndsProofTests
                         double ExactSize(Vector3D a, Vector3D b) => (Math.Abs(exact.Hessian(y, Tangent(a), Tangent(a))) + Math.Abs(exact.Hessian(y, Tangent(b), Tangent(b))) + Math.Abs(exact.Hessian(y, Tangent(a), Tangent(b)))) / length;
                         return (Exact, normal, gap, ExactSize, d.Point);
                     }
-                    var nd = surface.Normal(uv.X, uv.Y);
+                    var nd = surface.Normal(fu, fv);
                     var n = new Vector3D(nd.X, nd.Y, nd.Z);
                     var (a, b, c) = (d.DerivativeU.Dot(d.DerivativeU), d.DerivativeU.Dot(d.DerivativeV), d.DerivativeV.Dot(d.DerivativeV));
                     var det = a * c - b * b;
@@ -343,7 +369,7 @@ public class LoftEndsProofTests
     // Review 8's bezface: a degree-20 Bézier face whose parameter is bunched (by a power) about a narrow bump in its
     // bending across a straight section
     // (L5 r16's rational-w faces: weights 10^(w(1 − |2i/n − 1|)), 1 at the ends and 10^w in the middle)
-    private static Face Bunched(double power, double middle, double bump, double weight = 0, int degree = 20, double width = 0.7, double scale = 1, double offset = 0)
+    internal static Face Bunched(double power, double middle, double bump, double weight = 0, int degree = 20, double width = 0.7, double scale = 1, double offset = 0)
     {
         Point3D P(double x, double y, double z) => new(offset + scale * x, scale * y, scale * z);
         double length = 10, across = 5;
@@ -763,8 +789,8 @@ public class LoftEndsProofTests
     [Fact]
     public void A_time_limit_must_be_positive_or_infinite()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new ModelLoftOptions { TimeLimit = TimeSpan.Zero });
-        Assert.Throws<ArgumentOutOfRangeException>(() => new ModelLoftOptions { TimeLimit = TimeSpan.FromSeconds(-1) });
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new ModelLoftOptions { TimeLimit = TimeSpan.Zero });
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new ModelLoftOptions { TimeLimit = TimeSpan.FromSeconds(-1) });
         Assert.Equal(Timeout.InfiniteTimeSpan, new ModelLoftOptions { TimeLimit = Timeout.InfiniteTimeSpan }.TimeLimit);
     }
 

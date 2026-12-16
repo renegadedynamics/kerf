@@ -46,8 +46,8 @@ internal static class EngineOperation
                                                     string? checkedAs = null, Func<Shape, Diagnostic?>? alsoCheck = null)
         where TShape : struct, IShape<TShape>
     {
-        KernelArgumentNullException.ThrowIfNull(run);
-        KernelArgumentNullException.ThrowIfNull(failure);
+        Kerf.Engine.Foundation.KernelFaults.ThrowIfNull(run);
+        Kerf.Engine.Foundation.KernelFaults.ThrowIfNull(failure);
         cancellationToken = Cancellation.Effective(cancellationToken);
         using Cancellation.Scope cancellation = Cancellation.Enter(cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();

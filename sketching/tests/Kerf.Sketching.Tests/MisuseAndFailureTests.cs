@@ -98,7 +98,7 @@ public class MisuseAndFailureTests
         Assert.Equal(SketchingDiagnostics.Conflicting, issue.Code);
         Assert.Equal(result.Error.Message, issue.Message);
         Assert.Equal(["tilt", "f", "level"], issue.Ids.AsEnumerable());
-        Assert.Throws<InvalidOperationException>(() => result.Value);
+        Assert.ThrowsAny<InvalidOperationException>(() => result.Value);
     }
 
     [Fact]

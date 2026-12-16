@@ -23,11 +23,11 @@ public class SplitByCurvedFaceTests
     public void Inside_and_outside_are_refused_by_a_face_as_by_a_plane(Keep keep)
     {
         var box = new Box(20, 20, 20);
-        var byFace = Assert.Throws<ArgumentException>(() => Split(box, Arc(), keep));
+        var byFace = KerfAssert.Throws<ArgumentException>(() => Split(box, Arc(), keep));
         Assert.Contains($"{keep} is invalid", byFace.Message, StringComparison.Ordinal);
-        var byShell = Assert.Throws<ArgumentException>(() => Split(box, Shell.Create([Arc()]), keep));
+        var byShell = KerfAssert.Throws<ArgumentException>(() => Split(box, Shell.Create([Arc()]), keep));
         Assert.Contains($"{keep} is invalid", byShell.Message, StringComparison.Ordinal);
-        Assert.Throws<ArgumentException>(() => Split(box, Frame3D.XY, keep));
+        KerfAssert.Throws<ArgumentException>(() => Split(box, Frame3D.XY, keep));
 
         // The sides it has are still kept: top and bottom sum to the box, and All is both
         double top = Split(box, Arc(), Keep.Top).Value.Volume, bottom = Split(box, Arc(), Keep.Bottom).Value.Volume;

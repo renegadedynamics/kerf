@@ -804,24 +804,132 @@ internal static partial class ControlledLoft
 
     internal static LoftedPart Build(IReadOnlyList<Shape> given, ModelLoftOptions options, IReadOnlyList<IShape>? objects = null)
     {
-        var (made, report) = Run(given, options, false, objects);
+        var (made, report) = Netted(() => Run(given, options, false, objects));
         return new LoftedPart((Part)made, report);
+    }
+
+    /// <summary>
+    /// The loft's safety net (decision 90503): an exception the loft didn't mean to let out, met on legitimate input, is a
+    /// failure of the loft, <c>kerf.engine-fault</c> (as a fault in the port is where the kernel's operations, the Booleans
+    /// among them, meet one), never a crash of the application calling a method that returns a result. Caught: one of the
+    /// kernel's own failures, a geometry it couldn't make or an index it refused (as the kernel's <c>Refusal.IsFailure</c>: "vector has zero
+    /// norm" from a tangent taken where a curve stops, decision 90501; Geom_BSplineCurve::Pole, decision 90502), and an
+    /// exception of a bug's kind (as the kernel's <c>Refusal.IsBugKind</c>: a null reference, a bad cast, an index out of range, a division
+    /// by zero), but .NET's own ArgumentOutOfRangeException, which the layer throws as misuse itself (IsFault). Not caught: the layer's own
+    /// argument exceptions (a section of no kind a loft takes, a point not near its section; the caller's broken
+    /// precondition, decision 3034), the loft's own failures (ModelingExceptions, its time limit's among them: the net
+    /// changes nothing about how long a loft may run), cancellation, and anything else.
+    /// </summary>
+    internal static T Netted<T>(Func<T> build)
+    {
+        try
+        {
+            return build();
+        }
+        catch (Exception e) when (IsFault(e))
+        {
+            throw Failures.Failed([Diagnostic.Error(DiagnosticCode.EngineFault,
+                $"The loft met a fault in Kerf, a bug, and built nothing: {e.GetType().Name}: {e.Message}")], e);
+        }
+    }
+
+    // The kernel's own failure (Diagnostic.Whose: one of its failures, or one it marked as its bug), or a refusal of the
+    // kernel's holding one (as the kernel's Refusal.IsFailure, internal to it), or any argument exception of the kernel's
+    // own types (Failures.IsKernelRefusal: the loft gives the kernel its arguments itself, so one refused is the loft's
+    // bug); or an exception of a bug's kind (as the kernel's Refusal.IsBugKind) but .NET's ArgumentOutOfRangeException,
+    // which the layer throws as misuse itself (a LoftInterpolation not one of its values) and can't be told from a list's
+    // index out of range there. Never a failure the layer said, nor cancellation
+    static bool IsFault(Exception e)
+    {
+        if (e is ModelingException or OperationCanceledException)
+            return false;
+        if (Diagnostic.Whose(e) == Whose.Bug)
+            return true;
+        if (e is ArgumentException or InvalidOperationException or NotSupportedException && e.InnerException is { } inner
+            && inner is not ModelingException && Diagnostic.Whose(inner) == Whose.Bug)
+            return true;
+        return Failures.IsKernelRefusal(e) || e is NullReferenceException or InvalidCastException or IndexOutOfRangeException or DivideByZeroException;
     }
 
     /// <summary>The surface loft (decision 88003): open or closed wires, and points at its ends, lofted into one shell, uncapped.</summary>
     internal static LoftedSurface BuildSurface(IReadOnlyList<Shape> given, ModelLoftOptions options, IReadOnlyList<IShape>? objects = null)
     {
-        var (made, report) = Run(given, options, true, objects);
+        var (made, report) = Netted(() => Run(given, options, true, objects));
         return new LoftedSurface((Sketch)made, report);
     }
 
     private static (ModelShape Made, LoftReport Report) Run(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, IReadOnlyList<IShape>? objects, ProofClock? clock = null)
     {
+        // Where a pair was matched by its smooth joins (decision 91001) and the loft so built is refused as folding or
+        // unproved, it is built again with the pairs paired as before 0.12 (by arc length from the seams the shapes
+        // choose), so the match never refuses a loft the base builds (review 4 of SW1, S7: two sections whose sides were
+        // drawn cut 0.05 from a corner made bands too thin for the crossing proof to tell apart). The fall back is warned
+        // (review 5 of SW1, S9; as decision 3051's): the loft is not the one Matched defines for these sections, but one
+        // paired by arc length from the seams, and why
+        // (only the loft asked for, not its weight hint's trials, which pass their clock and whose refusals are their answer)
+        if (clock is not null || SmoothJoinsOff.Value)
+            return RunPaired(given, options, surface, objects, clock ?? new ProofClock(options.TimeLimit));
+        clock = new ProofClock(options.TimeLimit);
+        var matched = SmoothJoinsMatched.Value;
+        SmoothJoinsMatched.Value = false;
+        try
+        {
+            using var trial = WarningLog.Trying();
+            try
+            {
+                var built = RunPaired(given, options, surface, objects, clock);
+                trial.Stands();
+                return built;
+            }
+            catch (Exception e) when (!FallsBack(e))
+            {
+                // A refusal not built again is the step's, with the warnings raised on the way to it, as without the match
+                // (as Build's): dropping them lost the warning that says which way a loft leaves its tube, beside the fold
+                // it is refused for (LoftEndsAdversarialTests, full run of trial 05ac68a42)
+                trial.Stands();
+                throw;
+            }
+        }
+        catch (ModelingException e) when (FallsBack(e))
+        {
+            System.Diagnostics.Trace.TraceInformation($"Loft: matched by smooth joins it was refused ({e.Error.Code}: {e.Error.Message}); built again paired as before (decision 91001).");
+            SmoothJoinsOff.Value = true;
+            try
+            {
+                var built = RunPaired(given, options, surface, objects, clock);
+                WarningLog.Raise(Diagnostic.Warning(ModelingDiagnostics.LoftPairingApproximate, string.Create(CultureInfo.InvariantCulture,
+                    $"The loft with its sections' smooth joins joined feature to feature was refused ({e.Error.Code}: {e.Error.Message}), so its sections are paired by arc length from their seams instead, not joined feature to feature. Connectors place points exactly where they matter."))
+                    .WithValue("fell-back", 1));
+                return built;
+            }
+            finally
+            {
+                SmoothJoinsOff.Value = false;
+            }
+        }
+        finally
+        {
+            SmoothJoinsMatched.Value = matched;
+        }
+    }
+
+    // Whether a refusal of the loft is built again paired as before: a pair was matched by its smooth joins, and the loft
+    // was refused as folding or unproved (decision 91001)
+    private static bool FallsBack(Exception e) =>
+        e is ModelingException m && SmoothJoinsMatched.Value
+        && (m.Error.Code == ModelingDiagnostics.LoftNotProved || m.Error.Code == ConstructionDiagnostics.LoftFolds);
+
+    // Whether pairs are matched by their smooth joins in this build (off for the build again after a refusal), and whether
+    // any was (decision 91001)
+    internal static readonly AsyncLocal<bool> SmoothJoinsOff = new();
+    private static readonly AsyncLocal<bool> SmoothJoinsMatched = new();
+
+    private static (ModelShape Made, LoftReport Report) RunPaired(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, IReadOnlyList<IShape>? objects, ProofClock clock)
+    {
         Conflicts(options);
         CenterlineConflicts(options);
         var evened = false;
         // One clock for every proof the loft's builds run, its weight hint's trials' too (decision 90211)
-        clock ??= new ProofClock(options.TimeLimit);
         // By arc length or parameter, each face's sections' curves as made, paired by their parameters (decision 3050)
         if (options.Pairing != LoftPairing.ArcLengthThroughout)
             return Build(given, options, surface, false, ref evened, objects, clock);
@@ -859,7 +967,8 @@ internal static partial class ControlledLoft
     private static (ModelShape Made, LoftReport Report) Build(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, bool even, ref bool evened, IReadOnlyList<IShape>? objects, ProofClock clock, DiagnosticCode? fellBack = null)
     {
         ProofRefinement? refine = null;
-        for (int retry = 0; ; retry++)
+        Shortened? shortened = null;
+        for (int retry = 0; shortened is null; retry++)
         {
             var last = retry >= MostProofRetries;
             using var trial = WarningLog.Trying();
@@ -873,6 +982,13 @@ internal static partial class ControlledLoft
             {
                 refine = ProofRefinement.With(refine, unresolved.Places, retry + 1);
             }
+            catch (Shortened built)
+            {
+                // The loft built with its curvature ends shortened (decision 90361) stands in place of this try, whose
+                // warnings are dropped with it (the try isn't kept), and its own are the step's
+                shortened = built;
+                break;
+            }
             catch
             {
                 // A refusal is the step's, with the warnings raised on the way to it
@@ -880,6 +996,9 @@ internal static partial class ControlledLoft
                 throw;
             }
         }
+        foreach (var warning in shortened!.Warnings)
+            WarningLog.Raise(warning);
+        return shortened.Built;
     }
 
     private static (ModelShape Made, LoftReport Report) BuildOnce(IReadOnlyList<Shape> given, ModelLoftOptions options, bool surface, bool even, ref bool evened, IReadOnlyList<IShape>? objects, DiagnosticCode? fellBack, ProofRefinement refine)
@@ -957,9 +1076,11 @@ internal static partial class ControlledLoft
             }
             // A section whose plane holds the loft's way (side on) can't be told round: refused rather than guessed
             if (!(way.Magnitude > 1e-9 * Math.Max(1, sections[i].Size)) || Math.Abs(way.Normalized().Dot(sections[i].Normal)) < 1e-3)
+                // Named by its place among the sections given (a point first counts), as the other loft refusals name it:
+                // the value from 0, the words from 1 (decision 91003)
                 throw Refusal(ModelingDiagnostics.LoftSectionEdgeOn,
-                    $"Section {i + 1} lies edge on to the loft's way there (or the sections either side of it are at its center), so which way round it runs can't be told.",
-                    [("section", i)], sections[i].Given);
+                    $"Section {at + 1} lies edge on to the loft's way there (or the sections either side of it are at its center), so which way round it runs can't be told.",
+                    [("section", at)], sections[i].Given);
             sections[i].Orient(way);
             // A hole is lofted as the outer is, anticlockwise about the loft's way, and its faces turned to face into it
             // when the solid is made; its conditions are its face's, so it takes the outer's normal (decision 88002)
@@ -990,18 +1111,20 @@ internal static partial class ControlledLoft
         if (!closed && !surface)
             foreach (var s in new[] { startTip is null ? 0 : -1, endTip is null ? k - 1 : -1 }.Where(x => x >= 0))
             {
+                // Which end: with a point first and one section with edges, section 0 is the loft's last (decision 91003)
+                var end = s == 0 && startTip is null ? "first" : "last";
                 if (!sections[s].Planar)
                     throw Refusal(ModelingDiagnostics.NotPlanar, string.Create(CultureInfo.InvariantCulture,
-                        $"The loft's {(s == 0 ? "first" : "last")} section is {sections[s].Flatness:G3} mm out of its plane, so the solid's end there can't be capped."),
-                        [("section", s), ("distance", sections[s].Flatness)], sections[s].Given);
+                        $"The loft's {end} section is {sections[s].Flatness:G3} mm out of its plane, so the solid's end there can't be capped."),
+                        [("section", s + first), ("distance", sections[s].Flatness)], sections[s].Given);
                 // A cap with holes lies on the outer's plane, so its holes must too
                 foreach (var hole in holes[s])
                 {
                     var off = OffPlane(hole, sections[s]);
                     if (!(off <= EdgeTolerance))
                         throw Refusal(ModelingDiagnostics.NotPlanar, string.Create(CultureInfo.InvariantCulture,
-                            $"Hole {hole.Hole + 1} of the loft's {(s == 0 ? "first" : "last")} section is {off:G3} mm off its outer wire's plane, so the solid's end there can't be capped."),
-                            [("section", s), ("hole", hole.Hole), ("distance", off)], sections[s].Given);
+                            $"Hole {hole.Hole + 1} of the loft's {end} section is {off:G3} mm off its outer wire's plane, so the solid's end there can't be capped."),
+                            [("section", s + first), ("hole", hole.Hole), ("distance", off)], sections[s].Given);
                 }
             }
         foreach (var (s, end) in ends)
@@ -1065,14 +1188,14 @@ internal static partial class ControlledLoft
             (var onOuter, holeJoins) = RouteConnectors(sections, holes, options, pairing);
             outerOptions = options with { Connectors = [.. onOuter] };
         }
-        var c = Correspond(sections, outerOptions, sourcesHere);
+        var c = Correspond(sections, outerOptions, sourcesHere, first);
         var loops = new List<Loop> { new() { Sections = sections, C = c } };
         if (holed)
             foreach (var chain in HoleChains(sections, holes, c, holeJoins, pairing, closed))
             {
                 var chained = Enumerable.Range(0, k).Select(s => holes[s][chain[s]]).ToList();
                 var joins = holeJoins.Where(x => x.From == chain[x.Connector.Section]).Select(x => x.Connector);
-                loops.Add(new Loop { Sections = chained, C = Correspond(chained, options with { Seams = [], Connectors = [.. joins] }, sourcesHere) });
+                loops.Add(new Loop { Sections = chained, C = Correspond(chained, options with { Seams = [], Connectors = [.. joins] }, sourcesHere, first) });
             }
 
         // Along the loft, v runs by the mean distance between the outer wires' partners, section to section, from 0 to 1;
@@ -1273,7 +1396,7 @@ internal static partial class ControlledLoft
                                                               conditioned.Contains(count - 1), moving, 1e-12 * Math.Max(1, length),
                                                               curved.Contains(0), curved.Contains(count - 1)),
                 LoftInterpolation.Smooth => Interpolated(column, rows, vLu!, vBasis.PoleCount, startScale, endScale, count - 1),
-                _ => throw new ArgumentOutOfRangeException(nameof(options), options.Interpolation, "The loft's interpolation isn't one of LoftInterpolation's values."),
+                _ => throw new LayerArgumentOutOfRangeException(nameof(options), options.Interpolation, "The loft's interpolation isn't one of LoftInterpolation's values."),
             };
             // A tip's row is the tip to the bit, as the fold proof's factor and the degenerate edges take it
             if (tipped)
@@ -1534,6 +1657,8 @@ internal static partial class ControlledLoft
         if (centerline is null)
         {
             overshoot = Overshoot(stations, allColumns, v, closed, frame, along, size);
+            // A curvature end whose default length carries the loft far past its sections is shortened (decision 90361)
+            Shorten(overshoot, stations.Count, given, options, surface, objects, refine.Clock, sections);
             // The weights a curvature end's warning offers (decision 89721): the loft built again with its curvature ends'
             // weights scaled, whose own warnings aren't this step's (a trial whose result only picks the hint): whether the
             // pole proof holds, and how far it strays (null where it isn't built). Any failure of a trial only leaves the
@@ -1541,7 +1666,7 @@ internal static partial class ControlledLoft
             // what a trial meets the caller meets asking that weight
             (bool Proved, double? Largest) ProvedAt(double factor)
             {
-                SectionCondition Scaled(SectionCondition end) => end is SectionCondition.Curvature c ? c with { Weight = c.Weight * factor } : end;
+                SectionCondition Scaled(SectionCondition end) => end is SectionCondition.Curvature c ? c with { Weight = (c.Weight ?? 1) * factor } : end;
                 using (WarningLog.Trying())
                     try
                     {
@@ -1559,7 +1684,7 @@ internal static partial class ControlledLoft
                     }
             }
             // A trial offers no hint of its own: it would build again in turn
-            WarnOvershoot(overshoot, rule, twists, allColumns, v, frame, options, conditioned, stations, Hinting.Value ? null : ProvedAt);
+            WarnOvershoot(overshoot, rule, twists, allColumns, v, frame, options, conditioned, stations, Hinting.Value || Shortening.Value ? null : ProvedAt);
         }
         else
         {
@@ -1583,7 +1708,7 @@ internal static partial class ControlledLoft
                         [("rail", i), ("largest", deviation), ("tolerance", centerline.Tolerance)]);
                 return report with { Crossings = [.. rails[i].Crossings], Deviation = deviation };
             })];
-        var (shape1, record) = Assemble(loops, v, closed, shape != LoftInterpolation.Smooth, given, startTip, endTip, surface);
+        var (shape1, record) = Assemble(loops, v, closed, shape != LoftInterpolation.Smooth, given, startTip, endTip, surface, straight: shape == LoftInterpolation.Straight);
         // What later operations carry: the lateral faces' poles and degrees, from the columns' surfaces as the faces cut them
         var (poleCount, largestDegree) = LateralPoles(loops, v, count, closed, shape != LoftInterpolation.Smooth);
         if (rails.Count > 1)
@@ -1984,12 +2109,12 @@ internal static partial class ControlledLoft
                         if (Joints(section, faces, column.Curves[s], cache) is { Count: > 0 } joints)
                             Inserted(column, joints, s, keepFirst: false);
                 for (int j = 0; j < count; j++)
-                    TangentField(section, s, weight, leaving, faces.IsDefault ? "tapered" : "tangent", columns, j, atBreak[j], atBreak[open ? j + 1 : (j + 1) % count], length, twist, speed, InnerCorners(section, faces, columns[j].Curves[s], cache));
+                    TangentField(section, s, weight, leaving, faces.IsDefault ? "tapered" : end is SectionCondition.Curvature ? "curvature" : "tangent", columns, j, atBreak[j], atBreak[open ? j + 1 : (j + 1) % count], length, twist, speed, InnerCorners(section, faces, columns[j].Curves[s], cache));
                 // Its second derivative after, each column's first made afresh where the two together don't hold (decision
                 // 89710)
                 if (end is SectionCondition.Curvature curvature)
                     CurvatureFields(section, s, row, curvature, columns, points, cache,
-                        j => TangentField(section, s, weight, leaving, "tangent", columns, j, atBreak[j], atBreak[open ? j + 1 : (j + 1) % count], length, twist, speed, InnerCorners(section, faces, columns[j].Curves[s], cache)));
+                        j => TangentField(section, s, weight, leaving, "curvature", columns, j, atBreak[j], atBreak[open ? j + 1 : (j + 1) % count], length, twist, speed, InnerCorners(section, faces, columns[j].Curves[s], cache)));
                 break;
             }
         }
@@ -3352,7 +3477,7 @@ internal static partial class ControlledLoft
         // An angle that isn't a number (a section that isn't planar, or a measure that failed) is null in the report; the
         // caller judges the number itself
         var report = new LoftReport.EndReport(asked, double.IsFinite(off) ? Kerf.Geometry.Angle.FromDegrees(off) : null,
-            fromAsked is { } d && double.IsFinite(d) ? Kerf.Geometry.Angle.FromDegrees(d) : null);
+            fromAsked is { } d && double.IsFinite(d) ? Kerf.Geometry.Angle.FromDegrees(d) : null) { Weight = WeightOf(asked) };
         // The face carried on along each run of each loop's section (decision 89733)
         if (!faces.IsDefault)
         {

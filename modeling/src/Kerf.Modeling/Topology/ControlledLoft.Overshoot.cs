@@ -133,9 +133,18 @@ internal static partial class ControlledLoft
             if (found.F > best.Excess)
                 best = (found.F, found.X, measure.AlongSpan(s, found.X).At, s, measure);
         }
+        // Each span's own figure (decision 90361): its candidates' largest, the worst span's the refined one
+        var each = new double[spans];
+        var lengths = new double[spans];
+        for (int s = 0; s < spans; s++)
+            lengths[s] = (sections[(s + 1) % k].Centroid - sections[s].Centroid).Magnitude / scale;
+        foreach (var candidate in candidates)
+            if (candidate.Excess > candidate.Measure.Floor)
+                each[candidate.Span] = Math.Max(each[candidate.Span], candidate.Excess / scale);
         if (best.Measure is not { } worst)
-            return new LoftReport.OvershootReport { Largest = 0, Span = 0, At = points[0, 0], Proved = proved };
-        return new LoftReport.OvershootReport { Largest = best.Excess / scale, Span = best.Span, At = worst.PointAt(best.U, best.V), Proved = proved };
+            return new LoftReport.OvershootReport { Largest = 0, Span = 0, At = points[0, 0], Proved = proved, Spans = [.. each], Lengths = [.. lengths] };
+        each[best.Span] = best.Excess / scale;
+        return new LoftReport.OvershootReport { Largest = best.Excess / scale, Span = best.Span, At = worst.PointAt(best.U, best.V), Proved = proved, Spans = [.. each], Lengths = [.. lengths] };
     }
 
     /// <summary>Whether a cell is proved to keep between its sections (see <see cref="Overshoot"/>).</summary>

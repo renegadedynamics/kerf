@@ -51,7 +51,9 @@ internal sealed class BSplineCurveToBezierCurve
         _curve.LocateU(u1, pTol, out i1, out i2);
         if (i1 == i2)
         { // We are on the knot
-            if (_curve.Knot(i1) > u1)
+            // Kerf (decision 90382): onto the first knot past U1 only, not past a knot to the last within the tolerance (on
+            // knots k⁸, past spans that hold a pole's worth of the curve), nor off a knot U1 stands on
+            if (_curve.Knot(i1) > u1 && (i1 == 1 || _curve.Knot(i1 - 1) < u1))
             {
                 uf = _curve.Knot(i1);
             }

@@ -319,10 +319,17 @@ public sealed partial class BSplineCurve3D : BoundedCurve3D
         k[1] = _knots.Value(index);
         NCollection_Array1<int> m = new NCollection_Array1<int>(1, 1);
         m[1] = M - _mults.Value(index);
-        InsertKnots(k, m, Epsilon(1.0), true);
+        InsertKnots(k, m, 0.0, true);
     }
 
     /// <summary>Raises the multiplicities of the knots I1 to I2 to M.</summary>
+    /// <remarks>
+    /// Kerf: the knots go in with no tolerance beyond a unit in the last place (OCCT: Epsilon(1.0), 2.2e-16 whatever the
+    /// knot's size; decision 90502). They are the curve's own knots, so each matches itself exactly; with OCCT's tolerance
+    /// two knots a few ulps apart below 0.25 matched as one, the one raised twice (capped at the degree) and the other
+    /// left as it was, so a knot meant to be of multiplicity M wasn't, and BSplineCurveToBezierCurve, which takes every
+    /// knot as of the degree, read past the poles (Geom_BSplineCurve::Pole).
+    /// </remarks>
     internal void IncreaseMultiplicity(int i1, int i2, int M)
     {
         CheckMutable();
@@ -333,7 +340,7 @@ public sealed partial class BSplineCurve3D : BoundedCurve3D
         {
             m[i] = M - _mults.Value(i);
         }
-        InsertKnots(k, m, Epsilon(1.0), true);
+        InsertKnots(k, m, 0.0, true);
     }
 
     /// <summary>Raises the multiplicities of the knots I1 to I2 by Step.</summary>
@@ -547,6 +554,15 @@ public sealed partial class BSplineCurve3D : BoundedCurve3D
     /// <summary>FirstParameter() + LastParameter() - U.</summary>
     public sealed override double ReversedParameter(double parameter) => (FirstParameter + LastParameter - parameter);
 
+    // A bound on |C'| between two parameters of one span, for SegmentBounds (decision 90424); on a periodic curve,
+    // a bound over the whole curve from the wrapped poles
+    private double SegmentSlope(double lo, double hi) => _periodic
+        ? SegmentBounds.PeriodicSlope(_flatKnots, _deg, _poles.Length(),
+                                      i => _poles.Value(i).DistanceTo(_poles.Value(i == _poles.Upper() ? _poles.Lower() : i + 1)),
+                                      _rational ? SegmentBounds.Ratio(i => _weights.Value(i), _weights.Lower(), _weights.Upper()) : 1)
+        : SegmentBounds.Slope(_flatKnots, _deg, lo, hi, i => _poles.Value(i).DistanceTo(_poles.Value(i + 1)),
+                              _rational ? (a, b) => SegmentBounds.Ratio(i => _weights.Value(i), a, b) : null);
+
     /// <summary>
     /// Keeps the part between U1 and U2 (U1 &lt;= U2); a periodic curve becomes non-periodic. theTolerance is the
     /// minimum distance at which a new knot is inserted.
@@ -586,6 +602,12 @@ public sealed partial class BSplineCurve3D : BoundedCurve3D
             ddu = du;
         }
 
+        // Kerf (decision 90424): a bound outside the knot range by no more than OCCT's eps is the end knot, as OCCT merges it,
+        // whatever eps comes to below: capped, it no longer reached the end knot and InsertKnots refused the bound
+        double epsOcct = Max(Epsilon(Max(Max(Math.Abs(u1), Math.Abs(u2)), Max(Math.Abs(FirstParameter), Math.Abs(LastParameter)))), tolerance);
+        u1 = SegmentBounds.Clamp(u1, FirstParameter, LastParameter, epsOcct, _periodic);
+        u2 = SegmentBounds.Clamp(u2, FirstParameter, LastParameter, epsOcct, _periodic);
+
         index = 0;
         global::Kerf.Engine.Geometry.Splines.BSplCLib.LocateParameter(_deg,
                                  _knots,
@@ -622,6 +644,13 @@ public sealed partial class BSplineCurve3D : BoundedCurve3D
         //  Modified by Sergey KHROMOV - Fri Apr 11 12:15:40 2003 End
 
         double eps = Max(Epsilon(absUMax), tolerance);
+
+        // Kerf (decision 90424, superseding 90382's least gap anywhere): at most half the gaps of the spans next to each bound,
+        // and a bound moves onto a knot within that only if the segment's end moves by less than 1e-7. Wider, inserting U1
+        // merged it with the last knot within eps rather than the knot it stands on (knots k⁸ from 0 have twenty within 1e-9
+        // of it: the segment of [0, 1] lost its first span and was 1.3 off), and a bound within half a crowded gap of a knot
+        // was moved onto it (0.011 off). Knots crowded away from both bounds leave OCCT's eps as it was.
+        eps = SegmentBounds.Eps(_knots, _periodic, eps, newU1, newU2, SegmentSlope);
 
         InsertKnots(knots, mults, eps);
 

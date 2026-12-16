@@ -81,8 +81,8 @@ public class ParallelToPlaneTests
     [Fact]
     public void A_negative_planar_tolerance_is_refused()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => Count(FlatSpline, planarTolerance: -1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new ShapeList<Edge>([FlatSpline]).NotParallelTo(Frame3D.XY, planarTolerance: double.NaN));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Count(FlatSpline, planarTolerance: -1));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new ShapeList<Edge>([FlatSpline]).NotParallelTo(Frame3D.XY, planarTolerance: double.NaN));
     }
 
     [Fact]
@@ -135,9 +135,9 @@ public class ParallelToPlaneTests
     [Fact]
     public void A_negative_angle_is_refused()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => Count(FlatSpline, Angle.FromDegrees(-1)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new ShapeList<Edge>([TiltedLine]).ParallelTo(Axis3D.XAxis, Angle.FromDegrees(-1)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new ShapeList<Edge>([TiltedLine]).NotParallelTo(Axis3D.XAxis, Angle.FromDegrees(-1)));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Count(FlatSpline, Angle.FromDegrees(-1)));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new ShapeList<Edge>([TiltedLine]).ParallelTo(Axis3D.XAxis, Angle.FromDegrees(-1)));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new ShapeList<Edge>([TiltedLine]).NotParallelTo(Axis3D.XAxis, Angle.FromDegrees(-1)));
     }
 
     [Fact]

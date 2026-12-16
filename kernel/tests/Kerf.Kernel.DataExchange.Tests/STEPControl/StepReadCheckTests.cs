@@ -174,8 +174,11 @@ public class StepReadCheckTests
         }
         Result<ModelNode> read = Step.Read(aPath);
         Assert.True(read.IsSuccess, read.Error?.Message);
-        Diagnostic warning = Assert.Single(read.Diagnostics);
-        Assert.Equal(ExchangeDiagnostics.InvalidFace, warning.Code);
+        Diagnostic warning = Assert.Single(read.Diagnostics, d => d.Code == ExchangeDiagnostics.InvalidFace);
+        // and the tolerances its healing grew to reach its slivers' edges, 479.709 at most (decision 91152)
+        Diagnostic grown = Assert.Single(read.Diagnostics, d => d.Code == ExchangeDiagnostics.ToleranceGrown);
+        Assert.Equal(2, read.Diagnostics.Length);
+        Assert.True(grown.TryGetValue("largest", out double largest) && largest > 400, grown.Message);
         int invalid = read.Value.ToShape().Value.AllFaces().Count(face => !face.Validate().IsValid);
         Assert.Equal(82, invalid);
         Assert.StartsWith("82 faces of the STEP data are invalid as read", warning.Message, StringComparison.Ordinal);

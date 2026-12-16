@@ -620,37 +620,15 @@ public class ControlledLoftTests
         Assert.DoesNotContain(warning.Values, x => x.Name == "fell-back");
     }
 
-    // A hash of every B-spline face's poles, weights and knots, in the solid's face order: the faces to the bit
-    internal static string PolesHash(Solid solid)
-    {
-        using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
-        void Add(double d) => sha.AppendData(BitConverter.GetBytes(d));
-        foreach (var face in solid.Faces())
-            if (face.TryGetSurface(out var surface) && surface is BSplineSurface b)
-            {
-                var (poles, weights) = (b.ControlPoints, b.Weights);
-                for (int i = 0; i < poles.RowCount; i++)
-                    for (int j = 0; j < poles.ColumnCount; j++)
-                    {
-                        var p = poles[i, j];
-                        Add(p.X);
-                        Add(p.Y);
-                        Add(p.Z);
-                        Add(weights[i, j]);
-                    }
-                foreach (var k in b.UKnotSequence)
-                    Add(k);
-                foreach (var k in b.VKnotSequence)
-                    Add(k);
-            }
-        return Convert.ToHexString(sha.GetHashAndReset())[..16];
-    }
+    // A hash of every B-spline face's poles, weights and knots, in the solid's face order: the faces to the bit; then, after a
+    // slash, its plain faces' (LoftCatalogue.PolesHash)
+    internal static string PolesHash(Solid solid) => LoftCatalogue.PolesHash(solid.Faces());
 
     [Theory]
     // The default, by arc length, to the bit as at 6f16d17d7 (decision 3050): its faces' poles, weights and knots, its
-    // volume and its warning, as 6f16d17d7 built them
-    [InlineData(false, "0609615DC29745F0", 3635.0311327227473)]
-    [InlineData(true, "EDAC00082BB9B162", 3485.2424800473473)]
+    // volume and its warning, as 6f16d17d7 built them (after the slash, its planar caps: review 1 of SW1, S2)
+    [InlineData(false, "0609615DC29745F0/BFE0CB35EAE6ECD3", 3635.0311327227473)]
+    [InlineData(true, "EDAC00082BB9B162/BFE0CB35EAE6ECD3", 3485.2424800473473)]
     public void By_arc_length_the_turned_ellipses_are_as_they_were_to_the_bit(bool normalEnds, string hash, double volume)
     {
         var options = normalEnds ? new ModelLoftOptions { Start = new SectionCondition.Perpendicular(), End = new SectionCondition.Perpendicular() } : new ModelLoftOptions();
@@ -889,14 +867,14 @@ public class ControlledLoftTests
     [Fact]
     public void Misuse_throws_before_anything_is_built()
     {
-        Assert.Throws<ArgumentException>(() => Loft([Square(16, 0)]));
-        Assert.Throws<ArgumentException>(() => Loft([Square(16, 0), Square(16, 20)], new ModelLoftOptions { Closed = true }));
-        Assert.Throws<ArgumentException>(() => Loft([Square(16, 0), Square(16, 20)], new ModelLoftOptions { Seams = [new SectionPoint.Vertex(0)] }));
-        Assert.Throws<ArgumentException>(() => Loft([Square(16, 0), ShapeFactory.Line(P(0, 0, 20), P(1, 0, 20)).Value]));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Perpendicular(0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Perpendicular(double.NaN));
-        Assert.Throws<ArgumentException>(() => new SectionCondition.Tangent([]));
-        Assert.Throws<ArgumentNullException>(() => new ModelLoftOptions { Start = null! });
+        KerfAssert.Throws<ArgumentException>(() => Loft([Square(16, 0)]));
+        KerfAssert.Throws<ArgumentException>(() => Loft([Square(16, 0), Square(16, 20)], new ModelLoftOptions { Closed = true }));
+        KerfAssert.Throws<ArgumentException>(() => Loft([Square(16, 0), Square(16, 20)], new ModelLoftOptions { Seams = [new SectionPoint.Vertex(0)] }));
+        KerfAssert.Throws<ArgumentException>(() => Loft([Square(16, 0), ShapeFactory.Line(P(0, 0, 20), P(1, 0, 20)).Value]));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Perpendicular(0));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => new SectionCondition.Perpendicular(double.NaN));
+        KerfAssert.Throws<ArgumentException>(() => new SectionCondition.Tangent([]));
+        KerfAssert.Throws<ArgumentNullException>(() => new ModelLoftOptions { Start = null! });
     }
 
     // ---- The record ----

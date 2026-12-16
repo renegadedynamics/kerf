@@ -195,7 +195,7 @@ internal class IncrementalMesh : DiscretRoot
                                      out int status, out ImmutableArray<ExceededFace> exceeded, out int unproven,
                                      out ImmutableArray<UnmeshedFace> unmeshed, out double kept)
     {
-        KernelArgumentNullException.ThrowIfNull(read);
+        Kerf.Engine.Foundation.KernelFaults.ThrowIfNull(read);
         IncrementalMesh algo = new();
         algo._parameters = parameters;
         algo.SetShape(shape);

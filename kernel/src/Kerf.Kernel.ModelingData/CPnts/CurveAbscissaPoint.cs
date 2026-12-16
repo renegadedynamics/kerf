@@ -36,6 +36,7 @@ internal sealed class CurveAbscissaPoint
     private double _param;
     private double _uMin;
     private double _uMax;
+    private bool _relative;
     private readonly MyRootFunction _f = new();
 
     // auxiliary functions to compute the length of the derivative
@@ -151,14 +152,36 @@ internal sealed class CurveAbscissaPoint
         return Math.Abs(theLength.Value());
     }
 
-    /// <summary>The length of the curve between the parameters U1 and U2 with the given tolerance.</summary>
+    /// <summary>Kerf: the length of the curve between U1 and U2 to the relative tolerance (decision 90341), and how many
+    /// subintervals the integration ended on.</summary>
     /// <exception cref="ConstructionErrorException">The integration fails.</exception>
-    public static double Length(CurveAdaptorBase c, double u1, double u2, double tol)
+    public static double SettledLength(CurveAdaptorBase c, double u1, double u2, double tol, out int subintervals)
     {
         MyGaussFunction fg = new();
         RealFunction rf = F3dDelegate;
         fg.Init(rf, c);
-        GaussSingleIntegration theLength = new(fg, u1, u2, Order(c), tol);
+        GaussSingleIntegration theLength = new(fg, u1, u2, Order(c), tol, relative: true);
+        if (!theLength.IsDone)
+        {
+            throw new ConstructionErrorException();
+        }
+        subintervals = 1 << (theLength.Iterations - 1);
+        return Math.Abs(theLength.Value());
+    }
+
+    /// <summary>The length of the curve between the parameters U1 and U2 with the given tolerance.</summary>
+    /// <exception cref="ConstructionErrorException">The integration fails.</exception>
+    /// <param name="c">The curve.</param>
+    /// <param name="u1">The first parameter.</param>
+    /// <param name="u2">The second parameter.</param>
+    /// <param name="tol">The tolerance.</param>
+    /// <param name="relative">Kerf: the tolerance is relative to the length where that is more than 1 (decision 90341).</param>
+    public static double Length(CurveAdaptorBase c, double u1, double u2, double tol, bool relative = false)
+    {
+        MyGaussFunction fg = new();
+        RealFunction rf = F3dDelegate;
+        fg.Init(rf, c);
+        GaussSingleIntegration theLength = new(fg, u1, u2, Order(c), tol, relative);
         if (!theLength.IsDone)
         {
             throw new ConstructionErrorException();
@@ -233,9 +256,9 @@ internal sealed class CurveAbscissaPoint
     }
 
     /// <summary>Initializes the algorithm on the whole curve with the given tolerance (rbv, curvilinear parametrisation).</summary>
-    public void Init(CurveAdaptorBase c, double tol)
+    public void Init(CurveAdaptorBase c, double tol, bool relative = false)
     {
-        Init(c, c.FirstParameter(), c.LastParameter(), tol);
+        Init(c, c.FirstParameter(), c.LastParameter(), tol, relative);
     }
 
     /// <summary>Initializes the algorithm on the whole curve with the given tolerance.</summary>
@@ -247,6 +270,7 @@ internal sealed class CurveAbscissaPoint
     /// <summary>Initializes the algorithm on the curve between U1 and U2.</summary>
     public void Init(CurveAdaptorBase c, double u1, double u2)
     {
+        _relative = false;
         RealFunction rf = F3dDelegate;
         _f.Init(rf, c, Order(c));
         _l = CurveAbscissaPoint.Length(c, u1, u2);
@@ -260,6 +284,7 @@ internal sealed class CurveAbscissaPoint
     /// <summary>Initializes the algorithm on the curve between U1 and U2.</summary>
     public void Init(Curve2DAdaptorBase c, double u1, double u2)
     {
+        _relative = false;
         RealFunction rf = F2dDelegate;
         _f.Init(rf, c, Order(c));
         _l = CurveAbscissaPoint.Length(c, u1, u2);
@@ -271,11 +296,18 @@ internal sealed class CurveAbscissaPoint
     }
 
     /// <summary>Initializes the algorithm on the curve between U1 and U2 with the given tolerance (rbv).</summary>
-    public void Init(CurveAdaptorBase c, double u1, double u2, double tol)
+    /// <param name="c">The curve.</param>
+    /// <param name="u1">The first parameter.</param>
+    /// <param name="u2">The second parameter.</param>
+    /// <param name="tol">The tolerance.</param>
+    /// <param name="relative">Kerf: the tolerances of the lengths, here and in <see cref="AdvPerform"/>, are relative to
+    /// the length where that is more than 1 (decision 90341).</param>
+    public void Init(CurveAdaptorBase c, double u1, double u2, double tol, bool relative = false)
     {
+        _relative = relative;
         RealFunction rf = F3dDelegate;
         _f.Init(rf, c, Order(c));
-        _l = CurveAbscissaPoint.Length(c, u1, u2, tol);
+        _l = CurveAbscissaPoint.Length(c, u1, u2, tol, relative);
         _uMin = Min(u1, u2);
         _uMax = Max(u1, u2);
         double du = _uMax - _uMin;
@@ -286,6 +318,7 @@ internal sealed class CurveAbscissaPoint
     /// <summary>Initializes the algorithm on the curve between U1 and U2 with the given tolerance.</summary>
     public void Init(Curve2DAdaptorBase c, double u1, double u2, double tol)
     {
+        _relative = false;
         RealFunction rf = F2dDelegate;
         _f.Init(rf, c, Order(c));
         _l = CurveAbscissaPoint.Length(c, u1, u2, tol);
@@ -363,7 +396,7 @@ internal sealed class CurveAbscissaPoint
         {
             _done = false;
             //    myF.Init(U0, Abscissa);
-            _f.Init(u0, abscissa, resolution / 10); // rbv's modification
+            _f.Init(u0, abscissa, resolution / 10, _relative); // rbv's modification
 
             FunctionRoot solution = new(_f, ui, resolution, _uMin, _uMax);
 

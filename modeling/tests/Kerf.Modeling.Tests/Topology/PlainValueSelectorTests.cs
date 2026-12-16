@@ -40,7 +40,7 @@ public class PlainValueSelectorTests
 
     [Fact]
     public void AnUnknownKeyIsRefused() =>
-        Assert.Throws<ArgumentOutOfRangeException>(() => Part.Faces().OrderBy((ShapeKey)99));
+        KerfAssert.Throws<ArgumentOutOfRangeException>(() => Part.Faces().OrderBy((ShapeKey)99));
 
     [Fact]
     public void FilterByValueOfAnEnum()

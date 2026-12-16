@@ -142,6 +142,69 @@ public class WarningHistoryTests
         Part input = Next(new Box(1, 1, 1), 1);
         return (Next(input, 2), new WeakReference(input));
     }
+
+    // Swarf's request 78, decision 91056: a carried warning is the same Diagnostic instance on every object that carries it,
+    // and on the result of the step that raised it, so a caller may tell "the same warning" by reference
+    [Fact]
+    public void A_carried_warning_is_the_same_instance_on_every_object()
+    {
+        Result<Part> made = Failures.Try(() =>
+        {
+            Shape shape = new Box(1, 1, 1).Shape;
+            WarningLog.Raise(Diagnostic.Warning(Step, "the first").WithShapes(shape.Faces()[0]));
+            return new Part(shape);
+        });
+        Diagnostic first = Assert.Single(made.Diagnostics);
+        Part warned = made.Value;
+        Assert.Same(first, Assert.Single(warned.WarningHistory.Own));
+        Assert.Same(first, Assert.Single(warned.Warnings));
+        // Through quiet steps, operators, shorthands, a Boolean and an operation inside another step
+        Part nested = Failures.Try(() => Quiet(warned)).Value;
+        foreach (var (name, later) in new (string, ModelShape)[]
+                 {
+                     ("quiet", Quiet(warned)),
+                     ("quiet twice", Quiet(Quiet(warned))),
+                     ("joined", warned + new Box(1, 1, 1).Moved(Placement.Translation(0.5, 0, 0))),
+                     ("cut", warned - new Box(0.2, 0.2, 5)),
+                     ("scaled", warned.Scaled(2)),
+                     ("moved", warned.Moved(Placement.Translation(3, 0, 0))),
+                     ("nested", nested),
+                     ("after a later warning", Next(warned, 2)),
+                 })
+            Assert.True(ReferenceEquals(first, Assert.Single(later.Warnings, d => d.Message == "the first")), name);
+        // A later step that raises one alike raises its own, a new instance: that step's warning, not a copy of the first
+        Part again = Failures.Try(() =>
+        {
+            Shape shape = warned.Shape;
+            WarningLog.Raise(Diagnostic.Warning(Step, "the first").WithShapes(shape.Faces()[0]));
+            return new Part(shape);
+        }).Value;
+        Assert.NotSame(first, Assert.Single(again.WarningHistory.Own));
+    }
+
+    // Decision 91055: an info needs no attention, so with no step to carry it it is never thrown, as a warning is (3031);
+    // where a step runs it is carried as a warning is
+    [Fact]
+    public void An_info_with_nowhere_to_go_is_not_thrown_but_a_warning_beside_it_is()
+    {
+        var info = Diagnostic.Info(Step, "worth knowing");
+        WarningLog.Raise(info);
+        Assert.Equal(7, Failures.Uncarried(() => { WarningLog.Raise(info); return 7; }));
+        // Beside a warning, the warning alone is thrown, as an error
+        var thrown = Assert.Throws<ModelingException>(() => Failures.Uncarried(() =>
+        {
+            WarningLog.Raise(info);
+            WarningLog.Raise(Step, "needs attention");
+            return 7;
+        }));
+        Assert.Equal(["needs attention"], thrown.Diagnostics.Select(d => d.Message));
+        Assert.All(thrown.Diagnostics, d => Assert.Equal(Severity.Error, d.Severity));
+        // Carried by a step, as itself
+        Result<Part> made = Failures.Try(() => { WarningLog.Raise(info); return new Part(new Box(1, 1, 1)); });
+        Assert.Same(info, Assert.Single(made.Diagnostics));
+        Assert.Same(info, Assert.Single(made.Value.Warnings));
+        Assert.Equal(Severity.Info, made.Value.Warnings[0].Severity);
+    }
 }
 
 /// <summary>

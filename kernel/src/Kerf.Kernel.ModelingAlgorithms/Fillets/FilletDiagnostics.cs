@@ -42,6 +42,31 @@ public static class FilletDiagnostics
     /// </summary>
     public static DiagnosticCode SelfIntersecting { get; } = new("fillet.self-intersecting");
 
+    /// <summary>
+    /// An error: the algorithm's fillet or chamfer isn't the edge's round (or chamfer) beside something it ran into, and the round
+    /// couldn't be cut and checked in its place: <c>fillet.off-round</c>. Either its surface leaves the round, as its ball came to
+    /// rest on the edge of something beside the edge, such as a hole's rim in a face (lane FF; decision 90603, placeholder), or it
+    /// removed a feature beside the edge that the round doesn't wholly take, such as a hole or a bore (decision 90615,
+    /// placeholder). The message says which, and names the edge.
+    /// </summary>
+    public static DiagnosticCode OffRound { get; } = new("fillet.off-round");
+
+    /// <summary>
+    /// A warning: the fillet or chamfer is wider than a wall of the part beside its edge, and cuts through it into the space
+    /// behind (lane FF; decision 90605, placeholder): <c>fillet.through-wall</c>. The result is the edge's round (or chamfer)
+    /// cut as if that space came after it; a smaller size keeps the wall closed. The message names the edges.
+    /// </summary>
+    public static DiagnosticCode ThroughWall { get; } = new("fillet.through-wall");
+
+    /// <summary>
+    /// A warning: the fillet or chamfer is wider than a face beside its edge, and runs past the face's end, where the face meets
+    /// the next one at a convex edge (lane FF round 2; decision 90609, placeholder): <c>fillet.past-face-end</c>. The result is the
+    /// edge's round (or chamfer) as if the face went on, cut where the part is: it meets the faces past that end at an edge, not
+    /// tangent, and the face it runs past is gone where it ran past. The message names the edges, and its
+    /// <see cref="DiagnosticValue.Limit"/> is the largest size that keeps the face.
+    /// </summary>
+    public static DiagnosticCode PastFaceEnd { get; } = new("fillet.past-face-end");
+
     /// <summary>An error: the size of a 2D fillet or chamfer at a corner couldn't be computed (no arc or line of that size
     /// touches both edges there): <c>fillet.size-not-computed</c>.</summary>
     public static DiagnosticCode SizeNotComputed { get; } = new("fillet.size-not-computed");
@@ -64,7 +89,7 @@ public static class FilletDiagnostics
 
     /// <summary>
     /// The size doesn't fit: more than the width of a face beside a straight or circular edge, or just that, where this case
-    /// can't yet be built: <c>fillet.too-large</c>. It names the edges that don't fit, and carries the most that fits as its
+    /// can't yet be built, or past the ends of both faces beside an edge somewhere along it: <c>fillet.too-large</c>. It names the edges that don't fit, and carries the most that fits as its
     /// <see cref="DiagnosticValue.Limit"/> value where the message gives it (a size above it can't fit; one at it may not
     /// be buildable either, as <c>FindMaximumFilletRadius</c> finds).
     /// </summary>

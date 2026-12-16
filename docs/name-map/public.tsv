@@ -14,6 +14,7 @@ Kerf.Booleans.BooleanDiagnostics.RetriedWithFuzzyTolerance			diagnostic	code boo
 Kerf.Booleans.BooleanDiagnostics.RetriedWithInputsSwapped			diagnostic	code boolean.retried-with-inputs-swapped; was Kerf.Booleans.BooleanOperations.BuiltOtherWayRound
 Kerf.Booleans.BooleanDiagnostics.RetriedWithSeparateCrossingVertices			diagnostic	code boolean.retried-with-separate-crossing-vertices; was Kerf.Booleans.BooleanOperations.BuiltWithCrossingsApart
 Kerf.Booleans.BooleanDiagnostics.RetriedWithSpheresTurned			diagnostic	code boolean.retried-with-spheres-turned; was Kerf.Booleans.BooleanOperations.BuiltWithSpheresTurned
+Kerf.Booleans.BooleanDiagnostics.SectionContactMissed			diagnostic	code boolean.section-contact-missed; new in 0.12.0 (lane SSIL)
 Kerf.Booleans.BooleanDiagnostics.SectionEdgeLost			diagnostic	code boolean.section-edge-lost; decision 89101 (placeholder; lane RIMSEAM)
 Kerf.Booleans.BooleanDiagnostics.ToleranceGrown			diagnostic	code boolean.tolerance-grown; was Kerf.Booleans.BooleanOperations.ToleranceGrown
 Kerf.Booleans.BooleanKind			enum	was Kerf.Booleans.BooleanVolumeRule (rename spec)
@@ -331,6 +332,7 @@ Kerf.Diagnostic.Equals			member	to fill
 Kerf.Diagnostic.Error			member	
 Kerf.Diagnostic.GetHashCode			member	to fill
 Kerf.Diagnostic.Ids			member	
+Kerf.Diagnostic.Info			member	new (Swarf's request 76)
 Kerf.Diagnostic.IsError			member	
 Kerf.Diagnostic.Message			member	
 Kerf.Diagnostic.Severity			member	
@@ -671,6 +673,7 @@ Kerf.Exchange.ExchangeDiagnostics.PartNotWritten			diagnostic	code exchange.part
 Kerf.Exchange.ExchangeDiagnostics.PrimitiveSkipped			diagnostic	code exchange.primitive-skipped; was Kerf.Exchange.Gltf.PrimitiveSkipped
 Kerf.Exchange.ExchangeDiagnostics.RootScaled			diagnostic	code exchange.root-scaled; was Kerf.Exchange.Brep.RootScaled
 Kerf.Exchange.ExchangeDiagnostics.Stopped			diagnostic	R1: new property for the inline code exchange.stopped
+Kerf.Exchange.ExchangeDiagnostics.ToleranceGrown			diagnostic	code exchange.tolerance-grown; new in 0.12.0 (lane SW4)
 Kerf.Exchange.ExchangeDiagnostics.TrailingData			diagnostic	code exchange.trailing-data; was Kerf.Exchange.Stl.TrailingData
 Kerf.Exchange.ExchangeDiagnostics.TrianglesDropped			diagnostic	code exchange.triangles-dropped; was Kerf.Exchange.Stl.TrianglesDropped
 Kerf.Exchange.ExchangeDiagnostics.UnitMissing			diagnostic	code exchange.unit-missing; was Kerf.Exchange.Step.UnitMissing
@@ -901,11 +904,14 @@ Kerf.Fillets.FilletDiagnostics.NoFace	ChFi2d_NoFace		diagnostic	code fillet.no-f
 Kerf.Fillets.FilletDiagnostics.NoStartingSolution			diagnostic	R1: new property for the inline code fillet.no-starting-solution
 Kerf.Fillets.FilletDiagnostics.NotPlanar	ChFi2d_NotPlanar		diagnostic	code fillet.not-planar; R1: new property for the 2D status's code, built from its name before
 Kerf.Fillets.FilletDiagnostics.NotRounded			diagnostic	code fillet.not-rounded; was Kerf.Fillets.FilletOperations.NotRounded
+Kerf.Fillets.FilletDiagnostics.OffRound			diagnostic	code fillet.off-round; new in 0.12.0 (lane FF, decision 90606)
+Kerf.Fillets.FilletDiagnostics.PastFaceEnd			diagnostic	code fillet.past-face-end; new in 0.12.0 (lane FF round 2, decision 90613)
 Kerf.Fillets.FilletDiagnostics.RadiusChangesAtACorner			diagnostic	R1: new property for the inline code fillet.radius-changes-at-a-corner
 Kerf.Fillets.FilletDiagnostics.SelfIntersecting			diagnostic	code fillet.self-intersecting; was Kerf.Fillets.FilletOperations.SelfIntersecting
 Kerf.Fillets.FilletDiagnostics.SizeNotComputed			diagnostic	code fillet.size-not-computed; to fill
 Kerf.Fillets.FilletDiagnostics.TangencyError	ChFi2d_TangencyError		diagnostic	code fillet.tangency-error; R1: new property for the 2D status's code, built from its name before
 Kerf.Fillets.FilletDiagnostics.TangentEnd			diagnostic	code fillet.tangent-end; was Kerf.Fillets.FilletOperations.TangentEnd
+Kerf.Fillets.FilletDiagnostics.ThroughWall			diagnostic	code fillet.through-wall; new in 0.12.0 (lane FF, decision 90606)
 Kerf.Fillets.FilletDiagnostics.TimedOut			diagnostic	code fillet.timed-out; was Kerf.Fillets.FilletOperations.TimeLimit
 Kerf.Fillets.FilletDiagnostics.TooLarge			diagnostic	code fillet.too-large; was Kerf.Fillets.FilletOperations.TooLarge
 Kerf.Fillets.FilletDiagnostics.TooSmall			diagnostic	code fillet.too-small; was Kerf.Fillets.FilletOperations.TooSmall
@@ -3837,6 +3843,7 @@ Kerf.Modeling.LoftReport.EndReport.Runs			member	new (decision 89733)
 Kerf.Modeling.LoftReport.EndReport.SectionMoved			member	new (decision 90215)
 Kerf.Modeling.LoftReport.EndReport.SectionMovedAt			member	new (decision 90215)
 Kerf.Modeling.LoftReport.EndReport.ToString			member	to fill
+Kerf.Modeling.LoftReport.EndReport.Weight			member	new (decision 90361)
 Kerf.Modeling.LoftReport.EndRun			type	new (decision 89733)
 Kerf.Modeling.LoftReport.EndRun.Deconstruct			member	to fill
 Kerf.Modeling.LoftReport.EndRun.Edge			member	new (decision 89733)
@@ -4128,6 +4135,7 @@ Kerf.Modeling.ModelingDiagnostics.LoftCenterlineTooTight			diagnostic	code model
 Kerf.Modeling.ModelingDiagnostics.LoftConnectorsCross		loft_connectors_cross	diagnostic	code modeling.loft-connectors-cross; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftDirectionAmbiguous			diagnostic	code modeling.loft-direction-ambiguous; to fill
 Kerf.Modeling.ModelingDiagnostics.LoftDirectionNotAlong			diagnostic	code modeling.loft-direction-not-along; to fill
+Kerf.Modeling.ModelingDiagnostics.LoftEndShortened			diagnostic	code modeling.loft-end-shortened; new (decision 90361)
 Kerf.Modeling.ModelingDiagnostics.LoftFaceInSection		loft_face_in_section	diagnostic	code modeling.loft-face-in-section; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftFaceOffSection		loft_face_off_section	diagnostic	code modeling.loft-face-off-section; b123d derived (verify)
 Kerf.Modeling.ModelingDiagnostics.LoftFaceSliver			diagnostic	code modeling.loft-face-sliver; new (decision 89733)
@@ -5116,6 +5124,7 @@ Kerf.ResultFailureException.Diagnostics			member	ERR: new (decision 60005)
 Kerf.ResultFailureException.Error			member	ERR: new (decision 60005)
 Kerf.Severity			enum	
 Kerf.Severity.Error			enum-member	
+Kerf.Severity.Info			enum-member	new (Swarf's request 76)
 Kerf.Severity.Warning			enum-member	
 Kerf.ShapeWithHistory			type	to fill
 Kerf.ShapeWithHistory.Deconstruct			member	to fill
@@ -5772,5 +5781,6 @@ Kerf.Topology.WireCurve.Range			member
 Kerf.Topology.WireCurve.Wire			member	
 Kerf.Whose			enum	ERR: new (decision 60005)
 Kerf.Whose.Bug			enum-member	ERR: new (decision 60005)
+Kerf.Whose.Caller			enum-member	new (Swarf's requests 70 and 80)
 Kerf.Whose.NotKerfs			enum-member	ERR: new (decision 60005)
 Kerf.Whose.Refusal			enum-member	ERR: new (decision 60005)

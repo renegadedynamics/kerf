@@ -195,8 +195,8 @@ public class FaceTests
         Check.AlmostEqual(target3.Area, AreaOf(inside3) + AreaOf(outside3), 3);
 
         // Test 4 - invalid inputs
-        Assert.Throws<ArgumentException>(() => target2.SplitByPerimeter(ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value));
-        Assert.Throws<ArgumentException>(() => target2.SplitByPerimeter(ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value, Keep.Top));
+        KerfAssert.Throws<ArgumentException>(() => target2.SplitByPerimeter(ShapeFactory.Line(new Point3D(0, 0, 0), new Point3D(1, 0, 0)).Value));
+        KerfAssert.Throws<ArgumentException>(() => target2.SplitByPerimeter(ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value, Keep.Top));
     }
 
     [Fact]
@@ -255,7 +255,10 @@ public class FaceTests
         var edge = testFace.Edges().OrderBy(Axis3D.YAxis)[0];
         var vertex = edge.Vertices().OrderBy(Axis3D.XAxis)[0];
         var otherEdge = testFace.Edges().OrderBy(Axis3D.YAxis).Last();
-        Assert.Throws<ArgumentException>(() => testFace.Chamfer2DOrThrow(1, 2, [vertex], otherEdge));
+        // the reference edge doesn't meet the corner: the caller's, said as such (decision 91061)
+        var e = Assert.ThrowsAny<ArgumentException>(() => testFace.Chamfer2DOrThrow(1, 2, [vertex], otherEdge));
+        Assert.Equal(Whose.Caller, Diagnostic.Whose(e));
+        Assert.Equal("reference", e.ParamName);
     }
 
     static Face HoleFace() => (ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-20 * 0.5, 20 * 0.5), new Interval(-20 * 0.5, 20 * 0.5)), checkResult: true).Value - ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-5 * 0.5, 5 * 0.5), new Interval(-5 * 0.5, 5 * 0.5)), checkResult: true).Value).SingleFace();
@@ -409,8 +412,8 @@ public class FaceTests
         // An open outer wire, and wires in different planes: the factory refused them (ArgumentException, and
         // ModelingException NotPlanar); the kernel's face of them fails
         outer = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 10), Angle.FromDegrees(360), Angle.FromDegrees(180)).Value).Value]).Value;
-        Assert.Throws<InvalidOperationException>(() => ShapeFactory.FromWires(outer, inners, planarOnly: true, fix: true).Value);
-        Assert.Throws<InvalidOperationException>(() => ShapeFactory.FromWires(ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XZ, 10)).Value]).Value, inners, planarOnly: true, fix: true).Value);
+        Assert.ThrowsAny<InvalidOperationException>(() => ShapeFactory.FromWires(outer, inners, planarOnly: true, fix: true).Value);
+        Assert.ThrowsAny<InvalidOperationException>(() => ShapeFactory.FromWires(ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XZ, 10)).Value]).Value, inners, planarOnly: true, fix: true).Value);
 
         outer = ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 10)).Value]).Value;
         inners =
@@ -418,7 +421,7 @@ public class FaceTests
             ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 1)).Value]).Value.Located(Placement.At(new Point3D(-2, 2, 0))),
             ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.FromCurve(TrimmedCurve3D.Arc(new Circle3D(Frame3D.XY, 1), Angle.FromDegrees(360), Angle.FromDegrees(180)).Value).Value]).Value.Located(Placement.At(new Point3D(2, 2, 0))),
         ];
-        Assert.Throws<InvalidOperationException>(() => ShapeFactory.FromWires(outer, inners, planarOnly: true, fix: true).Value);
+        Assert.ThrowsAny<InvalidOperationException>(() => ShapeFactory.FromWires(outer, inners, planarOnly: true, fix: true).Value);
     }
 
     [Fact]
@@ -621,7 +624,7 @@ public class FaceTests
         // on the surface but beyond the face's boundary
         Check.AlmostEqual(1.5, patch.ParameterAtPoint(patch.PositionAt(1.5, 0.5)).U, 6);
 
-        Assert.Contains("from the face's surface", Assert.Throws<ArgumentException>(() => cylinder.ParameterAtPoint(new Point3D(0, 0, 5))).Message);
+        Assert.Contains("from the face's surface", KerfAssert.Throws<ArgumentException>(() => cylinder.ParameterAtPoint(new Point3D(0, 0, 5))).Message);
         Assert.Contains("empty face", Assert.Throws<InvalidOperationException>(() => default(Face).ParameterAtPoint(new Point3D(0, 0, 0))).Message);
     }
 
@@ -652,8 +655,8 @@ public class FaceTests
         Check.AlmostEqual(new Vector3D(-5, 0, 0), cylinder.DerivativeAt(u, v, 1, 0, normalize: false), 6);
         Check.AlmostEqual(new Vector3D(0, 0, 1), cylinder.DerivativeAt(u, v, 0, 1, normalize: false), 6);
 
-        Assert.Contains("orders", Assert.Throws<ArgumentException>(() => cylinder.DerivativeAt(0.5, 0.5, 0, 0)).Message);
-        Assert.Contains("orders", Assert.Throws<ArgumentException>(() => cylinder.DerivativeAt(0.5, 0.5, -1, 2)).Message);
+        Assert.Contains("orders", KerfAssert.Throws<ArgumentException>(() => cylinder.DerivativeAt(0.5, 0.5, 0, 0)).Message);
+        Assert.Contains("orders", KerfAssert.Throws<ArgumentException>(() => cylinder.DerivativeAt(0.5, 0.5, -1, 2)).Message);
         Assert.Contains("empty face", Assert.Throws<InvalidOperationException>(() => default(Face).DerivativeAt(0.5, 0.5, 1, 0)).Message);
     }
 
@@ -674,18 +677,22 @@ public class FaceTests
         Assert.True(surface.IsValid);
         Assert.Equal(GeometryKind.BSpline, surface.GeometryKind);
         var bbox = surface.Bounds().Value;
-        // Kerf (decision 2977): the filling surface's own lowest point lies inside the hole. A side of the optimal box is
-        // cut back towards the face's edges only where it is proved that no critical point beyond them lies inside the
-        // face's range, which this one does (in the hole), so the box is the surface's over that range until the face
-        // oracle proves the hole out of the face. It holds the face either way. Since the plate's kernel is isotropic
-        // (decision 89005) the surface is another plate: its lowest point is -5.0916 (OCCT's, build123d's, -5.12766, with
-        // the face's lowest -5.11339), checked here against the surface sampled over the face's range, and the
-        // approximation leaves the face 8.1e-6 past the wire in x (6e-6 before), within the edges' tolerance
+        // Kerf (decision 2977, then 90651): the filling surface's own lowest point lies inside the hole. Since the plate's
+        // kernel is isotropic (decision 89005) that point is -5.0916 (OCCT's, build123d's, -5.12766, with the face's lowest
+        // -5.11339); the box was the surface's over the face's range until decision 90651 proved the hole's critical points
+        // out of the face. The face's lowest point is now its hole's rim: checked independently, the edges sampled 4,000
+        // times (-5.0248428) and the surface sampled 601 × 601 over its range kept where IsInside (no lower than -5.02334).
+        // The box reaches the edges' lowest and is never above the face's; the approximation leaves the face 8.1e-6 past
+        // the wire in x (6e-6 before), within the edges' tolerance
         Assert.InRange(bbox.Minimum.X, -50.5 - 1e-5, -50.5);
         Assert.Equal(-24.5, bbox.Minimum.Y, 5);
         double lowest = (from i in Enumerable.Range(0, 401) from j in Enumerable.Range(0, 401) select surface.PositionAt(i / 400.0, j / 400.0).Z).Min();
-        Assert.InRange(bbox.Minimum.Z, lowest - 1e-4, lowest + 1e-9);
-        Assert.InRange(bbox.Minimum.Z, -5.0916, -5.0915);
+        double rim = surface.Edges().SelectMany(e => Enumerable.Range(0, 4001).Select(i => e.PositionAt(i / 4000.0).Z)).Min();
+        double faceLowest = (from i in Enumerable.Range(0, 201) from j in Enumerable.Range(0, 201)
+                             let p = surface.PositionAt(i / 200.0, j / 200.0) where surface.IsInside(p, 1e-6) select p.Z).Min();
+        Assert.InRange(bbox.Minimum.Z, rim - 1e-6, Math.Min(rim, faceLowest));
+        Assert.InRange(bbox.Minimum.Z, -5.02485, -5.02484);
+        Assert.True(bbox.Minimum.Z > lowest + 0.05, "the hole's low point is out of the box");
         // Kerf (decision 2747): the face is its filling surface as its pcurves trim it, which the approximation leaves up
         // to 3.5e-4 above the wire (and 6e-6 past it in x), within the edges' tolerance (3.9e-4); build123d's box reads
         // the wire's 3D curves alone, (50.5, 24.5, 0), and below, (-50.5, -24.5, -3) with no surface point. The corners on
@@ -968,7 +975,7 @@ public class FaceTests
         ]).Edge;
         var l1 = ShapeFactory.Line(s1.PositionAt(1), s1.PositionAt(0)).Value;
         // The spline overshoots the line, so the face isn't valid: the checked face is refused, and this path takes one anyway
-        Assert.Throws<InvalidOperationException>(() => ShapeFactory.FromWire(ShapeFactory.FromEdgesInAnyOrder([s1, l1]).Value).Value);
+        Assert.ThrowsAny<InvalidOperationException>(() => ShapeFactory.FromWire(ShapeFactory.FromEdgesInAnyOrder([s1, l1]).Value).Value);
         Assert.Empty(TopoUtil.MakeFaceFromWires(ShapeFactory.FromEdgesInAnyOrder([s1, l1]).Value, checkResult: false).AxesOfSymmetry);
 
         // BuildLine + make_face
@@ -1132,8 +1139,8 @@ public class FaceTests
             ShapeFactory.Line(new Point3D(1, 0, 0), new Point3D(1, 1, 0)).Value,
             ShapeFactory.Line(new Point3D(1, 1, 0), new Point3D(0, 1, 0)).Value,
         ]).Value;
-        Assert.Throws<InvalidOperationException>(() => ShapeFactory.FromWire(perimeter).Value);
-        Assert.Throws<InvalidOperationException>(() => ShapeFactory.FromWires(ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 5)).Value]).Value, [perimeter], planarOnly: true, fix: true).Value);
+        Assert.ThrowsAny<InvalidOperationException>(() => ShapeFactory.FromWire(perimeter).Value);
+        Assert.ThrowsAny<InvalidOperationException>(() => ShapeFactory.FromWires(ShapeFactory.FromEdgesInAnyOrder([ShapeFactory.Circle(new Circle3D(Frame3D.XY, 5)).Value]).Value, [perimeter], planarOnly: true, fix: true).Value);
     }
 
     [Fact]
@@ -1246,7 +1253,7 @@ public class FaceValidationTests
     {
         var face = ShapeFactory.FromSurface(new PlaneSurface(new Plane3D(new CoordinateSystem(Frame3D.XY))), (new Interval(-2 * 0.5, 2 * 0.5), new Interval(-2 * 0.5, 2 * 0.5)), checkResult: true).Value;
         Assert.Contains("projection to a vertex",
-                        Assert.Throws<ArgumentException>(() => face.ProjectToShape(ShapeFactory.VertexAt(new Point3D(0, 0, 5)), new Vector3D(0, 0, -1))).Message);
+                        KerfAssert.Throws<ArgumentException>(() => face.ProjectToShape(ShapeFactory.VertexAt(new Point3D(0, 0, 5)), new Vector3D(0, 0, -1))).Message);
     }
 }
 

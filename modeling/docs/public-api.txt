@@ -693,6 +693,7 @@ public sealed record Kerf.Modeling.LoftReport.EndReport : IEquatable<LoftReport.
   public double? CurvatureFromRequested { get; init; }
   public double? CurvatureFromRequestedBound { get; init; }
   public double? SectionMoved { get; init; }
+  public double? Weight { get; init; }
 public sealed record Kerf.Modeling.LoftReport.EndRun : IEquatable<LoftReport.EndRun>
   public EndRun(int Loop, int Edge, Point3D From, Point3D To, int Face, LoftRunFound How, ImmutableArray<int> Passed)
   public ImmutableArray<int> Passed { get; init; }
@@ -992,6 +993,7 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode LoftConnectorsCross { get; }
   public static DiagnosticCode LoftDirectionAmbiguous { get; }
   public static DiagnosticCode LoftDirectionNotAlong { get; }
+  public static DiagnosticCode LoftEndShortened { get; }
   public static DiagnosticCode LoftFaceInSection { get; }
   public static DiagnosticCode LoftFaceOffSection { get; }
   public static DiagnosticCode LoftFaceSliver { get; }
@@ -1441,10 +1443,10 @@ public sealed record Kerf.Modeling.SectionCondition.Along : SectionCondition, IE
   public Vector3D Direction { get; init; }
   public double Weight { get; init; }
 public sealed record Kerf.Modeling.SectionCondition.Curvature : SectionCondition, IEquatable<SectionCondition.Curvature>, IEquatable<SectionCondition>
-  public Curvature(IEnumerable<Face> faces, double weight = 1)
+  public Curvature(IEnumerable<Face> faces, double? weight = default)
   public ImmutableArray<Face> Faces { get; init; }
   public ImmutableArray<FacePick> Picks { get; init; }
-  public double Weight { get; init; }
+  public double? Weight { get; init; }
 public sealed record Kerf.Modeling.SectionCondition.Free : SectionCondition, IEquatable<SectionCondition.Free>, IEquatable<SectionCondition>
   public Free()
 public sealed record Kerf.Modeling.SectionCondition.Perpendicular : SectionCondition, IEquatable<SectionCondition.Perpendicular>, IEquatable<SectionCondition>

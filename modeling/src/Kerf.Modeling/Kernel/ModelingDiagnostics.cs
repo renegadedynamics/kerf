@@ -69,7 +69,8 @@ public static class ModelingDiagnostics
     public static DiagnosticCode SweepTilted { get; } = new("modeling.sweep-tilted");
 
     /// <summary>
-    /// A shape's box isn't finite, so no box can be built of it (<c>Operations.BoundingBox</c>): a face's box fell back to
+    /// A shape's box isn't finite, so no box can be built of it (<c>Operations.BoundingBox</c>): its geometry is unbounded (a
+    /// face on a whole plane, decision 91061), or a face's box fell back to
     /// the whole space where no finite bound could be proved, which <c>Bounds()</c> warns of with the kernel's
     /// <c>measurement.box-fallback</c> (kernel decision 2977), and it couldn't be measured from a mesh either (kernel
     /// decision 2798). The shape is the diagnostic's: <c>modeling.box-not-finite</c>.
@@ -128,7 +129,8 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// A loft's section lies edge on to the loft's way there, so which way round it runs can't be told:
-    /// <c>modeling.loft-section-edge-on</c>, its value <c>section</c>, the section its shape.
+    /// <c>modeling.loft-section-edge-on</c>, its value <c>section</c> (its place among the sections given, a point among
+    /// them counted, from 0; the message counts from 1, as every loft message does), the section its shape.
     /// </summary>
     public static DiagnosticCode LoftSectionEdgeOn { get; } = new("modeling.loft-section-edge-on");
 
@@ -139,6 +141,18 @@ public static class ModelingDiagnostics
     /// or whose point lies off the section: its values <c>section</c> and <c>face</c>, and the point where it has one.
     /// </summary>
     public static DiagnosticCode LoftFaceOffSection { get; } = new("modeling.loft-face-off-section");
+
+    /// <summary>
+    /// A loft's <see cref="SectionCondition.Curvature"/> end given no weight, whose default tangent length would carry its
+    /// end span past the loft's own size, was built with a shorter tangent, so the bend stays near the section with the
+    /// faces' curvature all the same (decision 90361). A warning, as Kerf has no lighter severity: the shape differs from
+    /// the default weight's. <c>modeling.loft-end-shortened</c>, its values <c>section</c> (from 0), <c>weight</c> (the
+    /// weight used), <c>default-largest-of-loft</c> (how far the default weight strayed in that span, a share of the loft's
+    /// size there) and <c>largest-of-loft</c> (how far the shortened one strays there, the same measure); the section and the
+    /// faces its shapes. These are shares of the loft's size, unlike <see cref="LoftOvershoot"/>'s <c>largest</c>, a share of
+    /// the largest section's size. To build the default shape instead, give the end a weight of 1.
+    /// </summary>
+    public static DiagnosticCode LoftEndShortened { get; } = new("modeling.loft-end-shortened");
 
     /// <summary>
     /// A face a loft should be tangent to carries on across its section within the section's plane (or along
@@ -208,7 +222,9 @@ public static class ModelingDiagnostics
     /// <c>modeling.loft-pairing-approximate</c>, its values <c>largest</c> (the share of the face), <c>face</c> and
     /// <c>section</c> (the pair's first, from 0), and by arc length throughout <c>fell-back</c>, 1 where the loft with its
     /// curves made to run evenly was refused and the loft as made built in its place. The joined points (vertices,
-    /// connectors, seams) are exact.
+    /// connectors, seams) are exact. Also, with <c>fell-back</c> 1 alone, where <see cref="CornerPairing.Matched"/> joined
+    /// sections' smooth joins feature to feature and that loft was refused (as folding or unproved, named in the message),
+    /// so its sections are paired by arc length from their seams instead (decision 91001).
     /// </summary>
     public static DiagnosticCode LoftPairingApproximate { get; } = new("modeling.loft-pairing-approximate");
 
@@ -477,7 +493,8 @@ public static class ModelingDiagnostics
     /// <summary>
     /// The curves given to <see cref="Operations.FillOutline{T}(IEnumerable{T})"/> don't close into a loop, so they bound no
     /// face; the message gives the open loop's ends, and the curves given are the diagnostic's shapes:
-    /// <c>modeling.loop-not-closed</c>.
+    /// <c>modeling.loop-not-closed</c>. Also a face with holes whose outer or inner wire isn't closed, that wire its shape
+    /// (decision 91061).
     /// </summary>
     public static DiagnosticCode LoopNotClosed { get; } = new("modeling.loop-not-closed");
 
@@ -489,7 +506,8 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// An object couldn't be built from the values it was given, for a reason found while building it (two points of a
-    /// polyline the same, a slot too short to have a side): <c>modeling.construction-failed</c>. A failure of the kernel's keeps
+    /// polyline the same, a slot too short to have a side, a box of a shape with no extent along an axis, decision 91061):
+    /// <c>modeling.construction-failed</c>. A failure of the kernel's keeps
     /// the kernel's code.
     /// </summary>
     public static DiagnosticCode ConstructionFailed { get; } = new("modeling.construction-failed");
@@ -561,7 +579,9 @@ public static class ModelingDiagnostics
     /// <summary>
     /// Curves that must lie in one plane to make a face (<see cref="Operations.FillOutline{T}(IEnumerable{T})"/>, <c>Face.Make</c>
     /// with no surface) don't; the curves are the diagnostic's shapes: <c>modeling.not-planar</c>. Also a solid loft's
-    /// first or last section that doesn't lie in one plane, so its end can't be capped, the section its shape.
+    /// first or last section that doesn't lie in one plane, so its end can't be capped, the section its shape; a wire a 2D
+    /// fillet rounds that doesn't lie in one, the wire its shape; and a face that isn't planar extruded with no direction
+    /// given, those faces its shapes (decision 91061).
     /// </summary>
     public static DiagnosticCode NotPlanar { get; } = new("modeling.not-planar");
 

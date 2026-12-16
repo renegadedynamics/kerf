@@ -50,15 +50,15 @@ public class SketchTagTests
     public void Tagging_what_isn_t_there_or_text_that_isn_t_a_tag_is_refused()
     {
         var sketch = Rectangle();
-        Assert.Throws<ArgumentException>(() => sketch.Tag("A", "nowhere"));
-        Assert.Throws<ArgumentException>(() => sketch.Tag("A", "bottom.middle"));
-        Assert.Throws<ArgumentException>(() => sketch.Tag("A", "c1"));   // a constraint
-        Assert.Throws<ArgumentException>(() => sketch.Tag("A"));
-        Assert.Throws<ArgumentException>(() => sketch.Tag("1A", "bottom"));
-        Assert.Throws<ArgumentException>(() => sketch.Tag("a b", "bottom"));
-        Assert.Throws<ArgumentException>(() => sketch.Tag(new string('a', 33), "bottom"));
-        Assert.Throws<ArgumentNullException>(() => sketch.Tag(null!, "bottom"));
-        Assert.Throws<ArgumentException>(() => sketch.Untag("A", "nowhere"));
+        KerfAssert.Throws<ArgumentException>(() => sketch.Tag("A", "nowhere"));
+        KerfAssert.Throws<ArgumentException>(() => sketch.Tag("A", "bottom.middle"));
+        KerfAssert.Throws<ArgumentException>(() => sketch.Tag("A", "c1"));   // a constraint
+        KerfAssert.Throws<ArgumentException>(() => sketch.Tag("A"));
+        KerfAssert.Throws<ArgumentException>(() => sketch.Tag("1A", "bottom"));
+        KerfAssert.Throws<ArgumentException>(() => sketch.Tag("a b", "bottom"));
+        KerfAssert.Throws<ArgumentException>(() => sketch.Tag(new string('a', 33), "bottom"));
+        KerfAssert.Throws<ArgumentNullException>(() => sketch.Tag(null!, "bottom"));
+        KerfAssert.Throws<ArgumentException>(() => sketch.Untag("A", "nowhere"));
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public class SketchTagTests
         Assert.Empty(solution.ToCurve(includeReferences: true).Diagnostics);
         Assert.Single(solution.ToCurve(["guide", "top"]).Value.Tagged("g").Value);
         Assert.Single(solution.ToCurve(["top"]).Diagnostics);
-        Assert.Throws<ArgumentException>(() => solution.ToCurve(["nowhere"]));
+        KerfAssert.Throws<ArgumentException>(() => solution.ToCurve(["nowhere"]));
     }
 
     [Fact]

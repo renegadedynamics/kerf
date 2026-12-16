@@ -39,7 +39,7 @@ public class InvalidResultTests
         Assert.True(result.IsFailure);
         Assert.Equal(DiagnosticCode.InvalidResult, result.Error!.Code);
         Assert.Contains(says, result.Error.Message, StringComparison.Ordinal);
-        Assert.Throws<InvalidOperationException>(() => result.Value);
+        Assert.ThrowsAny<InvalidOperationException>(() => result.Value);
         Assert.False(result.TryGetValue(out _));
         Assert.True(result.TryGetInvalid(out T? invalid));
         Assert.False(shape(invalid).Validate().IsValid);

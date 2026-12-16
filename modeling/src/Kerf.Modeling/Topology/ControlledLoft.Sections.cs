@@ -186,8 +186,78 @@ internal static partial class ControlledLoft
             return (_frames ??= Curve.FrameLaw(CurveFrameMode.MinimalTwist)).Frames(ts);
         }
 
-        /// <summary>The unit tangent the way the loft runs round the section.</summary>
-        public Vector3D Tangent(double t) => Curve.Derivative(t, 1).Normalized() * Math.Sign(T1 - T0);
+        /// <summary>
+        /// The unit tangent the way the loft runs round the section. Where the curve stops (its speed vanishes: coincident
+        /// poles, decision 90501), the tangent as the curve leaves the place, on the side the piece lies at its ends and the
+        /// way the loft runs elsewhere (<see cref="Leaving"/>).
+        /// </summary>
+        public Vector3D Tangent(double t) => Leaving(t, t == T1 ? -Math.Sign(T1 - T0) : Math.Sign(T1 - T0));
+
+        /// <summary>
+        /// The unit tangent the way the loft runs, as the limit from one side of <paramref name="t"/> (<paramref name="side"/>
+        /// +1: greater parameters; −1: smaller) (decision 90501). Where the speed is more than 1e-12 of the piece's mean speed,
+        /// the first derivative, as before. Where it is less (the curve stops), the first derivative of the curve that doesn't
+        /// vanish there (its reach over the piece more than 1e-6 of the largest's), from that side (evaluated a few ulps in: where a B-spline's top derivative jumps at a knot), turned
+        /// the way the curve moves there: C(t + h) − C(t) ≈ Dⁿ hⁿ / n!, so moving forward in the parameter the curve runs
+        /// along Dⁿ·sideⁿ⁻¹. A B-spline span that doesn't move at all (all its poles at one place) is passed over to the next
+        /// knot on that side. A piece that doesn't move anywhere is refused.
+        /// </summary>
+        public Vector3D Leaving(double t, int side)
+        {
+            var way = Math.Sign(T1 - T0);
+            var first = Curve.Derivative(t, 1);
+            var mean = ParameterLength > 0 ? ArcLength / ParameterLength : 0;
+            if (first.Magnitude > 1e-12 * mean)
+                return first.Normalized() * way;
+            var basis = Basis is TrimmedCurve3D trimmed ? trimmed.BasisCurve : Basis;
+            var spline = basis as BSplineCurve3D;
+            int most = spline?.Degree ?? 8;
+            var (lo, hi) = (Math.Min(T0, T1), Math.Max(T0, T1));
+            var at = t;
+            for (int pass = 0; pass <= (spline?.KnotCount ?? 0); pass++)
+            {
+                // a few ulps in from the side, inside the span when it is that wide (the top derivative jumps at a knot)
+                var inside = at;
+                for (int q = 0; q < 4; q++)
+                {
+                    var next = side > 0 ? Math.BitIncrement(inside) : Math.BitDecrement(inside);
+                    if (next < lo || next > hi)
+                        break;
+                    inside = next;
+                }
+                // Each derivative's reach over the piece's parameter, |Dⁿ|·Δⁿ: the first that is more than 1e-6 of the
+                // largest (and not negligible against the piece's length). A few ulps in, a derivative that vanishes at
+                // the place is the next one's times those ulps, far below that, never taken for the direction
+                var ds = new Vector3D[most + 1];
+                var reach = new double[most + 1];
+                for (int n = 2; n <= most; n++)
+                {
+                    ds[n] = Curve.Derivative(inside, n);
+                    reach[n] = ds[n].Magnitude * Math.Pow(ParameterLength, n);
+                }
+                var largest = reach.Max();
+                for (int n = 2; n <= most; n++)
+                    if (reach[n] > 1e-6 * largest && reach[n] > 1e-12 * ArcLength)
+                        return ds[n].Normalized() * ((n - 1) % 2 == 0 || side > 0 ? 1 : -1) * way;
+                // The span on that side doesn't move: from the next knot on that side
+                if (spline is null)
+                    break;
+                double? further = null;
+                for (int k = 0; k < spline.KnotCount; k++)
+                {
+                    var knot = spline.Knots[k];
+                    if (side > 0 ? knot > inside && knot <= hi && (further is null || knot < further) : knot < inside && knot >= lo && (further is null || knot > further))
+                        further = knot;
+                }
+                if (further is not { } then || then == at)
+                    break;
+                at = then;
+            }
+            var p = At(t);
+            throw Refusal(ModelingDiagnostics.LoftCenterlineAmbiguous, string.Create(CultureInfo.InvariantCulture,
+                $"A curve of the loft doesn't move from parameter {t:G17}, at ({p.X:G6}, {p.Y:G6}, {p.Z:G6}): it has no direction there."),
+                [("t", t), ("x", p.X), ("y", p.Y), ("z", p.Z)]);
+        }
 
         /// <summary>
         /// The parameter at a coordinate (arc length or parameter) from where the loft enters the edge: within the cell of
@@ -266,9 +336,10 @@ internal static partial class ControlledLoft
         // something else than what was asked, and its bounds measured on it a figure not about the user's loft. Where it
         // settled, the miss is the last step's, under rounding, so it isn't measured again (no cost on any ordinary loft).
         // Only on a centerline's knot-cut table, where each cell is one span (decisions 90246, 90247), not on the MostCells
-        // even cells past MostCells knots: on those, as on the 32 even cells of a
-        // section or a rail a cell may run across a degree-1 rail's corner, where the inversion has long given a t without
-        // settling (a rail of LoftEndsTests misses by 0.05 mm there, and is refused for its uneven crossings first)
+        // even cells past MostCells knots: on those, as on the 32 even cells of a section or a rail, a cell may run across a
+        // degree-1 rail's corner, where the table itself is off (a single rule over a kink: LoftEndsTests' rail tabulates
+        // 30.55 for its 30 mm) and the inversion gives a t without settling (0.052 mm off), so a miss there isn't a sign of
+        // a wrong t on the table's own terms; making it right is cutting those tables at knots (lane FA's report, 90504)
         private void Missed(double coordinate, double length, double miss)
         {
             if (Math.Abs(miss) <= 1e-9 * length)
@@ -491,6 +562,91 @@ internal static partial class ControlledLoft
             return corners;
         }
 
+        /// <summary>
+        /// Its smooth joins (decision 91001): the vertices of a closed section of two pieces or more where the pieces meet
+        /// tangent, not at a corner, and the shape changes there: its curvature jumps (a rounded rectangle's eight, line to
+        /// arc). A vertex within one curve marks nothing of the shape, only where it was cut, so isn't one: between two arcs
+        /// of one circle, two lines in line, or two pieces of a spline chain continuous in curvature (review 1 of SW1, B1: a
+        /// circle drawn as four arcs and one drawn as three were twisted to join their cuts). Nor is a one-piece loop's vertex.
+        /// </summary>
+        public bool[] SmoothJoins()
+        {
+            var corners = Corners();
+            var joins = new bool[corners.Length];
+            if (Open || Pieces.Count < 2)
+                return joins;
+            // The curvature is compared as a vector (its size and the way it bends), three ways: against the curvature
+            // itself, where the jump must be a tenth of the larger side's or more (line to arc is the whole of it; review 2
+            // of SW1, S4: a circle drawn as cubic Béziers of unequal spans jumps by about 1 % to 6 %, a near-circle oval by
+            // its radii's ratio less one); against the section's size, 1e-4 of a turn's bending over the section's
+            // length, a floor where both sides are near straight; and against the feature's size (review 3 of SW1, S6):
+            // the jump times the shorter feature's length either side must be a degree or more, so a tangent sliver (an
+            // import's gap closed by a 1 µm line between arcs, a 100 % jump) isn't a join, where a slot's or a rounded
+            // rectangle's sides turn tens of degrees. A feature runs from the vertex to the next where the curvature
+            // jumps by the first two tests (or a corner), whatever pieces it is drawn in, so a side cut into two lines
+            // near its end is still the whole side (review 4 of SW1, S7). All three are ratios, so none moves with the
+            // section's scale. A NaN (a piece with a degenerate end handle, whose curvature there is unbounded) fails
+            // every `<=` and so counts, deliberately (review 3 of SW1, N4)
+            var n = Pieces.Count;
+            var length = Pieces.Sum(x => x.ArcLength);
+            var jumps = new double[n];
+            var breaks = new bool[n];
+            for (int i = 0; i < n; i++)
+            {
+                var (before, here) = (Pieces[(i - 1 + n) % n], Pieces[i]);
+                var (bendBefore, bendHere) = (Bend(before, before.T1), Bend(here, here.T0));
+                jumps[i] = (bendBefore - bendHere).Magnitude;
+                breaks[i] = corners[i] || (!(jumps[i] * length <= SmoothJoinJump)
+                    && !(jumps[i] <= SmoothJoinShare * Math.Max(bendBefore.Magnitude, bendHere.Magnitude)));
+            }
+            // The feature's length after vertex i (from it to the next break) and before it (back to the one before)
+            double After(int i)
+            {
+                var sum = 0.0;
+                for (int k = 0; k < n; k++)
+                {
+                    sum += Pieces[(i + k) % n].ArcLength;
+                    if (breaks[(i + k + 1) % n])
+                        break;
+                }
+                return sum;
+            }
+            double Before(int i)
+            {
+                var sum = 0.0;
+                for (int k = 1; k <= n; k++)
+                {
+                    sum += Pieces[(i - k + n) % n].ArcLength;
+                    if (breaks[(i - k + n) % n])
+                        break;
+                }
+                return sum;
+            }
+            for (int i = 0; i < n; i++)
+                joins[i] = !corners[i] && breaks[i] && !(jumps[i] * Math.Min(Before(i), After(i)) < SmoothJoinTurn);
+            return joins;
+        }
+
+        // The least jump in curvature, times the section's length, that makes a smooth join (decision 91001)
+        private const double SmoothJoinJump = 2 * Math.PI * 1e-4;
+
+        // The least jump in curvature, as a share of the larger curvature either side, that makes a smooth join (decision
+        // 91001; review 2 of SW1, S4)
+        private const double SmoothJoinShare = 0.1;
+
+        // The least turn (radians) the shorter feature at a smooth join makes away from the other's curvature: a degree
+        // (decision 91001; review 3 of SW1, S6; review 4, S7)
+        private const double SmoothJoinTurn = Math.PI / 180;
+
+        // A piece's curvature vector at t: towards the center of its osculating circle, one over its radius long, the same
+        // whichever way its parameter runs
+        private static Vector3D Bend(Piece piece, double t)
+        {
+            var d = piece.Curve.Derivatives(t, 2);
+            var speed2 = d.FirstDerivative.Dot(d.FirstDerivative);
+            return (d.SecondDerivative - d.FirstDerivative * (d.SecondDerivative.Dot(d.FirstDerivative) / speed2)) / speed2;
+        }
+
         public double CoordinateOf(double fraction, LoftPairing pairing) => Seam + fraction * Length(pairing);
 
         public double FractionOf(double coordinate, LoftPairing pairing)
@@ -566,7 +722,7 @@ internal static partial class ControlledLoft
             return (ReadWire(face.OuterWire().ValueOrFailure(), given, index, -1), holes);
         }
         if (!given.TryAs(out Wire wire))
-            throw new ArgumentException($"Section {index} is a {given.Type}, where a loft takes wires and faces.", "sections");
+            throw new LayerArgumentException($"Section {index} is a {given.Type}, where a loft takes wires and faces.", "sections");
         return (ReadWire(wire, given, index, -1, surface), []);
     }
 

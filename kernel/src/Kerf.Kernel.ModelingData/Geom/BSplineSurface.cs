@@ -536,7 +536,7 @@ public sealed partial class BSplineSurface : BoundedSurface
         k[1] = _uKnots.Value(uIndex);
         NCollection_Array1<int> m = new NCollection_Array1<int>(1, 1);
         m[1] = M - _uMults.Value(uIndex);
-        InsertUKnots(k, m, Epsilon(1.0), true);
+        InsertUKnots(k, m, 0.0, true);
     }
 
     /// <summary>Raises the multiplicities of the U knots FromI1 to ToI2 to M.</summary>
@@ -549,7 +549,7 @@ public sealed partial class BSplineSurface : BoundedSurface
         {
             m[i] = M - _uMults.Value(i);
         }
-        InsertUKnots(k, m, Epsilon(1.0), true);
+        InsertUKnots(k, m, 0.0, true);
     }
 
     /// <summary>Raises the multiplicity of the V knot VIndex to M.</summary>
@@ -560,7 +560,7 @@ public sealed partial class BSplineSurface : BoundedSurface
         k[1] = _vKnots.Value(vIndex);
         NCollection_Array1<int> m = new NCollection_Array1<int>(1, 1);
         m[1] = M - _vMults.Value(vIndex);
-        InsertVKnots(k, m, Epsilon(1.0), true);
+        InsertVKnots(k, m, 0.0, true);
     }
 
     /// <summary>Raises the multiplicities of the V knots FromI1 to ToI2 to M.</summary>
@@ -573,7 +573,7 @@ public sealed partial class BSplineSurface : BoundedSurface
         {
             m[i] = M - _vMults.Value(i);
         }
-        InsertVKnots(k, m, Epsilon(1.0), true);
+        InsertVKnots(k, m, 0.0, true);
     }
 
     /// <summary>The common part of <see cref="Segment"/> and <see cref="CheckAndSegment"/>.</summary>
@@ -837,7 +837,63 @@ public sealed partial class BSplineSurface : BoundedSurface
         double maxV = Max(Math.Abs(v2), Math.Abs(v1));
         double epsV = Max(Epsilon(maxV), vTolerance);
 
+        // Kerf (decision 90424, superseding 90422's least gap anywhere): a bound outside the knot range by no more than
+        // OCCT's eps is the end knot, as OCCT merges it; then each direction's eps is at most half the gaps of the spans next
+        // to its bounds, and a bound moves onto a knot within that only if the surface's edge moves by less than 1e-7. With
+        // the least gap anywhere, bounds ±1e-12 outside the range were refused once any two knots were 1e-13 apart, and a
+        // bound within half a crowded gap of a knot was moved onto it (k⁸ over 30 spans: 0.011 off at its start).
+        ClampAndCapEps(ref u1, ref u2, ref v1, ref v2, ref epsU, ref epsV);
+
         SegmentCore(u1, u2, v1, v2, epsU, epsV, true, true);
+    }
+
+    // The bounds and eps of Segment and CheckAndSegment (decision 90424)
+    private void ClampAndCapEps(ref double u1, ref double u2, ref double v1, ref double v2, ref double epsU, ref double epsV)
+    {
+        double uFirst = _uKnots.Value(_uKnots.Lower()), uLast = _uKnots.Value(_uKnots.Upper());
+        double vFirst = _vKnots.Value(_vKnots.Lower()), vLast = _vKnots.Value(_vKnots.Upper());
+        u1 = SegmentBounds.Clamp(u1, uFirst, uLast, epsU, _uPeriodic);
+        u2 = SegmentBounds.Clamp(u2, uFirst, uLast, epsU, _uPeriodic);
+        v1 = SegmentBounds.Clamp(v1, vFirst, vLast, epsV, _vPeriodic);
+        v2 = SegmentBounds.Clamp(v2, vFirst, vLast, epsV, _vPeriodic);
+        epsU = SegmentBounds.Eps(_uKnots, _uPeriodic, epsU, u1, u2, (lo, hi) => SegmentSlope(true, lo, hi));
+        epsV = SegmentBounds.Eps(_vKnots, _vPeriodic, epsV, v1, v2, (lo, hi) => SegmentSlope(false, lo, hi));
+    }
+
+    // A bound on the partial derivative in U (isU) or V between two parameters of one span, over every row of poles
+    // (decision 90424); in a periodic direction, a bound over the whole surface from the wrapped rows
+    private double SegmentSlope(bool isU, double lo, double hi)
+    {
+        int rLo = _poles.LowerRow(), rHi = _poles.UpperRow(), cLo = _poles.LowerCol(), cHi = _poles.UpperCol();
+        bool rational = _uRational || _vRational;
+        Func<int, double> step = isU
+            ? i => { double m = 0; for (int j = cLo; j <= cHi; j++) { m = Max(m, _poles.Value(i, j).DistanceTo(_poles.Value(i + 1, j))); } return m; }
+            : j => { double m = 0; for (int i = rLo; i <= rHi; i++) { m = Max(m, _poles.Value(i, j).DistanceTo(_poles.Value(i, j + 1))); } return m; };
+        Func<int, int, double>? ratio = !rational ? null : (a, b) =>
+        {
+            double wMin = double.PositiveInfinity, wMax = 0;
+            for (int i = isU ? a : rLo; i <= (isU ? b : rHi); i++)
+            {
+                for (int j = isU ? cLo : a; j <= (isU ? cHi : b); j++)
+                {
+                    wMin = Min(wMin, _weights.Value(i, j));
+                    wMax = Max(wMax, _weights.Value(i, j));
+                }
+            }
+
+            return wMin > 0 ? wMax / wMin : double.PositiveInfinity;
+        };
+        if (isU ? _uPeriodic : _vPeriodic)
+        {
+            Func<int, double> wrapped = isU
+                ? i => { int r = rLo + i - 1, n = r == rHi ? rLo : r + 1; double m = 0; for (int j = cLo; j <= cHi; j++) { m = Max(m, _poles.Value(r, j).DistanceTo(_poles.Value(n, j))); } return m; }
+                : i => { int c = cLo + i - 1, n = c == cHi ? cLo : c + 1; double m = 0; for (int r = rLo; r <= rHi; r++) { m = Max(m, _poles.Value(r, c).DistanceTo(_poles.Value(r, n))); } return m; };
+            return SegmentBounds.PeriodicSlope(isU ? _uFlatKnots : _vFlatKnots, isU ? _uDeg : _vDeg,
+                                               isU ? rHi - rLo + 1 : cHi - cLo + 1, wrapped,
+                                               ratio is null ? 1 : (isU ? ratio(rLo, rHi) : ratio(cLo, cHi)));
+        }
+
+        return SegmentBounds.Slope(isU ? _uFlatKnots : _vFlatKnots, isU ? _uDeg : _vDeg, lo, hi, step, ratio);
     }
 
     /// <summary>As <see cref="Segment"/>, but segments only the directions whose bounds change.</summary>
@@ -859,6 +915,13 @@ public sealed partial class BSplineSurface : BoundedSurface
 
         double maxV = Max(Math.Abs(v2), Math.Abs(v1));
         double epsV = Max(Epsilon(maxV), vTolerance);
+
+        // Kerf (decision 90424, superseding 90422's least gap anywhere): a bound outside the knot range by no more than
+        // OCCT's eps is the end knot, as OCCT merges it; then each direction's eps is at most half the gaps of the spans next
+        // to its bounds, and a bound moves onto a knot within that only if the surface's edge moves by less than 1e-7. With
+        // the least gap anywhere, bounds ±1e-12 outside the range were refused once any two knots were 1e-13 apart, and a
+        // bound within half a crowded gap of a knot was moved onto it (k⁸ over 30 spans: 0.011 off at its start).
+        ClampAndCapEps(ref u1, ref u2, ref v1, ref v2, ref epsU, ref epsV);
 
         bool segment_in_U = (Math.Abs(u1 - _uKnots.Value(_uKnots.Lower())) > epsU)
                             || (Math.Abs(u2 - _uKnots.Value(_uKnots.Upper())) > epsU);

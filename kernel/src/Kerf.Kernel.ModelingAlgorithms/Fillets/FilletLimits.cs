@@ -554,6 +554,76 @@ internal static partial class FilletLimits
         return operation.Shape();
     }
 
+    // Whether nothing of the shape lies under each stretch of a contact line, from just under it to this depth along the face's
+    // inward normal, over the stretch's whole length (review 7's B2): the shape in common with that rectangle, in the plane through
+    // the contact line and the normal, kept a little inside the stretch's ends (where the contact line crosses the face's outline,
+    // its wall), has no area. A wall the rectangle only touches meets it in a line, of no area; material anywhere in it, a pocket's
+    // floor or a boss below the face, has. All the stretches' rectangles are the tools of one Boolean (review 8's B2), apart from
+    // one another, so each face of what's in common lies in one of them and is charged to it by where its vertices lie along the
+    // edge (a face whose vertices span two is charged to both, to "not void"). A Boolean that fails counts as material for every
+    // stretch: out of the cut, or failed, never built
+    private static bool[] VoidUnderPieces(Shape shape, Cutter cut, bool first, IReadOnlyList<(double From, double To)> pieces, double depth,
+                                          double tolerance)
+    {
+        var empty = new bool[pieces.Count];
+        double top = Math.Max(10 * tolerance, depth * 1e-4);
+        Vector3D normal = new(first ? cut.Corner.One.Normal : cut.Corner.Two.Normal);
+        Vector3D across = new(first ? cut.Corner.One.Inward : cut.Corner.Two.Inward);
+        Vector3D along = new(cut.Corner.Along);
+        Point3D start = cut.Corner.Start;
+        Point3D At(double place, double down) =>
+            (first ? cut.Contact1(start.Translated(along * place)) : cut.Contact2(start.Translated(along * place))).Translated(normal * -down);
+        var sheets = new List<Shape>();
+        var bounds = new (double From, double To, double Whole)[pieces.Count];
+        for (int k = 0; k < pieces.Count; k++)
+        {
+            (double from, double to) = pieces[k];
+            double shrink = Math.Min((to - from) / 4, 10 * tolerance);
+            Point3D p1 = At(from + shrink, top), p2 = At(to - shrink, top), p3 = At(to - shrink, depth), p4 = At(from + shrink, depth);
+            var wire = new MakeWire();
+            wire.Add(new MakeEdge(p1, p2).Edge());
+            wire.Add(new MakeEdge(p2, p3).Edge());
+            wire.Add(new MakeEdge(p3, p4).Edge());
+            wire.Add(new MakeEdge(p4, p1).Edge());
+            var face = new MakeFace(new Plane3D(p1, new Direction3D(across)), wire.Wire());
+            if (!face.IsDone)
+            {
+                return empty;
+            }
+            sheets.Add(face.Face());
+            bounds[k] = (from + shrink, to - shrink, p2.DistanceTo(p1) * p3.DistanceTo(p2));
+        }
+        Shape? common = sheets.Count == 0 ? null : Boolean(new Common(), shape, sheets, out _);
+        if (common is null)
+        {
+            return empty;
+        }
+        var area = new double[pieces.Count];
+        foreach (Face piece in common.Value.AllFaces())
+        {
+            double low = double.PositiveInfinity, high = double.NegativeInfinity;
+            foreach (Vertex vertex in piece.AllVertices())
+            {
+                double place = new Vector3D(start, Tool.Pnt(vertex)).Dot(along);
+                low = Math.Min(low, place);
+                high = Math.Max(high, place);
+            }
+            double faceArea = Integral.Area(piece);
+            for (int k = 0; k < pieces.Count; k++)
+            {
+                if (low > high || (low <= bounds[k].To + tolerance && high >= bounds[k].From - tolerance))
+                {
+                    area[k] += faceArea;
+                }
+            }
+        }
+        for (int k = 0; k < pieces.Count; k++)
+        {
+            empty[k] = area[k] <= 1e-9 * bounds[k].Whole;
+        }
+        return empty;
+    }
+
     // Each cut's change by its own convexity: cut where convex, added where concave (unit 18E), the same figures as one sign for all
     private static EngineOutcome? Checked(Shape shape, Shape solid, History history, Cutter[] cuts)
     {
@@ -566,7 +636,7 @@ internal static partial class FilletLimits
     // tolerance can move a face by over its area, which is the larger part only at the smallest sizes. Where it's known which faces the
     // answer kept, the shape's figures are those faces' and the ones it lost, and the answer's those kept and the new: the faces kept
     // are integrated once, not twice, and each face adds the same as in the whole (unit 13B)
-    private static EngineOutcome? Checked(Shape shape, Shape solid, History history, double volumeChange, double areaChange, (Shape Source, Func<Face, bool> IsNew)[] made, bool ownSize,
+    private static EngineOutcome? Checked(Shape shape, Shape solid, History history, double volumeChange, double? areaChange, (Shape Source, Func<Face, bool> IsNew)[] made, bool ownSize,
                                           FacesChanged? changed = null)
     {
         double before, after, areaBefore, areaAfter;
@@ -583,10 +653,12 @@ internal static partial class FilletLimits
             (after, areaAfter) = (Integral.Volume(solid), Integral.Area(solid));
         }
         double volume = before + volumeChange;
-        double area = areaBefore + areaChange;
-        double slack = ownSize ? Tolerance * area : 0;
+        // No area change (lane FF's cut through, decision 90604): what the cut takes away isn't known apart from the cut, so only
+        // the volume is held to it, by the shape's area before and after
+        double area = areaBefore + (areaChange ?? 0);
+        double slack = ownSize ? Tolerance * (areaChange is null ? Math.Max(area, areaAfter) : area) : 0;
         double perimeter = ownSize ? 10 * Tolerance * Math.Sqrt(area) : 0;
-        if (Math.Abs(after - volume) > Allowed(volume, ownSize) + slack || Math.Abs(areaAfter - area) > Allowed(area, ownSize) + perimeter
+        if (Math.Abs(after - volume) > Allowed(volume, ownSize) + slack || (areaChange is not null && Math.Abs(areaAfter - area) > Allowed(area, ownSize) + perimeter)
             || Validity.Problem(solid, "The fillet") is not null)
         {
             return null;
@@ -736,6 +808,13 @@ internal static partial class FilletLimits
     /// <summary>What's cut from one corner, and how.</summary>
     private readonly partial record struct Cutter(Corner Corner, double On1, double On2, double? Radius, Circle3D? Rim = null)
     {
+        /// <summary>Where a contact runs past the end of its face (a far edge of any shape, the outline not coming back round beyond
+        /// it; decision 90623), the least width of that face found along the edge: the cut is then given with 90609's warning.</summary>
+        public double? PastWidth { get; init; }
+
+        /// <summary>Whether <see cref="PastWidth"/> is the face's own width, what fits, not the least found at the points asked.</summary>
+        public bool PastExact { get; init; }
+
         /// <summary>What the cut does to the volume: takes away where the corner is convex, adds where it's concave.</summary>
         public double Sign => Corner.IsConvex ? -1 : 1;
 
@@ -820,9 +899,9 @@ internal static partial class FilletLimits
             ? r * (Math.PI - Corner.Angle)
             : Contact1(Corner.Start).DistanceTo(Contact2(Corner.Start));
 
-        private Point3D Contact1(in Point3D at) => at.Translated(new Vector3D(Corner.One.Inward) * On1);
+        internal Point3D Contact1(in Point3D at) => at.Translated(new Vector3D(Corner.One.Inward) * On1);
 
-        private Point3D Contact2(in Point3D at) => at.Translated(new Vector3D(Corner.Two.Inward) * On2);
+        internal Point3D Contact2(in Point3D at) => at.Translated(new Vector3D(Corner.Two.Inward) * On2);
 
         private Point3D Centre(in Point3D at)
         {
@@ -831,26 +910,28 @@ internal static partial class FilletLimits
         }
 
         /// <summary>The solid to cut or add. One to cut stands out past the faces and the edge's ends, so that it shares no face
-        /// with the shape; one to add has to be flush with both.</summary>
-        public Shape Tool()
+        /// with the shape; one to add has to be flush with both. <paramref name="flush"/>: one to cut flush with the faces too, still
+        /// past the ends, so that it cuts nothing that lies against the faces outside the corner (decision 90612, placeholder).</summary>
+        public Shape Tool(bool flush = false)
         {
             if (Rim is { } rim)
             {
-                return RimTool(rim);
+                return RimTool(rim, flush);
             }
             double margin = Corner.IsConvex ? Math.Max(1, Math.Max(Corner.Length, Math.Max(On1, On2))) : 0;
-            return PrismTool(-margin, Corner.Length + margin, margin);
+            return PrismTool(-margin, Corner.Length + margin, margin, flush);
         }
 
-        /// <summary>The section, running from one place along the edge to another, and standing out past the faces by a margin.</summary>
-        public Shape PrismTool(double from, double to, double margin)
+        /// <summary>The section, running from one place along the edge to another, and standing out past the faces by a margin
+        /// unless <paramref name="flush"/>.</summary>
+        public Shape PrismTool(double from, double to, double margin, bool flush = false)
         {
             Direction3D along = Corner.Along;
             Point3D at = Corner.Start.Translated(new Vector3D(along) * from);
             Point3D p1 = Contact1(at), p2 = Contact2(at);
             var wire = new MakeWire();
             wire.Add(Curved(at, p1, p2));
-            if (Corner.IsConvex)
+            if (Corner.IsConvex && !flush)
             {
                 Vector3D n1 = new(Corner.One.Normal), n2 = new(Corner.Two.Normal);
                 Point3D a = p2.Translated(n2 * margin);
@@ -872,7 +953,7 @@ internal static partial class FilletLimits
         }
 
         // The section turned about the axis. One to cut stands out past both faces by as much as it can without reaching the axis
-        private Shape RimTool(Circle3D rim)
+        private Shape RimTool(Circle3D rim, bool flush)
         {
             Point3D at = Corner.Start;
             Line3D axisLine = new(rim.Axis);
@@ -885,7 +966,7 @@ internal static partial class FilletLimits
             Point3D p1 = OnAxisIfNear(Contact1(at)), p2 = OnAxisIfNear(Contact2(at));
             var wire = new MakeWire();
             wire.Add(Curved(at, p1, p2));
-            if (Corner.IsConvex)
+            if (Corner.IsConvex && !flush)
             {
                 Vector3D n1 = new(Corner.One.Normal), n2 = new(Corner.Two.Normal);
                 double margin = Math.Max(1, Math.Max(rim.Radius, Math.Max(On1, On2)));
@@ -960,6 +1041,38 @@ internal static partial class FilletLimits
                 default:
                     return false;
             }
+        }
+
+        /// <summary>Whether a point lies in what a straight edge's cut takes away, to a tolerance: between the edge's ends, inside both
+        /// faces' planes, short of both contact lines, and outside the round (or on the edge's side of the chamfer's plane). False on a
+        /// rim (decision 90615, placeholder).</summary>
+        public bool Removes(in Point3D p, double tolerance)
+        {
+            if (Rim is not null)
+            {
+                return false;
+            }
+            Vector3D from = new(Corner.Start, p);
+            double along = from.Dot(new Vector3D(Corner.Along));
+            if (along < -tolerance || along > Corner.Length + tolerance
+                || from.Dot(new Vector3D(Corner.One.Normal)) > tolerance || from.Dot(new Vector3D(Corner.Two.Normal)) > tolerance)
+            {
+                return false;
+            }
+            Point3D c1 = Contact1(Corner.Start), c2 = Contact2(Corner.Start);
+            if (new Vector3D(c1, p).Dot(new Vector3D(Corner.One.Inward)) > tolerance || new Vector3D(c2, p).Dot(new Vector3D(Corner.Two.Inward)) > tolerance)
+            {
+                return false;
+            }
+            if (Radius is { } r)
+            {
+                Vector3D off = new(Centre(Corner.Start), p);
+                off -= new Vector3D(Corner.Along) * off.Dot(new Vector3D(Corner.Along));
+                return off.Magnitude >= r - tolerance;
+            }
+            Vector3D normal = new Vector3D(c1, c2).Cross(new Vector3D(Corner.Along));
+            double side = normal.Dot(new Vector3D(c1, p)), edge = normal.Dot(new Vector3D(c1, Corner.Start));
+            return side * Math.Sign(edge) >= -tolerance * normal.Magnitude;
         }
 
         /// <summary>Whether a face of the result lies on the fillet's cylinder, or the chamfer's plane.</summary>

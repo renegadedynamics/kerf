@@ -27,7 +27,7 @@ internal static class ShapeTransforms
     private static void CheckScale(double factor)
     {
         if (factor == 0 || !double.IsFinite(factor))
-            throw new ArgumentException($"A scale factor must be finite and not zero: this one is {factor}.");
+            throw new LayerArgumentException($"A scale factor must be finite and not zero: this one is {factor}.");
     }
 
     // Zero is allowed only along an axis the shape has no extent on: a sketch in XY scaled by (2, 1, 0)
@@ -37,7 +37,7 @@ internal static class ShapeTransforms
         {
             Vector3D size = shape.BoxWithWarnings().Size;
             if (factors.X == 0 && size.X > Constants.Tolerance || factors.Y == 0 && size.Y > Constants.Tolerance || factors.Z == 0 && size.Z > Constants.Tolerance)
-                throw new ArgumentException($"A scale factor of zero would collapse this shape: {factors.X}, {factors.Y}, {factors.Z} on a size of {size.X}, {size.Y}, {size.Z}.");
+                throw new LayerArgumentException($"A scale factor of zero would collapse this shape: {factors.X}, {factors.Y}, {factors.Z} on a size of {size.X}, {size.Y}, {size.Z}.");
         }
         if (factors.X != 0)
             CheckScale(factors.X);

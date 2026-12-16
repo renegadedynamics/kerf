@@ -351,7 +351,7 @@ internal class WireCurveAdaptor : CurveAdaptorBase
         for (int ii = 1; ii <= _curves!.Length(); ii++)
         {
             EdgeCurveAdaptor c = _curves.ChangeValue(ii);
-            double[] own = IntegrationSpans.Of(c);
+            double[] own = IntegrationSpans.Of(c, everyKnot: true);
             InvPrepare(ii, out double f, out double delta);
             double start = _knots!.Value(ii);
             foreach (double t in own)

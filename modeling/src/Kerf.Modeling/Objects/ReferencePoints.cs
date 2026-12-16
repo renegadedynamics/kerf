@@ -81,7 +81,7 @@ public static class ReferencePoints
         CheckFraction(u, nameof(u));
         CheckFraction(v, nameof(v));
         if (face.IsDefault || face.IsEmpty)
-            throw new ArgumentException("The face is empty.", nameof(face));
+            throw new LayerArgumentException("The face is empty.", nameof(face));
         return Failures.Try(() =>
         {
             var point = face.PositionAt(u, v);
@@ -104,9 +104,9 @@ public static class ReferencePoints
     public static Point3D Cylindrical(Axis3D axis, Vector3D reference, double radius, Angle angle, double along)
     {
         if (!double.IsFinite(radius) || radius < 0)
-            throw new ArgumentException($"The radius must be finite and not less than 0, not {radius.ToString(CultureInfo.InvariantCulture)}.", nameof(radius));
+            throw new LayerArgumentException($"The radius must be finite and not less than 0, not {radius.ToString(CultureInfo.InvariantCulture)}.", nameof(radius));
         if (!double.IsFinite(along))
-            throw new ArgumentException("The distance along the axis must be finite.", nameof(along));
+            throw new LayerArgumentException("The distance along the axis must be finite.", nameof(along));
         var (a, x, y) = Basis(axis, reference);
         var (cos, sin) = CosSin(angle, nameof(angle));
         return axis.Origin + a * along + (x * cos + y * sin) * radius;
@@ -122,9 +122,9 @@ public static class ReferencePoints
     public static Point3D Spherical(Axis3D axis, Vector3D reference, double radius, Angle azimuth, Angle elevation)
     {
         if (!double.IsFinite(radius) || radius < 0)
-            throw new ArgumentException($"The radius must be finite and not less than 0, not {radius.ToString(CultureInfo.InvariantCulture)}.", nameof(radius));
+            throw new LayerArgumentException($"The radius must be finite and not less than 0, not {radius.ToString(CultureInfo.InvariantCulture)}.", nameof(radius));
         if (!double.IsFinite(elevation.Degrees) || elevation.Degrees is < -90 or > 90)
-            throw new ArgumentException($"The elevation must be from -90° to 90°, not {elevation}.", nameof(elevation));
+            throw new LayerArgumentException($"The elevation must be from -90° to 90°, not {elevation}.", nameof(elevation));
         var (a, x, y) = Basis(axis, reference);
         var (cosA, sinA) = CosSin(azimuth, nameof(azimuth));
         var (cosE, sinE) = CosSin(elevation, nameof(elevation));
@@ -147,9 +147,9 @@ public static class ReferencePoints
     public static Result<ImmutableArray<EdgeFaceMeeting>> Intersections(Edge edge, Face face, MeetingOptions? options = null)
     {
         if (edge.IsDefault || edge.IsEmpty)
-            throw new ArgumentException("The edge is empty.", nameof(edge));
+            throw new LayerArgumentException("The edge is empty.", nameof(edge));
         if (face.IsDefault || face.IsEmpty)
-            throw new ArgumentException("The face is empty.", nameof(face));
+            throw new LayerArgumentException("The face is empty.", nameof(face));
         // The options' other settings kept, their tolerance Kerf.Modeling's where they leave it unset (review 1's S4)
         options ??= new MeetingOptions();
         return edge.FindMeetings(face, options with { Tolerance = options.Tolerance ?? Constants.Tolerance });
@@ -185,7 +185,7 @@ public static class ReferencePoints
     internal static void CheckFraction(double fraction, string name)
     {
         if (!(fraction >= 0 && fraction <= 1))
-            throw new ArgumentException($"A fraction is from 0 to 1, not {fraction.ToString(CultureInfo.InvariantCulture)}.", name);
+            throw new LayerArgumentException($"A fraction is from 0 to 1, not {fraction.ToString(CultureInfo.InvariantCulture)}.", name);
     }
 
     // The axis's direction, the reference made square to it, and the third direction of a right-handed frame
@@ -193,11 +193,11 @@ public static class ReferencePoints
     {
         double length = reference.Magnitude;
         if (!(length > 0) || !double.IsFinite(length))
-            throw new ArgumentException("The reference direction must have a finite length more than 0.", nameof(reference));
+            throw new LayerArgumentException("The reference direction must have a finite length more than 0.", nameof(reference));
         Vector3D a = axis.Direction;
         var x = reference - a * a.Dot(reference);
         if (!(x.Magnitude > 1e-9 * length))
-            throw new ArgumentException("The reference direction lies along the axis, so it says no direction round it.", nameof(reference));
+            throw new LayerArgumentException("The reference direction lies along the axis, so it says no direction round it.", nameof(reference));
         x = x.Normalized();
         return (a, x, a.Cross(x));
     }
@@ -207,7 +207,7 @@ public static class ReferencePoints
     {
         double degrees = angle.Degrees;
         if (!double.IsFinite(degrees))
-            throw new ArgumentException("The angle must be finite.", name);
+            throw new LayerArgumentException("The angle must be finite.", name);
         double turn = degrees - 360 * Math.Floor(degrees / 360);
         return turn switch
         {
@@ -242,17 +242,17 @@ public static class ReferencePoints
         internal static Walk Of(Edge edge, string name)
         {
             if (edge.IsDefault || edge.IsEmpty)
-                throw new ArgumentException("The edge is empty.", name);
+                throw new LayerArgumentException("The edge is empty.", name);
             return new Walk([edge], edge.IsClosed);
         }
 
         internal static Walk Of(Wire wire, string name)
         {
             if (wire.IsDefault || wire.IsEmpty)
-                throw new ArgumentException("The wire is empty.", name);
+                throw new LayerArgumentException("The wire is empty.", name);
             var edges = wire.Edges().ToArray();
             if (edges.Length == 0)
-                throw new ArgumentException("The wire has no edges.", name);
+                throw new LayerArgumentException("The wire has no edges.", name);
             return new Walk(edges, wire.IsClosed);
         }
 

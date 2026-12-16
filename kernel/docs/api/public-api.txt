@@ -45,6 +45,7 @@ public static class Kerf.Exchange.ExchangeDiagnostics
   public static DiagnosticCode PrimitiveSkipped { get; }
   public static DiagnosticCode RootScaled { get; }
   public static DiagnosticCode Stopped { get; }
+  public static DiagnosticCode ToleranceGrown { get; }
   public static DiagnosticCode TrailingData { get; }
   public static DiagnosticCode TrianglesDropped { get; }
   public static DiagnosticCode UnitMissing { get; }
@@ -230,6 +231,7 @@ public sealed record Kerf.Diagnostic : IEquatable<Diagnostic>
   public override int GetHashCode()
   public override string ToString()
   public static Diagnostic Error(DiagnosticCode code, string message)
+  public static Diagnostic Info(DiagnosticCode code, string message)
   public static Diagnostic Warning(DiagnosticCode code, string message)
   public static Whose Whose(Exception exception)
 public readonly record struct Kerf.DiagnosticCode : IEquatable<DiagnosticCode>
@@ -1655,8 +1657,9 @@ public abstract class Kerf.ResultFailureException : InvalidOperationException, I
   public Diagnostic Error { get; }
   public ImmutableArray<Diagnostic> Diagnostics { get; }
 public enum Kerf.Severity
-  Warning = 0
-  Error = 1
+  Info = 0
+  Warning = 1
+  Error = 2
 public readonly struct Kerf.Topology.Placement : IEquatable<Placement>, IGeometry
   public Placement()
   public Placement(in Transform3D transform)
@@ -1696,6 +1699,7 @@ public enum Kerf.Whose
   NotKerfs = 0
   Refusal = 1
   Bug = 2
+  Caller = 3
 
 assembly Kerf.Kernel.ModelingAlgorithms
 public static class Kerf.Booleans.BooleanChecks
@@ -1713,6 +1717,7 @@ public static class Kerf.Booleans.BooleanDiagnostics
   public static DiagnosticCode RetriedWithInputsSwapped { get; }
   public static DiagnosticCode RetriedWithSeparateCrossingVertices { get; }
   public static DiagnosticCode RetriedWithSpheresTurned { get; }
+  public static DiagnosticCode SectionContactMissed { get; }
   public static DiagnosticCode SectionEdgeLost { get; }
   public static DiagnosticCode ToleranceGrown { get; }
 public enum Kerf.Booleans.BooleanKind
@@ -2300,11 +2305,14 @@ public static class Kerf.Fillets.FilletDiagnostics
   public static DiagnosticCode NoStartingSolution { get; }
   public static DiagnosticCode NotPlanar { get; }
   public static DiagnosticCode NotRounded { get; }
+  public static DiagnosticCode OffRound { get; }
+  public static DiagnosticCode PastFaceEnd { get; }
   public static DiagnosticCode RadiusChangesAtACorner { get; }
   public static DiagnosticCode SelfIntersecting { get; }
   public static DiagnosticCode SizeNotComputed { get; }
   public static DiagnosticCode TangencyError { get; }
   public static DiagnosticCode TangentEnd { get; }
+  public static DiagnosticCode ThroughWall { get; }
   public static DiagnosticCode TimedOut { get; }
   public static DiagnosticCode TooLarge { get; }
   public static DiagnosticCode TooSmall { get; }
