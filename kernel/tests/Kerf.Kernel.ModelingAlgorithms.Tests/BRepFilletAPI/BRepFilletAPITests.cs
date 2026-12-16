@@ -126,6 +126,81 @@ public class BRepFilletAPITests
         Assert.True(new Analyzer(aFillet.Shape()).IsValid());
     }
 
+    // A frozen box whose four upright edges are looser (1e-5) than their vertices (1e-7): the fillet or chamfer of its top loop
+    // splits them, and Compute raises the tolerance of their bottom vertices to theirs, as OCCT does in place (decision 1136).
+    // In the working overlay (unit 10H5) the bottom face, kept whole, then comes out as a new TShape
+    private static Shape LooseUprightsBox()
+    {
+        Shape aBox = TestCopies.ExactCopyForWrite(Box(), out History _);
+        BrepBuilder aB = new();
+        for (Explorer ex = new(aBox, ShapeKind.Edge); ex.More(); ex.Next())
+        {
+            Edge E = ShapeCasts.Edge(ex.Current());
+            if (Math.Abs(Tool.Pnt(Exploration.FirstVertex(E)).Z - Tool.Pnt(Exploration.LastVertex(E)).Z) > 1.0)
+            {
+                aB.UpdateEdge(E, 1.0e-5);
+            }
+        }
+        aBox.TShape()!.FreezeGraph();
+        return aBox;
+    }
+
+    private static Face FaceAt(in Shape S, double z) =>
+        ShapeCasts.Face(Faces(S).Single(F => AllAt(new Explorer(F, ShapeKind.Vertex), z)));
+
+    private static bool AllAt(Explorer ex, double z)
+    {
+        for (; ex.More(); ex.Next())
+        {
+            if (Math.Abs(Tool.Pnt(ShapeCasts.Vertex(ex.Current())).Z - z) > 1.0e-9)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    [Fact]
+    public void AFaceKeptWholeThatTheComputationWroteIntoIsInTheHistoryAsItsCopy()
+    {
+        // Lane FF round 13: IsDeleted called such a face deleted and Modified named nothing (decision 1136's rule, which the
+        // copy at entry kept, lost with it in 10H5), so FilletLimits.LostBeside refused a right fillet on a loft as having
+        // removed a feature beside the edge. Faces of the result looked up apart from the history: one at z 0, 10 by 10
+        Shape aBox = LooseUprightsBox();
+        Face aBottom = FaceAt(aBox, 0.0);
+        List<Edge> aTop = [];
+        for (Explorer ex = new(FaceAt(aBox, 10.0), ShapeKind.Edge); ex.More(); ex.Next())
+        {
+            aTop.Add(ShapeCasts.Edge(ex.Current()));
+        }
+
+        MakeFillet aFillet = new(aBox);
+        foreach (Edge E in aTop)
+        {
+            aFillet.Add(1.0, E);
+        }
+        MakeChamfer aChamfer = new(aBox);
+        foreach (Edge E in aTop)
+        {
+            aChamfer.Add(1.0, E);
+        }
+        foreach (MakeShape aMaker in new MakeShape[] { aFillet, aChamfer })
+        {
+            Shape aResult = aMaker.Shape();
+            Assert.True(aMaker.IsDone);
+            Assert.True(new Analyzer(aResult).IsValid());
+            Face aBottomNow = FaceAt(aResult, 0.0);
+            Assert.Equal(100.0, ReconComparison.Area(aBottomNow), 1.0e-9);
+            // the case asked: the bottom face is a copy, its vertices' tolerances raised to the upright edges'
+            Assert.False(aBottomNow.IsSame(aBottom));
+            Assert.True(Tool.Tolerance(ShapeCasts.Vertex(new Explorer(aBottomNow, ShapeKind.Vertex).Current())) >= 1.0e-5);
+            Assert.False(aMaker.IsDeleted(aBottom));
+            Assert.True(aMaker.Modified(aBottom).Single().IsSame(aBottomNow));
+            // and the caller's shape is unwritten
+            Assert.Equal(1.0e-7, Tool.Tolerance(ShapeCasts.Vertex(new Explorer(aBottom, ShapeKind.Vertex).Current())));
+        }
+    }
+
     [Fact]
     public void TheEvolvingRadii()
     {

@@ -408,17 +408,33 @@ internal class MakeChamfer : LocalOperation
                 _generated.Append(it.Value());
             }
         }
+        // A face kept whole that the computation wrote into (a vertex's tolerance raised) is in the result as the overlay's new
+        // TShape: modified into it (Kerf; decision 1136's rule, restored in lane FF round 13)
+        if (_generated.IsEmpty() && KeptAs(F) is { IsDefault: false } kept)
+        {
+            _generated.Append(kept);
+        }
         return _generated;
     }
 
     //=================================================================================================
 
-    /// <summary>True if the face <paramref name="f"/> is neither in the result nor split.</summary>
+    /// <summary>
+    /// True if the face <paramref name="f"/> is neither in the result, itself or as the new TShape the computation's overlay
+    /// gave it, nor split (decision 1136: a face kept whole whose vertex's tolerance was raised is in the result as its copy).
+    /// </summary>
     public override bool IsDeleted(in Shape f)
     {
-        Shape work = f;
-        return !(_map.Contains(f) || _map.Contains(work) || _builder.Builder().IsSplit(work, Out)
-                 || _builder.Builder().IsSplit(work, In)
-                 || _builder.Builder().IsSplit(work, On));
+        return !(_map.Contains(f) || !KeptAs(f).IsDefault || _builder.Builder().IsSplit(f, Out)
+                 || _builder.Builder().IsSplit(f, In)
+                 || _builder.Builder().IsSplit(f, On));
+    }
+
+    // The new TShape the computation's overlay gave the caller's face f, where it's a face of the result (Kerf, decision 1136;
+    // lane FF round 13: 10H5's overlay had left this out, so such a face was called deleted and Modified named nothing)
+    private Shape KeptAs(in Shape f)
+    {
+        Shape now = _builder.Final(f);
+        return !ReferenceEquals(now.TShape(), f.TShape()) && _map.Contains(now) ? now : default;
     }
 }
