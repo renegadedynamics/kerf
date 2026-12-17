@@ -21,3 +21,11 @@
   applied 1.4e-4: **`Patch` results change** where a tolerance larger than that was given (a gap it should have closed
   was refused). `Report.AppliedTolerance` says what was applied. Code reading `options.Tolerance` as a `double` needs
   `?? PatchOptions.DefaultTolerance`.
+
+### Fixed (fix-up 2)
+
+- `NetworkSurface`: closed rails with the first section repeated as the last at their seam (the only form the exact
+  construction builds closed rails in) build, where they were refused as two sections running together (decision 92913).
+- `NetworkSurface`: curves meeting at a tip (rails on to a nose) are refused as the kernel's failure at the tip
+  (`modeling.network-failed`, value `tip` 1), not as a fold (decision 92914).
+- `NetworkSurface`: `modeling.network-inexact` names rational curves as the cause only when there are some.

@@ -153,6 +153,7 @@ internal static class NetworkBuilder
 
         // Each section crosses each rail once, within a tenth of the tolerance
         var errors = new List<Diagnostic>();
+        var crossings = new List<Point3D>();
         double cornerGap = 0;
         foreach (var s in sections)
             foreach (var r in rails)
@@ -182,11 +183,13 @@ internal static class NetworkBuilder
                     continue;
                 }
                 cornerGap = Math.Max(cornerGap, contact.Gap);
+                crossings.Add(contact.At);
             }
         // No two sections, and no two rails, meet but at their ends (decision 92910): two rails that cross make the
         // surface between them fold over (a bow-tie) or pass through itself, whatever the normals do
-        MeetOnlyAtEnds(sections, tolerance, size, errors, token);
-        MeetOnlyAtEnds(rails, tolerance, size, errors, token);
+        var tips = new List<Tip>();
+        MeetOnlyAtEnds(sections, rails, tolerance, size, errors, tips, token);
+        MeetOnlyAtEnds(rails, sections, tolerance, size, errors, tips, token);
         if (errors.Count > 0)
             throw Failures.Failed([.. errors]);
 
@@ -209,8 +212,13 @@ internal static class NetworkBuilder
             else
             {
                 (worst, exactDeviation) = (measured.Worst, measured.Deviation);
+                // Rational curves are named as the cause only where there are some (review 2, finding 4)
+                var rational = all.Where(c => c.Curve.ToBSpline().TryGetValue(out var b) && b.IsRational).ToList();
+                string why = rational.Count > 0
+                    ? string.Create(CultureInfo.InvariantCulture, $"{Named(rational)} {(rational.Count == 1 ? "is" : "are")} rational, and rational curves of mixed weights (circular arcs of different spans, say) are more than the exact construction can hold together")
+                    : "the exact construction doesn't hold its curves together within it";
                 inexact = string.Create(CultureInfo.InvariantCulture,
-                    $"The network surface built exactly through its curves is {measured.Deviation:G3} mm from {measured.Worst.Strand.Name} {measured.Worst.Strand.Index + 1} at {Formatting.Point(measured.Worst.At)}, more than its tolerance of {tolerance:G3} mm: its curves are rational and of mixed weights (circular arcs of different spans, say), which the exact construction can't hold together.");
+                    $"The network surface built exactly through its curves is {measured.Deviation:G3} mm from {measured.Worst.Strand.Name} {measured.Worst.Strand.Index + 1} at {Formatting.Point(measured.Worst.At)}, more than its tolerance of {tolerance:G3} mm: {why}.");
             }
         }
         else
@@ -229,7 +237,22 @@ internal static class NetworkBuilder
             // are the refusal: an approximation that folds says the curves cross over each other between their crossings)
             var fitted = Fitted(sections, rails, tolerance, token);
             if (fitted is { } f)
-                CheckFolds(f.Surface.Surface, f.Measure);
+                try
+                {
+                    CheckFolds(f.Surface.Surface, f.Measure);
+                }
+                catch (ModelingException e) when (TipNear(e, tips, crossings, tolerance) is { } tip)
+                {
+                    // The exact construction failed (or came out off its curves) where curves of one family meet at a tip,
+                    // and the fit folds at it: the tip is the cause, not a fold in the network (review 2, finding 3;
+                    // decision 92914)
+                    var folded = e.Diagnostics.First(d => d.Code == ModelingDiagnostics.NetworkFolds);
+                    var failed = Located(Diagnostic.Error(ModelingDiagnostics.NetworkFailed, string.Create(CultureInfo.InvariantCulture,
+                            $"{inexact} {Named(tip.Curves, true)} meet at a tip at {Formatting.Point(tip.At)}, which the exact construction can't build through; fitted approximately, the surface folds back on itself at the tip (near {Formatting.Point(FoldAt(folded))}), so it is refused, with AllowApproximate or without. End the {tip.Curves[0].Name}s short of the tip on a {(tip.Curves[0].IsSection ? "rail" : "section")} across them, and close the end another way (a Patch, say).")), tip.At)
+                        .WithValue("tip", 1).WithValue(tip.Curves[0].Name, tip.Curves[0].Index).WithValue("other", tip.Curves[1].Index)
+                        .WithShapes([.. tip.Curves.Select(c => (Shape)c.Edge)]);
+                    throw kernel is null ? Failures.Failed([failed]) : Failures.Failed([failed, kernel]);
+                }
             if (fitted is { } within && within.Measure.Deviation <= tolerance && request.Options.AllowApproximate)
                 (gordon, measure) = (within.Surface with { IsApproximate = true }, within.Measure);
             else
@@ -347,8 +370,13 @@ internal static class NetworkBuilder
     /// through another. Where they meet at their ends (a tip, a pole every rail runs into), the surface's side collapses
     /// there, which a surface may do.
     /// </summary>
-    private static void MeetOnlyAtEnds(List<Strand> family, double tolerance, double size, List<Diagnostic> errors, CancellationToken token)
+    private static void MeetOnlyAtEnds(List<Strand> family, List<Strand> across, double tolerance, double size, List<Diagnostic> errors,
+                                       List<Tip> tips, CancellationToken token)
     {
+        // Where every curve across is closed, one pair of this family may be the same curve at their seam: the first
+        // and the last, closing the surface round (decision 92913)
+        bool closedAcross = across.All(c => c.ClosedWithin(tolerance));
+        bool seamTaken = false;
         for (int a = 0; a < family.Count; a++)
             for (int b = a + 1; b < family.Count; b++)
             {
@@ -356,8 +384,17 @@ internal static class NetworkBuilder
                 Strand x = family[a], y = family[b];
                 var (contacts, _) = Contacts(x, y, tolerance, size);
                 var inside = contacts.Where(c => !(AtEnd(x, c.At, tolerance) && AtEnd(y, c.At, tolerance))).OrderBy(c => c.S).ToList();
-                if (inside.Count == 0)
+                if (inside.Count > 0 && closedAcross && !seamTaken && Coincide(x, y, tolerance) && across.All(c => DistanceToCurve(x, c.P[0]) <= tolerance))
+                {
+                    seamTaken = true;
                     continue;
+                }
+                if (inside.Count == 0)
+                {
+                    foreach (var c in contacts)
+                        AddTip(tips, c.At, x, y, tolerance);
+                    continue;
+                }
                 string name = x.Name, plural = x.IsSection ? "sections" : "rails";
                 string how = inside.Count > 1 && RunTogether(x, y, inside, tolerance)
                     ? string.Create(CultureInfo.InvariantCulture, $"run together within the tolerance from {Formatting.Point(inside[0].At)} to {Formatting.Point(inside[^1].At)}")
@@ -368,6 +405,59 @@ internal static class NetworkBuilder
                     .WithShapes([x.Edge, y.Edge]));
             }
     }
+
+    /// <summary>A point where curves of one family meet at their ends.</summary>
+    private sealed record Tip(Point3D At, List<Strand> Curves);
+
+    private static void AddTip(List<Tip> tips, Point3D at, Strand x, Strand y, double tolerance)
+    {
+        var tip = tips.FirstOrDefault(t => t.At.DistanceTo(at) <= 10 * tolerance && t.Curves[0].IsSection == x.IsSection);
+        if (tip is null)
+            tips.Add(tip = new Tip(at, []));
+        foreach (var c in new[] { x, y })
+            if (!tip.Curves.Contains(c))
+                tip.Curves.Add(c);
+        tip.Curves.Sort((p, q) => p.Index.CompareTo(q.Index));
+    }
+
+    /// <summary>
+    /// The tip a fold refused in <paramref name="e"/> lies at, if any: no further from it than the nearest crossing of a
+    /// section and a rail other than at the tip, so within the cells that run into the tip.
+    /// </summary>
+    private static Tip? TipNear(ModelingException e, List<Tip> tips, List<Point3D> crossings, double tolerance)
+    {
+        if (tips.Count == 0 || e.Diagnostics.FirstOrDefault(d => d.Code == ModelingDiagnostics.NetworkFolds) is not { } fold
+            || !fold.TryGetValue("x", out _))
+            return null;
+        var at = FoldAt(fold);
+        foreach (var tip in tips)
+        {
+            double reach = crossings.Where(c => c.DistanceTo(tip.At) > 10 * tolerance).Select(c => c.DistanceTo(tip.At)).DefaultIfEmpty(double.PositiveInfinity).Min();
+            if (at.DistanceTo(tip.At) <= reach)
+                return tip;
+        }
+        return null;
+    }
+
+    private static Point3D FoldAt(Diagnostic d) =>
+        d.TryGetValue("x", out var x) && d.TryGetValue("y", out var y) && d.TryGetValue("z", out var z) ? new Point3D(x, y, z) : Point3D.Origin;
+
+    // "Rail 2", "Sections 1 and 3", "Rails 1, 2, 3 and 4", "Sections 1 and 2, and rail 3"
+    private static string Named(List<Strand> curves, bool capital = false)
+    {
+        static string And(List<string> items) => items.Count == 1 ? items[0] : $"{string.Join(", ", items[..^1])} and {items[^1]}";
+        var parts = curves.GroupBy(c => c.IsSection).OrderBy(g => g.Key ? 0 : 1).Select(g =>
+        {
+            var numbers = g.OrderBy(c => c.Index).Select(c => (c.Index + 1).ToString(CultureInfo.InvariantCulture)).ToList();
+            return $"{(g.Key ? "section" : "rail")}{(numbers.Count == 1 ? "" : "s")} {And(numbers)}";
+        }).ToList();
+        string said = parts.Count == 1 ? parts[0] : $"{parts[0]}, and {parts[1]}";
+        return capital ? $"{char.ToUpperInvariant(said[0])}{said[1..]}" : said;
+    }
+
+    // Whether the two curves are the same curve within the tolerance: each one's samples within it of the other
+    private static bool Coincide(Strand a, Strand b, double tolerance) =>
+        a.P.All(p => DistanceToCurve(b, p) <= tolerance) && b.P.All(p => DistanceToCurve(a, p) <= tolerance);
 
     // Whether p is at one of the strand's ends, within the tolerance
     private static bool AtEnd(Strand strand, Point3D p, double tolerance) =>

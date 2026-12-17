@@ -954,9 +954,14 @@ What you get, and what is refused:
 - Two sections, or two rails, that meet anywhere but at their ends are refused before anything is built
   (`modeling.network-folds`, with both indexes and the point): the surface between them would pinch and fold over. A
   surface that folds (its normal turning over, or vanishing inside it) or passes through itself between its curves is
-  refused too (the same code). Those two are sampled, as a loft's are: evidence, not proof. A cell bulging from the Coons patch of its own four curves by more than a quarter of its
+  refused too (the same code). Where the rails are all closed (circles round a tube), repeat the first section as the
+  last at the rails' seam (where they start): the two are the same curve and close the surface round, the only form the
+  exact construction builds closed rails in; any other two that touch are still refused. Those two are sampled, as a loft's are: evidence, not proof. A cell bulging from the Coons patch of its own four curves by more than a quarter of its
   diagonal is a warning (`modeling.network-ripples`): the surface waves between its curves while meeting them, which
   a deliberately wavy network may want. `Report.Ripple` gives the largest figure.
+- Curves of one family that meet at a tip (rails on to a nose) aren't built: the exact construction fails there and a
+  fit folds at the tip, so it is refused as the kernel's failure at the tip (`modeling.network-failed`, value `tip` 1,
+  the point and two of the curves). End them short of the tip on a curve across, and close the end another way.
 - More than 250,000 poles is refused (`modeling.network-too-complex`); `Timeout` bounds the time.
 
 Speed: a 6 x 6 network of lines takes about 45 ms. Splines each with knots of their own make a far larger surface

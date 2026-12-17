@@ -156,6 +156,8 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         var made = NetworkSurface.Make(Shapes(sections), Shapes(rails));
         var error = Refused(made, ModelingDiagnostics.NetworkInexact);
         output.WriteLine(error.Message);
+        // The cause named only because there are rational curves (review 2, finding 4): all ten arcs are
+        Assert.Contains("sections 1, 2, 3, 4 and 5, and rails 1, 2, 3, 4 and 5 are rational", error.Message);
         Assert.True(error.TryGetValue("deviation", out var deviation));
         Curve3D C(Edge e) { e.TryGetCurve(out var c, out var range); return new TrimmedCurve3D(c!, range.Minimum, range.Maximum); }
         var exact = Surfaces.Gordon(sections.Select(C).ToList(), rails.Select(C).ToList(), 1e-4).Value;
@@ -212,6 +214,66 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         Assert.True(solid.IsSuccess, string.Join("; ", solid.Diagnostics));
         Assert.True(solid.Value.IsValid);
         Assert.Equal(Math.PI * 25 * 10, solid.Value.Volume, 6);
+    }
+
+    // Three circles of radius 5 about z, at heights 0, 5 and 10: closed rails
+    private static List<Edge> RingRails() =>
+        [.. new[] { 0.0, 5, 10 }.Select(z => ShapeFactory.Circle(new Circle3D(Frame3D.At(P(0, 0, z), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)), 5)).Value)];
+
+    [Fact]
+    public void Closed_rails_with_the_first_section_repeated_build_the_cylinder()
+    {
+        // The circles start at angle 0, where sections 1 and 5 lie: the same line twice, the surface's seam (decision 92913).
+        // Without the repeat the kernel's exact construction fails, so this is the only exact form for closed rails
+        var rails = RingRails();
+        var sections = Enumerable.Range(0, 5).Select(j => Math.PI / 2 * j)
+            .Select(a => Line(P(5 * Math.Cos(a), 5 * Math.Sin(a), 0), P(5 * Math.Cos(a), 5 * Math.Sin(a), 10))).ToList();
+        var network = Built(NetworkSurface.Make(Shapes(sections), Shapes(rails)));
+        Say("cylinder, closed rails", network);
+        Assert.True(network.Report.Exact);
+        Assert.True(network.Report.RailsClosed);
+        foreach (var p in Grid(network, 40))
+            Assert.True(Math.Abs(Math.Sqrt(p.X * p.X + p.Y * p.Y) - 5) <= 1e-9, $"{p}");
+        Assert.True(Off(network, sections.Concat(rails)) <= 1e-9);
+        // The whole side, once round: 2π·5·10
+        Assert.Equal(2 * Math.PI * 5 * 10, network.Faces().Single().Area, 6);
+    }
+
+    [Fact]
+    public void Two_sections_running_together_over_part_of_their_length_are_still_refused_with_closed_rails()
+    {
+        // Section 5 runs up section 1 (the seam's line, x = 5, y = 0) to z = 5, then leaves it for angle 0.3 at the top:
+        // not the same curve, so not a seam
+        var rails = RingRails();
+        var sections = Enumerable.Range(0, 4).Select(j => Math.PI / 2 * j)
+            .Select(a => Line(P(5 * Math.Cos(a), 5 * Math.Sin(a), 0), P(5 * Math.Cos(a), 5 * Math.Sin(a), 10))).ToList();
+        var bent = new BSplineCurve3D([P(5, 0, 0), P(5, 0, 5), P(5 * Math.Cos(0.3), 5 * Math.Sin(0.3), 10)], [0.0, 1, 2], [2, 1, 2], 1);
+        sections.Add(ShapeFactory.FromCurve(bent).Value);
+        var error = Refused(NetworkSurface.Make(Shapes(sections), Shapes(rails)), ModelingDiagnostics.NetworkFolds);
+        output.WriteLine(error.Message);
+        Assert.True(error.TryGetValue("section", out var s) && s == 0 && error.TryGetValue("other", out var o) && o == 4);
+        Assert.Contains("run together", error.Message);
+        Assert.True(At(error).DistanceTo(P(5, 0, 0)) <= 1);
+    }
+
+    [Fact]
+    public void A_torus_with_its_seams_repeated_passes_the_checks_and_the_kernel_says_it_can_not()
+    {
+        // Minor circles (sections) and major circles (rails), the first of each repeated at the other family's seam: the
+        // seam rule lets both repeats through, and the kernel's exact construction then fails ordering the network, which
+        // is said as the kernel's failure, not a fold
+        Edge Minor(double phi) => ShapeFactory.Circle(new Circle3D(Frame3D.At(P(10 * Math.Cos(phi), 10 * Math.Sin(phi), 0),
+            new Vector3D(Math.Cos(phi), Math.Sin(phi), 0), new Vector3D(-Math.Sin(phi), Math.Cos(phi), 0)), 3)).Value;
+        Edge Major(double theta) => ShapeFactory.Circle(new Circle3D(Frame3D.At(P(0, 0, 3 * Math.Sin(theta)), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)),
+            10 + 3 * Math.Cos(theta))).Value;
+        var angles = Enumerable.Range(0, 5).Select(j => Math.PI / 2 * j).ToList();
+        foreach (var allow in new[] { false, true })
+        {
+            var made = NetworkSurface.Make(Shapes(angles.Select(Minor)), Shapes(angles.Select(Major)), new NetworkSurfaceOptions { AllowApproximate = allow });
+            output.WriteLine(string.Join("; ", made.Diagnostics));
+            Refused(made, ModelingDiagnostics.NetworkFailed);
+            Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkFolds);
+        }
     }
 
     [Fact]
@@ -398,6 +460,60 @@ public class NetworkSurfaceTests(ITestOutputHelper output)
         double zx = (10 + t1 - 10.5) / (0.9 - (10 - 2 * t1) / 10), rx = 10.5 + 0.9 * zx;
         var expected = P(rx * Math.Cos(0.5), rx * Math.Sin(0.5), zx);
         Assert.True(At(error).DistanceTo(expected) <= 1e-9, $"{At(error)} against {expected}");
+    }
+
+    [Theory(Skip = "awaits the sound fold proof (lane SFP)")]
+    [InlineData(0.05)]
+    [InlineData(0.02)]
+    public void A_sheet_crossing_itself_beside_a_boundary_section_is_refused(double f)
+    {
+        // Review 2, finding 2: the spirals' second turn crosses the first only a little way in from section 1 (a fraction
+        // f of the way across), which the sampled fold checks miss
+        double end = 2 * Math.PI + 1, ka = 2 * f, kb = 2 * (1 - f);
+        Point3D A(double t) => P((10 + ka * t) * Math.Cos(t), (10 + ka * t) * Math.Sin(t), 0);
+        Point3D B(double t) => P((30 - kb * t) * Math.Cos(t), (30 - kb * t) * Math.Sin(t), 10);
+        var sa = Spline([.. Enumerable.Range(0, 61).Select(k => A(end * k / 60))]);
+        var sb = Spline([.. Enumerable.Range(0, 61).Select(k => B(end * k / 60))]);
+        var rails = new[] { 0, 2.0, 3.5, 5.0, end }.Select(t => Line(A(t), B(t)));
+        Refused(NetworkSurface.Make(Shapes([sa, sb]), Shapes(rails)), ModelingDiagnostics.NetworkFolds);
+    }
+
+    // Two circles about z (radius 5 at z = 0, 3 at z = 5) and four arcs from them on to a nose at (0, 0, 8)
+    private static (List<Edge> Sections, List<Edge> Rails) Nose() =>
+        ([.. new[] { (0.0, 5.0), (5.0, 3.0) }.Select(c => ShapeFactory.Circle(new Circle3D(Frame3D.At(P(0, 0, c.Item1), new Vector3D(1, 0, 0), new Vector3D(0, 0, 1)), c.Item2)).Value)],
+         [.. Enumerable.Range(0, 4).Select(j => Math.PI / 2 * j).Select(a => Arc(P(5 * Math.Cos(a), 5 * Math.Sin(a), 0), P(3 * Math.Cos(a), 3 * Math.Sin(a), 5), P(0, 0, 8)))]);
+
+    // A flat leaf: two arcs and a line from (0, 0, 0) to (10, 0, 0), meeting at both ends, and three lines across
+    private static (List<Edge> Sections, List<Edge> Rails) Leaf()
+    {
+        // The arcs through (5, ±3): circles about (5, ∓8/3) of radius 17/3
+        static double Y(double x) => -8.0 / 3 + Math.Sqrt(17.0 / 3 * 17.0 / 3 - (x - 5) * (x - 5));
+        return ([.. new[] { 2.5, 5, 7.5 }.Select(x => Line(P(x, -Y(x), 0), P(x, Y(x), 0)))],
+                [Arc(P(0, 0, 0), P(5, -3, 0), P(10, 0, 0)), Line(P(0, 0, 0), P(10, 0, 0)), Arc(P(0, 0, 0), P(5, 3, 0), P(10, 0, 0))]);
+    }
+
+    public static TheoryData<string, bool> Tips => new() { { "nose", false }, { "nose", true }, { "leaf", false }, { "leaf", true }, { "leaf swapped", false } };
+
+    [Theory]
+    [MemberData(nameof(Tips))]
+    public void Curves_meeting_at_a_tip_are_refused_as_the_kernel_failing_there_not_as_a_fold(string which, bool allow)
+    {
+        // The kernel's exact construction fails, and the fit folds at the tip: said as a failure at the tip, naming the
+        // curves that meet there (review 2, finding 3; decision 92914)
+        var (sections, rails) = which == "nose" ? Nose() : Leaf();
+        if (which == "leaf swapped")
+            (sections, rails) = (rails, sections);
+        Point3D[] tips = which == "nose" ? [P(0, 0, 8)] : [P(0, 0, 0), P(10, 0, 0)];
+        var made = NetworkSurface.Make(Shapes(sections), Shapes(rails), new NetworkSurfaceOptions { AllowApproximate = allow });
+        var error = Refused(made, ModelingDiagnostics.NetworkFailed);
+        output.WriteLine(error.Message);
+        Assert.DoesNotContain(made.Diagnostics, d => d.Code == ModelingDiagnostics.NetworkFolds);
+        Assert.True(error.TryGetValue("tip", out var tip) && tip == 1);
+        Assert.Contains(tips, t => t.DistanceTo(At(error)) <= 1e-3);
+        Assert.Contains("tip", error.Message);
+        string family = which == "leaf swapped" ? "Sections" : "Rails";
+        Assert.Contains(which == "nose" ? $"{family} 1, 2, 3 and 4 meet" : $"{family} 1, 2 and 3 meet", error.Message);
+        Assert.Contains(made.Diagnostics, d => d.Code == ConstructionDiagnostics.GordonFailed);
     }
 
     [Fact]

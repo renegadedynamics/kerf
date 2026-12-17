@@ -1116,7 +1116,9 @@ public static class ModelingDiagnostics
     /// <c>y</c>, <c>z</c> and, where it lies between curves that could be told, <c>section</c> and <c>rail</c> of the
     /// cell (from 0). Two sections, or two rails, that meet anywhere but at an end of both are refused with it before
     /// anything is built: values <c>section</c> or <c>rail</c> and <c>other</c> (the two, from 0), and the point where
-    /// they first meet: <c>modeling.network-folds</c>.
+    /// they first meet. Where every curve of the other family is closed, one pair that is the same curve throughout and
+    /// lies on the closed curves' seam (the first and the last, closing the surface round) isn't refused:
+    /// <c>modeling.network-folds</c>.
     /// </summary>
     public static DiagnosticCode NetworkFolds { get; } = new("modeling.network-folds");
 
@@ -1135,8 +1137,11 @@ public static class ModelingDiagnostics
 
     /// <summary>
     /// The kernel couldn't build a <see cref="NetworkSurface"/> through curves that passed the checks: values
-    /// <c>stage</c> and <c>status</c>, the kernel's (<c>construction.gordon-failed</c>, kept beside it):
-    /// <c>modeling.network-failed</c>.
+    /// <c>stage</c> and <c>status</c>, the kernel's (<c>construction.gordon-failed</c>, kept beside it). Also where curves
+    /// of one family meet at a tip: the exact construction failed there (or came out off its curves) and the fitted
+    /// surface folds at the tip, with or without <see cref="NetworkSurfaceOptions.AllowApproximate"/>; values <c>tip</c> 1,
+    /// <c>section</c> or <c>rail</c> and <c>other</c> (two of the curves meeting there, from 0), <c>x</c>, <c>y</c>,
+    /// <c>z</c> (the tip): <c>modeling.network-failed</c>.
     /// </summary>
     public static DiagnosticCode NetworkFailed { get; } = new("modeling.network-failed");
 }
