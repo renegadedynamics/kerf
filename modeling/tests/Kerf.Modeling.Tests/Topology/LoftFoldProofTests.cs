@@ -122,6 +122,37 @@ public class LoftFoldProofTests
     }
 
     [Theory]
+    [InlineData("cubic", false)]
+    [InlineData("cubic", true)]
+    [InlineData("rational quartic", false)]
+    [InlineData("rational quartic", true)]
+    public void A_face_with_a_sliver_of_a_span_is_proved_one_to_one_across_it(string name, bool cubicAlong)
+    {
+        // Two knots 1e-10 apart, as where two sections' knots nearly coincide in a merged knot vector (decision 92001): the
+        // spans either side of the sliver don't touch, yet lie far nearer than the search's boxes can part, so the face was
+        // not proved. The face is one-to-one over the three spans together (its S_u and S_v cones there well apart)
+        var curve = Curve(name);
+        curve.InsertKnots([0.37, 0.37 + 1e-10]);
+        Assert.Null(Check(curve, cubicAlong));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_face_that_runs_into_itself_beside_slivers_is_still_refused(bool cubicAlong)
+    {
+        // The looped cubic with slivers of spans beside both parts of its crossing (t ≈ 0.1725 and 0.827) and between:
+        // the face is not one-to-one over any rectangle that holds both parts, so the joined proof never passes it
+        var loop = Curve("loop");
+        loop.InsertKnots([0.1, 0.17, 0.17 + 1e-10, 0.5, 0.5 + 1e-10, 0.83, 0.83 + 1e-10, 0.9]);
+        var found = Check(loop, cubicAlong);
+        Assert.NotNull(found);
+        Assert.True(found.Value.Crossing);
+        Assert.InRange(Math.Abs(found.Value.At.X - 4), 0, 0.5);
+        Assert.InRange(Math.Abs(found.Value.At.Y - 3.43), 0, 0.5);
+    }
+
+    [Theory]
     [InlineData(3, 2)]
     [InlineData(12, 3)]
     public void The_proofs_bound_on_a_rational_patchs_derivatives_is_built_from_their_exact_numerators(int p, int q)
