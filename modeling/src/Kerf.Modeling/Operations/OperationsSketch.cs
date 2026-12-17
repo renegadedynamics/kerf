@@ -558,11 +558,29 @@ public static partial class Operations
     // Whether an edge lies along a curve: points along it all within tolerance of the curve
     private static bool EdgeLiesOn(Edge edge, Shape curve)
     {
+        // An edge on the very curve of the other, placed the same, over part of its range, lies on it: its points are the
+        // curve's, at parameters in its range, so each distance below is zero to rounding. The face's edge is usually the
+        // edge given, rebuilt on the same curve, and this saves nine distance searches for each (lane PRF, decision 92201)
+        if (curve.Type == ShapeKind.Edge && OnSameCurve(edge, (Edge)curve))
+            return true;
         const int samples = 8;
         for (int i = 0; i <= samples; i++)
             if (curve.DistanceTo(edge.PositionAt(i / (double)samples)) > Constants.Tolerance)
                 return false;
         return true;
+    }
+
+    // Whether the edge's curve is the other's own curve object, placed the same, its range within the other's. Internal
+    // for the tests, which pin which edges take the shortcut (no shared counter: operations are safe across threads)
+    internal static bool OnSameCurve(Edge edge, Edge on)
+    {
+        if (!edge.TryGetLocalCurve(out var curve, out var range, out var placement)
+            || !on.TryGetLocalCurve(out var onCurve, out var onRange, out var onPlacement)
+            || !ReferenceEquals(curve, onCurve) || !placement.Equals(onPlacement))
+            return false;
+        double lo = Math.Min(range.Minimum, range.Maximum), hi = Math.Max(range.Minimum, range.Maximum);
+        double onLo = Math.Min(onRange.Minimum, onRange.Maximum), onHi = Math.Max(onRange.Minimum, onRange.Maximum);
+        return lo >= onLo && hi <= onHi;
     }
 
     private static ModelingException CurvesLeftOut(List<Edge> leftOut, int given)

@@ -1196,9 +1196,19 @@ internal class ConstrainedFilling
             }
 
             double allowed = Max(bound.Tol3d(), global::Kerf.Engine.Foundation.Precision.Confusion());
+            // Kerf (lane PRF, decision 92203): first with feet found near the feet already found along this boundary, which
+            // proves the same thing, as any point of the surface bounds the distance; only a proof that the boundary is
+            // within is kept from that, and any other verdict is proved again with the global feet, as before
             var proof = bound.Curve is { } curve
-                ? global::Kerf.Engine.Geometry.Conversion.FitDeviation.OfBoundary(curve, curve.FirstParameter(), curve.LastParameter(), _surf!, Foot, allowed)
+                ? ProvedWithin(global::Kerf.Engine.Geometry.Conversion.FitDeviation.OfBoundary(curve, curve.FirstParameter(), curve.LastParameter(), _surf!, SeededFoot(surface, Foot, allowed), allowed))
+                  ?? global::Kerf.Engine.Geometry.Conversion.FitDeviation.OfBoundary(curve, curve.FirstParameter(), curve.LastParameter(), _surf!, Foot, allowed)
                 : new global::Kerf.Engine.Geometry.Conversion.FitProof(global::Kerf.Engine.Geometry.Conversion.FitVerdict.Unconfirmed, double.PositiveInfinity, 0);
+            // For the tests: whether the global feet prove the same boundary within, as before
+            if (s_compareSeeded && proof.IsWithin && bound.Curve is { } again
+                && !global::Kerf.Engine.Geometry.Conversion.FitDeviation.OfBoundary(again, again.FirstParameter(), again.LastParameter(), _surf!, Foot, allowed).IsWithin)
+            {
+                s_seededDisagreed++;
+            }
             if (proof.IsWithin)
             {
                 continue;
@@ -1222,6 +1232,84 @@ internal class ConstrainedFilling
         }
 
         Strays = ratio > 0 ? (worst, tolerance, true) : !measured ? (0, tolerance, false) : null;
+    }
+
+    // For the tests: on this thread, the boundaries proved within by seeded feet, and the feet the global projection found
+    [ThreadStatic]
+    internal static int s_seededProofs;
+
+    [ThreadStatic]
+    internal static int s_globalFeet;
+
+    // For the tests: while set, every boundary the seeded feet prove within is proved again with the global feet, and counted
+    // where those don't
+    [ThreadStatic]
+    internal static bool s_compareSeeded;
+
+    [ThreadStatic]
+    internal static int s_seededDisagreed;
+
+    private static global::Kerf.Engine.Geometry.Conversion.FitProof? ProvedWithin(global::Kerf.Engine.Geometry.Conversion.FitProof proof)
+    {
+        if (!proof.IsWithin)
+        {
+            return null;
+        }
+
+        s_seededProofs++;
+        return proof;
+    }
+
+    // Kerf (lane PRF, decision 92203): a foot found by the local search from the foot of the nearest point already asked
+    // about, kept where the search converged inside the surface's range to a point within the boundary's tolerance;
+    // otherwise the global projection's. The proof is sound with any point of the surface as a foot (FitDeviation.OfBoundary):
+    // a foot that isn't the nearest only overstates a distance
+    private static Func<Point3D, (double U, double V)?> SeededFoot(global::Kerf.Engine.Geometry.Adaptors.SurfaceAdaptor surface,
+        Func<Point3D, (double U, double V)?> global, double allowed)
+    {
+        var local = new global::Kerf.Engine.Extrema.GenLocateExtPS(surface);
+        var known = new List<(Point3D Point, double U, double V)>();
+        double u0 = surface.FirstUParameter(), u1 = surface.LastUParameter(), v0 = surface.FirstVParameter(), v1 = surface.LastVParameter();
+        return p =>
+        {
+            (double U, double V)? foot = null;
+            if (known.Count > 0)
+            {
+                var seed = known[0];
+                double nearest = p.DistanceSquaredTo(seed.Point);
+                foreach (var k in known)
+                {
+                    double d = p.DistanceSquaredTo(k.Point);
+                    if (d < nearest)
+                    {
+                        (seed, nearest) = (k, d);
+                    }
+                }
+
+                local.Perform(p, seed.U, seed.V);
+                if (local.IsDone && local.SquareDistance() <= allowed * allowed)
+                {
+                    local.Point().Parameter(out double u, out double v);
+                    if (u >= u0 && u <= u1 && v >= v0 && v <= v1)
+                    {
+                        foot = (u, v);
+                    }
+                }
+            }
+
+            if (foot is null)
+            {
+                s_globalFeet++;
+                foot = global(p);
+            }
+
+            if (foot is { } f)
+            {
+                known.Add((p, f.U, f.V));
+            }
+
+            return foot;
+        };
     }
 
     private bool CheckTgte(int i)
