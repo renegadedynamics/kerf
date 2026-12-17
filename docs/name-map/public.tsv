@@ -32,6 +32,7 @@ Kerf.Booleans.BooleanOperations.Partition			member
 Kerf.Booleans.BooleanOperations.RetryWithSpheresTurned			member	was Kerf.Booleans.BooleanOperations.Turned
 Kerf.Booleans.BooleanOperations.RetryWithVolumeCheck			member	was Kerf.Booleans.BooleanOperations.Retry
 Kerf.Booleans.BooleanOperations.Section			member	
+Kerf.Booleans.BooleanOperations.SectionCurves	IntTools_FaceFace::Perform		member	new in 0.13.0 (decision 92501): two faces' section as geometry (curves with their curves on each face, and points), without the section's shape that BRepAlgoAPI_Section builds; decision 92502 keeps the Modeling name SectionCurve
 Kerf.Booleans.BooleanOperations.Split			member	
 Kerf.Booleans.BooleanOptions			type	
 Kerf.Booleans.BooleanOptions.ApproximateSection			member	
@@ -54,6 +55,27 @@ Kerf.Booleans.CoincidentFaces	BOPAlgo_GlueEnum		enum	was Kerf.Booleans.GlueMode 
 Kerf.Booleans.CoincidentFaces.Full			enum-member	was Kerf.Booleans.GlueMode.Full
 Kerf.Booleans.CoincidentFaces.None			enum-member	was Kerf.Booleans.GlueMode.Off
 Kerf.Booleans.CoincidentFaces.Partial			enum-member	was Kerf.Booleans.GlueMode.Shift
+Kerf.Booleans.SectionCurve	IntTools_Curve		type	new in 0.13.0 (decision 92501): one curve of a two-face section, with its range, its curves on each face and its tolerance
+Kerf.Booleans.SectionCurve.Curve	IntTools_Curve::Curve		member	new in 0.13.0 (decision 92501): the 3D curve
+Kerf.Booleans.SectionCurve.Deconstruct			member	record member; new in 0.13.0 (decision 92501)
+Kerf.Booleans.SectionCurve.Equals			member	record member; new in 0.13.0 (decision 92501)
+Kerf.Booleans.SectionCurve.GetHashCode			member	record member; new in 0.13.0 (decision 92501)
+Kerf.Booleans.SectionCurve.OnFirst	IntTools_Curve::FirstCurve2d		member	new in 0.13.0 (decision 92501): the curve on the first face's surface
+Kerf.Booleans.SectionCurve.OnSecond	IntTools_Curve::SecondCurve2d		member	new in 0.13.0 (decision 92501): the curve on the second face's surface
+Kerf.Booleans.SectionCurve.Range	IntTools_Curve::Bounds		member	new in 0.13.0 (decision 92501): the parameter range of the piece inside both faces
+Kerf.Booleans.SectionCurve.ToString			member	record member; new in 0.13.0 (decision 92501)
+Kerf.Booleans.SectionCurve.Tolerance	IntTools_Curve::Tolerance		member	new in 0.13.0 (decision 92501): the curve's distance from the faces' true section
+Kerf.Booleans.SectionCurves	IntTools_FaceFace		type	new in 0.13.0 (decision 92501): the result of BooleanOperations.SectionCurves, its curves and points
+Kerf.Booleans.SectionCurves.Curves	IntTools_FaceFace::Lines		member	new in 0.13.0 (decision 92501)
+Kerf.Booleans.SectionCurves.Points	IntTools_FaceFace::Points		member	new in 0.13.0 (decision 92501): isolated points where the faces touch
+Kerf.Booleans.SectionPoint	IntTools_PntOn2Faces		type	new in 0.13.0 (decision 92501): an isolated point of a two-face section, with its parameters on each face; not Kerf.Modeling.SectionPoint (a loft's point section)
+Kerf.Booleans.SectionPoint.Deconstruct			member	record member; new in 0.13.0 (decision 92501)
+Kerf.Booleans.SectionPoint.Equals			member	record member; new in 0.13.0 (decision 92501)
+Kerf.Booleans.SectionPoint.GetHashCode			member	record member; new in 0.13.0 (decision 92501)
+Kerf.Booleans.SectionPoint.OnFirst	IntTools_PntOn2Faces::P1		member	new in 0.13.0 (decision 92501): the point's parameters on the first face
+Kerf.Booleans.SectionPoint.OnSecond	IntTools_PntOn2Faces::P2		member	new in 0.13.0 (decision 92501): the point's parameters on the second face
+Kerf.Booleans.SectionPoint.Point	IntTools_PntOnFace::Pnt		member	new in 0.13.0 (decision 92501): the 3D point
+Kerf.Booleans.SectionPoint.ToString			member	record member; new in 0.13.0 (decision 92501)
 Kerf.Cancellation			type	
 Kerf.Cancellation.Current			member	
 Kerf.Cancellation.Scope			type	
