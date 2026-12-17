@@ -1727,6 +1727,7 @@ public enum Kerf.Booleans.BooleanKind
 public static class Kerf.Booleans.BooleanOperations
   public static Diagnostic? CheckSplit(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, ShapeWithHistory<Shape> split)
   public static Diagnostic? CheckToleranceGrowth(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, Shape result)
+  public static Result<SectionCurves> SectionCurves(Face first, Face second, BooleanOptions? options = default, CancellationToken cancellationToken = default)
   public static Result<ShapeWithHistory<Shape>> Cut(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, BooleanOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
   public static Result<ShapeWithHistory<Shape>> Cut<TShape, TOther>(this TShape a, TOther b, BooleanOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default) where TShape : struct, IShape<TShape> where TOther : struct, IShape<TOther>
   public static Result<ShapeWithHistory<Shape>> Fuse(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, BooleanOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
@@ -1759,6 +1760,21 @@ public enum Kerf.Booleans.CoincidentFaces
   None = 0
   Partial = 1
   Full = 2
+public sealed record Kerf.Booleans.SectionCurve : IEquatable<SectionCurve>
+  public SectionCurve(Curve3D Curve, Interval Range, Curve2D OnFirst, Curve2D OnSecond, double Tolerance)
+  public Curve2D OnFirst { get; init; }
+  public Curve2D OnSecond { get; init; }
+  public Curve3D Curve { get; init; }
+  public Interval Range { get; init; }
+  public double Tolerance { get; init; }
+public sealed class Kerf.Booleans.SectionCurves
+  public ImmutableArray<SectionCurve> Curves { get; }
+  public ImmutableArray<SectionTouch> Touches { get; }
+public readonly record struct Kerf.Booleans.SectionTouch : IEquatable<SectionTouch>
+  public SectionTouch(Point3D Point, Point2D OnFirst, Point2D OnSecond)
+  public Point2D OnFirst { get; init; }
+  public Point2D OnSecond { get; init; }
+  public Point3D Point { get; init; }
 public static class Kerf.Construction.ConstructionDiagnostics
   public static DiagnosticCode CurveProjectionFailed { get; }
   public static DiagnosticCode Curves3DIncomplete { get; }
