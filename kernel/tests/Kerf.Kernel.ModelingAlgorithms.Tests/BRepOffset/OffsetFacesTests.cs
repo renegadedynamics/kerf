@@ -139,6 +139,70 @@ public class OffsetFacesTests(ITestOutputHelper output)
         Assert.Contains(made.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
     }
 
+    // Review 2: the front moved in t beside the upright round of 3 at (40, 0), the box left h = 30 + t deep, at, near and past the
+    // round's reach on the front: 800 h less 20 x the corner's removed section, the 3 x min(h, 3) corner less the disc's part of it
+    // (the integral of sqrt(9 - v^2) from 3 - h to 3), worked out here; the warning exactly where h < 3
+    private static double Disc(double v) => v / 2 * Math.Sqrt(9 - v * v) + 4.5 * Math.Asin(Math.Clamp(v / 3, -1, 1));
+
+    private static double CornerRemoved(double h) => h >= 3 ? 9 * (1 - Math.PI / 4) : 3 * h - (Disc(3) - Disc(3 - h));
+
+    private static (Shape Rounded, Face Front) BoxRoundedAtFront()
+    {
+        Shape box = Box(0, 0, 0, 40, 30, 20);
+        Edge upright = box.AllEdges().Single(e => e.AllVertices().All(v => Math.Abs(v.Point.X - 40) < 1e-9 && Math.Abs(v.Point.Y) < 1e-9));
+        Shape rounded = box.Fillet([upright], 3).Value.Shape;
+        return (rounded, rounded.AllFaces().Single(f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane && f.AllVertices().All(v => Math.Abs(v.Point.Y) < 1e-9)));
+    }
+
+    [Theory]
+    [InlineData(-26)]
+    [InlineData(-27)]
+    [InlineData(-27.5)]
+    [InlineData(-28)]
+    [InlineData(-29)]
+    [InlineData(-29.9)]
+    public void The_front_moved_in_past_its_rounds_reach_is_the_closed_form(double t)
+    {
+        (Shape rounded, Face front) = BoxRoundedAtFront();
+        double h = 30 + t;
+        Result<ShapeWithHistory<Shape>> made = rounded.OffsetFaces([front], t);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(800 * h - 20 * CornerRemoved(h), Volume(made.Value.Shape), 1e-6);
+        Assert.Equal(h < 3 - 1e-7, made.Diagnostics.Any(d => d.Code == FilletDiagnostics.PastFaceEnd));
+    }
+
+    // Review 2, R1: on a part of two solids the moved solid's warning was dropped
+    [Fact]
+    public void A_parts_other_solid_keeps_the_moved_ones_warning()
+    {
+        (Shape rounded, Face front) = BoxRoundedAtFront();
+        var builder = new Kerf.Engine.Topology.Brep.BrepBuilder();
+        var compound = new Compound();
+        builder.MakeCompound(ref compound);
+        builder.Add(compound, rounded);
+        builder.Add(compound, Box(100, 0, 0, 10, 10, 10));
+        Shape two = compound;
+        Result<ShapeWithHistory<Shape>> pair = two.OffsetFaces([front], -28);
+        Assert.True(pair.IsSuccess, pair.Error?.Message);
+        Assert.Equal(1562.502076313208 + 1000, pair.Value.Shape.IntegrateVolume().Value, 1e-6);
+        Assert.Single(pair.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
+    }
+
+    // Past both faces' ends: a 30 x 30 x 20 box, its upright (30, 0) rounded 3, the front and the side both in 28, leaving a 2 x 2
+    // column narrower than the round on both its faces: refused
+    [Fact]
+    public void A_round_past_both_faces_ends_is_refused()
+    {
+        Shape box = Box(0, 0, 0, 30, 30, 20);
+        Edge upright = box.AllEdges().Single(e => e.AllVertices().All(v => Math.Abs(v.Point.X - 30) < 1e-9 && Math.Abs(v.Point.Y) < 1e-9));
+        Shape rounded = box.Fillet([upright], 3).Value.Shape;
+        Face front = rounded.AllFaces().Single(f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane && f.AllVertices().All(v => Math.Abs(v.Point.Y) < 1e-9));
+        Face side = rounded.AllFaces().Single(f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane && f.AllVertices().All(v => Math.Abs(v.Point.X - 30) < 1e-9));
+        Result<ShapeWithHistory<Shape>> made = rounded.OffsetFaces([front, side], -28);
+        Assert.True(made.IsFailure);
+        Assert.False(made.TryGetInvalid(out _));
+    }
+
     [Fact]
     public void A_tangent_face_that_isnt_a_round_is_refused()
     {

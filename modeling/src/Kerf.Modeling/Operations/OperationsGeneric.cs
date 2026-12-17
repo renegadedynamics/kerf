@@ -1302,8 +1302,9 @@ public static partial class Operations
     /// The part (its other solids, where it has several, as they were), or a failure: the kernel's <c>offset.failed</c>, saying
     /// why, where the faces are on more than one of its solids, where a face beside a moved one meets it
     /// tangentially and isn't a round, a moved face closes up, the result isn't one valid solid or isn't what the moved faces
-    /// account for, or a round no longer fits; <see cref="ModelingDiagnostics.ForeignSelection"/> where a face isn't the
-    /// part's own, carrying it.
+    /// account for, or a round the fillet can't put back (past both its faces' ends); <see cref="ModelingDiagnostics.ForeignSelection"/>
+    /// where a face isn't the part's own, carrying it. A round past one face's end is put back as the fillet builds it there,
+    /// with the fillet's warning, <c>fillet.past-face-end</c>.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="target"/> or <paramref name="faces"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">No faces are given, or <paramref name="distance"/> is within 1e-7 of zero or

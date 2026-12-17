@@ -1280,7 +1280,8 @@ moved face (a cylinder, torus or sphere tangent to it and to one other face) kee
 the faces, and rounds the edge again at that radius with its fillet's checks. Every moved face is checked to lie at the
 distance from where it was, and the volume against what the moved faces' areas, before and after, account for. A face
 that meets a moved one tangentially and isn't such a round (a slot's round end beside its flat side) is refused, as is
-a round that no longer fits or a face moved through the solid, each saying which:
+a round the fillet can't put back (past both its faces' ends) or a face moved through the solid, each saying which (a round
+past one face's end is put back as the fillet builds it there, with a `fillet.past-face-end` warning):
 
 ```csharp
 // A 60 x 40 x 10 box with a boss of radius 10 on it, its foot rounded 2: the boss's wall out 1, the round following

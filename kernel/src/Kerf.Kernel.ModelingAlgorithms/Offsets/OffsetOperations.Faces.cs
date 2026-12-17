@@ -29,7 +29,8 @@ public static partial class OffsetOperations
         /// one other face) keeps its radius: it's taken off, the faces moved, and the edge left rounded again. A face that meets a
         /// moved one tangentially and isn't such a round is refused, as is a result that isn't one valid solid, a moved face that
         /// isn't at <paramref name="distance"/> from where it was, a volume the moved faces' areas don't account for, or a round
-        /// that no longer fits; each says which. Every face moves the same distance. The shape's other solids, where it has several,
+        /// the fillet can't put back (past both its faces' ends); each says which. A round past one face's end is put back as
+        /// the fillet builds it there, with the fillet's warning, <c>fillet.past-face-end</c>. Every face moves the same distance. The shape's other solids, where it has several,
         /// are kept as they are, and faces on more than one of them are refused.
         /// </summary>
         /// <exception cref="ArgumentNullException"><paramref name="faces"/> is null.</exception>
@@ -91,7 +92,9 @@ public static partial class OffsetOperations
             }
             Shape together = compound;
             History history = done.History.ToEngine();
-            return EngineOperation.Run<Shape>(_ => new EngineOutcome(true, () => together, history, Valid: true),
+            // The moved solid's warnings carried, as on one solid (review 2's R1: a round put back past a face's end, decision 3183)
+            System.Collections.Immutable.ImmutableArray<Diagnostic> warned = [.. one.Diagnostics.Where(static d => !d.IsError).Distinct()];
+            return EngineOperation.Run<Shape>(_ => new EngineOutcome(true, () => together, history, Valid: true, Warnings: warned),
                                               FacesRefused(distance, "the offset failed", moved.Select(static f => (Shape)f)), progress, cancellationToken);
         }
     }

@@ -64,7 +64,7 @@ internal static partial class FilletLimits
     }
 
     /// <summary>
-    /// The chamfer by distances on one straight edge between a plane and a cylinder along it, or two cylinders, its ends square, cut as
+    /// The chamfer by distances on one straight edge between a plane and a hollow cylinder along it, or two cylinders, its ends square, cut as
     /// its section's prism; null where the edge isn't that, or the cut doesn't check out. Only asked once ChFi3d has failed.
     /// </summary>
     public static EngineOutcome? SectionChamfer(Shape shape, EdgeChamfer[] specs, Face[] referenceFaces, ChamferOptions options)

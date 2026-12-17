@@ -1,3 +1,4 @@
+using Kerf.Fillets;
 using Kerf.Modeling;
 using static Kerf.Modeling.Operations;
 
@@ -39,6 +40,21 @@ public class OffsetFacesTests
         Result<Part> made = OffsetFaces(boss, [other.Faces().First()], 1);
         Assert.True(made.IsFailure);
         Assert.Equal(ModelingDiagnostics.ForeignSelection, made.Error!.Code);
+    }
+
+    // Since 0.12.1's fillet past a face's end (kernel decision 3183): the front moved in 28 beside an upright round of 3 leaves the box
+    // 2 deep; the round is put back as the fillet builds it, to the closed form 1600 - 20 (6 - the integral of sqrt(9 - v^2) from 1 to
+    // 3), and the fillet's warning reaches the part (review 2)
+    [Fact]
+    public void A_round_past_a_faces_end_warns()
+    {
+        Part box = new Box(40, 30, 20, align: Align.Minimum);
+        Part rounded = Fillet(box, box.Edges().Where(e => Math.Abs(e.Center().X - 40) < 1e-6 && Math.Abs(e.Center().Y) < 1e-6), 3).Value;
+        Face front = rounded.Faces().Where(GeometryKind.Plane).Single(f => Math.Abs(f.Center().Y) < 1e-6);
+        Result<Part> made = OffsetFaces(rounded, [front], -28);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(1562.502076313208, made.Value.Volume, 1e-6);
+        Assert.Contains(made.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
     }
 
     [Fact]

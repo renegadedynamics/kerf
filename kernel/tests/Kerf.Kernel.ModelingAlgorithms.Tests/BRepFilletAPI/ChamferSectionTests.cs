@@ -286,6 +286,91 @@ public class ChamferSectionTests
         }
     }
 
+    // Review 2's other edges of the class, each against its section's polygon (20,000 arc points), worked out here
+    private static double Shoelace(List<(double X, double Y)> p)
+    {
+        double twice = 0;
+        for (int i = 0; i < p.Count; i++)
+        {
+            var (a, b) = (p[i], p[(i + 1) % p.Count]);
+            twice += a.X * b.Y - b.X * a.Y;
+        }
+        return Math.Abs(twice) / 2;
+    }
+
+    private static IEnumerable<(double X, double Y)> Arc(double cx, double cy, double r, double from, double to)
+    {
+        const int n = 20000;
+        for (int i = 0; i <= n; i++)
+        {
+            double a = from + (to - from) * i / n;
+            yield return (cx + r * Math.Cos(a), cy + r * Math.Sin(a));
+        }
+    }
+
+    private static Shape Cyl(double r, double cx, double cy, double h) => Solid.Cylinder(r, h, new Frame3D(new Point3D(cx, cy, 0), Direction3D.D.Z)).Value.Shape;
+
+    private static Shape Block(double x, double y, double z, double dx, double dy, double dz) => Solid.Box(new Point3D(x, y, z), new Point3D(x + dx, y + dy, z + dz)).Value.Shape;
+
+    private static Edge LineAt(Shape part, double x, double y) =>
+        part.AllEdges().Single(e => new EdgeCurveAdaptor(e).GetType() == CurveKind.Line && e.AllVertices().All(v => Math.Abs(v.Point.X - x) < 1e-6 && Math.Abs(v.Point.Y - y) < 1e-6));
+
+    // A notch: a half-hole of radius 5 at (20, 0) cut into the face y = 0 of a 40 x 20 x 10 block, the edge at x = 15 between the
+    // face and the hollow cylinder; the section from the flat's contact round the arc to the chord d from the edge
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(4)]
+    public void A_notchs_edge_chamfers_to_its_section(double d)
+    {
+        Shape part = Block(0, -20, 0, 40, 20, 10).Cut(Cyl(5, 20, 0, 10)).Value.Shape;
+        Edge edge = LineAt(part, 15, 0);
+        var section = new List<(double X, double Y)> { (15 - d, 0) };
+        section.AddRange(Arc(20, 0, 5, Math.PI, Math.PI + 2 * Math.Asin(d / 10)));
+        Result<ShapeWithHistory<Shape>> made = part.Chamfer([edge], d);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Null(Kerf.Engine.Foundation.Validity.Problem(made.Value.Shape, "It"));
+        Assert.Equal(10 * Shoelace(section), part.IntegrateVolume().Value - made.Value.Shape.IntegrateVolume().Value, 1e-6);
+    }
+
+    // A lens: two discs of radius 10 at (+-6, 0) intersected, the cusp edge at (0, 8) between two convex cylinders; the section from
+    // the chord d round each arc
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void A_lenss_cusp_chamfers_to_its_section(double d)
+    {
+        Shape part = Cyl(10, 6, 0, 10).Intersect(Cyl(10, -6, 0, 10)).Value.Shape;
+        Edge edge = LineAt(part, 0, 8);
+        double turned = 2 * Math.Asin(d / 20), ta = Math.Atan2(8, -6), tb = Math.Atan2(8, 6);
+        var section = new List<(double X, double Y)>();
+        section.AddRange(Arc(6, 0, 10, ta + turned, ta));
+        section.AddRange(Arc(-6, 0, 10, tb, tb - turned).Skip(1));
+        Result<ShapeWithHistory<Shape>> made = part.Chamfer([edge], d);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Null(Kerf.Engine.Foundation.Validity.Problem(made.Value.Shape, "It"));
+        Assert.Equal(10 * Shoelace(section), part.IntegrateVolume().Value - made.Value.Shape.IntegrateVolume().Value, 1e-6);
+    }
+
+    // A plane beside a convex cylinder (a disc of radius 10 cut at y = 6, the edge at (8, 6)): the section's cut declines it, and
+    // ChFi3d builds it, to the section's polygon
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    [InlineData(6)]
+    public void A_plane_beside_a_convex_cylinder_is_ChFi3ds_not_the_sections(double d)
+    {
+        Shape part = Cyl(10, 0, 0, 10).Cut(Block(-20, 6, 0, 40, 20, 10)).Value.Shape;
+        Edge edge = LineAt(part, 8, 6);
+        double th = Math.Atan2(6, 8);
+        var section = new List<(double X, double Y)> { (8 - d, 6) };
+        section.AddRange(Arc(0, 0, 10, th, th - 2 * Math.Asin(d / 20)));
+        Assert.Null(FilletLimits.SectionChamfer(part, [EdgeChamfer.Symmetric(edge, d)], [Flat(part, edge)], ChamferOptions.Default));
+        Result<ShapeWithHistory<Shape>> made = part.Chamfer([edge], d);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Equal(10 * Shoelace(section), part.IntegrateVolume().Value - made.Value.Shape.IntegrateVolume().Value, 1e-6);
+    }
+
     // The tool stands out from the edge by the chamfer's own size, not the edge's length (review 1, S4): a 60 mm knife edge, with a
     // block joined under the plate that runs on beneath the wall's hollow, 21 from the edge, where a tool 120 out from it reached
     [Fact]

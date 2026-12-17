@@ -5,8 +5,8 @@
   `TightCorners.Collapse`; past the radius the default still refuses, saying what fits. `FindMaximumChamferDistance` gives
   the limit itself there (1.7 for a prism with corners of 1.7, where it gave 1.6999998). Chamfers that built before are
   the same to the bit.
-- **Results change: were refused. A chamfer by distances on a straight edge between a plane and a cylinder along it
-  (or two such cylinders), its ends square, is built where OCCT's chamfer fails: above all the knife edge where a round
+- **Results change: were refused. A chamfer by distances on a straight edge between a plane and a hollow cylinder along it
+  (or two cylinders along it), its ends square, is built where OCCT's chamfer fails: above all the knife edge where a round
   wall runs out tangent into a flat face** (decision 90702). OCCT's chamfer can't start there at any length, so Kerf
   cuts the section's prism and checks it against the section's closed form. SolidCore's fixture 851 (a ball-radius
   chamfer, given in Kerf as the ball's two contacts) builds all nine of its values to 1e-6. Chamfers that built before
@@ -26,7 +26,9 @@
   faces beside them extend or trim along their own surfaces to meet them; a round beside a moved face (a cylinder, torus
   or sphere tangent to it and one other face) is taken off, and put back at its radius once the faces have moved. Each
   moved face is checked at the distance from where it was, and the volume against the moved faces' areas; a tangent face
-  that isn't a round, a face moved through the solid, and a round that no longer fits are refused, saying which.
+  that isn't a round, a face moved through the solid, and a round the fillet can't put back (past both faces' ends) are
+  refused, saying which. A round past one face's end is put back as the fillet builds it there, with its warning,
+  `fillet.past-face-end`.
   SolidCore's fixture 3468, a boss's wall moved out 1 with the round at its foot following, builds 27863.065452, the
   closed form.
 - **Review fixes to the above (lane SC2, review 1).** A RollingBall chamfer built from the fillet honors
