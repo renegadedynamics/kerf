@@ -243,6 +243,19 @@ internal static class SectionCurvesRoute
             direct.Points.Add(new SectionPoint(a.Pnt(), new Point2D(u1, v1), new Point2D(u2, v2)));
         }
 
+        // Each curve cut to both faces: where the intersector's curves leave a face's parameter box (each face is its box,
+        // as Rectangular asked), the pieces inside both are kept, so whatever it returns, the answer stays on the faces
+        ParameterBox boxFirst = ParameterBox.Of(first), boxSecond = ParameterBox.Of(second);
+        Clip(direct, boxFirst, boxSecond);
+        double pointReach = Reach(direct, options);
+        foreach (SectionPoint point in direct.Points)
+        {
+            if (boxFirst.Outside(point.OnFirst) > pointReach || boxSecond.Outside(point.OnSecond) > pointReach)
+            {
+                return Direct.GiveUp("a point is off a face");
+            }
+        }
+
         // Where an edge crosses the other face a curve must end; where one touches it, the faces touch there
         if (Placed(meetings, options, direct) is { } why)
         {
@@ -252,12 +265,291 @@ internal static class SectionCurvesRoute
         {
             return Direct.GiveUp(met);
         }
-        // Decision 2301's rule: a curve that isn't closed ends on a boundary
+        // Every curve inside both boxes, and ending on a side of one, or closed (decision 2301's rule, in the parameters:
+        // cheap, so always; the section's own measure in 3D follows where results are checked)
+        if (Leaves(direct, boxFirst, boxSecond, options) is { } leaves)
+        {
+            return Direct.GiveUp(leaves);
+        }
         if (options.CheckResult && StopsShort(first, second, options, direct))
         {
             return Direct.GiveUp("a curve stops inside the faces");
         }
         return direct;
+    }
+
+    // One parameter of a face: its bounds, and its period where the surface is periodic in it (0 elsewhere); a face spanning
+    // the whole period is bounded in it only by its seam, which curves pass through
+    private readonly record struct ParameterRange(double Low, double High, double Period)
+    {
+        public bool Whole => Period > 0 && High - Low >= Period * (1 - 1e-12);
+
+        // Roundoff about the bounds, no more: a curve 6e-7 past a bound is outside
+        private double Band => 1e-12 * Math.Max(1, Math.Max(Math.Abs(Low), Math.Abs(High)));
+
+        // x moved by whole periods into [Low, Low + Period)
+        private double Wrapped(double x) => Period > 0 ? Low + (x - Low - Period * Math.Floor((x - Low) / Period)) : x;
+
+        public bool Holds(double x)
+        {
+            if (Whole)
+            {
+                return true;
+            }
+            double w = Wrapped(x);
+            return (w >= Low - Band && w <= High + Band) || (Period > 0 && w >= Low + Period - Band);
+        }
+
+        // The nearest value in the range (a periodic one moved by whole periods)
+        public double Clamped(double x)
+        {
+            if (Holds(x))
+            {
+                return x;
+            }
+            if (Period == 0)
+            {
+                return Math.Clamp(x, Low, High);
+            }
+            double w = Wrapped(x);
+            return w - High <= Low + Period - w ? High : Low;
+        }
+
+        // The sides a curve may end on: both bounds, or the seam alone where the face spans the period
+        public double[] Sides => Whole ? [Low] : [Low, High];
+
+        // The bounds, moved by whole periods, between lo and hi
+        public IEnumerable<double> BoundsBetween(double lo, double hi)
+        {
+            if (Period == 0)
+            {
+                if (lo <= Low && Low <= hi)
+                {
+                    yield return Low;
+                }
+                if (lo <= High && High <= hi)
+                {
+                    yield return High;
+                }
+                yield break;
+            }
+            for (double k = Math.Floor((lo - High) / Period); k <= Math.Ceiling((hi - Low) / Period); k++)
+            {
+                foreach (double bound in (double[])[Low + k * Period, High + k * Period])
+                {
+                    if (lo <= bound && bound <= hi)
+                    {
+                        yield return bound;
+                    }
+                }
+            }
+        }
+    }
+
+    // A face's parameter box, with its surface
+    private sealed record ParameterBox(ParameterRange U, ParameterRange V, Surface Surface)
+    {
+        public static ParameterBox Of(Face face)
+        {
+            Kerf.Engine.Topology.Tools.BrepTools.UVBounds(face, out double u0, out double u1, out double v0, out double v1);
+            Surface surface = Tool.Surface(face)!;
+            return new ParameterBox(new ParameterRange(u0, u1, surface.IsUPeriodic ? surface.UPeriod : 0),
+                                    new ParameterRange(v0, v1, surface.IsVPeriodic ? surface.VPeriod : 0), surface);
+        }
+
+        public bool Holds(Point2D uv) => U.Holds(uv.X) && V.Holds(uv.Y);
+
+        // How far in 3D the point at uv is from the box (0 inside)
+        public double Outside(Point2D uv) => Surface.Evaluate(uv.X, uv.Y).DistanceTo(Surface.Evaluate(U.Clamped(uv.X), V.Clamped(uv.Y)));
+
+        // How far in 3D the point at uv is from the box's sides, each side's point at uv's other parameter, clamped
+        public double FromSides(Point2D uv)
+        {
+            Point3D p = Surface.Evaluate(uv.X, uv.Y);
+            double u = U.Clamped(uv.X), v = V.Clamped(uv.Y), nearest = double.PositiveInfinity;
+            foreach (double side in U.Sides)
+            {
+                nearest = Math.Min(nearest, p.DistanceTo(Surface.Evaluate(side, v)));
+            }
+            foreach (double side in V.Sides)
+            {
+                nearest = Math.Min(nearest, p.DistanceTo(Surface.Evaluate(u, side)));
+            }
+            return nearest;
+        }
+    }
+
+    // Each curve cut to the pieces of it whose curves on both faces are inside their boxes: cut where a curve on a face
+    // crosses a side of its box, each piece between cuts kept if its middle is inside both
+    private static void Clip(Direct direct, ParameterBox first, ParameterBox second)
+    {
+        var clipped = new List<SectionCurve>(direct.Curves.Count);
+        foreach (SectionCurve curve in direct.Curves)
+        {
+            Interval range = curve.Range;
+            var cuts = new List<double> { range.Minimum, range.Maximum };
+            Crossings(curve.OnFirst, range, first.U, true, cuts);
+            Crossings(curve.OnFirst, range, first.V, false, cuts);
+            Crossings(curve.OnSecond, range, second.U, true, cuts);
+            Crossings(curve.OnSecond, range, second.V, false, cuts);
+            if (cuts.Count == 2 && first.Holds(curve.OnFirst.Evaluate(range.Middle)) && second.Holds(curve.OnSecond.Evaluate(range.Middle)))
+            {
+                clipped.Add(curve);
+                continue;
+            }
+            cuts.Sort();
+            double? start = null;
+            double end = range.Minimum;
+            for (int i = 0; i + 1 < cuts.Count; i++)
+            {
+                double a = Math.Max(cuts[i], range.Minimum), b = Math.Min(cuts[i + 1], range.Maximum);
+                if (!(b > a))
+                {
+                    continue;
+                }
+                double middle = 0.5 * (a + b);
+                if (first.Holds(curve.OnFirst.Evaluate(middle)) && second.Holds(curve.OnSecond.Evaluate(middle)))
+                {
+                    start ??= a;
+                    end = b;
+                }
+                else if (start is double s)
+                {
+                    Keep(curve, s, end, clipped, direct.Points);
+                    start = null;
+                }
+            }
+            if (start is double last)
+            {
+                Keep(curve, last, end, clipped, direct.Points);
+            }
+        }
+        direct.Curves.Clear();
+        direct.Curves.AddRange(clipped);
+    }
+
+    private static void Keep(SectionCurve curve, double start, double end, List<SectionCurve> into, List<SectionPoint> points)
+    {
+        // A piece only roundoff long is a curve's end grazing a side, not a curve
+        if (!(end - start > 1e-12 * Math.Max(1, curve.Range.Length)))
+        {
+            return;
+        }
+        var piece = curve with { Range = new Interval(start, end) };
+        if (start > curve.Range.Minimum || end < curve.Range.Maximum)
+        {
+            // A piece cut within its tolerance of a point (a circle grazing a face's corner from inside, 2e-8 long) is the
+            // point where the faces touch, as the section makes it, not a curve shorter than its tolerance
+            Point3D from = piece.Curve.Evaluate(start);
+            double size = 0;
+            for (int k = 1; k <= 4; k++)
+            {
+                size = Math.Max(size, from.DistanceTo(piece.Curve.Evaluate(start + (end - start) * k / 4)));
+            }
+            if (size <= curve.Tolerance)
+            {
+                double middle = 0.5 * (start + end);
+                points.Add(new SectionPoint(piece.Curve.Evaluate(middle), piece.OnFirst.Evaluate(middle), piece.OnSecond.Evaluate(middle)));
+                return;
+            }
+        }
+        into.Add(piece);
+    }
+
+    // Where one parameter of a curve on a face crosses a bound of the face (moved by whole periods), added to the cuts:
+    // the parameter sampled with its derivative, split where the derivative changes sign, so it is monotone between
+    // breaks and crosses each bound there at most once, found by bisection
+    private static void Crossings(Curve2D curve, Interval range, ParameterRange bounds, bool inU, List<double> cuts)
+    {
+        if (bounds.Whole)
+        {
+            return;
+        }
+        const int n = 64;
+        double Value(double t) => inU ? curve.Evaluate(t).X : curve.Evaluate(t).Y;
+        double Slope(double t)
+        {
+            Vector2D d = curve.Derivatives(t, 1).FirstDerivative;
+            return inU ? d.X : d.Y;
+        }
+        var breaks = new List<double>(n + 8);
+        double previousSlope = 0;
+        for (int k = 0; k <= n; k++)
+        {
+            double t = k == n ? range.Maximum : range.Minimum + range.Length * k / n;
+            double slope = Slope(t);
+            if (k > 0 && previousSlope * slope < 0)
+            {
+                breaks.Add(Bisect(Slope, breaks[^1], t, previousSlope));
+            }
+            breaks.Add(t);
+            previousSlope = slope;
+        }
+        double va = Value(breaks[0]);
+        for (int i = 0; i + 1 < breaks.Count; i++)
+        {
+            double a = breaks[i], b = breaks[i + 1], vb = Value(b);
+            foreach (double bound in bounds.BoundsBetween(Math.Min(va, vb), Math.Max(va, vb)))
+            {
+                cuts.Add(Bisect(t => Value(t) - bound, a, b, va - bound));
+            }
+            va = vb;
+        }
+    }
+
+    // A root of f in [a, b], where f changes sign (or vanishes at an end), by bisection to the parameters' precision
+    private static double Bisect(Func<double, double> f, double a, double b, double fa)
+    {
+        for (int i = 0; i < 200; i++)
+        {
+            double m = 0.5 * (a + b);
+            if (m <= a || m >= b)
+            {
+                break;
+            }
+            double fm = f(m);
+            if (fa * fm <= 0)
+            {
+                b = m;
+            }
+            else
+            {
+                (a, fa) = (m, fm);
+            }
+        }
+        return 0.5 * (a + b);
+    }
+
+    // Belt and braces after the cut: every curve inside both boxes, at 17 points, and each end of one that isn't closed on a
+    // side of one of the boxes, within the reach (a seam counts: a curve may be split there); null, or why the direct way
+    // gives up
+    private static string? Leaves(Direct direct, ParameterBox first, ParameterBox second, BooleanOptions options)
+    {
+        foreach (SectionCurve curve in direct.Curves)
+        {
+            for (int k = 0; k <= 16; k++)
+            {
+                double t = curve.Range.Minimum + curve.Range.Length * k / 16;
+                if (!first.Holds(curve.OnFirst.Evaluate(t)) || !second.Holds(curve.OnSecond.Evaluate(t)))
+                {
+                    return "a curve leaves a face";
+                }
+            }
+            Point3D start = curve.Curve.Evaluate(curve.Range.Minimum), end = curve.Curve.Evaluate(curve.Range.Maximum);
+            double reach = 10 * Math.Max(Math.Max(curve.Tolerance, options.FuzzyTolerance), Tolerances.Linear);
+            if (start.DistanceTo(end) <= Math.Min(reach, 1e-3 * Size(curve)))
+            {
+                continue;
+            }
+            foreach (double t in (ReadOnlySpan<double>)[curve.Range.Minimum, curve.Range.Maximum])
+            {
+                if (first.FromSides(curve.OnFirst.Evaluate(t)) > reach && second.FromSides(curve.OnSecond.Evaluate(t)) > reach)
+                {
+                    return "a curve stops inside the faces";
+                }
+            }
+        }
+        return null;
     }
 
     // Whether the face's one wire runs along its parameter box: the intersector's domain is then the face itself
@@ -303,9 +595,10 @@ internal static class SectionCurvesRoute
     private static bool Elementary(Face face) =>
         Tool.Surface(face) is PlaneSurface or CylindricalSurface or ConicalSurface or SphericalSurface or ToroidalSurface;
 
-    // Where an edge of one face meets the other face at a point: the point, the edge's tangent there, the parameters on
-    // the edge's own face and on the other, and whether the edge's face is the first
-    private readonly record struct Meeting(Point3D Point, Vector3D Tangent, Point2D Own, Face Other, bool OwnIsFirst);
+    // Where an edge of one face meets the other face at a point: the point, its parameters on the edge's own face and on the
+    // other, whether the edge's face is the first, whether the edge crosses the other face there (rather than touching it),
+    // and whether the edge is a seam of its face (which a curve passes through rather than ending on)
+    private readonly record struct Meeting(Point3D Point, Point2D Own, Point2D There, bool OwnIsFirst, bool Crosses, bool Seam);
 
     // Each edge of the face against the other face, the points where they meet added to the list: null, or why the direct
     // way gives up
@@ -330,6 +623,15 @@ internal static class SectionCurvesRoute
                 continue;
             }
             Tool.Range(edge, out double t0, out double t1);
+            Curve3D edgeCurve = Tool.Curve(edge, out _, out _)!;
+            Surface otherSurface = Tool.Surface(other)!;
+            // An edge lying on the other face's surface over a part of it, even where the other face holds only that part:
+            // the section there is made of boundaries, which the edge/face step below misses when the edge leaves the face
+            // (it reports a common edge only for the whole edge)
+            if (Lies(edgeCurve, t0, t1, otherSurface, 10 * Math.Max(Tool.Tolerance(edge) + Tool.Tolerance(other), options.FuzzyTolerance)))
+            {
+                return "an edge lies on the other face's surface";
+            }
             var meeting = new EdgeFace();
             meeting.SetEdge(edge);
             meeting.SetFace(other);
@@ -342,6 +644,8 @@ internal static class SectionCurvesRoute
                 return "an edge couldn't be intersected with the other face";
             }
             NCollection_Sequence<CommonPrt> parts = meeting.CommonParts();
+            Curve2D ownCurve = Tool.CurveOnSurface(edge, face, out _, out _)!;
+            bool seam = Tool.IsClosed(edge, face);
             for (int k = 1; k <= parts.Length(); k++)
             {
                 CommonPrt part = parts[k];
@@ -354,44 +658,104 @@ internal static class SectionCurvesRoute
                     continue;
                 }
                 double t = part.VertexParameter1();
-                Tool.Curve(edge, out _, out _)!.D1(t, out Point3D p, out Vector3D tangent);
-                Point2D own = Tool.CurveOnSurface(edge, face, out _, out _)!.Evaluate(t);
-                meetings.Add(new Meeting(p, tangent, own, other, faceIsFirst));
+                edgeCurve.D1(t, out Point3D p, out Vector3D tangent);
+                ImmutableArray<SurfacePoint> on = otherSurface.Project(p);
+                if (on.IsEmpty)
+                {
+                    return "a boundary point couldn't be placed on the other face";
+                }
+                otherSurface.D1(on[0].U, on[0].V, out _, out Vector3D du, out Vector3D dv);
+                Vector3D normal = du.Cross(dv);
+                double sine = normal.Magnitude > 0 && tangent.Magnitude > 0
+                    ? Math.Abs(normal.Dot(tangent)) / (normal.Magnitude * tangent.Magnitude)
+                    : 0;
+                bool crosses = sine >= LeastSine;
+                meetings.Add(new Meeting(p, ownCurve.Evaluate(t), new Point2D(on[0].U, on[0].V), faceIsFirst, crosses, seam));
             }
         }
         return null;
     }
 
+    // Whether the curve lies on the surface over a part of [t0, t1]: two neighbouring samples of 17 within the reach of it
+    // (an edge's curve, a line or circle of an elementary surface, is analytic: on the surface over any part, it is on it
+    // all along; a curve crossing or touching the surface is within the reach at one sample at most)
+    private static bool Lies(Curve3D curve, double t0, double t1, Surface surface, double reach)
+    {
+        const int n = 16;
+        bool previous = false;
+        for (int k = 0; k <= n; k++)
+        {
+            bool on = Math.Abs(Gap(surface, curve.Evaluate(t0 + (t1 - t0) * k / n))) <= reach;
+            if (on && previous)
+            {
+                return true;
+            }
+            previous = on;
+        }
+        return false;
+    }
+
+    // The signed distance from a point to an elementary surface (NaN for any other), in closed form
+    private static double Gap(Surface surface, Point3D point)
+    {
+        if (surface is not ElementarySurface elementary)
+        {
+            return double.NaN;
+        }
+        CoordinateSystem frame = elementary.CoordinateSystem;
+        var d = new Vector3D(frame.Origin, point);
+        double x = d.Dot(new Vector3D(frame.XDirection)), y = d.Dot(new Vector3D(frame.YDirection)), z = d.Dot(new Vector3D(frame.ZDirection));
+        double rho = Math.Sqrt(x * x + y * y);
+        switch (surface)
+        {
+            case PlaneSurface:
+                return z;
+            case CylindricalSurface cylinder:
+                return rho - cylinder.Radius;
+            case SphericalSurface sphere:
+                return d.Magnitude - sphere.Radius;
+            case ConicalSurface cone:
+            {
+                // The radius at height z is R + z tan(a), either nappe; the distance to the generator is the radial gap times cos(a)
+                double a = cone.SemiAngle.Radians;
+                return (rho - Math.Abs(cone.ReferenceRadius + z * Math.Tan(a))) * Math.Cos(a);
+            }
+            case ToroidalSurface torus:
+                return Math.Sqrt((rho - torus.MajorRadius) * (rho - torus.MajorRadius) + z * z) - torus.MinorRadius;
+            default:
+                return double.NaN;
+        }
+    }
+
     // Each point where an edge meets the other face is on a curve, or a touch, kept as a point: null, or why the direct way
-    // gives up (an edge crossing the other face where no curve ends)
+    // gives up. Where an edge crosses the other face, a curve must end there (it leaves the edge's face there), unless the
+    // edge is its face's seam, which a curve passes through; where an edge touches the other face, a curve may pass.
     private static string? Placed(List<Meeting> meetings, BooleanOptions options, Direct direct)
     {
         double reach = Reach(direct, options);
         foreach (Meeting m in meetings)
         {
+            if (m.Crosses && !m.Seam)
+            {
+                // (or a point: a piece of a curve cut there within its tolerance)
+                if (!direct.Curves.Any(c => c.Curve.Evaluate(c.Range.Minimum).DistanceTo(m.Point) <= reach
+                                            || c.Curve.Evaluate(c.Range.Maximum).DistanceTo(m.Point) <= reach)
+                    && !direct.Points.Any(q => q.Point.DistanceTo(m.Point) <= reach))
+                {
+                    return "an edge crosses the other face where no curve ends";
+                }
+                continue;
+            }
             if (direct.Curves.Any(c => Near(c, m.Point, reach)) || direct.Points.Any(q => q.Point.DistanceTo(m.Point) <= reach))
             {
                 continue;
             }
-            Surface surface = Tool.Surface(m.Other)!;
-            ImmutableArray<SurfacePoint> on = surface.Project(m.Point);
-            if (on.IsEmpty)
+            if (m.Crosses)
             {
-                return "a boundary point couldn't be placed on the other face";
-            }
-            surface.D1(on[0].U, on[0].V, out _, out Vector3D du, out Vector3D dv);
-            Vector3D normal = du.Cross(dv);
-            double sine = normal.Magnitude > 0 && m.Tangent.Magnitude > 0
-                ? Math.Abs(normal.Dot(m.Tangent)) / (normal.Magnitude * m.Tangent.Magnitude)
-                : 0;
-            if (sine >= LeastSine)
-            {
-                // The edge crosses the other face, where a curve must end, and none does
-                return "an edge crosses the other face where no curve ends";
+                return "a seam crosses the other face where no curve passes";
             }
             // A touch (the sphere and torus touching at a seam, which the intersector alone misses)
-            var there = new Point2D(on[0].U, on[0].V);
-            direct.Points.Add(m.OwnIsFirst ? new SectionPoint(m.Point, m.Own, there) : new SectionPoint(m.Point, there, m.Own));
+            direct.Points.Add(m.OwnIsFirst ? new SectionPoint(m.Point, m.Own, m.There) : new SectionPoint(m.Point, m.There, m.Own));
         }
         return null;
     }
