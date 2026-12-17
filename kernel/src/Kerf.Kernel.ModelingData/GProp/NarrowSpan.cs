@@ -20,8 +20,10 @@ namespace Kerf.Engine.Measurement;
 /// difference is taken between knots directly, which is exact for knots within a factor of two of each other (Sterbenz), as
 /// crowded knots are. So the span's polynomial is evaluated at the full precision of the offset, however narrow the span.</para>
 /// <para>Only a span narrower than <see cref="NarrowUlps"/> ulps of its knots is evaluated so; every other span is integrated
-/// as before, to the bit. A narrow span of a curve this can't evaluate locally (a periodic B-spline, an offset of one) is
-/// refused with <c>measurement.accuracy-unconfirmed</c>, naming the curve and the span.</para>
+/// as before, to the bit. A periodic B-spline's narrow span is evaluated on its non-periodic twin (the same curve on the same
+/// knots), and an offset of a B-spline from the spline's point and first two derivatives there (fix-up 1: refusing them was a
+/// false refusal). Only an offset whose direction is undefined in such a span is refused, with
+/// <c>measurement.accuracy-unconfirmed</c>, naming the curve and the span.</para>
 /// </remarks>
 internal sealed class NarrowSpan
 {
@@ -31,21 +33,24 @@ internal sealed class NarrowSpan
     internal const double NarrowUlps = 1e7;
 
     private readonly int _p;
-    private readonly double[] _h;       // the span's p + 1 poles, homogeneous: w x, w y, w z, w
-    private readonly double[] _q;       // the derivative's p poles, homogeneous
-    private readonly double[] _numP;    // de Boor's u[k] - u[i] for the point, by step and pole
-    private readonly double[] _denP;    // and its knot differences
-    private readonly double[] _numQ;    // the same for the derivative
-    private readonly double[] _denQ;
+    // By derivative s (0, 1 and, for an offset, 2): the span's p + 1 - s homogeneous poles (w x, w y, w z, w), and de Boor's
+    // u[k] - u[i + s] and knot differences by step r and pole j, the derivative's spline having degree p - s on the knots
+    // without their first s
+    private readonly double[][] _poles;
+    private readonly double[][] _num;
+    private readonly double[][] _den;
     private readonly double _start;     // the piece's start, from the span's start knot
     private readonly double _scale;     // the curve's parameter per the caller's
     private readonly Transform3D _trsf;
     private readonly bool _transformed;
+    private readonly OffsetCurve3D? _offset;  // the curve is this offset of the spline (decision 92101, fix-up 1)
+    private readonly BSplineCurve3D _spline;
+    private readonly int _span;
 
     /// <summary>The piece's width in the caller's parameter.</summary>
     public double Width { get; }
 
-    private NarrowSpan(BSplineCurve3D curve, int span, double start, double width, double scale, in Transform3D trsf)
+    private NarrowSpan(BSplineCurve3D curve, int span, double start, double width, double scale, in Transform3D trsf, OffsetCurve3D? offset)
     {
         int p = curve.Degree;
         _p = p;
@@ -54,6 +59,9 @@ internal sealed class NarrowSpan
         Width = width;
         _trsf = trsf;
         _transformed = trsf.Form != TransformForm.Identity;
+        _offset = offset;
+        _spline = curve;
+        _span = span;
         NCollection_Array1<double> flat = curve.InternalKnotSequence();
         NCollection_Array1<Point3D> poles = curve.InternalPoles();
         NCollection_Array1<double> weights = curve.InternalWeightsArray();
@@ -62,54 +70,126 @@ internal sealed class NarrowSpan
         double U(int m) => flat[fl + m];
         double uk = U(span);
 
-        _h = new double[4 * (p + 1)];
+        int levels = Math.Min(p, offset is null ? 1 : 2) + 1;
+        _poles = new double[levels][];
+        _num = new double[levels][];
+        _den = new double[levels][];
+        var h = new double[4 * (p + 1)];
         for (int j = 0; j <= p; j++)
         {
             int i = span - p + j;
             double w = rational ? weights[wl + i] : 1;
             Point3D pt = poles[pl + i];
-            _h[4 * j] = w * pt.X;
-            _h[(4 * j) + 1] = w * pt.Y;
-            _h[(4 * j) + 2] = w * pt.Z;
-            _h[(4 * j) + 3] = w;
+            h[4 * j] = w * pt.X;
+            h[(4 * j) + 1] = w * pt.Y;
+            h[(4 * j) + 2] = w * pt.Z;
+            h[(4 * j) + 3] = w;
         }
 
-        // The derivative's poles p (H[i+1] - H[i]) / (u[i+p+1] - u[i+1]), on the knot vector without its first knot
-        _q = new double[4 * p];
-        for (int j = 0; j < p; j++)
+        _poles[0] = h;
+        for (int s = 0; s < levels; s++)
         {
-            int i = span - p + j;
-            double d = U(i + p + 1) - U(i + 1);
-            for (int c = 0; c < 4; c++)
+            int q = p - s;   // the degree of the s-th derivative
+            if (s > 0)
             {
-                _q[(4 * j) + c] = p * (_h[(4 * (j + 1)) + c] - _h[(4 * j) + c]) / d;
+                // The derivative's poles q' (H[i+1] - H[i]) / (u[i+p+1] - u[i+s]), of the previous level, degree q' = q + 1
+                double[] prev = _poles[s - 1];
+                var next = new double[4 * (q + 1)];
+                for (int j = 0; j <= q; j++)
+                {
+                    int i = span - p + j;
+                    double d = U(i + p + 1) - U(i + s);
+                    for (int c = 0; c < 4; c++)
+                    {
+                        next[(4 * j) + c] = (q + 1) * (prev[(4 * (j + 1)) + c] - prev[(4 * j) + c]) / d;
+                    }
+                }
+
+                _poles[s] = next;
+            }
+
+            // Step r, pole j (r <= j <= q): alpha = (delta + (u[k] - u[i+s])) / (u[i+p+1-r] - u[i+s]), i = k - p + j
+            var num = new double[(q + 1) * (q + 1)];
+            var den = new double[(q + 1) * (q + 1)];
+            for (int r = 1; r <= q; r++)
+            {
+                for (int j = r; j <= q; j++)
+                {
+                    int i = span - p + j;
+                    num[(r * (q + 1)) + j] = uk - U(i + s);
+                    den[(r * (q + 1)) + j] = U(i + p + 1 - r) - U(i + s);
+                }
+            }
+
+            _num[s] = num;
+            _den[s] = den;
+        }
+    }
+
+    // The s-th derivative of the homogeneous curve at delta from the span's start knot, by de Boor's algorithm
+    private void Homogeneous(int s, double delta, Span<double> result)
+    {
+        int q = _p - s;
+        if (s >= _poles.Length)
+        {
+            result.Clear();
+            return;
+        }
+
+        double[] num = _num[s], den = _den[s];
+        Span<double> d = stackalloc double[4 * (q + 1)];
+        _poles[s].AsSpan().CopyTo(d);
+        for (int r = 1; r <= q; r++)
+        {
+            for (int j = q; j >= r; j--)
+            {
+                double alpha = (delta + num[(r * (q + 1)) + j]) / den[(r * (q + 1)) + j];
+                for (int c = 0; c < 4; c++)
+                {
+                    d[(4 * j) + c] = ((1 - alpha) * d[(4 * (j - 1)) + c]) + (alpha * d[(4 * j) + c]);
+                }
             }
         }
 
-        // Step r, pole j (r <= j <= p): alpha = (delta + (u[k] - u[i])) / (u[i+p+1-r] - u[i]), i = k - p + j; for the derivative,
-        // degree p - 1 on the knots shifted by one: (delta + (u[k] - u[i+1])) / (u[i+p+1-r] - u[i+1]), i = k - p + j, r <= j <= p - 1
-        _numP = new double[(p + 1) * (p + 1)];
-        _denP = new double[(p + 1) * (p + 1)];
-        for (int r = 1; r <= p; r++)
+        d.Slice(4 * q, 4).CopyTo(result);
+    }
+
+    /// <summary>The point and its derivative by the caller's parameter, <paramref name="offset"/> from the piece's start in the
+    /// caller's parameter (0 to <see cref="Width"/>).</summary>
+    /// <exception cref="UnconfirmedMeasureException">The curve is an offset whose direction is undefined there (the spline's
+    /// tangent along the offset's direction, or zero).</exception>
+    public void D1(double offset, out Point3D point, out Vector3D derivative)
+    {
+        double delta = _start + (offset * _scale);
+        Span<double> a = stackalloc double[4];
+        Span<double> b = stackalloc double[4];
+        Homogeneous(0, delta, a);
+        Homogeneous(1, delta, b);
+        double w = a[3], dw = b[3];
+        double x = a[0] / w, y = a[1] / w, z = a[2] / w;
+        double dx = (b[0] - (dw * x)) / w, dy = (b[1] - (dw * y)) / w, dz = (b[2] - (dw * z)) / w;
+        point = new Point3D(x, y, z);
+        var d1 = new Vector3D(dx, dy, dz);
+        if (_offset is not null)
         {
-            for (int j = r; j <= p; j++)
+            // The offset's point and derivative from the spline's (OCCT's Geom_OffsetCurve::D1): the second derivative by the
+            // quotient rule, C'' = (A'' - 2 w' C' - w'' C) / w
+            Span<double> e = stackalloc double[4];
+            Homogeneous(2, delta, e);
+            double ddw = e[3];
+            var d2 = new Vector3D((e[0] - (2 * dw * dx) - (ddw * x)) / w, (e[1] - (2 * dw * dy) - (ddw * y)) / w,
+                                  (e[2] - (2 * dw * dz) - (ddw * z)) / w);
+            if (!OffsetCurveUtils3D.CalculateD1(ref point, ref d1, d2, _offset.Direction.XYZ(), _offset.Offset))
             {
-                int i = span - p + j;
-                _numP[(r * (p + 1)) + j] = uk - U(i);
-                _denP[(r * (p + 1)) + j] = U(i + p + 1 - r) - U(i);
+                throw Refused(_spline, _span, "the edge's curve is an offset of it whose direction is undefined in the span");
             }
         }
 
-        _numQ = new double[p * p];
-        _denQ = new double[p * p];
-        for (int r = 1; r < p; r++)
+        derivative = d1 * _scale;
+        if (_transformed)
         {
-            for (int j = r; j < p; j++)
-            {
-                int i = span - p + j;
-                _numQ[(r * p) + j] = uk - U(i + 1);
-                _denQ[(r * p) + j] = U(i + p + 1 - r) - U(i + 1);
-            }
+            point = point.Transformed(_trsf);
+            derivative = derivative.Transformed(_trsf);
         }
     }
 
@@ -125,12 +205,109 @@ internal sealed class NarrowSpan
     public static bool IsNarrow(double lo, double hi) => hi > lo && hi - lo < NarrowUlps * Ulp(lo, hi);
 
     /// <summary>
+    /// Refuses the length of an edge's curve on a surface alone (an edge with no 3D curve, or such an edge of a wire) where its
+    /// 2D B-spline has a knot span within the edge's range narrower than <see cref="NarrowUlps"/> ulps holding more than 1e-9 of
+    /// curve (fix-up 1, review 1's coverage): such a span isn't evaluated from its start, and the adaptor's intervals don't even
+    /// break at it (a line on a plane, 13 long, measured 8). A narrow span holding less is measured as before, its error far
+    /// below 1e-9. Spans of the surface aren't looked at.
+    /// </summary>
+    /// <exception cref="UnconfirmedMeasureException">The span is refused, saying which and why.</exception>
+    internal static void RefuseOnSurfaceAlone(CurveAdaptorBase curve)
+    {
+        switch (curve)
+        {
+            case EdgeCurveAdaptor e when !e.Is3DCurve():
+                RefuseOnSurfaceAlone(e);
+                break;
+            case WireCurveAdaptor w:
+                w.ForEachOnSurfaceAlone(RefuseOnSurfaceAlone);
+                break;
+        }
+    }
+
+    private static void RefuseOnSurfaceAlone(EdgeCurveAdaptor edge)
+    {
+        Kerf.Engine.Topology.Brep.Tool.CurveOnSurface(edge.Edge(), out Curve2D? pcurve, out _, out _, out double first, out double last);
+        while (pcurve is TrimmedCurve2D trimmed)
+        {
+            pcurve = trimmed.BasisCurve;
+        }
+
+        if (pcurve is not BSplineCurve2D spline)
+        {
+            return;
+        }
+
+        NCollection_Array1<double> flat = spline.InternalKnotSequence();
+        for (int i = flat.Lower() + 1; i <= flat.Upper(); i++)
+        {
+            double a = flat[i - 1], b = flat[i];
+            if (!IsNarrow(a, b) || b <= first || a >= last)
+            {
+                continue;
+            }
+
+            a = Math.Max(a, first);
+            b = Math.Min(b, last);
+            // The polyline through five points of the span: no longer than the span's arc
+            double run = 0;
+            Point3D previous = edge.Value(a);
+            for (int k = 1; k <= 4; k++)
+            {
+                Point3D next = edge.Value(k == 4 ? b : a + ((b - a) * k / 4));
+                run += (next - previous).Magnitude;
+                previous = next;
+            }
+
+            if (run > 1e-9)
+            {
+                throw new UnconfirmedMeasureException(Diagnostic.Error(new DiagnosticCode("measurement.accuracy-unconfirmed"),
+                    string.Create(System.Globalization.CultureInfo.InvariantCulture,
+                        $"The length along an edge's curve on a surface (the edge has no 3D curve) can't be measured: its 2D B-spline's knot span [{a:R}, {b:R}] is only {(b - a) / Ulp(a, b):G3} units in the last place wide and holds {run:G3} of curve, too few parameters to integrate over, and a curve on a surface isn't evaluated from the span's start. Give the edge its 3D curve."))
+                    .WithValue("first", a).WithValue("last", b));
+            }
+        }
+    }
+
+    /// <summary>Whether the curve is a B-spline, or an offset of one, with a knot span narrower than <see cref="NarrowUlps"/>
+    /// ulps: one pass over its knots, without allocating.</summary>
+    public static bool AnyIn(CurveAdaptorBase curve)
+    {
+        Curve3D? c = curve.GetType() switch
+        {
+            CurveKind.BSplineCurve => curve.BSpline(),
+            CurveKind.OffsetCurve => curve.OffsetCurve().BasisCurve,
+            _ => null,
+        };
+        while (c is TrimmedCurve3D trimmed)
+        {
+            c = trimmed.BasisCurve;
+        }
+
+        if (c is not BSplineCurve3D spline)
+        {
+            return false;
+        }
+
+        NCollection_Array1<double> flat = spline.InternalKnotSequence();
+        for (int i = flat.Lower() + 1; i <= flat.Upper(); i++)
+        {
+            if (IsNarrow(flat[i - 1], flat[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// The piece [<paramref name="a"/>, <paramref name="b"/>] of <paramref name="curve"/> evaluated from its knot span's start,
     /// where the piece lies within one knot span of a B-spline narrower than <see cref="NarrowUlps"/> ulps; null where the
     /// piece isn't narrow or its span isn't, so it is integrated as before.
     /// </summary>
-    /// <exception cref="UnconfirmedMeasureException">The piece is in such a span of a curve that can't be evaluated from the
-    /// span's start (a periodic B-spline, an offset of a B-spline).</exception>
+    /// <remarks>A periodic B-spline's span is evaluated on its non-periodic twin, an offset of a B-spline from the spline's
+    /// derivatives (fix-up 1); <see cref="D1"/> refuses an offset whose direction is undefined in the span.</remarks>
     public static NarrowSpan? Of(CurveAdaptorBase curve, double a, double b)
     {
         if (!IsNarrow(a, b))
@@ -159,42 +336,58 @@ internal sealed class NarrowSpan
         switch (curve.GetType())
         {
             case CurveKind.BSplineCurve:
-            {
-                BSplineCurve3D spline = curve.BSpline();
-                if (Span(spline, a, b) is not { } span)
-                {
-                    return null;
-                }
-
-                if (spline.IsPeriodic)
-                {
-                    throw Refused(spline, span, "it is periodic, and a periodic curve's narrow spans aren't evaluated from their start");
-                }
-
-                double from = scale >= 0 ? a : b;
-                double uk = spline.InternalKnotSequence()[spline.InternalKnotSequence().Lower() + span];
-                return new NarrowSpan(spline, span, from - uk, (b - a) / Math.Abs(scale), scale, trsf);
-            }
+                return OfSpline(curve.BSpline(), a, b, scale, trsf, null);
 
             case CurveKind.OffsetCurve:
             {
-                Curve3D basis = curve.OffsetCurve().BasisCurve;
+                OffsetCurve3D offset = curve.OffsetCurve();
+                Curve3D basis = offset.BasisCurve;
                 while (basis is TrimmedCurve3D trimmed)
                 {
                     basis = trimmed.BasisCurve;
                 }
 
-                if (basis is BSplineCurve3D spline && Span(spline, a, b) is { } span)
-                {
-                    throw Refused(spline, span, "the edge's curve is an offset of it, which isn't evaluated from the span's start");
-                }
-
-                return null;
+                return basis is BSplineCurve3D spline ? OfSpline(spline, a, b, scale, trsf, offset) : null;
             }
 
             default:
                 return null;
         }
+    }
+
+    // A narrow span of a spline, or of an offset of it, evaluated from its start; a periodic spline's on its non-periodic twin
+    // (the same curve on the same knots over its period, OCCT's SetNotPeriodic), the piece taken into the period first
+    private static NarrowSpan? OfSpline(BSplineCurve3D spline, double a, double b, double scale, in Transform3D trsf, OffsetCurve3D? offset)
+    {
+        if (Span(spline, a, b) is not { } span)
+        {
+            return null;
+        }
+
+        double width = (b - a) / Math.Abs(scale);
+        if (spline.IsPeriodic)
+        {
+            double first = spline.FirstParameter, period = spline.LastParameter - first;
+            double turns = Math.Floor((a + (0.5 * (b - a)) - first) / period);
+            if (turns != 0)
+            {
+                a -= turns * period;
+                b -= turns * period;
+            }
+
+            BSplineCurve3D periodic = spline;
+            spline = spline.WithNonPeriodic();
+            if (Span(spline, a, b) is not { } open)
+            {
+                throw Refused(periodic, span, "it is periodic, and the span wasn't found on its non-periodic twin to be evaluated from its start");
+            }
+
+            span = open;
+        }
+
+        double from = scale >= 0 ? a : b;
+        double uk = spline.InternalKnotSequence()[spline.InternalKnotSequence().Lower() + span];
+        return new NarrowSpan(spline, span, from - uk, width, scale, trsf, offset);
     }
 
     // The knot span (0-based, in the knot sequence) that [a, b] lies within, where that span is narrow; null otherwise
@@ -248,53 +441,6 @@ internal sealed class NarrowSpan
             string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"The length along a B-spline curve (degree {spline.Degree}, {spline.ControlPointCount} poles) can't be measured: its knot span [{u0:R}, {u1:R}] is only {(u1 - u0) / Ulp(u0, u1):G3} units in the last place of its knots wide, too few parameters to integrate over, and {why}."))
             .WithValue("first", u0).WithValue("last", u1));
-    }
-
-    /// <summary>The point and its derivative by the caller's parameter, <paramref name="offset"/> from the piece's start in the
-    /// caller's parameter (0 to <see cref="Width"/>).</summary>
-    public void D1(double offset, out Point3D point, out Vector3D derivative)
-    {
-        int p = _p;
-        double delta = _start + (offset * _scale);
-        Span<double> d = stackalloc double[4 * (p + 1)];
-        _h.AsSpan().CopyTo(d);
-        for (int r = 1; r <= p; r++)
-        {
-            for (int j = p; j >= r; j--)
-            {
-                double alpha = (delta + _numP[(r * (p + 1)) + j]) / _denP[(r * (p + 1)) + j];
-                for (int c = 0; c < 4; c++)
-                {
-                    d[(4 * j) + c] = ((1 - alpha) * d[(4 * (j - 1)) + c]) + (alpha * d[(4 * j) + c]);
-                }
-            }
-        }
-
-        Span<double> e = stackalloc double[4 * p];
-        _q.AsSpan().CopyTo(e);
-        for (int r = 1; r < p; r++)
-        {
-            for (int j = p - 1; j >= r; j--)
-            {
-                double alpha = (delta + _numQ[(r * p) + j]) / _denQ[(r * p) + j];
-                for (int c = 0; c < 4; c++)
-                {
-                    e[(4 * j) + c] = ((1 - alpha) * e[(4 * (j - 1)) + c]) + (alpha * e[(4 * j) + c]);
-                }
-            }
-        }
-
-        int at = 4 * p, dt = 4 * (p - 1);
-        double w = d[at + 3];
-        double x = d[at] / w, y = d[at + 1] / w, z = d[at + 2] / w;
-        double dw = e[dt + 3];
-        point = new Point3D(x, y, z);
-        derivative = new Vector3D((e[dt] - (dw * x)) / w * _scale, (e[dt + 1] - (dw * y)) / w * _scale, (e[dt + 2] - (dw * z)) / w * _scale);
-        if (_transformed)
-        {
-            point = point.Transformed(_trsf);
-            derivative = derivative.Transformed(_trsf);
-        }
     }
 
     /// <summary>The length of the piece: Gauss's rule of <paramref name="order"/> points over equal parts, halved until two

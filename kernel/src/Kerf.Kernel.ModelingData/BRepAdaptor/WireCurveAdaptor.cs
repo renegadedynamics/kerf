@@ -388,6 +388,18 @@ internal class WireCurveAdaptor : CurveAdaptorBase
         return NarrowSpan.Of(c.Curve(), Math.Min(ta, tb), Math.Max(ta, tb), delta, c.Trsf());
     }
 
+    /// <summary>Kerf (decision 92101, fix-up 1): <paramref name="action"/> on the adaptor of each edge with no 3D curve.</summary>
+    internal void ForEachOnSurfaceAlone(Action<EdgeCurveAdaptor> action)
+    {
+        for (int i = 1; i <= _curves!.Length(); i++)
+        {
+            if (!_curves.Value(i).Is3DCurve())
+            {
+                action(_curves.Value(i));
+            }
+        }
+    }
+
     /// <summary>The wire trimmed to [First, Last], a new adaptor.</summary>
     public override CurveAdaptorBase Trim(double first, double last, double tol)
     {
