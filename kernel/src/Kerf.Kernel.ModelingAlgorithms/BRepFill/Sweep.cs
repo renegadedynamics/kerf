@@ -1334,6 +1334,10 @@ internal sealed class Sweep
 
     //=================================================================================================
 
+    /// <summary>Kerf (decision 92701): a section's corner within a hair of the sweep's axis whose collapsed path the
+    /// sweep's tolerance can't hold.</summary>
+    internal sealed class CornerNearAxisException(string message) : Exception(message);
+
     private static void UpdateEdge(in Edge E, Surface s, bool isUiso, double valIso)
     {
         BrepBuilder b = new();
@@ -1367,12 +1371,15 @@ internal sealed class Sweep
             }
         }
 
+        bool collapsed = false;
         if (!sing && vf.IsSame(vl) && Tool.Degenerated(E))
         {
             // Kerf (decision 92701): an edge already made degenerate by the face before (a section's corner within a hair
-            // of the sweep's axis, its path a circle shorter than the vertex's tolerance) stays a point here, its vertex's
-            // tolerance grown below to hold this face's iso; OCCT read its missing curve and failed (Standard_NullObject)
+            // of the sweep's axis, its path an arc collapsed to the vertex by the micro-edge rule, BuildEdge) stays a point
+            // here, its vertex's tolerance grown below to hold this face's iso; OCCT read its missing curve and failed
+            // (Standard_NullObject)
             sing = true;
+            collapsed = true;
         }
 
         if (isUiso)
@@ -1460,6 +1467,30 @@ internal sealed class Sweep
         v2 = Exploration.LastVertex(E);
         r = pOnS.DistanceTo(Tool.Pnt(v2));
         b.UpdateVertex(v2, r);
+
+        if (collapsed)
+        {
+            // Kerf (decision 92701, review 2): the vertex holds the whole iso, not only its ends (round a closed bend the iso
+            // is a circle about the axis, its ends on the vertex): its furthest point of 16 along it, a circle's diameter
+            // among them, with the chords' sag (under the arc's length over 16 squared, times its curvature: nothing at
+            // these sizes) covered by a tenth more. Held to the sweep's own tolerance, Tol, past which the corner can't
+            // be a point and the sweep fails
+            Point3D at = Tool.Pnt(vf);
+            double furthest = 0;
+            for (int i = 0; i <= 16; i++)
+            {
+                p2d = cl.Value(first + (last - first) * i / 16);
+                furthest = Max(furthest, s.Value(p2d.X, p2d.Y).DistanceTo(at));
+            }
+
+            if (furthest > Tol)
+            {
+                throw new CornerNearAxisException(
+                    $"A corner of the section passes within {furthest:G3} of the sweep's axis, too close to sweep as a line round it and too far to close to a point within the sweep's tolerance, {Tol:G3}. Move the corner onto the axis or further from it.");
+            }
+
+            b.UpdateVertex(vf, 1.1 * furthest);
+        }
 
         // Update Edge
         if (!sing && SameParameter(E, ref cl, s, Tol, out r))

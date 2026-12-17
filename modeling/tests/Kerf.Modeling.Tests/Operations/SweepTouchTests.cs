@@ -208,6 +208,41 @@ public class SweepTouchTests
         HoldsPappus(swept.Value, name, 90, gap);
     }
 
+    // Review 2: a closed turn of the diamond whose corner is within a hair of the axis: the corner's path, collapsed to its
+    // vertex, is a circle about the axis on the next face, and the vertex's tolerance now holds the whole of it (1.1 times
+    // its diameter), not only its ends, which lie on the vertex. Cutting away the half beyond the plane x = 0 must give half
+    // the volume or fail loudly: at 1e-6 and 1e-5 the Boolean fails, saying the edges it lost (it threw "Intersecting wires"
+    // with the vertex's tolerance at 1e-7); at 1e-4, where the corner's path isn't collapsed, it gives half
+    [Theory]
+    [InlineData(1e-6, 2.2e-6)]
+    [InlineData(1e-5, 2.2e-5)]
+    [InlineData(1e-4, 1e-7)]
+    public void A_closed_turn_of_a_corner_a_hair_from_the_axis_holds_its_path_and_cuts_in_half_or_says_not(double gap, double tolerance)
+    {
+        var swept = Sweep(Start * Profile("diamond", gap).Profile, Bend(360));
+        Assert.True(swept.IsSuccess, swept.Error?.Message);
+        var part = swept.Value.Shape;
+        Assert.True(part.IsValid);
+        double volume = 18 * (3 + gap) * 2 * Math.PI;
+        Assert.Equal(volume, part.Volume, volume * 1e-9);
+        Assert.Equal(tolerance, ((Kerf.Topology.Shape)part).AllVertices().Max(v => v.Tolerance), tolerance * 1e-3);
+        var half = part.Subtract(new Box(100, 100, 100, Placement.Translation(50, 0, 0)));
+        if (gap >= 1e-4)
+        {
+            Assert.True(half.IsSuccess, half.Error?.Message);
+        }
+
+        if (half.IsSuccess)
+        {
+            Assert.True(half.Value.IsValid);
+            Assert.Equal(volume / 2, half.Value.Volume, volume * 1e-9);
+        }
+        else
+        {
+            Assert.NotNull(half.Error!.Code.Value);
+        }
+    }
+
     // Under a rail the frame's turning isn't known and the whole reach R stands for the reach towards the centre: a section
     // of lines whose whole reach is the radius (the diamond: its corner on the axis, its far corner 4 out, 3 up or down) is
     // proved by κ·R within the tolerance of 1, and builds, its volume within the rail frame's own fit (2.6e-6 of it)

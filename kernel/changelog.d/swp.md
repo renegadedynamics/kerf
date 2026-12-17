@@ -9,4 +9,6 @@
 - **A sweep of a line section starting on the sweep's axis** (a corner on a bend's centre) makes a cone with its apex
   there, where it failed on a direction of zero length, as OCCT does (decision 92701).
 - **A sweep whose section has a corner within a hair of the sweep's axis builds** (decision 92701), where the second face
-  read the degenerate edge of the corner's tiny path and failed as `engine.null-object`.
+  read the degenerate edge of the corner's tiny path and failed as `engine.null-object`. The corner's vertex holds the
+  path whole (its tolerance 1.1 times the path's chord, or round a closed bend its diameter), up to 1e-4; past that the
+  sweep fails with `construction.sweep-failed`.
