@@ -82,6 +82,11 @@ internal static class SectionCurvesRoute
         s_lastFallback = direct.Fallback;
         if (direct.Fallback is null)
         {
+            if (direct.Curves.Count == 0 && direct.Points.Count == 0)
+            {
+                // As the section warns of its empty result
+                warnings = [.. warnings, Diagnostic.Warning(BooleanDiagnostics.EmptyResult, "The result is empty.")];
+            }
             return Result<SectionCurves>.Success(new SectionCurves([.. direct.Curves], [.. direct.Points]), warnings);
         }
         return ViaSection(first, second, options, cancellationToken);

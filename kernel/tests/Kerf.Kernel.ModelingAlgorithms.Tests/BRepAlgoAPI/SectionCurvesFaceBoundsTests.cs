@@ -183,4 +183,22 @@ public class SectionCurvesFaceBoundsTests
         Assert.Equal(4, made.Value.Points.Length);
         Assert.All(made.Value.Points, p => Assert.True(Math.Abs(Math.Abs(p.Point.X) - 1) < 1e-7 && Math.Abs(Math.Abs(p.Point.Y) - 1) < 1e-7, $"{p.Point} isn't at a corner"));
     }
+
+    // Faces apart: no curves, no points, and the section's warning that the result is empty
+    [Fact]
+    public void An_empty_answer_warns_as_the_section_does()
+    {
+        Face plane = Patch(new PlaneSurface(Frame(new Point3D(0, 0, 5), new Vector3D(0, 0, 1), new Vector3D(1, 0, 0))), -1, 1, -1, 1);
+        Face sphere = Patch(new SphericalSurface(Frame(Point3D.Origin, new Vector3D(0, 0, 1), new Vector3D(1, 0, 0)), 1), 0, 2 * Math.PI, -Math.PI / 2, Math.PI / 2);
+
+        Result<SectionCurves> made = BooleanOperations.SectionCurves(plane, sphere);
+        Result<SectionCurves> section = SectionCurvesRoute.ViaSection(plane, sphere, BooleanOptions.Default, default);
+
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        Assert.Null(SectionCurvesRoute.s_lastFallback);
+        Assert.Empty(made.Value.Curves);
+        Assert.Empty(made.Value.Points);
+        Assert.Contains(made.Diagnostics, d => d.Code == BooleanDiagnostics.EmptyResult);
+        Assert.Equal(section.Diagnostics.Select(d => d.Code), made.Diagnostics.Select(d => d.Code));
+    }
 }
