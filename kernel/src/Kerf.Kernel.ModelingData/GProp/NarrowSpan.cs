@@ -359,14 +359,11 @@ internal sealed class NarrowSpan
     // (the same curve on the same knots over its period, OCCT's SetNotPeriodic), the piece taken into the period first
     private static NarrowSpan? OfSpline(BSplineCurve3D spline, double a, double b, double scale, in Transform3D trsf, OffsetCurve3D? offset)
     {
-        if (Span(spline, a, b) is not { } span)
-        {
-            return null;
-        }
-
         double width = (b - a) / Math.Abs(scale);
+        BSplineCurve3D periodic = spline;
         if (spline.IsPeriodic)
         {
+            // Into the period first (review 2), so that a narrow span a period or more away is found
             double first = spline.FirstParameter, period = spline.LastParameter - first;
             double turns = Math.Floor((a + (0.5 * (b - a)) - first) / period);
             if (turns != 0)
@@ -374,8 +371,15 @@ internal sealed class NarrowSpan
                 a -= turns * period;
                 b -= turns * period;
             }
+        }
 
-            BSplineCurve3D periodic = spline;
+        if (Span(spline, a, b) is not { } span)
+        {
+            return null;
+        }
+
+        if (spline.IsPeriodic)
+        {
             spline = spline.WithNonPeriodic();
             if (Span(spline, a, b) is not { } open)
             {
