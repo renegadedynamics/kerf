@@ -503,6 +503,10 @@ internal static class CurveMeasures
             return null;
         }
 
+        // Kerf (fix-up 1): a curve on a surface alone isn't evaluated from a narrow span's start; where its 2D spline has one
+        // that matters, its length is refused
+        Engine.Measurement.NarrowSpan.RefuseOnSurfaceAlone(curve);
+
         // Every distinct knot, however crowded (decision 3149): breaks merged at an absolute 1e-12 left nine spans of knots k⁸
         // from 0 to one interval, its Gauss points straddling a tenth of the curve
         double[] breaks;

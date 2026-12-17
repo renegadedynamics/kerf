@@ -40,6 +40,9 @@ internal class Cinert : Properties
     /// <summary>Computes the global properties of <paramref name="c"/>.</summary>
     public void Perform(EdgeCurveAdaptor c)
     {
+        // Kerf (decision 92101, fix-up 1): a curve on a surface alone isn't evaluated from a narrow span's start; where its 2D
+        // spline has one that matters, its length is refused
+        NarrowSpan.RefuseOnSurfaceAlone(c);
         double ix, iy, iz, ixx, iyy, izz, ixy, ixz, iyz;
         _dim = ix = iy = iz = ixx = iyy = izz = ixy = ixz = iyz = 0.0;
 

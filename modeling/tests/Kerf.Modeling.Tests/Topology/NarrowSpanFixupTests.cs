@@ -209,4 +209,55 @@ public class NarrowSpanFixupTests(Xunit.Abstractions.ITestOutputHelper output)
         double offMid = (joined.PositionAt((4 + (exact.Length / 2)) / total) - exact.AtLength(exact.Length / 2)).Magnitude;
         Assert.True(offMid < 1e-6, $"the spline's middle is {offMid} off");
     }
+
+    // An edge on the plane z = 0 along a 2D line spline, with no 3D curve: poles (i, 0), five spans `ulps` wide at the top of
+    // [0, 1] when crowded, else none; its length is the poles' span
+    private static (Edge Edge, double Length) OnPlaneAlone(bool crowded)
+    {
+        const int degree = 5;
+        var distinct = new List<double> { 0, 0.25, 0.5, 0.75 };
+        double ulp = 1 - Math.BitDecrement(1.0);
+        if (crowded)
+        {
+            for (int m = 5; m >= 1; m--)
+                distinct.Add(1 - (m * 50 * ulp));
+        }
+        else
+        {
+            distinct.Add(0.9);
+        }
+
+        distinct.Add(1);
+        int n = distinct.Count - 1 + degree;
+        var poles = Enumerable.Range(0, n).Select(i => new Point2D(i, 0)).ToArray();
+        var mults = distinct.Select((_, i) => i == 0 || i == distinct.Count - 1 ? degree + 1 : 1).ToArray();
+        var pcurve = new BSplineCurve2D(poles, [.. distinct], mults, degree);
+        var surface = new PlaneSurface(new Point3D(0, 0, 0), new Direction3D(0, 0, 1));
+        return (Edge.FromCurve(pcurve, surface, computeCurve3D: false).Value, n - 1);
+    }
+
+    [Fact] // review 1's coverage: an edge with no 3D curve isn't evaluated from a narrow span's start, so where such a span holds
+           // a pole's worth of curve its length is refused, the Modeling way; base measured this line 13 long as 8
+    public void An_edge_on_a_surface_alone_with_a_narrow_span_is_refused_loudly()
+    {
+        var (edge, _) = OnPlaneAlone(crowded: true);
+        var length = Assert.Throws<ModelingException>(() => edge.Length);
+        Assert.Contains("curve on a surface", length.Message, StringComparison.Ordinal);
+        // The kernel's double member throws its refusal carrying the diagnostic; Modeling's position fails as Modeling fails
+        var kernel = Assert.ThrowsAny<ResultFailureException>(() => edge.AsCurve().Length);
+        Assert.Contains("curve on a surface", kernel.Message, StringComparison.Ordinal);
+        Assert.False(edge.AsCurve().ParameterAtLength(1, edge.AsCurve().Range.Minimum).IsSuccess);
+        var position = Assert.Throws<ModelingException>(() => edge.PositionAt(0.5));
+        Assert.Contains("curve on a surface", position.Message, StringComparison.Ordinal);
+        output.WriteLine(position.Message);
+    }
+
+    [Fact] // the near miss: the same edge on ordinary knots is measured as before
+    public void An_edge_on_a_surface_alone_on_ordinary_knots_is_measured()
+    {
+        var (edge, exact) = OnPlaneAlone(crowded: false);
+        Assert.Equal(exact, edge.Length, 1e-9 * exact);
+        Assert.Equal(exact, edge.AsCurve().Length, 1e-9 * exact);
+        Assert.Equal(0.5 * exact, edge.PositionAt(0.5).X, 1e-7);
+    }
 }
