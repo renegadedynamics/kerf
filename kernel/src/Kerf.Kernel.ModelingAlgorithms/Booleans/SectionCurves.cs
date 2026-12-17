@@ -10,17 +10,17 @@ namespace Kerf.Booleans;
 /// curves on both faces, and the points where the faces only touch.</summary>
 public sealed class SectionCurves
 {
-    internal SectionCurves(ImmutableArray<SectionCurve> curves, ImmutableArray<SectionPoint> points)
+    internal SectionCurves(ImmutableArray<SectionCurve> curves, ImmutableArray<SectionTouch> touches)
     {
         Curves = curves;
-        Points = points;
+        Touches = touches;
     }
 
     /// <summary>The curves where the faces meet, each inside both faces and ending on a boundary of one, or closed.</summary>
     public ImmutableArray<SectionCurve> Curves { get; }
 
     /// <summary>The points where the faces touch with no curve through them (a sphere resting on a plane).</summary>
-    public ImmutableArray<SectionPoint> Points { get; }
+    public ImmutableArray<SectionTouch> Touches { get; }
 }
 
 /// <summary>A curve where two faces meet: <paramref name="Curve"/> over <paramref name="Range"/>, and its curves in the first
@@ -28,7 +28,7 @@ public sealed class SectionCurves
 public sealed record SectionCurve(Curve3D Curve, Interval Range, Curve2D OnFirst, Curve2D OnSecond, double Tolerance);
 
 /// <summary>A point where two faces touch, with its parameters on the first face and on the second.</summary>
-public readonly record struct SectionPoint(Point3D Point, Point2D OnFirst, Point2D OnSecond);
+public readonly record struct SectionTouch(Point3D Point, Point2D OnFirst, Point2D OnSecond);
 
 public static partial class BooleanOperations
 {

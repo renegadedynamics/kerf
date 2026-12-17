@@ -73,7 +73,7 @@ public partial class SectionContactMissedTests
         }
         foreach (Point3D[] lone in c.Truth.Where(b => b.Length == 1))
         {
-            Assert.Contains(made.Value.Points.Select(q => q.Point).Concat(made.Value.Curves.SelectMany(e => new[] { e.Curve.Evaluate(e.Range.Minimum), e.Curve.Evaluate(e.Range.Maximum) })),
+            Assert.Contains(made.Value.Touches.Select(q => q.Point).Concat(made.Value.Curves.SelectMany(e => new[] { e.Curve.Evaluate(e.Range.Minimum), e.Curve.Evaluate(e.Range.Maximum) })),
                             q => q.DistanceTo(lone[0]) < 1e-3);
         }
     }

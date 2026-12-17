@@ -133,7 +133,7 @@ public class SectionCurvesFaceBoundsTests
 
         Assert.True(made.IsSuccess, made.Error?.Message);
         SectionCurve circle = Assert.Single(made.Value.Curves);
-        Assert.Empty(made.Value.Points);
+        Assert.Empty(made.Value.Touches);
         Assert.InRange(Length(circle), 2 * Math.PI - 1e-5, 2 * Math.PI + 1e-5);
     }
 
@@ -149,7 +149,7 @@ public class SectionCurvesFaceBoundsTests
         Result<SectionCurves> loop = BooleanOperations.SectionCurves(plane, sphere);
         Assert.True(loop.IsSuccess, loop.Error?.Message);
         Assert.Single(loop.Value.Curves);
-        Assert.Empty(loop.Value.Points);
+        Assert.Empty(loop.Value.Touches);
         Assert.InRange(Length(loop.Value.Curves[0]), 2 * Math.PI * 1e-5 * 0.999, 2 * Math.PI * 1e-5 * 1.001);
 
         Face wide = Patch(new PlaneSurface(Frame(Point3D.Origin, new Vector3D(0, 0, 1), new Vector3D(1, 0, 0))), -3, 3, -3, 3);
@@ -157,7 +157,7 @@ public class SectionCurvesFaceBoundsTests
         Result<SectionCurves> lines = BooleanOperations.SectionCurves(wide, cylinder);
         Assert.True(lines.IsSuccess, lines.Error?.Message);
         Assert.Equal(2, lines.Value.Curves.Length);
-        Assert.Empty(lines.Value.Points);
+        Assert.Empty(lines.Value.Touches);
     }
 
     // Lines along a generator end on the faces' boundaries within their tolerance: the direct way's ran 6e-7 past both ends
@@ -211,9 +211,9 @@ public class SectionCurvesFaceBoundsTests
 
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Equal(section.Value.Curves.Length, made.Value.Curves.Length);
-        Assert.Equal(section.Value.Points.Length, made.Value.Points.Length);
-        Assert.Equal(4, made.Value.Curves.Length + made.Value.Points.Length);
-        Assert.All(made.Value.Points, p => Assert.True(Math.Abs(Math.Abs(p.Point.X) - scale) < 1e-6 && Math.Abs(Math.Abs(p.Point.Y) - scale) < 1e-6, $"{p.Point} isn't at a corner"));
+        Assert.Equal(section.Value.Touches.Length, made.Value.Touches.Length);
+        Assert.Equal(4, made.Value.Curves.Length + made.Value.Touches.Length);
+        Assert.All(made.Value.Touches, p => Assert.True(Math.Abs(Math.Abs(p.Point.X) - scale) < 1e-6 && Math.Abs(Math.Abs(p.Point.Y) - scale) < 1e-6, $"{p.Point} isn't at a corner"));
     }
 
     // The closed-form distance to a torus on a spindle torus (r > R), whose inner sheet is the far meridian circle's: zero on
@@ -260,7 +260,7 @@ public class SectionCurvesFaceBoundsTests
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Null(SectionCurvesRoute.s_lastFallback);
         Assert.Empty(made.Value.Curves);
-        Assert.Empty(made.Value.Points);
+        Assert.Empty(made.Value.Touches);
         Assert.Contains(made.Diagnostics, d => d.Code == BooleanDiagnostics.EmptyResult);
         Assert.Equal(section.Diagnostics.Select(d => d.Code), made.Diagnostics.Select(d => d.Code));
     }

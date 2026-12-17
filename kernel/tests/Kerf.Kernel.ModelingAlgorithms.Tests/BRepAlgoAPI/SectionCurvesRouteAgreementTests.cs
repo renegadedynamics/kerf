@@ -94,13 +94,13 @@ public class SectionCurvesRouteAgreementTests(ITestOutputHelper output)
                 double best = double.PositiveInfinity;
                 foreach (SectionCurve c in s.Curves)
                     for (int k = 0; k <= 4000; k++) best = Math.Min(best, c.Curve.Evaluate(c.Range.Minimum + c.Range.Length * k / 4000).DistanceTo(q));
-                foreach (SectionPoint sp in s.Points) best = Math.Min(best, sp.Point.DistanceTo(q));
+                foreach (SectionTouch sp in s.Touches) best = Math.Min(best, sp.Point.DistanceTo(q));
                 cover = Math.Max(cover, best);
             }
         }
-        string pts = string.Join(" ", s.Points.Select(p =>
+        string pts = string.Join(" ", s.Touches.Select(p =>
             $"[{m.Back(p.Point)} gapA={sa!.Evaluate(p.OnFirst.X, p.OnFirst.Y).DistanceTo(p.Point):G2} gapB={sb!.Evaluate(p.OnSecond.X, p.OnSecond.Y).DistanceTo(p.Point):G2}]"));
-        return $"{tag}: {(r.IsSuccess ? "ok" : "INVALID")} curves={s.Curves.Length} len={s.Curves.Sum(Length) / m.Scale:F6} eqMax={eqMax:G3} pcMax={pc:G3} tolMax={tolMax:G3} pc/tol={ratio:F3} coverMax={cover / m.Scale:G3} points={s.Points.Length} {pts} diags={string.Join(",", r.Diagnostics.Select(d => d.Code))}";
+        return $"{tag}: {(r.IsSuccess ? "ok" : "INVALID")} curves={s.Curves.Length} len={s.Curves.Sum(Length) / m.Scale:F6} eqMax={eqMax:G3} pcMax={pc:G3} tolMax={tolMax:G3} pc/tol={ratio:F3} coverMax={cover / m.Scale:G3} points={s.Touches.Length} {pts} diags={string.Join(",", r.Diagnostics.Select(d => d.Code))}";
     }
 
     // Where the section is wrong and the direct route right: (case, map) and why
@@ -180,7 +180,7 @@ public class SectionCurvesRouteAgreementTests(ITestOutputHelper output)
             return true;
         }
         double ld = x!.Curves.Sum(Length), lv = y!.Curves.Sum(Length);
-        return x.Curves.Length == y.Curves.Length && x.Points.Length == y.Points.Length && Math.Abs(ld - lv) <= 1e-6 * Math.Max(1, lv);
+        return x.Curves.Length == y.Curves.Length && x.Touches.Length == y.Touches.Length && Math.Abs(ld - lv) <= 1e-6 * Math.Max(1, lv);
     }
 
     // A spindle torus's tube passes through its axis: a point is on it if it is r from either side's tube circle

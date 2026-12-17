@@ -3,7 +3,7 @@
 - **`BooleanOperations.SectionCurves(Face first, Face second, options, cancellationToken)`** (decision 92501): the
   section of two faces as geometry, `Result<SectionCurves>`, without building a shape. Each `SectionCurve` has its 3D
   curve and range, its curves in both faces' parameters (`OnFirst`, `OnSecond`) and a `Tolerance` that covers all
-  three; each `SectionPoint` is a point where the faces only touch, with its parameters on both. Pairs of planes,
+  three; each `SectionTouch` (in `Touches`) is a point where the faces only touch, with its parameters on both. Pairs of planes,
   cylinders, cones, spheres and tori bounded by their own parameter ranges (`Face.FromSurface`'s, an extruded line or
   arc) are intersected directly in closed form where the curves are lines and conics, about twice as fast as
   `Section` (a plane and a sphere 0.33 ms against 0.73). Each direct curve is cut exactly to both faces' parameter

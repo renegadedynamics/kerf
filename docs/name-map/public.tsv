@@ -67,15 +67,15 @@ Kerf.Booleans.SectionCurve.ToString			member	record member; new in 0.13.0 (decis
 Kerf.Booleans.SectionCurve.Tolerance	IntTools_Curve::Tolerance		member	new in 0.13.0 (decision 92501): the curve's distance from the faces' true section
 Kerf.Booleans.SectionCurves	IntTools_FaceFace		type	new in 0.13.0 (decision 92501): the result of BooleanOperations.SectionCurves, its curves and points
 Kerf.Booleans.SectionCurves.Curves	IntTools_FaceFace::Lines		member	new in 0.13.0 (decision 92501)
-Kerf.Booleans.SectionCurves.Points	IntTools_FaceFace::Points		member	new in 0.13.0 (decision 92501): isolated points where the faces touch
-Kerf.Booleans.SectionPoint	IntTools_PntOn2Faces		type	new in 0.13.0 (decision 92501): an isolated point of a two-face section, with its parameters on each face; not Kerf.Modeling.SectionPoint (a loft's point section)
-Kerf.Booleans.SectionPoint.Deconstruct			member	record member; new in 0.13.0 (decision 92501)
-Kerf.Booleans.SectionPoint.Equals			member	record member; new in 0.13.0 (decision 92501)
-Kerf.Booleans.SectionPoint.GetHashCode			member	record member; new in 0.13.0 (decision 92501)
-Kerf.Booleans.SectionPoint.OnFirst	IntTools_PntOn2Faces::P1		member	new in 0.13.0 (decision 92501): the point's parameters on the first face
-Kerf.Booleans.SectionPoint.OnSecond	IntTools_PntOn2Faces::P2		member	new in 0.13.0 (decision 92501): the point's parameters on the second face
-Kerf.Booleans.SectionPoint.Point	IntTools_PntOnFace::Pnt		member	new in 0.13.0 (decision 92501): the 3D point
-Kerf.Booleans.SectionPoint.ToString			member	record member; new in 0.13.0 (decision 92501)
+Kerf.Booleans.SectionCurves.Touches	IntTools_FaceFace::Points		member	new in 0.13.0 (decision 92501): isolated points where the faces touch
+Kerf.Booleans.SectionTouch	IntTools_PntOn2Faces		type	new in 0.13.0 (decision 92501): an isolated point of a two-face section, with its parameters on each face; named apart from Kerf.Modeling.SectionPoint (a loft's point section)
+Kerf.Booleans.SectionTouch.Deconstruct			member	record member; new in 0.13.0 (decision 92501)
+Kerf.Booleans.SectionTouch.Equals			member	record member; new in 0.13.0 (decision 92501)
+Kerf.Booleans.SectionTouch.GetHashCode			member	record member; new in 0.13.0 (decision 92501)
+Kerf.Booleans.SectionTouch.OnFirst	IntTools_PntOn2Faces::P1		member	new in 0.13.0 (decision 92501): the point's parameters on the first face
+Kerf.Booleans.SectionTouch.OnSecond	IntTools_PntOn2Faces::P2		member	new in 0.13.0 (decision 92501): the point's parameters on the second face
+Kerf.Booleans.SectionTouch.Point	IntTools_PntOnFace::Pnt		member	new in 0.13.0 (decision 92501): the 3D point
+Kerf.Booleans.SectionTouch.ToString			member	record member; new in 0.13.0 (decision 92501)
 Kerf.Cancellation			type	
 Kerf.Cancellation.Current			member	
 Kerf.Cancellation.Scope			type	

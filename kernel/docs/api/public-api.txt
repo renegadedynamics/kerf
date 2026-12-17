@@ -1769,9 +1769,9 @@ public sealed record Kerf.Booleans.SectionCurve : IEquatable<SectionCurve>
   public double Tolerance { get; init; }
 public sealed class Kerf.Booleans.SectionCurves
   public ImmutableArray<SectionCurve> Curves { get; }
-  public ImmutableArray<SectionPoint> Points { get; }
-public readonly record struct Kerf.Booleans.SectionPoint : IEquatable<SectionPoint>
-  public SectionPoint(Point3D Point, Point2D OnFirst, Point2D OnSecond)
+  public ImmutableArray<SectionTouch> Touches { get; }
+public readonly record struct Kerf.Booleans.SectionTouch : IEquatable<SectionTouch>
+  public SectionTouch(Point3D Point, Point2D OnFirst, Point2D OnSecond)
   public Point2D OnFirst { get; init; }
   public Point2D OnSecond { get; init; }
   public Point3D Point { get; init; }

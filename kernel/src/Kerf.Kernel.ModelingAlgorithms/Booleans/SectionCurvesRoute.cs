@@ -82,12 +82,12 @@ internal static class SectionCurvesRoute
         s_lastFallback = direct.Fallback;
         if (direct.Fallback is null)
         {
-            if (direct.Curves.Count == 0 && direct.Points.Count == 0)
+            if (direct.Curves.Count == 0 && direct.Touches.Count == 0)
             {
                 // As the section warns of its empty result
                 warnings = [.. warnings, Diagnostic.Warning(BooleanDiagnostics.EmptyResult, "The result is empty.")];
             }
-            return Result<SectionCurves>.Success(new SectionCurves([.. direct.Curves], [.. direct.Points]), warnings);
+            return Result<SectionCurves>.Success(new SectionCurves([.. direct.Curves], [.. direct.Touches]), warnings);
         }
         return ViaSection(first, second, options, cancellationToken);
     }
@@ -152,7 +152,7 @@ internal static class SectionCurvesRoute
             }
             curves.Add(new SectionCurve(curve, range, onFirst, onSecond, edge.Tolerance));
         }
-        var points = ImmutableArray.CreateBuilder<SectionPoint>();
+        var points = ImmutableArray.CreateBuilder<SectionTouch>();
         foreach (Vertex vertex in ShapeTraversal.AllVertices(section))
         {
             Point3D p = vertex.Point;
@@ -160,7 +160,7 @@ internal static class SectionCurvesRoute
             {
                 continue;
             }
-            points.Add(new SectionPoint(p, ParametersOn(first, p), ParametersOn(second, p)));
+            points.Add(new SectionTouch(p, ParametersOn(first, p), ParametersOn(second, p)));
         }
         return new SectionCurves(curves.ToImmutable(), points.ToImmutable());
     }
@@ -174,7 +174,7 @@ internal static class SectionCurvesRoute
     private sealed class Direct
     {
         public List<SectionCurve> Curves { get; } = [];
-        public List<SectionPoint> Points { get; } = [];
+        public List<SectionTouch> Touches { get; } = [];
         public string? Fallback { get; private init; }
 
         public static Direct GiveUp(string why) => new() { Fallback = why };
@@ -253,7 +253,7 @@ internal static class SectionCurvesRoute
             PntOnFace a = points[i].P1(), b = points[i].P2();
             a.Parameters(out double u1, out double v1);
             b.Parameters(out double u2, out double v2);
-            direct.Points.Add(new SectionPoint(a.Pnt(), new Point2D(u1, v1), new Point2D(u2, v2)));
+            direct.Touches.Add(new SectionTouch(a.Pnt(), new Point2D(u1, v1), new Point2D(u2, v2)));
         }
 
         // Each curve cut to both faces: where the intersector's curves leave a face's parameter box (each face is its box,
@@ -264,7 +264,7 @@ internal static class SectionCurvesRoute
             return Direct.GiveUp(cut);
         }
         double pointReach = Reach(direct, options);
-        foreach (SectionPoint point in direct.Points)
+        foreach (SectionTouch point in direct.Touches)
         {
             if (boxFirst.Outside(point.OnFirst) > pointReach || boxSecond.Outside(point.OnSecond) > pointReach)
             {
@@ -826,7 +826,7 @@ internal static class SectionCurvesRoute
                 continue;
             }
             bool Matched(Meeting at) =>
-                direct.Curves.Any(c => Near(c, at.Point, reach)) || direct.Points.Any(q => q.Point.DistanceTo(at.Point) <= reach);
+                direct.Curves.Any(c => Near(c, at.Point, reach)) || direct.Touches.Any(q => q.Point.DistanceTo(at.Point) <= reach);
             if (Matched(m) || (m.Refined is Meeting again && Matched(again)))
             {
                 continue;
@@ -837,7 +837,7 @@ internal static class SectionCurvesRoute
             }
             // A touch (the sphere and torus touching at a seam, which the intersector alone misses), where it was found again
             Meeting touch = m.Refined ?? m;
-            direct.Points.Add(touch.OwnIsFirst ? new SectionPoint(touch.Point, touch.Own, touch.There) : new SectionPoint(touch.Point, touch.There, touch.Own));
+            direct.Touches.Add(touch.OwnIsFirst ? new SectionTouch(touch.Point, touch.Own, touch.There) : new SectionTouch(touch.Point, touch.There, touch.Own));
         }
         return null;
     }

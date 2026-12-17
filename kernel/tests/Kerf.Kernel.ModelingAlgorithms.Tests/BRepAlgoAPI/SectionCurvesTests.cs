@@ -124,7 +124,7 @@ public class SectionCurvesTests
         EllipseCurve3D ellipse = Assert.IsType<EllipseCurve3D>(Basis(Assert.Single(found.Curves)));
         Assert.Equal(r / Math.Cos(theta), ellipse.MajorRadius, 12);
         Assert.Equal(r, ellipse.MinorRadius, 12);
-        Assert.Empty(found.Points);
+        Assert.Empty(found.Touches);
     }
 
     [Fact]
@@ -221,7 +221,7 @@ public class SectionCurvesTests
 
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.Empty(made.Value.Curves);
-        SectionPoint touch = Assert.Single(made.Value.Points);
+        SectionTouch touch = Assert.Single(made.Value.Touches);
         Assert.True(touch.Point.DistanceTo(Point3D.Origin) < Tight, $"{touch.Point}");
         Assert.True(plane.TryGetSurface(out Surface? p));
         Assert.True(sphere.TryGetSurface(out Surface? s));
@@ -296,7 +296,7 @@ public class SectionCurvesTests
         SectionCurves found = Direct(a, b);
 
         Assert.Empty(found.Curves);
-        Assert.Empty(found.Points);
+        Assert.Empty(found.Touches);
     }
 
     [Fact]

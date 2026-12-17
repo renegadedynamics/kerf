@@ -23,9 +23,9 @@ public static class BooleanOperations   // each also an extension member: a.Fuse
     public static Result<ShapeWithHistory<Shape>> Partition(IReadOnlyList<Shape> shapes, BooleanOptions? options = null, …);  // General Fuse
 }
 
-public sealed class SectionCurves { public ImmutableArray<SectionCurve> Curves { get; } public ImmutableArray<SectionPoint> Points { get; } }
+public sealed class SectionCurves { public ImmutableArray<SectionCurve> Curves { get; } public ImmutableArray<SectionTouch> Touches { get; } }
 public sealed record SectionCurve(Curve3D Curve, Interval Range, Curve2D OnFirst, Curve2D OnSecond, double Tolerance);
-public readonly record struct SectionPoint(Point3D Point, Point2D OnFirst, Point2D OnSecond);
+public readonly record struct SectionTouch(Point3D Point, Point2D OnFirst, Point2D OnSecond);
 
 public sealed record BooleanOptions
 {
