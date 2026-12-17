@@ -931,6 +931,7 @@ internal static class EdgeFaceIntersector
                 }
             }
 
+            if (FreeformBand.Trace) FreeformBand.Log($"RMP ends {g0} {g1} unread={UnreadSide}");
             Ends(g0, g1, walk);
         }
 
@@ -1511,9 +1512,11 @@ internal static class EdgeFaceIntersector
             switch (free.Judge(piece, middle))
             {
                 case FreeformBand.Judged.Apart:
+                    if (FreeformBand.Trace) FreeformBand.Log($"RMP apart {g0} {g1}");
                     Apart(g0, g1, walk);
                     return;
                 case FreeformBand.Judged.Monotone when Continuous(free, g0, g1):
+                    if (FreeformBand.Trace) FreeformBand.Log($"RMP monotone {g0} {g1} proven={Proven.Covers(g0, g1)}");
                     Monotone(g0, g1, walk);
                     return;
             }

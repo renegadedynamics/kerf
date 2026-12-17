@@ -974,11 +974,12 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
 
     /// <summary>
     /// Whether the cells the last <see cref="Judge"/> compared within its reach (every foot of the piece's points lies on
-    /// one) are at most a few dozen and one piece in track parameters (<see cref="Joined"/>; review 7's M1): the signed
-    /// distance is then continuous along the piece (decision 3230). Where they aren't (a ramp's two turns, both near), the
-    /// nearest point may jump from one to the other without the signed distance passing nought.
+    /// one) are at most a few dozen, one piece in track parameters (<see cref="Joined"/>; review 7's M1) and one sheet over
+    /// a plane (<see cref="OneSheetNear"/>; review 8's M2): the signed distance is then continuous along the piece (decisions
+    /// 3230 and 92801). Where they aren't (a ramp's two turns, both near), the nearest point may jump from one to the other
+    /// without the signed distance passing nought.
     /// </summary>
-    internal bool JudgedJoined() => _judgedNear is { } near && near.Count <= RegionCells && Joined(near);
+    internal bool JudgedJoined() => _judgedNear is { } near && near.Count <= RegionCells && Joined(near) && OneSheetNear(near);
 
     /// <summary>
     /// As <see cref="JudgedJoined"/>, for a piece read by its ends' signs alone (past the walk's bound, or at the depth
@@ -989,7 +990,7 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
     {
         Hull h = Hull.Of(piece, _ref);
         double reach = middleDistance + (2 * h.Radius) + h.Slack;
-        return Near(h, _roots, reach, 2 * reach, 8 * JudgeCells) is { } near && near.Count <= RegionCells && Joined(near);
+        return Near(h, _roots, reach, 2 * reach, 8 * JudgeCells) is { } near && near.Count <= RegionCells && Joined(near) && OneSheetNear(near);
     }
 
     /// <summary>What is known of the sign of the signed distance over the piece (the exact curve within its blur).</summary>
@@ -1129,6 +1130,434 @@ internal sealed class FreeformBand : BandTest<FreeformBand.State>, ISurfaceSide
         }
 
         return c;
+    }
+
+    // ---- The near surface one sheet (decision 92801)
+
+    // The most patch parts the one-sheet check encloses: the near cells' box may span far more patches than the cells
+    private const int SheetParts = 256;
+
+    /// <summary>
+    /// Whether the surface over the near cells is one sheet: one to one over a plane (decision 92801; review 8's M2). B is the
+    /// cells' box in track parameters (the shorter way round a periodic or closed seam), d the mean of their normals' axes,
+    /// F(u, v) S′'s projection on the plane square to d. Shown by <see cref="Injective"/> (the Gale–Nikaido form of the mean
+    /// value theorem over the convex B) where B touches no pole, else, and where that fails, by <see cref="Star"/> (F a local
+    /// homeomorphism whose boundary's image is star-shaped, by degree). A ramp's turns lie over each other, so both fail on
+    /// a box that holds two: the walk halves on, and at its limits the call is refused, never read across the jump.
+    /// </summary>
+    internal static readonly bool Trace = Environment.GetEnvironmentVariable("KERF_RMP_TRACE") is { Length: > 0 };
+
+    internal static void Log(string line) => File.AppendAllText(Environment.GetEnvironmentVariable("KERF_RMP_TRACE")!, line + "\n");
+
+    private bool OneSheetNear(List<Cell> cells)
+    {
+        if (Environment.GetEnvironmentVariable("KERF_RMP_OFF") == "1")
+        {
+            return true;
+        }
+
+        if (cells.Count == 0)
+        {
+            return true;
+        }
+
+        var (pu, pv, poles) = _seams ??= Seams();
+        var (u0, u1) = Span(cells.Select(c => (c.Part.U0, c.Part.U1)), pu, _s.UMin);
+        var (v0, v1) = Span(cells.Select(c => (c.Part.V0, c.Part.V1)), pv, _s.VMin);
+        double eu = 1e-12 * (1 + Math.Abs(_s.UMin) + Math.Abs(_s.UMax)), ev = 1e-12 * (1 + Math.Abs(_s.VMin) + Math.Abs(_s.VMax));
+        bool poleL = (poles & 1) != 0 && u0 <= _s.UMin + eu, poleR = (poles & 2) != 0 && u1 >= _s.UMax - eu;
+        bool poleB = (poles & 4) != 0 && v0 <= _s.VMin + ev, poleT = (poles & 8) != 0 && v1 >= _s.VMax - ev;
+        if (poleL || poleR || poleB || poleT)
+        {
+            // Near a pole the cells are slivers of its fan, far too thin for their normals and boundary to be bounded: the
+            // fan itself, round the whole pole, out to a share of its patches' width that holds them (decision 92801)
+            return !_s.IsOffset && PoleFan(u0, u1, v0, v1, poleL, poleR, poleB, poleT);
+        }
+
+        Vec sum = default;
+        foreach (Cell c in cells)
+        {
+            if (c.Normal is { Valid: true } n)
+            {
+                sum += n.Axis;
+            }
+        }
+
+        double length = sum.Length;
+        if (length > 0.1 * cells.Count && Injective(u0, u1, v0, v1, sum * (1 / length)))
+        {
+            if (Trace) FreeformBand.Log($"RMP GN pass cells={cells.Count} box=[{u0},{u1}]x[{v0},{v1}]");
+            return true;
+        }
+
+        if (Trace) Log($"RMP GN fail cells={cells.Count} box=[{u0},{u1}]x[{v0},{v1}]");
+
+        // An offset's boundary is no Bézier curve, nor its orientation a cone's: Star isn't made for it
+        return !_s.IsOffset && Star(u0, u1, v0, v1, false, false, false, false);
+    }
+
+    // Whether a pole's fan holding the box [u0, u1] × [v0, v1] is one sheet (Star): one pole only; round the whole pole where
+    // the other direction is closed, else across the surface's whole width; out from the pole a quarter of its patches'
+    // width, a sixty-fourth, or the least share 16⁻ᵏ that holds the box, or the whole width: the first three of these that
+    // hold the box
+    private bool PoleFan(double u0, double u1, double v0, double v1, bool poleL, bool poleR, bool poleB, bool poleT)
+    {
+        if ((poleL || poleR) == (poleB || poleT) || (poleL && poleR) || (poleB && poleT))
+        {
+            return false;
+        }
+
+        var (pu, pv, _) = _seams ??= Seams();
+        bool alongV = poleB || poleT;
+        double[] breaks = alongV ? _s.VBreaks : _s.UBreaks;
+        bool low = poleB || poleL;
+        double width = low ? breaks[1] - breaks[0] : breaks[^1] - breaks[^2];
+        double reach = alongV ? (low ? v1 - _s.VMin : _s.VMax - v0) : (low ? u1 - _s.UMin : _s.UMax - u0);
+        double period = alongV ? pu : pv;
+        double a0 = alongV ? u0 : v0;
+        var (around0, around1) = period > 0 ? (a0, a0 + period) : alongV ? (_s.UMin, _s.UMax) : (_s.VMin, _s.VMax);
+        double least = width / Math.Pow(16, Math.Max(0, Math.Floor(Math.Log(width / reach) / Math.Log(16))));
+        foreach (double h in new[] { width / 4, width / 64, least, width }.Where(h => h >= reach && h > 0).Distinct().Take(3))
+        {
+            double f0 = low ? (alongV ? _s.VMin : _s.UMin) : (alongV ? _s.VMax : _s.UMax) - h, f1 = f0 + h;
+            if (alongV ? Star(around0, around1, f0, f1, false, false, poleB, poleT) : Star(f0, f1, around0, around1, poleL, poleR, false, false))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // The parts of the patches over the track box [u0, u1] × [v0, v1] (taken round a periodic or closed seam), each with
+    // which of the box's sides it lies along (left u0, right u1, bottom v0, top v1); null where there are too many
+    private List<(Patch Part, bool Left, bool Right, bool Bottom, bool Top)>? BoxParts(double u0, double u1, double v0, double v1)
+    {
+        var (pu, pv, _) = _seams ??= Seams();
+        var us = Around(u0, u1, pu, _s.UMin, _s.UMax);
+        var vs = Around(v0, v1, pv, _s.VMin, _s.VMax);
+        var list = new List<(Patch, bool, bool, bool, bool)>();
+        for (int a = 0; a < us.Count; a++)
+        {
+            for (int b = 0; b < vs.Count; b++)
+            {
+                foreach (var (patch, a0, a1, b0, b1) in _s.Parts(us[a].Lo, us[a].Hi, vs[b].Lo, vs[b].Hi))
+                {
+                    if (!(a1 > a0) || !(b1 > b0))
+                    {
+                        continue;
+                    }
+
+                    if (list.Count >= SheetParts)
+                    {
+                        return null;
+                    }
+
+                    _work.Spend(_work.At, MakeUnits);
+                    Patch part = patch.Restricted(a0, a1, b0, b1);
+                    double eu = 1e-9 * (patch.U1 - patch.U0), ev = 1e-9 * (patch.V1 - patch.V0);
+                    list.Add((part, a == 0 && Math.Abs(part.U0 - us[a].Lo) <= eu, a == us.Count - 1 && Math.Abs(part.U1 - us[a].Hi) <= eu,
+                        b == 0 && Math.Abs(part.V0 - vs[b].Lo) <= ev, b == vs.Count - 1 && Math.Abs(part.V1 - vs[b].Hi) <= ev));
+                }
+            }
+        }
+
+        return list;
+    }
+
+    // [lo, hi] as ranges within [min, max], in order: taken round the period where there is one, else clamped
+    private static List<(double Lo, double Hi)> Around(double lo, double hi, double period, double min, double max)
+    {
+        if (period > 0)
+        {
+            double shift = Math.Floor((lo - min) / period) * period;
+            lo -= shift;
+            hi -= shift;
+            return hi > max ? [(lo, max), (min, Math.Min(max, hi - period))] : [(lo, hi)];
+        }
+
+        return [(Math.Clamp(lo, min, max), Math.Clamp(Math.Max(lo, hi), min, max))];
+    }
+
+    // The box's middle, taken into the parameters' range across a closed seam (Evaluate wraps only a periodic one)
+    private (double U, double V) Middle(double u0, double u1, double v0, double v1)
+    {
+        var (pu, pv, _) = _seams ??= Seams();
+        double u = (u0 + u1) / 2, v = (v0 + v1) / 2;
+        return (pu > 0 ? _s.UMin + Mod(u - _s.UMin, pu) : u, pv > 0 ? _s.VMin + Mod(v - _s.VMin, pv) : v);
+
+        static double Mod(double x, double p) => x - (Math.Floor(x / p) * p);
+    }
+
+    // Two unit vectors square to d and to each other, (e1, e2, d) right-handed
+    private static (Vec E1, Vec E2) Frame(Vec d)
+    {
+        Vec a = Math.Abs(d.X) <= Math.Abs(d.Y) && Math.Abs(d.X) <= Math.Abs(d.Z) ? new Vec(1, 0, 0) : Math.Abs(d.Y) <= Math.Abs(d.Z) ? new Vec(0, 1, 0) : new Vec(0, 0, 1);
+        Vec e1 = a - (d * d.Dot(a));
+        e1 *= 1 / e1.Length;
+        return (e1, d.Cross(e1));
+    }
+
+    /// <summary>
+    /// Whether F is one to one on the box (decision 92801): M the inverse of F's Jacobian at the box's middle, the symmetric
+    /// part of M·J certainly positive definite over the box (J enclosed by the tangent nets of every patch part in it, a
+    /// rational part's times w², a positive factor common to J's two columns; an offset's widened by |d|·|N′|), so for x ≠ y
+    /// in the convex box (x − y)ᵀM(F(x) − F(y)) = ∫(x − y)ᵀM·J(y + t(x − y))(x − y) dt > 0. F need only be continuous and
+    /// C1 on each part: across a C0 knot line the integral holds piecewise.
+    /// </summary>
+    private bool Injective(double u0, double u1, double v0, double v1, Vec d)
+    {
+        var (pu, pv, _) = _seams ??= Seams();
+        if ((pu > 0 && u1 - u0 >= pu * (1 - 1e-12)) || (pv > 0 && v1 - v0 >= pv * (1 - 1e-12)) || BoxParts(u0, u1, v0, v1) is not { } parts)
+        {
+            return false;
+        }
+
+        var (e1, e2) = Frame(d);
+        var (um, vm) = Middle(u0, u1, v0, v1);
+        _s.Evaluate(um, vm, out _, out Vec fu, out Vec fv, out _, out _, out _, out _);
+        double j00 = e1.Dot(fu), j01 = e1.Dot(fv), j10 = e2.Dot(fu), j11 = e2.Dot(fv), det = (j00 * j11) - (j01 * j10);
+        if (!double.IsFinite(det) || !(Math.Abs(det) > 0))
+        {
+            return false;
+        }
+
+        double m00 = j11 / det, m01 = -j01 / det, m10 = -j10 / det, m11 = j00 / det;
+        double r0 = Math.Abs(m00) + Math.Abs(m01), r1 = Math.Abs(m10) + Math.Abs(m11);
+        if (!double.IsFinite(r0 + r1))
+        {
+            return false;
+        }
+
+        // M·J's entries over the box: its first column (a0, a1) from F_u, its second (b0, b1) from F_v
+        double a0Lo = double.MaxValue, a1Lo = double.MaxValue, a1Hi = double.MinValue, b0Lo = double.MaxValue, b0Hi = double.MinValue, b1Lo = double.MaxValue;
+        foreach (var (part, _, _, _, _) in parts)
+        {
+            if (part.N < 1 || part.M < 1)
+            {
+                return false;
+            }
+
+            var (su, sv, sn, sm, tn, tm) = part.TangentNets();
+            double wu = part.U1 - part.U0, wv = part.V1 - part.V0;
+            double extraU = 0, extraV = 0;
+            if (_s.IsOffset)
+            {
+                // O_e = S_e + d·N_e, |N_e| ≤ |N × D_e| / |D| (Convex): times w² (the nets' factor), at most its largest
+                NormalInfo n = part.Normal();
+                if (!n.Valid || !(n.DMin > 0))
+                {
+                    return false;
+                }
+
+                double wMax = part.Weights.Max(), w2 = part.Rational ? wMax * wMax : 1, dd = Math.Abs(_s.Offset) * w2 / n.DMin;
+                extraU = dd * n.Ts;
+                extraV = dd * n.Tt;
+            }
+
+            if (!Column(su, 16 * (sn + sm + 8) * U, extraU, 1 / wu, ref a0Lo, ref a1Lo, ref a1Hi) ||
+                !Column(sv, 16 * (tn + tm + 8) * U, extraV, 1 / wv, ref b1Lo, ref b0Lo, ref b0Hi, second: true))
+            {
+                return false;
+            }
+        }
+
+        // The symmetric part [[a0, c], [c, b1]], c = (a1 + b0) / 2: positive definite where a0 > 0, b1 > 0 and a0·b1 > c²
+        double c = Math.Max(Math.Abs(a1Lo + b0Lo), Math.Abs(a1Hi + b0Hi)) / 2;
+        return a0Lo > 0 && b1Lo > 0 && a0Lo * b1Lo * (1 - 1e-12) > c * c * (1 + 1e-12);
+
+        // One column of M·J over a part: each coefficient's projection (e1·x, e2·x)·scale times M, widened by its rounding (and
+        // an offset's extra), into the bounds of the column's diagonal entry (its lower) and its other entry (both)
+        bool Column((Vec[] Net, double[] Magnitude) net, double gamma, double extra, double scale, ref double diagLo, ref double offLo, ref double offHi, bool second = false)
+        {
+            if (!double.IsFinite(scale))
+            {
+                return false;
+            }
+
+            for (int k = 0; k < net.Net.Length; k++)
+            {
+                Vec x = net.Net[k];
+                double px = e1.Dot(x) * scale, py = e2.Dot(x) * scale;
+                double err = ((gamma * net.Magnitude[k]) + (8 * U * x.Length) + extra) * scale;
+                double q0 = (m00 * px) + (m01 * py), q1 = (m10 * px) + (m11 * py);
+                double s0 = (r0 * err) + (8 * U * ((Math.Abs(m00 * px) + Math.Abs(m01 * py)))), s1 = (r1 * err) + (8 * U * (Math.Abs(m10 * px) + Math.Abs(m11 * py)));
+                double diag = second ? q1 : q0, diagSlack = second ? s1 : s0, off = second ? q0 : q1, offSlack = second ? s0 : s1;
+                if (!double.IsFinite(diag + off + diagSlack + offSlack))
+                {
+                    return false;
+                }
+
+                diagLo = Math.Min(diagLo, diag - diagSlack);
+                offLo = Math.Min(offLo, off - offSlack);
+                offHi = Math.Max(offHi, off + offSlack);
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Whether F is one to one on the box R by degree (decision 92801): F a local homeomorphism that keeps orientation on R
+    /// but its pole edges (every part's normal cone within a right angle of d, less the margin), and the image of R's
+    /// boundary, a closed curve (its pole edges single points; across a whole period's seam its two sides one curve run both
+    /// ways, so left out), star-shaped about O, F of R's middle: about O its angle strictly increasing along each side's
+    /// parts (the sign of d·(G × G′), G = w(C − O), from its Bernstein coefficients) and once round in all. Then every point
+    /// off the curve has as many preimages, each counted once, as the curve winds round it, at most one; a pole counts at
+    /// least once round its own image, so it too has no other. A whole period's box is a disc only with a pole at one end.
+    /// </summary>
+    private bool Star(double u0, double u1, double v0, double v1, bool poleL, bool poleR, bool poleB, bool poleT)
+    {
+        // A pole's fans are the same few boxes for every piece near it: each shown once
+        var key = (u0, u1, v0, v1);
+        if (_stars.TryGetValue(key, out bool known))
+        {
+            return known;
+        }
+
+        bool star = MakeStar(u0, u1, v0, v1, poleL, poleR, poleB, poleT);
+        if (_stars.Count < 4096)
+        {
+            _stars[key] = star;
+        }
+
+        return star;
+    }
+
+    private readonly Dictionary<(double, double, double, double), bool> _stars = [];
+
+    private bool MakeStar(double u0, double u1, double v0, double v1, bool poleL, bool poleR, bool poleB, bool poleT)
+    {
+        var (pu, pv, _) = _seams ??= Seams();
+        bool wholeU = pu > 0 && u1 - u0 >= pu * (1 - 1e-12), wholeV = pv > 0 && v1 - v0 >= pv * (1 - 1e-12);
+        if ((wholeU && (wholeV || !(poleB ^ poleT))) || (wholeV && !(poleL ^ poleR)) || BoxParts(u0, u1, v0, v1) is not { } parts)
+        {
+            return false;
+        }
+
+        // d: the mean of the parts' normals' axes
+        Vec sum = default;
+        foreach (var (part, _, _, _, _) in parts)
+        {
+            if (part.Normal() is { Valid: true } pn)
+            {
+                sum += pn.Axis;
+            }
+        }
+
+        if (!(sum.Length > 0.1 * parts.Count))
+        {
+            return false;
+        }
+
+        Vec d = sum * (1 / sum.Length);
+        var (e1, e2) = Frame(d);
+        var (um, vm) = Middle(u0, u1, v0, v1);
+        _s.Evaluate(um, vm, out Vec o, out _, out _, out _, out _, out _, out _);
+        double half = (Math.PI / 2) - Margin, turned = 0;
+        foreach (var (part, left, right, bottom, top) in parts)
+        {
+            NormalInfo n = part.Normal();
+            var (lo, hi) = part.Box();
+            if (!n.Valid || !(n.Held || n.Dropped * (hi - lo).Length <= 0.01 * _lower) ||
+                !(Math.Acos(Math.Clamp(d.Dot(n.Axis), -1, 1)) + Math.Acos(Math.Clamp(n.CosHalf, -1, 1)) < half))
+            {
+                if (Trace) Log($"RMP star cone fail valid={n.Valid} held={n.Held} dropped={n.Dropped} ang={Math.Acos(Math.Clamp(d.Dot(n.Axis), -1, 1))} half={Math.Acos(Math.Clamp(n.CosHalf, -1, 1))} part=[{part.U0},{part.U1}]x[{part.V0},{part.V1}] box=[{u0},{u1}]x[{v0},{v1}]");
+                return false;
+            }
+
+            // O from the part's anchor (its points are Shifts + poles, Shifts = anchor − reference)
+            Vec at = o - (part.Anchor - _ref);
+            int cols = part.M + 1;
+            if ((bottom && !poleB && !wholeV && !Side([.. Enumerable.Range(0, part.N + 1).Select(i => i * cols)], 1)) ||
+                (top && !poleT && !wholeV && !Side([.. Enumerable.Range(0, part.N + 1).Select(i => (i * cols) + part.M)], -1)) ||
+                (left && !poleL && !wholeU && !Side([.. Enumerable.Range(0, cols)], -1)) ||
+                (right && !poleR && !wholeU && !Side([.. Enumerable.Range(0, cols).Select(j => (part.N * cols) + j)], 1)))
+            {
+                if (Trace) Log($"RMP star side fail part=[{part.U0},{part.U1}]x[{part.V0},{part.V1}] box=[{u0},{u1}]x[{v0},{v1}] lrbt={left}{right}{bottom}{top}");
+                return false;
+            }
+
+            // One side of a part, its poles at these places, run with the box's boundary (sign +1) or against it (−1)
+            bool Side(int[] at2, int sign)
+            {
+                var (ok, swept) = Turn([.. at2.Select(k => part.Poles[k])], [.. at2.Select(k => part.Weights[k])], at, d, e1, e2, sign);
+                turned += swept;
+                return ok;
+            }
+        }
+
+        if (Trace) Log($"RMP star turned={turned} box=[{u0},{u1}]x[{v0},{v1}] parts={parts.Count} poles={poleL}{poleR}{poleB}{poleT}");
+        return Math.Abs(turned - (2 * Math.PI)) < 1;
+    }
+
+    // Along a rational Bézier curve (poles q, weights w), whether its angle about o in the plane square to d strictly
+    // increases (sign +1) or decreases (−1), and by how much it turns, under a half turn: G = w(q − o), d·(G × G′) of one
+    // sign by every coefficient of its Bernstein form (degree 2n − 1) beyond its rounding, and G's coefficients' projections
+    // in an open half-plane (so the angle turns less than π, and the turn from the first to the last is the curve's)
+    private static (bool Ok, double Turned) Turn(Vec[] q, double[] w, Vec o, Vec d, Vec e1, Vec e2, int sign)
+    {
+        int n = q.Length - 1;
+        if (n < 1)
+        {
+            return (false, 0);
+        }
+
+        var g = new Vec[n + 1];
+        var mg = new double[n + 1];
+        for (int k = 0; k <= n; k++)
+        {
+            g[k] = (q[k] - o) * w[k];
+            mg[k] = (q[k].Length + o.Length) * w[k];
+        }
+
+        int r = (2 * n) - 1;
+        var c = new double[r + 1];
+        var mc = new double[r + 1];
+        for (int i = 0; i < n; i++)
+        {
+            Vec dg = (g[i + 1] - g[i]) * n;
+            double mdg = (mg[i + 1] + mg[i]) * n;
+            for (int j = 0; j <= n; j++)
+            {
+                double f = Binomial(n - 1, i) * Binomial(n, j) / Binomial(r, i + j);
+                c[i + j] += d.Dot(g[j].Cross(dg)) * f;
+                mc[i + j] += mg[j] * mdg * f;
+            }
+        }
+
+        double gamma = 16 * (r + 8) * U;
+        for (int k = 0; k <= r; k++)
+        {
+            if (!(sign * c[k] > gamma * mc[k]))
+            {
+                return (false, 0);
+            }
+        }
+
+        double x0 = e1.Dot(g[0]), y0 = e2.Dot(g[0]), x1 = e1.Dot(g[n]), y1 = e2.Dot(g[n]);
+        double l0 = Math.Sqrt((x0 * x0) + (y0 * y0)), l1 = Math.Sqrt((x1 * x1) + (y1 * y1));
+        if (!(l0 > 0) || !(l1 > 0))
+        {
+            return (false, 0);
+        }
+
+        double hx = (x0 / l0) + (x1 / l1), hy = (y0 / l0) + (y1 / l1), hl = Math.Sqrt((hx * hx) + (hy * hy));
+        if (!(hl > 1e-6))
+        {
+            return (false, 0);
+        }
+
+        for (int k = 0; k <= n; k++)
+        {
+            if (!(((hx * e1.Dot(g[k])) + (hy * e2.Dot(g[k]))) / hl > gamma * mg[k]))
+            {
+                return (false, 0);
+            }
+        }
+
+        double turned = Math.Atan2((x0 * y1) - (y0 * x1), (x0 * x1) + (y0 * y1));
+        return (sign * turned > 0, turned * sign);
     }
 
     // ---- The cut lemma on a trimmed face
