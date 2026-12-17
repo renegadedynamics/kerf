@@ -918,6 +918,49 @@ var bridgeSurface = SurfaceLoft([wireA, wireB], new ModelLoftOptions
 });
 ```
 
+### Network surfaces: one surface through curves in two directions
+
+`NetworkSurface` makes one face through a grid of curves: `sections` across it and `rails` along it, as `Loft` names
+them (build123d's `make_gordon_surface`, Rhino's NetworkSrf). Every section must cross every rail once. The curves may
+come in any order and either way round; each is an edge, or a wire or curve object of one edge.
+
+```csharp
+// z = x y / 10 over [0, 10]²: three straight sections across, three straight rails along
+var sections = new[] { 0.0, 5, 10 }.Select(y => (IShape)new Line(new Point3D(0, y, 0), new Point3D(10, y, y)));
+var rails = new[] { 0.0, 5, 10 }.Select(x => (IShape)new Line(new Point3D(x, 0, 0), new Point3D(x, 10, x)));
+Result<NetworkSurface> made = NetworkSurface.Make(sections, rails);
+if (made.TryKeep(out var surface))
+    Console.WriteLine(surface.Report.Deviation);   // the largest distance from any curve, measured: rounding level here
+```
+
+Closed sections (circles, say) make a tube, closed across with a seam; capped with `Patch` faces, it sews into a solid
+with `Enclose`.
+
+What you get, and what is refused:
+
+- The surface passes through every curve within the applied tolerance (`NetworkSurfaceOptions.Tolerance`, 1e-4 mm,
+  or 1e-5 times the network's size if smaller), **measured** both ways along every curve after it is built.
+  `Report.Sections` and `Report.Rails` give each curve's place across the surface (`Order`), whether it runs against the
+  surface (`Reversed`) and its own `Deviation`.
+- Only position is matched at the network's boundary (G0): the surface isn't made tangent to faces beside it.
+- A section and a rail that meet twice or more are refused (`modeling.network-not-grid`); ones that miss each other
+  by more than a tenth of the tolerance are refused (`modeling.network-curves-miss`), every such pair at once, each with
+  the two indexes (from 0), the gap and a point. Smaller gaps are closed; `Report.CornerGap` says the largest.
+- Rational curves of mixed weights (circular arcs of different spans: great circles on a sphere) can't be held together
+  by the exact construction, which then misses one family; Kerf measures that and refuses it (`modeling.network-inexact`),
+  saying how far off the approximation would be. With `AllowApproximate = true` the rational curves are fitted by
+  polynomial ones within a twentieth of the tolerance and the surface built through those, measured against the curves
+  given, and warned of (`modeling.network-approximate`); `Report.Exact` is false.
+- A surface that folds (its curves crossing over each other between their crossings) is refused
+  (`modeling.network-folds`). A cell bulging from the Coons patch of its own four curves by more than a quarter of its
+  diagonal is a warning (`modeling.network-ripples`): the surface waves between its curves while meeting them, which
+  a deliberately wavy network may want. `Report.Ripple` gives the largest figure.
+- More than 250,000 poles is refused (`modeling.network-too-complex`); `Timeout` bounds the time.
+
+Speed: a 6 x 6 network of lines takes about 45 ms. Splines each with knots of their own make a far larger surface
+(six 11-point splines each way: 270 x 270 poles of degree 9, about 0.9 s with its checks); curves sharing their knots
+stay small.
+
 ## 4. Selecting faces and edges
 
 Selections are lists you filter, order and group, with LINQ alongside:

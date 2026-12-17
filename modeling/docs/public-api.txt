@@ -1070,6 +1070,15 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode MadeByShared { get; }
   public static DiagnosticCode MadeByUnknown { get; }
   public static DiagnosticCode MixedDimensions { get; }
+  public static DiagnosticCode NetworkApproximate { get; }
+  public static DiagnosticCode NetworkCurvesMiss { get; }
+  public static DiagnosticCode NetworkFailed { get; }
+  public static DiagnosticCode NetworkFolds { get; }
+  public static DiagnosticCode NetworkInexact { get; }
+  public static DiagnosticCode NetworkNotGrid { get; }
+  public static DiagnosticCode NetworkRipples { get; }
+  public static DiagnosticCode NetworkTimedOut { get; }
+  public static DiagnosticCode NetworkTooComplex { get; }
   public static DiagnosticCode NoFaces { get; }
   public static DiagnosticCode NoHistory { get; }
   public static DiagnosticCode NoRegions { get; }
@@ -1129,6 +1138,35 @@ public static class Kerf.Modeling.ModelingDiagnostics
   public static DiagnosticCode ThickenFailed { get; }
 public sealed class Kerf.Modeling.ModelingException : ResultFailureException, ISerializable
   public bool TryGetInvalid(out Shape invalid)
+public sealed record Kerf.Modeling.NetworkCurveReport : IEquatable<NetworkCurveReport>
+  public NetworkCurveReport(int Given, int Order, bool Reversed, double Deviation)
+  public bool Reversed { get; init; }
+  public double Deviation { get; init; }
+  public int Given { get; init; }
+  public int Order { get; init; }
+public sealed class Kerf.Modeling.NetworkSurface : BaseSketchObject, IEquatable<ModelShape>, IShape, IShape3D
+  public NetworkSurface(IEnumerable<IShape> sections, IEnumerable<IShape> rails, NetworkSurfaceOptions? options = default)
+  public NetworkSurfaceOptions Options { get; }
+  public NetworkSurfaceReport Report { get; }
+  public static Result<NetworkSurface> Make(IEnumerable<IShape> sections, IEnumerable<IShape> rails, NetworkSurfaceOptions? options = default)
+public sealed record Kerf.Modeling.NetworkSurfaceOptions : IEquatable<NetworkSurfaceOptions>
+  public NetworkSurfaceOptions()
+  public TimeSpan Timeout { get; init; }
+  public bool AllowApproximate { get; init; }
+  public double Tolerance { get; init; }
+  public static NetworkSurfaceOptions Default { get; }
+public sealed record Kerf.Modeling.NetworkSurfaceReport : IEquatable<NetworkSurfaceReport>
+  public NetworkSurfaceReport(bool Exact, double AppliedTolerance, double Deviation, double CornerGap, bool SectionsClosed, bool RailsClosed, int PoleCount, double Ripple, ImmutableArray<NetworkCurveReport> Sections, ImmutableArray<NetworkCurveReport> Rails)
+  public ImmutableArray<NetworkCurveReport> Rails { get; init; }
+  public ImmutableArray<NetworkCurveReport> Sections { get; init; }
+  public bool Exact { get; init; }
+  public bool RailsClosed { get; init; }
+  public bool SectionsClosed { get; init; }
+  public double AppliedTolerance { get; init; }
+  public double CornerGap { get; init; }
+  public double Deviation { get; init; }
+  public double Ripple { get; init; }
+  public int PoleCount { get; init; }
 public enum Kerf.Modeling.NumberDisplay
   Decimal = 0
   Fraction = 1

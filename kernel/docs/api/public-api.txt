@@ -1776,6 +1776,7 @@ public static class Kerf.Construction.ConstructionDiagnostics
   public static DiagnosticCode FillSlopeKink { get; }
   public static DiagnosticCode FillUndetermined { get; }
   public static DiagnosticCode FillUnmeasured { get; }
+  public static DiagnosticCode GordonFailed { get; }
   public static DiagnosticCode HelixFailed { get; }
   public static DiagnosticCode HelixToleranceExceeded { get; }
   public static DiagnosticCode ImpossibleContact { get; }
@@ -1839,6 +1840,13 @@ public sealed record Kerf.Construction.FillOptions : IEquatable<FillOptions>
   public int MaxSegments { get; init; }
   public int SamplesPerCurve { get; init; }
   public static FillOptions Default { get; }
+public sealed record Kerf.Construction.GordonSurface : IEquatable<GordonSurface>
+  public GordonSurface(BSplineSurface Surface, bool IsApproximate, double ContactGap, ImmutableArray<double> ProfileParameters, ImmutableArray<double> GuideParameters)
+  public BSplineSurface Surface { get; init; }
+  public ImmutableArray<double> GuideParameters { get; init; }
+  public ImmutableArray<double> ProfileParameters { get; init; }
+  public bool IsApproximate { get; init; }
+  public double ContactGap { get; init; }
 public sealed record Kerf.Construction.HelixOptions : IEquatable<HelixOptions>
   public HelixOptions()
   public Continuity Continuity { get; init; }
@@ -1917,6 +1925,7 @@ public sealed record Kerf.Construction.SphereOptions : IEquatable<SphereOptions>
   public Angle SweepAngle { get; init; }
   public static SphereOptions Default { get; }
 public static class Kerf.Construction.Surfaces
+  public static Result<GordonSurface> Gordon(IReadOnlyList<Curve3D> profiles, IReadOnlyList<Curve3D> guides, double tolerance, bool allowApproximate = false)
   public static Result<ShapeWithHistory<Face>> Coons(IReadOnlyList<Edge> sides, bool checkResult = true, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
   public static Result<ShapeWithHistory<Face>> Fill(IReadOnlyList<FillConstraint> boundaries, FillOptions? options = default, IProgress<double>? progress = default, CancellationToken cancellationToken = default)
 public sealed record Kerf.Construction.SweepBend : IEquatable<SweepBend>
