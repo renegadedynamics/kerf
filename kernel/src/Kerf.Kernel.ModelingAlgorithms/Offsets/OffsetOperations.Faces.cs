@@ -170,7 +170,9 @@ public static partial class OffsetOperations
             }
         }
         Shape result = done.Shape;
-        return EngineOperation.Run<Shape>(_ => new EngineOutcome(true, () => result, history, Valid: true),
+        // The fillet's warnings carried: a round put back past the end of a face beside it, as lane FF builds it (decision 3183), says so
+        System.Collections.Immutable.ImmutableArray<Diagnostic> warned = [.. rounded.Diagnostics.Where(static d => !d.IsError)];
+        return EngineOperation.Run<Shape>(_ => new EngineOutcome(true, () => result, history, Valid: true, Warnings: warned),
                                           FacesRefused(distance, "the offset failed", faces.Select(static f => (Shape)f)), progress, cancellationToken);
     }
 

@@ -1313,11 +1313,11 @@ public static partial class Operations
 
     internal static Part FacesOffsetOrThrow(Part target, IEnumerable<Face> faces, double distance)
     {
-        ArgumentNullException.ThrowIfNull(target);
+        LayerArgumentNullException.ThrowIfNull(target);
         var list = Selection(faces, nameof(faces), "face", "to offset");
         // As the kernel's: a distance within 1e-7 of zero moves nothing
         if (!double.IsFinite(distance) || !(Math.Abs(distance) > 1e-7))
-            throw new ArgumentOutOfRangeException(nameof(distance), distance, "The distance to offset faces by must be a number more than 1e-7 from zero.");
+            throw new LayerArgumentOutOfRangeException(nameof(distance), distance, "The distance to offset faces by must be a number more than 1e-7 from zero.");
         target.NeedsGeometry("offset faces of");
         using var log = HistoryLog.Open();
         log.Bring(target);

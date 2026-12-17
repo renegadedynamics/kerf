@@ -122,16 +122,21 @@ public class OffsetFacesTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public void A_round_that_no_longer_fits_is_refused()
+    public void A_round_past_a_faces_end_is_put_back_as_the_fillet_builds_it()
     {
-        // The upright round of 3 at x = 40, y = 0; the front face y = 0 moved in 28 leaves the box 2 deep, too thin for it
+        // The upright round of 3 at x = 40, y = 0; the front face y = 0 moved in 28 leaves the box 2 deep, narrower than the round.
+        // It was refused, "the most that fits is 2"; since lane FF's 3183 the fillet builds a round past its face's end, the
+        // cylinder about (37, 3) cut where the part is, with a warning, and OffsetFaces carries both. The closed form: the 40 x 2 x 20
+        // box less 20 x (the 3 x 2 corner less the disc's part of it, the integral of sqrt(9 - v^2) from v = 1 to 3)
         Shape box = Box(0, 0, 0, 40, 30, 20);
         Edge upright = box.AllEdges().Single(e => e.AllVertices().All(v => Math.Abs(v.Point.X - 40) < 1e-9 && Math.Abs(v.Point.Y) < 1e-9));
         Shape rounded = box.Fillet([upright], 3).Value.Shape;
         Face front = rounded.AllFaces().Single(f => new FaceSurfaceAdaptor(f).GetType() == SurfaceKind.Plane && f.AllVertices().All(v => Math.Abs(v.Point.Y) < 1e-9));
         Result<ShapeWithHistory<Shape>> made = rounded.OffsetFaces([front], -28);
-        output.WriteLine(made.IsSuccess ? $"ok {Volume(made.Value.Shape)}" : made.Error!.Message);
-        Assert.False(made.IsSuccess);
+        Assert.True(made.IsSuccess, made.Error?.Message);
+        static double F(double v) => v / 2 * Math.Sqrt(9 - v * v) + 4.5 * Math.Asin(v / 3);
+        Assert.Equal(1600 - 20 * (6 - (F(3) - F(1))), Volume(made.Value.Shape), 1e-6);
+        Assert.Contains(made.Diagnostics, d => d.Code == FilletDiagnostics.PastFaceEnd);
     }
 
     [Fact]

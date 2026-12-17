@@ -45,9 +45,9 @@ public class OffsetFacesTests
     public void Misuse_throws()
     {
         Part box = new Box(10, 10, 10);
-        Assert.Throws<ArgumentOutOfRangeException>(() => OffsetFaces(box, [], 1));
-        Assert.Throws<ArgumentOutOfRangeException>(() => OffsetFaces(box, [box.Faces().First()], 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => OffsetFaces(box, [box.Faces().First()], 1e-8));
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => OffsetFaces(box, [], 1));
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => OffsetFaces(box, [box.Faces().First()], 0));
+        Assert.ThrowsAny<ArgumentOutOfRangeException>(() => OffsetFaces(box, [box.Faces().First()], 1e-8));
     }
 
     // A part of two solids (review 1, S3): the face's own solid is moved, the other kept, and nothing is thrown
