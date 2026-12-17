@@ -5,8 +5,8 @@
   and at large knot values. Points by length on a periodic B-spline with such spans were 2e-3 off and are now right. An
   edge with no 3D curve whose 2D B-spline has such a span (a line 13 long measured 8) is refused with
   `measurement.accuracy-unconfirmed`, as is an offset whose direction is undefined in one; the curve evaluators' `Length`
-  throws that refusal as a `ResultFailureException` carrying its diagnostic. A rail sweep's guide on such a spline is measured the
-  same way.
+  throws that refusal as a `ResultFailureException` carrying its diagnostic. A rail sweep's guide and a sweep path's placement of its
+  sections on such a spline are measured the same way.
 - **Changed: the point classification queries refuse a NaN or infinite point (or one past 2e100) and a NaN
   tolerance** (a face's parameters no face can have stay `Out`) with an `ArgumentException` naming the argument, on every kind of shape (decision 92102). A NaN tolerance
   threw only on a shape with a loose face, and a point at 1e300 threw a zero-norm direction from inside the classifier.
