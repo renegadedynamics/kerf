@@ -141,7 +141,7 @@ public class RimSeamTests
     }
 
     // The same with a second tool touching the first face to face, on its end x = 50, outside the shell (kernel decision
-    // 92051): the check reads the pieces the touching tools share where they lie, and still finds the rim's lost section.
+    // 3424): the check reads the pieces the touching tools share where they lie, and still finds the rim's lost section.
     // Right or loud, as with the one tool, and the same way as with it
     [Theory]
     [InlineData(1e-4)]

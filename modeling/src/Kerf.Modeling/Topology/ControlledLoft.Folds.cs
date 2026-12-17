@@ -389,7 +389,7 @@ internal static partial class ControlledLoft
         FoldFinding? unsettled = null;
         // Every pair halved, all told, against one budget: past it the loft is refused as not shown free of crossings
         int parted = 0;
-        // Each face's own patches, for the joined proof (decision 92001) of two of them the search can't part
+        // Each face's own patches, for the joined proof (decision 3422) of two of them the search can't part
         Dictionary<(int Loop, int Column), PatchColumn>? columns = null;
         bool Joins(Patch x, Patch y)
         {
@@ -1013,14 +1013,14 @@ internal static partial class ControlledLoft
         return MeetU() && MeetV();
     }
 
-    // How deep a pair is halved without parting before the face is tried for one-to-one over the two (decision 92001)
+    // How deep a pair is halved without parting before the face is tried for one-to-one over the two (decision 3422)
     private const int JoinedDepth = 8;
 
     // A patch's column in its loop: the face it is of
     private static int ColumnOf(Patch patch) => (int)Math.Floor((patch.U0 + patch.U1) / 2);
 
     // Two patches that don't touch, halved until their pole boxes part; null if they do, else where they meet. Where
-    // <paramref name="joined"/> is given (decision 92001), a pair not parted after JoinedDepth halvings has the face tried
+    // <paramref name="joined"/> is given (decision 3422), a pair not parted after JoinedDepth halvings has the face tried
     // for one-to-one over the two whole patches, once, and a pair halved as far as it goes and still too near to tell,
     // over that pair: where it is, they share no point
     private static FoldFinding? Apart(Patch a, Patch b, double margin, ref int tried, Func<Patch, Patch, bool>? joined = null)

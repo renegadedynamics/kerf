@@ -3,6 +3,22 @@
 All notable changes to the Kerf.Modeling package (until 0.2.0 the build123d.NET packages). Versions follow [SemVer](https://semver.org); before
 1.0 a minor version may break the API.
 
+## Unreleased
+
+- **Fixed: a loft that couldn't run into itself was refused as `modeling.loft-not-proved` where two sections' knots
+  nearly coincide** (kernel decisions 3422 and 3423). The face across the sections takes both sections' knots, and
+  where two lie a billionth apart it has a sliver of a span whose sides the fold proof's search could never part ("two
+  parts of it come within 0.12 mm of each other"). Whether a loft had one was chance, so the refusal came and went with
+  the spacing of a spline's points (a road surface's height profile, refused at 2, 3, 4, 5 and 16 mm, built at 8). The
+  proof now shows the face one-to-one over the two parts together, and such lofts build, with every interpolation. A
+  face of very many spans (eight sections of 161 points) can still spend the search's budget and be refused (decision
+  3423). Faces that really run into themselves are refused as before.
+- **Results change: some lofts paired by `LoftPairing.ArcLengthThroughout` now keep that pairing** (decision 3422).
+  Before, the fold proof couldn't separate two patches of their faces that lie very close together, so it refused the
+  evenly paired loft. The loft then fell back to pairing as made and warned with `modeling.loft-pairing-approximate`
+  (`fell-back` 1). The proof now handles such patches, so these lofts are built paired evenly, as asked, without that
+  warning. Their volumes change accordingly: for five ellipses turning a third of a turn, 6,034.32 mm³ as made becomes
+  6,017.20 mm³ paired evenly.
 ## 0.12.0
 
 0.12.0 is the release for Swarf, the CAD app over Kerf, and for lofts. There is one loft, `Loft`, that follows a

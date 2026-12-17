@@ -128,7 +128,7 @@ public class LoftFoldProofTests
     [InlineData("rational quartic", true)]
     public void A_face_with_a_sliver_of_a_span_is_proved_one_to_one_across_it(string name, bool cubicAlong)
     {
-        // Two knots 1e-10 apart, as where two sections' knots nearly coincide in a merged knot vector (decision 92001): the
+        // Two knots 1e-10 apart, as where two sections' knots nearly coincide in a merged knot vector (decision 3422): the
         // spans either side of the sliver don't touch, yet lie far nearer than the search's boxes can part, so the face was
         // not proved. The face is one-to-one over the three spans together (its S_u and S_v cones there well apart)
         var curve = Curve(name);
@@ -154,7 +154,7 @@ public class LoftFoldProofTests
 
     // N = 10·(t, 0.3·t·(t − 0.5)²), w = 0.16 + t²: N's spatial control vectors lie within 21° of +x, yet S = N/w crosses
     // itself at t = 0.2 and 0.8, at (10, 0.27). A joined proof whose cones came from N_u alone would pass it (review 1 of
-    // decision 92001): S_u's direction is that of N_u·w − N·w_u
+    // decision 3422): S_u's direction is that of N_u·w − N·w_u
     private static HCurve RationalLoop()
     {
         double[] x = [0, 1.0 / 3, 2.0 / 3, 1], y = [0, 0.025, -0.05, 0.075], w = [0.16, 0.16, 0.16 + 1.0 / 3, 1.16];

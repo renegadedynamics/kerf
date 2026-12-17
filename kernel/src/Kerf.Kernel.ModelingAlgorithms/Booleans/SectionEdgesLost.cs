@@ -144,7 +144,7 @@ internal static class SectionEdgesLost
                 return null;
             }
             // The piece where it lies: on this section, or, one the filler shares with another section or an edge it isn't
-            // placed on this one by, on its own edge (decision 92051)
+            // placed on this one by, on its own edge (decision 3424)
             Point3D p1 = new(), pm = new(), p2 = new();
             if (Placed(curve, block) is { } range)
             {
@@ -200,7 +200,7 @@ internal static class SectionEdgesLost
             for (NCollection_List<PaveBlock>.Iterator it = new(curve.PaveBlocks()); it.More(); it.Next())
             {
                 // A piece not placed on this section covers none of it: its stretch is looked at as bare, where an edge of the
-                // result on it, the piece's own if kept, still covers it (decision 92051)
+                // result on it, the piece's own if kept, still covers it (decision 3424)
                 if (Placed(curve, it.Value()) is { } range)
                 {
                     pieces.Add((Math.Min(range.T1, range.T2), Math.Max(range.T1, range.T2)));
@@ -229,7 +229,7 @@ internal static class SectionEdgesLost
         // made on, which means nothing on this one: it is placed by its vertices, each found on this section within its
         // tolerance, and its middle on its edge's, and null where it isn't so placed. Two tools touching along y = 10 had the
         // piece of their common faces, by the object's top, read at the middle of the wide tool's own piece, which the result
-        // has (decision 92051)
+        // has (decision 3424)
         private (double T1, double T2)? Placed(SectionCurve curve, PaveBlock block)
         {
             IntersectionCurve crossing = curve.Curve();
@@ -950,7 +950,7 @@ internal static class SectionEdgesLost
         // IsOutsideFiniteBounds, whose parts decide here). Those are held in a box tree, so a point asks only those near it; a
         // slab cut by 400 boxes touching in a grid classified each piece their touching faces share against half of them, and
         // the check took longer than the Boolean. Every other solid, a half-space, one inside out or without faces, is
-        // classified as before (decision 92052)
+        // classified as before (decision 3425)
         private bool ClearOfOthers(Face f1, Face f2, in Point3D p, double tolerance)
         {
             _solids ??= Solids();

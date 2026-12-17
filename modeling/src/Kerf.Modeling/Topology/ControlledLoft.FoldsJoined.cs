@@ -1,13 +1,13 @@
 namespace Kerf.Modeling;
 
-// The joined proof (decision 92001): two patches of one face that the crossing search can't part, as they lie closer than
+// The joined proof (decision 3422): two patches of one face that the crossing search can't part, as they lie closer than
 // its boxes can halve to (a sliver of a span between them, where two sections' knots nearly coincide), proved never to
 // meet because the face is one-to-one over a rectangle of its parameters that holds them both.
 internal static partial class ControlledLoft
 {
     /// <summary>
     /// Whether the surface of one face is proved one-to-one over the smallest rectangle of its parameters that holds both
-    /// patches (decision 92001), so that the two share no point. The patches must be of one loop and one column (one
+    /// patches (decision 3422), so that the two share no point. The patches must be of one loop and one column (one
     /// face, one parametrization); <paramref name="column"/> is that column's Bézier patches, which tile its parameters.
     /// <para>
     /// <b>Why it holds.</b> Let R be the rectangle, p and q two of its points and h = q − p = (Δu, Δv). R is convex, so the

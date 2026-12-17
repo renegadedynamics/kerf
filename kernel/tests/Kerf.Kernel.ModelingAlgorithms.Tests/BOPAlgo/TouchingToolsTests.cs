@@ -12,7 +12,7 @@ namespace Kerf.Kernel.ModelingAlgorithms.Tests;
 
 /// <summary>
 /// Booleans of several tools that touch each other face to face, or along an edge, where they cross the object (decision
-/// 92051). The filler makes the section of the tools' touching faces with the object once, a piece it shares between the two
+/// 3424). The filler makes the section of the tools' touching faces with the object once, a piece it shares between the two
 /// sections, its range on the curve it was made on; the section-edge check read that range on the other curve, at the middle of
 /// a piece the result has, and failed a right cut with <c>boolean.section-edge-lost</c> (0.12.0; 0.11.0 made them). Each is
 /// right, its volume worked out by hand, valid, and silent; a cut whose result as made really lacks a section edge is still

@@ -1,4 +1,4 @@
-// A loft whose two sections' knots nearly coincide (decision 92001): the merged knot vector across the loft has a span
+// A loft whose two sections' knots nearly coincide (decision 3422): the merged knot vector across the loft has a span
 // a billionth of the face wide there, and the patches either side of it lie a ten-millionth of a millimetre apart, so
 // the crossing search's boxes could never part them and a loft with no way to run into itself was refused as
 // modeling.loft-not-proved. The face is now proved one-to-one over a rectangle of its parameters holding both. The

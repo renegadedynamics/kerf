@@ -574,7 +574,7 @@ public class ControlledLoftTests
     // Five ellipses turning a third of a turn (or, `turn` 1.5, half a turn); a line and a rational Bézier (a D, its end
     // weights 1 and 2 or 3) between ellipses: the D's curve is reparametrized by a Möbius map to unit end weights, so its
     // face can't be evened and warns in the first try too. Paired evenly, the half turn can't be proved free of folds and
-    // crossings; the third of a turn, and the D among ellipses, are since decision 92001
+    // crossings; the third of a turn, and the D among ellipses, are since decision 3422
     private static List<Wire> FiveEllipses(double turn = 1) => [E(0, 0, 12, 4), E(10, 30 * turn, 10, 5), E(20, 60 * turn, 9, 6), E(30, 90 * turn, 12, 4), E(40, 120 * turn, 8, 3)];
 
     private static Wire D(double z, double endWeight)
@@ -606,7 +606,7 @@ public class ControlledLoftTests
     }
 
     [Theory]
-    // Refused paired evenly before decision 92001 (patches of a face that the crossing search couldn't part, which the face
+    // Refused paired evenly before decision 3422 (patches of a face that the crossing search couldn't part, which the face
     // is proved one-to-one across), so built as made by arc length (6,034.3163 and 5,741.7589); now built paired evenly.
     // Checked independently once (lane LNP's probe): cut square to the loft every 2 or 4 mm, no cut's outline (100 points
     // an edge) crosses itself

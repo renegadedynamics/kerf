@@ -1401,7 +1401,7 @@ internal class SolidExplorer
         return BoundsFiniteRegion(tol);
     }
 
-    /// <summary>Kerf (decision 92052): the shape's box, as <see cref="IsOutsideFiniteBounds"/> reads it: void for a shape
+    /// <summary>Kerf (decision 3425): the shape's box, as <see cref="IsOutsideFiniteBounds"/> reads it: void for a shape
     /// rejected (no face). Made when first asked, and kept.</summary>
     internal Box FiniteBounds()
     {
@@ -1418,11 +1418,11 @@ internal class SolidExplorer
         return _bounds.Value;
     }
 
-    /// <summary>Kerf (decision 92052): the extent at or below which <see cref="IsOutsideFiniteBounds"/> takes a box as flat,
+    /// <summary>Kerf (decision 3425): the extent at or below which <see cref="IsOutsideFiniteBounds"/> takes a box as flat,
     /// for the tolerance <paramref name="tol"/>.</summary>
     internal static double FlatBelow(double tol) => 10 * Kerf.Engine.Foundation.Precision.Confusion() + 2 * tol;
 
-    /// <summary>Kerf (decision 92052): whether the shape bounds a finite region, as <see cref="IsOutsideFiniteBounds"/>
+    /// <summary>Kerf (decision 3425): whether the shape bounds a finite region, as <see cref="IsOutsideFiniteBounds"/>
     /// judges it: not rejected, not reversed, its shells closed, no face placed with a scale, and its point at infinity OUT
     /// (asked with <paramref name="tol"/> the first time, and kept).</summary>
     internal bool BoundsFiniteRegion(double tol)
