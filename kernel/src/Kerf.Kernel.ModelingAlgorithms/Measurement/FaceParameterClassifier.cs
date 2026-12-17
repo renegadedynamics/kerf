@@ -45,12 +45,8 @@ public sealed class FaceParameterClassifier
     /// </summary>
     /// <returns>Where the point is, an approximation kept past its tolerance on the way its warning (decision 2797); before
     /// 0.11 such an approximation threw (decision 3008).</returns>
-    /// <exception cref="ArgumentException">The parameters have a NaN or infinite coordinate (decision 92102).</exception>
-    public Result<Containment> Classify(Point2D parameters)
-    {
-        MeasureOperations.Finite(parameters);
-        return ExpectedFailures.Run((this, parameters), static a => a.Item1.ClassifyOrThrow(a.parameters));
-    }
+    public Result<Containment> Classify(Point2D parameters) =>
+        ExpectedFailures.Run((this, parameters), static a => a.Item1.ClassifyOrThrow(a.parameters));
 
     private Containment ClassifyOrThrow(Point2D parameters)
     {

@@ -652,8 +652,8 @@ public static class MeasureOperations
         /// </summary>
         /// <returns>Where the point is, an approximation kept past its tolerance on the way its warning (decision 2797); before
         /// 0.11 such an approximation threw (decision 3008).</returns>
-        /// <exception cref="ArgumentException">The face is null, or has no surface (a face of triangles, a mesh); or the parameters
-        /// have a NaN or infinite coordinate (or one past 2e100), or the tolerance is NaN (decision 92102).</exception>
+        /// <exception cref="ArgumentException">The face is null, or has no surface (a face of triangles, a mesh); or the tolerance is
+        /// NaN (decision 92102). Parameters no face can have (NaN, infinite, 1e300) are out, as decision 1883 has them.</exception>
         public Result<Containment> Classify(Point2D parameters, double tolerance = Tolerances.Linear)
         {
             if (Engine.Topology.Brep.Tool.Surface(NotNull(face.AsShape()).As<Face>(), out _) is null)
@@ -662,7 +662,6 @@ public static class MeasureOperations
             }
 
             Face f = NotNull(face.AsShape()).As<Face>();
-            Finite(parameters);
             NotNaN(tolerance);
             return ExpectedFailures.Run((f, parameters, tolerance), static a => new FaceClassifier2D(a.f, a.tolerance).Perform(a.parameters));
         }
@@ -1269,16 +1268,6 @@ public static class MeasureOperations
         {
             throw new KernelArgumentException(string.Create(System.Globalization.CultureInfo.InvariantCulture,
                 $"The point ({point.X}, {point.Y}, {point.Z}) isn't finite, or is past the kernel's infinity, 2e100, so it has no place to classify."), name);
-        }
-    }
-
-    internal static void Finite(in Point2D parameters, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(parameters))] string? name = null)
-    {
-        double at = Precision.Infinite();
-        if (!(Math.Abs(parameters.X) < at) || !(Math.Abs(parameters.Y) < at))
-        {
-            throw new KernelArgumentException(string.Create(System.Globalization.CultureInfo.InvariantCulture,
-                $"The parameters ({parameters.X}, {parameters.Y}) aren't finite, or are past the kernel's infinity, 2e100, so they have no place to classify."), name);
         }
     }
 

@@ -68,12 +68,11 @@ public class NonFinitePointQueryTests(Xunit.Abstractions.ITestOutputHelper outpu
         Assert.Equal("point", Assert.ThrowsAny<ArgumentException>(() => solid.Classify(new Point3D(double.NaN, 1, 1))).ParamName);
         Assert.Equal("tolerance", Assert.ThrowsAny<ArgumentException>(() => solid.Classify(new Point3D(1, 1, 1), double.NaN)).ParamName);
         Face top = Top();
-        Assert.Equal("parameters", Assert.ThrowsAny<ArgumentException>(() => top.Classify(new Point2D(double.NaN, 1))).ParamName);
-        Assert.Equal("parameters", Assert.ThrowsAny<ArgumentException>(() => top.Classify(new Point2D(1, double.PositiveInfinity))).ParamName);
         Assert.Equal("tolerance", Assert.ThrowsAny<ArgumentException>(() => top.Classify(new Point2D(1, 1), double.NaN)).ParamName);
         Assert.Equal("tolerance", Assert.ThrowsAny<ArgumentException>(() => top.ParameterClassifier(double.NaN)).ParamName);
-        var classifier = top.ParameterClassifier();
-        Assert.Equal("parameters", Assert.ThrowsAny<ArgumentException>(() => classifier.Classify(new Point2D(double.NaN, 1))).ParamName);
+        // Parameters no face can have are out, as decision 1883 has them (MeasurementTests), by both forms
+        Assert.Equal(Containment.Out, top.Classify(new Point2D(double.NaN, 1)).Value);
+        Assert.Equal(Containment.Out, top.ParameterClassifier().Classify(new Point2D(1, double.PositiveInfinity)).Value);
         Assert.Equal("point", Assert.ThrowsAny<ArgumentException>(() => top.ParametersOf(new Point3D(double.NaN, 1, 1))).ParamName);
     }
 

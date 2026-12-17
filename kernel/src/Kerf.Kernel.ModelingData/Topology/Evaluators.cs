@@ -91,10 +91,13 @@ public sealed class EdgeCurve
     }
 
     /// <summary>The length of the edge's curve over its range (OCCT's <c>GCPnts_AbscissaPoint::Length</c>).</summary>
+    /// <exception cref="InvalidOperationException">The curve has a knot span too few units in the last place wide to measure
+    /// and can't be evaluated from its start (a periodic B-spline, an offset of one; decision 92101), saying which span.</exception>
     public double Length => CurveMeasures.Length(_curve);
 
     /// <summary>The length of the curve between two parameters: never negative, whichever of <paramref name="start"/> and
     /// <paramref name="end"/> comes first.</summary>
+    /// <exception cref="InvalidOperationException">As for <c>Length</c> (decision 92101).</exception>
     public double LengthBetween(double start, double end) => CurveMeasures.Length(_curve, start, end);
 
     /// <summary>
@@ -287,10 +290,13 @@ public sealed class WireCurve
     }
 
     /// <summary>The length of the wire's curve (OCCT's <c>GCPnts_AbscissaPoint::Length</c>).</summary>
+    /// <exception cref="InvalidOperationException">The curve has a knot span too few units in the last place wide to measure
+    /// and can't be evaluated from its start (a periodic B-spline, an offset of one; decision 92101), saying which span.</exception>
     public double Length => CurveMeasures.Length(_curve);
 
     /// <summary>The length of the curve between two parameters: never negative, whichever of <paramref name="start"/> and
     /// <paramref name="end"/> comes first.</summary>
+    /// <exception cref="InvalidOperationException">As for <c>Length</c> (decision 92101).</exception>
     public double LengthBetween(double start, double end) => CurveMeasures.Length(_curve, start, end);
 
     /// <summary>
@@ -347,13 +353,35 @@ internal static class CurveMeasures
     // in 1e9 where that is looser, decision 3172)
     private const double Settled = 1e-9;
 
-    public static double Length(Engine.Geometry.Adaptors.CurveAdaptorBase curve) =>
-        Breaks(curve) is { } breaks ? Sum(curve, breaks, curve.FirstParameter(), curve.LastParameter())
-                                    : Engine.Measurement.AbscissaPoint.Length(curve, Settled);
+    // Kerf (decision 92101): the lengths every public double member reads (the evaluators' Length and LengthBetween,
+    // Curve3D.LengthBetween, LengthAlong) can't return a failure, and no expected failure leaves the kernel (decision 3010),
+    // so a length refused on a narrow span it can't measure is thrown as an operation the curve can't support, with the
+    // diagnostic's message
+    public static double Length(Engine.Geometry.Adaptors.CurveAdaptorBase curve)
+    {
+        try
+        {
+            return Breaks(curve) is { } breaks ? Sum(curve, breaks, curve.FirstParameter(), curve.LastParameter())
+                                               : Engine.Measurement.AbscissaPoint.Length(curve, Settled);
+        }
+        catch (Engine.Foundation.UnconfirmedMeasureException e)
+        {
+            throw new InvalidOperationException(e.Diagnostic.Message, e);
+        }
+    }
 
-    public static double Length(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double u1, double u2) =>
-        Breaks(curve) is { } breaks ? Sum(curve, breaks, Math.Min(u1, u2), Math.Max(u1, u2))
-                                    : Engine.Measurement.AbscissaPoint.Length(curve, u1, u2, Settled);
+    public static double Length(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double u1, double u2)
+    {
+        try
+        {
+            return Breaks(curve) is { } breaks ? Sum(curve, breaks, Math.Min(u1, u2), Math.Max(u1, u2))
+                                               : Engine.Measurement.AbscissaPoint.Length(curve, u1, u2, Settled);
+        }
+        catch (Engine.Foundation.UnconfirmedMeasureException e)
+        {
+            throw new InvalidOperationException(e.Diagnostic.Message, e);
+        }
+    }
 
     public static double ParameterAtLength(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double length, double from)
     {
