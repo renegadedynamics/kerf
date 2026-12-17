@@ -389,9 +389,44 @@ internal static class CurveMeasures
         Breaks(curve) is { } breaks ? Sum(curve, breaks, curve.FirstParameter(), curve.LastParameter())
                                     : Engine.Measurement.AbscissaPoint.Length(curve, Settled);
 
-    internal static double Measure(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double u1, double u2) =>
-        Breaks(curve) is { } breaks ? Sum(curve, breaks, Math.Min(u1, u2), Math.Max(u1, u2))
-                                    : Engine.Measurement.AbscissaPoint.Length(curve, u1, u2, Settled);
+    internal static double Measure(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double u1, double u2)
+    {
+        double lo = Math.Min(u1, u2), hi = Math.Max(u1, u2), first = curve.FirstParameter(), last = curve.LastParameter();
+        // Kerf (decision 92103): a periodic curve read over a whole period, measured over a range that leaves it, is measured
+        // turn by turn within it; OCCT's integration over such a range gave 0 for a whole turn of a periodic spline
+        if (curve.IsPeriodic && (lo < first || hi > last) && curve.Period() is var period && period > 0
+            && Math.Abs(last - first - period) <= 1e-12 * period)
+        {
+            return MeasureTurns(curve, lo, hi, first, last, period);
+        }
+
+        return Breaks(curve) is { } breaks ? Sum(curve, breaks, lo, hi)
+                                           : Engine.Measurement.AbscissaPoint.Length(curve, lo, hi, Settled);
+    }
+
+    // The length over [lo, hi] of a curve of period [first, last]: the range taken into the period, to its end, whole turns,
+    // and the rest from its start, each within the period
+    private static double MeasureTurns(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double lo, double hi, double first, double last,
+                                       double period)
+    {
+        double shift = Math.Floor((lo - first) / period) * period;
+        lo = Math.Clamp(lo - shift, first, last);
+        hi -= shift;
+        if (hi <= last)
+        {
+            return Measure(curve, lo, hi);
+        }
+
+        double rest = hi - last, turns = Math.Floor(rest / period);
+        rest -= turns * period;
+        double sum = Measure(curve, lo, last);
+        if (turns > 0)
+        {
+            sum += turns * Measure(curve, first, last);
+        }
+
+        return rest > 0 ? sum + Measure(curve, first, Math.Min(first + rest, last)) : sum;
+    }
 
     public static double ParameterAtLength(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double length, double from)
     {

@@ -10,3 +10,7 @@
 - **Changed: the point classification queries refuse a NaN or infinite point (or one past 2e100) and a NaN
   tolerance** (a face's parameters no face can have stay `Out`) with an `ArgumentException` naming the argument, on every kind of shape (decision 92102). A NaN tolerance
   threw only on a shape with a loose face, and a point at 1e300 threw a zero-norm direction from inside the classifier.
+- **Results change: were wrong. The length along a periodic curve over a range outside its period** (`Curve3D.LengthBetween`,
+  the curve evaluators' `LengthBetween`) is now measured turn by turn (decision 92103). A periodic B-spline measured 0
+  for a whole turn over [1.5, 2.5], half a turn over [0.5, 1.5], and 4% short on knots crowded toward 1; ranges within
+  the period are unchanged.
