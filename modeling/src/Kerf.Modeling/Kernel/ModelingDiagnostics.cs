@@ -717,7 +717,11 @@ public static class ModelingDiagnostics
     /// that point the sides carried straight on would cross each other, a solid that isn't the taper: <c>modeling.taper-changes-shape</c>.
     /// The error's <see cref="DiagnosticValue.Bound"/> is how far along the extrusion the outline first changes (in the model's
     /// units), so a taper shorter than that may be built; at the bound itself, and past it, it fails. Its shape is the profile. Kerf doesn't
-    /// build the roof such an outline makes.
+    /// build the roof such an outline makes. A shell of a taper whose inner wall's outline changes shape is refused with it too,
+    /// carrying as its <see cref="DiagnosticValue.Limit"/> the thickness that keeps it (decision 2940). Also a warning on a
+    /// tapered extrusion that is built (decision 2937): a hole, moved by the taper, meets the outer outline or another hole
+    /// part way along, so past there it opens through the side; its <see cref="DiagnosticValue.Bound"/> is where they meet,
+    /// with <c>sampled</c> where that was read from sampled points, and <c>face</c>.
     /// </summary>
     public static DiagnosticCode TaperChangesShape { get; } = new("modeling.taper-changes-shape");
 

@@ -27,6 +27,14 @@ public class DiagnosticCodeNamingTests
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
     }
 
+    // Every code-shaped literal in the sources, a code made from a literal or an example in a comment, has an entry too
+    [Fact]
+    public void Every_code_literal_is_documented()
+    {
+        List<string> problems = DiagnosticCodeRules.UndocumentedLiterals(ApiSurface.RepositoryRoot(), ["kernel/src"]);
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
+
     [Fact]
     public void No_code_is_made_from_a_literal_outside_a_holder()
     {

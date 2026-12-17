@@ -18,6 +18,8 @@ diagnostics, the same ids in the same order and the same numbers to the bit
 | Redundant constraints | `sketching.redundant`, one issue for each | warning: the sketch is solved |
 | Conflicting constraints | `sketching.conflicting`, the smallest set found | error |
 | Not converged | `sketching.not-converged` (17A's), completed; the fewest constraints the solver can't meet, apart, as `sketching.suspected-conflict` | error; the fewest a warning beside it |
+| Unsatisfied | `sketching.unsatisfied`: every equation holds but a constraint doesn't, the other way round or outside its ends (an angle met at 210° for 30°, a point left beyond a line's ends) | error |
+| Degenerate | `sketching.degenerate`: the solved geometry collapsed (a line of no length, a circle or arc of no radius, an arc whose ends meet, an ellipse of no radius), so no edge can be made of it | error |
 | Flipped | `sketching.flipped`, one issue for all the flips | warning |
 | Ambiguous | `sketching.ambiguous`, one issue for each pair of tangencies touching at one point (17E), and one for each set of constraints that only just hold together where curves touch (17F) | warning |
 | A side chosen | `sketching.side-chosen`, one for each distance met on a side nothing was drawn on (K4) | warning |
