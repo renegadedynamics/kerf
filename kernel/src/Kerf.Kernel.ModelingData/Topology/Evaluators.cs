@@ -387,6 +387,14 @@ internal static class CurveMeasures
     {
         double first = curve.FirstParameter(), last = curve.LastParameter();
         double slack = Engine.Foundation.Precision.PConfusion() * Math.Max(1, last - first);
+        // Kerf (decision 92101, fix-up 1): a periodic spline with a knot span too few ulps wide is walked span by span, round
+        // its period as often as the length asks, each narrow span measured on its non-periodic twin; OCCT's search integrated
+        // it at the parameter (a point 2.1e-3 from the length asked for)
+        if (curve.IsPeriodic && Engine.Measurement.NarrowSpan.AnyIn(curve) && Breaks(curve) is { } periodic)
+        {
+            return PeriodicWalk(curve, periodic, length, from, first, last);
+        }
+
         // A periodic curve, or a walk from outside the range (Kerf.Modeling's positions past 0 and 1), is OCCT's as it was
         if (curve.IsPeriodic || from < first - slack || from > last + slack)
         {
@@ -436,6 +444,29 @@ internal static class CurveMeasures
         }
 
         return u;
+    }
+
+    // The parameter length along a periodic curve from from: to the period's end, then whole turns, then the rest walked from
+    // the period's start; the turns add whole periods to the parameter, as OCCT's search runs on round a periodic curve
+    private static double PeriodicWalk(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double[] breaks, double length, double from,
+                                       double first, double last)
+    {
+        double period = last - first;
+        double shift = Math.Floor((from - first) / period) * period, f = Math.Clamp(from - shift, first, last);
+        bool forward = length >= 0;
+        double rest = Math.Abs(length);
+        double toEnd = forward ? Sum(curve, breaks, f, last) : Sum(curve, breaks, first, f);
+        if (rest <= toEnd)
+        {
+            return Walk(curve, breaks, length, f, first, last).U + shift;
+        }
+
+        rest -= toEnd;
+        double whole = Sum(curve, breaks, first, last);
+        double turns = Math.Floor(rest / whole);
+        rest -= turns * whole;
+        double u = Walk(curve, breaks, forward ? rest : -rest, forward ? first : last, first, last).U;
+        return u + shift + ((forward ? turns + 1 : -(turns + 1)) * period);
     }
 
     private static double Occt(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double length, double from)

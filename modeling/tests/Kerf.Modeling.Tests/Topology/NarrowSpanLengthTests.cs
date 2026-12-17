@@ -168,21 +168,22 @@ public class NarrowSpanLengthTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.True(half < 1e-7, $"halfway along the spline: {half} off");
     }
 
-    [Fact] // a periodic spline's narrow spans aren't evaluated from their start: its length is refused, saying why
-    public void A_periodic_spline_with_ulp_wide_spans_is_refused_loudly()
+    [Fact] // a periodic spline's narrow spans are measured on its non-periodic twin (fix-up 1: refusing them was a false refusal,
+           // base measured this one right); the reference is the twin's spans in exact rationals
+    public void A_periodic_spline_with_ulp_wide_spans_has_its_exact_length()
     {
         int n = 40, degree = 5;
         var poles = Enumerable.Range(0, n).Select(i => new Point3D(10 * Math.Cos(2 * Math.PI * i / n), 10 * Math.Sin(2 * Math.PI * i / n), Math.Sin(6 * Math.PI * i / n))).ToArray();
         var knots = Enumerable.Range(0, n + 1).Select(i => 1 - Math.Pow(1 - (double)i / n, 8)).ToArray();
         knots[^1] = 1;
         var spline = new BSplineCurve3D(poles, knots, Enumerable.Repeat(1, n + 1).ToArray(), degree, periodic: true);
+        var twin = spline.WithNonPeriodic();
+        var exact = new ExactSpans([.. twin.ControlPoints], [.. twin.KnotSequence], degree);
         var edge = ShapeFactory.FromCurve(spline).Value;
-        var e = Assert.ThrowsAny<Exception>(() => edge.Length);
-        Assert.Contains("units in the last place", e.Message, StringComparison.Ordinal);
-        Assert.Contains("periodic", e.Message, StringComparison.Ordinal);
-        var p = Assert.ThrowsAny<Exception>(() => edge.PositionAt(0.5));
-        Assert.Contains("units in the last place", p.Message, StringComparison.Ordinal);
-        output.WriteLine($"{e.GetType().Name}: {e.Message}\n{p.GetType().Name}: {p.Message}");
+        output.WriteLine($"exact {exact.Length:R}, edge {edge.Length:R}");
+        Assert.Equal(exact.Length, edge.Length, 1e-9 * exact.Length);
+        Assert.Equal(exact.Length, spline.LengthBetween(spline.FirstParameter, spline.LastParameter), 1e-9 * exact.Length);
+        Assert.True((edge.PositionAt(0.5) - exact.AtLength(0.5 * exact.Length)).Magnitude < 1e-7);
     }
 
     [Fact] // a near miss: uniform knots near 1 are measured as before (no span is narrow)

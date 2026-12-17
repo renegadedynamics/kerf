@@ -50,6 +50,39 @@ public class NarrowSpanFixupTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(exact.Length - exact.LengthTo(0.9), periodic.LengthBetween(0.9, 1), 1e-9 * total);
     }
 
+    [Theory] // review 1, finding 2: OCCT's search on a periodic curve integrated the narrow spans at the parameter (p = 8, 0.999
+             // of the rest from 0.9: 2.1e-3 off); now walked span by span, round the period as often as the length asks
+    [InlineData(6)]
+    [InlineData(8)]
+    public void Points_by_length_on_a_periodic_spline_with_narrow_spans_are_the_exact_ones(int power)
+    {
+        var periodic = Periodic(power);
+        var exact = Exact(periodic.WithNonPeriodic());
+        double total = exact.Length, from = 0.9, before = exact.LengthTo(from), rest = total - before;
+        var edgeCurve = ShapeFactory.FromCurve(periodic).Value.AsCurve();
+        double worst = 0;
+        void Check(double length, double expectedFromStart)
+        {
+            Point3D expected = exact.AtLength(expectedFromStart);
+            double u = periodic.ParameterAtLength(length, from).Value, v = edgeCurve.ParameterAtLength(length, from).Value;
+            double off = Math.Max((periodic.Evaluate(u) - expected).Magnitude, (edgeCurve.Evaluate(v) - expected).Magnitude);
+            output.WriteLine($"{length:R} from {from}: u {u:R}, {off:E2} off");
+            worst = Math.Max(worst, off);
+            Assert.True(off < 1e-7, $"{length} along from {from}: {off} off");
+        }
+
+        foreach (double f in new[] { 0.5, 0.9, 0.99, 0.999 })
+            Check(f * rest, before + f * rest);
+        // Past the period's end, round again; and backwards past its start
+        Check(rest + 0.5 * total, 0.5 * total);
+        Check(rest + 2.25 * total, 0.25 * total);
+        Check(-(before + 0.25 * total), 0.75 * total);
+        // The parameter past the end runs on by whole periods, as OCCT's search does round a periodic curve
+        double past = periodic.ParameterAtLength(rest + 0.5 * total, from).Value;
+        Assert.InRange(past, periodic.LastParameter, periodic.LastParameter + 1);
+        output.WriteLine($"worst {worst:E2}");
+    }
+
     [Theory] // review 1, finding 1: an offset of a spline with narrow spans was refused; a closed convex curve's outward offset
              // by d is L + 2π d long, and base was within 6e-11 to 3.6e-9 of it
     [InlineData(6)]
