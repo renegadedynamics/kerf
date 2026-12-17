@@ -270,9 +270,21 @@ internal sealed class NarrowSpan
     }
 
     /// <summary>Whether the curve is a B-spline, or an offset of one, with a knot span narrower than <see cref="NarrowUlps"/>
-    /// ulps: one pass over its knots, without allocating.</summary>
+    /// ulps: one pass over its knots, without allocating; for a wire, whether any of its edges' curves is (review 2: a rail
+    /// sweep's guide is a wire, whose kind is OtherCurve).</summary>
     public static bool AnyIn(CurveAdaptorBase curve)
     {
+        if (curve is WireCurveAdaptor wire)
+        {
+            return wire.AnyEdge(static e => AnyIn(e));
+        }
+
+        // A curve on a surface alone has no 3D spline (its narrow 2D spans are RefuseOnSurfaceAlone's)
+        if (curve is TransformedCurve { IsCurveOnSurface: true })
+        {
+            return false;
+        }
+
         Curve3D? c = curve.GetType() switch
         {
             CurveKind.BSplineCurve => curve.BSpline(),

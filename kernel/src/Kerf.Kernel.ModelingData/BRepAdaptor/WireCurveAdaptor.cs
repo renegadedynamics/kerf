@@ -388,6 +388,20 @@ internal class WireCurveAdaptor : CurveAdaptorBase
         return NarrowSpan.Of(c.Curve(), Math.Min(ta, tb), Math.Max(ta, tb), delta, c.Trsf());
     }
 
+    /// <summary>Kerf (decision 92101, fix-up 2): whether <paramref name="test"/> holds for the adaptor of any edge.</summary>
+    internal bool AnyEdge(Func<EdgeCurveAdaptor, bool> test)
+    {
+        for (int i = 1; i <= _curves!.Length(); i++)
+        {
+            if (test(_curves.Value(i)))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Kerf (decision 92101, fix-up 1): <paramref name="action"/> on the adaptor of each edge with no 3D curve.</summary>
     internal void ForEachOnSurfaceAlone(Action<EdgeCurveAdaptor> action)
     {

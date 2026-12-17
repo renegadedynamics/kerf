@@ -363,8 +363,7 @@ internal static class CurveMeasures
     {
         try
         {
-            return Breaks(curve) is { } breaks ? Sum(curve, breaks, curve.FirstParameter(), curve.LastParameter())
-                                               : Engine.Measurement.AbscissaPoint.Length(curve, Settled);
+            return Measure(curve);
         }
         catch (Engine.Foundation.UnconfirmedMeasureException e)
         {
@@ -376,14 +375,23 @@ internal static class CurveMeasures
     {
         try
         {
-            return Breaks(curve) is { } breaks ? Sum(curve, breaks, Math.Min(u1, u2), Math.Max(u1, u2))
-                                               : Engine.Measurement.AbscissaPoint.Length(curve, u1, u2, Settled);
+            return Measure(curve, u1, u2);
         }
         catch (Engine.Foundation.UnconfirmedMeasureException e)
         {
             throw new RefusedMeasureException([e.Diagnostic], e);
         }
     }
+
+    // The lengths, a refusal thrown as the engine's UnconfirmedMeasureException: for the engine's algorithms (a sweep's laws,
+    // fix-up 2), whose operations turn it into their failure
+    internal static double Measure(Engine.Geometry.Adaptors.CurveAdaptorBase curve) =>
+        Breaks(curve) is { } breaks ? Sum(curve, breaks, curve.FirstParameter(), curve.LastParameter())
+                                    : Engine.Measurement.AbscissaPoint.Length(curve, Settled);
+
+    internal static double Measure(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double u1, double u2) =>
+        Breaks(curve) is { } breaks ? Sum(curve, breaks, Math.Min(u1, u2), Math.Max(u1, u2))
+                                    : Engine.Measurement.AbscissaPoint.Length(curve, u1, u2, Settled);
 
     public static double ParameterAtLength(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double length, double from)
     {
