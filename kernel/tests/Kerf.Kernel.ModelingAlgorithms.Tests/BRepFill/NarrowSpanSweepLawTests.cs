@@ -64,4 +64,39 @@ public class NarrowSpanSweepLawTests
             Assert.True(off - best < 1e-7, $"s {s}: x {guide.Value(u).X}, for {13 * s}; the nearest parameter is {best} off");
         }
     }
+
+    [Fact] // review 2: a path's curvilinear bounds and abscissae placed a multi-profile sweep's sections by OCCT's integration
+           // at the parameter, the blend off by the length's error times the profiles' difference
+    public void A_location_law_over_a_narrow_span_spline_is_by_its_exact_length()
+    {
+        Edge spline = new MakeEdge(LineSpline()).Edge();
+        Edge line = new MakeEdge(new Point3D(13, 0, 0), new Point3D(17, 0, 0)).Edge();
+        var law = new Edge3DLaw(new MakeWire(spline, line).Wire(), new CurveAndTrihedron(new CorrectedFrenet()));
+        law.CurvilinearBounds(1, out double f1, out double l1);
+        law.CurvilinearBounds(2, out double f2, out double l2);
+        Assert.Equal(0, f1, 1e-12);
+        Assert.Equal(13, l1, 1e-9 * 13);
+        Assert.Equal(13, f2, 1e-9 * 13);
+        Assert.Equal(17, l2, 1e-9 * 17);
+
+        var curve = law.Law(1).GetCurve()!;
+        foreach (double s in new[] { 1.3, 6.5, 11.7, 12.9 })
+        {
+            double u = 0;
+            law.Parameter(s, out int index, ref u);
+            Assert.Equal(1, index);
+            double best = Nearest(t => curve.Value(t).X, u, s);
+            Assert.True(Math.Abs(curve.Value(u).X - s) - best < 1e-7, $"abscissa {s}: x {curve.Value(u).X}");
+            // The abscissa and the swept abscissa (PathLength, by length) of that parameter are the length to its point
+            double x = curve.Value(u).X;
+            Assert.Equal(x, law.Abscissa(1, u), 1e-7);
+            Assert.Equal(x, law.SweptAbscissa(1, u), 1e-7);
+        }
+
+        // On the line after it, as before, 13 + its own length
+        double v = 0;
+        law.Parameter(15, out int on, ref v);
+        Assert.Equal(2, on);
+        Assert.Equal(15, law.Law(2).GetCurve()!.Value(v).X, 1e-7);
+    }
 }
