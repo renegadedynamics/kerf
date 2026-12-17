@@ -17,7 +17,7 @@ namespace Kerf.Engine.Booleans.Tools;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A working object filled by <see cref="Add"/> and then used as a map key (decision 6432), so a sealed class
+/// A working object filled by <see cref="Add"/> and then used as a map key (decision 721), so a sealed class
 /// with OCCT's copy constructor and <see cref="Assign"/> written out where OCCT copies by value.
 /// </para>
 /// <para>
