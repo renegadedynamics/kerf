@@ -767,12 +767,19 @@ internal static class CurveMeasures
         return lo;
     }
 
+    // A bracket fewer than this many ulps wide is closed to two ulps and its nearest parameter picked (decision 92101, fix-up 1):
+    // where 1e-15 of the parameter (4.5 ulps) moves the point by more than the length's 1e-9; an ordinary span is 1e13 ulps
+    // and more, and keeps its old settling
+    private const double SolveUlps = 1e9;
+
     private static double Solve(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double u, double stop, double target, bool forward, bool stiff = false)
     {
         double lo = Math.Min(u, stop), hi = Math.Max(u, stop), t = u + (stop - u) * 0.5;
         // The bracket closes to 1e-15 of the parameter, or on a span narrower than 1e-9 to two units in the last place
-        // (decision 3149: a span of 1e-20 was given its middle, a pole's width from the point)
-        bool narrow = hi - lo < 1e-9;
+        // (decision 3149: a span of 1e-20 was given its middle, a pole's width from the point). Kerf (decision 92101, fix-up 1):
+        // so does a span fewer than SolveUlps ulps wide, wherever its knots are: 50 ulps at knots near 1e6 are 5.8e-9 wide, and
+        // closed to 1e-15 of the parameter (9 ulps) the point was 0.283 from the end; spans just over 1e7 ulps near 1 were 1.5e-6
+        bool narrow = hi - lo < 1e-9 || hi - lo < SolveUlps * (Math.BitIncrement(Math.Max(Math.Abs(lo), Math.Abs(hi))) - Math.Max(Math.Abs(lo), Math.Abs(hi)));
         double settled = narrow ? 2 * (Math.BitIncrement(Math.Abs(t)) - Math.Abs(t)) : 1e-15 * Math.Max(1, Math.Abs(t));
         for (int i = 0; i < 100 && hi - lo > settled; i++)
         {

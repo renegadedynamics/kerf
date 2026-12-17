@@ -103,4 +103,110 @@ public class NarrowSpanFixupTests(Xunit.Abstractions.ITestOutputHelper output)
         double u = offset.ParameterAtLength(0.5 * expected, offset.FirstParameter).Value;
         Assert.Equal(0.5 * expected, offset.LengthBetween(u, offset.LastParameter), 1e-9 * expected);
     }
+
+    // A straight line as a spline: poles (i, 0, 0), knots [shift, shift + scale] with five spans `ulps` units in the last place
+    // wide at the top; x is monotone, so the length is the poles' span and the point at length s is at x = s
+    private static (BSplineCurve3D Spline, double Length) LineSpline(int degree, double ulps, double shift, double scale, bool rational)
+    {
+        double top = shift + scale, ulp = top - Math.BitDecrement(top);
+        var distinct = new List<double> { shift, shift + (0.25 * scale), shift + (0.5 * scale), shift + (0.75 * scale) };
+        for (int m = 5; m >= 1; m--)
+            distinct.Add(top - (m * ulps * ulp));
+        distinct.Add(top);
+        int n = distinct.Count - 1 + degree;
+        var poles = Enumerable.Range(0, n).Select(i => new Point3D(i, 0, 0)).ToArray();
+        double[]? w = rational ? poles.Select((_, i) => 1 + (0.5 * Math.Cos(0.7 * i))).ToArray() : null;
+        return (Make(poles, [.. distinct], degree, w), n - 1);
+    }
+
+    [Theory] // review 1, finding 3: Solve's narrow gate was absolute (1e-9), so at large knots, and just above 1e7 ulps, the bracket
+             // closed to 1e-15 of the parameter (4 to 9 ulps) and the nearest parameter wasn't picked: 0.283 off at knots 1e6
+    [InlineData(3, 1e3, 0, 1, false)]
+    [InlineData(3, 5e6, 0, 1, false)]
+    [InlineData(3, 9e6, 0, 1, false)]
+    [InlineData(3, 1.1e7, 0, 1, false)]
+    [InlineData(3, 3e7, 0, 1, false)]
+    [InlineData(3, 1e8, 0, 1, false)]
+    [InlineData(5, 1.1e7, 0, 1, false)]
+    [InlineData(5, 2e7, 0, 1, false)]
+    [InlineData(5, 50, 0, 1, false)]
+    [InlineData(5, 50, 0, 1, true)]
+    [InlineData(5, 50, -3, 1, false)]   // negative knots [-3, -2]
+    [InlineData(5, 50, 0, 1e6, false)]  // knots to 1e6
+    [InlineData(5, 50, 1e9, 1, false)]  // knots about 1e9
+    [InlineData(9, 50, 0, 1, true)]
+    public void A_line_spline_with_narrow_spans_has_its_length_and_its_points_at_the_nearest_parameter(int degree, double ulps, double shift, double scale, bool rational)
+    {
+        var (spline, exact) = LineSpline(degree, ulps, shift, scale, rational);
+        var edge = ShapeFactory.FromCurve(spline).Value;
+        var curve = edge.AsCurve();
+        Assert.Equal(exact, edge.Length, 1e-9 * exact);
+        Assert.Equal(exact, new Curve([edge]).Length, 1e-9 * exact);
+        double first = curve.Range.Minimum, last = curve.Range.Maximum, worst = 0;
+        // How far from the length asked for the nearest parameter within 64 ulps of u puts the point: no point by length can be
+        // nearer, and in a span of a few ulps that is a pole's width
+        double Nearest(double u, double target)
+        {
+            double best = Math.Abs(curve.Evaluate(u).X - target), v = u, w = u;
+            for (int k = 0; k < 64; k++)
+            {
+                v = Math.BitIncrement(v);
+                w = Math.BitDecrement(w);
+                if (v <= last)
+                    best = Math.Min(best, Math.Abs(curve.Evaluate(v).X - target));
+                if (w >= first)
+                    best = Math.Min(best, Math.Abs(curve.Evaluate(w).X - target));
+            }
+
+            return best;
+        }
+
+        foreach (double f in new[] { 0.1, 0.5, 0.9, 0.99, 0.999, 0.9999, 0.99999, 1 })
+        {
+            double target = f * exact, u = curve.ParameterAtLength(target, first).Value;
+            double off = Math.Abs(curve.Evaluate(u).X - target), best = Nearest(u, target);
+            worst = Math.Max(worst, off - best);
+            Assert.True(off - best < 1e-7 * exact, $"{f}: {off} off, where the nearest parameter is {best} off");
+            // The edge's position by length is that point (base: 0.283 from the end at knots to 1e6)
+            double position = Math.Abs(edge.PositionAt(f).X - target);
+            Assert.True(position - best < 1e-7 * exact, $"PositionAt({f}): {position} off, where the nearest parameter is {best} off");
+        }
+
+        output.WriteLine($"worst excess over the nearest parameter {worst:E2}");
+    }
+
+    [Theory] // the crowded spline second in a wire, forwards and backwards: the wire's parameter, 1 + the edge's, is coarser
+    [InlineData(9, 8, false)]
+    [InlineData(9, 7, false)]
+    [InlineData(5, 7, false)]
+    [InlineData(9, 8, true)]
+    [InlineData(5, 7, true)]
+    public void A_wire_with_the_crowded_spline_second_has_its_exact_length(int degree, int power, bool backwards)
+    {
+        var poles = Enumerable.Range(0, 100).Select(i => new Point3D(0.25 * i, 0, 0.5 * Math.Sin(0.3 * i))).ToArray();
+        int spans = 100 - degree;
+        var distinct = Enumerable.Range(0, spans + 1).Select(i => 1 - Math.Pow(1 - ((double)i / spans), power)).ToArray();
+        distinct[0] = 0;
+        distinct[^1] = 1;
+        var flat = Enumerable.Repeat(0.0, degree).Concat(distinct).Concat(Enumerable.Repeat(1.0, degree)).ToArray();
+        BSplineCurve3D spline;
+        try
+        {
+            spline = Make(poles, distinct, degree);
+        }
+        catch (ArgumentException)
+        {
+            return; // knots an ulp apart, refused when the spline is made
+        }
+
+        var exact = new ExactSpans(poles, flat, degree);
+        Edge line = backwards ? new Line(poles[^1] + new Vector3D(4, 0, 0), poles[^1]) : new Line(poles[0] - new Vector3D(4, 0, 0), poles[0]);
+        var wire = Wire.FromEdges([line, ShapeFactory.FromCurve(spline).Value]).Value;
+        var joined = new Curve([wire]);
+        double total = exact.Length + 4;
+        Assert.Equal(total, wire.Length, 1e-9 * total);
+        Assert.Equal(total, joined.Length, 1e-9 * total);
+        double offMid = (joined.PositionAt((4 + (exact.Length / 2)) / total) - exact.AtLength(exact.Length / 2)).Magnitude;
+        Assert.True(offMid < 1e-6, $"the spline's middle is {offMid} off");
+    }
 }
