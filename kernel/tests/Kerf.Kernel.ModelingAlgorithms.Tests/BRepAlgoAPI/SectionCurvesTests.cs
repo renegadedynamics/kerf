@@ -123,8 +123,8 @@ public class SectionCurvesTests
         Face along = Patch(new CylindricalSurface(Frame(Point3D.Origin, new Vector3D(0, 0, 1), new Vector3D(1, 0, 0)), 1), 0, 2 * Math.PI, -2, 2);
         Face across = Patch(new CylindricalSurface(Frame(Point3D.Origin, new Vector3D(1, 0, 0), new Vector3D(0, 1, 0)), 1), 0, 2 * Math.PI, -2, 2);
 
-        // The ellipses cross at (0, ±1, 0), where the section splits them, and the boundary circles of each cylinder's ends
-        // reach the other: the section's way is asked
+        // The ellipses cross at (0, Â±1, 0), where the intersector's arcs end inside both faces and the section joins and splits
+        // them: the section's way is asked
         Result<SectionCurves> made = BooleanOperations.SectionCurves(along, across);
         Assert.True(made.IsSuccess, made.Error?.Message);
         Assert.NotNull(SectionCurvesRoute.s_lastFallback);

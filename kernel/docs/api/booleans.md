@@ -17,9 +17,15 @@ public static class BooleanOperations   // each also an extension member: a.Fuse
     public static Result<ShapeWithHistory<Shape>> Cut(Shape a, Shape b, …);       public static Result<ShapeWithHistory<Shape>> Cut(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, …);
     public static Result<ShapeWithHistory<Shape>> Intersect(Shape a, Shape b, …); public static Result<ShapeWithHistory<Shape>> Intersect(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, …);
     public static Result<ShapeWithHistory<Shape>> Section(Shape a, Shape b, BooleanOptions? options = null, …);   // edges and vertices
+    public static Result<SectionCurves> SectionCurves(Face first, Face second, BooleanOptions? options = null, CancellationToken cancellationToken = default);
+        // the section of two faces as geometry: curves with their curves on both faces, and touch points (decision 92501)
     public static Result<ShapeWithHistory<Shape>> Split(IReadOnlyList<Shape> arguments, IReadOnlyList<Shape> tools, SplitOptions? options = null, …);
     public static Result<ShapeWithHistory<Shape>> Partition(IReadOnlyList<Shape> shapes, BooleanOptions? options = null, …);  // General Fuse
 }
+
+public sealed class SectionCurves { public ImmutableArray<SectionCurve> Curves { get; } public ImmutableArray<SectionPoint> Points { get; } }
+public sealed record SectionCurve(Curve3D Curve, Interval Range, Curve2D OnFirst, Curve2D OnSecond, double Tolerance);
+public readonly record struct SectionPoint(Point3D Point, Point2D OnFirst, Point2D OnSecond);
 
 public sealed record BooleanOptions
 {
