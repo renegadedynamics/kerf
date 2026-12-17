@@ -817,8 +817,10 @@ internal static class CurveMeasures
     }
 
     // A bracket fewer than this many ulps wide is closed to two ulps and its nearest parameter picked (decision 92101, fix-up 1):
-    // where 1e-15 of the parameter (4.5 ulps) moves the point by more than the length's 1e-9; an ordinary span is 1e13 ulps
-    // and more, and keeps its old settling
+    // where 1e-15 of the parameter (4.5 ulps) moves the point by more than the length's 1e-9. The bracket is [from, the next
+    // break], so on an ordinary curve it is that narrow only where the walk starts within 1e9 ulps (2.2e-7 about 1) of a
+    // break; there it costs a few more halvings and a pick among a few parameters, and the point is the nearest one as before
+    // (review 2 found the effect harmless). Whole spans of an ordinary curve are 1e13 ulps and more
     private const double SolveUlps = 1e9;
 
     private static double Solve(Engine.Geometry.Adaptors.CurveAdaptorBase curve, double u, double stop, double target, bool forward, bool stiff = false)
