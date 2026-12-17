@@ -54,15 +54,18 @@ public class OutlineSameCurveTests
     [Fact]
     public void APlainOutlineMeasuresNoDistances()
     {
-        // Pins the gain: each edge given is found on the face's own curve, so none is measured by distance searches
-        // (before the shortcut, all four were, at nine searches each)
-        Kerf.Modeling.Operations.s_edgesMeasured = 0;
-        Assert.True(FillOutline(Frame()).IsSuccess);
-        Assert.Equal(0, Kerf.Modeling.Operations.s_edgesMeasured);
-        // An edge past the loop's end is still measured
+        // Pins the gain: each edge given is the face's own edge or on the very curve of one of them, so the shortcut takes
+        // it and none is measured by distance searches (before the shortcut, all four were, at nine searches each)
         var frame = Frame();
-        Assert.True(FillOutline([.. frame, OnBottomsCurve(Bottom(frame), 0.75, 1.5)]).IsFailure);
-        Assert.True(Kerf.Modeling.Operations.s_edgesMeasured > 0);
+        var made = FillOutline(frame);
+        Assert.True(made.IsSuccess);
+        var boundary = made.Value.Faces().Single().Edges();
+        foreach (var edge in frame.Select(s => (Edge)s))
+            Assert.Contains(boundary, b => b.IsSame(edge) || Kerf.Modeling.Operations.OnSameCurve(edge, b));
+        // An edge over part of a loop edge's range takes it too; one past the loop's end doesn't, so is still measured
+        var bottom = Bottom(frame);
+        Assert.True(Kerf.Modeling.Operations.OnSameCurve(OnBottomsCurve(bottom, 0.25, 0.75), bottom));
+        Assert.False(Kerf.Modeling.Operations.OnSameCurve(OnBottomsCurve(bottom, 0.75, 1.5), bottom));
     }
 
     [Fact]

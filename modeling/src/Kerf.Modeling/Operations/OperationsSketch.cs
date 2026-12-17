@@ -563,7 +563,6 @@ public static partial class Operations
         // edge given, rebuilt on the same curve, and this saves nine distance searches for each (lane PRF, decision 92201)
         if (curve.Type == ShapeKind.Edge && OnSameCurve(edge, (Edge)curve))
             return true;
-        s_edgesMeasured++;
         const int samples = 8;
         for (int i = 0; i <= samples; i++)
             if (curve.DistanceTo(edge.PositionAt(i / (double)samples)) > Constants.Tolerance)
@@ -571,12 +570,9 @@ public static partial class Operations
         return true;
     }
 
-    // For the tests: on this thread, the edges EdgeLiesOn measured against a curve by distances
-    [ThreadStatic]
-    internal static int s_edgesMeasured;
-
-    // Whether the edge's curve is the other's own curve object, placed the same, its range within the other's
-    private static bool OnSameCurve(Edge edge, Edge on)
+    // Whether the edge's curve is the other's own curve object, placed the same, its range within the other's. Internal
+    // for the tests, which pin which edges take the shortcut (no shared counter: operations are safe across threads)
+    internal static bool OnSameCurve(Edge edge, Edge on)
     {
         if (!edge.TryGetLocalCurve(out var curve, out var range, out var placement)
             || !on.TryGetLocalCurve(out var onCurve, out var onRange, out var onPlacement)
