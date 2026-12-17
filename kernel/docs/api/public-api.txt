@@ -1939,6 +1939,7 @@ public sealed record Kerf.Construction.SweepBend : IEquatable<SweepBend>
   public SweepBend(double Ratio, double Radius, double Extent, int Edge, double Abscissa, Point3D Point, bool Proven)
   public Point3D Point { get; init; }
   public bool Proven { get; init; }
+  public bool Touches { get; init; }
   public double Abscissa { get; init; }
   public double Extent { get; init; }
   public double Radius { get; init; }
