@@ -6,7 +6,9 @@
   proof now shows the face one-to-one over the two parts together, and such lofts build, with every interpolation. A
   face of very many spans (eight sections of 161 points) can still spend the search's budget and be refused (decision
   92002). Faces that really run into themselves are refused as before.
-- **Results change: were refused needlessly. Some lofts by `LoftPairing.ArcLengthThroughout` now build paired evenly**
-  where they fell back to the loft as made, with `modeling.loft-pairing-approximate`'s `fell-back` (decision 92001): the
-  same proof passes their evened faces, which were refused only because two of their patches lay too near to part (five
-  ellipses turning a third of a turn: 6,034.32 mm³ as made, 6,017.20 paired evenly).
+- **Results change: some lofts paired by `LoftPairing.ArcLengthThroughout` now keep that pairing** (decision 92001).
+  Before, the fold proof couldn't separate two patches of their faces that lie very close together, so it refused the
+  evenly paired loft. The loft then fell back to pairing as made and warned with `modeling.loft-pairing-approximate`
+  (`fell-back` 1). The proof now handles such patches, so these lofts are built paired evenly, as asked, without that
+  warning. Their volumes change accordingly: for five ellipses turning a third of a turn, 6,034.32 mm³ as made becomes
+  6,017.20 mm³ paired evenly.
