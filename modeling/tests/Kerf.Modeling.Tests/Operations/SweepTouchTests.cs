@@ -176,6 +176,15 @@ public class SweepTouchTests
         Assert.True(extent > Rho + 1e-7, $"{extent}");
     }
 
+    // Under an up direction the frame's turning isn't known, so a touch can't be proved and is refused, as unproved
+    [Fact]
+    public void A_touch_under_an_up_direction_is_refused_as_unproved()
+    {
+        var swept = Sweep(Start * Profile("circle").Profile, Bend(90), new ModelSweepOptions { Frame = ModelSweepFrame.Up(new Vector3D(0, 0, 1)) });
+        Assert.Equal(ModelingDiagnostics.SweepTooTight, swept.Error?.Code);
+        Assert.Contains("couldn't be proved", swept.Error!.Message, StringComparison.Ordinal);
+    }
+
     // Within the tolerance (1e-7) of the centre, either side, is at it: the torus's tube wider than its radius by 5e-8 is a
     // horn torus to the tolerance
     [Theory]
