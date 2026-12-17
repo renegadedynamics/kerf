@@ -571,10 +571,11 @@ public class ControlledLoftTests
         }
     }
 
-    // Five ellipses turning a third of a turn: their loft paired evenly can't be proved free of folds; a line and a
-    // rational Bézier (a D, its end weights 1 and 2 or 3) between ellipses: the D's curve is reparametrized by a Möbius map
-    // to unit end weights, so its face can't be evened and warns in the first try too
-    private static List<Wire> FiveEllipses() => [E(0, 0, 12, 4), E(10, 30, 10, 5), E(20, 60, 9, 6), E(30, 90, 12, 4), E(40, 120, 8, 3)];
+    // Five ellipses turning a third of a turn (or, `turn` 1.5, half a turn); a line and a rational Bézier (a D, its end
+    // weights 1 and 2 or 3) between ellipses: the D's curve is reparametrized by a Möbius map to unit end weights, so its
+    // face can't be evened and warns in the first try too. Paired evenly, the half turn can't be proved free of folds and
+    // crossings; the third of a turn, and the D among ellipses, are since decision 92001
+    private static List<Wire> FiveEllipses(double turn = 1) => [E(0, 0, 12, 4), E(10, 30 * turn, 10, 5), E(20, 60 * turn, 9, 6), E(30, 90 * turn, 12, 4), E(40, 120 * turn, 8, 3)];
 
     private static Wire D(double z, double endWeight)
     {
@@ -584,11 +585,11 @@ public class ControlledLoftTests
 
     [Theory]
     // sections, the volume by arc length (and so as built when the loft paired evenly is refused)
-    [InlineData("five ellipses", 6034.316275585365)]
-    [InlineData("D, ellipse, D, ellipses", 5741.758898471836)]
+    [InlineData("five ellipses, half a turn", 6051.9529795459075)]
     public void Where_the_loft_paired_evenly_is_refused_the_loft_as_made_is_built_and_warned_of_once_with_why(string name, double volume)
     {
-        List<Wire> sections = name == "five ellipses" ? FiveEllipses() : [D(0, 2), E(10, 30, 10, 5), D(20, 3), E(30, 90, 12, 4), E(40, 120, 8, 3)];
+        Assert.Equal("five ellipses, half a turn", name);
+        var sections = FiveEllipses(1.5);
         var byLength = Loft(sections.Select(w => (Shape)w));
         var result = Loft(sections.Select(w => (Shape)w), Throughout);
         Assert.True(result.IsSuccess, result.Error?.Message);
@@ -602,6 +603,25 @@ public class ControlledLoftTests
         Assert.Equal(result.Value.Report.PairingDeviation, warning.Values.Single(x => x.Name == "largest").Value);
         Assert.Equal(1, warning.Values.Single(x => x.Name == "fell-back").Value);
         Assert.Contains("couldn't be proved free of folds and crossings, so it is built with its curves as made", warning.Message, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    // Refused paired evenly before decision 92001 (patches of a face that the crossing search couldn't part, which the face
+    // is proved one-to-one across), so built as made by arc length (6,034.3163 and 5,741.7589); now built paired evenly.
+    // Checked independently once (lane LNP's probe): cut square to the loft every 2 or 4 mm, no cut's outline (100 points
+    // an edge) crosses itself
+    [InlineData("five ellipses", 6017.19947329296)]
+    [InlineData("D, ellipse, D, ellipses", 5761.614883838298)]
+    public void Where_the_loft_paired_evenly_is_proved_it_is_built_so(string name, double volume)
+    {
+        List<Wire> sections = name == "five ellipses" ? FiveEllipses() : [D(0, 2), E(10, 30, 10, 5), D(20, 3), E(30, 90, 12, 4), E(40, 120, 8, 3)];
+        var result = Loft(sections.Select(w => (Shape)w), Throughout);
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        var solid = result.Value.Part.Solids().Single();
+        Assert.True(solid.IsValid);
+        Assert.Equal(volume, solid.Volume, volume * 1e-9);
+        Assert.Equal(LoftPairing.ArcLengthThroughout, result.Value.Report.Pairing);
+        Assert.DoesNotContain(result.Diagnostics, d => d.Values.Any(v => v.Name == "fell-back"));
     }
 
     [Fact]

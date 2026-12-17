@@ -389,6 +389,16 @@ internal static partial class ControlledLoft
         FoldFinding? unsettled = null;
         // Every pair halved, all told, against one budget: past it the loft is refused as not shown free of crossings
         int parted = 0;
+        // Each face's own patches, for the joined proof (decision 92001) of two of them the search can't part
+        Dictionary<(int Loop, int Column), PatchColumn>? columns = null;
+        bool Joins(Patch x, Patch y)
+        {
+            var (cx, cy) = (ColumnOf(x), ColumnOf(y));
+            if (x.Loop != y.Loop || cx != cy)
+                return false;
+            columns ??= patches.GroupBy(p => (p.Loop, ColumnOf(p))).ToDictionary(g => g.Key, g => new PatchColumn(g));
+            return columns.TryGetValue((x.Loop, cx), out var column) && Joined(x, y, column);
+        }
         // Patches that don't touch round the loft must lie apart
         leaves.Sort((a, b) => a.Min.X.CompareTo(b.Min.X));
         for (int a = 0; a < leaves.Count; a++)
@@ -399,7 +409,7 @@ internal static partial class ControlledLoft
                 if (!Overlap(leaves[a].Min, leaves[a].Max, leaves[b].Min, leaves[b].Max, margin)
                     || Touch(leaves[a].Patch, leaves[b].Patch, sliver, ring, open))
                     continue;
-                if (Apart(leaves[a].Patch, leaves[b].Patch, margin, ref parted) is { } meet)
+                if (Apart(leaves[a].Patch, leaves[b].Patch, margin, ref parted, Joins) is { } meet)
                 {
                     if (!meet.Unproved)
                         return meet;
@@ -1003,9 +1013,19 @@ internal static partial class ControlledLoft
         return MeetU() && MeetV();
     }
 
-    // Two patches that don't touch, halved until their pole boxes part; null if they do, else where they meet
-    private static FoldFinding? Apart(Patch a, Patch b, double margin, ref int tried)
+    // How deep a pair is halved without parting before the face is tried for one-to-one over the two (decision 92001)
+    private const int JoinedDepth = 8;
+
+    // A patch's column in its loop: the face it is of
+    private static int ColumnOf(Patch patch) => (int)Math.Floor((patch.U0 + patch.U1) / 2);
+
+    // Two patches that don't touch, halved until their pole boxes part; null if they do, else where they meet. Where
+    // <paramref name="joined"/> is given (decision 92001), a pair not parted after JoinedDepth halvings has the face tried
+    // for one-to-one over the two whole patches, once, and a pair halved as far as it goes and still too near to tell,
+    // over that pair: where it is, they share no point
+    private static FoldFinding? Apart(Patch a, Patch b, double margin, ref int tried, Func<Patch, Patch, bool>? joined = null)
     {
+        var joinedTried = false;
         var pairs = new Stack<(Patch A, Patch B, int Depth)>();
         pairs.Push((a, b, 0));
         FoldFinding? unproved = null;
@@ -1020,6 +1040,13 @@ internal static partial class ControlledLoft
             var (y0, y1) = y.Box();
             if (!Overlap(x0, x1, y0, y1, margin) || Parted(x, y, margin))
                 continue;
+            // Still not parted this deep: the whole pair is tried at once, once (a pair the boxes part sooner costs nothing more)
+            if (joined is not null && !joinedTried && depth >= JoinedDepth)
+            {
+                joinedTried = true;
+                if (joined(a, b))
+                    return null;
+            }
             // Near a point end every patch meets the tip, so boxes can't part them: their directions from it do (decision 3252)
             // So too beside a column closed to a point (decision 3286): the patches either side meet only there
             if ((x.EndTip ?? y.EndTip ?? x.StartTip ?? y.StartTip ?? x.Corner ?? y.Corner) is { } tip)
@@ -1050,6 +1077,9 @@ internal static partial class ControlledLoft
                 var within = Math.Max(x0.DistanceTo(x1), y0.DistanceTo(y1));
                 if ((SampledCrossing(x, y) ?? SampledCrossing(y, x)) is { } crossed)
                     return new FoldFinding(crossed, true, false, within);
+                // This pair alone, its rectangle smaller and its cones narrower than the whole pair's
+                if (joined is not null && joined(x, y))
+                    continue;
                 // Only too near to tell here: kept, and the other pairs still searched for a crossing
                 unproved ??= new FoldFinding(x.Derivatives(0.5, 0.5).S, true, true, within);
                 continue;
