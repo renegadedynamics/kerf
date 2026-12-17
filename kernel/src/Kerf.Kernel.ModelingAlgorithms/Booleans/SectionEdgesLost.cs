@@ -104,6 +104,9 @@ internal static class SectionEdgesLost
         private List<Shape>? _solids;
         private readonly Dictionary<Shape, SolidClassifier> _classifiers = new(ShapeHasher.Instance);
         private readonly Dictionary<Shape, Boxed> _solidFaces = new(ShapeHasher.Instance);
+        private ProjectPointOnCurve? _projector;
+        private Boxed? _solidBoxes;
+        private List<Shape>? _openSolids;
 
         // An object's face and a tool's, each of one closed solid, neither internal
         internal bool Crossable(int nF1, int nF2)
@@ -138,11 +141,25 @@ internal static class SectionEdgesLost
             {
                 return null;
             }
-            block.Range(out double t1, out double t2);
+            // The piece where it lies: on this section, or, one the filler shares with another section or an edge it isn't
+            // placed on this one by, on its own edge (decision 92051)
             Point3D p1 = new(), pm = new(), p2 = new();
-            crossing.D0(t1, ref p1);
-            crossing.D0(0.5 * (t1 + t2), ref pm);
-            crossing.D0(t2, ref p2);
+            if (Placed(curve, block) is { } range)
+            {
+                crossing.D0(range.T1, ref p1);
+                crossing.D0(0.5 * (range.T1 + range.T2), ref pm);
+                crossing.D0(range.T2, ref p2);
+            }
+            else if (Tool.Curve(edge, out double e1, out double e2) is { } own)
+            {
+                p1 = own.Value(e1);
+                pm = own.Value(0.5 * (e1 + e2));
+                p2 = own.Value(e2);
+            }
+            else
+            {
+                return null;
+            }
             // Too short to tell from its ends: ten of the section's tolerance, or two of what the edge and its vertices grew to
             double grown = Math.Max(Tool.Tolerance(edge), VertexTolerance(edge));
             if (p1.DistanceTo(pm) + pm.DistanceTo(p2) <= Math.Max(Tolerances * curve.Tolerance(), Grown * grown) + fuzzyValue)
@@ -180,8 +197,12 @@ internal static class SectionEdgesLost
             var pieces = new List<(double From, double To)>();
             for (NCollection_List<PaveBlock>.Iterator it = new(curve.PaveBlocks()); it.More(); it.Next())
             {
-                it.Value().Range(out double t1, out double t2);
-                pieces.Add((Math.Min(t1, t2), Math.Max(t1, t2)));
+                // A piece not placed on this section covers none of it: its stretch is looked at as bare, where an edge of the
+                // result on it, the piece's own if kept, still covers it (decision 92051)
+                if (Placed(curve, it.Value()) is { } range)
+                {
+                    pieces.Add((Math.Min(range.T1, range.T2), Math.Max(range.T1, range.T2)));
+                }
             }
             pieces.Sort();
             double from = first;
@@ -198,6 +219,54 @@ internal static class SectionEdgesLost
                 }
             }
             return null;
+        }
+
+        // The piece's range on this section. A piece of the section's own has it as its range, its vertices at its ends there.
+        // One the filler shares between sections that coincide (a common block, made once for the sections of two tools'
+        // touching faces with the object's), or takes from an edge the section runs along, keeps the range of the curve it was
+        // made on, which means nothing on this one: it is placed by its vertices, each found on this section within its
+        // tolerance, and its middle on its edge's, and null where it isn't so placed. Two tools touching along y = 10 had the
+        // piece of their common faces, by the object's top, read at the middle of the wide tool's own piece, which the result
+        // has (decision 92051)
+        private (double T1, double T2)? Placed(SectionCurve curve, PaveBlock block)
+        {
+            IntersectionCurve crossing = curve.Curve();
+            block.Range(out double t1, out double t2);
+            Vertex v1 = ShapeCasts.Vertex(ds.Shape(block.Pave1().Index())), v2 = ShapeCasts.Vertex(ds.Shape(block.Pave2().Index()));
+            double reach = Reach(curve.Tolerance());
+            Point3D a = new(), b = new();
+            crossing.D0(t1, ref a);
+            crossing.D0(t2, ref b);
+            Point3D at1 = Tool.Pnt(v1), at2 = Tool.Pnt(v2);
+            double within1 = Tool.Tolerance(v1) + reach, within2 = Tool.Tolerance(v2) + reach;
+            if (a.DistanceTo(at1) <= within1 && b.DistanceTo(at2) <= within2)
+            {
+                return (t1, t2);
+            }
+            // Shared: its ends found on this section, and its middle there on its edge
+            if (crossing.Curve() is not { } line || !block.HasEdge(out int nE)
+                || Tool.Curve(ShapeCasts.Edge(ds.Shape(nE)), out double e1, out double e2) is not { } own
+                || On(line, at1, within1) is not { } u1 || On(line, at2, within2) is not { } u2 || u1 == u2)
+            {
+                return null;
+            }
+            Point3D middle = new();
+            crossing.D0(0.5 * (u1 + u2), ref middle);
+            Edge edge = ShapeCasts.Edge(ds.Shape(nE));
+            return middle.DistanceTo(own.Value(0.5 * (e1 + e2))) <= Math.Max(Tool.Tolerance(edge), curve.Tolerance()) + reach ? (u1, u2) : null;
+        }
+
+        // The parameter of the point of the curve, within its bounds, nearest p, if within the distance given
+        private double? On(Curve3D line, in Point3D p, double within)
+        {
+            double first = line.FirstParameter, last = line.LastParameter;
+            if (double.IsInfinity(first) || double.IsInfinity(last))
+            {
+                return null;
+            }
+            _projector ??= new ProjectPointOnCurve();
+            _projector.Init(p, line, first, last);
+            return _projector.NbPoints() > 0 && _projector.LowerDistance() <= within ? _projector.LowerDistanceParameter() : null;
         }
 
         // A point of the stretch of the crossing between t1 and t2 that should be on an edge of the result and isn't. The
@@ -873,7 +942,10 @@ internal static class SectionEdgesLost
         }
 
         // Whether p lies outside every other solid of the inputs, which could hold the crossing inside it: where one is open,
-        // or p is in it, on it or undecided, the crossing isn't looked at
+        // or p is in it, on it or undecided, the crossing isn't looked at. A solid whose box, which holds it with its
+        // tolerances, is farther from p than the tolerance has p outside it, so only those whose boxes p is in are classified:
+        // a slab cut by 400 boxes touching in a grid classified each piece their touching faces share against half of them,
+        // and the check took longer than the Boolean (decision 92052)
         private bool ClearOfOthers(Face f1, Face f2, in Point3D p, double tolerance)
         {
             _solids ??= Solids();
@@ -882,22 +954,42 @@ internal static class SectionEdgesLost
                 return true;
             }
             Shape? s1 = SolidOf(f1), s2 = SolidOf(f2);
-            foreach (Shape solid in _solids)
+            if (_solidBoxes is null)
             {
+                _solidBoxes = new Boxed();
+                _openSolids = [];
+                foreach (Shape solid in _solids)
+                {
+                    if (!Closed(solid))
+                    {
+                        _openSolids.Add(solid);
+                    }
+                    var box = new Box();
+                    Bounds.Add(solid, ref box, useTriangulation: false);
+                    _solidBoxes.Add(solid, box, 0);
+                }
+            }
+            foreach (Shape open in _openSolids!)
+            {
+                if (!open.IsSame(s1!.Value) && !open.IsSame(s2!.Value))
+                {
+                    return false;
+                }
+            }
+            double within = Math.Max(tolerance, Kerf.Geometry.Tolerances.Linear);
+            foreach (int i in _solidBoxes.Around(p, within))
+            {
+                Shape solid = _solidBoxes.Shape(i);
                 if (solid.IsSame(s1!.Value) || solid.IsSame(s2!.Value))
                 {
                     continue;
-                }
-                if (!Closed(solid))
-                {
-                    return false;
                 }
                 if (!_classifiers.TryGetValue(solid, out SolidClassifier? classifier))
                 {
                     classifier = new SolidClassifier(solid);
                     _classifiers[solid] = classifier;
                 }
-                classifier.Perform(p, Math.Max(tolerance, Kerf.Geometry.Tolerances.Linear));
+                classifier.Perform(p, within);
                 if (classifier.StateOrUnknown() != Containment.Out)
                 {
                     return false;

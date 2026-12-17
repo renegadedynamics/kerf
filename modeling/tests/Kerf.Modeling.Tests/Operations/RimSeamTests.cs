@@ -140,6 +140,35 @@ public class RimSeamTests
         ModelRightOrLost(shell, tool, want);
     }
 
+    // The same with a second tool touching the first face to face, on its end x = 50, outside the shell (kernel decision
+    // 92051): the check reads the pieces the touching tools share where they lie, and still finds the rim's lost section.
+    // Right or loud, as with the one tool, and the same way as with it
+    [Theory]
+    [InlineData(1e-4)]
+    [InlineData(1e-3)]
+    [InlineData(1e-2)]
+    public void A_turned_shells_rim_crossed_near_its_seam_by_touching_tools_is_cut_right_or_fails_loudly(double z0)
+    {
+        Part shell = TurnedShell(2);
+        Part tool = Wedge(-7, 0.001, z0);
+        Part touching = Placement.Translation(55, 0, 0) * new Box(10, 10, 20);
+        double want = Math.Tan(0.001 * Math.PI / 180) * Sliver(40, 42, z0);
+
+        var one = BooleanOperations.Cut([(KShape)shell.Shape], [(KShape)tool.Shape]);
+        var two = BooleanOperations.Cut([(KShape)shell.Shape], [(KShape)tool.Shape, (KShape)touching.Shape]);
+
+        Assert.Equal(RightOrLost(one, want), RightOrLost(two, want));
+        var model = shell.Subtract([tool, touching]);
+        if (model.TryGetValue(out var value))
+        {
+            Assert.Equal(want, value.Volume, 0.02 * want);
+        }
+        else
+        {
+            Assert.Equal(BooleanDiagnostics.SectionEdgeLost, model.Error!.Code);
+        }
+    }
+
     // With a fuzzy value of 1e-4 the check was blind to the same case, as it took ten of the fuzzy value, 1e-3, for an edge's
     // reach, and the whole sliver, under 8.7e-4 thick, lies within that of the rim (review 1, S1): the fuzzy value is now added
     // once. Unchecked and checked alike, right or loud
